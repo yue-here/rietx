@@ -298,7 +298,7 @@ def test_a_full_length_null_surfaces_no_event_on_any_seed():
     blank frame was read off a largest step of the scale, which landed on the
     event's index by chance on seed 1 (87->88); WP-2017 group K reads it off
     ``MODEL_FAR_FROM_DATA`` on the frame, which no null chain carries on any
-    of seeds 0-4 (measured on Linux, pearl, 2026-11-19)."""
+    of seeds 0-4 (measured on Linux x86_64, 2026-11-19)."""
     at = default_events(248)
     for seed in range(5):
         result = refine(null_series(248, seed=seed))
