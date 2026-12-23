@@ -407,6 +407,15 @@ def parse_su(text: str) -> tuple[float, float | None]:
     return value, int(m.group(2)) / 10 ** decimals
 
 
+def _half_a_place(text: str) -> float:
+    """Half a unit of the last decimal place of a CIF number: what an su
+    written inline on it is rounded to the nearest of.  ``2.35(2)`` gives
+    0.005, so any su from 0.015 to 0.025 reads inline as ``(2)``."""
+    digits = _SU.match(str(text)).group(1)
+    point = digits.find(".")
+    return 0.5 / 10 ** (0 if point < 0 else len(digits) - point - 1)
+
+
 # ---------------------------------------------------------------------------
 # the propagation-vector loop, which gemmi cannot tokenise
 # ---------------------------------------------------------------------------
@@ -835,13 +844,70 @@ def _moment_table(block):
     return rows
 
 
-#: What follows a tag whose value, on its own line, states nothing: CIF's
-#: unknown (``?``) or not applicable (``.``).  A loop's tag has no value on its
-#: line, so it always counts as stated.
-_NO_VALUE = r"[ \t]+[?.][ \t\r]*(?:#.*)?$"
+def _states_nothing(raw: str) -> bool:
+    """Whether a parsed value, as the block holds it, is CIF's unknown (``?``)
+    or not applicable (``.``), or empty: it states nothing.  Unquoted first,
+    as :func:`_value` does, so ``'?'`` and an empty text field say the same."""
+    import gemmi
+
+    return gemmi.cif.as_string(raw).strip() in ("", ".", "?")
 
 
-def refuse_modulation(text: str, path: str) -> None:
+def _stated_tags(block, wanted) -> list[str]:
+    """Every tag of ``block`` for which ``wanted(tag)`` holds that states a
+    value, as written, in file order.
+
+    Decided from the parsed items, so the layout of the file does not matter:
+    a value on the line after its tag, an item second on its line, a tag in a
+    save frame.  An item stated ``?`` or ``.`` states nothing.  A looped tag
+    states a value where any of its rows does, so a loop whose only row is
+    ``? ? ?`` states nothing.
+    """
+    found: list[str] = []
+
+    def walk(items) -> None:
+        for item in items:
+            if item.frame is not None:
+                walk(item.frame)
+            elif item.pair is not None:
+                tag, value = item.pair
+                if wanted(tag) and not _states_nothing(value):
+                    found.append(tag)
+            elif item.loop is not None:
+                loop = item.loop
+                for k, tag in enumerate(loop.tags):
+                    if wanted(tag) and any(
+                            not _states_nothing(loop[r, k])
+                            for r in range(loop.length())):
+                        found.append(tag)
+
+    walk(block)
+    return found
+
+
+def _on_a_decodable_block(read, block, path: str):
+    """``read(block)``; where gemmi meets bytes that are not UTF-8 (a magCIF
+    saved in Latin-1, an accented author name) as it decodes a value, ``read``
+    of the same block of the file with each such byte read as U+FFFD.
+
+    gemmi decodes a value as it is asked for, and the walks over every item
+    meet the bytes that no reader of the magnetic items does.  Nothing is
+    lost: an item, row or tag is still there, and a value it stands in names
+    nothing.  Read from the bytes, since ``text`` has a lone CR turned into a
+    line end.
+    """
+    try:
+        return read(block)
+    except UnicodeDecodeError:
+        from pathlib import Path
+
+        import gemmi
+
+        decoded = Path(path).read_bytes().decode("utf-8", errors="replace")
+        return read(gemmi.cif.read_string(decoded).find_block(block.name))
+
+
+def refuse_modulation(block, text: str, path: str) -> None:
     """Raise naming every modulation construct the file states.
 
     The refusal is by **tag**, not by a guess at what the file means: a
@@ -852,16 +918,24 @@ def refuse_modulation(text: str, path: str) -> None:
     prevent (WP-1118).
 
     A superspace group's name or number written ``?`` or ``.`` names no group,
-    so it contradicts nothing and refuses nothing.
+    so it contradicts nothing and refuses nothing.  Whether one states a value
+    is read from the parsed items of ``block`` (:func:`_stated_tags`), in
+    whatever layout the file writes them.
     """
     plain = _without_text_fields(text)
     found = [(tag, what) for tag, what in REFUSED_TAGS
-             if re.search(rf"(?mi)^\s*{re.escape(tag)}[._]", plain)]
-    stated = {tag: sorted({m.group(1) for m in re.finditer(
-                  rf"(?mi)^\s*({re.escape(tag)}[._][A-Za-z0-9_.\-]*)"
-                  rf"(?![A-Za-z0-9_.\-])(?!{_NO_VALUE})", plain)})
-              for tag, _what in found if tag in _SUPERSPACE_GROUP_PREFIXES}
-    found = [(tag, what) for tag, what in found if stated.get(tag, True)]
+             if tag not in _SUPERSPACE_GROUP_PREFIXES
+             and re.search(rf"(?mi)^\s*{re.escape(tag)}[._]", plain)]
+    superspace = _on_a_decodable_block(
+        lambda b: _stated_tags(b, lambda t: t.lower().startswith(
+            tuple(f"{p}{c}" for p in _SUPERSPACE_GROUP_PREFIXES
+                  for c in "._"))), block, path)
+    stated = {tag: sorted({t for t in superspace
+                           if t.lower().startswith((f"{tag}.", f"{tag}_"))})
+              for tag in _SUPERSPACE_GROUP_PREFIXES}
+    found += [(tag, what) for tag, what in REFUSED_TAGS
+              if stated.get(tag)]
+    found.sort(key=lambda f: [t for t, _w in REFUSED_TAGS].index(f[0]))
     if not found:
         return
     named = "; ".join(f"{tag}* ({what})" for tag, what in found)
@@ -927,8 +1001,7 @@ def _transform_statements(block) -> tuple[list[str],
         return None
 
     def text(raw: str) -> str | None:
-        raw = raw.strip()
-        return (None if raw in ("", ".", "?")
+        return (None if _states_nothing(raw)
                 else gemmi.cif.as_string(raw).strip())
 
     def row(values: dict[str, list[str]], place: str
@@ -942,7 +1015,7 @@ def _transform_statements(block) -> tuple[list[str],
                 {t.lower() for t in sources}) > 1 else sources[0]
         return (f"id {idents[0]}" if idents else place, source)
 
-    tags: list[str] = []
+    tags = _stated_tags(block, lambda tag: tag.lower() in spellings)
     rows: list[tuple[str, str | None]] = []
 
     def walk(items) -> None:
@@ -952,22 +1025,20 @@ def _transform_statements(block) -> tuple[list[str],
                 walk(item.frame)
             elif item.pair is not None:
                 tag, value = item.pair
-                if tag.lower() in spellings and text(value) is not None:
-                    tags.append(tag)
                 if item_of(tag):
                     single.setdefault(item_of(tag), []).append(value)
             elif item.loop is not None:
                 loop = item.loop
                 columns: dict[str, list[int]] = {}
                 for k, tag in enumerate(loop.tags):
-                    if tag.lower() in spellings:
-                        tags.append(tag)
                     if item_of(tag):
                         columns.setdefault(item_of(tag), []).append(k)
                 for r in range(loop.length() if columns else 0):
-                    rows.append(row({n: [loop[r, k] for k in ks]
-                                     for n, ks in columns.items()},
-                                    f"row {r + 1}"))
+                    values = {n: [loop[r, k] for k in ks]
+                              for n, ks in columns.items()}
+                    if any(text(v) is not None
+                           for vs in values.values() for v in vs):
+                        rows.append(row(values, f"row {r + 1}"))
         if any(text(v) is not None for vs in single.values() for v in vs):
             rows.append(row(single, "the row stated outside a loop"))
 
@@ -975,7 +1046,7 @@ def _transform_statements(block) -> tuple[list[str],
     return tags, rows
 
 
-def refuse_other_transform_spellings(block, text: str, path: str) -> None:
+def refuse_other_transform_spellings(block, path: str) -> None:
     """Raise naming every :data:`REFUSED_SPELLINGS` item the file states that
     may hold its BNS transform, where no ``transform_BNS_Pp_abc`` is stated
     beside them.
@@ -993,40 +1064,19 @@ def refuse_other_transform_spellings(block, text: str, path: str) -> None:
     ``.`` or ``?``; so the loop is read past only where every row's
     ``.source`` names one of :data:`TRANSFORM_SOURCES_READ_PAST` (``OG``,
     ``data_block_CURRENT``, case-blind), as ``transform_OG_Pp_abc`` is (ruled
-    by Mike, 2026-12-22, on #2334).  The items are found in the text, as the
-    sibling refusals find theirs, and in the parsed block
-    (:func:`_transform_statements`), where an item sharing its line with
-    another, or a row split over two loops, is seen too.  A file that also
+    by Mike, 2026-12-22, on #2334).  The items are read from the parsed block
+    (:func:`_transform_statements`), so an item stated ``?`` or ``.``, alone
+    or as the only row of a loop, states nothing, and an item sharing its line
+    with another, or a row split over two loops, is seen.  A file that also
     states ``transform_BNS_Pp_abc`` has its setting read from it, and the
     other spellings are read past.
     """
     if _value(block, "_space_group_magn.transform_BNS_Pp_abc") is not None:
         return
-    plain = _without_text_fields(text)
-    found = []
-    for tag, _what in REFUSED_SPELLINGS:
-        for spelling in (tag, _flat(tag)):
-            for m in re.finditer(
-                    rf"(?mi)^\s*({re.escape(spelling)})(?![A-Za-z0-9_.\-])"
-                    rf"(?!{_NO_VALUE})", plain):
-                found.append(m.group(1))
-    try:
-        parsed, rows = _transform_statements(block)
-    except UnicodeDecodeError:
-        # gemmi decodes a value as it is asked for, and this walk asks for
-        # every one, so it meets the bytes of a file saved in Latin-1 (an
-        # accented author name) that no reader of the magnetic items does.
-        # Walk the same block of the file with each such byte read as U+FFFD:
-        # no item, row or tag is lost, and a source it stands in names none.
-        # From the bytes, since ``text`` has a lone CR turned into a line end
-        from pathlib import Path
-
-        import gemmi
-
-        decoded = Path(path).read_bytes().decode("utf-8", errors="replace")
-        parsed, rows = _transform_statements(
-            gemmi.cif.read_string(decoded).find_block(block.name))
-    found += parsed
+    # decided from the parsed block, as the superspace items are, so a value
+    # on the line after its tag, an item second on its line and a loop whose
+    # only row is ``? ? ?`` are all read as they are written
+    found, rows = _on_a_decodable_block(_transform_statements, block, path)
     in_loop = [t for t in found
                if t.lower().startswith(_TRANSFORM_LOOP_PREFIXES)]
     read_past = {s.lower() for s, _why in TRANSFORM_SOURCES_READ_PAST}
@@ -2116,8 +2166,11 @@ def _value_and_su(row: dict[str, str], item: str, label: str, path: str
     ``cif_mag.dic`` gives every moment component (crystal-axis, Cartesian and
     spherical) an ``_su`` item beside it, and a file may instead write the su
     in parentheses on the value: two spellings of one number, read to one
-    result.  A file writing both is held to them agreeing; where they disagree
-    one of them is the esd and this reader will not choose.  An item the row
+    result.  A file writing both is held to them agreeing, and they agree where
+    the inline su is the column's rounded to the last digit the inline form
+    can print (within half a unit of that digit, as ``2.35(2)`` with
+    ``0.0214``); the column's value is kept.  Where they differ by more, one
+    of them is the esd and this reader will not choose.  An item the row
     does not state reads as ``0`` with no su, as a missing component of a
     stated form always has.
     """
@@ -2127,8 +2180,8 @@ def _value_and_su(row: dict[str, str], item: str, label: str, path: str
     if column is None:
         return value, inline
     stated, _ = parse_su(column)
-    if inline is not None and not math.isclose(inline, stated, rel_tol=1e-6,
-                                               abs_tol=1e-12):
+    if inline is not None and abs(inline - stated) > _half_a_place(text) * (
+            1 + 1e-9):
         raise MagCifError(
             f"{path}: site {label!r} states {item} = {text!r} with an inline "
             f"standard uncertainty and {item}_su = {column!r} as well, and the "

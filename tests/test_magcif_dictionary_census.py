@@ -347,6 +347,46 @@ def test_a_su_written_both_ways_must_agree(tmp_path):
         _moment(other)
 
 
+_ROUNDED_SU = {
+    # form: (tags, row with the su inline, the same row with the su alone in
+    # its column, the same row with a column the inline su does not round)
+    "cartesian": (("Cartn_x", "Cartn_y", "Cartn_z", "Cartn_y_su"),
+                  ("Mn1", "0.0000", "2.9098(5)", "0.0000", "0.00054"),
+                  ("Mn1", "0.0000", "2.9098", "0.0000", "0.00054"),
+                  "0.00061"),
+    "crystal-axis": (("crystalaxis_x", "crystalaxis_y", "crystalaxis_z",
+                      "crystalaxis_x_su"),
+                     ("Mn1", "1.50(5)", "3.00", "0.0", "0.054"),
+                     ("Mn1", "1.50", "3.00", "0.0", "0.054"),
+                     "0.061"),
+    "spherical": (("spherical_modulus", "spherical_polar",
+                   "spherical_azimuthal", "spherical_modulus_su"),
+                  ("Mn1", "2.910(5)", "90.0", "90.0", "0.0054"),
+                  ("Mn1", "2.910", "90.0", "90.0", "0.0054"),
+                  "0.0061"),
+}
+
+
+@pytest.mark.parametrize("form", _ROUNDED_SU)
+def test_an_inline_su_that_is_the_rounding_of_the_column_agrees(tmp_path, form):
+    """``2.9098(5)`` is the rounding of ``0.00054`` to the last digit the inline
+    form can print, so the two agree: the file reads, to the column's value.  A
+    column the inline su does not round to (a real difference) is still
+    refused, in all three forms."""
+    tags, inline, column_only, other = _ROUNDED_SU[form]
+    seen: dict[str, list] = {"both": [], "column": []}
+    both = _moment(_hexagonal(tmp_path, [inline], tags, name="both"),
+                   seen["both"])
+    only = _moment(_hexagonal(tmp_path, [column_only], tags, name="column"),
+                   seen["column"])
+    assert both.model_dump(mode="json") == only.model_dump(mode="json")
+    assert ([d.code for d in seen["both"]]
+            == [d.code for d in seen["column"]])
+    differ = _hexagonal(tmp_path, [(*inline[:-1], other)], tags, name="differ")
+    with pytest.raises(magcif.MagCifError, match="the two disagree"):
+        _moment(differ)
+
+
 def test_a_spherical_su_column_is_reported_as_the_inline_su_is(tmp_path):
     """The spherical form's su is not propagated, inline or in a column, and
     ``CIF_MAGNETIC_SPHERICAL_ESD_NOT_STORED`` names it either way, so a
@@ -531,6 +571,74 @@ def test_a_superspace_number_beside_an_unknown_name_is_still_refused(tmp_path):
     assert "ssg_name" not in str(err.value)
 
 
+@pytest.mark.parametrize("value", ["?", "."])
+@pytest.mark.parametrize("tag", [
+    "_space_group_magn.ssg_name",
+    "_space_group_magn.ssg_number",
+    "_space_group_magn_ssg_name",
+    "_space_group_magn.transform_BNS_Pp",
+], ids=str)
+def test_an_unknown_value_on_the_next_line_states_nothing(tmp_path, tag, value):
+    """CIF allows an item's value on the line after its tag, so whether an item
+    states anything is decided from the parsed value, not from the tag's line.
+    The positive arm: the same layout with a value is still refused."""
+    without = _read_with_codes(_cr2wo6(tmp_path, "", "without"))
+    assert _read_with_codes(_cr2wo6(tmp_path, f"{tag}\n{value}",
+                                    "next_line")) == without
+    stated = _cr2wo6(tmp_path, f"{tag}\n{_SPELLINGS.get(tag, _SUPERSPACE['_space_group_magn.ssg_number'])}",
+                     "next_line_stated")
+    with pytest.raises(magcif.MagCifError):
+        _read_cr2wo6(stated)
+
+
+@pytest.mark.parametrize("prefix, columns", [
+    ("_space_group_magn_transforms.", ("id", "Pp_abc", "source")),
+    ("_space_group_magn_transforms_", ("id", "Pp_abc", "source")),
+    ("_space_group_magn_ssg_transforms.", ("id", "Pp_superspace", "source")),
+], ids=["dotted", "flat", "superspace"])
+@pytest.mark.parametrize("row", ["? ? ?", ". . .", "? . ?"])
+def test_a_loop_whose_only_row_is_unknown_states_nothing(tmp_path, prefix,
+                                                         columns, row):
+    """A template's loop with one row of ``?`` states no transform and names no
+    superspace group: the file reads as it does without the loop.  The positive
+    arm is the loop with a stated row, above and below."""
+    without = _read_with_codes(_cr2wo6(tmp_path, "", "without"))
+    loop = ("loop_\n" + "".join(f"{prefix}{c}\n" for c in columns)
+            + f"{row}\n")
+    assert _read_with_codes(_cr2wo6(tmp_path, loop, "unknown_row")) == without
+    stated = loop + "2 'b,-a,c;0,0,0' BNS\n"
+    with pytest.raises(magcif.MagCifError):
+        _read_cr2wo6(_cr2wo6(tmp_path, stated, "stated_row"))
+
+
+@pytest.mark.parametrize("tag, value", [
+    ("_space_group_magn.ssg_name", "'P(0,0,g)'"),
+    ("_space_group_magn.ssg_number", "185.1.13.1.m197.1"),
+])
+def test_an_item_second_on_its_line_is_seen(tmp_path, tag, value):
+    """An item written after another on the same line is as stated as one on
+    a line of its own: the superspace group is named, and the file is refused."""
+    path = _cr2wo6(tmp_path, f"{_TRANSFORM_LINE}  {tag} {value}", "second")
+    with pytest.raises(magcif.MagCifError,
+                       match="names a magnetic superspace group") as err:
+        _read_cr2wo6(path)
+    assert tag in str(err.value)
+
+
+@pytest.mark.parametrize("value", ["'?'", '"."', "'.'", ";\n;"])
+@pytest.mark.parametrize("tag", ["_space_group_magn.ssg_name",
+                                 "_space_group_magn.transform_BNS_Pp"])
+def test_a_quoted_unknown_or_an_empty_text_field_states_nothing(
+        tmp_path, tag, value):
+    """``transform_BNS_Pp_abc`` written ``'?'`` already reads as no setting
+    (:func:`~rietx.crystallography.magcif._value` unquotes before it looks),
+    so the items beside it say the same of the same token."""
+    sep = "" if value.startswith(";") else "  "
+    text = f"{tag}{sep}{value}" if not value.startswith(";") else f"{tag}\n{value}"
+    without = _read_with_codes(_cr2wo6(tmp_path, "", "without"))
+    assert _read_with_codes(_cr2wo6(tmp_path, text, "token")) == without
+
+
 def _transforms_loop(rows, columns=("id", "Pp_abc", "source"),
                      prefix="_space_group_magn_transforms."):
     return ("loop_\n" + "".join(f"{prefix}{c}\n" for c in columns)
@@ -605,6 +713,22 @@ def test_a_transforms_loop_is_refused_by_its_rows_sources(tmp_path, kind, flat):
     stated = _read_with_codes(_cr2wo6(tmp_path, _TRANSFORM_LINE, "stated"))
     beside = _cr2wo6(tmp_path, f"{_TRANSFORM_LINE}\n{loop}", "beside")
     assert _read_with_codes(beside) == stated
+
+
+def test_a_supercell_file_is_refused_for_the_supercell_before_its_transform(
+        tmp_path):
+    """A k != 0 file with a BNS row in a transforms loop and no
+    ``transform_BNS_Pp_abc`` is refused for the supercell, the reason that
+    stays after the transform is restated: telling it to restate the
+    transform first would send the writer to a second refusal."""
+    from tests.test_magcif import _CR2WO6, _magcif
+    path = _magcif(tmp_path, "Cr2WO6", **{**_CR2WO6, "transform": "?",
+                                          "k": "1/2 0 0"},
+                   extra="\n" + _transforms_loop([("1", _BNS_PP, "BNS")]))
+    with pytest.raises(magcif.MagCifError) as err:
+        _read_cr2wo6(path)
+    assert "magnetic supercell" in str(err.value)
+    assert "setting transform" not in str(err.value)
 
 
 @pytest.mark.parametrize("case", ["author", "author, lone CR", "description",
