@@ -111,7 +111,7 @@ The trial row is met as milestone session 3 states it.
   is selected. It learns nothing about a tab the person has left, and it cannot move anything.
   In the trial an agent that was told nothing of this named the peak at its first look.
 
-  *Done.* All seven tasks. The survey is in `docs/practice.md` § Telling an agent what the
+  *Done.* All seven tasks, in draft PR #2537. The survey is in `docs/practice.md` § Telling an agent what the
   person is looking at.
 
   *Measured.* The trial: Opus, with the skill, the fluorapatite example zoomed by a real drag to
@@ -122,7 +122,7 @@ The trial row is met as milestone session 3 states it.
   suite 19 996 passed, 580 skipped and 31 xfailed on the branch before main was merged in.
   On the merged tree (`b8232a77a`): the GUI, watch, manual and skill files, browser files included,
   1537 passed and 12 skipped; vitest 1276 passed; `svelte-check` 0 errors; CI's lint steps clean;
-  `reader_output` unchanged. The fast suite was not run again there. This WP adds 15 Python cases,
+  `reader_output` unchanged. The fast suite was not run again there. This WP adds 16 Python cases,
   2 of them browser tests that skip without playwright, and 3 page tests. The browser tests take
   5 and 10 s, once, on this machine.
 
