@@ -1969,7 +1969,9 @@ def from_instrument_gsas2(instrument: Instrument, *,
     (WP-2006 Ruling 9).
 
     Refused by name: a ``flat_plate_transmission`` or ``unstated`` geometry,
-    GSAS-II's ``Diff-type`` naming two sample kinds and neither of those; more than two
+    GSAS-II's ``Diff-type`` naming two sample kinds and neither of those (under
+    :func:`write_gsas2_instprm`'s ``strict=False`` an ``unstated`` one leaves the
+    item out and is named); more than two
     emission lines; a declared λ/n harmonic, which GSAS-II's constant-wavelength
     model has no term for; and a non-finite value, which ``repr`` spells ``inf``
     and no real program parses.
@@ -1981,10 +1983,24 @@ def from_instrument_gsas2(instrument: Instrument, *,
     negative ``axial_sl + axial_hl``.  Each would otherwise be a file this
     package wrote and does not read back.
     """
+    from .projects.export_loss import export_strict, lost
+
     source, profile, geometry = (instrument.source, instrument.profile,
                                  instrument.geometry)
     neutron = isinstance(source, NeutronSource)
-    if geometry.kind not in set(INSTPRM_DIFF_TYPES.values()):
+    if geometry.kind == "unstated" and not export_strict():
+        lines_stated = 1 if neutron else len(source.lines)
+        picked = "bragg_brentano" if lines_stated > 1 else "debye_scherrer"
+        lost("the instrument states no geometry",
+             where="instrument.geometry.kind",
+             message=(f"The instrument states no geometry, so the file has no "
+                      f"Diff-type. GSAS-II will read it as "
+                      f"{_GEOMETRY_WORDS[picked]}, from the number of "
+                      f"wavelengths. Set it there."),
+             setting="Geometry",
+             instead="GSAS-II reads " + next(
+                 k for k, v in INSTPRM_DIFF_TYPES.items() if v == picked))
+    elif geometry.kind not in set(INSTPRM_DIFF_TYPES.values()):
         raise ValueError(
             f"this instrument's geometry is {geometry.kind!r}, and GSAS-II's "
             f"Diff-type names two sample kinds: "
@@ -2076,8 +2092,9 @@ def from_instrument_gsas2(instrument: Instrument, *,
     # and a second statement of the order here would be a second grammar.
     keys = INSTPRM_CW_DOUBLET if len(lines) == 2 else INSTPRM_CW_SINGLE
     items = {k: stated[k] for k in keys}
-    items["Diff-type"] = next(k for k, v in INSTPRM_DIFF_TYPES.items()
-                              if v == geometry.kind)
+    if geometry.kind != "unstated":
+        items["Diff-type"] = next(k for k, v in INSTPRM_DIFF_TYPES.items()
+                                  if v == geometry.kind)
     if geometry.goniometer_radius_mm is not None:
         # GSAS-II writes the space and reads the key with every space stripped,
         # so this item is written `Gonio. radius` and read `Gonio.radius`.
@@ -2187,16 +2204,23 @@ def _instprm_write_reports(instrument: Instrument, shl: float,
 
 
 def write_gsas2_instprm(instrument: Instrument, path: str | Path, *,
-                        diagnostics: list[Diagnostic] | None = None) -> None:
+                        diagnostics: list[Diagnostic] | None = None,
+                        strict: bool = True) -> None:
     """Write ``instrument`` to ``path`` as a GSAS-II ``.instprm``.
 
     UTF-8, which is what GSAS-II writes and what :func:`read_gsas2_instprm`
     decodes.  See :func:`from_instrument_gsas2` for what crosses and what does
     not.
+
+    ``strict=False`` writes an instrument whose geometry is unstated with no
+    ``Diff-type`` item and names the omission in ``diagnostics=``
+    (``EXPORT_SETTING_CHANGED``), which it then requires (provisional name,
+    WP-2378).  GSAS-II fills the item in from the number of wavelengths.
     """
     from ..schemas.pattern import require_two_theta
+    from .projects.export_loss import policy
 
     require_two_theta(None, "write_gsas2_instprm()", instrument=instrument)
-    Path(path).write_text(
-        from_instrument_gsas2(instrument, diagnostics=diagnostics),
-        encoding="utf-8")
+    with policy(strict, diagnostics):
+        text = from_instrument_gsas2(instrument, diagnostics=diagnostics)
+    Path(path).write_text(text, encoding="utf-8")

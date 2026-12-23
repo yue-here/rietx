@@ -406,11 +406,10 @@ def test_the_cli_hands_the_formula_to_index_pattern(monkeypatch, capsys):
     seen = {}
 
     class _Result:
+        candidates = []
+
         def __str__(self):
             return "stub"
-
-        def best_or_none(self):
-            return None
 
     def fake(**kwargs):
         seen.update(kwargs)
@@ -420,7 +419,11 @@ def test_the_cli_hands_the_formula_to_index_pattern(monkeypatch, capsys):
     pattern = str(Path(__file__).parent / "data" / "qarr" / "zincite.prn")
     rc = main(["index", pattern, "--wavelength", "1.5405929",
                "--formula", "ZnO", "--temperature", "100"])
-    assert rc == 1
+    assert rc == 1, "exit 1 when nothing is listed, 0 when anything is"
+    assert seen["flag_contamination"] is True
     assert (seen["formula"], seen["temperature"]) == ("ZnO", 100.0)
-    main(["index", pattern, "--wavelength", "1.5405929"])
+    _Result.candidates = ["any"]
+    assert main(["index", pattern, "--wavelength", "1.5405929",
+                 "--no-flag-contamination"]) == 0
     assert (seen["formula"], seen["temperature"]) == (None, 298.0)
+    assert seen["flag_contamination"] is False
