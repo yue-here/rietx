@@ -138,8 +138,7 @@ The shipping PR comments on issue #197 saying its strain half landed —
     consistency. I haven't worked on this yet, so have a think about that." "1" is the figure
     in this PR, its axis lines dotted over the surface included. The same day he answered "yes
     on any clear calls" to the brief on one shared set of figure rules, and "go on both" to the
-    name `annotate`. The shared rules are a work package of their own, on branch
-    `figure-rules-wp`.
+    name `annotate`. The shared rules are WP-2419 (PR #2580).
   - *Done* (a ghostshift runner, on branch `wp1318-strain-surface-annotate`, which is #1620's
     head `31149f1ad` with these commits on top): `annotate: bool = True` on
     `plot_strain_surface`. `False` leaves the sentence out, with the strip of page that held
