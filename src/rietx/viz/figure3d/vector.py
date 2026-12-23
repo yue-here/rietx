@@ -9,22 +9,24 @@ test is bought here by cutting things up (D2):
 - **An atom is the ellipse its ellipsoid projects to.**  Under a parallel
   projection that is exact: with ``A`` the top two rows of ``R·M``, the
   outline is the ellipse of shape matrix ``A·Aᵀ`` round the projected centre.
-- **A bond half is trimmed where its axis leaves its own atom**, solving
-  ``|M⁻¹(p − pos)| = 1`` along the axis, and the rest is **cut into pieces**
-  no longer than :data:`piece length <PIECE_FLOOR>`, so a bond passing behind
-  a third atom sorts piece by piece.  A piece is the outline an open cylinder
-  projects to, a rectangle closed by two half-ellipses.
-- **Lines are cut the same way**, so a cell edge behind an atom is hidden
-  where it passes behind it and not along its whole length.
+- **A stick or line is drawn only where it is outside every atom**
+  (:class:`_Solids`), its own and any it passes through, and the rest is **cut
+  into pieces** no longer than :data:`piece length <PIECE_FLOOR>`, so a bond
+  passing behind a third atom sorts piece by piece.  :func:`joined` puts back
+  together the pieces that nothing drawn between them overlaps.  A piece is
+  the outline an open cylinder projects to, a rectangle closed by two
+  half-ellipses.
 - **Of atoms sharing a position** (a mixed site) the one reaching nearer the
   viewer is drawn last, each atom's rings straight after it, and a stick or
-  line ending there is trimmed at the largest of them.
+  line ending there starts outside the largest of them.
 - **A polyhedron face is one polygon**: coplanar triangles are merged, and
   each face keys on the centroid of its own corners, so a centre atom sorts
   between its polyhedron's back and front faces.  A filled ring, or a named
   face on one plane, is one polygon too, though its corners lie on that plane
   only to within :data:`.rings.PLANAR_RING_TOLERANCE`; a named face off any
-  plane is a hull, drawn face by face as a polyhedron is.
+  plane is a hull, drawn face by face as a polyhedron is.  Its corners are atom
+  centres, so it is cut back to where it leaves the atoms there, and its edges
+  to where a stick or line running along them hides it (:func:`_cut_back`).
 
 Shading is gradients from ``LOOK`` (D3).  An atom takes one radial gradient,
 whose circles spread from the specular highlight and drift toward the light
@@ -34,11 +36,13 @@ shade in one gradient is approximate, by about two levels in 255 on average,
 and an ellipsoid's by a few more, its normals transforming by M⁻ᵀ.  A
 stick takes a linear gradient across its width, which is exact: a cylinder's
 shade is constant along every line parallel to its axis.  Depth cueing fades
-each primitive by its depth key, so it is per element rather than per pixel.
+within a shape: it is in an atom's fitted stops, and it is a gradient along a
+line, a stick and a face, whose depth is linear.  An outline is drawn inside
+the shape, as wide as the band the raster's depth step inks.
 
 What is left of the crossing fault (1470's ``mpl_baseline.py``) is
-interpenetration: a translucent face cutting a vertex atom, two large
-ellipsoids overlapping.  Nothing here splits those (Non-goals).
+interpenetration away from a corner: two large ellipsoids overlapping are
+drawn whole, the nearer centre last.  Nothing here splits those (Non-goals).
 """
 
 from __future__ import annotations
