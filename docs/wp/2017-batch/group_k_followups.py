@@ -73,7 +73,8 @@ def weak_phase_by_mode() -> None:
             out = []
             for mode in ("rietveld", "pawley", "lebail"):
                 r = rx.Refinement(_weak(scale), ps._instrument(ps.TRUE_BKG),
-                                  history=False).fit(data, mode=mode)
+                                  history=False).fit(data, mode=mode,
+                                                      plan="mccusker_default")
                 out.append(f"{mode} {'FLAGGED' if CODE in {d.code for d in r.diagnostics} else 'silent'}")
             print(f"{sigma:.1f} sigma, seed {seed}: " + ", ".join(out), flush=True)
 

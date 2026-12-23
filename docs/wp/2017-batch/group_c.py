@@ -192,7 +192,7 @@ def fit_one(task: dict) -> dict:
         counts = {"n_solve": 0, "n_projected_cg": 0, "max_pcg_columns": 0}
         name = constant if constant in SHIPPED else None
         with patched(name, value), spied(counts):
-            result = ref.fit(data, mode="pawley", **kw)
+            result = ref.fit(data, mode="pawley", plan="mccusker_default", **kw)
             seen = counts["n_solve"]
             bccg.solve(np.eye(2), np.ones(2))
             row["spy_counts_a_call"] = counts["n_solve"] == seen + 1
