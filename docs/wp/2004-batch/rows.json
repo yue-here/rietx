@@ -737,17 +737,17 @@
   "class": "W",
   "route": "thresholds of a warning or of the suggestion list: to the maintainer",
   "evidence": "R2 0.95 above which a candidate leaves the ranked list (variance inflated 20x) or two candidates merge into one group (suggest.py comments); no measurement or source recorded beside it",
-  "applied": false
+  "applied": true
  },
  {
   "name": "rietx.schemas.suggest.SUGGEST_GROUP_R2",
   "value": 0.95,
   "where": "src/rietx/schemas/suggest.py:46",
-  "tier": 3,
+  "tier": 2,
   "class": "W",
   "route": "thresholds of a warning or of the suggestion list: to the maintainer",
   "evidence": "R2 0.95 above which a candidate leaves the ranked list (variance inflated 20x) or two candidates merge into one group (suggest.py comments); no measurement or source recorded beside it",
-  "applied": false
+  "applied": true
  },
  {
   "name": "rietx.schemas.suggest.SUGGEST_MIN_GAIN",
@@ -757,6 +757,6 @@
   "class": "W",
   "route": "thresholds of a warning or of the suggestion list: to the maintainer",
   "evidence": "statistic tier 2 (the Rao score gain; Rao 1948, not read here), threshold the 3 sigma point of chi2_1 scaled by max(chi2_red, 1), a 3 sigma that is rietx's own by the table's precedents; calibrated on one LaB6 fixture (suggest.py comment); it gates a ranked list, not a warning, so the blind check routed it to the generality judge, a close call; kept in the batch since the floor decides what the report suggests",
-  "applied": false
+  "applied": true
  }
 ]

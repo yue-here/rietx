@@ -128,16 +128,17 @@ Claude, and listed under **Settled for you**.
   removed. Findability means documentation, with the skill row "as concise as possible".
   Source:
   [WP-1944](wp/1944-the-structural-plan-frees-extinction-only-where-declared.md).
-- **2026-11-30, Yue.** The agent skill states directions without the evidence behind them:
-  "Can't we just put the directions in the skill without loads of unused supporting
-  evidence". Source: [WP-2008](wp/2008-the-skill-read-against-the-table.md).
-- **2026-12-09, Yue.** The skill gives a few strong general guidelines, and removing beats
-  adding: "as agentic reasoning becomes stronger, we won't have to hold its hand as much". The
-  first guideline is that an agent asks whether a parameter is physically meaningful. Source:
-  [WP-2008](wp/2008-the-skill-read-against-the-table.md).
+- **2026-12-22, Yue.** "A believable value is more important than a better fit. If we're not
+  clear about whether or not we should free other things, then I think we just drop that
+  information." `Refinement.summary()` no longer counts parameters worth freeing
+  (replaces 2026-12-09). Source: [WP-2350](wp/2350-the-audit-rows-2002-handed-to-nobody.md).
+- **2026-12-09, Yue.** The skill gives a few strong guidelines, without their evidence
+  (2026-11-30), and removing beats adding: "as agentic reasoning becomes stronger, we won't
+  have to hold its hand as much". The first: ask whether a parameter is physically
+  meaningful. Source: [WP-2008](wp/2008-the-skill-read-against-the-table.md).
 - **2026-12-10, Yue.** An agent stops "once the fit is good enough to answer the question the
-  experiment was designed to ask". Neutron guidance goes to its own skill file. So does series work: "the core refinement concepts are in the
-  main skill", and an agent opens the other files for advanced work. Source: [WP-2008](wp/2008-the-skill-read-against-the-table.md).
+  experiment was designed to ask". Neutron guidance and series work get their own skill
+  files: "the core refinement concepts are in the main skill". Source: [WP-2008](wp/2008-the-skill-read-against-the-table.md).
 
 - **2026-12-22, Yue.** No print, exit status or GUI badge picks one cell or extinction
   class: "remove it". A caller may still ask with `best_or_none()`. Source:
