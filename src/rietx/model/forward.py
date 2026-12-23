@@ -119,6 +119,7 @@ from ..schemas.common import Mode, phase_modes
 from ..schemas.instrument import (
     CAPILLARY_OFFSETS,
     HUMP_FIELDS,
+    NEUTRON_SOURCE_KINDS,
     PEAK_FIELDS,
     BackgroundChebyshev,
     BackgroundFixedPlusChebyshev,
@@ -7010,7 +7011,7 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
         # The source decides the radiation, exactly as it decides f_anom: a
         # neutron source resolves bound coherent scattering lengths instead of
         # X-ray form factors, and the two are mutually exclusive.
-        neutron = instrument.source.kind == "neutron_cw"
+        neutron = instrument.source.kind in NEUTRON_SOURCE_KINDS
         # Le Bail and Pawley intensities and an hkl phase's table (PONKCS) are
         # one number per hkl, not computed from the atoms, so no f′ enters and
         # an edge the table cannot cross refuses nothing there (WP-2416)

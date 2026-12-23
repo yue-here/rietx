@@ -199,6 +199,7 @@ from .schemas.instrument import (
     CAPILLARY_OFFSETS,
     DEBYE_SCHERRER_POLARIZATION,
     KA2_RATIO,
+    NEUTRON_SOURCE_KINDS,
     Instrument,
 )
 from .schemas.interval import PARAMETER_INTERVAL_LEVEL, PARAMETER_INTERVAL_MAX_REFITS
@@ -14433,7 +14434,7 @@ def _species_fallback_diagnostics(structure: Structure,
     """
     from .crystallography.scattering import detect_fallback
 
-    if instrument.source.kind in ("neutron_cw", "neutron_tof"):
+    if instrument.source.kind in NEUTRON_SOURCE_KINDS:
         return []
     # {raw species label -> (SpeciesFallback, [atom paths])}; grouped by the
     # label as written so two different ions of the same element (Fe2+ *and*

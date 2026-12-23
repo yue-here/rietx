@@ -41,6 +41,7 @@ from ..model.forward import CompiledModel
 from ..optimize.qpa import unmeasured_reason
 from ..params.vector import BANK_SIZE_UNITS
 from ..schemas.instrument import (
+    NEUTRON_SOURCE_KINDS,
     BackgroundChebyshev,
     BackgroundFixedPlusChebyshev,
     BackgroundManual,
@@ -689,8 +690,8 @@ def _write_refinement_metadata(block, result: RefinementResult,
         ("_pd_instr_geometry",
          "?" if instrument.geometry.kind not in _INSTR_GEOMETRY
          else text("_pd_instr_geometry", _INSTR_GEOMETRY[instrument.geometry.kind])),
-        ("_diffrn_radiation_probe", "neutron" if instrument.source.kind == "neutron_cw"
-         else "x-ray"),
+        ("_diffrn_radiation_probe", "neutron"
+         if instrument.source.kind in NEUTRON_SOURCE_KINDS else "x-ray"),
     ]
     absorption = result.absorption
     if absorption is not None and absorption.skipped is None:
@@ -949,7 +950,7 @@ def _dispersion(instrument: Instrument, phase) -> dict[str, tuple[float, float, 
     from ..crystallography.dispersion import normalize_element, resolve
 
     source = instrument.source
-    if (source.kind in ("neutron_cw", "neutron_tof") or source.dispersion is None
+    if (source.kind in NEUTRON_SOURCE_KINDS or source.dispersion is None
             or not phase.atoms):
         return None
     overrides = source.dispersion.overrides or {}
@@ -1003,7 +1004,7 @@ def refinement_cif_doc(result: RefinementResult, structure: Structure,
         require_matched_axis(pattern, "refinement_cif_doc()", instrument=instrument)
     doc = gemmi.cif.Document()
     agreement = {row.name: row for row in result.phase_agreement}
-    probe = "neutron" if instrument.source.kind == "neutron_cw" else "xray"
+    probe = "neutron" if instrument.source.kind in NEUTRON_SOURCE_KINDS else "xray"
     taken: set[str] = set()
     volume_su = {row.phase_index: row.stderr for row in result.cell_volumes or []}
     # every row of ``parameters`` refined (WP-1999), so one with no esd is a

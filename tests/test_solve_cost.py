@@ -542,6 +542,45 @@ def _blind_cost(ref, data, structure, nuisance="scale"):
                                        nuisance=nuisance)
 
 
+@pytest.mark.parametrize("nuisance", ["pawley", "scale"])
+@pytest.mark.parametrize("marked", [0, 1])
+def test_a_declared_pawley_phase_is_blinded_like_any_other(two_phase, nuisance, marked):
+    """``intensities="pawley"`` changes nothing in a structure-free fit, but the
+    blind compile is a Rietveld one and honoured it: the truth scored 702 times
+    the floor with the solved phase marked, and the ``"scale"`` floor rose 1400
+    times with the impurity marked."""
+    ref, _ = two_phase
+    plain = ref.fitted_structure
+    st = plain.model_copy(deep=True)
+    st.phases[marked].intensities = "pawley"
+    assert solve_cost.blind_structure(st, 0, nuisance) == \
+        solve_cost.blind_structure(plain, 0, nuisance)
+
+
+def test_an_hkl_phase_impurity_is_blinded_past_its_table(two_phase):
+    """CaF₂ 111 at 28.27° lies just below the range and its tail reaches in, so
+    a table extracted over the range has no row for it and draws it at zero.
+    The refusal names ``blind_structure``, which must then clear it."""
+    ref, data = two_phase
+    limits, ins = (28.35, 119.0), ref.fitted_instrument
+    r = rx.Refinement(ref.fitted_structure, ins, history=False)
+    r.fit(data, mode="pawley", telemetry=False, two_theta_limits=limits,
+          plan=rx.RefinementPlan(stages=[rx.Stage("b", ["instrument.background.*"])]))
+    st = rx.Structure(phases=[ref.fitted_structure.phases[0], r.extracted_phase(1)])
+
+    def built(structure, nuisance="pawley"):
+        model = compile_model(structure, ins, data, mode="rietveld", two_theta_limits=limits)
+        return SolveCost.from_model(model, _values(structure, ins), nuisance=nuisance)
+
+    with pytest.raises(ExtractionRefused, match=r"\(1, 1, 1\).*blind_structure"):
+        built(st)
+    cost = built(solve_cost.blind_structure(st, 0, "pawley"))
+    want = built(solve_cost.blind_structure(ref.fitted_structure, 0, "pawley"))
+    assert cost.chi2_floor == pytest.approx(want.chi2_floor, rel=1e-9)
+    # under "scale" the table is the impurity's profile and stays
+    assert solve_cost.blind_structure(st, 0, "scale").phases[1].intensities == "extracted"
+
+
 def test_chi2_does_not_depend_on_the_impurity_s_stored_scale(two_phase):
     """The stored impurity scale is a free nuisance coefficient, so χ² cannot
     depend on it.  Swept over eight decades (1e-4 is near the fixture's; 1 is
@@ -726,6 +765,98 @@ def test_the_harmonic_is_not_refused_under_scale_or_on_the_solved_phase(harmonic
     # Scale 1 to rounding means every line's reflections are in the cost: one
     # dropped λ/2-only reflection leaves its peak unexplained and moves it.
     assert cost.chi2(_f2(model, v))[1] == pytest.approx(1.0, rel=1e-9)
+
+
+# -- a column the compiled atoms leave empty (#2081) ------------------------------
+#
+# Sr at (0, ¼, z) is the I m m a structure's first atom placed in I m m m, where
+# it sits on 8l with y = ¼: its images differ by (0, ½, 0), so every k-odd
+# reflection has |F|² = 0.  Four of the 38 come out of the sum at exactly 0 (the
+# rest at ~1e-28), and those four columns were dropped: a floor of 84.2 on
+# noise-free data whose floor is 0.
+
+_ORTHOHEX = (4.0 * 3 ** 0.5, 4.0, 9.0, 90, 90, 90)
+_DROPPED = ("(5, 1, 2)", "(1, 3, 2)", "(3, 3, 2)", "(6, 1, 3)")
+
+
+def _orthohex(group, atoms, cell=_ORTHOHEX):
+    return rx.Phase(name="t", space_group=group, cell=_cell(*cell), scale=rx.Parameter(value=1.0),
+                    atoms=[_atom(f"{s}{i}", s, x, y, z, 1.0) for i, (s, x, y, z) in enumerate(atoms)])
+
+
+@pytest.fixture(scope="module")
+def imma():
+    ins = rx.Instrument.bragg_brentano(radiation="CuKa1")
+    ins.source.dispersion = None
+    truth = rx.Structure(phases=[_orthohex("I m m a", [("Sr", 0.0, 0.25, 0.12),
+                                                         ("O", 0.25, 0.02, 0.25)])])
+    flat = _flat(8.0, 100.0)
+    y = np.asarray(compile_model(truth, ins, flat, mode="rietveld").evaluate(_values(truth, ins)))
+    y = y / y.max() * 1e4 + 300.0
+    data = PatternData(two_theta=flat.two_theta, intensity=list(y), sigma=list(np.sqrt(y)))
+    special = rx.Structure(phases=[_orthohex("I m m m", [("Sr", 0.0, 0.25, 0.12)])])
+    return ins, data, special
+
+
+def test_refuses_a_column_the_held_atoms_leave_empty_on_the_solved_phase(imma):
+    ins, data, special = imma
+    model = compile_model(special, ins, data, mode="rietveld")
+    with pytest.raises(ExtractionRefused, match="the solved phase has 4 reflection") as err:
+        SolveCost.from_model(model, _values(special, ins))
+    assert err.value.reason == "empty_column"
+    assert all(h in str(err.value) for h in _DROPPED)
+    assert "blind_structure" in str(err.value)
+
+
+def test_refuses_a_pawley_nuisance_column_the_held_atoms_leave_empty(imma):
+    """Under ``"pawley"`` the ``live`` filter dropped them (81 of 85 columns);
+    under ``"scale"`` the column is the impurity's own profile, zero there by
+    right, and the same phase is accepted."""
+    ins, data, _ = imma
+    other = _orthohex("P 1", [("O", 0.11, 0.17, 0.29)], cell=(5.1, 6.3, 7.7, 90, 90, 90))
+    st = rx.Structure(phases=[other, _orthohex("I m m m", [("Sr", 0.0, 0.25, 0.12)])])
+    model, v = compile_model(st, ins, data, mode="rietveld"), _values(st, ins)
+    with pytest.raises(ExtractionRefused, match="nuisance phase 1 has 4 reflection") as err:
+        SolveCost.from_model(model, v, background="held", nuisance="pawley")
+    assert err.value.reason == "empty_column"
+    assert all(h in str(err.value) for h in _DROPPED)
+    assert SolveCost.from_model(model, v, background="held", nuisance="scale").n_nuisance == 1
+
+
+@pytest.mark.parametrize("arm", ["generic", "blind"])
+def test_an_accepted_cost_is_byte_identical_with_the_empty_column_check(imma, arm, monkeypatch):
+    """The positive arms: a held atom on a general position, and the special
+    one through ``blind_structure``.  No column is empty, the floor is 0 to
+    rounding, and the check enters none of the arithmetic."""
+    ins, data, special = imma
+    st = (rx.Structure(phases=[_orthohex("I m m m", [("O", 0.11, 0.17, 0.29)])]) if arm == "generic"
+          else solve_cost.blind_structure(special, 0, "pawley"))
+    model, v = compile_model(st, ins, data, mode="rietveld"), _values(st, ins)
+    cost = SolveCost.from_model(model, v)
+    assert np.all(np.asarray(cost.M0.diagonal()) > 0)
+    assert abs(cost.chi2_floor) <= 1e-9 * cost.c
+    monkeypatch.setattr(solve_cost, "_refuse_empty_columns", lambda *a: None)
+    bare = SolveCost.from_model(model, v)
+    assert (cost.M0 != bare.M0).nnz == 0
+    assert np.array_equal(cost.V, bare.V) and np.array_equal(cost.b, bare.b)
+    assert cost.c == bare.c and cost.chi2_floor == bare.chi2_floor
+
+
+def test_a_zero_reflection_outside_the_fitted_range_is_not_refused(imma):
+    """#580: a reflection with no point to fit has a zero column and does not
+    move χ², so only the fitted range is read.  The compile lists only what
+    the range reaches, so the four are taken out of it by emptying their
+    frozen windows, the one thing ``_in_range`` reads."""
+    ins, data, special = imma
+    model, v = compile_model(special, ins, data, mode="rietveld"), _values(special, ins)
+    cp = model.phases[0]
+    zero = np.flatnonzero(_f2(model, v) == 0)
+    assert zero.size == 4 and np.all(_in_range(cp)[zero])
+    win = np.array(cp.win)
+    win[:, zero, 1] = win[:, zero, 0]
+    cp.win = win
+    assert not np.any(_in_range(cp)[zero])
+    solve_cost._refuse_empty_columns(model, v, 0, "pawley")
 
 
 # -- texture at a stated March-Dollase r (WP-2109) --------------------------------
