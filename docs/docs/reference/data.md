@@ -60,7 +60,7 @@ It is `None` on a parameter that was never free, and on a free one whose esd cou
 | `PatternData.two_theta` | `list[float]` or `None` | `None` | 2θ in degrees, strictly increasing |
 | `PatternData.tof` | `list[float]` or `None` | `None` | neutron flight time in µs, strictly increasing |
 | `PatternData.intensity` | `list[float]` | required | measured intensity, one value per point |
-| `PatternData.intensity_basis` | `"counts"`, `"density"` or `None` | `None` | whether a channel holds counts or counts per µs; `None` means the file did not say or contradicts itself, and a fit of a bank refuses it. Read on a flight-time axis only |
+| `PatternData.intensity_basis` | `"counts"`, `"density"` or `None` | `None` | whether a channel holds counts or counts per µs; `None` means the file did not say, states a unit that settles neither basis (`Counts per microAmp.hour`) or contradicts itself, and a fit of a bank refuses it. Read on a flight-time axis only |
 | `PatternData.sigma` | `list[float]` or `None` | `None` | per-point esd from the file; `None` selects the Poisson fallback |
 | `PatternData.excluded_regions` | `list[tuple[float, float]]` | `[]` | intervals left out of the fit, on whichever axis is set |
 | `PatternData.metadata` | `dict[str, str]` | `{}` | what the reader found in the file header |

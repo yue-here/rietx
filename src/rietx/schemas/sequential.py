@@ -626,8 +626,9 @@ class DirectionGap(Base):
 
 
 class DirectionCost(Base):
-    """One pattern's least-squares cost in the forward and backward chains
-    (WP-1453, option 1, ruled by the maintainer 2026-11-21).
+    """One pattern's least-squares cost in the forward and backward chains.
+
+    WP-1453, option 1, ruled by the maintainer 2026-11-21.
 
     A row of :attr:`SeriesResult.direction_costs`, written by
     ``sequential._direction_costs`` under ``direction="both"``.  A cost

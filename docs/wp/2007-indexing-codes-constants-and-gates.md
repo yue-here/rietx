@@ -40,6 +40,29 @@ ranking over one population and is the regression gate, not a family.
 
 ### Inherited
 
+- **2026-12-23, from the issue triage (#2526, a bug): the ambiguity sweep loses LaB6's cubic
+  partner when the tetragonal cell is the fitted one.** The tetragonal P cell (a/√2, a/√2, a) gives
+  the same powder lines as cubic P a. On SRM 660c's picked list `ambiguity_partners` returns the
+  cubic partner for the exact cell and none for the cell the search fits, (2.93921, 2.93921,
+  4.15475), whose c/(a√2) is 4.6e-4 short. That candidate then reads as swept with nothing found.
+  *Reproduced at `a46df2922`* (Windows, `[dev]`) with the issue's script. It read `low` in that run
+  for other reasons, so no wrong grade is shown.
+  *Which test drops it, measured here.* The absent-extras refutation (`extras_absent_in_range`),
+  never the match against the observed lines.
+  - `_extra_mask` calls a partner's line "extra" once it is more than the median σ(Q) from every
+    line of the parent, 8.0e-6 Å⁻² here. The exact cell has no extra in range. A strain of 1e-5
+    already gives 9, all counted absent, and the fitted cell gives 26 with 24 absent.
+  - The same 3σ window fails the parent's own lines: 23 of the exact cell's 24, and 36 of the
+    fitted cell's 39, have no observed line inside it. The observed lines sit a median 0.026° from
+    the certified positions, and taking that offset out changes neither count much (23 and 38).
+  - So a partner is refuted for missing lines the parent misses as well. The exact cell keeps its
+    partner only because no line of the partner counts as extra.
+
+  **It bears on this WP's rows** for `AMBIGUITY_DISCREPANCY_SLACK` and `fom.MATCH_SIGMA`, both
+  `unaudited`: any count of how often the sweep finds a partner on a real list moves with the fix.
+  *A direction, not tested:* an extra counts as absent only where the parent's nearest line passes
+  the same window. Mike's to decide (indexing), and he offered to take it.
+
 - **2026-12-17, from [1924](1924-a-monoclinic-search-inside-its-ceiling.md) (closed): two
   dichotomy caps with no benchmark row, and an acceptance nobody has judged.**
   (1) `dichotomy.MAX_HARVEST` (20 000 accepted leaves a unit) and `dichotomy.MAX_GRID_BYTES`

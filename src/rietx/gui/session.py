@@ -1947,6 +1947,9 @@ class GuiSession:
         mode = p.doc.mode
         rows = {row.path: row for row in p.parameters()}
         table = p.refinement._prepare_table(restore=False)
+        # an "auto" closing window is settled from this table, as a fit settles
+        # it from its own (#1854)
+        plan = plan._settled_for(table.would_free(plan._stage_globs()))
 
         stages: list[dict] = []
         for stage in plan.stages:
@@ -2024,7 +2027,7 @@ class GuiSession:
         # the rows the closing stage's fix takes back from its frees: a tied,
         # locked or held row its literals name was never free to keep fixed
         closing_entry = None if closing is None else {
-            "name": closing.name, "window_area_tol": plan.closing_window_tol,
+            "name": closing.name, "window_area_tol": plan._settled_closing_tol,
             "fixes": [path for path in closing.turn_off
                       if rows[path].refinable
                       and any(fnmatchcase(path, g) for g in closing.turn_on)],
@@ -2815,6 +2818,12 @@ class GuiSession:
             if refused:
                 raise GuiError(refused, where=["kind"], code=(
                     "NO_ATOMS" if p.doc.mode == "rietveld" else "METHOD_UNAVAILABLE"))
+            # a project saved by 1.14.0 can hold a bare moment ion; it opens,
+            # and every fit of it refuses
+            try:
+                p.refinement.structure._refuse_unstated_moment_ions()
+            except ValueError as exc:
+                raise GuiError(str(exc), code="MODEL_REFUSED", where=["kind"]) from None
         summarize = _summarize_refinement
         ticked = None
         if kind == "fit" and body.get("ticked"):
@@ -5128,7 +5137,12 @@ class GuiSession:
         from . import preview
 
         self._require_idle(writes=False)
-        return preview.evaluate(self._need_project(), body)
+        try:
+            return preview.evaluate(self._need_project(), body)
+        except ValueError as exc:
+            # a model the compile refuses (a stored bare moment ion) is an
+            # answer for the person, not an internal error
+            raise GuiError(str(exc), code="MODEL_REFUSED") from None
 
     def background(self, hold: list[str] | None = None) -> Packed:
         """The background curve and the band it may move in, writing nothing
@@ -5142,6 +5156,8 @@ class GuiSession:
             return background.answer(self._need_project(), hold)
         except background.UnknownHold as exc:
             raise GuiError(str(exc), where=exc.missing) from exc
+        except ValueError as exc:
+            raise GuiError(str(exc), code="MODEL_REFUSED") from None
 
     def report(self, plan: str | None = None) -> dict:
         """The three-layer :class:`FitReport` for the last fit, plus what applies.
@@ -7968,6 +7984,8 @@ def _as_structure(payload, uploads=None, context=None) -> Structure:
     The list is the sixth form (WP-2131): the New project dialog lists several
     phases, each a CIF or a typed cell, and their phases are concatenated in
     the order given.  An empty list is the pattern-only project, as ``None``.
+    A member's own ``restraints`` are refused rather than dropped: their phase
+    indices count within the member, and the join does not re-key them.
 
     Every route into the model passes through here, which is where the species
     check belongs: a structure carrying a scattering species no form-factor table
@@ -7997,12 +8015,27 @@ def _as_structure(payload, uploads=None, context=None) -> Structure:
         # the joined list, so a refused atom's path carries its phase index in
         # the project rather than in its own file
         phases: list = []
-        for item in payload:
+        for i, item in enumerate(payload):
             if _is_typed_cell(item) and not str(item.get("name") or "").strip():
                 # two unnamed cells would both be "phase"; a number from the
                 # joined list keeps them apart, in the CIF reader's phase_N form
                 item = {**item, "name": f"phase_{len(phases) + 1}"}
-            phases.extend(_structure_form(item, uploads).phases)
+            member = _structure_form(item, uploads)
+            if member.restraints:
+                # the join keeps phases only, and a row's phase indices are
+                # its member's, so carrying it means re-keying it: until then
+                # a silent drop becomes a refusal (#1653 item 3)
+                names = ", ".join(repr(p.name) for p in member.phases)
+                raise GuiError(
+                    f"structure member {i} ({names}) carries "
+                    f"{len(member.restraints)} structure-level restraint(s), "
+                    "which joining a list of structures cannot carry yet: "
+                    "their phase indices count within the member, not the "
+                    "joined structure. Send the member without them, or send "
+                    "the joined structure as one inline structure whose "
+                    "restraints count phases in the joined list.",
+                    where=[f"structure.{i}.restraints"])
+            phases.extend(member.phases)
         structure = Structure(phases=phases)
     else:
         structure = _structure_form(payload, uploads, context)

@@ -1991,9 +1991,14 @@ def indexing_probes(state):
 
     def picked(p):
         enter(p)
-        if not p.locator("table.lines tbody tr").count():
-            p.locator(".foot").get_by_role("button", name="Pick peaks", exact=True).click()
-        _see(p.locator("table.lines tbody tr"), timeout=60_000)
+        # the list arrives after the steps are drawn, and only an unpicked
+        # pattern has the button: wait for one of the two before choosing
+        rows = p.locator("table.lines tbody tr")
+        pick = p.locator(".foot").get_by_role("button", name="Pick peaks", exact=True)
+        rows.or_(pick).first.wait_for(state="attached", timeout=30_000)
+        if not rows.count():
+            pick.click()
+        _see(rows, timeout=60_000)
 
     def r199(p):
         enter(p)

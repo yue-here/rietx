@@ -49,6 +49,7 @@ exact rather than contingent on a*·R = R·a*.  Conventions and conversions:
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -749,6 +750,41 @@ def structure_factors_squared_columns(
                                      axes, orbit=orbit)
         rows.append(_abs2(A) if B is None else _abs2(A) + _abs2(B))
     return np.stack(rows)
+
+
+def structure_factors_squared_lines(
+    hkl: np.ndarray,
+    d: np.ndarray,
+    sites: PhaseSites,
+    line_sites: Sequence[PhaseSites],
+    xyz: np.ndarray,
+    occ: np.ndarray,
+    biso: np.ndarray,
+    uaniso: np.ndarray | None = None,
+    astar: np.ndarray | None = None,
+) -> list[np.ndarray]:
+    """:func:`structure_factors_squared` per emission line, one (N,) a line.
+
+    ``line_sites[l]`` is ``sites`` with line l's f′ + i·f″ on it, or ``sites``
+    itself where the line shares line 0's (``dispersion.resolve_lines``); a
+    shared line gets line 0's array, the same object.  Every line diffracts
+    at the same s = 1/2d, so the orbit sums and the Debye-Waller factors are
+    built once and only the amplitudes follow f(λ) = f₀(s) + f′(λ) + i·f″(λ).
+    Entry l is bit for bit ``structure_factors_squared(hkl, d, line_sites[l],
+    ...)``.
+    """
+    xp = get_backend()
+    stol = 1.0 / (2.0 * xp.asarray(d, dtype=np.float64))  # s = sinθ/λ = 1/(2d)
+    h = xp.asarray(hkl, dtype=np.float64)
+    axes = _hkl_axes(hkl)
+    orbit = _site_orbits(h, sites, xyz, uaniso, astar, axes)
+    built: dict[int, np.ndarray] = {}
+    for own in line_sites:
+        if id(own) not in built:
+            A, B = _structure_factors_ab(h, stol, own, xyz, occ, biso, uaniso,
+                                         astar, axes, orbit=orbit)
+            built[id(own)] = _abs2(A) if B is None else _abs2(A) + _abs2(B)
+    return [built[id(own)] for own in line_sites]
 
 
 def d_f2_d_sites(

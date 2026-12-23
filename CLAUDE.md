@@ -731,9 +731,9 @@ projects: `gui/CLAUDE.md`, loaded under `gui/`.
   average** ⟨|F|²⟩ = |A|² + |B|² over the *same* orbit sums (A: f₀+f′, B: f″); B ≡ 0 recovers
   |F|² bit-identically, which constrains the fp *association order* in `_orbit_terms`. f′/f″ are
   frozen at stage compile onto `PhaseSites.f_anom` — species and λ only, and λ is frozen per stage
-  (WP-1134) — so they can never be a function of θ. One |F|² is shared across emission lines,
-  *guarded* rather than smeared: `dispersion.resolve` raises when a line differs from the primary
-  by more than 1 % of Z, and an edge inside the range is refused too, `Dispersion.overrides`
+  (WP-1134) — so they can never be a function of θ. An emission line whose f′ or f″ is not
+  line 0's to `dispersion.LINE_SHARE_TOL` has its own |F|² (WP-2416), so a reader of |F|² takes
+  `CompiledModel._line_f2`. A line inside an edge interval is refused, `Dispersion.overrides`
   taking measured pairs. It is the **only** correction needing no information the caller lacks
   (species and λ suffice), which is why WP-1001 made it the default; `dispersion = None` declines
   it, reproduces every ≤ v0.6 number bit-identically, and says so through

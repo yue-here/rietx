@@ -363,6 +363,8 @@ def test_maximise_fills_the_window_and_restores_it(browser, gui, width):  # noqa
     url, _ = gui
     page = _open_next(browser, url, width)
     _toggle(page)
+    # the History tab's count is an answer of its own, and widens the tab
+    page.wait_for_selector("section.bottom .count")
     page.mouse.move(0, 0)
     marks = ["header.topbar > *", "section.graphs", "section.graphs .plot", "section.model",
              "section.model > .tabs", ".actions", ".actions .go > *", "section.bottom",
@@ -436,6 +438,7 @@ def test_the_maximise_button_stays_inside_a_narrow_window(browser, gui, density)
     client.post("/api/settings", {"ui": {"density": density}})
     page = _open_next(browser, url, 400)
     _toggle(page)
+    page.wait_for_selector("section.bottom .count")
     for tab in ("Console", "History", "Report"):
         page.locator("section.bottom").get_by_role("tab", name=re.compile(f"^{tab}")).click()
         if tab == "History":
