@@ -2465,7 +2465,12 @@ class Phase(_InheritsDeclaredDefaults):
     @model_validator(mode="after")
     def _nonempty(self) -> "Phase":
         if not self.atoms:
-            raise ValueError(f"phase {self.name!r} has no atoms")
+            raise ValueError(
+                f"phase {self.name!r} has no atoms. For a Pawley or Le Bail fit "
+                "of a cell with no structure, "
+                "rietx.schemas.structure.lebail_scaffold(space_group, (a, b, c, "
+                "alpha, beta, gamma)) builds the Structure: it holds one "
+                "placeholder atom, which those fits keep fixed")
         return self
 
     @model_validator(mode="after")

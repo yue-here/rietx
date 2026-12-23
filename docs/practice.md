@@ -718,7 +718,7 @@ data point not used for refinement". It states no meaning for a null.
 
 | Program | What it does with the column |
 |---|---|
-| rietx | Reads it as 1/σ² when every entry is ≥ 0 and one is positive; a zero excludes its own point. Any negative or null entry drops the whole column to the Poisson σ (checked (source), `io/formats/pdcif.py`) |
+| rietx | Reads it as 1/σ² when every entry is ≥ 0 and one is positive; a zero excludes its own point. Any negative or null entry drops the whole column to the Poisson σ. A column that grows with the intensity, as esds do, is still read as 1/σ², with a warning since 2026-12-23 (#1449) (checked (source), `io/formats/pdcif.py`) |
 | GSAS-II 5.8.4 | `G2pwd_CIF.py:300-306` turns a null into a weight of 0 and passes a negative through unchecked. The line that would use the result, `w = np.array(vl)`, is commented out (`:334`). The weights come from the intensity's own su, else √y, whatever the weight column holds (checked (source); PyCifRW parses `?` and `.` as `None` and `-0.5` as itself, ran) |
 | MAUD 3.07 | `CIFDataFile.java:161, 219` sets each weight from √I and reads no weight or su column (checked (source) at tag v3.07) |
 | FullProf 8.20 | No pdCIF data input in the manual (checked (manual)) |

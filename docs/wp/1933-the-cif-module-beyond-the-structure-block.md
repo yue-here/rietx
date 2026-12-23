@@ -183,8 +183,6 @@ and alert lists are in 1319's Context.
 
 - **2026-11-08, from the issue triage (#1450): a (3+1)D superspace CIF on the nuclear path is refused with the wrong cause, or read as its average structure in silence.** A Jana-style file states its symmetry as `_space_group_ssg_name` plus a `_space_group_symop_ssg_operation_algebraic` loop, with `_cell_wave_vector_*` and modulation loops (`_atom_site_displace_Fourier_*`). With no 3D group tag, `structure_from_cif` refuses it as "has no resolvable space group". With an average group also stated (`_space_group_name_H-M_alt`), it reads that average structure, drops the wave vector and every modulation loop, and adds no diagnostic. The magnetic arm already refuses those constructs by name (`magcif.refuse_modulation`, `REFUSED_TAGS`), but only behind `_magnetic_content`, whose docstring (`crystallography/cif.py:658-667`) says the displacively modulated nuclear case "is WP-1319's to fence". 1319 closed without fencing it, so it lands here as a reader defect beside #913's. `REFUSED_TAGS` also lacks `_space_group_ssg_name` and `_space_group_symop_ssg_*`. Checked against the tree at `63d7c120a` with the issue's minimal file: SSG only → `ValueError … has no resolvable space group`; plus `_space_group_name_H-M_alt 'P 1 2/m 1'` → reads, 1 site, `P 1 2/m 1`, `diagnostics == []`; plus an `_atom_site_moment` loop → `MagCifError … states a modulated magnetic structure`, as reported. The maintainer chooses between refusing a superspace file by name and reading its average structure with a warning naming what was dropped (reader output). Where no 3D group is stated, the refusal could name the basic space group from the SSG symbol (P2/m from `P2/m(\a0\g)0s`). Reading the modulation stays msCIF's (#678 N-W9, this WP's non-goal, behind the v2+ fence). If the fix widens the shared `REFUSED_TAGS` the magnetic arm also reads, that edit touches [1918](1918-a-magcif-read-in-its-own-cell-and-validated.md)'s module, so say so in its handover.
 
-- **2026-11-08, from the issue triage (#1449): an IUCr `.rtv` pdCIF profile goes to the `.xy` reader, and a `_pd_proc_ls_weight` column holding esds is read as 1/σ².** Two reader faults in one deposit kind (Rietveld profiles deposited with IUCr journals carry the `.rtv` suffix). (1) `pdcif`'s `matches` is `p.suffix.lower() == ".cif"` (`io/formats/pdcif.py:282`), so an `.rtv` file falls through to `xy`, which reads `_pd_proc_point_id` as 2θ. A long file is refused naming centidegrees, the wrong cause; a short one, ids under 180, reads as a plausible pattern with x the point id, y the 2θ column and σ the intensity column. `block=` is dropped with `READER_OPTION_IGNORED`. (2) In the cited deposit the weight column scales as +√y (w/√y has median 1.000), so `read_pdcif` returns σ = w^(−1/2) ≈ y^(−1/4), about 26× under Poisson, with no diagnostic. Checked against the tree at `63d7c120a` with the issue's synthetic snippet: `demo.rtv [1.0, 2.0, 3.0] 5.0 1000.0 ['READER_OPTION_IGNORED']` and `demo.cif … 0.1778 ['PATTERN_INTENSITY_NET', 'PATTERN_NET_HAS_BACKGROUND']`, as reported. The reporter suggests a content sniff (a `data_` block with a `_pd_` 2θ + intensity loop, whatever the suffix) or at least `.rtv` in `extensions`, and a report, not a repair, when a weight column scales as √y: the column is still read as the dictionary's weight, and a warning names the likely esd column. Both change what `read_pattern` returns, so the maintainer approves before merge. A content sniff moves `pdcif`'s place in `PATTERN_FORMATS` (`io/CLAUDE.md` § Dispatch). The `xy` half, a refusal naming pdCIF when a file opens with `data_`, is pointed to from [1952](1952-the-xy-reader-says-what-it-skipped.md).
-
 - **2026-11-02, from [1815](1815-derived-geometry-torsions-and-a-request-form.md): the torsion loop this WP waited on has landed, and two geometry-loop gaps stay open.** `write_refinement_cif` now writes `_geom_torsion` (publ_flag `no`), so #756 § 6's geometry rules have an owner here. Gap one: `GeometryTable.notes` never reaches the file, so a torsion list cut at 36 per atom, or a contact list cut at its cap, reads as complete in the CIF (`io/exporters.py`, `_write_geometry_loops`). Gap two: the no-su sentence in `_geom_special_details` ("depends on nothing refined, or is fixed by symmetry") omits two of the schema's reasons for a `None` esd, a rigid-body template and no covariance (a CIF written after a replay). Both change text in every CIF written, so they go to the maintainer before merge.
 
 - **2026-10-20, from [1986](1986-guides-and-theory-move-over-and-the-old-tree-retires.md), found while moving the manual's reference pages: the two-block refusal names the wrong cause.** `structure_from_cif` refuses a valid two-block CIF with "this file does not read as a CIF (an empty, truncated or non-CIF file reaches here)" (`crystallography/cif.py:206-209`). Task C-e's `block=` is the fix; until it lands, the message could name the blocks it found.
@@ -293,6 +291,44 @@ the NAC + CaF₂ file reads back with its su.
 - Toby, B. H. (2006), ITC Vol. G ch. 3.3 and 4.2 — the pdCIF block layout and items.
 
 ## Handover log
+
+### 2026-12-23 — a weight column that looks like esds is read and reported (PR #2558, ghostshift runner)
+
+Some deposited powder CIFs hold esds in `_pd_proc_ls_weight`, the item the CIF dictionary
+defines as the weight 1/σ². rietx read them as weights, without a word. In the deposit
+of issue #1449 σ then came out about 26 times too small. The column is still read as 1/σ², and
+`PATTERN_WEIGHT_SCALES_AS_ESD` (warning) now says that it looks like esds.
+
+- *Ruled by Yue, 2026-12-23.* Asked "When a CIF's weight column looks like esds, what should
+  rietx do?", he answered **"Warn and read it"**. He had been told that 15 of 69 real deposits
+  have the fault, that the check reads how the column changes with intensity, that the new
+  warning and its threshold need his approval, that a flat pattern is silent and a short noisy
+  flat one can fire by chance, and that an ignored warning leaves the fit wrong. The code and
+  its bar of 1/4 are approved by that answer.
+- *Built.* `io/formats/pdcif.py::weight_slope` fits the power b in w ∝ y^b. For counts a weight
+  has b = −1 and an esd has 1/2. The warning fires above 1/4, midway between a constant weight
+  and an esd. Rescaling the pattern does not change b. The message gives the median σ of each
+  reading against √y. A σ the caller corrects before fitting settles the note.
+- *Measured.* The count put to Yue was wrong. The script that made it merged patterns with the
+  same number of points and exact 1/y weights. There are 81 distinct patterns and not 69. The
+  15 stand, at 0.296 to 0.505, against 66 at −3.72 to −0.228. All 15 sit beside
+  `_pd_proc_intensity_net`, and only 17 of the 81 state that item with weights. So on a net
+  column, in this sample, esds are the usual content.
+- *The net-column check divided by the same wrong σ.* Where the new warning fires,
+  `PATTERN_NET_HAS_BACKGROUND` now takes the column itself as σ, and its message says so. Three
+  of the four deposits its threshold rests on had been misread. COD 2017714, 2242532 and 2310780
+  give a smallest y/σ of 15.6, 17.1 and 32.2, where the audit row said 955, 1212 and 6037.
+  All three still fire. On COD 1508527 to 1508532 a false warning goes away. Settled by Claude
+  under the brief's test, "whichever tells the user less that is false". Withholding the check
+  was the alternative, and it would drop a true warning on those three.
+- *Generality.* The `generality-review` agent judged both new rows and the suggestion to hold.
+  Its corrections are in: the count, the conditions of the chance-firing figures, and "refined
+  values shift" in place of "are wrong". It judged `NET_BACKGROUND_MIN_SIGMA` = 5 **weak** on the
+  corrected numbers. Real deposits sit at 4.4 (silent), 5.0 and 6.3 (both fire).
+
+*Question for Yue.* His approval of that 5, on 2026-10-24, was given on the range 14 to 6000.
+The corrected range is 14 to 32. Does 5 stand? The value is unchanged here, and nothing waits
+on the answer.
 
 ### 2026-12-23 — the GUI says what reading a file changed
 

@@ -238,6 +238,7 @@
   "diagnostics:PATTERN_SUB_POISSON",
   "diagnostics:PATTERN_TOTAL_SCATTERING",
   "diagnostics:PATTERN_UNDERSAMPLED",
+  "diagnostics:PATTERN_WEIGHT_SCALES_AS_ESD",
   "diagnostics:PATTERN_WEIGHT_UNUSABLE",
   "diagnostics:PATTERN_X_AXIS_ASSUMED",
   "diagnostics:PATTERN_X_AXIS_IMPLAUSIBLE",

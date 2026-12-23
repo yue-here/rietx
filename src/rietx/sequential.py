@@ -296,6 +296,21 @@ NOISE_FLOOR_REL = 1e-9
 #: windows it was solved on is about where it started, not the model.
 NOT_A_SERIES_FINDING = frozenset({"FROZEN_COMPILE_STALE", "STAGE_WINDOWS_STALE"})
 
+#: Per-pattern codes :func:`_code_counts` counts on no path.  The rule for a
+#: member: its ``where`` says *where in that one pattern* the affected points
+#: sit (a 2θ or flight-time span, or a line of the file) and names no
+#: parameter.  Such a position usually differs from file to file, so counted on
+#: it, one property of every file (a background subtracted before export, say)
+#: splits into rows of "1 of N".  The positions stay on each entry's own
+#: diagnostic, which is where to read a gap that every pattern shares, such as
+#: a dead detector module.  A code whose ``where`` names a column of the file is
+#: no member, since the column is the same in every file, and
+#: ``PATTERN_SIGMA_NONPOSITIVE`` on ``sigma`` (no σ in the file is usable) keeps
+#: that path, apart from the points it excludes.
+PLACED_IN_ITS_PATTERN = frozenset({
+    "GSAS_BANK_COMMENTED", "PATTERN_DEAD_CHANNELS", "PATTERN_INTENSITY_NOT_COUNTS",
+    "PATTERN_ROWS_DROPPED", "PATTERN_SIGMA_NONPOSITIVE", "PATTERN_X_AXIS_IMPLAUSIBLE"})
+
 #: ``Diagnostic.level`` as an ordering, so a summary of many occurrences can
 #: carry the worst one rather than a fixed level of its own.
 _LEVEL_RANK = {"info": 0, "warning": 1, "error": 2}
@@ -3393,7 +3408,8 @@ def _code_counts(series: SeriesResult) -> list[SeriesCodeCount]:
     The codes are an open vocabulary, so this counts whatever fired and needs
     no edit when a new code lands.  The one declared exception is a code about
     how a pattern was measured rather than about the model
-    (:data:`NOT_A_SERIES_FINDING`).  A path is read into the series numbering
+    (:data:`NOT_A_SERIES_FINDING`).  A code whose ``where`` is a position in its
+    own pattern is counted on no path (:data:`PLACED_IN_ITS_PATTERN`).  A path is read into the series numbering
     (:func:`_where_in_series_numbering`), so one atom's code is one count
     whatever each pattern's model numbers it.  The level is the worst any
     occurrence carried, in both directions: an error is not reported as a
@@ -3410,7 +3426,8 @@ def _code_counts(series: SeriesResult) -> list[SeriesCodeCount]:
         for d in entry.diagnostics:
             if d.code in NOT_A_SERIES_FINDING:
                 continue
-            for p in (d.where or [""]):
+            placed = d.code in PLACED_IN_ITS_PATTERN and d.where != ["sigma"]
+            for p in ([""] if placed or not d.where else d.where):
                 key = (d.code, _where_in_series_numbering(entry, p))
                 if key not in seen:
                     seen.add(key)

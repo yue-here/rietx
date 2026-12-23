@@ -2595,18 +2595,23 @@ ROWS: tuple[Row, ...] = (
                   "(_pd_proc_intensity_net, the IUCr pdCIF definition) never comes within "
                   "NET_BACKGROUND_MIN_SIGMA = 5 of zero in y/sigma; the statistic is "
                   "arithmetic, the 5 is ours: the smallest y/sigma is 14.1 (COD 2242872, "
-                  "synchrotron capillary), 955 (2017714, Stoe Stadi-P), 1212 (2242532, "
-                  "PANalytical MPD Pro) and 6037 (2310780, neutron) against |y|/sigma of order "
-                  "1 on a synthetic zero baseline; misfires on a subtracted pattern "
+                  "synchrotron capillary), 15.6 (2017714, Stoe Stadi-P), 17.1 (2242532, "
+                  "PANalytical MPD Pro) and 32.2 (2310780, neutron) against |y|/sigma of order "
+                  "1 on a synthetic zero baseline. Corrected 2026-12-23 (#1449): the last "
+                  "three were recorded as 955, 1212 and 6037, because their weight columns "
+                  "hold esds and were read as 1/sigma^2. Where PATTERN_WEIGHT_SCALES_AS_ESD "
+                  "fires, y is now divided by the column itself and the message says so; on "
+                  "COD 1508527 to 1508532 that gives 0.7 to 3.9 and silence, where the sigma "
+                  "read gave 21 to 214 and a false warning. Misfires on a subtracted pattern "
                   "windowed onto a peak cluster; reports only, y is never shifted and "
                   "the caller decides, as Rule 1's third kind asks"),
-        grounds=("Reports only and shifts nothing; the threshold sits between a measured "
+        grounds=("Reports only and shifts nothing; the threshold sits between a "
                  "zero baseline (order 1) and four unrelated deposits (four laboratories, "
-                 "four instruments, four materials; 14 to 6000), with a stated "
+                 "four instruments, four materials; 14 to 32), with a stated "
                  "misfire; the 5 is rietx's own, so the row stays tier 3 (ruled "
-                 "2026-10-24, #1006 round 3). The evidence is that the warning fires on four "
-                 "unrelated deposits; silence is shown only on a synthetic zero baseline "
-                 "(test_readers.py), with real subtracted deposits pending. A subtracted "
+                 "2026-10-24, #1006 round 3, when the range was recorded as 14 to 6000). "
+                 "Real deposits fill the range near the bar, so it is no clean gap: "
+                 "NET_BACKGROUND_MIN_SIGMA's row lists them. A subtracted "
                  "pattern windowed onto a peak cluster, with no empty baseline in range, "
                  "misfires."),
         approved="2026-10-24",
@@ -2791,6 +2796,38 @@ ROWS: tuple[Row, ...] = (
                   "a strain, an instrument width) as less certain than its esd, and "
                   "re-collect at a step near FWHM/5 where it must be quotable"),
         scope=("qpa", "structure", "microstructure", "calibration", "magnetic")),
+    Row("PATTERN_WEIGHT_SCALES_AS_ESD", "code", tier=3, ambiguity=3,
+        evidence=("warning; fires when the least-squares slope b of ln w on ln y over the "
+                  "points with y > 0 and w > 0 of a pdCIF _pd_proc_ls_weight column exceeds "
+                  "io.formats.pdcif.WEIGHT_ESD_MIN_SLOPE = 1/4. The two anchors are counting "
+                  "statistics: a weight 1/sigma^2 of counts has b = -1 and an esd has "
+                  "b = 1/2. b needs no intensity scale. Measured 2026-12-23 on 81 real "
+                  "deposited patterns: 15 columns at 0.296 to 0.505 whose median w/sqrt(y) is "
+                  "0.955 to 1.000 (one 0.465), 66 at -3.72 to -0.228, none between. The 15 "
+                  "come from about nine publications, and all sit beside "
+                  "_pd_proc_intensity_net, of 17 such patterns. The column is read "
+                  "as 1/sigma^2 all the same, the dictionary's definition of the item. No "
+                  "program surveyed uses the column (docs/practice.md § A pdCIF weight column "
+                  "with bad entries). Limits: silent on a flat pattern, and on a subtracted "
+                  "one whose background carried most of the variance; weights unrelated to y "
+                  "on a flat, noisy pattern fire by chance (simulated with Poisson counts of "
+                  "50 to 5000 and weights scattered by 10 %: 6 % of patterns of 1000 points, "
+                  "42 % at 10). Where it fires, PATTERN_NET_HAS_BACKGROUND takes the column "
+                  "as its sigma. "
+                  "tests/test_readers.py::test_a_weight_column_of_esds_is_read_and_reported"),
+        grounds=("Reports only: the reading, the weights and the fit are unchanged. Whether "
+                 "the depositor wrote weights or esds is a fact about the file's history, "
+                 "Rule 1's third kind, so the message gives the slope and the sigma each "
+                 "reading implies. The bar between the anchors is rietx's own. Ruled by Yue "
+                 "2026-12-23, asked what rietx should do when a CIF's weight column looks "
+                 "like esds: 'Warn and read it'. He was told 15 of 69 (a miscount of the 15 of "
+                 "81 above), the slope, the flat-pattern silence, the chance firing, and that an ignored warning "
+                 "leaves the fit wrong (#1449, WP-1933)."),
+        approved="2026-12-23",
+        response="warning",
+        responds=("quote no chi2, Rwp, esd or refined value from a fit on this sigma until the "
+                  "column is compared with sqrt(y); if it holds esds, write 2theta, intensity "
+                  "and sigma to a file and fit that")),
     Row("PATTERN_WEIGHT_UNUSABLE", "code", tier=1, ambiguity=1,
         evidence=("info; a report that fires exactly when a present weight column was not "
                   "read. Where no entry is positive the fallback is the file's own (no "
@@ -4492,7 +4529,9 @@ ROWS: tuple[Row, ...] = (
                   "pattern, with the series length and the worst level, largest count "
                   "first and no threshold (sequential.py _code_counts), the codes of "
                   "NOT_A_SERIES_FINDING left out (a fact about two codes that report how a "
-                  "pattern was measured). It replaces SEQUENTIAL_PERSISTENT_FINDING, whose "
+                  "pattern was measured) and those of PLACED_IN_ITS_PATTERN counted on no path "
+                  "(their where is a 2theta span or a file line, which usually differs between patterns, so "
+                  "on it one property of every file read as rows of 1 of N; WP-2373). It replaces SEQUENTIAL_PERSISTENT_FINDING, whose "
                   "half cut and five-pattern minimum had no measurement behind them and kept "
                   "planted's FLOOR_HIT, 63 of 248, silent. The summary prints one line naming "
                   "the three largest counts and the field; the reading is its help entry "
@@ -5188,6 +5227,24 @@ ROWS: tuple[Row, ...] = (
                   "fragments.COLLINEAR_TOL (tier 1 on main); the factor 2 is a margin over that "
                   "test and moves a bound by at most 1.15e-4 degrees, below any angle esd; "
                   "WP-1814, review of #1665")),
+    Row("rietx.crystallography.fragments.ZMATRIX_REBUILD_TOL", "constant", tier=1, value=0.0001,
+        evidence=("numerical floor on how far Z-matrix lines measured off positions may put an "
+                  "atom from its place: placed again and laid on the original by a proper "
+                  "rotation, lines that miss by more than 1e-4 A are refused naming the reference "
+                  "triple (check_placement; to_zmatrix and bodies.zmatrix_body_from_atoms). "
+                  "Positions, not distances: a half-plane turned by 180 deg gives a mirror image "
+                  "with every distance kept (tests/test_fragments.py::"
+                  "test_a_reference_triple_that_mirrors_an_atom_is_refused). Arithmetic: the 0/180 "
+                  "deg write moves an atom by r*COLLINEAR_TOL, 1-2e-6 A, and a triple at sine s "
+                  "magnifies it by 1/s, so the refusal starts near s = 1e-2. Measured on random "
+                  "fragments with atoms planted off lines: every triple above s = 0.1 put atoms "
+                  "within 7e-6 A (10011 fragments), s of 1e-6 to 1e-5 missed by angstroms, and the "
+                  "writer's own choice by at most 6e-6 A (6084); a tree-built body missed by up to "
+                  "0.51 A (53 of 7310 past the bar). A coordinate typed to three decimals in A is off "
+                  "by 5e-4 A already (RIGID_BODY_INVARIANCE_TOL's own arithmetic). A cut on the "
+                  "angle instead would refuse templates that rebuild to rounding (::"
+                  "test_given_references_pass_wherever_the_lines_rebuild_the_fragment, ::"
+                  "test_whatever_to_zmatrix_returns_rebuilds_the_fragment); WP-1813")),
     Row("rietx.crystallography.fragments.ZMATRIX_R_FLOOR", "constant", tier=1, value=1e-06,
         evidence=("arithmetic: zmatrix_points refuses r <= 0, so a refined length's box stops "
                   "above 0, at MARCH_R_MIN's 1e-6 where every placement and tangent is finite "
@@ -6588,16 +6645,35 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.indexing.workflow.VALIDATION_SLACK_BOUNDS_DEG", "constant", value=(0.3, 6.0)),
     Row("rietx.io.formats.pdcif.NET_BACKGROUND_MIN_SIGMA", "constant", tier=3, value=5.0,
         evidence=("the smallest y/sigma of a net column before PATTERN_NET_HAS_BACKGROUND "
-                  "fires; 14.1, 955, 1212 and 6037 on four unrelated deposits labelled "
-                  "net, order 1 on a synthetic zero baseline; one case it misfires: a "
+                  "fires; 14.1, 15.6, 17.1 and 32.2 on four unrelated deposits labelled "
+                  "net (three were recorded as 955, 1212 and 6037 until 2026-12-23, their "
+                  "esd columns read as weights, #1449), order 1 on a synthetic zero "
+                  "baseline; one case it misfires: a "
                   "subtracted pattern windowed onto a peak cluster"),
         grounds=("The decision threshold of PATTERN_NET_HAS_BACKGROUND, which only reports "
                  "(ruled 2026-10-24, #1006 round 3). The evidence is that the warning fires "
-                 "on four unrelated deposits (four laboratories, instruments and materials); "
-                 "silence is shown only on a synthetic zero baseline (test_readers.py), with "
-                 "real subtracted deposits pending. A subtracted pattern windowed onto a peak "
+                 "on four unrelated deposits (four laboratories, instruments and materials) "
+                 "and is silent on a synthetic zero baseline (test_readers.py). Real deposits "
+                 "fill the range near the bar, so it is no clean gap. The seven IUCr profiles "
+                 "nearest it, read 2026-12-23: br1322 -2.4, wh5012 0.0 and 0.02, sq1033 2.2, "
+                 "iz1026 4.4 (silent), br1340 5.0 and wn6225 6.3 (fires). Which of them "
+                 "kept a background is not checked. The approval below was given on the "
+                 "misrecorded range, 14 to 6000. A subtracted pattern windowed onto a peak "
                  "cluster, with no empty baseline in range, misfires."),
         approved="2026-10-24"),
+    Row("rietx.io.formats.pdcif.WEIGHT_ESD_MIN_SLOPE", "constant", tier=3, value=0.25,
+        evidence=("the slope of ln w on ln y above which PATTERN_WEIGHT_SCALES_AS_ESD fires: "
+                  "midway between 0, a weight that does not depend on the intensity, and 1/2, "
+                  "the esd of a count (Poisson); 1/sigma^2 of counts has -1. Of 81 real "
+                  "deposited patterns none lies between -0.228 (one file) and 0.296 (0.296 to "
+                  "0.350 are six patterns of one paper, COD 1508527 to 1508532)"),
+        grounds=("The anchors are arithmetic and the midpoint is rietx's own, so tier 3. It "
+                 "gates a report, and which sigma PATTERN_NET_HAS_BACKGROUND divides by, and "
+                 "changes no fitted number. Any bar from -0.22 to 0.29 sorts the "
+                 "81 patterns the same way. Ruled by Yue 2026-12-23, 'Warn and read it', "
+                 "having been told the check and its threshold need his approval "
+                 "(#1449, WP-1933)."),
+        approved="2026-12-23"),
     Row("rietx.io.formats.base.HEAD_BYTES", "constant", tier=1, value=65536,
         evidence=("a setting that bounds what a dispatch reads, its value set in WP-2006 Ruling 19. "
                   "tests/test_readers.py::test_the_sniff_window_decides_no_committed_file (slow): "
@@ -6626,9 +6702,8 @@ ROWS: tuple[Row, ...] = (
         evidence=("report scope (tier 1's cap clause, ruled 2026-10-21): how many runs or "
                   "lines PATTERN_ROWS_DROPPED, PATTERN_SIGMA_NONPOSITIVE and "
                   "PATTERN_INTENSITY_NOT_COUNTS name, the first in order, in the message and "
-                  "in where alike; where and the series tally (SeriesResult.code_counts) "
-                  "keep only those, the message counts the rest and value counts every point "
-                  "or row (WP-2373). The read pattern and the level do not move. tests/"
+                  "in where alike; where keeps only those, the message counts the rest and value "
+                  "counts every point or row (WP-2373). The read pattern and the level do not move. tests/"
                   "test_readers_robust.py::test_separate_runs_are_named_three_at_a_time and "
                   "::test_a_long_where_names_what_the_message_names")),
     Row("rietx.io.formats.dif._MIN_ROWS", "constant", tier=3, value=3,
@@ -12171,6 +12246,14 @@ ROWS: tuple[Row, ...] = (
     Row("PATTERN_X_AXIS_ASSUMED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=("says 'Check <field> in the file', the field the message names; takes no "
                   'action (base.py:599)')),
+    Row("PATTERN_WEIGHT_SCALES_AS_ESD.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=("names the check that separates the readings (the column against sqrt(y), "
+                  "or sqrt(y + background) on a subtracted pattern) "
+                  "and what follows from each: esds, write 2theta, intensity and sigma to a "
+                  "file and read that; weights, the sigma read is right. It prescribes "
+                  "neither and takes no action. That a sigma set on the pattern does not "
+                  "reach a project is how a project opens, from the file's bytes "
+                  "(DataRef)")),
     Row("PATTERN_X_AXIS_IMPLAUSIBLE.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=('says to check the axis is 2theta in degrees and, if it is, to exclude the '
                   'interval of points at or below 0 degrees, which is the geometric fact that no '

@@ -15001,6 +15001,9 @@ def _reader_note_settled(note: Diagnostic, model: AnyCompiledModel) -> bool:
       doubts the intensity scale, which no σ settles, so it stays.
     - ``PATTERN_SIGMA_FROM_DENSITY``: the derived σ was set to ``None``, its
       remedy for channels that hold counts.
+    - ``PATTERN_WEIGHT_SCALES_AS_ESD``: σ was set to ``None`` or to one value,
+      or it no longer falls as the intensity rises, which the σ read from the
+      reported column does.  A trend, so the one test here that is not exact.
     - ``PATTERN_INTENSITY_BASIS_UNKNOWN``: the bank's model carries a declared
       ``intensity_basis``.  The refusal's remedy, ``model_copy``, keeps the
       reader's note on the pattern, and every bank that compiles has passed
@@ -15022,6 +15025,13 @@ def _reader_note_settled(note: Diagnostic, model: AnyCompiledModel) -> bool:
         return bool(model.sigma_measured)
     if note.code == "PATTERN_SIGMA_FROM_DENSITY":
         return not model.sigma_measured
+    if note.code == "PATTERN_WEIGHT_SCALES_AS_ESD":
+        from .io.formats.pdcif import weight_slope
+
+        if not model.sigma_measured or model.sigma_uniform:
+            return True
+        slope = weight_slope(model.y_obs, 1.0 / model.sigma ** 2)
+        return slope is not None and slope <= 0.0
     if note.code == "PATTERN_INTENSITY_BASIS_UNKNOWN":
         return getattr(model, "intensity_basis", None) is not None
     return False

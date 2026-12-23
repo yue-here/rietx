@@ -626,6 +626,20 @@ def _weight_unusable_fires() -> list:
     return _weight_read([-w if i == 2 else w for i, w in enumerate(_W)])
 
 
+def _weight_esd_fires() -> list:
+    """The same column holding √y, the esd of each count."""
+    from tests.test_readers import _Y
+
+    return _weight_read([y ** 0.5 for y in _Y])
+
+
+def _weight_esd_silent() -> list:
+    """The same column holding 1/σ²."""
+    from tests.test_readers import _Y
+
+    return _weight_read([1.0 / y for y in _Y])
+
+
 def _weight_unusable_silent() -> list:
     """The same column, all positive: read as 1/σ²."""
     from tests.test_readers import _W
@@ -2154,6 +2168,8 @@ SILENCE: dict[str, Pair] = {
         lambda: (_held_moment("magnetic_structural")
                  + _held_moment("mccusker_structural", moment=False)),
         "tests/test_magnetic_structural_preset.py"),
+    "PATTERN_WEIGHT_SCALES_AS_ESD": Pair(
+        _weight_esd_fires, _weight_esd_silent, "tests/test_readers.py"),
     "PATTERN_WEIGHT_UNUSABLE": Pair(
         _weight_unusable_fires, _weight_unusable_silent, "tests/test_readers.py"),
     "QPA_INTENSITY_FACTOR": Pair(

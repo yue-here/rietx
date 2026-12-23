@@ -354,3 +354,4 @@ At 0.20 Å they were not: no Δχ² exceeded 2.5 either way.
 There is no verdict field.
 A Δχ² near zero says the pattern cannot choose between the two, and never that the site is ordered.
 To compare them by a refit, fit `SplitSiteTest.alternative` yourself.
+Repeat a split-pair refit from several separations: the split and the elongated atom can each hold a stable minimum at nearly the same χ², as in BaTiO₃ {cite}`kwei1993`, and a prediction from one linearised step does not see the second.
