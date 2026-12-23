@@ -265,7 +265,7 @@ When the global gate refuses, `FitReport.abstained_reason` says why in a sentenc
 Two patterns of failure are worth knowing.
 Most regions failing the validity radius go with a wrong cell, or with a gross zero or displacement: re-detect the peaks or re-check the cell.
 Most regions failing only the Gram condition, at a high local R², go with peaks too broad to tell the corrections apart.
-That is a limit of the data's resolution and no evidence against the model, and the misfit stays readable in aggregate through Rwp and the Le Bail gap.
+That is no evidence against the model, and the misfit stays readable in aggregate through Rwp and the Le Bail gap.
 The abstention is information, and is not to be turned into a number.
 The texture, strain, satellite and moment sections, the evidence sections and the model-free suggestions still report when Layer 1 abstains.
 

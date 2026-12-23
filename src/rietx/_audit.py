@@ -2104,14 +2104,18 @@ ROWS: tuple[Row, ...] = (
                   "from the covariance the esds come from; the paths and rho are in where and value. "
                   "Practice (docs/practice.md, Correlations): GSAS-II 5.8.4 lists pairs in its log, "
                   "TOPAS v9 gives the matrix and flags nothing, FullProf 8.20 writes the matrix on "
-                  "request; McCusker et al. (1999) use it as a check for a refinement that is going "
-                  "badly. Development data (WP-2037, macOS arm64): 24 of the 49 warnings printed on "
+                  "request and its manual advises refining separately any pair above about 50 %; "
+                  "McCusker et al. (1999) use it as a check for a refinement that is going badly, "
+                  "where refining both of a pair may not be sensible. RIETAN-FP, BGMN, MAUD and "
+                  "EasyDiffraction were not checked. Development data (WP-2037, macOS arm64): 24 of the 49 warnings printed on "
                   "cpd-1a under qpa."),
         grounds=("As a warning it asked every reader to act, and a GSAS-II user who quotes a cell "
                  "refined beside a correlated zero would not. The maintainer took the demotion to "
                  "info as recommended on 2026-11-22 and put it off until an agent run; on 2026-12-23 "
                  "he waived the run ('skip it'). The advice to fix one of the two goes with the "
-                 "warning. FLAT_DIRECTION stays the warning for a pair the data do not separate at "
+                 "warning. The code itself stays, though the milestone's demotion rule would delete "
+                 "one whose limit decides whether it exists: his answer on this code is the more "
+                 "specific. FLAT_DIRECTION stays the warning for a pair the data do not separate at "
                  "all."),
         approved="2026-12-23"),
     Row("HIGH_CORRELATION_OMITTED", "code", tier=1, ambiguity=1,
@@ -10027,8 +10031,7 @@ ROWS: tuple[Row, ...] = (
                   "test_the_gap_stops_within_its_bound_where_peaks_crowd"),
         grounds=("Arithmetic accuracy (DESIGN-RULES Rule 5): the ratio is held as accurately as "
                  "it is read, and the report spends no wait past that. It moves no threshold, no "
-                 "fit and no intensity. A ratio within 0.5 % of 1.5 can fall on the other side of "
-                 "it (one simulated fit of 46, 1.50004). Dissent: a refiner who "
+                 "fit and no intensity. Dissent: a refiner who "
                  "wants the intensities settled runs a Le Bail fit, whose stop is unchanged. "
                  "Settled by Claude (generality judge: holds, 2026-12-23)."),
         approved="2026-12-23", approved_by="checked"),
@@ -10207,7 +10210,7 @@ ROWS: tuple[Row, ...] = (
                  "statistician would report every estimate with its uncertainty, and so does the "
                  "record, since the withheld reading stays on FitReport.attribution. The failure "
                  "prints the shift and the radius. It also feeds the pairing that caps an impurity "
-                 "suggestion. The magnetic path, the satellite match and a time-of- flight bank's "
+                 "suggestion. The magnetic path, the satellite match and a time-of-flight bank's "
                  "match read the same number, and are not ruled on here."),
         approved="2026-12-23"),
     Row("rietx.report.strain._C", "constant", tier=1, value=5.729577951308232e-05,
@@ -13226,8 +13229,7 @@ ROWS: tuple[Row, ...] = (
                   "that lists every path")),
     Row("STAGE_SLOW_DESCENT.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("arithmetic: points at the findings that name a shallow direction, "
-                  "HIGH_CORRELATION and a bound hit, and defers the remedy to their own "
-                  "suggestions; picks no lever and claims no outcome, as "
+                  "HIGH_CORRELATION and a bound hit; picks no lever and claims no outcome, as "
                   "STAGE_NOT_FINITE.suggestion")),
     Row("STAGE_WINDOWS_STALE.suggestion", "suggestion", value=1, tier=3, ambiguity=3,
         evidence=("WP-2045's re-solve from the runaway went from axial_sl 558 to 4114, "

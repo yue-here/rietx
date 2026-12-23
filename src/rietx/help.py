@@ -3746,9 +3746,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "HIGH_CORRELATION_OMITTED": HelpEntry(
         title="Further correlated pairs not listed",
         description=(
-            "Some pairs of parameters are correlated so strongly that their separate "
-            "values are less reliable. The list shows only the strongest pairs, to stay "
-            "readable. This entry counts the weaker pairs left out. The fit used all of "
+            "More pairs of parameters are strongly correlated than the list shows. "
+            "The list keeps the strongest pairs, to stay readable. This entry counts "
+            "the weaker pairs left out. The fit used all of "
             "them, and result.diagnostics holds every row."
         ),
     ),

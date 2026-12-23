@@ -29,7 +29,7 @@ OUT = Path(__file__).resolve().parents[1] / "output"
 
 #: the registered decision bands (PROTOCOL.md 2.0 § Decision bands)
 TIE_BAND = (0.99, 1.01)
-DECISIVE_MIN = 1.10
+DECISIVE_MIN = 1.10         # the harness's own; the package states no bar
 
 DISP = "instrument.geometry.sample_displacement"
 ZERO = "instrument.zero_shift"

@@ -361,6 +361,11 @@ are new. The harness phrase that quoted the live sentence is now held to `PROTOC
    boolean, which is the two limits under another name.
 4. The `resolution_limited` kind goes with its three limits. Alternative: keep the kind, which needs them.
 
+**Read by the `generality-review` agent.** The removals, the demotion and the abstention kind hold.
+Corrected on its findings: `STAGE_SLOW_DESCENT` sent a reader to a suggestion `HIGH_CORRELATION` no longer
+has; two rows left out counter-evidence or named a removed limit; stale wording in
+`optimize/identifiability.py` and the help.
+
 **Open.** `CORRELATION_GUARD` (0.98) is WP-2005's and stays `unaudited`.
 
 ### 2026-12-23 (last) — the three briefs answered: two suggestions dropped, nine gates kept (ghostshift runner, branch `wp2004-rulings-1223`)

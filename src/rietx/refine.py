@@ -15854,8 +15854,7 @@ def _slow_descent_diagnostics(stage_results: list[StageResult]) -> list[Diagnost
         where=[],
         suggestion="Quote the stage's answer as converged. A high correlation "
                    "or a bound hit reported for the same parameters names a "
-                   "shallow direction the descent may have crawled along, "
-                   "and its own suggestion names the remedies.",
+                   "shallow direction the descent may have crawled along.",
     )]
 
 
