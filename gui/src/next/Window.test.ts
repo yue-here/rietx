@@ -167,6 +167,45 @@ describe("the action bar", () => {
     expect(checkout).toHaveBeenLastCalledWith("n0");
   });
 
+  it("takes each ⌘Z pressed during a step in turn, and none from a key held down (WP-2406)", async () => {
+    await boot();
+    const press = async (repeat = false) => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "z", metaKey: true, bubbles: true, repeat }));
+      for (let i = 0; i < 24; i++) await tick();
+    };
+    let land!: (answer: any) => void;
+    checkout.mockImplementationOnce(() => new Promise((resolve) => (land = resolve)));
+    await press();
+    await press();
+    await press(true);
+    expect(checkout).toHaveBeenCalledTimes(1);
+    land({});
+    for (let i = 0; i < 48; i++) await tick();
+    expect(checkout).toHaveBeenCalledTimes(2);
+  });
+
+  it("takes a ⇧⌘Z pressed during the ⌘Z it takes back (WP-2406)", async () => {
+    await boot();
+    const press = async (shiftKey: boolean) => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "z", metaKey: true, shiftKey, bubbles: true }));
+      for (let i = 0; i < 24; i++) await tick();
+    };
+    // the tree's head follows the checkouts, as the server's does
+    let at = "n1";
+    const { api } = await import("../api");
+    const read = vi.spyOn(api, "history").mockImplementation(async () => ({ head: at, nodes: [
+      { id: "n0", kind: "root", parents: [] }, { id: "n1", kind: "stage", parents: ["n0"] }] }) as any);
+    let land!: (answer: any) => void;
+    checkout.mockImplementationOnce(() => new Promise((resolve) => (land = resolve)));
+    await press(false);
+    await press(true);
+    at = "n0";
+    land({});
+    for (let i = 0; i < 48; i++) await tick();
+    expect(checkout.mock.calls.map(([node]) => node)).toEqual(["n0", "n1"]);
+    read.mockRestore();
+  });
+
   it("runs the staged plan on `r`, but never from a text field (WP-2214 row 231)", async () => {
     await boot();
     document.querySelector<HTMLInputElement>("#param-filter")!.dispatchEvent(

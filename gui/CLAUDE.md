@@ -300,7 +300,8 @@ Each was found in a browser, and jsdom cannot see it.
   move (`WindowUndo.moved`): ⌘Z checks out the node it left, across a run or a merge too
   (`next/undo.ts:forward`), and past the list walks first parents from the head
   (`next/undo.ts:stepBack`). A move History makes is marked `jump` and not taken back
-  (the maintainer's ruling (b), 2026-12-17, WP-2378). A text field and the Text editor
+  (the maintainer's ruling (b), 2026-12-17, WP-2378). A press during a step is queued
+  (`presses`), a held key's repeat is not (WP-2406). A text field and the Text editor
   keep their own.
 - **A panel notes the edits it sent, and an Apply that lands drops only those still as sent**
   (WP-2378, `lib/pending.ts`): people type while a request is on its way. What sends an edit
@@ -382,9 +383,9 @@ Each was found in a browser, and jsdom cannot see it.
   A cancelled search returns what it has; its status is read off the token. The screen is
   gated on neither the adopt verdict nor a phase.
 - **Any candidate can be adopted** (the maintainer's ruling, WP-2124). The
-  arm's `picked` is the gate's pick; its `why` is written into the `edit_model` node when
-  another row is adopted. Badges follow the server (`adopt`, `best`). The candidate list enables
-  Adopt on every row, prints `why` under the grade and badges only `picked` (WP-2130).
+  candidate list enables Adopt on every row and prints `why`, its grade and caveats, under the
+  grade; the `edit_model` node carries the same text. No row is badged as a pick, and no route
+  serves one (WP-2007).
 - **What a search covered is said above the list whatever it found** (WP-2130, WP-1042's
   "not reached is loud"): `systems_searched`, `search_complete`, and the run-level
   diagnostics with their `where`.
@@ -594,8 +595,12 @@ Each was found in a browser, and jsdom cannot see it.
   bounds only the misfit inside the gated regions.
 - **The two `unmatched` kinds are opposite diagnoses** (WP-1012): an observed peak with no
   reflection is an impurity; a calculated peak with no intensity is a mispositioned model.
-- A `checkout` clears the result server-side; the panel redraws from the curves route
-  (WP-1012).
+- **A checkout from the window draws the step it lands on, under the session's lock**
+  (WP-2406, `GuiSession.history_checkout`), so no state frame names a head whose curve is
+  not ready. `/api/result`'s `fitted` is false where no fit gave the values: the page names
+  the curve `next/words.ts:UNFITTED`. An export that states esds or an Rwp is refused
+  there and at a fit redrawn from its node, which keeps no covariance (`_need_own_fit`;
+  the reflection table is `_EXPORT_AT_A_STEP`).
 - **An edge holds a lane for its whole span** (WP-1217, `edgeSegments`); only a second
   parent is dashed.
 - **Lanes are half a palette in each place** (WP-1217): `LANE_HUES` in `lib/history.ts`,

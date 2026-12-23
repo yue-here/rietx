@@ -215,9 +215,8 @@
   </div>{/if}
 
   {#if !report}
-    <!-- a checkout (Undo among them) clears the fit server-side, so the
-         empty state says how to get one back (today's panel's sentence) -->
-    <p class="muted line1">{empty ? "No fit to report on. After a checkout, refine again to get one."
+    <!-- before any fit, or after an edit was applied -->
+    <p class="muted line1">{empty ? "No fit to report on. Refine to get one."
       : loadError ? "" : "Loading the report…"}</p>
   {:else}
     {@const hl = h!}

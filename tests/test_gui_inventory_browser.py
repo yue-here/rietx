@@ -53,9 +53,10 @@ OUTPUT = Path(__file__).parent / "output" / "gui-inventory"
 
 #: Rows whose home is "removed" or "dropped" (WP-2214 § The inventory, and
 #: WP-2243 Q13 for 189 and 190). Nothing to reach. Row 213, the start screen's
-#: lockup and version, came back on Yue's word of 2026-12-17.
+#: lockup and version, came back on Yue's word of 2026-12-17. Row 210, the mark on
+#: the gate's pick, went on his ruling of 2026-12-22 (WP-2007).
 REMOVED = {3, 7, 8, 9, 24, 52, 118, 119, 120, 132, 137, 146, 157, 160, 162, 175, 189,
-           190, 211, 247}
+           190, 210, 211, 247}
 
 #: Rows the probe ran on and did not reach, each with the WP-2378 task that
 #: builds its home. Delete a line when its row is reached.
@@ -2113,7 +2114,7 @@ def indexing_probes(state):
         assert _changed(before, _picture(p, ".pattern .host")) >= CHANGED_PIXELS, \
             "hovering a candidate draws no lines"
 
-    def r207_210(p):
+    def r207_209(p):
         searched(p)
         foot = p.locator(".steppane:not(.gone) .foot")
         p.locator("table.cands tbody tr").first.click()
@@ -2122,14 +2123,13 @@ def indexing_probes(state):
         _btn(p, "Screen extinctions").click()
         _see(p.locator("table.classes tbody tr"), timeout=180_000)
         _see(p.get_by_role("group", name="Space group"))
-        _see(p.locator(".steppane:not(.gone) .mark", has_text="pick"))
         _see(foot.get_by_role("button", name="Adopt as a Pawley start"))
 
     return url, [(199, r199), (193, r193_203), (194, r193_203), (200, r193_203),
                  (201, r193_203), (203, r193_203), (202, r202_fit), (51, r51), (55, r55),
                  (195, r195_206), (196, r195_206), (197, r195_206), (198, r195_206),
                  (204, r195_206), (205, r195_206), (206, r195_206), (38, r38), (56, r56),
-                 (207, r207_210), (208, r207_210), (209, r207_210), (210, r207_210)]
+                 (207, r207_209), (208, r207_209), (209, r207_209)]
 
 
 def series_probes(state):
@@ -2351,10 +2351,11 @@ def test_the_walk_covers_every_row_once():
 
 def _refit(client) -> None:
     """Run the staged plan again where an earlier section left the shared project
-    without a result: a stopped run (row 231) or a checkout (History) clears it,
-    and the report and the exports wait on one."""
+    without a fit of its own: a stopped run (row 231) clears it, and a checkout
+    (History) leaves one drawn from its node (WP-2406). The exports wait on one."""
     _wait_idle(client, timeout=300)
-    if client.get("/api/result")[0] == 200:
+    status, answer = client.get("/api/result")
+    if status == 200 and not answer["result"]["redrawn"]:
         return
     status, answer = client.post("/api/run", {"kind": "fit"})
     assert status == 200, answer

@@ -737,16 +737,23 @@ def test_the_row_reads_the_fits_own_covariance_in_either_unit(gamma_null):
 #: ((0.99813, 0.86841), (0.99112, 0.97867), (0.99660, 0.97284)), no longer restart
 #: or read these numbers: every statement now carries a ``parent_cell``, so the
 #: cell strain joins the fit and the canonical R² moves towards 1.  Of seeds 0-39
-#: the ones that restart are 3, 11, 16, 17, 18, 23, 25, 28 and 39; 16, 17 and 18
-#: are kept, 16 being the one with a caller-versus-restarted gap above 1e-2 (39 has
-#: one, 0.111, but its S9 row does not read a number the test can record).
-#: seed 16's S7 reads 0.9835043 on macOS arm64 and 0.9852174 on Linux x86-64
-#: (py3.12, pearl): a collinearity this near 1 is an ill-conditioned inverse, so
-#: the platforms differ by 1.7e-3 where the old seeds agreed within 1e-3
+#: the ones that restart are 3, 11, 16, 17, 18, 23, 25, 28 and 39; 16, 17, 18
+#: and 39 are kept.
+#: seed 16's S7 is not recorded: it reads 0.9835 on macOS arm64, 0.9852 on Linux
+#: x86-64 and 0.9907 on Windows, and moving a start value by 1e-14 moves it
+#: between 0.982 and 0.991 on one machine (an ill-conditioned inverse; #1075).
+#: Its S9 and its equality with the restarted fit's covariance are kept.
+#: The caller-versus-restarted separation (``C3_SEPARATION_BAR``) is read on seed 39
+#: instead: its S7 reads 0.889 after the restart and 0.99999 before, a gap of
+#: 0.1106-0.1109 (macOS arm64 and Linux x86-64, py3.12), eleven times the bar, and
+#: the number moved by under 3e-4 for start values moved by 1e-14 (cell a and scale,
+#: k = 0, ±1, ±3, ±7, 20).  Seed 39's S9 row carries no collinearity after the restart,
+#: so it records only S7.  Seed 16's gap was 0.015-0.018.
 C3_CANON_TOL = 3e-3
-C3_POSITIVE_ARM_SEED = 16
-C3_RESTARTED_CANON = {16: (0.999619, 0.9835043), 17: (0.9999925, 0.9994748),
-                      18: (0.9999962, 0.9999645)}
+C3_SEPARATION_BAR = 1e-2
+C3_POSITIVE_ARM_SEED = 39
+C3_RESTARTED_CANON = {16: (0.999619, None), 17: (0.9999925, 0.9994748),
+                      18: (0.9999962, 0.9999645), 39: (None, 0.8893)}
 
 
 @pytest.mark.slow
@@ -770,16 +777,20 @@ def test_after_a_restart_each_row_reads_the_restarted_fits_covariance(seed, monk
         paths = held_paths(phase, key)
         row = row_of(out.tests, irrep)
         assert (row.collinearity, row.collinearity_partners) == collinearity_of(final, paths)
-        assert row.collinearity == pytest.approx(recorded, abs=C3_CANON_TOL)
+        if recorded is None:
+            pass
+        else:
+            assert row.collinearity == pytest.approx(recorded, abs=C3_CANON_TOL)
         caller = collinearity_of(ref, paths)
-        moved = max(moved, abs(caller[0] - row.collinearity))
+        if row.collinearity is not None:
+            moved = max(moved, abs(caller[0] - row.collinearity))
         pre = row_of(out.restarts[0].tests_before, irrep)
         assert (pre.collinearity, pre.collinearity_partners) == caller
-    # the positive arm needs a seed whose caller and restarted covariances differ:
-    # on this base only seed 16 does (S7, 0.0164; seeds 17 and 18 differ by 3e-4 and
-    # 1e-4), the earlier 0.129, 0.0205 and 0.026 having gone with the old seeds
+    # the positive arm needs a seed whose caller and restarted covariances differ by
+    # well over the bar: seed 39 (S7, 0.111); seeds 16, 17 and 18 differ by 0.017,
+    # 3e-4 and 1e-4, and a gap under three bars is rounding's to move
     if seed == C3_POSITIVE_ARM_SEED:
-        assert moved > 1e-2
+        assert moved > C3_SEPARATION_BAR
 
 
 # --------------------------------------------------------------------------
