@@ -8052,7 +8052,8 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         title="Per-pattern codes counted",
         description=(
             "Every per-pattern diagnostic code and path, with the number of patterns "
-            "it fired on and the worst level it carried, largest count first. One "
+            "it fired on and the worst level it carried, largest count first. A code "
+            "that names a place in its own pattern, such as a 2θ span, has no path. One "
             "occurrence says a pattern has a problem. The same code on most of the "
             "series says the model or the plan has it, and refitting single patterns "
             "reproduces it. rietx sets no threshold on the count. Read the top rows "

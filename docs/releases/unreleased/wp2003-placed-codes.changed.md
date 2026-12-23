@@ -1,0 +1,1 @@
+- `SeriesResult.code_counts` counts a diagnostic that names a place in its own pattern (a 2θ span or a line of the file) once for the series. A series of background-subtracted files listed the same `PATTERN_INTENSITY_NOT_COUNTS` as many rows of "1 of 4", and now lists it as "4 of 4" with `path` `None`. Each entry's diagnostic still names the places (WP-2003).

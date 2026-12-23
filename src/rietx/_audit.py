@@ -4411,7 +4411,9 @@ ROWS: tuple[Row, ...] = (
                   "pattern, with the series length and the worst level, largest count "
                   "first and no threshold (sequential.py _code_counts), the codes of "
                   "NOT_A_SERIES_FINDING left out (a fact about two codes that report how a "
-                  "pattern was measured). It replaces SEQUENTIAL_PERSISTENT_FINDING, whose "
+                  "pattern was measured) and those of PLACED_IN_ITS_PATTERN counted on no path "
+                  "(their where is a 2theta span or a file line, which no two patterns share, so "
+                  "on it one property of every file read as rows of 1 of N; WP-2373). It replaces SEQUENTIAL_PERSISTENT_FINDING, whose "
                   "half cut and five-pattern minimum had no measurement behind them and kept "
                   "planted's FLOOR_HIT, 63 of 248, silent. The summary prints one line naming "
                   "the three largest counts and the field; the reading is its help entry "
@@ -6374,9 +6376,8 @@ ROWS: tuple[Row, ...] = (
         evidence=("report scope (tier 1's cap clause, ruled 2026-10-21): how many runs or "
                   "lines PATTERN_ROWS_DROPPED, PATTERN_SIGMA_NONPOSITIVE and "
                   "PATTERN_INTENSITY_NOT_COUNTS name, the first in order, in the message and "
-                  "in where alike; where and the series tally (SeriesResult.code_counts) "
-                  "keep only those, the message counts the rest and value counts every point "
-                  "or row (WP-2373). The read pattern and the level do not move. tests/"
+                  "in where alike; where keeps only those, the message counts the rest and value "
+                  "counts every point or row (WP-2373). The read pattern and the level do not move. tests/"
                   "test_readers_robust.py::test_separate_runs_are_named_three_at_a_time and "
                   "::test_a_long_where_names_what_the_message_names")),
     Row("rietx.io.formats.dif._MIN_ROWS", "constant", tier=3, value=3,

@@ -467,6 +467,71 @@ def test_a_finding_about_how_a_pattern_was_measured_is_never_counted():
     assert [c.code for c in out] == ["BOUND_HIT"]
 
 
+def test_a_code_placed_in_its_pattern_is_one_row_over_the_series(tmp_path):
+    """WP-2003, from WP-2373: four background-subtracted exports go below zero
+    at different 2θ, and ``where`` names those spans.  Keyed on them the series
+    read "1 of 4" several times over for one property of every file."""
+    import rietx as rx
+    from rietx.schemas.sequential import SeriesEntry, SeriesResult
+    from rietx.sequential import _code_counts
+
+    entries = []
+    for i in range(4):
+        f = tmp_path / f"p{i}.xy"
+        f.write_text("".join(
+            f"{10 + 0.1 * k:.1f} {-3.5 if k in (5 + i, 20 + 2 * i) else 250.0}\n"
+            for k in range(60)), encoding="utf-8")
+        entries.append(SeriesEntry(index=i, label=f.name,
+                                   diagnostics=rx.read_pattern(f).diagnostics))
+    assert len({tuple(d.where) for e in entries for d in e.diagnostics}) == 4
+    out = _code_counts(SeriesResult(entries=entries))
+    assert [(c.code, c.path, c.count, c.n_patterns) for c in out] == [
+        ("PATTERN_INTENSITY_NOT_COUNTS", None, 4, 4)]
+
+
+def test_an_unusable_sigma_column_is_not_pooled_with_excluded_points():
+    """One code says two things: ``where=["sigma"]`` is a column with no usable
+    σ, and 2θ spans are points left out.  The tally keeps them apart."""
+    from rietx.schemas.common import Diagnostic
+    from rietx.schemas.sequential import SeriesEntry, SeriesResult
+    from rietx.sequential import _code_counts
+
+    entries = [SeriesEntry(index=i, label=str(i), diagnostics=[Diagnostic(
+                   level="warning", code="PATTERN_SIGMA_NONPOSITIVE", message="m", where=w)])
+               for i, w in enumerate((["sigma"], ["10.000-10.100"], ["20.000-20.100"]))]
+    out = _code_counts(SeriesResult(entries=entries))
+    assert [(c.path, c.count) for c in out] == [(None, 2), ("sigma", 1)]
+
+
+def test_the_codes_placed_in_a_pattern_are_the_ones_whose_where_is_a_position():
+    """``PLACED_IN_ITS_PATTERN`` against the source, both ways: a new code whose
+    ``where`` is a 2θ span or a file line joins it, and a member that comes to
+    name a parameter leaves.  The peak-list and indexing codes never reach a
+    series entry."""
+    import ast
+    import re
+    from pathlib import Path
+
+    import rietx
+    from rietx.sequential import PLACED_IN_ITS_PATTERN
+
+    # a span (lo-hi), a file line, or ``base._point_runs``' spans
+    position = re.compile(r"\.3f\}-\{|f'line \{|\bnamed\b")
+    root = Path(rietx.__file__).parent
+    found = set()
+    for path in root.rglob("*.py"):
+        if "indexing" in path.relative_to(root).parts:
+            continue
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if not (isinstance(node, ast.Call)
+                    and getattr(node.func, "id", None) == "Diagnostic"):
+                continue
+            kw = {k.arg: k.value for k in node.keywords}
+            if "where" in kw and position.search(ast.unparse(kw["where"])):
+                found.add(ast.literal_eval(kw["code"]))
+    assert found == PLACED_IN_ITS_PATTERN
+
+
 def test_one_error_among_warnings_sets_the_count_level():
     from rietx.schemas.common import Diagnostic
     from rietx.schemas.sequential import SeriesEntry, SeriesResult
