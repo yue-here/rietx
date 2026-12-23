@@ -3843,8 +3843,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "The peak list cannot constrain a lattice. It has fewer than two usable "
             "lines, too few lines for the free cell parameters of any crystal system, or "
             "line positions too imprecise to tell cells apart. A search would return a "
-            "ranking with nothing behind it. Extend the 2θ range, count for longer, or "
-            "re-pick the peaks with a lower detection threshold."
+            "ranking with nothing behind it. Extend the 2θ range or count for "
+            "longer."
         ),
     ),
     "INDEX_DOMINANT_ZONE": HelpEntry(
@@ -4931,8 +4931,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "The list has fewer usable lines than an indexing search needs. The "
             "classical figures of merit are also undefined below that count, which caps "
-            "confidence rather than refuting any cell. Widen the 2θ range, count for "
-            "longer, or lower the detection threshold and check what arrives."
+            "confidence rather than refuting any cell. Widen the 2θ range or count "
+            "for longer."
         ),
         anchor="reference/peaks.html#enough-lines-and-precise-enough",
     ),

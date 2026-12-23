@@ -1365,9 +1365,9 @@ def inlier_retry_diagnostic(n_first: int) -> Diagnostic:
                  "shoulders"),
         where=[f"n_unindexed = {INLIERS!r} (retry)"],
         suggestion=("read each candidate's n_search_unindexed and "
-                    "unindexed_two_theta: a cell that leaves the weak lines is "
-                    "the phase and the residue is a second phase or the "
-                    "picker's junk; declare n_unindexed='inliers' to search "
+                    "unindexed_two_theta: lines left out can be a second "
+                    "phase, the picker's junk or a wrong cell's misses; "
+                    "declare n_unindexed='inliers' to search "
                     "this way from the start, or an int to forbid the retry"))
 
 

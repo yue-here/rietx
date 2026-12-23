@@ -103,9 +103,8 @@ def peak_diagnostics(peaks: PeakList, detection: Detection | None = None,
                      "merit (M20, F_N) and Smith's volume envelope are scored "
                      "on, so this list can be searched but not scored."),
             where=[f"2θ {peaks.two_theta_min:.2f}-{peaks.two_theta_max:.2f}°"],
-            suggestion=("Extend the 2θ range, count for longer or lower "
-                        f"PEAK_MIN_HEIGHT_SIGMA until {PEAK_MIN_USABLE_LINES} "
-                        "lines are usable.")))
+            suggestion=("Extend the 2θ range or count for longer until "
+                        f"{PEAK_MIN_USABLE_LINES} lines are usable.")))
 
     if peaks.source == "positions":
         out.append(Diagnostic(
@@ -654,8 +653,7 @@ def _in_system_order(systems) -> list[str]:
 
 #: the remedies that add usable lines, shared by every message whose fix is a
 #: longer list (``INDEX_DATA_INSUFFICIENT``, ``INDEX_SYSTEMS_NOT_COVERED``)
-_ADD_LINES = ("Extend the 2θ range, count for longer or re-pick with a lower "
-              "PEAK_MIN_HEIGHT_SIGMA")
+_ADD_LINES = "Extend the 2θ range or count for longer"
 
 
 def quality_diagnostics(report: DataQualityReport, peaks: PeakList,
@@ -778,15 +776,6 @@ def quality_diagnostics(report: DataQualityReport, peaks: PeakList,
 # ----------------------------------------------------------------------
 # The answer's diagnostics (WP-1024)
 # ----------------------------------------------------------------------
-#: Cell systematic a Bragg-Brentano geometry carries that no esd reports, in ppm.
-#: Measured (tag ``guillemot-study``, ``audit_tools.py`` check A): sweeping
-#: ``Geometry.goniometer_radius_mm`` over 180-320 mm moves Rwp by 0.029 points —
-#: i.e. **the data cannot identify R** — while specimen displacement absorbs the
-#: change 4.6× and ≈ ±85 ppm lands on the lattice parameters, larger than the
-#: fit's own 1σ.  It bites hardest here of anywhere in the package, because
-#: indexing *produces* a cell from lab data with nothing to compare it against.
-BRAGG_BRENTANO_CELL_PPM = 85.0
-
 #: Where a per-candidate statement belongs.  Statements about **one** candidate go
 #: on that candidate (``CellCandidate.diagnostics``); statements about the
 #: **result** — that it found nothing, what it did not search, that nothing validated
@@ -1080,9 +1069,13 @@ def _cell_systematic(instrument, have_candidates: bool) -> Diagnostic | None:
     stronger.**  WP-1024 asked for this to fire "on Bragg-Brentano data when no
     radius was supplied"; ``Geometry._bb_needs_radius`` *raises* on exactly that,
     so no such instrument exists.  The real gap is that a **declared** radius is
-    not identifiable from the data either — Rwp moves 0.029 points across
-    180-320 mm — so the systematic is present whatever the caller declared, and it
-    is unquantified because the fit cannot measure it.
+    not identifiable from the data either, because specimen displacement takes up
+    a change in it: the displaced position is Δ2θ = −2s·cosθ/R, a function of s/R
+    alone (McCusker et al. 1999, *J. Appl. Cryst.* 32, 36, § 5).  So the
+    systematic is present whatever the caller declared, and the message names it
+    without a size.  It quoted ±85 ppm until WP-2007: that was one laboratory
+    pattern (tag ``guillemot-study``, Rwp moving 0.029 points over 180-320 mm),
+    and no other instrument's error is that number.
     """
     if not have_candidates:
         return None
@@ -1100,22 +1093,20 @@ def _cell_systematic(instrument, have_candidates: bool) -> Diagnostic | None:
                      "precision from the line positions and says nothing "
                      "about accuracy."),
             where=["geometry unknown"],
-            suggestion=(f"{act}. On a Bragg-Brentano diffractometer the "
-                        "goniometer radius alone carries about "
-                        f"±{BRAGG_BRENTANO_CELL_PPM:.0f} ppm onto the cell."))
+            suggestion=f"{act}.")
     if instrument.geometry.kind != "bragg_brentano":
         return None
     return Diagnostic(
         level="info", code="INDEX_CELL_SYSTEMATIC_UNQUANTIFIED",
-        message=(f"A Bragg-Brentano cell carries about ±{BRAGG_BRENTANO_CELL_PPM:.0f} "
-                 "ppm that no esd reports. Sweeping the goniometer radius over "
-                 "180-320 mm moves Rwp by only 0.029 points, and specimen "
-                 "displacement absorbs the change 4.6×."),
+        message=("A Bragg-Brentano cell carries a systematic error that its "
+                 "esd does not report. The data cannot measure the goniometer "
+                 "radius, because specimen displacement absorbs a change in "
+                 "it."),
         where=[f"R = {instrument.geometry.goniometer_radius_mm:g} mm (declared, "
                "not measured by the fit)"],
-        suggestion=("Quote the cell to no better than this level, or calibrate "
-                    "against a certified standard (lab_calibrate with the "
-                    "certified cell held fixed) and carry the correction."))
+        suggestion=("Calibrate against a certified standard (lab_calibrate "
+                    "with the certified cell held fixed) before you quote the "
+                    "cell to its esd."))
 
 
 # ----------------------------------------------------------------------
@@ -1510,7 +1501,7 @@ def significant(values: np.ndarray, threshold: float) -> np.ndarray:
     return np.isfinite(v) & (np.abs(v) >= threshold)
 
 
-__all__ = ["BRAGG_BRENTANO_CELL_PPM", "SHIFT_CAUSE", "WIDTH_MISMATCH_RATIO",
+__all__ = ["SHIFT_CAUSE", "WIDTH_MISMATCH_RATIO",
            "candidate_diagnostics", "extinction_class_diagnostics",
            "extinction_diagnostics", "index_diagnostics", "peak_diagnostics",
            "quality_diagnostics", "significant"]
