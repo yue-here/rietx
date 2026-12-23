@@ -74,7 +74,9 @@ per delay), and a named flight time is the abscissa against a ``time`` in µs.
 **The intensity basis of a flight-time pattern comes from the signal's**
 ``@units`` (:func:`base.basis_from_unit`, ``xy``'s reading): a count per µs is
 ``'density'``, a unit with a time word that reading does not understand
-(``counts us``, ``counts/ms``) undetermined, any other count ``'counts'``.
+(``counts us``, ``counts/ms``) undetermined, a count and nothing more (``Counts``, ``Counts per channel``)
+``'counts'``, and a count divided by anything else (``Counts per microAmp.hour``)
+undetermined too.
 An axis's ``@distribution`` flag, which Mantid's processed files carry, says
 the same thing a second time: 1 where the signal was divided by the channel
 width, 0 where it was not.  It is read only to check the unit
@@ -1325,9 +1327,8 @@ def _no_basis_diagnostic(p: Path, reel: _Reel, units: str | None,
                     ". Or "
                     + ("correct the statement that is wrong in the file"
                        if contradicted is not None else
-                       "state the signal's @units in the file ('counts' with a "
-                       "flag of 0, 'counts/us' with 1, and anything else it "
-                       "was divided by)")
+                       "state the signal's @units in the file ('counts' alone "
+                       "with a flag of 0, 'counts/us' with 1)")
                     + " and read it again. If you set 'density' and pattern.sigma is "
                     "None, set pattern.sigma too, or a fit takes √max(y, 1), "
                     "the error of a count: with W = numpy.gradient(pattern.tof) "

@@ -2474,8 +2474,14 @@ ROWS: tuple[Row, ...] = (
                   "declared flight-time pattern's signal states no unit, one naming neither a "
                   "count nor a per-us division, "
                   "or one with a time word the reading does not understand (counts us, "
-                  "counts/ms; io/formats/base.py basis_from_unit; the .xy reader shares "
-                  "that reading and leaves the saying to the fit's refusal), or when that "
+                  "counts/ms; io/formats/base.py basis_from_unit; the .xy reader shares that "
+                  "reading and says so, naming the unit, when it states one), or a count "
+                  "divided by anything but the channel width (Counts per microAmp.hour: on "
+                  "four POWGEN .xye files error**2/value varies 186 to 303-fold across each, "
+                  "so the divisor is no scalar; the HRPD silicon control, whose gss states "
+                  "counts, came back counts, so the test can fail; one facility and one "
+                  "reduction, so it shows the unit settles nothing, not that it means "
+                  "density), or when that "
                   "unit contradicts the axis's @distribution flag (hdf5.py _distribution: "
                   "counts with 1, a count per us with 0; the file states one fact twice and "
                   "neither statement is taken, #2328; a flag beside no usable unit is quoted "
@@ -11706,8 +11712,9 @@ ROWS: tuple[Row, ...] = (
                   "scaled, background-subtracted or rebinned is the writer's fact, not "
                   "the pattern's. It moves nothing by itself")),
     Row("PATTERN_INTENSITY_BASIS_UNKNOWN.suggestion", "suggestion", tier=1, ambiguity=3,
-        value=2,
-        evidence=("two sites, the same advice (gsas.py and hdf5.py _no_basis_diagnostic). "
+        value=3,
+        evidence=("three sites, the same advice (gsas.py, hdf5.py _no_basis_diagnostic and "
+                  "xy.py _basis_unread, which names the unit the file states). "
                   "arithmetic: names the field a fit of the bank refuses to run without "
                   "and both of its values, with what tells them apart (gsas.py: whether the "
                   "export multiplied by the bin width; hdf5.py: whether the recorded count "
