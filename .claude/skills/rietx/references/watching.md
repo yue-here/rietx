@@ -186,11 +186,11 @@ logged one `fit_start`, five `stage_start` and `stage_end`, 38 `eval` and one
 result, 0.0411 and 0.0613.)*
 
 **9d.11 A person has the project open in `rietx gui`: work in a copy, offer it
-back.** `from rietx.gui import attach; live = attach(); print(live)`. Their fit is
-`live.result()` and `live.report()`. Fit in `p = live.copy_project()`: only the
+back.** `from rietx.gui import attach; live = attach(); print(live)`. Their fit:
+`live.result()`, `live.report()`. Fit in `p = live.copy_project()`: only the
 window writes their folder. Say `live.working("title")`, then
 `live.propose(p, "why", title="title", project_settings=[...])` or
 `live.finish_without_proposal("title")`. Read `.status`. `hold` any value you fixed,
-or their next fit frees it. Then loop on `live.wait_for_reply()` for their notes
-and answers. After a decline with no reason, stop and wait.
+or their next fit frees it. Loop on `live.wait_for_reply()` for notes and
+answers. Declined or left with no reason: offer nothing more until they write to you.
 *(Measured: WP-2390.)*

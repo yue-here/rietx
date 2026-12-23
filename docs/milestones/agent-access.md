@@ -175,7 +175,7 @@ What the trial found beyond his rulings:
 | A fit the agent tried and did not offer drew live and then left nothing | The agent closes a try with a title, and the feed keeps a row "no proposal". A finished or stopped fit leaves a row too |
 | In auto mode a proposal lands with its reason folded away, and he asked why | A proposal that lands by itself opens with its reason showing |
 | A note sent at full zoom carried the whole pattern as its range | It carries no range |
-| A decline with no reason gives the agent nothing to act on | The skill says to stop and wait |
+| A decline with no reason gives the agent nothing to act on | The agent offers nothing more until the person writes, in a note or in its chat. They may have gone back only to look at their own fit. Asked for that fit, the agent offers it again and the same step waits (WP-2404, his trial of 2026-12-23) |
 | While the agent fits it cannot wait on the window, so the line says nobody is listening | The line needs a third state |
 | At full scale the proposal's curve covers the data and the last fit | Open, and his to judge |
 | Console and Report stay in the bottom panel in the prototype | Open, and his to judge |

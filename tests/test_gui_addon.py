@@ -229,6 +229,39 @@ def test_a_proposal_waits_and_the_answer_comes_back(window):
     assert window.standing == before
 
 
+def test_a_try_the_person_left_is_offered_again_when_they_ask(window):
+    """The maintainer's trial, 2026-12-23: accept, go back, and "go" in the chat."""
+    tools, before = addon.Tools(), window.standing
+    say(tools, "app_try", title="Broader fluorite peaks",
+        edits=[{"find": PLAN_END, "replace": STAGE}])
+    offer = {"try": 1, "title": "Broader fluorite peaks", "why": "The humps are CaF2."}
+    say(tools, "app_propose", **offer)
+    waits = say(tools, "app_propose", fails=True, **offer)
+    assert "still waits" in waits and ".refinement" not in waits
+    node = window.session.agent()["notice"]["node"]
+    window.session.agent_answer({"node_id": node, "answer": "accept"})
+    taken = say(tools, "app_propose", fails=True, **offer)
+    assert "accepted" in taken and ".refinement" not in taken
+    window.session.agent_answer({"node_id": node, "answer": "go_back"})
+    look = say(tools, "app_look")
+    # a return can be a look at the other fit, and the chat is where they answer
+    assert "look at their own fit" in look and "in your chat" in look and "stop" not in look
+    text = say(tools, "app_propose", title="Broad fluorite, not strain",
+               why="Strain alone fits worse.", **{"try": 1})
+    assert f'Offered as {node}: "Broad fluorite, not strain"' in text and "waits" in text
+    assert window.standing == before
+    assert "waiting for their answer" in say(tools, "app_look")
+    window.session.agent_answer({"node_id": node, "answer": "decline"})
+
+
+def test_the_words_say_when_to_offer_and_what_auto_does():
+    propose = next(t for t in addon.TOOLS if t["name"] == "app_propose")["description"]
+    for text in (addon.INSTRUCTIONS, propose):
+        assert "in the same turn" in text and "without asking first" in text
+        assert "accept" in text and "Auto" in text
+        assert "recommend" in text
+
+
 # ----------------------------------------------------------------------
 # what goes wrong, in words the person can use
 # ----------------------------------------------------------------------
@@ -297,7 +330,7 @@ def test_no_window_and_one_under_another_name(tmp_path, monkeypatch):
     record = attached.write_record(tmp_path, url="http://127.0.0.1:9/", key="k")
     body = json.loads(record.read_text(encoding="utf-8"))
     assert body["python"] == sys.executable
-    record.write_text(json.dumps({**body, "host": "elsewhere"}), encoding="utf-8")
+    record.write_text(json.dumps({**body, "host": "elsewhere", "machine": None}), encoding="utf-8")
     text = say(addon.Tools(), "app_look", fails=True)
     assert "elsewhere" in text and "opening it again" in text
 

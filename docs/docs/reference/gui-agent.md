@@ -54,6 +54,9 @@ channels, the row gives one Rwp, because the two do not compare.
 Nothing is deleted. A proposal you decline or go back from stays in History, marked
 `declined`. `⌘Z` goes back one step at a time.
 
+If you ask the agent for a fit you declined or left, it offers the same step again,
+and that row waits for your answer as it did before.
+
 ### Approval or auto
 
 The menu at the tab's head says what happens to a proposal.
@@ -67,8 +70,8 @@ Every project opens in Approval. Only you can change the mode.
 
 In Auto the window still asks you in five cases, and the row names the one that
 applies. You have edits you have not applied. Your own fit was running. You have
-gone on to another step since the agent took its copy. The proposal builds on one
-you declined or went back from. The agent had not read your last note or answer.
+gone on to another step since the agent took its copy. You declined or went back from
+this proposal, or from one it builds on. The agent had not read your last note or answer.
 
 ### The agent's fit
 

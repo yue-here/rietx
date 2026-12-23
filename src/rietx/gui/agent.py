@@ -24,13 +24,13 @@ from ..history.tree import CALL_NOTE
 from .attached import (
     MADE_BY_NOTE,
     PERSON,
-    PROPOSAL_ANSWER_NOTE,
     PROPOSAL_REASON_NOTE,
     PROPOSED_FROM_NOTE,
     PROPOSED_METHODS_NOTE,
     PROPOSED_NOTE,
     PROPOSED_SETTINGS_NOTE,
     PROPOSED_TITLE_NOTE,
+    proposal_answer,
 )
 
 if TYPE_CHECKING:
@@ -282,8 +282,8 @@ def _turn(tree, kind: str, who: str | None, nodes: list, mine: set[str],
         notes = last.notes
         out.update(title=notes.get(PROPOSED_TITLE_NOTE), why=notes[PROPOSED_NOTE],
                    settings=settings, methods=_json_note(last, PROPOSED_METHODS_NOTE),
-                   n_phases=len(last.state.structure.phases), answer=notes.get(PROPOSAL_ANSWER_NOTE),
-                   reason=notes.get(PROPOSAL_REASON_NOTE))
+                   n_phases=len(last.state.structure.phases), answer=proposal_answer(notes),
+                   reason=notes.get(PROPOSAL_REASON_NOTE) or None)
     return out
 
 

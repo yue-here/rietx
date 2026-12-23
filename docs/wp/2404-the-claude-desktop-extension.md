@@ -1,6 +1,6 @@
 # WP-2404 — the Claude Desktop extension
 
-Milestone: agent-access · Status: 🔄 2026-12-23 — built with five tools and no way to run code (draft PR #2550); the maintainer tries it, then the two trials
+Milestone: agent-access · Status: 🔄 2026-12-23 — built with five tools and no way to run code (draft PR #2550); the maintainer's first trial changed when Claude offers, and he tries it again before the two trials
 Depends on: 2403 (the key); 2398 (the window shows the offer); 2402 soft (which agent proposed)
 Priority: P2 2026-12-22 — was P3: WP-2403 and WP-2398 shipped, so the milestone's last piece can start
 
@@ -186,9 +186,29 @@ until these hold:
 - a rietx packaged as a program is no interpreter, and its record says so with an empty field. The
   add-on then says rietx is too old, which would be the wrong words.
 
-**Found, not fixed.** This Mac's name changes with its network. `attach()` skips a record written
-under another name, so an open window can look closed. The add-on says to close rietx and open it
-again. `attach()` itself says less, and that is WP-2390's code.
+### The maintainer's first trial, 2026-12-23
+
+He ran it in Claude Desktop on the example. His words: "the add-on more or less works. The agent was
+very reluctant to send proposals to the GUI." Claude found the answer and asked in the chat whether
+to offer it. He accepted, then went back. Claude waited for a note while he was talking to it. Asked
+for the same fit again, it was refused, because the step was already in his history.
+
+| What he met | What changed |
+|---|---|
+| Claude asked before it offered | The instructions and `app_propose` say to offer the recommended try in the same turn, without asking first. They say what Auto does with an offer |
+| A step he had left could not be offered again | `history_propose` puts that offer back to waiting: the same step, the new title and reason, no new step. In Auto it asks too. An offer that still waits is refused as `OFFER_WAITS`, and one he has as `OFFER_TAKEN`. `NOTHING_NEW` is left for a step that was never offered |
+| Claude stopped and waited for a note | After a decline or a return with no reason, the agent offers nothing more until the person writes, in a note or in its chat. A return is said to be perhaps only a look at their own fit. The skill and the milestone say the same |
+| His window could look closed after a change of network | A Mac takes its host name from the network. The window's record, a project's writer file and a run's status now carry a hashed hardware id beside the name (`rietx._machine`). Elsewhere the name still decides, since the cloned nodes of a cluster can share Linux's `machine-id` |
+
+**No stored format changed.** The log only grows, so a cleared answer is an empty note
+(`attached.proposal_answer` reads it as none). A rietx of before this change reads it as answered.
+
+**Found, not fixed: a weight fraction loses its uncertainty when a step is accepted.** Reproduced: the
+values stay and each `weight_fraction_stderr` becomes `None`. Going back to one's own fit loses them
+too, so it is no fault of the offer. The uncertainty needs the covariance between the phase scales,
+and a step keeps only each parameter's own esd (`Refinement._recompute_answer`). Keeping it on the
+step is a new stored field, so it is the maintainer's call. The other way is one Jacobian at the
+checkout, not measured.
 
 ### Inherited
 
@@ -210,7 +230,9 @@ again. `attach()` itself says less, and that is WP-2390's code.
 - [x] Bring the maintainer the open call (buttons, or Python through the app's interpreter) as a
       brief, with a sketch of each one's tools. Ruled 2026-12-23: buttons.
 - [x] Build the extension as ruled, using the key of WP-2403 (§ What was built).
-- [ ] The maintainer tries it in Claude Desktop, where nothing has been run yet.
+- [x] The maintainer tries it in Claude Desktop (§ The maintainer's first trial).
+- [ ] Fresh Claudes play his four messages on copies of his project: how many offer without asking.
+- [ ] He tries it again.
 - [ ] Windows: the checks of § What Windows needs, then the manifest's platform list.
 - [ ] Trial, milestone session 5: a person with no Python completes session 2 through Claude
       Desktop, on a public example.

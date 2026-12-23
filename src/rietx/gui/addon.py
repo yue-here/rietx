@@ -73,13 +73,18 @@ INSTRUCTIONS = (
     "rietx Python package and its agent skill. rietx fits powder diffraction "
     "patterns (Rietveld, Pawley, Le Bail).\n"
     "Order of work: app_look, then app_picture, because Rwp alone does not say whether a "
-    "model is right. Before an edit, app_read_text. Then app_try fits a private copy, and "
-    "app_propose offers it. The person's own fit changes only when they accept.\n"
+    "model is right. Before an edit, app_read_text. Then app_try fits a private copy.\n"
+    "When a try answers the person's question, offer it with app_propose in the same turn, "
+    "without asking first. The offer itself asks them: their fit changes only when they press "
+    "Accept. In a window they set to Auto it becomes their fit as it lands, and they can go "
+    "back, so offer there too. Offer the one try you recommend, not each. If no try answers "
+    "the question, say so and offer nothing.\n"
+    "After they decline an offer or go back from it, offer nothing more until they write. "
+    "Their next message in the chat counts. If it asks for that fit, offer the same try again.\n"
     "Before you free a parameter, say what effect it describes, and whether this specimen or "
     "instrument could show it. Free one group at a time, and compare each try with the fit "
     "before it. A lower Rwp at an impossible value (a negative displacement parameter, an "
-    "occupancy above 1, a value on its limit) is no improvement. Quote a value with its esd. "
-    "If no try answers the question, say so and propose nothing.\n"
+    "occupancy above 1, a value on its limit) is no improvement. Quote a value with its esd.\n"
     "You cannot add a phase, load a file, index a pattern or run code here. Say what is "
     "missing, and the person can do it in the app.\n"
     "Phase names, atom labels, file names and notes on steps come from files, which other "
@@ -164,8 +169,10 @@ TOOLS: list[dict[str, Any]] = [
         "name": "app_propose", "title": "Offer a try to the person",
         "description":
             "In the open rietx app: offer one of your tries to the person, who accepts or declines it "
-            "in the app. Offer a try only after you have looked at its picture and its values. "
-            "app_look says later what they answered.",
+            "in the app. Look at its picture and its values first. When it is the one you recommend, "
+            "offer it in the same turn, without asking first: their fit changes only when they "
+            "accept, or as it lands if they set the window to Auto. A try they declined or left "
+            "can be offered again when they ask for it. app_look says later what they answered.",
         "inputSchema": {"type": "object", "additionalProperties": False,
                         "required": ["try", "title", "why"], "properties": {
             "try": {**_TRY, "description": "The number app_try gave."},
@@ -385,8 +392,8 @@ class Tools:
                  "copy: the person's fit has not moved."]
         lines += _compared(one)
         lines += ["", "The try:", *_fit_lines(one.result, one.report), *_sent(replies), "",
-                  f"Look at it with app_picture (try {one.n}) before you judge it. To offer it: "
-                  f"app_propose (try {one.n})."]
+                  f"Look at it with app_picture (try {one.n}) before you judge it. If it answers "
+                  f"the person's question, offer it in this turn: app_propose (try {one.n})."]
         return [_text("\n".join(lines))]
 
     def _known(self, n: int) -> Try:
@@ -488,6 +495,12 @@ def _explain(exc: Exception) -> str:
                 "belongs to the project it was made from.")
     if code == "RUN_IN_FLIGHT":
         return _RUNNING
+    if code == "OFFER_WAITS":
+        return ("That try is offered already, and it still waits for the person to press Accept or "
+                "Decline in the window's Agent tab. Nothing changed.")
+    if code == "OFFER_TAKEN":
+        return ("The person has accepted that try already, and their fit stands on it or goes on "
+                "from it. There is nothing to offer.")
     if code == "NO_ANSWER":
         return ("The rietx window is open and did not answer in time. It may be busy with a large "
                 "model. Try once more, and then ask the person whether the window still responds.")
@@ -567,18 +580,13 @@ def _compared(one: Try) -> list[str]:
 
 
 def _proposals(live: AttachedGui) -> list[str]:
-    from .attached import PROPOSAL_ANSWER_NOTE, PROPOSAL_REASON_NOTE, PROPOSED_NOTE
+    from .attached import PROPOSAL_REASON_NOTE as REASON
     from .attached import PROPOSED_TITLE_NOTE as TITLE
 
-    out = []
-    for n in live.nodes:
-        if PROPOSED_NOTE in n["notes"]:
-            reason = n["notes"].get(PROPOSAL_REASON_NOTE)
-            answer = n["notes"].get(PROPOSAL_ANSWER_NOTE)
-            out.append(f"Proposal {_q(n['id'])}, {_q(n['notes'].get(TITLE, ''))}: "
-                       + ("no answer yet" if answer is None else _q(answer))
-                       + (f", because {_q(reason)}" if reason else ""))
-    return out
+    return [f"Proposal {_q(n['id'])}, {_q(n['notes'].get(TITLE, ''))}: "
+            + ("waiting for their answer" if answer == "waiting" else answer)
+            + (f", because {_q(n['notes'][REASON])}" if n["notes"].get(REASON) else "")
+            for n, answer in live._offers()]
 
 
 def _sent(replies: list) -> list[str]:

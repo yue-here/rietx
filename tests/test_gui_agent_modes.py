@@ -131,6 +131,109 @@ def _answers(project, step):
     return [n[PROPOSAL_ANSWER_NOTE] for n in notes if PROPOSAL_ANSWER_NOTE in n]
 
 
+def _title_row(session, node):
+    """The offer as the panel's row shows it."""
+    return next(t for t in session.history()["turns"] if t["tip"] == node)
+
+
+@pytest.mark.parametrize("left", ["decline", "go_back", "undo"])
+@pytest.mark.parametrize("mode", ["approval", "auto"])
+def test_an_offer_the_person_left_waits_again_when_it_is_offered_again(window, left, mode):
+    """One step, one row: the new title and reason, and no answer until they give one."""
+    session, state, _ = window
+    live = attach(state_dir=state)
+    mine, copy = _head(session), live.copy_project()
+    _edit(copy, 0.002)
+    first = live.propose(copy, "a zero shift", title="A try")
+    if left != "decline":
+        session.agent_answer({"node_id": first.node, "answer": "accept"})
+    if left == "undo":
+        session.history_checkout({"node_id": mine})
+    else:
+        session.agent_answer({"node_id": first.node, "answer": left, "reason": "not now"})
+    live.wait_for_reply(0)
+    session.agent_mode({"mode": mode})
+    n = len(session.project.history)
+    out = attach(state_dir=state).propose(copy, "the other try is worse", title="The better one")
+    assert (out.nodes, out.node, out.parent) == (first.nodes, first.node, mine)
+    # auto does not bring back what they left without asking
+    assert (out.status, out.waiting_because) == (
+        "waiting", WAITING["approval" if mode == "approval" else "declined"])
+    assert len(session.project.history) == n and _head(session) == mine
+    notice, row = _notice(session), _title_row(session, out.node)
+    assert (notice["state"], notice["node"], notice["title"], notice["why"]) == (
+        "waiting", out.node, "The better one", "the other try is worse")
+    assert (row["title"], row["why"], row["answer"], row["reason"]) == (
+        "The better one", "the other try is worse", None, None)
+    assert "(waiting): The better one" in str(attach(state_dir=state))
+    # the log says it too, to whoever opens the project next
+    again = GuiSession(Project.open(shutil.copytree(
+        session.project.path, state.parent / "again.rex")), state_dir=state.parent / "s2")
+    assert _notice(again)["node"] == out.node
+    again.close()
+    session.agent_answer({"node_id": out.node, "answer": "accept"})
+    assert _head(session) == out.node
+    assert _title_row(session, out.node)["answer"] == "accepted"
+
+
+def test_offering_what_waits_or_what_they_have_says_which(window):
+    session, state, _ = window
+    live = attach(state_dir=state)
+    copy = live.copy_project()
+    _edit(copy, 0.002)
+    _edit(copy, 0.003)
+    out = live.propose(copy, "a zero shift", title="A try")
+
+    def refused(node="head"):
+        log = (session.project.path / "history.jsonl").read_bytes()
+        with pytest.raises(AttachError) as err:
+            live.propose(copy, "again", title="Another title", node=node)
+        assert (session.project.path / "history.jsonl").read_bytes() == log
+        return err.value.code, str(err.value)
+
+    code, said = refused()
+    assert code == "OFFER_WAITS" and out.node in said and "A try" in said
+    # a step that came with an offer was never one itself
+    assert refused(copy.history["head"].parents[0])[0] == "NOTHING_NEW"
+    session.agent_answer({"node_id": out.node, "answer": "accept"})
+    code, said = refused()
+    assert code == "OFFER_TAKEN" and "stands on" in said
+    _edit(session.project, 0.004)
+    code, said = refused()
+    assert code == "OFFER_TAKEN" and "goes on from" in said
+
+
+def test_an_offer_made_again_carries_the_settings_that_differ_now(window):
+    session, state, _ = window
+    live = attach(state_dir=state)
+    copy = live.copy_project()
+    copy.set_excluded_regions([(30.0, 31.0)])
+    copy.fit(plan="mccusker_default")
+    out = live.propose(copy, "a holder line", title="Leave it out",
+                       project_settings=["excluded_regions"])
+    session.agent_answer({"node_id": out.node, "answer": "decline"})
+    live.wait_for_reply(0)
+    # the person has made the exclusion themselves since
+    session.project_patch({"excluded_regions": [[30.0, 31.0]]})
+    out = live.propose(copy, "fitted without the line", title="The fit without it")
+    assert out.project_settings == {}
+    assert _title_row(session, out.node)["settings"] == {}
+
+
+def test_the_persons_own_note_on_a_step_outlives_a_second_offer(window):
+    session, state, _ = window
+    live = attach(state_dir=state)
+    copy = live.copy_project()
+    _edit(copy, 0.002)
+    out = live.propose(copy, "a zero shift", title="A try")
+    session.agent_answer({"node_id": out.node, "answer": "decline"})
+    session.project.history.annotate(out.node, label="ask Mike")
+    live.wait_for_reply(0)
+    live.propose(copy, "it is real", title="A try")
+    node = session.project.history[out.node]
+    assert (node.label, node.notes["proposed"]) == ("ask Mike", "it is real")
+
+
 def test_a_proposal_is_answered_once(window):
     """Marked accepted when it becomes current, and by no later checkout onto its
     line; the same for a decline, an undo and redo across it, and a reopen."""

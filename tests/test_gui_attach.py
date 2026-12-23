@@ -12,6 +12,7 @@ import http.server
 import json
 import os
 import shutil
+import socket
 import stat
 import threading
 from pathlib import Path
@@ -110,6 +111,9 @@ def test_a_proposal_is_a_branch_and_moves_nothing(window, tmp_path):
 
 def test_what_cannot_be_proposed_is_refused_by_name(window, tmp_path, monkeypatch):
     session, state = window
+    # a step of the person's own, which was never an offer
+    stood = session.project.refinement._head_id
+    session.project.refinement.set_vary(_free_path(session.project), True)
     live = attach(state_dir=state)
     n = len(session.project.history)
     copy = live.copy_project(tmp_path / "a")
@@ -135,6 +139,7 @@ def test_what_cannot_be_proposed_is_refused_by_name(window, tmp_path, monkeypatc
     finally:
         session._state = "idle"
     assert len(session.project.history) == n
+    session.history_checkout({"node_id": stood})  # the window is every test's here
 
 
 def test_a_setting_the_person_does_not_share_is_offered_or_refused(window, tmp_path):
@@ -228,7 +233,7 @@ def test_a_copy_that_offers_again_adds_only_what_is_new(window, tmp_path, monkey
     first = live.propose(copy, "one step", title="A try")
     with pytest.raises(AttachError) as err:
         live.propose(copy, "the same step", title="A try")
-    assert err.value.code == "NOTHING_NEW"
+    assert err.value.code == "OFFER_WAITS"
     copy.refinement.set_vary(_free_path(copy), True)
     second = live.propose(copy, "and one more", title="A try")
     assert second.parent == first.node and second.nodes == [second.node]
@@ -367,7 +372,7 @@ def test_another_machines_window_is_not_sent_its_key(tmp_path):
     folder = tmp_path / SERVERS_DIR_NAME
     folder.mkdir()
     try:
-        for host in ("node-a", attached.socket.gethostname()):
+        for host in ("node-a", socket.gethostname()):
             (folder / "1.json").write_text(json.dumps(
                 {"url": f"http://127.0.0.1:{server.server_address[1]}/", "key": "k", "pid": 1,
                  "host": host}), encoding="utf-8")
@@ -385,7 +390,7 @@ def test_another_machines_record_is_left_alone(tmp_path, monkeypatch):
     monkeypatch.setattr(runs, "_pid_alive", lambda _: False)
     folder = tmp_path / SERVERS_DIR_NAME
     folder.mkdir()
-    for pid, host in ((1, "another"), (2, attached.socket.gethostname())):
+    for pid, host in ((1, "another"), (2, socket.gethostname())):
         (folder / f"{pid}.json").write_text(json.dumps(
             {"url": "http://127.0.0.1:9/", "pid": pid, "host": host}),
             encoding="utf-8")
