@@ -46,7 +46,7 @@ def window(fitted, tmp_path, browser):  # noqa: F811
     page = browser.new_page(viewport={"width": 1440, "height": 900}, device_scale_factor=2)
     page.errors = []
     page.on("pageerror", lambda exc: page.errors.append(str(exc)))
-    page.goto(f"http://127.0.0.1:{server.server_address[1]}/")
+    page.goto(server.link)
     page.wait_for_selector(".agent .mode", state="attached")
     page.evaluate("document.fonts.ready")
     _frames(page)
