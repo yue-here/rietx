@@ -419,8 +419,8 @@ def _rasterised(browser, path: Path) -> np.ndarray:
 
 #: The mean difference in 8-bit levels between the SVG as chromium draws it
 #: and the PNG at 16 samples a pixel, worst of the corpus's 21 phases, 500 px
-#: (WP-1536, chromium 1259, macOS): balls 1.62 (median 0.86), with polyhedra
-#: 1.30 (0.80), ellipsoids 2.26 (0.97), all three grossular.  The PNG at its
+#: (WP-1536, chromium 1259, macOS): balls 1.64 (median 0.86), with polyhedra
+#: 1.30 (0.80), ellipsoids 2.28 (0.98), all three grossular.  The PNG at its
 #: default 4 samples is 1.48, 1.02 and 2.06 from the same pictures, so what is
 #: left is mostly how edges antialias.  Before issue #1614's repairs the
 #: three scored 4.05, 3.84 and 2.61, and each bar is set to fail that.

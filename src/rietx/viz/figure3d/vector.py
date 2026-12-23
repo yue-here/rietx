@@ -273,13 +273,15 @@ def _at(pos) -> tuple:
 def _pieces(runs, step: float):
     """Each run cut into pieces no longer than ``step``: ``(number, from, to,
     continues before, continues after)``, the numbers skipping one between
-    runs so that no two pieces with an atom between them are neighbours."""
+    runs so that no two pieces with an atom between them are neighbours.  A
+    run's last piece ends at its end to the bit, which :func:`_stick_pieces`
+    compares with the half's length."""
     number = 0
     for lo, hi in runs:
         n = max(1, math.ceil((hi - lo) / step))
         for k in range(n):
-            yield (number, lo + (hi - lo) * (k / n), lo + (hi - lo) * ((k + 1) / n),
-                   k > 0, k < n - 1)
+            yield (number, lo + (hi - lo) * (k / n),
+                   hi if k == n - 1 else lo + (hi - lo) * ((k + 1) / n), k > 0, k < n - 1)
             number += 1
         number += 1
 
@@ -717,8 +719,11 @@ def _faces(face, R, px, light, cls, fog, by_pos, along) -> list[dict]:
         d = max(float(nv @ light), 0.0)
         col = base * (LOOK["ambient"] + LOOK["face_diffuse"] * d)
         z = float(verts[:, 2].mean())
-        # the way depth rises across the screen, and where on it the plane is at a depth
+        # the way depth rises across the screen, and where on it the plane is at a
+        # depth; the plane's own depths, since a puckered fill's corners leave it
+        # and seen face on it has no slope to spread theirs along
         centre, slope = verts.mean(axis=0), -nv[:2] / nv[2]
+        depths = centre[2] + (verts[:, :2] - centre[:2]) @ slope
 
         def at(z, centre=centre, slope=slope):
             return px(centre[:2] + slope * (z - centre[2]) / float(slope @ slope))
@@ -729,8 +734,8 @@ def _faces(face, R, px, light, cls, fog, by_pos, along) -> list[dict]:
         out.append({"kind": "face", "depth": z, "cls": cls,
                     "points": [px(p) for p in _cut_back(corners[ring], R, by_pos, along)],
                     "color": tuple(_fogged(np.clip(col, 0.0, 1.0), z, fog)),
-                    "gradient": _fade(np.clip(col, 0.0, 1.0), float(verts[:, 2].min()),
-                                      float(verts[:, 2].max()), at, fog)})
+                    "gradient": _fade(np.clip(col, 0.0, 1.0), float(depths.min()),
+                                      float(depths.max()), at, fog)})
     return out
 
 

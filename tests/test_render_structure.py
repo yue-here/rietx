@@ -2397,6 +2397,42 @@ def test_a_cued_face_and_line_fade_along_their_depth():
         assert got == pytest.approx(raster._fogged(base, corner[2], (*fog[:3], np.ones(3))))
 
 
+def test_a_puckered_face_seen_face_on_is_cued_in_one_colour():
+    """Its corners differ in depth and its mean plane does not, so there is no
+    direction to fade along: the gradient's ends were 0/0, written as ``nan``."""
+    v = np.array([[1, 1, 0.08], [-1, 1, -0.08], [-1, -1, 0.08], [1, -1, -0.08]])
+    tri = v[[[0, 1, 2], [0, 2, 3]]]
+    n = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
+    face = {"kind": "face", "index": 0, "triangles": tri.tolist(),
+            "normals": (n / np.linalg.norm(n, axis=1)[:, None]).tolist(),
+            "color": [0.2, 0.6, 0.2], "centroid": [0.0, 0.0, 0.0]}
+    scene, geo = _bare(faces=[face])
+    (shape,) = vector.display_list(scene, geo, np.eye(3), FLAT, fog=(1.0, -1.0, 0.7, (1, 1, 1)))
+    assert shape["gradient"] is None
+    assert "nan" not in vector.svg([shape], FLAT)
+
+
+def test_every_half_reaches_over_its_bonds_middle():
+    """Half a pixel past it, or an antialiased seam shows there: rounding in
+    the last cut left about one half in ten short of its own length."""
+    geo = s3.build(measured(next(r for r in MEASURED if r["name"] == "LaB6")))
+    scene = sc.build_scene(geo, "ball")
+    R = np.asarray(views.resolve(geo, "opening", None, None)).reshape(3, 3)
+    items = vector.display_list(scene, geo, R, FLAT)
+    checked = 0
+    for number, h in enumerate(scene["halves"]):
+        x, y, _ = R @ np.asarray(h["to"])
+        mid = np.array([(x - FLAT.x0) * FLAT.ppa, (FLAT.y0 - y) * FLAT.ppa])
+        ends = [it for it in items if it.get("of") == ("half", number)
+                and np.hypot(*(np.asarray(it["b"]) - mid)) < 0.6]
+        if ends:
+            last = max(ends, key=lambda it: it["piece"])
+            assert np.hypot(*(np.asarray(last["b"]) - mid)) == pytest.approx(0.5, abs=1e-6)
+            assert last["continues"][1]
+            checked += 1
+    assert checked > 100
+
+
 def test_pieces_with_nothing_between_them_are_drawn_as_one():
     """A bond half nothing crosses is one shape; the crossing one stays cut,
     and what covers what is unchanged."""
