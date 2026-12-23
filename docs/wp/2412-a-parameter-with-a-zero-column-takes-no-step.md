@@ -1,6 +1,6 @@
 # WP-2412 — a parameter whose column is exactly zero takes no step
 
-Milestone: unscheduled · Status: ✅ 2026-12-23 — a column of exact zeros takes no step (PR #NNNN)
+Milestone: unscheduled · Status: ✅ 2026-12-23 — a column of exact zeros takes no step (PR #2529)
 Track: What fires, and what stays silent
 Depends on: —
 
