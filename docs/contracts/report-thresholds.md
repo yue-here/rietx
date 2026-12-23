@@ -390,6 +390,24 @@ clause about the background, when ``OFF_REGION_*`` pass.
 ``abstained_kind`` alone and ``OFF_REGION_*`` by a time-of-flight bank's
 summary alone.  No threshold moved.
 
+1.27 → 1.28 (WP-2004, the maintainer's ruling of 2026-12-23): twelve limits
+that chose when the report printed a verdict sentence are removed with the
+sentences.  The numbers they read stay.  ``ExchangeFinding.exchangeable``,
+``Statistics.identifiability_clause`` and the summary's exchange sentence go
+with ``EXCHANGEABLE_MIN_R2``, ``EXCHANGE_PARTNER_MIN_SIGNIFICANCE`` and
+``RIVAL_DECISIVE_MIN_CHI2_RATIO``; ``r2``, ``partner_significance`` and
+``RivalComparison.chi2_ratio`` stay.  The summary no longer quotes the Le Bail
+gap (``LEBAIL_GAP_NOTABLE``) or names un-modelled contents (``CONTENTS_*``);
+``FitReport.lebail_gap`` and the per-region intensity coefficients stay.
+``abstained_kind`` has two values, ``immature`` and ``unreadable``: a layer
+that read ``resolution_limited`` (``RESOLUTION_LIMITED_*``,
+``REINDEX_MIN_FAR_*``) now reads ``unreadable``, and
+``RegionAttribution.gate_failures`` says which check failed.
+``collect_better_data`` leaves ``ActionKind`` with ``COLLECT_DATA_CONFIDENCE``.
+A stored result that carries ``identifiability_clause`` opens without it.  The
+diagnostic ``HIGH_CORRELATION`` is raised at ``info`` and suggests nothing.  No
+gate moved.
+
 1.14 → 1.15 (WP-2081, the maintainer's ruling of 2026-11-16): 1.9's
 ``SEQUENTIAL_WIDTH_GROWTH`` is removed with its three thresholds, so a
 series raises no finding about a width that grew.  The width trajectory

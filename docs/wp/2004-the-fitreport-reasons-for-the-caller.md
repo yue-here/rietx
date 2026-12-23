@@ -1,6 +1,6 @@
 # WP-2004 — The FitReport reasons for the caller: its gates, actions and thresholds
 
-Milestone: generality · Status: 🔄 2026-12-23 — the three briefs are answered; two suggestions are gone and the nine gates stay; the twelve limits behind sentences become numbers next, and 17 constants wait for a measurement or a fix (`2004-batch/rows.json` says which)
+Milestone: generality · Status: 🔄 2026-12-23 — the three briefs are answered; two suggestions and twelve limits are gone, the nine gates stay, and 17 constants wait for a measurement or a fix (`2004-batch/rows.json` says which)
 Track: The audits
 Depends on: 2002, 2003
 Priority: P2 2026-12-20 — the inventory is in `2004-batch/`; the tiering and the batch to the maintainer are next, and the version bump waits on this WP's own demotions
@@ -249,7 +249,7 @@ open under the same track; neither tiers a gate.
       whether it sets the band or the band is ours.
 - [x] Register and run the `eval_report_agent` round for the contested demotions: waived by the
       maintainer on 2026-12-23 ("3, skip it").
-- [ ] The twelve limits behind sentences (`CONTENTS_*`, `LEBAIL_GAP_NOTABLE`, the exchange pair,
+- [x] The twelve limits behind sentences (`CONTENTS_*`, `LEBAIL_GAP_NOTABLE`, the exchange pair,
       `RIVAL_DECISIVE_MIN_CHI2_RATIO`, `RESOLUTION_LIMITED_*`, `COLLECT_DATA_CONFIDENCE`) become
       numbers, and `HIGH_CORRELATION` becomes `info` (its brief's option (a), `2005-batch/rulings.md`).
 - [x] The suggestions `reindex_or_recheck_cell` and `increase_background_flexibility` are gone
@@ -320,6 +320,48 @@ split) and the version bump's diff.
   J. Appl. Cryst. 32, 36–50; Kass & Raftery (1995); Schwarz (1978).
 
 ## Handover log
+
+### 2026-12-23 (part B) — twelve limits become numbers, `HIGH_CORRELATION` becomes `info` (ghostshift runner, branch `wp2004-limits-to-numbers`)
+
+On brief 3's answer ("skip it", the entry below). The branch stands on `wp2004-rulings-1223`.
+
+**What a reader sees.** `tests.reader_output` on the SRM 660c fit loses one summary line: "Fitted
+`instrument.geometry.sample_displacement` = -0.0791559 stands 67σ from 0 but is exchangeable with the held
+`instrument.zero_shift` (R² = 0.9988) …". The fit holds the zero and frees the
+displacement, as NIST's protocol does, so the line cast doubt on a right fit.
+- *Exchange:* the summary no longer says that a fitted parameter is exchangeable with a held one.
+  `r2` and `partner_significance` say it, and `compare_rivals` gives the χ² ratio with no 10 % bar.
+- *Le Bail gap and contents:* the summary quotes neither. `lebail_gap.ratio` and the per-region intensity
+  coefficients hold both.
+- *Abstention:* `resolution_limited` reads `unreadable`. The broad-peak case still shows itself: every
+  misfitting region fails the Gram condition, and five fail nothing else at a median local R² of 0.957.
+- *`collect_better_data`* is gone, since that abstention was its one writer.
+- *`HIGH_CORRELATION`* is `info` with no suggestion. On the eight standards the warnings per fit fall
+  from 8.0 to 3.75 under `qpa` (`tests/data/suite_alarms.json`, re-pinned on Windows; no other code moved).
+
+**Done.** Twelve constants and the two `REINDEX_MIN_FAR_*` are deleted with their readers. A stored
+`Statistics.identifiability_clause` is dropped at read. `THRESHOLDS_VERSION` is 1.28.
+
+**The agent evaluation.** No round was run. No answer key moves, because each rests on a χ² ratio or a
+planted truth. The landing states are now checked on the numbers, and the notes behind the keys say the
+physics. The placement arm `report_stat` is retired with its projection, and archived rounds still
+re-grade (`PROTOCOL.md`, amendment of this date).
+
+**Tests deleted**, because what they pinned is gone: the shape check of the exchange sentence, three
+tests of the sentence beside the statistics, one of `collect_better_data`, and four of the placement
+projection. A test that a stored sentence opens and is dropped, and one that the retired arm is refused,
+are new. The harness phrase that quoted the live sentence is now held to `PROTOCOL.md`.
+
+**Settled by Claude**, checked blind (`decision-check`, four calls, all agreed):
+1. `HIGH_CORRELATION` stays a code at `info`, as its brief's option (a) said. Alternative: delete the
+   code, by the general rule of § Demotion. His specific answer outranks the general rule.
+2. `Statistics.identifiability_clause` goes, and an old file opens without it. Alternative: keep the
+   field at `None`, which is a name with no writer.
+3. `ExchangeFinding.exchangeable` goes, and the skill names no replacement bar. Alternative: keep the
+   boolean, which is the two limits under another name.
+4. The `resolution_limited` kind goes with its three limits. Alternative: keep the kind, which needs them.
+
+**Open.** `CORRELATION_GUARD` (0.98) is WP-2005's and stays `unaudited`.
 
 ### 2026-12-23 (last) — the three briefs answered: two suggestions dropped, nine gates kept (ghostshift runner, branch `wp2004-rulings-1223`)
 

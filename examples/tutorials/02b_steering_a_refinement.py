@@ -101,7 +101,7 @@ both = ref.fit(data, plan="lab_bragg_brentano", two_theta_limits=(15, 130))
 ]
 
 # %% [markdown]
-# The first [`HIGH_CORRELATION`](https://rietx.org/docs/stable/reference/diagnostics-refinement.html#high-correlation) warning says the zero shift and the displacement move together completely.
+# The first [`HIGH_CORRELATION`](https://rietx.org/docs/stable/reference/diagnostics-refinement.html#high-correlation) finding says the zero shift and the displacement move together completely.
 # The fit could trade one against the other without changing the pattern, so neither value is a measurement.
 # The cell's a and c are correlated with the zero shift too.
 # [About correlations and esds](https://rietx.org/docs/stable/concepts/correlations.html#what-to-do-about-a-correlation) lists the ways out.

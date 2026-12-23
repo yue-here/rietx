@@ -10896,11 +10896,9 @@ def _guard_diagnostics(guard) -> list[Diagnostic]:
     out: list[Diagnostic] = []
     for finding in guard.high_correlations:
         out.append(Diagnostic(
-            level="warning", code="HIGH_CORRELATION",
+            level="info", code="HIGH_CORRELATION",
             message=f"Correlated pair: {finding}.",
             where=list(finding.paths), value=finding.value,
-            suggestion="Fix one of the two at a known value, or free them in "
-                       "separate stages.",
         ))
     for finding in guard.at_bounds:
         path = str(finding)

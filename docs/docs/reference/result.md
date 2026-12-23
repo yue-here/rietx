@@ -58,7 +58,6 @@ The definitions follow Toby {cite}`toby2006`, and [Agreement statistics](../theo
 | `Statistics.esd_inflation` | the Bérar-Lelann factor | what the reported esds were multiplied by to account for that serial correlation; already applied |
 | `Statistics.n_points`, `Statistics.n_free_parameters` | N and P | the counts the rest is read against |
 | `Statistics.max_shift_over_esd` | the largest \|Δθ\|/esd over the last accepted step, both sides in the parameter's own units; the step the shift test read, where that test ended the solve | the convergence quantity: converged when at most {{ MAX_SHIFT_CONVERGED }} {cite}`mccusker1999` |
-| `Statistics.identifiability_clause` | the report's identifiability sentence, verbatim | the sentence the report's summary carries, delivered beside the numbers |
 
 `Statistics.chi2` is the reduced χ² and not Σw δ².
 The two differ by a factor of N − P, which on a real pattern is several thousand.
@@ -68,11 +67,6 @@ A converged stage meets it, so the number says most on a stage that stopped on i
 It is `None` when it cannot be measured: no accepted step, no esds, or a replay.
 A joint fit measures it over the joint parameter vector.
 A `PatternResult`'s own statistics leave it `None`, and `RefinementResult.for_pattern` carries the joint figure onto one pattern's view.
-
-`build_report` writes `Statistics.identifiability_clause`, and a fit alone leaves it `None`.
-It is also `None` when nothing crossed a comment threshold.
-Neither `None` is a verdict about the fit.
-The evidence behind the sentence is `FitReport.identifiability` ([About the report](../concepts/report.md)).
 
 Every figure in the block, and `RefinementResult.y_calc` beside it, is measured on a fresh compile at the values the result returns.
 The last stage solved on a compile whose peak windows and quadrature node counts were frozen at the values the stage started from.

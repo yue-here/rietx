@@ -853,35 +853,24 @@ def test_a_bank_refuses_a_scalar_mu_r_when_it_is_built():
 def test_the_layer_clause_joins_a_summary_that_ends_a_sentence(tof_fit,
                                                               monkeypatch):
     """#1548 round 5, item 3: a summary already ending in a full stop (a
-    density bank with a correlated pair, whose identifiability clause is a
+    density bank with a correlated pair, whose summary then closed on a
     sentence) printed "independent.; Layer 1".  It now gets a sentence."""
-    import rietx.report as report_module
-
     ref, _ = tof_fit
     # a bank has a census, and it ends a sentence (#1978)
     text = ref.report().summary
     assert ".;" not in text
     assert text.endswith(". Layer 1 and Layer 2 are " + TOF_NOT_EVALUATED + ".")
-    # positive arm: with no identifiability sentence, and a Layer 0 summary
-    # that ends mid-sentence, the clause still joins with "; ", so the test
-    # cannot pass by always opening a sentence.  Layer 0's own summary ends
-    # one since a bank has a census (#1978), so the arm strips its stop.
+    # positive arm: with a Layer 0 summary that ends mid-sentence, the clause
+    # still joins with "; ", so the test cannot pass by always opening a
+    # sentence.  Layer 0's own summary ends one since a bank has a census
+    # (#1978), so the arm strips its stop.
     import rietx.report.layer0 as layer0_module
 
     census = layer0_module._census_summary
-    monkeypatch.setattr(report_module, "identifiability_clause",
-                        lambda _ident: None)
     monkeypatch.setattr(layer0_module, "_census_summary",
                         lambda *a, **k: census(*a, **k).rstrip("."))
     assert ref.report().summary.endswith(
         "; Layer 1 and Layer 2 are " + TOF_NOT_EVALUATED)
-    # an identifiability clause is a sentence, so the summary then ends in one
-    monkeypatch.setattr(report_module, "identifiability_clause",
-                        lambda _ident: "Two parameters trade freely.")
-    text = ref.report().summary
-    assert ".;" not in text
-    assert text.endswith("trade freely. Layer 1 and Layer 2 are "
-                         + TOF_NOT_EVALUATED + ".")
 
 
 def test_the_report_abstains_rather_than_attributing_degrees(tof_fit):

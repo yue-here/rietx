@@ -165,7 +165,7 @@ It is empty on the NAC Rietveld fit.
 `rietx.report.cumulative_chi2` returns the whole running curve of a result.
 
 `FitReport.summary` is the report in prose, one sentence a line.
-Layer 0 opens it, and the background, identifiability, Le Bail gap and Layer 1 sections each add their lines.
+Layer 0 opens it, and Layer 1 adds its lines.
 On the NAC Rietveld fit it reads:
 
 ```text
@@ -260,10 +260,12 @@ When the global gate refuses, `FitReport.abstained_reason` says why in a sentenc
 | `abstained_kind` | Assigned when | The next move |
 |---|---|---|
 | `immature` | Rwp exceeds {{ MATURITY_MAX_RWP }} | a better starting model; attributing this residual would attribute the starting model's errors |
-| `unreadable` | the validity radius fails in at least half of the misfitting regions, and in a minimum number of them; also any abstention the next row does not claim | re-detect the peaks or re-check the cell; each region's position coefficient, esd and gate failures are on `FitReport.attribution` |
-| `resolution_limited` | at least half of the failing regions fail the Gram condition, a minimum number fail it and nothing else, and those regions have a high median local R² | often nothing: on broad-peak data this is a legitimate place to stop, and the misfit stays readable in aggregate through Rwp and the Le Bail gap |
+| `unreadable` | the readable share is too small | read `gate_failures` and `r2` on `FitReport.attribution`, region by region |
 
-The minimum counts and the R² bar are constants in `rietx.report.schemas`.
+Two patterns of failure are worth knowing.
+Most regions failing the validity radius go with a wrong cell, or with a gross zero or displacement: re-detect the peaks or re-check the cell.
+Most regions failing only the Gram condition, at a high local R², go with peaks too broad to tell the corrections apart.
+That is a limit of the data's resolution and no evidence against the model, and the misfit stays readable in aggregate through Rwp and the Le Bail gap.
 The abstention is information, and is not to be turned into a number.
 The texture, strain, satellite and moment sections, the evidence sections and the model-free suggestions still report when Layer 1 abstains.
 
@@ -396,7 +398,7 @@ The package does not apply them on its own.
 | Field | Is | Reads as |
 |---|---|---|
 | `SuggestedAction.kind` | the action, from the closed vocabulary below | the field to branch on |
-| `SuggestedAction.parameter_paths` | the dot-paths the action would free | empty for an action that is not a parameter move: adding a phase, changing the background model or collecting new data edit the model or the experiment, not the free set |
+| `SuggestedAction.parameter_paths` | the dot-paths the action would free | empty for an action that is not a parameter move: adding a phase or changing the background model edits the model, not the free set |
 | `SuggestedAction.rationale` | a paragraph of prose | written to be read, naming the competing readings where there are any |
 | `SuggestedAction.confidence` | 0 to 1 | the list's order; each emitter weighs the share of χ² at stake with the strength of its evidence, and caps the value where the evidence is ambiguous |
 | `SuggestedAction.alternatives` | other kinds the same evidence supports | empty when the evidence names one cause |
@@ -406,12 +408,12 @@ The package does not apply them on its own.
 | `SuggestedAction.execution` | how the kind is carried out: `"stage"`, `"index"` or `"advice"` | `"advice"` is what says an empty `parameter_paths` is by design; `None` only on an action built by hand |
 | `SuggestedAction.active` | true when `vetoed_by` is `None` | the predicate a trajectory filters on |
 
-The vocabulary is closed, with 18 kinds.
+The vocabulary is closed, with 17 kinds.
 Two of them, `reindex_or_recheck_cell` and `increase_background_flexibility`, appear only among another action's `alternatives`.
 Thirteen free parameters in one stage and carry `execution="stage"`: `refine_zero_shift`, `refine_sample_displacement`, `refine_sample_transparency`, `refine_capillary_offset_along_beam`, `refine_capillary_offset_across_beam`, `refine_cell`, `refine_profile_widths`, `refine_sample_size_broadening`, `refine_sample_strain_broadening`, `refine_axial_asymmetry`, `refine_biso`, `refine_preferred_orientation` and `refine_scale`.
 `reindex_or_recheck_cell` carries `"index"`.
 Its paths name the cell, `phases.*.cell.*`, and the move it asks for is an indexing search.
-Four are advice: `add_impurity_phase`, `increase_background_flexibility`, `decrease_background_flexibility` and `collect_better_data`.
+Three are advice: `add_impurity_phase`, `increase_background_flexibility` and `decrease_background_flexibility`.
 
 `SuggestedAction.expected_delta_chi2` is one number for the whole report.
 It is the χ² share of each region that passed its gates times that region's local R², summed, times the fit's reduced χ².
@@ -430,7 +432,7 @@ The diagnosis, a flat specimen off the axis, is right, and there is no parameter
 The `alternatives` of an impurity suggestion capped because a shift explains its peaks list `reindex_or_recheck_cell` and then the same geometry's position errors.
 A capillary with no `goniometer_radius_mm` holds both offsets, and the rationale of a suggested offset says so.
 
-When Layer 1 abstains, the model-free suggestions still stand: an impurity phase for strong unmatched peaks, `collect_better_data` on a `resolution_limited` abstention, and the texture and background suggestions.
+When Layer 1 abstains, the model-free suggestions still stand: an impurity phase for strong unmatched peaks, and the texture and background suggestions.
 An impurity is suggested only for an unmatched observed peak above {{ IMPURITY_SIGMA }} esds.
 
 `FitReport.unidentified_phase` gives the counts that suggestion states, read from the same computation, so a program need not parse its rationale.

@@ -283,22 +283,6 @@ class Statistics(Base):
     :class:`PatternResult`'s own statistics leave it ``None`` and
     :meth:`RefinementResult.for_pattern` carries the joint figure onto
     its view, beside the joint stages it prints.
-
-    ``identifiability_clause`` is the report's identifiability sentence,
-    verbatim — the same string ``build_report`` appends to
-    ``FitReport.summary``, rendered once by
-    :func:`~rietx.report.identifiability.identifiability_clause` and written
-    to both places in the same build (the pair is pinned bit-identical by
-    test).  ``build_report`` is its **only** writer — a declared
-    cross-document write (WP-1108): the sentence is report contract
-    (``report_thresholds_version``), so no fit-time code writes it and a fit
-    alone leaves it ``None``.  ``None`` covers both "no report was built"
-    and "nothing crossed a comment threshold" — the honest empty state,
-    never a verdict — and per-pattern statistics have no writer (the
-    clause is whole-fit).  It is delivered here, beside the numbers, because
-    measured agent consumers pipe the JSON response to a file and grep the
-    statistics block back, and the summary string is what those greps drop
-    (WP-1065's 2-of-12; the placement round, WP-1107).
     """
 
     rwp: float
@@ -312,7 +296,21 @@ class Statistics(Base):
     n_points: int
     n_free_parameters: int
     max_shift_over_esd: float | None = None
-    identifiability_clause: str | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _drop_identifiability_clause(cls, value: Any) -> Any:
+        """Open a document stored while the exchange sentence had a field here
+        (WP-1108 to WP-2004).
+
+        The report no longer writes that sentence.  Its numbers are on
+        ``FitReport.identifiability.exchanges``, and rebuilding the report
+        gives them, so the stored copy is dropped rather than refused under
+        ``extra="forbid"``.
+        """
+        if isinstance(value, dict) and "identifiability_clause" in value:
+            value = {k: v for k, v in value.items() if k != "identifiability_clause"}
+        return value
 
 
 class DataSupportShell(Base):

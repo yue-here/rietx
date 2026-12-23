@@ -24,8 +24,6 @@ from .distortion import (
 )
 from .identifiability import (
     assess_identifiability,
-    identifiability_clause,
-    is_exchangeable,
 )
 from .layer0 import (
     LAYER0_MATCH_TOL_DEG,
@@ -37,10 +35,8 @@ from .layer0 import (
     too_stiff,
 )
 from .layer1 import (
-    abstention_flavour,
     analyse_trends,
     attribute_regions,
-    contents_signature,
     maturity_gate,
 )
 from .layer2 import (
@@ -54,7 +50,6 @@ from .layer2 import (
     hamilton_justified,
     layer0_actions,
     predict_then_verify,
-    resolution_limited_action,
     suggest_actions,
     texture_actions,
     unidentified_phase,
@@ -69,8 +64,7 @@ from .magnetic import analyse_moments, flat_rotation_fired
 from .residual_structure import background_bulge, replica_scan, structured_residual
 from .satellites import analyse_satellites
 from .schemas import (
-    LEBAIL_GAP_NOTABLE,
-    RIVAL_DECISIVE_MIN_CHI2_RATIO,
+    MATURITY_MAX_RWP,
     THRESHOLDS_VERSION,
     TRAJECTORY_MAX_ACTIONS,
     BackgroundEvidence,
@@ -117,7 +111,6 @@ from .texture import analyse_texture
 
 __all__ = [
     "RECIPES",
-    "RIVAL_DECISIVE_MIN_CHI2_RATIO",
     "THRESHOLDS_VERSION",
     "TRAJECTORY_MAX_ACTIONS",
     "BackgroundEvidence",
@@ -159,7 +152,6 @@ __all__ = [
     "UnidentifiedPhase",
     "UnmatchedPeak",
     "VerificationOutcome",
-    "abstention_flavour",
     "analyse_moments",
     "analyse_satellites",
     "analyse_strain",
@@ -179,7 +171,6 @@ __all__ = [
     "cap_texture_crosstalk",
     "compare_freed",
     "compare_rivals",
-    "contents_signature",
     "cumulative_chi2",
     "cumulative_delta_chi2",
     "delta_bic",
@@ -189,8 +180,6 @@ __all__ = [
     "distortion_blocks",
     "estimate_delta_chi2",
     "hamilton_justified",
-    "identifiability_clause",
-    "is_exchangeable",
     "layer0_actions",
     "lebail_gap",
     "maturity_gate",
@@ -198,7 +187,6 @@ __all__ = [
     "recipe",
     "replica_scan",
     "residual_peak_indices",
-    "resolution_limited_action",
     "split_localisation",
     "stage_for",
     "structured_residual",
@@ -471,19 +459,10 @@ def build_report(result: RefinementResult, *, model=None, values=None,
                              for b in result.microstructure]
     # The identifiability section (WP-1056) is likewise read from the stored
     # result plus what the fit screened at Jacobian time, never linearised —
-    # and an exchangeable held parameter is exactly the evidence a *converged*
+    # and a held parameter the free ones could absorb is evidence a *converged*
     # report must not withhold, so it speaks on every branch, abstention
     # included.
     report.identifiability = assess_identifiability(result)
-    clause = identifiability_clause(report.identifiability)
-    # One render, two writes (WP-1108): the summary keeps the sentence for
-    # its readers, and the statistics block — the one place measured agent
-    # consumers grep back out of a piped response — carries the same string
-    # verbatim.  This is Statistics' declared cross-document write, and it is
-    # unconditional so the field is always the renderer's current answer.
-    result.statistics.identifiability_clause = clause
-    if clause is not None:
-        report.summary += "\n" + clause
     if model is None or values is None:
         return report
     # The moment arm (WP-1327) is computed **above** the Layer-1 gate, because
@@ -591,20 +570,9 @@ def build_report(result: RefinementResult, *, model=None, values=None,
         model, values, residual_two_theta=tt_res[peak_idx], ticks=sat_ticks,
         structure=structure, residual_height_over_sigma=resid[peak_idx])
     # The Le Bail gap is measured, never linearised, so it too speaks on both
-    # branches (None outside Rietveld mode — absent for cause).  The summary
-    # quotes it only when notable: a converged fit reads ratio ≲ 1 and saying
-    # so every time would be noise.
+    # branches (None outside Rietveld mode — absent for cause).
     report.lebail_gap = lebail_gap(model, values,
                                    rwp_rietveld=result.statistics.rwp)
-    gap = report.lebail_gap
-    if gap is not None and gap.ratio >= LEBAIL_GAP_NOTABLE:
-        report.summary += (
-            f"\nA Le Bail partition at the frozen converged state reaches "
-            f"Rwp={gap.rwp_lebail:.4f} against the Rietveld "
-            f"Rwp={gap.rwp_rietveld:.4f} (×{gap.ratio:.1f}).\n"
-            f"Positions and profile account for the pattern, and the "
-            f"intensity model carries the misfit.\n"
-            f"Phase identification does not rest on that misfit.")
 
     ticks = [t for positions in result.ticks.values() for t in positions]
     # Layer 0's impurity evidence as numbers, from the computation both
@@ -618,16 +586,12 @@ def build_report(result: RefinementResult, *, model=None, values=None,
         # evidence, publish no trends.  Model-free actions (an unindexed peak
         # is unindexed regardless of maturity — and is a common reason for it)
         # still stand, and the veto still applies to them.
-        kind, extra = abstention_flavour(result.statistics.rwp, attributions)
-        if extra is not None:
-            reason += " " + extra
+        kind = ("immature" if result.statistics.rwp > MATURITY_MAX_RWP
+                else "unreadable")
         report.abstained_reason = reason
         report.abstained_kind = kind
         actions = layer0_actions(report.unmatched, attributions, ticks=ticks,
                                  geometry=model.geometry_kind)
-        # the one action whose remedy is the beamline, emitted exactly on the
-        # abstention flavour that names the data as the limit (WP-1106)
-        actions += resolution_limited_action(report.abstained_kind)
         actions += texture_actions(report.texture, harmonic_phases=harmonic)
         # the background hypothesis stands here for the same reason texture
         # does: its evidence never linearised anything, and an over-flexible
@@ -651,18 +615,6 @@ def build_report(result: RefinementResult, *, model=None, values=None,
     # this report exists to refuse.  Read off the width trend's own verdict
     # rather than recomputed — one statistic, two readers.
     _attach_separability(report)
-    # The contents-type clause (WP-1057): sign-alternating intensity misfit
-    # with no angular trend is the one signature the trend templates are
-    # structurally blind to, and the honest zero-action report it produces
-    # left the expert inference unstated.  Evidence stays in attribution and
-    # trends; this names what they support, and points at the gap that
-    # decides it.
-    clause = contents_signature(report.trends, attributions)
-    if clause is not None:
-        if report.lebail_gap is not None:
-            clause += (f"\nThe Le Bail gap (×{report.lebail_gap.ratio:.1f}) "
-                       f"is the deciding statistic.")
-        report.summary += "\n" + clause
     actions = suggest_actions(attributions, report.trends, report.unmatched,
                               rwp=result.statistics.rwp, ticks=ticks,
                               geometry=model.geometry_kind,
