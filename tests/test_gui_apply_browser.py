@@ -50,7 +50,7 @@ def served(tmp_path_factory):
          "y": {"value": 0.3}, "z": {"value": 0.3}})
     assert client.patch("/api/structure", {"structure": structure})[0] == 200
     try:
-        yield f"http://127.0.0.1:{httpd.server_address[1]}/", client
+        yield httpd.link, client
     finally:
         httpd.shutdown()
 

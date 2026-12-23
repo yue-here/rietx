@@ -33,6 +33,7 @@
   import { FIGURE_MIN, firstPicks, gridShape, netCurve, peakWindows, shapeRange, SHOWN,
            windowRange, type PeakWindow } from "../lib/peakwin";
   import { curveColors } from "../lib/plot";
+  import { midline } from "./words";
   import { fontLoads } from "./fonts";
   import type { Drawn } from "./pattern";
 
@@ -355,7 +356,7 @@
       {#if previewing}
         <b class="pv">Preview, not refined</b>
         <span class="stat">Rwp <span class="num">{pct(preview?.curves?.header?.rwp)}</span>{#if rwp != null},
-          last fit <span class="num">{pct(rwp)}</span>{/if}</span>
+          {midline(named ?? "Last fit")} <span class="num">{pct(rwp)}</span>{/if}</span>
       {:else if windows.length}
         <b>{named ?? "Last fit"}</b>
         {#if previewError}<span class="bad">Preview refused</span>{/if}
