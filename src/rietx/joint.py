@@ -2369,6 +2369,7 @@ class JointRefinement:
         report per pattern.
         """
         check_mode(mode)
+        self.mtable.structures[0]._refuse_unstated_moment_ions()
         _refuse_without_phases(self.mtable.structures[0], "refine_joint")
         # WP-2321: a Pawley phase beside Rietveld phases is wired for one
         # pattern; the joint path keys its Pawley block on the fit's mode

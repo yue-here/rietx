@@ -2260,7 +2260,7 @@ class Phase(_InheritsDeclaredDefaults):
         return self
 
     @model_validator(mode="after")
-    def _moments_are_stateable(self) -> "Phase":
+    def _moments_are_stateable(self, info: ValidationInfo) -> "Phase":
         """Refuse a moment the stated magnetic symmetry cannot carry.
 
         Five refusals, all of them arithmetic on what this object already
@@ -2286,8 +2286,14 @@ class Phase(_InheritsDeclaredDefaults):
            column vanishes there and the parameter is dead — the same trap
            :meth:`StephensStrain` refuses for the all-zero S block, and the
            same fix: start from a physical estimate.
-        5. An ``ion`` the form-factor table does not carry, or a 4f/5f ion
-           with no ``g``.
+        5. An ``ion`` the form-factor table does not carry, a bare element
+           (``"Fe"``), or a 4f/5f ion with no ``g``.  A stored document opens
+           with a bare ion anyway (:data:`~rietx.schemas.common.STORED_DOCUMENT`):
+           1.14.0 read ``"Fe"`` as the commonest ICSD ion and saved it as
+           written, and an old file always opens.  No ion is picked for it:
+           ``RefinementTree.load`` names each such site as
+           ``HISTORY_MOMENT_ION_UNSTATED``, and :meth:`_refuse_unstated_moment_ions`
+           refuses the next fit and edit until the ion is stated.
         """
         moments = [(j, a) for j, a in enumerate(self.atoms) if a.moment is not None]
         if not moments:
@@ -2301,7 +2307,7 @@ class Phase(_InheritsDeclaredDefaults):
                 f"is the operator list that says which directions the site "
                 f"allows and how the moment propagates over the orbit. State "
                 f"it as the magCIF operator loop, or as a UNI/BNS/OG number")
-        from ..crystallography.magnetic.form_factor import j0, resolve_g
+        from ..crystallography.magnetic.form_factor import is_stored_bare, j0, resolve_g
         from ..crystallography.magnetic.operators import in_span
 
         group = self.magnetic_symmetry.group()
@@ -2334,6 +2340,8 @@ class Phase(_InheritsDeclaredDefaults):
                     f"proportional to m², so its Jacobian column vanishes at "
                     f"the origin and the parameter cannot move — seed a "
                     f"physical estimate (1-5 μ_B for a 3d ion) instead")
+            if is_stored_bare(atom.moment.ion) and reading_stored_document(info):
+                continue
             try:
                 # existence only; j0 searches both stored forms.  A bare
                 # label is refused here, naming the ions to state (the
@@ -2545,6 +2553,47 @@ class Structure(Base):
                     raise ValueError(
                         f"phase {phase.name!r} restraint references {r.path}, but "
                         f"the structure has no such atom")
+
+    def _unstated_moment_ions(self) -> list[tuple[int, int, str, str]]:
+        """``(phase, atom, label, ion)`` for every moment whose ion is a bare element.
+
+        A bare ``"Fe"`` states no oxidation state, and a new ``Moment`` refuses
+        it (the 2026-12-20 ruling, reversing the most-common-ion reading of
+        1.14.0).  A stored document written by 1.14.0 can hold one: it opens
+        (:data:`~rietx.schemas.common.STORED_DOCUMENT`) and this lists it.
+        """
+        from ..crystallography.magnetic.form_factor import is_stored_bare
+
+        return [(ip, j, a.label, a.moment.ion)
+                for ip, phase in enumerate(self.phases)
+                for j, a in enumerate(phase.atoms)
+                if a.moment is not None and is_stored_bare(a.moment.ion)]
+
+    def _refuse_unstated_moment_ions(self) -> None:
+        """Raise ``ValueError`` naming each moment site whose ion is a bare element.
+
+        Run before a fit or an edit takes the structure, so a stored 1.14.0
+        project that opened with a bare ion is refused where its moment would
+        be computed, and the refusal says which site and what states the ion.
+        No ion is picked for the caller.
+        """
+        from ..crystallography.magnetic.form_factor import bare_label_error
+
+        sites = self._unstated_moment_ions()
+        if not sites:
+            return
+        lines = []
+        for ip, j, label, ion in sites:
+            offered = bare_label_error(ion).args[0].rstrip(".")
+            lines.append(f"phases[{ip}].atoms[{j}] ({label!r}): {offered}")
+        raise ValueError(
+            f"{len(sites)} moment site{'s' if len(sites) != 1 else ''} state"
+            f"{'' if len(sites) != 1 else 's'} the ion as a bare element, which "
+            "this release refuses (a project saved by 1.14.0 can hold one). "
+            + "; ".join(lines) + ". State it in `Atom.moment.ion` of the "
+            "structure: on a Refinement, set it on a copy and apply that with "
+            "`Refinement.edit(structure=copy)`; on a call that takes a structure "
+            "(a series or a joint fit), pass the corrected copy")
 
     def _check_atom_references(self) -> None:
         """:meth:`Phase._check_atom_references` on every phase, then the value paths.

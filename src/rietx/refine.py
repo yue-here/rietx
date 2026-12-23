@@ -4168,6 +4168,14 @@ class Refinement:
         """
         self._before_write()
         candidate = self.structure if structure is None else structure
+        # every edit writes a node holding the structure, so one that leaves a
+        # stored bare ion in place is a new write of it (an instrument-only
+        # edit included)
+        try:
+            candidate._refuse_unstated_moment_ions()
+        except ValueError as exc:
+            raise ValueError(
+                f"the edit is refused rather than recorded: {exc}") from None
         # a proposed structure meets the twin merge before its table is built,
         # since moving a site changes the symmetry its table is checked against
         merged: list[Diagnostic] = []
@@ -7462,6 +7470,9 @@ class Refinement:
         reproduced stage 1's report to three decimals.)
         """
         _refuse_read_only(self._read_only, "fit")
+        # a project 1.14.0 saved can hold a bare moment ion and still open; no
+        # ion is picked for it, so the fit waits until one is stated
+        self.structure._refuse_unstated_moment_ions()
         check_mode(mode)
         plan = resolve_plan(plan, mode, self.instrument.geometry.kind)
         check_choice("refit", refit, REFIT_MODES)

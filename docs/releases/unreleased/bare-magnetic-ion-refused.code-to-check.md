@@ -12,8 +12,10 @@
   Each refusal of a bare label lists the ions the table carries for the element, with
   their share of one ICSD census (Ding, Kumagai, Oba & Burton 2020, SI Table 1), and the neutral
   spelling `"Fe0"`. State the ion: `moment_ions={"Mn1": "Mn3+"}`,
-  `ion={"Fe1": "Fe2+"}`, `occ Mn+3`. A stored structure or project whose moment has
-  a bare ion no longer loads; set `Atom.moment.ion` to a charged one.
+  `ion={"Fe1": "Fe2+"}`, `occ Mn+3`. A project or history saved by 1.14.0 with a bare moment ion still opens, with one
+  `HISTORY_MOMENT_ION_UNSTATED` per site; its saved fits stay readable and no ion is picked for it. The
+  next fit and the next `Refinement.edit` refuse until `Atom.moment.ion` states the ion, set on a copy of
+  the structure and applied with `Refinement.edit(structure=copy)`.
   `MAGNETIC_ION_ASSUMED` is retired, and the magCIF reader no longer assumes a Landé g
   (`LANDE_G_ASSUMED` now comes only from `solve_magnetic`, for a site whose species
   states a 4f/5f ion). A bare species keeps the neutral atom's X-ray scattering factor

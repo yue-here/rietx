@@ -257,6 +257,33 @@ def _earlier_tree_silent() -> list:
     return _load_log(1)
 
 
+def _stored_bare_ion(ion: str | None) -> list:
+    """The load of the project a 1.14.0 source wrote (``tests/data/stored_1_14_0_bare_ion/``), its moment's ion
+    left as stored (``None``) or stated as ``ion`` in every record."""
+    from rietx.history.tree import RefinementTree
+
+    fixture = pathlib.Path(__file__).parent / "data" / "stored_1_14_0_bare_ion" / "history.jsonl"
+    text = fixture.read_text(encoding="utf-8")
+    if ion is not None:
+        text = text.replace('"ion":"Fe"', f'"ion":"{ion}"')
+    found: list = []
+    with tempfile.TemporaryDirectory() as tmp:
+        path = pathlib.Path(tmp) / "history.jsonl"
+        path.write_text(text, encoding="utf-8", newline="\n")
+        RefinementTree.load(path, diagnostics=found)
+    return found
+
+
+def _stored_ion_fires() -> list:
+    """A history 1.14.0 wrote with the bare ``Fe`` on a moment."""
+    return _stored_bare_ion(None)
+
+
+def _stored_ion_silent() -> list:
+    """The same history with the ion stated, and the neutral atom stated as ``Fe0``."""
+    return _stored_bare_ion("Fe3+") + _stored_bare_ion("Fe0")
+
+
 def _shared_number(labels: tuple[str, ...]) -> list:
     """The load of a log whose step ``n0000`` stands on one line per label."""
     from rietx.history.tree import RefinementTree
@@ -1922,6 +1949,8 @@ SILENCE: dict[str, Pair] = {
         _earlier_tree_fires, _earlier_tree_silent, "tests/test_history.py"),
     "HISTORY_LAST_LINE_SKIPPED": Pair(
         _last_line_fires, _last_line_silent, "tests/test_one_writer.py"),
+    "HISTORY_MOMENT_ION_UNSTATED": Pair(
+        _stored_ion_fires, _stored_ion_silent, "tests/test_stored_bare_ion.py"),
     "INDEX_VOLUME_TOO_LARGE": Pair(
         _volume_large_fires, _volume_silent, "tests/test_indexing_consensus.py"),
     "INDEX_VOLUME_TOO_SMALL": Pair(

@@ -466,6 +466,20 @@ def is_bare(label: str) -> bool:
     return m is not None and m.group(2) is None and m.group(4) is None
 
 
+def is_stored_bare(label: str) -> bool:
+    """Whether ``label`` is a bare element 1.14.0 could have saved as a moment's ion.
+
+    That release read a bare label as its census ion, so only an element the
+    table carries a row of (:func:`bare_label_error` a ``ValueError``, not the
+    ``KeyError`` of an element with none) was ever stored.  The stored read
+    opens such a label; any other bare string was never valid and stays refused.
+    """
+    try:
+        return is_bare(label) and isinstance(bare_label_error(label), ValueError)
+    except (KeyError, ValueError):
+        return False
+
+
 def _public(key: str) -> str:
     """The spelling a caller writes for an internal key: a neutral row (keyed
     by the bare symbol inside this module) is written ``"Fe0"``."""

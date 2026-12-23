@@ -3621,6 +3621,20 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "the restraint is put right."
         ),
     ),
+    "HISTORY_MOMENT_ION_UNSTATED": HelpEntry(
+        title="Stored moment site with no oxidation state",
+        description=(
+            "A magnetic form factor depends on the ion, and a bare element label "
+            "('Fe') states none. Release 1.14.0 read such a label as the element's "
+            "most common ICSD ion and saved it as written; this release refuses a "
+            "bare label and picks no ion for it. The history opens as stored and its "
+            "saved numbers stay readable, but the next fit and the next edit refuse "
+            "the structure until the ion of each named site is stated. The message "
+            "lists the ions the table carries for the element. If the record "
+            "holds 1.14.0's own note on the site, the message quotes it as "
+            "information; it does not choose for you."
+        ),
+    ),
     "HISTORY_CELL_TIE_CORRECTED": HelpEntry(
         title="Tied cell parameter in a history set to its source",
         description=(
