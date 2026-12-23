@@ -374,9 +374,11 @@ over about 18 % of directions sampled uniformly in reciprocal space (about 30 %
 of directions Gaussian in $hkl$ index space), where no reflection in the fitted
 range sits (WP-1946). A joint fit holds each pattern's cone. The driver keeps a
 feasible start feasible and does not restore an infeasible one, so a block that
-starts a stage outside the cone is not held during that stage
-(`rietx.optimize.least_squares.strain_cone_inequalities`). Under `solver="trf"`, and for
-such a start, the guard is the only check, in a single fit and a joint one. The width law clamps a negative $\sigma^2(M)$ to zero
+would start a stage outside the cone is first moved onto the isotropic ray, at
+the stage's `strain_seed` or at 1000 ppm where it names none, and
+`StageResult.strain_start_moved` keeps the values it held when the stage
+first moved it (`rietx.optimize.least_squares.strain_cone_outside`). Under `solver="trf"`, and for
+a block no stage frees, the guard is the only check, in a single fit and a joint one. The width law clamps a negative $\sigma^2(M)$ to zero
 width, so a fit outside the cone has leaned on the clamp. The reflections past
 it lost all strain width, and the solver can use that set as a free hinge. Read
 a firing as "these coefficients are not quotable, and the fit leaned on the
