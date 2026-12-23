@@ -1,0 +1,502 @@
+"""The gap, or the window, each numerical tolerance of the representation code sits in.
+
+A row of the audit table (``rietx._audit``) reaches tier 1 only where a test
+shows the number sits between the values it must call equal and the values it
+must tell apart (``docs/milestones/generality.md`` § The rule), and
+``invariant`` only where a test asserts the margin.  Each test here is the
+evidence of one row, named in its docstring.  Two forms: the values a cut
+separates are recorded (:class:`tests.tolerance_recorder.Recorder`) and none
+lies near it, or the answer is the same across a window of values and moves
+outside it.  The rows that stay ``unaudited`` have their test here too: it
+shows what the number decides.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import itertools
+from fractions import Fraction
+
+import numpy as np
+import pytest
+
+from rietx.crystallography.magnetic import isotropy
+from rietx.crystallography.magnetic.operators import MagneticOperator
+from rietx.crystallography.magnetic.scattering import check_group_is_structure_symmetry
+from rietx.crystallography.representation import distortion, irreps, modes, order_parameter
+from rietx.schemas.structure import Phase
+from tests.space_group_sample import TRAP_SAMPLE
+from tests.test_distortion_centred_parent import _case as centred_case
+from tests.test_distortion_modes import (
+    LAMNO3_ORIGIN,
+    LAMNO3_P,
+    _i4mcm,
+    _p4mm,
+    lamno3,  # noqa: F401  (a fixture)
+)
+from tests.test_magnetic_group_symmetry import _atom, _cell
+from tests.test_magnetic_isotropy import (
+    ENGINE_CASES,
+    GAMMA,
+    HALF,
+    SYNTHETIC_IN,
+    SYNTHETIC_OUT,
+    SYNTHETIC_STACK,
+    _kernel_stack,
+    _kernel_witness,
+    _standard_settings,
+)
+from tests.tolerance_recorder import Recorder
+
+H = Fraction(1, 2)
+K_SET = (GAMMA, HALF, (H, Fraction(0), Fraction(0)), (H, H, Fraction(0)))
+GENERAL_SITE = (0.11, 0.23, 0.37)
+#: A screw and glide group, two hexagonal-family ones and a cubic one; a
+#: pseudoreal irrep (158, 205) and a rhombohedral lattice are among them.
+FEW = frozenset({62, 158, 167, 205})
+SWEEPS = [pytest.param(FEW, id="few"),
+          pytest.param(frozenset(TRAP_SAMPLE), id="sample", marks=pytest.mark.slow)]
+
+
+def _record(monkeypatch, *seats):
+    """One :class:`Recorder` standing in for the constant at every seat ``(module, name)``."""
+    module, name = seats[0]
+    recorder = Recorder(getattr(module, name))
+    for module, name in seats:
+        monkeypatch.setattr(module, name, recorder)
+    return recorder
+
+
+def _assert_gap(recorder, below, above, *, functions):
+    """No compared value lies in (below, above); every function named was reached."""
+    edges = recorder.edges()
+    assert set(functions) <= set(edges), sorted(edges)
+    for name, (under, over, _count) in edges.items():
+        assert under is None or under <= below, (name, under)
+        assert over is None or over >= above, (name, over)
+    # a recording with one empty side everywhere would show no gap at all
+    assert any(under for under, _, _ in edges.values())
+    assert any(over for _, over, _ in edges.values())
+
+
+# --------------------------------------------------------------------------
+# k vectors and irreps
+# --------------------------------------------------------------------------
+
+def test_a_float_k_meant_exactly_passes_with_three_decades_to_spare(monkeypatch):
+    """The audit row for ``irreps.K_FLOAT_TOL``.
+
+    Every fraction with a denominator up to 64, as a float and as the float
+    arithmetic a caller does (1 − k, k + 1, a sum of thirds), reads back as
+    itself at 1e-9 and at 1e-12.  The other side: two such fractions are at
+    least 1/(64·63) = 2.5e-4 apart, and a decimal typed to eight places
+    (0.33333333, 3.3e-9 off) is refused, never read as the fraction near it.
+    At 1e-4 a typed 0.3333 would read as 1/3.
+    """
+    exact = sorted({Fraction(p, q) for q in range(1, irreps.K_MAX_DENOMINATOR + 1)
+                    for p in range(q)})
+    assert min(b - a for a, b in itertools.pairwise(exact)) == Fraction(1, 64 * 63)
+    assert irreps.K_FLOAT_TOL < Fraction(1, 64 * 63) / 1000
+    for tol in (irreps.K_FLOAT_TOL, 1e-12):
+        monkeypatch.setattr(irreps, "K_FLOAT_TOL", tol)
+        for f in exact:
+            for value, meant in ((float(f), f), (1.0 - float(f), 1 - f), (float(f) + 1.0, f + 1)):
+                assert irreps._as_fraction(value, what="k") == meant
+        assert irreps._as_fraction(1 / 3 + 1 / 3 + 1 / 3 - 2 / 3, what="k") == Fraction(1, 3)
+        for typed in (0.3333, 0.333333, 0.33333333, 0.66666667, 0.3123):
+            with pytest.raises(ValueError, match="is not a rational"):
+                irreps._as_fraction(typed, what="k")
+    monkeypatch.setattr(irreps, "K_FLOAT_TOL", 1e-4)
+    assert irreps._as_fraction(0.3333, what="k") == Fraction(1, 3)
+
+
+def _irreps_of(settings):
+    return {(symbol, k): [(x.label, x.dimension, np.asarray(x.characters))
+                          for x in irreps.small_irreps(symbol, k)]
+            for symbol in settings for k in K_SET}
+
+
+@pytest.mark.parametrize("numbers", SWEEPS)
+def test_the_split_seed_moves_no_character_and_no_label(monkeypatch, numbers):
+    """The audit row for ``irreps._SEEDS``, over the groups.
+
+    The seed picks a basis inside each irrep.  The label comes from the sorted
+    characters, and those do not depend on the basis: the same labels,
+    dimensions and characters (to 1e-12) from seed 3 as from seed 0.
+    """
+    settings = _standard_settings(numbers)
+    shipped = _irreps_of(settings)
+    monkeypatch.setattr(irreps, "_SEEDS", irreps._SEEDS[3:])
+    for key, moved in _irreps_of(settings).items():
+        assert [x[:2] for x in moved] == [x[:2] for x in shipped[key]], key
+        for (_, _, a), (_, _, b) in zip(moved, shipped[key]):
+            assert np.abs(a - b).max() < 1e-12, key
+
+
+@pytest.mark.parametrize("case", [
+    pytest.param(c, id=f"{c[0]}@{c[2][0]}",
+                 marks=[pytest.mark.slow] if c[0] == "F m -3 m" and c[2] == GAMMA else [])
+    for c in ENGINE_CASES])
+def test_the_split_seed_moves_no_candidate(monkeypatch, case):
+    """The audit row for ``irreps._SEEDS``, over the magnetic candidates.
+
+    Labels, free amplitudes, operator lists and the span of the moment
+    patterns of every direction are the same from seed 3.
+    """
+    def read():
+        out = []
+        for c in isotropy.candidates(*case, identify_groups=False, verify=False):
+            flat = c.configurations.reshape(c.free_amplitudes, -1)
+            q, _ = np.linalg.qr(flat.T)
+            out.append((c.label, c.free_amplitudes,
+                        sorted(op.xyz() for op in c.group.all_operations()), q @ q.T))
+        return out
+
+    shipped = read()
+    monkeypatch.setattr(irreps, "_SEEDS", irreps._SEEDS[3:])
+    moved = read()
+    assert [x[:3] for x in moved] == [x[:3] for x in shipped]
+    assert all(np.abs(a[3] - b[3]).max() < 1e-10 for a, b in zip(moved, shipped))
+
+
+def test_a_seed_that_does_not_split_hands_over_to_the_next(monkeypatch):
+    """The reason ``_SEEDS`` holds more than one: a merged subspace is detected, and the next seed answers."""
+    real, tried = irreps._split_once, []
+
+    def merged_at_first(reg, seed):
+        tried.append(seed)
+        return [reg] if len(tried) == 1 else real(reg, seed)
+
+    shipped = [np.asarray(x.characters) for x in irreps.small_irreps("P n m a", GAMMA)]
+    monkeypatch.setattr(irreps, "_split_once", merged_at_first)
+    again = [np.asarray(x.characters) for x in irreps.small_irreps("P n m a", GAMMA)]
+    assert tried == [0, 1]
+    assert all(np.abs(a - b).max() < 1e-12 for a, b in zip(again, shipped, strict=True))
+
+
+# --------------------------------------------------------------------------
+# basis vectors, order parameters, orbits
+# --------------------------------------------------------------------------
+
+@pytest.mark.parametrize("numbers", SWEEPS)
+def test_the_mode_and_order_parameter_cuts_sit_in_a_gap(monkeypatch, numbers):
+    """The audit rows for ``modes.MODE_ATOL`` and ``order_parameter.ISOTROPY_ATOL``.
+
+    Over each group at Γ and three zone-boundary k, on a general and a special
+    site: every projector column, equivariance residual and imaginary part
+    ``MODE_ATOL`` is compared with is under 1e-12 or over 1e-2, and every
+    singular value of the fixed-subspace search (relative) likewise.  Neither
+    depends on a refined number: a projector is built from the operations, k
+    and the group's own metric.
+    """
+    mode = _record(monkeypatch, (modes, "MODE_ATOL"))
+    iso = _record(monkeypatch, (order_parameter, "ISOTROPY_ATOL"))
+    monkeypatch.setattr(order_parameter._nullspace, "__defaults__", (iso,))
+    for symbol in _standard_settings(numbers):
+        for site, k in itertools.product((GENERAL_SITE, (0.0, 0.0, 0.0)), K_SET):
+            if site == GENERAL_SITE and k != GAMMA:
+                continue
+            rep = modes.magnetic_representation(symbol, site, k)
+            for basis in modes.mode_table(rep, irreps.small_irreps(symbol, k)).bases:
+                if not rep.little.has_minus_k:
+                    continue
+                space = order_parameter.order_parameter_space(basis)
+                if space.dimension <= 3:
+                    order_parameter.isotropy_directions(space)
+    _assert_gap(mode, 1e-12, 1e-2, functions=("magnetic_representation", "decompose",
+                                              "basis_vectors"))
+    _assert_gap(iso, 1e-12, 1e-2, functions=("_nullspace", "order_parameter_space"))
+
+
+#: A site just past ``SITE_TOL`` (1e-4) of a special position: its images are
+#: the closest two distinct atoms of one orbit can be.
+SITES = (GENERAL_SITE, (0.0, 0.0, 0.0), (1.1e-4, 0.0, 0.0), (0.25, 0.25 + 1.5e-4, 0.25),
+         (0.5, 0.5, 1.2e-4))
+
+
+def _matches(settings):
+    out = {}
+    for symbol in settings:
+        for site in SITES:
+            for k in (GAMMA, (H, Fraction(0), Fraction(0))):
+                try:
+                    p = modes.permutation_representation(symbol, site, k)
+                    out[symbol, site, k] = (p.permutations.tolist(), np.round(p.phases, 9).tolist())
+                except ValueError as err:
+                    out[symbol, site, k] = str(err)[:30]
+    return out
+
+
+@pytest.mark.parametrize("numbers", SWEEPS)
+def test_the_position_match_is_the_same_from_round_off_to_the_site_tolerance(monkeypatch, numbers):
+    """The audit row for ``modes.POSITION_ATOL``.
+
+    The same atom maps to the same atom at 1e-14 and at 1e-4 as at the shipped
+    1e-6, on sites that include one 1.1e-4 off a special position, whose
+    images are the closest ``site_orbit`` leaves apart.  At 5e-4 those images
+    merge and the answer moves.
+    """
+    settings = _standard_settings(numbers)
+    shipped = _matches(settings)
+    assert not any(isinstance(v, str) for v in shipped.values())
+    for tol in (1e-14, 1e-4):
+        monkeypatch.setattr(modes, "POSITION_ATOL", tol)
+        assert _matches(settings) == shipped, tol
+    monkeypatch.setattr(modes, "POSITION_ATOL", 5e-4)
+    assert _matches(settings) != shipped
+
+
+# --------------------------------------------------------------------------
+# distortion modes
+# --------------------------------------------------------------------------
+
+@pytest.mark.parametrize("name", ["lamno3", "C", "I", "p4mm", "i4mcm"])
+def test_the_distortion_rank_cut_sits_in_a_gap(monkeypatch, request, name):
+    """The audit row for ``distortion._RANK_TOL``.
+
+    Five children of cubic, tetragonal-tilt, C- and I-centred parents: every
+    singular value, remainder and invariance residual compared with it is
+    under 1e-12 (relative) or over 1e-3.  Two uses compare a value of the
+    user's own structure, a mode amplitude in Å and a strain, which may be any
+    size: 1e-8 there is three orders under the last digit a file prints, so
+    what it sets to zero was never measured.
+    """
+    if name == "lamno3":
+        parent, child, _ = request.getfixturevalue("lamno3")
+        transform = (LAMNO3_P, LAMNO3_ORIGIN)
+    else:
+        parent, child, transform = {"p4mm": _p4mm, "i4mcm": lambda: _i4mcm(0.02)}.get(
+            name, lambda: centred_case(name))()
+    rank = _record(monkeypatch, (distortion, "_RANK_TOL"))
+    statement = distortion.displacive_statement(parent, child, transform)
+    action = distortion.amplitude_action(statement.phase)
+    amplitudes = [m.amplitude.value for m in statement.phase.distortion_modes.modes]
+    action.stabiliser(amplitudes)
+    action.even(amplitudes)
+    distortion.mode_amplitudes(parent, child, transform)
+    _assert_gap(rank, 1e-12, 1e-3, functions=("_orth", "_site_modes", "normalise_in_cell",
+                                              "unwhiten", "stabiliser", "displacive_statement"))
+
+
+# --------------------------------------------------------------------------
+# magnetic candidates and the powder classes
+# --------------------------------------------------------------------------
+
+def _stack(case, d_min=1.5):
+    found = isotropy.candidates(*case, identify_groups=False, verify=False)
+    refl = isotropy.reflections(found.lattice, d_min)
+    canonical = [isotropy._canonical_basis(c) for c in found]
+    grams = [isotropy.gram(isotropy.structure_factors(c, refl), refl.shells) for c in canonical]
+    return found, refl, canonical, grams
+
+
+@pytest.mark.parametrize("case", [
+    ("P n m a", (0, 0, 0), GAMMA), ("F m -3 m", (0, 0, 0), HALF),
+    ("P 4/m m m", (0.13, 0.0, 0.0), GAMMA), ("P m m m", (0.1, 0.2, 0.3), GAMMA),
+], ids=lambda c: f"{c[0]}@{c[2][0]}")
+def test_the_intensity_cut_sits_in_a_gap(monkeypatch, case):
+    """The audit row for ``isotropy.INTENSITY_RTOL``, on sites away from a special position.
+
+    The relative |F| of a reflection, the relative Gram size of a shell, the
+    singular values of a span, the kernel eigenvalues and the spectra compared
+    before a congruence are each under 1e-13 or over 1e-6.
+    """
+    found, refl, canonical, _ = _stack(case)
+    cut = _record(monkeypatch, (isotropy, "INTENSITY_RTOL"))
+    factors = [isotropy.structure_factors(c, refl) for c in canonical]
+    grams = [isotropy.gram(f, refl.shells) for f in factors]
+    for c, f, g in zip(found, factors, grams):
+        isotropy.systematic_absences(c, refl)
+        dark = isotropy._certificate_dark(g, isotropy._silent(f))
+        isotropy._intensity_span(g)
+        isotropy._live_projection(g[~dark])
+    for a, b in itertools.combinations(grams, 2):
+        if a.shape == b.shape and isotropy._spectra_agree(a, b):
+            isotropy._intertwiners(a, b)
+    _assert_gap(cut, 1e-13, 1e-6, functions=("systematic_absences", "_dark_shells", "_silent",
+                                             "_intensity_span", "_common_kernel",
+                                             "_spectra_agree"))
+
+
+#: A site δ off the origin, where every intensity that vanishes at the origin
+#: is a power of δ and can have any size.
+NEAR = {"4/mmm": lambda d: ("P 4/m m m", (d, 0.0, 0.0), GAMMA),
+        "mmm": lambda d: ("P m m m", (d, 0.2, 0.3), GAMMA)}
+
+
+def _verdicts(found, refl):
+    """(classes, the direction and status of every pair)."""
+    classes, relations = isotropy._classify(found, refl, draws=None, seed=20260906, rtol=1e-4,
+                                            restarts=32, weights=None)[:2]
+    return classes, [(v.a, v.b, v.status) for v in relations]
+
+
+def _near(which, delta, keep):
+    found = isotropy.candidates(*NEAR[which](delta), identify_groups=False, verify=False)
+    found = dataclasses.replace(found, candidates=tuple(found)[keep])
+    return found, isotropy.reflections(found.lattice, 1.5)
+
+
+@pytest.mark.parametrize("which, delta, keep", [
+    ("4/mmm", 1.1e-4, slice(9, 12)), ("4/mmm", 3e-3, slice(9, 12)), ("mmm", 1e-3, slice(0, 8)),
+], ids=["4/mmm-1.1e-4", "4/mmm-3e-3", "mmm-1e-3"])
+def test_near_a_special_position_the_intensity_cut_moves_no_verdict(monkeypatch, which, delta, keep):
+    """The audit row for ``isotropy.INTENSITY_RTOL``, where no gap exists.
+
+    Off a special position by δ, a shell can have any relative intensity, so
+    some value always lies near the cut.  It decides nothing there: the
+    classes and the status of every pair are the same at 1e-11 and at 1e-8.
+    """
+    found, refl = _near(which, delta, keep)
+    shipped = _verdicts(found, refl)
+    for tol in (1e-11, 1e-8):
+        monkeypatch.setattr(isotropy, "INTENSITY_RTOL", tol)
+        assert _verdicts(found, refl) == shipped, tol
+
+
+def test_the_span_guard_moves_no_verdict_until_it_is_gone(monkeypatch):
+    """The audit row for ``isotropy._SPAN_GAP``.
+
+    A span whose singular values fall in the gap gives no subspace
+    certificate and the draws decide.  At 3e-3 off a special position, where
+    a real singular value is 3.7e-8, every verdict is the same with the gap's
+    lower edge at 1e-14 or 1e-10 and its upper edge at 1e-7 or 1e-4.  With no
+    gap at all the class splits, on a direction the draws reproduce.  The
+    upper edge has a floor from arithmetic: a direction kept at a relative
+    value r is known to about 1e-15/r, and the certificate reads a leak over
+    ``ISOTROPY_ATOL`` = 1e-8 as proof, so r has to stay above 1e-7.
+    """
+    assert 1e-15 / isotropy._SPAN_GAP[1] < isotropy.ISOTROPY_ATOL / 5
+    found, refl = _near("4/mmm", 3e-3, slice(9, 12))
+    shipped = _verdicts(found, refl)
+    for gap in ((1e-14, 1e-6), (1e-10, 1e-6), (1e-12, 1e-7), (1e-12, 1e-4)):
+        monkeypatch.setattr(isotropy, "_SPAN_GAP", gap)
+        assert _verdicts(found, refl) == shipped, gap
+    monkeypatch.setattr(isotropy, "_SPAN_GAP", (1e-9, 1e-9))
+    assert len(_verdicts(found, refl)[0]) == 2 and len(shipped[0]) == 1
+
+
+def test_the_closure_guard_is_far_above_any_group_it_closes(monkeypatch):
+    """The audit row for ``isotropy._CLOSURE_LIMIT``.
+
+    A magnetic group modulo its cell has at most 48 rotations, 8 lattice
+    points and 2 signs of time reversal, 768 elements.  The largest closure
+    met is 96 (I a -3 d at Γ); these cases close at 32 or fewer.  A seed that
+    generates no such group is refused.
+    """
+    assert isotropy._CLOSURE_LIMIT > 5 * 48 * 8 * 2
+    sizes, real = [], isotropy._close_operations
+
+    def counting(seed):
+        closed = real(seed)
+        sizes.append(len(closed))
+        return closed
+
+    monkeypatch.setattr(isotropy, "_close_operations", counting)
+    for case in (("F m -3 m", (0, 0, 0), HALF), ("P 4/m m m", (0, 0, 0), GAMMA),
+                 ("I 4_1/a c d", (0, 0.25, 0.375), (Fraction(1),) * 3)):
+        isotropy.candidates(*case, identify_groups=False, verify=False)
+    assert 16 <= max(sizes) <= 32
+
+    monkeypatch.setattr(isotropy, "_CLOSURE_LIMIT", 100)
+    eye = isotropy.IDENTITY.rotation
+    step = MagneticOperator(eye, (Fraction(1, 101), Fraction(0), Fraction(0)), 1)
+    with pytest.raises(RuntimeError, match="operator closure passed 100 elements"):
+        real([step])
+    monkeypatch.setattr(isotropy, "_CLOSURE_LIMIT", 101)
+    assert len(real([step])) == 101
+
+
+#: The synthetic stack's own pattern at amplitudes (1, 1).
+SYNTHETIC_REACHED = np.array([1.0, 1.0, 2.0])
+
+
+def test_when_the_dual_runs_moves_no_verdict(monkeypatch):
+    """The audit row for ``isotropy.DUAL_AFTER_RESTART``.
+
+    A certificate and a restart that reproduces the draw exclude each other,
+    so the order they are tried in decides neither: the verdict and the lower
+    end of the distance bracket are the same with the dual after 0, 1, 3 or
+    all 4 restarts, on a draw out of reach, on one in reach and on one no
+    certificate and no restart settles.  The upper
+    end is the best fit made before the certificate, so it can only fall
+    with more restarts.
+    """
+    def draw(target):
+        return isotropy._certify_draw(target, SYNTHETIC_STACK, np.zeros(3, dtype=bool),
+                                      np.random.default_rng(1), restarts=4, rtol=1e-4, draw=1)
+
+    shipped = {name: draw(t) for name, t in (("out", SYNTHETIC_OUT), ("in", SYNTHETIC_REACHED),
+                                               ("open", SYNTHETIC_IN))}
+    assert [shipped[n][:2] for n in ("out", "in", "open")] == [
+        (False, True), (True, False), (False, False)]
+    uppers = []
+    for n in (0, 1, 3, 4):
+        monkeypatch.setattr(isotropy, "DUAL_AFTER_RESTART", n)
+        out = draw(SYNTHETIC_OUT)
+        assert out[:2] == shipped["out"][:2]
+        assert out[2].d[0] == pytest.approx(shipped["out"][2].d[0], rel=1e-12)
+        uppers.append(out[2].d[1])
+        assert draw(SYNTHETIC_REACHED)[:2] == shipped["in"][:2]
+        assert draw(SYNTHETIC_IN)[:2] == shipped["open"][:2]
+    assert all(b <= a for a, b in itertools.pairwise(uppers)) and uppers[-1] >= out[2].d[0]
+
+
+# --------------------------------------------------------------------------
+# rows that stay unaudited: what each number decides
+# --------------------------------------------------------------------------
+
+def test_the_default_cell_decides_a_class_where_no_cell_is_given():
+    """Why ``isotropy.DEFAULT_CELL_SCALE`` waits: with no ``cell=`` it settles an answer.
+
+    Hematite's Fe site at k = 0: S1(a) and S4(a) reproduce each other's
+    pattern to d_min 1.5 Å on the stand-in cell at 5 Å (15 shells) and do not
+    at 6 Å (23 shells).
+    """
+    case = ("R -3 c", (0, 0, 0.3476), GAMMA)
+    found = isotropy.candidates(*case, identify_groups=False, verify=False)
+    first, last = (next(c for c in found if c.label == name) for name in ("S1(a)", "S4(a)"))
+    same = {}
+    for scale in (isotropy.DEFAULT_CELL_SCALE, 6.0):
+        lattice = isotropy.compatible_cell(case[0], scale=scale)
+        refl = isotropy.reflections(isotropy.magnetic_lattice(first.cell, lattice), 1.5)
+        same[len(refl.shells)] = isotropy.powder_equivalent(first, last, refl)
+    assert same == {15: True, 23: False}
+
+
+def test_the_float_stack_label_falls_at_its_threshold_and_moves_no_verdict():
+    """Why ``isotropy.TRANSFER_FLOAT_STACK`` waits: it is a chosen place on a continuous scale.
+
+    One transfer, its margin just under and just over 1e-8: the label changes
+    and the verdict does not.  The margins of real transfers run from 1.7e-9
+    to 3.5e-4 with 14 of 246 below the threshold (its docstring), so no gap
+    places it.
+    """
+    dark, grams_c = np.zeros(3, dtype=bool), np.array([1.0, 3.0, 1.0]).reshape(3, 1, 1)
+    seen = {}
+    for d in (2e-8, 1e-7):
+        fires, record = isotropy._fit_transfer(_kernel_witness(), _kernel_stack(d, 0.0), dark,
+                                               grams_c, [1.0])
+        assert fires
+        seen[d] = (record.mu / isotropy.TRANSFER_FLOAT_STACK, record.float_stack)
+    assert seen[2e-8][0] < 1 < seen[1e-7][0] < 10
+    assert (seen[2e-8][1], seen[1e-7][1]) == (True, False)
+
+
+@pytest.mark.parametrize("gamma, refused", [(115.0, True), (90.1, True), (90.03, False)])
+def test_the_metric_check_passes_a_wrong_setting_on_a_nearly_right_angled_cell(gamma, refused):
+    """Why ``scattering.METRIC_TOL`` waits: a pseudo-orthorhombic cell sits inside it.
+
+    A b-unique magnetic group on a c-unique cell with the magnetic atom alone
+    on an inversion centre, where only the metric can tell.  It is refused at
+    γ = 115° and 90.1°.  At 90.03° it passes in the wrong setting and nothing is
+    said.
+    """
+    phase = Phase(name="e", space_group="P 1 1 21/b",
+                  cell=_cell(5.2, 6.9, 8.4, 90.0, 90.0, gamma), magnetic_symmetry="14.79",
+                  atoms=[_atom("Mn", "Mn", (0, 0, 0), (0.3, -0.25, 0.35), "Mn2+")])
+    if refused:
+        with pytest.raises(ValueError, match="does not map the cell"):
+            check_group_is_structure_symmetry(phase)
+    else:
+        check_group_is_structure_symmetry(phase)
