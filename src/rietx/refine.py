@@ -13639,21 +13639,32 @@ def _pawley_off_data_diagnostics(model: CompiledModel,
         return []
     withheld = _undetermined_columns(model)
     by_phase: dict[int, list[str]] = {}
+    shown: dict[int, list[str]] = {}
     n_refl: dict[int, int] = {}
+    x0 = model.pawley_x0()
     for gi in pb.off_data if pb.ridged else sorted(withheld):
         members = pb.column_members(gi)
         ip = members[0][0]
-        by_phase.setdefault(ip, []).append(_pawley_label(pb, model, structure, gi))
+        label = _pawley_label(pb, model, structure, gi)
+        by_phase.setdefault(ip, []).append(label)
+        sd = None if pb.stderr is None else float(pb.stderr[gi])
+        shown.setdefault(ip, []).append(
+            f"{label.removeprefix(structure.phases[ip].name + ' ')} "
+            + (_value_pm_esd(float(x0[gi]), sd) if sd is not None and np.isfinite(sd) and sd > 0
+               else f"{float(x0[gi]):.4g} (no esd)"))
         # a lattice-merged column is several reflections (WP-2315)
         n_refl[ip] = n_refl.get(ip, 0) + len(members)
     if not pb.ridged:
         return [Diagnostic(
             level="info", code="PAWLEY_OFF_DATA_UNDETERMINED", where=labels,
             message=(f"{n_refl[ip]} reflection(s) of {structure.phases[ip].name} lie "
-                     f"outside the fitted flight times. The part of their peaks that "
-                     f"reaches the data leaves each intensity uncertain by more than "
-                     f"{PAWLEY_UNRESOLVED_REL:.0%}, so none is reported. The fitted "
-                     f"curve includes these peaks, and a replay of this fit does not."),
+                     f"outside the fitted flight times, and the part of their peaks on "
+                     f"the data does not give an intensity to {PAWLEY_UNRESOLVED_REL:.0%}: "
+                     f"{', '.join(shown[ip])}. They are left out of the reflection list. "
+                     f"The esd says whether a line is measured: one as small as the "
+                     f"esds of the weak lines on the data means the line is weak or "
+                     f"absent, and a large one means the data leave it unknown. The fitted curve includes these peaks, and a replay of "
+                     f"this fit does not."),
             suggestion="Widen the fitted range if you need them.",
         ) for ip, labels in by_phase.items()]
     return [Diagnostic(

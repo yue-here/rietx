@@ -597,6 +597,25 @@ def test_a_runaway_past_the_data_is_withheld_everywhere():
     assert abs(row.value - 4.05) < 4.0 * row.stderr
 
 
+@pytest.mark.parametrize("seed", [1, 2])
+def test_a_withheld_line_is_named_with_its_value_and_esd(seed):
+    """The message quotes each withheld line's value and esd, as the fit holds
+    them, so a reader can tell a line the data fix as measured (an esd as small
+    as a weak line's on the data) from one they leave unknown (a large esd)."""
+    import re
+    ref, *_ = edge_cell("high", "gaussian", 0.05, 2.0, seed=seed)
+    model = ref._model
+    at = [tuple(q) for q in model.phases[0].reflections.hkl.tolist()].index(PLANTED["high"])
+    col = int(model.pawley.refl_col[at])
+    value, esd = float(model.pawley_x0()[col]), float(model.pawley.stderr[col])
+    (diag,) = [d for d in ref.result_.diagnostics if d.code == "PAWLEY_OFF_DATA_UNDETERMINED"]
+    found = re.search(r"\(1,? 1,? 1\) (-?[0-9.]+) ± ([0-9.]+)", diag.message)
+    assert found, diag.message
+    assert float(found.group(1)) == pytest.approx(value, abs=0.1 * esd)
+    assert float(found.group(2)) == pytest.approx(esd, rel=0.06)
+    assert "the esd says whether a line is measured" in diag.message.lower()
+
+
 def test_a_withheld_tail_stays_in_the_fits_own_curve():
     """A line so weak that its esd is over 30 % of it is withheld with counts
     of its own on the data, so on the fitted range they are part of the curve."""

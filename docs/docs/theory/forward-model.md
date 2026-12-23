@@ -254,8 +254,8 @@ FWHM, over $I_i W$ at the peak.
 
 A bank has no ridge {eq}`fm-pawley-ridge`. A line centred past the data is fitted on
 the tail that reaches them, and where that does not fix it, with an esd over
-{{ PAWLEY_UNRESOLVED_REL }} of its value or none, the intensity is not reported and the
-next stage starts it afresh. `PAWLEY_OFF_DATA_UNDETERMINED` names it.
+{{ PAWLEY_UNRESOLVED_REL }} of its value or none, the intensity is left out of the
+reflection list, is quoted with its esd in the message, and the next stage starts it afresh. `PAWLEY_OFF_DATA_UNDETERMINED` names it.
 
 ### A Pawley phase beside Rietveld phases
 
