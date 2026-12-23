@@ -24,11 +24,14 @@ import math
 
 import numpy as np
 import pytest
+from scipy.integrate import quad
 
 import rietx as rx
 from rietx.model.forward import compile_model
+from rietx.model.profiles.pseudovoigt import pseudo_voigt
 from rietx.params.vector import ParameterTable
 from rietx.report.fit_range import (
+    _Reflection,
     describe_outside,
     fit_range_record,
     model_reflections,
@@ -351,6 +354,89 @@ def test_c8_half_of_420_is_outside_at_its_centre_and_more_below_it(c8):
     assert 0.4 < at_centre.fraction_outside < 0.6
     assert below.fraction_outside > at_centre.fraction_outside
     assert below.fraction_outside > 0.75
+
+
+# -- the record's arithmetic, on a pattern whose answers are known by hand ---
+
+
+def _steps_pattern():
+    """10-20° at 0.01° with one level per stretch, so every median ratio and
+    every sum of counts is known by hand: 500 below 11°, 300 to 12°, 100 in
+    the fitted range, 50 in the 14-15° band and 700 above 18°."""
+    tt = np.round(np.arange(10.0, 20.005, 0.01), 2)
+    y = np.full(tt.size, 100.0)
+    y[tt < 12.0] = 300.0
+    y[tt < 11.0] = 500.0
+    y[(tt >= 14.0) & (tt <= 15.0)] = 50.0
+    y[tt > 18.0] = 700.0
+    return rx.PatternData(two_theta=tt.tolist(), intensity=y.tolist(),
+                          sigma=np.sqrt(y).tolist())
+
+
+STEP_LIMITS, STEP_BAND = (12.0, 18.0), (14.0, 15.0)
+
+
+def test_a_region_is_applied_where_it_cut_a_channel_and_clipped_to_the_limits():
+    """A region across the limits' top edge removed the channels up to it; one
+    wholly below them removed nothing, though the file has channels there."""
+    data = _steps_pattern().model_copy(
+        update={"excluded_regions": [(17.5, 19.0), (10.5, 11.0)]})
+    record = fit_range_record(data, STEP_LIMITS)
+    assert record.excluded_declared == [(17.5, 19.0), (10.5, 11.0)]
+    assert record.excluded_applied == [(17.5, 18.0)]
+
+
+def test_the_levels_the_searched_range_and_the_share_are_the_patterns_own():
+    """Each level ratio is the stretch's level over the fitted channels' 100;
+    ``reflections_searched`` is the span's overlap with the reflection list's
+    range, ``None`` where they do not meet; and the summary line prints the
+    share of the file's counts as a percentage."""
+    data = _steps_pattern().model_copy(update={"excluded_regions": [STEP_BAND]})
+    record = describe_outside(fit_range_record(data, STEP_LIMITS), data,
+                              STEP_LIMITS, [], [], (11.0, 16.0))
+    below, band, above = record.outside
+    assert (below.level_ratio_far, below.level_ratio_at_cut) == (5.0, 3.0)
+    assert band.level_ratio == 0.5
+    assert above.level_ratio == above.level_ratio_far == above.level_ratio_at_cut == 7.0
+    assert below.reflections_searched == (11.0, below.hi)
+    assert band.reflections_searched == STEP_BAND
+    assert above.reflections_searched is None
+    # 100 channels each at 500 and 300, 101 at 50, 200 at 700, 500 fitted at 100
+    cut = 100 * 500 + 100 * 300 + 101 * 50 + 200 * 700
+    assert f"; {100 * cut / (cut + 500 * 100):.1f} % of the file's counts" in record.line()
+
+
+@pytest.mark.parametrize("eta", [0.0, 0.3, 1.0])
+def test_the_fraction_outside_is_the_drawn_lines_integral(eta):
+    """``fraction_outside`` against the area of the line the model draws
+    (``pseudo_voigt``, integrated numerically) beyond the cut: at the centre,
+    half a FWHM either side, two FWHM away, and wholly inside the span.  A
+    range end is open, so its share includes the tail beyond the file."""
+    data = _steps_pattern().model_copy(update={"excluded_regions": [STEP_BAND]})
+    fwhm = 0.1
+    cuts = {"below": (-math.inf, 11.995), "excluded": (13.995, 15.005),
+            "above": (18.005, math.inf)}
+
+    def area_below(x, pos):
+        if math.isinf(x):
+            return 0.0 if x < 0 else 1.0
+        # the line is symmetric about its centre and has unit area
+        return 0.5 + quad(lambda t: float(pseudo_voigt(np.array([t]), fwhm, eta)[0]),
+                          0.0, x - pos, epsabs=1e-13, epsrel=1e-13, limit=200)[0]
+
+    placed = [edge + k * fwhm for edge in (11.995, 13.995, 15.005, 18.005)
+              for k in (-2.0, -0.5, 0.0, 0.5, 2.0)] + [10.5, 14.5, 19.5]
+    lines = [_Reflection("p", [k, 0, 0], 0, pos, fwhm, eta)
+             for k, pos in enumerate(placed)]
+    record = describe_outside(fit_range_record(data, STEP_LIMITS), data,
+                              STEP_LIMITS, [], lines, None)
+    for span in record.outside:
+        a, b = cuts[span.kind]
+        assert len(span.reflections) == {"below": 6, "excluded": 11, "above": 6}[span.kind]
+        for r in span.reflections:
+            assert r.fraction_outside == pytest.approx(
+                area_below(b, r.two_theta) - area_below(a, r.two_theta), abs=1e-10), (
+                span.kind, r.two_theta)
 
 
 # -- the straddle window: complete at 3 FWHM, and nothing beyond ------------
