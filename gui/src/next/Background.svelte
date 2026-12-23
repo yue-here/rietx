@@ -567,7 +567,7 @@
     ctx.clearRect(0, 0, W, H);
     const style = getComputedStyle(document.body);
     const ink = curveColors((n) => style.getPropertyValue(n));
-    const muted = style.getPropertyValue("--muted").trim() || "#888";
+    const muted = style.getPropertyValue("--muted").trim();
     const tt = a.arrays.two_theta, obs = a.arrays.y_obs, bg = a.arrays.y_background;
     if (!tt.length) return;
     const L = 52, R = 10, T = 8, B = 22;
@@ -645,9 +645,9 @@
    *  shows where a click would add one (rule 9). */
   function drawPoints(ctx: CanvasRenderingContext2D, g: Geom, colour: string,
                       style: CSSStyleDeclaration) {
-    const fg = style.getPropertyValue("--fg").trim() || "#000";
-    const panel = style.getPropertyValue("--panel").trim() || "#fff";
-    const bad = style.getPropertyValue("--bad").trim() || "red";
+    const fg = style.getPropertyValue("--fg").trim();
+    const panel = style.getPropertyValue("--panel").trim();
+    const bad = style.getPropertyValue("--bad").trim();
     ctx.globalAlpha = 1;
     for (let k = 0; k < points.length; k++) {
       const { x, y } = spot(g, k);
@@ -718,7 +718,7 @@
           {#each BAND_MULTIPLIERS as m (m)}
             <button class:on={multiplier === m} aria-pressed={multiplier === m} disabled={!esd}
               aria-label={`±${BAND_LEVEL * m} esd`}
-              onclick={() => (multiplier = m)}>{BAND_LEVEL * m}</button>
+              onclick={() => (multiplier = m)} title={`Draw the band at ±${BAND_LEVEL * m} esd`}>{BAND_LEVEL * m}</button>
           {/each}
         </span>
         esd
@@ -766,7 +766,8 @@
           <input type="range" min={TERMS_MIN} max={TERMS_MAX} step="1" aria-label="Terms"
             value={termCount} disabled={busy || pending}
             oninput={(e) => (termsDrag = Number((e.currentTarget as HTMLInputElement).value))}
-            onchange={(e) => commitTerms(Number((e.currentTarget as HTMLInputElement).value))} />
+            onchange={(e) => commitTerms(Number((e.currentTarget as HTMLInputElement).value))}
+            title="Drag to set how many terms the background has" />
           <span class="num">{String(termCount).padStart(2, " ")}</span>
         </div>
       {/if}
@@ -804,7 +805,7 @@
                stiffness by orders of magnitude, so the slider is shown, not offered -->
           <input type="range" min="0" max={LAMBDA_STOPS.length - 1} step="1" aria-label="Stiffness"
             value={stop} disabled={busy || pending || intensityUnits}
-            title={intensityUnits ? "λ is in intensity units here, and the stops are dimensionless" : undefined}
+            title={intensityUnits ? "λ is in intensity units here, and the stops are dimensionless" : "Drag to set how stiff the background is"}
             oninput={(e) => (stopDrag = Number((e.currentTarget as HTMLInputElement).value))}
             onchange={(e) => commitStop(Number((e.currentTarget as HTMLInputElement).value))} />
           <span class="num">λ {lambdaShown}{#if intensityUnits} intensity⁻²{/if}</span>

@@ -156,6 +156,22 @@ def test_the_result_field_pages_show_every_field_under_its_type():
         assert f"\n`{name}`\n: {entry['title']}. " in sections[name.split(".")[0]], name
 
 
+@pytest.mark.parametrize("pages", [
+    {"result-fields.md": ("RefinementResult", "StageResult", "SeriesEntry",
+                          "SeriesResult", "UnmatchedPeak", "FlankEvidence"),
+     "elsewhere.md": ("StageResult",)},
+    {"result-fields.md": ("RefinementResult",)},
+    {"result-fields.md": ("RefinementResult", "StageResult", "SeriesEntry",
+                          "SeriesResult", "UnmatchedPeak", "FlankEvidence"),
+     "elsewhere.md": ("NoSuchResult",)},
+])
+def test_a_result_type_shown_twice_or_nowhere_raises(monkeypatch, pages):
+    """Each result type lands on exactly one result-field page."""
+    monkeypatch.setattr(reference_pages, "RESULT_FIELD_PAGES", pages)
+    with pytest.raises(RuntimeError, match="exactly one page"):
+        reference_pages.result_field_page("result-fields.md")
+
+
 def test_a_result_type_with_no_lead_raises(monkeypatch):
     leads = dict(reference_pages._RESULT_TYPE_LEADS)
     leads.pop("StageResult")
@@ -394,8 +410,9 @@ def test_every_export_has_one_tier_in_the_api_reference():
     heads = [name.split(".")[1] for _, sections, _ in tiers for _, names in sections
              for name in names if name.count(".") == 1]
     assert set(rietx.__all__) <= set(heads), sorted(set(rietx.__all__) - set(heads))
-    third = [n for _, names in tiers[-1][1] for n in names]
-    assert not set(third) & {n for _, s, _ in tiers[:-1] for _, ns in s for n in ns}
+    # the last two tiers are the one "everything else" list, split by first letter
+    third = [n for _, s, _ in tiers[-2:] for _, names in s for n in names]
+    assert not set(third) & {n for _, s, _ in tiers[:-2] for _, ns in s for n in ns}
 
 
 #: A Python-domain directive's opening line: its kind, then its argument.
@@ -410,7 +427,8 @@ _FIELD = re.compile(r"^(\w+): (.*?)(?: = (.*))?$")
 
 def _api_bodies() -> str:
     return "\n".join(f() for f in (reference_pages.api_everyday, reference_pages.api_techniques,
-                                   reference_pages.api_everything_else))
+                                   reference_pages.api_everything_else,
+                                   reference_pages.api_everything_else_m_z))
 
 
 def _api_names() -> list[tuple[str, str | None]]:
@@ -475,7 +493,8 @@ def test_a_name_described_twice_is_indexed_once(monkeypatch):
     earlier tier already described renders with `:no-index:`."""
     tiers = [("Everyday calls", [("Reading data", ["rx.read_pattern"])], None),
              ("A technique", [("Its calls", ["rx.read_pattern", "rx.diagnose"])], None),
-             ("Everything else in rx", [("", ["rx.capabilities"])], None)]
+             ("Everything else in rx, A to L", [("", ["rx.capabilities"])], None),
+             ("Everything else in rx, M to Z", [("", ["rx.refine"])], None)]
     monkeypatch.setattr(reference_pages, "api_tiers", lambda: tiers)
     assert ":no-index:" not in reference_pages.api_everyday()
     blocks = [b for b in reference_pages.api_techniques().split("\n\n") if "{py:" in b]

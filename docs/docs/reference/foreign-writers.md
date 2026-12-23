@@ -43,7 +43,7 @@ print(sorted({note.code for note in notes}))
 fap.inp 9.3717 7
 fap.pcr 9.3717 7
 fap.EXP 9.3717 7
-['GSAS2_CIF_FIELD_NOT_WRITTEN', 'GSAS_EXP_VALUE_NARROWED']
+['GSAS_EXP_VALUE_NARROWED']
 ```
 
 GSAS-II has no text project format, so its pair is a phase CIF and an instrument `.instprm`.
@@ -172,7 +172,7 @@ The `xdd` block describes them, with every term rietx fits written from TOPAS's 
 | emission lines | `lam` with one `la lo lh` per line |
 | neutron source, polarisation K | `neutron_data` and `LP_Factor(90)`; for X-rays `LP_Factor(c)` with cos² c = (1 − K)/K |
 | `zero_shift` | `th2_offset` |
-| `sample_displacement` | `th2_offset = -2*Rad*(sd)*Cos(Th)/Rs;` |
+| `sample_displacement`, on Bragg-Brentano | `th2_offset = -2*Rad*(sd)*Cos(Th)/Rs;` |
 | Chebyshev background | `bkg`, the same series on the same range |
 | P-spline background | one `fit_obj` per B-spline basis function, and its smoothing penalty as `penalty` terms with `pen_weight = 1;` |
 | TCHZ profile, sample broadening | `peak_type pv`, with rietx's width laws as `pv_fwhm` and `pv_lor` equations |
@@ -332,7 +332,9 @@ No single symbol satisfies both, so each tag carries the spelling its own reader
 | `_space_group_symop_operation_xyz` | the operations themselves | both; GSAS-II checks its reading of the symbol against them |
 
 [`GSAS2_CIF_SETTING_IN_OPERATORS`](diagnostics-projects.md#gsas2_cif_setting_in_operators) names a phase whose symbol is ambiguous.
-[`GSAS2_CIF_FIELD_NOT_WRITTEN`](diagnostics-projects.md#gsas2_cif_field_not_written) names what a CIF cannot state: the refine flags, the phase scale and the sample broadening, and a Stephens block, a preferred orientation, a texture, extinction or restraints where the structure has them.
+No phase CIF states the refine flags, the phase scale or the sample broadening, so a GSAS-II project built from one starts with its own.
+[`GSAS2_CIF_FIELD_NOT_WRITTEN`](diagnostics-projects.md#gsas2_cif_field_not_written) names what else the structure carries and the CIF cannot state: a Stephens block, a preferred orientation, a texture, extinction or restraints.
+A structure with none of these writes without it.
 
 GSAS-II keeps an isotope as a per-type choice in the phase's General data, which no CIF tag reaches, and its importer reads `7Li` as hydrogen and says so only on its console.
 So an isotope other than deuterium is refused by name: write the element, then choose the isotope in GSAS-II.
@@ -361,7 +363,7 @@ A whole input, with the data beside it from the first to the last fitted point.
 
 - Exact: the phases, cells, sites and refine flags with their ties; the emission lines; the zero shift; on Bragg-Brentano, the displacement and the transparency; the Chebyshev and P-spline backgrounds; the TCHZ widths and the sample broadening (Technical Reference § 5.2); axial divergence; extinction; excluded regions inside the range.
 - Approximate: an exact Voigt, as the TCHZ pseudo-Voigt with the same widths; a polarisation K outside 1/2 to 1, as the nearest `LP_Factor`; an ion rietx's table lacks, as the neutral atom rietx computes.
-- Left out: a Stephens strain block, a monochromator box, a peak tail, any other background, a transparency away from Bragg-Brentano, a capillary offset, absorption, surface roughness, a harmonic, an extra component, a preferred orientation with r ≠ 1 and a texture.
+- Left out: a Stephens strain block, a monochromator box, a peak tail, any other background, a displacement or transparency away from Bragg-Brentano, a capillary offset, absorption, surface roughness, a harmonic, an extra component, a preferred orientation with r ≠ 1 and a texture.
 
 ### An export to FullProf
 
@@ -379,7 +381,7 @@ A phase CIF and an `.instprm` beside it.
 
 - Exact: the phases, cells and sites, with B, and an anisotropic site as `Uani`; the setting, stated three ways; the wavelengths and the doublet ratio; the polarisation; the zero shift; the widths `U`, `V`, `W`, `X` and `Y`; the geometry.
 - Approximate: axial divergence, as one `SH/L` where S/L and H/L differ; an `SH/L` below 0.002, which GSAS-II floors there; an exact Voigt, whose widths are written and whose shape is not; an ion rietx's table lacks, as the neutral atom rietx computes; a rhombohedral cell, on hexagonal axes with every value held.
-- Left out: the fitted 2θ range and the excluded regions; the refine flags, the phase scale and the sample broadening, which a CIF cannot state; a Stephens strain block, a preferred orientation, a texture, extinction and restraints; the background, absorption, the displacement and the transparency, which an `.instprm` has no items for; a monochromator box, a peak tail and an extra component.
+- Left out: a geometry the project does not state, which GSAS-II fills in from the number of wavelengths; the fitted 2θ range and the excluded regions; the refine flags, the phase scale and the sample broadening, which a CIF cannot state; a Stephens strain block, a preferred orientation, a texture, extinction and restraints; the background, absorption, the displacement and the transparency, which an `.instprm` has no items for; a monochromator box, a peak tail and an extra component.
 
 ### An export to GSAS
 

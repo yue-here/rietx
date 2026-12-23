@@ -19,13 +19,15 @@ the package, so installing it never needs node.
 ```console
 $ pip install rietx
 $ rietx gui
-rietx gui — http://127.0.0.1:8731/
+rietx gui — http://127.0.0.1:8731/?key=Zt5Rr0mCq3yKx8uWn1VbLg
   no project — open or create one in the app
   Ctrl-C to stop
 ```
 
-A browser opens on that address. `--no-open` suppresses that, `--port` moves it,
+A browser opens the window. `--no-open` suppresses that, `--port` moves it,
 and `rietx gui my_sample.rex` starts with a project already open.
+The end of the printed link is the window's key, new at each start. Another
+browser needs that link the first time ({ref}`gui-key`).
 `rietx gui --help` lists every option.
 
 Everything you do writes to the project as you do it. There is no unsaved state
@@ -103,13 +105,17 @@ The model has five tabs:
 | `Agent` | your coding agent's work on this project, and your notes to it |
 
 Under the model is the action bar, with `Refine`. Under everything is the
-status bar. Its left end is the `Console` button, which opens the bottom panel.
+status bar. The button at its left end, `>_`, opens the bottom panel.
 That panel has three tabs: `Console`, the log of what ran; `History`, every
 state the refinement has passed through; and `Report`, what the package says
 about the last fit.
 
 Each tab strip ends in a `?`. It opens a short note on the tab that is up, with
-a link to the section of this manual about it.
+a link to the section of this manual about it. Rest the pointer on any button,
+and a tooltip says what it does and which key does the same.
+
+In a narrow window the graphs sit above the model, and the tabs become a column
+of icons at the left. Each icon's tooltip names its tab.
 
 ## Run the fit
 
@@ -166,8 +172,8 @@ curve adds up the misfit from left to right, so a flat stretch contributed
 nothing and a step is where the fit is bad. It shows where the worst misfit is,
 which no single number can.
 
-Then press the count at the right of the status bar, such as `2 findings`. It
-opens the Report tab. The Report states what the package is prepared to say
+Then press the count at the right of the status bar, a warning triangle and a
+number. It opens the Report tab. The Report states what the package is prepared to say
 about this fit, and it is built to refuse a confident wrong answer: where two
 explanations fit the misfit equally well it says so and names both, instead of
 picking one. [](../concepts/report.md) is the full account of what those

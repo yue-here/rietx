@@ -192,7 +192,7 @@ window writes their folder. Say `live.working("title")`, then
 `live.propose(p, "why", title="title", project_settings=[...])` or
 `live.finish_without_proposal("title")`. Read `.status`. `hold` any value you fixed,
 or their next fit frees it. Then loop on `live.wait_for_reply()` for their notes
-and answers. After a decline with no reason, stop and wait. Provisional.
+and answers. After a decline with no reason, stop and wait.
 *(Measured: WP-2390.)*
 
 **9d.12 To draw a fit live, ask the stream for a preview.**

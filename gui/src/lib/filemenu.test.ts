@@ -26,7 +26,7 @@ describe("the File menu", () => {
     expect(item(fileMenu(OPEN), "open").key).toBe("⌘O");
     expect(item(fileMenu(OPEN), "copy").key).toBe("⇧⌘S");
     expect(item(fileMenu({ ...OPEN, mac: false }), "copy").key).toBe("Ctrl+Shift+S");
-    expect(keyLabel(false, false, "O")).toBe("Ctrl+O");
+    expect(keyLabel(false, "open")).toBe("Ctrl+O");
   });
 
   it("leaves the open project off Open recent and disables a missing one", () => {
@@ -141,6 +141,19 @@ describe("the File menu", () => {
       .toBe("Shows the scratch copy. /w/real.rex is not written to.");
   });
 
+  // which file each kind may write of a step drawn from the history: only what
+  // the step can support (WP-2406), held to the server's by test_gui_server.py
+  it.each(EXPORT_KINDS.map((k) => [k.kind, k] as const))("gates %s at a step drawn from the history", (kind, k) => {
+    const needsTheFit = ["cif", "qpa", "html", "result_json"].includes(kind);
+    const ready = { ...OPEN, hasSeries: true };
+    expect(exportBlocked(k, ready)).toBeUndefined();
+    const why = exportBlocked(k, { ...ready, redrawn: true });
+    if (needsTheFit) expect(why).toMatch(kind === "html" ? /which points the Rwp counted/ : /no covariance/);
+    else expect(why).toBeUndefined();
+    expect(exportBlocked(k, { ...ready, redrawn: true, unfitted: true }))
+      .toBe(needsTheFit ? "Run a fit first" : undefined);
+  });
+
   it("offers the other programs through one row and one dialog (WP-2378, ruling of 2026-12-17)", () => {
     const sub = item(fileMenu({ ...OPEN, hasResult: false }), "export").sub!;
     const rows = sub.slice(sub.indexOf("-") + 1) as MenuItem[];
@@ -165,7 +178,9 @@ describe("the File menu", () => {
       ({ key, metaKey: false, ctrlKey: false, shiftKey: false, altKey: false, ...mods });
     expect(shortcut(ev("o", { metaKey: true }))).toBe("open");
     expect(shortcut(ev("S", { metaKey: true, shiftKey: true }))).toBe("copy");
-    expect(shortcut(ev("s", { ctrlKey: true }))).toBe("saved");
+    expect(shortcut(ev("s", { ctrlKey: true }), "Win32")).toBe("saved");
+    // a Mac's Ctrl is its text fields' own
+    expect(shortcut(ev("s", { ctrlKey: true }), "MacIntel")).toBeNull();
     expect(shortcut(ev("n", { metaKey: true }))).toBeNull();
     expect(shortcut(ev("w", { metaKey: true }))).toBeNull();
     expect(shortcut(ev("s", { metaKey: true, altKey: true }))).toBeNull();

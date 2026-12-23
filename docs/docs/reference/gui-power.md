@@ -180,9 +180,12 @@ Mac:
 | `/` | focus the Parameters filter |
 | `f` / `x` | free / fix every parameter the filter matches |
 | `⌘.` | stop the run |
-| `⌘Z` / `⇧⌘Z` | undo / redo the newest edit in the window; past the pending edits, check out the node before an applied edit or a run |
-| `⌘1` | hide or show the graphs |
-| `⌘2` | hide or show the model |
+| `⌘Z` / `⇧⌘Z` | undo / redo (`Ctrl+Y` too, off a Mac) the newest edit in the window; past the pending edits, check out the node before an applied edit or a run |
+| `⌃1` to `⌃9` | the tab at that place, the graphs' tabs first and then the model's; `Alt+1` to `Alt+9` off a Mac |
+| `⌃⇧1` to `⌃⇧3` | Console, History and Report, and again to close the panel; `Alt+Shift+1` to `Alt+Shift+3` off a Mac |
+| `←` `→` `Home` `End` | the next, previous, first or last tab, on a focused tab; `↑` and `↓` where the tabs are a column |
+| `⌘B` | hide or show the graphs |
+| `⌥⌘B` | hide or show the model |
 | `⌘J` | hide or show the bottom panel |
 | `⌘,` | Settings |
 | `⌘K` | the command palette |
@@ -193,7 +196,11 @@ Mac:
 | `↑` / `↓` | the previous or next pattern, in the Series workflow |
 | `Esc` | back out of the menu, dialog or gesture in progress |
 
-A key with no `⌘` fires only when focus is not in a text field, so typing `r`
+`⌃1` to `⌃9` work from a text field too. The tabs' numbers are their places, as
+in VS Code, so in the Series workflow `⌃2` is Trends. `⌘1` to `⌘9` stay the
+browser's.
+
+A key with no modifier fires only when focus is not in a text field, so typing `r`
 into the filter box does not start a fit. `r`, `/`, `f` and `x` act in the
 Refinement workflow only, and `f` and `x` need a typed filter. `Esc` never stops
 a run. That is `⌘.`, as it is across macOS, so backing out of a popover cannot
@@ -267,9 +274,33 @@ project in the window, and the agent attaches again. A window started with
 project, but takes your own window on the same project before it, and never one watching a
 folder of runs. It lists each watch window as watching when it names the windows open.
 
+(gui-key)=
+### The key
+
+Every program on the computer can reach `127.0.0.1`, including those of other accounts.
+So each route asks for a key, and `rietx gui` makes a new one at each start.
+
+- A browser gets the key from the link `rietx gui` prints. A cookie keeps it, and the key
+  leaves the address. The plain address then works in that browser until the window closes.
+- A browser without the key meets a page that asks for it. Paste the key, or the whole link.
+- A script calls `attach`, which reads the key from a file in the state directory that only
+  your account can read. A program that calls the routes itself sends the header
+  `Authorization: Bearer <key>`, with the key from the `url` of `rietx gui --machine`.
+
+A request without the key is answered 403 with the code `KEY_REQUIRED`.
+
+Two things the key does not stop. A program you run yourself can read the file, as `attach`
+does. And a browser sends a cookie to every port of a host, so another local server you
+open at `127.0.0.1` receives the key too. The key stops working when the window closes.
+
+`rietx watch` and `rietx compare` ask for no key. Anyone with an account on the computer can
+open their pages while they are served. {ref}`watch-access` and {ref}`compare-access` say what
+such a person can do there.
+
 ## The routes
 
-The server is the Python standard library's `http.server`, bound to `127.0.0.1`. Every response is JSON
+The server is the Python standard library's `http.server`, bound to `127.0.0.1`. Every route
+asks for {ref}`the key <gui-key>`. Every response is JSON
 except the static files and the two `curves` routes, and every request body is
 JSON except the uploads. Mutating routes return 409
 while a run is in flight, and that refusal outranks body validation. The
@@ -397,7 +428,7 @@ indices int32, so a browser reads each array without copying it.
 | `POST /api/export/instrument_profile` | the instrument, answered from the project because it needs no result |
 | `POST /api/export/script` | the console as a Python script; the page holds the session's calls, so the body carries the text as `script` and the route only writes it |
 | `POST /api/export/topas` · `POST /api/export/fullprof` | the working model as another program's input, through `write_topas_inp` (a whole input, the data beside it as `.xye`) and `write_fullprof_pcr`, both under `strict=False`; refused for a Le Bail project and for a phase with a cell and no atoms. `notes` lists each setting the file changed or left out, as `level`, `code`, `message` and `where`. With `"preview": true` the route writes nothing and answers `notes`, `lost` and `manual`: `lost` is the export dialog's list, groups of `setting` and `instead` (`null` for a setting left out), and `manual` the link to that program's part of the manual |
-| `POST /api/export/gsas2` · `POST /api/export/gsas` | the phases with the instrument file beside them: `write_gsas2_phase_cif` and `write_gsas2_instprm`, or `write_gsas_exp` and `write_gsas_prm` (under `strict=False`); the answer lists both files, `notes` holds what each writer left out, and `"preview": true` answers `notes`, `lost` and `manual` as above |
+| `POST /api/export/gsas2` · `POST /api/export/gsas` | the phases with the instrument file beside them: `write_gsas2_phase_cif` and `write_gsas2_instprm`, or `write_gsas_exp` and `write_gsas_prm` (the instrument files under `strict=False`); the answer lists both files, `notes` holds what each writer left out, and `"preview": true` answers `notes`, `lost` and `manual` as above |
 | `POST /api/export/series_table` | the last series answer, one row per pattern, as `SeriesResult.write_csv` writes it; refused with `NO_SERIES_RESULT` until a series has completed |
 | `POST /api/upload/pattern` · `POST /api/upload/cif` · `POST /api/upload/instrument` | the three routes whose body is raw bytes rather than JSON: a file goes up as itself, with its name and reader options in the query string |
 | `GET /api/upload/pattern/scans` | what each scan in a multi-scan file is, fetched when the picker is opened |

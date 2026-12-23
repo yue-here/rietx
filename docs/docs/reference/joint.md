@@ -48,6 +48,7 @@ Both return an ordinary `RefinementResult`, with the per-pattern half on `Refine
 | `JointRefinement.result_` | after a fit, the result; `None` again once a verb edits the table, as on `Refinement`, while `refit` still restarts from that fit |
 | `JointRefinement.report` | the `FitReport` for one pattern ([Report per pattern](#report-per-pattern)) |
 | `JointRefinement.check_rigid_bodies`, `JointRefinement.geometry` | the single fit's rigid-body check and bonding table, which a joint fit does not have: each raises `NotImplementedError` naming the single-pattern route ([Rigid bodies](#rigid-bodies)) |
+| `JointRefinement.run_stage`, `JointRefinement.profile_interval`, `JointRefinement.remove_variable`, `JointRefinement.checkout` | four more of a single fit's verbs that a joint fit does not have: each raises `NotImplementedError` naming what to do instead |
 
 ## Modes
 
@@ -58,6 +59,7 @@ Le Bail's partition runs between solves, and the joint solve has no place for it
 In Pawley mode each pattern keeps its own block of per-reflection intensities, and no intensity is shared.
 The patterns are coupled only through what else they share: the cell, an instrument parameter, or a parametric equation's coefficients.
 A Pawley fit that shares none of these is N single fits, and `fit` refuses it with a `NotImplementedError` that says so.
+A time-of-flight bank has no Pawley mode yet, so a joint Pawley fit holding one is refused by the bank's compile, which names the pattern.
 A parametric equation on a parameter Pawley cannot refine, such as an atom's `biso`, is refused with a `ValueError`.
 
 Every stage leaves out what a single Pawley fit leaves out: each atom parameter, each phase scale and each texture coefficient.
@@ -82,8 +84,10 @@ Its four fields are lists of globs over the bare parameter paths, written withou
 | `Declaration.held` | held on every pattern at the value the models carry, whatever a plan's stage frees |
 | `Declaration.parametric` | `ParametricEquation`s that compute their targets from each pattern's coordinates ([Parametric refinement](parametric.md)) |
 
-A parameter named by no list follows the default rule, instrument against sample: a path is per-pattern if it starts with `instrument.` or ends with `.scale`, and shared otherwise, on the reading that there is one specimen and one crystal.
-`per_pattern` is read before `shared`, so `shared=["phases.0.*"], per_pattern=["phases.0.preferred_orientation.*"]` gives each pattern its own texture and shares the rest of the phase.
+A parameter named by no list follows the default rule, instrument against sample: a path is per-pattern if it starts with `instrument.`, ends with `.scale` or is a phase's preferred orientation (`phases.*.preferred_orientation.*`, `phases.*.texture.*`), and shared otherwise, on the reading that there is one specimen and one crystal in several mounts.
+Preferred orientation belongs to the mount, because the same powder sits differently in a flat plate and in a capillary.
+`Declaration(shared=["phases.*.preferred_orientation.*", "phases.*.texture.*"])` pools it, for patterns taken on one mount, such as the banks of one time-of-flight run.
+`per_pattern` is read before `shared`, so `shared=["phases.0.*"], per_pattern=["phases.0.scale"]` shares the whole phase but its scale.
 `held` keeps a parameter at its starting value on every pattern.
 `vary=False` on a model does not do this, because a plan replaces the `vary` flags.
 A path that is both held and named by `per_pattern` or `shared` raises `ValueError`, since a parameter is one kind.
@@ -157,7 +161,7 @@ result = joint.refit(patterns)                      # again from the answer, in 
 | Verb | Does |
 |---|---|
 | `JointRefinement.hold`, `JointRefinement.unhold` | a held row stays fixed whatever a plan frees; a stage whose glob reached one lists it on `StageResult.blocked_by_hold`, and the result says so once in `HOLD_BLOCKED_PLAN`; a bare glob holds every pattern's copy, a scoped one that pattern's; an unknown literal raises, and a pattern that matches no row warns, naming `JointRefinement.parameters()`; `unhold` warns the same way and stays silent where rows match but none is held, so a repeated sweep says nothing; a held row tied onto a variable keeps the variable fixed when a glob reaches the row, and follows it when the variable is freed another way (a glob naming `vars.{name}`, or one reaching another row tied onto it that is not held) |
-| `JointRefinement.tie`, `JointRefinement.tie_equal`, `JointRefinement.untie` | `Refinement.tie`'s keywords and refusals, `expression=` included (`tie_equal` also raises on an unknown literal path, whatever else its globs match, and `untie` warns on a pattern that matches no row and stays silent where rows match but none is a user tie); a bare target is tied in every pattern, each to its own source where the source is a per-pattern row; a `pattern.{h}.` target is tied in that pattern alone; `untie` matches as `unhold` does, so `untie("pattern.{h}.…")` releases one pattern's copy of a tie declared bare |
+| `JointRefinement.tie`, `JointRefinement.tie_equal`, `JointRefinement.untie` | `Refinement.tie`'s keywords and refusals, `expression=` included (`tie_equal` also raises on an unknown literal path, whatever else its globs match, and `untie` warns on a pattern that matches no row and stays silent where rows match but none is a user tie); a bare target is tied in every pattern, each to its own source where the source is a per-pattern row; a bare `tie_equal` glob that matches different rows in two patterns raises; a `pattern.{h}.` target is tied in that pattern alone; `untie` matches as `unhold` does, so `untie("pattern.{h}.…")` releases one pattern's copy of a tie declared bare |
 | `JointRefinement.add_variable` | `vars.{name}`, one shared column (or one per pattern, where `declare=` says so) that a tie can name; a stage frees it through a glob naming it or reaching a row tied onto it, unless declared `vary=False` |
 | `JointRefinement.set_values` | values by row name, refused before any write as `Refinement.set_values` refuses them; the next fit starts there |
 | `JointRefinement.refit` | one stage, `"restart"`, freeing what the fit refined and starting from its answer: this object's last fit, or `result=` a saved one read back with `RefinementResult.model_validate_json` |
@@ -191,7 +195,7 @@ assert xray.source.dispersion is not None and neutron.source.dispersion is None
 
 The split between shared and per-pattern parameters has nothing radiation-specific in it.
 The specimen's parameters are shared: the cell, the coordinates, the occupancies, the displacement parameters and a magnetic moment.
-Each pattern keeps its own scale, background, zero shift, peak width and wavelength.
+Each pattern keeps its own scale, preferred orientation, background, zero shift, peak width and wavelength.
 
 What the second radiation adds is a different weighting of the same structure factor.
 X-rays scatter from electrons, so the heavier atoms dominate the form factor f, while a nucleus's scattering length b follows no such order.
@@ -272,8 +276,63 @@ So a free λ moves peaks inside their frozen windows, as a free cell does.
 That holds while the motion is small against the window, and a few hundred ppm is: 250 ppm of λ moves a peak at 2θ = 150° by 0.11°, against a 0.30° FWHM.
 
 All of this is constant wavelength.
-The same rule carries to a time-of-flight multi-bank fit, where each bank carries its own DIFC calibration and one of them has to be held to pin the cell.
-Nothing here implements it.
+Its time-of-flight form, for a bank's DIFC, is in the next section.
+
+## Time-of-flight banks
+
+A time-of-flight experiment is several detector banks of one sample, and a joint fit takes them as a list: one `Instrument` per bank (`rietx.read_gsas_tof_iparm` returns one per bank), one pattern per bank.
+A bank may also sit beside a constant-wavelength scan of the same specimen.
+Each (pattern, instrument) pair must match: a flight-time pattern on a `neutron_tof` source, a 2θ scan on a constant-wavelength one.
+A crossed pair is refused, naming its pattern.
+
+### What a bank shares
+
+The default `SharingMap` keeps each bank's scale, background, calibration (DIFC, DIFA, TZERO, DIFB) and instrument profile (`instrument.source.profile_tof.*`) per bank, and shares the structure, the extinction and the sample widths.
+One extinction column serves every bank: a bank's Sabine $x$ takes the neutron prefactor with no polarisation factor, so the extinction coefficient, D² in µm², is the same block size at every bank angle, and only the angular mixing of $E_B$ and $E_L$ differs between banks, as the physics says.
+A bank holds a crystallite size as K/L in Å⁻¹, and a scan holds (180/π)·K·λ/L in degrees, so a shared size column carries the factor (180/π)·λ between them (its square for `gauss_size`).
+With a bank in the list, the shared column is K/L in Å⁻¹ whatever the list order: state the start in `1/A`, and read `phases.0.lor_size` as K/L.
+A list of scans alone keeps the first pattern's unit.
+Absorption is computed from the composition and each bank's own angle and held, never refined: on HRPD banks 1 and 2, sin θ differs only 1.4× and the displacement parameters cannot be separated from it.
+
+### Weights
+
+Each point is weighted by 1/σ² from the file's propagated σ, and the banks' χ² are summed with unit weights, the default in GSAS-II and FullProf (`docs/practice.md`, "Several time-of-flight banks in one fit", gives each program's documented default).
+So σ is what balances one bank against another, and a bank with no esd column is refused in a joint fit unless `weights=` states the balance.
+`weights=` is recorded in provenance, and no automatic balancing by points or peaks is done: a bank's weight is not its number of points.
+
+### Bank calibration
+
+TOF = DIFC·d + …, so DIFC and the cell's scale trade exactly, as λ and the cell do.
+With a shared cell free, at most N − 1 of the banks' DIFC values may be free, and the refusal counts them (`2 of 2 bank DIFCs are free beside a free cell; hold one`).
+Hold the highest-angle bank's DIFC: a sample-position error moves the bank nearest 180° least (McCusker et al. 1999, p. 45).
+Hold that bank's `profile_tof.alpha1` too while the other banks' DIFC values are free: α = α₀ + α₁/d moves each peak by about −d/α₁, in proportion to d as DIFC does, so a free α₁ on the held bank unpins the cell's scale again, and `FLAT_DIRECTION` names the cell against that α₁ (ρ = −1).
+A scan with its λ held pins the scale too.
+So does a phase whose cell is held, a certified standard, in every bank it is seen in: a standard and a sample fitted together may free each such bank's DIFC beside the sample's free cell.
+A free DIFC is refused when no held DIFC, held cell or scan shares a phase with its bank, and the refusal names that DIFC.
+Calibrations are held from a standard by default; free a bank's DIFC (or TZERO) with a scoped path such as `pattern.1.instrument.source.difc` when the banks disagree.
+
+### What the result says about its banks
+
+The pooled statistics cannot say which bank determined which number, so these codes do (the reference is [the time-of-flight diagnostics](diagnostics-tof.md)):
+
+- `BANK_WEIGHT_SHARES` gives each bank's share of points, χ², Bragg weight and Fisher information per kind of shared parameter.
+  On HRPD Si the 168.6° bank carried 83 % of the cell's information and 28 % of the Bragg weight.
+- No code compares the cell or the d-scale between banks in this release.
+  With every DIFC held the shared cell absorbs a calibration offset on one bank, so that offset is not flagged.
+- `BANK_MISFIT_ABOVE_OTHERS` names a bank whose reduced χ² is more than twice the other banks' median, and prints its shares of the banks' excess χ² and of the Bragg weight.
+  It ranks the time-of-flight banks only: a constant-wavelength or X-ray scan in the same list is left out.
+  A sharper or better-counted bank legitimately shows a larger reduced χ² (Toby 2006, p. 69), so read it as where to look, not as a verdict.
+- `BANK_SIGMA_SUSPECT` and `BANK_REFERENCE_NOT_HIGHEST_ANGLE` check the σ column and the choice of reference bank.
+- `fit(leave_one_out=True)` refits without each bank in turn and reports `BANK_LEAVE_ONE_OUT`, how far each shared parameter moves in units of its joint esd.
+
+### One bank on its own
+
+One bank on its own is an ordinary single fit.
+It gives the cell to that bank's calibration, the coordinates of a structure whose reflections it resolves, and peak positions.
+It cannot tell a calibration or sample-position error from the cell, and it says nothing beyond its own d range.
+Two banks hold more information about the displacement parameters than one, and neither separates them from absorption, so hold absorption.
+The esd a fit reports also scales with its own reduced χ², so a joint esd need not come out smaller when one bank fits worse.
+On HRPD the 90° bank, not the 168.6° one, carries most of the intensity weight.
 
 ## Profile scan
 
@@ -296,7 +355,7 @@ On a single `Refinement` the scan composes verbs that exist:
 `set_values` and `hold` commit history nodes, so the whole scan is recoverable.
 Branching per grid point keeps one point from seeding the next.
 
-`JointRefinement` keeps no history and has no `set_values` or `hold` verb.
+`JointRefinement` keeps no history, so a joint scan records no nodes.
 Scan a joint fit with one fit per grid point, each from a structure carrying the grid value, under a plan whose stages do not free the scanned path, and read each result's `RefinementResult.statistics`.
 Set the value on the shared model.
 `Declaration` decides whether the scanned path is shared, and scanning a per-pattern path pins it in one pattern only, a different experiment.
@@ -340,6 +399,7 @@ Its curves, statistics, ticks, radiation, phase quantities and diagnostics move 
 The view's `parameters` keep the shared rows and that pattern's own rows.
 Its own rows lose their `pattern.<h>.` prefix, so they are spelled as a single fit spells them.
 Every other pattern's rows are dropped.
+`RefinementResult.instrument_at_defaults` follows the same rule: the joint result lists every pattern's held package defaults, a pattern's own under its `pattern.<h>.` path, and the view keeps its own and the shared ones.
 The view carries that pattern's `tick_hkl` and `phase_agreement`, and the joint result's own `tick_hkl` mirrors pattern 0's beside its `ticks`.
 The view's `diagnostics` are that pattern's own, followed by the top-level findings a reader of that pattern needs, each once.
 These are a finding whose `where` names one of its `pattern.<h>.` rows, a `STAGE_FREED_NOTHING` whose `value` is its index, and the fit-wide `SCALE_B_INSEPARABLE`, `PARAMETRIC_OUT_OF_RANGE`, `PARAMETRIC_FORM_REJECTED`, `STAGE_PATH_UNKNOWN` and `VARIABLE_NOT_FREED`.
@@ -378,8 +438,8 @@ So a mixed X-ray and neutron fit whose X-ray source declines anomalous dispersio
 The same holds for `SPECIES_FALLBACK_NEUTRAL`, and `NEUTRON_RESONANT_ABSORBER` goes on the neutron pattern only.
 `STAGE_MAX_ITER` and `SPACE_GROUP_SETTING_ASSUMED` appear at the top level, once each.
 
-A structural path can belong to one pattern (`Declaration(per_pattern=...)`, or a parametric target).
-So the structure's guards, `ADP_NOT_POSITIVE_DEFINITE`, `BISO_NEGATIVE`, `BISO_UNUSUALLY_LARGE` and `OCCUPANCY_ABOVE_ONE`, read every pattern's values.
+A structural path can belong to one pattern (preferred orientation by default, `Declaration(per_pattern=...)`, or a parametric target).
+So the structure's guards, `ADP_NOT_POSITIVE_DEFINITE`, `BISO_NEGATIVE`, `BISO_UNUSUALLY_LARGE`, `OCCUPANCY_ABOVE_ONE` and `TEXTURE_NOT_POSITIVE`, read every pattern's values.
 `RIGID_BODY_UNSUPPORTED`, a free body DOF whose column measured nothing, reads every pattern's table the same way.
 A shared path is named once, bare, and a per-pattern one by its `pattern.<h>.` path in each pattern that holds the value.
 `CELL_RUNAWAY` names a cell that a free `vars.` coefficient drives out of its window, with the coefficient, as a single fit does.
@@ -443,7 +503,9 @@ A joint run writes no `snapshot.json`, so `rietx watch` lists it and follows its
 The live view draws one pattern, and a joint fit has several.
 
 `JointRefinement.fit` takes no `stage_reports=`.
-A report at each stage would be one report per pattern per stage, and a report build takes about 0.36 s however fast the fit is.
+A report at each stage would be one report per pattern per stage.
+A report's cost grows with the reflection count on a large cell (WP-2347), so a rung per pattern multiplies it by the pattern count; WP-1335 owns that cost.
+Nothing is built until someone asks for a joint fit's stage trajectory (settled 2026-11-23).
 Until that changes, a joint fit's stage trajectory is its event log, with each pattern's Rwp on every `stage_end`.
 
 ## Report per pattern

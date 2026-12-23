@@ -100,6 +100,7 @@ The stage in flight is abandoned: it records no history node, and the model goes
 
 Only a run being written on this machine can be stopped.
 `rietx watch --read-only` serves the same page without the stop button.
+Use it on a computer you share, because the page asks for no key and anyone with an account there can open it ({ref}`watch-access`).
 
 ## Stop a fit from your own code
 

@@ -156,9 +156,9 @@
     const style = getComputedStyle(cv);
     const read = (n: string) => style.getPropertyValue(n).trim();
     const c = curveColors(read);
-    const muted = read("--muted") || "#888", line = read("--line") || "#ddd";
-    const accent = read("--accent") || "#c65d0a", strong = read("--line-strong") || "#ccc";
-    const mono = read("--mono-family") || "monospace";
+    const muted = read("--muted"), line = read("--line");
+    const accent = read("--accent"), strong = read("--line-strong");
+    const mono = read("--mono-family");
     const top = 6, bot = H - (last ? AXIS : 6);
     const span = spanOf(p.trends);
     // the selected pattern, a band across every panel, and the hovered one
@@ -440,7 +440,7 @@
     </div>
     <div class="gctl">
       <button class="ghost plotbtn" bind:this={plotButton} aria-haspopup="menu"
-        aria-expanded={!!plotAt} disabled={!answer} onclick={openPlot}>Plot
+        aria-expanded={!!plotAt} disabled={!answer} onclick={openPlot} title="Choose what the graph plots">Plot
         <svg class="caret" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" /></svg></button>
     </div>
   </div>

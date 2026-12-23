@@ -13,7 +13,7 @@ this; everything in `rx.` is `import rietx as rx`.*
 
 - `rx.diagnostics_summary(results: Iterable[RefinementResult], deliverable: str | None = None, levels: dict[str, str] | None = None) -> DiagnosticsSummary` — The diagnostics of a batch of results as counts: each code's firing rate, the warning rows a result carries per purpose, and the codes ranked by their share of the warnings (WP-2037).
 - `rx.DiagnosticsSummary` — The diagnostics of a batch of results as counts, from `diagnostics_summary`.
-  Fields: `n_results: int`, `deliverable: str | None = None`, `levels: dict[str, str] = {}`, `codes: list[CodeTally] = []`, `warnings_per_result: dict[str, float] = {}`, `pareto: list[ParetoRow] = []`
+  Fields: `n_results: int`, `deliverable: str | None = None`, `levels: dict[str, str] = {}`, `refused: dict[str, str] = {}`, `codes: list[CodeTally] = []`, `warnings_per_result: dict[str, float] = {}`, `pareto: list[ParetoRow] = []`
 - `rietx.report.batch.CodeTally` — One code's firing over a batch.
   Fields: `code: str`, `n_results: int`, `rate: float`, `n_rows: int`, `n_error: int`, `n_warning: int`, `n_info: int`
 - `rietx.report.batch.ParetoRow` — One code's share of a batch's warning rows, in Pareto order.

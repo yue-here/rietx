@@ -41,6 +41,7 @@
     type PickOption, type PlanRow, type PresetRow, freeBy, globName, matchesQuery, namedIn, pct, pickOptions,
     presetItems, presetRefusal, withGlob,
   } from "./plan";
+  import { tip } from "../lib/keys";
 
   let {
     mode = "rietveld",
@@ -899,7 +900,7 @@
             <span class="badge">{index + 1}</span>
             <input class="sn" value={stage.name} disabled={busy} aria-label="Name of stage {index + 1}"
               oninput={(event) => rename(index, (event.currentTarget as HTMLInputElement).value)}
-              onfocus={() => (selected = index)} onblur={() => (typing = "")} />
+              onfocus={() => (selected = index)} onblur={() => (typing = "")} title="Rename the stage" />
             {#if step}
               <button class="facts" aria-expanded={open.has(index)}
                 title={open.has(index) ? "Hide what this stage frees" : "Show what this stage frees"}
@@ -1058,12 +1059,13 @@
     style="left: {p.left}px; top: {p.top}px">
     <div class="segmented" role="radiogroup" aria-label="Free or fix">
       <button role="radio" aria-checked={p.side === "free"} class:on={p.side === "free"}
-        onclick={() => (picker && (picker.side = "free"))}>Free</button>
+        onclick={() => (picker && (picker.side = "free"))} title="Choose what this stage frees">Free</button>
       <button role="radio" aria-checked={p.side === "fix"} class:on={p.side === "fix"}
-        onclick={() => (picker && (picker.side = "fix"))}>Fix</button>
+        onclick={() => (picker && (picker.side = "fix"))} title="Choose what this stage fixes">Fix</button>
     </div>
     <input class="q" placeholder="Search, for example biso or cell" aria-label="Search parameters"
-      bind:value={picker.query} onkeydown={pickFirst} />
+      bind:value={picker.query} onkeydown={pickFirst}
+      title={tip("Type to list matching parameters. The first is added.", "enter")} />
     <div class="opts">
       {#each options.typed as option (option.glob)}
         {@const n = noteFor(option)}
@@ -1106,20 +1108,22 @@
       {#if s.index === null}
         <label for="plan-guard">Correlation guard</label>
         <input id="plan-guard" class="textfield mono" type="number" step="0.01" min="0" max="1"
-          bind:value={settings.values.correlation_guard} />
+          bind:value={settings.values.correlation_guard}
+          title="Warn when two parameters are correlated more than this" />
       {:else}
         {#each FIELDS as key (key)}
           <label for="stage-{key}"><Help for="stage_fields:{key}">{titleOf(key)}</Help></label>
           <input id="stage-{key}" class="textfield mono" type="number" step={STAGE_INT_WORDS.includes(key) ? 1 : "any"}
             min={key === "max_iter" ? 1 : undefined} placeholder={STAGE_NULLABLE_WORDS.includes(key) ? "default" : undefined}
-            bind:value={settings.values[key]} />
+            bind:value={settings.values[key]} title="Set this for the stage" />
         {/each}
       {/if}
     </div>
     {#if s.error}<p class="bad">{s.error}</p>{/if}
     <div class="foot">
-      <button type="button" class="ghost" onclick={() => (settings = null)}>Cancel</button>
-      <button type="submit">Done</button>
+      <button type="button" class="ghost" onclick={() => (settings = null)}
+        title={tip("Close without changing anything", "close")}>Cancel</button>
+      <button type="submit" title={tip("Keep these settings", "enter")}>Done</button>
     </div>
   </form>
 {/if}

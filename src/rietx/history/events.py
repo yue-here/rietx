@@ -162,6 +162,10 @@ than the one that introduced it, since no writer of that version could have
 written it, and a ``v`` that is not a whole number is refused outright.  A
 newer ``v`` with a known kind is read, the additivity rule's reader side.
 
+**Version 5** (WP-2007): ``index_end`` no longer carries ``abstained`` and
+``cell``, the single-cell pick nobody had asked for.  ``n_candidates`` and
+``confidence`` say what the search ranked.
+
 **A preview rides beside ``data``, to a callback only** (WP-1949, issue
 #892).  ``EventStream(callback=..., preview=True)`` asks for what a live view
 draws, so an application need not keep a shadow refinement and recompile it
@@ -204,7 +208,8 @@ from ..schemas.common import Base
 #: ``EventRecord``-validating reader of version 2 refuses.
 #: "4" since #562 S2b added the ``solve_start``/``solve_step``/``solve_end``
 #: kinds.
-EVENT_SCHEMA_VERSION = "4"
+#: "5" since WP-2007 took ``abstained`` and ``cell`` off ``index_end``.
+EVENT_SCHEMA_VERSION = "5"
 
 #: The ``record`` tag of the one line a stream writes when it opens a file.
 RUN_RECORD = "run"

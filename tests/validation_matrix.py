@@ -675,6 +675,58 @@ CLAIMS: tuple[Claim, ...] = (
                  "and 6e-10 A",
         features=("primary_extinction",),
     ),
+    # ---- the Le Bail and Pawley cells on the same counts (WP-2072) ----
+    # The NIST protocol less its Biso stage.  NIST certified the cell from
+    # these counts with an FPA fit, so the rows compare this package's
+    # extraction with that analysis of one dataset, not with an independent
+    # specimen; the wavelengths are held on the Holzer scale and the zero at
+    # 0, so lambda is not calibrated on this pattern.
+    Claim(
+        "test_acceptance_srm660c",
+        "test_srm660c_lebail_pawley_cell_against_the_certificate",
+        "srm660c", ("certificate", "own_result", "ceiling"),
+        "the Le Bail and Pawley cells land in the same interim band as the "
+        "Rietveld anchor, and agree with each other inside either fit's esd",
+        reference="NIST's cell recomputed for this dataset's 20.85 C block, "
+                  "4.156780 A, under the interim +-2e-4 A band (48 ppm).  "
+                  "Systematics-limited, not certificate grade: the "
+                  "certificate's +-8e-5 A (k = 2, 19 ppm) at 22.5 C is not "
+                  "claimed, the remaining offset being the non-FPA profile's, "
+                  "as on the Rietveld row; the 22.5 -> 20.85 C correction is "
+                  "NIST's own and is not yet checked against Sirota et al. "
+                  "(1998).  NIST certified the cell from these same counts, "
+                  "so this compares the extraction with NIST's FPA analysis "
+                  "of one dataset, not with another specimen; lambda is held "
+                  "on the Holzer scale and the zero at 0, so lambda is not "
+                  "calibrated on this pattern.  The two modes are held to "
+                  "each other by the smaller of their two esds",
+        measured="Pawley a = 4.156882(11) A, +1.02e-4 A = +24.6 ppm, Rwp "
+                 "7.90 %; Le Bail 4.156885(11) A, +1.05e-4 A = +25.2 ppm, "
+                 "Rwp 7.96 %; both outside the certificate's 19 ppm by about "
+                 "6 ppm, and 2.4e-6 A apart, 0.21 of either esd.  Zero held "
+                 "at 0.0, displacement -0.0793/-0.0794 mm against the CIF's "
+                 "-0.07877.  [dev] venv, win32 x86-64",
+        features=("lebail_pawley",),
+        domain="one phase (LaB6), one laboratory instrument (Cu Ka doublet, "
+               "graphite analyser), the Le Bail and Pawley cells at the "
+               "certification measurement's 20.85 C, the counts NIST "
+               "certified from; not the certificate's own 22.5 C band",
+    ),
+    Claim(
+        "test_acceptance_srm660c", "test_srm660c_wavelength_arms_leave_the_band",
+        "srm660c", ("identity",),
+        "the band can fail: every emission line scaled by 1 +- 1e-4 moves "
+        "the extracted cell by the same factor, Rwp unchanged, and both arms "
+        "leave the band the true-lambda arm sits in",
+        reference="d = lambda/(2 sin theta) with the zero held: lambda and "
+                  "the cell are one product, so the scaled fit is an exact "
+                  "reparameterisation of the unscaled one.  The bar on the "
+                  "ratio is 1e-9, on Rwp 1e-5 relative, since Le Bail's "
+                  "iterated intensities are path dependent",
+        measured="Pawley +124.6 and -75.4 ppm, the ratio off the scale "
+                 "factor by 4e-14 and Rwp by 1e-12; Le Bail +125.2 and "
+                 "-74.8 ppm, ratio 5e-11, Rwp 4e-7.  [dev] venv, win32 x86-64",
+    ),
     # ---- SRM 676a's cell on another corundum: drift, no accuracy --------
     Claim(
         "test_acceptance_srm676a", "test_srm676a_corundum_cell_anchor",
@@ -982,6 +1034,21 @@ CLAIMS: tuple[Claim, ...] = (
         features=("lebail_pawley",),
     ),
     Claim(
+        "test_acceptance_fap", "test_the_readers_scale_start_is_answer_invariant",
+        "fap", ("own_result",),
+        "the phase-scale start the GSAS and GSAS-II readers seed (1e-3, the "
+        "file's own scale being on another code's normalisation) does not "
+        "move the answer: three orders of magnitude off either way, the "
+        "protocol lands on the same parameters",
+        reference="this package's own fit from the readers' 1e-3 start, on the "
+                  "same channels and plan.  Bar: every parameter within 1e-3 "
+                  "of its own esd, an answer-invariance bar rather than an "
+                  "accuracy one (WP-2006 Ruling 20)",
+        measured="4e-8 esd at worst from 1e-6 and from 1.0, and Rwp equal to "
+                 "six figures; the default plan and seed_phase_scales' 1.5e-3 "
+                 "start agree as closely (2026-12-12, macOS arm64)",
+    ),
+    Claim(
         "test_acceptance_fap",
         "test_the_file_states_a_wider_free_set_than_this_plan",
         "fap", ("cross_code", "identity"),
@@ -1088,11 +1155,16 @@ CLAIMS: tuple[Claim, ...] = (
                   "published participant spread (Madsen 2001 Fig. 2), 6.0 "
                   "wt % for majors and 2.0 for traces, the all-Rietveld row's "
                   "bands.  Scarlett & Madsen (2006) Fig. 4 puts TOPAS's hkl "
-                  "phase within about 0.35 wt %; reported, not asserted",
+                  "phase within about 0.35 wt %; reported, not asserted.  "
+                  "Fluorite against zincite is printed beside TOPAS, "
+                  "KoalaRiet and SR5 (Madsen 2001 Table 1), with no bar",
         measured="ZM 781.6 +- 14.2 (table scale, 62 reflections); bias RMS "
                  "0.37 wt %, worst 0.78 (1h fluorite); corundum -0.27 to "
                  "+0.66, inside 0.35 on four of eight.  The same protocol "
-                 "all-Rietveld: RMS 0.69, worst 1.37",
+                 "all-Rietveld: RMS 0.69, worst 1.37.  Fluorite/zincite over "
+                 "the weighed ratio 1.014-1.047 on 1d-1h (2026-12-22, "
+                 "Windows x64, numpy), beside TOPAS 0.999 (1e), KoalaRiet "
+                 "1.004-1.011 and SR5 0.978-0.998",
         features=("qpa",),
         domain="the eight sample-1 mixtures (corundum, zincite and fluorite, 1a-1h), one laboratory instrument (Cu Ka doublet, graphite monochromator), one calibration mixture (1e) and one standard (zincite); weight fractions to the participant spread",
     ),
@@ -1617,6 +1689,25 @@ CLAIMS: tuple[Claim, ...] = (
                  "closing stage), which is why that row carries starts=4",
         starts=4,
         diagnostics=("STEPHENS_STRAIN_NOT_POSITIVE",),
+        features=("stephens_strain",),
+    ),
+    Claim(
+        "test_acceptance_stephens",
+        "test_an_outside_start_under_lm_moves_onto_the_ray_and_stays_in_the_cone",
+        "qarr", ("characterisation",),
+        "under solver='lm' a caller's start outside the cone is moved onto "
+        "the isotropic ray in the stage that frees the block, recorded, and "
+        "the fit ends inside the cone (WP-2018 C12, Q7b)",
+        reference="the physics constraint itself, as in the rows above: "
+                  "sigma^2(M) > 0 on all 43 reflections.  The start is the "
+                  "800 ppm ray with s004 negated, 12 of 43 outside; before the "
+                  "move the LM driver dropped the cone rows at such a start "
+                  "and the fit ended with 19 of 43 outside, the guard "
+                  "diagnostic its only sign",
+        measured="0 of 43 violations and no STEPHENS_STRAIN_NOT_POSITIVE; "
+                 "the four strain dof recorded as moved, in sample_broadening "
+                 "only",
+        diagnostics=("!STEPHENS_STRAIN_NOT_POSITIVE",),
         features=("stephens_strain",),
     ),
     # ---- WP-1026: indexing, the first externally graded feature ----------
@@ -2344,7 +2435,7 @@ CLAIMS: tuple[Claim, ...] = (
                  "[fom_panel_reduced] so the grade holds at medium and "
                  "best_or_none() still refuses -- the capping caveat is what "
                  "keeps a 17-line high unreachable",
-        diagnostics=("INDEX_PANEL_REDUCED", "INDEX_ABSTAINED",
+        diagnostics=("INDEX_PANEL_REDUCED",
                      "!INDEX_DATA_INSUFFICIENT"),
         features=("indexing",),
     ),
@@ -2426,7 +2517,7 @@ CLAIMS: tuple[Claim, ...] = (
                  "the metric and I was dropped unscored.  Three recorded "
                  "no-goes have died on this one dataset.  A recorded no-go "
                  "inherits the defects of the run that produced it",
-        diagnostics=("INDEX_SEARCH_INCOMPLETE", "INDEX_ABSTAINED"),
+        diagnostics=("INDEX_SEARCH_INCOMPLETE",),
         features=("indexing",),
     ),
     Claim(
@@ -2487,7 +2578,7 @@ CLAIMS: tuple[Claim, ...] = (
                  "best_or_none() None; systems_searched reported and "
                  "search_complete False on two of the four, so the null is not "
                  "dressed up as an exhausted domain",
-        diagnostics=("INDEX_ABSTAINED", "INDEX_SEARCH_INCOMPLETE"),
+        diagnostics=("INDEX_SEARCH_INCOMPLETE",),
         features=("indexing",),
     ),
     # ---- Nd2Ru2O7: the refinable wavelength ----------------------------

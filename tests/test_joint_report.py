@@ -73,6 +73,15 @@ def test_a_joint_fit_measures_how_far_it_was_still_moving(two_patterns, solver):
     assert done.status == "converged"
     shift = done.statistics.max_shift_over_esd
     assert shift is not None and shift < MAX_SHIFT_CONVERGED
+    # the joint runner records the shift test's own reading too (WP-2317),
+    # and a trf stage, which runs no test, records none
+    last = done.stages[-1]
+    if solver == "lm":
+        assert last.shift_over_esd is not None
+        assert (last.shift_over_esd < last.shift_over_esd_tol) == (
+            last.termination == "shift_over_esd")
+    else:
+        assert all(s.shift_over_esd is None for s in done.stages)
     _plot(done, f"joint_report_shift_{solver}")
 
     # whole-fit: the per-pattern statistics have no writer for it, and the
