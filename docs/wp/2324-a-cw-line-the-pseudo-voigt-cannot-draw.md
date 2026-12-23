@@ -207,7 +207,7 @@ the fast suite's counts move by exactly the tests added; every existing golden u
 
 - **2026-12-23** — the tests WP-2374 found missing for the box and the tail are written, by a
   ghostshift runner (PR #2557, tests only). A wrong window around a flat-topped line, a wrong
-  derivative of a peak shift beside a live box or tail, and three errors in the tail's width
+  derivative of a peak shift beside a live box or tail, and five errors in the tail's width
   search would now each fail a test. Nothing was found wrong in the code.
   *Done.* The note's nine planted errors were planted again on main at `8ca0f1d03`, passed the
   old tests, and each fails a new one.
