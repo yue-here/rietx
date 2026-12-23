@@ -335,6 +335,10 @@ ABSENT = "absent"
 #: source, so each belongs to the pattern, never to the fit.
 DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
     # -- per pattern: the pattern's radiation -------------------------------
+    "_joint_standard_widths": (
+        (SPECIMEN,), "joint-only (WP-2358): standard_width_diagnostics, told once "
+                     "for a shared size and by pattern for one declared per "
+                     "pattern"),
     "_dispersion_diagnostics": (
         (PATTERN,), "f'/f'' is keyed on this pattern's source kind and λ"),
     "_resonant_absorber_diagnostics": (

@@ -8,7 +8,7 @@ Over angle, each sample term follows the same shape as an instrument term, so a 
 A standard with little broadening of its own, such as NIST SRM 660c LaB₆, measures the instrument's half.
 Its certificate gives a domain size of about 0.8 µm.
 `rx.Structure.from_standard("SRM 660c")` builds the standard with its certified cell fixed, and holds the width of that size apart from the instrument's ([Certified standards](../reference/data.md#certified-standards)).
-The result names that width in the finding [`STANDARD_WIDTH_HELD`](../reference/diagnostics-refinement.md#standard_width_held).
+The result names that width in the finding [`STANDARD_WIDTH_HELD`](../reference/diagnostics-structures.md#standard_width_held).
 A standard you build by hand carries no width of its own, so `instrument_calibrate` counts its broadening as the instrument's.
 A Lorentzian size read against that profile then comes out too large, by about 4 % at 300 Å and 14 % at 1000 Å.
 [The instrument ⊕ sample width split](../theory/profiles.md#the-instrument--sample-width-split) gives the equations.

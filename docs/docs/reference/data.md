@@ -276,7 +276,6 @@ The phase scale and the broadening, extinction and preferred-orientation fields 
 ### Certified standards
 
 `Structure.from_standard` returns a NIST standard as one phase, with every lattice parameter fixed at the certificate's value.
-A fixed cell lets a calibration measure the instrument against it.
 
 ```python
 import rietx as rx
@@ -290,31 +289,25 @@ assert silicon.phases[0].cell.a.vary is False
 |---|---|---|
 | `SRM 640c`, `640d`, `640e`, `640f`, `640g` | silicon | line position and line shape |
 | `SRM 660a`, `660c` | LaB₆ | line position and line shape |
-| `SRM 674b ZnO`, `674b TiO2`, `674b Cr2O3`, `674b CeO2` | four oxides, one phase each | internal standard for quantitative analysis |
-| `SRM 676a` | corundum | internal standard for quantitative analysis |
+| `SRM 674b ZnO`, `674b TiO2`, `674b Cr2O3`, `674b CeO2` | four oxides, one phase each | quantitative analysis |
+| `SRM 676a` | corundum | quantitative analysis |
 
 Write the name in full, as `"SRM 640f"`.
 `Capabilities.standards` gives each certified cell, its uncertainty, the certificate's address and the source of the atomic coordinates.
-Each edition is its own entry, because the certified cell changed between editions.
 The cell is certified at 22.5 °C, and nothing corrects it for the temperature of your scan.
-On silicon or LaB₆ a kelvin moves the cell by a few parts per million.
 
 A standard also brings its own peak width, so that a calibration does not give that width to the instrument.
 `from_standard` fixes `lor_strain` at the strain the certificate states.
-It fixes `lor_size` too, once the structure meets an instrument in `Refinement` or `JointRefinement`, because a size in degrees needs a wavelength.
-On a time-of-flight bank the size is written in 1/Å instead.
-Every fit then names the two widths in the finding `STANDARD_WIDTH_HELD`.
-NIST gives them as information values, without an uncertainty for the size.
+`lor_size` needs a wavelength, so it is fixed once the structure meets an instrument.
+Every fit names both in the finding `STANDARD_WIDTH_HELD`.
+`own_width=False` leaves them to the plan.
 
 A copy written to JSON before the structure meets an instrument loses the size, and the call warns.
-Give the refinement a new instrument with `Refinement.edit`, and the size is written again for its wavelength, unless you have set or freed it.
-A project reopened from disk keeps the size as it was written: it no longer follows a new wavelength, and `STANDARD_WIDTH_HELD` no longer names it.
+A new wavelength, as from `Refinement.edit`, writes the size again unless you have set or freed it.
+A project reopened from disk keeps the size as written and no longer names it.
 
-SRM 640g and 676a state neither size nor strain, and both are left to the plan.
-So are the four oxides of SRM 674b, because that certificate contradicts itself.
-It gives rutile a median crystallite size of 3.6 nm, which would make each line about 1° wide at Cu Kα.
-The same certificate lists separate intensities for two rutile lines 0.8° apart.
-`own_width=False` leaves the widths to the plan for any standard.
+SRM 640g and 676a state neither size nor strain.
+SRM 674b states crystallite sizes that its own list of intensities contradicts, so rietx does not apply them.
 
 For a standard of your own, build a `Structure` and fix its cell with `vary=False`.
 

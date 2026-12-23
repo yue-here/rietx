@@ -423,7 +423,8 @@ instrument (R3).
 *Generality.* The review's text, with an answer under each part that was weak or failed. Its paths were in this
 worktree, "cert" is the text of the NIST certificates, and it ran nothing.
 
-#### WAVELENGTH_HELD (new warning: the calibration left λ where it was)
+**WAVELENGTH_HELD (new warning: the calibration left λ where it was)**
+
 **weak.** The case for warning is stronger. The row's physics covers one of the three situations where it fires.
 
 | Question | Author's answer | What I found | Verdict |
@@ -438,7 +439,8 @@ Would change it: a true message for the mixture, the joint branch's own reason i
 
 *Answer:* All three done: the message names the open cell, the audit row gives the mixture and the joint fit their own reasons, and a joint fit's paths name the pattern.
 
-#### WAVELENGTH_HELD.suggestion
+**WAVELENGTH_HELD.suggestion**
+
 **fails** for a mixture and holds for a standard alone. The case against is stronger.
 
 | Question | Author's answer | What I found | Verdict |
@@ -452,7 +454,8 @@ Would change it: name only the standard's phase, and say to calibrate on the sta
 
 *Answer:* Done: with several phases the text says to calibrate on the standard alone, and it never names every phase's cell.
 
-#### rietx.crystallography.standards.NIST_SIZE_K (= 1.0, turns a certificate's size into a peak width)
+**rietx.crystallography.standards.NIST_SIZE_K (= 1.0, turns a certificate's size into a peak width)**
+
 **weak.** It is supported for SRM 640c only, and one stated ground is wrong for 640e.
 
 | Question | Author's answer | What I found | Verdict |
@@ -467,7 +470,8 @@ Would change it: the definition of size in NIST's code, or a fitted 1/cos θ wid
 
 *Answer:* Answered by NIST's code: its size is a full width's length, so K = 1 for all five entries. No fitted width of theirs was compared.
 
-#### (a) `lorentzian_size` (SRM 674b's size distribution becomes one fixed width)
+**(a) `lorentzian_size` (SRM 674b's size distribution becomes one fixed width)**
+
 **weak.** The formula is right. The case against fixing the result is stronger.
 
 | Question | Author's answer | What I found | Verdict |
@@ -482,7 +486,8 @@ Would change it: one 674b pattern fitted fixed and free, or seeding this width a
 
 *Answer:* Removed. 674b's certificate contradicts the sizes, so nothing is fixed from them.
 
-#### (b) `_cells_not_fixed`, `settle_wavelength`, `settle_joint_wavelengths` (take λ out of the plan)
+**(b) `_cells_not_fixed`, `settle_wavelength`, `settle_joint_wavelengths` (take λ out of the plan)**
+
 **weak.** The single-standard case holds on the ruling. The mixture and the joint fit are the author's extensions.
 
 | Question | Author's answer | What I found | Verdict |
@@ -497,7 +502,8 @@ Would change it: Yue's word on the mixture and the joint fit, or WP-2148's singl
 
 *Answer:* The mixture is recorded as an interim that WP-2148 widens. A joint fit now holds only the undecided wavelengths.
 
-#### (c) `with_own_width` (writes the standard's size into the model)
+**(c) `with_own_width` (writes the standard's size into the model)**
+
 **weak.** The action is ruled. Its reach is wider than the ruling, and no result records it.
 
 | Question | Author's answer | What I found | Verdict |
@@ -512,7 +518,8 @@ Would change it: a line in the result naming the standard and its widths, and a 
 
 *Answer:* The result now names the width, an early copy warns, and a new wavelength writes the size again. A sample of known size is still unmeasured.
 
-#### Reworded rows: STRAIN_SEED_PPM, INSTRUMENT_WIDTH_HELD.suggestion, PlanSpec:shift_over_esd_tol, LOW_ANGLE_ASYMMETRY_UNCALIBRATED.suggestion
+**Reworded rows: STRAIN_SEED_PPM, INSTRUMENT_WIDTH_HELD.suggestion, PlanSpec:shift_over_esd_tol, LOW_ANGLE_ASYMMETRY_UNCALIBRATED.suggestion**
+
 **holds.** Each changes a plan's name and nothing else; no case against was found.
 
 | Question | Author's answer | What I found | Verdict |
@@ -521,7 +528,8 @@ Would change it: a line in the result naming the standard and its widths, and a 
 
 Would change it: a value or tier differing from main.
 
-#### Agent skill, by Rule 4's test for a new row
+**Agent skill, by Rule 4's test for a new row**
+
 **holds.** One row is new, `WAVELENGTH_HELD`: "Quote a cell refined on this calibration as absolute", under "What it means you must not do". It names a code, so it passes.
 
 | Question | Author's answer | What I found | Verdict |
