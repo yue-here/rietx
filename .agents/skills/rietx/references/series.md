@@ -209,7 +209,7 @@ shared `EventStream` instead (present on **637 of 637** payloads in one run).
 fit's `StageResult.rwp`.
 
 `stage_reports=True` on a single `fit()` costs several times the fit, outside the
-stage spans (§ 9c.11).  Sample it.
+stage spans (§ 9c.11), and more on a cell with many reflections.  Sample it.
 
 ## When to stop
 

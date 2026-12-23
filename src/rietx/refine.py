@@ -7917,8 +7917,9 @@ class Refinement:
         because each rung is a whole report build and the charge is per rung,
         so it is a tax on a fit called in a loop.  On 11-BM NAC (22 003
         channels, seven rungs) a fit with rungs took 4.7-5.7× the fit without
-        them (WP-1335, 2026-11-02), and the multiple grows as fits get
-        faster.  Sample it: the first fit of a batch, the last, one you will
+        them (WP-1335, 2026-11-02).  The multiple grows with the reflection
+        count: on simulated LaMnO₃ with 1 175 reflections one report took
+        12× the fit (2026-12-23).  Sample it: the first fit of a batch, the last, one you will
         plot.  The time the rungs took is ``fit_end``'s
         ``stage_report_seconds``, since no stage span holds it.  It changes
         **no** number the fit produces: the
