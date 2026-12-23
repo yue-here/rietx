@@ -1,6 +1,6 @@
 # WP-2024 — A Parameters list under each call: the format, the gate, and the Refinement calls
 
-Milestone: unscheduled · Status: 🔄 2026-11-16 — PR #1622 open; left: the look in chromium at 390 px, both themes
+Milestone: unscheduled · Status: 🔄 2026-11-16 — PR #1622 open; the browser look done 2026-12-23
 Track: The repo's own process
 Depends on: — (2023 soft: either order works; both edit the same pages' rendering)
 Priority: P3 2026-10-23 — a reference that names every argument and explains a fifth of them; reading the source is the workaround
