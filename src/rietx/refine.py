@@ -72,7 +72,7 @@ from .crystallography.twins import (
 from .help import help_key_for, undeclared_opt_in
 from .history.events import _attach_progress, as_event_stream
 from .history.store import fingerprint, refuse_existing_log
-from .history.tree import FilesRead, RefinementTree
+from .history.tree import RefinementTree
 from .model.absorption import (
     CYLINDER_MU_R_MAX,
     equivalent_delta_biso,
@@ -4122,8 +4122,7 @@ class Refinement:
                               ref._twin_findings)
 
     def edit(self, *, structure: Structure | None = None,
-             instrument: Instrument | None = None, label: str = "",
-             _read: "FilesRead | None" = None) -> str | None:
+             instrument: Instrument | None = None, label: str = "") -> str | None:
         """Record a change to the model itself, such as adding an impurity phase,
         raising the background order or swapping the geometry.
 
@@ -4304,8 +4303,7 @@ class Refinement:
         node = self.history.add(
             parents=[self._head_id] if self._head_id else [],
             action=NodeAction(kind="edit_model", name=label or "model edited"),
-            state=self.snapshot(), label=label,
-            **self.history._read_from(_read))
+            state=self.snapshot(), label=label)
         self._head_id = node.id
         return node.id
 

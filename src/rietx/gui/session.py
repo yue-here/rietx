@@ -67,7 +67,7 @@ from ..crystallography.neutron import b_coh
 from ..crystallography.scattering import normalize_species
 from ..help import help_registry as _help_registry
 from ..history.events import EventStream
-from ..history.tree import INSTRUMENT_FILE_NOTE, STRUCTURE_FILE_NOTE, FilesRead
+from ..history.tree import INSTRUMENT_FILE_NOTE, STRUCTURE_FILE_NOTE, FilesRead, model_read_from
 from ..io.readers import read_pattern
 from ..optimize.cancel import CancelToken, RefinementCancelled
 from ..optimize.least_squares import DEFAULT_SOLVER
@@ -747,9 +747,10 @@ class GuiSession:
                 _as_plan_argument(body["plan"]),
                 method_mod.plan_mode(structure, mode), instrument.geometry.kind))
         try:
-            project = Project.create(path, pattern=pattern, structure=structure,
-                                     instrument=instrument, backend=self.backend,
-                                     solver=self.solver, _read=files.read, **kw)
+            with model_read_from(files.read):
+                project = Project.create(path, pattern=pattern, structure=structure,
+                                         instrument=instrument, backend=self.backend,
+                                         solver=self.solver, **kw)
         except (FileExistsError, FileNotFoundError, ValueError, KeyError) as exc:
             raise GuiError(str(exc), code="PROJECT_ERROR") from None
         self._adopt(project, self._hold(Path(project.path)))
@@ -888,7 +889,7 @@ class GuiSession:
             "data_diagnostics": _viewed(p.data_diagnostics),
             "history_diagnostics": _viewed(p.history_diagnostics),
             # and the CIF's and the instrument file's, off the step that read each
-            "file_diagnostics": _viewed(p.refinement.history.file_diagnostics()),
+            "file_diagnostics": _viewed(p.refinement.history._file_diagnostics()),
             # `rietx gui --scratch`'s source, so the File menu can say that
             # Show in Finder shows the copy and not the project named on the
             # command line (WP-2378); null for a project opened as itself
@@ -7232,8 +7233,9 @@ def _edit_on(refinement, *, structure: Structure | None = None,
              read: FilesRead | None = None) -> str | None:
     """``Refinement.edit`` with its refusal addressed (see ``GuiSession._edit``)."""
     try:
-        return refinement.edit(structure=structure, instrument=instrument,
-                               label=label, _read=read)
+        with model_read_from(read or {}):
+            return refinement.edit(structure=structure, instrument=instrument,
+                                   label=label)
     except ValueError as exc:
         match = _LEADING_PATH.search(str(exc))
         raise GuiError(str(exc), code="MODEL_REFUSED",

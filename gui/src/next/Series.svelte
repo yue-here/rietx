@@ -904,7 +904,7 @@
             <summary title="Show or hide what the reader changed">How the files were read</summary>
             {#each patterns as p, i (p.upload + ":" + i)}
               {#each p.diagnostics ?? [] as d, k (k)}
-                <p class="dg"><b>{d.code}</b> <span class="muted">{p.filename}</span>: {d.message}</p>
+                <p class="dg"><b>{d.code}</b> {#if !d.message.includes(p.filename)}{p.filename}: {/if}{d.message}</p>
               {/each}
             {/each}
           </details>

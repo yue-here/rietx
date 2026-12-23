@@ -12,6 +12,8 @@ the package or a cached chromium is missing. That includes CI.
 
 from __future__ import annotations
 
+import re
+
 import pytest
 
 from rietx.gui import GuiSession
@@ -240,7 +242,9 @@ def test_a_series_list_says_what_its_files_needed(window, files, tmp_path):
     fold = page.locator(".wfsteps details.notes")
     fold.locator("summary").click()
     expect(fold.locator("p")).to_have_count(1)
-    expect(fold.locator("p")).to_contain_text("PATTERN_SIGMA_NONPOSITIVE")
+    # the file by name, once, though the reader's sentence names it too
+    expect(fold.locator("p")).to_have_text(
+        re.compile(r"^PATTERN_SIGMA_NONPOSITIVE zero\.xye: 1 of "))
     # the file taken out takes its line with it
     page.get_by_role("button", name="Remove zero").click()
     expect(rows).to_have_count(1)

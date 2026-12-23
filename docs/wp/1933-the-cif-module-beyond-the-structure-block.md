@@ -309,7 +309,7 @@ in Parameters. This extends his ruling of 2026-12-12 for a pattern file and an o
 repo, under `1933/`.
 
 *Where a note is kept.* The history step that read the file holds its reader's list, in the `diagnostics`
-and `notes` fields a node already has. No stored format changes. `RefinementTree.file_diagnostics`
+and `notes` fields a node already has. No stored format changes. `RefinementTree._file_diagnostics`
 walks back from the head to the last step that read a CIF and the last that read an instrument
 profile. So a reopen keeps the rows, an undo takes them away, and a clean file clears them. A row
 follows its phase: it is renumbered when an earlier phase goes, and dropped with its own phase. The

@@ -15,7 +15,12 @@ import json
 import pytest
 
 import rietx as rx
-from rietx.history.tree import INSTRUMENT_FILE_NOTE, STRUCTURE_FILE_NOTE, RefinementTree
+from rietx.history.tree import (
+    INSTRUMENT_FILE_NOTE,
+    STRUCTURE_FILE_NOTE,
+    RefinementTree,
+    model_read_from,
+)
 from rietx.schemas.common import Diagnostic
 from tests.test_gui_server import blank, pattern_file, state_dir  # noqa: F401 - fixtures
 from tests.test_project import _BARE
@@ -226,10 +231,11 @@ def test_a_row_follows_its_phase(names, want):
 
     ref = rx.Refinement(of(["a", "b"]), rx.Instrument.bragg_brentano(radiation="CuKa"),
                         history=RefinementTree.for_data(synthesize()))
-    ref.edit(structure=of(["a", "b"]), _read={
-        STRUCTURE_FILE_NOTE: ("two.cif", [_note("phases.1.cell.b")]),
-        INSTRUMENT_FILE_NOTE: ("i.json", [_note("instrument.profile.v")])})
+    with model_read_from({
+            STRUCTURE_FILE_NOTE: ("two.cif", [_note("phases.1.cell.b")]),
+            INSTRUMENT_FILE_NOTE: ("i.json", [_note("instrument.profile.v")])}):
+        ref.edit(structure=of(["a", "b"]))
     if names != ["a", "b"]:
         ref.edit(structure=of(names))
-    got = [d.where for d in ref.history.file_diagnostics()]
+    got = [d.where for d in ref.history._file_diagnostics()]
     assert got == ([[want]] if want else []) + [["instrument.profile.v"]]

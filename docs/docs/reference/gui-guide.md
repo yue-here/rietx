@@ -889,10 +889,9 @@ The tab opens with the summary sentence and a head line: Rwp, GoF, how many
 regions the statements cover, and counts of unindexed and unobserved peaks.
 `Diagnostics on open` lists what reading the project repaired or assumed: a
 scan reordered, rows dropped, intensities rescaled, or a parameter range
-restored to an old log or left off. It lists the same for the CIF and the
-instrument profile the model came from, such as a missing `b` filled in from the
-space group. Undo the step that read the file and its rows go with it. Each
-changes the next fit, so it shows before any fit, and the status bar counts it. `Fit diagnostics` lists the result's own. Errors come first and
+restored to an old log or left off. It does the same for the CIF and the
+instrument profile the model came from, until you undo that step. Each
+changes the next fit, so it shows before any fit. `Fit diagnostics` lists the result's own. Errors come first and
 open in full. Every other row folds to its code, paths and the purposes it is a
 warning under. Then come `Suggestions`, `Worst regions` and
 `Peaks with no partner`. A 2θ in any of them frames that window on the Pattern

@@ -11,6 +11,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable, Iterator, Sequence
 from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -65,6 +66,24 @@ STRUCTURE_FILE_NOTE = "structure_file"
 INSTRUMENT_FILE_NOTE = "instrument_file"
 #: The files one step read: for each of the two marks, a name and the reader's list.
 FilesRead = dict[str, tuple[str, list[Diagnostic]]]
+_FILES_READ: ContextVar[FilesRead] = ContextVar("_FILES_READ")
+
+
+@contextmanager
+def model_read_from(read: FilesRead) -> Iterator[None]:
+    """The step committed inside takes its model from the files in ``read``.
+
+    A file's name goes in the step's notes and what its reader said in the
+    step's diagnostics.  Every step already has both fields, so nothing stored
+    changes shape.  Said around the call and not to it, since the call is a
+    caller's own verb (``Project.create``, ``Refinement.edit``) and the GUI
+    alone reads the model's files.
+    """
+    token = _FILES_READ.set(read)
+    try:
+        yield
+    finally:
+        _FILES_READ.reset(token)
 
 _PHASE_PATH = re.compile(r"^phases\.(\d+)")
 
@@ -590,7 +609,11 @@ class RefinementTree:
         """Commit a step.  ``notes`` replaces the marks a new step gets here,
         for one made elsewhere that brings its own."""
         if notes is None:
-            notes = self._new_notes()
+            notes = dict(self._marks)
+            if self._in_call:
+                self._call = self._call or self._next_id()
+                notes[CALL_NOTE] = self._call
+        read = _FILES_READ.get({})
         node = HistoryNode(
             schema_version=SCHEMA_VERSION,
             id=self._next_id(),
@@ -598,10 +621,10 @@ class RefinementTree:
             action=action,
             state=state,
             metrics=metrics or NodeMetrics(),
-            diagnostics=list(diagnostics),
+            diagnostics=[*diagnostics, *(d for _, said in read.values() for d in said)],
             label=label,
             created_utc=_utcnow(),
-            notes=dict(notes),
+            notes={**notes, **{mark: name for mark, (name, _) in read.items()}},
         )
         self._append(HistoryRecord(record="node", node=node))
         self.nodes[node.id] = node
@@ -609,28 +632,7 @@ class RefinementTree:
         self.refs[HEAD] = node.id  # committing advances HEAD, as in git
         return node
 
-    def _new_notes(self) -> dict[str, str]:
-        """The marks a step made here gets."""
-        notes = dict(self._marks)
-        if self._in_call:
-            self._call = self._call or self._next_id()
-            notes[CALL_NOTE] = self._call
-        return notes
-
-    def _read_from(self, read: FilesRead | None) -> dict[str, Any]:
-        """:meth:`add`'s arguments for a step whose model came from files.
-
-        A file's name goes in the step's notes and what its reader said in the
-        step's diagnostics.  Every step already has both fields, so nothing
-        stored changes shape.
-        """
-        if not read:
-            return {}
-        return {"diagnostics": [d for _, said in read.values() for d in said],
-                "notes": {**self._new_notes(),
-                          **{note: name for note, (name, _) in read.items()}}}
-
-    def file_diagnostics(self) -> list[Diagnostic]:
+    def _file_diagnostics(self) -> list[Diagnostic]:
         """What the readers of the working model's files repaired or assumed.
 
         The project keeps no copy of a CIF or an instrument file, so the step
