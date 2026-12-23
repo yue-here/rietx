@@ -283,6 +283,10 @@ and the carried Pawley chain within 0.1 esd of its closing-stage answer.
   FullProf leave such an intensity free, and GSAS-II and RIETAN-FP omit it. No real pattern
   with a certified cell shows the step helping.
 
+  *Tests* (same venv and platform, final tree): fast selection 19637 passed, 590 skipped,
+  31 xfailed. Slow rows of 51 files that touch these paths: 74 passed. The full slow suite
+  was not run. `tests.reader_output` exits 0.
+
   *Gotchas.* `diagnostics.md` was 63 B over its budget, so the two off-data codes share a row.
   `lebail_cycles_run` is the larger round's count.
 
