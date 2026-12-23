@@ -454,3 +454,57 @@ def test_the_topas_writer_refuses_a_formula_rather_than_writing_zero(ref):
     ref.tie(B_BISO, expression=debye_text(300.0))
     with pytest.raises(ValueError, match=f"{B_BISO} follows the formula"):
         from_structure(ref.structure, free=ref)
+
+
+def _mnf2_pattern():
+    """MnF2 (magnetic group 136.499) at 2.4 Å with its Mn moment at 4.6 μ_B on
+    a flat background of 5, one Gaussian noise draw of width √y."""
+    from tests.test_magnetic_width import _mnf2
+
+    def models(moment):
+        structure = rx.Structure(phases=[_mnf2()])
+        structure.phases[0].scale.value = 0.02
+        structure.phases[0].atoms[0].moment.crystalaxis_z.value = moment
+        ins = rx.Instrument.constant_wavelength_neutron(2.4)
+        ins.profile.u.value, ins.profile.w.value = 0.05, 0.02
+        ins.profile.x.value = 0.05
+        return structure, ins
+
+    tt = np.arange(8.0, 140.0, 0.05)
+    blank = PatternData(two_theta=tt.tolist(), intensity=np.zeros_like(tt).tolist())
+    y = np.asarray(rx.Refinement(*models(4.6), history=False).predict(blank)) + 5.0
+    y = y + np.random.default_rng(1).normal(size=y.size) * np.sqrt(np.maximum(y, 1.0))
+    return models, PatternData(two_theta=tt.tolist(), intensity=y.tolist())
+
+
+@pytest.mark.parametrize("target, start, moment", [
+    ("phases.0.atoms.0.moment.dof0", 4.0, 4.0),
+    ("instrument.background.c0", 6.0, 4.6),
+])
+def test_a_formula_refines_what_a_linear_tie_refines(target, start, moment):
+    """Issue #2511: ``expression="a"`` and ``source="vars.a"`` say the same
+    thing, so they reach the same value and the same esd.  Under the formula
+    the moment and every background coefficient kept their start values, with
+    no esd and no diagnostic: their Jacobian columns read the coefficient off
+    C, where a formula's row is empty."""
+    models, data = _mnf2_pattern()
+
+    def fit(**how):
+        structure, ins = models(moment)
+        ref = rx.Refinement(structure, ins, history=False)
+        ref.set_vary("phases.*.atoms.*.moment.dof*", None)    # left to the plan
+        ref.add_variable("a", start, vary=True)
+        ref.tie(target, **how)
+        result = ref.fit(data, telemetry=False, plan=rx.RefinementPlan(stages=[
+            rx.Stage("scale", ["phases.*.scale", "instrument.background.*"]),
+            rx.Stage("a", ["vars.a"])]))
+        rows = {p.path: p for p in result.parameters}
+        return rows["vars.a"], rows[target]
+
+    linear, linear_row = fit(source="vars.a")
+    formula, formula_row = fit(expression="a")
+    assert abs(linear.value - start) > 5 * linear.stderr
+    assert formula.value == pytest.approx(linear.value, abs=1e-2 * linear.stderr)
+    assert formula.stderr == pytest.approx(linear.stderr, rel=1e-3)
+    assert formula_row.value == pytest.approx(linear_row.value, abs=1e-2 * linear.stderr)
+    assert formula_row.stderr == pytest.approx(linear_row.stderr, rel=1e-3)

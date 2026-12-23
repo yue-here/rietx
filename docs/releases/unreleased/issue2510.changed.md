@@ -1,0 +1,1 @@
+- `PLAN_FREES_NO_MOMENT` no longer fires when the plan frees a named variable that drives the moment, through a tie or a formula. When the plan leaves such a variable out, the suggestion now names it. (#2510)

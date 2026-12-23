@@ -84,7 +84,6 @@ import numpy as np
 
 from .lattice import d_spacings
 from .representation.irreps import (
-    K_MAX_DENOMINATOR,
     KVector,
     _declared_items,
     _declared_lambdas,
@@ -151,10 +150,13 @@ def as_propagation_vector(k) -> KVector:
 
     Thin wrapper over
     :func:`~rietx.crystallography.representation.irreps.as_kvector`, kept as its own
-    name because *this* is the door a phase's declared vector comes through
-    and the refusal it raises is the WP's non-goal: a component that is not a
-    rational of denominator ≤ ``K_MAX_DENOMINATOR`` is an incommensurate k,
-    which is a superspace problem this rung fences rather than approximates.
+    name because *this* is the door a phase's declared vector comes through.
+    A ratio, ``Fraction(p, q)`` or ``"p/q"``, is exact at any denominator.  A
+    decimal, a float or a string, is read as the rational of denominator ≤
+    ``K_MAX_DENOMINATOR`` it equals, and refused where it equals none, with the
+    ratio to write in the message (#1851, ruled by Mike 2026-12-15).  An
+    incommensurate k has no ratio and is the WP's non-goal: a superspace
+    problem this rung refuses rather than approximates.
     """
     return as_kvector(k)
 
@@ -495,6 +497,8 @@ def satellite_reflections(sg_symbol,
     """
     sg = _resolve(sg_symbol)
     kk = check_propagation_vector(sg, k)
+    _check_code_width(sg, cell, wavelength, two_theta_max, kk, _ORDERS,
+                      caller="satellite_reflections")
     parents = _parent_grid(sg, cell, wavelength, two_theta_max,
                            apply_structure_absences=apply_structure_absences)
     orbits = _satellite_orbits(sg, cell, parents, kk, wavelength,
@@ -547,9 +551,12 @@ def satellite_d_spacings(space_group,
     """
     sg = _resolve(space_group)
     parents = _parent_grid(sg, cell, wavelength, two_theta_max)
+    images = _laue_images(sg)
     out: list[np.ndarray] = []
     for k in ks:
         kk = check_propagation_vector(sg, k)
+        _check_code_width(sg, cell, wavelength, two_theta_max, kk, _ORDERS,
+                          images=images, caller="satellite_d_spacings")
         orbits = _satellite_orbits(sg, cell, parents, kk, wavelength,
                                    two_theta_max, two_theta_min)
         if orbits is None:
@@ -791,8 +798,9 @@ def _check_code_width(sg, cell, wavelength: float, two_theta_max: float,
     ops_max = int(np.abs(images).sum(axis=2).max())
     radix = 2 * (ops_max * rows_max + 1) + 1
     if radix ** 3 >= 2 ** 62:
+        shown = ", ".join(f"{float(c):g}" for c in rational)
         raise ValueError(
-            f"{caller}: the exact part of q has denominator {den}, "
+            f"{caller}: the exact part of q, ({shown}), has denominator {den}, "
             "too large to code its orbits exactly (they are int64 integers). "
             "Declare a float λ for an incommensurate value, or a shorter "
             "rational (a Fraction built from a float, such as "
@@ -1533,17 +1541,16 @@ def check_candidate_denominators(candidates: Sequence[KCandidate]) -> None:
     """Raise if a generator returned a k this package cannot serve.
 
     A generator is a caller's function (issue #257 A1), so the arm validates
-    what it gets rather than trusting it: every component must be a rational
-    of denominator at most ``K_MAX_DENOMINATOR``, which is the commensurate
-    fence, and no candidate may be k = 0.
+    what it gets rather than trusting it: no component may be a decimal that
+    is no small rational, and no candidate may be k = 0.  A ratio is exact at
+    any denominator (:func:`as_propagation_vector`, #1851); one too long to
+    code is refused where the positions are built.
     """
     for cand in candidates:
-        for comp in cand.k:
-            if comp.denominator > K_MAX_DENOMINATOR:
-                raise ValueError(
-                    f"candidate {cand.name} = {cand.vector} has a component "
-                    f"with denominator {comp.denominator} > "
-                    f"{K_MAX_DENOMINATOR}: this rung is commensurate only")
+        try:
+            as_propagation_vector(cand.k)
+        except ValueError as exc:
+            raise ValueError(f"candidate {cand.name} = {cand.vector}: {exc}") from exc
         if all(c == 0 for c in cand.k):
             raise ValueError(
                 f"candidate {cand.name} is k = 0, which puts every satellite "

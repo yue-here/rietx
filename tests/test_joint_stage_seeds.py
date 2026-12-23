@@ -242,6 +242,28 @@ def test_the_joint_rows_are_the_single_fits_rows_on_the_joint_columns():
     assert joint.T @ x0 + joint.c == pytest.approx(single.T @ table.x0() + single.c)
 
 
+def test_a_strain_coefficient_a_formula_sets_leaves_the_cone_to_the_guard():
+    """A formula's row is written after C, so a cone row would hold that
+    coefficient at its start value while the solve moves it (found with issue
+    #2511).  No row is built, as no width floor is; the guard still reads the
+    answer (``STEPHENS_STRAIN_NOT_POSITIVE``)."""
+    truth = rx.StephensStrain.isotropic(800.0, _cell())
+    ins = _instrument(1.5406)
+    mt = MultiParameterTable(_structure(truth), [ins])
+    mt.set_vary([_DOFS], True)
+    table = mt.tables[0]
+    model = compile_model(mt.structures[0], mt.instruments[0],
+                          _pattern(ins, 15.0, 80.0, truth), mode="rietveld",
+                          moving_paths=set(table.moving_paths))
+    assert len(ls.strain_cone_inequalities(model, table, table.x0())) == 1
+    dof = next(p for p in table.free_paths if ".microstrain.dof." in p)
+    value = table.entries[table._paths[dof]].value
+    table.add_parameter("vars.s", 1.0, vary=True)
+    table.add_expression(dof, f"{value!r} * s^2", variables={"s": "vars.s"})
+    assert any(".microstrain.dof." in p for p in table.free_paths)
+    assert ls.strain_cone_inequalities(model, table, table.x0()) == []
+
+
 # ------------------------------------------------------------------ the move
 def _outside() -> rx.StephensStrain:
     """The 800 ppm ray with its S220 family negated: σ²(111) = 3·S400 − 3·S220

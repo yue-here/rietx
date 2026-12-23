@@ -2940,8 +2940,9 @@ ROWS: tuple[Row, ...] = (
     Row("PHASE_UNCONSTRAINED", "code"),
     Row("PLAN_FREES_NO_MOMENT", "code", tier=1, ambiguity=1,
         evidence=("a statement about the plan: fires exactly when a phase has a moment DOF "
-                  "neither locked nor held by the caller and no glob of run_stages() frees "
-                  "any of its moment DOFs through ParameterTable.would_free, so the moment "
+                  "neither locked by symmetry nor held by the caller and no column "
+                  "run_stages() frees (ParameterTable.would_free) moves any of its moment DOFs "
+                  "(ParameterTable.entry_reach: a tie, a variable or a formula, #2510), so the moment "
                   "is the start value with no esd; where = each held site's modulus path, then "
                   "the phase's scale (the coupling, so the level stays warning under "
                   "structure and qpa); takes no action (WP-1418, #1082: a "
@@ -4060,7 +4061,10 @@ ROWS: tuple[Row, ...] = (
                   "gauss_strain alone moved the cpd-1 chain, WP-2219, so that triple is left "
                   "to COVARIANCE_DIRECTION_DISCARDED and has no esd); "
                   "refine._width_twin_flats holds the instrument "
-                  "terms on the null space of those totals read off C, so one seen phase with its "
+                  "terms on the null space of those totals, read off the table's local Jacobian "
+                  "(C where no formula is declared) with a variable's own entry dropped, so a "
+                  "specimen width a variable or a formula drives is a twin too (found with #2511, "
+                  "test_a_twin_a_variable_drives_is_still_a_twin); one seen phase with its "
                   "specimen width held holds nothing; a free Stephens block is Y's twin by rule "
                   "(flat exactly at its isotropic seed); the test reads no bound "
                   "(tests/test_width_twin_hold.py). Unheld and unfloored, CPD corundum walked y to "
@@ -5603,20 +5607,24 @@ ROWS: tuple[Row, ...] = (
                   "Injected cases: "
                   "tests/test_magnetic_irreps.py::test_an_incommensurate_k_is_refused_by_name "
                   "(a float 0.3123 at as_kvector), "
-                  "tests/test_satellites.py::test_a_generator_that_returns_an_unusable_k_is_refused "
-                  "(an exact 1/97 on the satellite rung), "
+                  "tests/test_satellites.py::"
+                  "test_a_decimal_has_one_reading_whichever_way_it_is_typed "
+                  "(0.3354 and 0.333, each as a float and as a string), "
+                  "test_a_ratio_is_exact_at_any_denominator beside it, "
                   "tests/test_indexing_kvector.py::test_the_denominator_is_required_and_bounded "
                   "(a grid denominator of 65); "
                   "tests/test_incommensurate_irreps.py::test_door_refusals pins the value. "
                   "MAGNDATA only; untested beyond"),
-        grounds=("A refusal only, and one step fixes the input: 1/96 is refused on the "
-                 "satellite rung and in the k grid whatever its form, and only as_kvector "
-                 "admits it exactly, as a Fraction; the float refusal says to pass one. No "
+        grounds=("A refusal only, and one step fixes the input. It bounds the reading of a "
+                 "decimal, float or string, as a rational: a ratio (1/96, 1677/5000) is exact "
+                 "at any denominator, and the refusal says to write one (#1851, ruled "
+                 "by Mike 2026-12-15, option b2; that a generator's 1/97 passes and the k grid's "
+                 "step stays capped at 1/64, on #1075, 2026-12-23). No "
                  "dissenter found. Tier 3 ruled by Mike on PR #1636 (2026-11-23) under #1075; "
                  "a refusal threshold's approval is the maintainer's (Mike, #1636, "
                  "2026-12-17), the generality judge's check of 2026-11-24 its evidence. "
                  "Ruled by Mike on PR #2335."),
-        approved="2026-12-17"),
+        approved="2026-12-23"),
     Row("rietx.crystallography.representation.irreps._H", "constant", tier=1, value=0.5,
         evidence=('arithmetic: the exact rational Fraction(1, 2) used to write the '
                   'primitive-basis tables (irreps.py:333)')),
@@ -9408,6 +9416,24 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.report.schemas.MAGNETIC_WIDTH_MIN_REFLECTIONS", "constant", value=2),
     Row("rietx.report.schemas.MAGNETIC_WIDTH_MOMENT_SHIFT_SIGMA", "constant", value=1.0),
     Row("rietx.report.schemas.MAGNETIC_WIDTH_PURITY", "constant", value=0.05),
+    Row("rietx.report.schemas.MAGNETIC_WIDTH_ROUNDOFF_F2", "constant", tier=1,
+        value=2.220446049250313e-16,
+        evidence=("numerical floor: one ulp of the phase's strongest |F|^2; a row whose structure "
+                  "factor cancels exactly comes out at (n eps)^2 of it, 7.3e-30 at most over 20 "
+                  "k != 0 children of four parents, and the weakest real row is 1.3e-7, so on a "
+                  "child built exactly any value between classifies every row alike. The value is "
+                  "not chosen in that gap: it is one ulp, which an exact cancellation of n terms "
+                  "stays under for n below 6.7e7. A child whose coordinates were rounded is not "
+                  "covered: on a 2a,2b,c child rounded to five decimals, 43 rows the parent "
+                  "forbids carry up to 1.8e-8 of the strongest nuclear row and stay in the "
+                  "nuclear set. (The rounded child is Mike's measurement on #1075. A simulated one "
+                  "gave 43 rows up to 4.6e-9, and 33 of 100 also put 750 to 1516 forbidden rows in "
+                  "the magnetic set, WP-1343, 2026-12-23.) Test: "
+                  "tests/test_magnetic_width_roundoff_rows.py, exact children only; ruled a numerical floor for "
+                  "both sets by Mike on #1831, 2026-12-15, whose own census put the gap at "
+                  "8.1e-31 to 2.2e-6 on 22 children, Mn3ReO6 among them; tier 1 and its reach "
+                  "ruled by Mike on #1075, 2026-12-23"),
+        approved="2026-12-23"),
     Row("rietx.report.schemas.MAGNETIC_WIDTH_SIGMA", "constant", value=3.0),
     Row("rietx.report.schemas.MAGNETIC_WIDTH_TAIL_FWHM", "constant", value=2.0),
     Row("rietx.report.schemas.MATURITY_MAX_RWP", "constant", value=0.35),

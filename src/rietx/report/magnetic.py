@@ -41,6 +41,7 @@ from ..schemas.structure import MOMENT_FLOOR_MU_B
 from .schemas import (
     MAGNETIC_WIDTH_MIN_REFLECTIONS,
     MAGNETIC_WIDTH_PURITY,
+    MAGNETIC_WIDTH_ROUNDOFF_F2,
     MAGNETIC_WIDTH_SIGMA,
     MAGNETIC_WIDTH_TAIL_FWHM,
     MIN_COEF_SIGNIFICANCE,
@@ -891,7 +892,10 @@ def _classified_reflections(model, values):
     row and on a supercell-extinct one alike.
 
     A reflection that is *half* magnetic belongs to neither set, which is what
-    the cut is for on the nuclear side.
+    the cut is for on the nuclear side.  Nor does one whose own term is the
+    round-off of a zero (:data:`MAGNETIC_WIDTH_ROUNDOFF_F2`): a child lattice
+    lists rows its parent forbids, and there the fraction is a ratio of two
+    round-offs, often exactly 1 (#1831).
     """
     for ip, cp in enumerate(model.phases):
         if cp.magnetic is None:
@@ -903,9 +907,11 @@ def _classified_reflections(model, values):
                           dtype=np.float64)
         live = np.isfinite(pos) & (cp.win[0, :, 1] > cp.win[0, :, 0])
         mag_rows = np.nonzero(live & (frac >= 1.0 - MAGNETIC_WIDTH_PURITY)
-                              & (f_mag > 0.0))[0]
+                              & (f_mag > MAGNETIC_WIDTH_ROUNDOFF_F2
+                                 * f_mag.max(initial=0.0)))[0]
         nuc_rows = np.nonzero(live & (frac <= MAGNETIC_WIDTH_PURITY)
-                              & (f_nuc > 0.0))[0]
+                              & (f_nuc > MAGNETIC_WIDTH_ROUNDOFF_F2
+                                 * f_nuc.max(initial=0.0)))[0]
         yield ip, mag_rows, nuc_rows, pos, fwhm
 
 

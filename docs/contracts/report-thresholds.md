@@ -293,6 +293,15 @@ now ``None``, "not judged": ``VerificationOutcome.accepted`` and
 ``BodyMisfitRow.fires`` become ``bool | None``.  No threshold moved, and
 no number on a pair of converged, ordered fits changed.
 
+1.19 → 1.20 (WP-1343, issue #1831): :data:`MAGNETIC_WIDTH_ROUNDOFF_F2`
+lands, and ``MAGNETIC_WIDTH_UNMODELLED`` no longer reads a reflection whose
+magnetic or nuclear |F|² is the round-off of a zero.  A k ≠ 0 child lists
+rows its parent forbids, and those were counted among the magnetic
+reflections or the nuclear control.  On such a child the code can fire where
+it was silent, or the reverse, and the reflections its message names change.
+A child whose coordinates were rounded is not covered: its forbidden rows
+stay above the floor.  No other threshold moved.
+
 1.16 → 1.17 (WP-2004): the calibration errors listed as ``alternatives`` of
 ``reindex_or_recheck_cell`` and of a capped ``add_impurity_phase`` are keyed
 by geometry, as the position actions are.  Both named

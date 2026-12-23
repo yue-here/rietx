@@ -1404,7 +1404,8 @@ def _width_twin_flats(parts: list[tuple[ParameterTable, np.ndarray, set[int]]],
     pattern sees one total per angular term, so a move of the free columns is
     flat when it changes none of those totals and no other entry.  That is the
     null space of a matrix read off **C**, so a tie, a ``vars.X`` and a joint
-    fit's λ factor all enter as coefficients.  The pairs U with
+    fit's λ factor all enter as coefficients.  A width a formula sets enters by
+    its slope at the stage's start (``ParameterTable.finite_slopes``).  The pairs U with
     ``gauss_strain``, X with ``lor_size`` and Y with ``lor_strain`` are flat
     this way, and ``gauss_size`` with U and W together, of which only U is
     held (:data:`WIDTH_TERMS`).  Two consequences follow without a rule of
@@ -1437,7 +1438,8 @@ def _width_twin_flats(parts: list[tuple[ParameterTable, np.ndarray, set[int]]],
     # the instrument columns the hold may take: W's total is a row, never a hold
     holdable: set[int] = set()
     families: list[set[int]] = []
-    Cs = [table.constraint_block()[0].tocsr() for table, _, _ in parts]
+    # C itself on a table with no derived row
+    Cs = [table.finite_slopes(table.x0()).tocsr() for table, _, _ in parts]
     for (table, col_map, unseen), C in zip(parts, Cs, strict=True):
         pos = table._paths
         family: set[int] = set()
@@ -1479,12 +1481,13 @@ def _width_twin_flats(parts: list[tuple[ParameterTable, np.ndarray, set[int]]],
     in_cand = np.zeros(n_columns, dtype=bool)
     in_cand[cand] = True
     # every other entry those columns move must stay still too: a column
-    # driving a twin and a cell is pinned by the cell
+    # driving a twin and a cell is pinned by the cell.  A variable's own entry
+    # is dropped first (WP-1342): no model reads it, so it pins nothing
     others = []
-    for (_, col_map, _), family, C in zip(parts, families, Cs, strict=True):
+    for (table, col_map, _), family, C in zip(parts, families, Cs, strict=True):
         touched = np.flatnonzero(in_cand[col_map])
         for i in np.unique(C[:, touched].nonzero()[0]):
-            if int(i) not in family:
+            if int(i) not in family and not is_variable_path(table.entries[i].path):
                 others.append(row(C, col_map, int(i)))
     A = np.array([r[cand] for r in (*sums, *others) if r[cand].any()],
                  dtype=np.float64).reshape(-1, len(cand))
@@ -1870,13 +1873,17 @@ def _angle_source(table: ParameterTable, path: str,
     is, so a chain ``angle ← vars.phi ← vars.psi`` resolves to ``vars.psi``:
     the source is the one untied entry left with a nonzero coefficient, and
     only when it moves nothing else a model reads (variables dropped,
-    WP-1342), so writing it moves only the moment.
+    WP-1342), so writing it moves only the moment.  An angle a formula sets
+    has no such entry: it carries no tie, and a value written into it is
+    overwritten from the formula's variables.
     """
     reach = table.entry_reach() if reach is None else reach
     if path not in reach:
         return None
     by_path = {e.path: e for e in table.entries}
     e = by_path[path]
+    if path in table.derived_paths():
+        return None
     if e.tie is None:
         return path, 1.0, 0.0
     terms, const = table._flatten(e.tie, (path,))
@@ -11174,22 +11181,35 @@ def _held_moment_diagnostics(plan, table, structure: Structure,
     Asked of the table, as :func:`_stage_order_diagnostics` asks it: every
     glob of :meth:`~rietx.strategy.staged.RefinementPlan.run_stages` through
     ``would_free``, so a moment a later stage frees, or a tie whose source a
-    stage frees, counts as freed.  **A moment the caller holds is theirs**
+    stage frees, counts as freed: what is asked is which rows the freed columns
+    move (``ParameterTable.entry_reach``), a tie, a named variable and a
+    formula alike (issue #2510).  **A moment the caller holds is theirs**
     (``Refinement.hold``, WP-1435): it is left out, and a phase whose every
-    moment is held says nothing.  Rietveld mode only, since Le Bail and
+    moment is held says nothing.  So is a moment whose every driver the caller
+    holds, since no stage can free one.  Rietveld mode only, since Le Bail and
     Pawley force-fix every ``.atoms.`` path and compute no magnetic
     structure factor to hold.
     """
-    if mode != "rietveld":
+    if mode != "rietveld" or not any(_MOMENT_DOF.match(e.path)
+                                     for e in table.entries):
         return []
     sites: dict[str, list[str]] = {}
-    held = {e.path for e in table.entries if e.held}
+    # a formula's row is locked against edits, and moves with its variables
+    formula = table.derived_paths()
+    reach = table.entry_reach()
+    drivers: dict[str, list] = {}        # driven row -> the untied entries setting it
+    for s in table.entries:
+        if s.tie is None and s.path not in formula:
+            for q in reach[s.path]:
+                if q != s.path and _MOMENT_DOF.match(q):
+                    drivers.setdefault(q, []).append(s)
     for e in table.entries:
-        # a tied DOF takes no setting (WP-2341), so one whose every source is
-        # held is held with them, as the hold register held it before
-        if e.tie is not None and e.tie.terms and {s for s, _ in e.tie.terms} <= held:
-            continue
-        if _MOMENT_DOF.match(e.path) and not e.held and not e.locked:
+        # a tied DOF takes no setting (WP-2341), so one whose every driver is
+        # held is held with them
+        if (_MOMENT_DOF.match(e.path) and not e.held
+                and (not e.locked or e.path in formula)
+                and not (e.path in drivers
+                         and all(s.held for s in drivers[e.path]))):
             bases = sites.setdefault(e.path.split(".")[1], [])
             base = e.path.rsplit(".", 1)[0]
             if base not in bases:
@@ -11200,7 +11220,8 @@ def _held_moment_diagnostics(plan, table, structure: Structure,
     # a stage frees and fixes again never moves
     freed = [p for stage in plan.run_stages()
              for p in _left_free(table.would_free(stage.turn_on), stage)]
-    moving = {p.split(".")[1] for p in freed if _MOMENT_DOF.match(p)}
+    moving = {q.split(".")[1] for p in freed for q in reach.get(p, [p])
+              if _MOMENT_DOF.match(q)}
     start = table.decode(table.x0())
     out: list[Diagnostic] = []
     for ip, bases in sites.items():
@@ -11211,6 +11232,9 @@ def _held_moment_diagnostics(plan, table, structure: Structure,
             f"{atoms[int(b.split('.')[3])].label} "
             f"{abs(float(start.get(f'{b}.dof0', 0.0))):.4g} μ_B"
             for b in bases)
+        names = sorted({s.path for q, sources in drivers.items()
+                        if q.rsplit(".", 1)[0] in bases for s in sources
+                        if is_variable_path(s.path) and not s.held})
         out.append(Diagnostic(
             level="warning", code="PLAN_FREES_NO_MOMENT",
             where=[*(f"{b}.dof0" for b in bases), f"phases.{ip}.scale"],
@@ -11221,7 +11245,10 @@ def _held_moment_diagnostics(plan, table, structure: Structure,
             suggestion=(
                 "Name phases.*.atoms.*.moment.dof* in a stage, or use "
                 "plan=\"magnetic_structural\", which frees the moments before "
-                "the coordinates and keeps them free to the end.")))
+                "the coordinates and keeps them free to the end."
+                + (f" A moment a variable drives moves only when the variable "
+                   f"is freed: name {', '.join(names)} in a stage as well."
+                   if names else ""))))
     return out
 
 
