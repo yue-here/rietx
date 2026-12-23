@@ -250,6 +250,43 @@ Milestone session 5 holds, as its row states, with the two trials' counts record
 
 ## Handover log
 
+### 2026-12-23 (3rd session) — what the maintainer's first trial changed
+
+Claude is now told to offer the fit it recommends without asking first. A person who left that offer
+can have it again. He met both in his first trial, which otherwise "more or less works". Whether a
+Claude follows the new words is not known yet: the runs on fresh Claudes come next. Written by a
+ghostshift runner, draft PR #2550.
+
+*Done.* § The maintainer's first trial: the four changes, each with a test that failed first.
+
+*Measured.* The related test files pass: proposals, the add-on, the project's writer, run records,
+the skill, the manual and the docs checks (`[dev]`, macOS arm64, Python 3.12). CI's lint steps pass,
+Vale with 0 errors. The fast suite has not been run on this change. The last one, 21 321 passed, was
+on the build he tried.
+
+*Settled here, not checked blind.*
+
+- An offer made again keeps its place and its step id, as the lead's brief asked. In Auto it waits,
+  because the person had left it. The alternative, taking it at once, would bring back a fit they
+  had undone.
+- An offer that still waits is refused when it is made again, and its title stays. The alternative
+  was to write the new title over it, under the person's eyes.
+- The hardware id is used on macOS alone. The alternative on Linux, `machine-id`, can be shared by a
+  cluster's cloned nodes, and a wrong match would send a window's key to another computer.
+
+*Beside this branch.* WP-2417 (branch `wp2417-history-right-panel`) stops writing `declined` when a
+person goes back, so the agent then reads "was current, and they left it", which is already in the
+code here. Two places meet when both merge. Its `_agent_left` should ask `proposal_answer`, since an
+offer made again keeps the key with an empty value. The window's sentence for an offer Auto held
+(`HELD_WORDS.declined`, "It builds on one you left.") should also cover the offer itself.
+
+*Generality:* no heuristic was added. `_machine.py` is declared out of the audit walk, since it holds
+no number.
+
+Next: the fast suite, the add-on rebuilt beside the first one, and his four messages played to at
+most six fresh Claudes. Then he tries it again. The lost uncertainty of a weight fraction after
+Accept is his call (§ The maintainer's first trial).
+
 ### 2026-12-23 (2nd session) — the add-on is built, for the maintainer to try
 
 A person with no Python can now install one file in Claude Desktop and ask Claude about the

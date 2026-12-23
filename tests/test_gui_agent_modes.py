@@ -176,6 +176,23 @@ def test_an_offer_the_person_left_waits_again_when_it_is_offered_again(window, l
     assert _title_row(session, out.node)["answer"] == "accepted"
 
 
+def test_auto_does_not_take_what_goes_on_from_an_offer_made_again(window):
+    """Its answer is cleared, and the person has still not taken it back."""
+    session, state, _ = window
+    live = attach(state_dir=state)
+    mine, copy = _head(session), live.copy_project()
+    _edit(copy, 0.002)
+    first = live.propose(copy, "a zero shift", title="A try")
+    session.agent_answer({"node_id": first.node, "answer": "decline"})
+    live.wait_for_reply(0)
+    session.agent_mode({"mode": "auto"})
+    live.propose(copy, "it is real", title="A try")
+    _edit(copy, 0.003)
+    out = live.propose(copy, "and a better one", title="Another try")
+    assert (out.status, out.waiting_because) == ("waiting", WAITING["declined"])
+    assert _head(session) == mine
+
+
 def test_offering_what_waits_or_what_they_have_says_which(window):
     session, state, _ = window
     live = attach(state_dir=state)

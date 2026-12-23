@@ -5994,8 +5994,10 @@ class GuiSession:
             return "moved"
         new = set(line) - set(tree.ancestors(head))
         # an accepted one is off the person's line only because they left it,
-        # by Go back or an undo, and auto would otherwise bring it straight back
-        if any(proposal_answer(tree.nodes[k].notes) for k in new):
+        # by Go back or an undo, and auto would otherwise bring it straight back.
+        # Offered again it has no answer, and is held here until it gets one
+        if any(proposal_answer(tree.nodes[k].notes)
+               or self._agent_held.get(k) == "declined" for k in new):
             return "declined"
         # what they sent may be about this very step, as a stop or a "not that" is
         if any(i["kind"] != "accepted" for i in self._desk.unread()):

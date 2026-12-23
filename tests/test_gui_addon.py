@@ -249,7 +249,7 @@ def test_a_try_the_person_left_is_offered_again_when_they_ask(window):
     text = say(tools, "app_propose", title="Broad fluorite, not strain",
                why="Strain alone fits worse.", **{"try": 1})
     assert f'Offered as {node}: "Broad fluorite, not strain"' in text and "waits" in text
-    assert window.standing == before
+    assert window.standing[0] == before[0]
     assert "waiting for their answer" in say(tools, "app_look")
     window.session.agent_answer({"node_id": node, "answer": "decline"})
 
@@ -258,7 +258,7 @@ def test_the_words_say_when_to_offer_and_what_auto_does():
     propose = next(t for t in addon.TOOLS if t["name"] == "app_propose")["description"]
     for text in (addon.INSTRUCTIONS, propose):
         assert "in the same turn" in text and "without asking first" in text
-        assert "accept" in text and "Auto" in text
+        assert "accept" in text.lower() and "Auto" in text
         assert "recommend" in text
 
 

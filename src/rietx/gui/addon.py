@@ -584,7 +584,7 @@ def _proposals(live: AttachedGui) -> list[str]:
     from .attached import PROPOSED_TITLE_NOTE as TITLE
 
     return [f"Proposal {_q(n['id'])}, {_q(n['notes'].get(TITLE, ''))}: "
-            + ("waiting for their answer" if answer == "waiting" else answer)
+            + ("waiting for their answer" if answer == "waiting" else _q(answer))
             + (f", because {_q(n['notes'][REASON])}" if n["notes"].get(REASON) else "")
             for n, answer in live._offers()]
 
