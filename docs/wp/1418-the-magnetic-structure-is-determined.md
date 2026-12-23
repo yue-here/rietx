@@ -1264,12 +1264,12 @@ now gets a warning, `MOMENT_MINIMA_TIED`, with every such place, its esds and th
 modulus spans. Before, the printed solution said 3.501 ± 0.002 for a site that could equally be 0.70.
 
 *Measured* on synthetic two-site P n m a sets. Without added misfit the warning fires on 203 of 204
-unequal pairs and on none of 36 equal ones. With a misfit redrawn each draw (1520 draws, median f²
-per level 2 to 29) it fires on 298 of 480 pairs 0.05 or 0.10 μ_B apart, 234 of 240 pairs 0.20 apart, and 6 of 800
-equal ones.
+unequal pairs and on none of 36 equal ones. Over ten misfit levels (1520 solves, median f² per level
+2.2 to 25.9) it fires on 99 of 240 pairs 0.05 μ_B apart, 199 of 240 pairs 0.10 apart and 234 of 240
+pairs 0.20 apart. It fires on 6 of 800 equal pairs, all from one of 40 background shapes.
 
 *Tried and dropped:* counting two places as one assignment where a refit with the moduli halfway
-between them is accepted. At N/f² it is accepted on 127 of the 298 exchanges above, so it would have
+between them is accepted. At N/f² it is accepted on 127 of the 298 exchanges 0.05 or 0.10 μ_B wide, so it would have
 hidden them. Read at N it keeps 294 of the 298, but the rise then understates the scatter of (m_a − m_b)² two- to
 threefold under a strong background or intensity misfit.
 

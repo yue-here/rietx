@@ -1470,8 +1470,12 @@ def _descend(parent, winner_trial: "MagneticTrial",
             _rows, _n, pairs = _moment_rows(ref, result, ref.fitted_structure)
             beat.append((margin, candidate, _ClassStops(
                 minima, stops, tuple(owners), n_points,
-                reference_counts[index], _solve_inflation(result),
-                pairs, name=_class_name(index, None), refit=True)))
+                # a class refused before its reference was fitted has no count
+                # of its own: the winner's reference is of the same data
+                reference_counts.get(
+                    index, reference_counts[winner_trial.class_index]),
+                _solve_inflation(result), pairs,
+                name=_class_name(index, None) + " (descent refit)", refit=True)))
     if beat:
         beat.sort(key=lambda row: -row[0])
         margin, candidate, class_stops = beat[0]
@@ -1957,8 +1961,6 @@ def _same_minimum(a, b) -> bool:
 def _site_agrees(m_a, s_a, m_b, s_b) -> bool:
     """Whether one site's |m| at two stops is one value, by
     :func:`_same_minimum`'s test for a single site."""
-    from ..schemas.structure import MOMENT_FLOOR_MU_B
-
     m_a, m_b = max(m_a, MOMENT_FLOOR_MU_B), max(m_b, MOMENT_FLOOR_MU_B)
     measured = (s_a is not None and s_b is not None
                 and math.isfinite(s_a) and math.isfinite(s_b))
@@ -2076,7 +2078,7 @@ def _minima_tie(cls: _ClassStops, tie_width: float) -> Diagnostic | None:
 
     minima, stops, owners = cls.minima, cls.stops, cls.owners
     listed = [(m, delta_bic(m.chi2, minima[0].chi2, cls.n_points, 0,
-                            n_effective=cls.count)) for m in minima or ()]
+                            n_effective=cls.count)) for m in minima]
     listed = [(m, gap) for m, gap in listed if gap <= tie_width]
 
     def esds_of(entry) -> dict[str, float]:
@@ -2144,7 +2146,7 @@ def _minima_tie(cls: _ClassStops, tie_width: float) -> Diagnostic | None:
     def place(entry, gap, size) -> str:
         where = f"from {entry.starts[0]!r}, " + (
             "the lowest" if entry is minima[0] else
-            f"ΔBIC {gap:.2f} above the lowest")
+            f"{gap:.2f} BIC worse than the lowest")
         status = stops[entry.starts[0]][1]
         if status != "converged":
             where += f"; this start stopped at {status!r}"
@@ -2153,7 +2155,8 @@ def _minima_tie(cls: _ClassStops, tie_width: float) -> Diagnostic | None:
 
     def span(label) -> str:
         values = [dict(entry.moduli)[label] for entry, _gap in listed]
-        return f"{min(values):.2f} to {max(values):.2f}"
+        digits = 2 if f"{min(values):.2f}" != f"{max(values):.2f}" else 3
+        return f"{min(values):.{digits}f} to {max(values):.{digits}f}"
 
     def one_modulus(entry) -> bool:
         """Whether each differing parent site has one measured |m| here."""
@@ -2177,8 +2180,8 @@ def _minima_tie(cls: _ClassStops, tie_width: float) -> Diagnostic | None:
     quadrature = any({owner_at.get(path) for path in d.where} == set(differ)
                      for d in cls.degenerate)
 
-    message = (f"{cls.name}: {len(listed)} places where the starts stopped fit "
-               f"within the tie width of {tie_width:.1f} BIC of the lowest, and "
+    message = (f"{cls.name}: {len(listed)} places where the starts stopped have a "
+               f"χ² within the tie width of {tie_width:.1f} BIC of the lowest, and "
                f"over them the moduli span "
                + ", ".join(f"{name} {span(label)}" for name, label in named(sizes))
                + " μ_B. The places: "
@@ -2190,9 +2193,9 @@ def _minima_tie(cls: _ClassStops, tie_width: float) -> Diagnostic | None:
         pairs = [sum_and_difference(m, a, b) for m, _gap in listed]
         esds = [math.hypot(esds_of(m)[a], esds_of(m)[b]) for m, _gap in listed]
         if any(abs(x - y) > SOLVE_MINIMUM_MODULUS_SIGMA
-               * math.hypot(esds[0], esd)
-               for pair, esd in zip(pairs[1:], esds[1:])
-               for x, y in zip(pairs[0], pair)):
+               * math.hypot(esds[i], esds[j])
+               for j, pair in enumerate(pairs) for i in range(j)
+               for x, y in zip(pairs[i], pair)):
             pairs = []
     if pairs:
         plus, minus = (f"{min(x):.2f}" + (
@@ -2223,8 +2226,8 @@ def _minima_tie(cls: _ClassStops, tie_width: float) -> Diagnostic | None:
     message += ("These places are the refit MAGNETIC_SUBGROUP_PREFERRED "
                 "compares with the winner, not the fit in this class's own "
                 "row." if cls.refit else
-                "The trial's moments are the lowest place's, picked by χ² "
-                "alone.")
+                "Any moments the solution reports for this class continue from "
+                "the lowest place, picked by χ² alone.")
     return Diagnostic(
         level="warning", code="MOMENT_MINIMA_TIED", message=message,
         where=[paths[label] for labels in differ.values() for label in labels],
