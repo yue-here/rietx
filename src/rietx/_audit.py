@@ -8297,9 +8297,9 @@ ROWS: tuple[Row, ...] = (
                   "difference. Second use (WP-2317, 2026-12-23): the Gaussian width columns "
                   "under _GAUSS_TANGENT_FLOOR, which the 2026-12-05 ruling does not name; the "
                   "line there waits on the maintainer. In the acceptance fits "
-                  "such an esd read 0.10-0.25 (the CPD mixtures and brucite, all but the floor's own) "
-                  "or 0.82 and up, bar two cases near the line of 0.742: SRM 660c's U, "
-                  "0.60-0.70 in four fits, and one corundum size, 0.73. The line leaves that U "
+                  "most such esds read 0.10-0.25 (the CPD mixtures, brucite). The rest spread "
+                  "across the line of 0.742 with no gap: CPD mixtures in chained series "
+                  "0.23-0.73 absent, 0.77 and up kept, and SRM 660c's U 0.60-0.70 "
                   "absent. Its esd would be 1.9e-4 deg^2, main's 0.9e-4, and refits put its 95 % "
                   "range 1.8e-3 below the value and 1.7e-4 above, which no symmetric esd "
                   "describes"),
