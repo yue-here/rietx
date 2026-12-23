@@ -123,7 +123,7 @@ A part-occupied split pair that a fit left within 5e-4 of the position loses con
 A split site, further than that from every special position, is left as stated.
 The occupancy test sums over every atom sharing the position, so Fe 0.5 and Mn 0.5 on one site merge together.
 A hold or user tie on a coordinate degree of freedom (`…dof.k`) follows its direction when the site's symmetry changes, or is dropped and named in the message where the position fixes that direction.
-Two sites of one species on one orbit with identical properties are one site listed twice, and the second is dropped, [`CIF_SITE_LISTED_TWICE`](diagnostics-structures.md#cif_site_listed_twice).
+Two sites of one species on one orbit, to within 0.005 of a cell edge on every axis, with occupancies that sum to more than 1 and identical properties are one site listed twice, and the second is dropped, [`CIF_SITE_LISTED_TWICE`](diagnostics-structures.md#cif_site_listed_twice).
 A pair that differs in any property is refused.
 
 ## Space-group settings

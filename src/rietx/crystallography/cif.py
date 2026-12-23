@@ -24,7 +24,7 @@ from ..schemas.structure import (
 from . import magcif, parent_record
 from .magnetic.scattering import check_group_is_structure_symmetry
 from .symmetry import (
-    TWIN_DISTANCE,  # noqa: F401  (re-export; the constant and its audit row live in .symmetry)
+    DUPLICATE_COORD_TOL,
     OperatorGroup,
     _closest_type,
     site_orbit,
@@ -626,11 +626,14 @@ OCCUPANCY_TOLERANCE = 0.01
 DUPLICATE_U_TOLERANCE = 2e-4
 
 
-def _cartesian_gap(cell, d) -> float:
-    """|d| in Å for a fractional difference, taken to the nearest lattice image."""
+def _coordinate_gap(d) -> float:
+    """The largest |component| of a fractional difference, to the nearest lattice image.
+
+    Rounded to 1e-9, so a coordinate exactly on a bar is inside it whatever its
+    last bits are (0.335 - 0.33 is 5.0000000000000044e-3).
+    """
     d = np.asarray(d, dtype=np.float64)
-    d = d - np.round(d)
-    return float(np.linalg.norm(np.asarray(cell.orthogonalize(gemmi.Fractional(*d)).tolist())))
+    return round(float(np.max(np.abs(d - np.round(d)))), 9)
 
 
 def _merge_twins(path: str, sg, cell, atoms, diagnostics) -> list:
@@ -702,15 +705,15 @@ def _merge_twins(path: str, sg, cell, atoms, diagnostics) -> list:
     return out
 
 
-def _sites_listed_twice(sg, cell, atoms) -> list[tuple[int, int]]:
-    """``(i, j)``: site j within :data:`TWIN_DISTANCE` of an image of site i, overfilling it.
+def _sites_listed_twice(sg, atoms) -> list[tuple[int, int]]:
+    """``(i, j)``: site j within :data:`DUPLICATE_COORD_TOL` of an image of site i, overfilling it.
 
     Same species, occupancies summing above 1 by more than
     :data:`OCCUPANCY_TOLERANCE`: one orbit listed twice, which the forward
     model would count twice.  Site j is on the orbit of site i when some
     operation of the space group (International Tables vol. A; Grosse-Kunstleve
-    & Adams 2002, Acta Cryst. A58, 60) carries i within :data:`TWIN_DISTANCE`
-    of j.
+    & Adams 2002, Acta Cryst. A58, 60) carries i within
+    :data:`DUPLICATE_COORD_TOL` of j on every axis.
     """
     ops = [(np.asarray(op.rot, dtype=np.float64) / gemmi.Op.DEN,
             np.asarray(op.tran, dtype=np.float64) / gemmi.Op.DEN)
@@ -723,7 +726,7 @@ def _sites_listed_twice(sg, cell, atoms) -> list[tuple[int, int]]:
             if a.species != b.species or a.occ.value + b.occ.value <= 1.0 + OCCUPANCY_TOLERANCE:
                 continue
             xa = np.array([a.x.value, a.y.value, a.z.value])
-            if any(_cartesian_gap(cell, rot @ xa + tran - xb) <= TWIN_DISTANCE
+            if any(_coordinate_gap(rot @ xa + tran - xb) <= DUPLICATE_COORD_TOL
                    for rot, tran in ops):
                 pairs.append((i, j))
     return pairs
@@ -750,7 +753,7 @@ def _distinguishing_field(a, b) -> str | None:
     return None
 
 
-def _drop_listed_twice(path, cell, atoms, twice, moment_labels, diagnostics,
+def _drop_listed_twice(path, atoms, twice, moment_labels, diagnostics,
                        moments=None, group=None, repeats=None) -> set[int]:
     """Indices of sites that repeat another site's orbit, and are dropped.
 
@@ -773,8 +776,8 @@ def _drop_listed_twice(path, cell, atoms, twice, moment_labels, diagnostics,
         has_moment = a.label in moment_labels or b.label in moment_labels
         if has_moment != (moments is not None):
             continue
-        what = (f"{path}: site {b.label!r} lies within {TWIN_DISTANCE} Å of an "
-                f"image of site {a.label!r}")
+        what = (f"{path}: site {b.label!r} lies within {DUPLICATE_COORD_TOL:g} "
+                f"of a cell edge, on every axis, of an image of site {a.label!r}")
         if abs(a.occ.value - b.occ.value) > OCCUPANCY_TOLERANCE:
             raise ValueError(
                 f"{what}, with occupancies {a.occ.value:g} and "
@@ -792,15 +795,15 @@ def _drop_listed_twice(path, cell, atoms, twice, moment_labels, diagnostics,
             xb = np.array([b.x.value, b.y.value, b.z.value])
             agree = False
             if mi is not None and mj is not None:
-                for op in group.all_operations():
-                    if _cartesian_gap(cell, np.asarray(op.act_on_site(xa),
-                                                       dtype=np.float64) - xb
-                                      ) > TWIN_DISTANCE:
-                        continue
+                # the closest operation: a site just off a special position has
+                # several within the bar, and only one of them is the copy's
+                gap, op = min(((_coordinate_gap(np.asarray(
+                    op.act_on_site(xa), dtype=np.float64) - xb), op)
+                    for op in group.all_operations()), key=lambda pair: pair[0])
+                if gap <= DUPLICATE_COORD_TOL:
                     image = op.moment_matrix() @ np.asarray(mi[0].values())
                     agree = bool(np.all(np.abs(image - np.asarray(
                         mj[0].values())) <= magcif.MOMENT_FORM_AGREEMENT_MU_B))
-                    break
             if not agree:
                 raise magcif.MagCifError(
                     f"{what}, and its moment is not that image's moment: one "
@@ -1335,11 +1338,11 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
     if diagnostics is not None:
         diagnostics.extend(stated_diagnostics)
     atoms = _merge_twins(path, sg, cell, atoms, diagnostics)
-    twice = _sites_listed_twice(sg, cell, atoms)
+    twice = _sites_listed_twice(sg, atoms)
     moment_labels = (set(magcif._column(block, "_atom_site_moment.label"))
                      if block is not None else set())
     atoms_listed = atoms
-    dropped = _drop_listed_twice(path, cell, atoms, twice, moment_labels,
+    dropped = _drop_listed_twice(path, atoms, twice, moment_labels,
                                  diagnostics, repeats=repeats)
     atoms = [a for k, a in enumerate(atoms) if k not in dropped]
 
@@ -1371,7 +1374,7 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
                                       g_factors=g_factors)
         if twice and magnetic_symmetry is not None:
             gone = {atoms_listed[k].label for k in _drop_listed_twice(
-                path, cell, atoms_listed, twice, moment_labels, diagnostics,
+                path, atoms_listed, twice, moment_labels, diagnostics,
                 moments=moments, group=magnetic_symmetry.group(),
                 repeats=repeats)}
             for label in gone:
