@@ -216,7 +216,15 @@ present.
   round's own step, in whichever image of the angles the table holds. The release note
   `2404.magnetic-structures.md` covers (a) and (b), which had none.
 
-  *Measured.* @@MEASURED@@
+  *Measured.* The 71 test files the branch touches, slow rows included, on Windows (Python 3.12,
+  `[dev]`) at d68161b87: 3794 passed, 289 skipped, 8 xfailed, 1 failed. The failure was a count in
+  `test_satellite_rows.py`, and it moved for ruling (b). Its cases are built from
+  `zone_boundary_candidates`. `R -3 c:H` at (⅓, ⅓, ½) left the set, since an R lattice has no H
+  point, so 133 cases became 132. That case held 31 rows, none of them respelled, so 41 709 rows
+  became 41 678 and the 1061 respelled rows stayed. A comparison of the case lists on main and
+  here shows no other change. With the count corrected and main 3567b5ee9 merged, the
+  satellite-row, satellite-position and k-vector files give 157 passed and no failure. The fast
+  and slow suites run on the tree of the combined PR that carries this one.
 
   *Review (step 6).* `/code-review high --fix` on the new commit found five. Four are fixed: a
   site whose two angles are tied printed a direction the round never reached, an azimuth held
