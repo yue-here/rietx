@@ -243,7 +243,11 @@ def test_a_phase_whose_peaks_missed_keeps_its_instrument_free(lab6, monkeypatch,
     Without it the zero shift is held at ``zero``, and W joins it at
     ``profile_w``.  That stage's first windows drop 53 % and its answer fits no
     better than its start, so it starts over on the uniform slack (WP-2317,
-    2026-12-22) and holds both, as it did before R7 sized the windows."""
+    2026-12-22) and holds both, as it did before R7 sized the windows.
+
+    The control also leaves the widths where the held solve took them.  Put back
+    at the release (WP-2317, 2026-12-23), this draw reaches its cell without the
+    check too, and ``profile_w`` ends holding nothing."""
     data = _pattern(lab6, A_TRUE, seed=14)
 
     def run():
@@ -261,12 +265,13 @@ def test_a_phase_whose_peaks_missed_keeps_its_instrument_free(lab6, monkeypatch,
         assert not PEAK_ONLY & held[stage], stage
 
     no_check()
+    monkeypatch.setattr(_REFINE, "_restart_widths", lambda table, start: [])
     held = {s.name: set(s.held) for s in run().stages}
     assert "instrument.zero_shift" in held["zero"]
     assert {"instrument.zero_shift", "instrument.profile.w"} <= held["profile_w"]
 
 
-def test_the_tutorials_step_is_reached_warm(lab6, no_check):
+def test_the_tutorials_step_is_reached_warm(lab6, monkeypatch, no_check):
     """Tutorial 05's jump, under the tutorial's plan.  Without the check the
     warm rung fails, the ladder runs out at Rwp 1.04, and the pattern is
     quarantined.
@@ -278,7 +283,11 @@ def test_the_tutorials_step_is_reached_warm(lab6, no_check):
     slack from what it frees, misses the 2 % jump, and the re-solve from that
     answer ends at Rwp 0.95, so the ladder takes ``warm_staged`` (Rwp 0.0389).
     Before R7 the closed plan's closing stage rescued the warm rung (0.0390)
-    and the open plan took ``warm_staged``."""
+    and the open plan took ``warm_staged``.
+
+    The control also leaves the widths where the held solve took them: put back
+    at the release (WP-2317, 2026-12-23), this step is reached without the check
+    too."""
     a = [A_TRUE, 4.1566 * (1 + 5e-6 * 400) * 1.02]
     patterns = [_pattern(lab6, a[0], seed=14), _pattern(lab6, a[1], seed=15)]
 
@@ -294,6 +303,7 @@ def test_the_tutorials_step_is_reached_warm(lab6, no_check):
     _draw(runner.results_[1], "hold_noise_tutorial_step")
 
     no_check()
+    monkeypatch.setattr(_REFINE, "_restart_widths", lambda table, start: [])
     assert run()[1].entries[1].statistics.rwp > 0.9
 
 
