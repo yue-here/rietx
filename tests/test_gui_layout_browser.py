@@ -180,7 +180,7 @@ def test_no_frame_control_moves_the_rebuilt_layout(browser, gui):
     page = _open_next(browser, url, 1300)
     tabs = page.locator("section .tabs [role=tab]").all_text_contents()
     page.close()
-    assert len(tabs) == 9, tabs
+    assert len(tabs) == 10, tabs
     for name in tabs:
         pressing(name, lambda p, n=name: p.locator("section .tabs [role=tab]", has_text=n).first.click())
 
@@ -2386,7 +2386,7 @@ def test_no_history_control_moves_the_window(browser, tmp_path_factory):
         httpd.shutdown()
 
 
-_LIST_WIDTHS = """() => { const h = document.querySelector('.history .list');
+_LIST_WIDTHS = """() => { const h = document.querySelector('.history');
   return h && h.offsetParent ? [h.scrollWidth, h.clientWidth] : null; }"""
 
 

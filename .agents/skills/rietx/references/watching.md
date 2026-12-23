@@ -194,5 +194,4 @@ window writes their folder. Say `live.working("title")`, then
 or their next fit frees it. Asked about "this peak", `attach()`
 again and read `live.view`. Then loop on `live.wait_for_reply()` for their notes
 and answers. After a decline with no reason, stop and wait.
-The person can still accept that proposal later, and `wait_for_reply()` then says so.
 *(Measured: WP-2390.)*

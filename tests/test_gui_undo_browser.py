@@ -19,7 +19,6 @@ playwright = pytest.importorskip("playwright")
 
 from tests.test_gui_inventory_browser import (  # noqa: E402
     CHANGED_PIXELS,
-    _bottom,
     _btn,
     _changed,
     _edit_a_value,
