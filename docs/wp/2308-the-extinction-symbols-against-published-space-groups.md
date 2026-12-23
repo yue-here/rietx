@@ -1,9 +1,8 @@
 # WP-2308 — The extinction symbols, checked against the published space groups
 
-Milestone: unscheduled · Status: 🔄 2026-12-20 — every task done (PR #2164, tutorial 03 rebuilt); the landing page's corundum question is settled (2026-12-20 entry), and the page edit closes the WP
+Milestone: unscheduled · Status: ✅ 2026-12-22 — every task done (PR #2164, tutorial 03 rebuilt), and the landing page no longer calls the round-robin corundum SRM 676a
 Track: The fit has no reference
 Depends on: 2010 (the feature registry and the `reference_kind` join, PR #1266); 2076 soft (PR #1738 moves the PbSO₄ row's answer)
-Priority: P4 2026-12-11 — the record and every label in the package are done; what remains is the landing page's wording, the maintainer's, and it changes no number
 
 ## Goal
 
@@ -88,6 +87,14 @@ Moussa et al.'s LaMnO₃ moment, which differs in two ways (handover log).
   a cell and a size).
 
 ## Handover log
+
+- **2026-12-22** — The landing page no longer says that rietx was checked on a certified
+  corundum it never measured, so the WP closes (docs and page copy only, PR #2521).
+  - *Done,* as the 2026-12-20 entry settled: the c/a row is dropped from
+    `docs/landing/src/index.html`. The indexing row is now "Round-robin corundum", and its
+    reference says the ppm are against SRM 676a's cell, certified for another specimen.
+  - Yue was shown this as settled on 2026-12-22 and did not object.
+  - *Next.* Nothing here.
 
 - **2026-12-20** — settled: the landing page drops its corundum c/a row and relabels the
   indexing row (ghostshift runner, decision-funnel batch). No code or page changed in this

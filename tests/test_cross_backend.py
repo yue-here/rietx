@@ -83,6 +83,8 @@ under test where it belongs, as the v0.2 harness
 
 from __future__ import annotations
 
+import copy
+
 import numpy as np
 import pytest
 
@@ -588,7 +590,9 @@ def _state_tie_expression():
     formula, as the maintainer's ruling of 2026-11-07 has a model parameter
     read (tie it to a variable, name the variable), so its column reaches an
     affine row and a derived row at once.  The second variable reaches the
-    formula alone, through a Debye function.
+    formula alone, through a Debye function.  The third sets a background
+    coefficient through a formula, whose column read off C was zero (found
+    with issue #2511).
     """
     from rietx.refine import Refinement
 
@@ -599,6 +603,8 @@ def _state_tie_expression():
     ref.tie("phases.0.atoms.0.biso", "vars.B_La")
     ref.tie("phases.0.atoms.1.biso",
             expression="B_La * debye(thD / 300) + 1062.9 * 300 / thD^2")
+    ref.add_variable("bk", 1.2, vary=True)
+    ref.tie("instrument.background.c1", expression="0.5 * bk^2 - bk")
     table = ref._working_table()
     table.set_vary(["*"], False)
     for path in ("vars.*", "phases.0.cell.a", "instrument.background.c0"):
@@ -2295,6 +2301,72 @@ def test_jacobian_matches_analytic(method, config):
                     what=f"{config}/{method} ")
 
 
+@pytest.mark.parametrize("config, path", [
+    ("magnetic", "phases.0.atoms.0.moment.dof0"),
+    ("families", "phases.0.atoms.0.biso"),
+    ("extra_components_tied", "instrument.background.c1")])
+def test_a_formula_with_no_finite_slope_takes_the_forward_difference(config, path):
+    """``v + sqrt(s)`` at s = 0.  Its slope is inf there, which a closed form
+    writes into the column, and the stage ends ``STAGE_NOT_FINITE``."""
+    model, table = _state(config)
+    value = table.entries[table._paths[path]].value
+    table.set_vary(["*"], False)
+    table.add_parameter("vars.s", 0.0, vary=True, lo=0.0)
+    table.add_expression(path, f"{value!r} + sqrt(s)", variables={"s": "vars.s"})
+    residual = _make_residual(model, table)
+    theta = _theta(model, table)
+    got = _make_jacobian(model, table)(theta)[:, 0]
+    fd = residual(theta + 1e-8) - residual(theta)
+    assert np.isfinite(got).all() and np.linalg.norm(got) > 0
+    cos = got @ fd / (np.linalg.norm(got) * np.linalg.norm(fd))
+    assert cos > 0.999, f"{path}: {cos}"
+
+
+@pytest.mark.parametrize("config", CONFIG_PARAMS)
+def test_a_column_a_formula_drives_matches_central_differences(config):
+    """Every parameter these configs free, set by a formula of a variable.
+
+    A row a formula sets is written after C, so it has none there.  A closed
+    form that reads its coefficient off C is then identically zero: the
+    variable keeps its start value and gets no esd, and nothing is reported
+    (issue #2511, a moment; the same hole held every background coefficient).
+    The formula is nonlinear, so a slope frozen at the stage's start fails
+    here too: the column is asked away from where the closure was built.
+    """
+    if config in ("nac", "srm660c"):
+        pytest.skip("real patterns: the same families as the synthetic states")
+    model, table = _state(config)
+    kink = _kink_paths(model, table)
+    asked = 0
+    for path in table.free_paths:
+        if path in kink or path.startswith("vars."):
+            continue
+        t = copy.deepcopy(table)
+        value = t.entries[t._paths[path]].value
+        k = (value or 1e-3) / 1.056          # 0.8 + 0.4·0.8²: value at b = 0.8
+        t.set_vary(["*"], False)
+        t.add_parameter("vars.formula_b", 0.8, vary=True)
+        try:
+            t.add_expression(path, f"({k!r}) * (b + 0.4 * b^2)",
+                             variables={"b": "vars.formula_b"})
+        except ValueError:                   # another formula reads this row
+            continue
+        jacobian = _make_jacobian(model, t)
+        residual = _make_residual(model, t)
+        theta = _theta(model, t)
+        theta[0] += 1e-3
+        up, down = theta.copy(), theta.copy()
+        up[0] += 1e-6
+        down[0] -= 1e-6
+        fd = (residual(up) - residual(down)) / 2e-6
+        got = jacobian(theta)[:, 0]
+        err = np.linalg.norm(got - fd) / max(np.linalg.norm(fd), 1e-300)
+        print(config, path, err)
+        assert err < 1e-3, f"{config} {path}: rel-L2 {err:.2e}"
+        asked += 1
+    assert asked, "no free path could take a formula: the config asks nothing"
+
+
 @pytest.mark.parametrize("config", ["magnetic", "magnetic_width",
                                     "magnetic_angles_tied",
                                     "magnetic_angles_analytic"])
@@ -3372,11 +3444,13 @@ _FD_ANSWER_FAILS = {
              "on the scale of the floor itself and a step of FD_STEP*|u| moves "
              "Gamma_G^2 by about 0.7 of it: profile.u's column is 2.2e-2 off the "
              "right derivative (oracle's own 4.9e-4), the answer shift 0.018 esd on "
-             "profile.y, the esd ratio 0.38 %"),
-    "cpd1a": ("corundum's reflections past 150 deg sit on the Gamma_G^2 floor too, "
-              "and there even the oracle does not converge: gauss_strain's column is "
-              "1.5e-2 off it and the oracle 1.6e-2 off itself, while the flat "
-              "gauss_size/w direction turns that into 100 esd and an esd ratio of 2"),
+             "profile.y, the esd ratio 0.38 %; left so by WP-1955 task 7, since an "
+             "exact column cost a series its restarts"),
+    "cpd1a": ("corundum's gauss_size and gauss_strain sit on their bound of 0, where "
+              "the package steps by 1e-12 and rounding fills the column: gauss_strain's is "
+              "1.5e-2 off the oracle and the oracle 1.6e-2 off itself, while the flat "
+              "gauss_size/w direction turns that into 100 esd and an esd ratio of 2 "
+              "(no reflection is near the Gamma_G^2 floor: WP-1955, 2026-12-19)"),
 }
 
 
@@ -3399,9 +3473,11 @@ def test_fd_columns_hold_at_every_protocol_answer(family, monkeypatch):
     1.8e-6 and 1.0e-6 on the worst column, 3.3e-5 and 8.2e-6 esd, esd ratios
     2.8e-6 and 1.1e-6.
 
-    SRM 660c and cpd-1a fail where a reflection sits on the Γ_G² floor
-    (``caglioti._MIN_GAMMA_G2``), which their answers reach at the
-    high-angle end.  No step fixes it: at 1e-8 SRM 660c's column error falls
+    SRM 660c fails where a reflection sits near the Γ_G² floor
+    (``caglioti._MIN_GAMMA_G2``), which its answer reaches at the high-angle
+    end, and cpd-1a where two widths sit on their bound of 0.  WP-1955 task 7
+    built the exact column and did not ship it (Yue, 2026-12-22).  No step
+    fixes SRM 660c's: at 1e-8 its column error falls
     to 2.1e-4, but a polish from its answer at 1e-8 or at 5e-7 stops 1.2
     plain esd away on ``profile.u`` with χ² 0.25 % higher, as a floor of
     1e-10 does, while ×2 on the step moves it 0.2 esd and ×1.01 on the

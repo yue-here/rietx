@@ -200,6 +200,23 @@ def test_the_loop_never_runs_past_its_cap(cap):
     assert not met
 
 
+def test_a_settled_misfit_stops_the_partition_after_a_streak(pattern, monkeypatch):
+    """``misfit_tol`` is met on ``LEBAIL_MISFIT_STREAK`` Newton iterations
+    running, never on one, whose prediction can dip.  At a tolerance every
+    iteration meets, each one more asked for is one more run."""
+    forward = sys.modules["rietx.model.forward"]
+    runs = []
+    for streak in (1, 2, 3):
+        monkeypatch.setattr(forward, "LEBAIL_MISFIT_STREAK", streak)
+        model, values = _model(pattern)
+        run, settled = model.lebail_update(values, n_cycles=CAP, tol=TOL, misfit_tol=1e9)
+        assert settled
+        runs.append(run)
+    assert runs == [runs[0], runs[0] + 1, runs[0] + 2]
+    model, values = _model(pattern)
+    assert model.lebail_update(values, n_cycles=CAP, tol=TOL)[0] > runs[-1]
+
+
 @pytest.mark.parametrize("cap", [1, 2])
 def test_a_cycle_on_the_cap_that_meets_the_tolerance_is_settled(pattern, cap):
     """The count alone cannot say this: a run at the cap may have met the test."""

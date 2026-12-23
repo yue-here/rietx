@@ -482,6 +482,7 @@ On the NAC Le Bail plan the five rungs are 2.5 kB to 2.6 kB each, against 38 kB 
 | `StageReport.n_actions_vetoed` | suggestions the veto marked inactive | what the plan already covers |
 | `StageReport.n_unmatched_obs`, `StageReport.n_unmatched_calc` | the two Layer 0 counts | a phase arriving or leaving shows here first |
 | `StageReport.lebail_gap_ratio` | `LeBailGap.ratio` at that rung, or `None` | the intensity triage, carried forward |
+| `StageReport.lebail_gap_settled` | `LeBailGap.settled` at that rung, or `None` | `False`: that ratio's partition stopped at its cap |
 | `StageReport.off_region_chi2_reduced` | `BackgroundEvidence.off_region_chi2_reduced` at that rung, or `None` | the sign of a background too stiff |
 | `StageReport.worst_absorption`, `StageReport.worst_absorption_path` | the background-absorption headline, or `None` | the sign of a background too flexible |
 

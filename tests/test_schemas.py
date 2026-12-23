@@ -1,6 +1,7 @@
 import contextlib
 import copy
 import dataclasses
+import importlib
 import inspect
 import json
 import math
@@ -1264,6 +1265,22 @@ def test_lebail_scaffold_carries_a_cell_and_one_inert_atom():
     assert phase.cell.gamma.value == 120.0
     assert [a.species for a in phase.atoms] == [DUMMY_SPECIES]
     assert not any(p.vary for p in (phase.cell.a, phase.cell.c, phase.scale))
+
+
+def test_the_empty_phase_refusal_names_a_route_that_works():
+    """Issue #1451: a caller with a cell and no structure met only "has no
+    atoms" and wrote a dummy site by hand.  The route is called as the message
+    spells it."""
+    abc = (5.64, 5.64, 5.64, 90.0, 90.0, 90.0)
+    cell = Cell(**{k: Parameter(value=v) for k, v in
+                   zip(("a", "b", "c", "alpha", "beta", "gamma"), abc, strict=True)})
+    with pytest.raises(ValidationError, match="phase 'bare' has no atoms") as got:
+        Phase(name="bare", space_group="F m -3 m", cell=cell, atoms=[])
+    module, name = re.search(r"(rietx[\w.]*)\.(\w+)\(space_group, \(a, b, c, alpha, "
+                             r"beta, gamma\)\)", str(got.value)).groups()
+    built = getattr(importlib.import_module(module), name)("F m -3 m", abc)
+    assert isinstance(built, Structure)
+    assert built.phases[0].cell.lengths_angles() == abc
 
 
 def test_lebail_scaffold_does_not_validate_the_symbol():
