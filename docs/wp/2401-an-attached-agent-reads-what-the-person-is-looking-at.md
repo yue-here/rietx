@@ -1,6 +1,6 @@
 # WP-2401 — an attached agent reads what the person is looking at
 
-Milestone: agent-access · Status: ✅ 2026-12-23 — `attach().view` shipped; its names and two questions wait on the maintainer
+Milestone: agent-access · Status: ✅ 2026-12-23 — `attach().view`; the window says what an agent sees, and the person can withhold it
 Depends on: WP-2398 ✅ (the agent panel, PR #2413)
 
 ## Goal
@@ -49,7 +49,10 @@ wait. Any value a person cannot out-type would do.
 |---|---|
 | the page's report of what shows | `onScreen` and its effect in `gui/src/next/Frame.svelte`; `selectedPaths()` in the Params, Structure and Background panels |
 | the route, for a page alone, and open in a `--watch` window | `POST /api/agent/view`, `GuiSession.agent_view` |
-| the last report, in memory | `AgentDesk.view`, answered by `GET /api/agent` |
+| the last report, in memory | `AgentDesk.view`, answered by `GET /api/agent/wait_for_reply?look=1`, the read that marks an agent attached |
+| the line and its × on the status bar | `seesText` in `gui/src/next/agent.ts`, drawn by `Frame.svelte` from the server's answer to the report |
+| withholding | `AgentDesk.shows`, on the server; `withhold` in the route; `View.withheld` |
+| the switch | the Agent box in Settings, `agent_view` in the state directory's `settings.json`; `View.turned_off` |
 | the read | `AttachedGui.view`, a `View` or `None`, and one line of `print(live)` |
 
 ### Settled by Claude
@@ -69,12 +72,54 @@ row says so.
 | `two_theta`, though both readers asked for `two_theta_range` | `Reply.two_theta` has that name for the same thing | rename both |
 | A note still carries no selection | this file's Non-goals leave the note box out, and the box would need new words on screen | **The check disagreed**: an agent reads a note after the view has moved. It goes to the maintainer (WP-2402 § Inherited) |
 
+### What the person sees, and how they withhold it
+
+This file asked the maintainer whether the window must say that an agent can see the view, or
+offer a switch. Yue answered on 2026-12-23: "Check practice. Surely agentic IDEs and such have
+established practice on this."
+
+The survey, made by the shift's lead that day (`docs/practice.md` § Telling an agent what the
+person is looking at): Claude Code's VS Code extension sends the selection by default, shows a
+line count in the prompt box, drops one selection with an X, and has two settings that turn it off
+for good. Its page was read again before it was cited. Zed and Copilot attach a selection by the
+user's own act. Cursor's forum asks for an off switch. No shared term for the whole was found.
+
+Settled by Claude under that practice. The alternative was a plain line and no switch.
+
+1. While an agent is attached, the window says in a few words what the agent sees now.
+2. An × there withholds that until the person selects something else.
+3. A box in Settings turns it off for good. It is ticked by default. The agent's read then says
+   that the person turned it off, and never looks like an empty selection.
+4. The name `view` stays.
+
+Withholding is the server's work: a withheld value reaches the agent by no route.
+`test_no_route_an_agent_can_call_tells_what_is_withheld` walks every one.
+
+Settled by Claude while building it. A `decision-check` agent picked the same in all seven it was
+given. Its searches had shown it the built choice in five, so only the second row and the row on
+stored values were checked blind. It would bring two to the maintainer: the line's place, which the
+review page asks, and the two field names, listed below.
+
+| Call | Grounds | The alternative |
+|---|---|---|
+| The line is on the status bar | a selection in Parameters is on screen only while the Agent tab is not, and a `--watch` window has no Agent tab | the Agent tab's head, beside the sign that an agent is attached |
+| It says what the server answered, never what the page sent | a line that disagreed with the agent's read would be worse than none | build it from the page's own state |
+| Each field is withheld by itself, until it holds a different value | Claude Code's X: the count returns when the person selects different text. Leaving a tab and coming back is no new choice | any change shows everything again |
+| The graph's name is not withheld by the × | it is no selection, and the setting covers it | withhold it too |
+| Off also takes the 2θ range out of a note | the box says the range is not seen | the note keeps its range |
+| `GET /api/agent` no longer carries the view | it marks no agent attached, so a read there would not raise the line | mark on that route, which the page itself calls |
+| A stored value other than `true` means off, and a choice that cannot be written holds until the window closes | the error must fall on the private side | on |
+| The fields `withheld` and `turned_off` | they say it in the line's and the setting's own words | one `status` word |
+
+**Limits.** The setting and the × hold for a program that uses the routes. One that forges a
+browser's `Origin`, or edits `settings.json`, can turn it back on, as with the other routes that
+are the person's. A withheld peak is known by its 2θ, so fitting the peaks again can show it. A
+zoom on the Map replaces a withheld zoom of the pattern. A note sent before the × keeps its range.
+
 ### For the maintainer
 
-- The names: `AttachedGui.view` (or `on_screen`, `looking_at`), the class `View` (or `ViewState`,
-  `OnScreen`), its five fields, and the route `POST /api/agent/view`.
-- Whether the window says that an agent can see the view, or offers a switch. Nothing on screen
-  says it now. The manual does. Claude Code shows a line and has a setting.
+- The names of the class `View`, its seven fields and the route `POST /api/agent/view`. The
+  attribute `view` is settled above.
 
 ## Non-goals
 
@@ -105,6 +150,20 @@ npm --prefix gui test
 The trial row is met as milestone session 3 states it.
 
 ## Handover log
+
+- **2026-12-23 (third session)** — The window now says what an attached agent sees, and the
+  person can keep it back for the moment or for good. PR #2537, still a draft.
+
+  *Done.* § What the person sees, and how they withhold it. Main was merged in first
+  (`0fea9f3af`). The pictures are on a [review page](https://github.com/yue-here/rietx-review/blob/9188382edb32f4461b64b4ac334cb61dd098e79d/2401/README.md), which asks one question.
+
+  *Measured* (`[dev]` venv plus playwright, macOS arm64, Python 3.12): GATES
+
+  *Gotchas.* The page reports nothing until it has read the settings, or a window opened with the
+  box unticked would send one view. The × and the words prevent the mouse press's default, since
+  an atom row drops its selection when focus leaves it.
+
+  *Next.* The lead's slow run, then the merge. The two follow-ons stay in WP-2402 § Inherited.
 
 - **2026-12-23 (second session)** — The branch now holds main at `95fc17323`, and the one fix that had no test has two.
   Nothing a person or an agent sees changed.

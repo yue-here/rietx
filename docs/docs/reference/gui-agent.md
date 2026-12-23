@@ -33,12 +33,24 @@ range, and the line under the box says so. At full scale it carries none.
 The window shows what the agent changed and the titles it gives its work. The agent's
 own replies stay where you talk to it.
 
+(gui-agent-sees)=
 ### Asking about what you see
 
 You can also ask in your agent's own window, as in "What is this peak?" The agent can read
 which graph is up, the 2θ range you have zoomed to, and the values, atom, background point
 or picked peak you have selected. So zoom to the peak or click the row, then ask. It cannot
 see the pointer, or a tab you have left.
+
+While an agent is attached, the status bar says what it can see now, as in
+`Agent sees: 24.0–31.0° 2θ, atom O1`. With nothing zoomed or selected it names the graph.
+
+| To keep from the agent | Do this |
+|---|---|
+| what the line names now | Click the `×` beside it. The range stays withheld until you zoom elsewhere, and the selection until you select something else. |
+| everything, for good | Clear the `Agent` box in Settings. A click on the line opens Settings. The choice holds for all your projects. |
+
+The agent is told that you withheld something, and never what it was. A note you send
+then carries no 2θ range either. The agent can still read the project and its fit.
 
 ### Proposals
 

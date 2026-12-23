@@ -268,6 +268,16 @@ for a later look. A selection on a tab you have left is not in it. `view` is `No
 close the page. With the project open in two browser tabs, it is the tab you used last. The
 view is kept in the window's memory and written to no file.
 
+A person can keep any of it from the agent ({ref}`gui-agent-sees`). `view.withheld` then
+lists the names of those fields. Each is `None`, but `selected` lists what they have
+selected since. `view.turned_off` is true once they have turned the view off in Settings,
+and every field is withheld. So check `withheld` before you read `None` as "nothing", and
+ask the person what they mean. `print(live)` says both in words:
+
+```text
+  on the person's screen: the pattern graph; the person withheld two_theta, selected
+```
+
 An agent that fits with another mode, 2θ range or excluded region names it, as in
 `project_settings=["excluded_regions"]`. Accepting then changes the setting with the fit. A
 difference it does not name is refused. `live.finish_without_proposal("Preferred orientation did not
@@ -338,7 +348,7 @@ indices int32, so a browser reads each array without copying it.
 | `GET /api/help` | the help corpus the popovers and the [parameter map](parameters.md) are written from |
 | `GET /api/spacegroup` | what one symbol constrains; the New project dialog's typed cell needs it before a project exists |
 | `GET /api/spacegroups` | every space-group setting gemmi's tables hold, each with its number, symbol and crystal system; the Change space group dialog searches it |
-| `GET /api/settings` · `POST /api/settings` | the person's own settings, the theme among them, stored beside the recent list rather than in the project; not behind the 409 |
+| `GET /api/settings` · `POST /api/settings` | the person's own settings, the theme among them, stored beside the recent list rather than in the project; not behind the 409. `agent_view` is a page's to set, and a script that sends it gets 403 `PERSON_ONLY` |
 | `GET /api/recent` | the list of recently opened projects, newest first, with a project that has moved marked `missing` |
 | `POST /api/recent/remove` | take one path off that list; a path that is not on it is no error |
 | `POST /api/recent/clear` | empty that list |
@@ -413,12 +423,12 @@ indices int32, so a browser reads each array without copying it.
 | `GET /api/history/diff` · `GET /api/history/compare` | one node against its parent; two nodes against each other |
 | `GET /api/history/curves` | one node's calculated curve, recomputed at its own values, and its difference from the data in esd, for Compare |
 | `POST /api/history/propose` | add the steps made in a copy of the project as a branch; `copy` is its folder, `node` its step and `why` the sentence shown beside it; `status` in the answer is `current` where the window made it so, or `waiting`, with the reason in `waiting_because`; waits up to a minute for a run in flight |
-| `GET /api/agent` | whether a proposal waits (`approval`) or is taken (`auto`), the `view` the page last said, the proposal the window has a notice about, in `taken` the one the fit stands at and the step before it, every one that can be answered (`waiting`, and why in `held`), and the notes and rows of the Agent tab |
+| `GET /api/agent` | whether a proposal waits (`approval`) or is taken (`auto`), the proposal the window has a notice about, in `taken` the one the fit stands at and the step before it, every one that can be answered (`waiting`, and why in `held`), and the notes and rows of the Agent tab |
 | `POST /api/agent/mode` · `POST /api/agent/answer` | set that mode; `accept`, `decline` or `go_back` for the proposal `node_id`, with a `reason`; a page's to call, and a script gets 403 `PERSON_ONLY` |
 | `POST /api/agent/note` · `POST /api/agent/stop` | the person's note, with the `two_theta` range they look at; stop the fit `run` in the agent's copy; a page's to call too |
-| `POST /api/agent/view` | what the page shows, as `project`, `page` (which browser tab says it) and `view`: the fields of `live.view`, or null as that tab closes; a page's to call too |
+| `POST /api/agent/view` | what the page shows, as `project`, `page` (which browser tab says it) and `view`: the first five fields of `live.view`, or null as that tab closes. `withhold` keeps what that view has chosen from the agent. The answer is what an agent would read; a page's to call too |
 | `GET /api/agent/live` | the fit running in one of the agent's copies, with the curve and difference of its last finished stage, and what the agent is doing |
-| `GET /api/agent/wait_for_reply` | the notes and answers the agent has not read, waiting up to `seconds` for one |
+| `GET /api/agent/wait_for_reply` | the notes and answers the agent has not read, waiting up to `seconds` for one. `look=1` answers at once, marks none read, and is the one route that gives the `view` |
 | `POST /api/agent/working` · `POST /api/agent/finish_without_proposal` | a `title` for what the agent is doing, or for a try it proposes nothing from |
 | `POST /api/agent/copies` | the folder the window follows an agent's copies in |
 | `POST /api/history/checkout` · `POST /api/history/branch` | restore a state; fork from one |
