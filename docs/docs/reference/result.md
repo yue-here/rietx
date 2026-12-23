@@ -500,6 +500,7 @@ An unknown deliverable, code or level word is refused the same way, even on an e
 | `DiagnosticsSummary.n_results` | the number of results in the batch |
 | `DiagnosticsSummary.deliverable` | the deliverable the counts were taken under, or `None` |
 | `DiagnosticsSummary.levels` | the caller's `levels=` map, empty when none was given |
+| `DiagnosticsSummary.refused` | the codes whose `allow` or `warn` was refused because the batch raised them as an error, each with its word; empty when none was |
 | `DiagnosticsSummary.codes` | one `CodeTally` per code that fired, most results first |
 | `DiagnosticsSummary.warnings_per_result` | the mean number of warning rows a result carries, keyed by purpose |
 | `DiagnosticsSummary.pareto` | one `ParetoRow` per code with a warning row, largest share first |
