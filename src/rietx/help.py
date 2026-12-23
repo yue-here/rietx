@@ -4183,7 +4183,10 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "LOW_ANGLE_ASYMMETRY_UNCALIBRATED": HelpEntry(
         title="The lowest lines are magnetic, so nothing checks the asymmetry",
         description=(
-            "A magnetic-only line the data sees lies below every nuclear-only one. The "
+            "A magnetic-only line the data sees lies below every nuclear-only one. Lines "
+            "of different phases too close to tell apart are read as one line, magnetic "
+            "or nuclear by its share of magnetic intensity, and the message says which "
+            "lines those are. The "
             "axial asymmetry of a constant-wavelength pattern is largest at low angle, "
             "and a magnetic line's shape also carries the moment's form factor and any "
             "magnetic broadening, so no nuclear-only line in this sample says how much "
