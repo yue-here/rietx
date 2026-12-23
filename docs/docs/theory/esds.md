@@ -511,6 +511,14 @@ absorption left undeclared on a capillary is such a $\delta B$, the shift of
 on its $B$. A pair above the floor is not held, and its esd is honest, however
 large.
 
+An emission line with its own structure factor ([One structure factor per
+emission line](#int-per-line)) gives each reflection a second intensity. The
+ratio of the two moves a little with $B$, through $f'$ and $f''$. Two sites on
+two reflections then read $r$ of 2e-4 to 5e-3, so $B$ refines. At 10 000 counts
+in the strongest peak the scale's esd is a third of its value for NiO with a Cu
+Kβ line, and larger than its value for most other compounds. `FLAT_DIRECTION`
+reports the pair. `Refinement.hold` keeps such a $B$ at a value from elsewhere.
+
 ### A combination of three or more
 
 The same cut discards a direction made of more than two columns, and then no

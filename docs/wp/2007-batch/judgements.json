@@ -17,7 +17,8 @@
    "action": 3,
    "measured_on": "IUCr CPD QPA round-robin qarr lab Cu Ka patterns (one source; corundum SRM 676a, zincite, zircon, brucite, magnetite, fluorite, cpd-1a); WP-1077 sham probes; no second or third family named for the firing side.",
    "evidence": "The testability rule (`_model_is_quiet`, WP-1077) and the absence test against the class's own fit are rietx's own; ABSENT_SIGMA's 3 is the 99.7 % window shared with MATCH_SIGMA, and one present position suffices to refute. **Demotes a candidate:** `refuted=True` sorts the class below every unrefuted one (extinction.py:1568) and `best_or_none` cannot return it. Unanimity: no; a careful refiner who reads the excess as an impurity line at a forbidden position keeps the class (the code's own suggestion says so), and the gallery's zincite row records its true 6_3 screw and c-glide still refuted (tests/indexing_gallery.py, zincite).",
-   "question": "A single 3-sigma position refutes and demotes a class, and the true zincite class is refuted on disk; should a refuted class keep its ranked place with its present-position count as the evidence (report), rather than be sorted below every unrefuted class (refuse)?"
+   "question": "A single 3-sigma position refutes and demotes a class, and the true zincite class is refuted on disk; should a refuted class keep its ranked place with its present-position count as the evidence (report), rather than be sorted below every unrefuted class (refuse)?",
+   "settles": "ABSENT_SIGMA's row, and Yue's word on whether one 3-sigma position may refute a class."
   },
   "EXTINCTION_GROUPS_NOT_SEPARABLE": {
    "condition": "Fires when the leading extinction class admits more than one space group (`len(top.space_groups) > 1`, indexing/diagnostics.py:1129).",
@@ -64,7 +65,8 @@
    "action": 3,
    "measured_on": "IUCr CPD QPA round-robin qarr lab Cu Ka patterns (one source; corundum SRM 676a, zincite, zircon, brucite, magnetite, fluorite, cpd-1a) (SRM 676a corundum); GSAS-II LabData fluorapatite (lab); APS 11-BM NAC (synchrotron); GSAS-II PbSO4 X-ray (Hill 1992); synthetic P2_1/c (tests/test_extinction_gate.py, test_extinction_margin.py).",
    "evidence": "The statistic is Schwarz's BIC difference with the penalty counted on testable lines only (WP-2076); the threshold is Kass & Raftery (1995, J. Am. Stat. Assoc. 90, 773) 'very strong', as extinction.py:149 cites. The action withholds `best_or_none` and keeps the full ranking, which is DESIGN.md Rule 1's second-kind posture; it removes no class. Unanimity: yes, none found, since a caller who would accept 'strong' evidence (6-10) still has every class's Delta-BIC in the ranking.",
-   "question": "The GUI route calls `screen.best_or_none()` (gui/session.py:2803), so the pick under this margin sits on a default path; is DECISIVE_DELTA_BIC therefore the unanimity margin the WP's best_or_none task tiers (tier 2 by Kass & Raftery)?"
+   "question": "The GUI route calls `screen.best_or_none()` (gui/session.py:2803), so the pick under this margin sits on a default path; is DECISIVE_DELTA_BIC therefore the unanimity margin the WP's best_or_none task tiers (tier 2 by Kass & Raftery)?",
+   "settles": "ABSENT_SIGMA's row: one of its triggers is a class with no testable absence. The delta BIC trigger already has a source."
   },
   "LAUE_CLASS_NOT_SEPARABLE": {
    "condition": "Fires when the leading class's admitted groups fall in more than one Laue class (`len(top.laue_classes) > 1`, indexing/diagnostics.py:1115).",
@@ -76,14 +78,14 @@
    "evidence": "Group theory: Laue classes sharing every position and absence differ only in the intensity partition inside overlapped multiplets, which a powder does not expose. Info, and it moves nothing."
   },
   "INDEX_ABSTAINED": {
-   "condition": "Fires whenever `IndexingResult.best_or_none()` returns None: no candidate, or not exactly one candidate graded high without ambiguity partners; warning with candidates, error with none (indexing/diagnostics.py:893-912).",
+   "condition": "Fires when the search lists no candidate (indexing/diagnostics.py, index_diagnostics); error. Since Yue's ruling of 2026-12-22 a list with candidates raises nothing: each row prints its own grade and caveats.",
    "kind": 2,
    "statistic": 1,
-   "threshold": 3,
-   "action": 3,
+   "threshold": "n/a",
+   "action": 1,
    "measured_on": "NIST SRM 660c LaB6 (lab Cu Ka, analyzer); IUCr CPD QPA round-robin qarr lab Cu Ka patterns (one source; corundum SRM 676a, zincite, zircon, brucite, magnetite, fluorite, cpd-1a); APS 11-BM NAC (synchrotron); GSAS-II LabData fluorapatite (lab); hl2 bare position list (unknown phase)",
-   "evidence": "The statistic is arithmetic over the gate's grades (schemas/indexing.py:2245-2263). The threshold is the gate itself: high needs zero caveats and every engine behind the cell (consensus.py:765-769), with INDEX_REFUTING_CAVEATS's split rietx's own (WP-1024, WP-1042). The action withholds the pick and keeps the ranking with every caveat. Unanimity on withholding: yes, none found; on the level: on real data with no measured shift `high` is unreachable by design (shift_allowance_assumed, indexing/CLAUDE.md), so this warning fires on nearly every default run.",
-   "question": "Attention clause 1: a warning that fires on nearly every real-data run tells no fit from another; should the abstention be the record (best_or_none None plus the caveats) and the code fire only where it says something a run can differ on? And is error right for an empty search, which is an answer rather than unreadable values? Separately, best_or_none is reached on default paths: workflow._emit_end's `index_end` event carries its cell (workflow.py:1211), the CLI exit code (cli.py:374) and the GUI's picked row (gui/session.py:2593)."
+   "evidence": "The statistic is a count of zero, so there is no threshold, and the code withholds nothing. Until 2026-12-22 it fired whenever best_or_none() returned None, which was nearly every real-data run.",
+   "question": "Is error the right level for an empty search, which is an answer rather than an unreadable value?"
   },
   "INDEX_MULTIPLE_SOLUTIONS": {
    "condition": "Fires when more than one candidate is graded high (`len(high) > 1`, indexing/diagnostics.py:881).",
@@ -113,16 +115,6 @@
    "measured_on": "n/a",
    "evidence": "Arithmetic on the systems searched against SYSTEM_ORDER; info, and it moves no grade or rank. It names a scope the caller declared or the ceiling left."
   },
-  "INDEX_CELL_SYSTEMATIC_UNQUANTIFIED": {
-   "condition": "Fires on every run with candidates when no instrument was supplied or the geometry is Bragg-Brentano, stating BRAGG_BRENTANO_CELL_PPM (85 ppm) as the unquantified systematic (indexing/diagnostics.py:950, :963).",
-   "kind": 3,
-   "statistic": 3,
-   "threshold": "n/a",
-   "action": 1,
-   "measured_on": "One study (tag guillemot-study, audit_tools.py check A): one lab Bragg-Brentano family.",
-   "evidence": "The 85 ppm is rietx's own measurement (goniometer radius swept 180-320 mm moves Rwp 0.029 points while about 85 ppm lands on the cell); it is the meaning of the cell esd, not a verdict, and it moves nothing. Info is right for the level, but the code fires on every Bragg-Brentano run with candidates.",
-   "question": "Attention clause 1: a diagnostic firing on every Bragg-Brentano run tells no run from another; should it become a record field on the result (the cell's unquantified systematic, keyed in rietx.help) with one report line?"
-  },
   "INDEX_DATA_INSUFFICIENT": {
    "condition": "Fires at error, and no engine runs, when the list has fewer than two usable lines, fewer than MIN_LINES_PER_DOF (5) usable lines per metric degree of freedom in every system, or a median sigma(Q)/Q above MAX_RELATIVE_SIGMA_Q (1e-3) on a fitted list (indexing/quality.py:426-491; workflow.py:962-975; engines' own two-line guards at dichotomy.py:807, svd.py:668, trial_error.py:289).",
    "kind": 2,
@@ -131,7 +123,8 @@
    "action": 3,
    "measured_on": "IUCr CPD QPA round-robin qarr lab Cu Ka patterns (one source; corundum SRM 676a, zincite, zircon, brucite, magnetite, fluorite, cpd-1a); NIST SRM 660c LaB6 (lab Cu Ka, analyzer); APS 11-BM NAC (synchrotron); GSAS-II LabData fluorapatite (lab); bethanechol positions (the sigma arm is skipped on positions).",
    "evidence": "**A gate that still refuses:** `supports_indexing=False` returns an empty result before any engine runs (workflow.py:962). The two-line arm is arithmetic (kind 1). The other two thresholds are rietx's: MIN_LINES_PER_DOF 'is not a statistical threshold' (schemas/indexing.py:470) and MAX_RELATIVE_SIGMA_Q is a resolving-power scale argument after Mighell & Santoro (1975), not a tested value. Unanimity: no; WP-1043 already moved the 20-line bar from refusing to reporting after fluorite's 18 clean cubic lines were refused, and an engine run with a widened tolerance on imprecise lines is ordinary practice.",
-   "question": "Should the per-DOF and sigma(Q)/Q arms report (search anyway, grade every candidate with a refuting or capping caveat naming the number) rather than refuse, keeping refusal for the two-line arithmetic case only, per 'gates report evidence, never refuse'?"
+   "question": "Should the per-DOF and sigma(Q)/Q arms report (search anyway, grade every candidate with a refuting or capping caveat naming the number) rather than refuse, keeping refusal for the two-line arithmetic case only, per 'gates report evidence, never refuse'?",
+   "settles": "Mike's answer 4 of 2026-12-23 on #1059 built: the sigma(Q)/Q refusal becomes a search with a cap, and few lines get a rule."
   },
   "INDEX_PANEL_REDUCED": {
    "condition": "Fires when the search is supported but the list has fewer than PEAK_MIN_USABLE_LINES (20) usable lines, so some classical figures of merit are undefined (indexing/diagnostics.py:622).",
@@ -141,7 +134,8 @@
    "action": 3,
    "measured_on": "IUCr CPD QPA round-robin qarr lab Cu Ka patterns (one source; corundum SRM 676a, zincite, zircon, brucite, magnetite, fluorite, cpd-1a) (fluorite, 18 lines).",
    "evidence": "The threshold is de Wolff's (1968) M20, defined on the first twenty lines, and Smith's (1977) envelope at N = 20 (schemas/indexing.py PEAK_MIN_USABLE_LINES comment); Smith & Snyder recommend N = 30 for F_N, so scoring F_N at 20 is rietx's. The act is the capping caveat `fom_panel_reduced` (consensus.py:682), which keeps high out of reach and refutes nothing; the search still runs (WP-1043). Unanimity on capping high: yes, none found, since the panel that would score the cell is incomplete.",
-   "question": "PEAK_LIST_TOO_SHORT states the same fact one layer down at the same threshold; is one code enough (attention clause 1)?"
+   "question": "PEAK_LIST_TOO_SHORT states the same fact one layer down at the same threshold; is one code enough (attention clause 1)?",
+   "settles": "One code or two for the same fact at the same number: PEAK_LIST_TOO_SHORT states it one layer down (attention clause 1)."
   },
   "PEAK_POSITION_PRECISION": {
    "condition": "Fires on every list with a finite median sigma(Q)/Q, at warning above 0.3 x MAX_RELATIVE_SIGMA_Q and at info below (indexing/diagnostics.py:634-650).",
@@ -171,7 +165,8 @@
    "action": 3,
    "measured_on": "NIST SRM 660c LaB6 (lab Cu Ka, analyzer) (half-volume rival); IUCr CPD QPA round-robin qarr lab Cu Ka patterns (one source; corundum SRM 676a, zincite, zircon, brucite, magnetite, fluorite, cpd-1a).",
    "evidence": "The statistic is Mighell & Santoro's (1975) derivative-lattice ambiguity; the index fence and the 1.5 slack are rietx's (ambiguity.py:88, :99). **Demotes a candidate:** `geometric_ambiguity` is in INDEX_REFUTING_CAVEATS, so the candidate grades low and `best_or_none` refuses it. A candidate never reached by the sweep (outside CONSENSUS_CHECK_TOP's three and not found by every engine, or stopped by the ceiling) gets the same refuting caveat (consensus.py:671-674) and this code does not fire on it, since it keys on `cand.ambiguity`. Unanimity on refuting where partners exist: yes, none found.",
-   "question": "WP-1986 entry: the caveat for a candidate the ambiguity search never reached (consensus.py:671, the ~627 docstring) refutes, so under a binding ceiling every unreached candidate grades low, and so does every candidate ranked below three that two of three engines found; is that 'capping' (an unasked question) or 'refuting'? WP-2013 rewrote the comments to say refuting; if the ruling is capping, the code and those words change together, and an unreached candidate should say so in its own diagnostic."
+   "question": "WP-1986 entry: the caveat for a candidate the ambiguity search never reached (consensus.py:671, the ~627 docstring) refutes, so under a binding ceiling every unreached candidate grades low, and so does every candidate ranked below three that two of three engines found; is that 'capping' (an unasked question) or 'refuting'? WP-2013 rewrote the comments to say refuting; if the ruling is capping, the code and those words change together, and an unreached candidate should say so in its own diagnostic.",
+   "settles": "AMBIGUITY_DISCREPANCY_SLACK's row, and Mike's answer 1 of 2026-12-23 on #1059 built: the unasked ambiguity caps under its own caveat."
   },
   "INDEX_BRAVAIS_AMBIGUOUS": {
    "condition": "Fires when the lattice reads a higher symmetry only at a loose tolerance in the sweep (BRAVAIS_OBLIQUITIES 0.5-3 deg for gemmi, BRAVAIS_SYMPREC_SIGMAS 1, 3, 10 x the cell esd for spglib) or the two tools disagree at their tightest (indexing/diagnostics.py:751).",
@@ -180,7 +175,8 @@
    "threshold": 3,
    "action": 3,
    "measured_on": "NIST SRM 660c LaB6 (lab Cu Ka, analyzer); IUCr CPD QPA round-robin qarr lab Cu Ka patterns (one source; corundum SRM 676a, zincite, zircon, brucite, magnetite, fluorite, cpd-1a); APS 11-BM NAC (synchrotron); GSAS-II LabData fluorapatite (lab); hl2 bare position list (unknown phase)",
-   "evidence": "The statistic is Le Page's (1982) obliquity via gemmi plus spglib's symprec (reduce.py:5, :117-123); the sweep values are rietx's. The act is the capping caveat `bravais_ambiguous` (consensus.py:723) and the lower system reported; nothing is refuted or removed. Unanimity on reporting the lower symmetry and capping high: yes, none found. A candidate with `bravais is None` gets the caveat with no diagnostic."
+   "evidence": "The statistic is Le Page's (1982) obliquity via gemmi plus spglib's symprec (reduce.py:5, :117-123); the sweep values are rietx's. The act is the capping caveat `bravais_ambiguous` (consensus.py:723) and the lower system reported; nothing is refuted or removed. Unanimity on reporting the lower symmetry and capping high: yes, none found. A candidate with `bravais is None` gets the caveat with no diagnostic.",
+   "settles": "BRAVAIS_OBLIQUITIES' and BRAVAIS_SYMPREC_SIGMAS' rows, which decide when it fires."
   },
   "INDEX_PREDICTED_BUT_ABSENT": {
    "condition": "Fires when the line screen counts predicted lines no extinction could remove with nothing above the picker's envelope: warning inside de Wolff's window (first twenty lines), info outside it (indexing/diagnostics.py:790).",
@@ -199,16 +195,6 @@
    "action": 3,
    "measured_on": "Already tiered: acceptance corpus finished searches, brucite a x 2 supercell, APS 11-BM NAC (synchrotron) P description (_audit.py:832).",
    "evidence": "Already tiered (tier 3, approved 2026-11-01, PR #1302): the row's tier is copied into every part. **Demotes a candidate:** it ranks directly below its parent and `supercell_refuted` is refuting, so it grades low; it stays in the list."
-  },
-  "INDEX_IMPURITY_LINES": {
-   "condition": "Fires on any validated candidate whose Pawley validation leaves at least one observed peak with no calculated reflection nearby (`lebail.unmatched_observed > 0`, indexing/diagnostics.py:833).",
-   "kind": 2,
-   "statistic": 3,
-   "threshold": 3,
-   "action": 3,
-   "measured_on": "WP-1041: 21 validated candidates on six known-cell datasets (NIST SRM 660c LaB6 (lab Cu Ka, analyzer); IUCr CPD QPA round-robin qarr lab Cu Ka patterns (one source; corundum SRM 676a, zincite, zircon, brucite, magnetite, fluorite, cpd-1a); APS 11-BM NAC (synchrotron); GSAS-II LabData fluorapatite (lab)).",
-   "evidence": "The count is deliberately not a caveat: WP-1041 measured it at 10-188 on correct cells, its level being the specimen's, and found it comparative only (consensus.py:652-663). The > 0 trigger is rietx's. The act is a per-candidate warning; it moves no grade or rank. Unanimity on the warning level: no, since on WP-1041's numbers it fires on the true cell of every validated dataset, including 11-BM NAC's truth with 188 unmatched against a CaF2 impurity.",
-   "question": "A warning that fires on correct cells by WP-1041's own measurement fails attention clause 1; should the count be a record field ranked across candidates (it is already `lebail.unmatched_observed`) with no per-candidate warning?"
   },
   "INDEX_BUDGET_EXHAUSTED": {
    "condition": "Fires when the whole-run ceiling's clock, not a user cancel, stopped the run, naming engines not run, systems truncated or not reached, and candidates not validated (indexing/engines.py:2314).",
@@ -256,7 +242,8 @@
    "threshold": 3,
    "action": 3,
    "measured_on": "Not measured in the code's comments by family; the constants' rows carry the evidence (indexing C4).",
-   "evidence": "The trigger is arithmetic on the corroboration count. The inlier acceptance is RANSAC's shape (Fischler & Bolles 1981, as INLIER_FRACTION cites) with rietx's numbers. The act is a second search on the same ceiling; it removes nothing and can add cells. Unanimity: no; DICVOL's absolute unindexed-line count is the dissenting default (DEFAULT_N_UNINDEXED's comment), and a looser acceptance can manufacture cells, which the code mitigates by reporting n_search_unindexed per candidate."
+   "evidence": "The trigger is arithmetic on the corroboration count. The inlier acceptance is RANSAC's shape (Fischler & Bolles 1981, as INLIER_FRACTION cites) with rietx's numbers. The act is a second search on the same ceiling; it removes nothing and can add cells. Unanimity: no; DICVOL's absolute unindexed-line count is the dissenting default (DEFAULT_N_UNINDEXED's comment), and a looser acceptance can manufacture cells, which the code mitigates by reporting n_search_unindexed per candidate.",
+   "settles": "Mike's answer 8 of 2026-12-23 on #1059 is tier 3 for the retries; the row waits for the inlier rule's numbers to be measured on a second family."
   },
   "INDEX_DOMINANT_ZONE": {
    "condition": "Fires when the merged harvest was empty and the trial_error probe found a cell in a system with at most DOMINANT_ZONE_MAX_DOF (2) metric degrees of freedom only at a wider index table (DOMINANT_ZONE_PROBE_LADDER 3, 5, 9; DOMINANT_ZONE_PROBE_SECONDS 30 s per rung) (indexing/trial_error.py:567).",
@@ -275,7 +262,8 @@
    "threshold": 3,
    "action": 3,
    "measured_on": "IUCr CPD QPA round-robin qarr lab Cu Ka patterns (one source; corundum SRM 676a, zincite, zircon, brucite, magnetite, fluorite, cpd-1a) corundum (median 0.060 deg from the certified positions against 0.0056 deg fitted sigma).",
-   "evidence": "The allowance's existence is measured and its value is a policy (DEFAULT_UNKNOWN_SHIFT_DEG's comment). The act widens every matching window and adds the capping caveat `shift_allowance_assumed` (consensus.py:720), which makes high unreachable on real data with no measured shift (indexing/CLAUDE.md). Unanimity on widening: yes, none found, since every indexing program takes a matching tolerance; on capping: yes, a cell found inside an assumed window has absorbed the shift."
+   "evidence": "The allowance's existence is measured and its value is a policy (DEFAULT_UNKNOWN_SHIFT_DEG's comment). The act widens every matching window and adds the capping caveat `shift_allowance_assumed` (consensus.py:720), which makes high unreachable on real data with no measured shift (indexing/CLAUDE.md). Unanimity on widening: yes, none found, since every indexing program takes a matching tolerance; on capping: yes, a cell found inside an assumed window has absorbed the shift.",
+   "settles": "DEFAULT_UNKNOWN_SHIFT_DEG's row."
   },
   "INDEX_SHIFT_FROM_PAIRS": {
    "condition": "Fires when the default pair screen (shift_from_pairs=True) measured a systematic shift from harmonic reflection pairs with no reference positions (indexing/workflow.py:610-617; engines.py:1362).",
@@ -284,7 +272,8 @@
    "threshold": 3,
    "action": 3,
    "measured_on": "NIST SRM 660c LaB6 (lab Cu Ka, analyzer) (0.037 deg allowance recovers the certificate); IUCr CPD QPA round-robin qarr lab Cu Ka patterns (one source; corundum SRM 676a, zincite, zircon, brucite, magnetite, fluorite, cpd-1a) corundum (WP-1038).",
-   "evidence": "The pair test (clustering against structureless replicates, WP-1038) is rietx's own. The act sets the window from the measured amplitude and lifts the `shift_allowance_assumed` cap (engines.py:1260-1263), which is what makes high reachable. Unanimity: no named dissenter for using a measured amplitude; the cause is left unnamed, as the code says."
+   "evidence": "The pair test (clustering against structureless replicates, WP-1038) is rietx's own. The act sets the window from the measured amplitude and lifts the `shift_allowance_assumed` cap (engines.py:1260-1263), which is what makes high reachable. Unanimity: no named dissenter for using a measured amplitude; the cause is left unnamed, as the code says.",
+   "settles": "PAIR_MIN_Z's and PAIR_MAX_P's rows, which decide when it fires."
   },
   "INDEX_SHIFT_DETECTED": {
    "condition": "Fires when a shift was measured against caller-supplied reference positions and the best template leaves the runner-up SEPARABILITY_MIN_SS_RATIO (2.0) times more residual (indexing/diagnostics.py:655; quality.py:207-216).",
@@ -293,7 +282,8 @@
    "threshold": 3,
    "action": 3,
    "measured_on": "Not measured on a family in the code; reachable only with reference_two_theta.",
-   "evidence": "The templates (constant, cos theta, sin 2theta) are the textbook peak-position aberrations and the fit is weighted least squares; the 2.0 ratio is rietx's (report/schemas.py:369, unaudited on its own row). The act is a warning advising the template and the instrument correction; it does not change the search beyond the measured allowance. Unanimity on naming the cause at a 2x residual ratio: no, a careful refiner with a narrow range would not correct an instrument fault from it."
+   "evidence": "The templates (constant, cos theta, sin 2theta) are the textbook peak-position aberrations and the fit is weighted least squares; the 2.0 ratio is rietx's (report/schemas.py:369, unaudited on its own row). The act is a warning advising the template and the instrument correction; it does not change the search beyond the measured allowance. Unanimity on naming the cause at a 2x residual ratio: no, a careful refiner with a narrow range would not correct an instrument fault from it.",
+   "settles": "A row for the 2.0 residual ratio in SEPARABILITY_MIN_SS_RATIO that covers indexing."
   },
   "INDEX_SHIFT_MODEL_AMBIGUOUS": {
    "condition": "Fires when a shift was measured against references and the templates are not separable at SEPARABILITY_MIN_SS_RATIO (2.0) (indexing/diagnostics.py:668).",
@@ -302,7 +292,8 @@
    "threshold": 3,
    "action": 3,
    "measured_on": "Not measured on a family in the code; reachable only with reference_two_theta.",
-   "evidence": "The cause depends on the range, so the code reports the amplitude, the collinearity and the template spread and names no fault, which is DESIGN.md Rule 1's third-kind posture. The 2.0 ratio is rietx's. Warning: the spread is a systematic to carry onto every position before quoting a cell."
+   "evidence": "The cause depends on the range, so the code reports the amplitude, the collinearity and the template spread and names no fault, which is DESIGN.md Rule 1's third-kind posture. The 2.0 ratio is rietx's. Warning: the spread is a systematic to carry onto every position before quoting a cell.",
+   "settles": "The same ratio's row as INDEX_SHIFT_DETECTED."
   },
   "INDEX_PRIOR_USED": {
    "condition": "Fires when the caller declared a cell, system or space-group prior; at warning when a prior lies outside the axis box and was not checked (indexing/priors.py:379, :387).",
@@ -359,7 +350,8 @@
    "threshold": 3,
    "action": 3,
    "measured_on": "IUCr CPD QPA round-robin qarr lab Cu Ka patterns (one source; corundum SRM 676a, zincite, zircon, brucite, magnetite, fluorite, cpd-1a) (satellite ratios 0.08-0.14); NIST SRM 660c LaB6 (lab Cu Ka, analyzer).",
-   "evidence": "The three-condition test is rietx's own; the thresholds are its satellite constants. **Removes a line:** `not_separable` is in PEAK_UNUSABLE_FLAGS, so the component is withheld from every engine and screen while it stays in the model. Unanimity: no named dissenter for withholding a residual-seeded satellite of a refuted fit, though WP-1043's tail census found real lines this family of screens catches. Its help text says 'did not survive the nested comparison', where the code's load-bearing condition is that the group fit is still refuted."
+   "evidence": "The three-condition test is rietx's own; the thresholds are its satellite constants. **Removes a line:** `not_separable` is in PEAK_UNUSABLE_FLAGS, so the component is withheld from every engine and screen while it stays in the model. Unanimity: no named dissenter for withholding a residual-seeded satellite of a refuted fit, though WP-1043's tail census found real lines this family of screens catches. Its help text says 'did not survive the nested comparison', where the code's load-bearing condition is that the group fit is still refuted.",
+   "settles": "Its threshold's row. The code reports and removes nothing, so it can take that row's tier."
   },
   "PEAK_UNRESOLVED_SHOULDER": {
    "condition": "Fires on components kept in a group where they never separated from a neighbour by half a FWHM (indexing/diagnostics.py:120).",
@@ -368,7 +360,8 @@
    "threshold": 3,
    "action": 1,
    "measured_on": "IUCr CPD QPA round-robin qarr lab Cu Ka patterns (one source; corundum SRM 676a, zincite, zircon, brucite, magnetite, fluorite, cpd-1a).",
-   "evidence": "Reports a flag; the line stays usable and its sigma carries the penalty (PEAK_UNUSABLE_FLAGS deliberately omits it). The half-FWHM separation is rietx's. Info, and nothing moves."
+   "evidence": "Reports a flag; the line stays usable and its sigma carries the penalty (PEAK_UNUSABLE_FLAGS deliberately omits it). The half-FWHM separation is rietx's. Info, and nothing moves.",
+   "settles": "Its threshold's row. The code reports and removes nothing, so it can take that row's tier."
   },
   "PEAK_UNRESOLVED_SPLIT": {
    "condition": "Fires on comparable components (area ratio at least PEAK_SATELLITE_MAX_RATIO 0.25) closer than Sparrow's limit for the group's fitted shape; each pair is reported as one line with a widened sigma (indexing/diagnostics.py:144).",
@@ -377,7 +370,8 @@
    "threshold": 3,
    "action": 3,
    "measured_on": "IUCr CPD QPA round-robin qarr lab Cu Ka patterns (one source; corundum SRM 676a, zincite, zircon, brucite, magnetite, fluorite, cpd-1a) (789 to 782 usable over 16 patterns); synthetic flat-topped silicon (#728, 34 to 18).",
-   "evidence": "The statistic is Sparrow's resolution criterion for the fitted shape (peakfit.unresolved_mates). The 0.25 ratio is rietx's. **Removes a line:** the merged component is `unresolved_split`, in PEAK_UNUSABLE_FLAGS, and the stronger one's sigma is widened to reach it. Unanimity: yes, none found, for not offering two lines no shape can resolve."
+   "evidence": "The statistic is Sparrow's resolution criterion for the fitted shape (peakfit.unresolved_mates). The 0.25 ratio is rietx's. **Removes a line:** the merged component is `unresolved_split`, in PEAK_UNUSABLE_FLAGS, and the stronger one's sigma is widened to reach it. Unanimity: yes, none found, for not offering two lines no shape can resolve.",
+   "settles": "Its threshold's row. The code reports and removes nothing, so it can take that row's tier."
   },
   "PEAK_WIDTH_CAPPED": {
    "condition": "Fires on components whose fitted width ran into the upper bound, PEAK_WIDTH_BOUND_FACTORS[1] (5) times the group's seed width (indexing/diagnostics.py:158).",
@@ -386,7 +380,8 @@
    "threshold": 3,
    "action": 3,
    "measured_on": "IUCr CPD QPA round-robin qarr lab Cu Ka patterns (one source; corundum SRM 676a, zincite, zircon, brucite, magnetite, fluorite, cpd-1a) (6 components, all I/sigma <= 3.9); synthetic steep-background silicon (#728, 129).",
-   "evidence": "A bound hit is arithmetic; the factor 5 is rietx's. **Removes a line:** `width_capped` is in PEAK_UNUSABLE_FLAGS. Unanimity: no, a refiner indexing a broad second phase or a nanocrystalline line would keep a hump the law calls too wide, and the code's suggestion says to pick it separately."
+   "evidence": "A bound hit is arithmetic; the factor 5 is rietx's. **Removes a line:** `width_capped` is in PEAK_UNUSABLE_FLAGS. Unanimity: no, a refiner indexing a broad second phase or a nanocrystalline line would keep a hump the law calls too wide, and the code's suggestion says to pick it separately.",
+   "settles": "Its threshold's row. The code reports and removes nothing, so it can take that row's tier."
   },
   "PEAK_AXIAL_TAIL": {
    "condition": "Fires on weak components within PEAK_AXIAL_TAIL_MAX_FWHM (3.5) FWHM of a stronger group-mate on the side axial divergence points (indexing/diagnostics.py:177).",
@@ -395,7 +390,8 @@
    "threshold": 3,
    "action": 1,
    "measured_on": "NIST SRM 660c LaB6 (lab Cu Ka, analyzer) (farthest tail 2.99 FWHM; five components carry 125 ppm of cell bias); one family.",
-   "evidence": "The one-sided 90-degree flip is the aberration's physics; the weak-ratio reuse and the 3.5 reach are rietx's, measured on SRM 660c only. Reported, not removed (absent from PEAK_UNUSABLE_FLAGS): info and nothing moves."
+   "evidence": "The one-sided 90-degree flip is the aberration's physics; the weak-ratio reuse and the 3.5 reach are rietx's, measured on SRM 660c only. Reported, not removed (absent from PEAK_UNUSABLE_FLAGS): info and nothing moves.",
+   "settles": "Its threshold's row. The code reports and removes nothing, so it can take that row's tier."
   },
   "PEAK_KALPHA2_RESIDUAL": {
    "condition": "Fires on components at a strong group-mate's predicted Kalpha2 maximum, within the mate's own FWHM, at a few per cent of its area (indexing/diagnostics.py:191; pick.py:611).",
@@ -404,7 +400,8 @@
    "threshold": 3,
    "action": 1,
    "measured_on": "NIST SRM 660c LaB6 (lab Cu Ka, analyzer) (3 % of area, WP-1028 census).",
-   "evidence": "The position is predicted from the declared doublet splitting, so the statistic is physics; the area bound is rietx's. Reported, not removed: info and nothing moves, although its suggestion says to exclude the component before indexing."
+   "evidence": "The position is predicted from the declared doublet splitting, so the statistic is physics; the area bound is rietx's. Reported, not removed: info and nothing moves, although its suggestion says to exclude the component before indexing.",
+   "settles": "Its threshold's row. The code reports and removes nothing, so it can take that row's tier."
   },
   "PEAK_KALPHA2_ALIAS": {
    "condition": "Fires when detection dropped candidates within PEAK_ALIAS_TOL_FWHM_FRAC (0.3) of a FWHM, plus one sampling step, of a stronger candidate's Bragg-predicted Kalpha2 position (indexing/diagnostics.py:402).",
@@ -413,7 +410,8 @@
    "threshold": 3,
    "action": 3,
    "measured_on": "Synthetic Cu Ka pattern; IUCr CPD QPA round-robin qarr lab Cu Ka patterns (one source; corundum SRM 676a, zincite, zircon, brucite, magnetite, fluorite, cpd-1a) (cpd-4, corundum, thresholds 1.9).",
-   "evidence": "The Kalpha2 position is physics (the declared wavelengths); the 0.3 tolerance is rietx's. **Removes a line:** the candidates are dropped before any fit and never enter the list. Unanimity: a dissenter exists, a refiner whose genuine weak line aliases onto a Kalpha2 position, which is why the positions are reported."
+   "evidence": "The Kalpha2 position is physics (the declared wavelengths); the 0.3 tolerance is rietx's. **Removes a line:** the candidates are dropped before any fit and never enter the list. Unanimity: a dissenter exists, a refiner whose genuine weak line aliases onto a Kalpha2 position, which is why the positions are reported.",
+   "settles": "Its threshold's row. The code reports and removes nothing, so it can take that row's tier."
   },
   "PEAK_CONTAMINATION_LINE": {
    "condition": "Fires on lines flagged `ghost_kbeta` or `ghost_tungsten` by the joint screen (several strong parents at one common ratio, GHOST_MIN_PARENTS 5, background/diagnostics.py:206) (indexing/diagnostics.py:204).",
@@ -422,7 +420,7 @@
    "threshold": 3,
    "action": 3,
    "measured_on": "17 bundled monochromated patterns (20 flags to none after the joint rule, WP-1442); IUCr CPD QPA round-robin qarr lab Cu Ka patterns (one source; corundum SRM 676a, zincite, zircon, brucite, magnetite, fluorite, cpd-1a).",
-   "evidence": "The Kbeta and W Lalpha positions are emission physics; the joint ratio rule and the GHOST_* numbers are rietx's (WP-2002 B13 proposes their tiers here). **Removes a line:** both flags are in PEAK_UNUSABLE_FLAGS, excluded and never subtracted. Unanimity: yes for a confirmed common-ratio leak, none found."
+   "evidence": "Yue kept the exclusion on 2026-12-22 (tier 3, dated that day in _audit.py), with the domain stated: tested only on copper lab data, detection proven only on simulated leaks. The code names each line, its parent, the ratio and the call that keeps it, on the peak list and on the indexing result."
   },
   "PEAK_ASYMMETRY_UNMODELLED": {
    "condition": "Fires on lines whose residual's odd-cubic projection exceeds PEAK_ASYMMETRY_MIN_SIGMA (4) in |t| (indexing/diagnostics.py:214).",
@@ -431,7 +429,8 @@
    "threshold": 3,
    "action": 3,
    "measured_on": "Not measured on a named family in the constant's comment.",
-   "evidence": "The odd-cubic projection is rietx's statistic and 4 sigma its threshold. Reported, not removed; warning because the position, and so the cell, is pulled towards the tail."
+   "evidence": "The odd-cubic projection is rietx's statistic and 4 sigma its threshold. Reported, not removed; warning because the position, and so the cell, is pulled towards the tail.",
+   "settles": "Its threshold's row. The code reports and removes nothing, so it can take that row's tier."
   },
   "PEAK_EXPECTED_FALSE_LINES": {
    "condition": "Fires on every detected fitted list, stating the Benjamini-Hochberg bar at PEAK_FDR_Q (0.01) over the pattern's resolution elements and the expected number of noise lines kept (indexing/diagnostics.py:247).",
@@ -441,7 +440,8 @@
    "action": 3,
    "measured_on": "Synthetic steep-background silicon (#728: 24 of 26 off-lattice components marked, no silicon line); IUCr CPD QPA round-robin qarr lab Cu Ka patterns (one source; corundum SRM 676a, zincite, zircon, brucite, magnetite, fluorite, cpd-1a); GSAS-II LabData fluorapatite (lab).",
    "evidence": "The statistic is Benjamini & Hochberg (1995, J. R. Stat. Soc. B 57, 289), as PEAK_FDR_Q cites; q = 0.01 is rietx's. The act: `weak_line` components stay usable but are excluded from the set that drives the search (PEAK_UNDRIVEN_FLAGS, schemas/indexing.py:872). Info, always emitted by design ('a peak list that never states its null is the defect').",
-   "question": "Attention clause 1: an info code emitted on every detected list; should the expected false-line count be a record field on the PeakList with its help entry, leaving the weak_line flags as the per-line statement?"
+   "question": "Attention clause 1: an info code emitted on every detected list; should the expected false-line count be a record field on the PeakList with its help entry, leaving the weak_line flags as the per-line statement?",
+   "settles": "Demotion to a field on the peak list, since it fires on every detected list (attention clause 1). The field's public name is Yue's."
   },
   "PEAK_SHOULDER_SEEDED": {
    "condition": "Fires when detection offered curvature seeds for components with no local maximum, which Delta-BIC then kept or dropped (indexing/diagnostics.py:412).",
@@ -459,7 +459,8 @@
    "threshold": 3,
    "action": 3,
    "measured_on": "Third-party lab data (WP-1028 census); the ProfileTCHZ default on lab data (ratio near 13); #249's refinement.",
-   "evidence": "Rank-then-measure on twelve lines is rietx's (WP-1028); the factor 3 is chosen loose on purpose (diagnostics.py:62-67). Broadened specimen or wrong instrument depends on facts outside the pattern, so the code names both readings (third kind). Warning; on the indexing path detection rescales seeds and windows by `width_scale` whatever the ratio. Unanimity on the warning: no, a refiner of a nanocrystalline specimen broadened more than threefold reads it as the finding it is."
+   "evidence": "Rank-then-measure on twelve lines is rietx's (WP-1028); the factor 3 is chosen loose on purpose (diagnostics.py:62-67). Broadened specimen or wrong instrument depends on facts outside the pattern, so the code names both readings (third kind). Warning; on the indexing path detection rescales seeds and windows by `width_scale` whatever the ratio. Unanimity on the warning: no, a refiner of a nanocrystalline specimen broadened more than threefold reads it as the finding it is.",
+   "settles": "Its threshold's row. The code reports and removes nothing, so it can take that row's tier."
   },
   "INDEX_VOLUME_TOO_LARGE": {
    "condition": "Fires on a candidate carrying `volume_too_large`: its volume is over VOLUME_ENVELOPE_SLACK (1.5) times Smith's (1977) volume estimate from the N-th line for its system (consensus.py:730-731; indexing/diagnostics.py:889). The search ceiling applies the same bound, so it fires only on a cell a declared max_volume let past it.",
@@ -507,7 +508,8 @@
    "measured_on": "not measured (cost per fit ~0.6 s quoted in the comment)",
    "proposed": 1,
    "evidence": "A cap on which candidates are checked, built so it never removes a candidate the gate could call high: tests/test_indexing_consensus.py:518-529 (test_the_expensive_checks_cover_every_promotable_candidate) asserts the promotable set is always inside it. Unchecked candidates are floored by geometric_ambiguity and carry no validation record, which the result shows per candidate.",
-   "question": "Is this tier 1 as a cap whose report is complete inside it (every promotable candidate checked, tested), or tier 3 because under a binding ceiling more checked candidates compete for the validation reserve and the validation records a reader sees for ranks 1-3 depend on it (consensus.py:94)?"
+   "question": "Is this tier 1 as a cap whose report is complete inside it (every promotable candidate checked, tested), or tier 3 because under a binding ceiling more checked candidates compete for the validation reserve and the validation records a reader sees for ranks 1-3 depend on it (consensus.py:94)?",
+   "settles": "Mike's answer 1 of 2026-12-23 on #1059 built: the unasked ambiguity caps under its own caveat. Until then the count decides what an unchecked cell grades."
   },
   "rietx.indexing.engines.MAX_PREDICTED_REFLECTIONS": {
    "role": "cap",
@@ -515,7 +517,8 @@
    "measured_on": "not measured on a family; a runaway synthetic cell in tests/test_indexing_engines.py:374",
    "proposed": 1,
    "evidence": "A crash guard (the module docstring's 1.6 PiB case): two million triples is ~48 MB, and the comment says no legitimate cell in a bounded search reaches it. tests/test_indexing_engines.py:374 shows a runaway cell exceeds it; no test shows that every cell inside the default box (max_d_axis 25 Å) at the shortest bundled wavelength stays below it.",
-   "question": "Should a test pin that the largest default-box cell at 11-BM NAC's 0.414 Å and its 2θ range predicts fewer than MAX_PREDICTED_REFLECTIONS, so the guard is shown never to refuse a reachable cell (engines.py:82)?"
+   "question": "Should a test pin that the largest default-box cell at 11-BM NAC's 0.414 Å and its 2θ range predicts fewer than MAX_PREDICTED_REFLECTIONS, so the guard is shown never to refuse a reachable cell (engines.py:82)?",
+   "settles": "A report when it refuses a cell. It counts the index box and not the sphere, so an oblique 20 A cell over a whole Mo sphere passes 2 million."
   },
   "rietx.indexing.engines.DEDUP_VOLUME_RTOL": {
    "role": "tolerance",
@@ -523,7 +526,8 @@
    "measured_on": "bethanechol set F and qarr corundum harvests (WP-1509), synthetic twins",
    "proposed": "invariant",
    "evidence": "A gate on comparisons whose answer is already known, measured to change no group: tests/test_indexing_engines.py:1369 (test_the_fast_dedup_groups_exactly_as_the_plain_pass) builds cousins inside the gate and twins the χ² merges across 0.6 % of volume and asserts every group, its order and members equal the plain pass.",
-   "question": "The invariance rests on the χ² never merging two lattices more than 1 % apart in volume; is that bounded for a candidate with a very large cov_af, or should the test add one (engines.py:88)?"
+   "question": "The invariance rests on the χ² never merging two lattices more than 1 % apart in volume; is that bounded for a candidate with a very large cov_af, or should the test add one (engines.py:88)?",
+   "settles": "A test with a candidate whose covariance is large, since its volume can differ by more than 1 % and still pass the equality test. On precise synthetic lists it moved none of 36 (2026-12-23)."
   },
   "rietx.indexing.engines.DEDUP_STACK_FIRST": {
    "role": "count",
@@ -544,9 +548,8 @@
    "role": "threshold",
    "decides": "The longest principal d-spacing a search considers, the upper edge of the box every engine searches (engines.py:103).",
    "measured_on": "bethanechol published peak sets (longest axis 15.9 Å)",
-   "proposed": 3,
-   "evidence": "rietx's own: the comment justifies 25 Å by small-molecule organics and the bethanechol benchmark's 15.9 Å axis, one family. A cell with a longer axis is never found and the result does not say the box excluded it beyond spec_notes.",
-   "question": "Is there an indexing program default for the longest axis in the repo's survey (docs/practice.md has none), and should a run whose envelope exceeds the box say so (engines.py:103)?"
+   "proposed": 2,
+   "evidence": "DICVOL06 AMAX, BMAX and CMAX default to 25 Å and TREOR90 CEM = 25 Å (docs/practice.md § The search domain an indexing program starts from), tier 2 since the 2026-12-22 ruling."
   },
   "rietx.indexing.engines.DEFAULT_MIN_VOLUME": {
    "role": "threshold",
@@ -568,36 +571,39 @@
    "decides": "The low-Q pool, as a multiple of n_search_lines, from which the strongest driven lines are drawn (engines.py:164).",
    "measured_on": "WP-1039: 11-BM NAC, qarr corundum and zircon, NIST SRM 660c, the indexing acceptance file",
    "proposed": 3,
-   "evidence": "Not answer-invariant: the comment measures NAC's driven truth lines 20 to 18, corundum 19 to 17, zircon 18 to 17 against the unbounded rule, every acceptance row passing either way, and the cost 72 s to 26 s on corundum's trigonal unit. Three unrelated families (NIST lab, qarr lab, 11-BM synchrotron); no program ranks the driven lines by intensity (docs/practice.md:725-733), so the rule sits outside existing practice and names its reason."
+   "evidence": "Not answer-invariant: the comment measures NAC's driven truth lines 20 to 18, corundum 19 to 17, zircon 18 to 17 against the unbounded rule, every acceptance row passing either way, and the cost 72 s to 26 s on corundum's trigonal unit. Three unrelated families (NIST lab, qarr lab, 11-BM synchrotron); no program ranks the driven lines by intensity (docs/practice.md:725-733), so the rule sits outside existing practice and names its reason.",
+   "settles": "Mike's approval at tier 3. Four families stand behind it."
   },
   "rietx.indexing.engines.DEFAULT_N_UNINDEXED": {
    "role": "threshold",
    "decides": "How many driven lines a cell may leave unindexed and still be accepted on the default first pass, and on a list with no anchor (engines.py:173, SearchSpec.miss_budget).",
    "measured_on": "not measured as a value; the inlier retry's measurements are on synthetic Si",
    "proposed": 3,
-   "evidence": "The comment cites DICVOL06's reported gain from an impurity tolerance but names no DICVOL default count, and Bergmann et al. (2004) record manual runs tolerating 8-10 unindexed lines (docs/practice.md:717). The value 2 is rietx's own, with the failure case stated (more off-lattice lines than the cap complete as no cell, fixed by the inlier retry).",
-   "question": "Does DICVOL06's manual give a default count of impurity lines (dicvol06.inf), which would make the default tier 2 if 2 sits inside the programs' range (engines.py:173)?"
+   "evidence": "rietx's own. DICVOL06's N_IMP is the user's and its input description states no default; TREOR90's NIX = 1 is a stop rule on the lines left unindexed (docs/practice.md § The search domain an indexing program starts from). Two sits outside the one program default read."
   },
   "rietx.indexing.engines.INLIER_FRACTION": {
    "role": "threshold",
    "decides": "Under the inlier rule, the fraction of driven lines a cell must index to be accepted, used on the retry after a first pass finds no agreement (engines.py:205).",
    "measured_on": "one synthetic Si pattern with twelve planted lines; SRM 660c LaB6 for the retry-only ruling",
    "proposed": 3,
-   "evidence": "rietx's own on one synthetic family: 0.6 is that measurement's 12 of 20, 0.7 and 0.75 lose the truth there. Le Bail (2004, Powder Diffr. 19, 249)'s under-35 %-impurity bound is the published range it sits inside, and the retry-after-silence shape has precedent (Bergmann et al. 2004, DICVOL91's advice, docs/practice.md:730-731)."
+   "evidence": "rietx's own on one synthetic family: 0.6 is that measurement's 12 of 20, 0.7 and 0.75 lose the truth there. Le Bail (2004, Powder Diffr. 19, 249)'s under-35 %-impurity bound is the published range it sits inside, and the retry-after-silence shape has precedent (Bergmann et al. 2004, DICVOL91's advice, docs/practice.md:730-731).",
+   "settles": "Mike's answer 8 of 2026-12-23 on #1059 is tier 3 for the retries; the row waits for the inlier rule's numbers to be measured on a second family."
   },
   "rietx.indexing.engines.INLIER_DOF_MARGIN": {
    "role": "threshold",
    "decides": "Inliers beyond the metric's degrees of freedom the inlier rule requires; binds only on short lists (engines.py:211).",
    "measured_on": "not measured",
    "proposed": 3,
-   "evidence": "Fischler and Bolles (1981)'s RANSAC acceptance gives the shape (a minimal subset plus verification), not the number four; a paper that tests a formula does not test the numbers inside it (generality.md § The rule, 2026-11-05)."
+   "evidence": "Fischler and Bolles (1981)'s RANSAC acceptance gives the shape (a minimal subset plus verification), not the number four; a paper that tests a formula does not test the numbers inside it (generality.md § The rule, 2026-11-05).",
+   "settles": "Mike's answer 8 of 2026-12-23 on #1059 is tier 3 for the retries; the row waits for the inlier rule's numbers to be measured on a second family."
   },
   "rietx.indexing.engines.ANCHOR_LINES": {
    "role": "threshold",
    "decides": "How many of the strongest driven lines every accepted cell must index, also a prune for the exhaustive engine (engines.py:222).",
    "measured_on": "one synthetic Si pattern (8 anchors put a planted line among them)",
    "proposed": 3,
-   "evidence": "rietx's own, one synthetic family; a position-only list has no anchor and keeps DEFAULT_N_UNINDEXED. A cell missing one of the five strongest lines is never returned, an action whose dissenter would be a refiner whose strongest line is an impurity's."
+   "evidence": "rietx's own, one synthetic family; a position-only list has no anchor and keeps DEFAULT_N_UNINDEXED. A cell missing one of the five strongest lines is never returned, an action whose dissenter would be a refiner whose strongest line is an impurity's.",
+   "settles": "Mike's approval at tier 3, after a second and a third unrelated family measure it. One family stands behind it now."
   },
   "rietx.indexing.engines.DRIVEN_MIN_LINES": {
    "role": "arithmetic",
@@ -610,23 +616,26 @@
    "role": "tolerance",
    "decides": "The systematic 2θ allowance added in quadrature to every line's σ when no shift is measured, the cap on the width-derived allowance (engines.py:266).",
    "measured_on": "qarr corundum (SRM 676a), NIST SRM 660c (where 0.060° manufactured a wrong high cell)",
-   "proposed": 2,
-   "evidence": "The indexing programs' default matching windows bracket it: DICVOL06 0.03° 2θ (dicvol06.inf:139-157), ITO15 TOLG 0.06° (ito15.inf:337-342), TOPAS index_max_th2_error 0.05° (inferred from a summarised manual fetch), docs/practice.md:279-286; a value between two programs' values is inside the range. Every result reports it as INDEX_SHIFT_ALLOWANCE, and shift_allowance_assumed keeps high unreachable on real data.",
-   "question": "The seven programs of generality.md's tier 2 are Rietveld programs; DICVOL06 and ITO15 are indexing programs, which the WP names as tier-2 sources for indexing, and TOPAS's 0.05 degrees is inferred, not read (docs/practice.md:280). Does an indexing program's default count here, or is this tier 3 on the corundum and SRM 660c measurements?"
+   "proposed": 3,
+   "evidence": "rietx's own on corundum and SRM 660c. The earlier tier-2 proposal compared unlike quantities: DICVOL06's 0.03° and ITO15's 0.06° are whole match windows, and this 0.05° enters as a σ that k_sigma = 3 multiplies, so its window is 0.15° or more on a laboratory pattern, over twice the widest program default read.",
+   "question": "Is a match window over twice ITO15's the right default when no shift was measured?",
+   "settles": "Mike's approval at tier 3 after a third unrelated family. The judge failed it at tier 2 on 2026-12-23: with 3 sigma the window is over twice any fixed one a program uses."
   },
   "rietx.indexing.engines.WIDTH_ALLOWANCE_FWHM": {
    "role": "tolerance",
    "decides": "When the pair screen declines on a picked list, the allowance is this multiple of the usable lines' lower-quartile FWHM, capped at DEFAULT_UNKNOWN_SHIFT_DEG (engines.py:290, width_allowance).",
    "measured_on": "one synthetic Si twin of F2's T5 arms (λ 0.8257 Å, FWHM 0.021°)",
    "proposed": 3,
-   "evidence": "rietx's own on one synthetic family; no surveyed program scales its window with the peak width (docs/practice.md:292-293), so the choice sits outside practice and names its reason (the 0.05° window is two to six FWHM on high-resolution data). It needs the inlier rule, and the shift stays unmeasured and reported."
+   "evidence": "rietx's own on one synthetic family; no surveyed program scales its window with the peak width (docs/practice.md:292-293), so the choice sits outside practice and names its reason (the 0.05° window is two to six FWHM on high-resolution data). It needs the inlier rule, and the shift stays unmeasured and reported.",
+   "settles": "Mike's approval at tier 3, after a second and a third unrelated family measure it. One family stands behind it now."
   },
   "rietx.indexing.engines.WIDTH_ALLOWANCE_QUANTILE": {
    "role": "threshold",
    "decides": "Which quantile of the usable lines' FWHM the width allowance multiplies (engines.py:293).",
    "measured_on": "one synthetic Si twin (with WIDTH_ALLOWANCE_FWHM)",
    "proposed": 3,
-   "evidence": "rietx's own, argued (the picker's junk components are the broad ones) and measured only jointly with WIDTH_ALLOWANCE_FWHM on one synthetic family."
+   "evidence": "rietx's own, argued (the picker's junk components are the broad ones) and measured only jointly with WIDTH_ALLOWANCE_FWHM on one synthetic family.",
+   "settles": "Mike's approval at tier 3, after a second and a third unrelated family measure it. One family stands behind it now."
   },
   "rietx.indexing.engines.DEFAULT_BUDGET_SECONDS": {
    "role": "budget",
@@ -634,7 +643,8 @@
    "measured_on": "WP-1042 corpus re-measure; bethanechol set F (WP-1046); #1374's synthetic monoclinic and orthorhombic lists",
    "proposed": 3,
    "evidence": "Not answer-invariant: a truncated unit can omit the truth or a finder, and WP-1046 measured a cap interacting with it (bethanechol set F's truth present at 5 s and 15 s, absent at 30 s and 60 s before the pool fix). No program default in the repo (DICVOL04 runs to 3770 s); under quick, #1374 measured the 30 s slice never worse than a ceiling-sized unit on 15 rows.",
-   "question": "Issue #1374 asks whether a declared ceiling should cap each unit at a share, min(budget_seconds, T_search / n_engines), since one unit can hold the whole ceiling when a caller raises budget_seconds to it; adopt it, and per engine or over the remaining units (engines.py:296)?"
+   "question": "Issue #1374 asks whether a declared ceiling should cap each unit at a share, min(budget_seconds, T_search / n_engines), since one unit can hold the whole ceiling when a caller raises budget_seconds to it; adopt it, and per engine or over the remaining units (engines.py:296)?",
+   "settles": "Mike's answer 5 of 2026-12-23 on #1059: tier 3 once #2525 is fixed."
   },
   "rietx.indexing.engines.DEFAULT_MAX_CANDIDATES": {
    "role": "cap",
@@ -642,7 +652,8 @@
    "measured_on": "bethanechol set F (WP-1046); a synthetic cubic list in tests/test_indexing_consensus.py:499-515; the synthetic cubic list of clash M1 at max_candidates 12 and 1 (PR #1591 review)",
    "proposed": "unaudited",
    "evidence": "No tier proposed: the tier-1 proposal (a listing cap) is withdrawn, because the cap is not answer-invariant. It is applied once, at the layer whose ordering is authoritative (WP-1046 moved it off the units), and INDEX_CANDIDATES_TRUNCATED states the truncation (tests/test_indexing_consensus.py:505-515). But it also sets the panel population: fom_panel_disagrees is computed over the truncated list (consensus.py:497-510, cut at engines.py:2095) and is refuting (schemas/indexing.py:703-706), so the cap decides whether every candidate grades low. Measured on M1's synthetic cubic list (preset full): at 12 the top candidate carries geometric_ambiguity, fom_panel_disagrees and not_validated; at 1 the refuting fom_panel_disagrees is gone. The pick did not change there, since geometric_ambiguity still refutes; where nothing else refutes (K9's LaB6 row), the cap decides best_or_none and the CLI exit code.",
-   "question": "Which tier, now that the cap sets the panel population (clash K9)? Tier 1 holds only if the panel is read over the whole merge or per candidate (K9's own question). Also: the test asserts the truncation note fires but not its count, and WP-2112 (#1375) reports an engine's own first cell dropped from the twelve because every corroborated cell sorts above it (engines.py:316)."
+   "question": "Which tier, now that the cap sets the panel population (clash K9)? Tier 1 holds only if the panel is read over the whole merge or per candidate (K9's own question). Also: the test asserts the truncation note fires but not its count, and WP-2112 (#1375) reports an engine's own first cell dropped from the twelve because every corroborated cell sorts above it (engines.py:316).",
+   "settles": "Mike's answer 3 of 2026-12-23 on #1059 built. The panel's population is what the cap still moves."
   },
   "rietx.indexing.engines.ENGINE_POOL_MULTIPLE": {
    "role": "cap",
@@ -650,7 +661,8 @@
    "measured_on": "bethanechol set F only (WP-1026's sweep)",
    "proposed": 3,
    "evidence": "rietx's own on one family: five makes the default pool the measured 60, at which set F's truth returns ranked 3rd; a pool of 200 cost 91.6 s against 90.7 s at 12. Smaller multiples were not measured, and a cut above the ranking layer is a ranking (WP-1046), so the pool decides what consensus can rank; INDEX_CANDIDATES_TRUNCATED flags it at the pool.",
-   "question": "Should a second and third family (a low-symmetry synthetic list, a qarr pattern) measure that the truth survives the unit pool before the multiple is kept (engines.py:331)?"
+   "question": "Should a second and third family (a low-symmetry synthetic list, a qarr pattern) measure that the truth survives the unit pool before the multiple is kept (engines.py:331)?",
+   "settles": "Mike's approval at tier 3, after a second and a third unrelated family measure it. One family stands behind it now."
   },
   "rietx.indexing.engines.MIN_AGREEMENT": {
    "role": "threshold",
@@ -724,7 +736,8 @@
    "measured_on": "not measured",
    "proposed": 3,
    "evidence": "Not shown invariant: indexing/CLAUDE.md § More rules records that solution_key's quantised key, claimed before scoring, lost a cubic-I truth and fired INDEX_DOMINANT_ZONE for two years (WP-1041). No test names the value.",
-   "question": "Should an invariance or sweep test bound the 1e-3 grid against the corpus, since a dedup key claimed before scoring can fail with a wrong answer (engines.py:1681)?"
+   "question": "Should an invariance or sweep test bound the 1e-3 grid against the corpus, since a dedup key claimed before scoring can fail with a wrong answer (engines.py:1681)?",
+   "settles": "Mike's approval at tier 3, after a monoclinic list and the corundum pattern. A third of it moved none of 16 synthetic lists, and three times it moved three (2026-12-23)."
   },
   "rietx.indexing.engines.QUICK_TOTAL_BUDGET_SECONDS": {
    "role": "budget",
@@ -732,7 +745,8 @@
    "measured_on": "WP-1042 task-0 re-measure: six corpus quick runs (NIST SRM 660c, qarr corundum, zincite, zircon, fluorite, 11-BM NAC, GSAS-II FAP), macOS arm64",
    "proposed": 3,
    "evidence": "Not answer-invariant: it decides which systems the shortlist can contain. Measured, the truth's own system completed inside it on every corpus run (115-126 s wall), four unrelated families, all high-symmetry; the stated failure is the trailing low-symmetry systems it cuts, reported by INDEX_BUDGET_EXHAUSTED. Rule 1's token clause is the case for it (a first answer in one call where the full run reaches 440 s); the case against is a low-symmetry cell the bound leaves off the list, as #1374's all-systems monoclinic rows return nothing at a 30-60 s ceiling (issue #1374).",
-   "question": "The corpus is high-symmetry; should the ceiling be re-measured on a low-symmetry family (bethanechol, #1374's synthetic monoclinic list) before it is kept, and is the SEARCH_PRESETS dict, which the audit walk cannot see, to be recorded on this row (engines.py:2345, :2391)?"
+   "question": "The corpus is high-symmetry; should the ceiling be re-measured on a low-symmetry family (bethanechol, #1374's synthetic monoclinic list) before it is kept, and is the SEARCH_PRESETS dict, which the audit walk cannot see, to be recorded on this row (engines.py:2345, :2391)?",
+   "settles": "Mike's answer 5 of 2026-12-23 on #1059: tier 3 once #2525 is fixed."
   },
   "rietx.indexing.engines.VALIDATION_RESERVE_FRACTION": {
    "role": "budget",
@@ -776,7 +790,8 @@
    "measured_on": "WP-1018's pull ensemble (a single line and a lab doublet)",
    "proposed": 3,
    "evidence": "rietx's own 3σ on a σ measured to be calibrated (pull mean +0.03, std 0.97; −0.08, 0.98 on a doublet), the same shape as the absent-phase hold's 3σ, which generality.md § The rule puts on trial under the mechanical ground. The families behind WP-1018's pulls are not named in the comment.",
-   "question": "Is a 3σ window on a calibrated σ tier 1 (Gaussian arithmetic, once the calibration is tested) or tier 3 (a chosen coverage), and which families did WP-1018's pull ensemble use (fom.py:45)?"
+   "question": "Is a 3σ window on a calibrated σ tier 1 (Gaussian arithmetic, once the calibration is tested) or tier 3 (a chosen coverage), and which families did WP-1018's pull ensemble use (fom.py:45)?",
+   "settles": "A test that sigma is calibrated on real lists. On a calibrated sigma, 3 is Gaussian arithmetic."
   },
   "rietx.indexing.fom.LINE_COINCIDENCE_RTOL": {
    "role": "numerical floor",
@@ -812,21 +827,24 @@
    "decides": "The relative axis-equality tolerance used to classify a prior cell's crystal system, which sets where the prior is checked and which system jumps the queue (priors.py:71).",
    "measured_on": "not measured",
    "proposed": 3,
-   "evidence": "rietx's own, inside an opt-in (SearchSpec.prior_cells defaults to empty) but used once the switch is on, so tiered on its own (generality.md § Caller, condition 2). A misclassified prior fails its own check; the engines still search every system."
+   "evidence": "rietx's own, inside an opt-in (SearchSpec.prior_cells defaults to empty) but used once the switch is on, so tiered on its own (generality.md § Caller, condition 2). A misclassified prior fails its own check; the engines still search every system.",
+   "settles": "A test over cells as people quote them, rounded and near a higher symmetry. The class sets where a prior is checked."
   },
   "rietx.indexing.priors.CLASSIFY_ATOL_DEG": {
    "role": "tolerance",
    "decides": "The absolute angle-equality tolerance (deg) used to classify a prior cell's crystal system (priors.py:72).",
    "measured_on": "not measured",
    "proposed": 3,
-   "evidence": "rietx's own, inside the opt-in priors and used once a prior is supplied; no comment of its own beyond CLASSIFY_RTOL's."
+   "evidence": "rietx's own, inside the opt-in priors and used once a prior is supplied; no comment of its own beyond CLASSIFY_RTOL's.",
+   "settles": "The same test as CLASSIFY_RTOL."
   },
   "rietx.indexing.priors.MAX_PRIOR_PASSES": {
    "role": "count",
    "decides": "How many assign-refine passes a prior cell gets before its assignment is taken as settled (priors.py:76).",
    "measured_on": "not measured",
    "proposed": 3,
-   "evidence": "rietx's own, said to match the engines' own leaves; inside the opt-in priors."
+   "evidence": "rietx's own, said to match the engines' own leaves; inside the opt-in priors.",
+   "settles": "A test that a prior's assignment settles inside the passes, or a report when it does not."
   },
   "rietx.indexing.priors.MAX_PRIOR_INDEX": {
    "role": "cap",
@@ -834,14 +852,16 @@
    "measured_on": "not measured",
    "proposed": 3,
    "evidence": "A guard after the MAX_TRIAL_HKL precedent, inside the opt-in priors; a refused prior is reported rather than capped, but no test or measurement in the repo bounds the value.",
-   "question": "Is this a tier-1 computational guard (refused and reported), or tier 3 as a number that decides which priors are checked (priors.py:82)?"
+   "question": "Is this a tier-1 computational guard (refused and reported), or tier 3 as a number that decides which priors are checked (priors.py:82)?",
+   "settles": "A bound derived from the prior cell and the smallest d, or a report when it binds. A long axis on a synchrotron list can pass it."
   },
   "rietx.indexing.priors.PRIOR_DRIFT_MAX": {
    "role": "threshold",
    "decides": "The largest relative volume drift a prior's check may take from the stated cell before it stops counting as a check of that cell (priors.py:93).",
    "measured_on": "one synthetic pin case (a tetragonal prior on cubic 4.157 Å data)",
    "proposed": 3,
-   "evidence": "rietx's own, one synthetic case: the assign-refine loop walked a wrong prior to the true lattice and called it confirmed. 10 % in volume is about 3 % per axis; the seeded svd start still finds the basin as an engine, so the guard keeps provenance honest and loses no candidate."
+   "evidence": "rietx's own, one synthetic case: the assign-refine loop walked a wrong prior to the true lattice and called it confirmed. 10 % in volume is about 3 % per axis; the seeded svd start still finds the basin as an engine, so the guard keeps provenance honest and loses no candidate.",
+   "settles": "Mike's approval at tier 3, after a test on priors a few per cent off."
   },
   "rietx.indexing.quality._LAUE_ORBIT_FACTOR": {
    "role": "physics",
@@ -863,7 +883,8 @@
    "measured_on": "Smith's own calibration set, as the comment reads it (raw line excludes the truth below p = 0.71)",
    "proposed": 3,
    "evidence": "Smith's envelope is the cited statistic; 1.5 is a free factor above Smith's worst case (1/0.71 ≈ 1.41), so it is tiered on its own (generality.md § The rule, a factor is a threshold of its own). tests/test_indexing_quality.py:455 pins the ceiling as slack × envelope.",
-   "question": "Should the slack be measured on the corpus (the fraction of truths whose volume sits above the raw envelope), or does Smith's published worst case make 1.5 tier 2 (quality.py:254)?"
+   "question": "Should the slack be measured on the corpus (the fraction of truths whose volume sits above the raw envelope), or does Smith's published worst case make 1.5 tier 2 (quality.py:254)?",
+   "settles": "The share of truths above the raw envelope on the corpus, or Smith's (1977) own worst case read in the paper."
   },
   "rietx.indexing.screen.SCREEN_WINDOW_LINES": {
    "role": "count",
@@ -891,28 +912,32 @@
    "decides": "How many propagated σ a predicted reflection's net intensity must reach to count as present, feeding the absent count, the extinction screen and validation (workflow.py:106).",
    "measured_on": "qarr corundum (R-3c), magnetite (Fd-3m), zincite; NIST SRM 660c (Pm-3m, no extinctions) as the control",
    "proposed": 3,
-   "evidence": "rietx's own 3σ, matched to MATCH_SIGMA so one number means one thing; its failure mode on a correct cell is stated (a space-group extinction or an unreached high-angle line reads absent), and the 2θ of every flagged reflection travels with the count. Three qarr materials and the NIST control, two families by laboratory."
+   "evidence": "rietx's own 3σ, matched to MATCH_SIGMA so one number means one thing; its failure mode on a correct cell is stated (a space-group extinction or an unreached high-angle line reads absent), and the 2θ of every flagged reflection travels with the count. Three qarr materials and the NIST control, two families by laboratory.",
+   "settles": "Yue's word: a 3-sigma position refutes a class, and the true zincite class was refuted on disk."
   },
   "rietx.indexing.workflow.VALIDATION_METRIC_REL": {
    "role": "tolerance",
    "decides": "The relative metric error whose displacement the validation fit's windows must capture, setting the capture slack from the pattern's top angle (workflow.py:115).",
    "measured_on": "the separation table's canonical 1 % wrong metric (tests/test_indexing_consensus.py)",
    "proposed": 3,
-   "evidence": "rietx's own assumed tolerance, stated as one: 1 % is the canonical wrong metric the separation table grades, so a wrong metric reads as displaced intensity rather than absent."
+   "evidence": "rietx's own assumed tolerance, stated as one: 1 % is the canonical wrong metric the separation table grades, so a wrong metric reads as displaced intensity rather than absent.",
+   "settles": "Mike's approval at tier 3. It states which wrong metric the fit must be able to show."
   },
   "rietx.indexing.workflow.VALIDATION_SLACK_BOUNDS_DEG": {
    "role": "tolerance",
    "decides": "The floor and cap (0.3°, 6.0°) on the validation fit's derived capture slack (workflow.py:123).",
    "measured_on": "not measured",
    "proposed": 3,
-   "evidence": "rietx's own, argued (the floor keeps a short-range synchrotron validation from tail-only windows, the cap keeps tan θ finite near 180°) and not measured."
+   "evidence": "rietx's own, argued (the floor keeps a short-range synchrotron validation from tail-only windows, the cap keeps tan θ finite near 180°) and not measured.",
+   "settles": "A test that neither end binds on the corpus."
   },
   "rietx.indexing.workflow.ABSENT_WINDOW_FWHM": {
    "role": "tolerance",
    "decides": "The half-width, in predicted FWHM, of the window integrated to decide whether a predicted reflection is present (workflow.py:149).",
    "measured_on": "not measured",
    "proposed": 3,
-   "evidence": "rietx's own, argued (a wider window on a dense supercell collects a neighbour's tail and reports a phantom as present) and not measured."
+   "evidence": "rietx's own, argued (a wider window on a dense supercell collects a neighbour's tail and reports a phantom as present) and not measured.",
+   "settles": "A measurement of the present and absent counts between half and twice the window, on three families."
   },
   "rietx.indexing.ambiguity.MAX_AMBIGUITY_INDEX": {
    "role": "cap",
@@ -920,7 +945,8 @@
    "measured_on": "not measured",
    "proposed": 3,
    "evidence": "A fence argued from the HNF count (7, 13, 35 at index 2, 3, 4) and Mighell & Santoro (1975) tabulating low-index cases only, which names the source but does not test the cut at 4 (ambiguity.py:88). tests/test_indexing_reduce.py:1277 pins the value and no test shows the report says that partners above index 4 were not looked for, so the tier-1 listing-cap ground is not met.",
-   "question": "Should the result state the fence (no partner above index 4 sought), which would make it a tier-1 cap on distance, or is index 4 a tier-3 choice to keep?"
+   "question": "Should the result state the fence (no partner above index 4 sought), which would make it a tier-1 cap on distance, or is index 4 a tier-3 choice to keep?",
+   "settles": "The result stating its fence, that no partner above index 4 was sought. Then it is a cap whose report is complete inside it. Mike's."
   },
   "rietx.indexing.ambiguity.AMBIGUITY_DISCREPANCY_SLACK": {
    "role": "threshold",
@@ -928,7 +954,8 @@
    "measured_on": "not measured",
    "proposed": 3,
    "evidence": "Argued as a deliberately permissive screen, made safe by extras_absent_in_range doing the refutation (ambiguity.py:286-291); no citation and no measurement in the tree. Unanimity: reporting a partner that fits as well is a second-kind ranking, and no competent refiner would hide one, but the 1.5 factor itself decides which partners exist and so which parents grade low.",
-   "question": "Is 1.5 measured anywhere (WP-1446/1449), or only argued?"
+   "question": "Is 1.5 measured anywhere (WP-1446/1449), or only argued?",
+   "settles": "A measurement: how the partner list moves between 1.2 and 2 on three families."
   },
   "rietx.indexing.ambiguity.MAX_DISCRIMINATING": {
    "role": "cap",
@@ -958,14 +985,16 @@
    "decides": "The significance level below which a containment child's extra lines are seen more often than chance, which separates supercell_refuted (refuting, ranked below its parent) from supported or undecided.",
    "measured_on": "the indexing acceptance corpus's finished searches: IUCr round robin, SRM 660c LaB6, GSAS tutorial FAP/NAC (WP-1449)",
    "proposed": 3,
-   "evidence": "A convention placed between measured clusters, correct cells at p ≤ 0.0072 and wrong ones at p ≥ 0.27 (ambiguity.py:456-464); the truth side is close (pseudo-tetragonal LaB6 at 2 of 3 extras), now undecided since thresholds 1.7. Unanimity: none found who would keep a supercell whose extras are seen at chance rate, but the margin on the truth side is a factor 1.4."
+   "evidence": "A convention placed between measured clusters, correct cells at p ≤ 0.0072 and wrong ones at p ≥ 0.27 (ambiguity.py:456-464); the truth side is close (pseudo-tetragonal LaB6 at 2 of 3 extras), now undecided since thresholds 1.7. Unanimity: none found who would keep a supercell whose extras are seen at chance rate, but the margin on the truth side is a factor 1.4.",
+   "settles": "Mike's approval at tier 3, or a source for the level of a one-sided binomial test that refutes."
   },
   "rietx.indexing.diagnostics.WIDTH_MISMATCH_RATIO": {
    "role": "threshold",
    "decides": "The measured-to-predicted FWHM ratio past which PEAK_WIDTH_LAW_MISMATCH warns and seed_widths re-seeds the instrument's Gaussian w before validation (workflow.py:375-395).",
    "measured_on": "not measured",
    "proposed": 3,
-   "evidence": "Argued between ordinary sample broadening of 2-3× and the ProfileTCHZ default left on lab data, which lands near 13 (diagnostics.py:62-68); no family measurement is cited. Unanimity for the re-seed: none found who would validate lab candidates against a synchrotron line width, and the threshold, not the action, is on trial."
+   "evidence": "Argued between ordinary sample broadening of 2-3× and the ProfileTCHZ default left on lab data, which lands near 13 (diagnostics.py:62-68); no family measurement is cited. Unanimity for the re-seed: none found who would validate lab candidates against a synchrotron line width, and the threshold, not the action, is on trial.",
+   "settles": "Mike's approval at tier 3, after a second and a third unrelated family measure it. One family stands behind it now. It sets a warning and re-seeds a width, which are two rows' worth of decision."
   },
   "rietx.indexing.diagnostics.LAB_LINE_TOLERANCE_ANGSTROM": {
    "role": "tolerance",
@@ -974,21 +1003,12 @@
    "proposed": 1,
    "evidence": "Arithmetic: the six anodes' lines are at least 0.143 Å apart (Fe Kα1 to Co Kα2), so 5e-4 Å names one anode at most while admitting four-decimal typing (1.5405 is 9e-5 off) (diagnostics.py:493-499); tests/test_indexing_quality.py exercises it."
   },
-  "rietx.indexing.diagnostics.BRAGG_BRENTANO_CELL_PPM": {
-   "role": "threshold",
-   "decides": "The cell systematic quoted in the info code INDEX_CELL_SYSTEMATIC_UNQUANTIFIED for a Bragg-Brentano cell; it gates nothing.",
-   "measured_on": "one lab pattern (tag guillemot-study, audit_tools.py check A)",
-   "proposed": 3,
-   "evidence": "Measured on one pattern by sweeping goniometer radius 180-320 mm: Rwp moves 0.029 points and about ±85 ppm lands on the lattice parameters (diagnostics.py:687-699). Under three families; the number reaches only an info message (diagnostics.py:951-965).",
-   "question": "Should the message name the one pattern it was measured on, as the rule asks for a single-family threshold?"
-  },
   "rietx.indexing.extinction.DECISIVE_DELTA_BIC": {
    "role": "threshold",
    "decides": "The ΔBIC margin by which the top surviving extinction class must beat the next before ExtinctionScreen.best_or_none returns it (schemas/indexing.py:2653-2660).",
    "measured_on": "n/a",
    "proposed": 2,
-   "evidence": "Kass & Raftery (1995) call a difference above 10 very strong evidence, the band the rule itself names as tier 2 (extinction.py:149-153). Note for the best_or_none task: the GUI's extinction route calls screen.best_or_none() (gui/session.py:2803), so this pick margin reaches a default path. The sham probe in the module docstring (corundum SRM 676a, round robin: 40-50 % of sham positions 1-3 FWHM from an allowed line clear 3σ, up to 24.7σ, extinction.py:61-79) measures the absence test's ABSENT_SIGMA (workflow.py:106, outside this slice) on one family only, and the fix it motivated is _model_is_quiet, not a threshold.",
-   "question": "The GUI route reaches this pick margin: is the GUI's 'best' marker the pick verb the rule allows, or a default that must pass the unanimity gate?"
+   "evidence": "Kass & Raftery (1995) call a difference above 10 very strong evidence, the band the rule itself names as tier 2. No default path reaches the pick it gates since 2026-12-22 (WP-2007)."
   },
   "rietx.indexing.extinction.REFERENCE_NET_RWP_MAX": {
    "role": "threshold",
@@ -1068,7 +1088,8 @@
    "measured_on": "not measured",
    "proposed": 3,
    "evidence": "Argued (both components must start non-zero; a Gaussian-dominant start avoids over-weighting tails, peakfit.py:100-106); a seed can move which minimum a non-linear fit reaches, and no test shows the converged components are independent of it.",
-   "question": "Is there a measurement that 0.8 against, say, 0.5 leaves the picked list unchanged, which would make it invariant?"
+   "question": "Is there a measurement that 0.8 against, say, 0.5 leaves the picked list unchanged, which would make it invariant?",
+   "settles": "A re-seed rule its value cannot move. Shares from 0.5 to 0.95 moved the component count by one line on three of ten round-robin patterns, and moved positions by at most 2e-5 esd on the others (2026-12-23)."
   },
   "rietx.indexing.peakfit._SPARROW_DIP_MIN": {
    "role": "numerical floor",
@@ -1090,7 +1111,8 @@
    "measured_on": "not measured",
    "proposed": 3,
    "evidence": "Argued as enough channels to fit two widths and one component (peaks.py:64-69, 217-222); detection never meets it. No measurement and no test.",
-   "question": "Is 8 channels arithmetic (twice the four free parameters) and so tier 1, or a choice?"
+   "question": "Is 8 channels arithmetic (twice the four free parameters) and so tier 1, or a choice?",
+   "settles": "A change: refuse on the count of free parameters in the window and not on 8."
   },
   "rietx.indexing.peaks.TRIAL_GAP_STEPS": {
    "role": "threshold",
@@ -1132,7 +1154,8 @@
    "decides": "The I/σ_I under which a fitted component is flagged no_intensity and leaves PeakList.usable().",
    "measured_on": "the 16 IUCr CPD round-robin lab patterns (one diffractometer, one family); FAP.XRA (GSAS tutorial); a forward-modelled silicon synthetic",
    "proposed": 3,
-   "evidence": "Measured: 2σ dropped eight real fluorapatite lines (I/σ_I 1.2-1.9), 1σ drops 6 of 798 usable round-robin lines and cleared the synthetic silicon's flank junk (schemas/indexing.py:266-282). Two real families plus a synthetic, under three. Unanimity: none found who would drive a search with a line at I < 1σ; the crystallographer's 2σ(I) convention dissents only in the stricter direction."
+   "evidence": "Measured: 2σ dropped eight real fluorapatite lines (I/σ_I 1.2-1.9), 1σ drops 6 of 798 usable round-robin lines and cleared the synthetic silicon's flank junk (schemas/indexing.py:266-282). Two real families plus a synthetic, under three. Unanimity: none found who would drive a search with a line at I < 1σ; the crystallographer's 2σ(I) convention dissents only in the stricter direction.",
+   "settles": "Mike's or Yue's approval at tier 3, after a second laboratory's patterns. The picker's numbers were measured on one family at most."
   },
   "rietx.schemas.indexing.PEAK_FDR_Q": {
    "role": "threshold",
@@ -1140,63 +1163,72 @@
    "measured_on": "the 16 IUCr CPD round-robin lab patterns (one diffractometer, one family); #728's steep-background synthetic silicon; F2's synthetic",
    "proposed": 3,
    "evidence": "The statistic and rule are Benjamini & Hochberg (1995) over Detection.n_trials, tier 2, with astronomy's source-detection use cited (Miller et al. 2001; Hopkins et al. 2002); the rate 0.01 is the one F2's design names (schemas/indexing.py:284-314). Over the round robin it flags 13 of 789 usable components; one real family plus synthetics.",
-   "question": "Do the cited astronomy papers fix q = 0.01 by default, which would lift the threshold to tier 2?"
+   "question": "Do the cited astronomy papers fix q = 0.01 by default, which would lift the threshold to tier 2?",
+   "settles": "Reading Miller et al. (2001) and Hopkins et al. (2002) for the rate they use, or approval at tier 3."
   },
   "rietx.schemas.indexing.PEAK_MIN_HEIGHT_SIGMA": {
    "role": "threshold",
    "decides": "The net height in channel σ a detection candidate must reach to be offered to the group fit.",
    "measured_on": "KD1-2_5_NaCoO2 (tag guillemot-study), one lab pattern, for the σ-normalised form",
    "proposed": 3,
-   "evidence": "The σ-normalised form was measured against the prototype's relative prominence on one pattern; the value 5 is said to match the pattern-diagnostics census (schemas/indexing.py:316-326), which is rietx's own. No citation."
+   "evidence": "The σ-normalised form was measured against the prototype's relative prominence on one pattern; the value 5 is said to match the pattern-diagnostics census (schemas/indexing.py:316-326), which is rietx's own. No citation.",
+   "settles": "Mike's or Yue's approval at tier 3, after a second laboratory's patterns. The picker's numbers were measured on one family at most."
   },
   "rietx.schemas.indexing.PEAK_MIN_PROMINENCE_SIGMA": {
    "role": "threshold",
    "decides": "The topographic prominence in local σ a detection candidate must reach.",
    "measured_on": "not measured",
    "proposed": 3,
-   "evidence": "Argued lower than the height floor because a shoulder has small prominence by construction (schemas/indexing.py:328-331); no measurement or citation."
+   "evidence": "Argued lower than the height floor because a shoulder has small prominence by construction (schemas/indexing.py:328-331); no measurement or citation.",
+   "settles": "Mike's or Yue's approval at tier 3, after a second laboratory's patterns. The picker's numbers were measured on one family at most."
   },
   "rietx.schemas.indexing.PEAK_SHOULDER_MIN_SIGMA": {
    "role": "threshold",
    "decides": "The significance a curvature (shoulder) seed must reach in the second-derivative filter's propagated noise.",
    "measured_on": "one three-peak synthetic",
    "proposed": 3,
-   "evidence": "Multiple-comparison arithmetic over several hundred trials gives about one false shoulder per pattern at 3σ and about 1e-4 at 5σ (schemas/indexing.py:333-341); the target rate is rietx's, and the measurement is one synthetic."
+   "evidence": "Multiple-comparison arithmetic over several hundred trials gives about one false shoulder per pattern at 3σ and about 1e-4 at 5σ (schemas/indexing.py:333-341); the target rate is rietx's, and the measurement is one synthetic.",
+   "settles": "Mike's or Yue's approval at tier 3, after a second laboratory's patterns. The picker's numbers were measured on one family at most."
   },
   "rietx.schemas.indexing.PEAK_DETECT_SEPARATION_FWHM_FRAC": {
    "role": "threshold",
    "decides": "The closest two detections may sit, as a fraction of the narrowest predicted FWHM.",
    "measured_on": "not measured",
    "proposed": 3,
-   "evidence": "Argued: smaller than the Pawley overlap fraction 0.5 so a 0.3-FWHM shoulder is offered and the ΔBIC test decides (schemas/indexing.py:343-348); no measurement."
+   "evidence": "Argued: smaller than the Pawley overlap fraction 0.5 so a 0.3-FWHM shoulder is offered and the ΔBIC test decides (schemas/indexing.py:343-348); no measurement.",
+   "settles": "Mike's or Yue's approval at tier 3, after a second laboratory's patterns. The picker's numbers were measured on one family at most."
   },
   "rietx.schemas.indexing.PEAK_ALIAS_TOL_FWHM_FRAC": {
    "role": "tolerance",
    "decides": "How close, in FWHM, a candidate must sit to a stronger line's Bragg-predicted Kα2 position to be dropped as its alias.",
    "measured_on": "a synthetic Cu Kα pattern",
    "proposed": 3,
-   "evidence": "Measured on one synthetic (one spurious line per resolved doublet without the filter); the 0.3 itself is not measured (schemas/indexing.py:350-361). The drop is reported as PEAK_KALPHA2_ALIAS."
+   "evidence": "Measured on one synthetic (one spurious line per resolved doublet without the filter); the 0.3 itself is not measured (schemas/indexing.py:350-361). The drop is reported as PEAK_KALPHA2_ALIAS.",
+   "settles": "Mike's or Yue's approval at tier 3, after a second laboratory's patterns. The picker's numbers were measured on one family at most."
   },
   "rietx.schemas.indexing.PEAK_ALIAS_RATIO_RANGE": {
    "role": "tolerance",
    "decides": "The observed height ratio, in multiples of the emission line's weight, inside which a Kα2-position candidate is accepted as an alias and dropped.",
    "measured_on": "not measured",
    "proposed": 3,
-   "evidence": "Argued wide because partial overlap inflates the apparent Kα2 height (schemas/indexing.py:363-369); a genuine line at that position is indistinguishable in one pattern, so the drop is reported (PEAK_KALPHA2_ALIAS). Unanimity: a refiner who knows a second phase is present would keep such a line, so the action is reported rather than silent, and the range is unmeasured."
+   "evidence": "Argued wide because partial overlap inflates the apparent Kα2 height (schemas/indexing.py:363-369); a genuine line at that position is indistinguishable in one pattern, so the drop is reported (PEAK_KALPHA2_ALIAS). Unanimity: a refiner who knows a second phase is present would keep such a line, so the action is reported rather than silent, and the range is unmeasured.",
+   "settles": "Mike's or Yue's approval at tier 3, after a second laboratory's patterns. The picker's numbers were measured on one family at most."
   },
   "rietx.schemas.indexing.PEAK_WIDTH_CENSUS_N": {
    "role": "count",
    "decides": "How many of the most prominent detections the width census takes its median over, which sets the width scale for every seed and window.",
    "measured_on": "one noisy 0.01°-step third-party lab pattern (WP-1028)",
    "proposed": 3,
-   "evidence": "Measured on one pattern: the all-detections median read 0.071° against real 0.389° lines, the top-12 median recovers 0.389° (schemas/indexing.py:371-376). Under three families."
+   "evidence": "Measured on one pattern: the all-detections median read 0.071° against real 0.389° lines, the top-12 median recovers 0.389° (schemas/indexing.py:371-376). Under three families.",
+   "settles": "Mike's or Yue's approval at tier 3, after a second laboratory's patterns. The picker's numbers were measured on one family at most."
   },
   "rietx.schemas.indexing.PEAK_POSITION_BOUND_FWHM": {
    "role": "threshold",
    "decides": "The half-width, in seed FWHM, of each component's position bound; a component that ends on it is flagged position_at_bound.",
    "measured_on": "the 16 IUCr CPD round-robin lab patterns (one diffractometer, one family) (WP-2055)",
    "proposed": 3,
-   "evidence": "Argued as the analogue of VALIDITY_RADIUS_FWHM = 0.4; on the round robin 8 of 24 usable components on this bound were low-angle tail shoulders and freeing it moved seven further from any lattice line (schemas/indexing.py:378-390). The tree's docs/wp/2120 (WP-2120, open PR #1579) takes position_at_bound together with axial_tail as its subject, so its outcome may change what this bound's flag does."
+   "evidence": "Argued as the analogue of VALIDITY_RADIUS_FWHM = 0.4; on the round robin 8 of 24 usable components on this bound were low-angle tail shoulders and freeing it moved seven further from any lattice line (schemas/indexing.py:378-390). The tree's docs/wp/2120 (WP-2120, open PR #1579) takes position_at_bound together with axial_tail as its subject, so its outcome may change what this bound's flag does.",
+   "settles": "Mike's or Yue's approval at tier 3, after a second laboratory's patterns. The picker's numbers were measured on one family at most."
   },
   "rietx.schemas.indexing.PEAK_WIDTH_BOUND_FACTORS": {
    "role": "threshold",
@@ -1204,28 +1236,32 @@
    "measured_on": "not measured",
    "proposed": 3,
    "evidence": "The lower 1e-4 is a positivity floor (tier 1 on its own, schemas/indexing.py:392-399); the upper 5 decides width_capped, an unusable flag (schemas/indexing.py:846-849, pick.py:384-385), and has no measurement or citation.",
-   "question": "Split the tuple's tiers (lower 1, upper 3) in the table?"
+   "question": "Split the tuple's tiers (lower 1, upper 3) in the table?",
+   "settles": "Splitting the pair: the lower bound is a guard, and the upper sets PEAK_WIDTH_CAPPED."
   },
   "rietx.schemas.indexing.PEAK_WINDOW_FWHM_MULT": {
    "role": "threshold",
    "decides": "The half-width of a group's fitting window, in seed FWHM beyond the outermost seed.",
    "measured_on": "not measured",
    "proposed": 3,
-   "evidence": "Argued: a wider window buys baseline error against a frozen background, a narrower one costs Lorentzian precision (schemas/indexing.py:401-409); no measurement."
+   "evidence": "Argued: a wider window buys baseline error against a frozen background, a narrower one costs Lorentzian precision (schemas/indexing.py:401-409); no measurement.",
+   "settles": "Mike's or Yue's approval at tier 3, after a second laboratory's patterns. The picker's numbers were measured on one family at most."
   },
   "rietx.schemas.indexing.PEAK_WIDTH_SCALE_BOUNDS": {
    "role": "cap",
    "decides": "The clamp on the global broadening factor fitted from the width census, which sets every seed width and window.",
    "measured_on": "not measured",
    "proposed": 3,
-   "evidence": "Argued as a guard against a pathological census (schemas/indexing.py:411-416; peaks.py:452); no test shows an ordinary pattern stays inside it or names the case that reaches it."
+   "evidence": "Argued as a guard against a pathological census (schemas/indexing.py:411-416; peaks.py:452); no test shows an ordinary pattern stays inside it or names the case that reaches it.",
+   "settles": "A report when the clamp binds, or a test that it does not on a pattern far from its instrument's widths."
   },
   "rietx.schemas.indexing.PEAK_MAX_RESEED_PASSES": {
    "role": "budget",
    "decides": "How many explicit re-seed passes may add a component to a group whose residual demands one.",
    "measured_on": "not measured",
    "proposed": 3,
-   "evidence": "The frozen-per-stage argument decides why passes are separate, not why two (schemas/indexing.py:418-422); a third pass could add a component, so the cap moves the list and is not answer-invariant."
+   "evidence": "The frozen-per-stage argument decides why passes are separate, not why two (schemas/indexing.py:418-422); a third pass could add a component, so the cap moves the list and is not answer-invariant.",
+   "settles": "Mike's or Yue's approval at tier 3, after a second laboratory's patterns. The picker's numbers were measured on one family at most."
   },
   "rietx.schemas.indexing.PEAK_KEEP_COMPONENT_MIN_DELTA_BIC": {
    "role": "threshold",
@@ -1239,14 +1275,17 @@
    "decides": "The |t| of the residual's odd-cubic projection above which a peak is flagged asymmetric beyond the model; the flag does not leave usable().",
    "measured_on": "not measured",
    "proposed": 3,
-   "evidence": "The odd-cubic direction is argued from a free position absorbing the first odd moment (schemas/indexing.py:430-434); the value 4 is neither measured nor cited, and the flag only reports."
+   "evidence": "The odd-cubic direction is argued from a free position absorbing the first odd moment (schemas/indexing.py:430-434); the value 4 is neither measured nor cited, and the flag only reports.",
+   "settles": "Mike's or Yue's approval at tier 3, after a second laboratory's patterns. The picker's numbers were measured on one family at most."
   },
   "rietx.schemas.indexing.PEAK_MIN_USABLE_LINES": {
    "role": "threshold",
    "decides": "The usable-line count below which the classical figures of merit are not computed and the fom_panel_reduced caveat caps confidence at medium; it never stops a search.",
    "measured_on": "n/a",
    "proposed": 2,
-   "evidence": "de Wolff (1968) defines M₂₀ on the first twenty lines and Smith (1977) quotes the envelope at N = 20 (schemas/indexing.py:436-455); the engines' defaults in docs/practice.md agree (DICVOL card 2 N = 20, TREOR USE ≤ 20). Smith & Snyder recommend N = 30 for F_N, and scoring F_N at 20 is rietx's choice, said in the comment."
+   "evidence": "de Wolff (1968) defines M₂₀ on the first twenty lines and Smith (1977) quotes the envelope at N = 20 (schemas/indexing.py:436-455); the engines' defaults in docs/practice.md agree (DICVOL card 2 N = 20, TREOR USE ≤ 20). Smith & Snyder recommend N = 30 for F_N, and scoring F_N at 20 is rietx's choice, said in the comment. The 2026-12-22 generality judge: twenty is M20's own definition, and the constant also sets PEAK_LIST_TOO_SHORT, withholds F_N and caps the grade. The row stays unaudited, since a warning's threshold is the maintainer's.",
+   "question": "Should the F_N part and the warning be tiered apart from M20's twenty?",
+   "settles": "Splitting the F_N part and the warning from M20's twenty, which is de Wolff's (1968)."
   },
   "rietx.schemas.indexing.METRIC_DOF": {
    "role": "count",
@@ -1261,7 +1300,8 @@
    "measured_on": "fluorite, IUCr round robin (18 lines, the case that motivated separating it from PEAK_MIN_USABLE_LINES)",
    "proposed": 3,
    "evidence": "Argued as the smallest ratio at which a wrong cell is unlikely to match every line by accident (schemas/indexing.py:468-476); no measurement of the ratio and no citation. This is a gate that refuses rather than reports, which the WP asks about.",
-   "question": "Shown 4 lines per DOF, would every competent refiner decline to search that system, or would a DICVOL user run it and read the figures of merit?"
+   "question": "Shown 4 lines per DOF, would every competent refiner decline to search that system, or would a DICVOL user run it and read the figures of merit?",
+   "settles": "Mike's answer 4 of 2026-12-23 on #1059 built: the sigma(Q)/Q refusal becomes a search with a cap, and few lines get a rule."
   },
   "rietx.schemas.indexing.MAX_RELATIVE_SIGMA_Q": {
    "role": "threshold",
@@ -1269,14 +1309,16 @@
    "measured_on": "the ten published bethanechol peak sets (Bergmann et al. 2004), as the case the exemption was made for",
    "proposed": 3,
    "evidence": "The bar has no citation or measurement (schemas/indexing.py:478-481). The rule 'an assumed precision may never refuse to index' (indexing/CLAUDE.md:319) holds in the tree: the abstention reads only source == 'fitted' (quality.py:486), after all ten bethanechol sets failed at their assumed σ (4.4e-3 on the synchrotron set, quality.py:407-410). On measured σ it still refuses, and the engines' published practice dissents: DICVOL and ITO search with a fixed 0.03° or 0.06° window whatever the precision (docs/practice.md:283-285); and since Q ∝ 1/a², a 0.1 % lattice difference is a 0.2 % Q difference, twice this bar per line, so the comment's 'indistinguishable' overstates it.",
-   "question": "Demote the refusal on measured σ to the PEAK_POSITION_PRECISION report (diagnostics.py:634-640) and run the search, since a named dissenter (DICVOL/ITO practice) exists?"
+   "question": "Demote the refusal on measured σ to the PEAK_POSITION_PRECISION report (diagnostics.py:634-640) and run the search, since a named dissenter (DICVOL/ITO practice) exists?",
+   "settles": "Mike's answer 4 of 2026-12-23 on #1059 built: the sigma(Q)/Q refusal becomes a search with a cap, and few lines get a rule."
   },
   "rietx.schemas.indexing.PAIR_MAX_M": {
    "role": "threshold",
    "decides": "The largest harmonic order a reflection pair may have in the shift screen.",
    "measured_on": "not measured",
    "proposed": 3,
-   "evidence": "m·sin θ ≤ 1 confines high-order pairs to low angle (arithmetic), but the cut at 8 is argued, not measured (schemas/indexing.py:497-505)."
+   "evidence": "m·sin θ ≤ 1 confines high-order pairs to low angle (arithmetic), but the cut at 8 is argued, not measured (schemas/indexing.py:497-505).",
+   "settles": "Mike's approval at tier 3. Dong et al. (1999) gives the method and not this number; the corpus measurement stands behind it."
   },
   "rietx.schemas.indexing.PAIR_WINDOW_DEG": {
    "role": "tolerance",
@@ -1290,7 +1332,8 @@
    "decides": "The half-width of the window the concentration statistic slides over the implied shifts.",
    "measured_on": "the WP-1038 corpus of fitted lists: IUCr round robin, SRM 660c LaB6, GSAS tutorial FAP/NAC",
    "proposed": 3,
-   "evidence": "Measured: real clusters have σ 0.0033-0.0071° across the corpus, so 0.010 holds one whole (schemas/indexing.py:513-516)."
+   "evidence": "Measured: real clusters have σ 0.0033-0.0071° across the corpus, so 0.010 holds one whole (schemas/indexing.py:513-516).",
+   "settles": "Mike's approval at tier 3. Dong et al. (1999) gives the method and not this number; the corpus measurement stands behind it."
   },
   "rietx.schemas.indexing.PAIR_NULL_REPLICATES": {
    "role": "count",
@@ -1298,21 +1341,24 @@
    "measured_on": "not measured",
    "proposed": 3,
    "evidence": "1/201 is below the 0.01 bar (arithmetic, schemas/indexing.py:518-520), but PAIR_MAX_P's own comment records a verdict that changed with the rng sequence, so the replicate count is a numerical setting with no test bounding its effect on the verdict.",
-   "question": "Would a test that the verdicts on the corpus are stable across seeds at 200 replicates make this tier 1?"
+   "question": "Would a test that the verdicts on the corpus are stable across seeds at 200 replicates make this tier 1?",
+   "settles": "More replicates: 200 can state p = 0.01 to one or two draws, and 999 is the usual count for it."
   },
   "rietx.schemas.indexing.PAIR_MIN_Z": {
    "role": "threshold",
    "decides": "The concentration z below which the pair method declines to report a shift.",
    "measured_on": "3 600 null replicates over 18 line lists; seven real fitted lists of the WP-1038 corpus (round robin, SRM 660c, GSAS tutorial)",
    "proposed": 3,
-   "evidence": "Measured: z ≥ 3.0 fires on 0.83 % of nulls and z ≥ 3.5 on one replicate, while every real fitted list scores z ≥ 4.2 (schemas/indexing.py:522-527)."
+   "evidence": "Measured: z ≥ 3.0 fires on 0.83 % of nulls and z ≥ 3.5 on one replicate, while every real fitted list scores z ≥ 4.2 (schemas/indexing.py:522-527).",
+   "settles": "Mike's approval at tier 3. Dong et al. (1999) gives the method and not this number; the corpus measurement stands behind it."
   },
   "rietx.schemas.indexing.PAIR_MAX_P": {
    "role": "threshold",
    "decides": "The empirical p a concentration must also clear to report a shift, and the only bar used to refute a losing template.",
    "measured_on": "SRM 660c and the WP-1038 corpus",
    "proposed": 3,
-   "evidence": "A conventional 0.01 chosen for small-count robustness after sin_2theta escaped refutation on SRM 660c on one rng draw (schemas/indexing.py:529-537); no citation."
+   "evidence": "A conventional 0.01 chosen for small-count robustness after sin_2theta escaped refutation on SRM 660c on one rng draw (schemas/indexing.py:529-537); no citation.",
+   "settles": "Mike's approval at tier 3. Dong et al. (1999) gives the method and not this number; the corpus measurement stands behind it."
   },
   "rietx.schemas.indexing.PAIR_MIN_CLUSTERED": {
    "role": "count",
@@ -1326,14 +1372,16 @@
    "decides": "How far below the winner's concentration a template must fall, together with an insignificant z, to be reported refuted.",
    "measured_on": "the WP-1038 corpus; zircon from the IUCr round robin",
    "proposed": 3,
-   "evidence": "Measured: sin_2theta sits at 0.30-0.50 of the winner wherever a shift exists, and zircon's constant at 7 against cos_theta's 8 is the one-pair case it stops (schemas/indexing.py:543-551)."
+   "evidence": "Measured: sin_2theta sits at 0.30-0.50 of the winner wherever a shift exists, and zircon's constant at 7 against cos_theta's 8 is the one-pair case it stops (schemas/indexing.py:543-551).",
+   "settles": "Mike's approval at tier 3. Dong et al. (1999) gives the method and not this number; the corpus measurement stands behind it."
   },
   "rietx.schemas.indexing.SHIFT_ALLOWANCE_K_ESD": {
    "role": "threshold",
    "decides": "The standard errors of the fitted shift amplitude added as headroom to the matching window.",
    "measured_on": "corundum SRM 676a (IUCr round robin) and SRM 660c LaB6, two certified families (WP-1038)",
    "proposed": 3,
-   "evidence": "Swept against certified answers: corundum keeps R to 0.070° and flips at 0.0767°, SRM 660c flips at 0.0532° and at 0.060° returns a cell 293 000 ppm off at high confidence; 3 standard errors put corundum at 0.0681° (schemas/indexing.py:553-577). Two families, under three, and validated against certificates."
+   "evidence": "Swept against certified answers: corundum keeps R to 0.070° and flips at 0.0767°, SRM 660c flips at 0.0532° and at 0.060° returns a cell 293 000 ppm off at high confidence; 3 standard errors put corundum at 0.0681° (schemas/indexing.py:553-577). Two families, under three, and validated against certificates.",
+   "settles": "Mike's approval at tier 3. Two certified lists stand behind it."
   },
   "rietx.schemas.indexing.SMITH_VOLUME_C1": {
    "role": "physics",
@@ -1355,7 +1403,8 @@
    "measured_on": "SRM 660c LaB6 with injected weak and strong impurity lines (WP-1969, issue #933)",
    "proposed": 2,
    "evidence": "McMaille's published scoring tolerates impurities holding under 10-15 % of the total intensity (Le Bail 2004, docs/practice.md § Which lines an indexing search is given), and 0.9 explained sits inside that range; measured, SRM 660c explains 0.93-1.00 with up to six weak impurity lines and 0.73-0.74 with six strong ones (schemas/indexing.py:583-625). The caveat vocabulary INDEX_REFUTING_CAVEATS (schemas/indexing.py:703-706, no row: a frozenset of strings the walk drops) refutes on geometric_ambiguity, fom_panel_disagrees, indexed_fraction_low, validation_failed and supercell_refuted, and caps on volume_too_small, volume_too_large (both since 2026-12-03), engines_disagree, fom_panel_reduced, not_validated, predicted_but_absent (capping since 1.12), indexed_lines_low, search_incomplete, shift_allowance_assumed and bravais_ambiguous.",
-   "question": "Is McMaille's impurity tolerance a published default this gate may rest on (tier 2), or a scoring weight unlike a grade gate (tier 3)? And in the caveat vocabulary, should geometric_ambiguity written for a candidate the ambiguity search never reached (consensus.py:627-632, WP-1986) and fom_panel_disagrees refute, or cap?"
+   "question": "Is McMaille's impurity tolerance a published default this gate may rest on (tier 2), or a scoring weight unlike a grade gate (tier 3)? And in the caveat vocabulary, should geometric_ambiguity written for a candidate the ambiguity search never reached (consensus.py:627-632, WP-1986) and fom_panel_disagrees refute, or cap?",
+   "settles": "Mike's: a pass mark no program shares, since McMaille's allowance is part of a score."
   },
   "rietx.schemas.indexing.PEAK_ASSUMED_ESD_DEG": {
    "role": "tolerance",
@@ -1370,28 +1419,32 @@
    "decides": "The distance in fitted FWHM within which a weak component on the aberration's side of a stronger group-mate is flagged axial_tail; the flag does not leave usable().",
    "measured_on": "the SRM 660c LaB6 census (WP-1028, WP-1043); six real lab patterns for the unverified hits",
    "proposed": 3,
-   "evidence": "3.5 spans the farthest measured SRM 660c tail at 2.99 FWHM, and the one-sided sign flip at 90° is a physics signature (schemas/indexing.py:815-829). The tree's docs/wp/2120 (WP-2120, open PR #1579) takes axial_tail together with position_at_bound as its subject."
+   "evidence": "3.5 spans the farthest measured SRM 660c tail at 2.99 FWHM, and the one-sided sign flip at 90° is a physics signature (schemas/indexing.py:815-829). The tree's docs/wp/2120 (WP-2120, open PR #1579) takes axial_tail together with position_at_bound as its subject.",
+   "settles": "Mike's or Yue's approval at tier 3, after a second laboratory's patterns. The picker's numbers were measured on one family at most."
   },
   "rietx.schemas.indexing.PEAK_REFUTED_SIGMA": {
    "role": "threshold",
    "decides": "The standard deviations above χ²_red = 1 at which a group fit is refuted, so a component added to it is flagged not_separable and leaves usable().",
    "measured_on": "the bundled IUCr round-robin corundum pattern (Cu Kα, lab Bragg-Brentano)",
    "proposed": 3,
-   "evidence": "The statistic is arithmetic (σ(χ²_red) = √(2/ν), tier 1); the 3σ is the package's convention, the same as fom.MATCH_SIGMA, with no citation in the tree (schemas/indexing.py:874-911). Measured on one family, where satellites at χ²_red 17.4 and 4.6 stopped both engines and removing them indexed the certified cell; the comment states the failure mode (a genuine weak neighbour of a badly fitted group is demoted)."
+   "evidence": "The statistic is arithmetic (σ(χ²_red) = √(2/ν), tier 1); the 3σ is the package's convention, the same as fom.MATCH_SIGMA, with no citation in the tree (schemas/indexing.py:874-911). Measured on one family, where satellites at χ²_red 17.4 and 4.6 stopped both engines and removing them indexed the certified cell; the comment states the failure mode (a genuine weak neighbour of a badly fitted group is demoted).",
+   "settles": "Mike's or Yue's approval at tier 3, after a second laboratory's patterns. The picker's numbers were measured on one family at most."
   },
   "rietx.schemas.indexing.PEAK_SATELLITE_NEAR_FWHM": {
    "role": "threshold",
    "decides": "The distance in fitted FWHM within which a re-seeded weak component counts as inside a neighbour's profile, one of the three conditions of not_separable.",
    "measured_on": "not measured",
    "proposed": 3,
-   "evidence": "No measurement for this distance (schemas/indexing.py:913-916); PEAK_AXIAL_TAIL_MAX_FWHM's comment records that widening it reached four of six tails, so the census bears on it only indirectly."
+   "evidence": "No measurement for this distance (schemas/indexing.py:913-916); PEAK_AXIAL_TAIL_MAX_FWHM's comment records that widening it reached four of six tails, so the census bears on it only indirectly.",
+   "settles": "Mike's or Yue's approval at tier 3, after a second laboratory's patterns. The picker's numbers were measured on one family at most."
   },
   "rietx.schemas.indexing.PEAK_SATELLITE_MAX_RATIO": {
    "role": "threshold",
    "decides": "The area ratio below which a component is a satellite of a group-mate, read by not_separable, the merge test, the axial-tail screen and the Kα2-residual flag.",
    "measured_on": "the qarr lab patterns (IUCr round robin), one family",
    "proposed": 3,
-   "evidence": "Measured satellite ratios 0.08-0.14 on one family; 0.25 is set above them (schemas/indexing.py:918-920)."
+   "evidence": "Measured satellite ratios 0.08-0.14 on one family; 0.25 is set above them (schemas/indexing.py:918-920).",
+   "settles": "Mike's or Yue's approval at tier 3, after a second laboratory's patterns. The picker's numbers were measured on one family at most."
   },
   "rietx.indexing.dichotomy.MAX_ANGLE_COSINE": {
    "role": "physics",
@@ -1414,29 +1467,31 @@
    "decides": "How many assign-refine passes a dichotomy leaf takes before its assignment is reported as it stands (dichotomy.py:117, _accept at :1469-1479).",
    "measured_on": "GSAS-II fluorapatite list (WP-2066) and the #1258 381-line list",
    "proposed": 3,
-   "evidence": "rietx's own: WP-2066 measured two closing passes stopping the true fluorapatite cell at 128 of 135 lines where a settled assignment reaches 131 (dichotomy.py:1475-1478). Fewer than three unrelated families, and no test pins the value."
+   "evidence": "rietx's own: WP-2066 measured two closing passes stopping the true fluorapatite cell at 128 of 135 lines where a settled assignment reaches 131 (dichotomy.py:1475-1478). Fewer than three unrelated families, and no test pins the value.",
+   "settles": "A benchmark row. On 20 synthetic lattices 3 and 8 passes moved the tail of 4 or 5 lists, never the first cell and never the truth's rank (2026-12-23)."
   },
   "rietx.indexing.dichotomy.ANNEAL_FACTOR": {
    "role": "threshold",
    "decides": "How fast the dichotomy's match window tightens from a box's width to the per-line sigma, which decides whether a leaf polishes onto the true cell (dichotomy.py:122, :1469).",
    "measured_on": "certified corundum (SRM 676a) per dichotomy.py:1440-1446; not otherwise recorded",
    "proposed": 3,
-   "evidence": "rietx's own schedule; the comment says a gentler schedule bought no measured gain, without naming the datasets. No test pins it."
+   "evidence": "rietx's own schedule; the comment says a gentler schedule bought no measured gain, without naming the datasets. No test pins it.",
+   "settles": "A benchmark row. On 20 synthetic lattices 3 and 6 moved the tail of 4 or 5 lists, never the first cell and never the truth's rank (2026-12-23)."
   },
   "rietx.indexing.dichotomy.ACCEPT_SPACING_FRAC": {
    "role": "threshold",
    "decides": "Below what fraction of the median observed-line gap a box stops being bisected and is refined (dichotomy.py:127, :1121).",
    "measured_on": "monoclinic domain recorded at dichotomy.py:1107-1118 (bethanechol)",
    "proposed": 3,
-   "evidence": "rietx's own stopping rule: exhaustiveness rests on the pruning, but whether a leaf's centre polishes onto the truth depends on it; the comment records the 3-sigma alternative never terminating. One family recorded and no test."
+   "evidence": "rietx's own stopping rule: exhaustiveness rests on the pruning, but whether a leaf's centre polishes onto the truth depends on it; the comment records the 3-sigma alternative never terminating. One family recorded and no test.",
+   "settles": "A row for the leaf size on cases with known cells: how often it binds, what it saves, one synthetic case that reaches it, and a count at each firing (generality.md, A search heuristic closes on a benchmark). Then the judge can hold it at tier 3."
   },
   "rietx.indexing.dichotomy.AXIS_STEP": {
    "role": "threshold",
    "decides": "The top-level grid step, 0.4 Angstrom in a principal d-spacing, of the dichotomy's staged grid (dichotomy.py:129, _stage_edges at :595).",
    "measured_on": "not measured",
    "proposed": 2,
-   "evidence": "Altomare et al. (2019), International Tables Vol. H ch. 3.4 section 3.4.3.1.5, the DICVOL step the module cites (dichotomy.py:6, :128).",
-   "question": "Is the grid step answer-invariant (the pruning below it is exact), which would make it invariant rather than tier 2 once a test shows it?"
+   "evidence": "Altomare et al. (2019), International Tables Vol. H ch. 3.4 section 3.4.3.1.5, the DICVOL step the module cites (dichotomy.py:6, :128). Tier 2 since the 2026-12-22 ruling; invariant would need a test nobody has written."
   },
   "rietx.indexing.dichotomy.ANGLE_STEP_DEG": {
    "role": "threshold",
@@ -1450,7 +1505,8 @@
    "decides": "How many trial hkl the dichotomy holds; the widest centrings are dropped past it and the system is reported incomplete (dichotomy.py:136, :1065-1080).",
    "measured_on": "not measured",
    "proposed": 3,
-   "evidence": "A memory cap of rietx's own, reported as search_complete = False; tests/test_indexing_engines.py:533-561 holds that the F set survives where P is dropped. Same shape as MAX_GRID_BYTES, approved tier 3 on 2026-10-31."
+   "evidence": "A memory cap of rietx's own, reported as search_complete = False; tests/test_indexing_engines.py:533-561 holds that the F set survives where P is dropped. Same shape as MAX_GRID_BYTES, approved tier 3 on 2026-10-31.",
+   "settles": "A row for the cap on cases with known cells: how often it binds, what it saves, one synthetic case that reaches it, and a count at each firing (generality.md, A search heuristic closes on a benchmark). Then the judge can hold it at tier 3."
   },
   "rietx.indexing.dichotomy.MAX_GRID_CELLS": {
    "role": "cap",
@@ -1458,7 +1514,8 @@
    "measured_on": "bethanechol triclinic grid (#780)",
    "proposed": 3,
    "evidence": "A memory cap of rietx's own; overflow returns search_complete = False and INDEX_SEARCH_INCOMPLETE rather than truncating. MAX_GRID_BYTES, its companion, was approved tier 3 on 2026-10-31.",
-   "question": "No test overflows the cell count itself (the bytes cap's test is tests/test_indexing_engines.py:932): should one be built before the row is recorded?"
+   "question": "No test overflows the cell count itself (the bytes cap's test is tests/test_indexing_engines.py:932): should one be built before the row is recorded?",
+   "settles": "A row for the cap on cases with known cells: how often it binds, what it saves, one synthetic case that reaches it, and a count at each firing (generality.md, A search heuristic closes on a benchmark). Then the judge can hold it at tier 3."
   },
   "rietx.indexing.dichotomy.MAX_GRID_BYTES": {
    "role": "cap",
@@ -1502,7 +1559,8 @@
    "measured_on": "certified corundum (SRM 676a), dichotomy.py:1347-1350",
    "proposed": 3,
    "evidence": "rietx's own pre-filter; tests/test_indexing_engines.py:813-840 holds that cells 20 tolerances apart hash apart and 0.1 apart hash together. A skipped leaf is skipped, not merged, so two cells within 0.1 % that a synchrotron chi-squared would separate are not both refined.",
-   "question": "Is 1e-3 safely coarser than nothing the dedup would keep apart, given CELL_EQUALITY_CHI2 can separate cells far closer than this on synchrotron data?"
+   "question": "Is 1e-3 safely coarser than nothing the dedup would keep apart, given CELL_EQUALITY_CHI2 can separate cells far closer than this on synchrotron data?",
+   "settles": "Mike's approval at tier 3, after a monoclinic list and the corundum pattern. It can hide a neighbouring start while the search reads complete; a tenth of it moved none of 20 synthetic lists (2026-12-23)."
   },
   "rietx.indexing.reduce.CELL_EQUALITY_CHI2": {
    "role": "threshold",
@@ -1510,14 +1568,16 @@
    "measured_on": "tests/indexing_gallery.py and tests/test_acceptance_indexing.py families: NIST SRM 660c LaB6, APS 11-BM NAC, IUCr CPD QPA round robin (corundum, zincite, zircon), GSAS-II fluorapatite tutorial list, bethanechol published sets",
    "proposed": 3,
    "evidence": "The statistic is a chi-squared on the joint covariance and 16.8119 is the chi-squared(6) 0.99 quantile (arithmetic); the 99 % level is rietx's choice, with no source cited in the repo. tests/test_indexing_reduce.py:347-363 holds that one pair is one lattice at lab precision and two at synchrotron precision.",
-   "question": "Is a 99 % level established practice for a lattice-equality test (tier 2 with a source), or rietx's own?"
+   "question": "Is a 99 % level established practice for a lattice-equality test (tier 2 with a source), or rietx's own?",
+   "settles": "A source for the 99 % level, or a test of the gap between one lattice's repeats and two neighbouring lattices."
   },
   "rietx.indexing.reduce.CELL_EQUALITY_RELATIVE": {
    "role": "threshold",
    "decides": "When two candidates without a covariance are one lattice, as a relative bound on A..F (reduce.py:99).",
    "measured_on": "tests/indexing_gallery.py and tests/test_acceptance_indexing.py families: NIST SRM 660c LaB6, APS 11-BM NAC, IUCr CPD QPA round robin (corundum, zincite, zircon), GSAS-II fluorapatite tutorial list, bethanechol published sets",
    "proposed": 3,
-   "evidence": "rietx's own: set an order looser than a synchrotron cell's precision so it never tightens what chi-squared would decide; tests/test_indexing_plots.py:335-348 holds the truth test tighter than it."
+   "evidence": "rietx's own: set an order looser than a synchrotron cell's precision so it never tightens what chi-squared would decide; tests/test_indexing_plots.py:335-348 holds the truth test tighter than it.",
+   "settles": "The same gap test as CELL_EQUALITY_CHI2, on lists with no covariance."
   },
   "rietx.indexing.reduce.NIGGLI_EPS_RELATIVE": {
    "role": "tolerance",
@@ -1533,14 +1593,16 @@
    "measured_on": "not measured",
    "proposed": 3,
    "evidence": "rietx's own sweep over Le Page's (1982) method; tests/test_indexing_reduce.py:180-189 holds monotonicity across it but no source in the repo gives the values.",
-   "question": "Does an established program's Le Page default (PLATON, gemmi) sit inside 0.5-3 degrees, which would make it tier 2?"
+   "question": "Does an established program's Le Page default (PLATON, gemmi) sit inside 0.5-3 degrees, which would make it tier 2?",
+   "settles": "A source for its tightest value, 0.5 deg, which sets the reported system. The loosest, 3 deg, is cctbx's default."
   },
   "rietx.indexing.reduce.BRAVAIS_SYMPREC_SIGMAS": {
    "role": "threshold",
    "decides": "The multiples of the cell's own esd used as spglib symprec values in bravais_screen (reduce.py:123).",
    "measured_on": "not measured",
    "proposed": 3,
-   "evidence": "rietx's own; no test pins the multiples and no source is cited."
+   "evidence": "rietx's own; no test pins the multiples and no source is cited.",
+   "settles": "A measurement of how the spglib opinion moves over the multiples, on three families."
   },
   "rietx.indexing.reduce._SYSTEM_BY_NUMBER": {
    "role": "enumeration",
@@ -1654,12 +1716,14 @@
    "role": "cap",
    "decides": "How many Table 1 step (iv) iterations an SVD call takes before giving up (svd.py:201).",
    "measured_on": "WP-1040 corpus: NIST SRM 660c LaB6, APS 11-BM NAC, IUCr CPD QPA round robin (zincite, zircon, corundum), GSAS-II fluorapatite, bethanechol published sets (five unrelated families)",
-   "proposed": 2,
-   "evidence": "Coelho (2003), J. Appl. Cryst. 36, 86-95: N_T1 = 20, the engine's published default; the corpus converges in 3-9 (svd.py:197-200)."
+   "proposed": 3,
+   "evidence": "Coelho (2003), J. Appl. Cryst. 36, 86-95: N_T1 = 20, the engine's published default; the corpus converges in 3-9 (svd.py:197-200). The 2026-12-22 generality judge: a printed iteration stop is the row's source and not tier 2. The row stays unaudited.",
+   "question": "Does TOPAS's indexer use 20 by default, or is this a tier-3 row with a synthetic case that reaches the cap?",
+   "settles": "A row for the cap on cases with known cells: how often it binds, what it saves, one synthetic case that reaches it, and a count at each firing (generality.md, A search heuristic closes on a benchmark). Then the judge can hold it at tier 3. It binds on 7 to 51 % of the calls in four finished synthetic searches; 10 and 40 each moved two of the four lists (2026-12-23). Coelho (2003) prints 20."
   },
   "rietx.indexing.svd.NC_NO_LO": {
    "role": "threshold",
-   "decides": "The lower N_c/N_o ratio, which rietx reads as the upper end of the volume window V up to N_o/(3 kappa) (svd.py:206, volume_window at :641).",
+   "decides": "The lower N_c/N_o ratio, which rietx reads as the bottom of the volume window, V from N_o/(3 kappa) (svd.py:206, volume_window at :641).",
    "measured_on": "WP-1040 corpus: NIST SRM 660c LaB6, APS 11-BM NAC, IUCr CPD QPA round robin (zincite, zircon, corundum), GSAS-II fluorapatite, bethanechol published sets (five unrelated families)",
    "proposed": 2,
    "evidence": "Coelho (2003) Table 1 step (ii), the published value; rietx uses it as a volume window rather than a per-trial abort (svd.py:58-69), and that window held the true volume on all nine corpus datasets.",
@@ -1676,8 +1740,9 @@
    "role": "threshold",
    "decides": "The factor the SVD engine's volume ladder grows by per rung (svd.py:208, :866).",
    "measured_on": "WP-1040 corpus: NIST SRM 660c LaB6, APS 11-BM NAC, IUCr CPD QPA round robin (zincite, zircon, corundum), GSAS-II fluorapatite, bethanechol published sets (five unrelated families)",
-   "proposed": 2,
-   "evidence": "Coelho (2003) eq. (3), nu_1 = 1.1, as the module cites it (svd.py:66, :207)."
+   "proposed": 3,
+   "evidence": "Coelho (2003) eq. (3), nu_1 = 1.1, as the module cites it (svd.py:66, :207). The 2026-12-22 generality judge: a step schedule in a randomised search is a search heuristic. The row stays unaudited.",
+   "question": "What does the hit rate over seeds do as the ratio moves?"
   },
   "rietx.indexing.svd.CONTROL": {
    "role": "budget",
@@ -1699,7 +1764,8 @@
    "decides": "How many lines at most are dropped when an SVD search that found nothing is retried (svd.py:242, :707).",
    "measured_on": "WP-1040 corpus: NIST SRM 660c LaB6, APS 11-BM NAC, IUCr CPD QPA round robin (zincite, zircon, corundum), GSAS-II fluorapatite, bethanechol published sets (five unrelated families)",
    "proposed": 3,
-   "evidence": "rietx's own: it rescues qarr corundum (0 to 3293 convergences in 4000 starts) and costs zircon, zincite and bethanechol F, so it runs only after silence (svd.py:86-97)."
+   "evidence": "rietx's own: it rescues qarr corundum (0 to 3293 convergences in 4000 starts) and costs zircon, zincite and bethanechol F, so it runs only after silence (svd.py:86-97).",
+   "settles": "A row for the retry on cases with known cells: how often it binds, what it saves, one synthetic case that reaches it, and a count at each firing (generality.md, A search heuristic closes on a benchmark). Then the judge can hold it at tier 3. 2 moved no finished list of 16 (2026-12-23)."
   },
   "rietx.indexing.svd.MAX_BOX_INDEX": {
    "role": "cap",
@@ -1707,14 +1773,16 @@
    "measured_on": "not measured",
    "proposed": 3,
    "evidence": "A crash guard of rietx's own; hmax = floor(a sqrt(Q_max)) + 1, so a trial with a longest axis above about 40 d_min returns no lines and dies. No test reaches it, and nothing reports a cell lost to it.",
-   "question": "Can it drop a real long-axis cell (a above 40 d_min, a 40 Angstrom axis at d_min = 1 Angstrom), and should that be reported as a search bound?"
+   "question": "Can it drop a real long-axis cell (a above 40 d_min, a 40 Angstrom axis at d_min = 1 Angstrom), and should that be reported as a search bound?",
+   "settles": "A report when it binds, since a 40 A axis at d = 1 A reaches it."
   },
   "rietx.indexing.svd.KAPPA_PROBES": {
    "role": "count",
    "decides": "How many random starts the kappa probe takes its median over, which places the SVD volume window (svd.py:251, :629).",
    "measured_on": "WP-1040 corpus: NIST SRM 660c LaB6, APS 11-BM NAC, IUCr CPD QPA round robin (zincite, zircon, corundum), GSAS-II fluorapatite, bethanechol published sets (five unrelated families)",
    "proposed": 3,
-   "evidence": "rietx's own: the comment says 24 moves the window's endpoints by under one per cent, without naming the data; the window held the truth on all nine corpus datasets."
+   "evidence": "rietx's own: the comment says 24 moves the window's endpoints by under one per cent, without naming the data; the window held the truth on all nine corpus datasets.",
+   "settles": "A row for the volume window it places on cases with known cells: how often it binds, what it saves, one synthetic case that reaches it, and a count at each firing (generality.md, A search heuristic closes on a benchmark). Then the judge can hold it at tier 3. 12 and 96 moved 5 and 4 of 20 synthetic lists, never the first cell (2026-12-23)."
   },
   "rietx.indexing.svd.KAPPA_VOLUME": {
    "role": "unit",
@@ -1722,7 +1790,8 @@
    "measured_on": "WP-1040 corpus: NIST SRM 660c LaB6, APS 11-BM NAC, IUCr CPD QPA round robin (zincite, zircon, corundum), GSAS-II fluorapatite, bethanechol published sets (five unrelated families)",
    "proposed": 3,
    "evidence": "rietx's own; kappa = N_c/V is volume-independent only to first order, and no test shows the window unmoved by the reference volume.",
-   "question": "Is it answer-invariant if a test shows the window does not move between reference volumes?"
+   "question": "Is it answer-invariant if a test shows the window does not move between reference volumes?",
+   "settles": "A row for the volume window it places on cases with known cells: how often it binds, what it saves, one synthetic case that reaches it, and a count at each firing (generality.md, A search heuristic closes on a benchmark). Then the judge can hold it at tier 3. 250 and 1000 moved 12 and 11 of 20 synthetic lists, never the first cell (2026-12-23)."
   },
   "rietx.indexing.svd.ANGLE_LO": {
    "role": "threshold",
@@ -1751,50 +1820,57 @@
    "decides": "How large a zero error (degrees 2theta) an SVD pass may carry forward; larger is clipped (svd.py:271, :501).",
    "measured_on": "LaB6 SRM 660c, qarr corundum, bethanechol A sets (svd.py:266-270)",
    "proposed": 3,
-   "evidence": "rietx's own: twice the 0.05 degrees Coelho (2003) says the strategy tolerates, and measured not to bind on SRM 660c (+0.033) or corundum (-0.067)."
+   "evidence": "rietx's own: twice the 0.05 degrees Coelho (2003) says the strategy tolerates, and measured not to bind on SRM 660c (+0.033) or corundum (-0.067).",
+   "settles": "A row for the clip on cases with known cells: how often it binds, what it saves, one synthetic case that reaches it, and a count at each firing (generality.md, A search heuristic closes on a benchmark). Then the judge can hold it at tier 3. Coelho (2003) section 2.3 calls a zero error above 0.1 deg too large and states no limit. 0.05 and 0.2 moved 9 and 6 of 20 synthetic lists, never the first cell (2026-12-23)."
   },
   "rietx.indexing.trial_error.BASE_INDEX_MAX": {
    "role": "cap",
    "decides": "The largest index a trial-and-error base line may be given, which decides which cells the engine can find (trial_error.py:82).",
    "measured_on": "tests/indexing_gallery.py and tests/test_acceptance_indexing.py families: NIST SRM 660c LaB6, APS 11-BM NAC, IUCr CPD QPA round robin (corundum, zincite, zircon), GSAS-II fluorapatite tutorial list, bethanechol published sets",
    "proposed": 3,
-   "evidence": "rietx's own: a cell needing a higher index on a low-angle line is reported by INDEX_DOMINANT_ZONE naming the bound (tests/test_indexing_engines.py:1781-1800). No TREOR or ITO default is cited in the repo.",
-   "question": "Does TREOR90's or N-TREOR09's published base-line index limit match 2, which would make it tier 2?"
+   "evidence": "TREOR90 caps an orthorhombic or monoclinic base-line index at 2 and a cubic, tetragonal or hexagonal one at 4 (docs/practice.md § The search domain an indexing program starts from), tier 2 since the 2026-12-22 ruling. The 2026-12-22 generality judge: 2 is below TREOR90's 4 in cubic, tetragonal and hexagonal, so it is outside the program's range in those three, and INDEX_DOMINANT_ZONE speaks only for systems of at most two free parameters after an empty search. The row stays unaudited.",
+   "question": "Why 2 rather than TREOR90's 4 in cubic, tetragonal and hexagonal, or should it be 4 there?",
+   "settles": "TREOR90's 4 in cubic, tetragonal and hexagonal tried on the corpus. The change is Mike's."
   },
   "rietx.indexing.trial_error.DOMINANT_ZONE_PROBE_LADDER": {
    "role": "threshold",
    "decides": "Which index ceilings the dominant-zone probe tries after a silent search, which decides whether INDEX_DOMINANT_ZONE is emitted (trial_error.py:89).",
    "measured_on": "a synthetic tetragonal cell with c = 26 Angstrom (trial_error.py:84-88)",
    "proposed": 3,
-   "evidence": "rietx's own; the probe returns only a diagnostic, never a candidate. tests/test_indexing_engines.py:1781-1800 holds its first rung above BASE_INDEX_MAX."
+   "evidence": "rietx's own; the probe returns only a diagnostic, never a candidate. tests/test_indexing_engines.py:1781-1800 holds its first rung above BASE_INDEX_MAX.",
+   "settles": "A row for the probe on cases with known cells: how often it binds, what it saves, one synthetic case that reaches it, and a count at each firing (generality.md, A search heuristic closes on a benchmark). Then the judge can hold it at tier 3."
   },
   "rietx.indexing.trial_error.DOMINANT_ZONE_PROBE_SECONDS": {
    "role": "budget",
    "decides": "How long one rung of the dominant-zone probe may run, which decides whether its diagnostic can appear (trial_error.py:104).",
    "measured_on": "the synthetic construction of trial_error.py:84-88 (4.3 s serially)",
    "proposed": 3,
-   "evidence": "rietx's own runaway guard on a diagnostic, raised from 10 s in WP-1026 after a race under -n auto; tests/test_indexing_engines.py:1783-1791 reads it."
+   "evidence": "rietx's own runaway guard on a diagnostic, raised from 10 s in WP-1026 after a race under -n auto; tests/test_indexing_engines.py:1783-1791 reads it.",
+   "settles": "Mike's answer 5 of 2026-12-23 on #1059: tier 3 once #2525 is fixed."
   },
   "rietx.indexing.trial_error.DOMINANT_ZONE_MAX_DOF": {
    "role": "threshold",
    "decides": "Above how many metric degrees of freedom the dominant-zone probe is skipped (trial_error.py:110).",
    "measured_on": "not measured",
    "proposed": 3,
-   "evidence": "rietx's own cost bound; a dominant zone in an orthorhombic or lower cell goes undiagnosed, and no test covers that case."
+   "evidence": "rietx's own cost bound; a dominant zone in an orthorhombic or lower cell goes undiagnosed, and no test covers that case.",
+   "settles": "The orthorhombic probe's cost measured, or a report that it was not asked there."
   },
   "rietx.indexing.trial_error.BASE_POOL_MIN": {
    "role": "count",
    "decides": "How many low-angle lines the trial-and-error base combinations are drawn from, which decides whether cross terms can be determined (trial_error.py:125).",
    "measured_on": "a monoclinic cell (8.875, 16.408, 7.137, beta 93.84) in tests/test_indexing_engines.py:1223-1250",
    "proposed": 3,
-   "evidence": "rietx's own: a pool of six cannot determine E for that cell; the test asserts the pool is at least 8. One case, not three families."
+   "evidence": "rietx's own: a pool of six cannot determine E for that cell; the test asserts the pool is at least 8. One case, not three families.",
+   "settles": "Mike's approval at tier 3, after a second and a third unrelated family measure it. One family stands behind it now."
   },
   "rietx.indexing.trial_error.MAX_ASSIGN_PER_BASE": {
    "role": "cap",
    "decides": "How many assignments are enumerated per base set before the index table is shrunk and the search reported incomplete (trial_error.py:130).",
    "measured_on": "not measured",
    "proposed": 3,
-   "evidence": "A cost cap of rietx's own, reported as search_complete = False; same shape as MAX_GRID_BYTES (approved tier 3, 2026-10-31). No test reaches it."
+   "evidence": "A cost cap of rietx's own, reported as search_complete = False; same shape as MAX_GRID_BYTES (approved tier 3, 2026-10-31). No test reaches it.",
+   "settles": "A row for the cap on cases with known cells: how often it binds, what it saves, one synthetic case that reaches it, and a count at each firing (generality.md, A search heuristic closes on a benchmark). Then the judge can hold it at tier 3. Doubling it moved none of 16 synthetic lists (2026-12-23)."
   },
   "rietx.indexing.trial_error.SOLVE_CHUNK": {
    "role": "budget",
@@ -1875,7 +1951,8 @@
    "measured_on": "not measured",
    "proposed": 3,
    "evidence": "Derived with no free factor from reduce.BRAVAIS_OBLIQUITIES' loosest entry, 3 degrees (reduce.py:118, Le Page obliquities), so it inherits that tuple's tier; the tuple itself is not walked as a row of its own here and its 3 degrees are rietx's sweep, loose on purpose per the comment.",
-   "question": "Is the 3 degree loosest obliquity of the Le Page sweep (reduce.py:118) a published default (Le Page 1982 uses a tolerance of the same order), which would make this tier 2 by derivation?"
+   "question": "Is the 3 degree loosest obliquity of the Le Page sweep (reduce.py:118) a published default (Le Page 1982 uses a tolerance of the same order), which would make this tier 2 by derivation?",
+   "settles": "Mike's: a comparison in the obliquity's own terms. The number is sin 3 deg, and a two-fold at obliquity d moves an element by 2 sin d, so it admits 1.5 deg and not the 3 deg its comment meant."
   },
   "rietx.indexing.engines.WEAK_LINE_RETRY_FLOOR": {
    "role": "threshold",
@@ -1953,7 +2030,8 @@
    "decides": "preset=None resolves to the quick preset, a 120 s whole-run ceiling covering search, probe and validation (workflow.py:871-881).",
    "proposed": 3,
    "evidence": "preset=None resolves to DEFAULT_SEARCH_PRESET = \"quick\" (engines.py:2347, workflow.py:873), a string the walk drops, which fills QUICK_TOTAL_BUDGET_SECONDS (120 s) into total_budget_seconds unless the caller declared one. Under DESIGN.md § Rules, 1 the preset is not a verdict: it stops the search and reports what it cut (INDEX_BUDGET_EXHAUSTED names truncated and unreached systems), so its answer is a second-kind ranking over the systems reached, justified as a default by the token clause, and a refiner indexing a low-symmetry organic who would let the search run (DICVOL04 to 3770 s, indexing/CLAUDE.md) is the named dissenter to treating the cut as first kind. Its budgets are tier 3 on four high-symmetry families (WP-1042), not answer-invariant.",
-   "question": "Keep quick as the default on the token clause with its budgets at tier 3, and re-measure the ceiling on a low-symmetry family before approval (engines.py:2345)? Separately, #1374's share rule under a declared ceiling: cap each unit at min(budget_seconds, T_search / n_engines) so one unit cannot hold the whole ceiling, per engine or over the remaining units?"
+   "question": "Keep quick as the default on the token clause with its budgets at tier 3, and re-measure the ceiling on a low-symmetry family before approval (engines.py:2345)? Separately, #1374's share rule under a declared ceiling: cap each unit at min(budget_seconds, T_search / n_engines) so one unit cannot hold the whole ceiling, per engine or over the remaining units?",
+   "settles": "Mike's answer 5 of 2026-12-23 on #1059: tier 3 once #2525 is fixed."
   },
   "rietx.indexing.workflow.index_pattern:engines": {
    "decides": "engines=None runs every registered engine (dichotomy, svd, trial_error); high means every engine that ran found the lattice (workflow.py:892).",
@@ -1970,18 +2048,21 @@
   "rietx.indexing.workflow.index_pattern:shift_from_pairs": {
    "decides": "Whether the harmonic-pair screen (Dong 1999) measures a shift magnitude from the peak list alone, which then sizes the search window (workflow.py:741, :888).",
    "proposed": 3,
-   "evidence": "The statistic is Dong (1999)'s; adopting it as the window by default is rietx's own (WP-1038), measured on NIST SRM 660c (a certified shift recovered from the list), qarr corundum (one shift from a multi-phase pattern) and 11-BM NAC (the published false-pair rule admits it at chance; the seeded null rejects it), three families. It sizes windows only and never moves a cell; the allowance is reported as INDEX_SHIFT_ALLOWANCE."
+   "evidence": "The statistic is Dong (1999)'s; adopting it as the window by default is rietx's own (WP-1038), measured on NIST SRM 660c (a certified shift recovered from the list), qarr corundum (one shift from a multi-phase pattern) and 11-BM NAC (the published false-pair rule admits it at chance; the seeded null rejects it), three families. It sizes windows only and never moves a cell; the allowance is reported as INDEX_SHIFT_ALLOWANCE.",
+   "settles": "PAIR_MIN_Z's and PAIR_MAX_P's rows: the screen is on by default and those decide its answer."
   },
   "rietx.indexing.workflow.index_pattern:validate": {
    "decides": "Whether checked candidates get a whole-pattern validation fit when a pattern is supplied; it is what lets a candidate leave medium (workflow.py:742).",
    "proposed": 2,
    "evidence": "The validation fit is Pawley since WP-2011 (workflow.VALIDATION_MODE = \"pawley\", workflow.py:119, a string the walk cannot see; LeBailValidation.mode records it per candidate), tier 2 on docs/practice.md's survey: TOPAS defaults to Pawley (Technical Reference v5 §8) and its indexing GUI refines each selected solution by Pawley or Le Bail (docs/practice.md:557-570, 603-604). Without validation every candidate caps at medium with INDEX_NOT_VALIDATED; PAWLEY_OVERLAP_FWHM_FRAC (tier 3, _audit.py:2741) is also read by the peak picker (indexing/peaks.py:42, :308), so its opt-in-Pawley ground no longer holds on index_pattern's path.",
-   "question": "Validation adds evidence and refuses nothing, but a batch screener who wants speed would turn it off; is that a dissent to the default or only to its cost, which the validation reserve bounds inside the ceiling (workflow.py:742)?"
+   "question": "Validation adds evidence and refuses nothing, but a batch screener who wants speed would turn it off; is that a dissent to the default or only to its cost, which the validation reserve bounds inside the ceiling (workflow.py:742)?",
+   "settles": "Yue's word on a costly default that only adds evidence. It would hold at tier 2 if a program fits its candidates by default."
   },
   "rietx.indexing.workflow.index_pattern:check_top": {
    "decides": "check_top=None resolves to CONSENSUS_CHECK_TOP, three plus every promotable candidate (workflow.py:893).",
    "proposed": 1,
-   "evidence": "Follows rietx.indexing.consensus.CONSENSUS_CHECK_TOP's proposed tier: a cap tested never to remove a promotable candidate (tests/test_indexing_consensus.py:518-529)."
+   "evidence": "Follows rietx.indexing.consensus.CONSENSUS_CHECK_TOP's proposed tier: a cap tested never to remove a promotable candidate (tests/test_indexing_consensus.py:518-529).",
+   "settles": "Settled with CONSENSUS_CHECK_TOP."
   },
   "rietx.indexing.workflow.index_pattern:two_theta_limits": {
    "decides": "two_theta_limits=None uses the pattern's whole range for picking and validation (workflow.py:744).",
@@ -2026,8 +2107,8 @@
   },
   "rietx.indexing.engines.SearchSpec:max_d_axis": {
    "decides": "The default 25 Å upper bound on a principal d-spacing (DEFAULT_MAX_D_AXIS).",
-   "proposed": 3,
-   "evidence": "Follows rietx.indexing.engines.DEFAULT_MAX_D_AXIS's proposed tier."
+   "proposed": 2,
+   "evidence": "Follows DEFAULT_MAX_D_AXIS."
   },
   "rietx.indexing.engines.SearchSpec:min_volume": {
    "decides": "The default 15 Å³ volume floor (DEFAULT_MIN_VOLUME).",
@@ -2037,7 +2118,8 @@
   "rietx.indexing.engines.SearchSpec:max_volume": {
    "decides": "max_volume=None takes the per-system ceiling from the data-quality report, VOLUME_ENVELOPE_SLACK × Smith's envelope, else DEFAULT_VOLUME_CEILING (engines.py:1276, search_volume_ceiling).",
    "proposed": 3,
-   "evidence": "Smith's envelope is the cited statistic; the slack and the fallback are rietx's own (VOLUME_ENVELOPE_SLACK, DEFAULT_VOLUME_CEILING). A declared ceiling is used verbatim and recorded in spec_notes."
+   "evidence": "Smith's envelope is the cited statistic; the slack and the fallback are rietx's own (VOLUME_ENVELOPE_SLACK, DEFAULT_VOLUME_CEILING). A declared ceiling is used verbatim and recorded in spec_notes.",
+   "settles": "Settled with VOLUME_ENVELOPE_SLACK."
   },
   "rietx.indexing.engines.SearchSpec:n_unindexed": {
    "decides": "n_unindexed=None accepts with DEFAULT_N_UNINDEXED (2) on the first pass and retries under the inlier rule when no lattice has two engines' agreement (engines.py:366-370).",
@@ -2052,39 +2134,47 @@
   "rietx.indexing.engines.SearchSpec:k_sigma": {
    "decides": "The default matching window of 3σ_eff (MATCH_SIGMA).",
    "proposed": 3,
-   "evidence": "Follows rietx.indexing.fom.MATCH_SIGMA's proposed tier and question."
+   "evidence": "Follows rietx.indexing.fom.MATCH_SIGMA's proposed tier and question.",
+   "settles": "Settled with MATCH_SIGMA."
   },
   "rietx.indexing.engines.SearchSpec:shift_allowance_deg": {
    "decides": "0.0 declares no window, so the package sizes it: the pair screen's measured allowance, else the width allowance capped at DEFAULT_UNKNOWN_SHIFT_DEG (effective_shift_allowance).",
    "proposed": 3,
    "evidence": "The value itself declares nothing; what decides is the fallback chain, whose cap is tier 2 (the programs' 0.03-0.06° windows) and whose width rule is tier 3 (WIDTH_ALLOWANCE_FWHM), so the lower tier is proposed.",
-   "question": "Should a delegating zero carry the lower tier of its fallback chain, or n/a with the tiers left on the constants (engines.py:382)?"
+   "question": "Should a delegating zero carry the lower tier of its fallback chain, or n/a with the tiers left on the constants (engines.py:382)?",
+   "settles": "DEFAULT_UNKNOWN_SHIFT_DEG's row, since zero hands over to it."
   },
   "rietx.indexing.engines.SearchSpec:shift_template": {
    "decides": "shift_template=None moves no cell for a shift; a measured shift only sizes windows (engines.py:383).",
-   "proposed": "caller",
-   "evidence": "Off by default: declaring a template (constant, cos θ, sin 2θ) is the caller's act, since the magnitude is knowable from the list and the cause is not (indexing/CLAUDE.md § The search window and the shift). The cost of the off default, a cell biased by roughly the shift, is reported (INDEX_SHIFT_ALLOWANCE, shift_allowance_assumed keeps high unreachable)."
+   "proposed": 1,
+   "evidence": "Off by default: declaring a template (constant, cos θ, sin 2θ) is the caller's act, since the magnitude is knowable from the list and the cause is not (indexing/CLAUDE.md § The search window and the shift). The cost of the off default, a cell biased by roughly the shift, is reported (INDEX_SHIFT_ALLOWANCE, shift_allowance_assumed keeps high unreachable). The 2026-12-22 generality judge: None is not off. _adopt_measured_shift (workflow.py) picks a template on the default path when the pair screen measured a shift and its cause reads as nameable, and src/rietx/indexing/CLAUDE.md says only a declared template moves a cell. The row stays unaudited.",
+   "question": "Which is meant: the adoption, or the rulebook's sentence?",
+   "settles": "Mike's: the code adopts a measured template on the default path, and the rulebook says only a declared one moves a cell."
   },
   "rietx.indexing.engines.SearchSpec:budget_seconds": {
    "decides": "The default 30 s per (engine × system) unit (DEFAULT_BUDGET_SECONDS).",
    "proposed": 3,
-   "evidence": "Follows rietx.indexing.engines.DEFAULT_BUDGET_SECONDS's proposed tier and #1374's question."
+   "evidence": "Follows rietx.indexing.engines.DEFAULT_BUDGET_SECONDS's proposed tier and #1374's question.",
+   "settles": "Mike's answer 5 of 2026-12-23 on #1059: tier 3 once #2525 is fixed."
   },
   "rietx.indexing.engines.SearchSpec:total_budget_seconds": {
    "decides": "total_budget_seconds=None lets the preset decide; under the default quick preset it becomes 120 s, and a declared value records preset custom (engines.py:395).",
    "proposed": 3,
-   "evidence": "Follows QUICK_TOTAL_BUDGET_SECONDS (tier 3, not answer-invariant) through the preset seat; see rietx.indexing.workflow.index_pattern:preset for the preset's kind under DESIGN.md § Rules, 1."
+   "evidence": "Follows QUICK_TOTAL_BUDGET_SECONDS (tier 3, not answer-invariant) through the preset seat; see rietx.indexing.workflow.index_pattern:preset for the preset's kind under DESIGN.md § Rules, 1.",
+   "settles": "Mike's answer 5 of 2026-12-23 on #1059: tier 3 once #2525 is fixed."
   },
   "rietx.indexing.engines.SearchSpec:max_candidates": {
    "decides": "The default reported cap of twelve (DEFAULT_MAX_CANDIDATES); the unit pool is five times it.",
    "proposed": 1,
-   "evidence": "Follows rietx.indexing.engines.DEFAULT_MAX_CANDIDATES's proposed tier and its question on WP-2112 (WP-1046 is where the cap moved to the reported layer)."
+   "evidence": "Follows rietx.indexing.engines.DEFAULT_MAX_CANDIDATES's proposed tier and its question on WP-2112 (WP-1046 is where the cap moved to the reported layer).",
+   "settles": "Settled with DEFAULT_MAX_CANDIDATES."
   },
   "rietx.indexing.engines.SearchSpec:seed": {
    "decides": "The seed of the stochastic svd engine, part of its answer and recorded in every result (engines.py:399).",
    "proposed": 3,
    "evidence": "A fixed, recorded seed makes a run reproducible from its report; no test or measurement in the repo bounds how much the ranking depends on its value.",
-   "question": "Is a recorded fixed seed tier 1 as a reproducibility setting, or should a seed sweep on the corpus show the ranking is seed-insensitive first (engines.py:399)?"
+   "question": "Is a recorded fixed seed tier 1 as a reproducibility setting, or should a seed sweep on the corpus show the ranking is seed-insensitive first (engines.py:399)?",
+   "settles": "A seed sweep over the corpus: how often the svd engine's shortlist changes with the seed."
   },
   "rietx.indexing.engines.SearchSpec:prior_cells": {
    "decides": "No analogue prior cells by default (engines.py:408).",
@@ -2200,6 +2290,16 @@
    "decides": "total_budget_seconds=None sets no whole-run ceiling; the run ends when its units do (solve/engines.py:87).",
    "proposed": "caller",
    "evidence": "Off state: a number is the caller's, and a stop it causes is recorded (status 'budget', partial, units_not_run). Dated grep, 2026-11-24, rechecked 2026-12-19: nothing under src/ calls solve_structure, so no default path reaches this seat."
+  },
+  "rietx.indexing.workflow.index_pattern:flag_contamination": {
+   "decides": "Whether Kβ and tungsten Lα copies of the strongest lines are left out when index_pattern picks the peaks itself.",
+   "proposed": 3,
+   "evidence": "Yue kept the exclusion on 2026-12-22 (tier 3, dated that day in _audit.py); the numbers behind it are the background.diagnostics.GHOST_* rows."
+  },
+  "rietx.solve.workflow.solve_structure:weights": {
+   "decides": "How several patterns' costs are weighted in one structure-solution search; None weights each 1.",
+   "proposed": 2,
+   "evidence": "Entered at tier 2 by its own WP (issue #2085): TOPAS's default sum. This judgement proposes that tier."
   }
  }
 }

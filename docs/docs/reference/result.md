@@ -140,7 +140,7 @@ These rows are the correction's evidence, because Rwp is not.
 | `PhaseTexture.min_p_reflections` | the lowest multiplier P over the phase's fitted reflections | the default driver holds it at 0 or above |
 | `PhaseTexture.min_p_sphere` | the lowest P over directions sampled on the whole sphere, the reflections included | below zero, [`TEXTURE_NOT_POSITIVE`](diagnostics-corrections.md#texture_not_positive) fires and the coefficients are not a pole density |
 
-A joint fit leaves `RefinementResult.texture` empty, because it does not compute these indices per pattern.
+A joint fit leaves `RefinementResult.texture` empty, because it computes no such index per pattern.
 
 Both structure indices are biased towards the model you are testing.
 A powder pattern does not measure individual reflection intensities, because overlapped peaks share their counts.
@@ -209,7 +209,7 @@ The raw count cannot see any of that, so it is the wrong denominator for a param
 `DataSupport.shells` splits the measured reflections by d into {{ DATA_SUPPORT_SHELLS }} shells of equal count.
 Each `DataSupportShell` gives its largest and smallest d in Å (`DataSupportShell.d_res_low`, `DataSupportShell.d_res_high`) and both counts (`DataSupportShell.n_unique_reflections`, `DataSupportShell.n_effective_observations`).
 The effective count falls behind as overlap sets in.
-It also falls for a weak reflection beside a much stronger one, and for an exact coincidence such as (300) and (221) in a cubic cell.
+It also falls for a weak reflection beside a much stronger one, and for a coincidence such as (300) and (221) in a cubic cell.
 The shells cut no data.
 `SolveCost.from_pawley` copies them, every phase pooled, to `SolveCost.shells`.
 
@@ -252,7 +252,7 @@ Rwp and the residual differ, because anyone can recompute them from the arrays a
 
 The two absorption tables partition the declared extra components by kind.
 A hump is in the background span and a declared sharp peak in its own.
-The softest modes are carried whatever their eigenvalues, because the number is the evidence and the report decides where comment starts.
+The softest modes are carried whatever their eigenvalues. Near 0, the parameters can trade against each other.
 
 Read `ExchangeRow.r2` alone with care.
 It is a property of the design matrix over the sampled range, and it is high on clean fits too: 0.999945 on both a degenerate fixture and its clean reference.
@@ -407,7 +407,7 @@ It stays under 80 lines on a five-stage fit.
 
 `Refinement.summary()`, called after `Refinement.fit` on the session that ran it, prints more, because a session holds the compiled model.
 It shows the same stage and diagnostic rows, then the report's misfit summary: the worst regions by χ² share, the unmatched-peak count, and the serial correlation as Durbin-Watson with the esd inflation it causes.
-Then come a count of the fixed parameters worth considering, and the protocol run: the plan, every held path grouped by why, the excluded ranges, the fit range against the file's where a limit or an excluded region cut channels (`RefinementResult.fit_range`), N points against N reflections and the σ source.
+Then comes the protocol run: the plan, every held path grouped by why, the excluded ranges, the fit range against the file's where a limit or an excluded region cut channels (`RefinementResult.fit_range`), N points against N reflections and the σ source.
 The agreement indices come last, with a named visual check:
 
 <!-- api-doc: no-exec — continues the earlier session, needs a completed fit -->
@@ -415,20 +415,9 @@ The agreement indices come last, with a named visual check:
 print(ref.summary())
 ```
 
-The count comes from a `Refinement.suggest` probe on the channels the fit ran on.
-It costs one Jacobian build and no solve.
-The fit in the [steering tutorial](../start/tutorials/02b_steering_a_refinement.ipynb) prints:
-
-```text
-  fixed parameters to consider: 4 of 17 by predicted ΔBIC, each freed alone; 4 more left out, strongly correlated with the free ones
-    free one only if it means something physically for this specimen; ref.suggest(data) ranks them
-```
-
-A parameter counts when its own `ParameterCandidate.delta_bic` is positive, so its predicted gain pays for one more parameter.
-The ΔBIC is charged at the channel count over the squared Bérar-Lelann factor, and not at the raw channel count.
-The summary names no parameter, because the probe cannot judge what one means for the specimen.
-A count of none does not say the model is complete: the probe scores only parameters the model already has.
-[How to choose the next parameter to free](../guides/next.md) works with the full ranking.
+The summary does not say whether another parameter should be free.
+A predicted better fit is not evidence of a better value, and only someone who knows the specimen can tell which it is.
+`Refinement.suggest` ranks the fixed parameters when you ask, and [How to choose the next parameter to free](../guides/next.md) works with the ranking.
 
 `deliverable=` adds the rows one purpose decides on, because the report will not infer your purpose.
 It also decides which diagnostics print in full: the errors and the warnings for that purpose, with every other row on one line.
@@ -634,7 +623,7 @@ result = ref.fit(data, progress=sys.stdout)
 
 <!-- api-doc: no-exec — illustrates the stream it writes, not a runnable step -->
 ```python
-series = rx.refine_sequential(patterns, structure, instrument,
+series = rx.refine_sequential(patterns, structure, instrument, plan="mccusker_default",
                               labels=["250C", "300C"], progress="run.log")
 # [series 1/2] 250C stage scale_bkg converged Rwp 0.0812 3s
 # [series 2/2] 300C stage warm_refit converged Rwp 0.0805 1s

@@ -17,7 +17,7 @@ are read on the peak list, not on a `RefinementResult`.
 | `INDEX_PANEL_REDUCED` | Treat an absent figure as zero, or compute your own M on fewer lines and quote it as M₂₀. Each absent member is named with its reason on `quality.fom_undefined`. The `fom_panel_reduced` caveat (capping) is what carries the confidence cap. |
 | `PEAK_SIGMA_ASSUMED` | Quote a precision, or weight lines by 1/σ². Re-pick from the pattern if you have it. **You may still index it**: the σ(Q)/Q abstention does not run on such a list. |
 | `PEAK_NOT_SEPARABLE` | Treat the flagged component as a line, as noise, or remove it from the model (that displaces the real line beside it). It is excluded from `usable()`. If many fire, suspect a **mis-declared instrument profile** (undeclared axial divergence reproduces it). |
-| `PEAK_POSITION_PRECISION` | (info/warning) Ignore it when choosing a tolerance: it bounds every tolerance downstream. |
+| `PEAK_POSITION_PRECISION` | Quote an esd from this search as measured: every σ was assumed. Re-pick from the pattern. |
 | `INDEX_SHIFT_DETECTED` | Absorb the shift into the cell. Free the instrument parameter the named template points to (`zero_shift`, `sample_displacement`, `sample_transparency`). |
 | `INDEX_SHIFT_MODEL_AMBIGUOUS` | Pick one cause from this data. The cell is safe to `prediction_spread_deg`. |
 | `PEAK_KALPHA2_ALIAS` | Assume the dropped candidates were noise. One pattern cannot tell a genuine coincident line from an alias. |
@@ -26,7 +26,7 @@ are read on the peak list, not on a `RefinementResult`.
 | `PEAK_UNRESOLVED_SHOULDER`, `PEAK_UNRESOLVED_SPLIT` | Quote one of a pair as an independent line. |
 | `PEAK_WIDTH_CAPPED`, `PEAK_NO_INTENSITY` | (info) Index on them: a width at 5× the width law is a hump, and a component with no intensity has no position; `PEAK_NO_INTENSITY` is excluded from `usable()` for one of three causes (on the zero bound, under 1σ of its esd, or marked by hand) and kept in peaks so a report can say why |
 | `PEAK_POSITION_AT_BOUND` | (info) Trust the flagged 2θ or its σ(2θ) as a measurement: the fit stopped on its bound, so the 2θ is the bound's, and σ(2θ) is the curvature there, which leaves out how far past the bound the fit would have moved. `value` counts those still usable above the false-discovery bar |
-| `PEAK_CONTAMINATION_LINE` | Subtract it, or read one flag as the evidence. The finding is joint: five of the eight strongest reflections at one common ratio. An unfiltered tube leaks 0.14 of Kα, so a reported 0.3 is a reflection and not a ghost. Flagged lines leave `usable()` and are never stripped (Measured: WP-1442) |
+| `PEAK_CONTAMINATION_LINE` | Subtract it, or read one flag as the evidence: the finding is joint. The lines left the search, on `index_pattern`'s result too. The suggestion gives both ways to keep them: declare the monochromator, or `flag_contamination=False` |
 | `PEAK_ASYMMETRY_UNMODELLED` | Trust the *positions* of the flagged lines. σ cannot see the bias, and the low-angle lines are the ones indexing depends on most. |
 | `PEAK_WIDTH_LAW_MISMATCH` | Leave `instrument.profile` as declared. A factor near 13 is the `ProfileTCHZ` synchrotron default (W = 1e-3 deg², FWHM ≈ 0.03°) on lab data. |
 | `PEAK_SHOULDER_SEEDED` | (info) Read a shoulder-seeded line as a detection. Survival was decided by ΔBIC. |
@@ -88,14 +88,12 @@ overlapping lines each bias the other.
 
 These arrive from `rietx.index_pattern`. **Statements about one candidate live
 on that candidate** (`result.candidates[i].diagnostics`); statements about the
-result live on the result. `INDEX_ABSTAINED` names the top candidate's caveats,
-which is the pointer from one level to the other — so read both, and start at the
-result.
+result live on the result, `PEAK_CONTAMINATION_LINE` among them. Nothing there
+picks a cell or names the top candidate's caveats: read each candidate's own.
 
 | Code | What it means you must not do |
 |---|---|
 | `INDEX_PREDICTED_BUT_ABSENT` | Keep this candidate; it caps, never refutes, and at `info` (every such line above the first twenty) it caps nothing. Inside the first twenty lines the lattice predicts lines no extinction could remove where the picker's envelope shows nothing: an oversized cell, which M₂₀ cannot see. `supercell_refuted` is what refutes. **Do not check this with Rwp**; the explanation gives the counts and the case |
-| `INDEX_IMPURITY_LINES` | Read it as one thing. The count says which (Measured: 23 unmatched lines on LaB6 with the metric 1 % off, the table in `indexing/workflow.py`). A multi-phase pattern is not indexed: a second phase means subtracting the solved one first. |
 | `INDEX_BRAVAIS_AMBIGUOUS` | Refine in the higher symmetry because it was reported. Refine in the stated system and *test* the higher one, never the reverse. A disagreement between gemmi and spglib is information, not a bug. |
 | `INDEX_VOLUME_TOO_SMALL` | Quote the cell before checking the wavelength and `min_volume`, or drop it as refuted; it caps, never refutes. The one-atom primitive cell of fcc Cu or bcc Fe is about 11.8 Å³, under the 15 Å³ floor. |
 | `INDEX_VOLUME_TOO_LARGE` | Quote the cell before checking the peak list for missed weak lines, or drop it as refuted; it caps, never refutes. A true cell lands here when fewer than about half its lines were picked. |
@@ -104,7 +102,6 @@ result.
 | `INDEX_VALIDATION_FAILED` | (warning — on the candidate's `pawley.diagnostics`) Read this candidate's validation numbers as a judgement, in either direction: `pawley.rwp` is inf and its `status` is `failed`. A run whose validations all fail this way is telling you about the setup, not the cells. |
 | `INDEX_BUDGET_EXHAUSTED` | Read the answer as covering the requested search. `systems_searched` + `search_complete` distinguish three states: searched (present, `True`), truncated (present, `False`) and not reached (absent; the diagnostic's `where` names them). Candidates whose validation never ran read `not_validated` (capping), never `validation_failed` (refuting). Units run system-major (WP-1042), so a binding ceiling cuts trailing low-symmetry *systems* for every engine equally, and a candidate from a completed system keeps all its finders. A user cancellation never writes this code |
 | `INDEX_SINGLE_ENGINE` | (info) Read `low` as "refuted". Re-run with the default engine set for a gradeable answer. |
-| `INDEX_CELL_SYSTEMATIC_UNQUANTIFIED` | Quote a Bragg-Brentano cell to its esd. (Measured: the goniometer radius alone carries **≈ ±85 ppm** that no esd reports, because the data cannot identify it; Rwp moves 0.029 points across 180–320 mm) |
 | `INDEX_CANDIDATES_TRUNCATED` | (info) Read the reported list as everything the search produced. Its pool clause is a flag rather than a count. `where` lists the units with a full pool and each `engine:system` whose own first cell is not in the list; the last clause names the second kind. The cap cuts cells one engine found alone first. Raising `max_candidates` raises the pool with it, and the cost is the validation fits. |
 | `INDEX_PRIOR_USED` | (info; a warning when a prior lay outside the axis box, naming the value to pass) Read the answer as unsteered. A candidate whose `found_by` is `["prior"]` alone is stated-and-unconfirmed: treat it as your own hypothesis checked against the lines, not as a finding (WP-1045). |
 
@@ -214,8 +211,7 @@ Six things about that sequence are load-bearing:
 
 1. **Pass the pattern, not only the peaks.** It is what turns the Pawley
    validation on, and validation is what catches the oversized cell no figure of
-   merit sees. Without it every candidate caps at `medium` and the *result*
-   abstains.
+   merit sees. Without it every candidate caps at `medium`.
 2. **`best_or_none()` returning `None` is the normal first outcome.** With no
    measured systematic shift it is currently unreachable to get `high` on real
    lab data at all — the engines widen their matching window by an *assumed*

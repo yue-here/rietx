@@ -4,7 +4,7 @@
 Tag the node to start from, run the second strategy on `Refinement.branch`, compare the two ends with `RefinementTree.compare`, and return to the better one with `Refinement.checkout`.
 
 Every stage and every edit commits a node to the refinement's history, `Refinement.history`.
-A node keeps the parameter values, the free set, the ties and the holds, so any of them can be restored and refined again.
+A node keeps the parameter values and their refine settings, the free set and the ties, so any of them can be restored and refined again.
 
 ## Fork at a node
 
