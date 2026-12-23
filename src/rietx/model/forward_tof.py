@@ -1306,9 +1306,10 @@ def _generate_bank_reflections(src, phase: Phase, ip: int, cell: tuple,
     its lines in there.  ``past_margin`` marks those lines.
 
     **The Lorentzian reach is the scan's 2 %, not this arm's 1e-4.**  Held to
-    1e-4 a Lorentzian is about 1600 FWHM long, the list for a real bank's
-    instrument file grew 6 to 200 times, and lines that far out entered what
-    other code reads as the fitted range.  The price, on a synthetic bank with
+    1e-4 a Lorentzian is about 1600 FWHM long.  Real banks' instrument files
+    would list 6 to 25 times the reflections, and up to 200 times with a 0.3 %
+    strain, and lines that far out entered what other code reads as the fitted
+    range.  The price, on a synthetic bank with
     30 000 counts at the strongest peak: a strong line 7 to 11 FWHM past the
     long end is still left off, and moves scale and Biso by up to 1.3 esd.
 
