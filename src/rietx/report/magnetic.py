@@ -1371,9 +1371,15 @@ def _merged_line(members: list[dict]) -> dict:
     if len(members) == 1:
         return members[0]
     drawn = [m for m in members if not m["empty"]]
-    fracs = [m["frac"] for m in members]
+    # the share is free between the extracted members' own fractions and what
+    # the Rietveld members fix (their drawn intensity does not move with the split)
+    fixed = [m for m in drawn if not m["indeterminate"]]
+    reach = [m["frac"] for m in members if m["indeterminate"]]
+    if fixed:
+        reach.append(float(np.average([m["frac"] for m in fixed],
+                                      weights=[m["inten"] for m in fixed])))
     classes = {0 if f <= MAGNETIC_WIDTH_PURITY
-               else 2 if f >= 1.0 - MAGNETIC_WIDTH_PURITY else 1 for f in fracs}
+               else 2 if f >= 1.0 - MAGNETIC_WIDTH_PURITY else 1 for f in reach}
     unknown = any(m["indeterminate"] for m in members) and len(classes) > 1
     w = np.array([m["inten"] for m in drawn])
     i0 = min(m["i0"] for m in drawn)

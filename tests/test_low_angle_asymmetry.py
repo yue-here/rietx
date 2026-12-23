@@ -980,10 +980,16 @@ def test_only_a_mixed_group_of_a_fit_that_extracts_intensities_has_no_share():
         line = M._merged_line([_member(0, fa, indeterminate=True),
                                _member(1, fb, indeterminate=True, empty=True)])
         assert line["unknown"] is not known, (fa, fb)
-    # a line with no member that draws anything is no line at all
-    nothing = [_member(0, nuc, indeterminate=True, empty=True),
-               _member(1, mag, indeterminate=True, empty=True)]
-    assert all(m["empty"] for m in nothing)
+    # Rietveld members fix their own intensity: a strong magnetic one with a
+    # faint nuclear one is 0.99 magnetic whatever an extracted magnetic member
+    # takes, so the class is known; a nuclear extracted member can undo it
+    line = M._merged_line([_member(0, mag, indeterminate=False, inten=100.0),
+                           _member(1, nuc, indeterminate=False, inten=1.0),
+                           _member(2, mag, indeterminate=True, empty=True)])
+    assert not line["unknown"] and line["frac"] == pytest.approx(100 / 101)
+    line = M._merged_line([_member(0, mag, indeterminate=False, inten=100.0),
+                           _member(1, nuc, indeterminate=True, empty=True)])
+    assert line["unknown"]
 
 
 def test_the_message_of_a_line_with_no_share_in_the_cases_the_ruling_names(monkeypatch):
