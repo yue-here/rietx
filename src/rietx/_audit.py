@@ -1918,14 +1918,15 @@ ROWS: tuple[Row, ...] = (
     Row("HISTORY_MOMENT_ION_UNSTATED", "code", tier=1, ambiguity=3,
         response="warning",
         responds=("state each named site's ion before fitting it or quoting a moment from it; the "
-                  "history opens as stored, the next fit and every other edit refuse until then, "
+                  "history opens as stored, the next fit and every other Refinement.edit refuse until then, "
                   "and no ion is picked"),
         scope=("all",),
         evidence=("a statement about the file: fires once per moment site that the head's stored "
                   "structure holds with a bare element as its ion (history.tree._stored_moment_ions, "
-                  "off Structure._unstated_moment_ions), naming every node that holds it; a site only "
+                  "off Structure._unstated_moment_ions), giving the count and the first and last node "
+                  "that hold it; a site only "
                   "an earlier node holds bare is not said. 1.14.0 "
-                  "read such a label as the commonest ICSD ion and this release refuses (the 2026-12-20 ruling, "
+                  "read a label it accepted as the commonest ICSD ion and this release refuses (the 2026-12-20 ruling, "
                   "reversing #1806); Yue's ruling of 2026-11-03, old files must always open, "
                   "keeps the document readable and the refusal falls on the next fit "
                   "(tests/test_stored_bare_ion.py, tests/test_unique_labels.py's sibling). "

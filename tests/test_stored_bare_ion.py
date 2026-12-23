@@ -67,8 +67,8 @@ def test_the_project_opens_and_one_diagnostic_names_the_site_and_the_call(projec
     tree = RefinementTree.load(project_dir / "history.jsonl", diagnostics=notes)
     (note,) = [d for d in notes if d.code == "HISTORY_MOMENT_ION_UNSTATED"]
     assert note.level == "warning" and note.where == ["phases.0.atoms.0.moment.ion"]
-    for part in ("site 'Fe'", "phases[0].atoms[0]", "the bare 'Fe'", "2 nodes", "the next fit, and every other edit, refuses",
-                 "Release 1.14.0 fitted that label as 'Fe3+', and a release before it as the neutral atom",
+    for part in ("site 'Fe'", "phases[0].atoms[0]", "the bare 'Fe'", "2 nodes", "the next fit, and every other Refinement.edit, refuses",
+                 "Release 1.14.0 fitted that label as 'Fe3+'; a release before it did not read a bare label that way",
                  "'Fe3+'", "'Fe2+'", "'Fe0' for the neutral atom"):
         assert part in note.message, (part, note.message)
     assert "ref.edit(structure=copy)" in note.suggestion and "phases[0].atoms[0].moment.ion = '<ion>'" in note.suggestion
@@ -195,6 +195,15 @@ def test_the_census_ion_is_the_one_1_14_0_recorded():
     from rietx.crystallography.magnetic.form_factor import stored_bare_ion
 
     assert f"so its form factor is {stored_bare_ion('Fe')}," in NOTE_1_14_0
+
+
+@pytest.mark.parametrize("label, ion", [("Fe", "Fe3+"), ("Mn", "Mn2+"), ("Dy", "Dy3+"), ("V", None), ("Mo", None),
+                                        ("Ru", "Ru4+"), ("Pd", None)])
+def test_the_ion_named_for_1_14_0_is_none_where_that_release_refused_the_label(label, ion):
+    """1.14.0 refused a bare label whose commonest ion carries no moment (V5+, Mo6+) or has no row (Pd2+)."""
+    from rietx.crystallography.magnetic.form_factor import stored_bare_ion
+
+    assert stored_bare_ion(label) == ion
 
 
 def test_the_gui_answers_a_stored_bare_ion_as_a_refused_model_on_every_compiling_route(project_dir, tmp_path):

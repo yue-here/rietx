@@ -480,13 +480,18 @@ def is_stored_bare(label: str) -> bool:
         return False
 
 
-def stored_bare_ion(label: str) -> str:
-    """The ion release 1.14.0 fitted a stored bare label as: the element's most
-    common ion in :data:`CENSUS` (the #1806 reading).  Only for a label
-    :func:`is_stored_bare` accepts, and only to say what saved numbers used."""
+def stored_bare_ion(label: str) -> str | None:
+    """The ion release 1.14.0 fitted a bare label as: the element's most common
+    ion in :data:`CENSUS` (the #1806 reading).  ``None`` where that release
+    refused the label (the common ion carries no moment, or has no row), so
+    that an earlier release saved it.  Only for a label :func:`is_stored_bare`
+    accepts, and only to say what saved numbers used."""
     sym, _ = _element(label)
-    counts = _ICSD_REPORTS[sym]
-    return f"{sym}{max(counts, key=counts.__getitem__)}+"
+    counts = _ICSD_REPORTS.get(sym)
+    if counts is None:
+        return None
+    ion = f"{sym}{max(counts, key=counts.__getitem__)}+"
+    return ion if carries_moment(ion) and (ion in _J0 or ion in _TABLE_KEY) else None
 
 
 def _public(key: str) -> str:

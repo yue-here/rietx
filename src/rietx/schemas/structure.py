@@ -2293,7 +2293,7 @@ class Phase(_InheritsDeclaredDefaults):
            written, and an old file always opens.  No ion is picked for it:
            ``RefinementTree.load`` names each such site as
            ``HISTORY_MOMENT_ION_UNSTATED``, and :meth:`_refuse_unstated_moment_ions`
-           refuses the next fit, and every other edit, until the ion is stated.
+           refuses the next fit, and every other ``Refinement.edit``, until the ion is stated.
         """
         moments = [(j, a) for j, a in enumerate(self.atoms) if a.moment is not None]
         if not moments:
