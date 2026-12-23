@@ -480,6 +480,15 @@ def is_stored_bare(label: str) -> bool:
         return False
 
 
+def stored_bare_ion(label: str) -> str:
+    """The ion release 1.14.0 fitted a stored bare label as: the element's most
+    common ion in :data:`CENSUS` (the #1806 reading).  Only for a label
+    :func:`is_stored_bare` accepts, and only to say what saved numbers used."""
+    sym, _ = _element(label)
+    counts = _ICSD_REPORTS[sym]
+    return f"{sym}{max(counts, key=counts.__getitem__)}+"
+
+
 def _public(key: str) -> str:
     """The spelling a caller writes for an internal key: a neutral row (keyed
     by the bare symbol inside this module) is written ``"Fe0"``."""

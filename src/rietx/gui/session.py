@@ -2802,6 +2802,12 @@ class GuiSession:
             if refused:
                 raise GuiError(refused, where=["kind"], code=(
                     "NO_ATOMS" if p.doc.mode == "rietveld" else "METHOD_UNAVAILABLE"))
+            # a project saved by 1.14.0 can hold a bare moment ion; it opens,
+            # and every fit of it refuses
+            try:
+                p.refinement.structure._refuse_unstated_moment_ions()
+            except ValueError as exc:
+                raise GuiError(str(exc), code="MODEL_REFUSED", where=["kind"]) from None
         summarize = _summarize_refinement
         if kind == "stage":
             stage_spec = _validate(StageSpec, _need(body, "stage"), "stage")

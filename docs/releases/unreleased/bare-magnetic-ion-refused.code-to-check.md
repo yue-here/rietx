@@ -14,8 +14,9 @@
   spelling `"Fe0"`. State the ion: `moment_ions={"Mn1": "Mn3+"}`,
   `ion={"Fe1": "Fe2+"}`, `occ Mn+3`. A project or history saved by 1.14.0 with a bare moment ion still opens, with one
   `HISTORY_MOMENT_ION_UNSTATED` per site; its saved fits stay readable and no ion is picked for it. The
-  next fit and the next `Refinement.edit` refuse until `Atom.moment.ion` states the ion, set on a copy of
-  the structure and applied with `Refinement.edit(structure=copy)`. In the GUI, a magCIF whose refusal
+  next fit and every other `Refinement.edit` refuse until `Atom.moment.ion` states the ion, set on a copy of
+  the structure and applied with `Refinement.edit(structure=copy)`. A structure saved on its own with
+  `model_dump_json` is not covered: `Structure.model_validate_json` refuses a bare moment ion in it. In the GUI, a magCIF whose refusal
   names a site can state the ion in the file: in a `_rietx_atom_site_moment` loop (ion, and g for a 4f/5f
   ion), or, for a charged ion, as that site's `_atom_site_type_symbol` (`Cr3+`).
   `MAGNETIC_ION_ASSUMED` is retired, and the magCIF reader no longer assumes a Landé g

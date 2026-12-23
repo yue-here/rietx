@@ -239,9 +239,11 @@ def _stored_moment_ions(pending: Sequence[Any], head: str | None) -> list[Diagno
     2026-11-03), so the reader skips that check
     (:data:`~rietx.schemas.common.STORED_DOCUMENT`) and this says so, once per
     site, as ``HISTORY_MOMENT_ION_UNSTATED``.  No ion is picked or recorded: the
-    next fit and the next edit refuse the structure until the ion is stated
+    next fit, and every other edit, refuses the structure until the ion is stated
     (:meth:`~rietx.schemas.structure.Structure._refuse_unstated_moment_ions`).
-    The saved fit's numbers stay readable.  A ``MAGNETIC_ION_ASSUMED`` note
+    The saved fit's numbers stay readable, and the message says which form
+    factor they used: 1.14.0's census ion, or the neutral atom for a release
+    before it.  A ``MAGNETIC_ION_ASSUMED`` note
     1.14.0 stored with a node is quoted when the record holds one, as
     information only; the record usually holds none, since that note went to
     the fit's result and not to the history.  A ``warning``, since the next fit
@@ -250,7 +252,7 @@ def _stored_moment_ions(pending: Sequence[Any], head: str | None) -> list[Diagno
     nothing is owed, and a checkout of that node and a fit from it refuse with
     the site named.
     """
-    from ..crystallography.magnetic.form_factor import bare_label_error
+    from ..crystallography.magnetic.form_factor import bare_label_error, stored_bare_ion
 
     sites: dict[tuple[int, int, str, str], list[str]] = {}
     said: dict[tuple[int, int], str] = {}
@@ -277,8 +279,10 @@ def _stored_moment_ions(pending: Sequence[Any], head: str | None) -> list[Diagno
             message=(f"site {label!r} (phases[{ip}].atoms[{j}]) in {held} states its "
                      f"moment's ion as the bare {ion!r}, which this release refuses "
                      f"and picks no ion for. The history opens as stored and its "
-                     f"saved numbers stay readable; the next fit and the next "
-                     f"edit refuse until the ion is stated. "
+                     f"saved numbers stay readable; the next fit, and every other "
+                     f"edit, refuses until the ion is stated. Release 1.14.0 fitted "
+                     f"that label as {stored_bare_ion(ion)!r}, and a release before "
+                     f"it as the neutral atom. "
                      f"{bare_label_error(ion).args[0]}{recorded}"),
             suggestion=(f"State the ion on a copy and apply it: "
                         f"copy = ref.structure.model_copy(deep=True); "

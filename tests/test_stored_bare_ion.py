@@ -67,7 +67,8 @@ def test_the_project_opens_and_one_diagnostic_names_the_site_and_the_call(projec
     tree = RefinementTree.load(project_dir / "history.jsonl", diagnostics=notes)
     (note,) = [d for d in notes if d.code == "HISTORY_MOMENT_ION_UNSTATED"]
     assert note.level == "warning" and note.where == ["phases.0.atoms.0.moment.ion"]
-    for part in ("site 'Fe'", "phases[0].atoms[0]", "the bare 'Fe'", "2 nodes", "the next fit and the next edit refuse",
+    for part in ("site 'Fe'", "phases[0].atoms[0]", "the bare 'Fe'", "2 nodes", "the next fit, and every other edit, refuses",
+                 "Release 1.14.0 fitted that label as 'Fe3+', and a release before it as the neutral atom",
                  "'Fe3+'", "'Fe2+'", "'Fe0' for the neutral atom"):
         assert part in note.message, (part, note.message)
     assert "ref.edit(structure=copy)" in note.suggestion and "phases[0].atoms[0].moment.ion = '<ion>'" in note.suggestion
@@ -189,9 +190,16 @@ def test_a_bare_label_1_14_0_could_not_have_saved_is_still_malformed(project_dir
         RefinementTree.load(log)
 
 
+def test_the_census_ion_is_the_one_1_14_0_recorded():
+    """``NOTE_1_14_0`` is 1.14.0's own text, so it holds the warning's ion to that release's reading."""
+    from rietx.crystallography.magnetic.form_factor import stored_bare_ion
+
+    assert f"so its form factor is {stored_bare_ion('Fe')}," in NOTE_1_14_0
+
+
 def test_the_gui_answers_a_stored_bare_ion_as_a_refused_model_on_every_compiling_route(project_dir, tmp_path):
-    """``/api/preview`` and ``/api/background`` compile the head, so they meet the refusal; both answer
-    ``MODEL_REFUSED`` with the site named, never an internal error (as ``/api/run`` and the curves route do)."""
+    """``/api/preview`` and ``/api/background`` compile the head, so they meet the refusal, and ``/api/run`` asks it
+    before it starts a worker; all answer ``MODEL_REFUSED`` with the site named, never an internal error."""
     from rietx.gui import GuiSession
     from rietx.gui.session import GuiError
 
@@ -202,3 +210,9 @@ def test_the_gui_answers_a_stored_bare_ion_as_a_refused_model_on_every_compiling
     with pytest.raises(GuiError, match="'Fe' states no oxidation state") as err:
         session.background()
     assert err.value.code == "MODEL_REFUSED"
+    for body in ({"kind": "fit"}, {"kind": "stage", "stage": {"name": "scale", "turn_on": ["phases.*.scale"]}}):
+        with pytest.raises(GuiError, match=r"phases\[0\]\.atoms\[0\] \('Fe'\)") as err:
+            session.run(body)
+        assert err.value.code == "MODEL_REFUSED"
+    # refused in the route: no run started, so nothing is left to reach the event stream
+    assert session.run_state()["state"] == "idle"
