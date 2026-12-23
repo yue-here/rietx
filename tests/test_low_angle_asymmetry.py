@@ -187,7 +187,7 @@ def test_the_suggestion_follows_whether_an_asymmetry_is_already_drawn(arms):
     assert held.suggestion.startswith("Take the axial asymmetry from a standard")
     assert "held at S/L 0.03, H/L 0.03" in given.message
     assert not given.suggestion.startswith("Take the axial asymmetry")
-    assert "already drawn" in given.suggestion
+    assert "the held values came from" in given.suggestion
     assert "Only a standard" not in given.suggestion
     # the numbers are the same finding's: with the asymmetry set, the lowest
     # line sits within three esds of the drawn one
@@ -227,7 +227,7 @@ def test_every_suggestion_names_the_tied_lowest_line_test(arms):
         assert "one tied S/L = H/L" in d.suggestion, (arm, d.suggestion)
         assert "FWHM, pseudo-Voigt eta and position" in d.suggestion, arm
         assert "systematic on the moment" in d.suggestion, arm
-        assert "not by Rwp" in d.suggestion, arm
+        assert "(not Rwp)" in d.suggestion, arm
 
 
 def _derivative_error(arms, step):
@@ -294,7 +294,8 @@ def test_apertures_refined_in_this_fit_are_named_refined_and_not_held(arms):
     assert f"S/L was refined to {geo.axial_sl.value:.4g}" in refined.message
     assert f"H/L was refined to {geo.axial_hl.value:.4g}" in refined.message
     assert "held" not in refined.message
-    assert refined.suggestion.startswith("The axial asymmetry was refined in this fit")
+    assert refined.suggestion.startswith(
+        "Before quoting the moment, refine the asymmetry as one tied")
     assert "cannot tell" not in refined.suggestion
     (zero,) = _findings(arms["refined_to_zero"][1])
     geo = arms["refined_to_zero"][0].instrument.geometry
@@ -305,7 +306,8 @@ def test_apertures_refined_in_this_fit_are_named_refined_and_not_held(arms):
     assert (f"S/L was refined to {geo.axial_sl.value:.4g} "
             f"and H/L was refined to {geo.axial_hl.value:.4g}") in zero.message
     assert "held at 0" not in zero.message
-    assert zero.suggestion.startswith("The axial asymmetry was refined in this fit")
+    assert zero.suggestion.startswith(
+        "Before quoting the moment, refine the asymmetry as one tied")
 
 
 @pytest.mark.parametrize("mode", ["lebail", "pawley"])
