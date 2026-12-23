@@ -2612,8 +2612,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "phase is the one the dictionary's tag would have given. A file that states "
             "both tags with different groups is refused, because nothing in it says "
             "which one is wrong. Two symbols differ only if both can be read: one that "
-            "cannot (the long form `P 21/n 21/m 21/a`) is named as unread, and the other "
-            "is used."
+            "cannot (the long form `P 21/n 21/m 21/a`) is named as unread, no difference is "
+            "taken, and the dictionary's `_alt` item is the one used."
         ),
     ),
     "CIF_MAGNETIC_SPHERICAL_ESD_NOT_STORED": HelpEntry(

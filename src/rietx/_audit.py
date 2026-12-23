@@ -1032,8 +1032,8 @@ ROWS: tuple[Row, ...] = (
                   "_parent_space_group.name_H-M_alt; the two tags naming different settings "
                   "is refused (MagCifError), never chosen between (issue #1063, item 2); "
                   "two symbols differ only if both can be read, so one gemmi cannot read "
-                  "(the long form P 21/n 21/m 21/a) is said to be unread and the other is "
-                  "used"),
+                  "(the long form P 21/n 21/m 21/a) is said to be unread, and the "
+                  "dictionary's _alt item is the one used"),
         response="info",
         responds=("note that the parent symbol came from a tag no dictionary defines; the "
                   "phase is the one the _alt tag would have built")),
@@ -1089,9 +1089,10 @@ ROWS: tuple[Row, ...] = (
                   "type is tabulated on (a group-membership test, computed), or two parent "
                   "symbols that both read and name different groups; the child's group has a "
                   "tabulated type, so its own cell constraints hold and nothing built uses the "
-                  "parent. The parent is dropped and every side is quoted, as the magCIF "
-                  "reader drops a parent item its operators contradict (magcif.IGNORED_TAGS) "
-                  "and warns on a site multiplicity that disagrees. The dissenter is a user "
+                  "parent. The parent is dropped and every side is quoted. The magCIF "
+                  "reader already lets its operators decide over a parent item it ignores "
+                  "(magcif.IGNORED_TAGS, silently) and warns on a site multiplicity that "
+                  "disagrees. The dissenter is a user "
                   "whose file's space group was edited by hand: the parent was the only thing "
                   "that showed it, so the message says any of the symbol, the transform and "
                   "the child's group may be wrong. A child whose group is not tabulated, a "

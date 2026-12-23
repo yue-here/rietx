@@ -731,7 +731,7 @@ def test_one_group_under_two_spellings_is_one_parent(needed, tmp_path):
     assert not _said(found)
     # gemmi cannot read the long symbol, so it is said to be unread, not different
     (unread,) = _said(found, "CIF_MAGNETIC_PARENT_TAG_UNDEFINED")
-    assert "'P 21/n 21/m 21/a'" in unread.message and "was not read" in unread.message
+    assert "Not read: _parent_space_group.name_H-M 'P 21/n 21/m 21/a'" in unread.message
     assert ("CIF_PARENT_NOT_KEPT" in {d.code for d in found}) is not needed
 
 
@@ -743,9 +743,42 @@ def test_a_symbol_that_cannot_be_read_is_said_to_be_unread_and_is_no_difference(
     assert not _said(found)
     (said,) = _said(found, "CIF_MAGNETIC_PARENT_TAG_UNDEFINED")
     assert said.level == "info"
-    assert "'P n m q'" in said.message and "was not read" in said.message
+    assert "Not read: _parent_space_group.name_H-M 'P n m q'" in said.message
     assert "'P n m a'" in said.message
     assert back == _read(_without_parent(path))[0]
+
+
+def test_an_unreadable_dictionary_symbol_never_gives_way_to_the_other_tag(tmp_path):
+    """With ``_alt`` unreadable and the FullProf tag readable and different, the
+    reader must not take the FullProf tag's symbol: it names the unread one."""
+    from tests.test_magcif import _IONS, _PARENT_ALT, _parent_tags
+
+    path = _parent_tags(tmp_path,
+                        "_parent_space_group.name_H-M_alt  'P 42/m 21/n 2/m'\n"
+                        f"{FULLPROF}  'P 4/m m m'")
+    with pytest.raises(ValueError, match="P 42/m 21/n 2/m"):
+        structure_from_cif(str(path), moment_ions=_IONS["Cr2WO6"])
+    assert _PARENT_ALT       # the control file states the readable symbol
+
+    nuclear = _write(_named_child(), tmp_path / "c.cif")
+    nuclear.write_text(nuclear.read_text(encoding="utf-8").replace(
+        "'P n m a'", "'P 2/n 21/m 21/a'") + f"{FULLPROF} 'P m m m'\n", encoding="utf-8")
+    back, found = _read(nuclear)
+    (said,) = _said(found, "CIF_MAGNETIC_PARENT_TAG_UNDEFINED")
+    assert "Not read: _parent_space_group.name_H-M_alt 'P 2/n 21/m 21/a'" in said.message
+    assert "'P m m m'" not in said.message.split("Not read:")[1].split(".")[0]
+    assert not _said(found) and back == _read(_without_parent(nuclear))[0]
+
+
+def test_two_unreadable_symbols_are_both_named_as_unread(tmp_path):
+    path = _write(_named_child(), tmp_path / "c.cif")
+    path.write_text(path.read_text(encoding="utf-8")
+                    + f"{FULLPROF} 'P x y z'\n", encoding="utf-8")
+    path = _edit(path, **{SYMBOL: "'P n m q'"})
+    _, found = _read(path)
+    (said,) = _said(found, "CIF_MAGNETIC_PARENT_TAG_UNDEFINED")
+    assert "'P n m q'" in said.message and "'P x y z'" in said.message
+    assert "Not read:" in said.message and " and _parent_space_group.name_H-M 'P x y z'" in said.message
 
 
 def test_a_magnetic_file_with_two_differing_parents_is_still_refused(tmp_path):

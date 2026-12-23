@@ -1199,8 +1199,8 @@ def parent_space_group(block, path: str, *,
     contradicts itself, and the reader cannot tell which is wrong, so it
     raises :class:`MagCifError` quoting both.  Two symbols differ only if both
     can be read: one gemmi cannot read (a long symbol such as
-    ``P 21/n 21/m 21/a``) is named as unread, the other is used, and the file
-    is not refused.
+    ``P 21/n 21/m 21/a``) is named as unread and the file is not refused for
+    it; the dictionary's item is the one used.
     """
     stated = _value(block, "_parent_space_group.name_H-M_alt")
     other = _value(block, PARENT_HM_UNDEFINED)
@@ -1229,21 +1229,24 @@ def parent_space_group(block, path: str, *,
             f"the reader cannot tell which is wrong; remove the one that does "
             f"not describe the structure.")
     if same is None:
-        # two symbols differ only where both can be read: the one that cannot is
-        # said to be unread, and the other is used
-        other_unread = _setting_of(other) is None
-        tag, symbol, kept = ((PARENT_HM_UNDEFINED, other, stated) if other_unread
-                             else ("_parent_space_group.name_H-M_alt", stated, other))
+        # two symbols differ only where both can be read: one that cannot is
+        # said to be unread and is no difference.  The dictionary's item is
+        # always the one taken, never the undefined tag's over it, so no side
+        # is picked here; an unreadable ``_alt`` is then said to be unread
+        # where the symbol is looked up.
+        unread = [f"{tag} {value!r}" for tag, value in
+                  (("_parent_space_group.name_H-M_alt", stated),
+                   (PARENT_HM_UNDEFINED, other)) if _setting_of(value) is None]
         if diagnostics is not None:
             diagnostics.append(Diagnostic(
                 level="info", code="CIF_MAGNETIC_PARENT_TAG_UNDEFINED",
                 where=["phases.0.space_group"],
                 message=(f"{path} names its parent space group twice, "
                          f"_parent_space_group.name_H-M_alt {stated!r} and "
-                         f"{PARENT_HM_UNDEFINED} {other!r}. The symbol under "
-                         f"{tag}, {symbol!r}, was not read, so the two are not "
-                         f"taken to differ; {kept!r} was used.")))
-        return kept
+                         f"{PARENT_HM_UNDEFINED} {other!r}. Not read: "
+                         f"{' and '.join(unread)}. The two are not taken to "
+                         f"differ, and the dictionary's item, "
+                         f"_parent_space_group.name_H-M_alt, is the one used.")))
     return stated
 
 
