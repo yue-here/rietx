@@ -299,7 +299,8 @@ Each was found in a browser, and jsdom cannot see it.
   move (`WindowUndo.moved`): ⌘Z checks out the node it left, across a run or a merge too
   (`next/undo.ts:forward`), and past the list walks first parents from the head
   (`next/undo.ts:stepBack`). A move History makes is marked `jump` and not taken back
-  (the maintainer's ruling (b), 2026-12-17, WP-2378). A text field and the Text editor
+  (the maintainer's ruling (b), 2026-12-17, WP-2378). A press during a step is queued
+  (`presses`), a held key's repeat is not (WP-2406). A text field and the Text editor
   keep their own.
 - **Every menu's rows reach the palette through `lib/palette.ts:menuCommands`**
   (WP-2378): a panel exports its rows and their verb (`menuRows`/`runMenuRow`), and the
@@ -590,8 +591,12 @@ Each was found in a browser, and jsdom cannot see it.
   bounds only the misfit inside the gated regions.
 - **The two `unmatched` kinds are opposite diagnoses** (WP-1012): an observed peak with no
   reflection is an impurity; a calculated peak with no intensity is a mispositioned model.
-- A `checkout` clears the result server-side; the panel redraws from the curves route
-  (WP-1012).
+- **A checkout from the window draws the step it lands on, under the session's lock**
+  (WP-2406, `GuiSession.history_checkout`), so no state frame names a head whose curve is
+  not ready. `/api/result`'s `fitted` is false where no fit gave the values: the page names
+  the curve `next/words.ts:UNFITTED`. An export that states esds or an Rwp is refused
+  there and at a fit redrawn from its node, which keeps no covariance (`_need_own_fit`;
+  the reflection table is `_EXPORT_AT_A_STEP`).
 - **An edge holds a lane for its whole span** (WP-1217, `edgeSegments`); only a second
   parent is dashed.
 - **Lanes are half a palette in each place** (WP-1217): `LANE_HUES` in `lib/history.ts`,
