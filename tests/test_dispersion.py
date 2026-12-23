@@ -520,8 +520,8 @@ def test_the_refusal_names_both_ways_round_it():
     the source."""
     with pytest.raises(ValueError) as exc:
         dispersion("U", 0.05)
-    assert "Dispersion.overrides" in str(exc.value)
-    assert "Source.dispersion = None" in str(exc.value)
+    assert "dispersion overrides" in str(exc.value)
+    assert "source.dispersion = None" in str(exc.value)
 
 
 def test_the_out_of_band_refusal_names_the_way_out():
