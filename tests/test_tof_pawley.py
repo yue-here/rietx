@@ -618,6 +618,29 @@ def test_a_line_past_the_data_is_named_with_the_listed_value_and_esd(height, pas
     assert diag.suggestion == "Widen the fitted range to measure a line whose esd is large."
 
 
+def test_a_line_with_no_part_on_the_data_is_said_to_be_no_measurement():
+    """A Gaussian line far enough past the end has a window with no channel: it
+    is listed at the value it started from, and the message must not call that
+    a value read from its tail."""
+    ref, *_ = edge_cell("low", "gaussian", 1.0, 4.0, seed=1)
+    cp = ref._model.phases[0]
+    empty = cp.win[0, :, 1] <= cp.win[0, :, 0]
+    at = [tuple(q) for q in cp.reflections.hkl.tolist()].index(PLANTED["low"])
+    assert empty[at] and cp.off_data[at]
+    assert not np.isfinite(listed(ref, "low")[1])
+    (diag,) = [d for d in ref.result_.diagnostics if d.code == "PAWLEY_OFF_DATA_UNDETERMINED"]
+    said = diag.message.split("No part of ")[1].split(" reaches the data, so a value there "
+                                                     "is no measurement.")[0]
+    assert "(2, 0, 0)" in said
+    assert said.count("(") == int((empty & cp.off_data).sum())
+    # and with no other line named, nothing is said of a tail
+    assert "tail" not in diag.message
+    # a line whose tail does reach the data is not in that sentence
+    ref, *_ = edge_cell("high", "gaussian", 1.0, 0.3, seed=1)
+    (diag,) = [d for d in ref.result_.diagnostics if d.code == "PAWLEY_OFF_DATA_UNDETERMINED"]
+    assert "No part of (1, 1, 1)" not in diag.message
+
+
 def test_a_runaway_past_the_data_starts_no_later_stage(starts):
     """A small Gaussian line two widths out, with counting noise: nothing of it
     reaches the data, so its free intensity ran to thousands of times the

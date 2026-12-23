@@ -214,8 +214,7 @@ The constant-wavelength arm ignores the field: a 2θ step is constant, or nearly
 ### Pawley on a bank
 
 `Refinement.fit(data, mode="pawley")` gives every reflection of one bank a free intensity, refined with the cell, the calibration, the peak shape and the background.
-The structure is not read, as in any Pawley fit.
-Pass a plan that names the bank's own parameters, because the presets' zero and profile stages name 2θ ones and free nothing here:
+Pass a plan that names the bank's parameters, because the presets' zero and profile stages name 2θ ones:
 
 ```python
 import rietx as rx
@@ -231,15 +230,15 @@ plan = rx.RefinementPlan(stages=[
 An intensity is the area of the peak before the incident spectrum and the channel width multiply it, so it compares with a Rietveld fit's scale·m·|F|²·d⁴·sin θ, absorption and extinction included.
 The intensities, their esds and the merged groups are on the history node, in `RefinementState.reflections`.
 
-A reflection centred outside the fitted flight times is fitted on the part of its peak that reaches the data.
-It is in the list with its value and esd, and [`PAWLEY_OFF_DATA_UNDETERMINED`](diagnostics-refinement.md#pawley_off_data_undetermined) names every such reflection.
-The value rests on the peak's tail, so its esd does not cover an error in the peak shape.
+A reflection centred outside the fitted flight times is fitted on the tail that reaches the data, so its esd does not cover an error in the peak shape.
+It is listed with its value and esd, and [`PAWLEY_OFF_DATA_UNDETERMINED`](diagnostics-refinement.md#pawley_off_data_undetermined) names it.
+With no tail on the data the value is no measurement and has no esd.
 
 Two cautions follow from the free intensities.
 Where the lines leave no gap between them, usually at short d, nothing separates the background from the intensities: draw `RefinementResult.y_background` and raise the lower limit if it dives below the data.
 A minor phase whose cell is close to another's can settle on a false cell, so start from a Rietveld answer and hold it with `Refinement.hold`.
 
-Pawley holds the incident spectrum's coefficients, as it holds the phase scale: each intensity takes up the spectrum at its own peak, so the data cannot fix both.
+Pawley holds the incident spectrum's coefficients, as it holds the phase scale: each intensity takes up the spectrum at its own peak.
 `Refinement.parameters` marks those rows `mode_fixed`, and a coefficient you had freed is free again in the next Rietveld stage.
 A Pawley phase beside Rietveld phases (`Phase.intensities = "pawley"`) and `Refinement.extracted_phase` are refused on a bank, and a joint Pawley fit may not hold one.
 `Refinement.suggest` in Pawley mode needs a stage already run, because the partition that starts a cold one is not written on a bank.

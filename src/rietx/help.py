@@ -4829,6 +4829,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "shape far from the centre. The esd takes that shape as right, so the value can "
             "be wrong by more than its esd says. A large esd means the data leave "
             "the line unknown: no restraint holds it on a bank, so it can run to any value. "
+            "Where no part of the line reaches the data, the value is no measurement and "
+            "has no esd. "
             "Where the esd is over 30 % of the value, or there is none, "
             "the next stage does not start from the value. "
             "Widen the fitted range to measure a line whose esd is large."

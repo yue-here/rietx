@@ -255,7 +255,8 @@ FWHM, over $I_i W$ at the peak.
 A bank has no ridge {eq}`fm-pawley-ridge`. A line centred past the data is fitted on
 the tail that reaches them and is in the reflection list as any other.
 `PAWLEY_OFF_DATA_UNDETERMINED` names each one with its value and esd, because that esd
-does not cover an error in the peak shape. Where the esd is over
+does not cover an error in the peak shape. A line with no part on the data keeps its
+starting value, with no esd. Where the esd is over
 {{ PAWLEY_UNRESOLVED_REL }} of the value, or there is none, the next stage starts the
 intensity afresh.
 

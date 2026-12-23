@@ -14259,7 +14259,9 @@ def _pawley_off_data_diagnostics(model: CompiledModel,
     On a time-of-flight bank (``PawleyBlock.ridged`` is ``False``) the line is
     fitted on its tail alone.  Its value then rests on the peak shape far from
     the centre, and its esd, which takes the shape as right, does not say so:
-    every one is named, whatever its esd.
+    every one is named, whatever its esd.  One whose window holds no channel
+    has no tail on the data either: it keeps the value it started from, and the
+    message says that is no measurement.
     """
     pb = model.pawley
     if pb is None or not pb.off_data:
@@ -14267,6 +14269,7 @@ def _pawley_off_data_diagnostics(model: CompiledModel,
     by_phase: dict[int, list[str]] = {}
     shown: dict[int, list[str]] = {}
     n_refl: dict[int, int] = {}
+    unseen: dict[int, list[str]] = {}  # a bank's lines with no channel in their window
     x0 = model.pawley_x0()
     for gi in pb.off_data:
         members = pb.column_members(gi)
@@ -14274,8 +14277,12 @@ def _pawley_off_data_diagnostics(model: CompiledModel,
         label = _pawley_label(pb, model, structure, gi)
         by_phase.setdefault(ip, []).append(label)
         sd = None if pb.stderr is None else float(pb.stderr[gi])
+        short = label.removeprefix(structure.phases[ip].name + ' ')
+        win = model.phases[ip].win[:, [k for _ip, k in members]]
+        if not (win[..., 1] > win[..., 0]).any():
+            unseen.setdefault(ip, []).append(short)
         shown.setdefault(ip, []).append(
-            f"{label.removeprefix(structure.phases[ip].name + ' ')} "
+            f"{short} "
             + (_value_pm_esd(float(x0[gi]), sd) if sd is not None and np.isfinite(sd) and sd > 0
                else f"{float(x0[gi]):.4g} (no esd)"))
         # a lattice-merged column is several reflections (WP-2315)
@@ -14285,9 +14292,13 @@ def _pawley_off_data_diagnostics(model: CompiledModel,
             level="warning", code="PAWLEY_OFF_DATA_UNDETERMINED", where=labels,
             message=(f"{n_refl[ip]} reflection(s) of {structure.phases[ip].name} are "
                      f"centred outside the fitted flight times: {', '.join(shown[ip])}. "
-                     f"Each value rests on the part of the line's tail that reaches the "
-                     f"data, so its esd does not cover an error in the peak shape. A large "
-                     f"esd means the data leave the line unknown."),
+                     + (f"No part of {', '.join(unseen[ip])} reaches the data, so a value "
+                        f"there is no measurement." if ip in unseen else "")
+                     + ("" if len(unseen.get(ip, ())) == len(labels) else
+                        f"{' Each other' if ip in unseen else 'Each'} value rests on the "
+                        f"part of the line's tail that reaches the data, so its esd does "
+                        f"not cover an error in the peak shape. A large esd means the data "
+                        f"leave the line unknown.")),
             suggestion="Widen the fitted range to measure a line whose esd is large.",
         ) for ip, labels in by_phase.items()]
     return [Diagnostic(

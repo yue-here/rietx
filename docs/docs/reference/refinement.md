@@ -62,7 +62,7 @@ A backend whose optional dependency is missing raises `ImportError` with the ins
 | `"pawley"` | refined, one parameter per reflection | as Le Bail, with the intensities as parameters that carry esds |
 
 Le Bail and Pawley fix every atom parameter, every phase scale and every texture coefficient, because the data do not constrain them in those modes.
-Pawley also holds a time-of-flight bank's incident spectrum, for the same reason ([Pawley on a bank](data.md#pawley-on-a-bank)).
+Pawley also holds a bank's incident spectrum ([Pawley on a bank](data.md#pawley-on-a-bank)).
 The emission-line weights and a wavelength refine in both modes: the doublet's ratio is a shape the per-reflection intensities cannot absorb.
 A wavelength refines only against a held cell ([Held rows](parameter-table.md#held-rows)).
 `ParameterRow.mode_fixed` marks those rows ([Parameter map](parameters.md)).
