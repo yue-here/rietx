@@ -1,6 +1,6 @@
 # WP-2348 — the strain arm finds a planted anisotropy on many reflections
 
-Milestone: unscheduled · Status: ✅ 2026-12-23 — the arm names a planted direction or no pair at every range measured, and its step limits are audited (PRs #2123 and #PRNUM)
+Milestone: unscheduled · Status: ✅ 2026-12-23 — the arm names a planted direction or no pair at every range measured, and its step limits are audited (PRs #2123 and #2586)
 Track: What fires, and what stays silent
 Depends on: —
 
