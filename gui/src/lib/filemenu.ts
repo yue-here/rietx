@@ -101,6 +101,10 @@ export type MenuState = {
   hasProject: boolean;
   busy: boolean;
   hasResult: boolean;
+  /** the drawn curve is calculated at a step no fit gave (WP-2406) */
+  unfitted?: boolean;
+  /** the drawn curve was computed again from the history, a fit's own included */
+  redrawn?: boolean;
   nPhases: number;
   /** what the project does, `project.method`: "mixed" when some phases are Pawley */
   method: string;
@@ -129,6 +133,15 @@ export type MenuState = {
 export type Picture = { id: string; label: string; disabled?: boolean; title?: string };
 
 const BUSY = "A run is in flight";
+
+/** What a file cannot say of a step drawn from the history, by export kind
+ *  (`GuiSession._need_own_fit`). A kind not here holds nothing it lacks. */
+const REFINE_FROM_IT = "Refine from this step to write it. That adds a step, and values may move slightly.";
+const NO_COVARIANCE = `The history keeps no covariance, so the esds of volumes, distances and weight fractions cannot be written. ${REFINE_FROM_IT}`;
+const REDRAWN: Partial<Record<ExportKind["kind"], string>> = {
+  cif: NO_COVARIANCE, qpa: NO_COVARIANCE, result_json: NO_COVARIANCE,
+  html: `The history does not keep which points the Rwp counted. ${REFINE_FROM_IT}`,
+};
 
 /** A shortcut as the platform spells it. */
 export const keyLabel = (mac: boolean, id: KeyId): string => keyText(id, mac ? "Mac" : "");
@@ -228,11 +241,13 @@ export function exportBlocked(k: ExportKind, s: MenuState): string | undefined {
   if (s.busy) return BUSY;
   if ("series" in k) return s.hasSeries ? undefined : "Run a series first";
   if (!k.modelOnly && !s.hasResult) return "Run a fit first";
+  if (REDRAWN[k.kind] && s.unfitted) return "Run a fit first";
   if (k.kind === "qpa" && s.method !== "rietveld" && s.method !== "mixed") return "Phase fractions need a Rietveld fit";
   if (k.kind === "qpa" && s.nPhases < 2) return "One phase: nothing to quantify";
   // the writers state atoms, and none has a form for extracted intensities
   if ("program" in k && s.method === "lebail") return "Needs a Rietveld project";
   if ("program" in k && !s.hasAtoms) return "A phase has a cell and no atoms";
+  if (s.redrawn) return REDRAWN[k.kind];
   return undefined;
 }
 
