@@ -393,8 +393,9 @@ def test_the_schema_version_moved_with_the_field():
     γ-polynomial refusal; and an "Also in 0.63" line for the staged
     Lorentzian window tolerance recorded on ``StageResult``/``NodeAction``,
     and another for WP-2329's ``PawleyValidation.predicted_but_absent_hkl``.
-    1.14.0 shipped 0.63, and WP-2382's ``BackgroundManual`` is the 0.63 → 0.64
-    bump after it.
+    1.14.0 shipped 0.63, WP-2382's ``BackgroundManual`` is the 0.63 → 0.64
+    bump after it, and ``RefinementResult.magnetic_width_rungs`` (#1075)
+    rides in the same 0.64.
     The number is pinned rather than relaxed on purpose: what this asserts is
     that somebody *noticed*, and a test that accepted any version would assert
     nothing."""

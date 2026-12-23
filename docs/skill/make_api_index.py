@@ -655,6 +655,18 @@ TECHNIQUES: dict[str, tuple[str, str, tuple[tuple[str, str, tuple[str, ...]], ..
                 ("rietx.crystallography.magnetic.supercell.magnetic_supercell",
                  "rx.ParentCell"),
             ),
+            (
+                "A moment with the magnetic widths held and free",
+                "A plan that refines a moment with every magnetic width held, "
+                "then frees a width (`plan=\"magnetic_width\"`), returns "
+                "`RefinementResult.magnetic_width_rungs`: one "
+                "`MagneticWidthRungs` per moment (tied moments share one), both "
+                "stages' |m| and esds, Δ|m|, the widths and any other path free "
+                "since the held stage and not in it. "
+                "Numbers only, no verdict; `None` if no stage fitted the "
+                "moment with every width held.",
+                ("rx.MagneticWidthRungs",),
+            ),
         ),
     ),
 }
@@ -670,7 +682,7 @@ TECHNIQUES: dict[str, tuple[str, str, tuple[tuple[str, str, tuple[str, ...]], ..
 #: raised cap).  ``tests/test_skill.py`` holds every name here to a real field.
 TECHNIQUE_FIELDS: dict[str, frozenset[str]] = {
     "rx.Phase": frozenset({"rigid_bodies", "distortion_modes", "parent_cell"}),
-    "rx.RefinementResult": frozenset({"distortion_totals"}),
+    "rx.RefinementResult": frozenset({"distortion_totals", "magnetic_width_rungs"}),
     "rx.ParameterRow": frozenset({"body"}),
 }
 
