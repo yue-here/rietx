@@ -1092,6 +1092,27 @@ def _stale_silent() -> list:
 
 
 
+def _linear_stale(occupancy: float) -> list:
+    """A ratio row declared at Cu occupancy 1.0, read against a fit whose
+    occupancy is ``occupancy`` (the shape of
+    ``test_freeing_an_occupancy_the_coefficients_read_is_reported``)."""
+    from rietx.refine import _linear_stale_diagnostics
+    from rietx.schemas.common import Parameter as P
+    from rietx.schemas.structure import Atom, Cell, LinearRestraint, Phase, Structure
+
+    def fcc(name: str) -> Phase:
+        return Phase(name=name, space_group="F m -3 m", cell=Cell.cubic(3.6),
+                     atoms=[Atom(label=name, species=name, x=P(value=0.0),
+                                 y=P(value=0.0), z=P(value=0.0), biso=P(value=0.5))],
+                     scale=P(value=1.0, min=0.0))
+
+    occ = "phases.0.atoms.0.occ"
+    row = LinearRestraint(terms=[("phases.0.scale", 1.0), ("phases.1.scale", -1.0)],
+                          sigma=0.01, occupancies={occ: 1.0})
+    structure = Structure(phases=[fcc("Cu"), fcc("Ni")], restraints=[row])
+    return _linear_stale_diagnostics(structure, {occ: occupancy})
+
+
 def _read_text_pattern(name: str, text: str) -> list:
     """``read_pattern``'s diagnostics for a text file, whether or not it is
     refused: the refusal appends its record before it raises."""
@@ -2066,6 +2087,9 @@ SILENCE: dict[str, Pair] = {
         _last_line_fires, _last_line_silent, "tests/test_one_writer.py"),
     "HISTORY_MOMENT_ION_UNSTATED": Pair(
         _stored_ion_fires, _stored_ion_silent, "tests/test_stored_bare_ion.py"),
+    "LINEAR_RESTRAINT_STALE": Pair(
+        functools.partial(_linear_stale, 0.9), functools.partial(_linear_stale, 1.0),
+        "tests/test_linear_restraint.py"),
     "INDEX_VOLUME_TOO_LARGE": Pair(
         _volume_large_fires, _volume_silent, "tests/test_indexing_consensus.py"),
     "INDEX_VOLUME_TOO_SMALL": Pair(

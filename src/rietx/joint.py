@@ -162,6 +162,7 @@ from .refine import (
     _is_tof,
     _judge_magnetic_groups,
     _lift_user_holds,
+    _linear_stale_diagnostics,
     _lineless_phases,
     _low_angle_diagnostics,
     _max_iter_diagnostics,
@@ -575,6 +576,13 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
     "_pawley_off_data_diagnostics": (
         (PATTERN,), "a reflection is off one pattern's fitted range, and "
                       "the ridge is that pattern's restraint (WP-2104)"),
+    "_linear_stale_diagnostics": (
+        (PATTERN,), "a structure-level LinearRestraint row records the "
+                    "occupancies its coefficients were computed from, and "
+                    "each pattern's copy of the structure is read against "
+                    "that record at the values it returns, so a pattern "
+                    "whose occupancies moved is told in its own list "
+                    "(WP-1942, WP-1995)"),
     "_stage_order_diagnostics": (
         (ABSENT,), "not called from joint.py: the magnetic-width ordering rule "
                    "(WP-1343) is checked by Refinement.fit and run_stage, and "
@@ -4072,6 +4080,8 @@ class JointRefinement:
                 _held_restraint_values(model, values, per_values[0], shared),
                 model.restraint_weight_scale)
             restraint_reports.append(restraints)
+            if model.restraints is not None:
+                diags.extend(_linear_stale_diagnostics(struct, values))
             if restraints is not None:
                 diags.extend(_restraint_tension_diagnostics(
                     _restraint_rows_held(model, values, shared, once=False),

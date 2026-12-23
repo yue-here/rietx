@@ -1204,6 +1204,15 @@ own defaults and the bare-float coercions write ``None`` where they wrote
 wrote ``True``.  ``NodeAction.unset`` records the paths a ``set_vary`` node
 returned to the plan.  An older build refuses a model carrying the stamp.
 
+Also in 0.64 (WP-1942): ``Structure.restraints``, a list of
+``LinearRestraint`` (a soft row on Σ c·p over (path, coefficient) pairs,
+which may span phases), with ``RestraintRow.kind`` gaining ``"linear"``;
+``PhaseQuantity.element_counts``;
+``QuantitativePhaseAnalysis.weight_fraction_covariance``; and
+``FitReport.unidentified_phase``.  Additive and defaulted (an empty list,
+``None``), the 0.25 → 0.26 rule, so every stored document opens unchanged;
+an older build refuses a document carrying any of the keys.
+
 Also in 0.64 (WP-2073, the follow-up on #1477): ``QuantitativePhaseAnalysis.scale_cov``,
 the covariance of the scales the fractions were formed from, and
 ``QuantitativePhaseAnalysis.scale_cov_paths``, the scale path of each of its
