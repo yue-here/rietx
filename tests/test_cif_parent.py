@@ -759,7 +759,8 @@ def test_a_magnetic_file_with_two_differing_parents_is_still_refused(tmp_path):
 
 
 def test_the_new_code_has_its_help_and_audit_rows():
-    from rietx import _audit, help as rhelp
+    from rietx import _audit
+    from rietx import help as rhelp
 
     assert CONTRADICTED in rhelp.DIAGNOSTIC_HELP
     row = next(r for r in _audit.ROWS if r.name == CONTRADICTED)
