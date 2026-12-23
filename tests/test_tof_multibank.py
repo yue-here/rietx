@@ -406,7 +406,7 @@ def test_le_bail_and_pawley_are_still_refused(patterns):
         ref.fit(patterns[:2], mode="lebail")
     with pytest.raises(ValueError, match=r"pattern 0 of 2: compile_tof_model\(\): "
                                          r"mode='pawley' is not implemented"):
-        ref.fit(patterns[:2], mode="pawley", telemetry=False)
+        ref.fit(patterns[:2], mode="pawley", plan="mccusker_default", telemetry=False)
 
 
 def test_a_joint_fit_over_banks_is_a_legitimate_object():
@@ -716,6 +716,22 @@ def test_leave_one_out_is_opt_in_and_names_the_compromise(offset_patterns):
     assert all(d.value > 10.0 for d in rows)
     assert all(re.search(r"refit converged, \d+ evaluations, cap 40 evaluations",
                          d.message) for d in rows)
+
+
+def test_leave_one_out_frees_the_answers_free_set_whatever_is_set_to_refine(
+        offset_patterns):
+    """WP-2341: the refit is a trial on copies.  A row set to refine that the
+    answer held is freed by no stage of the refit, which a caller's own fit
+    refuses; the trial runs, and the caller's settings stay as they were."""
+    ref = rx.JointRefinement(
+        started_structure(), [started_bank(**BANK_90), started_bank(**BANK_150)])
+    ref.fit(offset_patterns, plan=_position_plan([]), telemetry=False)
+    ref.mtable.write_settings(["phases.0.atoms.0.occ"], True)
+    before = [t.paths_with_setting(True) for t in ref.mtable.tables]
+    assert any(before)
+    rows = ref._leave_one_out(offset_patterns, [None, None], [1.0, 1.0], None, None)
+    assert len(rows) == 2 and not [d.message for d in rows if "did not run" in d.message]
+    assert [t.paths_with_setting(True) for t in ref.mtable.tables] == before
 
 
 def test_a_capped_leave_one_out_refit_settles_nothing(offset_patterns, monkeypatch):

@@ -1,0 +1,41 @@
+
+## two phases added/reordered/removed
+2ph converged rwp 0.04178 chi2 1.0730 n 12 stages ['scale_bkg', 'positions', 'cell', 'profile_w', 'profile', 'final'] refit None
+['instrument.background.c0', 'instrument.background.c1', 'instrument.background.c2', 'instrument.profile.u', 'instrument.profile.v', 'instrument.profile.w', 'instrument.profile.x', 'instrument.profile.y', 'instrument.zero_shift', 'phases.0.cell.a', 'phases.0.scale', 'phases.1.scale']
+[('PHASE_UNCONSTRAINED', ['phases.1.cell.a'])]
+{'cell': ['phases.1.cell.a'], 'profile_w': ['phases.1.cell.a'], 'profile': ['phases.1.cell.a'], 'final': ['phases.1.cell.a']}
+reversed converged rwp 0.04178 chi2 1.0730 n 12 stages ['scale_bkg', 'positions', 'cell', 'profile_w', 'profile', 'final'] refit None
+['instrument.background.c0', 'instrument.background.c1', 'instrument.background.c2', 'instrument.profile.u', 'instrument.profile.v', 'instrument.profile.w', 'instrument.profile.x', 'instrument.profile.y', 'instrument.zero_shift', 'phases.0.scale', 'phases.1.cell.a', 'phases.1.scale']
+removed converged rwp 0.04179 chi2 1.0728 n 11 stages ['scale_bkg', 'positions', 'cell', 'profile_w', 'profile', 'final'] refit None
+['instrument.background.c0', 'instrument.background.c1', 'instrument.background.c2', 'instrument.profile.u', 'instrument.profile.v', 'instrument.profile.w', 'instrument.profile.x', 'instrument.profile.y', 'instrument.zero_shift', 'phases.0.cell.a', 'phases.0.scale']
+
+## absent-phase held by plan, then flags: carried holds
+['instrument.background.c0', 'instrument.background.c1', 'instrument.background.c2', 'phases.0.scale', 'phases.1.scale'] []
+
+## scale False both? all phases scale fixed
+['instrument.background.c0', 'instrument.background.c1', 'instrument.background.c2']
+
+## scale tied to scale None/other
+  RAISED tied-undecided ValueError nobody has said whether to refine phases.0.scale (LaB6). A fit needs an answer for the background, for the scale of each phase, and for whatever a parameter set to refine follows. Refine them, ref.set_vary(['phases.0.scale'], True), or keep the values they have, ref.set_vary(['phases.0.scale'], False). A phase or a background added after the flags were set has none of its own: check its other parameters too, or call ref.use_preset("mccusker_default") again.
+ok converged rwp 0.95296 chi2 557.0388 n 4 stages ['scale_bkg'] refit None
+  RAISED untie ValueError nobody has said whether to refine phases.1.scale (CaF2). A fit needs an answer for the background, for the scale of each phase, and for whatever a parameter set to refine follows. Refine them, ref.set_vary(['phases.1.scale'], True), or keep the values they have, ref.set_vary(['phases.1.scale'], False). A phase or a background added after the flags were set has none of its own: check its other parameters too, or call ref.use_preset("mccusker_default") again.
+
+## tie moving the free row off a flagged path
+['phases.0.atoms.1.biso']
+tied biso converged rwp 0.04178 chi2 1.0732 n 13 stages ['scale_bkg', 'positions', 'cell', 'profile_w', 'profile', 'coordinates', 'displacement', 'final'] refit None
+['phases.0.atoms.0.biso']
+Traceback (most recent call last):
+  File "review/c1.py", line 21, in <module>
+    r=mk(); r.use_preset("mccusker_structural"); r.set_vary("phases.0.atoms.0.biso",None); r.tie_equal("phases.*.atoms.*.biso"); x=r.fit(d); print("flag on tied, source None:",[p for p in freed(x) if "biso" in p],[(q.code,q.message[:120]) for q in x.diagnostics]); print([str(q) for q in r.parameters() if "biso" in q.path])
+                                                                                                                                   ^^^^^^^^
+  File "src/rietx/refine.py", line 3108, in marked
+    return method(self, *args, **kw)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "src/rietx/refine.py", line 7281, in fit
+    plan = (self._plan_from_flags(mode) if plan is None
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "src/rietx/refine.py", line 7373, in _plan_from_flags
+    _refuse_flags([flags], mode)
+  File "src/rietx/refine.py", line 16787, in _refuse_flags
+    raise ValueError(
+ValueError: nobody has said whether to refine phases.0.atoms.0.biso, which phases.0.atoms.1.biso follows. A fit needs an answer for the background, for the scale of each phase, and for whatever a parameter set to refine follows. Refine them, ref.set_vary(['phases.0.atoms.0.biso'], True), or keep the values they have, ref.set_vary(['phases.0.atoms.0.biso'], False). A phase or a background added after the flags were set has none of its own: check its other parameters too, or call ref.use_preset("mccusker_default") again.

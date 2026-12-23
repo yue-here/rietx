@@ -14,9 +14,6 @@
  * merge would be merging two renderings of one authority. A stale pane offers
  * exactly one resolution — re-read and re-apply — and that is also what the
  * server's `STALE_REVISION` 409 means, so the two paths land in the same place.
- * The action bar's Refine choice is the one exception (WP-2389): it rewrites one
- * block of the document, so {@link withPlanOf} puts that block in and keeps the
- * rest of the buffer.
  *
  * **Only the server decides validity.** Every {@link SyncState.problems} entry
  * arrives from a `PUT` response; nothing here inspects the text. `lib/rxt.ts`
@@ -28,7 +25,6 @@
  * one is ignored rather than painting squiggles at line numbers that have moved.
  */
 
-import { planBlock } from "./rxt";
 
 /** One server-reported problem, addressed the way an editor gutter needs it. */
 export interface Problem {
@@ -71,11 +67,6 @@ export type SyncEvent =
   | { kind: "applying" }
   | { kind: "applied"; text: string; revision: string; verbs: string[] }
   | { kind: "refused"; seq?: number; code: string; message: string; problems?: Problem[] }
-  /** The action bar's Refine choice changed, which rewrites the plan block and
-   *  nothing else (WP-2389). An edit elsewhere in the buffer is kept, and an
-   *  edited plan block is too, stale, unless `replace` says the choice was all
-   *  it changed. */
-  | { kind: "replanned"; text: string; revision: string; replace: boolean }
   /** A buffer kept in the recovery copy (WP-2213) comes back over a fresh
    *  rendering. `kept` is the revision it was typed against. */
   | { kind: "restored"; text: string; revision: string; buffer: string; kept: string };
@@ -109,17 +100,6 @@ export function reduce(state: SyncState, event: SyncEvent): SyncState {
       // that changed no text, so there is nothing to be stale about
       if (event.revision === state.revision) return state;
       return { ...state, stale: true, notice: STALE_NOTICE };
-    }
-
-    case "replanned": {
-      if (state.phase === "clean" || state.stale) {
-        return reduce(state, { kind: "rendered", text: event.text, revision: event.revision });
-      }
-      const buffer = withPlanOf(state.base, event.text, state.buffer, event.replace);
-      if (buffer === null) return { ...state, stale: true, notice: STALE_NOTICE };
-      return { ...state, base: event.text, revision: event.revision, buffer,
-               phase: buffer === event.text ? "clean" : "dirty", problems: [],
-               wouldChange: false, seq: state.seq + 1 };
     }
 
     case "edited": {
@@ -177,33 +157,6 @@ export function reduce(state: SyncState, event: SyncEvent): SyncState {
       return { ...state, phase: settled, notice: event.message };
     }
   }
-}
-
-/**
- * `buffer` with its plan block replaced by `render`'s, or null where the
- * buffer's block was edited and `replace` does not say to take it. A block
- * deleted whole, which turns the plan off, goes back above the model. The server
- * validates the whole document at Apply whatever this returns.
- */
-export function withPlanOf(base: string, render: string, buffer: string,
-                           replace: boolean): string | null {
-  const block = (text: string) => {
-    const lines = text.split("\n");
-    const at = planBlock(lines);
-    return at && { lines, at, text: lines.slice(at.from, at.to).join("\n") };
-  };
-  const was = block(base), now = block(render), typed = block(buffer);
-  if (now && !typed && replace) {
-    const lines = buffer.split("\n");
-    const at = lines.findIndex((line) => /^(phase|instrument|peaks)\b/.test(line));
-    if (at < 0) return null;
-    const above = lines.slice(0, at);
-    while (above.length && !above[above.length - 1].trim()) above.pop();
-    return [...above, "", now.text, "", ...lines.slice(at)].join("\n");
-  }
-  if (!now || !typed || (!replace && typed.text !== was?.text)) return null;
-  return [...typed.lines.slice(0, typed.at.from), now.text,
-          ...typed.lines.slice(typed.at.to)].join("\n");
 }
 
 /** Whether Apply would do anything, and so whether its button is live.

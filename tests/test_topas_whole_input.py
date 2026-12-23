@@ -245,6 +245,91 @@ def test_the_finger_lengths_are_twice_the_ratios_times_the_radius(tmp_path):
     assert "Finger_et_al(=rx_fcj_s2;, =rx_fcj_h2;)" in text
 
 
+@pytest.mark.parametrize("radius", [100.0, 217.5, 500.0])
+def test_the_radius_written_for_an_instrument_stating_none_cancels(
+        tmp_path, monkeypatch, radius):
+    """``DEFAULT_RADIUS_MM`` is a convention of the file: TOPAS divides the two
+    axial lengths by the ``Rs`` written beside them, so the S/L and H/L it
+    computes with are the instrument's whatever the radius is."""
+    from rietx.io.projects import topas_input
+
+    monkeypatch.setattr(topas_input, "DEFAULT_RADIUS_MM", radius)
+    ref, _, text, _ = _write(case_nacl_pspline, tmp_path)
+    geom = ref.fitted_instrument.geometry
+    assert geom.goniometer_radius_mm is None
+    rs = float(re.search(r"Rs ([\d.]+)", text).group(1))
+    assert rs == radius
+    for name, ratio in (("s2", geom.axial_sl.value), ("h2", geom.axial_hl.value)):
+        factor = float(re.search(rf"prm rx_fcj_{name} = ([\d.]+)\*", text).group(1))
+        assert factor * ratio / (2.0 * rs) == pytest.approx(ratio, rel=1e-15)
+    # nothing else in the file reads the radius
+    assert text.count("th2_offset") == 1
+
+
+def test_a_displacement_of_a_specimen_that_is_not_flat_is_refused(tmp_path):
+    """rietx applies ``sample_displacement`` to a Bragg-Brentano specimen alone,
+    so a capillary's is refused by name, as its transparency is. It was written
+    against ``DEFAULT_RADIUS_MM``, a shift rietx does not compute."""
+    ref, pattern = case_nacl_neutron()
+    inst = ref.fitted_instrument.model_copy(deep=True)
+    assert inst.geometry.kind == "debye_scherrer"
+    inst.geometry.sample_displacement.value = 0.05
+    moved = rx.Refinement(ref.fitted_structure, inst, history=False)
+    assert np.array_equal(moved.predict(pattern.tt()), ref.predict(pattern.tt()))
+    with pytest.raises(ValueError, match="sample_displacement"):
+        rx.write_topas_inp(ref.fitted_structure, tmp_path / "x.inp",
+                           instrument=inst, pattern=pattern)
+
+
+def _straight_line_error(shape, points_per_fwhm):
+    """The largest miss of ``shape`` (unit height, FWHM 1) joined by straight
+    lines between points 1/``points_per_fwhm`` apart, over every placing of the
+    grid against the peak top."""
+    x = np.linspace(-3.0, 3.0, 60001)
+    worst = 0.0
+    for shift in np.linspace(0.0, 1.0, 21):
+        grid = (np.arange(-4 * points_per_fwhm, 4 * points_per_fwhm + 1)
+                + shift) / points_per_fwhm
+        worst = max(worst, float(np.abs(np.interp(x, grid, shape(grid)) - shape(x)).max()))
+    return worst
+
+
+def test_the_calculation_grid_holds_a_peak_to_the_oracle_tolerance(tmp_path):
+    """``CALC_POINTS_PER_FWHM`` is a numerical setting, and its bar is
+    ``ORACLE_TOL``, the 1 % of the tallest peak the TOPAS comparisons here are
+    held to. A peak on TOPAS's grid is off by at most 1/N² of a Lorentzian's
+    height, so 16 points hold both shapes under it and 8 hold neither."""
+    from rietx.io.projects.topas_input import CALC_POINTS_PER_FWHM
+    from rietx.model.profiles.caglioti import gaussian_fwhm, lorentzian_fwhm
+
+    def gauss(x):
+        return np.exp(-4.0 * np.log(2.0) * x * x)
+
+    def lorentz(x):
+        return 1.0 / (1.0 + 4.0 * x * x)
+
+    for shape, bound in ((gauss, np.log(2.0)), (lorentz, 1.0)):
+        err = _straight_line_error(shape, CALC_POINTS_PER_FWHM)
+        assert err < ORACLE_TOL / 2
+        assert err == pytest.approx(bound / CALC_POINTS_PER_FWHM ** 2, rel=0.02)
+        assert _straight_line_error(shape, 8) > ORACLE_TOL
+    # and every file written asks for a grid at least that fine
+    steps = {}
+    for case in (case_nacl_neutron, case_nacl_xray, case_nacl_pspline):
+        ref, pattern, text, _ = _write(case, tmp_path)
+        steps[case.__name__] = int(re.search(r"convolution_step (\d+)", text).group(1))
+        prof = ref.fitted_instrument.profile
+        theta = pattern.tt() / 2.0
+        g = gaussian_fwhm(theta, prof.u.value, prof.v.value, prof.w.value)
+        lo = lorentzian_fwhm(theta, prof.x.value, prof.y.value)
+        narrowest = float(np.min(0.5346 * lo + np.sqrt(0.2166 * lo ** 2 + g ** 2)))
+        spacing = float(np.median(np.diff(pattern.tt()))) / steps[case.__name__]
+        assert spacing <= narrowest / 16.0 * (1.0 + 1e-4)
+    # the step TOPAS ran the P-spline case at, 2.6e-3 of the peak from rietx
+    # (6.3e-2 at a step of 1)
+    assert steps["case_nacl_pspline"] == 6
+
+
 def test_pattern_needs_the_instrument(tmp_path):
     ref, pattern = case_nacl_neutron()
     with pytest.raises(ValueError, match="needs instrument="):
