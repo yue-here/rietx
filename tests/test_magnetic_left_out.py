@@ -264,8 +264,9 @@ def test_a_declared_peak_in_the_cut_is_counted_in_its_sigma(pattern):
                           intensity=(pattern.y() + peak).tolist())
     instrument = neutron()
     instrument.extra_components = [PeakComponent.model_validate({
-        "center": {"value": LINE_010}, "area": {"value": 20000.0},
-        "fwhm": {"value": width}, "eta": {"value": 0.0}})]
+        "center": {"value": LINE_010, "min": LINE_010 - 0.5, "max": LINE_010 + 0.5},
+        "area": {"value": 20000.0},
+        "fwhm": {"value": width, "min": 0.1, "max": 1.0}, "eta": {"value": 0.0}})]
     trials, apart = compare(data, [ON_THE_LINE], instrument=instrument)
     a, b = (np.asarray(rx.Refinement(t._refinement.fitted_structure, neutron())
                        .predict(GRID)) for t in trials)

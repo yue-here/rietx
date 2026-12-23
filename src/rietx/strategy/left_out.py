@@ -101,7 +101,9 @@ def sigma_left_out(x_fit, y_fit, sigma_fit, x_out, y_out) -> np.ndarray:
        where a background was subtracted or a scale applied, so
        σ² = a + b·y with a, b ≥ 0 is fitted over all the fitted channels by
        non-negative least squares (Lawson, C. L. & Hanson, R. J., 1974, *Solving
-       Least Squares Problems*, ch. 23), each weighted by 1/σ² (a relative misfit).
+       Least Squares Problems*, ch. 23), weighted by the law's own 1/σ² and
+       refitted until it stands still.  Weighted by the channels' σ instead,
+       one dead channel (zero counts, σ = 1) would outweigh all the others.
     2. That law is scaled by the median ratio of σ² to it over the fitted
        channels within :data:`~rietx.report.fit_range.CUT_WINDOW_DEG` of the
        cut, interpolated linearly from one side to the other and constant past
@@ -120,9 +122,15 @@ __MEASURED__
     var = np.asarray(sigma_fit, dtype=np.float64) ** 2
     floor = float(var.min())
     y = np.maximum(np.asarray(y_fit, dtype=np.float64), 0.0)
-    (a, b), _ = nnls(np.column_stack([np.ones_like(y), y]) / var[:, None],
-                     np.ones_like(y))
-    ratio = var / np.maximum(a + b * y, floor)
+    design = np.column_stack([np.ones_like(y), y])
+    fitted_law = np.full(y.size, float(np.median(var)))
+    for _n in range(100):                    # a runaway guard; a few suffice
+        before = fitted_law
+        (a, b), _ = nnls(design / before[:, None], var / before)
+        fitted_law = np.maximum(a + b * y, floor)
+        if np.allclose(fitted_law, before):
+            break
+    ratio = var / fitted_law
     scale = np.empty(x_out.size)
     after = np.searchsorted(x_fit, x_out)    # one value per cut
     for i in np.unique(after):
