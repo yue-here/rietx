@@ -4157,6 +4157,23 @@ ROWS: tuple[Row, ...] = (
         responds=("note which phase terms were read from prm names; where a name is the "
                   "file's own and means something else, set the term back on the built "
                   "Structure")),
+    Row("TOPAS_PROFILE_ADJUSTED", "code", tier=1, ambiguity=1,
+        evidence=("info; io.projects.topas.to_instrument, one per profile parameter the "
+                  "read moved: a W from 0 up to caglioti._MIN_GAMMA_G2 raised to it (that "
+                  "floor is its own row; the schema raises a stored W the same way), or a "
+                  "bound of the caller's instrument moved to take the file's value: W's and "
+                  "X's min to the value itself (never past their floors), any other min "
+                  "to value - (|value| + 1), any max to value + (|value| + 1). Fires exactly when the stored "
+                  "value or a bound differs from what the file or the caller stated, and on "
+                  "nothing else; no number of this code's own decides it "
+                  "(tests/test_topas_tchz.py::test_each_adjustment_is_reported_on_the_channel)"),
+        grounds=("The value is the file's and is held, so a moved bound is idle until a "
+                 "stage frees the parameter. Dissenter: a caller who set the bound from "
+                 "a calibration and would rather be refused; the message gives the old "
+                 "bound so they can restore it."),
+        response="info",
+        responds=("nothing, unless a later stage frees the parameter: the widened bound "
+                  "is then its box")),
     Row("TOPAS_SPECIES_NORMALISED", "code", tier=1, ambiguity=1,
         evidence=('read the site at topas.py:3700: a record of a respelling the format fixes: '
                   "the file's species token is one this program spells its own way, and the "
