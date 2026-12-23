@@ -7245,7 +7245,9 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "What the final Jacobian says about parameters the data cannot separate: "
             "how much of each structural column the background or an extra peak could "
             "imitate, the strongest correlations, the soft modes and the exchangeable "
-            "pairs. A stored result keeps what the fit measured and cannot recompute "
+            "pairs. A soft mode is a combination of parameters. Near an eigenvalue of 0 "
+            "its parameters trade freely, and their separate esds are not independent. "
+            "A stored result keeps what the fit measured and cannot recompute "
             "it. `None` when the result did not come from a fit that ran the guards."
         ),
     ),

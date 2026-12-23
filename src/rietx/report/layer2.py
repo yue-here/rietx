@@ -42,8 +42,8 @@ from ..model.profiles.caglioti import SCHERRER_K, apparent_size_from_size_coeffi
 from ..schemas.common import Diagnostic
 from ..schemas.instrument import Geometry
 from ..schemas.results import RefinementResult
+from ..strategy.staged import BACKGROUND_ABSORPTION_GUARD
 from .schemas import (
-    BACKGROUND_ABSORPTION_NOTABLE,
     COLLECT_DATA_CONFIDENCE,
     IMPURITY_SHIFT_CAP,
     MIN_COEF_SIGNIFICANCE,
@@ -51,7 +51,6 @@ from .schemas import (
     REINDEX_MIN_FAR_REGIONS,
     SHIFT_PAIR_WINDOW_DEG,
     SHIFT_TICK_PROXIMITY_FWHM,
-    TEXTURE_IMPURITY_MARGIN,
     VALIDITY_RADIUS_FWHM,
     ActionKind,
     ExchangeFinding,
@@ -858,7 +857,7 @@ def background_actions(background) -> list[SuggestedAction]:
     out: list[SuggestedAction] = []
     if too_flexible(background):
         over = sum(1 for r2 in (background.absorption or {}).values()
-                   if r2 >= BACKGROUND_ABSORPTION_NOTABLE)
+                   if r2 >= BACKGROUND_ABSORPTION_GUARD)
         out.append(SuggestedAction(
             kind="decrease_background_flexibility",
             confidence=round(min(0.85, float(background.worst_absorption)), 3),
@@ -868,7 +867,7 @@ def background_actions(background) -> list[SuggestedAction]:
                 f"{background.worst_absorption_path} "
                 f"({over} of {len(background.absorption or {})} screened "
                 f"structural parameters over "
-                f"{BACKGROUND_ABSORPTION_NOTABLE:.0%}), so that parameter is "
+                f"{BACKGROUND_ABSORPTION_GUARD:.0%}), so that parameter is "
                 f"substitutable with the background rather than measured "
                 f"against it.  This is the failure mode that improves every "
                 f"statistic while it biases: ADPs up, scales and hence QPA "
@@ -1070,7 +1069,8 @@ def cap_texture_crosstalk(actions: list[SuggestedAction],
     R²=0.66 that outranked the impurity call at 0.40.  When strong unmatched
     observed peaks coexist with a texture detection, the detection therefore
     cannot outrank the impurity action that likely feeds it: its confidence is
-    capped :data:`TEXTURE_IMPURITY_MARGIN` below the impurity call, the
+    capped at the impurity call's, and the tie keeps the emission order, which
+    puts the impurity first (``report._stamped`` sorts stably).  The
     mechanism is stated in the rationale, and the analysis itself is annotated
     (``TextureAnalysis.caveat``).  The evidence — axis, r, R² — is preserved
     untouched; only the verdict layer moves.
@@ -1089,11 +1089,11 @@ def cap_texture_crosstalk(actions: list[SuggestedAction],
             f"impurity can manufacture exactly this texture signature")
     for t in detected:
         t.caveat = note
-    cap = round(max(impurity.confidence - TEXTURE_IMPURITY_MARGIN, 0.0), 3)
+    cap = impurity.confidence
     for action in actions:
-        if action.kind == "refine_preferred_orientation" and action.confidence > cap:
+        if action.kind == "refine_preferred_orientation" and action.confidence >= cap:
             action.confidence = cap
-            action.rationale += ("; capped below add_impurity_phase — " + note)
+            action.rationale += ("; ranked after add_impurity_phase — " + note)
             if "add_impurity_phase" not in action.alternatives:
                 action.alternatives = (["add_impurity_phase"]
                                        + list(action.alternatives))

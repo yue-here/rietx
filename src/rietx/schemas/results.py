@@ -452,9 +452,11 @@ class SoftMode(Base):
     correlation ρ it equals 1 − |ρ| (Prince's "worthwhile at |ρ| > 0.95" is
     eigenvalue < 0.05), and 0 is exact degeneracy.  ``loadings`` are the
     components of the unit eigenvector with |v| ≥ 0.1, keyed by path, sign
-    canonicalised so the largest component is positive.  The softest modes
-    are carried whatever their eigenvalues — the number is the evidence; the
-    report decides where comment starts.
+    canonicalised so the largest component is positive; 1 − Σ loading² is the
+    share the listing leaves out.  The three softest modes are carried
+    whatever their eigenvalues, softest first, so every mode left out is
+    stiffer than the last one here.  Near 0 the named parameters trade freely,
+    and their separate esds are not independent.
     """
 
     eigenvalue: float

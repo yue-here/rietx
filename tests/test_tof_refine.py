@@ -839,17 +839,17 @@ def test_the_layer_clause_joins_a_summary_that_ends_a_sentence(tof_fit,
     import rietx.report as report_module
 
     ref, _ = tof_fit
-    # this fixture's fit carries a correlated pair, so its summary ends one
+    # this fixture's own summary ends in no sentence, so the clause joins with "; "
     text = ref.report().summary
     assert ".;" not in text
-    assert text.endswith("not independent. Layer 1 and Layer 2 are "
-                         + TOF_NOT_EVALUATED + ".")
-    # positive arm: with no identifiability sentence the clause still joins
-    # with "; ", so the test cannot pass by always opening a sentence
+    assert text.endswith("; Layer 1 and Layer 2 are " + TOF_NOT_EVALUATED)
+    # an identifiability clause is a sentence, so the summary then ends in one
     monkeypatch.setattr(report_module, "identifiability_clause",
-                        lambda _ident: None)
-    assert ref.report().summary.endswith(
-        "; Layer 1 and Layer 2 are " + TOF_NOT_EVALUATED)
+                        lambda _ident: "Two parameters trade freely.")
+    text = ref.report().summary
+    assert ".;" not in text
+    assert text.endswith("trade freely. Layer 1 and Layer 2 are "
+                         + TOF_NOT_EVALUATED + ".")
 
 
 def test_the_report_abstains_rather_than_attributing_degrees(tof_fit):
