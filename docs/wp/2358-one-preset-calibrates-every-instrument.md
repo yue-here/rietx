@@ -1,9 +1,9 @@
 # WP-2358 — One preset calibrates every instrument on a calibrant, and refines λ where a monochromator sets it
 
-Milestone: unscheduled · Status: 🔄 2026-12-23 — R3's checks are run on PR #2464's tree and the NIST certificates are read; three questions (R3, R4) wait on Yue, briefed in the newest entry; the build follows them and WP-2012's tie
+Milestone: unscheduled · Status: 🔄 2026-12-23 — every design question is ruled (R3, R4, a standard's own width); the build is next, its axial-ratio part after WP-2012's tie
 Track: The specimen is not an angle, and the neutron follow-through
 Depends on: 2148 soft (an internal standard mixed into the sample)
-Priority: P2 2026-12-09 — a silent wrong answer on a path few fits run: `lab_calibrate` on a synchrotron standard converges, never refines λ, and no code says so; every later cell inherits the λ error by the same fraction; a hand-written plan is the workaround and no page describes it. R3 and R4 wait on the maintainer, after measurements this WP makes first
+Priority: P2 2026-12-09 — a silent wrong answer on a path few fits run: `lab_calibrate` on a synchrotron standard converges, never refines λ, and no code says so; every later cell inherits the λ error by the same fraction; a hand-written plan is the workaround and no page describes it. R3 and R4 were ruled 2026-12-23, so the build is free to start
 
 ## Goal
 
@@ -230,28 +230,22 @@ belongs to WP-2324, and no neutron acceptance is in scope here.
     and says what the certificate certifies it for.
   - A user can bring their own calibrant and enter their own cell.
   - A structure-free fit on a calibrant uses Pawley (DESIGN-RULES Rule 5).
-- **R3, how the preset knows λ is a constant (open).** `Source` does not
-  record whether λ came from an anode table or a monochromator. A field on
-  `Source` is a stored-format change. A rule read off the lines misfiles a
-  lab Kα1 instrument behind a Johansson monochromator. Bring the choice with
-  the measurements. The lead proposal, shown to the maintainer 2026-12-09:
-  the user already types the radiation once, in the instrument constructor.
-  A synchrotron user types a wavelength
-  (`Instrument.debye_scherrer(wavelength=0.412359)`); a lab user names an
-  anode (`Instrument.bragg_brentano(radiation="CuKa")`). The constructor
-  knows which it was given and writes it into the new `Source` field. The
-  preset reads that field when the fit resolves it, and adds or omits the λ
-  stage. `resolve_plan` takes only the plan and the mode today and has
-  about a dozen callers (`refine`, `sequential`, `joint`, `project`,
-  `report`, the GUI's session and text document, indexing's extinction
-  screen). Either each one passes the instrument, or the choice moves later,
-  to where the fit compiles against the instrument. Name the seam in R3. A user who builds a `Source` by hand sets the
-  field or is refused by name.
-- **R4, the calibrant names (open).** The library's call, the user's own
-  calibrant (the maintainer's working name: "custom calibrant"), and whether
-  `lab_sample_refine` takes a new name are names on the main user
-  surface. Bring them together, after the calibrant survey, with each
-  entry's fields.
+- **R3, a tube's name fixes λ (ruled 2026-12-23, Yue: "Go with your leans").** An instrument
+  created from an anode's name (`radiation="CuKa"`) has its λ fixed (`vary=False`). A typed
+  wavelength stays undecided, so the preset refines it. Neither a new `Source` field nor an
+  instrument argument to `resolve_plan` is added. A hand plan frees a tube's λ after one
+  `set_vary` call. `debye_scherrer` accepts an anode's name too, for a lab capillary.
+- **R4, the names (ruled 2026-12-23, the same answer).** `rx.Structure.from_standard("SRM 640c")`
+  returns the certified standard with its cell fixed. `lab_sample_refine` is renamed
+  `sample_refine`. The old name raises naming the new one, by the ruling of 2026-11-23 on renames
+  (`docs/rulings.md` § Names and stored files). `lab_calibrate` keeps its own ruling: it warns.
+- **A standard brings its own width (ruled 2026-12-23, the same answer).** An entry carries the
+  crystallite size and strain its certificate states, held fixed during the calibration, so the
+  instrument does not absorb them. What a certificate does not state stays zero and the entry
+  says so. The width is set where λ is known, when the calibration starts, and the result
+  records it.
+- **Which cell pins λ beside a free cell (ruled 2026-12-23, the same answer, on PR #1575).** Only
+  one the caller fixed. An undecided cell does not, and λ then stays put. WP-2148 builds it.
 - **The axial ratios (design point 2).** Settled by Claude 2026-12-09 under the
   maintainer's 2026-11-30 ruling on #1910 (WP-2012): S/L = H/L tied where no slit
   height is declared, a declared one held. The build waits on WP-2012's tie channel.
@@ -284,11 +278,13 @@ belongs to WP-2324, and no neutron acceptance is in scope here.
       against each reference in this file's handover. Done 2026-12-09 (2nd session).
 - [x] Bring R3 (how λ is known to be a constant) and R4 (the names) with
       those numbers and the survey. Briefed 2026-12-09 (2nd session); rulings pending.
-- [ ] The calibrant library: entries for the NIST SRMs a user is likeliest to
+- [ ] The two anode constructors fix λ, and `debye_scherrer` takes an anode's name (R3).
+- [ ] The standards library, `rx.Structure.from_standard` (R4): entries for the NIST SRMs a user is likeliest to
       hold (the 640, 660, 674 and 676 series), each with its certified cell,
       temperature, uncertainty, certificate and certified uses (line
       position, line shape, quantitative intensity). Each builds a phase with
-      the cell held. The data file states its status where it ships.
+      the cell held, and with the certificate's size and strain fixed (ruled 2026-12-23).
+      The data file states its status where it ships.
 - [ ] A user's own calibrant: a cell and a space group, atoms optional. Without
       atoms the calibration runs Pawley. A malformed one is refused before any
       work, naming the field (Rule 4).
@@ -302,7 +298,7 @@ belongs to WP-2324, and no neutron acceptance is in scope here.
       the preset on both synchrotron families.
 - [ ] `lab_calibrate` deprecated: the name runs `instrument_calibrate` and
       warns once; `test_api_choices.py` and the manual's plans page follow.
-      Whether `lab_sample_refine` is renamed rides with R4.
+      `lab_sample_refine` becomes `sample_refine`; the old name raises naming the new one (R4).
 - [ ] The fit records whether it freed or held λ, and why. `_audit` row,
       `help.py` entry if a code is added; the text is reader output for the
       maintainer before merge.
@@ -360,7 +356,7 @@ npm --prefix gui test   # the GUI mentions the plan
 Still nothing built. Fixing a tube's wavelength where the instrument is created works on `main`,
 and it needs no new stored field. NIST's certificates corrected two things in the 2026-12-09
 table: its silicon standards are certified for line shape as well as position, and the alumina
-cell copied from GSAS-II is 55 ppm short. Three questions are left for Yue, below. PR #2564,
+cell copied from GSAS-II is 55 ppm short. Yue answered the three questions below the same day (§ Rulings). PR #2564,
 docs only. It contains PR #2521's commits until that merges.
 
 **Measured** (`main` at `9b436537f`, which has PR #2464; win32/x86-64, worktree venv; the
@@ -578,7 +574,12 @@ NIST's numbers than without.
   calibration starts, where the wavelength is known. If that proves heavy, the entry states the size
   and the caller sets it.
 
-**Next.** (1) Yue answers the three questions. (2) WP-2012's tie for the axial ratios lands. (3) The build, in the Tasks' order.
+**Yue's answer, 2026-12-23: "Go with your leans".** It covers question 1 (option 1), question 2
+(`from_standard` and `sample_refine`) and question 3 (option 1), and the rule on PR #1575, whose
+answer was posted there the same day. § Rulings holds each.
+
+**Next.** (1) The build, in the Tasks' order, starting with the constructors. (2) Its axial-ratio
+part waits on WP-2012's tie.
 It also tells a user who calibrates from a loaded profile to clear its settings first, since
 check 2 shows such a run changing nothing and ending `converged`.
 
