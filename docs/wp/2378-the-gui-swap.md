@@ -706,6 +706,75 @@ npm --prefix gui test && npm --prefix gui run check
 
 ## Handover log
 
+- **2026-12-23, second session** (ghostshift runner, PR #PENDING: opened after #2536 merges) — An
+  edit made in the GUI while an Apply was on its way left the screen without a word. It stays now, as
+  the next pending edit. In the Text tab it often has to be typed again, and the tab says so. A click
+  could also move the project to another step while a refinement was starting, so the refinement began
+  from the wrong step. No button does that now.
+
+  *Done.*
+  1. `gui/src/lib/pending.ts` holds the rule. A panel notes what it sent, and drops only what still
+     stands as it was sent. It also keeps a value put back to the old one, which used to be read as
+     "no edit" because the old value was still the stored one.
+  2. The four panels § Inherited named: Parameters, Interactive, Plan and Text. Two more had the fault.
+     The Instrument dialog closed on a field typed into after Apply. In the indexing search form, the
+     answer to one press put a second press back. The Console repeats only what was sent.
+  3. ⌘Z takes back the edit made meanwhile first, then the Apply.
+  4. In the Text tab, the server reads the sent text again. Where it says nothing would change, the
+     typing is an edit of the new text. Otherwise it stays on screen as stale, and nothing is merged
+     (WP-1013). The first value edit after a fit goes stale, because the text prints esds that the edit ends.
+  5. A run's request counts as `busy`. History's Make current and Branch, the Report's Undo and the
+     agent panel's Accept and Go back also wait for an Apply, as ⌘Z already did. During an Apply the
+     server is idle, so it would take a checkout there.
+
+  *Measured* (Windows 11, Python 3.12, `[dev]` with playwright 1.66.1, other sessions running).
+  `tests/test_gui_edit_in_flight_browser.py` holds the request and clicks with the mouse: all 16 fail on
+  the page as it was, and all 16 pass now. The head-moving click was also tried in real time, with nothing held: Refine,
+  then Make current, 12 times. The checkout left 12 to 34 ms after the run's request, before its answer,
+  in all 12. The server refused all 12 with a 409, since its run had begun. So one lands only where the
+  request itself is slow to arrive, or while an Apply before the run is on its way. Vitest: 1270 passed.
+  svelte-check: 0 errors.
+
+  The fast suite, 12 workers on a shared machine: 19965 passed, 607 skipped, 31 xfailed, 6 failed.
+  The six are browser tests of the bottom panel (4), a series and the layout sweep at 700 px. Run again
+  one at a time, five passed. The sixth, the panel's maximise test, also failed on the page as it was
+  (1 of 4 runs), so it is not this change. It measured the tabs before the History tab's count had
+  arrived. That test and the narrow-window one now wait for the count, and the maximise tests then
+  passed 5 of 5 runs. The layout sweep has the same weakness: the plan's name can arrive after its
+  snapshot. It is left as it is. The full suite was not run after this edit to two tests.
+
+  *With PR #2500* (another shift's: ⌘Z pressed twice in the agent panel). It queues the presses made
+  while a step is in flight, in `next/Frame.svelte:undoWindow`. This branch leaves that function alone.
+  The two merge without a conflict. The `busy` this branch widens and
+  the `asking` that function reads are the same moment, so the pressed keys are treated as before.
+
+  *Not generalised.* The Background graph's and the shortlist's own edits still go through during an
+  Apply. Each is a step of its own that the run then fits with, so nothing is lost. Two excluded regions
+  drawn within one answer would keep the second alone; each drag has to be armed first, so it was not
+  tried. A new defect is in § Inherited: an empty stage makes the Text tab's document unreadable.
+
+  *Review* (`/code-review high`): nine findings, all fixed. Three were edits still lost
+  in the shorter wait between the Apply's answer and the re-read, or a label `01` taken for `1`. Two
+  were ⌘Z steps filed in the wrong order. The others: Index could start before a setting pressed just
+  before it, a plan's stages could be matched with another request's, a reverted text could turn stale,
+  and a finished series left the Run table when Refine was pressed.
+
+  *Generality.* No heuristic, threshold or automatic action, and `_audit.py` is untouched, so the judge
+  was not asked. `python -m tests.reader_output`: unchanged.
+
+  *Settled by Claude* (the blind checker picked the same four).
+  1. Text typed during an Apply is kept, and the server decides whether it is stale. The rule is
+     WP-1013's: no merge, and only the server decides validity. Always stale was the alternative.
+  2. The head-moving buttons wait for an Apply as well as for a run's request. The alternative was the
+     request alone, as § Inherited proposed.
+  3. The Instrument dialog stays open on a late edit (`gui/STYLE.md`: an edit is pending until Apply).
+     Turning the fields off during the request was the alternative.
+  4. The edits made meanwhile are one undo step. One step for each was the alternative.
+
+  *Next:* open the PR once #2536 has merged, put its number in this entry, and run CI on it. The shift
+  lead starts no slow run for it, since nothing outside the GUI's page changed. Then the empty stage in
+  § Inherited.
+
 - **2026-12-23** (ghostshift runner, PR #2536) — The tests that drive the GUI in a real browser
   failed on a Windows desktop, some always and some now and then. Most of the "now and then" was one
   real defect: on Windows a page of rietx could open blank or without its style. That is fixed, with
