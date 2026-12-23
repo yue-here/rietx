@@ -1,14 +1,13 @@
-// The History tab's pure half (WP-2211): the table's words, the Graph view's
-// lanes with rounded turns, and what Restore loads. The panel's mount cases
+// The History tab's pure half (WP-2211): the table's words, a line's rounded
+// turn, and what Restore loads. The panel's mount cases
 // are `historyPanel.test.ts` (a separate name: macOS folds case, so
 // `History.test.ts` and `history.test.ts` are one file there).
 import { describe, expect, it } from "vitest";
 import type { ParamRow } from "../lib/table";
 import {
-  answerText, DIFF_W, diffMetrics, edgePath, freeText, gofText, lanes, NARROW_W, nodeFacts, noteText, paneSpot, restoreCount,
+  answerText, DIFF_W, diffMetrics, freeText, gofText, NARROW_W, nodeFacts, noteText, paneSpot, restoreCount,
   restorePlan, roundedPolyline, rwpText, stepName, utcText, whenText, type HistoryNode,
 } from "./history";
-import { layout } from "../lib/history";
 
 function node(id: string, parents: string[]): HistoryNode {
   return {
@@ -49,38 +48,7 @@ describe("the table's words", () => {
   });
 });
 
-describe("the Graph view's lanes", () => {
-  it("puts the fork in a second lane and the trunk in the first", () => {
-    const drawn = lanes(BRANCHED);
-    expect(drawn.dots.get("n0004")?.lane).toBe(0);
-    expect(drawn.dots.get("n0005")?.lane).toBe(1);
-    expect(drawn.dots.get("n0006")?.lane).toBe(1);
-    expect(drawn.width).toBe(28);
-    const ys = BRANCHED.map((n) => drawn.dots.get(n.id)!.y);
-    expect(ys).toEqual([...ys].sort((a, b) => a - b));
-  });
-
-  it("turns into a new lane with a rounded corner, never a diagonal", () => {
-    const { edges } = layout(BRANCHED);
-    const fork = edges.find((e) => e.from === "n0002" && e.to === "n0005")!;
-    const d = edgePath(fork);
-    expect(d).toContain("Q");
-    // every straight piece is horizontal or vertical: the only turns are the Qs
-    let at = [NaN, NaN];
-    for (const cmd of d.match(/[MLQ][^MLQ]*/g)!) {
-      const n = cmd.slice(1).trim().split(/\s+/).map(Number);
-      const end = n.slice(-2);
-      if (cmd[0] === "L") expect(end[0] === at[0] || end[1] === at[1]).toBe(true);
-      at = end;
-    }
-  });
-
-  it("draws a straight edge as one straight line", () => {
-    const { edges } = layout(BRANCHED);
-    const trunk = edges.find((e) => e.from === "n0000" && e.to === "n0001")!;
-    expect(edgePath(trunk)).not.toContain("Q");
-  });
-
+describe("the Graph view's lines", () => {
   it("rounds a corner no wider than half its shorter side", () => {
     expect(roundedPolyline([[0, 0], [4, 0], [4, 30]], 6)).toBe("M0 0 L2 0 Q4 0 4 2 L4 30");
   });
@@ -159,23 +127,6 @@ describe("the diff beside the list", () => {
     expect(paneSpot(NARROW_W + DIFF_W - 1)).toBe("over");
     // a tab not yet measured is wide, so nothing folds before the first layout
     expect(paneSpot(0)).toBe("beside");
-  });
-});
-
-describe("rows as tall as their words", () => {
-  const nodes = [node("n0", []), node("n1", ["n0"]), node("n2", ["n1"]), node("n3", ["n1"])];
-
-  it("draws each dot and turn at its row's measured middle", () => {
-    const at = [15, 45, 130, 160];
-    const drawn = lanes(nodes, at);
-    expect(nodes.map((n) => drawn.dots.get(n.id)!.y)).toEqual(at);
-    expect(drawn.height).toBe(175);
-    // the fork leaves n1 sideways at 45 and comes down to n3 at 160
-    expect(drawn.paths.find((p) => p.key === "n1-n3")!.d).toMatch(/^M7 45 .* L21 160$/);
-  });
-
-  it("falls back to even rows while a measurement is of another list", () => {
-    expect(lanes(nodes, [15, 45])).toEqual(lanes(nodes));
   });
 });
 

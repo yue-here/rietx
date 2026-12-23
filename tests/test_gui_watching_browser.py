@@ -90,6 +90,12 @@ def _tab(page, name: str):
     return page.get_by_role("tab", name=re.compile(rf"^{name}\d*$"))
 
 
+def _steps(page):
+    """History's Table, which has a row for each step."""
+    _tab(page, "History").click()
+    page.get_by_role("group", name="History view").get_by_role("button", name="Table", exact=True).click()
+
+
 def _status(page):
     return page.locator(".statusbar .run")
 
@@ -109,7 +115,7 @@ def test_the_window_follows_a_fit_from_before_it_exists(opened, agent, tmp_path,
 
     agent.do(f"p = rx.Project.open({str(root)!r})")
     page.get_by_role("button", name="Show the console").click()
-    _tab(page, "History").click()
+    _steps(page)
     rows = page.locator(".history [data-node]")
     agent.do("p.refinement.set_vary(['instrument.zero_shift'], False)")
     expect(rows).to_have_count(2, timeout=WAIT)
@@ -206,7 +212,7 @@ def test_an_older_step_stays_on_screen_until_back_to_live(
     boxes = [topbar.nth(i).bounding_box() for i in (0, 1)]
 
     page.get_by_role("button", name="Show the console").click()
-    _tab(page, "History").click()
+    _steps(page)
     row = page.locator(".history [data-node]").nth(2)
     node = row.get_attribute("data-node")
     row.get_by_role("button", name="Show", exact=True).click()
@@ -279,7 +285,7 @@ def test_a_maximised_panel_stays_while_steps_land(
     expect(page.locator(".bottom")).to_contain_text("set_vary", timeout=WAIT)
     expect(title).to_be_hidden()  # a step that lands takes no room back
     page.get_by_role("button", name="Restore the panel").click()
-    _tab(page, "History").click()
+    _steps(page)
     rows.nth(2).get_by_role("button", name="Show", exact=True).click()
     expect(title).to_be_visible(timeout=WAIT)
     expect(page.locator(".topbar .what")).to_contain_text("Showing n0002")
@@ -354,7 +360,7 @@ def test_both_bars_keep_one_baseline(opened, agent, tmp_path, pattern_file, dens
     for bar in ("header.topbar", "footer.statusbar"):
         assert len(_lined_up(page, bar, f"following, {bar}")) >= 2
     page.get_by_role("button", name="Show the console").click()
-    _tab(page, "History").click()
+    _steps(page)
     page.locator(".history [data-node]").nth(2).get_by_role("button", name="Show", exact=True).click()
     expect(page.get_by_role("button", name="Back to live")).to_be_visible(timeout=WAIT)
     assert len(_lined_up(page, "header.topbar", "an older step")) >= 4

@@ -49,7 +49,9 @@ vi.mock("../api", () => ({
     report: () => report(),
     applyAction: (kind: string, paths?: string[]) => applyAction(kind, paths),
     events: async () => ({ events: [] }),
-    history: async () => ({ head: "n0001", n_nodes: 2, nodes: [
+    agent: async () => ({ mode: "approval", notice: null, waiting: [], held: {}, taken: null, attached: false,
+                          agent: { state: "away", title: null }, notes: [], rows: [] }),
+    history: async () => ({ head: "n0001", n_nodes: 2, turns: [], nodes: [
       { id: "n0000", parents: [], children: ["n0001"], label: "", created_utc: "2026-11-22T10:00:00+00:00",
         kind: "root", name: "", action: {}, api_call: "", status: null, n_iterations: null, rwp: null,
         gof: null, n_free: null, n_diagnostics: 0, diagnostics: [], tags: [], scores: {}, notes: {} },
@@ -164,9 +166,8 @@ describe("the panels", () => {
     expect(picked("Graphs")).toBe("Background");
     tab(7);
     expect(picked("Model")).toBe("Plan");
-    // the tenth place is the digit after 9
-    tab(0);
-    expect(picked("Model")).toBe("Agent");
+    tab(9);
+    expect(picked("Model")).toBe("History");
     tab(2, true);
     expect(picked("Console and report")).toBe("Report");
     tab(2, true);
@@ -300,23 +301,20 @@ describe("the panels", () => {
     expect(Object.keys(patchProject.mock.calls[0][0].ui)).toEqual(["side_width"]);
   });
 
-  it("show History in the right panel, as a graph or a table (WP-2417)", async () => {
+  it("show History in the right panel, in three views, and keep the choice (WP-2417)", async () => {
     await boot();
     const tab = [...document.querySelectorAll<HTMLButtonElement>('[role=tablist][aria-label="Model"] [role="tab"]')]
       .find((t) => t.textContent!.trim() === "History")!;
-    // it reads the whole tree, so it mounts when somebody asks for it
-    expect(document.querySelector('[aria-label="History view"]')).toBeNull();
     tab.click();
     for (let i = 0; i < 16; i++) await tick();
     flushSync();
     const view = document.querySelector('[aria-label="History view"]')!;
     expect([...view.querySelectorAll("button")].map((b) => [b.textContent, b.getAttribute("aria-pressed")]))
-      .toEqual([["Graph", "true"], ["Table", "false"]]);
-    // the graph by default, the table on request
-    expect(document.querySelectorAll(".grow").length).toBe(2);
-    (view.querySelectorAll("button")[1] as HTMLButtonElement).click();
+      .toEqual([["Timeline", "true"], ["Graph", "false"], ["Table", "false"]]);
+    (view.querySelectorAll("button")[2] as HTMLButtonElement).click();
     flushSync();
     expect(document.querySelectorAll("table.hist tbody tr").length).toBe(2);
+    expect(patchSettings).toHaveBeenLastCalledWith({ history_view: "table" });
   });
 });
 

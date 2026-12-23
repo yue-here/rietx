@@ -238,6 +238,7 @@ def test_make_current_draws_the_step_it_lands_on(browser, edited):  # noqa: F811
 
     try:
         _model(page, "History")
+        page.get_by_role("group", name="History view").get_by_role("button", name="Table").click()
         make_current(fit)
         fitted = _curve_is(page, client, fit, "Last fit")
         make_current(edit)

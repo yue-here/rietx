@@ -1669,7 +1669,7 @@ def bottom_probes(state):
         # read before the pointer is on it: the window's tooltip then holds the words
         assert row.get_attribute("title"), "a row carries no API call in its tooltip"
         row.click()
-        _see(p.locator('section[aria-label="Node details"]'))
+        _see(p.locator('section[aria-label="Step details"]'))
         _see(row.get_by_role("button", name="Compare"))
         row.click(button="right")
         for item in ("Compare values", "Make current", "Branch from here", "Name", "Note"):

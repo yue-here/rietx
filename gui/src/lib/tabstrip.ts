@@ -53,7 +53,7 @@ export function iconsWhereTheyFit(strip: HTMLElement) {
     strip.classList.toggle("tight",
       !fits && (strip.lastElementChild?.getBoundingClientRect().right ?? 0) > right + 0.5);
   };
-  // the tabs too: a density's words and the Agent tab's count change widths
+  // the tabs too: a density's words and History's count change widths
   const sizes = new ResizeObserver(read);
   const watch = () => {
     sizes.disconnect();

@@ -114,6 +114,7 @@ from .agent import (
 )
 from .attached import (
     MADE_BY_NOTE,
+    NOTED_BY_NOTE,
     PERSON,
     PROPOSAL_ANSWER_NOTE,
     PROPOSAL_REASON_NOTE,
@@ -5573,7 +5574,7 @@ class GuiSession:
                 # an earlier one.  Who made it, and a proposal made to the copy
                 # and its answer there, are not this window's
                 notes = {k: v for k, v in node.notes.items() if k not in (
-                    MADE_BY_NOTE, PROPOSED_NOTE, PROPOSED_TITLE_NOTE,
+                    MADE_BY_NOTE, NOTED_BY_NOTE, PROPOSED_NOTE, PROPOSED_TITLE_NOTE,
                     PROPOSED_SETTINGS_NOTE, PROPOSED_METHODS_NOTE,
                     PROPOSAL_ANSWER_NOTE, PROPOSAL_REASON_NOTE)}
                 mine = tree.add(
@@ -6146,9 +6147,11 @@ class GuiSession:
 
     def history_annotate(self, body: dict) -> dict:
         p = self._need_project()
+        # an edit's label is the window's, so a person's own says that it is
+        theirs = {} if body.get("label") is None else {NOTED_BY_NOTE: PERSON}
         try:
             p.history.annotate(_need(body, "node_id"), label=body.get("label"),
-                               notes=body.get("notes") or {},
+                               notes={**theirs, **(body.get("notes") or {})},
                                scores=body.get("scores") or {})
         except KeyError as exc:
             raise GuiError(str(exc), code="NOT_FOUND", status=404) from None

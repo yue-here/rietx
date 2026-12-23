@@ -52,7 +52,7 @@
   import Tooltip from "./Tooltip.svelte";
   import { follow, type EngineEvent, type RunState } from "../lib/stream";
   import { applyTheme, readChoice, resolveTheme, type ThemeChoice } from "../lib/theme";
-  import { applyDensity, numberFormat, readAgentView, readDensity, readNumberFormat,
+  import { applyDensity, HISTORY_VIEW_KEY, type HistoryView, numberFormat, readAgentView, readDensity, readHistoryView, readNumberFormat,
            type Density, type NumberFormat } from "../lib/prefs.svelte";
   import type { PeakRow, PeaksPayload } from "../lib/peaks";
   import type { CandidateOverlay } from "../lib/plot";
@@ -60,7 +60,6 @@
            type WorkflowId } from "../lib/workflows";
   import ActionBar from "./ActionBar.svelte";
   import { choseSomething, noticeText, seesText, type Agent, type OnScreen, type Picked, type Seen } from "./agent";
-  import AgentPanel from "./AgentPanel.svelte";
   import Console from "./Console.svelte";
   import { eventLine, makeLine, pushLine, planScript, serverScript, sessionScript, sharedSay, stageScript, type Line,
            type LineKind } from "./console";
@@ -205,12 +204,12 @@
   const SERIES_STRIP_TABS: readonly GraphTab[] = ["pattern", "trends", "map"];
   let modelTab = $state<ModelTab>("params");
   let bottomTab = $state<BottomTab>("console");
-  /** The step whose fit is overlaid on the pattern, by History or the Agent tab. */
+  /** The step whose fit is overlaid on the pattern, by the History tab. */
   let compared = $state.raw<StepOverlay | null>(null);
-  /** The Agent tab (WP-2398): the agent's running fit, drawn over the graphs
-   *  as Compare's is; what it last said of the agent; and the 2θ range in
+  /** What the History tab says of an agent (WP-2398): its running fit, drawn over
+   *  the graphs as Compare's is; what it last said of the agent; and the 2θ range in
    *  view, which goes with a note. */
-  let agentPanel: ReturnType<typeof AgentPanel> | undefined = $state();
+  let historyPanel = $state<ReturnType<typeof History>>();
   let agentFit = $state.raw<StepOverlay | null>(null);
   let agentSaid = $state.raw<Agent | null>(null);
   let viewed = $state.raw<[number, number] | null>(null);
@@ -303,6 +302,7 @@
   /** Settings' Agent: an attached agent may read what is on screen (WP-2401).
    *  Null until the settings are read, and then nothing is said. */
   let agentView = $state<boolean | null>(null);
+  let historyView = $state<HistoryView>("timeline");
   /** the graph strip's floor, which grows with the words' size */
   const graphsMin = $derived(GRAPHS_MIN_BY_DENSITY[density]);
   const modelMin = $derived(MODEL_MIN_BY_DENSITY[density]);
@@ -483,10 +483,9 @@
   const bare = $derived(record && wf !== "series");
   /** Why an edit is refused; the panels have their own words for a run. */
   const busyWhy = $derived(watching ? WATCHING_WHY : undefined);
-  /** Sliders edit, and the Agent tab answers proposals made to this window: a
-   *  watched project takes neither. */
+  /** Sliders edit, and a watched project takes no edit. */
   const modelTabs = $derived(watching
-    ? MODEL_TABS.filter((t) => t.id !== "interactive" && t.id !== "agent") : MODEL_TABS);
+    ? MODEL_TABS.filter((t) => t.id !== "interactive") : MODEL_TABS);
   /** The dialog saying another program has a project (WP-2397): the one just
    *  asked for, or with `stopped` the one this window has lost. */
   let inUse = $state.raw<{ facts: InUseFacts; stopped: boolean } | null>(null);
@@ -598,12 +597,7 @@
   /** The pattern the graph draws in place of the project's fit. */
   const seriesShown = $derived(wf === "series" ? seriesView : lastCurve);
 
-  const agentUp = $derived(modelUp && wf === "refine" && modelTab === "agent");
-  /** The History tab mounts when it is first shown, and stays. */
-  let historyMounted = $state(false);
-  $effect(() => {
-    if (modelTab === "history") historyMounted = true;
-  });
+  const historyUp = $derived(modelUp && wf === "refine" && modelTab === "history");
   /** What is on screen, told to the server for an agent asked about "this
    *  peak" (WP-2401). A panel that is not up says nothing, so a selection left
    *  on a hidden tab is not taken for the one meant. The graphs unmount with
@@ -661,42 +655,49 @@
   /** The proposal made current by itself that the person has seen in the tab. */
   let agentSeen = $state<string | null>(null);
   $effect(() => {
-    if (agentUp && agentSaid?.notice) agentSeen = agentSaid.notice.node;
+    if (historyUp && agentSaid?.notice) agentSeen = agentSaid.notice.node;
   });
-  /** The waiting proposals whose answers the Agent tab's list has scrolled
-   *  out of view, while the tab is on screen. */
+  /** The waiting proposals whose answers the History tab does not have in
+   *  sight, while it is on screen. */
   let agentOut = $state.raw<string[]>([]);
   /** The waiting proposal said on the status bar whose row is out of view. */
-  const agentHidden = $derived(agentUp && agentSaid?.notice?.state === "waiting"
+  const agentHidden = $derived(historyUp && agentSaid?.notice?.state === "waiting"
     && agentOut.includes(agentSaid.notice.node) ? agentSaid.notice.node : null);
-  /** A proposal is said on the status bar while the Agent tab is not on
+  /** A proposal is said on the status bar while the History tab is not on
    *  screen, as the report's findings are: it waits, or it moved the fit. A
    *  waiting one is said too while its row is scrolled out of view, in the same
    *  words (WP-2409). */
   const agentNote = $derived.by(() => {
     const n = agentSaid?.notice;
     if (!n) return "";
-    if (agentUp) return agentHidden ? noticeText(n) : "";
+    if (historyUp) return agentHidden ? noticeText(n) : "";
     return n.state === "current" && n.node === agentSeen ? "" : noticeText(n);
   });
+  /** What History's label says of an agent, in words for its tooltip. */
+  const agentHere = $derived(!watching && !!agentSaid?.attached);
+  const agentWords = $derived(!agentHere ? "" : agentSaid?.waiting.length
+    ? `, ${agentSaid.waiting.length} waiting for your answer` : ", with an agent attached");
   /** Bring a graph that draws an overlaid fit on screen. */
   function showCompared() {
     openGraphs();
     if (graphTab !== "peaks") graphTab = "pattern";
   }
 
-  /** The Agent and History tabs answer from any workflow, by going to the one
-   *  that has them. */
-  function openAgent() {
-    if (wf !== "refine") chooseWorkflow("refine");
-    showModelTab("agent");
-  }
+  /** The History tab answers from any workflow, by going to the one that has it. */
   function openHistory() {
     if (wf !== "refine") chooseWorkflow("refine");
     showModelTab("history");
   }
 
   const head = $derived(run?.head ?? project?.head ?? null);
+  /** An offer said on the status bar, its row in sight. */
+  async function showOffer() {
+    const node = agentSaid?.notice?.node;
+    openHistory();
+    await tick();
+    if (node && agentSaid?.waiting.includes(node)) void historyPanel?.reveal(node);
+  }
+
   /** What the panels re-read on. The other process can also save new settings,
    *  a plan or a range, at the same head. */
   /** The older step a watching window shows, or null while it follows. */
@@ -1212,6 +1213,15 @@
     numberFormat.value = next;
     try {
       await api.patchSettings({ numbers: next });
+    } catch {
+      // as the theme: the choice holds for this page
+    }
+  }
+
+  async function chooseHistoryView(next: HistoryView) {
+    historyView = next;
+    try {
+      await api.patchSettings({ [HISTORY_VIEW_KEY]: next });
     } catch {
       // as the theme: the choice holds for this page
     }
@@ -1970,7 +1980,7 @@
     if (!short) showModel = false;
   }
 
-  /** The tabs ⌃1 to ⌃9 and ⌃0 pick, in the rail's order: the graphs, then the model.
+  /** The tabs ⌃1 to ⌃9 pick, in the rail's order: the graphs, then the model.
    *  A workflow drawn in steps has only the graphs. */
   const placed = $derived<{ id: string; pick: () => void }[]>([
     ...graphTabs.map((t) => ({ id: t.id, pick: () => showGraphTab(t.id) })),
@@ -2004,7 +2014,7 @@
       onpick: (id) => showGraphTab(id as GraphTab), onhide: hideGraphs, help: graphHelp },
     ...(wfSteps ? [] : [{ label: "Model", noun: "tab", current: modelUp ? modelTab : null,
       tabs: modelTabs.map((t) => ({ ...t, key: placeKey(t.id),
-        count: t.id === "agent" ? agentSaid?.waiting.length : 0 })),
+        count: t.id === "history" ? agentSaid?.waiting.length : 0, live: t.id === "history" && agentHere })),
       onpick: (id: string) => showModelTab(id as ModelTab), onhide: hideModel, help: modelHelp }]),
   ]);
 
@@ -2047,7 +2057,7 @@
       showModelTab("params");
       paramsPanel?.runMenuRow(id);
     }, "ref.edit(structure=…)") : []),
-    ...(agentPanel ? menuCommands("Agent", agentPanel.menuRows(), (id) => agentPanel?.runMenuRow(id)) : []),
+    ...(historyPanel && !watching ? menuCommands("Agent", historyPanel.menuRows(), (id) => historyPanel?.runMenuRow(id)) : []),
   ]);
 
   // the File menu reads its recent list only on opening, so the palette asks
@@ -2108,8 +2118,8 @@
       disabled: !project, run: () => showGraphTab(t.id) })),
     ...modelTabs.map((t): Command => ({
       id: `model:${t.id}`, label: `Show the ${t.label} tab`, echo: "", key: placeKey(t.id),
-      disabled: !project || (wf !== "refine" && t.id !== "agent" && t.id !== "history"),
-      run: t.id === "agent" ? openAgent : t.id === "history" ? openHistory : () => showModelTab(t.id) })),
+      disabled: !project || (wf !== "refine" && t.id !== "history"),
+      run: t.id === "history" ? openHistory : () => showModelTab(t.id) })),
     { id: "instrument", label: "Edit the instrument…", echo: "ref.edit(instrument=…)",
       disabled: !project || wf !== "refine" || !!paramsPanel?.structureWait(),
       run: () => { showModelTab("params"); paramsPanel?.openInstrument(); } },
@@ -2146,7 +2156,7 @@
   const layered = $derived(!!inUse || settingsOpen || paletteOpen || keysOpen || newOpen || !!wfAt || !!offer);
 
   /** The frame's keys (WP-2214 rows 12, 228, 239, 240; WP-2410): ⌘B and ⌥⌘B
-   *  the side panels, ⌃1 to ⌃9 and ⌃0 the tabs, ⌘J the bottom panel, ⌘, Settings, ⌘K the palette, ⌘. stops a
+   *  the side panels, ⌃1 to ⌃9 the tabs, ⌘J the bottom panel, ⌘, Settings, ⌘K the palette, ⌘. stops a
    *  run, and `?` lists them. Ctrl elsewhere. Esc is each layer's own. */
   function keydown(event: KeyboardEvent) {
     if (event.key === "?" && isShortcutTarget(event)) {
@@ -2259,6 +2269,7 @@
         density = readDensity(ui?.density);
         numberFormat.value = readNumberFormat(ui?.numbers);
         agentView = readAgentView(ui?.agent_view);
+        historyView = readHistoryView(ui?.[HISTORY_VIEW_KEY]);
       } catch {
         // an unreadable store is the default choice, not a boot failure
       }
@@ -2581,8 +2592,9 @@
             {#each modelTabs as t (t.id)}
               <button class="tab" role="tab" aria-selected={modelTab === t.id} disabled={!project}
                 tabindex={tabStop(modelTab, t.id, modelTabs[0].id)}
-                onclick={() => (modelTab = t.id)} title={withKey(`Show the ${t.label} tab`, placeKey(t.id))}><Icon name={t.id} />{t.label}{#if t.id === "agent" && agentSaid?.waiting.length}<span
-                  class="count">{agentSaid.waiting.length}</span>{/if}</button>
+                onclick={() => (modelTab = t.id)} title={withKey(`Show the ${t.label} tab${t.id === "history" ? agentWords : ""}`, placeKey(t.id))}><Icon name={t.id} />{t.label}{#if t.id === "history" && agentHere}<span
+                  class="attached" role="img" aria-label="agent attached"></span>{#if agentSaid?.waiting.length}<span
+                  class="count">{agentSaid.waiting.length}</span>{/if}{/if}</button>
             {/each}
             {@render modelHelp()}
           </div>
@@ -2660,20 +2672,14 @@
             onpending={(edited, why) => { textEdited = edited; textWhy = why; }} />
         </div>
         {/if}
-        {#if !watching}
+        {#if !record}
         <!-- mounted while hidden too: it follows the agent's fit for the graphs -->
-        <div class="pane" class:gone={!!wfSteps || modelTab !== "agent"}>
-          <AgentPanel bind:this={agentPanel} stamp={run?.agent?.n ?? 0} {head} {busy} applying={applying || refining} {say} active={agentUp}
-            compared={compared?.id ?? null} range={noteRange}
-            oncompare={(c) => { compared = c; if (c) showCompared(); }} onlive={(c) => (agentFit = c)}
-            onagent={(a) => (agentSaid = a)} onout={(out) => (agentOut = out)} onmoved={() => void structureMoved()} />
-        </div>
-        {/if}
-        {#if historyMounted && !record}
         <div class="pane" class:gone={!!wfSteps || modelTab !== "history"}>
-          <History stamp={run?.agent?.n ?? 0} {head} {busy} applying={applying || refining} {watch} onshow={(id) => void showStep(id)} {say}
-            compared={compared?.id ?? null} oncompare={(c) => { compared = c; if (c) showCompared(); }}
-            onrestore={(plan) => paramsPanel?.loadRestore(plan)} onmoved={historyMoved} />
+          <History bind:this={historyPanel} stamp={run?.agent?.n ?? 0} {head} {busy} applying={applying || refining} active={historyUp}
+            view={historyView} onview={(v) => void chooseHistoryView(v)} {watch} onshow={(id) => void showStep(id)} {say}
+            compared={compared?.id ?? null} oncompare={(c) => { compared = c; if (c) showCompared(); }} range={noteRange}
+            onrestore={(plan) => paramsPanel?.loadRestore(plan)} onmoved={historyMoved} onanswered={() => void structureMoved()}
+            onlive={(c) => (agentFit = c)} onagent={(a) => (agentSaid = a)} onout={(out) => (agentOut = out)} />
         </div>
         {/if}
         {/key}
@@ -2764,8 +2770,8 @@
       >Not saving</button>
   {/if}
   {#if agentNote}
-    <button class="ib words offered" onclick={() => (agentHidden ? agentPanel?.reveal(agentHidden) : openAgent())}
-      title={`${agentNote}\n${agentHidden ? "Show the proposal" : "Show the Agent tab"}`}
+    <button class="ib words offered" onclick={() => void showOffer()}
+      title={`${agentNote}\n${agentHidden ? "Show the proposal" : "Show the History tab"}`}
       ><span role="status">{agentNote}</span></button>
   {/if}
   {#if agentSees}
@@ -2964,7 +2970,7 @@
   /* a stated minimum, since a column flex item's automatic one is its
      content's height, which let today's page's panel column take the whole
      window (WP-2123): `MODEL_MIN_HEIGHT_BY_DENSITY` (`lib/resize.ts`), what
-     the Agent tab keeps whole. Under the two floors' sum one pane shows */
+     the History tab keeps whole. Under the two floors' sum one pane shows */
   .app.stacked > .model {
     flex: 0 0 50%;
     min-height: var(--model-min-h);
@@ -3035,7 +3041,18 @@
     display: none;
   }
 
-  /* the Agent tab's count of waiting proposals, in the muted register */
+  /* History's mark while an agent is attached, and the count of its offers
+     that wait, both in the muted register */
+  .attached {
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    margin-left: 6px;
+    border-radius: 50%;
+    background: var(--muted);
+    vertical-align: 2px;
+  }
+
   .count {
     margin-left: 6px;
     color: var(--muted);

@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
-// The History tab at /next (WP-2211): a branched tree's rows, oldest first, in
-// the Graph view by default and the Table view on request; Compare hands the
-// node's replayed curve up; Restore hands its values up as pending edits, and a
-// node with another model is refused with Make current offered; the node's
-// menu speaks the ruled words. That no click moves the layout is a real
-// browser's question (`tests/test_gui_layout_browser.py`).
+// The History tab (WP-2211, WP-2417): a branched tree's rows, oldest first, in
+// the Timeline by default and the Graph and Table views on request; Compare
+// hands the step's replayed curve up; Restore hands its values up as pending
+// edits, and a step with another model is refused with Make current offered;
+// the row's menu speaks the ruled words. That no click moves the layout is a
+// real browser's question (`tests/test_gui_history_browser.py`).
 import { flushSync, mount, tick, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -23,6 +23,15 @@ const NODES = [
   rwp: parents.length ? 0.1 : null, gof: parents.length ? 1.25 : null, n_free: parents.length ? 4 : null,
   n_diagnostics: 0, diagnostics: [], tags: id === "n0003" ? ["first try"] : [], scores: {}, notes: {},
 }));
+/** One turn a step, but for a run of two stages, n0001 and n0002. */
+const TURNS = [["n0000"], ["n0001", "n0002"], ["n0003"], ["n0004"]].map((steps) => ({
+  id: steps[0], tip: steps[steps.length - 1], nodes: steps, kind: steps[0] === "n0000" ? "start" : "fit",
+  who: steps[0] === "n0000" ? null : "person", index: Number(steps[0].slice(1)), n_stages: steps.length,
+  rwp_before: null, rwp_after: steps[0] === "n0000" ? null : 0.1, freed: 0, held: 0, released: [],
+  current: steps[0] !== "n0003",
+}));
+const NO_AGENT = { mode: "approval", notice: null, waiting: [], held: {}, taken: null, attached: false,
+                   agent: { state: "away", title: null }, notes: [], rows: [] };
 const diff = vi.fn(async (a: string, _b: string) => (a === "n0001"
   ? { diff: { "phases.0.atoms.3.biso": [0.5, null], "phases.0.scale": [2, 1] } }
   : { diff: { "phases.0.scale": [2, 1], "phases.0.cell.a": [9.37, 9.38] } }));
@@ -34,7 +43,8 @@ const served = { head: "n0004" };
 vi.mock("../api", () => ({
   ApiError: class extends Error {},
   api: {
-    history: async () => ({ head: served.head, n_nodes: NODES.length, nodes: NODES }),
+    history: async () => ({ head: served.head, n_nodes: NODES.length, nodes: NODES, turns: TURNS }),
+    agent: async () => NO_AGENT,
     historyDiff: (a: string, b: string) => diff(a, b),
     historyCurves: async () => new ArrayBuffer(0),
     params: async () => ({ parameters: [
@@ -70,8 +80,12 @@ function open(props: Record<string, unknown> = {}) {
   return calls;
 }
 
-async function asTable() {
-  [...document.querySelectorAll<HTMLButtonElement>(".hview button")].find((b) => text(b) === "Table")!.click();
+/** The frame owns the choice of view, so a test mounts the one it wants. */
+const asTable = (props: Record<string, unknown> = {}) => open({ view: "table", ...props });
+
+/** Open the run of two stages, whose steps have rows of their own then. */
+async function openRun() {
+  (document.querySelector('[data-turn="n0001"] .pick') as HTMLElement).click();
   await settle();
 }
 
@@ -86,31 +100,42 @@ afterEach(() => {
 });
 
 describe("the History tab", () => {
-  it("draws the graph by default, oldest first, the fork in a second lane", async () => {
+  it("lists what was done by default, oldest first, and says where a row went back to", async () => {
     open();
     await settle();
     expect(text(document.querySelector(".many"))).toBe("5 steps");
-    const rows = [...document.querySelectorAll(".grow")];
-    expect(rows.map((r) => r.getAttribute("data-node"))).toEqual(
-      ["n0000", "n0001", "n0002", "n0003", "n0004"]);
+    const rows = [...document.querySelectorAll(".feed > .row")];
+    expect(rows.map((r) => r.getAttribute("data-tip"))).toEqual(["n0000", "n0002", "n0003", "n0004"]);
     expect(text(rows[0])).toContain("Start");
-    expect(text(rows[3])).toContain("first try");
-    expect(rows[4].classList.contains("cur")).toBe(true);
-    expect(text(rows[4])).toContain("current");
+    expect(text(rows[1])).toContain("Refined in 2 stages");
+    expect(text(rows[2])).toContain("first try");
+    expect(rows[3].classList.contains("cur")).toBe(true);
+    expect(text(rows[3])).toContain("current");
+    expect(rows.map((r) => text(r.querySelector(".from")))).toEqual(["", "", "", "from n0002"]);
     // the root offers neither verb; the head cannot be restored onto itself
-    expect(rows[0].querySelectorAll("button").length).toBe(0);
-    const restoreHead = [...rows[4].querySelectorAll("button")].find((b) => b.textContent === "Restore")!;
+    expect([...rows[0].querySelectorAll("button:not(.pick)")]).toEqual([]);
+    const restoreHead = [...rows[3].querySelectorAll("button")].find((b) => b.textContent === "Restore")!;
     expect(restoreHead.disabled).toBe(true);
-    // a fork: two edges leave n0002, one of them with a rounded turn
+    // nothing of an agent's before one is attached
+    expect(document.querySelector(".atop, .say")).toBeNull();
+  });
+
+  it("draws the same rows as a graph, the fork in a second lane", async () => {
+    open({ view: "graph" });
+    await settle();
+    const rows = [...document.querySelectorAll(".feed > .row")];
+    // the try stands under the row it left, and the current fit goes on below
+    expect(rows.map((r) => r.getAttribute("data-tip"))).toEqual(["n0000", "n0002", "n0003", "n0004"]);
+    expect(document.querySelectorAll(".rails circle").length).toBe(4);
+    // the try's line leaves with a rounded turn
     expect([...document.querySelectorAll(".rails path")].some((p) => p.getAttribute("d")!.includes("Q"))).toBe(true);
   });
 
   it("lists the numbers in the table view, the api call as each row's tooltip", async () => {
-    open();
+    asTable();
     await settle();
-    await asTable();
     const head = [...document.querySelectorAll("th")].map((th) => text(th));
-    expect(head.slice(0, 6)).toEqual(["Node", "Step", "Rwp", "GoF", "Free", "When"]);
+    expect(head.slice(0, 6)).toEqual(["Node↑", "Step", "Rwp", "GoF", "Free", "When"]);
     const rows = [...document.querySelectorAll("tbody tr")];
     expect(rows.length).toBe(5);
     expect(text(rows[0].querySelectorAll("td")[2])).toBe("—");
@@ -120,9 +145,41 @@ describe("the History tab", () => {
     expect(rows[1].getAttribute("title")).toBe('ref.run_stage("n0001")');
   });
 
+  it("sorts the table by a column, a step with no number last either way", async () => {
+    const saved = NODES[2];
+    NODES[2] = { ...saved, rwp: 0.05 } as any;
+    try {
+      asTable();
+      await settle();
+      const order = () => [...document.querySelectorAll("tbody tr")].map((r) => r.getAttribute("data-node"));
+      const by = async (label: string) => {
+        [...document.querySelectorAll<HTMLElement>("th button")].find((b) => text(b).startsWith(label))!.click();
+        await settle();
+      };
+      await by("Rwp");
+      expect(order()).toEqual(["n0002", "n0001", "n0003", "n0004", "n0000"]);
+      expect(document.querySelector('th[aria-sort="ascending"]')!.textContent).toContain("Rwp");
+      await by("Rwp");
+      expect(order()).toEqual(["n0001", "n0003", "n0004", "n0002", "n0000"]);
+      await by("Node");
+      expect(order()).toEqual(["n0000", "n0001", "n0002", "n0003", "n0004"]);
+    } finally {
+      NODES[2] = saved;
+    }
+  });
+
+  it("hands the choice of view up, for the window to keep", async () => {
+    const chosen: string[] = [];
+    open({ onview: (v: string) => chosen.push(v) });
+    await settle();
+    for (const b of document.querySelectorAll<HTMLButtonElement>(".hview button")) b.click();
+    expect(chosen).toEqual(["graph", "table"]);
+  });
+
   it("hands a node's curve up on Compare, drawn by the page", async () => {
     const calls = open();
     await settle();
+    await openRun();
     const row = document.querySelector('[data-node="n0002"]')!;
     const compare = [...row.querySelectorAll("button")].find((b) => b.textContent === "Compare")!;
     compare.click();
@@ -137,6 +194,7 @@ describe("the History tab", () => {
   it("clears the compared node on a second press", async () => {
     const calls = open({ compared: "n0002" });
     await settle();
+    await openRun();
     const row = document.querySelector('[data-node="n0002"]')!;
     const compare = [...row.querySelectorAll("button")].find((b) => b.textContent === "Compare")!;
     expect(compare.getAttribute("aria-pressed")).toBe("true");
@@ -149,6 +207,7 @@ describe("the History tab", () => {
   it("loads a node's values as pending edits on Restore", async () => {
     const calls = open();
     await settle();
+    await openRun();
     const row = document.querySelector('[data-node="n0002"]')!;
     [...row.querySelectorAll("button")].find((b) => b.textContent === "Restore")!.click();
     await settle();
@@ -160,6 +219,7 @@ describe("the History tab", () => {
   it("refuses a node with another model and offers Make current", async () => {
     const calls = open();
     await settle();
+    await openRun();
     const row = document.querySelector('[data-node="n0001"]')!;
     [...row.querySelectorAll("button")].find((b) => b.textContent === "Restore")!.click();
     await settle();
@@ -178,6 +238,7 @@ describe("the History tab", () => {
   it("opens the node's menu on right-click, in plain words", async () => {
     open();
     await settle();
+    await openRun();
     const row = document.querySelector('[data-node="n0002"]')!;
     row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 40, clientY: 40 }));
     await settle();
@@ -190,13 +251,14 @@ describe("the History tab", () => {
   it("opens a row's details under it, and closes them on a second click", async () => {
     const calls = open();
     await settle();
-    const pane = () => document.querySelector('section[aria-label="Node details"]');
+    await openRun();
+    const pane = () => document.querySelector('section[aria-label="Step details"]');
     expect(pane()).toBeNull();
     const row = document.querySelector('[data-node="n0003"]') as HTMLElement;
     row.click();
     await settle();
     expect(row.contains(pane())).toBe(true);
-    expect(row.classList.contains("sel")).toBe(true);
+    expect(row.querySelector(".pick")!.getAttribute("aria-expanded")).toBe("true");
     expect(text(pane()!.querySelector(".facts"))).toMatch(/^Node\s*n0003\s*Kind\s*stage/);
     expect(text(pane())).toContain("KindstageFree4Rwp10.00 %GoF1.25Made2026-11-22 10:04:05 UTC");
     expect(text(pane())).toContain('ref.run_stage("n0003")');
@@ -228,12 +290,11 @@ describe("the History tab", () => {
                  diagnostics: [{ level: "warning", code: "FLOOR_HIT", message: "biso rests on its floor",
                                  where: ["phases.0.atoms.1.biso"] }] } as any;
     try {
-      open();
+      asTable();
       await settle();
-      await asTable();
       (document.querySelector('[data-node="n0002"]') as HTMLElement).click();
       await settle();
-      const pane = document.querySelector('section[aria-label="Node details"]')!;
+      const pane = document.querySelector('section[aria-label="Step details"]')!;
       expect(text(pane)).toContain("size and strain freed");
       expect(text(pane.querySelector(".dg"))).toBe("FLOOR_HIT biso rests on its floor phases.0.atoms.1.biso");
       expect(pane.querySelector(".code")!.getAttribute("data-level")).toBe("warning");
@@ -245,6 +306,7 @@ describe("the History tab", () => {
   it("opens the value diff from the menu, against the current node or another", async () => {
     const calls = open();
     await settle();
+    await openRun();
     const row = document.querySelector('[data-node="n0002"]')!;
     row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 40, clientY: 40 }));
     await settle();
@@ -278,13 +340,14 @@ describe("the History tab", () => {
     (pane.querySelector('button[aria-label="Close"]') as HTMLElement).click();
     await settle();
     expect(document.querySelector('aside[aria-label="Compare values"]')).toBeNull();
-    expect(row.querySelector('section[aria-label="Node details"]')).not.toBeNull();
+    expect(row.querySelector('section[aria-label="Step details"]')).not.toBeNull();
     expect(calls.said).toEqual([]);
   });
 
   it("reads the diff again when Compare values… is chosen twice on one node", async () => {
     open();
     await settle();
+    await openRun();
     const choose = async () => {
       const row = document.querySelector('[data-node="n0002"]')!;
       row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 40, clientY: 40 }));
@@ -302,6 +365,7 @@ describe("the History tab", () => {
   it("closes the diff when its node becomes current, rather than diff it with itself", async () => {
     open();
     await settle();
+    await openRun();
     const menuOn = async (id: string) => {
       const row = document.querySelector(`[data-node="${id}"]`)!;
       row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 40, clientY: 40 }));

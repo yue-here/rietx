@@ -20,10 +20,6 @@
     {
       "id": "history",
       "label": "History"
-    },
-    {
-      "id": "agent",
-      "label": "Agent"
     }
   ],
   "graph_tabs": [

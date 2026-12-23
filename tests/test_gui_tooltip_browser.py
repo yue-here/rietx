@@ -139,7 +139,7 @@ def test_the_rail_names_every_tab_beside_it(browser, gui):
     rail = page.locator("nav.rail")
     names = [t.get_attribute("aria-label") for t in rail.get_by_role("tab").all()]
     assert names == ["Pattern", "Peaks", "Background", "Structure",
-                     "Parameters", "Interactive", "Plan", "Text", "History", "Agent"]
+                     "Parameters", "Interactive", "Plan", "Text", "History"]
     for name in names:
         tab = rail.get_by_role("tab", name=name)
         tab.hover()
@@ -227,9 +227,6 @@ def test_the_keys_reach_every_tab(browser, gui, width):
     assert _picked(page, "Model") == "Text"
     page.keyboard.press("Home")
     assert _picked(page, "Model") == "Parameters"
-    # the tenth tab is the digit after 9
-    page.keyboard.press(f"{tab}+Digit0")
-    assert _picked(page, "Model") == "Agent"
     for n, name in ((2, "Report"), (1, "Console")):
         page.keyboard.press(f"{tab}+Shift+Digit{n}")
         assert _picked(page, "Console and report").startswith(name)

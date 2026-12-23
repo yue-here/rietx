@@ -170,7 +170,7 @@ export function movedOnText(t: Turn, head: string | null, nodes: ReadonlyMap<str
     ? "Accepting goes to this proposal's own fit. Your later steps stay in History." : "";
 }
 
-/** The status bar's line, for a person whose Agent tab is not on screen. */
+/** The status bar's line, for a person who does not have History on screen. */
 export function noticeText(n: Notice): string {
   return `${n.state === "waiting" ? "Agent proposes" : "Agent's fit is current"}: ${n.title ?? n.why}`;
 }

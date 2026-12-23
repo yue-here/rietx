@@ -2371,12 +2371,12 @@ def test_no_history_control_moves_the_window(browser, tmp_path_factory):
         row = _row(page, "scale")
         at = row.bounding_box()["y"]
         row.locator("td.what").click()
-        page.wait_for_selector('section[aria-label="Node details"]')
+        page.wait_for_selector('section[aria-label="Step details"]')
         _frames(page)
         assert abs(row.bounding_box()["y"] - at) <= 1
         assert not _moved(window_before, page.evaluate(SNAP, WINDOW_LANDMARKS))
         row.locator("td.what").click()
-        expect_gone = page.locator('section[aria-label="Node details"]')
+        expect_gone = page.locator('section[aria-label="Step details"]')
         assert expect_gone.count() == 0
         check("a row opened and closed")
         assert not page.errors, page.errors

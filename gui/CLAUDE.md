@@ -581,8 +581,18 @@ Each was found in a browser, and jsdom cannot see it.
 
 ## History and report
 
-`next/History.svelte`, `lib/history.ts`, `next/Report.svelte`,
-`src/rietx/report/apply.py`.
+`next/History.svelte`, `next/history.ts`, `next/historyGraph.ts`, `lib/history.ts`,
+`next/Report.svelte`, `src/rietx/report/apply.py`.
+
+- **Three views, one set of rows** (WP-2417). `next/history.ts` makes a row of the feed from
+  `GET /api/history`'s turns and `GET /api/agent`'s notes, and Timeline and Graph both draw it.
+  What folds is `next/historyGraph.ts:graph`'s alone, a pure function of the feed. A step's place
+  in the tree is never read off the page.
+- **A note on a step keeps its branch in sight only if the person wrote it in the window**
+  (WP-2417). `GuiSession.history_annotate` records that as `NOTED_BY_NOTE`, since an edit's label
+  is the window's own words in the same field.
+- **`tests/gui_heavy_history.py` is the history to draw a change on**: 60 steps and 12 branches.
+  It writes `tests/data/gui/heavy_history.json` for vitest, and serves the browser tests.
 
 - **An applicable action is one stage** (WP-1012). `stage_for` returns a `StageSpec`, so
   applying travels the per-stage Run path: one `run_stage`, one node, the same 409.
@@ -603,8 +613,8 @@ Each was found in a browser, and jsdom cannot see it.
   the curve `next/words.ts:UNFITTED`. An export that states esds or an Rwp is refused
   there and at a fit redrawn from its node, which keeps no covariance (`_need_own_fit`;
   the reflection table is `_EXPORT_AT_A_STEP`).
-- **An edge holds a lane for its whole span** (WP-1217, `edgeSegments`); only a second
-  parent is dashed.
+- **A line runs down its lane and turns once, never on a slope** (WP-1217,
+  `historyGraph.ts:rails`); only a second parent is dashed.
 - **Lanes are half a palette in each place** (WP-1217): `LANE_HUES` in `lib/history.ts`,
   lightness and chroma per theme in `app.css`, the distance in `test_gui_palette.py`.
 - **A format is declared per family and its width is a promise the formatter keeps**

@@ -53,18 +53,16 @@ function spell(chord: string, on: string): string {
 export const keyText = (id: KeyId, on: string = platform()): string => spell(KEYS[id], on);
 
 /** The key of the tab at a place, counted from 1: the graphs then the model,
- *  as the narrow window's column has them, or with Shift the bottom panel's.
- *  The tenth is 0, the digit after 9 on a keyboard; VS Code gives ⌃0 to the
- *  last of its tabs. */
+ *  as the narrow window's column has them, or with Shift the bottom panel's. */
 export const tabKeyText = (place: number, bottom = false, on: string = platform()): string =>
-  spell(`tab+${bottom ? "shift+" : ""}${place % 10}`, on);
+  spell(`tab+${bottom ? "shift+" : ""}${place}`, on);
 
 /** The tab an event asks for, or null. It reads the key's place, since a Mac's
  *  ⇧1 types `!` and a French keyboard's digits are shifted. */
 export function tabKeyOf(e: KeyboardEvent, on: string = platform()): { place: number; bottom: boolean } | null {
-  const digit = /^Digit([0-9])$/.exec(e.code);
+  const digit = /^Digit([1-9])$/.exec(e.code);
   const held = modifier(on) === "⌘" ? e.ctrlKey && !e.altKey : e.altKey && !e.ctrlKey;
-  return digit && held && !e.metaKey ? { place: Number(digit[1]) || 10, bottom: e.shiftKey } : null;
+  return digit && held && !e.metaKey ? { place: Number(digit[1]), bottom: e.shiftKey } : null;
 }
 
 /** A tooltip: what a click does, then its shortcut on the last line. */

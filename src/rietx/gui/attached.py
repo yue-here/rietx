@@ -86,6 +86,10 @@ PROPOSAL_REASON_NOTE = "proposal_reason"
 #: A proposal's steps are marked as its own, and any other step says nothing.
 MADE_BY_NOTE = "made_by"
 PERSON = "person"
+#: Who wrote a step's label (WP-2417): :data:`PERSON` where it is a note written
+#: in the window, since an edit's label is the window's own words for it.  The
+#: History tab's graph keeps a branch in sight that has one.
+NOTED_BY_NOTE = "noted_by"
 
 #: A title is one row of a narrow panel.
 TITLE_MAX = 60

@@ -530,9 +530,10 @@ def test_a_compared_node_s_legend_label_opens_with_its_number(browser, gui):  # 
     nodes = client.get("/api/history")[1]["nodes"]
     page = _open_next(browser, url, 1440)
     page.locator("section.model").get_by_role("tab", name="History", exact=True).click()
+    page.get_by_role("group", name="History view").get_by_role("button", name="Table").click()
     for name in ("scale", "every parameter the structure allows"):
         node = next(n for n in nodes if n["name"] == name)
-        row = page.locator(f'.grow[data-node="{node["id"]}"]')
+        row = page.locator(f'tr[data-node="{node["id"]}"]')
         row.get_by_role("button", name="Compare", exact=True).click()
         page.wait_for_function("id => [...document.querySelectorAll('.legend .key .gut .t')]"
                                ".at(-1)?.textContent.startsWith(id)", arg=node["id"])
@@ -540,6 +541,6 @@ def test_a_compared_node_s_legend_label_opens_with_its_number(browser, gui):  # 
         label = page.evaluate(LABEL)
         assert label["text"] == f"{node['id']} {name}", label
         assert label["whole"] and name in label["tip"], label
-        assert row.locator(".id").inner_text() == node["id"]
+        assert row.locator("td").first.inner_text() == node["id"]
     assert not page.errors, page.errors
     page.close()

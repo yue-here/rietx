@@ -9,7 +9,7 @@
  * each step into another lane drawn as a rounded corner (the maintainer's
  * ruling of 2026-11-21 on question 1).
  */
-import { edgeSegments, layout, nodeLabel, type Edge, type HistoryNode } from "../lib/history";
+import { nodeLabel, type HistoryNode } from "../lib/history";
 import type { ParamRow } from "../lib/table";
 import type { Turn } from "./agent";
 import { api } from "../api";
@@ -87,49 +87,13 @@ export function diffMetrics(a: HistoryNode | null, b: HistoryNode | null, n: num
           ["Values that differ", n > cap ? `${n}, the first ${cap} shown` : String(n)]];
 }
 
-// -- the Graph view's lanes ---------------------------------------------------
+// -- the Graph view's lines ---------------------------------------------------
 
-/** The Graph view's grid: a row is a table row's height, a lane a fixed step. */
+/** The least height of a row, and a lane's width. */
 export const ROW_PX = 30;
 export const LANE_PX = 14;
 /** The radius a branch turns with, never past half a row or a lane. */
 export const TURN_PX = 6;
-
-const laneX = (lane: number) => LANE_PX / 2 + lane * LANE_PX;
-/** A row's middle where nothing has measured the rows, each then one line. */
-const evenly = (row: number) => ROW_PX / 2 + row * ROW_PX;
-
-/**
- * An edge as one SVG path: down its lane, and a rounded corner wherever it
- * changes lane.
- *
- * `edgeSegments` gives an edge at most two crossings, each spanning one row.
- * A crossing out of the parent leaves sideways at the parent's row and turns
- * down into its lane; any other crossing runs down and turns sideways into
- * the child at the child's row. So every crossing is a horizontal and a
- * vertical piece meeting at one corner, and the corner is rounded with radius
- * `TURN_PX`, never cut as a diagonal. `rowY` gives a row's middle, since a row
- * is as tall as its words.
- */
-export function edgePath(edge: Edge, rowY: (row: number) => number = evenly): string {
-  const points: Array<[number, number]> = [];
-  const push = (x: number, y: number) => {
-    const last = points[points.length - 1];
-    if (!last || last[0] !== x || last[1] !== y) points.push([x, y]);
-  };
-  for (const s of edgeSegments(edge)) {
-    const x0 = laneX(s.fromLane), y0 = rowY(s.fromRow);
-    const x1 = laneX(s.toLane), y1 = rowY(s.toRow);
-    push(x0, y0);
-    if (x0 !== x1) {
-      const leaving = s.fromRow === edge.fromRow && s.fromLane === edge.fromLane;
-      if (leaving) push(x1, y0);
-      else push(x0, y1);
-    }
-    push(x1, y1);
-  }
-  return roundedPolyline(points, TURN_PX);
-}
 
 /** A polyline whose every interior vertex is a quadratic turn of radius `r`,
  *  shortened where a piece is shorter than two radii. */
@@ -147,26 +111,6 @@ export function roundedPolyline(points: ReadonlyArray<[number, number]>, r: numb
   }
   const end = points[points.length - 1];
   return points.length > 1 ? `${d} L${f(end[0])} ${f(end[1])}` : d;
-}
-
-export interface Lanes {
-  /** each node's dot, by id */
-  dots: Map<string, { x: number; y: number; lane: number }>;
-  paths: Array<{ d: string; lane: number; merge: boolean; key: string }>;
-  width: number;
-  height: number;
-}
-
-/** The Graph view's drawing for `nodes`, in their order, with each row's middle
- *  at `rowAt` where the page has measured them. */
-export function lanes(nodes: readonly HistoryNode[], rowAt: readonly number[] | null = null): Lanes {
-  const rowY = (row: number) => (rowAt?.length === nodes.length ? rowAt[row] : evenly(row));
-  const { placed, edges, lanes: n } = layout(nodes);
-  const dots = new Map(placed.map((p) => [p.node.id, { x: laneX(p.lane), y: rowY(p.row), lane: p.lane }]));
-  const paths = edges.map((e) => ({
-    d: edgePath(e, rowY), lane: e.lane, merge: e.merge, key: `${e.from}-${e.to}`,
-  }));
-  return { dots, paths, width: n * LANE_PX, height: nodes.length ? rowY(nodes.length - 1) + ROW_PX / 2 : 0 };
 }
 
 // -- Restore --------------------------------------------------------------------
@@ -236,8 +180,31 @@ export const DIFF_W = 640;
 /** Under this a row's buttons take a second line. It leaves the step name the
  *  room of the longest built-in stage name at the default density. */
 export const NARROW_W = 460;
+/** Under this a Timeline or Graph row's numbers and buttons take a second line,
+ *  so its title keeps the room of a short sentence. */
+export const ROW_W = 600;
+/** The lanes' width in all, in the narrowest window. */
+export const TIGHT_RAIL = 36;
 /** From here the table has room for GoF, Free and When beside the step. */
 export const WIDE_W = 600;
+
+// -- the Table view -------------------------------------------------------------
+
+export type SortBy = "id" | "step" | "rwp" | "gof" | "free" | "when";
+
+/** The Table's rows, by one of its columns. A step without the number comes
+ *  last either way, and equal ones keep the order they were made in. */
+export function sortNodes(nodes: readonly HistoryNode[], by: SortBy, down: boolean): HistoryNode[] {
+  // the order the steps were made in is the number's and the clock's
+  if (by === "id" || by === "when") return down ? [...nodes].reverse() : [...nodes];
+  const of = (n: HistoryNode) => (by === "step" ? stepName(n) : by === "rwp" ? n.rwp : by === "gof" ? n.gof : n.n_free) ?? null;
+  return [...nodes].sort((a, b) => {
+    const [x, y] = [of(a), of(b)];
+    if (x === null || y === null) return Number(x === null) - Number(y === null);
+    const d = typeof x === "string" ? x.localeCompare(String(y)) : x - Number(y);
+    return down ? -d : d;
+  });
+}
 
 /** Where the value diff goes, given the tab's width: beside the list while
  *  both have their room, else in the list's place (ruled 2026-12-01, after
@@ -249,7 +216,7 @@ export function paneSpot(tab: number): "beside" | "over" {
 }
 
 /** The words under a closed row: the person's note, or an agent's title for
- *  its offer, as in the Agent tab. The reason it gave shows in the opened row. */
+ *  its offer, as in the Timeline. The reason it gave shows in the opened row. */
 export function noteText(node: HistoryNode): string {
   const { proposed, proposed_title: title } = node.notes ?? {};
   return title && node.label === proposed ? title : node.label;
