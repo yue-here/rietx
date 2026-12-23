@@ -5452,15 +5452,16 @@ ROWS: tuple[Row, ...] = (
                   "tests/test_satellites.py::"
                   "test_a_decimal_has_one_reading_whichever_way_it_is_typed "
                   "(0.3354 and 0.333, each as a float and as a string), "
+                  "test_a_ratio_is_exact_at_any_denominator beside it, "
                   "tests/test_indexing_kvector.py::test_the_denominator_is_required_and_bounded "
                   "(a grid denominator of 65); "
                   "tests/test_incommensurate_irreps.py::test_door_refusals pins the value. "
                   "MAGNDATA only; untested beyond"),
         grounds=("A refusal only, and one step fixes the input. It bounds the reading of a "
                  "decimal, float or string, as a rational: a ratio (1/96, 1677/5000) is exact "
-                 "at any denominator, and the refusal names the ratio to write (#1851, ruled "
+                 "at any denominator, and the refusal says to write one (#1851, ruled "
                  "by Mike 2026-12-15, option b2; that a generator's 1/97 passes and the k grid's "
-                 "step stays capped at 1/64, as a search limit, on #1075, 2026-12-23). No "
+                 "step stays capped at 1/64, on #1075, 2026-12-23). No "
                  "dissenter found. Tier 3 ruled by Mike on PR #1636 (2026-11-23) under #1075; "
                  "a refusal threshold's approval is the maintainer's (Mike, #1636, "
                  "2026-12-17), the generality judge's check of 2026-11-24 its evidence. "
@@ -9175,11 +9176,13 @@ ROWS: tuple[Row, ...] = (
                   "stays under for n below 6.7e7. A child whose coordinates were rounded is not "
                   "covered: on a 2a,2b,c child rounded to five decimals, 43 rows the parent "
                   "forbids carry up to 1.8e-8 of the strongest nuclear row and stay in the "
-                  "nuclear set. Test: "
-                  "tests/test_magnetic_width_roundoff_rows.py; ruled a numerical floor for "
+                  "nuclear set. (The rounded child is Mike's measurement on #1075. A simulated one "
+                  "gave 43 rows up to 4.6e-9, and 33 of 100 also put 750 to 1516 forbidden rows in "
+                  "the magnetic set, WP-1343, 2026-12-23.) Test: "
+                  "tests/test_magnetic_width_roundoff_rows.py, exact children only; ruled a numerical floor for "
                   "both sets by Mike on #1831, 2026-12-15, whose own census put the gap at "
-                  "8.1e-31 to 2.2e-6 on 22 children, Mn3ReO6 among them; tier 1 and the reach "
-                  "above ruled by Mike on #1075, 2026-12-23"),
+                  "8.1e-31 to 2.2e-6 on 22 children, Mn3ReO6 among them; tier 1 and its reach "
+                  "ruled by Mike on #1075, 2026-12-23"),
         approved="2026-12-23"),
     Row("rietx.report.schemas.MAGNETIC_WIDTH_SIGMA", "constant", value=3.0),
     Row("rietx.report.schemas.MAGNETIC_WIDTH_TAIL_FWHM", "constant", value=2.0),

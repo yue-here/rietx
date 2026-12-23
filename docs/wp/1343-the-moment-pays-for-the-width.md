@@ -606,6 +606,11 @@ the cheaper of the two at the time; the skill row is required either way.
   drives. Left as it is, because the diagnostic's documented wording is to name a `vars.` column
   by its path. The inline 10⁵ bound on the ratio a refusal prints: holds; now 10⁴.
 
+  Judged again on 2026-12-23, after Mike's answers: `MAGNETIC_WIDTH_ROUNDOFF_F2` and
+  `K_MAX_DENOMINATOR` hold. The first row now also says that a rounded child's forbidden rows can
+  enter the magnetic set, and whose measurement the 43 rows are. The second no longer says that
+  every refusal names the ratio to write.
+
   *Next:* Mike's choice for `MAGNETIC_WIDTH_UNMODELLED`'s silence, unchanged.
 
 - **2026-12-08** — the maintainer ruled the two stored-format questions PR #1854 (the
