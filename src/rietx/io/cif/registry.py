@@ -148,6 +148,12 @@ _TAGS: tuple[Tag, ...] = (
         ("_atom_site_calc_flag", "_atom_site.calc_flag", "State", "Text"),
         ("_atom_site_refinement_flags_posn", "_atom_site.refinement_flags_posn",
          "State", "Text"),
+        # a nuclear child's parent (crystallography/parent_record), which
+        # cif_mag.dic defines for a non-magnetic structure too (#2466)
+        ("_parent_space_group.name_H-M_alt", "_parent_space_group.name_H-M_alt",
+         "Describe", "Text"),
+        ("_parent_space_group.child_transform_Pp_abc",
+         "_parent_space_group.child_transform_Pp_abc", "Encode", "Text"),
     ),
     # the refinement CIF (io/exporters.py)
     # the su items of a refined value whose su the fit could not determine,
@@ -299,12 +305,9 @@ _TAGS: tuple[Tag, ...] = (
         ("_space_group_magn.number_OG", "_space_group_magn.number_OG", "Encode", "Word"),
         ("_space_group_magn.transform_BNS_Pp_abc",
          "_space_group_magn.transform_BNS_Pp_abc", "Encode", "Text"),
-        # the parent record (WP-1911 C-f): k a loop keyed by id, each value
-        # the dictionary's three-real list
-        ("_parent_space_group.name_H-M_alt",
-         "_parent_space_group.name_H-M_alt", "Describe", "Text"),
-        ("_parent_space_group.child_transform_Pp_abc",
-         "_parent_space_group.child_transform_Pp_abc", "Encode", "Text"),
+        # the parent record's k, a loop keyed by id, each value the
+        # dictionary's three-real list; its symbol and child transform are
+        # the block rows above, which a nuclear child writes too
         ("_parent_propagation_vector.id", "_parent_propagation_vector.id",
          "Key", "Word"),
         ("_parent_propagation_vector.kxkykz",

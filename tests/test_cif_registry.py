@@ -100,6 +100,13 @@ def _bodied_structure() -> rx.Structure:
         phase.model_copy(update={"rigid_bodies": [body]}))])
 
 
+def _child_structure() -> rx.Structure:
+    """A displacive child with no moment, whose block states its parent (#2466)."""
+    from tests.test_parent_cell import REFUSED_FIVE, _child
+
+    return rx.Structure(phases=[_child(*REFUSED_FIVE[1][0]).phase])
+
+
 def _no_su_rows(structure: rx.Structure) -> list:
     """A row with no esd for every cell and site value of phase 0."""
     from rietx.crystallography.adp import U_NAMES
@@ -147,7 +154,7 @@ def written(fitted_lab6, tmp_path_factory) -> dict[str, set[str]]:  # noqa: F811
                                          (14.0, 6.0, 8.0, 90.0, 97.0, 90.0))])
 
     out = {kind: set() for kind in OUTPUT_KINDS}
-    for structure in [*plain, listed, _bodied_structure()]:
+    for structure in [*plain, listed, _bodied_structure(), _child_structure()]:
         structure_to_cif(structure, tmp / "s.cif")
         out["structure"] |= _read_tags(tmp / "s.cif")
         out["refinement"] |= _tags(refinement_cif_doc(no_geometry, structure,
@@ -240,7 +247,14 @@ def test_each_row_names_the_output_kinds_that_carry_it(written):
 
 
 def test_the_magnetic_kind_is_the_magcif_modules_own_vocabulary(written):
-    assert written["magnetic"] == set(magcif.WRITTEN_TAGS) | set(magcif.PRIVATE_TAGS)
+    # less what the structure block also writes: the parent's symbol and child
+    # transform, which a nuclear child states too (#2466), count under the
+    # file's kind, as the fixture counts them
+    blocks = written["structure"] | written["refinement"]
+    assert written["magnetic"] == (
+        set(magcif.WRITTEN_TAGS) | set(magcif.PRIVATE_TAGS)) - blocks
+    assert set(magcif.WRITTEN_TAGS) & blocks == {
+        "_parent_space_group.name_H-M_alt", "_parent_space_group.child_transform_Pp_abc"}
     assert PRIVATE_TAGS == set(magcif.PRIVATE_TAGS)
 
 

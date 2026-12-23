@@ -221,6 +221,13 @@ star, puts it back, because the skill's role is now narrower than interpreting v
 
 ## Handover log
 
+- **2026-12-23 (2nd entry)** — The skill's magnetic page is now two. What an agent needs to move a
+  magnetic structure between programs has a page of its own, `references/magnetic-interchange.md`,
+  and `references/magnetic.md` keeps the refinement. The text moved as it stood. PR #2063 (Michael
+  Gaultois), which Yue approved on 2026-12-07, merged on 2026-12-23 through #2561. Entry from that
+  merge round, docs only (PR #2567). *Left:* `SKILL.md`'s §7j row still names `magnetic.md` alone. The first page
+  points to the second, so the row waits until the body has 48 bytes to give. No task moves.
+
 - **2026-12-23** — An agent about to fit one pattern now loads a shorter list of rietx's calls.
   The calls that take several patterns, a warm-started chain or one joint fit, moved to a page
   of their own, which the skill names in its row for ramps, sweeps and joint fits. The list had
