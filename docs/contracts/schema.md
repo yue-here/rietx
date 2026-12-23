@@ -1318,6 +1318,14 @@ the number it compared with ``shift_over_esd_tol``.  Additive and defaulted
 to ``None``, the 0.25 → 0.26 rule; an older build refuses a record carrying
 the key.  ``Refinement.fit``, ``run_stage`` and the joint fit write it.
 
+Also in 0.64 (WP-2005, Yue's review of 2026-12-12): ``RefinementResult.air_scatter_chi2_share``,
+the fraction of χ² a 1/(2θ) column would remove from a P-spline fit that declares no air term,
+in place of the removed ``AIR_SCATTER_UNDECLARED`` code's number; and, per pattern of a joint
+fit, ``PatternResult.air_scatter_chi2_share`` and ``PatternResult.absorption``, the record that
+carries the numbers of the two removed flat-plate codes.  All additive and defaulted to
+``None``, the 0.25 → 0.26 rule: the share is ``None`` for any other background, and all three
+are in a result written before the field.  An older build refuses a result carrying any of the keys.
+
 Also in 0.64 (#2315, the TOPAS and number route of ``MagneticSymmetry``): the
 field set does not change, and the number stays 0.64.  What changes is which
 input is accepted and what is stored.  ``MagneticSymmetry`` given a UNI, BNS

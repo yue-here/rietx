@@ -34,7 +34,7 @@ from ..schemas.structure import Phase
 # Any change a consumer could observe bumps the last component by one, and
 # its note in ``docs/contracts/report-thresholds.md`` says what changed — no
 # classification, no digest (WP-1117).
-THRESHOLDS_VERSION = "1.27"
+THRESHOLDS_VERSION = "1.28"
 
 #: WP-1343 — the ``MAGNETIC_WIDTH_UNMODELLED`` family.  The statistic is the
 #: centre-versus-tails sign split of the *weighted* residual at a phase's
@@ -1924,7 +1924,7 @@ class FitReport(Base):
     strain: list[StrainAnalysis] = Field(default_factory=list)
     #: soft-restraint summary (bond/angle/value deviations, pooled restraint χ²),
     #: carried through from the result whenever restraints were declared; a
-    #: deviation ≫ σ here is a restraint fighting the data (see RESTRAINT_TENSION)
+    #: deviation ≫ σ here is a restraint fighting the data
     restraints: RestraintReport | None = None
     #: bonding geometry with esds through the full covariance (WP-1072),
     #: carried through from the result whenever a Rietveld fit produced one.

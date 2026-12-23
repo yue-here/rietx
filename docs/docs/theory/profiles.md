@@ -164,9 +164,9 @@ width would have to be wrong for one technique or the other.
 
 rietx therefore reports rather than bounds. A fit that frees $U$, $V$ or $W$ on
 a pattern where $\Gamma_L$ exceeds $\Gamma_G$ at more than half the fitted
-points gets a `RESOLUTION_UNCONSTRAINED` diagnostic. "Predominantly" is a
-comparison between two computed widths, so no calibrated constant enters. The
-workflow that implements the paper's remedy is in Part 1: calibrate on a
+points gets a `RESOLUTION_UNCONSTRAINED` diagnostic. The paper prints no number
+for "predominantly". Reading it as a majority of the points is rietx's own choice.
+The workflow that implements the paper's remedy is in Part 1: calibrate on a
 standard with its certified cell held fixed, save the profile, and load it
 before the sample fit.
 
