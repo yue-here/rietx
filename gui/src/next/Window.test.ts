@@ -160,6 +160,8 @@ describe("the action bar", () => {
     expect(runFit).toHaveBeenCalledTimes(1);
     await undo();
     expect(checkout).not.toHaveBeenCalled();
+    // nor does any button that waits for a run: a click there is as early
+    expect(document.querySelector<HTMLButtonElement>(".actions button.refine")!.disabled).toBe(true);
     answer({ state: "idle", run: {} });
     for (let i = 0; i < 24; i++) await tick();
     await undo();

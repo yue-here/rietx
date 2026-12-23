@@ -58,6 +58,23 @@ second pass on the residue. Both are tasks below.
 
 ### Inherited
 
+- **2026-12-23, from the issue triage (#2525, a bug): a retry that is cut short leaves
+  `search_complete` reading True for a system it never reached.** The inlier retry of PR #951
+  merges its results over the first pass's (`indexing/workflow.py`, in `search()`:
+  `{**prev.search_complete, **now.search_complete}`, since `5eea7d38b`). A system the retry did not
+  reach keeps the first pass's True. That True was earned under the count of two unindexed lines,
+  the rule the retry exists to replace. No `INDEX_SEARCH_INCOMPLETE` fires, and
+  `INDEX_INLIER_RETRY` reads as if the retry had run. A clock ceiling cuts it the same way as the
+  script's cancel does, so a default `quick` run can meet it.
+  *Reproduced at `95fc17323`* (Windows 11, Python 3.12, `[dev]`) with the issue's script: cut after
+  the cubic units, both systems read True and the true tetragonal cell is missing.
+  *Which half a test may assert.* With the retry allowed to finish, the reporter's Mac finds the
+  true cell. Their Linux machine does not, and neither does this Windows one, with every flag True.
+  So a test asserts the flag after a cut, and never that the uncut run finds the cell. Why a
+  finished search misses it on two platforms of three is a separate question, not diagnosed.
+  **Direction** (indexing calls are Mike's, and he offered to take it): a system the retry did not
+  reach reads False, and `INDEX_INLIER_RETRY` says the retry was cut and names those systems.
+
 - **2026-11-12, from WP-2078 (task 4): a two-phase pattern where the default ends
   in no cell.** `tests/data/11BM_LaB6_cBN_mg2044.xye` (SRM 660b LaB₆ + cBN, both
   major), picked by `pick_peaks` with `test_acceptance_lab6_cbn._inputs()`'s

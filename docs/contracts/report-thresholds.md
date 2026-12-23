@@ -307,6 +307,15 @@ radius is set.  The bump also carries PR #2248's two sample-broadening
 ``alternatives`` on ``increase_background_flexibility``, which no version
 recorded.  No threshold moved.
 
+1.17 → 1.18 (WP-2004): the summary, and ``identifiability_clause`` with it,
+has no sentence about a soft mode.  ``SOFT_MODE_NOTABLE_EIGENVALUE`` is
+removed; ``soft_modes`` carries the three softest modes as before.  A
+``refine_preferred_orientation`` beside an ``add_impurity_phase`` is capped at
+that action's confidence, where it was capped 0.05 below, and is still listed
+after it; ``TEXTURE_IMPURITY_MARGIN`` is removed.
+``BACKGROUND_ABSORPTION_NOTABLE``, a second name for
+``BACKGROUND_ABSORPTION_GUARD``, is removed.
+
 1.14 → 1.15 (WP-2081, the maintainer's ruling of 2026-11-16): 1.9's
 ``SEQUENTIAL_WIDTH_GROWTH`` is removed with its three thresholds, so a
 series raises no finding about a width that grew.  The width trajectory
@@ -318,3 +327,16 @@ also carries WP-2003's earlier removal of ``SEQUENTIAL_DISCONTINUITY`` with
 ``DISCONTINUITY_FACTOR``, ``DISCONTINUITY_SIGMA`` and
 ``MIN_POINTS_FOR_DISCONTINUITY``, which no version recorded; its statistic
 is ``SeriesResult.steps``.
+
+1.18 → 1.19 (#1978, the maintainer's ruling of 2026-12-04): Layer 0 runs on
+a time-of-flight bank in µs.  ``FitReport`` gains ``tof_regions``
+(``TOFRegion``) and ``tof_unmatched`` (``TOFUnmatchedPeak``), and
+``FlankEvidence`` gains ``peak_tof`` and ``peak_fwhm_us``, on 1.11 → 1.12's
+precedent.  A bank's residual peak is matched to a reflection within
+``VALIDITY_RADIUS_FWHM`` times that reflection's FWHM, the satellite arm's
+radius; ``match_tol_deg`` is refused there.  Lines more than
+``TOF_REGION_GAP_CHANNELS`` (20) apart go to separate regions, the channel
+half of the scan's rule.
+``StageReport.n_unmatched_obs`` and ``n_unmatched_calc``, always 0 on a bank
+before, now count its rows, and ``abstained_reason`` says that Layer 1 and
+Layer 2 did not run.  Nothing moved on a scan.
