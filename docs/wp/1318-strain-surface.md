@@ -1,9 +1,8 @@
 # WP-1318 — the Stephens strain surface, rendered
 
-Milestone: unscheduled · Status: 🔄 2026-11-16 — every task done in PR #1620 (`rx.viz.plot_strain_surface` over `stephens.directional_sigma2`); GUI view and esd band left to #1624; closes at the handover after the merge
+Milestone: unscheduled · Status: ✅ 2026-12-23 — the figure is drawn (`rx.viz.plot_strain_surface`, PR #1620), its look accepted by Yue, and `annotate=False` leaves its line of text out; the GUI view is WP-2234, the esd band WP-1990
 Track: Render what the fit already knows
 Depends on: —
-Priority: P3 2026-09-23 — a view over coefficients already refined
 
 ## Goal
 
@@ -128,6 +127,48 @@ The shipping PR comments on issue #197 saying its strain half landed —
   restated above.
 
 ## Handover log
+
+- **2026-12-23** — closed. Yue accepted the figure, so a fitted Stephens strain block can be
+  looked at from one call. A person whose caption already says what the red region is can now
+  leave rietx's own sentence off the figure. Nothing else about the figure moves: the default
+  picture is the same pixels as before.
+  - *Ruled by Yue, 2026-12-23, on the figure's look and the text under it:* "1 looks good.
+    Note, if this is a function that just draws the figure, there should be the option to draw
+    it without the comment. Further note, our figure generation API should have internal
+    consistency. I haven't worked on this yet, so have a think about that." "1" is the figure
+    in this PR, its axis lines dotted over the surface included. The same day he answered "yes
+    on any clear calls" to the brief on one shared set of figure rules, and "go on both" to the
+    name `annotate`. The shared rules are a work package of their own, on branch
+    `figure-rules-wp`.
+  - *Done* (a ghostshift runner, on branch `wp1318-strain-surface-annotate`, which is #1620's
+    head `31149f1ad` with these commits on top): `annotate: bool = True` on
+    `plot_strain_surface`. `False` leaves the sentence out, with the strip of page that held
+    it. The page is 0.64 in shorter, and no longer widens for the sentence. The red region, the
+    axis labels, the colour bar and a caller's `title=` stay. A string there is refused, and
+    the message points to `title=`. The docstring, the theory chapter, the release fragment and
+    the v1.15 record describe the option.
+  - *Measured* (Windows 11, Python 3.12, `[dev]`): the default figure's canvas equals the one
+    #1620's code draws, pixel for pixel, for a block inside the cone and one outside it, in both
+    styles and at 11 and 16 pt. So the committed manual pair is not redrawn.
+    `tests/test_strain_surface.py` and `tests/test_acceptance_stephens.py`, slow rows
+    included: 57 passed. Two tests are new. Just before the string refusal was
+    added, the docs, manual, skill, portability and validation-matrix files gave 1846 passed and
+    1 skipped with them, fast rows only. `tests.reader_output` exits 0,
+    `tests.audit_delta` lists no row, ruff and Vale are clean. The whole fast suite waits for
+    the sync onto `main`.
+  - *Looked at:* the brucite TRF fit drawn both ways. A saved PNG is cropped to its ink box, and
+    the 3-D axes' own box reaches almost as low as the sentence. So the saved file loses only
+    14 px of 843. The blank band under the surface that remains is the axes' box, which has
+    to hold a reciprocal axis pointing down.
+  - *Corrected:* WP-2340 said matplotlib draws "the guard's one-line message". The line gives
+    the red region's share of directions. WP-1990's and WP-2234's notes that the figure was not
+    on `main` are brought up to date.
+  - *Review:* `/code-review` was not run. The code added here is one flag, read against its
+    diff by its author, and #1620 itself was reviewed over five rounds.
+  - *Skill:* none. The generated API index does not list `plot_strain_surface`, so its copies
+    are unchanged.
+  - *Next:* nothing here. Issue #197 stays open for its Fourier-map half, and a comment there
+    saying that the strain half landed is the maintainer's.
 
 - **2026-12-23** — review of PR #1620, round 5. The maintainer had ruled on the figure
   on 2026-12-07: the matplotlib drawing stays for now, a better renderer is later work, and
