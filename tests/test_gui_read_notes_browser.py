@@ -17,7 +17,7 @@ import re
 import pytest
 
 from rietx.gui import GuiSession
-from tests.test_gui_read_notes import ANATASE, RUTILE, WHOLE, old_profile
+from tests.test_gui_read_notes import ZIRCON, RUTILE, WHOLE, old_profile
 from tests.test_gui_server import _start, pattern_file  # noqa: F401 - a fixture
 
 playwright = pytest.importorskip("playwright")
@@ -34,7 +34,7 @@ NONPOSITIVE = "Points with an error estimate of zero or below"
 @pytest.fixture(scope="module")
 def files(tmp_path_factory, pattern_file):  # noqa: F811
     root = tmp_path_factory.mktemp("read-notes")
-    for name, text in (("rutile", RUTILE), ("whole", WHOLE), ("anatase", ANATASE)):
+    for name, text in (("rutile", RUTILE), ("whole", WHOLE), ("zircon", ZIRCON)):
         (root / f"{name}.cif").write_text(text, encoding="utf-8")
     lines = pattern_file.read_text(encoding="utf-8").splitlines()
     (root / "up.xye").write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -153,7 +153,7 @@ def test_a_file_that_needed_no_change_shows_nothing(window, files, tmp_path):
 
 def test_several_notes_and_the_patterns_and_the_instruments(window, files, tmp_path):
     page = window
-    dialog = _dialog(page, files, pattern="zero.xye", cif="anatase.cif")
+    dialog = _dialog(page, files, pattern="zero.xye", cif="zircon.cif")
     # the pattern's own warning stands outside its closed fold
     expect(_part(dialog, "Pattern").locator("details")).not_to_have_attribute("open", "")
     expect(_part(dialog, "Pattern").locator(".nbody > p.warn")).to_have_text(NONPOSITIVE)
@@ -203,7 +203,7 @@ def test_a_cif_added_and_replaced_in_an_open_project_undoes(window, files, tmp_p
         _pick(page, page.get_by_role("menuitem", name="Replace from CIF…").click,
               files / name)
 
-    replace("anatase.cif")
+    replace("zircon.cif")
     expect(_count(page)).to_have_attribute("aria-label", "1 warning")
     assert "CIF_CELL_ANGLE_CORRECTED" in _notes(page)[0]
     page.keyboard.press("ControlOrMeta+z")

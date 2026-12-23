@@ -53,10 +53,11 @@ WHOLE = _cif("Rutile", "P 42/m n m",
              {"length_a": 4.594, "length_b": 4.594, "length_c": 2.959, **_ANGLES},
              _RUTILE_SITES)
 #: three notes at once: β, and two species symbols
-ANATASE = _cif("Anatase", "I 41/a m d :2",
-               {"length_a": 3.785, "length_b": 3.785, "length_c": 9.514,
+ZIRCON = _cif("Zircon", "I 41/a m d :2",
+               {"length_a": 6.607, "length_b": 6.607, "length_c": 5.982,
                 **_ANGLES, "angle_beta": 90.03},
-               "Ti1 Ti+4 0 0.25 0.375 1 0.4\nO1 O-2 0 0.25 0.1668 1 0.6\n")
+               "Zr1 Zr+4 0 0.75 0.125 1 0.4\nO1 O-2 0 0.066 0.195 1 0.6\n"
+              "Si1 Si4+ 0 0.25 0.375 1 0.4\n")
 FILLED = "CIF_CELL_FILLED_FROM_SYMMETRY"
 ANGLE = "CIF_CELL_ANGLE_CORRECTED"
 SPECIES = "CIF_SPECIES_NORMALISED"
@@ -98,7 +99,7 @@ def test_the_preview_says_what_the_reader_changed(blank):  # noqa: F811
     # the file by the name the person knows, never the staging path
     assert note["message"].startswith("rutile.cif ")
     assert _staged(client, "cif", WHOLE, "whole.cif")["diagnostics"] == []
-    several = _staged(client, "cif", ANATASE, "anatase.cif")["diagnostics"]
+    several = _staged(client, "cif", ZIRCON, "zircon.cif")["diagnostics"]
     assert [d["code"] for d in several] == [ANGLE, SPECIES, SPECIES]
 
 
@@ -124,7 +125,7 @@ def test_a_file_that_needed_no_change_says_nothing(blank, tmp_path, pattern_file
 def test_two_files_each_name_their_own_phase(blank, tmp_path, pattern_file):  # noqa: F811
     session, client = blank
     forms = [{"upload": _staged(client, "cif", text, f"{n}.cif")["upload"]}
-             for n, text in (("whole", WHOLE), ("anatase", ANATASE))]
+             for n, text in (("whole", WHOLE), ("zircon", ZIRCON))]
     doc = _new(client, tmp_path, pattern_file, forms)
     assert _said(doc) == [(ANGLE, ["phases.1.cell.beta"]),
                           (SPECIES, ["phases.1.atoms.0.species"]),
@@ -153,7 +154,7 @@ def test_a_cif_read_into_an_open_project_undoes_with_its_notes(
     assert read(RUTILE, "rutile.cif") == [(FILLED, ["phases.0.cell.b"])]
     first = client.get("/api/project")[1]["head"]
     # a second file replaces the first one's list, a clean one with nothing
-    assert [c for c, _ in read(ANATASE, "anatase.cif")] == [ANGLE, SPECIES, SPECIES]
+    assert [c for c, _ in read(ZIRCON, "zircon.cif")] == [ANGLE, SPECIES, SPECIES]
     assert read(WHOLE, "whole.cif") == []
 
     def checkout(node):
@@ -202,10 +203,10 @@ def test_an_instrument_files_notes_go_the_same_way(blank, tmp_path, pattern_file
 
 def test_a_row_follows_its_atom(blank, tmp_path, pattern_file):  # noqa: F811
     session, client = blank
-    upload = _staged(client, "cif", ANATASE, "anatase.cif")["upload"]
+    upload = _staged(client, "cif", ZIRCON, "zircon.cif")["upload"]
     _new(client, tmp_path, pattern_file, {"upload": upload})
     structure = client.get("/api/structure")[1]["structure"]
-    # Ti1 taken out: its row goes, and O1's follows O1 to index 0
+    # Zr1 taken out: its row goes, and O1's follows O1 to index 0
     del structure["phases"][0]["atoms"][0]
     assert client.patch("/api/structure", {"structure": structure})[0] == 200
     assert _said(client.get("/api/project")[1]) == [
@@ -229,7 +230,7 @@ def test_a_phase_never_takes_its_namesakes_notes(blank, tmp_path, pattern_file):
 def test_an_adopted_cell_takes_the_files_notes_with_the_phase(
         blank, tmp_path, pattern_file):  # noqa: F811
     session, client = blank
-    upload = _staged(client, "cif", ANATASE, "anatase.cif")["upload"]
+    upload = _staged(client, "cif", ZIRCON, "zircon.cif")["upload"]
     doc = _new(client, tmp_path, pattern_file, {"upload": upload})
     ref = session.project.refinement
     # the structure Adopt gives: another name, and one atom that is no site
