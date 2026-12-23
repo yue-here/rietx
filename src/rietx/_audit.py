@@ -10089,6 +10089,15 @@ ROWS: tuple[Row, ...] = (
                  "approved by the maintainer 2026-11-03 on a consent line "
                  "(2003-batch/batch.md, C3)."),
         approved="2026-11-03"),
+    Row("rietx.sequential._HELD_TOL", "constant", tier=1, value=1e-09,
+        evidence=("arithmetic: whether two fractional coordinates, or two U^ij in Å², are one "
+                  "value after a parameter table's decode, asked where a series' constrain hook "
+                  "wrote on a site that renumbered. Over 2094 random hook writes on pairs of "
+                  "positions in seven space groups (2026-12-23, Windows x86-64) the differences "
+                  "that were rounding reached 2.1e-17 and the smallest real one was 2.5e-4, so "
+                  "any value between gives the same answers there; 1e-9 is five decades under "
+                  "symmetry.SITE_TOL. Asserted: tests/test_site_twins_merged.py::"
+                  "test_a_hook_that_writes_the_value_already_there_changes_nothing")),
     Row("rietx.sequential.NOISE_FLOOR_REL", "constant", tier=1, value=1e-09,
         evidence=("numerical floor: a step or a between-chain gap under 1e-9 of the parameter's "
                   "magnitude (never under 1e-9 absolute, sequential.py:2290) is about 4.5e6 "
