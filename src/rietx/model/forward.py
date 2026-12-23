@@ -5530,7 +5530,7 @@ class CompiledModel:
                                  "must be finite and >= 0 (0 builds no rows)")
         self._build_pawley_penalty(lam_p)
         groups = pb.groups if lam_g > 0.0 else []
-        off_rows = pb.off_data if lam_r > 0.0 else []
+        off_rows = pb.off_data if lam_r > 0.0 and pb.ridged else []
         if not (groups or off_rows):
             pb.restraint = None
             return
@@ -5557,10 +5557,8 @@ class CompiledModel:
                     row[j] = (np.sqrt(lam_g) / s) * ((1.0 if j == k else 0.0) - frac[kk])
                 rows.append(row)
         for a, b in (pb.phase_slices if off_rows else []):
+            s = max(float(top[a]) if b > a else 0.0, PAWLEY_OFF_DATA_SCALE_FLOOR)
             for k in np.flatnonzero(off[a:b]):
-                s = max(float(top[a]), PAWLEY_OFF_DATA_SCALE_FLOOR
-                        if pb.off_data_width is None
-                        else float(pb.off_data_width[a + k]))
                 row = np.zeros(pb.n, dtype=np.float64)
                 row[a + k] = np.sqrt(lam_r) / s
                 rows.append(row)
@@ -5614,12 +5612,11 @@ class PawleyBlock:
     phase_slices: list[tuple[int, int]]      # (start, stop) into the column vector
     groups: list[list[int]]                  # overlapped groups (column idx), size ≥ 2
     off_data: list[int] = field(default_factory=list)  # centred off the data (column idx)
-    #: per column, the least width of its off-data ridge in this model's
-    #: intensity units, or ``None`` for :data:`PAWLEY_OFF_DATA_SCALE_FLOOR`,
-    #: which is a count.  A time-of-flight bank sets it, since its intensity is
-    #: a peak area in µs before two channel factors
-    #: (``forward_tof._off_data_widths``).
-    off_data_width: np.ndarray | None = None
+    #: whether :attr:`off_data` columns carry the ridge.  ``False`` on a
+    #: time-of-flight bank: no width of it held a planted line and stayed out
+    #: of its way (#1982), so there the data alone set each one, and one they
+    #: do not determine is withheld (``refine._undetermined_columns``).
+    ridged: bool = True
     restraint: np.ndarray | None = None      # (n_rows, n) √λ-scaled restraint rows
     #: Wright's (2004) penalty on the size of the intensities (WP-2368), built
     #: by :meth:`CompiledModel.build_pawley_restraint` when a caller weights
