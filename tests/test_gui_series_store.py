@@ -54,7 +54,7 @@ def ramp_files(tmp_path_factory):
 def _session(project, state_dir):
     session = GuiSession(project, state_dir=state_dir)
     httpd = _start(session)
-    return session, httpd, Client(httpd.server_address[1])
+    return session, httpd, Client(httpd.server_address[1], httpd.key.value)
 
 
 def _stop(session, httpd):

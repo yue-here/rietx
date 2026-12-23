@@ -54,7 +54,7 @@ def served(tmp_path):
         session.project_open({"path": str(project.path)})
         httpd = _start(session)
         started.append((session, httpd))
-        return f"http://127.0.0.1:{httpd.server_address[1]}/"
+        return httpd.link
 
     try:
         yield serve, state, project.path
