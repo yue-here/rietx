@@ -326,8 +326,9 @@ pull `alpha1` down.
       unit back for a phase's `lor_size` and `gauss_size` and left the hump.
       Write `µs` back on a bank hump the same way. The round-1 review of
       #2016 (follow-up 4) promised this item an owner here.
-- [ ] `summary()` on a bank: no "to draw these regions" line, since a bank has
-      none (round 5 item 2).
+- [x] `summary()` on a bank: no "to draw these regions" line, since a bank has
+      none (round 5 item 2). *(Moot since PR #2253, 2026-12-23: a bank now has regions, the
+      summary names them, and `plot_for_vlm` draws them, so the line is true and stays.)*
 - [ ] Three text trims (round 4 item 3, round 5 item 3):
       `SPECIMEN_ABSORPTION_TOF`'s suggestion without "nothing to do";
       `TOPAS_TOF_FLAG_HELD` naming `TOF_PV`'s two arguments once; the
@@ -348,13 +349,36 @@ pull `alpha1` down.
       (Yue's ruling of 2026-12-04). Reader output (`tests.reader_output`).
 - [ ] The design record's three TOF-fence sentences point at ROADMAP § v2+'s
       amendments (#1981, Inherited 2026-12-03).
-- [ ] Layer 0 on a bank (#1978, Inherited 2026-12-03), built now (ruled
+- [x] Layer 0 on a bank (#1978, Inherited 2026-12-03), built now (ruled
       2026-12-04). The census and the region list run in the fit's own
       abscissa. The matching tolerance is read in units of the local FWHM.
       `FitReport` gains additive fields, so every saved report stays valid.
       Acceptance from #1978: a two-phase synthetic bank whose minor phase's
       strongest line is left out of the model is reported unmatched at its
       flight time. Mike's to build, with the rest of the track.
+      *(PR #2253, merged 2026-12-23.)*
+- [ ] A floor under a bank's region width: 2 drawn FWHM each side of a line, in its own PR with
+      its own audit row, comparing gaps of 10, 20 and 40 channels. Ruled by Mike on PR #2253,
+      2026-12-23. On a fine grid a region can be narrower than the line in it today.
+- [ ] The GUI's Report tab reads a bank's regions and peaks. `gui/src/next/Report.svelte` reads
+      `regions` and `unmatched`, which stay empty on a bank. The tab would show the summary's
+      count with no rows under it. Read `tof_regions` and `tof_unmatched` in µs. A row's click
+      frames the window on the graph, so it needs the graph's axis in µs too. How it looks is
+      Yue's (`docs/rulings.md` § Triggers, visual questions).
+- [ ] What PR #2253's review left. `_drawn_lines` evaluates every reflection's whole profile,
+      those outside the range included: 3.6 s for 9275 reflections, against 1.2 s for one
+      evaluation of the pattern, on every `report()`. And two places print a census that never
+      ran as zero: `summary(report=build_report(result))` and `plot_for_vlm(result)` with no
+      report.
+- [ ] What PR #2237's review left, both on the TOPAS reader and both silent. A `for xdds` loop
+      hides the range of a dataset it cannot reach, so a law is not checked there. An end written
+      `start_X = Xm;: 1000` reads as no end, where TOPAS printed 1000. *Open with Mike:* what to
+      do with a law holding an `Exp` or `Ln` where the file's end cannot be evaluated.
+- [ ] What PR #2545's review left. The comment above `_COUNTS_CORE` (`io/formats/base.py`) calls
+      the divisor a scalar, which the PR's own measurement contradicts. The message says `W(T)`
+      and never says it is the channel width (the GSAS, NeXus and `.xy` readers share it).
+      `Total counts` is a count and nothing more, and is left open. *Open with Mike:*
+      `Counts per microAmp.hour` in a file whose NeXus `@distribution` is 0.
 
 ## Acceptance
 
@@ -374,6 +398,30 @@ unit, and each other task is ticked or declined with its reason.
   WP-2318 (absorption on a bank).
 
 ## Handover log
+
+- **2026-12-23** — A time-of-flight bank's report now says where the fit is wrong. It lists the
+  peaks no reflection explains and the regions that hold the misfit, in µs. Before, it declined
+  to. That closes the Layer 0 task. Four more follow-ups of the bank fit merged from outside the
+  same day, and the joint fit over several banks (PR #2018) the day before. Entry from the
+  2026-12-23 merge round, docs only.
+  - *PR #2253, Layer 0 on a bank (#1978).* `FitReport.tof_regions` and `tof_unmatched`, additive.
+    A residual peak belongs to a line within 0.4 of that line's drawn width. `summary()` names the
+    worst regions in µs. `TOF_REGION_GAP_CHANNELS` (20) is approved by Mike, 2026-12-23. The
+    acceptance test is `test_a_bank_reports_a_phase_left_out_unmatched_at_its_flight_time`.
+  - *PR #2237.* A bank generates a phase's reflections from the phase's own operation list. A law
+    in a TOPAS file is compared over the whole flight-time range the file states, and refused by
+    name where it departs from rietx's (Mike's ruling, 2026-12-22).
+  - *PR #2520, on #2018.* A `DIFC` or a cell that moves only through a tie is no longer read as
+    held. So two `DIFC`s that both move are refused, as two free ones already were.
+  - *PR #2545.* A count divided by anything but the channel width (`Counts per microAmp.hour`)
+    leaves the basis unset with a warning, and the fit stops until the caller states it (ruled by
+    Mike).
+  - *PR #2515.* Ruling and round numbers are gone from the sources and tests. No behaviour moved.
+  - *PR #2175* is [2075](2075-the-result-records-its-fit-range-and-what-lies-outside-it.md)'s: the
+    fit window's docs and refusals say µs on a bank.
+  - *Not done.* The unticked tasks above, five of them new today. PRs #2107 and #2135 are open on
+    this file.
+  - *Next:* the region floor Mike ruled, in its own PR. Then the tasks #2107 and #2135 leave.
 
 - **2026-12-11** — a ruling recorded, docs only, by a cloud session. **Ruled by Yue,
   2026-12-11: "mike approves"**, asked whether the twelve tier-3 audit rows of PR #2018 (the
