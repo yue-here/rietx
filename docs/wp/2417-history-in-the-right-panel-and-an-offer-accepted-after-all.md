@@ -1,6 +1,6 @@
 # WP-2417 — History in the right-hand panel, and an offer accepted after all
 
-Milestone: agent-access · Status: 🔄 2026-12-23 — built and in review; one question is the maintainer's (§ For the maintainer)
+Milestone: agent-access · Status: 🔄 2026-12-23 — one History tab built and in review; its three names are the maintainer's to confirm (§ For the maintainer)
 Depends on: 2401
 
 ## Goal
@@ -36,13 +36,39 @@ branch's page shows such a row as waiting, without the reason given to the old a
 No open WP owned this. WP-2402 is who made an offer, WP-2404 the extension, and WP-2398, which
 built the Agent tab, is closed.
 
+### The maintainer's ruling on one tab or two
+
+The first build had two tabs, History and Agent. The maintainer saw pictures of it, and of a
+prototype with one tab. He answered on 2026-12-23:
+
+> I like the idea that the user can access both the graph and the agent mode maybe the history tab
+> just has the kind of narrative mode as the default, but also has a toggle for graph and table
+> mode. One of my concerns is that with lots of backtracking, the graph mode becomes unwieldy.
+> Otherwise, I could also envisage a kind of hybrid mode where the conversation is overlaid onto a
+> coarser-grained version of the graph. Is there any good practice in the area of this type of
+> history tree? I'm thinking of things like design or CAD software, for example.
+
+So there is one tab, History, with three views. The Graph is his hybrid. The practice he asked for
+is in `docs/practice.md` § Showing a history with many branches.
+
 ### What was built
 
-- **History is a tab of the right-hand panel**, between Text and Agent. Console and Report stay
-  below. The palette, the shortcuts, the `?` note and the project's old panel state follow.
+- **One tab, History, last in the right-hand panel.** The Agent tab is gone. A dot on History's
+  label says an agent is attached, and a number counts the offers that wait. The agent's status
+  line, the Approval or Auto menu and the note box show only while an agent is attached.
+- **Timeline**, the default: runs, edits, offers and notes in time order. A run is one row and
+  opens to its steps.
+- **Graph**: the same rows and buttons, with a dot for each row and lines between them. The way to
+  the current fit is drawn whole. Every other try folds into one row under the step it left, which
+  says "3 other tries from here, 10 steps, lowest Rwp 8.71 %". A branch with a waiting offer, or
+  with a note or name the person gave a step, stays drawn. One button opens or folds them all.
+- **Table**: a row for each step, sorted by a click on a heading. An opened row has the buttons
+  of an offer that waits.
+- **The choice of view is a setting of the person's.** A row that is open stays open and in sight
+  when the view changes, and a fold that holds it opens.
 - **A row's words wrap and its right end does not move.** Rwp, Compare and Restore stand in one
-  place in every row. A note runs under its step in at most three lines. Where the tab is under
-  460 px wide, the two buttons take a second line at the same right edge.
+  place in every row. A note runs under its step in at most three lines. Where the tab is narrow,
+  the two buttons take a second line at the same right edge.
 - **A click opens a row in place**, with its whole note, its facts, and Make current and
   Compare values… as buttons. Both were in a right-click menu only.
 - **An offer keeps Compare and Accept** after a decline or a Go back. Once the person's fit has
@@ -51,9 +77,29 @@ built the Agent tab, is closed.
 - **An offer accepted and then left reads "you left it"**. Go back no longer writes an answer,
   so the step keeps `accepted`, and the words come from where the person stands. The stored
   format and `Proposal.status` are unchanged. `print(attach())` says "was current, and they left it".
+- **A note written in the window is marked as the person's** (`noted_by` in the step's notes). An
+  edit's label is the window's own words, so without the mark the Graph could not tell a branch the
+  person had noted.
 
 An offer that was left before this change still reads "declined", because its answer was
 overwritten in the project's log. It has its Accept button all the same.
+
+### The Graph on a history with a lot of backtracking
+
+`tests/gui_heavy_history.py` makes one: 60 steps, 12 branches of which 2 are nested, 5 offers of
+which 2 wait, 3 notes, and 2 fits of the agent's that it did not offer. Its Rwp values are invented.
+
+| View | Rows | Lanes |
+|---|---|---|
+| Timeline | 34 (29 runs, edits and offers, 3 notes, 2 fits not offered) | |
+| Graph, folded | 21 with a dot, of which 3 are folds, and 5 notes and lines under them | 3 |
+| Graph, unfolded | 29 with a dot, 3 fold rows and the same 5 | 3 |
+| Table | 60 | |
+
+The lanes stay few because a try is drawn directly under the row it left, where a git graph puts it
+in order of time. A lane then lasts only as long as its own try, so the count follows how deep the
+tries nest. The buttons are whole and nothing scrolls sideways at 1440 px and at the
+narrowest window, 382 px.
 
 ### Siblings of the moving buttons
 
@@ -62,9 +108,9 @@ and 382 px.
 
 | List | Result |
 |---|---|
-| History, Graph and Table | fixed here |
+| History, in its three views | fixed here |
 | File menu › Open recent | a long project name ran out of both sides of a narrow window. Fixed: the name is cut, and the tooltip gives the whole path |
-| Agent rows, Report, Console, recent projects on the start page | hold still |
+| Report, Console, recent projects on the start page | hold still |
 | Series Results, and the series' file lists | read in the stylesheet only: their name columns are cut and never widen the table |
 | Parameters, a phase's band | the space-group button follows the phase's name. Left as it is, because it belongs to the name, and the band's own buttons hold still |
 
@@ -79,34 +125,37 @@ return to an earlier one, and a second run.
 | An answered offer had no buttons | fixed |
 | Restore puts its values into Parameters as pending edits, on a tab out of sight | the list says how many edits wait and that Apply or Refine sets them |
 | A long history opened at its first step, with the current one out of view | it opens at the current step, and follows it while it is in view |
-| The Agent tab gives a turn's title, History its steps, and neither names the other | **open**: the one-tab question below |
-| Compare holds two fits, so three are compared by switching between them | **open**: a list of Rwp is all that shows three at once |
+| The Agent tab gave a run's title, History its steps, and neither named the other | one tab |
+| Compare holds two fits, so three are compared by switching between them | **open**: the Table, sorted by Rwp, is all that shows three at once |
 | "Not refined. No stage of the plan frees …, which is ticked" is cut off in the status bar after a return to a step whose ticks the plan does not free | **open**: seen at 1440 px, where the way out is the part that is cut |
 | Compare and Restore stand side by side, and only the tooltip says that Restore changes nothing yet | **open**: Restore is the first GUI's word |
 
 ## For the maintainer
 
-**Two tabs, or one?** Built: History and Agent are two tabs. Drawn as a working prototype, and
-not in this branch: one tab whose time-ordered list is the history. Runs, edits, offers and notes
-are its rows, each opens to its steps, and each row and step has Compare and Restore. The agent's
-status line and note box show only while an agent is attached. The prototype draws no branch lanes.
-Pictures of today, the built version and the one-tab version are in `yue-here/rietx-review`,
-folder `2417`.
+**The names Timeline, Graph and Table.** History is his own word, and the three views' names are
+not. Pictures of each view are in `yue-here/rietx-review`, folder `2417`.
 
 ## Settled by Claude
 
 | Call | Grounds | The alternative |
 |---|---|---|
-| A row's details open under it. This replaces the 440 px pane beside the list that he ruled on 2026-12-01 (WP-2211) for the wide bottom panel | the right panel has no room for both, and the Agent tab opens its rows this way (Rule 5, *Convention*) | keep the pane, over the list |
+| All the tries that left one step, and lead nowhere kept, fold into one row | the lead's brief gives "3 tries from here"; one row for each try would leave the length he was worried about | a fold for each try |
+| A fold says "lowest Rwp", where the brief said "best" | `gui/STYLE.md`: the window calls no fit better or worse, and the lowest Rwp is not always the best model | "best 9.05 %" |
+| A try is drawn under the row it left, out of time order | it holds the lanes at three; the Timeline has the order of time | git order, whose lanes grow with every return |
+| A branch that folds because the person moved stays open until they fold it | nothing the person is looking at goes by itself (`gui/STYLE.md` principle 4) | fold it at once |
+| A lone step that would fold is drawn itself | a fold of one row saves no room | fold it anyway |
+| History is the last tab, with key ⌃9 | its label grows when an offer waits, and a tab after it moved 16 px (WP-2392's test) | keep it before a fixed tab |
+| The Approval or Auto menu shows only while an agent is attached | it stands on the agent's line, which the brief gives an attached agent only. The command palette has both always | always at the head |
+| The panel's least height is 393 px, from 369 | measured as WP-2409 did: one waiting row with its buttons, the note box and the action bar whole at the narrowest window | the old height, which cuts the row |
+| A row's details open under it. This replaces the 440 px pane beside the list that he ruled on 2026-12-01 (WP-2211) for the wide bottom panel | the right panel has no room for both, and a run opens to its steps this way (Rule 5, *Convention*) | keep the pane, over the list |
 | The value comparison takes the list's place unless the tab is 1100 px wide | his ruling of 2026-12-02, that a list squeezed beside it was "completely pointless" | open it in a dialog |
-| Agent stays the last tab, so its key becomes ⌃0 and History takes ⌃9 | Agent's tab grows when an offer waits, and a tab after it moved 16 px (WP-2392's test) | History last, with room reserved for the count |
 | "you left it" | it is what `print(attach())` already said | "accepted earlier" |
 | Accept keeps its name on an answered offer | it does what Accept does | "Accept after all" |
 | A new answer clears the reason given with the old one | the agent reads the two together | keep both |
 
 ## Non-goals
 
-The one-tab version (§ For the maintainer). Comparing three fits at once. The status bar's cut.
+Comparing three fits at once. The status bar's cut.
 
 ## Tasks
 
@@ -115,12 +164,14 @@ The one-tab version (§ For the maintainer). Comparing three fits at once. The s
 - [x] Accept on a declined offer and on one left; the honest words
 - [x] The walk, with its small finds fixed
 - [x] The one-tab prototype, drawn and kept out of the branch
-- [ ] The maintainer's answer on one tab or two
+- [x] The maintainer's answer on one tab or two
+- [x] One History tab with Timeline, Graph and Table, tried on a history of 60 steps
+- [ ] The maintainer's word on the three names
 
 ## Acceptance
 
 ```sh
-.venv/bin/python -m pytest tests/test_gui_history_browser.py tests/test_gui_agent_browser.py tests/test_gui_agent_modes.py tests/test_gui_agent_panel.py tests/test_gui_manual.py
+.venv/bin/python -m pytest tests/test_gui_history_browser.py tests/test_gui_heavy_history.py tests/test_gui_agent_browser.py tests/test_gui_agent_modes.py tests/test_gui_agent_panel.py tests/test_gui_manual.py
 npm --prefix gui test && npm --prefix gui run check
 ```
 

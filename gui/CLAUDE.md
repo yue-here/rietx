@@ -584,16 +584,10 @@ Each was found in a browser, and jsdom cannot see it.
 `next/History.svelte`, `next/history.ts`, `next/historyGraph.ts`, `lib/history.ts`,
 `next/Report.svelte`, `src/rietx/report/apply.py`.
 
-- **Three views, one set of rows** (WP-2417). `next/history.ts` makes a row of the feed from
-  `GET /api/history`'s turns and `GET /api/agent`'s notes, and Timeline and Graph both draw it.
-  What folds is `next/historyGraph.ts:graph`'s alone, a pure function of the feed. A step's place
-  in the tree is never read off the page.
-- **A note on a step keeps its branch in sight only if the person wrote it in the window**
-  (WP-2417). `GuiSession.history_annotate` records that as `NOTED_BY_NOTE`, since an edit's label
-  is the window's own words in the same field.
-- **`tests/gui_heavy_history.py` is the history to draw a change on**: 60 steps and 12 branches.
-  It writes `tests/data/gui/heavy_history.json` for vitest, and serves the browser tests.
-
+- **Three views, one set of rows** (WP-2417). `historyGraph.ts:graph` alone folds.
+  Try a change on `gui_heavy_history.py`.
+- **Only a note of the person's keeps its branch in sight** (WP-2417, `NOTED_BY_NOTE`):
+  an edit's label is the window's own.
 - **An applicable action is one stage** (WP-1012). `stage_for` returns a `StageSpec`, so
   applying travels the per-stage Run path: one `run_stage`, one node, the same 409.
   Undo is a `checkout`.
@@ -615,8 +609,8 @@ Each was found in a browser, and jsdom cannot see it.
   the reflection table is `_EXPORT_AT_A_STEP`).
 - **A line runs down its lane and turns once, never on a slope** (WP-1217,
   `historyGraph.ts:rails`); only a second parent is dashed.
-- **Lanes are half a palette in each place** (WP-1217): `LANE_HUES` in `lib/history.ts`,
-  lightness and chroma per theme in `app.css`, the distance in `test_gui_palette.py`.
+- **Lanes are half a palette in each place** (WP-1217): `LANE_HUES`, lightness and chroma
+  per theme in `app.css`, the distance in `test_gui_palette.py`.
 - **A format is declared per family and its width is a promise the formatter keeps**
   (WP-1217). `PLACES` is keyed by `rietx.help.PARAMETER_HELP`'s globs and crossed against
   `help_keys.json` both ways; `formatSide` goes exponential past `VALUE_CHARS`, and under

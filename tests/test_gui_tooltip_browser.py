@@ -159,7 +159,7 @@ def test_a_wide_strip_has_the_rails_icons_while_they_fit(browser, gui):
     """The words keep their floor, so the icons are what gives way."""
     page = _open(browser, gui, 1440)
     drawn = "[role=tablist][aria-label='{}'] .icon"
-    for strip, n in (("Graphs", 4), ("Model", 6)):
+    for strip, n in (("Graphs", 4), ("Model", 5)):
         icons = page.locator(drawn.format(strip))
         assert [i.is_visible() for i in icons.all()] == [True] * n, strip
     wide = {t.inner_text(): t.locator("path").get_attribute("d")

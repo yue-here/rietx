@@ -180,7 +180,7 @@ def test_no_frame_control_moves_the_rebuilt_layout(browser, gui):
     page = _open_next(browser, url, 1300)
     tabs = page.locator("section .tabs [role=tab]").all_text_contents()
     page.close()
-    assert len(tabs) == 10, tabs
+    assert len(tabs) == 9, tabs
     for name in tabs:
         pressing(name, lambda p, n=name: p.locator("section .tabs [role=tab]", has_text=n).first.click())
 
@@ -3011,6 +3011,8 @@ def test_no_control_on_the_rebuilt_page_moves_the_layout(browser, tmp_path_facto
                 seen[c["sig"]] = seen.get(c["sig"], 0) + 1
                 # a tab asks for its own pane to change, so only the frame is held
                 marks = NEXT_LANDMARKS if c["tab"] else SWEEP_LANDMARKS
+                # the History view last pressed is kept, and a fresh page opens on it
+                assert client.post("/api/settings", {"ui": {"history_view": None}})[0] == 200
                 page = _sweep_open(browser, url, steps, width)
                 try:
                     i = _sweep_find(page, root, c["sig"], nth)

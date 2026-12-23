@@ -189,7 +189,9 @@ export function graph(input: GraphInput): Graph {
       const hidden = whole ? [] : below.filter((k) => !kept.has(k.id));
       // the current fit's line keeps its lane, and any other branch its first try
       const next = line.has(turn.id) ? shown.find((k) => line.has(k.id) && parent.get(k.id) === turn.id) : shown[0];
-      for (const k of shown) if (k !== next) draw(k, startLane + 1, turn.id, startLane, whole);
+      // the tries from one row stand in the order they were made, a fold at its first
+      const tries: Array<[Turn, () => void]> = shown.filter((k) => k !== next)
+        .map((k) => [k, () => draw(k, startLane + 1, turn.id, startLane, whole)]);
       const all = hidden.flatMap(subtree);
       const [n, m] = [all.length, all.reduce((sum, x) => sum + sits.get(x.id)!.rows.length, 0)];
       if (n + m > 1) {
@@ -199,11 +201,14 @@ export function graph(input: GraphInput): Graph {
           tries: all.filter((x) => x.kind !== "edits").length + m,
           rwp: found.length ? Math.min(...found) : null, open: opened.has(turn.id),
         };
-        folds.push(fold);
-        place({ key: `f${turn.id}`, lane: startLane + 1, fold }, turn.id, startLane);
-        if (fold.open) for (const k of hidden) draw(k, startLane + 1, turn.id, startLane, true);
-        else for (const x of all) at.set(x.id, out.length - 1);
-      } else for (const k of hidden) draw(k, startLane + 1, turn.id, startLane, true);
+        tries.push([hidden[0], () => {
+          folds.push(fold);
+          place({ key: `f${turn.id}`, lane: startLane + 1, fold }, turn.id, startLane);
+          if (fold.open) for (const k of hidden) draw(k, startLane + 1, turn.id, startLane, true);
+          else for (const x of all) at.set(x.id, out.length - 1);
+        }]);
+      } else for (const k of hidden) tries.push([k, () => draw(k, startLane + 1, turn.id, startLane, true)]);
+      for (const [, go] of tries.sort(([a], [b]) => turns.indexOf(a) - turns.indexOf(b))) go();
       [before, beforeLane, t] = [turn.id, startLane, next];
     }
   };

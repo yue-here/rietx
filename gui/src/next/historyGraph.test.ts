@@ -142,6 +142,14 @@ describe("the lines", () => {
     expect(isNoted(node("n9", ["n0"], { label: "the agent's reason" }), true)).toBe(false);
   });
 
+  it("take one row's tries in the order they were made", () => {
+    // the later of the two is kept by its name, and the earlier is a try too
+    const nodes = [node("n0", []), node("n1", ["n0"]), node("n2", ["n0"], { tags: ["mine"] }), node("n3", ["n0"])];
+    const g = graph({ nodes, turns: [turn("n0", ["n0"], { kind: "start" }), turn("n1", ["n1"]), turn("n2", ["n2"]), turn("n3", ["n3"])],
+                      notes: [], rows: [], head: "n3", waiting: new Set(), opened: new Set() });
+    expect(turnsIn(g).map((t) => t.id)).toEqual(["n0", "n1", "n2", "n3"]);
+  });
+
   it("run a merge's other parent down a lane of its own, dashed", () => {
     const base = tree();
     const g = graph({ ...base, head: "n6", nodes: [...base.nodes, node("n6", ["n5", "n4"])],
