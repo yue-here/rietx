@@ -1276,35 +1276,33 @@ def _one_line_groups(pos, fwhm, order) -> list[list[int]]:
     return groups
 
 
-def _coinciding_groups(pos, fwhm, phase) -> list[list[int]]:
+def _coinciding_groups(pos, fwhm, phase, seen) -> list[list[int]]:
     """Lines of different phases the data cannot tell apart, grouped without
     an order.
 
-    Two lines of different phases are joined when they lie within
+    Two lines of different phases are a pair when they lie within
     :data:`~.schemas.VALIDITY_RADIUS_FWHM` times the **narrower** of their
-    two FWHM of each other, and a group is a connected set of such pairs.
-    The narrower width is the one the data resolve the pair by: a sharp line
-    beside a broad one is measured apart from it once their gap is past 0.4
-    of the sharp line's width, whichever sorts first.  The pair is symmetric,
-    so neither the order of the phases nor the sign of a tiny shift decides
-    it.  Two lines of one phase are never a pair (that phase's reflections
-    were grouped by :func:`_phase_lines`), though a third line can still
-    connect them.  A line right at the radius's edge can change group with a
-    very small shift: the radius is a bound on where a first-order
-    description holds, not a sharp edge in the data.  Groups come back as
-    sorted index lists, in order of their first index.
+    two FWHM of each other.  The narrower width is the one the data resolve
+    the pair by: a sharp line beside a broad one is measured apart from it
+    once their gap is past 0.4 of the sharp line's width, whichever sorts
+    first.  The sets of lines that are all pairs with one another are then
+    joined where they share a line that is ``seen`` on its own.  A line too
+    weak to see therefore joins nothing by itself: two lines the data resolve
+    stay two, and the weak line belongs to both.  Two weak lines within the
+    radius are still one group, so two lines each just under the bar count by
+    their sum.  Every step is symmetric, so neither the order of the phases
+    nor the sign of a tiny shift decides it.  Two lines of one phase are
+    never a pair (that phase's reflections were grouped by
+    :func:`_phase_lines`), though a seen third line can still connect them.
+    A line right at the radius's edge, or at the bar, can change group with a
+    very small shift: both bound where a first-order description holds, and
+    neither is a sharp edge in the data.  Groups come back as sorted index
+    lists, sorted; a weak line can be in more than one.
     """
     n = len(pos)
     pos = np.asarray(pos, dtype=np.float64)
     fwhm = np.asarray(fwhm, dtype=np.float64)
-    parent = list(range(n))
-
-    def find(i):
-        while parent[i] != i:
-            parent[i] = parent[parent[i]]
-            i = parent[i]
-        return i
-
+    near: list[set[int]] = [set() for _ in range(n)]
     order = np.argsort(pos, kind="stable")
     sp = pos[order]
     reach = VALIDITY_RADIUS_FWHM * float(np.max(fwhm)) if n else 0.0
@@ -1315,11 +1313,53 @@ def _coinciding_groups(pos, fwhm, phase) -> list[list[int]]:
             j = int(order[b])
             if phase[i] != phase[j] and abs(pos[j] - pos[i]) <= (
                     VALIDITY_RADIUS_FWHM * min(fwhm[i], fwhm[j])):
-                parent[find(j)] = find(i)
-    groups: dict[int, list[int]] = {}
-    for i in range(n):
-        groups.setdefault(find(i), []).append(i)
-    return sorted(groups.values(), key=lambda g: g[0])
+                near[i].add(j)
+                near[j].add(i)
+
+    cliques: list[set[int]] = []
+
+    def grow(r, p, x):  # Bron & Kerbosch (1973), Commun. ACM 16, 575
+        if not p and not x:
+            cliques.append(r)
+            return
+        for v in sorted(p):
+            grow(r | {v}, p & near[v], x & near[v])
+            p = p - {v}
+            x = x | {v}
+
+    for i in range(n):  # one start per line, its earlier neighbours excluded
+        grow({i}, {j for j in near[i] if j > i}, {j for j in near[i] if j < i})
+
+    parent = list(range(len(cliques)))
+
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    owner: dict[int, int] = {}
+    for c, clique in enumerate(cliques):
+        for i in clique:
+            if seen[i]:
+                parent[find(c)] = find(owner.setdefault(i, c))
+    groups: dict[int, set[int]] = {}
+    for c, clique in enumerate(cliques):
+        groups.setdefault(find(c), set()).update(clique)
+    # a set of weak lines wholly inside a joined group adds nothing to it
+    return sorted(sorted(g) for g in groups.values()
+                  if not any(g < other for other in groups.values()))
+
+
+def _seen(line: dict, sigma: np.ndarray) -> bool:
+    """Whether the t of the line's drawn profile's scale against the counting
+    noise, √Σ(P/σ)², reaches :data:`~.schemas.MIN_COEF_SIGNIFICANCE`; an
+    empty line draws nothing and is never seen."""
+    if line["empty"]:
+        return False
+    y = line["y"]
+    t = np.sqrt(np.sum((y / sigma[line["i0"]:line["i0"] + len(y)]) ** 2))
+    return bool(t >= MIN_COEF_SIGNIFICANCE)
 
 
 def _derivative(line: dict) -> np.ndarray:
@@ -1563,12 +1603,12 @@ def _line_shifts(model, values, r: np.ndarray, sigma: np.ndarray):
     The lines of all phases are **grouped first and judged after**.  Two
     lines of different phases are one when they lie within
     :data:`~.schemas.VALIDITY_RADIUS_FWHM` times the narrower one's FWHM of
-    each other, and a group is a connected set of such pairs, built in no
-    order (:func:`_coinciding_groups`), so which phase is listed first, or
-    which of two lines sorts first, decides nothing.  The group is then the
-    unit: it is **seen** when the t of its summed profile's scale against the
-    counting noise, √Σ(P/σ)², reaches
-    :data:`~.schemas.MIN_COEF_SIGNIFICANCE`, and only when its ±
+    each other; such pairs are chained only through a line seen on its own,
+    and built in no order (:func:`_coinciding_groups`), so which phase is
+    listed first, or which of two lines sorts first, decides nothing.  The
+    group is then the unit: it is **seen** when the t of its summed profile's
+    scale against the counting noise (:func:`_seen`) reaches the bar, so two
+    lines each just under it count by their sum, and only when its ±
     :data:`~.schemas.MAGNETIC_WIDTH_TAIL_FWHM` · FWHM window lies inside the
     fitted range; a line centred off the data is read by its tail alone.  A
     group is solved as one line, its summed profile and its intensity-weighted
@@ -1583,7 +1623,8 @@ def _line_shifts(model, values, r: np.ndarray, sigma: np.ndarray):
     lines = []
     for g in _coinciding_groups([ln["pos"] for ln in pooled],
                                 [ln["fwhm"] for ln in pooled],
-                                [ln["phase"] for ln in pooled]):
+                                [ln["phase"] for ln in pooled],
+                                [_seen(ln, sigma) for ln in pooled]):
         members = [pooled[k] for k in g]
         if all(m["empty"] for m in members):
             continue
@@ -1591,9 +1632,7 @@ def _line_shifts(model, values, r: np.ndarray, sigma: np.ndarray):
         reach = MAGNETIC_WIDTH_TAIL_FWHM * line["fwhm"]
         if line["pos"] - reach < lo_data or line["pos"] + reach > hi_data:
             continue
-        y = line["y"]
-        if np.sqrt(np.sum((y / sigma[line["i0"]:line["i0"] + len(y)]) ** 2)
-                   ) < MIN_COEF_SIGNIFICANCE:
+        if not _seen(line, sigma):
             continue
         _derivative(line)
         lines.append(line)
@@ -1759,6 +1798,7 @@ def low_angle_asymmetry_findings(model, values, y_calc=None, *,
     # every phase drawing magnetic intensity in a listed line: a merged line
     # names all of them, whichever member sorts first
     phases = sorted({ip for ln in low + unsure for ip in ln[0]})
+    low_phases = sorted({ip for ln in low for ip in ln[0]})
     # a line's hkl, each with its phase when the lines named are of several (a
     # nuclear impurity's reflection under a magnetic line is not one of the
     # magnetic phase's, and two phases can each have a (0 0 1) in the list)
@@ -1787,8 +1827,8 @@ def low_angle_asymmetry_findings(model, values, y_calc=None, *,
     more = "" if len(low) <= 4 else f" and {len(low) - 4} more"
     where_from = (f"below {anchor[1]:.2f} deg" if anchor is not None
                   else "in the fitted range")
-    owner = (f"phase {phases[0]}" if len(phases) == 1
-             else "phases " + ", ".join(str(p) for p in phases))
+    owner = (f"phase {low_phases[0]}" if len(low_phases) == 1
+             else "phases " + ", ".join(str(p) for p in low_phases))
     if low:
         message = (
             f"No nuclear-only line the data sees lies {where_from}, where "
@@ -1803,24 +1843,24 @@ def low_angle_asymmetry_findings(model, values, y_calc=None, *,
     else:
         message = (
             f"No nuclear-only line the data sees lies {where_from}, and the "
-            f"lowest line the data sees is one whose magnetic share is not "
-            f"known, so it is not a nuclear-only line and the axial asymmetry "
-            f"is not determinable from this sample's nuclear-only lines where "
-            f"it is largest.")
+            f"lowest line the data sees cannot be counted as one, so the axial "
+            f"asymmetry is not determinable from this sample's nuclear-only "
+            f"lines where it is largest.")
     # a line whose share is not known says so, and why: it is lines of several
     # phases on one position whose magnetic fractions differ, and a Le Bail or
     # Pawley phase puts its intensity where the data and the partition leave it
-    for ln in unsure[:4]:
-        members = sorted({ip for ip, _ in ln[6]})
+    for i, ln in enumerate(unsure[:4]):
+        members = [str(p) for p in sorted({ip for ip, _ in ln[6]})]
+        joined = f"{', '.join(members[:-1])} and {members[-1]}"
+        sign = " (negative: observed at lower angle)" if not (low or i) else ""
         message += (
-            f" The line at {ln[1]:.2f} deg, {name(ln)}, is lines of phases "
-            f"{', '.join(map(str, members))} too close to tell apart, whose "
-            f"magnetic fractions differ. Where a phase's intensities are "
+            f" Lines of phases {joined} meet at {ln[1]:.2f} deg, too close to "
+            f"tell apart: {name(ln)}. Where a phase's intensities are "
             f"extracted (Le Bail or Pawley) how their intensity is shared is "
-            f"not known, so the line's magnetic share "
-            f"is not known: it is neither called magnetic nor taken as a "
-            f"nuclear-only line. Its best-fit rigid position shift is "
-            f"{1e3 * ln[4]:+.1f}({1e3 * ln[5]:.1f}) mdeg.")
+            f"not known, so the line's magnetic share is not known: it is "
+            f"neither called magnetic nor taken as a nuclear-only line. Its "
+            f"best-fit rigid position shift is "
+            f"{1e3 * ln[4]:+.1f}({1e3 * ln[5]:.1f}) mdeg{sign}.")
     if len(unsure) > 4:
         more_n = len(unsure) - 4
         message += (f" {more_n} more line{'s' if more_n > 1 else ''} of unknown "

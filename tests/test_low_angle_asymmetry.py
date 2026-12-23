@@ -683,14 +683,56 @@ def test_lines_of_one_phase_are_not_grouped_twice():
     grouped by its reflections, and two of its line centres (intensity-
     weighted) can still fall within 0.4 FWHM of each other; they stay two.
     The positive arm: without the phases, the same three positions merge."""
-    pos, fwhm = [10.0, 10.05, 10.06], [0.2, 0.2, 0.2]
+    pos, fwhm, seen = [10.0, 10.05, 10.06], [0.2, 0.2, 0.2], [True] * 3
     assert M._one_line_groups(pos, fwhm, range(3)) == [[0, 1, 2]]
-    assert M._coinciding_groups(pos, fwhm, [0, 0, 0]) == [[0], [1], [2]]
-    # two lines of one phase are never a pair; a third phase's line within
+    assert M._coinciding_groups(pos, fwhm, [0, 0, 0], seen) == [[0], [1], [2]]
+    # two lines of one phase are never a pair; a third phase's seen line within
     # reach of both still connects them
-    assert M._coinciding_groups(pos, fwhm, [0, 0, 1]) == [[0, 1, 2]]
+    assert M._coinciding_groups(pos, fwhm, [0, 0, 1], seen) == [[0, 1, 2]]
     # out of reach of the first, the second pair is alone
-    assert M._coinciding_groups([10.0, 10.05, 10.2], fwhm, [0, 0, 1]) == [[0], [1], [2]]
+    assert M._coinciding_groups([10.0, 10.05, 10.2], fwhm, [0, 0, 1],
+                                seen) == [[0], [1], [2]]
+
+
+def test_a_line_too_weak_to_see_does_not_join_two_resolved_lines():
+    """A third line midway between two the data resolve (0.12 apart, radius
+    0.08) is within reach of both.  Seen, it chains them; not seen, it belongs
+    to each of them and joins neither to the other.  Two lines within reach of
+    each other are one group whether seen or not, so two lines each just under
+    the bar count by their sum, and the order of the lines decides nothing."""
+    pos, fwhm, phase = [10.0, 10.06, 10.12], [0.2, 0.2, 0.2], [0, 2, 1]
+    assert M._coinciding_groups(pos, fwhm, phase, [True] * 3) == [[0, 1, 2]]
+    weak = [True, False, True]
+    assert M._coinciding_groups(pos, fwhm, phase, weak) == [[0, 1], [1, 2]]
+    assert M._coinciding_groups(pos[::-1], fwhm, phase[::-1], weak) == [[0, 1], [1, 2]]
+    assert M._coinciding_groups(pos[:2], fwhm[:2], phase[:2], [False] * 2) == [[0, 1]]
+    # within reach of each other: one group with the weak line in it
+    assert M._coinciding_groups([10.0, 10.02, 10.04], fwhm, phase, weak) == [[0, 1, 2]]
+    # a chain of weak lines joins nothing beyond its pairs
+    assert M._coinciding_groups([10.0, 10.06, 10.12, 10.18], [0.2] * 4,
+                                [0, 1, 2, 3], [False] * 4) == [[0, 1], [1, 2], [2, 3]]
+
+
+@pytest.mark.parametrize("scale", [1e-9, 1e-6, 1e-3])
+@pytest.mark.parametrize("order", ["between_last", "between_first"])
+def test_a_phase_that_draws_nothing_does_not_silence_the_finding(scale, order):
+    """Yue's review of this change: the magnetic (0 0 1) and a strong nuclear
+    line 0.12 deg above it (outside the radius) fire.  A third phase with a
+    line midway, at a scale the data do not see, joined the two into one
+    nuclear line and silenced the finding."""
+    def run(gap, with_third=True):
+        third = [_impurity(gap, scale, "third")] if with_third else []
+        strong = [_impurity(0.12, 0.3, "strong")]
+        extra = strong + third if order == "between_last" else third + strong
+        return _on_one_line(G.child_phase(), *extra)
+
+    absent = run(0.06, with_third=False)[0]
+    assert absent
+    for gap in (0.06 - 1e-5, 0.06, 0.06 + 1e-5):
+        found, lines = run(gap)
+        assert found, (gap, scale)
+        assert "1 magnetic-only line of phase 0 does" in found[0].message
+        assert found[0].value == pytest.approx(absent[0].value, abs=1e-3)
 
 
 # ---------------------------------------------------------------------------
@@ -762,11 +804,12 @@ def test_lines_are_joined_by_the_narrower_width_and_in_no_order():
     its two lines and in the order they are listed.  The positive arm: at the
     broader width the same pair does merge."""
     pos, fwhm, phase = [8.675, 8.875], [0.17, 0.56], [1, 0]
-    assert M._coinciding_groups(pos, fwhm, phase) == [[0], [1]]
-    assert M._coinciding_groups(pos[::-1], fwhm[::-1], phase[::-1]) == [[0], [1]]
-    assert M._coinciding_groups(pos, [0.56, 0.56], phase) == [[0, 1]]
-    assert M._coinciding_groups([8.875, 8.925], fwhm, phase) == [[0, 1]]
-    assert M._coinciding_groups([8.925, 8.875], fwhm[::-1], phase[::-1]) == [[0, 1]]
+    ok = [True, True]
+    assert M._coinciding_groups(pos, fwhm, phase, ok) == [[0], [1]]
+    assert M._coinciding_groups(pos[::-1], fwhm[::-1], phase[::-1], ok) == [[0], [1]]
+    assert M._coinciding_groups(pos, [0.56, 0.56], phase, ok) == [[0, 1]]
+    assert M._coinciding_groups([8.875, 8.925], fwhm, phase, ok) == [[0, 1]]
+    assert M._coinciding_groups([8.925, 8.875], fwhm[::-1], phase[::-1], ok) == [[0, 1]]
 
 
 @pytest.mark.parametrize(("gap", "scale", "fires"),
@@ -906,7 +949,9 @@ def test_a_line_with_no_known_share_neither_anchors_nor_is_called_magnetic(mode,
         assert math.isnan(first[3]), first[3]
         assert [ip for ip, _ in first[6]] == [0, 1]
         (d,) = found
-        assert "whose magnetic share is not known" in d.message, d.message
+        assert "cannot be counted as one" in d.message, d.message
+        assert "Lines of phases 0 and 1 meet at 8.88 deg" in d.message
+        assert "(negative: observed at lower angle)" in d.message
         assert "how their intensity is shared is not known" in d.message
         assert "neither called magnetic nor taken as a nuclear-only line" in d.message
         assert "magnetic-only line" not in d.message
@@ -1000,8 +1045,10 @@ def test_the_message_of_a_line_with_no_share_in_the_cases_the_ruling_names(monke
     nan = float("nan")
     (d,) = _stub_findings(monkeypatch, [(9.0, nan, -0.001, 0.002),
                                         (17.8, 0.0, -0.002, 0.001)], merged=(0,))
-    assert "the lowest line the data sees is one whose magnetic share is not known" in d.message
-    assert "The line at 9.00 deg" in d.message and "is not known, so" in d.message
+    assert "the lowest line the data sees cannot be counted as one" in d.message
+    assert "meet at 9.00 deg" in d.message
+    assert d.message.count("share is not known") == 1
+    assert d.message.count("(negative: observed at lower angle)") == 1
     (many,) = _stub_findings(monkeypatch, [(9.0 + k, nan, -0.001, 0.002)
                                            for k in range(6)], merged=range(6))
     assert "2 more lines of unknown magnetic share also lie there." in many.message
@@ -1017,5 +1064,6 @@ def test_the_message_of_a_line_with_no_share_in_the_cases_the_ruling_names(monke
                                         (10.0, nan, -0.001, 0.002),
                                         (17.8, 0.0, 0.0, 0.001)], merged=(1,))
     assert "1 magnetic-only line of phase 0 does" in d.message
-    assert "The line at 10.00 deg" in d.message and "is not known" in d.message
+    assert "meet at 10.00 deg" in d.message and "is not known" in d.message
+    assert d.message.count("(negative: observed at lower angle)") == 1
     assert d.value == pytest.approx(-0.03)
