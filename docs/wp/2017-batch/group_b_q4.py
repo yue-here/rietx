@@ -95,7 +95,7 @@ def fit_one(task: dict) -> dict:
             row["n_nudged"] = c._nudged(ref)
         solves: list = []
         with patched(value), spied(solves):
-            result = ref.fit(data, mode="pawley", **kw)
+            result = ref.fit(data, mode="pawley", plan="mccusker_default", **kw)
         ns = [s[0] for s in solves]
         top = max(ns) if ns else None
         row.update({
