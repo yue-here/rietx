@@ -7683,7 +7683,10 @@ ROWS: tuple[Row, ...] = (
                   "joint esd^2 higher. Three families that differ in resolution: the CPD "
                   "round robin (lab), Si 640c (APS 11-BM) and acridine (NSLS X16C). 3e-4, 1e-3 "
                   "and 1e-2 withhold the same esds on CPD 1a, 1d, 1e, 1f, 1h and brucite, and move no "
-                  "cell, Biso or scale by over 0.02 esd between them. Held-out family: none measured"),
+                  "cell, Biso or scale by over 0.02 esd between them. The tangent costs reach from a "
+                  "far start at any value: simulated LaB6 with the cell 2 % low is found on 324 of "
+                  "400 noise draws, 326 at 1e-2 and 1e-4, against 338 on main's columns and 336 "
+                  "with the tangent in the plan's last stage alone. Held-out family: none measured"),
         grounds=("A numerical setting in a derivative no refiner has a view on; rietx's own "
                  "value, inside the window measured on lab and synchrotron data. The "
                  "maintainer ruled the build on 2026-12-23 (WP-2317 R12); the value is "

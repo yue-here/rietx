@@ -1,6 +1,6 @@
 # WP-2317 — a large cell fits as fast as its reflections allow: the case, the bar, and the rulings in the way
 
-Milestone: unscheduled · Status: 🔄 2026-12-23 — a fit that ends on the Gaussian width floor no longer freezes there, and an esd the floor sets is absent (R12, PR #2556); before it, loose ends (PR #2410): a stage records its shift test's reading (`StageResult.shift_over_esd`), the shift test's audit rows carry the one fit it stops 1.08 esd short and the settlement that kept 0.1, R10's two loose ends kept with their reasons, the series result fields on their own manual page; open: R10 at overlap weight 0 (measure on the user's data, then the maintainer's call), R11 in a joint fit and the joint re-solve (wait on #2018), Mike's #1730 questions on R6; R0-R7 and R9-R12 ruled, R4 settled by Claude
+Milestone: unscheduled · Status: 🔄 2026-12-23 — a fit that ends on the Gaussian width floor no longer freezes there, and an esd the floor sets is absent (R12, PR #2556, held: a start 2 % off in the cell finds its peaks on 324 of 400 draws against 338, back to the maintainer); before it, loose ends (PR #2410): a stage records its shift test's reading (`StageResult.shift_over_esd`), the shift test's audit rows carry the one fit it stops 1.08 esd short and the settlement that kept 0.1, R10's two loose ends kept with their reasons, the series result fields on their own manual page; open: R10 at overlap weight 0 (measure on the user's data, then the maintainer's call), R11 in a joint fit and the joint re-solve (wait on #2018), Mike's #1730 questions on R6; R0-R7 and R9-R12 ruled, R4 settled by Claude
 Track: A large cell
 Depends on: —
 Priority: P2 2026-11-27 — the scoping WP of a track the maintainer opened for a user at the wall (slowdowns on a large cell); 2314, 2315 and 2316 read its case, its bar and its rulings
@@ -997,6 +997,7 @@ what it costs here.
       test's `None` in `references/surprises.md`, `pawley_regrouped` in
       `help.py`. The interim advice stays out.*
 - [x] The Gaussian width floor's cusp, built as ruled (R12; the two handover entries of 2026-12-23).
+- [ ] The tangent finds fewer peaks from a cell 2 % off: rule on the options in the 2026-12-23 (2nd session) entry, then build and survey again.
       Γ_G = √max(Γ_G², 1e-8 deg²) had the corner the Stephens cone had: a fit that ended on it
       crawled or froze and still reported `converged`. The width columns now take the root's
       tangent, read no closer to the corner than 1e-3 of the phase's largest Γ_G². An esd the
@@ -1025,6 +1026,10 @@ what it costs here.
 ## Handover log
 
 ### 2026-12-23 (2nd session) — the Gaussian width floor's fix, built as ruled (solver-stall runners; PR #2556)
+
+**Open: a start with the cell 2 % low finds its peaks less often.** Found by the last gate, after the ruling. Out of
+400 noise draws, main reaches the cell in 338 and this branch in 324. The ruling did not have this number. See
+"What the last gate found" below; the PR waits on the maintainer.
 
 **What a user sees.** An ordinary fit gives the same answer. A fit that ends with a reflection on the
 Gaussian width's floor no longer freezes there. It stops on the shift test, at its minimum or, for the
@@ -1126,6 +1131,36 @@ too. So the change moved U the right way, and no fault was left to fix.
 strongest peak and past 125°. The branch's curve is within 0.13 σ of main's on the first two and 0.6 σ on
 the others, all of it at the brucite 001 peak, where obs − calc is many σ on both trees.
 
+**What the last gate found.** The survey above never ran `tests/test_instrument_hold_noise.py`. Its fits are simulated
+LaB₆ patterns fitted from a cell 2 % off, a start where the peaks are found only at a rate (WP-2086). There one default
+fit reached its cell on main (Rwp 0.040) and not here (0.93). WP-2086 calls that draw a coin toss, so its protocol was
+run on both trees: a fit is reached at Rwp under 0.06 with the cell within 100 ppm, a chain at Rwp under 0.06.
+
+| Start | draws | main reached | branch reached | lost | won | sign test p |
+|---|---|---|---|---|---|---|
+| 1.5 % low | 400 | 369 | 368 | 2 | 1 | 1 |
+| 2 % low | 400 | 338 | 324 | 17 | 3 | 0.003 |
+| 2.5 % low | 400 | 134 | 119 | 21 | 6 | 0.006 |
+| 2 % high | 100 | 74 | 74 | 4 | 4 | 1 |
+| 2 % low, two excluded regions | 100 | 84 | 84 | 1 | 1 | 1 |
+| 2 % step in a chained series | 400 | 388 | 383 | 10 | 5 | 0.3 |
+
+A lost single fit is plain to see, at Rwp 0.90 or more. On the first 100 draws of each single-fit start, every fit that both trees
+reach has the same cell to 0.013 esd. The cause was narrowed on the 2 % row:
+
+| Width columns | reached of 400 | lost against main | won |
+|---|---|---|---|
+| main's in every stage | 338 | 0 | 0 |
+| the tangent, floor 1e-3 (as built) | 324 | 17 | 3 |
+| the tangent, floor 1e-2 | 326 | 15 | 3 |
+| the tangent, floor 1e-4 | 326 | 17 | 5 |
+| main's until the plan's last stage, then the tangent | 336 | 3 | 1 |
+
+So the floor's value does not matter, and nearly all the loss comes from the stages before the last. Why main's wrong slope
+helps there was not looked into. Not measured: whether the last row still cures the stalled fits. Two arms of other
+tests also differ, both with no peak found on either tree: the joint hold test with its noise check switched off, whose
+cell is now held (phase 2.9σ, 6.5σ on main), and the same file's chained step with that check off.
+
 **Settled by Claude**
 - *The blind check was told that no Gaussian esd lies near the line.* The later survey found SRM 660c's U
   and some chained mixtures there. It had answered that no measurement changes its pick, so the pick stands and the question below carries the case.
@@ -1175,14 +1210,27 @@ the others, all of it at the brucite 001 peak, where obs − calc is many σ on 
   data, real directions go down to 1e-11, ten times above the cut."
   *Answer:* added to the row.
 
-**Question for the maintainer.** On 2026-12-05 you ruled that an anisotropic strain coefficient shows no esd once the
+**Two questions for the maintainer.**
+
+*1. Does the fix go in with the loss above?* Option (a): as built. A fit started 2 % low in the cell fails on 3 or 4 more
+draws in 100, and visibly. Option (b), recommended: the tangent in the plan's last stage alone. That gives back 12 of the 14 fits, and
+cpd-1d and the brucite mixture, two of the stalled fits it is for, stall in that stage. The survey of the stalled fits must be run again before it can merge.
+Option (c): leave main as it is, and the stalls with it.
+
+*2. Which esds are withheld?* On 2026-12-05 you ruled that an anisotropic strain coefficient shows no esd once the
 solver's floor sets more than half of that esd's variance. This PR applies the same line to a Gaussian size, strain, U and
 W. Does your ruling cover them? In most fits the line decides nothing, since the floor sets nearly all of such an esd or
 little of it. It decides some corundum-zincite-fluorite mixtures fitted as a chained series, and the U of the SRM 660c
 standard. That U loses its esd: the floor sets 57-71 % of its variance. Option (a), recommended: the ruling covers them, as built. Option (b): keep printing an esd until the floor sets
 nearly all of it. SRM 660c's U would then read ± 1.9e-4 deg² on −5.1e-4, and refits say the range is one-sided.
 
-GATES_PLACEHOLDER
+**Gates** (macOS arm64, Python 3.12, `[dev]`). Related files with their slow rows: 1045 passed, 294 skipped, 4 xfailed. Fast
+suite: 21299 passed, 610 skipped, 36 xfailed, 2 failed. One failure was a missing row in `tests/validation_matrix.py`, added. The
+other was the joint hold test above, which now reads a held cell as no cell. Both files pass since. After merging main
+(1da82897c), those files with the audit and docs tables: 1563 passed, 1 skipped. Lint with Vale, `tests.skill_caps`,
+`tests/audit_delta.py` and `tests.reader_output --cap` are clean. Trial merges: #2539 clean, and its width, LM and seed
+tests pass on the merged tree. #2532 conflicts in this file and the index alone, #1843 in two adjacent blocks of
+`refine.py` (keep both). `rehearsal/final-A` adds conflicts in the planning files alone.
 
 **Next.** #2531 (reflections further past the data) can rest on this. The Stephens esd in a joint fit stays
 open above.
