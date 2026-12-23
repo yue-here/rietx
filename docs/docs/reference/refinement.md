@@ -315,7 +315,7 @@ A stage that reaches it ends with status `max_iter` and reports [`STAGE_MAX_ITER
 `Stage.seed` and `Stage.strain_seed` both start a parameter away from an exact zero, and they are not interchangeable.
 
 - `Stage.seed` lifts each parameter the stage frees that sits exactly on a lower bound of 0 or above to the given value. A value already above its bound starts where it is, and a parameter that can go negative, such as Caglioti `U` and `V` or the zero shift, is never seeded. The surface-roughness stage seeds at 0.3, because Suortti roughness has no effect at b = 0 and the data see it best near b = 0.2 to 0.5. It is the only built-in stage that seeds. Extinction and the two magnetic widths are freed from 0 with no seed, since each one's column at 0 is its physical one. `StageResult.seeded` lists every row a stage lifted.
-- `Stage.strain_seed` puts a freed, all-zero Stephens block on a small isotropic microstrain, in ppm of ΔM/M. Those coefficients can go negative, so `Stage.seed` does not reach them, and at zero the square root in their width law has unbounded slope.
+- `Stage.strain_seed` puts a freed Stephens block on a small isotropic microstrain, in ppm of ΔM/M, and has two jobs. It starts an all-zero block: those coefficients can go negative, so `Stage.seed` does not reach them, and at zero the square root in their width law has unbounded slope. And under the default LM driver it is where a block that starts the stage outside the positivity cone is moved, since LM holds the cone only from a start inside it. A stage that names no `strain_seed` moves such a block to 1000 ppm. `StageResult.strain_start_moved` records the move.
 
 `Stage.lebail_cycles` caps the Le Bail cycles run before and after each solve, and `Stage.lebail_tol` ends them early ([the stop](../theory/forward-model.md#le-bail-mode)).
 At `0.0` exactly `lebail_cycles` plain cycles run.
@@ -409,13 +409,14 @@ for stage in result.stages:
 | `StageResult.blocked_by_hold` | parameters the patterns matched and a `Refinement.hold` kept fixed ([How to keep a parameter fixed whatever the plan frees](../guides/hold.md)) |
 | `StageResult.unknown_paths` | literal names in `turn_on` naming no parameter of this model, or under a retired spelling |
 | `StageResult.unreached_patterns` | joint fits: per pattern, the patterns that freed parameters of another pattern and matched none of this one; `{}` on a single pattern |
-| `StageResult.seeded` | each parameter this stage lifted before solving, with the value it started from, `Stage.strain_seed`'s Stephens DOFs included |
+| `StageResult.seeded` | each parameter this stage lifted before solving, with the value it started from, `Stage.strain_seed`'s Stephens DOFs included, a block it moved onto the isotropic ray too |
+| `StageResult.strain_start_moved` | each Stephens DOF of a block the stage moved onto the isotropic ray before solving, because under the LM driver it started outside the positivity cone, with the value it held when the stage first moved it; `{}` when nothing moved ([Positivity cone](../theory/microstructure.md#the-positivity-cone-the-seed-and-the-guard)) |
 | `StageResult.cell_reset` | the free cell parameters this stage put back at their starting values because their phase's cell left the safety window ([`CELL_RUNAWAY`](diagnostics-refinement.md#cell_runaway) says more) |
 | `StageResult.collapsed` | the parameters in `held` put back at their starting values because the stage's first solve found them flat ([Held parameters](#held-parameters)) |
 | `StageResult.moment_flat_axes`, `StageResult.moment_turned` | magnetic sites whose moment direction the stage held about a flat axis ([Magnetic refinement](magnetic.md#directions-a-powder-cannot-see)) |
 | `StageResult.moment_angle_tests` | each round of the stationary-angle test, one `MomentAngleTest` per round; `None` when no test ran ([Magnetic refinement](magnetic.md#an-angle-at-a-symmetry-direction)) |
 
-`StageResult.scale_b_held`, `unknown_paths`, `unreached_patterns`, `seeded`, `cell_reset`, `collapsed` and `width_twins_held` are `None` on a result stored before the field existed, meaning that nothing looked.
+`StageResult.scale_b_held`, `unknown_paths`, `unreached_patterns`, `seeded`, `strain_start_moved`, `cell_reset`, `collapsed` and `width_twins_held` are `None` on a result stored before the field existed, meaning that nothing looked.
 The status type also admits `diverged`, which neither driver produces today.
 Both drivers accept a step only when it lowers the cost, so `cost_final` never exceeds `cost_initial`.
 
@@ -479,6 +480,7 @@ The line between seen and unseen is `RefinementPlan.phase_support_sigma`, mirror
 A phase counts as seen when its scale sits at least that many esds from zero, the esd taken against the counting noise.
 Where no stage refines the scale, as in a plan of your own that frees none or with the scale held by `Refinement.hold`, the stored value is the one you gave, not a measurement.
 The test then reads the scale the data give: one least-squares step from the stage's answer with the scale freed.
+Beside a phase fitted by Pawley, that step keeps the Pawley intensities at the stage's answer.
 `PHASE_UNCONSTRAINED` says when its reading took that scale.
 The default is {{ PHASE_SUPPORT_SIGMA }}.
 A higher number holds more phases, and `None` skips the significance test:

@@ -164,11 +164,17 @@ class Stage:
     #: then moved χ² by at most 1.8e-13 relative and every value by at most
     #: 2.3e-6 esd.
     seed: float = 0.0
-    #: microstrain (ppm of ΔM/M) to put a freed but still all-zero Stephens
-    #: block on before solving.  ``seed`` cannot serve: the S_HKL DOFs are
-    #: unbounded below, and their pathology at zero is the *exploding*
-    #: gradient of √Σ.  0 = no seed.  ``ParameterTable.seed_stephens``;
-    #: recorded in ``StageResult.seeded``, every DOF of the block at its seed.
+    #: microstrain (ppm of ΔM/M) to put a freed Stephens block on before
+    #: solving, with two jobs.  It starts a block that is still all-zero:
+    #: ``seed`` cannot serve, the S_HKL DOFs are unbounded below, and their
+    #: pathology at zero is the *exploding* gradient of √Σ
+    #: (``ParameterTable.seed_stephens``).  And under the default LM driver it
+    #: is where a block that starts the stage outside its positivity cone is
+    #: moved, LM holding the cone only from a start inside it, at
+    #: :data:`STRAIN_SEED_PPM` where this is 0
+    #: (``ParameterTable.move_stephens_onto_ray``; the old values go in
+    #: ``StageResult.strain_start_moved``).  0 = no seed for an all-zero block.
+    #: Recorded in ``StageResult.seeded``, every DOF of the block at its seed.
     strain_seed: float = 0.0
     #: c_w of McCusker eq (7), S = S_y + c_w·S_G: how heavily this stage weights
     #: the geometric 'observations' (every soft restraint the phases declare)
@@ -276,7 +282,9 @@ _ROUGHNESS_STAGE = (
 
 #: The microstrain, in ppm of ΔM/M, that ``lab_sample_refine`` puts an all-zero
 #: Stephens block at before solving (``Stage.strain_seed``): the width's square
-#: root has unbounded slope at zero, so some start is forced.  1000 ppm is
+#: root has unbounded slope at zero, so some start is forced.  It is also where
+#: a stage that names no ``strain_seed`` moves a block that starts it outside
+#: its positivity cone under LM.  1000 ppm is
 #: GSAS-II's isotropic microstrain default, on the isotropic ray.  WP-1467
 #: compared it with a start at the ``lor_strain`` the phase carried, folded onto
 #: the ray: equal on brucite under LM (χ² 7.8943 against 7.8939), and on one
@@ -2029,7 +2037,8 @@ def stephens_clamp_share(model, ip: int, table, bad) -> float | None:
     and every angle-dependent correction left out: m·|F|² in Rietveld mode,
     the same I_calc :meth:`~rietx.model.forward.CompiledModel.structure_intensity_partition`
     returns, and the extracted per-hkl intensity (``hkl_intensity``) under Le
-    Bail and Pawley, where no structure factor exists.  Summed over the
+    Bail and Pawley, where no structure factor exists.  By the phase's mode,
+    since a Pawley phase can stand beside Rietveld ones.  Summed over the
     reflections whose frozen window reaches the fitted data, so a reflection
     the pattern does not show weighs nothing.
 
@@ -2042,7 +2051,7 @@ def stephens_clamp_share(model, ip: int, table, bad) -> float | None:
 
     cp = model.phases[ip]
     on = (np.asarray(cp.win[..., 1]) > np.asarray(cp.win[..., 0])).any(axis=0)
-    if model.mode == "rietveld":
+    if cp.mode == "rietveld":
         values = table.decode(table.x0())
         cell = tuple(values[f"phases.{ip}.cell.{k}"]
                      for k in ("a", "b", "c", "alpha", "beta", "gamma"))

@@ -192,6 +192,28 @@ described under [Plan](gui-guide.md#plan).
 
 `Together` is always one stage, and none of these words apply to it.
 
+### A node you move to
+
+`Make current` in History draws the node it moves to, and so do `⌘Z` and `⇧⌘Z`. A
+node keeps its values and no curve, so the curve is computed again. That took about
+0.1 s on the shipped examples.
+
+At a node that ran a fit you see its fit, titled `Last fit`, with the Rwp and the
+esds it recorded. A node that only edited a value was never fitted. Its curve is
+calculated at the node's values, and the graph calls it `Current values`. Its Rwp
+says how far those values are from the data. Once you apply another edit there, the
+curve on screen is one node behind, and the title gives the number of the node it
+was drawn for.
+
+Some exports wait at either kind of node until you refine from it: the refined
+structure, the phase fractions, the fit report and the result. A node keeps no
+covariance, so the esds of volumes, distances and weight fractions cannot be
+written. It also does not keep which points its Rwp counted. Refining adds a node,
+and values may move slightly.
+
+The reflections, the instrument profile and the files for other programs stay open.
+The profile and the GSAS-II file then hold their values without esds.
+
 ### What the last run did
 
 A refine can finish in a fifth of a second. The button reads `Refining…` and

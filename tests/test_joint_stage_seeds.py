@@ -240,3 +240,141 @@ def test_the_joint_rows_are_the_single_fits_rows_on_the_joint_columns():
     assert np.array_equal(joint.T[:, mt.col_map(0)], single.T)
     assert np.array_equal(joint.c, single.c)
     assert joint.T @ x0 + joint.c == pytest.approx(single.T @ table.x0() + single.c)
+
+
+# ------------------------------------------------------------------ the move
+def _outside() -> rx.StephensStrain:
+    """The 800 ppm ray with its S220 family negated: σ²(111) = 3·S400 − 3·S220
+    is negative while (100) stays positive, so the start lies outside the cone
+    on the stage's reflections (WP-2018 C12)."""
+    s = dict(zip(S_NAMES, rx.StephensStrain.isotropic(800.0, _cell(), vary=False).values()))
+    for name in ("s220", "s202", "s022"):
+        s[name] = -s[name]
+    return rx.StephensStrain.from_values([s[n] for n in S_NAMES])
+
+
+def _dofs(block: rx.StephensStrain) -> dict[str, float]:
+    table = ParameterTable(_structure(block), _instrument(1.5406))
+    return {e.path: e.value for e in table.entries if ".microstrain.dof." in e.path}
+
+
+def _outside_count(ref) -> int:
+    """Reflections of the answer's frozen list with σ²(M) below the guard's
+    tolerance of the largest |σ²(M)|."""
+    from rietx.crystallography.stephens import sigma2_m
+    from rietx.strategy.staged import STEPHENS_CONE_TOL
+
+    block = ref.fitted_structure.phases[0].microstrain
+    s = np.array([getattr(block, n).value for n in S_NAMES])
+    sigma2 = np.asarray(sigma2_m(ref._model.phases[0].strain_monomials, s))
+    return int((sigma2 < -STEPHENS_CONE_TOL * np.max(np.abs(sigma2))).sum())
+
+
+def test_an_outside_start_moves_onto_the_ray_under_lm_and_the_move_is_recorded():
+    """Under the default LM driver a caller's block that starts outside the
+    cone is put on the isotropic ray at the stage's seed before the solve, its
+    old values in ``strain_start_moved`` and its new ones in ``seeded``, and
+    the cone is held from there (ruled by the maintainer 2026-11-17, #1576
+    Q7b).  A specimen with no strain drives σ²(M) toward zero; before the
+    move the driver dropped the cone rows at the outside start and the answer
+    ended with all 11 reflections outside, ``STEPHENS_STRAIN_NOT_POSITIVE``
+    the only sign."""
+    data = _pattern(_instrument(1.5406), 15.0, 80.0, _zero())
+    ref = rx.Refinement(_structure(_outside()), _instrument(1.5406), history=False)
+    result = ref.fit(data, plan=_seed_plan(60))
+    stage = result.stages[0]
+    assert stage.strain_start_moved == pytest.approx(_dofs(_outside()), rel=1e-12)
+    ray = _dofs(rx.StephensStrain.isotropic(1000.0, _cell()))
+    assert {p: v for p, v in stage.seeded.items() if ".microstrain." in p} == \
+        pytest.approx(ray, rel=1e-9)
+    assert _outside_count(ref) == 0
+    assert "STEPHENS_STRAIN_NOT_POSITIVE" not in {d.code for d in result.diagnostics}
+
+
+def test_the_joint_runner_moves_a_shared_block_as_the_single_runner_does():
+    """Two histograms sharing the block: the move is made once, on pattern 0's
+    ray, keyed by the bare joint column, and recorded as the single runner
+    records it."""
+    patterns = [_pattern(_instrument(1.5406), 15.0, 80.0, _zero()),
+                _pattern(_instrument(0.7107), 7.0, 36.0, _zero())]
+    result = rx.JointRefinement(
+        _structure(_outside()), [_instrument(1.5406), _instrument(0.7107)]
+    ).fit(patterns, plan=_seed_plan(60))
+    stage = result.stages[0]
+    assert stage.strain_start_moved == pytest.approx(_dofs(_outside()), rel=1e-12)
+    assert stage.seeded == pytest.approx(
+        _dofs(rx.StephensStrain.isotropic(1000.0, _cell())), rel=1e-9)
+    assert "STEPHENS_STRAIN_NOT_POSITIVE" not in {d.code for d in result.diagnostics}
+
+
+def test_a_stage_with_no_strain_seed_moves_the_start_to_the_shipped_seed():
+    """A stage naming no ``strain_seed`` still moves an outside start under
+    LM, onto the ray at ``STRAIN_SEED_PPM``, the shipped plans' seed."""
+    from rietx.strategy.staged import STRAIN_SEED_PPM
+
+    data = _pattern(_instrument(1.5406), 15.0, 80.0, _zero())
+    plan = rx.RefinementPlan(stages=[rx.Stage(
+        name="strain", turn_on=["phases.*.scale", _DOFS], max_iter=1)],
+        closing_window_tol=None)
+    stage = rx.Refinement(_structure(_outside()), _instrument(1.5406),
+                          history=False).fit(data, plan=plan).stages[0]
+    assert stage.seeded == pytest.approx(
+        _dofs(rx.StephensStrain.isotropic(STRAIN_SEED_PPM, _cell())), rel=1e-9)
+    assert stage.strain_start_moved == pytest.approx(_dofs(_outside()), rel=1e-12)
+
+
+@pytest.mark.parametrize("solver, block", [("trf", _outside),
+                                           ("lm", lambda: rx.StephensStrain.isotropic(
+                                               300.0, _cell()))],
+                         ids=["trf_holds_no_cone", "lm_start_inside"])
+def test_the_move_leaves_a_start_alone_where_the_cone_does_not_drop(solver, block):
+    """The two arms where nothing moves: TRF holds no cone, so its start is
+    the caller's; and an LM start inside the cone is a deliberate starting
+    model, which the stage never overwrites."""
+    data = _pattern(_instrument(1.5406), 15.0, 80.0, _zero())
+    stage = rx.Refinement(_structure(block()), _instrument(1.5406), history=False,
+                          solver=solver).fit(data, plan=_seed_plan(1)).stages[0]
+    assert stage.strain_start_moved == {}
+    assert not any(".microstrain." in p for p in stage.seeded)
+
+
+@pytest.mark.parametrize("start", ["outside", "inside"])
+def test_a_refit_pass_that_moves_the_block_records_the_value_it_first_moved(
+        monkeypatch, start):
+    """``strain_start_moved`` holds the value the block held when the stage
+    first moved it.  A block the first solve moved keeps that entry, the
+    caller's on a first stage, when the refit pass (``_run_stage``'s second
+    solve, from the first solve's answer) moves it again.  A block only the
+    refit pass moves records the fitted value it left the first solve with, and
+    never the caller's (#2269 review, item 2).  The refit is forced
+    (``_pawley_relayout`` reports a regroup) and the second compile is told the
+    block is outside, which the cone the first solve held would not allow on
+    this synthetic."""
+    import sys
+
+    refine_mod = sys.modules["rietx.refine"]    # ``rietx.refine`` is also a function
+    asked: list[list[str]] = []
+    real = refine_mod.strain_cone_outside
+
+    def outside_again(model, table, x0):
+        names = real(model, table, x0)
+        asked.append(names)
+        return names or (["phases.0.microstrain"] if len(asked) == 2 else [])
+
+    relayouts = iter([1, 0])
+    monkeypatch.setattr(refine_mod, "strain_cone_outside", outside_again)
+    monkeypatch.setattr(refine_mod, "_pawley_relayout",
+                        lambda *a, **k: next(relayouts, 0))
+    block = _outside() if start == "outside" else rx.StephensStrain.isotropic(
+        300.0, _cell())
+    data = _pattern(_instrument(1.5406), 15.0, 80.0, _zero())
+    ref = rx.Refinement(_structure(block), _instrument(1.5406), history=False)
+    stage = ref.fit(data, plan=_seed_plan(60)).stages[0]
+    assert len(asked) == 2 and not asked[1]
+    assert bool(asked[0]) == (start == "outside")
+    caller = _dofs(block)
+    if start == "outside":
+        assert stage.strain_start_moved == pytest.approx(caller, rel=1e-12)
+    else:
+        assert set(stage.strain_start_moved) == set(caller)
+        assert stage.strain_start_moved != pytest.approx(caller, rel=1e-6)

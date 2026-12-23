@@ -1,6 +1,6 @@
 # WP-2003 — The chain actions: what a series decides between patterns
 
-Milestone: generality · Status: 🔄 2026-12-20 — every non-magnetic ruling built; X14 measured and `is_shared` tiered (PR #2395); a joint fit's preferred orientation ruled per pattern 2026-12-22, not built; the Inherited items, goldens and tests tasks open
+Milestone: generality · Status: 🔄 2026-12-22 — every non-magnetic ruling built; X14 measured and `is_shared` tiered (PR #2395); a joint fit's preferred orientation per pattern, ruled and built 2026-12-22; the Inherited items, goldens and tests tasks open
 Track: The audits
 Depends on: 2002, 2037
 Priority: P2 2026-10-24 — 2037 closed, so its clause 1 and the response column this WP's first demotion takes are in place; the maintainer's next after 2037; the seam the maintainer's own example (a series discontinuity) lives in
@@ -394,7 +394,7 @@ which Yue decided on 2026-11-29.
       certified value or a second engine's answer, that reference is measured too and
       the handover says which each number was held to.
 - [x] Width-growth rulings handed to 2004 as an `### Inherited` entry there (2026-10-26).
-- [ ] Preferred orientation is per phase and per pattern in a joint fit unless the caller
+- [x] Preferred orientation is per phase and per pattern in a joint fit unless the caller
       shares it (Yue, 2026-12-22; the handover log's first entry). `SharingMap.is_shared`,
       its audit row, help entry and docstring, and any joint golden it moves.
 - [ ] Tests + PNGs; the fast count moved by exactly the tests added.
@@ -426,6 +426,65 @@ summary).
 - Root CLAUDE.md § Series.
 
 ## Handover log
+
+### 2026-12-22 (2nd session, a runner) — preferred orientation is per pattern in a joint fit
+
+A joint fit now gives each pattern its own preferred orientation, as Yue ruled the same day.
+A plate and a capillary of one powder each come back at their own value, and the scales stop
+carrying the difference. A minor phase or a very short pattern measures its orientation
+poorly, and the fit says so through the esd and little else. Splitting did not make those
+cases fail where pooling worked.
+
+*Done.* `SharingMap.is_shared` makes `phases.N.preferred_orientation.*` and
+`phases.N.texture.*` per pattern (`params.multi._ORIENTATION`). The harmonic block is
+included because the ruling's reason covers it, and because the multiplier is computed at
+each geometry's own ψ. `Declaration(shared=[...])` pools either. One consumer assumed sharing:
+`TEXTURE_NOT_POSITIVE` was named once, bare, from the first bad pattern. It now goes through
+`_specimen_once` and names each pattern. The audit evidence in `2003-batch/rows.json`, the
+two help entries, `docs/practice.md`, the joint guide and reference, and a release note
+follow. No skill file stated the old default. The GUI has no joint view, and no writer reads
+a joint result directly.
+
+*Measured* (`2003-batch/measure-2026-12-22/`, synthetic calcite, true r 0.80 on a plate and
+1.05 in a capillary, four seeds, Windows, `[dev]` venv). Ranges are over the seeds:
+
+| Case | r, plate | its esd | r, capillary | its esd |
+|---|---|---|---|---|
+| 100 wt% | 0.79-0.80 | 0.006 | 1.04-1.07 | 0.015 |
+| 5 wt% | 0.76-0.80 | 0.035-0.047 | 1.01-1.20 | 0.15-0.16 |
+| 3 wt% | 0.75-0.83 | 0.05-0.09 | 0.82-1.23 | 0.08-0.23 |
+| 1 wt% | 0.75-1.76 | 0.13-0.62 | 0.67-1.19 | 0.11-0.56 |
+| 100 wt%, plate cut to 25-40° | 0.79-0.81 | 0.009 | 1.04-1.07 | 0.016 |
+| 100 wt%, plate cut to 27.5-31.5° (two lines) | 1.03-1.05, or held | 0.10-0.11 | 1.03-1.05 | 0.015 |
+
+Every fit converged. On two seeds, r was started at 0.6, 1.0 and 1.5. At 3 wt% the three answers
+agreed within 0.3 esd. At 1 wt% the start chose the answer (0.83 or 1.76 on one seed), and pooling at 1 wt% scattered too
+(0.74-0.92). On the two-line plate the scale is 15 to 16 % high with an esd near 1 % from a start
+of 1.0, pooled or not, because the (104) intensity is stationary in r near 1. A start of 0.6
+found 0.81(7) on one seed and raised `HIGH_CORRELATION`. With both patterns cut short, a start of 1.5 on the plate stopped at a second
+minimum, r = 1.51-1.55. At 1 wt% on the 25-40° plate the plate's r was held in three seeds of
+four, and pooled r ran from 0.68 to 1.95.
+
+*What the fit says.* For a minor phase over the full range, the esd and nothing else. At
+1 wt% on the 25-40° plate, `PHASE_HELD_IN_PATTERNS` where r was held. On the two-line
+plate one seed in four was held and named by `PHASE_HELD_IN_PATTERNS`. Its text says the
+pattern "cannot see" the phase, although the phase is all of that pattern: with r free the
+scale's own esd is so large that it reads under 3σ. The single fit of that pattern does the
+same (`PHASE_UNCONSTRAINED`), so it is not this change's. No warning was added, as asked.
+
+*Review.* `/code-review medium`, one finding, taken: `JointRefinement.tie_equal` read a bare
+glob off pattern 0 alone, so rows only another pattern has stayed untied in silence. It now
+raises and names the scoped spelling (Rule 4, *A new API*). The alternative was one group per
+pattern from each pattern's own matches.
+
+*Settled by Claude* under DESIGN-RULES Rule 5, *Convention* (the split's own rule: a field
+that shapes a per-pattern parameter may differ): starting structures may now differ in the orientation axis, or in
+whether the correction is declared, with no declaration. The alternative was to go on
+refusing a block one pattern leaves out. `RefinementResult.texture` stays empty for a joint
+fit, and its documentation now says it is not computed. The alternative was a field on
+`PatternResult`, which the ruling did not ask for.
+
+*Next.* The 2026-12-20 (eighth session) entry's list from item 2.
 
 ### 2026-12-22 — Yue ruled preferred orientation per pattern in a joint fit; not built
 
