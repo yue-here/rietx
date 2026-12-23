@@ -17,7 +17,9 @@ describe("the edits an Apply did not take", () => {
     expect(unsentFields(m({ atom: { x: "0.1", y: "0.3" }, two: { x: "0.2" } }),
                         m({ atom: { x: "0.1", y: "0.2" } })))
       .toEqual(m({ atom: { y: "0.3" }, two: { x: "0.2" } }));
-    expect(unsentFields(m({ atom: { x: "0.1" } }), m({ atom: { x: "0.1" } })).size).toBe(0);
+    expect(unsentFields(m({ atom: { x: "0.1" } }), m({ atom: { x: "0.10" } })).size).toBe(0);
+    expect(unsentFields(m({ atom: { label: "01" } }), m({ atom: { label: "1" } }), Object.is))
+      .toEqual(m({ atom: { label: "01" } }));
   });
 
   it("keeps a value put back to the stored one only while its key is in flight", () => {

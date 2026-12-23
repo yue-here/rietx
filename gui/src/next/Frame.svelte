@@ -758,10 +758,14 @@
 
   /** A panel's pending edits just applied and are history nodes now: their
    *  steps leave the window's history. What the panel still holds was edited
-   *  while they were on their way, and is one step. */
-  function settleUndo(owner: "params" | "interactive") {
+   *  while they were on their way, and is one step. The stream may not have
+   *  reported the Apply's node yet, so then the document is asked for it. */
+  async function settleUndo(owner: "params" | "interactive") {
     const panel = owner === "params" ? paramsPanel : interactivePanel;
-    undoHistory.applied(owner, panel?.draft() ?? null, performance.now());
+    let node: string | null = null;
+    if (panel?.draft()) node = await api.project().then((doc: any) => doc.head, () => null);
+    undoHistory.applied(owner, panel?.draft() ?? null, performance.now(),
+                        node === headWas?.head ? null : node);
     undoTick += 1;
   }
 
@@ -1491,7 +1495,7 @@
         openModel();
         return false;
       }
-      settleUndo(owner);
+      await settleUndo(owner);
     }
     return true;
   }

@@ -322,7 +322,7 @@
         onedit();
       }
     } else if (body.plan) {
-      const fill = asStored(JSON.parse(asSent).stages, payload.plan.stages);
+      const fill = asStored((body.plan as { stages: Stage[] }).stages, payload.plan.stages);
       stages = fill(before.stages);
       history.rewrite((held) => ({ ...held, stages: fill(held.stages) }));
     }

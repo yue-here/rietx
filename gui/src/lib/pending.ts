@@ -26,13 +26,15 @@ export function unsent<V>(now: ReadonlyMap<string, V>, sent: ReadonlyMap<string,
 }
 
 /** {@link unsent} for edits of several fields under one key (an atom's
- *  coordinates, its names): each field is an edit of its own. */
+ *  coordinates, its names): each field is an edit of its own. `alike` says when
+ *  a field stands as sent, which for a name is the same text and no less. */
 export function unsentFields<F extends object>(now: ReadonlyMap<string, F>,
-                                               sent: ReadonlyMap<string, F>): Map<string, F> {
+                                               sent: ReadonlyMap<string, F>,
+                                               alike = same): Map<string, F> {
   const out = new Map<string, F>();
   for (const [key, fields] of now) {
     const went = (sent.get(key) ?? {}) as Record<string, unknown>;
-    const left = Object.entries(fields).filter(([f, v]) => !(f in went) || !same(v, went[f]));
+    const left = Object.entries(fields).filter(([f, v]) => !(f in went) || !alike(v, went[f]));
     if (left.length) out.set(key, Object.fromEntries(left) as F);
   }
   return out;

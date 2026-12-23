@@ -345,7 +345,8 @@
       if (payload.delta?.plan || payload.delta?.refine) onplanned(payload.delta.refine ?? null);
       return true;
     } catch (error) {
-      if (at !== generation) return false;
+      // a Revert took the text back, so there is nothing to say of it
+      if (at !== generation || sending === null) return false;
       sending = null;
       if (sync.buffer === text) absorb(error);
       else {
@@ -353,7 +354,7 @@
         // its sentence is said and the buffer is read again
         absorb(error instanceof ApiError && error.code === "TEXTDOC_INVALID"
           ? new Error(error.message) : error);
-        checkSoon();
+        if (sync.phase === "dirty") checkSoon();
       }
       return false;
     }

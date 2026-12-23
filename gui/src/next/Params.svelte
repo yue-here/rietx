@@ -177,6 +177,7 @@
   const pendingMaps = () => ({ edits, vary: varyEdits, hold: holdEdits, limits: limitEdits,
     restraints: restraintEdits, positions: positionEdits, names: nameEdits, ties: tieEdits,
     vars: varEdits, equal: equalEdits });
+  const noEdits = untrack(pendingMaps);
   /** the edits an Apply on its way carries (`lib/pending.ts`), else null */
   let sent = $state.raw<ReturnType<typeof pendingMaps> | null>(null);
   /** the functions a formula may call, from `GET /api/params` */
@@ -551,7 +552,7 @@
     limitEdits = unsent(limitEdits, went.limits);
     restraintEdits = unsent(restraintEdits, went.restraints);
     positionEdits = unsentFields(positionEdits, went.positions);
-    nameEdits = unsentFields(nameEdits, went.names);
+    nameEdits = unsentFields(nameEdits, went.names, Object.is);
     tieEdits = unsent(tieEdits, went.ties);
     varEdits = unsent(varEdits, went.vars);
     equalEdits = unsent(equalEdits, went.equal);
@@ -614,7 +615,9 @@
     // a refused patch ran nothing, so nothing is echoed and every edit stays
     sent = went;
     const landed = await patch(body);
-    sent = null;
+    // `patch` brought the rows; the names and the restraints are the
+    // structure's, which stands as it was until the read below
+    sent = landed ? { ...noEdits, names: went.names, restraints: went.restraints } : null;
     if (!landed) {
       dropMoot();
       return false;
@@ -686,6 +689,7 @@
     // a limit, a restraint and a position change the structure as well as the
     // rows, so the whole panel re-reads
     await load();
+    sent = null;
     if (renamed.length) {
       // the last node of the Apply, and a whole-model edit as the menus' are:
       // the script repeats it with the structure as it now stands

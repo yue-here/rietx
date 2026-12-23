@@ -134,14 +134,18 @@
   /** the goniometer radius, mm, which a displacement's shift needs */
   let radiusMm = $state<number | null>(null);
 
+  /** an answer to a question asked before a newer set of rows came is dropped */
+  let asks = 0;
   async function load() {
+    const at = ++asks;
     try {
       const [params, instrument] = await Promise.all([
         api.params(), Promise.resolve().then(() => api.instrument()).catch(() => null)]);
-      rows = panelRows(params.parameters);
+      if (at === asks) rows = panelRows(params.parameters);
       radiusMm = instrument?.instrument?.geometry?.goniometer_radius_mm ?? null;
       loadError = "";
     } catch (exc) {
+      if (at !== asks) return;
       rows = [];
       loadError = exc instanceof ApiError && exc.empty ? "" : (exc as Error).message;
     }
@@ -388,7 +392,11 @@
     const went = edits, values = Object.fromEntries(went);
     sent = went;
     try {
-      await api.patchParams({ values });
+      const landed: any = await api.patchParams({ values });
+      // the values as they now stand, so a slider put back from here on reads
+      // against them and not against the ones the Apply replaced
+      asks += 1;
+      rows = panelRows(landed.parameters);
     } catch (exc) {
       error = exc instanceof ApiError && exc.busy
         ? "a run is in flight — the values wait until it ends"

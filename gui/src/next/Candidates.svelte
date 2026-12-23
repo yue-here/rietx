@@ -107,7 +107,10 @@
 
   const candidates = $derived<Candidate[]>(answer?.result?.candidates ?? []);
   const verdicts = $derived<AdoptVerdict[]>(answer?.adopt ?? []);
-  const indexing = $derived(busy && run?.run?.kind === "index");
+  /** `run` describes a run in flight. While the next one is only asked for,
+   *  `busy` is true and `run` is still the last one's. */
+  const live = $derived(run?.state === "running" || run?.state === "cancelling");
+  const indexing = $derived(live && run?.run?.kind === "index");
   const shortlists = $derived(foldSnapshots(snapshots));
 
   onMount(async () => {
@@ -150,7 +153,7 @@
   /** the last extinction screen, about one candidate (`extinction.candidate`) */
   let extinction = $state.raw<any>(null);
   const screen = $derived(extinction?.candidate === chosen ? extinction?.result ?? null : null);
-  const screening = $derived(busy && run?.run?.kind === "extinction");
+  const screening = $derived(live && run?.run?.kind === "extinction");
   /** the class and the space group chosen; until then the gate's pick and
    *  its representative (calls 10, 12) */
   let chosenClass = $state<number | null>(null);
@@ -436,6 +439,8 @@
   async function startIndex() {
     failure = "";
     try {
+      // the settings pressed just before are on their way: the search reads them
+      await wire;
       const sent = [...asked];
       await api.index();
       runAsked = sent;

@@ -286,6 +286,35 @@ def test_a_slider_moved_during_an_apply_keeps_its_value(page, served, answered):
     assert _value(client, path) == was
 
 
+def test_a_slider_put_back_before_the_rows_are_read_again_is_put_back(page, served):
+    """The Apply has landed, and the page still waits for the rows it changed."""
+    client = served[1]
+    _model(page, "Interactive")
+    path = "instrument.zero_shift"
+    was = _value(client, path)
+    _slider(page, path, "0.0051")
+    reads = []
+
+    def hold(route):
+        if route.request.method == "GET":
+            reads.append(route)
+        else:
+            route.fallback()
+    page.route("**/api/params", hold)
+    with page.expect_response(lambda r: r.url.endswith("/api/params")):
+        _apply(page)
+    _slider(page, path, repr(was))
+    page.unroute("**/api/params", hold)
+    for route in reads:
+        route.continue_()
+    page.wait_for_timeout(1500)
+    assert _value(client, path) == 0.0051
+    assert _pending(page) == "1 pending"
+    _apply(page)
+    _wait_pending(page, "")
+    assert _value(client, path) == was
+
+
 def test_a_plan_edited_during_an_apply_keeps_the_edit(page, served):
     client = served[1]
     _plan(page)
