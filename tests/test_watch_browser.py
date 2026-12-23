@@ -2128,8 +2128,8 @@ def test_clicking_launch_selects_the_run_and_says_what_it_is_doing(browser,
     neither its progress nor its refusal. Selecting the run is what gives the
     notice somewhere to appear, and this is what keeps the two together.
 
-    ``window.open`` is stubbed: a real one is a second browser window in the
-    middle of a test, and what is measured here is the page. The launch itself
+    The page opens no tab of its own: the GUI does, since only it holds the
+    window's key (WP-2403), so ``window.open`` is stubbed to see it unused. The launch itself
     is ``test_a_real_gui_boots_on_a_scratch_copy_and_the_project_is_untouched``
     in ``test_watch_app.py``.
     """
@@ -2158,7 +2158,7 @@ def test_clicking_launch_selects_the_run_and_says_what_it_is_doing(browser,
     assert not errors, errors
     assert after["hash"] == f"#/run/{wanted}"
     assert "65000" in after["notice"], after["notice"]
-    assert after["opened"] == "http://127.0.0.1:65000/"
+    assert after["opened"] is None
 
 
 #: Which cells must fit and which may elide, by what fills them. A cell the

@@ -67,7 +67,7 @@ def gui(tmp_path_factory):
     assert status == 200, run
     _wait_idle(client)
     try:
-        yield f"http://127.0.0.1:{httpd.server_address[1]}/", client
+        yield httpd.link, client
     finally:
         httpd.shutdown()
 

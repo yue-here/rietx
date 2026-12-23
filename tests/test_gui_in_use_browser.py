@@ -58,22 +58,27 @@ def rex(made, tmp_path):
 
 @pytest.fixture
 def start(browser, rex, tmp_path):
-    """``start(size)`` is a window on the project and the page showing it."""
+    """``start(size)`` is a window on the project and the page showing it.
+
+    The pages are tabs of one browser, as a person's are, so each window's key
+    is known in every tab (WP-2403).
+    """
     running, pages = [], []
+    person = browser.new_context()
 
     def go(size=SIZES[0]):
         running.append(Window(rex, tmp_path / "state"))
-        page = browser.new_page(viewport={"width": size[0], "height": size[1]})
+        page = person.new_page()
+        page.set_viewport_size({"width": size[0], "height": size[1]})
         page.errors = []
         page.on("pageerror", lambda e: page.errors.append(str(e)))
-        page.goto(running[-1].url)
+        page.goto(running[-1].link)
         pages.append(page)
         return running[-1], page
 
     yield go
     errors = [e for page in pages for e in page.errors]
-    for page in pages:
-        page.close()
+    person.close()
     for w in running:
         w.p.kill()
         w.p.wait()
