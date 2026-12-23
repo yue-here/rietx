@@ -809,7 +809,7 @@ def render_structure(structure, phase: int = 0, *, mode: str = "ball", view="ope
     atoms, bonds and the labels before it.  The report counts what each label
     still meets.  ``path`` writes the file its suffix names: ``.png`` the
     picture, with ``dpi`` only in its ``pHYs`` chunk; ``.svg`` the same picture
-    as vector shapes (:mod:`.vector`, WP-1536), one element per atom, stick
+    as vector shapes (:mod:`.vector`, WP-1536), an element for each atom, stick
     piece, face and letter, each classed by its site, in user units that are
     the PNG's pixels and with ``dpi`` setting its physical size; ``.pov`` a
     POV-Ray 3.7 scene and ``.glb`` a glTF 2.0 binary, each with the figure's
