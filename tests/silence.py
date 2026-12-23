@@ -1316,18 +1316,17 @@ def _flat_rotation_silent() -> list:
     return _flat_rotation_fit((2.0, 2.0, 2.0))
 
 
-def _minima_tied(gap: float, *, one_assignment: bool = False) -> list:
+def _minima_tied(gap: float, *, agree: bool = False) -> list:
     """``_minima_tie`` for two minima ``gap`` apart in ΔBIC at N_eff = 250
-    (width 6): the swapped assignment, or with ``one_assignment`` two stops of
-    one, 4 and 9 combined esds apart on the two sites, that the pattern joins."""
+    (width 6): the two moduli exchanged, or with ``agree`` two stops within 3
+    combined esds of each other on both sites."""
     import math
 
-    from tests.test_pair_diagnostic_class import _accepts, _tie
+    from tests.test_pair_diagnostic_class import _tie
 
-    if one_assignment:
+    if agree:
         found = _tie(("flat", 1000.0, {"Mn1": 3.500, "Mn2": 0.701}),
-                     ("swap", 1000.1, {"Mn1": 3.494, "Mn2": 0.714}), esd=0.001,
-                     halfway=_accepts)
+                     ("swap", 1000.1, {"Mn1": 3.494, "Mn2": 0.708}), esd=0.002)
     else:
         found = _tie(("flat", 1000.0, {"Mn1": 3.5, "Mn2": 0.7}),
                      ("Mn1 only, then released",
@@ -1337,13 +1336,13 @@ def _minima_tied(gap: float, *, one_assignment: bool = False) -> list:
 
 
 def _minima_tied_fires() -> list:
-    """#1424: the swapped assignment 0.5 ΔBIC above the first, inside the width."""
+    """#1424: the exchanged pair 0.5 ΔBIC above the first, inside the width."""
     return _minima_tied(0.5)
 
 
 def _minima_tied_silent() -> list:
-    """The same pair just outside the width, and two stops of one assignment."""
-    return _minima_tied(6.01) + _minima_tied(0.0, one_assignment=True)
+    """The same pair just outside the width, and two stops that agree."""
+    return _minima_tied(6.01) + _minima_tied(0.0, agree=True)
 
 
 def _form_factor_range(lam: float) -> list:
