@@ -114,6 +114,7 @@ the enumeration the candidates come from.
 
 from __future__ import annotations
 
+import fnmatch
 import math
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
@@ -129,10 +130,11 @@ from ..crystallography.magnetic import moments as _moments
 from ..crystallography.magnetic.form_factor import (
     _no_row_error,
     assumed_lande_g,
+    bare_label_error,
+    has_moment_ion,
     is_bare,
     magnetic_ions,
     needs_explicit_g,
-    read_bare_label,
 )
 from ..crystallography.magnetic.isotropy import MagneticCandidate, analyse
 from ..crystallography.magnetic.moments import tilted_seed, warm_seed
@@ -989,29 +991,89 @@ def _refuse_non_neutron(instrument, phase_name: str) -> None:
         f"gradient anywhere. Bring a neutron pattern of the same specimen.")
 
 
+def _refuse_unusable_ion(ion: str, label: str, table: set[str]) -> None:
+    """Refuse an ``ion=`` that is bare, or that the form-factor table has no
+    row for (a typo, a retired ``"Ce2+"``), before any candidate is built."""
+    if ion in table:
+        return
+    try:
+        error = bare_label_error(ion) if is_bare(ion) else _no_row_error(ion)
+    except ValueError as malformed:  # "Mn3" is no spelling of an ion
+        error = malformed
+    raise ValueError(f"solve_magnetic(): ion={ion!r} for {label!r}: {error.args[0]}")
+
+
+def _species_element(species: str) -> str:
+    """The element symbol of a species or an ion: ``Gd`` of ``160Gd``, ``Mn`` of ``Mn3+``."""
+    return species.lstrip("0123456789").rstrip("0123456789+-")
+
+
+def _refuse_contradicted_ion(phase, ion: str, contradicted: list[tuple[str, str]],
+                             chosen: list[tuple[int, str, str]], g) -> None:
+    """Refuse one ``ion=`` with no site named, where the species of the
+    ``contradicted`` ``(label, species)`` sites state another ion.
+
+    The fixes are written for every ``chosen`` site of the ion's own element,
+    so that ``ion="Fe3+"`` on a phase of Gd³⁺ and Fe³⁺ sites offers the Fe
+    one, or else for every site of that element (a Ti⁴⁺ has no row, and is
+    still the site ``"Ti3+"`` is about).  An ion of an element the phase does
+    not have is written with a placeholder.
+    """
+    element = _species_element(ion)
+    of_element = [a for a in phase.atoms if _species_element(a.species) == element]
+    magnetic = {label for _, label, _ in chosen}
+    own = [a for a in of_element if a.label in magnetic] or of_element
+    labels = [a.label for a in own]
+    mapping = {label: ion for label in labels}
+    states = ", ".join(f"{lab!r} ({sp!r})" for lab, sp in contradicted)
+    if own:
+        fix = (f"Pass ion={mapping} to state it, which leaves "
+               f"every other site the ion of its species, or add sites={labels} to "
+               f"solve for a moment there alone.")
+    else:
+        fix = (f"No site of {phase.name!r} is {element}; to state it for another "
+               f"one, pass ion={{label: {ion!r}}}, or add sites=[label] to solve "
+               f"for a moment there alone.")
+    unstated_g = g is None or (not isinstance(g, (int, float)) and not (own and all(
+        a.label in g or a.species in g for a in own)))
+    need_g = (" A 4f/5f ion that you state also needs its Landé g: g={label: g}."
+              if needs_explicit_g(ion) and unstated_g else "")
+    raise ValueError(
+        f"solve_magnetic(): ion={ion!r} names no site, and the species of "
+        f"{states} states another ion, so it is not clear which ion is "
+        f"meant where. {fix} Without ion=, the ion each species states is used.{need_g}")
+
+
 def _magnetic_sites(phase, sites, species, ion, g=None) -> tuple[
-        list[tuple[int, str, str]], dict[str, float | None],
-        dict[str, tuple[str, str]], dict[str, float]]:
-    """``([(atom index, label, form-factor key)], g_map, ion_assumed, g_assumed)``.
+        list[tuple[int, str, str]], dict[str, float | None], dict[str, float]]:
+    """``([(atom index, label, form-factor key)], g_map, g_assumed)``.
 
     A species is magnetic here when the form-factor table has a key for it;
     the *ion* is the key, and it is not ``Atom.species`` — the nuclear
     scattering length is keyed by nuclide and the form factor by oxidation
     state.  Where the species is itself a key (``"Mn3+"``, or ``"Mn0"`` for
-    the neutral atom) it is used.  A bare element (``"Mn"``) is read as its
-    most common ICSD oxidation state
-    (:func:`~.crystallography.magnetic.form_factor.read_bare_label`, the
-    #1806 ruling), the same reading
-    :func:`~rietx.crystallography.cif.structure_from_cif` applies at read; one
-    whose common ion carries no moment (``"Ti"``: Ti⁴⁺) is not a magnetic
-    site, and is refused, with the ions to state, when the caller named it.
+    the neutral atom) it is used.  A bare element (``"Mn"``) whose element
+    has an ion with a moment in the table leaves the oxidation state open, and
+    the moment depends on it, so a site of one that the caller selected (by
+    ``sites``/``species``, or by naming neither) and gave no ``ion`` is
+    refused, every such site named in one message with the ions to choose
+    from (:func:`~.crystallography.magnetic.form_factor.bare_label_error`;
+    the 2026-12-20 ruling, reversing #1806's most-common-ion reading, as
+    :func:`~rietx.crystallography.cif.structure_from_cif` refuses at read).
+    A bare ``ion=`` is refused the same way.
+
+    One ``ion=`` string is the ion of the sites the caller names.  With
+    neither ``sites`` nor ``species`` it is read for none, so where a selected
+    site's species states another ion the two contradict each other and the
+    call is refused (:func:`_refuse_contradicted_ion`); before, the string was
+    dropped and the species' ion used in silence.
 
     ``g_map`` is ``{label: g or None}`` for every site in the returned list —
     what to pass as ``Moment.g`` for it.  A caller-stated ``g`` (mirroring
     ``ion``: one float for every site, or a mapping from label or species)
     always wins.  Otherwise, when the site's ion was **not** itself stated by
-    the caller (it came from the table directly, or from
-    ``read_bare_label`` above) and needs an explicit Landé g
+    the caller (the site's own species states it) and needs an explicit
+    Landé g
     (:func:`~.crystallography.magnetic.form_factor.needs_explicit_g`), its
     free-ion Hund's-rule g_J
     (:func:`~.crystallography.magnetic.form_factor.assumed_lande_g`) is used
@@ -1019,11 +1081,8 @@ def _magnetic_sites(phase, sites, species, ion, g=None) -> tuple[
     ion is the caller's own gap, unrelated to this default.  ``None``
     everywhere else, bit-identical to never having passed a ``g`` at all.
 
-    ``ion_assumed``/``g_assumed`` are ``{label: (ion, reason)}``/
-    ``{label: g}`` for exactly the sites this call defaulted, so the caller
-    can report ``MAGNETIC_ION_ASSUMED``/``LANDE_G_ASSUMED`` the same way
-    :func:`~.crystallography.magcif.magnetic_diagnostics` does for the CIF
-    reader.
+    ``g_assumed`` is ``{label: g}`` for exactly the sites this call
+    defaulted, so the caller can report ``LANDE_G_ASSUMED``.
     """
     table = set(magnetic_ions())
     keys = None if ion is None or isinstance(ion, str) else dict(ion)
@@ -1047,8 +1106,9 @@ def _magnetic_sites(phase, sites, species, ion, g=None) -> tuple[
             f"{phase.name!r}, which has {sorted(species_present)}.")
     chosen: list[tuple[int, str, str]] = []
     g_map: dict[str, float | None] = {}
-    ion_assumed: dict[str, tuple[str, str]] = {}
     g_assumed: dict[str, float] = {}
+    unstated: list[tuple[str, str, str]] = []
+    contradicted: list[tuple[str, str]] = []
     for j, atom in enumerate(phase.atoms):
         if sites is not None and atom.label not in sites:
             continue
@@ -1067,34 +1127,19 @@ def _magnetic_sites(phase, sites, species, ion, g=None) -> tuple[
             caller_stated_ion = True
         elif atom.species in table:
             key = atom.species
+            if isinstance(ion, str) and ion.strip() != key:
+                contradicted.append((atom.label, key))
         elif is_bare(atom.species):
-            # a bare element is read as its most common ICSD oxidation state
-            # (the #1806 ruling); one with no moment there is not a magnetic site
-            # unless the caller named it, when the refusal says what to state
-            try:
-                reading = read_bare_label(atom.species)
-            except KeyError:
-                reading = None  # no row of this element: refused below
-            except ValueError as exc:
-                if sites is not None or species is not None:
-                    raise ValueError(
-                        f"solve_magnetic(): {atom.label!r} was named as a "
-                        f"magnetic site: {exc.args[0]} Pass ion= with the "
-                        f"oxidation state.") from exc
+            # a bare element leaves the oxidation state open; where the table
+            # has an ion of it with a moment the site may be magnetic, and is
+            # refused below with every other such site (the 2026-12-20
+            # ruling). One of an element with no row, or with the neutral atom
+            # alone (the Y of YMnO3), is a magnetic site only if it was named.
+            asked = sites is not None or species is not None
+            exc = bare_label_error(atom.species)
+            if isinstance(exc, ValueError) and (asked or has_moment_ion(atom.species)):
+                unstated.append((atom.label, atom.species, exc.args[0]))
                 continue
-            if reading is not None:
-                key = reading.ion
-                ion_assumed[atom.label] = (key, reading.text())
-        if key is not None and caller_stated_ion and is_bare(key):
-            # a bare ion= is read the same way, and said
-            try:
-                reading = read_bare_label(key)
-            except (KeyError, ValueError) as exc:
-                raise ValueError(
-                    f"solve_magnetic(): ion={key!r} for {atom.label!r}: "
-                    f"{exc.args[0]}") from exc
-            key = reading.ion
-            ion_assumed[atom.label] = (key, reading.text())
         if key is None:
             if sites is not None or species is not None:
                 element = "".join(c for c in atom.species if c.isalpha())
@@ -1105,12 +1150,8 @@ def _magnetic_sites(phase, sites, species, ion, g=None) -> tuple[
                     f"form-factor key. Pass ion= with the oxidation state; the "
                     f"table has {offered or 'nothing for this element'}.")
             continue
-        if caller_stated_ion and key not in table:
-            # a stated ion the table cannot serve (a typo, a
-            # retired 'Ce2+') is refused here, before any candidate is built
-            raise ValueError(
-                f"solve_magnetic(): ion={key!r} for {atom.label!r}: "
-                f"{_no_row_error(key).args[0]}")
+        if caller_stated_ion:
+            _refuse_unusable_ion(key, atom.label, table)
         chosen.append((j, atom.label, key))
         if g_keys is not None and atom.label in g_keys:
             g_map[atom.label] = float(g_keys[atom.label])
@@ -1127,12 +1168,35 @@ def _magnetic_sites(phase, sites, species, ion, g=None) -> tuple[
                 g_map[atom.label] = None
         else:
             g_map[atom.label] = None
+    # one string is the ion of the sites the caller names; past the loop above
+    # with none named, it was not read
+    unread = (f" ion={ion!r} was not read: one ion is read only for the sites that "
+              f"sites= or species= names."
+              if isinstance(ion, str) and sites is None and species is None else "")
+    if contradicted:
+        _refuse_unusable_ion(ion.strip(), contradicted[0][0], table)
+    if unstated:
+        named = ", ".join(f"{lab!r} ({sp})" for lab, sp, _ in unstated)
+        if contradicted:
+            unread += (" The species of "
+                       + ", ".join(f"{lab!r} ({sp!r})" for lab, sp in contradicted)
+                       + " states another ion, which a mapping without that site keeps.")
+        need_g = (" A 4f/5f ion also needs its Landé g: g={label: g}."
+                  if any(needs_explicit_g(sp) for _, sp, _ in unstated) and g is None else "")
+        reasons = " ".join(dict.fromkeys(m for _, _, m in unstated))
+        raise ValueError(
+            f"solve_magnetic(): the site(s) {named} have a bare element "
+            f"as species, and each could carry a moment.{unread} "
+            f"{reasons} Pass ion={{label: ion}} for each magnetic site, and "
+            f"sites=[...] to leave out the ones that carry none.{need_g}")
+    if contradicted:
+        _refuse_contradicted_ion(phase, ion.strip(), contradicted, chosen, g)
     if not chosen:
         raise ValueError(
             "solve_magnetic(): no site of this phase carries a magnetic form "
             "factor. Name the sites with sites=['Mn1'] or the species with "
-            "species=['Mn'], and the form-factor key with ion='Mn3+'.")
-    return chosen, g_map, ion_assumed, g_assumed
+            "species=['Mn'], and the form-factor key with ion='Mn3+'." + unread)
+    return chosen, g_map, g_assumed
 
 
 def _k_from_the_report(evidence, top_k: int):
@@ -1232,7 +1296,7 @@ def _state_k0(parent_phase, candidate: MagneticCandidate, magnetic, magnitude,
         if seed is None:
             continue
         atoms[j] = atom.model_copy(update={
-            "moment": Moment.from_values(seed, ion, g=g_map.get(label), vary=True)})
+            "moment": Moment.from_values(seed, ion, g=g_map.get(label))})
         placed += 1
     if not placed:
         return None
@@ -1277,7 +1341,7 @@ def _state_k0_warm(parent_phase, candidate: MagneticCandidate, magnetic,
         preferred = winner_moments.get(label, (0.0, 0.0, 0.0))
         seed = warm_seed(basis, cell, preferred)
         atoms[j] = atom.model_copy(update={
-            "moment": Moment.from_values(seed, ion, g=g_map.get(label), vary=True)})
+            "moment": Moment.from_values(seed, ion, g=g_map.get(label))})
         placed += 1
     if not placed:
         return None
@@ -1538,7 +1602,8 @@ def _trial_refinement(structure, instrument, ties=None, hold=()):
     # 20-32 refits an angle left out of the covariance
     ref._auto_intervals = False
     if hold:
-        ref.hold(list(hold))
+        ref._pin([e.path for e in ref._working_table().entries
+                  if any(fnmatch.fnmatchcase(e.path, g) for g in hold)])
     for target, source, scale, offset in (ties or ()):
         ref.tie(target, source, scale=scale, offset=offset)
     return ref
@@ -1610,9 +1675,10 @@ def _fit(structure, instrument, data, plan, ties=None, limits=None, hold=()):
     even line up — measured, as a shape error, on a pattern whose first two
     detector channels were excluded.
 
-    ``hold`` is a list of globs the fit may not move, whatever a stage names
-    (``Refinement.hold``): a plan's own spelling of one cannot free it, the
-    continuation fits included.
+    ``hold`` is a list of globs the fit may not move, whatever a stage names:
+    each row it matches is pinned (``Refinement._pin``), so a plan's own
+    spelling of one cannot free it, the continuation fits included, and the
+    trial's models carry no setting the caller did not write (WP-2341, A9).
     """
     ref = _trial_refinement(structure, instrument, ties, hold)
     # ``telemetry=False`` on every fit here: a fit whose result the package
@@ -1741,7 +1807,7 @@ def _release(fitted, seeded):
             continue
         atoms.append(atom.model_copy(update={"moment": Moment.from_values(
             tuple(SOLVE_RELEASE_FRACTION * v for v in block.values()),
-            block.ion, g=block.g, vary=True)}))
+            block.ion, g=block.g)}))
     return Structure(phases=[phase.model_copy(update={"atoms": atoms})])
 
 
@@ -1755,6 +1821,30 @@ def _parent_site_ties(statement) -> tuple[tuple[str, str, float, float], ...]:
     from ..crystallography.representation.distortion import parent_site_ties
 
     return parent_site_ties([parent_atom for parent_atom, _coset in statement.site_map])
+
+
+def _reference_closing(reference_plan: RefinementPlan, caller_plan: RefinementPlan,
+                       child_structure, instrument) -> RefinementPlan:
+    """``reference_plan`` with an ``"auto"`` closing window settled as the trials settle it.
+
+    A trial's table carries the child's magnetic widths, so a caller's plan
+    that frees one settles to ``CLOSING_WINDOW_TOL`` there; the nuclear
+    reference's table has none, so left ``"auto"`` it would settle to ``None``
+    and ΔBIC would compare a χ² measured without the closing stage against
+    one measured with it (Yue's review of #1854, round 5).  The number is read
+    off the *trial's* table, built without a fit, from the caller's own
+    stages.  A value the caller set is returned unchanged.
+    """
+    from ..refine import Refinement
+    from .staged import _is_auto
+
+    if not _is_auto(reference_plan.closing_window_tol):
+        return reference_plan
+    table = Refinement(child_structure,
+                       instrument.model_copy(deep=True))._table_for(child_structure)
+    tol = caller_plan._settled_for(
+        table.would_free(caller_plan._stage_globs())).closing_window_tol
+    return replace(reference_plan, closing_window_tol=tol)
 
 
 def _without_cell(plan: RefinementPlan) -> RefinementPlan:
@@ -2781,22 +2871,24 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
 
     ``sites`` (labels) or ``species`` name the sites that carry a moment; with
     neither, every site whose species is a magnetic form-factor key is taken.
-    ``ion`` is that key — ``"Mn3+"``, or a mapping from label or species to one
-    — and is **not** ``Atom.species``.  Where a site's ion is not stated by the
-    caller here, the same fallback :func:`~rietx.crystallography.cif.
-    structure_from_cif` applies at read is applied to the candidate builder
-    too (WP-1327, the #1806 ruling): a bare element is read through
-    :func:`~.crystallography.magnetic.form_factor.read_bare_label` as its
-    most common ICSD oxidation state, reported as ``MAGNETIC_ION_ASSUMED``
-    (a warning) on :attr:`MagneticSolution.diagnostics`.
+    ``ion`` is that key — ``"Mn3+"`` for the sites ``sites`` or ``species``
+    names, or a mapping from label or species to one — and is **not**
+    ``Atom.species``.  One string with no site named is refused where the
+    species of a site taken this way states another ion.  Where a site's
+    ion is not stated by the caller here, its species is used if it states
+    one (``"Mn3+"``).  A site whose species is a bare element (``"Mn"``)
+    and that could carry a moment is refused, naming the ions to choose
+    from: the moment depends on the oxidation state, and no ion is assumed
+    (the 2026-12-20 ruling, reversing #1806;
+    :func:`~rietx.crystallography.cif.structure_from_cif` refuses the same
+    way at read).
 
     ``g`` is the Landé factor that ion needs — one float for every magnetic
     site, or a mapping from label or species to one, mirroring ``ion``.
     ``None`` (the default) is the spin-only 2 for a 3d/4d ion and is
     **refused** for a 4f/5f one (:func:`~.crystallography.magnetic.
     form_factor.needs_explicit_g`) *unless* that ion was itself not stated by
-    the caller (came from the table directly, or from the
-    ``read_bare_label`` reading above) — there its free-ion Hund's-rule
+    the caller (the site's own species states it) — there its free-ion Hund's-rule
     g_J (:func:`~.crystallography.magnetic.form_factor.assumed_lande_g`) is
     used instead of leaving every 4f/5f candidate to abstain with no route
     around it, reported as ``LANDE_G_ASSUMED``.  A caller-stated ``ion`` or
@@ -2892,21 +2984,19 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
             f"hypothesis tool — satellites, no moments — and a moment model "
             f"cannot sit beside it. Drop it and pass k= instead, which states "
             f"the same k for this workflow to build a supercell from.")
+    if rows := [r for r in structure.restraints if r.weight > 0.0]:
+        raise ValueError(
+            f"solve_magnetic(): the structure's restraints list holds "
+            f"{len(rows)} soft restraint(s) across phases. Each "
+            f"trial refines a structure of one phase restated in its magnetic "
+            f"group, whose atoms are numbered anew, so the rows would not be "
+            f"held. Refit the nuclear model without them (restraints = []) "
+            f"and pass that.")
     caveats: list[str] = []
-    magnetic, g_map, ion_assumed, g_assumed = _magnetic_sites(
+    magnetic, g_map, g_assumed = _magnetic_sites(
         parent, sites, species, ion, g)
     ion_g_diagnostics: list[Diagnostic] = []
     for _j, label, _key in magnetic:
-        if label in ion_assumed:
-            assumed_ion, reason = ion_assumed[label]
-            ion_g_diagnostics.append(Diagnostic(
-                level="warning", code="MAGNETIC_ION_ASSUMED",
-                where=[f"phases.{phase}.atoms.{_j}.moment.ion"],
-                message=(f"solve_magnetic(): site {label!r} states no "
-                         f"oxidation state, so its magnetic form factor is "
-                         f"{reason}. The moment depends on that pick."),
-                suggestion=(f"State the ion before quoting the moment: pass "
-                            f"ion={{{label!r}: '<ion>'}} to solve_magnetic().")))
         if label in g_assumed:
             g_value = g_assumed[label]
             ion_g_diagnostics.append(Diagnostic(
@@ -3104,9 +3194,11 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
                 "atoms": [a.model_copy(update={"moment": None})
                           for a in child.atoms],
                 "magnetic_symmetry": None})])
+            ref_plan = _reference_closing(nuclear_plan, plan, child_structure,
+                                          instrument)
             _r, res = _fit(bare, instrument, data,
-                           _without_cell(nuclear_plan) if extra_ties
-                           else nuclear_plan,
+                           _without_cell(ref_plan) if extra_ties
+                           else ref_plan,
                            list(extra_ties) or None, limits=limits,
                            hold=_CELL_HOLD if extra_ties else ())
             if res.status != "converged":
@@ -3616,9 +3708,9 @@ def _free_row_rank(structure, instrument, data, ref, plan, *,
             if e.path in moving and dof.match(e.path)]
     if not rows:
         return _MomentCount(0, caller_fixed, None)
-    reach = table._C.tocsr()[[i for i, _p in rows], :].toarray()
-    cols = np.flatnonzero(np.any(reach != 0.0, axis=0))
-    reach = reach[:, cols]
+    index = [i for i, _p in rows]
+    cols = np.flatnonzero(np.any(
+        table.reach_block().tocsr()[index, :].toarray() != 0.0, axis=0))
     model = compile_model(structure, instrument, data, mode="rietveld",
                           two_theta_limits=limits)
     where = [(int(p.split(".")[1]), int(p.split(".")[3]),
@@ -3644,6 +3736,8 @@ def _free_row_rank(structure, instrument, data, ref, plan, *,
             scale = table._value_scale.get(path)
             theta[c] = value if scale is None else value / scale
         values = table.decode(theta)
+        # C on an affine table; a moment a formula sets has its row only here
+        reach = table.finite_slopes(theta).tocsr()[index, :].toarray()[:, cols]
         blocks = []
         for ip in sorted({w[0] for w in where}):
             grads = model.moment_f2_grads(ip, values)

@@ -1,6 +1,6 @@
 # WP-2368 — a Pawley background that falls is shown, and a caller can stop it
 
-Milestone: unscheduled · Status: 🔄 2026-12-20 — Part A built as `y_background_esd`; Part B's penalty rows built, no caller yet; decision 3 (the GUI band) asked 2026-12-20; the remedy next
+Milestone: unscheduled · Status: 🔄 2026-12-23 — Part A built as `y_background_esd`; Part B's penalty rows built, no caller yet; decision 3 (the GUI band) waits on the maintainer, pictures up 2026-12-23; the remedy next
 Track: What fires, and what stays silent
 Depends on: — (2062 soft: Pawley as the structure-free default widens who meets this)
 Priority: P2 2026-12-10 — a silent wrong answer on a path fewer fits run: on a crowded pattern the extracted intensities come out 1.4 to 57 times the truth at high angle, `usable`, Rwp unchanged
@@ -360,7 +360,7 @@ Each comes with its measurement, at the task that needs it.
       (`PawleyBlock.penalty_cols`/`penalty_scale`), row `pawley_penalty` (§ Part B rows)
 - [ ] The remedy, recorded on the result: that it ran, its weight, what was held. Its esds by
       coverage of cell and intensity over at least 50 seeds
-- [ ] Decision 3
+- [ ] Decision 3. It waits on the maintainer: [the review page](https://github.com/yue-here/rietx-review/blob/03c9054f136c384a3abb163e2162f2f7119f1bfe/2368/README.md), 2026-12-23
 - [ ] Manual: the equation with its source and its limits. `_audit` rows. One skill reference row.
       Part A's half landed 2026-12-12: equation `est-background` in `theory/esds.md`, the field and
       its two blind spots in `reference/derived.md` § The background of a Pawley fit, one row in
@@ -380,6 +380,7 @@ Each comes with its measurement, at the task that needs it.
 ```sh
 .venv/bin/python docs/wp/2368-probe/background_band.py . /tmp/band.csv
 .venv/bin/python docs/wp/2368-probe/stress.py .
+.venv/bin/python docs/wp/2368-probe/band_like_for_like.py .
 .venv/bin/python docs/wp/2368-probe/penalty_shift.py .
 .venv/bin/python docs/wp/2368-probe/standards_band.py .
 .venv/bin/python docs/wp/2368-probe/intensities.py .
@@ -401,6 +402,50 @@ Each comes with its measurement, at the task that needs it.
 - `docs/practice.md` § The background in a structure-free fit.
 
 ## Handover log
+
+### 2026-12-23 — decision 3 drawn: a review page with today's band, (a) and (c)
+
+The maintainer can now choose the Pawley background band from pictures. **The choice waits on
+the maintainer**, and nothing in the product changed. The page is
+[2368 in rietx-review](https://github.com/yue-here/rietx-review/blob/03c9054f136c384a3abb163e2162f2f7119f1bfe/2368/README.md). It shows today's band, option (a) and
+option (c) on two fits, each refined in the real GUI: measured corundum with an
+`auto_background` P-spline, and seed 1 of the probe's "crowded" case. Options (b), (e) and (f)
+are in words, and (d) is dropped there in one line.
+
+**Measured, the healthy fit like for like** (`band_like_for_like.py` and its `.txt`, Windows 11,
+`[dev]`, Python 3.12). Both esds come from one Pawley fit, on the last solve's own columns, as a %
+of the fitted background. This is the number the brief of 2026-12-20 said was missing.
+
+| One esd, median over the channels | Every row (today) | Data alone (a) | Ratio |
+|---|---|---|---|
+| corundum, whole range | 5.0 % | 9.2 % | 1.8 |
+| corundum, last tenth | 7.7 % | 17.6 % | 2.3 |
+| seven standards, whole range | 0.6 to 5.0 % | 1.0 to 9.2 % | 1.6 to 1.9 |
+| seven standards, last tenth | 1.3 to 7.7 % | 1.8 to 17.6 % | 1.6 to 2.6 |
+| "crowded" seeds 1 and 2, last tenth | 25 to 28 % | 7400 to 8100 % | about 290 |
+
+**What the pictures show**, at ±3 esd. On corundum (a) is wider and bumpier, and it leaves the top
+of the graph only in the last degree. On the crowded fit the true background over the last tenth
+is about 205 counts and the fitted one 26. Today's band there is ±22 counts and contains the true
+background at no channel. Under (a) it is ±6400 counts, off the graph from about 24°, and contains it at every
+channel. The options differ visibly at the page's size on the crowded case. On corundum the
+zoom is needed. The page recommends (a), and the pictures strengthen the lean. (c) wins if
+corundum's wider band reads as alarming.
+
+**For whoever builds (a): serve the result's field. Do not recompute it in the route.** The
+GUI's working table frees `instrument.profile.u`, `.x` and `.y` on corundum, and the last solve
+had held them. Recomputed on the working table, the data-only esd reads 248 % over the last
+tenth, against the field's 17.6 %. The same three columns take today's drawn band from 7.7 to
+13.2 %, so corundum's drawn band widens by 1.3 there. Two gaps follow from serving the field:
+a reopened project has no result until the next Refine, and a pending hold (`?hold=`)
+cannot move a stored number. Neither is designed.
+
+**How the pictures were made.** A local patch to `gui/session.py` and `next/Background.svelte`
+served and drew the second array. It was never committed. Page, probe script and this file are
+the whole change. PR #2530.
+
+*Next.* The maintainer's answer on decision 3, then its build. Part B's remedy does not wait on
+it (2026-12-20, **Next**).
 
 ### 2026-12-20 — Part B's penalty rows built; the GUI band goes to the maintainer
 
