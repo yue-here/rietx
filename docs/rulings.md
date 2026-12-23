@@ -100,7 +100,7 @@ Claude, and listed under **Settled for you**.
   diagnostic text, result and report fields) are settled in their PR with a blind check. He
   reads the whole diff once per release. Source: [RELEASING.md](RELEASING.md) step 2.
 - **2026-11-22, Yue.** A row settled by Claude under an explicit delegation of his counts as
-  his approval: `approved_by` stays `"maintainer"` and its date is the settlement's. Source:
+  his approval: `approved_by` stays `"maintainer"` and its date is the settlement's.
   [WP-2238](wp/2238-the-decision-funnel.md).
 - **2026-10-31, Yue.** Clear-cut pull requests may always be merged. Releases and tags stay
   his. (recorded here)
@@ -240,7 +240,8 @@ These files carry his rulings and are the authority.
 - The GUI: `gui/STYLE.md`, each rule tagged with his ruling and date, and
   [gui-overhaul.md § The rebuild](milestones/gui-overhaul.md#the-rebuild) (autosave, caveats
   shown beside Adopt and never gating it, the prototype as the ruling for every visible
-  difference).
+  difference). What reading a file changed shows where it is chosen and in Report
+  (2026-12-23, [WP-1933](wp/1933-the-cif-module-beyond-the-structure-block.md)).
 - Series: [series.md § The rules](milestones/series.md#the-rules) and § Ruled after the open.
 - Parametric refinement: [parametric.md § Scope](milestones/parametric.md#scope) (machinery
   for expert users on rietx's own terms, never TOPAS parity).

@@ -1,6 +1,6 @@
 # WP-1933 — the CIF module beyond the structure block: the pattern block, the multi-block layout, and the validation hook
 
-Milestone: unscheduled · Status: 🔄 2026-12-22 — a cell item left out is filled from the space group or refused (PR #2499; a magCIF waits for Mike); C-e waits on 1918's I-c; #752's reading settled by Claude 2026-11-16, unbuilt
+Milestone: unscheduled · Status: 🔄 2026-12-22 — a cell item left out is filled from the space group or refused (PR #2499; a magCIF waits for Mike), and the GUI says so (2026-12-23); C-e waits on 1918's I-c; #752's reading settled by Claude 2026-11-16, unbuilt
 Track: Coming from another code
 Depends on: 1319 (#756, #752)
 Priority: P2 2026-10-09 — was P3 until 1319 landed the registry, number rule and structure block it builds on; #756's later chunks, a named user waiting
@@ -294,6 +294,61 @@ the NAC + CaF₂ file reads back with its su.
 
 ## Handover log
 
+### 2026-12-23 — the GUI says what reading a file changed
+
+The window dropped every note a CIF's reader made. A rutile file without its b opened as if the file
+stated b. New project now has a line under the phase, `b: missing cell parameter taken from the
+space group`, and the reader's sentence in a fold below it. After `Create project` the Report tab
+has the row and the status bar counts it.
+
+*Ruled by Yue 2026-12-23*, between three pictures: option C, "the line in New project plus the lasting
+row in Report with the status bar count". A was the line alone. B was the row alone. A CIF read into
+an open project (`Replace from CIF…`, `Add one from a CIF…`) gets the count and the row, and no notice
+in Parameters. This extends his ruling of 2026-12-12 for a pattern file and an old log
+([WP-1522](1522-the-gui-says-what-the-read-repaired.md)). The pictures are in the private review
+repo, under `1933/`.
+
+*Where a note is kept.* The history step that read the file holds its reader's list, in the `diagnostics`
+and `notes` fields a node already has. No stored format changes. `RefinementTree._file_diagnostics`
+walks back from the head to the last step that read a CIF and the last that read an instrument
+profile. So a reopen keeps the rows, an undo takes them away, and a clean file clears them. A row
+follows its phase by name and its atom by label, and goes when they do. The project document carries
+the list as `file_diagnostics`. The caller says which files a step read with
+`history.tree.model_read_from`, a context round the call, so no public verb gained a keyword.
+
+*Settled by Claude*, under his ruling and WP-1522's.
+
+- A warning or an error gets a line. An info stays in the fold and in Report, since the status bar
+  counts warnings and errors alone. The alternative was a line for each, so four respelt atoms would
+  have made four lines.
+- Notes of one kind share a line that names each thing: `Ti1, O1: …`. Six are named, then a count.
+- The instrument profile is in, by the same mechanism, in both places.
+- The series list is in, as a line and a fold under the table in the panel's own styles. Its lasting
+  record is the row in each pattern's result. A series read back from the project has no line until it
+  is run, because the note is not stored with it.
+
+*Tests.* `test_gui_read_notes.py` (14, the routes and the row that follows its phase),
+`test_gui_read_notes_browser.py` (6, real clicks in chromium, skipped in CI), `readnotes.test.ts` and
+one case in `report.test.ts`. The 17 Python cases written first all failed on the tree without the change.
+
+*Code review* (`/code-review high --fix`), five findings. Four fixed, each with a test: an adopted
+indexed cell kept the replaced phase's rows; a row pointed at the wrong atom after one was deleted;
+of two phases with one name, the one that stayed could take the other's row; and a preset instrument
+kept the old file's row. **Left**: `Refinement.merge` takes the model from the preferred side, and the
+rows follow the first parent, so after a merge the rows can be the other side's or missing. The
+window has no merge, so this needs a script. The merge step does not record its side.
+
+*Measured*, `[dev]` venv, macOS arm64, on main `87bb88cb1` with #2499 and #2500 merged in. Fast suite:
+20189 passed, 580 skipped, 31 xfailed, 1 failed. The failure was the check for the package's old
+names, one of which is also the mineral the new tests had used. They use zircon now, and that check
+and the new tests pass. The suite was not run again, since only those two test files changed.
+Vitest: 1279 passed.
+
+*Gotcha.* `gui-guide.md` stands at 49 997 characters of its 50 000. The next sentence there needs a
+split or a cut.
+
+*Next*: the merge above, if a script user meets it. The 2026-12-22 entry's list stands.
+
 ### 2026-12-22 — a CIF cell value left out is filled from the space group or refused (PR #2499)
 
 A CIF that forgets one of its six cell numbers used to read as a cube of 1 Å, with nothing said, and
@@ -377,7 +432,7 @@ malformed source was reported as a bad value of the missing tag; `docs/rulings.m
 ceiling, paid for by folding two pairs of entries. **Left, and Yue's**: the GUI's CIF import drops the
 reader's whole `diagnostics` list (`gui/imports.py`, `_read_cif`, and `gui/session.py`, `_structure_form`),
 so a filled b shows there as if the file stated it. Every CIF repair is dropped the same way.
-Where the import shows them is a visual question.
+Where the import shows them is a visual question. Yue answered it on 2026-12-23 (the entry above).
 
 *Other readers of a cell.* A GSAS-II project and a GSAS experiment file with no readable cell are
 refused by name already. A `.rex` project's schema requires all six. `read_pdcif` reads no cell. A
@@ -410,7 +465,7 @@ second makes `test_a_dotted_cell_is_not_called_absent_only` assert the cell read
 drops the `dotted` clause of `_fill_cell`, and gives `_left_out` and `_impossible_cell` #2474's
 `spelled` map, so that a message names the file's own tag.
 
-*Next*, in order: Mike's answer; the GUI import above; the update to #2474 above; then the 2026-11-29 entry's list.
+*Next*, in order: Mike's answer; the update to #2474 above; then the 2026-11-29 entry's list.
 
 - **2026-12-20** — Yue ruled which origin a CIF's bare two-origin symbol names when the
   file has no operator loop and no Hall symbol: origin 1 with a warning, as Rule 1 says for a
