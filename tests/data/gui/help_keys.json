@@ -230,6 +230,7 @@
   "diagnostics:PATTERN_ROWS_DROPPED",
   "diagnostics:PATTERN_SCAN_REVERSED",
   "diagnostics:PATTERN_SIGMA_CONSTANT",
+  "diagnostics:PATTERN_SIGMA_FROM_DENSITY",
   "diagnostics:PATTERN_SIGMA_NONPOSITIVE",
   "diagnostics:PATTERN_SUB_POISSON",
   "diagnostics:PATTERN_TOTAL_SCATTERING",
