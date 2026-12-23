@@ -6938,7 +6938,8 @@ def _write_foreign(kind: str, project: Project, target: Path,
                                strict=False)
         elif kind == "gsas2":
             write_gsas2_phase_cif(ref.structure, main, diagnostics=notes)
-            write_gsas2_instprm(ref.instrument, second, diagnostics=notes)
+            write_gsas2_instprm(ref.instrument, second, diagnostics=notes,
+                                strict=False)
         else:
             # the file's name as DESCR, a card's 66 latin-1 columns: a name
             # that does not fit leaves the title empty rather than refusing
