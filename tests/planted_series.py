@@ -291,7 +291,7 @@ def cubic_model(start_t: float = 900.0) -> tuple[Structure, rx.Instrument]:
 def refine(series: PlantedSeries, **kw) -> rx.SeriesResult:
     """``refine_sequential`` with the fixed cubic model, the fixture's protocol.
 
-    ``mccusker_default`` on the first pattern, ``refit="single"`` after it,
+    ``mccusker_default`` on the first pattern, ``staged=None`` after it,
     forward, reseed on: the defaults, so the fixture measures what a plain
     call carries, on the numpy path (:func:`numpy_path`).  ``kw`` goes to :func:`rietx.refine_sequential`.
     """

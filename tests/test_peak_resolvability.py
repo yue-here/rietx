@@ -28,7 +28,7 @@ from tests.peak_pictures import draw_pick
 LAM = 0.825739
 SI_CIF = ("data_Si\n_cell_length_a 5.4311\n_cell_length_b 5.4311\n_cell_length_c 5.4311\n"
           "_cell_angle_alpha 90\n_cell_angle_beta 90\n_cell_angle_gamma 90\n"
-          "_space_group_IT_number 227\n_symmetry_space_group_name_H-M 'F d -3 m'\n"
+          "_space_group_IT_number 227\n_symmetry_space_group_name_H-M 'F d -3 m:2'\n"
           "loop_\n_atom_site_label\n_atom_site_type_symbol\n_atom_site_fract_x\n"
           "_atom_site_fract_y\n_atom_site_fract_z\n_atom_site_B_iso_or_equiv\n"
           "Si1 Si 0.125 0.125 0.125 0.5\n")

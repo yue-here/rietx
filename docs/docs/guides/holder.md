@@ -21,7 +21,7 @@ instrument.extra_components = [rx.PeakComponent(
     center=rx.Parameter(value=44.6, min=44.4, max=44.9, unit="deg"),
     area=rx.Parameter(value=10.0, min=0.0, unit="counts*deg"),
     fwhm=rx.Parameter(value=0.1, min=0.02, max=0.4, unit="deg"))]
-assert instrument.extra_components[0].center.vary is False
+assert instrument.extra_components[0].center.vary is None
 ```
 
 `center` is the line's 2θ for Kα1, and `area` its integrated intensity in counts·degrees.
@@ -31,7 +31,7 @@ A wide bound makes a wide window, so give the range you believe.
 `label` is free text, shown in the fit's messages and never part of a parameter's name.
 
 The parameters are named `instrument.extra_components.0.center`, `.area`, `.fwhm` and `.eta`, numbered by the peak's place in the list.
-All four start fixed, and a declared peak with zero area changes nothing.
+All four are left to the plan (`vary=None`), and a declared peak with zero area changes nothing.
 
 The holder diffracts the same Kα2 the sample does, so rietx places an image of the line at each emission line by default.
 Set `all_lines=False` for a line that is not diffraction, such as fluorescence or a detector artefact.

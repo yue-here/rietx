@@ -296,6 +296,24 @@ def test_a_mantid_xye_y_unit_decides_and_a_mantid_header_alone_does_not(
     assert silent.axis == "tof" and silent.intensity_basis is None
 
 
+@pytest.mark.parametrize("unit,basis", [
+    ("Counts per (microsecond)", "density"), ("counts µs⁻¹", "density"),
+    ("Counts us", None), ("Counts per millisecond", None), ("counts/ns", None),
+    ("Counts per TOF", None), ("counts/µs²", None),
+    ("Counts per microAmp.hour", "counts"), ("Counts per second", "counts")])
+def test_an_xye_y_unit_is_read_by_the_shared_unit_reading(unit, basis,
+                                                          tmp_path):
+    """``.xy`` reads its y unit through ``base.basis_from_unit``, the function
+    the NeXus reader calls (#2328 round 1, item 2): a µs as a bracketed or
+    −1-power denominator is a density, and a unit with a time word that
+    reading does not understand, a µs that is no denominator or a count per
+    another unit of time, is undetermined where it read as a count before, so
+    a fit stops until the caller declares the basis."""
+    pat = rx.read_pattern(str(_xye(tmp_path, "u.xye",
+                                   HEAD + (f"' The Y-axis unit is: {unit}",))))
+    assert pat.axis == "tof" and pat.intensity_basis == basis
+
+
 # ------------------------------------------------------- the width itself
 def test_the_channel_width_is_measured_from_the_patterns_own_abscissa():
     """Edges at the midpoints of the neighbours, which is the convention that
@@ -400,7 +418,7 @@ def test_an_undeclared_bank_is_refused_before_any_work(tmp_path):
     assert read.intensity_basis is None
     events: list = []
     ref = rx.Refinement(silicon(), bank())
-    msg = _refused(lambda: ref.fit(read, events=events.append),
+    msg = _refused(lambda: ref.fit(read, events=events.append, plan="mccusker_default"),
                    "Refinement.fit()")
     assert ref.history is None and events == []   # no tree opened, no event
     for needle in ("'counts'", "'density'", "bin width", "2.8 Å²", "true 0.5",

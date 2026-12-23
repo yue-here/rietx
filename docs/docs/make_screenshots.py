@@ -324,15 +324,15 @@ def _wait_idle(page, url: str, head_before: str | None) -> None:
             raise TimeoutError("the run did not finish within 900 s")
         page.wait_for_timeout(500)
     if frame["head"] == head_before:
-        raise RuntimeError("Refine committed no node: the click did not run a fit")
+        raise RuntimeError("Run plan committed no node: the click did not run a fit")
     # the curves arrive on the run's own reload, one fetch after the state
     page.wait_for_timeout(2_500)
 
 
 def _refine(page, url: str) -> None:
-    """Press Refine in the action bar, with its default choice."""
+    """Press Run plan in the action bar."""
     head = page.request.get(f"{url}api/run/state").json()["head"]
-    page.click(".actions button.refine")
+    page.click(".actions button.plan")
     _wait_idle(page, url, head)
 
 
@@ -493,8 +493,8 @@ def main() -> int:
                 _refine(page, url)
                 _pass(page, "refitted", theme)
 
-                # The curves die with the checkout, so every shot that shows
-                # them is already taken by here.
+                # The checkout moves the window to another step, so every shot
+                # of the whole fit is already taken by here.
                 _fork(page, url)
                 _pass(page, "forked", theme)
 

@@ -229,7 +229,7 @@ The variables are the refined numbers, declared by the `variables` keyword of `J
 - Each variable is one column of the fit, `vars.<name>`, however many formulas name it.
   A Debye temperature read by a cell formula and a Biso formula is one number.
 - A stage that frees a formula's target frees the variables it names.
-  A variable declared `vary=False` stays fixed there, and a glob naming `vars.<name>` frees it.
+  A variable declared `vary=False` stays fixed under every plan.
   A variable no stage freed is named by `VARIABLE_NOT_FREED` ([Range and visibility warnings](#range-and-visibility-warnings)).
 - A variable may not share its name with a coordinate column, and a variable no formula names is refused.
 - A formula equation with `target=None` drives nothing.
@@ -323,7 +323,7 @@ assert joint.parametric[0].reference == {"xa": 0.0, "xb": 0.0, "xc": 0.0}
 
 `structure` may be a list, one `Structure` per pattern, wherever the patterns should start from different values: a library whose cells span a few per cent, or a ramp whose first and last patterns are far apart.
 The structures are one model with different values.
-They must agree on phase count, space group, sites and every shared path, and may differ only where a path is per-pattern: the scales, anything under `instrument.`, a `Declaration.per_pattern` entry, or a parametric target.
+They must agree on phase count, space group, sites and every shared path, and may differ only where a path is per-pattern: the scales, the preferred orientation, anything under `instrument.`, a `Declaration.per_pattern` entry, or a parametric target.
 The coefficients start from the least-squares fit of the declared form to the targets' starting values, so starting cells placed on the expected line start the coefficients on it.
 A shared path whose starting values differ is refused, naming the path, the patterns and the three ways out.
 
@@ -384,7 +384,7 @@ The rest need the patterns:
 | a coordinate degree of freedom whose atom the starting structures place differently | start every pattern with the atom in one place |
 | two declarations with one name, a coefficient path that already exists, or two declarations on one target with overlapping subsets | a name each, and disjoint `patterns` per target |
 | a list of starting structures whose length is not the instrument count, or which differ in phases, space group or atoms | one `Structure`, or one per pattern of one model |
-| starting structures that differ in a field that is not a parameter, such as a texture axis, a declared extinction or Stephens block, the restraints or a rigid body's orientation | the same field in every structure wherever it shapes a shared parameter, or that part made per-pattern; parameter values, bounds and vary flags, the phase's `name` and `particle_radius_um` may always differ |
+| starting structures that differ in a field that is not a parameter, such as a declared extinction or Stephens block, the axis of a preferred orientation you shared, the restraints or a rigid body's orientation | the same field in every structure wherever it shapes a shared parameter, or that part made per-pattern; parameter values, bounds and vary flags, the phase's `name` and `particle_radius_um` may always differ |
 | starting structures that disagree on a shared path | one value, a per-pattern override, or a declaration on that path |
 | a `Declaration` whose `per_pattern` makes a linear equation's coefficient per-pattern | keep its `vars.<name>_<j>` shared; a formula's variable may be per-pattern |
 
@@ -508,11 +508,12 @@ If the equation should hold only where the phase is measured, narrow the subset 
 When no subset pattern sees the phase, the warning says the equation itself is not measured, and its coefficients stay where they started.
 
 [`VARIABLE_NOT_FREED`](diagnostics-series.md#variable_not_freed) is a warning, one per declaration, when no stage of the plan freed one of its coefficients.
-This happens when no stage reaches the target, or when a formula's variable was declared `vary=False`.
+This happens when no stage reaches the target.
+A coefficient you fixed, with `vary=False` or `JointRefinement.hold`, is not named.
 `where` names each such coefficient, and `value` counts them.
 Each kept its starting value, so the equation's value at each pattern is not a measurement.
-A stage whose `turn_on` names the target frees the coefficients, and a stage naming `vars.<name>` frees a variable declared `vary=False`.
-On the same held variable, the suggestion of [`PARAMETRIC_FORM_REJECTED`](diagnostics-series.md#parametric_form_rejected) names it before it suggests revising the formula.
+A stage whose `turn_on` names the target frees the coefficients.
+On the same coefficient, the suggestion of [`PARAMETRIC_FORM_REJECTED`](diagnostics-series.md#parametric_form_rejected) names it before it suggests revising the formula.
 
 ## Form test
 

@@ -75,6 +75,7 @@ either's code; nothing is ported.
 - S/L ↔ H/L interchangeability: WP-2012.
 - FPA and the full axial model (Cheary & Coelho 1998): § v2+.
 - Magnetic peak widths: WP-1343.
+- A propagation-vector phase (WP-1326), left out on purpose: a k-vector description has no magnetic site block, so the finding never fires there, and its satellites would read as nuclear-only anchors beside a magnetic-group phase (#1493 round 3, follow-up 3).
 
 ## Tasks
 

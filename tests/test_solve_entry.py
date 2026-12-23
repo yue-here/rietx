@@ -30,7 +30,13 @@ import pytest
 
 import rietx as rx
 from rietx import runs
-from rietx.history.events import KIND_SINCE, EventKind, EventRecord, read_events
+from rietx.history.events import (
+    EVENT_SCHEMA_VERSION,
+    KIND_SINCE,
+    EventKind,
+    EventRecord,
+    read_events,
+)
 from rietx.model import compiled
 from rietx.optimize.cancel import CancelToken
 from rietx.solve import cluster as cl
@@ -153,7 +159,8 @@ class Nac:
 
         data, st, ins = build_nac_inputs()
         ref = rx.Refinement(st, ins, history=False)
-        res = ref.fit(data, mode="pawley", two_theta_limits=NAC_LIMITS, telemetry=False)
+        res = ref.fit(data, mode="pawley", two_theta_limits=NAC_LIMITS, telemetry=False,
+                      plan="mccusker_default")
         assert res.status == "converged"
         self.cost = SolveCost.from_pawley(ref, data)
         self.phase = ref.fitted_structure.phases[0]
@@ -579,7 +586,7 @@ def test_read_events_validates_the_version_against_the_kind(tmp_path, acr_run):
     (run,) = runs.discover(root)
     got = read_events(run.path / runs.EVENTS_FILE)
     assert {e.kind for e in got} >= {"solve_start", "solve_step", "solve_end"}
-    assert {e.v for e in got} == {"4"}
+    assert {e.v for e in got} == {EVENT_SCHEMA_VERSION}
     with pytest.raises(ValueError, match="arrived in version 4"):
         EventRecord.model_validate({"v": "3", "t": 1.0, "kind": "solve_step"})
     with pytest.raises(ValueError, match="whole number"):

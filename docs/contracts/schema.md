@@ -1187,6 +1187,30 @@ consumer that switched exhaustively on the background's ``kind`` now has a
 case it has never seen. Nothing existing changes meaning, and an older build
 refuses a document carrying the new kind.
 
+Also in 0.64 (WP-2341, Yue's rulings of 2026-12-07, D3): ``Parameter.vary``
+is the caller's refine setting and takes three values.  ``True`` refines the
+parameter in every fit, ``False`` fixes it, and ``None``, the new default,
+leaves it to the plan.  ``BodyTorsion.vary`` and ``RigidBody.rotation_vary``
+take the same three values, and ``Moment.vary`` combines its components'
+(``schemas.common.combined_setting``).  ``Structure`` and ``Instrument`` gain
+``schema_version``, stamped with this constant.  A ``Structure`` or
+``Instrument`` dump carrying no stamp, or one older than
+``VARY_SETTING_SINCE`` (0.64), has every flag read as ``None``: before it
+every model wrote ``vary`` on every parameter and no ``fit()`` read it.  A
+fragment saved alone, such as one ``Phase``, is read as written.  The schema's
+own defaults and the bare-float coercions write ``None`` where they wrote
+``False``, and the helpers ``BackgroundChebyshev.with_terms``,
+``BackgroundPSpline.for_range`` and ``StephensStrain.isotropic`` write ``None`` where they
+wrote ``True``.  ``NodeAction.unset`` records the paths a ``set_vary`` node
+returned to the plan.  An older build refuses a model carrying the stamp.
+
+Also in 0.64 (WP-2073, the follow-up on #1477): ``QuantitativePhaseAnalysis.scale_cov``,
+the covariance of the scales the fractions were formed from, and
+``QuantitativePhaseAnalysis.scale_cov_paths``, the scale path of each of its
+rows. Additive and defaulted to ``None``, the 0.25 → 0.26 rule: ``None`` where
+no covariance reached the fractions and in a result written before the fields.
+An older build refuses a result carrying either key.
+
 Also in 0.64 (#1576, WP-2018 question 6, ruled by Mike 2026-11-18):
 ``MomentAngleTest.flat_rotation``, on a passing round the flat-rotation check
 of each three-DOF site its angles move that has a flat axis
@@ -1230,8 +1254,24 @@ means the gain the candidate's bounds let it reach, so a saved number does
 not compare with 1.14.0's.  An older build refuses a document carrying
 either new key.
 
+Also in 0.64 (WP-2344): ``DataSupport.shells``, the measured reflections cut
+into equal-count shells of d, each a ``DataSupportShell`` carrying its d limits
+(``d_res_low``, ``d_res_high``), its reflection count and its share of the
+Altomare count.  Additive and defaulted to ``None``, the 0.25 → 0.26 rule; an
+older build refuses a result carrying the key.
+
 Also in 0.64 (WP-2317, R6's record): ``StageResult.shift_over_esd``, the
 largest shift over its esd in the last undamped step the shift test read,
 the number it compared with ``shift_over_esd_tol``.  Additive and defaulted
 to ``None``, the 0.25 → 0.26 rule; an older build refuses a record carrying
 the key.  ``Refinement.fit``, ``run_stage`` and the joint fit write it.
+
+Also in 0.64 (WP-2018 C12, the maintainer's ruling of 2026-11-17):
+``StageResult.strain_start_moved``, a mapping from each Stephens DOF path a
+stage moved onto the isotropic ray before solving to the value it held when
+the stage first moved it, because under the LM driver a block that starts a
+stage outside its positivity cone is moved inside it (``StageResult.seeded``
+holds the values written). Additive and defaulted to ``None``, "a result
+stored before the field", the 0.25 → 0.26 rule; every runner writes a mapping,
+empty on a stage that moved nothing. An older build refuses a record carrying
+the key.

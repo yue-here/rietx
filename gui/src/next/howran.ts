@@ -34,6 +34,7 @@ function nameList(names: readonly string[]): string {
 /** The words for how a fit ran, or `""` when there is nothing to say. */
 export function howWords(how: HowRan | null | undefined, corpus: HelpCorpus | null): string {
   if (!how) return "";
+  if (how.reason === "asked") return "All at once";
   if (how.ran === "one_stage") return "One stage: the model had converged";
   if (how.reason === "fallback") {
     return how.diverged ? "In stages: the one-stage re-fit diverged"
