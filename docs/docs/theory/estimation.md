@@ -248,7 +248,11 @@ The other is the floor on the Gaussian width at every reflection,
 solved again over the bounds and the rows together. That is a least-squares
 problem with linear inequality constraints. It is solved exactly by Lawson and
 Hanson's reduction to a least-distance problem and then to non-negative least
-squares {cite}`lawson1974`. A step that crosses no row is the bounded step
+squares {cite}`lawson1974`. A large Pawley fit first eliminates the
+intensities no row reaches, each held on its floor or solved for. Where two
+reflections coincide, that elimination has no unique solution, and the step is
+reached through a sequence of slightly damped problems, whose damping vanishes at the
+answer {cite}`rockafellar1976`. A step that crosses no row is the bounded step
 unchanged. The rule before truncated the bounded step at the first row it
 crossed, and that stalled wherever the optimum lay on a row's face. The
 Stephens cone keeps its iterates off the face instead. A reflection's width there goes

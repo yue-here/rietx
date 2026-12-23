@@ -8023,7 +8023,8 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.optimize.bccg._PCG_TOL", "constant", tier=3, value=1e-10,
         evidence=("WP-1953: FAP.XRA Pawley (343 columns) and 11-BM NAC Pawley; BCCG's 1e-2 stop "
                   "took 341 evaluations against 20 on FAP's profile stage; second pass owed "
-                  "(refits of three families on either side)"),
+                  "(refits of three families on either side). It also ends "
+                  "lm._proximal_block_step (WP-2315)"),
         grounds=("A solver-path switch no refiner has a view on; kept at tier 3 until refits of "
                  "three families on either side give one answer (B10, ruled 2026-10-19)."),
         approved="2026-10-19"),
@@ -8506,7 +8507,9 @@ ROWS: tuple[Row, ...] = (
                   "pass is certified by an exact read of the eliminated block's optimality "
                   "conditions, or, where a sign fails by a rounding, by the projected CG's same "
                   "active set accepted only within lm._POLISH_FEASIBLE/_POLISH_STATIONARY; an "
-                  "unsettled one takes the dense route, bit for bit "
+                  "unsettled one takes lm._proximal_block_step, whose every pass this cap also "
+                  "bounds, certified the same way where the block factors and else by its miss "
+                  "of the unshifted conditions, and then the dense route "
                   "(test_an_unsettled_block_step_is_the_dense_step_bit_for_bit). The two routes "
                   "agree to rounding, not to the bit: WP-2315, on a user's Stephens Pawley fit "
                   "(742 and 1 655 columns, macOS arm64), eight captured steps agreed to "
@@ -8515,7 +8518,30 @@ ROWS: tuple[Row, ...] = (
                   "(0.05-0.08 s at 1 655 columns), one handed to the projected CG walks 4-12 "
                   "more, and the dense route costs 3.7-4.6 s there. Since the next guess reads the failed signs "
                   "(6th session) the 54 constrained steps of two such fits took 2-7 passes, "
-                  "none fell back, and 12 captured steps were bit-identical to the CG re-check's")),
+                  "none fell back, and 12 captured steps were bit-identical to the CG re-check's. "
+                  "Once coincident intensities carried no restraint (1.14) 27 of that user's 44 "
+                  "constrained steps did fall back (2026-12-23)")),
+    Row("rietx.optimize.lm._PROXIMAL_PASSES", "constant", tier=1, value=40,
+        evidence=("arithmetic: a cost bound on lm._proximal_block_step, past which the dense "
+                  "route takes the step. A step is returned only where the shift's part of its "
+                  "miss of the unshifted model's optimality conditions is under bccg._PCG_TOL of "
+                  "the gradient and each sign holds to lm._POLISH_STATIONARY, so the cap moves cost, and on an exactly singular block which of "
+                  "the equal minimisers is returned (test_the_proximal_schedule_moves_cost_alone "
+                  "holds four schedules to one model value, shift-test reading and set of positions "
+                  "held whole, and each position's summed intensity to 1e-6 esd). "
+                  "WP-2315, macOS arm64: 19 captured "
+                  "steps that reached it on docs/wp/2317-probe's synthetic P2_1 2_1 2_1 cell (928 and 1 621 columns) took "
+                  "8-14 passes and 0.07-0.9 s, the dense route 2.8-28 s on each, and "
+                  "whole fits of that cell by either route agree to 4e-6 esd")),
+    Row("rietx.optimize.lm._PROXIMAL_SHIFTS", "constant", tier=1,
+        value=(0.1, 0.01, 0.001, 0.0001, 1e-05, 1e-06, 1e-07, 1e-08),
+        evidence=("arithmetic: the schedule of the proximal point iteration (Rockafellar 1976, "
+                  "SIAM J. Control Optim. 14, 877), whose answer is certified on the unshifted "
+                  "model (test_coincident_reflections_do_not_need_the_dense_route), so it moves "
+                  "cost, and on an exactly singular block which equal minimiser is returned "
+                  "(test_the_proximal_schedule_moves_cost_alone). WP-2315: of 19 captured steps at lambda = 0, falling by a "
+                  "hundredth a pass left 12 with an unsettled active set and by a tenth 3, "
+                  "which going back one shift then settled")),
     Row("rietx.optimize.lm._EIGEN_CUT_PER_ROW", "constant", tier=1, value=2.220446049250313e-16,
         evidence=("numerical floor: eps*m, the rounding error of one inner product over m terms "
                   "(Higham 2002 §3.1; docstring)")),
