@@ -3569,6 +3569,28 @@ New lines keep arriving in the meantime. One process writes and every other one 
 No refinement program was found that shows a run another process is doing. The search covered this
 file's entries on TOPAS, GSAS-II and FullProf and no new reading of their manuals.
 
+## What a program shows beside a running series, and how much room its graphs get
+
+Surveyed 2026-12-23 for WP-2411: how wide the graphs open beside a series' table. The first
+question was what stays on screen while the patterns are fitted, the second what share of the
+window the graphs take before anyone drags anything.
+
+| Program | On screen while a series runs | The graphs' opening room | Status |
+|---|---|---|---|
+| GSAS-II 5.8.4 | a progress dialog: a table of R factors with one column per recent pattern (three by default), a 300 × 200 px plot, a count of patterns and Abort. The results table is a page of the main window after the run | a window of their own, 700 × 600 px unless `Plot_Size` is set. The main window splits the tree from the data at 300 px (`Split_Loc`) | checked (source): `GSASIIctrlGUI.py:7386-7450`, `GSASIIdataGUI.py:3193-3239` |
+| TOPAS | in batch mode the Rwp of each refinement scrolls past in a command window; a script beside it can redraw a plot as `results.txt` grows. Launch mode's fit window during a loop: a plot with the text and Rwp in panes beside it (recall) | not found: the tutorial gives no layout. Launch mode's opening sizes were not checked | checked (manual): Durham's "Multi TOPAS" tutorial |
+| FullProf, through FullProfAPP | tabs for the data, the fit and a plot of any refined parameter against pattern; a terminal and the run's protocol in panes of their own | not found: the splitters drag, and the page gives no size | checked (manual). `fp2k`'s own cyclic mode: not checked |
+| MAUD | no series mode (§ Sequential refinement) | everything right of a 300 px column, over a full-width parameter table; the window's fallback size is 800 × 600, so about 500 px | checked (source), `1bf8a84b3`, `DiffractionMainFrame.java:688, 817-832`. A batch's display: not checked |
+| SrRietveld | the pattern being refined, one parameter against pattern, and χ² against pattern, three graphs in one window, with text output in another | the whole window | checked (manual): arXiv:1006.0435, Fig. 2 |
+| Reel 1.0, a viewer for finished series | heatmaps over a pattern and a parameter plot, linked by one cursor; no table | the whole window | checked (manual): its paper's Fig. 1 |
+| DAWN, data browsing | not a refinement program | the plot takes about half the width (0.8 × 0.6), the data's settings a third, the files a fifth | checked (source), `DawnScience/dawn-ui` `2d2aa4062`, `DataBrowsingPerspective.java:38-48`. The share is worked out from the ratios, not measured on screen |
+
+What they add up to. The graphs get half the window or more, or a window of their own, and no
+program found gives a table beside the graphs more width than the graphs. What a person follows during a run is the
+pattern being fitted, a figure of merit per pattern and one parameter against pattern. A wide
+table of every parameter is read after the run. None states a reason for its widths. BGMN with
+Profex, RIETAN-FP, EasyDiffraction and Jana2020 were not checked.
+
 ## Merging and testing at agent volume
 
 Surveyed 2026-12-22 for WP-2413, at the maintainer's request to ask what teams merging
@@ -3762,6 +3784,11 @@ A second writer (WP-2397, read 2026-12-20, through a page fetcher):
 - Emacs `src/filelock.c`, `lisp/userlock.el`; https://vimhelp.org/usr_11.txt.html ; https://sqlite.org/rescode.html , `lockingv3.html`, `wal.html`, `walformat.html`; git `lockfile.c`, `config/core.adoc`; HDF5's file-locking page, support.hdfgroup.org/documentation/hdf5/latest/_file_lock.html
 - GSAS-II `GSASIImiscGUI.py`, `GSASIIscriptable.py` (parts); topas.webspace.durham.ac.uk/tutorial_running_examples; FullProf by two searches and the EdPCR page
 - Redis persistence docs; LevelDB `db/log_reader.cc`; RocksDB wiki, WAL recovery modes; systemd `JOURNAL_FILE_FORMAT` and `journal-file.c` at v245
+
+A series' graphs beside its table (WP-2411, read 2026-12-23):
+
+- GSAS-II 5.8.4 source; `luttero/Maud` `1bf8a84b3`; `DawnScience/dawn-ui` `2d2aa4062`, `ProcessingPerspective.java` too; https://topas.webspace.durham.ac.uk/tutorial_multitopas/ ; https://fullprofapp.readthedocs.io/en/latest/pages/gui/index.html (both through a page fetcher); arXiv:1006.0435; Gjørup et al. (2021), doi 10.21105/joss.03546
+- Not read: the DAWN 2 paper, J. Appl. Cryst. 50, 959, whose page refused the fetcher
 
 The key to a local server (WP-2403, read 2026-12-22):
 
