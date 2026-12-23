@@ -1,6 +1,6 @@
 # WP-2380 — The forward seam: every reflection row of a phase, labelled by harmonic, one contribution per scattering kind
 
-Milestone: unscheduled · Status: 🔄 2026-12-17 — claimed by @mustachefeeling; the build opens next as its own draft PR off `main`, bit-identical on every fixture
+Milestone: unscheduled · Status: 🔄 2026-12-17 — claimed by @mustachefeeling; the build merged as #2337 (2026-12-22), bit-identical on every fixture; the close-out is owed
 Track: Data and metadata in, a structure out
 Depends on: — (main only; 1993 soft, its (h k l m) rows (#2300) are the first real-q rows the block will carry)
 Priority: P3 2026-12-17 — library machinery with a contributor building it; the modulation schema and both modulated structure factors of #678
@@ -225,7 +225,7 @@ The fast suite runs once, on the final tree (`tests/CLAUDE.md` § Running).
   the block keeps each contribution's `families` apart from its rows, so a phase with no reflection
   row in range still reads the family it was built with. `_rows` refuses a phase that has a moment
   and no block, and `RowContribution`'s docstring says what an `f2` may read. The maintainer ran
-  his own digest comparison (sha256 of every `evaluate`, `phase_component`, `phase_peaks`,
+  a separate digest comparison (sha256 of every `evaluate`, `phase_component`, `phase_peaks`,
   `derivative_bases` and analytic-Jacobian call, in call order per test) on `main` and on the merged
   tree: outcomes identical (1267 passed, 162 skipped, 5 xfailed on each), digests identical on
   every test that makes the same calls on both trees, and with `RIETX_COMPILED=0` identical on all

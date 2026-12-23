@@ -1,6 +1,6 @@
 # WP-2381 — The Fourier waves a (magnetic) superspace group allows, per site, harmonic and kind
 
-Milestone: unscheduled · Status: ⬜
+Milestone: unscheduled · Status: 🔄 2026-12-22 — claimed by @mustachefeeling; built in draft #2470
 Track: Data and metadata in, a structure out
 Depends on: 1992 (the groups it reads, merged as PR #1060)
 Priority: P3 2026-12-17 — library code with a contributor ready to build it; the waves on `Atom` and the magnetic structure factor read it, and the modulated track stays behind ROADMAP § v2+
@@ -44,7 +44,8 @@ The candidate list (`candidate_groups`, `WaveCandidate`) is
 `tests/test_incommensurate_irreps.py::test_superspace_does_not_import_representation`
 forbids any import of `representation/` from `superspace/`. `WAVE_KINDS` is written out in
 `superspace/`, with a test holding it to `ORDER_PARAMETER_KINDS` plus "occupational". Beside
-those it changes only the manual page and `features.NOT_FEATURES` (the new Theory heading).
+those it changes only the manual page, `features.NOT_FEATURES` (the new Theory heading),
+two `_audit.py` rows and a release note.
 It touches neither `schemas/structure.py` nor the forward model. The package stays
 unexported, so no name joins the derived API surface. (As built in #2470.)
 
@@ -203,4 +204,6 @@ refused.
   its evidence measures a different matrix. `BASIS_ZERO_TOL` = 1e-9: the zero test of the
   reduction to row-echelon form, the value `representation.order_parameter._rref` uses. A
   magnitude-ratio pivot rule was tried first and dropped: it returned two bases for one span.
-  Also on this date, #2470 takes these two WP files over from draft #2333.
+  Also on this date, #2470 takes these two WP files over from draft #2333. Next: decide how
+  `candidate_groups` counts a parent site that splits into several orbits, and what it does when one
+  irrep of a line cannot be built.
