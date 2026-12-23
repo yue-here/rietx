@@ -104,33 +104,6 @@ TOPAS, GSAS-II and FullProf treat a reason was not checked.
 
 ### Inherited
 
-- **2026-12-17, from [2374](2374-the-agent-written-tests-measured.md) (the planted-error
-  measurement of the agent-written tests): PR #1480's fit-range code has 14 results no fast
-  test checks, and one message.** WP-2374 planted small errors, one at a time, in the lines
-  PR #1480 wrote and ran every fast test that executes each line. Each error below changes a
-  result or a message, and no test fails. These are missing tests: no defect was found in
-  the code. The judge's reading of each, and the test that would catch it, are in
-  `2374-measure/rulings/rulings-*.json` under the fault id. Line numbers are those of
-  `4e4e190eb`. Checked on main at `28b7054f2` (2026-12-17): every faulted line is still
-  there and none is caught by a test changed since (how: WP-2374's handover entry of that
-  date).
-  - `_pv_cdf` (`report/fit_range.py` lines 175-180; faults 1480-01, -02, -04, -05, -06, -08,
-    -09, -11, -13, -14, -18). One test reads its output,
-    `test_c8_half_of_420_is_outside_at_its_centre_and_more_below_it`: between 0.4 and 0.6 at
-    the centre, above 0.75 half a width below. A swapped operator in the Lorentzian term, or
-    a constant 1 % off, passes. `ReflectionOutside.fraction_outside` then reads wrong by
-    0.001 to 2η, and above 1 for a reflection inside an excluded band. Closed forms catch
-    all eleven: 0.5 at the centre, 0.5 + 0.5·erf(√ln 2) half a FWHM above it at η = 0,
-    0.5 + atan(2u/FWHM)/π at η = 1, and `fraction_outside` ≈ 1 for a reflection wholly
-    inside a band.
-  - `fit_range_record` (1480-03). No test puts an excluded region at the top edge of the
-    fitted window or below it, so `FitRange.excluded_applied` can list a region that removed
-    nothing. Limits (5, 20) with a region (19.5, 25) should give `[(19.5, 20.0)]`.
-  - `_ratio` (1480-10). No test reads an `OutsideSpan` level ratio's value, so `*` for `/`
-    passes and the ratio reads 10⁴ to 10⁵ too large.
-  - `describe_outside` (1480-17). No test reads `OutsideSpan.reflections_searched`.
-  - Message text (1480-16). `FitRange.line()`'s percentage of the file's counts outside the
-    fit is not asserted.
 
 - **2026-12-11, from the issue triage: #2174, an axis-neutral name for `two_theta_limits`.**
   On a time-of-flight bank `two_theta_limits` holds flight times in µs, as built; Mike ruled
@@ -233,6 +206,19 @@ pdCIF dictionary (`_pd_meas_2theta_range_*`, `_pd_proc_2theta_range_*`,
 Cryst. 24, 1. Issue #1219; WP-1517 row 6; WP-1033 (the fitted mask).
 
 ## Handover log
+
+- **2026-12-23** — the tests WP-2374 found missing for the fit-range record are written, by a
+  ghostshift runner (PR #2557, tests only). The numbers this record gives for what lies outside
+  a cut are now checked against answers worked out by hand: the share of a reflection beyond the
+  cut, each stretch's level, the range searched for reflections, and the percentage in the
+  summary line. Nothing was found wrong in the code.
+  *Done.* The note's 14 planted errors in `report/fit_range.py` and its one in
+  `FitRange.line()` were planted again on main at `8ca0f1d03`. All 15 still passed
+  `tests/test_fit_range.py`, and each now fails a test there. `fraction_outside` is compared
+  with the numerical integral of `pseudo_voigt`, the line the model draws, at η = 0, 0.3 and 1
+  to 1e-10. The levels, the searched range, `excluded_applied` and the percentage are read on a
+  pattern of flat steps, with no fit. The note is taken out of `### Inherited`.
+  *Next:* unchanged. Task 5 waits on a ruling, and the window keywords (#2174) are to build.
 
 - **2026-12-22** — Yue ruled on issue #2488, recorded by a ghostshift runner in PR #2518, docs only.
   A fit whose masks hide many reflections will go on saying nothing about it, because whether a
