@@ -172,6 +172,14 @@ range the issue measured.
 
 ## Handover log
 
+- **2026-12-23** — Merged with main again, after PR #2312 and the 23 pull requests of #2561.
+  Every conflict was two additions side by side, or a line one side had removed. The
+  thresholds version is 1.21, since main took 1.18 and 1.19 and #2312 took 1.20. No number
+  the arm reports was meant to move, and the planted-strain tests pass unchanged.
+
+  *Next*: the trust-region factors and the shared-step cap become audited constants, then
+  this file closes.
+
 - **2026-12-22** — A strain ratio now says what its instrument width means. The arm
   sometimes adds the instrument's Lorentzian tanθ width, Y, to the specimen's. If this fit
   refined Y, Y holds the specimen's strain. If Y was held from a standard, it is
