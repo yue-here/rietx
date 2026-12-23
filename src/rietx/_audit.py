@@ -9302,7 +9302,16 @@ ROWS: tuple[Row, ...] = (
                  "tests/test_report_cost.py::test_the_blocked_texture_grid_scores_bit_identically "
                  "holds blocks of one r and of 50 to the one-r-at-a-time loop's scores, to the bit.",
         value=2097152),
-    Row("rietx.report.texture._EQUIV_REF_R", "constant", value=0.5),
+    Row("rietx.report.texture._EQUIV_REF_R", "constant", tier=1, value=0.5,
+        evidence=("numerical setting (generality.md § The rule, tier 1): the r at which two March "
+                  "axes' orbit-averaged patterns are compared for identity, and any r other than 1 "
+                  "gives the same answer; "
+                  "tests/test_texture.py::test_the_equivalence_reference_r_decides_no_verdict finds "
+                  "the same merged pairs at every r from 0.2 to 3 over the 11 Laue classes and a "
+                  "rhombohedral cell, a full scan and a short one: merged pairs agree to rounding "
+                  "(4e-12), every other pair differs by more than 1e-4. On the full scan the merged "
+                  "pairs are the ones the class's rotations relate, so the merge loses no distinct "
+                  "axis (WP-2004)")),
     Row("rietx.report.texture._ORDER_RANK_TOL", "constant", tier=1, value=1e-08,
         evidence=("numerical floor: the rank cut of the order screen's weighted solve "
                   "(WP-1974), on columns scaled to their unpartitioned norm, so for a column "
@@ -12447,7 +12456,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.report.schemas.VALIDITY_RADIUS_FWHM",
     "rietx.report.strain._GAUSS_NEWTON_ITERATIONS",
     "rietx.report.strain._QUOTABLE_WEIGHT_FRAC",
-    "rietx.report.texture._EQUIV_REF_R",
     "rietx.schemas.indexing.INDEX_MIN_INDEXED_FRACTION",
     "rietx.schemas.indexing.MAX_RELATIVE_SIGMA_Q",
     "rietx.schemas.indexing.MIN_LINES_PER_DOF",
