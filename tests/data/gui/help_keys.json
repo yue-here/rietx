@@ -62,6 +62,8 @@
   "diagnostics:CIF_MAGNETIC_SPHERICAL_ESD_NOT_STORED",
   "diagnostics:CIF_MAGNETIC_SYMMFORM",
   "diagnostics:CIF_MAGNETIC_UNIDENTIFIED",
+  "diagnostics:CIF_PARENT_CONTRADICTED",
+  "diagnostics:CIF_PARENT_NOT_KEPT",
   "diagnostics:CIF_SITE_LISTED_TWICE",
   "diagnostics:CIF_SITE_MULTIPLICITY_DISAGREES",
   "diagnostics:CIF_SITE_TWINS_MERGED",

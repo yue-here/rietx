@@ -911,7 +911,24 @@ ROWS: tuple[Row, ...] = (
                   "the table's own tolerance (SYMMETRY_LENGTH_RTOL, SYMMETRY_ANGLE_TOL_DEG) "
                   "where that is wider; a move within the entry's own rounding is not "
                   "reported. Past the band the value is left and the table refuses it "
-                  "(WP-2150, issue #1669; tests/test_cell_ties.py)")),
+                  "(WP-2150, issue #1669; tests/test_cell_ties.py). A cell stated through its "
+                  "parent (issue #2466) is held to its operations by the same digits, and "
+                  "there the value read is a precision-weighted fit over the operations (the "
+                  "average of the metric over them where every value weighs alike): the "
+                  "symmetric cell nearest the printed six, each value weighted by 1/su^2 (its "
+                  "su where printed, else half a unit of its last digit: the most a rounded "
+                  "number can be off, and so also the limit a move is reported at, where "
+                  "half/sqrt(3), the standard deviation of a rounding error, would report "
+                  "moves the rounding explains). A lattice strain is zero only where the cell "
+                  "fitted without it agrees with every printed value to that precision "
+                  "(or is no further off than with it; a length or angle without an su is "
+                  "taken at the decimals of the longest of its kind, since a writer that "
+                  "prints in full drops trailing zeros), and is kept as fitted elsewhere, so "
+                  "the cell is the nearest one with the strains it keeps. Where each of "
+                  "several strains could be zero but not all, the file does not say which, "
+                  "none is picked and all are kept. A value that moves by more than that precision is "
+                  "reported, naming the shift in su; past the digits the read refuses "
+                  "(tests/test_cif_parent.py)")),
     Row("CIF_EMPTY_BLOCK_SKIPPED", "code", tier=1, ambiguity=1,
         evidence=("a reading rule from the format's definition: cif_core.dic 3.3.0 files the "
                   "AUDIT category and its children under PUBLICATION, recording the data "
@@ -1025,10 +1042,16 @@ ROWS: tuple[Row, ...] = (
                   "under _parent_space_group.name_H-M, which cif_mag.dic 0.9.9 does not "
                   "define, with or without an alias, and which can mean only "
                   "_parent_space_group.name_H-M_alt; the two tags naming different settings "
-                  "is refused (MagCifError), never chosen between (issue #1063, item 2)"),
+                  "are never chosen between: a magnetic file, or a nuclear one whose cell "
+                  "needs the parent, is refused (MagCifError; issue #1063, item 2), and any "
+                  "other nuclear file is read without the parent (CIF_PARENT_CONTRADICTED); "
+                  "two symbols differ only if both can be read, so one gemmi cannot read "
+                  "(the long form P 21/n 21/m 21/a) is said to be unread, and the "
+                  "dictionary's _alt item is the one used"),
         response="info",
-        responds=("note that the parent symbol came from a tag no dictionary defines; the "
-                  "phase is the one the _alt tag would have built")),
+        responds=("note that the parent symbol came from a tag no dictionary defines, or "
+                  "that a second symbol was not read; the phase is the one the _alt tag "
+                  "would have built")),
     Row("CIF_MAGNETIC_SPHERICAL_ESD_NOT_STORED", "code", tier=1, ambiguity=1,
         evidence=('a record of a value not carried: read the raise site at magcif.py:2010-2020 '
                   "and _components_from_row's docstring (magcif.py:1250-1260); fires exactly "
@@ -1061,6 +1084,40 @@ ROWS: tuple[Row, ...] = (
                  'says so.'),
         response='info',
         responds='note that no UNI number is recorded for the magnetic group; nothing to do'),
+    Row("CIF_PARENT_NOT_KEPT", "code", tier=1, ambiguity=1,
+        evidence=("a record of a value not carried: a nuclear file states "
+                  "_parent_space_group.name_H-M_alt or .child_transform_Pp_abc (cif_mag.dic "
+                  "0.9.9 allows both for a non-magnetic child) and the child's group has a "
+                  "tabulated type, so its own cell constraints hold and Phase.parent_cell "
+                  "stays None; whether the file's operations fit that parent is computed, "
+                  "never assumed. A caller whose child held parent_cell and expects it back is "
+                  "the dissenter: the phase refines the same crystal without it, and rebuilding "
+                  "it would hold a cell every such file leaves free today (issue #2466; "
+                  "tests/test_cif_parent.py)"),
+        response="info",
+        responds=("read the phase as the child alone; restate it with displacive_statement "
+                  "to refine the parent's cell or the mode amplitudes")),
+    Row("CIF_PARENT_CONTRADICTED", "code", tier=1, ambiguity=3,
+        evidence=("arithmetic and a record: a nuclear file states a parent, "
+                  "_parent_space_group.name_H-M_alt with .child_transform_Pp_abc, that the "
+                  "file's own operations are not a child of at any origin or on any axes its "
+                  "type is tabulated on (a group-membership test, computed), or two parent "
+                  "symbols that both read and name different settings; the child's group has a "
+                  "tabulated type, so its own cell constraints hold and nothing built uses the "
+                  "parent. The parent is dropped and every side is quoted; which is wrong is "
+                  "outside the file, and where the operations fit one of two symbols and not "
+                  "the other the message says so. The magCIF "
+                  "reader already lets its operators decide over a parent item it ignores "
+                  "(magcif.IGNORED_TAGS, silently) and warns on a site multiplicity that "
+                  "disagrees. The dissenter is a user "
+                  "whose file's space group was edited by hand: the parent can be what shows "
+                  "it, so the message says any of the symbol, the transform and "
+                  "the child's group may be wrong. A child whose group is not tabulated, a "
+                  "magnetic file and writing are refused as before (tests/test_cif_parent.py)"),
+        response="warning",
+        responds=("hold back the cell and the coordinates until the space group, the "
+                  "parent's symbol and the transform are checked against the source of the "
+                  "structure; the phase was read in its own group")),
     Row("CIF_SITE_LISTED_TWICE", "code", tier=1, ambiguity=1,
         evidence=('read the raise site at cif.py:465-535 (_drop_listed_twice) and its pair '
                   'finder cif.py:414-440: fires when a listed site of the same species lies '
@@ -11896,9 +11953,10 @@ ROWS: tuple[Row, ...] = (
     Row("CIF_CELL_ANGLE_CORRECTED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=('arithmetic: names the one alternative to the correction, a space group that '
                   'leaves the angle free, for a deviation that is real (cif.py:110-111)')),
-    Row("CIF_CELL_TIE_CORRECTED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+    Row("CIF_CELL_TIE_CORRECTED.suggestion", "suggestion", tier=1, ambiguity=1, value=2,
         evidence=("arithmetic: names the one way a real difference can be kept, a space "
-                  "group that leaves the parameter free; picks no group")),
+                  "group (or, for an operation-list phase, the operations) of the lower "
+                  "symmetry that leaves the parameter free; picks no group")),
     Row("CIF_MAGNETIC_CENTERING_ASSUMED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=('arithmetic: names the loop to add and an anti-centring as the example of what '
                   'it would change (magcif.py:651-653)')),
@@ -11924,6 +11982,14 @@ ROWS: tuple[Row, ...] = (
     Row("CIF_MAGNETIC_SYMMFORM.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=('arithmetic: on disagreement only, asks that the operator loop and the '
                   'symmform be checked against each other; ranks neither (magcif.py:2036-2038)')),
+    Row("CIF_PARENT_CONTRADICTED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+        evidence=("arithmetic: names the three statements to check against the source, "
+                  "the space group, the parent's symbol and the transform, and picks none "
+                  "as the wrong one")),
+    Row("CIF_PARENT_NOT_KEPT.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+        evidence=("arithmetic: names the verb that states the child against its parent, what "
+                  "it needs, and the JSON export for a file rietx wrote; recommends neither "
+                  "over the phase as read")),
     Row("CIF_SITE_LISTED_TWICE.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=('arithmetic: names both readings, one site under two labels or two sites whose '
                   'coordinates need checking, and ranks neither (cif.py:531-533)')),

@@ -545,6 +545,11 @@ transcriptions were deliberately not copied. TOPAS is a black box.
       `transform_BNS_Pp_abc`, at zero strain (untested). Before ticking: a
       `slow` run over the reporter's MAGNDATA mirror counts how many of the
       91 read this way, and each read passes V-a's P1 check.
+      The displacive half is built (2026-12-22, #2466): a child with no moment is
+      written as a nuclear structure naming its parent, and
+      `crystallography/parent_record.py` splits the cell. What is left is the
+      magnetic child, whose file states no parent until WP-1911's C-f lands,
+      and the files with no parent block.
 - [ ] I-e: the 5d ⟨j₀⟩ table with its source row
 - [ ] I-f: the triplet parser
 - [ ] I-g: the two repairs, as decided

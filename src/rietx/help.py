@@ -2520,7 +2520,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "anyway. A larger disagreement is left as written and the refinement "
             "refuses it. If the difference is real, the symmetry is lower than the "
             "symbol claims, and the phase needs a space group that leaves the "
-            "parameter free."
+            "parameter free. A cell stated through its parent structure is read the same "
+            "way, against the symmetry operations the file lists, and there the larger "
+            "disagreement is refused when the file is read."
         ),
     ),
     "CIF_EMPTY_BLOCK_SKIPPED": HelpEntry(
@@ -2607,9 +2609,13 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "_parent_space_group.name_H-M, as FullProf writes it. The magnetic CIF "
             "dictionary defines only _parent_space_group.name_H-M_alt, and the "
             "undefined tag can mean nothing else, so the symbol was read from it. The "
-            "phase is the one the dictionary's tag would have given. A file that states "
-            "both tags with different groups is refused, because nothing in it says "
-            "which one is wrong."
+            "phase is the one the dictionary's tag would have given. A magnetic file that "
+            "states both tags with different settings is refused, and so is a nuclear "
+            "file whose cell needs the parent to say which parameters are free. Any "
+            "other nuclear file is read without the parent and reports "
+            "`CIF_PARENT_CONTRADICTED`. Two symbols differ only if both can be read: one that "
+            "cannot (the long form `P 21/n 21/m 21/a`) is named as unread, no difference is "
+            "taken, and the dictionary's `_alt` item is the one used."
         ),
     ),
     "CIF_MAGNETIC_SPHERICAL_ESD_NOT_STORED": HelpEntry(
@@ -2641,6 +2647,38 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "and the refinement is unaffected. The number is metadata. A list that is "
             "not closed under composition can cause this, as can a setting that the "
             "database does not recognise."
+        ),
+    ),
+    "CIF_PARENT_NOT_KEPT": HelpEntry(
+        title="Parent structure named in the file, not kept",
+        description=(
+            "The file describes a distorted or enlarged version of a parent structure "
+            "and names that parent, with the transform between the two cells. The "
+            "phase was read without it. Its atoms, symmetry and cell are the file's, "
+            "and the cell refines under the phase's own space group, which fixes and "
+            "ties what it needs to. The message says whether the file's symmetry "
+            "operations fit the parent it names. To refine distortion amplitudes, state "
+            "the phase against its parent with `displacive_statement`, which needs the "
+            "parent's own structure."
+        ),
+    ),
+    "CIF_PARENT_CONTRADICTED": HelpEntry(
+        title="Parent structure the file contradicts, dropped",
+        description=(
+            "The file names a parent structure, with the transform between the two cells, "
+            "and either the file's own symmetry operations are not operations of that "
+            "parent under that transform, or it names two parent symbols of different settings. The "
+            "child's own space group is tabulated, so it gives the cell its constraints "
+            "and nothing built from the phase uses the parent: the phase was read "
+            "without it. The statements disagree, and the reader picks none as the wrong "
+            "one. Of two symbols, the message names the one the operations fit, where "
+            "they fit only one. The parent's symbol, the transform or the child's space group may be the "
+            "one to correct, and a space group edited by hand is an error the "
+            "parent can show. Check it against the source of the structure "
+            "before using the phase. A child whose group is not tabulated in the file's "
+            "axes needs its parent to say which cell parameters are free, so there the "
+            "same file is refused, as is a magnetic file and the writing of such a "
+            "phase."
         ),
     ),
     "CIF_SITE_LISTED_TWICE": HelpEntry(

@@ -143,6 +143,34 @@ def _listed_twice_silent() -> list:
                      .format(extra="Ni2 Ni 0.5 0.5 0.0001 0.481\n"))
 
 
+def _parent_contradicted(edit: str | None) -> list:
+    """A displacive child whose group is tabulated, written with its parent and
+    read back: ``edit`` is the parent symbol put in the file (``None`` keeps the
+    one written; ``"-"`` removes the parent items)."""
+    import tempfile
+    from pathlib import Path
+
+    from tests import test_cif_parent as parent
+
+    with tempfile.TemporaryDirectory() as tmp:
+        path = parent._write(parent._named_child(), Path(tmp) / "c.cif")
+        if edit == "-":
+            parent._without_parent(path)
+        elif edit is not None:
+            parent._edit(path, **{parent.SYMBOL: f"'{edit}'"})
+        return parent._read(path)[1]
+
+
+def _parent_contradicted_fires() -> list:
+    """The parent written as ``P m m m``, which lacks the glides the child keeps."""
+    return _parent_contradicted("P m m m")
+
+
+def _parent_contradicted_silent() -> list:
+    """The parent as written (it fits), and the file with no parent items."""
+    return _parent_contradicted(None) + _parent_contradicted("-")
+
+
 def _cell_tie_fires() -> list:
     """A cubic b printed 5.64101 beside a = 5.641: one value within the file's
     digits, read as a and said (``cif.py``'s ``_correct_cell_ties``)."""
@@ -2048,6 +2076,8 @@ SILENCE: dict[str, Pair] = {
         "report/tof_banks.sigma_suspect on a stub bank"),
     "CIF_CELL_TIE_CORRECTED": Pair(
         _cell_tie_fires, _cell_tie_silent, "tests/test_cell_ties.py"),
+    "CIF_PARENT_CONTRADICTED": Pair(
+        _parent_contradicted_fires, _parent_contradicted_silent, "tests/test_cif_parent.py"),
     "CIF_SITE_LISTED_TWICE": Pair(
         _listed_twice_fires, _listed_twice_silent, "tests/test_cif_sites_coincide.py"),
     "CIF_SITE_MULTIPLICITY_DISAGREES": Pair(

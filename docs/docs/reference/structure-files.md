@@ -184,7 +184,7 @@ A magCIF usually states no ordinary space group, since the magnetic block replac
 The nuclear group's type then comes from `_parent_space_group.name_H-M_alt`.
 FullProf writes that item as `_parent_space_group.name_H-M`, which the magnetic dictionary does not define.
 It is read where `_alt` is absent, and [`CIF_MAGNETIC_PARENT_TAG_UNDEFINED`](diagnostics-structures.md#cif_magnetic_parent_tag_undefined) names the tag.
-A file stating both tags with different groups is refused, quoting both.
+A magnetic file stating both tags with different settings is refused, quoting both.
 The IUCr underscore spelling of a screw axis (`P 2_1/c`) is normalised to the one gemmi's tables accept (`P 21/c`), and every message keeps the file's own spelling.
 A file that also states an ordinary `_space_group_name_H-M_alt`, as an ISODISTORT export can, takes that group as stated, and `nuclear_group=` has no effect.
 
@@ -346,7 +346,10 @@ A stated `magnitude_su` has no field on the structure and is reported as [`CIF_M
 `Structure.to_cif` and `Refinement.write_cif` write the same form back.
 The operator and centring loops go out as stored, with the BNS and OG metadata.
 A `MagneticSymmetry` whose BNS, OG or UNI number is not its operators' is refused by name.
-The nuclear group goes out as an ordinary `_space_group_name_H-M_alt` with its operation loop, so a rietx-written magCIF reads back through the ordinary path.
+The nuclear group goes out as an ordinary `_space_group_name_H-M_alt` with its operation loop.
+The file reads back where that group has a tabulated type in the file's axes.
+A supercell phase whose group has none carries `Phase.parent_cell`, and `Structure.from_cif` refuses its file: the parent sets which cell parameters are free, and a magnetic file leaves the parent out.
+The structure's JSON (`Structure.model_dump_json`) keeps everything, the parent and k included, so save it beside the CIF.
 
 The moments go out in crystal-axis components with the dictionary's own `_su` items beside them, and `.` where there is no esd.
 Every other number in the file uses the `value(su)` notation.
@@ -366,6 +369,37 @@ Nine orthorhombic groups (BNS 16.3, 27.80, 32.137, 34.158, 35.167, 37.182, 42.22
 The refusal prints both operator lists, and either is stated as an operator list.
 A `magnetic_supercell` phase has none: the parent-to-child transform it knows is a different map, and it stays on the statement and in the phase name.
 The parent k is not written, so a supercell phase goes out as k = 0 in its own cell.
+
+### Writing a distorted structure with no moments
+
+A displacive child, from `displacive_statement` or from `magnetic_supercell(..., nuclear_group="magnetic")` with a displacive candidate, is written as the nuclear structure it is.
+So is any phase whose atoms carry no moment and whose magnetic group only adds time reversal to its space group.
+The file has the child's cell, sites and operation loop, and no magnetic loops.
+
+With `nuclear_group="parent"`, the default, the phase's space group is the parent's and only its magnetic group names the child.
+Its file keeps the magnetic loops, since without them the child's group would be lost.
+
+The parent goes out as `_parent_space_group.name_H-M_alt` and `_parent_space_group.child_transform_Pp_abc`, which the magnetic dictionary also allows for a non-magnetic structure.
+The time-reversal group, k and the distortion-mode amplitudes are left out, and the JSON keeps all three.
+The atoms go out where the amplitudes put them.
+
+Reading such a file has two outcomes.
+
+- Where the child's group has no tabulated type in the file's axes, the cell comes back stated through its parent, as `Phase.parent_cell`.
+  The parent's cell and the strains are computed from the printed cell, the operations and the transform.
+  A strain comes back held.
+  It reads as zero where the cell fitted without it agrees with every printed value to its uncertainty, or to half a unit of its last digit where none is printed.
+  Trailing zeros count there: `7.8` beside `5.4371625` is read as `7.8000000`.
+  Where either of two strains could be zero but not both, the file does not say which, and both come back as fitted.
+  Without both parent items the file is refused, naming the one missing.
+- Where the group has a tabulated type, the phase comes back with its own six cell parameters, and [`CIF_PARENT_NOT_KEPT`](diagnostics-structures.md#cif_parent_not_kept) names the parent it was read without.
+
+A file whose operations are not operations of the parent it names, on any axes that parent's type is tabulated on, is refused where the child's group has no tabulated type, since the parent is what gives the cell its constraints.
+Where the group has a tabulated type nothing built uses the parent, so the file is read without it and [`CIF_PARENT_CONTRADICTED`](diagnostics-structures.md#cif_parent_contradicted) (a warning) quotes the symbol, the transform and the child's group.
+Any of the three may be the wrong one, so check the space group against the source before using the structure.
+The same holds for a file that gives its parent under both spellings of the tag (`_parent_space_group.name_H-M_alt` and `.name_H-M`) with different symbols, and the warning then names the symbol the operations fit where they fit only one.
+Two symbols differ only if both can be read and name different settings: one that cannot be read, such as `P 21/n 21/m 21/a`, is named as unread and is no difference.
+A magnetic file with two different parent symbols is refused as before, and `Structure.to_cif` refuses to write a parent the phase's operations contradict.
 
 ## Magnetic phases in a TOPAS input file
 

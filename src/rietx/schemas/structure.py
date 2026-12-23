@@ -2800,6 +2800,14 @@ class Structure(Base):
         sample-broadening, extinction and preferred-orientation fields
         (``lor_size``, ``magnetic_lor_strain``, ``extinction`` …) are not CIF
         items and are not written, so ``from_cif`` returns them at their defaults.
+
+        A child with no moment (a displacive distortion) stated in its own group is
+        written as a nuclear structure naming its parent, and reads back without
+        its mode amplitudes.  A magnetic supercell phase
+        that holds ``parent_cell`` because its group has no tabulated type in its
+        axes is written, and ``from_cif`` refuses it.  ``model_dump_json`` is the
+        export that keeps everything: the parent, k, the amplitudes and the
+        specimen fields.
         """
         from ..crystallography.cif import structure_to_cif
 
