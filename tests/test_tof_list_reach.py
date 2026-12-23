@@ -111,13 +111,12 @@ def test_a_line_past_the_margin_whose_tail_reaches_is_listed(end):
     assert i1 > i0
 
 
-@pytest.mark.parametrize("path", ["lor_strain", "gauss_strain"])
-def test_the_specimens_own_width_carries_a_line_in(path):
+@pytest.mark.parametrize(("path", "value"), [("lor_strain", 0.3), ("gauss_strain", 4.0)])
+def test_the_specimens_own_width_carries_a_line_in(path, value):
     """The reach is the phase's, not the instrument's alone."""
     data = pattern(6000.0, T100 / 1.0095)
     sharp, _ = compiled(cubic(), bank(NARROW), data)
-    broad, _ = compiled(cubic(**{path: 0.03 if path == "lor_strain" else 0.03 ** 2}),
-                        bank(NARROW), data)
+    broad, _ = compiled(cubic(**{path: value}), bank(NARROW), data)
     assert (1, 0, 0) not in listed(sharp)
     assert (1, 0, 0) in listed(broad)
 
@@ -135,18 +134,21 @@ def test_a_coarse_stage_and_the_answer_share_one_list():
 def test_a_width_law_that_turns_negative_past_the_data_is_not_refused():
     """σ²(d) is positive over the data and negative at (1 0 0): that line makes
     no peak there, so it is left out and the bank still compiles."""
-    prof = dict(alpha1=0.08866, beta0=0.004957, beta1=0.019516, sig1=300.0, sig2=-20.0)
-    model, _ = compiled(cubic(), bank(prof), pattern(6000.0, T110 * 1.05))
+    prof = dict(alpha1=0.08866, beta0=0.004957, beta1=0.019516, sig1=300.0)
+    inst = bank(prof)
+    inst.source.profile_tof.sig2 = P(value=-20.0, min=-np.inf)
+    model, _ = compiled(cubic(), inst, pattern(6000.0, T110 * 1.05))
+    assert 300.0 - 20.0 * A0 ** 2 < 0.0 < 300.0 - 20.0 * model.d_range[1] ** 2
     assert listed(model) == margin_list(model)
 
 
 def test_a_calibration_that_turns_over_brings_no_line_back():
     """With DIFA < 0, T(d) falls again past its vertex, so a large d maps back
     onto the data.  No peak is there."""
-    inst = bank(WIDE, difa=-800.0)
-    model, _ = compiled(cubic(), inst, pattern(3000.0, 7500.0))
-    # the vertex is at d = 3.19 Å, between (1 0 0) and (1 1 0)
-    assert inst.source.tof_from_d(A0) < 7600.0
+    inst = bank(WIDE, difa=-861.0)
+    model, _ = compiled(cubic(), inst, pattern(3000.0, 6500.0))
+    # the vertex is at d = 2.96 Å, below (1 0 0), which it puts at 6.53 ms
+    assert inst.source.tof_from_d(A0) < 6600.0
     assert (1, 0, 0) not in listed(model)
 
 
@@ -188,7 +190,7 @@ def test_a_line_past_the_end_no_longer_moves_the_answer():
     data, scale = cropped_truth(T100 / 1.0089)
     result = rx.Refinement(cubic(1.05 * scale, A0 * 1.0003, 0.7), bank(WIDE)).fit(
         data, plan=PLAN)
-    chi2 = np.sum(((data.y - np.asarray(result.y_calc)) / np.asarray(data.sigma)) ** 2)
+    chi2 = np.sum(((np.asarray(data.intensity) - np.asarray(result.y_calc)) / np.asarray(data.sigma)) ** 2)
     assert chi2 < 1.0
     for path, truth in (("phases.0.scale", scale), ("phases.0.atoms.0.biso", 0.5)):
         p = result.parameter(path)
@@ -201,17 +203,13 @@ def test_a_width_that_grows_brings_its_line_in_at_the_next_compile():
     answer does, and the next stage fits with it."""
     hi = T100 / 1.0089
     data, scale = cropped_truth(hi)
-    start = dict(WIDE, alpha1=2.0, beta0=0.5, sig1=1.0, gam1=0.0)
-    narrow, _ = compiled(cubic(scale), bank(start), data)
+    start = bank(dict(WIDE, alpha1=2.0, beta0=0.5, sig1=1.0, gam1=0.0))
+    narrow, _ = compiled(cubic(scale), start, data)
     assert (1, 0, 0) not in listed(narrow)
 
-    widths = ["instrument.source.profile_tof.sig1", "phases.0.scale"]
-    inst = bank(dict(WIDE, sig1=1.0, gam1=0.0, alpha1=2.0, beta0=0.5))
-    # the truth's shape for everything but the Gaussian width, which must grow
-    for name in ("alpha1", "beta0"):
-        getattr(inst.source.profile_tof, name).value = start[name]
-    ref = rx.Refinement(cubic(scale), inst)
-    ref.fit(data, plan=rx.RefinementPlan(stages=[rx.Stage("w", widths)]))
+    ref = rx.Refinement(cubic(scale), start)
+    ref.fit(data, plan=rx.RefinementPlan(stages=[rx.Stage("w", [
+        "instrument.source.profile_tof.sig1", "phases.0.scale"])]))
     assert ref.instrument.source.profile_tof.sig1.value > 100.0
     grown, _ = compiled(ref.structure, ref.instrument, data)
     assert (1, 0, 0) in listed(grown)
