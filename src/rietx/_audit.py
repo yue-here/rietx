@@ -4210,6 +4210,20 @@ ROWS: tuple[Row, ...] = (
                  "WP-2412 the two starts agree and nothing measured favours another value; at c = 0 "
                  "tau has no effect, so a start off zero lets the data weigh both."),
         approved="2026-10-21"),
+    Row("rietx.schemas.results.StageResult.tied", "action", tier=2, ambiguity=1,
+        evidence=("GSAS-II refines one SH/L by default and its pypowder.for:146 passes SH/L/2 as "
+                  "both S/L and H/L, which is this tie; the FCJ weight is symmetric in the two "
+                  "(profiles/fcj.py), so no pattern can tell them apart. FullProf refines S_L and "
+                  "D_L as two. The gate is H/L at exactly 0, a slit of no height, which passes no "
+                  "signal; a fixed, held, tied or refining H/L is never written. Issue #1910's "
+                  "pre-registered run on three public kits: chi2_red held at 0 against tied, SRM "
+                  "660c 4.534 and 3.723, SRM 1976a 4.686 and 4.184, fluorapatite 2.563 and 2.481. "
+                  "Known failing case, from its synthetic controls: a true H/L under about a "
+                  "third of S/L fits better held at 0, and (S+H)/L tied is 8-22 esd off there "
+                  "with no code raised"),
+        grounds=("Ruled by the maintainer 2026-11-30 on #1910: both lab presets tie S/L = H/L "
+                 "where no slit height is declared, and hold a declared H/L."),
+        approved="2026-11-30"),
     Row("rietx.schemas.results.StageResult.strain_start_moved", "action", tier=3, ambiguity=1,
         evidence=("WP-2018 C12: under LM a caller's Stephens block that starts a stage "
                   "outside its cone (the drop test of strain_cone_outside) had its cone "
@@ -10739,6 +10753,10 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.schemas.plan.StageSpec:strain_seed", "default", tier="caller", ambiguity=1, value=0.0,
         evidence=("opt-in: Stage.strain_seed > 0, default 0; the one shipped value is "
                   "strategy.staged.STRAIN_SEED_PPM's 1000 ppm")),
+    Row("rietx.schemas.plan.StageSpec:tie_axial", "default", tier="caller", ambiguity=1, value=False,
+        evidence=("opt-in: a stage ties the axial pair only where it says \"auto\"; the stages "
+                  "that say it are the two lab presets' lines_axial and the report's "
+                  "refine_axial_asymmetry, whose act is StageResult.tied's row")),
     Row("rietx.schemas.plan.StageSpec:restraint_weight_scale", "default", tier=1, ambiguity=1, value=1.0,
         evidence=("arithmetic: c_w = 1 is the identity, every restraint at the σ its caller "
                   "declared (bit-identical to pre-WP-1074)")),
@@ -11719,7 +11737,8 @@ ROWS: tuple[Row, ...] = (
     Row("EXTRA_PEAK_ON_REFLECTION.suggestion", "suggestion", value=1),
     Row("FLAT_DIRECTION.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("arithmetic: names holding one at a known value or staging them apart; "
-                  "picks neither")),
+                  "picks neither. For the axial pair it names holding H/L or the tie instead: "
+                  "the FCJ weight is symmetric in the two, so staging separates nothing")),
     Row("FLOOR_HIT.suggestion", "suggestion", value=1),
     Row("FULLPROF_MAGNETIC_PHASE_OMITTED.suggestion", "suggestion", tier=1, ambiguity=1, value=2,
         evidence=('read both sites (fullprof.py:3730, :3743): names the one flag (leave '

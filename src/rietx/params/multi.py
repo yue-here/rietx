@@ -2128,6 +2128,27 @@ class MultiParameterTable:
         self.apply_to_models()
         return list(spec)
 
+    def tie_axial(self) -> dict[str, str]:
+        """Tie H/L to S/L in every pattern that declares no slit height (WP-2012).
+
+        ``Stage.tie_axial`` for a joint stage.  Each pattern's own pair decides
+        (:func:`~rietx.model.forward.axial_tie_fits`), since each instrument
+        has its own slit; a ratio the patterns share is one row, so there every
+        pattern must allow it.  Returns ``{tied row: the row it follows}``.
+        """
+        from ..model.forward import AXIAL_PATHS, axial_tie_fits
+
+        sl, hl = AXIAL_PATHS
+        fits = [h for h, table in enumerate(self.tables) if axial_tie_fits(table)]
+        if self.sharing.is_shared(hl):
+            whole = len(fits) == self.n_patterns and self.sharing.is_shared(sl)
+            rows = {hl: sl} if whole else {}
+        else:
+            rows = {self._canonical(h, hl): self._canonical(h, sl) for h in fits}
+        if rows:
+            self.tie({t: ([(s, 1.0)], 0.0) for t, s in rows.items()})
+        return rows
+
     def tie_expression(self, target: str, text: str) -> str:
         """Set ``target`` by a formula over named variables (WP-2118's ``expression=``).
 

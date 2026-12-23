@@ -168,13 +168,16 @@ def stage_for(action: SuggestedAction, *, prefix: str = "apply",
     what happened rather than as an anonymous stage, and ``turn_on`` is the
     action's own globs verbatim.  No seeds: a suggestion never proposes a
     floored width or a Stephens block — those arrive through a plan, whose
-    stages carry the seeds the pathologies need.
+    stages carry the seeds the pathologies need.  ``refine_axial_asymmetry``
+    is the lab presets' axial stage, so it carries their ``tie_axial`` (WP-2012).
     """
     if recipe(action.kind).how != "stage":
         raise ValueError(f"{action.kind} is not carried out by a stage "
                          f"(how={recipe(action.kind).how})")
     return StageSpec(name=f"{prefix}:{action.kind}",
-                     turn_on=list(action.parameter_paths), max_iter=max_iter)
+                     turn_on=list(action.parameter_paths), max_iter=max_iter,
+                     tie_axial=("auto" if action.kind == "refine_axial_asymmetry"
+                                else False))
 
 
 def api_call(stage: StageSpec, *, plan=None) -> str:
@@ -207,6 +210,7 @@ def api_call(stage: StageSpec, *, plan=None) -> str:
                       # where it runs other than the default (WP-1947)
                       lebail_cycles=stage.lebail_cycles,
                       lebail_tol=stage.lebail_tol,
+                      tie_axial=stage.tie_axial,
                       **settings).api_call()
 
 

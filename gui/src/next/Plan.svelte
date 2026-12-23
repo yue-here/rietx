@@ -34,7 +34,7 @@
     type Stage, Undo, asStored, dropIndex, moveStage, newStageName, planDiffers, resolvedPrefix, slideOffset,
   } from "../lib/plan";
   import type { PlanDraft } from "../lib/recovery";
-  import { STAGE_INT_WORDS, STAGE_NULLABLE_WORDS, STAGE_WORDS } from "../lib/rxt";
+  import { STAGE_INT_WORDS, STAGE_NULLABLE_WORDS, STAGE_WORD_KEYS, STAGE_WORDS } from "../lib/rxt";
   import Ask from "./Ask.svelte";
   import Menu, { type MenuAt, type MenuLine } from "./Menu.svelte";
   import {
@@ -695,7 +695,10 @@
   function openSettings(index: number | null, at: MenuAt) {
     const values: Record<string, string> = {};
     if (index === null) values.correlation_guard = String(guard);
-    else for (const key of FIELDS) values[key] = stages[index][key] == null ? "" : String(stages[index][key]);
+    else for (const key of FIELDS) {
+      const now = stages[index][key];
+      values[key] = now == null || now === false ? "" : String(now);
+    }
     settings = { index, at: { x: at.x, y: at.y }, values, error: "" };
     void tick().then(() => settingsEl?.querySelector<HTMLInputElement>("input")?.focus({ preventScroll: true }));
   }
@@ -727,6 +730,10 @@
     const next: Record<string, unknown> = {};
     for (const key of FIELDS) {
       const raw = boxText(s.values[key]);
+      if (key in STAGE_WORD_KEYS) {
+        next[key] = raw === "" ? false : raw;
+        continue;
+      }
       if (raw === "") {
         if (!STAGE_NULLABLE_WORDS.includes(key)) {
           s.error = `${titleOf(key)} needs a value.`;
@@ -1133,9 +1140,16 @@
       {:else}
         {#each FIELDS as key (key)}
           <label for="stage-{key}"><Help for="stage_fields:{key}">{titleOf(key)}</Help></label>
+          {#if key in STAGE_WORD_KEYS}
+            <select id="stage-{key}" bind:value={settings.values[key]} title="Set this for the stage">
+              <option value="">off</option>
+              {#each STAGE_WORD_KEYS[key] as word (word)}<option value={word}>{word}</option>{/each}
+            </select>
+          {:else}
           <input id="stage-{key}" class="textfield mono" type="number" step={STAGE_INT_WORDS.includes(key) ? 1 : "any"}
             min={key === "max_iter" ? 1 : undefined} placeholder={STAGE_NULLABLE_WORDS.includes(key) ? "default" : undefined}
             bind:value={settings.values[key]} title="Set this for the stage" />
+          {/if}
         {/each}
       {/if}
     </div>
@@ -1493,7 +1507,8 @@
   }
 
   /* drawn as every dialog field is (`textfield`, next.css) */
-  .grid input {
+  .grid input,
+  .grid select {
     width: 100%;
   }
 

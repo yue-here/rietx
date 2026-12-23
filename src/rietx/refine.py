@@ -90,6 +90,7 @@ from .model.forward import (
     apertures_to_lift,
     axial_lift_start,
     axial_partner,
+    axial_tie_fits,
     compile_model,
     orbit_split_of,
     pawley_layout_at,
@@ -641,6 +642,8 @@ class _StageHold:
     #: same reason: each DOF of a Stephens block the stage moved onto the
     #: isotropic ray, at the value the block held when the stage first moved it
     strain_start_moved: dict[str, float] = dataclasses.field(default_factory=dict)
+    #: ``StageResult.tied`` (WP-2012), riding here for the same reason
+    tied: dict[str, str] = dataclasses.field(default_factory=dict)
     #: one :class:`CellReset`, ``(path, solved_value, start_value)``, for
     #: every free cell parameter :func:`reset_cell_runaway` put back this
     #: stage, after either solve — empty on every stage that never leaves the
@@ -3738,11 +3741,17 @@ class Refinement:
         #: (WP-2052).  ``None`` outside a call: a compile then decides it from
         #: the coordinates, as a fresh ``Refinement`` does.
         self._orbit_split: list | None = None
-        #: user constraints (WP-1070), path → the affine dependence declared for
-        #: it.  The one authority for *which* ties are the user's: the symmetry
-        #: ties are rederived by every ``ParameterTable`` build and are absent
-        #: here, which is what ``untie`` and ``TieSpec.user`` read.
+        #: this refinement's own constraints (WP-1070), path → the affine
+        #: dependence declared for it.  The one authority for *which* ties
+        #: ``untie`` can release: the symmetry ties are rederived by every
+        #: ``ParameterTable`` build and are absent here, which is what
+        #: ``untie`` and ``TieSpec.user`` read.  The caller declares them, and
+        #: a stage's ``tie_axial`` adds one (:meth:`_tie_axial`, WP-2012).
         self._ties: dict[str, TieSpec] = {}
+        #: the H/L a series carried in from a pattern whose plan tied the
+        #: axial pair, or ``None``.  Such a value declares no slit height
+        #: (:func:`~rietx.model.forward.axial_tie_fits`).
+        self._carried_axial_hl: float | None = None
         #: named variables (WP-1119), bare name → its ``Parameter``.  The one
         #: authority, and one step beyond ``_ties``: a tie is not a property of
         #: the models, and a variable is not *in* them at all — there is no
@@ -4902,6 +4911,11 @@ class Refinement:
         Returns the paths it changed.  :data:`rietx.PLAN_INFO` says what each
         preset is for.
 
+        ``lab_bragg_brentano`` refines the two axial ratios as one number where
+        no slit height is declared (H/L at 0).  A flag cannot say that, so the
+        call also ties H/L to S/L, and H/L is then in the returned list.
+        :meth:`untie` releases it; ``set_vary("*", None)`` does not.
+
         ``lab_calibrate`` is refused: it solves to a tighter tolerance than a
         flag can carry, because every later fit inherits its answer.  Run it
         as ``ref.fit(data, plan="lab_calibrate")``.
@@ -4917,7 +4931,11 @@ class Refinement:
         paths = [p for p in dict.fromkeys(
                      p for s in plan.stages for p in table.would_free(s.turn_on))
                  if table.setting(p) is None]
-        return self._write_vary(paths, True)[0] if paths else []
+        changed = self._write_vary(paths, True)[0] if paths else []
+        if (any(s.tie_axial for s in plan.stages)
+                and axial_tie_fits(self._working_table())):
+            changed = [*changed, *self.tie_equal(list(AXIAL_PATHS))]
+        return changed
 
     def _free_again(self, paths: list[str]) -> list[str]:
         """Put ``paths`` back in the plan's free set, as one ``set_vary`` node.
@@ -6639,7 +6657,8 @@ class Refinement:
                       window_slack_deg=node.action.window_slack_deg,
                       # the Lorentzian window tolerance the stage was handed,
                       # a Stage field, so a coarse stage compiles its windows
-                      lorentz_window_tol=node.action.lorentz_window_tol)
+                      lorentz_window_tol=node.action.lorentz_window_tol,
+                      tie_axial=node.action.tie_axial)
         # and the plan settings the stage ran under, which are run_stage's
         # keywords rather than the Stage's (WP-2002, B1): the 3σ and 0.98 for
         # a node written before the fields
@@ -6741,7 +6760,8 @@ class Refinement:
         models, and a seeding stage (extinction's floor lift, the Stephens
         isotropic ray) changes them.  Without restoring, a cancelled stage would
         leave that seed behind: half a stage, and exactly the kind of state
-        nobody would think to look for.  The parameter table and the history
+        nobody would think to look for.  A tie the stage made goes with it
+        (``Stage.tie_axial``).  The parameter table and the history
         node need no undoing — the table is local to the run and is committed
         only after a solve returns, so cancelling simply means neither happens.
 
@@ -6758,11 +6778,13 @@ class Refinement:
             yield
             return
         saved = (self.structure.model_copy(deep=True),
-                 self.instrument.model_copy(deep=True), list(self._held))
+                 self.instrument.model_copy(deep=True), list(self._held),
+                 dict(self._ties), set(self._applied_ties))
         try:
             yield
         except RefinementCancelled as exc:
-            self.structure, self.instrument, self._held = saved
+            (self.structure, self.instrument, self._held,
+             self._ties, self._applied_ties) = saved
             exc.stage = exc.stage or stage_name
             exc.completed_stages = list(completed)
             exc.node_id = self._head_id
@@ -6883,6 +6905,7 @@ class Refinement:
                 # what the stage did before the refit stays on its record:
                 # its seeds, what it put back, the Le Bail cycles it ran
                 seeded=first_hold.seeded,
+                tied={**first_hold.tied, **hold.tied},
                 strain_start_moved={**hold.strain_start_moved,
                                     **first_hold.strain_start_moved},
                 # the second solve's own fix finds these already fixed, so
@@ -6913,6 +6936,27 @@ class Refinement:
                         window_refit_loss=hold.window_refit_loss,
                         pawley_regrouped=hold.pawley_regrouped)
         return model, outcome, guard, freed, hold
+
+    def _tie_axial(self, stage: Stage, table: ParameterTable) -> dict[str, str]:
+        """Tie H/L to S/L where ``stage`` asks and the pair allows it (WP-2012).
+
+        ``Stage.tie_axial``'s one act in a single fit.  The tie goes on the
+        stage's table and into :attr:`_ties`, so every later table build
+        re-applies it, a checkout restores it and :meth:`untie` releases it.
+        Returns ``{tied path: the path it follows}``, empty where the stage
+        does not ask, where the caller's word on either ratio stands
+        (:func:`~rietx.model.forward.axial_tie_fits`) and where the tie already
+        does.
+        """
+        if not stage.tie_axial or not axial_tie_fits(
+                table, carried_hl=self._carried_axial_hl):
+            return {}
+        sl, hl = AXIAL_PATHS
+        table.set_tie(hl, AffineTie(terms=((sl, 1.0),), const=0.0))
+        table.refresh_ties()
+        self._ties[hl] = TieSpec(terms=[(sl, 1.0)], user=True)
+        self._applied_ties.add(hl)
+        return {hl: sl}
 
     def _solve_stage(self, stage: Stage, data: PatternData, mode: Mode,
                      table: ParameterTable, model: CompiledModel | None,
@@ -7046,6 +7090,10 @@ class Refinement:
         table.refuse_partial_turns()
         # and a free Z-matrix internal the construction cannot carry (WP-1814)
         table.refuse_free_internals()
+        # the axial pair as one number, where the stage asks and no slit height
+        # is declared: before the lift below, so H/L follows S/L off zero
+        tied = self._tie_axial(stage, table)
+        freed = [p for p in freed if p not in tied]
         # the free set is settled, so whether a later stage refits every path
         # of it is too: only then may the windows' slack be sized from the
         # stage's moves (WP-2317 R7).  A bank's windows are sized in flight
@@ -7690,7 +7738,7 @@ class Refinement:
             width_twins_held=width_twins_held,
             blocked_by_hold=blocked_by_hold, unknown_paths=unknown_paths,
             fixed=list(fixed), kept_by_setting=list(kept_by_setting),
-            fixed_by_mode=list(fixed_by_mode), seeded=seeded,
+            fixed_by_mode=list(fixed_by_mode), seeded=seeded, tied=tied,
             strain_start_moved=strain_moved,
             cell_runaway=list(cell_runaway),
             cell_reset=list(cell_reset), collapsed=list(collapsed),
@@ -8791,7 +8839,7 @@ class Refinement:
                 lebail_cycles_run=hold.lebail_run,
                 lebail_settled=hold.lebail_settled,
                 termination=outcome.termination or None,
-                seeded=hold.seeded,
+                seeded=hold.seeded, tied=hold.tied,
                 strain_start_moved=hold.strain_start_moved,
                 cell_reset=hold.cell_reset, collapsed=hold.collapsed,
                 # checked, trivially: one pattern has no elsewhere
@@ -8843,6 +8891,7 @@ class Refinement:
                     # off a bank, where no schedule applies and a
                     # constant-wavelength node's api_call keeps its text
                     lorentz_window_tol=lorentz_tol if _is_tof(model) else None,
+                    tie_axial=stage.tie_axial,
                 ), model, table, outcome, stage_record,
                     held_scales=_held_scale_phases(stage_results[-1]),
                     window_loss=stage_results[-1].window_loss, curves=hold.curves)
@@ -9216,7 +9265,7 @@ class Refinement:
                 lebail_cycles_run=hold.lebail_run,
                 lebail_settled=hold.lebail_settled,
                 termination=outcome.termination or None,
-                seeded=hold.seeded, cell_reset=hold.cell_reset,
+                seeded=hold.seeded, tied=hold.tied, cell_reset=hold.cell_reset,
                 strain_start_moved=hold.strain_start_moved,
                 collapsed=hold.collapsed,
                 moment_angle_tests=outcome.moment_angle_tests,
@@ -9264,6 +9313,7 @@ class Refinement:
                     shift_over_esd_tol=shift_over_esd_tol,
                     lorentz_window_tol=(stage.lorentz_window_tol
                                         if _is_tof(model) else None),
+                    tie_axial=stage.tie_axial,
                 ), model, table, outcome, diagnostics,
                     held_scales=_held_scale_phases(stage_result),
                     window_loss=stage_result.window_loss, curves=hold.curves)
@@ -10927,14 +10977,26 @@ def _guard_diagnostics(guard) -> list[Diagnostic]:
                        "from them.",
         ))
     for finding in guard.flat_directions:
+        # The axial pair is flat by the model's own symmetry, so staging the
+        # two apart separates nothing and a tie is the third way out (WP-2012)
+        axial = any({head + p for p in AXIAL_PATHS} == set(finding.paths)
+                    for head in {p.partition("instrument.")[0]
+                                 for p in finding.paths})
         out.append(Diagnostic(
             level="warning", code="FLAT_DIRECTION",
             where=list(finding.paths), value=finding.value,
             message=f"Flat direction: {finding}.",
-            suggestion="Fix one at an independently known value and refine "
-                       "the other, or free them in different stages, and say "
-                       "in the result which one was held. Do not quote "
-                       "either as measured from this fit.",
+            suggestion=(
+                "Swapping S/L and H/L gives the same pattern, so refine one "
+                "number. Fix H/L at the receiving slit's height over the "
+                "goniometer radius, or where the height is not known call "
+                f"ref.tie_equal({list(finding.paths)}). Do not quote either "
+                "as measured from this fit."
+                if axial else
+                "Fix one at an independently known value and refine "
+                "the other, or free them in different stages, and say "
+                "in the result which one was held. Do not quote "
+                "either as measured from this fit."),
         ))
     for finding in guard.discarded_directions:
         out.append(Diagnostic(

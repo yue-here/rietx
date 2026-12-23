@@ -2445,7 +2445,9 @@ class JointRefinement:
 
         :meth:`Refinement.use_preset <rietx.refine.Refinement.use_preset>` on
         the joint table: a parameter already set keeps its setting, and
-        ``lab_calibrate`` is refused.  Returns the rows it changed.
+        ``lab_calibrate`` is refused.  ``lab_bragg_brentano`` also ties H/L to
+        S/L in every pattern that declares no slit height, and :meth:`untie`
+        releases it.  Returns the rows it changed, the tied ones included.
         """
         check_choice("preset", preset, tuple(PLAN_PRESETS))
         if not _is_flags_alone(preset):
@@ -2456,6 +2458,8 @@ class JointRefinement:
         paths = self.mtable.would_free([g for s in plan.stages for g in s.turn_on])
         changed = (self.mtable.write_settings(paths, True, undecided_only=True)
                    if paths else [])
+        if any(s.tie_axial for s in plan.stages):
+            changed = [*changed, *self.mtable.tie_axial()]
         if changed:
             self._invalidate_fit()
         return changed
@@ -3261,6 +3265,10 @@ class JointRefinement:
                 for tab in self.mtable.tables:
                     tab.refuse_partial_turns(joint=True)
                     tab.refuse_free_internals(joint=True)
+                # the axial pair as one number, pattern by pattern, before the
+                # lift (``Refinement._tie_axial``, WP-2012)
+                tied = self.mtable.tie_axial() if stage.tie_axial else {}
+                freed = [p for p in freed if p not in tied]
                 seeded: dict[str, float] = {}
                 # the single-pattern runner's lift (``_run_stage``,
                 # WP-1955): an FCJ aperture this stage frees on zero starts
@@ -3639,7 +3647,7 @@ class JointRefinement:
                     moment_flat_axes=kept_axes,
                     moment_turned=[b for b in kept_axes if b in moment_turned],
                     unknown_paths=unknown_paths, unreached_patterns=unreached,
-                    seeded=seeded, strain_start_moved=strain_moved,
+                    seeded=seeded, tied=tied, strain_start_moved=strain_moved,
                     blocked_by_hold=blocked_by_hold, fixed=fixed,
                     kept_by_setting=kept_by_setting,
                     moment_angle_tests=outcome.moment_angle_tests,
