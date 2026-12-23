@@ -19,7 +19,6 @@ import hashlib
 
 import numpy as np
 import pytest
-
 from pydantic import ValidationError
 
 import rietx as rx
