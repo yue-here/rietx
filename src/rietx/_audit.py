@@ -5565,16 +5565,29 @@ ROWS: tuple[Row, ...] = (
                   'stated operator is keyed by integers in twelfths and compared with a '
                   'tabulated one without a tolerance (symmetry.py:518-540); '
                   'tests/test_projects_gsas2.py and tests/test_magcif.py use operator_key')),
-    Row("rietx.gui.imports.MAX_UPLOAD_BYTES", "constant", value=67108864,
-        evidence=("for the maintainer: tier 3 proposed, a memory cap that refuses, the shape of "
-                  "symmetry.MAX_HKL_GRID_POINTS (the judge, 2026-12-22: tier 1's cap clause covers "
-                  "a report's cap, not this). A declared length one byte over is answered 413 with "
-                  "both numbers before the body is read, the cap itself is accepted, and the "
-                  "largest file in the repository (11BM_LaB6_660a.fxye, 5.7 MB) is under a tenth of "
-                  "it "
-                  "(tests/test_gui_server.py::test_the_upload_cap_is_the_byte_after_it_and_far_from_any_committed_file; "
-                  "at 32 MB the last fails). Where it fails: an HDF5 scan with area-detector frames "
-                  "in it is refused, and still opens by path")),
+    Row("rietx.gui.imports.MAX_UPLOAD_BYTES", "constant", tier=3, value=67108864,
+        evidence=("ceiling on the body the GUI server reads into memory, since Content-Length is "
+                  "a number the client chose. A declared length one byte over is answered 413 "
+                  "with both numbers before the body is read, and the cap itself is accepted "
+                  "(tests/test_gui_server.py::test_the_upload_cap_is_the_byte_after_it_and_far_from_any_committed_file). "
+                  "What it must clear: a laboratory or synchrotron pattern. The largest file "
+                  "committed, 11-BM's LaB6 660a (APS, 132 992 points with esds, 5.7 MB), is under "
+                  "a tenth of it (same test; at 32 MB that margin fails). The other families are "
+                  "smaller: a Bruker .brml 0.65 MB, a PANalytical 2-D mesh .xrdml 0.60 MB, an ILL "
+                  "or HFIR neutron scan under 0.2 MB. At 11-BM's 43 bytes a point 64 MB holds "
+                  "1.5 million points. A competent caller who meets it: an HDF5 scan "
+                  "with area-detector frames in it, or a zipped series of hundreds of patterns. "
+                  "The refusal names the way past, creating the project by the file's path from "
+                  "Python, and "
+                  "::test_a_file_over_the_upload_cap_opens_by_the_way_its_refusal_names takes "
+                  "it. Practice elsewhere: Jupyter Server refuses a body over 512 MB by default "
+                  "(max_body_size, serverapp.py, read 2026-12-23). The refinement programs "
+                  "open by path and have no upload (recalled)"),
+        grounds=("A memory bound whose failing side is a named refusal before allocation, the "
+                 "shape of symmetry.MAX_HKL_GRID_POINTS, approved by the maintainer 2026-12-22, "
+                 "and of indexing.dichotomy.MAX_GRID_BYTES. It ranks and moves nothing. The "
+                 "refusal names the way past it. The 64 MB figure is rietx's own"),
+        approved="2026-12-23", approved_by="checked"),
     Row("rietx.gui.imports.PREVIEW_POINTS", "constant", tier='invariant', value=900,
         evidence=("answer-invariant: the curve a wizard step draws. "
                   "tests/test_gui_server.py::test_the_preview_curves_size_reaches_no_project "
@@ -5955,15 +5968,28 @@ ROWS: tuple[Row, ...] = (
                   "or row (WP-2373). The read pattern and the level do not move. tests/"
                   "test_readers_robust.py::test_separate_runs_are_named_three_at_a_time and "
                   "::test_a_long_where_names_what_the_message_names")),
-    Row("rietx.io.formats.dif._MIN_ROWS", "constant", value=3,
-        evidence=("for the maintainer, with peaklist._MIN_ROWS: tier 3 proposed, a refusal's "
-                  "threshold (the judge, 2026-12-22: that a scan opens with at most two lines that "
-                  "read as reflections is assumed, not derived). "
-                  "tests/test_readers.py::test_a_dif_is_a_peak_list_from_its_third_hkl_row opens a "
-                  "scan under none, one or two such lines, with the dropped lines named, and "
-                  "refuses a table of three. Where it fails: a list of one or two reflections with "
-                  "no column header, and a five-column scan whose last three columns are whole "
-                  "numbers, refused at any length. No .dif file is committed")),
+    Row("rietx.io.formats.dif._MIN_ROWS", "constant", tier=3, value=3,
+        evidence=("how many lines of a .dif with no column names must read as reflections (two "
+                  "numbers, then a whole-number h k l) before it is refused as a peak list. Both "
+                  "sides are counted by "
+                  "tests/test_readers.py::test_three_hkl_rows_are_the_shortest_whole_table_and_no_scan_has_one. "
+                  "Above: the whole table of Fe, V, W or Ni under Cr K-alpha is three lines, so "
+                  "at 4 it would open as a scan. Below: no measured column scan committed holds "
+                  "even one such line, over six laboratories (APS 11-BM, ILL D1B, HFIR HB-2A, LLB "
+                  "G4.1, the CPD round robin's diffractometer, an X'Pert), and two stray ones "
+                  "still open with the lines named "
+                  "(::test_a_dif_is_a_peak_list_from_its_third_hkl_row). Where it fails: "
+                  "diamond's two lines under Cr K-alpha, or a table cut to one or two, open as a "
+                  "scan when the column names are missing; and a scan written as rows of five or "
+                  "more whole-number counts, as FullProf's Ins = 0 is, is refused under this "
+                  "suffix. The refusal says the file must be the raw scan. No .dif file is "
+                  "committed"),
+        grounds=("Refining against a table of reflections fits a profile to delta functions and "
+                 "reports a plausible Rwp, so no competent refiner would open one as a scan: the "
+                 "refusal is unanimous and only the count is on trial. The column names decide "
+                 "first; the count speaks only where they are missing. It moves no number of a "
+                 "fit. The figure is rietx's own"),
+        approved="2026-12-23", approved_by="checked"),
     Row("rietx.io.formats.fullprof_ins0._MIN_POINTS", "constant", tier=1, value=4,
         evidence=("the format's own rule: FullProf's Ins = 0 code skips a line whose three "
                   "numbers give fewer than four points (IF(npts < 4) CYCLE, An Introduction "
@@ -11502,7 +11528,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.crystallography.representation.order_parameter.ISOTROPY_ATOL",
     "rietx.crystallography.symmetry.SYMMETRY_ANGLE_TOL_DEG",
     "rietx.crystallography.symmetry.TWIN_DISTANCE",
-    "rietx.gui.imports.MAX_UPLOAD_BYTES",
     "rietx.indexing.ambiguity.AMBIGUITY_DISCREPANCY_SLACK",
     "rietx.indexing.ambiguity.AMBIGUITY_EXTEND_FACTOR",
     "rietx.indexing.ambiguity.MAX_AMBIGUITY_INDEX",
@@ -11643,7 +11668,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.indexing.workflow.index_pattern:temperature",
     "rietx.indexing.workflow.index_pattern:two_theta_limits",
     "rietx.indexing.workflow.index_pattern:validate",
-    "rietx.io.formats.dif._MIN_ROWS",
     "rietx.io.formats.peaklist._MIN_ROWS",
     "rietx.io.projects.fullprof._MAGNETIC_MATCH_ATOL",
     "rietx.io.projects.fullprof._OCCUPANCY_RTOL",

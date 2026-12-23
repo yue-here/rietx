@@ -411,6 +411,37 @@ def test_a_dif_is_a_peak_list_from_its_third_hkl_row(tmp_path, rows, claimed):
     assert [d.code for d in notes] == ["PATTERN_ROWS_DROPPED"] * bool(rows)
 
 
+def test_three_hkl_rows_are_the_shortest_whole_table_and_no_scan_has_one():
+    """Where ``dif._MIN_ROWS`` sits.  Below it is what a scan shows by accident;
+    at it is the shortest table a powder gives.  The shortest is a cubic metal
+    under Cr Kα, whose whole range holds three lines.  Diamond there holds two,
+    so its table without column names is the one that opens as a scan."""
+    from rietx.crystallography.symmetry import generate_reflections
+    from rietx.io.formats.dif import _HKL_ROW, _MIN_ROWS
+
+    def lines(symbol, a):
+        return len(generate_reflections(symbol, (a, a, a, 90.0, 90.0, 90.0),
+                                        2.28970, 180.0).hkl)
+
+    metals = {("I m -3 m", 2.8665): 3, ("I m -3 m", 3.024): 3,      # Fe, V
+              ("I m -3 m", 3.165): 3, ("F m -3 m", 3.524): 3}       # W, Ni
+    assert {key: lines(*key) for key in metals} == metals
+    assert min(metals.values()) == _MIN_ROWS
+    assert lines("F d -3 m:1", 3.567) == 2                          # diamond
+
+    # measured column scans, by laboratory: none has a line that reads as one
+    scans = {"APS 11-BM": "11BM_*.xy*", "ILL D1B": "d1b_co3o4_quench/*.dat",
+             "ILL D1B, GSAS-II": "gsas2_d1b_ba6co6.xye",
+             "HFIR HB-2A": "gsas2_hb2a_*.dat", "LLB G4.1": "llb_g41_*.xy",
+             "CPD round robin": "qarr/*.prn", "X'Pert": "srm1976a_*.xy"}
+    for lab, pattern in scans.items():
+        files = sorted(DATA.glob(pattern))
+        assert files, lab
+        for p in files:
+            text = p.read_text(encoding="utf-8", errors="replace")
+            assert not any(map(_HKL_ROW.match, text.splitlines())), p.name
+
+
 # --------------------------------------------------------------- counts test
 @pytest.mark.parametrize("stored", ["float32", "4 decimals"])
 @pytest.mark.parametrize("t", [0.31, 1.0, 10.0])

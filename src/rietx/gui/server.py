@@ -48,7 +48,7 @@ from ..viz.packed import MEDIA_TYPE as PACKED_MEDIA_TYPE
 from ..viz.packed import Packed
 from . import watching
 from .attached import write_record
-from .imports import MAX_UPLOAD_BYTES, UPLOAD_KINDS
+from .imports import MAX_UPLOAD_BYTES, UPLOAD_KINDS, over_upload_limit
 from .session import EXPORT_DEFAULTS, RESERVED_ROUTES, GuiError, GuiSession
 
 #: ``compare`` owns 8730 and ``watch`` 8899; the GUI takes the next one up.
@@ -507,9 +507,8 @@ def _handler(session: GuiSession, holder: dict):
             """
             length = int(self.headers.get("Content-Length") or 0)
             if length > MAX_UPLOAD_BYTES:
-                raise GuiError(
-                    f"{length} bytes is over the {MAX_UPLOAD_BYTES}-byte upload "
-                    "limit", code="UPLOAD_TOO_LARGE", status=413)
+                raise GuiError(over_upload_limit(length),
+                               code="UPLOAD_TOO_LARGE", status=413)
             return self.rfile.read(length) if length else b""
 
         def _gone(self) -> bool:

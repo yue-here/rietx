@@ -1216,6 +1216,28 @@ def test_the_upload_cap_is_the_byte_after_it_and_far_from_any_committed_file(bla
     assert sizes[largest] < MAX_UPLOAD_BYTES / 10, largest
 
 
+def test_a_file_over_the_upload_cap_opens_by_the_way_its_refusal_names(
+        blank, tmp_path, monkeypatch):
+    """The refusal says to create the project by path from Python and open it in
+    the window.  Both steps work on the file the upload refused."""
+    from rietx.gui import imports, server
+
+    source = DATA / "11BM_NAC.fxye"
+    for module in (imports, server):
+        monkeypatch.setattr(module, "MAX_UPLOAD_BYTES", 1_000_000)
+    _, client = blank
+    status, payload = client.upload("pattern", source.read_bytes(),
+                                    filename=source.name)
+    message = payload["error"]["message"]
+    assert status == 413 and "rietx.Project.create(" in message and "Open…" in message
+
+    root = tmp_path / "big.rex"
+    rx.Project.create(root, pattern=source,
+                      instrument=rx.Instrument.debye_scherrer(0.4139))
+    status, payload = client.post("/api/project/open", {"path": str(root)})
+    assert status == 200, payload
+
+
 def test_the_preview_curves_size_reaches_no_project(blank, tmp_path, monkeypatch):
     """``PREVIEW_POINTS`` thins the curve a wizard step draws and nothing else:
     the project committed from the same upload is the same at any of them."""
