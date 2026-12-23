@@ -13,16 +13,15 @@ Antiphase and domain boundaries, an order parameter not fully grown near T<sub>N
 Both terms default to 0, which is off, and exist only on a phase with `Phase.magnetic_symmetry`.
 
 The moment and the width both lower the calculated magnetic peak's height, so freed together from a cold start they trade against each other.
-The `magnetic_width` preset, `RefinementPlan.magnetic_width`, frees them in order: the moment with the widths at zero, then the widths beside the converged moment, then both together as the last stage.
+The `magnetic_width` preset, `RefinementPlan.magnetic_width`, frees them in order: the moment with the widths held, then the widths beside the converged moment, then both together as the last stage.
 Staging is cumulative, so the moment keeps refining in the middle stage, and enters it at the value the first stage left it.
 The preset continues from a converged nuclear fit and frees no cell, coordinate or instrument width.
+It ends with [the closing stage](refinement.md#the-closing-stage).
 
 <!-- api-doc: no-exec — it needs a converged magnetic structure -->
 ```python
 result = ref.fit(data, plan="magnetic_width")
 ```
-
-A plan that frees a magnetic width in the stage that first frees the moment is reported as [`STAGE_FREES_MAGNETIC_WIDTH_WITH_MOMENT`](diagnostics-stages.md#stage_frees_magnetic_width_with_moment) before the first stage runs, by `Refinement.fit` and `Refinement.run_stage` alike.
 
 While the terms are held at zero, [`MAGNETIC_WIDTH_UNMODELLED`](diagnostics-structures.md#magnetic_width_unmodelled) says whether they are needed.
 It reads the shape of the converged residual, since the package measures no observed width.
@@ -40,14 +39,21 @@ A k = 0 collinear structure, whose magnetic and nuclear intensities track each o
 The preset frees both terms, because which one carries an excess is a property of the data, so expect one of them back unmeasured.
 [`MAGNETIC_WIDTH_UNMEASURED`](diagnostics-structures.md#magnetic_width_unmeasured) names a freed width below three of its own esds, or one with no esd.
 
-An unmeasured width is not necessarily one you can drop.
-The preset fits the moment twice, with the widths at zero in the first stage and with them free in the last.
-[`MAGNETIC_WIDTH_MOVED_MOMENT`](diagnostics-refinement.md#magnetic_width_moved_moment) fires when releasing the widths moved the moment by more than the tighter of the two esds.
-Beside `MAGNETIC_WIDTH_UNMEASURED` on the same term, it means the width is correlated with the moment rather than absent, and holding it at zero puts the moment back where the first stage had it.
-Quote the released moment, and give the width as an upper bound, value plus esd, not as a coherence length.
+An unmeasured width can still move the moment, so `RefinementResult.magnetic_width_rungs` keeps the preset's fit with the widths held at their start values beside the one with them free, one `MagneticWidthRungs` per moment (tied moments share one), with no verdict.
+The shift measures their correlation, not whether the width is real ([theory](../theory/intensities.md)).
+Compare the lowest magnetic line's shape in the two; if that does not decide, quote both moments, with the difference as a systematic.
+The field is `None` when no stage fitted the moment with every width held.
+
+| field | holds |
+|---|---|
+| `MagneticWidthRungs.path` | the moment's modulus path |
+| `MagneticWidthRungs.held_stage`, `MagneticWidthRungs.held_moment`, `MagneticWidthRungs.held_esd` | its first fit with every width held (μ<sub>B</sub>) |
+| `MagneticWidthRungs.free_stage`, `MagneticWidthRungs.free_moment`, `MagneticWidthRungs.free_esd`, `MagneticWidthRungs.delta_moment` | its last with a width free, and free − held |
+| `MagneticWidthRungs.widths`, `MagneticWidthRungs.width_esds` | the free widths by path (°) |
+| `MagneticWidthRungs.freed_between` | other paths free since and not in the held fit |
 
 On the Cr<sub>2</sub>WO<sub>6</sub> tutorial pattern at 4 K, which has magnetic-only intensity on the parent's absences, the preset returned a size term of 0.034 ± 0.024°, 1.4 esds and so unmeasured, and a strain term on its floor at 0 ± 0.059°.
-The moment moved from 2.125 ± 0.031 μ<sub>B</sub> with the widths at zero to 2.171 ± 0.035 μ<sub>B</sub> with them free, and `MAGNETIC_WIDTH_MOVED_MOMENT` fired.
+The moment was 2.125 ± 0.031 μ<sub>B</sub> with the widths at zero and 2.171 ± 0.035 μ<sub>B</sub> with them free.
 On the 150 K pattern, which has no magnetic order, the size term stopped at 0.19° with an esd of 15° and the strain term at 0 with an esd of 45°.
 
 There is no Gaussian partner, because magnetic coherence broadening is Lorentzian in shape.

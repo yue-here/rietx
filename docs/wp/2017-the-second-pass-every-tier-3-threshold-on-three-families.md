@@ -109,7 +109,7 @@ different laboratory, instrument and material:
 | N. Hand rows | Le Bail and Pawley intensity seed, `refine._FLAT_AXIS_TEST_DIRECTIONS`, `arpls`'s `max_iter` and `tol`, `vector.FLOOR_SEEDS` | a test for each claim of invariance | named by each test | measured 2026-11-16: the intensity seed and the flat-axis pair hold, now tested; arPLS picks unmoved but its stop unconverged on SRM 660c; `FLOOR_SEEDS` sets floor-row esds on cpd-1a |
 | O. Domain tests | `interval.PARAMETER_INTERVAL_*` (five), `fraction.FRACTION_PROFILE_FWHM_MIN`, `_N_FWHM`, `_FWHM_MAX_SPAN` | state a domain, then 0.1 σ of a point and 0.1 esd | the two-site Pnma fixtures; `fap`, `cpd1a` | measured 2026-11-16: the interval's five inside their domain but `BRACKET_GROWTH` 3 (0.52 half-widths), `MAX_REFITS` unreached; the fraction grid graded on one synthetic case, past the bar on every arm; cpd-1a's profiles not on the fit's model |
 | P. Window numerics | `forward.AXIAL_SIZING_FLOOR`, `REFLECTION_MARGIN_DEG`, `STAGE_WINDOWS_STALE`, `report.NOMINAL_AXIAL_APERTURE` | each side | the four; a second and third family that runs away | measured 2026-11-16: the floor ≤ 0.0095 esd behind the closing stage but for LaB₆'s two minima; a final polish at any margin ≤ 0.057 esd; `STAGE_WINDOWS_STALE` silent on three +3 % runaways, stale only on intermediate stages; the nominal aperture fires only below each family's own |
-| Q. Le Bail passes | `refine.LEBAIL_CONVERGED_REL`, `StageSpec:lebail_tol`, `report.schemas.LEBAIL_GAP_CYCLES` | each side | LaB₆ + cBN, `fap`, `cpd1a` | measured 2026-11-16: `LEBAIL_CONVERGED_REL` reached on none; `lebail_tol` moves cpd-1a 0.8 esd either side (0 on all three since WP-2316, re-run 2026-12-23); the gap not at its fixed point at 5 cycles on FAP and cpd-1a; the held SNIP (#1569) 8.8 esd high on its synthetic |
+| Q. Le Bail passes | `refine.LEBAIL_CONVERGED_REL`, `StageSpec:lebail_tol`, `report.schemas.LEBAIL_GAP_CYCLES` | each side | LaB₆ + cBN, `fap`, `cpd1a` | measured 2026-11-16: `LEBAIL_CONVERGED_REL` reached on none; `lebail_tol` moves cpd-1a 0.8 esd either side (0 on all three since WP-2316, re-run 2026-12-23); the gap not at its fixed point at 5 cycles on FAP and cpd-1a (`LEBAIL_GAP_CYCLES` removed by WP-2004 on 2026-12-23); the held SNIP (#1569) 8.8 esd high on its synthetic |
 | R. Width terms | `StageResult.width_twins_held`, `ProfileTCHZ:y` unfloored | the hold, none, the specimen side; Y ≥ 0; LM and TRF | LaB₆ + cBN, cpd-1a, 11-BM NAC, CuCr₂O₄ + CuO; the four; brucite, corundum | measured 2026-11-17: the hold binds a specimen width on its floor in every family, unheld Rwp lower and rows move up to 9.73 esd; no real Y reaches 0; nothing reaches ±180 under LM or TRF |
 | S. Tier-2 citations | `SCHERRER_K`, `BOND_SLACK_ANG`, `STEPS_PER_FWHM_*` | read each citation | none: they stay at tier 2 unless a source fails | read 2026-11-17: McCusker (1999) supports the two step counts; Scherrer and Langford & Wilson not held; no held source states the CSD's 0.4 Å |
 
@@ -527,8 +527,8 @@ and have no free factor to measure, so this file's old list named them without c
   settled partitions. `StageSpec:lebail_tol` (1e-7) joined the audit table at tier 3 on five
   families of six patterns, with FAP as its stated failing case (a pair 1e-4 Å apart, 1.23 σ at
   that peak). Neither bar reads the split of such a pair. `report.schemas.LEBAIL_GAP_CYCLES`
-  (5 plain cycles from flat) was left alone and now sits beside a partition that runs to a
-  tolerance. Both are this WP's to weigh in its second pass.
+  (5 plain cycles from flat) was left alone there. WP-2004 removed it on 2026-12-23: the report's
+  gap now stops where a Le Bail stage does. `lebail_tol` is this WP's to weigh in its second pass.
 - **Q, its fits and arms, fixed 2026-11-16 before running** (`2017-batch/group_q.py`). Two
   parts, each arm with a noise twin (every refinable non-zero start ×(1 + 1e-12)) and read in
   plain esd over the larger esd, Rwp, evaluations, status and codes beside.
@@ -740,6 +740,12 @@ and have no free factor to measure, so this file's old list named them without c
   it xpasses too, so the change is not WP-2314's.
   Whether the walk to b = 4.92 ± 3.52 still happens, or the mark is stale,
   is this WP's to read; nobody changed the mark.
+  *From WP-2004 (2026-12-23).* It xpasses on Windows too (Python 3.12, `[dev]`), and it is the only
+  one of the three non-strict xfails that does, so it is taken to be the "1 xpassed" of the Linux
+  nightly 51257676105, whose log does not name it. The walk is gone: `b` ends at 0.0 ± 0.17 on its
+  bound, `a` has no esd, Rwp does not move (0.143581 in both fits), and `ROUGHNESS_UNCONSTRAINED`
+  fires. That is what the test asserts, so the mark is stale and should go, once a macOS run shows
+  the same values.
 - **From WP-2317 / WP-2316 (2026-11-27): group Q's `lebail_tol` has a cost
   measured on a large cell.**
   - On a synthetic large cell (899 / 1 601 reflections, Cu Kα), a Le

@@ -74,7 +74,7 @@ def body_fractional(body: RigidBody, cell) -> np.ndarray:
 
 
 def body_from_atoms(phase: Phase, labels: Sequence[str], name: str, *,
-                    rotation_vary: bool = False, origin_vary: bool = False,
+                    rotation_vary: bool | None = None, origin_vary: bool | None = None,
                     origin: str | Sequence[float] | None = None) -> RigidBody:
     """A body over atoms ``phase`` already holds, placed where they are.
 
@@ -172,14 +172,16 @@ def zmatrix_body_from_atoms(phase: Phase, labels: Sequence[str], name: str, *,
     there, which is the body's atom order: each atom is placed from its tree
     parent (b), b's parent or an earlier neighbour (c), and the first earlier
     atom that makes b, c, d non-collinear (d).  Its internals are read off
-    the atoms, every one held (``vary=False``).
+    the atoms, each left to the plan (``vary=None``, WP-2341).
 
     c₀ is the Z-frame centroid with ``origin=None``, and the body's origin
     the atoms' centroid; with ``origin`` it is that atom, which sits at the
     Z-matrix's line 0, so no internal moves it.  R₀ is the proper rotation
     taking Z(ζ₀) − c₀ onto the atoms (Kabsch 1976, *Acta Cryst.* A32, 922).
     A molecule with a collinear stretch that no earlier atom opens is refused
-    by the Z-matrix (place it from a dummy, by writing the lines by hand).
+    by the Z-matrix (place it from a dummy, by writing the lines by hand), and
+    so is a b, c, d so nearly collinear that its line does not put the atom back
+    (``fragments.check_placement``).
     """
     by_label = {a.label: a for a in phase.atoms}
     labels = list(dict.fromkeys(labels))
@@ -212,7 +214,7 @@ def zmatrix_body_from_atoms(phase: Phase, labels: Sequence[str], name: str, *,
     xyz = {lab: m @ np.array([by_label[lab].x.value, by_label[lab].y.value,
                               by_label[lab].z.value]) for lab in order}
     line = {lab: i for i, lab in enumerate(order)}
-    from .fragments import COLLINEAR_TOL, _collinear_sine
+    from .fragments import COLLINEAR_TOL, _collinear_sine, check_placement, proper_rotation
 
     zm = []
     for i, lab in enumerate(order):
@@ -242,13 +244,13 @@ def zmatrix_body_from_atoms(phase: Phase, labels: Sequence[str], name: str, *,
                         dihedral=Parameter(value=dihedral)))
     z = np.asarray(zmatrix_template(zm, (0.0, 0.0, 0.0)), dtype=np.float64)
     x = np.array([xyz[lab] for lab in order])
+    check_placement(x, z, [ln.refs() for ln in zm], order,
+                    who=f"zmatrix_body_from_atoms {name!r}",
+                    advice="list the bond to an atom off that line earlier in the "
+                           "tree, or write the lines by hand with a dummy")
     c0 = z.mean(axis=0) if origin is None else z[0]
     centre = x.mean(axis=0) if origin is None else x[0]
-    # Kabsch: the proper rotation R minimising Σ|R·(zᵢ − c₀) − (xᵢ − x̄)|²
-    h = (z - c0).T @ (x - centre)
-    u, _, vt = np.linalg.svd(h)
-    flip = np.diag([1.0, 1.0, float(np.sign(np.linalg.det(vt.T @ u.T)))])
-    rot = vt.T @ flip @ u.T
+    rot = proper_rotation(z - c0, x - centre)
     q = rotation.canonical_quaternion(rotation.quaternion_from_matrix(rot))
     frac_centre = np.linalg.solve(m, centre)
     return RigidBody(
@@ -263,8 +265,8 @@ def zmatrix_body_from_atoms(phase: Phase, labels: Sequence[str], name: str, *,
 def add_body(phase: Phase, name: str, labels: Sequence[str],
              species: Sequence[str], template, origin, *,
              orientation=(1.0, 0.0, 0.0, 0.0), biso: float = 1.0,
-             occ: float = 1.0, centre: bool = True, rotation_vary: bool = False,
-             origin_vary: bool = False, torsions: Sequence[BodyTorsion] = (),
+             occ: float = 1.0, centre: bool = True, rotation_vary: bool | None = None,
+             origin_vary: bool | None = None, torsions: Sequence[BodyTorsion] = (),
              zmatrix: Sequence[ZLine] | None = None) -> Phase:
     """A copy of ``phase`` with a body's atoms appended and the body declared.
 

@@ -279,7 +279,7 @@ def _built_column(model, table, theta, c, reach):
     col = np.zeros(len(_make_residual(model, table)(theta)))
     col[:len(model.tt)] = -(1.0 / model.sigma) * lsq._moment_column(
         model, table, bases, values, c, 0, reach,
-        model.moment_f2_grads(0, values))
+        model.moment_f2_grads(0, values), table.local_jacobian(theta).tocsc())
     return col
 
 

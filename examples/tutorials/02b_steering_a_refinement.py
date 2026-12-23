@@ -114,7 +114,7 @@ both = ref.fit(data, plan="lab_bragg_brentano", two_theta_limits=(15, 130))
 #
 # Every fit committed its stages to the refinement's [history](https://rietx.org/docs/stable/concepts/fit.html#the-history).
 # [`checkout`](https://rietx.org/docs/stable/reference/history.html#checkout-branch-and-merge) returns the working state to the tied fit's last node, tie included.
-# [`set_values`](https://rietx.org/docs/stable/reference/parameter-table.html#editing-the-table) puts the zero shift at 0, and [`hold`](https://rietx.org/docs/stable/guides/hold.html#hold-the-parameter) keeps it there whatever the plan frees.
+# [`set_values`](https://rietx.org/docs/stable/reference/parameter-table.html#editing-the-table) puts the zero shift at 0, and [`hold`](https://rietx.org/docs/stable/guides/hold.html#fix-the-parameter) keeps it there whatever the plan frees.
 
 # %%
 ref.checkout(tied.node_id)
@@ -139,9 +139,8 @@ held = ref.fit(data, plan="lab_bragg_brentano", two_theta_limits=(15, 130))
 [d for d in held.diagnostics if d.code == "HOLD_BLOCKED_PLAN"]
 
 # %% [markdown]
-# Use `ref.hold` for this, and leave the parameter's [`vary`](https://rietx.org/docs/stable/concepts/parameters.html#which-parameters-refine) flag alone.
-# A plan sets which parameters vary at each stage, so it would free a parameter marked `vary=False`.
-# A hold outranks the plan.
+# `ref.hold` writes the parameter's [`vary`](https://rietx.org/docs/stable/concepts/parameters.html#which-parameters-refine) setting as `False`, the same as `ref.set_vary(path, False)`.
+# A plan frees only parameters left to it, so a fixed one stays fixed.
 # [How to keep a parameter fixed whatever the plan frees](https://rietx.org/docs/stable/guides/hold.html) covers releasing one too.
 #
 # ## The final structural fit
@@ -169,7 +168,7 @@ ref.history
 # Read it from the top.
 # A straight run of stages stays in one column.
 # Where we checked out an earlier node and fitted again, the history forks, and each branch is indented one level: `├─` for the first and `└─` for the last.
-# The `set_tie`, `set_value` and `set_hold` [nodes](https://rietx.org/docs/stable/reference/history.html#action-kinds) are the three edits.
+# The `set_tie`, `set_value` and `set_vary` [nodes](https://rietx.org/docs/stable/reference/history.html#action-kinds) are the three edits.
 # `*` marks the node the model stands at now.
 #
 # ## The verdict for a declared purpose
@@ -186,8 +185,7 @@ print(ref.summary(deliverable="structure"))
 #
 # - `report` reads the difference curve region by region. It counts the misfit regions and the observed peaks with no reflection under them, and lists the regions carrying most of χ². Find those peaks before quoting a structure, because a weak second phase would explain them.
 # - When too little of the misfit sits in regions it can explain, Layer 1 abstains from naming a cause. An abstention is an answer: no single correction is indicated.
-# - `fixed parameters to consider` counts the fixed parameters that rietx predicts would each improve the fit by more than an extra parameter costs. The count is arithmetic. Whether a parameter means anything for this specimen is for you to judge.
 # - [`exchangeability`](https://rietx.org/docs/stable/reference/report-evidence.html#exchanges) lists held parameters whose effect a free one could imitate. Fitting each rival alone, with the other held, settles which one the data choose.
 # - `protocol` is what you report alongside the numbers: the plan, what was held, and the observation count.
 #
-# [About the report](https://rietx.org/docs/stable/concepts/report.html) explains each layer, and [How to choose the next parameter to free](https://rietx.org/docs/stable/guides/next.html) ranks them.
+# [About the report](https://rietx.org/docs/stable/concepts/report.html) explains each layer. The summary does not say whether to free another parameter, because a better fit is not evidence of a better value. [How to choose the next parameter to free](https://rietx.org/docs/stable/guides/next.html) tests one you have a physical reason for.

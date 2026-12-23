@@ -8,8 +8,10 @@ over a dict.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable, Iterator, Sequence
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
+from contextvars import ContextVar
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -58,6 +60,84 @@ HEAD = "head"
 #: ``run_stage`` call made: the id of the call's first step (WP-2398).  Nothing
 #: else in a step says it.
 CALL_NOTE = "call"
+#: The marks on a step whose structure or instrument was read from a file, each
+#: holding the file's name.  The step's diagnostics are what the reader said.
+#: An empty name ends an earlier file's list: the model came from no file.
+STRUCTURE_FILE_NOTE = "structure_file"
+INSTRUMENT_FILE_NOTE = "instrument_file"
+#: The files one step read: for each of the two marks, a name and the reader's list.
+FilesRead = dict[str, tuple[str, list[Diagnostic]]]
+_FILES_READ: ContextVar[FilesRead] = ContextVar("_FILES_READ")
+
+
+@contextmanager
+def model_read_from(read: FilesRead) -> Iterator[None]:
+    """The step committed inside takes its model from the files in ``read``.
+
+    A file's name goes in the step's notes and what its reader said in the
+    step's diagnostics.  Every step already has both fields, so nothing stored
+    changes shape.  Said around the call and not to it, since the call is a
+    caller's own verb (``Project.create``, ``Refinement.edit``) and the GUI
+    alone reads the model's files.
+    """
+    token = _FILES_READ.set(read)
+    try:
+        yield
+    finally:
+        _FILES_READ.reset(token)
+
+
+_PHASE_PATH = re.compile(r"^phases\.(\d+)(?:\.atoms\.(\d+))?")
+
+
+def _rows_now(rows: list[Diagnostic], then, now) -> list[Diagnostic]:
+    """``rows`` with each path at its phase's and its atom's present index.
+
+    A phase is followed by name and an atom by its label within the phase.  A
+    renamed one stands where it stood.  A phase of another name that shares no
+    atom label with the old one is another phase, such as an indexed cell
+    adopted in its place.  A row whose phases or atoms have all been removed
+    is dropped, and so is one about phases of one name once any of them goes.
+    """
+    was, names = [p.name for p in then.phases], [p.name for p in now.phases]
+    had = [[a.label for a in p.atoms] for p in then.phases]
+    has = [[a.label for a in p.atoms] for p in now.phases]
+
+    def phase_now(i: int) -> int | None:
+        at = [k for k, name in enumerate(names) if name == was[i]]
+        if at:
+            # two files can name their phases alike: paired in order, and
+            # where one of them is gone the names do not say which
+            return at[was[:i].count(was[i])] if len(at) >= was.count(was[i]) else None
+        renamed = (i < len(names) and names[i] not in was
+                   and not set(had[i]).isdisjoint(has[i]))
+        return i if renamed else None
+
+    def atom_now(old: list[str], new: list[str], j: int) -> int | None:
+        if old[j] in new:
+            return new.index(old[j])
+        return j if len(new) == len(old) and new[j] not in old else None
+
+    def path_now(path: str) -> str | None:
+        m = _PHASE_PATH.match(path)
+        if m is None:
+            return path
+        i = int(m[1])
+        k = phase_now(i)
+        if k is None:
+            return None
+        if m[2] is None:
+            return f"phases.{k}{path[m.end():]}"
+        j = atom_now(had[i], has[k], int(m[2]))
+        return None if j is None else f"phases.{k}.atoms.{j}{path[m.end():]}"
+
+    out = []
+    for d in rows:
+        where = [w for w in map(path_now, d.where) if w is not None]
+        if where or not d.where:
+            out.append(d.model_copy(update={"where": where}))
+    return out
+
 
 def _utcnow() -> str:
     return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -226,6 +306,71 @@ def _stored_atom_references(pending: Sequence[Any]) -> list[Diagnostic]:
                         "and point each restraint at an "
                         "atom the phase has, then apply it with "
                         "Refinement.edit, which refuses until then."),
+            value=float(len(nodes))))
+    return out
+
+
+def _stored_moment_ions(pending: Sequence[Any], head: str | None) -> list[Diagnostic]:
+    """Name each moment site a stored structure leaves with a bare ion.
+
+    1.14.0 read a bare ``Moment(ion="Fe")`` as the element's most common ICSD
+    ion and saved it as written.  This release refuses a bare ion (the
+    2026-12-20 ruling), and an old file always opens (Yue's ruling of
+    2026-11-03), so the reader skips that check
+    (:data:`~rietx.schemas.common.STORED_DOCUMENT`) and this says so, once per
+    site, as ``HISTORY_MOMENT_ION_UNSTATED``.  No ion is picked or recorded: the
+    next fit, and every other ``Refinement.edit``, refuses the structure until
+    the ion is stated
+    (:meth:`~rietx.schemas.structure.Structure._refuse_unstated_moment_ions`).
+    The saved fit's numbers stay readable, and the message says which ion
+    1.14.0 fitted the label as, or that it refused the label.  A ``MAGNETIC_ION_ASSUMED`` note
+    1.14.0 stored with a node is quoted when the record holds one, as
+    information only; the record usually holds none, since that note went to
+    the fit's result and not to the history.  A ``warning``, since the next fit
+    refuses.  Said only for a site the **head** holds bare: where only an
+    earlier node does, the head states its ion and the next fit runs, so
+    nothing is owed, and a checkout of that node and a fit from it refuse with
+    the site named.
+    """
+    from ..crystallography.magnetic.form_factor import bare_label_error, stored_bare_ion
+
+    sites: dict[tuple[int, int, str, str], list[str]] = {}
+    said: dict[tuple[int, int], str] = {}
+    for item in pending:
+        if not isinstance(item, HistoryNode):
+            continue
+        for ip, j, label, ion in item.state.structure._unstated_moment_ions():
+            sites.setdefault((ip, j, label, ion), []).append(item.id)
+            for d in item.diagnostics:
+                if (d.code == "MAGNETIC_ION_ASSUMED"
+                        and d.where == [f"phases.{ip}.atoms.{j}.moment.ion"]):
+                    said.setdefault((ip, j), d.message)
+    out: list[Diagnostic] = []
+    for (ip, j, label, ion), nodes in sites.items():
+        if head not in nodes:
+            continue
+        held = (f"node {nodes[0]}" if len(nodes) == 1 else
+                f"{len(nodes)} nodes, {nodes[0]} to {nodes[-1]}")
+        recorded = (f" The ion 1.14.0 used is in the record, for information only: "
+                    f"{said[(ip, j)]}" if (ip, j) in said else "")
+        read_as = stored_bare_ion(ion)
+        used = ("Release 1.14.0 refused that label, so an earlier release saved it."
+                if read_as is None else
+                f"Release 1.14.0 fitted that label as {read_as!r}; a release before "
+                f"it did not read a bare label that way.")
+        out.append(Diagnostic(
+            level="warning", code="HISTORY_MOMENT_ION_UNSTATED",
+            where=[f"phases.{ip}.atoms.{j}.moment.ion"],
+            message=(f"site {label!r} (phases[{ip}].atoms[{j}]) in {held} states its "
+                     f"moment's ion as the bare {ion!r}, which this release refuses "
+                     f"and picks no ion for. The history opens as stored and its "
+                     f"saved numbers stay readable; the next fit, and every other "
+                     f"Refinement.edit, refuses until the ion is stated. {used} "
+                     f"{bare_label_error(ion).args[0]}{recorded}"),
+            suggestion=(f"State the ion on a copy and apply it: "
+                        f"copy = ref.structure.model_copy(deep=True); "
+                        f"copy.phases[{ip}].atoms[{j}].moment.ion = '<ion>'; "
+                        f"ref.edit(structure=copy)."),
             value=float(len(nodes))))
     return out
 
@@ -479,10 +624,6 @@ class RefinementTree:
         notes.extend(_tie_stored_cells(steps))
         notes.extend(_merge_stored_twins(steps))
         notes.extend(_stored_atom_references(steps))
-        if end.torn:
-            notes.append(_last_line_skipped(path, last_line + 1, end.torn))
-        if diagnostics is not None:
-            diagnostics.extend(notes)
 
         tree = cls(header, path=path)
         tree._end = end
@@ -495,6 +636,12 @@ class RefinementTree:
         # each id once, where it first came, so a parent stands before its child
         tree.order = list(held)
         tree.nodes = {i: tree.nodes[i] for i in held}
+        # after the tree, since which node is HEAD decides how it reads
+        notes.extend(_stored_moment_ions(steps, tree.refs.get(HEAD)))
+        if end.torn:
+            notes.append(_last_line_skipped(path, last_line + 1, end.torn))
+        if diagnostics is not None:
+            diagnostics.extend(notes)
         return tree
 
     # -- mutation -------------------------------------------------------
@@ -517,8 +664,16 @@ class RefinementTree:
         could not be written is not in the tree either."""
         if self.path is None:
             return
-        self._check_writer()
-        append_record(self.path, record, end=self._end)
+        with self._turn():
+            self._check_writer()
+            append_record(self.path, record, end=self._end)
+
+    @contextmanager
+    def _turn(self) -> Iterator[None]:
+        """Nobody takes the project over between the check inside and the write."""
+        root = None if self.path is None else _writer.project_root_of(self.path)
+        with self._end.lock, nullcontext() if root is None else _writer.turn(root):
+            yield
 
     def _check_writer(self) -> None:
         """Raise ``ProjectInUseError`` when another program writes this log.
@@ -553,6 +708,7 @@ class RefinementTree:
             if self._in_call:
                 self._call = self._call or self._next_id()
                 notes[CALL_NOTE] = self._call
+        read = _FILES_READ.get({})
         node = HistoryNode(
             schema_version=SCHEMA_VERSION,
             id=self._next_id(),
@@ -560,16 +716,42 @@ class RefinementTree:
             action=action,
             state=state,
             metrics=metrics or NodeMetrics(),
-            diagnostics=list(diagnostics),
+            diagnostics=[*diagnostics, *(d for _, said in read.values() for d in said)],
             label=label,
             created_utc=_utcnow(),
-            notes=dict(notes),
+            notes={**notes, **{mark: name for mark, (name, _) in read.items()}},
         )
         self._append(HistoryRecord(record="node", node=node))
         self.nodes[node.id] = node
         self.order.append(node.id)
         self.refs[HEAD] = node.id  # committing advances HEAD, as in git
         return node
+
+    def _file_diagnostics(self) -> list[Diagnostic]:
+        """What the readers of the working model's files repaired or assumed.
+
+        The project keeps no copy of a CIF or an instrument file, so the step
+        that read one keeps its reader's list.  For each of the two this is the
+        nearest such step at or above the head, along first parents: a later
+        file replaces an earlier one's list, and a step back past the file
+        takes its list away.  A row about a phase or an atom follows it to its
+        present place, and goes when it does.
+        """
+        out: list[Diagnostic] = []
+        wanted = [STRUCTURE_FILE_NOTE, INSTRUMENT_FILE_NOTE]
+        head = self.nodes.get(self.head or "")
+        node = head
+        while node is not None and wanted:
+            for note in [w for w in wanted if w in node.notes]:
+                wanted.remove(note)
+                rows = [d for d in node.diagnostics
+                        if any(w.startswith("instrument") for w in d.where)
+                        == (note == INSTRUMENT_FILE_NOTE)]
+                if note == STRUCTURE_FILE_NOTE:
+                    rows = _rows_now(rows, node.state.structure, head.state.structure)
+                out.extend(rows)
+            node = self.nodes.get(node.parents[0]) if node.parents else None
+        return out
 
     def annotate(self, node_id: str, *, label: str | None = None,
                  scores: dict[str, float] | None = None,
@@ -822,9 +1004,12 @@ class RefinementTree:
 
     def save(self, path: str | Path) -> None:
         if self.path is not None and Path(path) == self.path:
-            self._check_writer()
-            if self._end.torn:      # the rewrite below would drop it
-                set_aside(self.path, self._end.torn)
-        write_records(path, self.records())
+            with self._turn():
+                self._check_writer()
+                if self._end.torn:      # the rewrite below would drop it
+                    set_aside(self.path, self._end.torn)
+                write_records(path, self.records())
+        else:
+            write_records(path, self.records())
         self.path = Path(path)
         self._end = LogEnd(size=self.path.stat().st_size)

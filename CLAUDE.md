@@ -142,16 +142,16 @@ build rederives only the symmetry ties); `RefinementState.ties` is why a checkou
 parameter *count*. Symmetry outranks a user tie, enforced in `_apply_ties` and not only in the
 verbs' refusals, since a model edit can symmetry-tie an already-tied path.
 
-**A hold** (WP-1435, #211) is that construction over `vary`, because **`vary=False` does not
-keep a parameter fixed**: a plan *replaces* the vary flags (WP-1208), so any stage whose
-`turn_on` matches frees it. `hold`/`unhold` (`set_hold` nodes), `Refinement._user_holds` the
-authority, `RefinementState.holds` why a checkout restores it, and `Entry.held` read by
-`ParameterTable.set_vary` beside `locked` — **in the table, never at the call sites**.
-Precedence: locked/`mode_fixed` outrank a hold, a hold outranks a glob, and `held_because`
-reports them in that order. A blocked glob is **reported**, not silent
-(`StageResult.blocked_by_hold`, `HOLD_BLOCKED_PLAN`), keyed on the hold since most entries carry
-`vary` by default. For a new caller: `set_vary` **can refuse**, so read its return; and
-`_user_holds` is not `_held`, which is WP-1301's stage-scoped reading of what the data can see.
+**The refine setting** (WP-2341). `Parameter.vary` is `True` (refined in every fit), `False`
+(fixed) or `None` (default, undecided), **stored on the model**; a derived DOF takes its sources'.
+`Entry.held` is the fix, read by `ParameterTable.set_vary` beside `locked` — **in the table,
+never at the call sites**. **A fit with no plan refines exactly the `True` rows** (ordered by
+`staged.plan_from_flags`; `staged=False`: at once), refusing when none, or on an undecided scale, background or
+driver of a flagged row. A named plan frees only `None` rows; a `True` row no stage frees is
+**refused before any work**. Locked/`mode_fixed`/package holds outrank the setting, the setting
+outranks a glob, each recorded (`blocked_by_hold`, `kept_by_setting`). A package
+trial **pins on a copy**. `set_vary` **can refuse**: read its return;
+`ParameterRow.vary` is the setting, `Entry.vary` the free state; not `_held`.
 
 **Plans.** Exactly **one** `StageSpec`/`PlanSpec`, in `schemas/plan.py`; import both from
 there. `PLAN_INFO` (`strategy/staged.py`) carries title/description/modes/when-to-use per
@@ -675,7 +675,7 @@ projects: `gui/CLAUDE.md`, loaded under `gui/`.
   `gauss_size`/`gauss_strain`), Lorentzian *FWHMs* add (instrument X,Y + phase
   `lor_size`/`lor_strain`). Workflow: `lab_calibrate` on a standard with its **certified cell held
   fixed** (that is what decorrelates zero/displacement/cell) → `save_instrument_profile` →
-  `load_instrument_profile` (everything `vary=False`) → `lab_sample_refine`.
+  `load_instrument_profile` (calibration terms `vary=False`) → `lab_sample_refine`.
 - Atomic coordinates refine as site-symmetry DOFs: `ParameterTable` wires
   `phases.i.atoms.j.dof.k` (one per allowed direction from `crystallography/wyckoff.py`) and
   affine-ties x/y/z to them; free them with the `phases.*.atoms.*.dof.*` glob (the
@@ -731,9 +731,9 @@ projects: `gui/CLAUDE.md`, loaded under `gui/`.
   average** ⟨|F|²⟩ = |A|² + |B|² over the *same* orbit sums (A: f₀+f′, B: f″); B ≡ 0 recovers
   |F|² bit-identically, which constrains the fp *association order* in `_orbit_terms`. f′/f″ are
   frozen at stage compile onto `PhaseSites.f_anom` — species and λ only, and λ is frozen per stage
-  (WP-1134) — so they can never be a function of θ. One |F|² is shared across emission lines,
-  *guarded* rather than smeared: `dispersion.resolve` raises when a line differs from the primary
-  by more than 1 % of Z, and an edge inside the range is refused too, `Dispersion.overrides`
+  (WP-1134) — so they can never be a function of θ. An emission line whose f′ or f″ is not
+  line 0's to `dispersion.LINE_SHARE_TOL` has its own |F|² (WP-2416), so a reader of |F|² takes
+  `CompiledModel._line_f2`. A line inside an edge interval is refused, `Dispersion.overrides`
   taking measured pairs. It is the **only** correction needing no information the caller lacks
   (species and λ suffice), which is why WP-1001 made it the default; `dispersion = None` declines
   it, reproduces every ≤ v0.6 number bit-identically, and says so through

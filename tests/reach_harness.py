@@ -154,7 +154,7 @@ def _nac_seed() -> tuple[str, str]:
 
     data, st, ins = build_nac_inputs()
     lb = rx.Refinement(st, ins, history=False)
-    lb.fit(data, mode="lebail", two_theta_limits=LIMITS)
+    lb.fit(data, mode="lebail", plan="profile_only", two_theta_limits=LIMITS)
     return (lb.fitted_structure.model_dump_json(), lb.fitted_instrument.model_dump_json())
 
 

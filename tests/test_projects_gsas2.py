@@ -208,10 +208,13 @@ def test_to_structure_carries_the_flags_across(pbso4):
     assert phase.name == "PBSO4"
     assert phase.space_group == "P n m a"
     assert phase.cell.a.value == pytest.approx(8.4804429, abs=1e-6)
-    assert phase.cell.a.vary and phase.cell.b.vary and phase.cell.c.vary
+    # WP-2341 B2: the reader carries the file's flag again
+    assert phase.cell.a.vary is None and phase.cell.b.vary is None and phase.cell.c.vary is None
     assert len(phase.atoms) == 5
-    assert all(a.biso.vary for a in phase.atoms)
-    assert not any(a.occ.vary for a in phase.atoms)
+    # WP-2341 B2: the reader carries the file's flag again
+    assert all(a.biso.vary is None for a in phase.atoms)
+    # WP-2341 B2: the reader carries the file's flag again
+    assert all(a.occ.vary is None for a in phase.atoms)
 
 
 def test_uiso_becomes_biso(pbso4):
@@ -233,7 +236,8 @@ def test_the_x_flag_is_read_through_the_site_symmetry(pbso4):
     """
     structure = to_structure(pbso4)
     pb = structure.phases[0].atoms[0]
-    assert pb.x.vary and pb.z.vary
+    # WP-2341 B2: the reader carries the file's flag again
+    assert pb.x.vary is None and pb.z.vary is None
     refinement = rx.Refinement(structure, rx.Instrument.bragg_brentano())
     free = {row.path for row in refinement.parameters() if row.refinable}
     assert any(p.startswith("phases.0.atoms.0.dof") for p in free)
@@ -1192,7 +1196,8 @@ def test_a_carried_texture_is_gsas2s_multiplier(tmp_path, case):
         assert named == set(case["noninvariant"])
         return
     assert "GSAS2_GPX_TEXTURE_CONVERTED" in {d.code for d in notes}
-    assert all(p.vary for p in phase.texture.coefficients.values())
+    # WP-2341 B2: the reader carries the file's flag again
+    assert all(p.vary is None for p in phase.texture.coefficients.values())
     p = _carried_p(phase, case["hkl"], cell)
     assert np.allclose(p, case["p"]["Bragg"], atol=2e-5)
     assert np.max(np.abs(p - 1.0)) > 1e-3  # the texture moved P, 50× the tolerance
@@ -1238,7 +1243,9 @@ def test_two_histograms_stating_one_texture_carry_it(tmp_path):
         "PWDR b.xye": ("Bragg-Brentano", _sh(4, {"C(2,0)": 0.3}, refined=True))})
     structure = to_structure(read_gsas2_gpx(_write_gpx(tmp_path / "two.gpx", tree)))
     (c,) = structure.phases[0].texture.coefficients.values()
-    assert c.value == pytest.approx(-0.15) and c.vary
+    assert c.value == pytest.approx(-0.15)
+    # WP-2341 B2: the reader carries the file's flag again
+    assert c.vary is None
 
 
 def test_a_numpy_integer_order_is_read(tmp_path):
@@ -1310,7 +1317,7 @@ def test_each_histogram_reads_whole_and_an_unchosen_scan_is_refused():
     assert (xray.metadata["wavelength"], xray.metadata["wavelength_alpha2"]) == (
         "1.5405", "1.5443")
     assert xray.metadata["format"] == "gsas2_gpx" and xray.metadata["scan"] == "1"
-    with pytest.raises(ValueError, match="scan=2 is not one of them"):
+    with pytest.raises(ValueError, match="numbered 0 to 1; scan=2 is not one of them"):
         rx.read_pattern(PBSO4, scan=2)
 
 
@@ -1466,6 +1473,10 @@ def test_both_readers_build_excluded_regions_with_one_public_helper():
     mask = np.array([False, True, False, True, True])
     assert base.excluded_runs(tt, mask) == [pytest.approx((10.05, 10.15)),
                                             pytest.approx((10.3, 10.55))]
+    # a run starting at the scan's first point has no neighbour below it, so its
+    # lower edge is half the first step below the data
+    first = np.array([True, False, False, False])
+    assert base.excluded_runs(tt[:4], first) == [pytest.approx((9.95, 10.05))]
 
 
 def test_a_project_can_point_at_a_gpx_histogram(tmp_path):
@@ -1496,6 +1507,38 @@ def test_a_negative_zero_weight_is_a_zero_weight(tmp_path):
                           diagnostics=found)
     assert len(pat.two_theta) == 12 and len(pat.excluded_regions) == 1
     assert [d.code for d in found] == ["PATTERN_ZERO_WEIGHT_EXCLUDED"]
+
+
+def test_an_empty_channel_of_zero_weight_carries_a_sigma_of_one(tmp_path):
+    """√max(y, 1) at the floor: the excluded point keeps the Poisson fallback's
+    own σ, so clearing the region weights it as every other empty channel."""
+    from tests.writers_xrd import write_gpx
+
+    x = 10.0 + 0.02 * np.arange(12)
+    y = 500.0 + np.arange(12) % 7
+    w = 1.0 / y
+    y[4] = w[4] = 0.0
+    pat = rx.read_pattern(write_gpx(tmp_path / "a.gpx", [dict(x=x, y=y, w=w)]))
+    assert pat.sigma[4] == 1.0
+    assert pat.sigma[3] == pytest.approx(math.sqrt(y[3]))
+
+
+def test_a_refined_wavelength_is_read_at_its_current_value(tmp_path):
+    """An ``Instrument Parameters`` entry is ``[original, current, flag]``; the
+    pattern records the current one, for a single line and for a doublet."""
+    from tests.writers_xrd import write_gpx
+
+    x = 10.0 + 0.02 * np.arange(12)
+    y = 500.0 + np.arange(12) % 7
+    pat = rx.read_pattern(write_gpx(tmp_path / "one.gpx", [
+        dict(x=x, y=y, w=1.0 / y, instrument={"Lam": [1.54, 1.5406, True]})]))
+    assert pat.metadata["wavelength"] == "1.5406"
+    doublet = {"Lam1": [1.54, 1.5405, True], "Lam2": [1.544, 1.5443, True],
+               "I(L2)/I(L1)": [0.0, 0.5, True]}
+    pat = rx.read_pattern(write_gpx(tmp_path / "two.gpx", [
+        dict(x=x, y=y, w=1.0 / y, instrument=doublet)]))
+    assert (pat.metadata["wavelength"], pat.metadata["wavelength_alpha2"]) == (
+        "1.5405", "1.5443")
 
 
 def test_a_histogram_with_nothing_left_to_fit_is_refused(tmp_path):
