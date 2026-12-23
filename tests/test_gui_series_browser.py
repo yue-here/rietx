@@ -187,6 +187,10 @@ def test_a_series_is_loaded_sorted_walked_and_run(browser, gui, files):
     # the unticked group was held on every pattern of both walks
     assert all(set(e.held_values) == {"instrument.zero_shift"}
                for e in session._series_run["result"].entries)
+    # an agent is told which pattern is drawn, since result() is not its (WP-2401)
+    page.wait_for_timeout(600)  # the page's own wait
+    assert "ramp0" in page.locator("section.graphs .gtitle").inner_text()
+    assert session.agent()["view"]["pattern"] == "ramp0"
     assert not page.errors, page.errors
     page.close()
 

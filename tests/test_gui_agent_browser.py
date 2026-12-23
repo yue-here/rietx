@@ -43,7 +43,8 @@ def window(fitted, tmp_path, browser):  # noqa: F811
     shutil.copytree(fitted, tmp_path / "fap.rex")
     session = GuiSession(Project.open(tmp_path / "fap.rex"), state_dir=tmp_path / "state")
     server = serve(session, port=0, open_browser=False, block=False)
-    page = browser.new_page(viewport={"width": 1440, "height": 900}, device_scale_factor=2)
+    context = browser.new_context(viewport={"width": 1440, "height": 900}, device_scale_factor=2)
+    page = context.new_page()
     page.errors = []
     page.on("pageerror", lambda exc: page.errors.append(str(exc)))
     page.goto(server.link)
@@ -52,7 +53,7 @@ def window(fitted, tmp_path, browser):  # noqa: F811
     _frames(page)
     yield session, tmp_path / "state", page
     assert page.errors == []
-    page.close()
+    context.close()
     server.shutdown()
     session.close()
 
@@ -579,3 +580,112 @@ def test_the_head_adds_the_age_of_its_words_after_a_minute(window):
         assert 0 < fit["ink"] <= fit["room"] + 0.5, (width, height, fit)
     live.working("Freeing the cell")
     expect(doing).to_have_text("Agent is working")
+
+
+def _view_is(state, **fields):
+    """Wait for the page's report, which follows the screen as it settles."""
+    end = time.monotonic() + 5
+    while True:
+        view = attach(state_dir=state).view
+        if view is not None and all(getattr(view, k) == v for k, v in fields.items()):
+            return view
+        assert time.monotonic() < end, (view, fields)
+        time.sleep(0.05)
+
+
+def _drag(page, a: float, b: float) -> None:
+    over = page.locator("section.graphs .u-over").first.bounding_box()
+    y = over["y"] + over["height"] / 2
+    page.mouse.move(over["x"] + over["width"] * a, y)
+    page.mouse.down()
+    page.mouse.move(over["x"] + over["width"] * b, y, steps=8)
+    page.mouse.up()
+
+
+def test_an_agent_reads_the_zoom_and_the_row_the_person_has(window):
+    """WP-2401: a range or a row the agent is not told of, or is still told of
+    once it is off the screen."""
+    session, state, page = window
+    _fit_on_screen(session, page)
+    head = session.project.refinement._head_id
+    _view_is(state, graph="pattern", two_theta=None, selected=[], peak=None, pattern=None)
+    _drag(page, 0.3, 0.5)
+    time.sleep(1)
+    lo, hi = _view_is(state, graph="pattern").two_theta
+    assert 30 < lo < hi < 100
+
+    atom = page.locator("tr[data-atom='phases.0.atoms.0']")
+    atom.locator("td").nth(2).click()  # its Wyckoff letter, which is no control
+    expect(atom).to_have_attribute("aria-selected", "true")
+    _view_is(state, two_theta=(lo, hi), selected=["phases.0.atoms.0"])
+    # the person goes to their agent's window to ask about it
+    cdp = page.context.new_cdp_session(page)
+    cdp.send("Emulation.setFocusEmulationEnabled", {"enabled": False})
+    other = page.context.new_page()
+    other.bring_to_front()
+    page.wait_for_function("!document.hasFocus()")
+    time.sleep(0.6)  # past the page's own wait, so a cleared row would be told
+    _view_is(state, selected=["phases.0.atoms.0"])
+    expect(atom).to_have_attribute("aria-selected", "true")
+    other.close()
+    page.bring_to_front()
+
+    # on a tab the person has left, a selection is not the one they mean
+    page.get_by_role("tab", name="Plan").click()
+    _view_is(state, two_theta=(lo, hi), selected=[])
+    page.get_by_role("tab", name="Background", exact=True).click()
+    _view_is(state, graph="background", two_theta=None)
+    page.get_by_role("tab", name="Pattern", exact=True).click()
+    _view_is(state, graph="pattern", two_theta=None)
+
+    page.get_by_role("tab", name="Parameters", exact=True).click()
+    keys = "ControlOrMeta"
+    values = page.locator("section.model [data-path='phases.0.cell.a'], "
+                          "section.model [data-path='phases.0.cell.c']")
+    for k in range(2):
+        values.nth(k).click(modifiers=[keys])
+    _view_is(state, selected=["phases.0.cell.a", "phases.0.cell.c"])
+    assert session.project.refinement._head_id == head
+
+    page.goto("about:blank")  # the page closed: nothing is on screen
+    end = time.monotonic() + 5
+    while attach(state_dir=state).view is not None:
+        assert time.monotonic() < end
+        time.sleep(0.05)
+
+
+def test_an_agent_reads_the_atom_the_point_and_the_peak_picked_on_a_graph(window):
+    """WP-2401: each graph's own selection, by the name an agent can look up."""
+    session, state, page = window
+    _fit_on_screen(session, page)
+    paths = {row.path for row in session.project.refinement.parameters()}
+    graphs = page.locator("section.graphs .tabs")
+
+    graphs.get_by_role("tab", name="Structure", exact=True).click()
+    page.wait_for_selector(".structgraph canvas")
+    _frames(page, 5)
+    box = page.locator(".structgraph canvas").bounding_box()
+    cx, cy = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    bar = page.locator(".structgraph .selbar")
+    for dx, dy in ((x, y) for x in range(-150, 151, 15) for y in range(-105, 106, 15)):
+        page.mouse.click(cx + dx, cy + dy)
+        if bar.count():
+            break
+    assert bar.count(), "no atom under any click"
+    atom, = _view_is(state, graph="structure").selected
+    assert atom.startswith("phases.0.atoms.") and f"{atom}.x" in paths
+    label = session.project.refinement.structure.phases[0].atoms[int(atom.split(".")[-1])].label
+    assert label in bar.inner_text()
+
+    page.locator("button.mbtn.wf").click()
+    page.get_by_role("menuitemradio", name="Peaks and indexing", exact=True).click()
+    page.locator(".foot").get_by_role("button", name="Pick peaks", exact=True).click()
+    page.wait_for_selector("table.lines tbody tr")
+    page.locator("table.lines tbody tr").nth(1).locator("td.num").first.click()
+    expect(page.locator("table.lines tbody tr").nth(1)).to_have_class(re.compile(r"\bsel\b"))
+    peaks = [p["two_theta"] for p in session.peaks()["peaks"]]
+    end = time.monotonic() + 5
+    while (view := attach(state_dir=state).view).peak is None:
+        assert time.monotonic() < end, view
+        time.sleep(0.05)
+    assert view.peak in peaks and view.selected == []
