@@ -1056,12 +1056,12 @@ So the corner is the cause and the stopping rule is not. The exact derivative is
 it holds only within 1e-8 of the point.
 
 **On unmodified main.** Twenty acceptance files under their own protocols.
-- *Refitted from its own end* with the same settings, 1 fit of 130 moves by more than 0.1 esd:
-  cpd-1d, 0.14 esd in `axial_sl`. Of 213 refits from nudged starts (−3e-14, +7e-14) and different
+- *Refitted from its own end* with the same settings, 1 fit of 139 moves by more than 0.1 esd:
+  cpd-1d, 0.14 esd in `axial_sl`. Of 215 refits from nudged starts (−3e-14, +7e-14) and different
   starts (widths ×1.3 and ×0.77, scale ×1.1 and ×0.9, Biso +0.2 in the first), none does.
 - *That test cannot see the worst cases.* A frozen fit does not move. Brucite with March-Dollase
   texture stops `exhausted_fp64`, and refitting it moves nothing at all.
-- *Refitted with tight settings* (shift test at 0.001), 17 of 130 move by more than 0.1 esd, the
+- *Refitted with tight settings* (shift test at 0.001), 19 of 139 move by more than 0.1 esd, the
   largest by 0.43. Most are the shift test's own 0.1 esd showing in one parameter. The 0.43 is
   the PowderLine LaB₆ recipe, whose cost still falls by 27 joint esd² along a valley between the
   background polynomial and a broad hump. Scale and widths move under 0.05 esd there.
