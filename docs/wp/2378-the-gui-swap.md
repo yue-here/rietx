@@ -706,7 +706,7 @@ npm --prefix gui test && npm --prefix gui run check
 
 ## Handover log
 
-- **2026-12-23, second session** (ghostshift runner, PR #PENDING) — An
+- **2026-12-23, second session** (ghostshift runner, PR #2553) — An
   edit made in the GUI while an Apply was on its way left the screen without a word. It stays now, as
   the next pending edit. In the Text tab it often has to be typed again, and the tab says so. A click
   could also move the project to another step while a refinement was starting, so the refinement began
