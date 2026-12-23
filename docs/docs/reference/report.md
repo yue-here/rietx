@@ -137,8 +137,8 @@ It finds residual peaks, walks the flanks and writes the summary by the method i
 A residual peak counts as matched when a reflection of the model lies near it, whether or not that reflection has calculated intensity, as on a scan.
 Near means within {{ VALIDITY_RADIUS_FWHM }} times the reflection's drawn FWHM, measured from the top of its drawn profile, or half a channel where that is wider.
 It is the radius the satellite search matches within: a bank's widths grow with the flight time, so no fixed window in µs fits it.
-A region reaches 10 channels past a line or residual peak, and two of them no more than 20 channels apart share one region.
-The channels inside an excluded range count towards the 20.
+Lines and residual peaks no more than {{ TOF_REGION_GAP_CHANNELS }} channels apart share one region, and a region reaches half that past its outer ones.
+An excluded range of two or more channels counts towards that distance.
 A region can be narrower than one line on a fine grid, and the line's flanks then lie outside it.
 The off-region numbers of `BackgroundEvidence` then hold both those flanks and the misfit between the lines, so on a bank they are not evidence about the background alone, and the summary's sentence says so.
 `FitReport.n_regions_total` counts the bank's regions, and `FitReport.cumulative_chi2_breakpoints` stays empty.

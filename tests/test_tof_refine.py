@@ -1197,6 +1197,25 @@ def test_a_residual_on_top_of_a_drawn_line_is_matched(step):
     assert np.all(dist > radius)
 
 
+def test_a_banks_regions_are_cut_by_the_named_channel_gap(tof_fit):
+    """Two lines ``TOF_REGION_GAP_CHANNELS`` apart share a region, one channel
+    more makes two, and a region reaches half the gap past its outer lines.
+    No residual peak enters (``min_peak_sigma``), so the lines alone cut."""
+    from rietx.report.layer0 import TOF_REGION_GAP_CHANNELS, _layer0_tof
+
+    _ref, result = tof_fit
+    x = np.asarray(result.x())
+    i, gap = 500, int(TOF_REGION_GAP_CHANNELS)
+    for apart, want in ((gap, [(i - gap // 2, i + gap + gap // 2)]),
+                        (gap + 1, [(i - gap // 2, i + gap // 2),
+                                   (i + gap + 1 - gap // 2,
+                                    i + gap + 1 + gap // 2)])):
+        report = _layer0_tof(result, _DrawnComb(x[[i, i + apart]], 5.0), {},
+                             top_n=15, min_peak_sigma=1e9)
+        got = sorted((r.tof_lo, r.tof_hi) for r in report.tof_regions)
+        np.testing.assert_allclose(got, [(x[a], x[b]) for a, b in want])
+
+
 def test_a_banks_report_does_not_call_a_lines_flanks_background(
         bank_missing_a_phase):
     """A bank's regions are 20 channels wide with no floor in µs, narrower than
@@ -1246,7 +1265,12 @@ def test_a_bank_report_built_from_the_result_alone_abstains_and_says_how(
     assert report.tof_regions == [] and report.tof_unmatched == []
     assert report.abstained_reason == TOF_LAYER0_ABSTENTION
     assert "Refinement.report()" in report.abstained_reason
-    assert TOF_NOT_EVALUATED in report.summary
+    # the census runs on a bank now, so the summary names the call that runs
+    # it; only Layers 1 and 2 are said not to be evaluated for the axis
+    census, layers = report.summary.split("Layer 1 and Layer 2")
+    assert "Refinement.report() runs them" in census
+    assert TOF_NOT_EVALUATED not in census
+    assert TOF_NOT_EVALUATED in layers
 
 
 def test_the_result_plots_on_its_own_axis(tof_fit):

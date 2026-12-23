@@ -325,7 +325,9 @@ a time-of-flight bank in µs.  ``FitReport`` gains ``tof_regions``
 ``FlankEvidence`` gains ``peak_tof`` and ``peak_fwhm_us``, on 1.11 → 1.12's
 precedent.  A bank's residual peak is matched to a reflection within
 ``VALIDITY_RADIUS_FWHM`` times that reflection's FWHM, the satellite arm's
-radius, so no new constant enters; ``match_tol_deg`` is refused there.
+radius; ``match_tol_deg`` is refused there.  Lines more than
+``TOF_REGION_GAP_CHANNELS`` (20) apart go to separate regions, the channel
+half of the scan's rule.
 ``StageReport.n_unmatched_obs`` and ``n_unmatched_calc``, always 0 on a bank
 before, now count its rows, and ``abstained_reason`` says that Layer 1 and
 Layer 2 did not run.  Nothing moved on a scan.

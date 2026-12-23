@@ -26,7 +26,6 @@ import warnings
 import numpy as np
 from scipy.signal import find_peaks, peak_prominences, peak_widths
 
-from ..schemas.pattern import TOF_NOT_EVALUATED
 from ..schemas.results import RefinementResult, require_two_theta_grid
 from .background import assess_background
 from .schemas import (
@@ -322,10 +321,11 @@ def background_clause(bg: BackgroundEvidence, *,
     newsworthy without firing on every lab pattern — is published and never
     quoted here (the schema docstring has the measurement).
 
-    ``tof`` is a time-of-flight bank's report (#1978).  Its regions are 20
-    channels with no floor in µs, so on a fine grid the flanks of a line lie
-    outside its own region, and the off-region sentence names them beside the
-    background.  The numbers and the thresholds are the scan's.
+    ``tof`` is a time-of-flight bank's report (#1978).  Its regions are
+    cut by :data:`TOF_REGION_GAP_CHANNELS` with no floor in µs, so on a fine
+    grid the flanks of a lone line lie outside its region, and the off-region
+    sentence names them beside the background.  The numbers and the
+    thresholds are the scan's.
     """
     parts: list[str] = []
     if too_flexible(bg):
@@ -337,9 +337,9 @@ def background_clause(bg: BackgroundEvidence, *,
     if too_stiff(bg):
         where, reading = (
             ("Outside the regions",
-             "On a bank a region reaches 10 channels past a line, so this "
-             "can be the flanks of wider lines, a misfit background, or "
-             "both.")
+             f"On a bank a region reaches {TOF_REGION_GAP_CHANNELS / 2:.0f} "
+             "channels past a line, so this can be the flanks of wider "
+             "lines, a misfit background, or both.")
             if tof else ("Between the peak regions",
                          "No region entry covers this misfit."))
         parts.append(
@@ -360,6 +360,15 @@ def background_clause(bg: BackgroundEvidence, *,
 #: WP-1977's flank test (:func:`on_drawn_flank`) moves neither consumer's
 #: window: it measures a row this window has already listed.
 LAYER0_MATCH_TOL_DEG = 0.08
+
+
+#: How a time-of-flight bank's misfit regions are cut (#1978): lines and
+#: residual peaks at most this many channels apart share a region, and a
+#: region reaches half of it past its outer ones.  The channel half of the
+#: scan's ``max(20 * median_step, 0.15)``, inherited and not chosen for a
+#: bank.  No other value has been tried on one.  On a finely binned bank a
+#: lone line's region cuts off the line's flanks.
+TOF_REGION_GAP_CHANNELS = 20.0
 
 
 #: What a bank's report says when it was built from the result alone (#1978).
@@ -611,9 +620,9 @@ def _layer0_tof(result: RefinementResult, model, values: dict[str, float],
       FWHM from the top of its drawn profile (:func:`_match_radius`), the
       radius the satellite arm already matches within, rather than
       ``match_tol_deg``;
-    * regions are segmented 20 channels apart, the scan rule's channel half,
-      counted on the bank's own grid; its 0.15° floor has no bank reading and
-      is not carried.
+    * regions are segmented :data:`TOF_REGION_GAP_CHANNELS` apart, the scan
+      rule's channel half, counted on the bank's own grid; its 0.15° floor has
+      no bank reading and is not carried.
 
     The cumulative-χ² breakpoints stay empty: their field holds degrees.
     """
@@ -639,7 +648,7 @@ def _layer0_tof(result: RefinementResult, model, values: dict[str, float],
     all_pos = all_pos[(all_pos >= x[0]) & (all_pos <= x[-1])]
     # the scan's rule is max(20 * median_step, 0.15°); its channel half is
     # read here on the bank's own grid, whose step grows with the flight time
-    # (spaced in Δt/t), so the 20 is counted in channels where they are
+    # (spaced in Δt/t), so the gap is counted in channels where they are
     channel = _channel_numbers(x)
     # a line inside an excluded range has no channel, and a row of them would
     # chain its two sides into one region
@@ -648,7 +657,7 @@ def _layer0_tof(result: RefinementResult, model, values: dict[str, float],
         fitted = np.diff(channel)[after - 1] == 1.0
         all_pos = all_pos[fitted | np.isin(all_pos, x)]
     bounds_ch = _segment_regions(channel, np.interp(all_pos, x, channel),
-                                 gap_deg=20.0)
+                                 gap_deg=TOF_REGION_GAP_CHANNELS)
     regions_bounds = [(float(np.interp(lo, channel, x)),
                        float(np.interp(hi, channel, x)))
                       for lo, hi in bounds_ch]
@@ -728,6 +737,6 @@ def _layer0_abstained(result: RefinementResult) -> FitReport:
         background=assess_background(result, bounds),
         abstained_reason=TOF_LAYER0_ABSTENTION,
         summary=(f"Rwp={stats.rwp:.4f} GoF={stats.gof:.2f}; "
-                 f"region segmentation and the unmatched-peak census are "
-                 f"{TOF_NOT_EVALUATED}"),
+                 "region segmentation and the unmatched-peak census need the "
+                 "compiled model: Refinement.report() runs them"),
     )
