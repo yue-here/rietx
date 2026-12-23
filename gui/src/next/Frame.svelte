@@ -3128,6 +3128,10 @@
     max-width: 45%;
   }
 
+  .sees .ib:not(.words) {
+    flex: none;
+  }
+
   .sees .words {
     min-width: 0;
   }
