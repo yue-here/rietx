@@ -373,6 +373,14 @@ charge it in place of ``n_added``, so they move by ln N per held column.
 whose restricted fit held a column the fuller one never freed.  No threshold moved,
 and no number moved where neither fit held a column.
 
+1.24 → 1.25 (WP-2018, the maintainer's ruling of 2026-11-16 and his answer of
+2026-12-23): ``RIGID_BODY_MISFIT`` is removed with its two thresholds,
+``MISFIT_ALPHA`` (1e-3) and ``MISFIT_BIC`` (10), the ``alpha`` and
+``bic_threshold`` keywords that set them, and ``BodyMisfitRow.fires``.
+Every number its message gave is on ``BodyMisfitRow``.  ``f_statistic`` and
+``p_value`` are ``None`` where the test has no degree of freedom, and were
+0 and 1.  No other number moved.
+
 1.14 → 1.15 (WP-2081, the maintainer's ruling of 2026-11-16): 1.9's
 ``SEQUENTIAL_WIDTH_GROWTH`` is removed with its three thresholds, so a
 series raises no finding about a width that grew.  The width trajectory

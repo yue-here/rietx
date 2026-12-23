@@ -1,10 +1,10 @@
-"""Does the data want a rigid body to be a different shape? (``RIGID_BODY_MISFIT``)
+"""Does the data want a rigid body to be a different shape?
 
 A rigid body imposes a geometry, and a wrong one still refines to a converged
 fit with sensible esds.  Measured on a synthetic pattern of a small organic
 molecule: the right body fitted at GOF 1.01, the same body with one C–C bond 0.3 Å too long at GOF 2.33
 (Δχ² ≈ 1.7×10⁴ at equal parameter count), and nothing named the body —
-``RESTRAINT_TENSION`` cannot fire for a body, which has no restraint rows.
+a body has no restraint rows, so no ``deviation_over_sigma`` speaks for it.
 
 **The check.**  Per body, two short refinements from the fitted state, each an
 internal trial (``telemetry=False``, no history):
@@ -50,17 +50,17 @@ riding on a free atom (#759), not built.
 The two are compared on the **data** χ² (restraint rows excluded, as every
 ``Statistics`` field is) with the package's two model-comparison tests, both at
 the effective sample size N/f² (``optimize.statistics.effective_sample_size``,
-#270): Hamilton's R-factor ratio test (Hamilton 1965, *Acta Cryst.* **18**, 502)
-at ``alpha`` through :func:`~rietx.report.layer2.hamilton_justified`, and ΔBIC
-(Schwarz 1978, *Ann. Statist.* **6**, 461) through
-:func:`~rietx.report.layer2.delta_bic`, against ``bic_threshold`` (10, "very
-strong": Kass & Raftery 1995, *J. Am. Stat. Assoc.* **90**, 773).  It fires on
-the **conjunction**, so a serially correlated residual cannot make a released
-molecule's noise-fitting look significant.
+#270): Hamilton's R-factor ratio test (Hamilton 1965, *Acta Cryst.* **18**, 502),
+as its p-value, and ΔBIC (Schwarz 1978, *Ann. Statist.* **6**, 461) through
+:func:`~rietx.report.layer2.delta_bic`.  Both are numbers on the row, and the
+caller judges them: the check sets no threshold and warns of no misfit
+(WP-2018, under the maintainer's ruling of 2026-11-16 that a verdict on a
+tuned threshold is a field).  A small p-value *and* a positive ΔBIC favour the
+released atoms, which is a reason to check the template against its source.
 
 **Where.**  The released arm's restrained bond and angle deviations from the
-template, in units of their restraint σ, ranked; the message names the worst
-three.  A bond or angle with a riding H in it is not restrained: the tie
+template, in units of their restraint σ, ranked (``deviations``, largest
+first).  A bond or angle with a riding H in it is not restrained: the tie
 holds its bond exactly, and its angle would restrain the skeleton's turn
 against an H that cannot turn.
 
@@ -87,11 +87,6 @@ from ..schemas.common import Diagnostic
 from ..schemas.pattern import require_two_theta
 from ..schemas.structure import AngleRestraint, BondRestraint, Structure
 
-#: the default significance of the Hamilton test (the conjunction's first half)
-MISFIT_ALPHA = 1e-3
-#: the default ΔBIC threshold, "very strong" (Kass & Raftery 1995)
-MISFIT_BIC = 10.0
-
 
 @dataclass
 class BodyMisfitRow:
@@ -103,12 +98,13 @@ class BodyMisfitRow:
     body arm's, within the absolute margin
     :data:`~rietx.report.layer2.NESTED_COST_MARGIN` (the released arm contains
     every pose the body can take).
-    ``fires`` is ``None`` where an arm short of its optimum could flip the
-    test, "not judged" rather than a pass or a fail (WP-2220): a short
-    released arm understates the gain, so only a firing stands, and a short
-    body arm overstates it, so only a silence stands.
+    Where they say an arm fell short of its optimum, the bias has a direction
+    (WP-2220): a short released arm understates the released atoms' gain, and
+    a short body arm overstates it.
 
-    Both tests charge ``n_charged``, the parameters the released arm states
+    ``p_value`` is Hamilton's, the chance of a χ² drop this large if the body
+    had the right shape, and ``delta_bic`` is positive where the drop is more
+    than the added parameters cost.  Both tests charge ``n_charged``, the parameters the released arm states
     beyond the body arm: each arm's free ones and those its stage held.
     ``n_added`` is the solver's count alone, as
     :class:`~rietx.report.FreedComparison` has the pair.  A held parameter
@@ -124,10 +120,11 @@ class BodyMisfitRow:
     n_free_body: int
     n_added: int
     n_charged: int
-    f_statistic: float
-    p_value: float
+    #: ``None``, with ``p_value``, where the test is undefined: no parameter
+    #: charged, or no degree of freedom left at ``n_effective``
+    f_statistic: float | None
+    p_value: float | None
     delta_bic: float
-    fires: bool | None
     # no defaults: a defaulted "converged" would read as an answer about a
     # refit no code had looked at (WP-1076's rule)
     status_body: str
@@ -140,6 +137,9 @@ class BodyMisfitRow:
 
 @dataclass
 class BodyMisfitResult:
+    """A row per body, and a ``COMPARISON_UNCONVERGED`` warning per body whose
+    two arms did not both reach their optimum."""
+
     rows: list[BodyMisfitRow]
     diagnostics: list[Diagnostic]
 
@@ -472,11 +472,10 @@ def _fit(ref, structure, data, globs, max_iter, drop=None, ties=None):
 
 def rigid_body_misfit(ref, data, *, free: tuple[str, ...] = (
         "phases.*.scale", "instrument.background.*"),
-        alpha: float = MISFIT_ALPHA, bic_threshold: float = MISFIT_BIC,
         bond_sigma: float = 0.02, angle_sigma: float = 2.0,
         max_iter: int = 200,
         on_arm: Callable[[str, str, object], None] | None = None) -> BodyMisfitResult:
-    """Test every rigid body of ``ref``'s fitted model against ``data``.
+    """Compare every rigid body of ``ref``'s fitted model with its atoms released.
 
     ``ref`` must have been fitted: both arms start from its refined state, and
     from an unrefined pose a badly placed body would read as a misshapen one.
@@ -487,9 +486,9 @@ def rigid_body_misfit(ref, data, *, free: tuple[str, ...] = (
     ``bond_sigma`` (Å) and ``angle_sigma`` (deg) are the released arm's
     restraint widths: stiff enough to keep the molecule a molecule, loose enough
     that the data can say which bond it disagrees with.  Returns a row per
-    body and a ``RIGID_BODY_MISFIT`` warning per body that fails, and a
-    ``COMPARISON_UNCONVERGED`` warning per body whose two arms did not both
-    reach their optimum (WP-2220).
+    body, whose ``p_value``, ``delta_bic`` and ``deviations`` the caller
+    judges, and a ``COMPARISON_UNCONVERGED`` warning per body whose two arms
+    did not both reach their optimum (WP-2220).
     """
     require_two_theta(data, "rigid_body_misfit()", instrument=ref.instrument)
     if ref.result_ is None:
@@ -506,10 +505,8 @@ def rigid_body_misfit(ref, data, *, free: tuple[str, ...] = (
         _chi2_ordered,
         _comparison_unconverged,
         _hamilton_f,
-        _judged,
         _stage_held,
         delta_bic,
-        hamilton_justified,
     )
 
     base: Structure = ref.fitted_structure.model_copy(deep=True)
@@ -561,19 +558,14 @@ def rigid_body_misfit(ref, data, *, free: tuple[str, ...] = (
             charged = k_a + added + len(_stage_held(res_b)) - stated_a
             test = _hamilton_f(chi_a, chi_b, n, stated_a, charged, n_effective=n_eff)
             if test is None:
-                f_stat, p = 0.0, 1.0
+                f_stat, p = None, None
             else:
                 f_stat, dof = test
                 p = float(f_dist.sf(f_stat, charged, dof))
             dbic = delta_bic(chi_a, chi_b, n, charged, n_effective=n_eff)
-            passes = (hamilton_justified(chi_a, chi_b, n, stated_a, charged, alpha=alpha,
-                                         n_effective=n_eff)
-                      and dbic > bic_threshold)
-            # the test is between two optima: an arm short of its own can flip
-            # it, in the direction its bias runs (WP-2220)
+            # the comparison is between two optima: an arm short of its own
+            # biases it (WP-2220)
             ordered = _chi2_ordered(res_a, res_b)
-            fires, _ = _judged(passes, res_a.status, res_b.status, ordered,
-                               names=("rigid-body", "released"))
             members = [index[lab] for lab in body.atoms]
             short = _comparison_unconverged(
                 res_a.status, res_b.status, chi_a, chi_b, ordered,
@@ -621,30 +613,11 @@ def rigid_body_misfit(ref, data, *, free: tuple[str, ...] = (
                                  f"{name(j, r.op_index_k, r.translation_k, cart(j))}",
                                  a, a1, (a1 - a) / angle_sigma))
             devs.sort(key=lambda r: -abs(r[3]))
-            row = BodyMisfitRow(
+            rows.append(BodyMisfitRow(
                 phase_index=ip, body=body.name, chi2_body=chi_a, chi2_released=chi_b,
                 n_points=n, n_effective=n_eff, n_free_body=k_a, n_added=added,
                 n_charged=charged,
-                f_statistic=f_stat, p_value=p, delta_bic=dbic, fires=fires,
+                f_statistic=f_stat, p_value=p, delta_bic=dbic,
                 deviations=devs, dropped=dropped, status_body=res_a.status,
-                status_released=res_b.status, chi2_ordered=ordered)
-            rows.append(row)
-            if fires:
-                worst = "; ".join(
-                    f"{lab} {t:.3f} → {r:.3f} ({s:+.1f}σ)" for lab, t, r, s in devs[:3])
-                diagnostics.append(Diagnostic(
-                    level="warning", code="RIGID_BODY_MISFIT",
-                    message=(f"Rigid body {body.name!r} (phase {ip}) fits the data "
-                             f"better released as restrained free atoms: "
-                             f"χ² {chi_a:.4g} → {chi_b:.4g} for {charged} more "
-                             f"parameters, Hamilton p = {p:.2g}, ΔBIC = {dbic:.1f} at "
-                             f"N_eff = {n_eff:.0f}. Largest released deviations "
-                             f"from the template: {worst}."
-                             + (f" Not carried into the released arm: "
-                                f"{'; '.join(dropped)}." if dropped else "")),
-                    where=[f"phases.{ip}.atoms.{j}" for j in members],
-                    suggestion=("Check the named bond and angle values in the "
-                                "template against their source, and check the "
-                                "atom assignment."),
-                    value=dbic))
+                status_released=res_b.status, chi2_ordered=ordered))
     return BodyMisfitResult(rows=rows, diagnostics=diagnostics)

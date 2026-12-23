@@ -237,7 +237,7 @@ A rigid body can converge to a good pose with the wrong shape, and nothing in th
 In the released refit a riding hydrogen keeps riding: its coordinates are tied to its parent's, so only the other atoms add parameters, 3 per atom less the body's own.
 Both refits run under the refinement's own 2θ limits, ties, holds, backend and solver.
 It compares them on the data χ² with Hamilton's R-factor ratio test {cite}`hamilton1965` and with ΔBIC {cite}`schwarz1978`, both at the effective observation count.
-It warns ([`RIGID_BODY_MISFIT`](diagnostics-refinement.md#rigid_body_misfit)) only when both prefer the released atoms.
+It returns those numbers and does not judge them.
 It adds [`COMPARISON_UNCONVERGED`](diagnostics-refinement.md#comparison_unconverged) for a body whose refits did not both reach their optimum.
 It costs two refinements per body and is not part of `fit`.
 
@@ -245,11 +245,11 @@ It costs two refinements per body and is not part of `fit`.
 ```python
 out = ref.check_rigid_bodies(pattern)
 for row in out.rows:
-    print(row.body, row.fires, row.delta_bic, row.deviations[:3], row.dropped)
+    print(row.body, row.p_value, row.delta_bic, row.deviations[:3], row.dropped)
 ```
 
-Its keywords, with their defaults: `free` (`phases.*.scale` and `instrument.background.*`), the non-body parameters both refits refine; `alpha` (0.001), the Hamilton test's significance; `bic_threshold` (10), the ΔBIC the released atoms must beat; `bond_sigma` (0.02 Å) and `angle_sigma` (2°), the restraint widths of the released refit; and `max_iter` (200).
-It returns a `rietx.report.body_misfit.BodyMisfitResult`, whose `rows` hold one `rietx.report.body_misfit.BodyMisfitRow` per body and whose `diagnostics` hold the warnings.
+Its keywords, with their defaults: `free` (`phases.*.scale` and `instrument.background.*`), the non-body parameters both refits refine; `bond_sigma` (0.02 Å) and `angle_sigma` (2°), the restraint widths of the released refit; and `max_iter` (200).
+It returns a `rietx.report.body_misfit.BodyMisfitResult`, whose `rows` hold one `rietx.report.body_misfit.BodyMisfitRow` per body and whose `diagnostics` hold any `COMPARISON_UNCONVERGED`.
 
 | Field | Is |
 |---|---|
@@ -258,16 +258,30 @@ It returns a `rietx.report.body_misfit.BodyMisfitResult`, whose `rows` hold one 
 | `BodyMisfitRow.n_points`, `BodyMisfitRow.n_effective` | the channel count and the effective count both tests used |
 | `BodyMisfitRow.n_free_body`, `BodyMisfitRow.n_added` | the free parameters of the body refit, and how many the released refit adds |
 | `BodyMisfitRow.n_charged` | the parameters both tests charge: `n_added`, with those each refit's stage held counted too |
-| `BodyMisfitRow.f_statistic`, `BodyMisfitRow.p_value` | Hamilton's test |
+| `BodyMisfitRow.f_statistic`, `BodyMisfitRow.p_value` | Hamilton's test: F, and the chance of a χ² drop this large if the body has the right shape. Both are `None` where the effective count leaves the test no degrees of freedom |
 | `BodyMisfitRow.delta_bic` | ΔBIC, positive favouring the released atoms |
-| `BodyMisfitRow.fires` | whether both tests prefer the released atoms; `None` where a refit short of its optimum could flip the answer |
 | `BodyMisfitRow.status_body`, `BodyMisfitRow.status_released`, `BodyMisfitRow.chi2_ordered` | each refit's `status`, and whether the released refit's cost, restraint rows included, is at or below the body refit's plus 2 |
 | `BodyMisfitRow.deviations` | (label, template value, released value, Δ/σ) for each template bond and angle, largest first |
 | `BodyMisfitRow.dropped` | your ties and holds that could not follow into the released refit |
 
-The warnings are on the returned object, not on the fit's `RefinementResult.diagnostics`.
-Each message names the three template bonds or angles the released refit moved furthest, in units of their restraint σ.
-[`RIGID_BODY_MISFIT`](diagnostics-refinement.md#rigid_body_misfit) gives the explanation the package attaches to the code.
+Read `p_value` and `delta_bic` together.
+The released atoms carry more parameters, so they fit at least as well as the body whatever its shape, and each number asks whether the drop in χ² is more than that.
+A small `p_value` says the drop is unlikely to be the extra parameters fitting noise.
+A positive `delta_bic` says the drop is worth more than the parameters cost, at ln N<sub>eff</sub> each.
+On Kass and Raftery's (1995) scale for the Bayes factor ΔBIC approximates, 2 to 6 is positive evidence, 6 to 10 strong and above 10 very strong.
+
+When both favour the released atoms, check the template's bond lengths, angles and atom assignment against the source they came from.
+Start with the first entries of `deviations`, the ones the data moved furthest.
+Correct the template and refit before you quote the body's geometry.
+When neither does, the data give no reason to change the shape.
+
+On the measured pattern of acridine form IX, the published molecule gives p = 0.40 and ΔBIC = −233.
+The same molecule with one C–C bond made 0.3 Å too long gives p = 9 × 10<sup>−43</sup> and ΔBIC = +52, and that bond comes first in `deviations`, at −12σ.
+
+A refit that stopped short biases both numbers.
+If `status_released` is not `converged`, or `chi2_ordered` is false, the released atoms could still gain.
+If `status_body` is not `converged`, part of the gain may be the body refit unfinished.
+Raise `max_iter` and run the check again.
 
 A template bond wrong by more than the bonding criterion's slack is not found as a bond, so the check cannot see it.
 A tie or hold on the released body, or on a later body of its phase whose index the release shifts, is dropped from the released refit and listed in `dropped`.

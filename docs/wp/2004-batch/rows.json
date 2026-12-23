@@ -135,9 +135,9 @@
   "where": "src/rietx/report/body_misfit.py:91",
   "tier": 3,
   "class": "W",
-  "route": "demote with RIGID_BODY_MISFIT and BodyMisfitRow.fires once PR #2523, which changes the same lines, lands (blind check, 2026-12-23)",
+  "route": "removed 2026-12-23 with RIGID_BODY_MISFIT and BodyMisfitRow.fires; the row's p_value and delta_bic carry the numbers",
   "evidence": "defaults of rigid_body_misfit, a verb no default path calls, which set the RIGID_BODY_MISFIT warning (body_misfit.py:88-93, :550-640); a number with a default inside an opt-in verb is tiered on its own (generality.md, Caller); DeltaBIC is read at rietx's own N/f2, so 10 is tier 3 by the SOLVE_K_TIE_DELTA_BIC precedent; Kass & Raftery (1995) and Hamilton (1965) are not held on this machine",
-  "applied": false
+  "applied": true
  },
  {
   "name": "rietx.report.body_misfit.MISFIT_BIC",
@@ -145,9 +145,9 @@
   "where": "src/rietx/report/body_misfit.py:93",
   "tier": 3,
   "class": "W",
-  "route": "demote with RIGID_BODY_MISFIT and BodyMisfitRow.fires once PR #2523, which changes the same lines, lands (blind check, 2026-12-23)",
+  "route": "removed 2026-12-23 with RIGID_BODY_MISFIT and BodyMisfitRow.fires; the row's p_value and delta_bic carry the numbers",
   "evidence": "defaults of rigid_body_misfit, a verb no default path calls, which set the RIGID_BODY_MISFIT warning (body_misfit.py:88-93, :550-640); a number with a default inside an opt-in verb is tiered on its own (generality.md, Caller); DeltaBIC is read at rietx's own N/f2, so 10 is tier 3 by the SOLVE_K_TIE_DELTA_BIC precedent; Kass & Raftery (1995) and Hamilton (1965) are not held on this machine",
-  "applied": false
+  "applied": true
  },
  {
   "name": "rietx.report.layer0.LAYER0_MATCH_TOL_DEG",

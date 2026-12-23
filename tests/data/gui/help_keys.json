@@ -292,7 +292,6 @@
   "diagnostics:RESTRAINT_ON_FIXED_BODY_GEOMETRY",
   "diagnostics:RESTRAINT_PAIRS_STALE",
   "diagnostics:RESTRAINT_TENSION",
-  "diagnostics:RIGID_BODY_MISFIT",
   "diagnostics:RIGID_BODY_UNSUPPORTED",
   "diagnostics:ROUGHNESS_ABSORPTION",
   "diagnostics:ROUGHNESS_OUTSIDE_REGIME",
