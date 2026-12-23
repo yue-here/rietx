@@ -1,6 +1,6 @@
 # WP-2317 — a large cell fits as fast as its reflections allow: the case, the bar, and the rulings in the way
 
-Milestone: unscheduled · Status: 🔄 2026-12-23 — a fit that ends on the Gaussian width floor no longer freezes there, and an esd the floor sets is absent (R12, PR #2556, held: a start 2 % off in the cell finds its peaks on 324 of 400 draws against 338, back to the maintainer); before it, loose ends (PR #2410): a stage records its shift test's reading (`StageResult.shift_over_esd`), the shift test's audit rows carry the one fit it stops 1.08 esd short and the settlement that kept 0.1, R10's two loose ends kept with their reasons, the series result fields on their own manual page; open: R10 at overlap weight 0 (measure on the user's data, then the maintainer's call), R11 in a joint fit and the joint re-solve (wait on #2018), Mike's #1730 questions on R6; R0-R7 and R9-R12 ruled, R4 settled by Claude
+Milestone: unscheduled · Status: 🔄 2026-12-23 — a fit that ends on the Gaussian width floor no longer freezes there, and an esd the floor sets is absent (R12, PR #2556, held: whether a start 2 % off in the cell finds its peaks less often is being counted again, since one start value cannot tell); before it, loose ends (PR #2410): a stage records its shift test's reading (`StageResult.shift_over_esd`), the shift test's audit rows carry the one fit it stops 1.08 esd short and the settlement that kept 0.1, R10's two loose ends kept with their reasons, the series result fields on their own manual page; open: R10 at overlap weight 0 (measure on the user's data, then the maintainer's call), R11 in a joint fit and the joint re-solve (wait on #2018), Mike's #1730 questions on R6; R0-R7 and R9-R12 ruled, R4 settled by Claude
 Track: A large cell
 Depends on: —
 Priority: P2 2026-11-27 — the scoping WP of a track the maintainer opened for a user at the wall (slowdowns on a large cell); 2314, 2315 and 2316 read its case, its bar and its rulings
@@ -997,7 +997,7 @@ what it costs here.
       test's `None` in `references/surprises.md`, `pawley_regrouped` in
       `help.py`. The interim advice stays out.*
 - [x] The Gaussian width floor's cusp, built as ruled (R12; the two handover entries of 2026-12-23).
-- [ ] The tangent finds fewer peaks from a cell 2 % off: rule on the options in the 2026-12-23 (2nd session) entry, then build and survey again.
+- [ ] Whether the tangent finds fewer peaks from a cell 2 % off: finish the count in the 2026-12-23 (3rd session) entry, keep one form, then survey it.
       Γ_G = √max(Γ_G², 1e-8 deg²) had the corner the Stephens cone had: a fit that ended on it
       crawled or froze and still reported `converged`. The width columns now take the root's
       tangent, read no closer to the corner than 1e-3 of the phase's largest Γ_G². An esd the
@@ -1024,6 +1024,65 @@ what it costs here.
 - `docs/practice.md` § Structure-free fitting, § When a fit stops, § Peak-width limits.
 
 ## Handover log
+
+### 2026-12-23 (3rd session) — most of the lost starts belong to one start value, and limiting the tangent to the last stage does not win them back; paused with the count unfinished (solver-stall runner 5; PR #2556)
+
+**Paused, not finished.** The Mac went offline. "Next" below lists what is left. Nothing here is a recommendation yet.
+
+**What the lost starts are.** The entry below reports that a cell started 2 % low finds its peaks in 324 of 400 noise
+draws here against 338 on main. That is one start value. With the start's W changed by 0.1 %, main itself lands
+differently on 52 of the 400 draws. While the peaks are missed, the search for them is chaotic. The two trees first
+differ by 1.7e-7 in W, on the first step that frees it, and each of six traced pairs of fits grew from there to a different
+landing. So one start value cannot rank two forms. The count was repeated at other start values, same draws, with every
+form at the same start:
+
+| Cell | Start's W | main | (a) | (d) | (a) lost, won | (d) lost, won |
+|---|---|---|---|---|---|---|
+| 2 % low | as given | 338 | 324 | 336 | 17, 3 | 3, 1 |
+| 2 % low | +0.1 % | 334 | 332 | 331 | 8, 6 | 6, 3 |
+| 2 % low | +0.2 % | 338 | 333 | 335 | 11, 6 | 7, 4 |
+| 2.5 % low | as given | 134 | 119 | 126 | 21, 6 | 18, 10 |
+| 2.5 % low | +0.1 % | 140 | 137 | 134 | 15, 12 | 16, 10 |
+
+Each count is out of 400. The two rows as given raised the question, so a fair estimate leaves them out. On the other
+three (a) finds 0.8 fewer per 100 than main, ± 0.7 (one standard error, p 0.32 by sign flips over the draws), and (d) 1.1
+fewer, ± 0.7. (a) and (d) do not differ: 0.3 ± 0.5. So the advantage of (b) and (d) over (a) in the entry below was that
+one start's. A loss of 1 in 100, common to every form, is neither shown nor excluded. At 1.5 % low main and (a) agreed already
+(369 and 368), and (d) reads 291 against main's 290 on the 316 draws run.
+
+**The forms tried.**
+- (a) As pushed at 078f0f402: the tangent in every stage.
+- (b) The tangent in the plan's last declared stage and the closing stage alone. Run through a test harness, not built.
+  It would add a field to `StageResult` and to `NodeAction`, and a keyword to `Refinement.run_stage`.
+- (d) The tangent where two or more free columns move one phase's Γ_G², and the plain difference for a lone column.
+  Built as commit 1398d1044 (`least_squares.set_width_tangent`), easy to revert, with nothing to store: the rule reads
+  the free set. On the LaB₆ starts (b) and (d) are one form, bit for bit on the 12 draws compared, because that
+  plan frees W alone and then U, V and W in its last stage.
+- The tangent once the peaks are found, read as Hill & Flack's d ≥ Q (WP-2086). It never acts on the real mixtures,
+  whose residuals never read as noise, so it cures none of the stalls. Dropped. The other sign that a phase is
+  seen, its scale over 3σ, read yes after the W stage in 12 of the 17 fits first lost:
+  a sharp peak in the wrong place gets a scale.
+
+**The stalled fits are cured by (a), (b) and (d) alike.** Lower by, in joint esd² against main:
+
+| Fit | (a) | (b) | (d) |
+|---|---|---|---|
+| cpd-1d | 0.083 | 0.083 | 0.083 |
+| cpd-1f | 0.056 | 0.056 | 0.056 |
+| brucite, March-Dollase | 0.469 | 0.478 | 0.469 |
+| brucite, harmonics order 4 | 0.101 | 0.110 | 0.101 |
+| brucite, harmonics order 6 | 0.581 | 0.591 | 0.581 |
+
+**Evaluations.** Over the 29 fits run so far, 14 of them moved ones, main takes 5396, (a) 5008, (b) 5127 and
+(d) 5008. (b) keeps main's stalls in the stages before the last. No form moves any parameter by over 0.1 of its reported
+esd, bar the three brucite fits (`axial_sl` 0.42 at most, W 0.17, V 0.13).
+
+**Next.**
+1. Finish the count (`b/nudge4.sh 3`, then `b/pool.py`, both in the scratch folder; every fit is stored, so it resumes).
+2. If the loss over the later starts stays within its error, revert 1398d1044 and keep (a); correct the sentence about the lost starts in
+   `_audit.py`'s `_GAUSS_TANGENT_FLOOR` row and in the release fragment. If a loss stays, compare it for (a) and (d).
+3. The remaining moved fits (`b/armsb.sh moved main,new,b,d 0 $(cat b/mv.txt)`), then the whole survey for the form kept.
+4. The blind check, the brief, the PR body, the gates.
 
 ### 2026-12-23 (2nd session) — the Gaussian width floor's fix, built as ruled (solver-stall runners; PR #2556)
 
