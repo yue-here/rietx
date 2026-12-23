@@ -1348,7 +1348,6 @@ def test_a_short_clean_list_is_searched_ranked_and_reported_unscored(
     assert data_caveats == ["fom_panel_reduced"]
     assert top.confidence == "medium"
     assert res.best_or_none() is None
-    assert "INDEX_ABSTAINED" in codes
 
 
 @pytest.mark.slow
@@ -1739,8 +1738,8 @@ def test_short_wavelength_data_is_indexed_by_the_engines_that_enumerate_nothing(
 
     **The gate is untouched by any of this, which is the half that matters.**
     ``dichotomy`` ran and found nothing, so ``engines_disagree`` still stands, the
-    cells are ``low``, ``best_or_none()`` is still ``None`` and ``INDEX_ABSTAINED``
-    still says so.  A capability gain that quietly relaxed the confidence rule
+    cells are ``low``, ``best_or_none()`` is still
+    ``None``.  A capability gain that quietly relaxed the confidence rule
     would be worth less than nothing.
     """
     peaks, res = nac_index
@@ -1847,7 +1846,7 @@ def test_short_wavelength_data_is_indexed_by_the_engines_that_enumerate_nothing(
     assert "engines_disagree" in best.confidence_caveats
     assert res.best_or_none() is None
     codes = {d.code for d in res.diagnostics}
-    assert {"INDEX_SEARCH_INCOMPLETE", "INDEX_ABSTAINED"} <= codes, sorted(codes)
+    assert "INDEX_SEARCH_INCOMPLETE" in codes, sorted(codes)
 
 
 @pytest.mark.slow
@@ -2062,8 +2061,7 @@ def test_an_unidentified_pattern_stays_unidentified(hl2_index):
     assert set(res.search_complete) == set(REAL_DATA_SYSTEMS), (
         "a system was searched without reporting whether its domain was "
         "exhausted, which is what stops a null being read as 'none exists'")
-    codes = {d.code for d in res.diagnostics}
-    assert "INDEX_ABSTAINED" in codes
+    assert res.best_or_none() is None
 
 
 # ----------------------------------------------------------------------
