@@ -4775,7 +4775,7 @@ ROWS: tuple[Row, ...] = (
         evidence=('physical constant: the Avogadro constant 6.02214076e23 mol^-1 (exact in SI '
                   'since 2019) times 1e-24 cm^2 per barn, so mu/rho[cm^2/g] = sigma[barn] x '
                   '0.602214076 / A')),
-    Row("rietx.crystallography.cif.CIF_ANGLE_CORRECT_MAX_DEG", "constant", value=0.1,
+    Row("rietx.crystallography.cif.CIF_ANGLE_CORRECT_MAX_DEG", "constant", tier=3, value=0.1,
         evidence=("decides correct-and-record against refuse in "
                   "cif._correct_symmetry_angles: a symmetry-fixed angle stored more than "
                   "SYMMETRY_ANGLE_TOL_DEG and at most 0.1 deg from its value is set to it "
@@ -4796,7 +4796,13 @@ ROWS: tuple[Row, ...] = (
                   "the WP-1066 rename and no record of the alternatives first weighed "
                   "survives (WP-2006 § Inherited, 2026-11-28): this row is the record of "
                   "2026-12-07 and reconstructs none"
-                  ". The generality judge (2026-12-07) found the value holds: an angle delta off its value moves d by at most delta/2 in radians, 873 ppm at 0.1 deg for any cell. It sets the line between a recorded repair and a refusal, so its approval is the maintainer's")),
+                  ". The generality judge (2026-12-07) found the value holds: an angle delta off its value moves d by at most delta/2 in radians, 873 ppm at 0.1 deg for any cell. It sets the line between a recorded repair and a refusal"),
+        grounds=("Below the bar a stored angle reads as a refined value quoted by its author, "
+                 "and the snap is recorded with both numbers. Above it symbol and angle "
+                 "contradict each other, and choosing between them is the caller's, so "
+                 "ParameterTable refuses. The number is rietx's own. Approved at its value by "
+                 "the maintainer (WP-2006 § Rulings 16)."),
+        approved="2026-12-22"),
     Row("rietx.crystallography.cif.CIF_PRINTED_ROUNDING", "constant", tier=1,
         evidence="arithmetic: a number printed to d decimals by rounding to the nearest "
                  "digit stands for every value within half its last digit, ties included "
@@ -5439,10 +5445,10 @@ ROWS: tuple[Row, ...] = (
                  "allocation, the shape of the approved caps "
                  "indexing.dichotomy.MAX_GRID_BYTES and "
                  "crystallography.site_classes.MAX_SITE_ASSIGNMENTS; it ranks and moves "
-                 "nothing. The 30M figure is rietx's own. Kept at tier 3: settled by "
-                 "Claude 2026-11-22, checked blind (WP-2006 § Rulings 16); approved_by "
-                 "records the generality judge's check."),
-        approved="2026-12-07", approved_by="checked"),
+                 "nothing. The refusal names both ways past it, a larger d_min and a "
+                 "smaller cell. The 30M figure is rietx's own. Approved at its value by the "
+                 "maintainer (WP-2006 § Rulings 16)."),
+        approved="2026-12-22"),
     Row("rietx.crystallography.symmetry.SITE_TOL", "constant", value=0.0001,
         evidence=("unaudited, for the maintainer's tier. Besides site_orbit's snap it has two "
                   "rigid-body uses (WP-1807, #1005). (1) params.vector._refuse_body_off_its_"
@@ -5454,7 +5460,7 @@ ROWS: tuple[Row, ...] = (
                   "row's once given); that test compared the tilt with "
                   "this fractional tolerance itself until #1226's finding, refusing a CO2-like "
                   "body on the P n m a mirror whose atoms all passed the site check")),
-    Row("rietx.crystallography.symmetry.SYMMETRY_ANGLE_TOL_DEG", "constant",
+    Row("rietx.crystallography.symmetry.SYMMETRY_ANGLE_TOL_DEG", "constant", tier=3,
         value=0.001,
         evidence=("largest deviation of a symmetry-fixed angle from its value that "
                   "symmetry.check_cell_angles accepts (cell_tie_tolerance returns it for "
@@ -5473,7 +5479,13 @@ ROWS: tuple[Row, ...] = (
                   "WP-1066 rename and no record of the alternatives first weighed "
                   "survives (WP-2006 § Inherited, 2026-11-28): this row is the record of "
                   "2026-12-07 and reconstructs none"
-                  ". The generality judge (2026-12-07) found the value holds: at most 8.7 ppm in d for any cell. It is the lower edge of CIF_CELL_ANGLE_CORRECTED's repair band, so its approval is the maintainer's")),
+                  ". The generality judge (2026-12-07) found the value holds: at most 8.7 ppm in d for any cell. It is the lower edge of CIF_CELL_ANGLE_CORRECTED's repair band"),
+        grounds=("The bar is a distance in d: inside it a stored angle moves no line by more "
+                 "than 8.7 ppm, a fifth of SRM 660c's 48 ppm certificate band, and past it "
+                 "the table refuses by name, so nothing is changed in silence on either "
+                 "side. The number is rietx's own. Approved at its value by the maintainer "
+                 "(WP-2006 § Rulings 16)."),
+        approved="2026-12-22"),
     Row("rietx.crystallography.symmetry.SYMMETRY_LENGTH_RTOL", "constant", tier=1, value=1e-05,
         evidence=("arithmetic on its consequence, as SYMMETRY_ANGLE_TOL_DEG was sized: the table "
                   "builds a tied length from its source, so a stored length a relative eps off "
@@ -11347,7 +11359,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.background.diagnostics._ANODE_MATCH_TOL",
     "rietx.background.diagnostics._DEAD_INTERVAL_DECIMALS",
     "rietx.background.diagnostics._DEAD_REPAIR_PASSES",
-    "rietx.crystallography.cif.CIF_ANGLE_CORRECT_MAX_DEG",
     "rietx.crystallography.cif.CIF_STATED_MULTIPLICITY_SNAP_TOL",
     "rietx.crystallography.cif.DUPLICATE_U_TOLERANCE",
     "rietx.crystallography.cif.OCCUPANCY_TOLERANCE",
@@ -11376,7 +11387,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.crystallography.representation.order_parameter.ISOTROPY_ATOL",
     "rietx.crystallography.spherical_harmonics._TOL",
     "rietx.crystallography.symmetry.SITE_TOL",
-    "rietx.crystallography.symmetry.SYMMETRY_ANGLE_TOL_DEG",
     "rietx.crystallography.symmetry.TWIN_DISTANCE",
     "rietx.crystallography.symmetry._SNAP_MESSAGE_SITES",
     "rietx.gui.imports.MAX_UPLOAD_BYTES",
