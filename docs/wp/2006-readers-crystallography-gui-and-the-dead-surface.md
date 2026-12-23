@@ -1,6 +1,6 @@
 # WP-2006 — Readers, crystallography and GUI codes, and the dead surface
 
-Milestone: generality · Status: 🔄 2026-12-22 — PR #2192: the readers' rulings and Yue's four of 2026-12-22 built; the two CIF angle constants and the hkl-grid ceiling carry Yue's date, two constants still wait on him, `TWIN_DISTANCE` is measured and its fractional bar of 0.005 waits on him, a CIF with embedded reflections reads very slowly (open task), Ruling 15 and the export dialog's `.instprm` remain
+Milestone: generality · Status: 🔄 2026-12-22 — PR #2192: the readers' rulings and Yue's four of 2026-12-22 built; the two CIF angle constants and the hkl-grid ceiling carry Yue's date, two constants still wait on him, a site listed twice is judged at 0.005 of a cell edge (his ruling), a CIF with embedded reflections reads very slowly (open task), Ruling 15 and the export dialog's `.instprm` remain
 Track: The audits
 Depends on: 2001
 Priority: P3 2026-10-19 — 2001 closed, so nothing blocks it; expected mostly tier 1 (records of what was done to a file); the fast one
@@ -189,10 +189,9 @@ Pruned 2026-11-17 (part 2's session; the handover entry says why each other entr
 - [x] `TWIN_DISTANCE` as a fractional bar, measured (§ Rulings 16). A duplicate site typed to two
       decimals in a 20 Å cell lies 0.1 Å from its twin, so the 0.02 Å bar keeps both. *Measured
       2026-12-22 (handover entry); the constant is unchanged.*
-- [ ] Set `TWIN_DISTANCE`'s bar, once Yue rules on the recommendation of the 2026-12-22 (later)
-      entry: 0.005 on each fractional coordinate. Both users move together
-      (`_sites_listed_twice` and the moment test in `_drop_listed_twice`), with the messages
-      that quote Å.
+- [x] Set `TWIN_DISTANCE`'s bar (§ Rulings 16): 0.005 on each fractional coordinate, in
+      `_sites_listed_twice`, the moment test in `_drop_listed_twice` and the messages. The
+      constant is now `DUPLICATE_COORD_TOL`.
 - [ ] A CIF with a long embedded text field reads in quadratic time. Five patterns begin `^\s*`
       under `(?m)`, and `\s` crosses line ends, so each blank line rescans the rest of the run:
       `magcif.refuse_draft_tags` and `refuse_modulation` (run once per tag, on text whose fields
@@ -293,7 +292,8 @@ generality judge calls it `holds`; any other verdict sends it to the maintainer.
     approved as it stands, so its row takes his date in place of `checked`; `TWIN_DISTANCE` not
     approved, and a fractional bar is measured first, as `TWIN_COORD_TOL` is one. Whether a
     refusal threshold needs his date in general was not ruled. `LINE_DISPERSION_TOL` and
-    `NEAR_EDGE_EV` were not asked.
+    `NEAR_EDGE_EV` were not asked. **Ruled by Yue 2026-12-22 (later)** ("go with your leans on
+    everything"): the fractional bar is 0.005 of a cell edge on each coordinate.
 17. Keep at tier 3 under the rare-feature clause, each naming its one family:
     `GSAS_BANK_COMMENTED`, `RECIPE_BACKGROUND_PEAK_DEGENERATE`,
     `RECIPE_ENGINE_DEFAULT_DECLINED`, `RECIPE_PLAN_STAGED`, `TOPAS_PHASE_TERM_READ`. **Ruled by Yue 2026-11-22:** tier 3 approved for the five, dated 2026-11-22 ("All as recommended").
@@ -333,6 +333,27 @@ brief is in the 2026-11-21 handover entry).
 reading defaults.
 
 ## Handover log
+
+- **2026-12-22 (3rd session)** — A CIF that lists one atom twice, the second time with
+  rounded coordinates, is now read as one atom in a cell of any size. Before, both copies were
+  kept in a large cell and the atom scattered twice.
+
+  *Done*: Yue's 0.005 (§ Rulings 16) on every fractional axis, both users together. The
+  comparison rounds to 1e-9, so 0.335 against 0.33 is on the bar and inside it. The message
+  says "of a cell edge, on every axis" where it said Å. `_cartesian_gap` had no other caller
+  and is gone.
+
+  *Settled by Claude*: the constant is renamed `DUPLICATE_COORD_TOL`, after `TWIN_COORD_TOL`
+  and `DUPLICATE_U_TOLERANCE`, because a fraction is not a distance. The alternative was to
+  keep the name with a new unit. No code outside the reader imported it.
+
+  *Found while building*: the moment test took the first magnetic operation that brought the
+  site within the bar. A site just off a mirror has two within 0.005, whose image moments
+  differ in sign, so an exact copy could be refused, or a contradicting one dropped. It takes
+  the closest now. `test_a_copys_moment_is_judged_under_the_closest_operation` fails both ways
+  on the old rule.
+
+  *Next*: the slow read of a CIF with embedded reflections, the open task.
 
 - **2026-12-22 (later)** — A reflection list too large to build is still refused, and the
   refusal now says how to get past it: a larger d_min or a smaller cell. The three limits
