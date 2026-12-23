@@ -1284,7 +1284,7 @@ def overlapped():
     start = truth.model_copy(deep=True)
     start.phases[0].atoms[0].occ.value = 0.85
     ref = rx.Refinement(start, ins, history=False)
-    ref.fit(data, telemetry=False)
+    ref.fit(data, plan="mccusker_default", telemetry=False)
     from rietx.viz.plots import plot_result
     _OUT.mkdir(exist_ok=True)
     plot_result(ref.result_, path=str(_OUT / "wp2004_lebail_gap_overlapped.png"))

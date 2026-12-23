@@ -372,7 +372,11 @@ ratio to trust, and `test_a_gap_at_a_state_with_no_numbers_ends` pins only that 
 **Also read: the nightly's "1 xpassed"** (run 51257676105). It is
 `test_qarr_pure_phases_cannot_constrain_roughness[corundum]`, filed in WP-2017.
 
-TESTS
+**Tests.** Whole fast suite before the last sync: 20 324 passed, 619 skipped, 31 xfailed (Windows,
+`[dev]`, 23 min, no red). Three tests added, 14 s as run there (9.3 s, 4.6 s, 0.1 s); the time is a
+294-reflection fit and its reports. After merging main at 9b436537f (#2464, so the new fixture names
+its plan), the report, Le Bail, audit, skill, manual and docs files: 651 passed, 1 skipped. Slow
+report and Le Bail rows before that sync: 25 passed. The reader's printout is unchanged.
 
 Next: (1) the shift lead starts the slow suite on the branch after its sync; (2) the stated-bar tests
 for `texture._EQUIV_REF_R` and `strain._GAUSS_NEWTON_ITERATIONS`; (3) the batch to the maintainer.
