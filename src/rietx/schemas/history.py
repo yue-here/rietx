@@ -323,6 +323,21 @@ class MergedGroup(Base):
     stderr: float | None = None
 
 
+class OffDataPosition(Base):
+    """Where a stage drew one reflection centred off the data (WP-2228).
+
+    In Le Bail and Pawley mode such a reflection keeps the place its stage
+    found it at, so its intensity was fitted there and not where the node's
+    own cell puts it.  A replay draws it here
+    (:class:`~rietx.model.forward.OffDataPositions`).
+    """
+
+    row: int                 # into ReflectionState.hkl
+    d: float                 # Å
+    bragg: list[float]       # °2θ, one per emission line
+    two_theta: list[float]   # °2θ as drawn, one per emission line
+
+
 class ReflectionState(Base):
     """Per-hkl intensities, the state that is *not* in the parameter vector.
 
@@ -365,6 +380,11 @@ class ReflectionState(Base):
     #: where no merge was examined: Le Bail, and a node written before
     #: WP-2315.
     merged_groups: list[MergedGroup] | None = None
+    #: the reflections centred off the data and where the stage drew them
+    #: (WP-2228).  ``None`` where every reflection is on the data, and on a
+    #: node written without the field: a replay then draws each where the
+    #: node's own values put it.
+    off_data_positions: list[OffDataPosition] | None = None
 
 
 class RefinementState(Base):

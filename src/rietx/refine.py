@@ -91,6 +91,7 @@ from .model.forward import (
     axial_lift_start,
     axial_partner,
     compile_model,
+    off_data_positions_of,
     orbit_split_of,
     pawley_layout_at,
     recorded_window_tol,
@@ -193,6 +194,7 @@ from .schemas.history import (
     MergedGroup,
     NodeAction,
     NodeMetrics,
+    OffDataPosition,
     RefinementState,
     ReflectionState,
 )
@@ -885,7 +887,8 @@ def _compile_for(structure: Structure, instrument: Instrument,
                  window_area_tol: float | None = None,
                  orbit_split: list | None = None,
                  lorentz_window_tol: float | None = None,
-                 movement_slack: bool | None = None) -> AnyCompiledModel:
+                 movement_slack: bool | None = None,
+                 off_data_positions: list[dict] | None = None) -> AnyCompiledModel:
     """Compile against whichever forward model this **pair** names.
 
     The one routing point, so the four call sites in this module read alike and
@@ -918,7 +921,9 @@ def _compile_for(structure: Structure, instrument: Instrument,
     constant-wavelength compiler's as well: a bank's windows are sized in
     flight time per side and take no movement slack, so it is dropped there.
     ``None`` leaves the compiler's own default and names nothing, as a compile
-    outside a stage always did.
+    outside a stage always did.  ``off_data_positions`` (WP-2228) is the
+    constant-wavelength compiler's too: a bank's list has no margin rule and
+    holds no peak in place.
     """
     extra = {} if movement_slack is None else {"movement_slack": movement_slack}
     if data.axis == "tof" or instrument.source.kind == "neutron_tof":
@@ -933,7 +938,7 @@ def _compile_for(structure: Structure, instrument: Instrument,
         moving_paths=moving_paths,
         restraint_weight_scale=restraint_weight_scale,
         window_slack_deg=window_slack, window_area_tol=window_area_tol,
-        orbit_split=orbit_split, **extra)
+        orbit_split=orbit_split, off_data_positions=off_data_positions, **extra)
 
 
 def _unsupported_phase_paths(model: AnyCompiledModel, table: ParameterTable,
@@ -6334,11 +6339,18 @@ class Refinement:
         # at the windows the last answer was measured on: a closing
         # stage's (WP-2002), or the 2 % truncation reads as a gain on
         # every width and background candidate at a converged fit
+        # and with the off-data peaks where that answer drew them, beside the
+        # intensities it fitted there (WP-2228)
+        fitted = self._model if (self._model is not None
+                                 and self._model.mode == mode) else None
         model = _compile_for(structure, instrument, data, mode=mode,
                              limits=limits,
                              moving_paths=set(table.moving_paths),
                              window_area_tol=recorded_window_tol(
-                                 self._plan_settings["window_area_tol"]))
+                                 self._plan_settings["window_area_tol"]),
+                             off_data_positions=(
+                                 _recorded_off_data(self._pending_reflections, structure)
+                                 if fitted is None else off_data_positions_of(fitted)))
         # a "centroid" phase's origin rows, or the probe's covariance
         # reads the floating origin as a flat direction (WP-1912)
         model.origin = compile_origin(model, table)
@@ -8936,7 +8948,10 @@ class Refinement:
             # a bank's Lorentzian windows at the answer tolerance whatever the
             # stage ran at: a result is never measured on coarse windows
             # (issue #193, the diagnostic-tense condition)
-            lorentz_window_tol=None)
+            lorentz_window_tol=None,
+            # a Le Bail intensity off the data was fitted where the solve drew
+            # its peak, so it is drawn there (WP-2228)
+            off_data_positions=off_data_positions_of(model))
         # and the solve's moment frames, never the fresh compile's: this one is
         # built at the fitted cell, so a last stage that moved an angle would
         # otherwise read the refined moment DOFs in a frame they were never
@@ -9608,9 +9623,13 @@ class Refinement:
         cut = self._peak_cut()
         if "window_slack_deg" in cut:
             cut["window_slack"] = cut.pop("window_slack_deg")
+        # an off-data peak stays where the answer drew it while the answer
+        # stands; an edited model draws it where its own values put it
+        held = (off_data_positions_of(self._model)
+                if structure_free and self._answer is not None else None)
         model = _compile_for(self.structure, self.instrument, grid,
                              mode=mode, moving_paths=set(table.moving_paths),
-                             **cut)
+                             off_data_positions=held, **cut)
         if structure_free:
             _carry_lebail(self._model, model)
         return model.evaluate(table.decode(table.x0()))
@@ -13878,8 +13897,30 @@ def _extract_reflections(model: CompiledModel | None) -> list[ReflectionState]:
             state.stderr = [float(v) for v in model.pawley.member_stderr(ip)]
         if is_pawley and model.pawley is not None:
             state.merged_groups = _merged_group_states(model.pawley, ip, cp)
+        fixed = cp.off_data_positions
+        if fixed is not None:
+            state.off_data_positions = [
+                OffDataPosition(row=int(k), d=float(fixed.d[k]),
+                                bragg=[float(v) for v in fixed.bragg[:, k]],
+                                two_theta=[float(v) for v in fixed.drawn[:, k]])
+                for k in np.flatnonzero(fixed.rows)]
         out.append(state)
     return out
+
+
+def _recorded_off_data(states: list[ReflectionState], structure: Structure
+                       ) -> list[dict] | None:
+    """``forward.off_data_positions_of`` read back from a checkpoint."""
+    out: list[dict] = [{} for _ in structure.phases]
+    for state in states:
+        if not (state.off_data_positions
+                and 0 <= state.phase_index < len(out)):
+            continue
+        keys = _reflection_keys(state.hkl, state.satellite_order)
+        out[state.phase_index] = {
+            keys[p.row]: (p.d, tuple(p.bragg), tuple(p.two_theta))
+            for p in state.off_data_positions}
+    return out if any(out) else None
 
 
 def _merged_group_states(pb, ip: int, cp) -> list[MergedGroup]:
@@ -17427,7 +17468,11 @@ def _replay_parts(tree: RefinementTree, node_id: str, data: PatternData,
                          movement_slack=action.movement_slack,
                          # a coarse stage's node is re-measured on the windows
                          # it ran on, not on the answer tolerance's (issue #193)
-                         lorentz_window_tol=action.lorentz_window_tol)
+                         lorentz_window_tol=action.lorentz_window_tol,
+                         # and the off-data peaks where the stage drew them:
+                         # their intensities were fitted there (WP-2228)
+                         off_data_positions=_recorded_off_data(
+                             state.reflections, structure))
     if state.reflections:
         # _restore_lebail skips a phase fitted from its structure (WP-2321)
         _restore_lebail(state.reflections, model)

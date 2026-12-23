@@ -976,9 +976,10 @@ PAWLEY_OVERLAP_LAMBDA = 0.0
 #: overlap weight.)*  The Le Bail step reads it too (:func:`_off_data_step`).
 PAWLEY_OFF_DATA_LAMBDA = 1.0
 #: floor on the scale of the off-data ridge in ``build_pawley_restraint``, in
-#: the Pawley block's intensity units: the ridge is as wide as the phase's
-#: largest on-data intensity, and never narrower than this, which a phase
-#: with no on-data reflection falls back to (WP-1459, outside PR #453)
+#: the Pawley block's intensity units: the ridge is as wide as the pattern's
+#: largest on-data intensity (:func:`_off_data_ridge_width`), and never
+#: narrower than this, which a pattern with no on-data reflection falls back
+#: to (WP-1459, outside PR #453)
 PAWLEY_OFF_DATA_SCALE_FLOOR = 1.0
 #: floor on an overlap group's restraint scale, as a fraction of its phase's
 #: largest on-data intensity, so the scale is never read off a seed the
@@ -1073,6 +1074,31 @@ def _partition_matrix(terms: list[list[_PartitionLine]], sizes: list[int],
     return a
 
 
+def _off_data_ridge_width(x: np.ndarray, off: np.ndarray) -> float:
+    """s, the width of the ridge on an intensity centred off the data: the
+    pattern's largest on-data intensity, floored at
+    ``PAWLEY_OFF_DATA_SCALE_FLOOR`` (WP-2228).
+
+    ``x`` is the flat intensity vector over every phase that has one, and
+    ``off`` marks its entries centred off the data.  Pawley's rows
+    (:meth:`CompiledModel.build_pawley_restraint`) and the Le Bail step
+    (:func:`_off_data_step`) both read it here.
+
+    The largest is taken over every phase because a phase's own can be far too
+    small.  Where a phase's strongest line sits just past the range end, only
+    its weak lines are left on the data, and a ridge as wide as the strongest
+    of those holds the strong line's tail far under the data.  While the
+    peak's position still followed the cell, the cell then moved to fill the
+    tail in: on a synthetic corundum, zincite and fluorite pattern cut 0.15°
+    below fluorite (2 2 0), the phase's own width put fluorite's cell 42 esd
+    (3787 ppm) off by Pawley.  A pattern of one phase has one width either
+    way.  Each pattern of a joint fit is a model of its own, so its width is
+    its own too.
+    """
+    on = x[~off]
+    return max(float(on.max()) if on.size else 0.0, PAWLEY_OFF_DATA_SCALE_FLOOR)
+
+
 def _off_data_step(x: np.ndarray, off: np.ndarray, a: sp.csr_matrix,
                    resid: np.ndarray, sigma: np.ndarray, weighted: np.ndarray
                    ) -> np.ndarray:
@@ -1105,18 +1131,13 @@ def _off_data_step(x: np.ndarray, off: np.ndarray, a: sp.csr_matrix,
     the weighted residual (y_obs − background − the other reflections)/σ,
     plus the off-data ridge √λ/s·I_k that
     :meth:`CompiledModel.build_pawley_restraint` adds (WP-1459), λ and s's
-    floor its constants.  Here s is the *pattern's* largest on-data intensity,
-    over every phase ``x`` holds, where Pawley's is the phase's own.  A phase whose strongest line
-    sits just past the range end leaves only weak lines to set its own width,
-    and the ridge then holds the strong line's tail far under the data: on a
-    synthetic three-phase pattern cut 0.15° below fluorite (2 2 0), the
-    phase's width put fluorite's Le Bail cell 28 esd (2460 ppm) off, and the
-    pattern's 1.3 esd.  With no ridge at all the tail of a purely Gaussian
+    floor its constants and s its width (:func:`_off_data_ridge_width`).
+    With no ridge at all the tail of a purely Gaussian
     peak, whose column can be 1e-47, took up to 1e10 and moved the ramp's cell
-    by up to 2.7 esd.  Two cases stay poor.  A pattern whose only reflections
+    by up to 2.7 esd.  One case stays poor: a pattern whose only reflections
     are off the data has no width but the floor of 1, which holds their tails
-    under the data.  And at some range ends the cell is still 5 to 13 esd off,
-    where the partition alone was 7 to 26.
+    under the data.  The step sets the intensity alone.  That the tail gives
+    the cell nothing is :class:`OffDataPositions`' doing.
 
     Intensities are bounded below by zero, as Pawley's are, and solved by NNLS (Lawson & Hanson 1974, *Solving Least Squares
     Problems*, ch. 23).  A point without a positive σ adds no row.  A
@@ -1145,8 +1166,7 @@ def _off_data_step(x: np.ndarray, off: np.ndarray, a: sp.csr_matrix,
     rest = np.where(off, 0.0, x)
     r = (resid - a @ rest)[rows] / sigma[rows]
     m = sub[rows].toarray() / sigma[rows, None]
-    on = x[~off]
-    s = max(float(on.max()) if on.size else 0.0, PAWLEY_OFF_DATA_SCALE_FLOOR)
+    s = _off_data_ridge_width(x, off)
     ridge = np.sqrt(PAWLEY_OFF_DATA_LAMBDA) / s * np.eye(cols.size)
     lhs, rhs = np.vstack([m, ridge]), np.concatenate([r, np.zeros(cols.size)])
     try:
@@ -1503,6 +1523,44 @@ class RowBlock:
                         + (frozenset(int(f) for f in np.unique(w)),))
 
 
+@dataclass(frozen=True)
+class OffDataPositions:
+    """Where a phase's reflections centred off the data are drawn for a stage
+    (WP-2228), in Le Bail and Pawley mode.
+
+    **A tail does not determine a cell.**  A reflection whose centre lies past
+    the end of the data reaches it through one flank.  Its height is free in
+    these two modes, so a flank can be matched by moving the peak as well as by
+    scaling it, and the cell follows.  On a synthetic corundum, zincite and
+    fluorite pattern cut 0.15° below fluorite's strongest line, a default
+    Pawley fit put fluorite's cell 3728 ppm off, 42 of its own esd,
+    ``converged``.  So the flank is drawn and its intensity fitted, and where
+    it is drawn stays what the stage's compile found.  The residual does not
+    read the cell, λ, the zero shift or a specimen offset through such a
+    reflection, and every column of them is exactly zero on it.  The same fit
+    then lands 57 ppm off, 0.2 esd.
+
+    Frozen with the windows and brought up to date at the next compile, so it
+    lags the cell by one stage.  ``d`` and ``bragg`` are held beside ``drawn``
+    because the widths read them.  A profile parameter still reads the flank's
+    shape.  A width peak equation (WP-2107) that reads 2θ or a direction reads
+    it at the current values.
+
+    In Rietveld mode the structure ties the flank's height to the peaks on the
+    data, and nothing is held.  The rule is rietx's own, on the maintainer's
+    words of 2026-12-23: TOPAS and FullProf let the peak follow the cell, and
+    GSAS-II and RIETAN-FP leave it out (``docs/practice.md`` § A reflection
+    centred past the range end).
+
+    Rows outside ``rows`` hold numbers nothing reads.
+    """
+
+    rows: np.ndarray   # (N,) bool
+    d: np.ndarray      # (N,) Å
+    bragg: np.ndarray  # (L, N) °2θ, per emission line
+    drawn: np.ndarray  # (L, N) °2θ, with every shift added
+
+
 @dataclass
 class CompiledPhase:
     reflections: ReflectionSet
@@ -1543,6 +1601,10 @@ class CompiledPhase:
     # data: ``PawleyBlock.off_data``, and the Le Bail partition's ridge
     # (``CompiledModel.lebail_update``, WP-2228).  Set in every mode
     off_data: np.ndarray | None = None  # (N,) bool
+    # where those reflections are drawn for the whole stage, in Le Bail and
+    # Pawley mode (WP-2228).  ``None`` where there are none, and in Rietveld
+    # mode, whose intensities the structure ties to the peaks on the data
+    off_data_positions: "OffDataPositions | None" = None
     # the reflections whose d agree in every cell of the setting
     # (``symmetry.lattice_coincidences``), local indices: each list is one
     # Pawley column (WP-2315, ruling R5 (b)) and one variable of a Le Bail
@@ -2231,16 +2293,14 @@ class CompiledModel:
         beside the drawn one.  A reader that judges an intensity correction
         needs both (WP-1976): the forward model evaluates absorption and
         roughness at the Bragg angle, while the pattern shows the reflection
-        at the drawn one.
+        at the drawn one.  A reflection centred off the data in Le Bail or
+        Pawley mode is where the stage drew it (:class:`OffDataPositions`).
         """
         cp = self.phases[ip]
-        cell = tuple(values[f"phases.{ip}.cell.{k}"]
-                     for k in ("a", "b", "c", "alpha", "beta", "gamma"))
-        out = []
-        for lam in self.line_lambdas(values):
-            bragg = cp.reflections.two_theta(cell, lam)
-            out.append((bragg, self.apparent_two_theta(bragg, values, phase=ip)))
-        return out
+        d, bragg = self._cell_block(cp, self._phase_cell(ip, values),
+                                    self.line_lambdas(values))
+        return list(zip(bragg, self._drawn_positions(ip, bragg, values, d),
+                        strict=True))
 
     def _absorption(self, tt_bragg: np.ndarray) -> np.ndarray | float:
         """Specimen absorption transmission A(θ) for this geometry, or exactly 1.0.
@@ -2470,6 +2530,9 @@ class CompiledModel:
             g = parts[k]
             zero = np.zeros_like(g)
             if target == "shift":
+                if cp.off_data_positions is not None:
+                    # drawn where the stage found it (WP-2228)
+                    g = np.where(cp.off_data_positions.rows, 0.0, g)
                 out.append((g, zero, zero, zero))
                 continue
             if target == "intensity_factor":
@@ -2547,6 +2610,8 @@ class CompiledModel:
                 _v, parts = eq.expression.gradient(bind, names)
                 g = np.broadcast_to(np.asarray(parts[k], dtype=np.float64),
                                     np.shape(theta)).copy()
+                if cp.off_data_positions is not None:
+                    g[cp.off_data_positions.rows] = 0.0   # drawn where it was
                 zero = np.zeros_like(g)
                 rows.append((g, zero, zero, zero))
             out[ip] = rows
@@ -2608,6 +2673,10 @@ class CompiledModel:
         and nothing else enters them.  ``d`` depends on the cell alone; the
         per-line angles are where λ enters the model at all, which is why a free
         λ moves every peak of its pattern and nothing else does.
+
+        A reflection centred off the data keeps the d and the angles the stage
+        found it at (:class:`OffDataPositions`), so neither its place nor its
+        width reads the cell or λ.
         """
         if _COLUMN_BATCH.get() is not None and any(
                 type(c) is np.ndarray for c in cell):
@@ -2618,7 +2687,28 @@ class CompiledModel:
                           for one in _column_cells(cell)])
         else:
             d = d_spacings(cp.reflections.index, *cell)
-        return d, [two_theta_deg(d, lam) for lam in lams]
+        tt = [two_theta_deg(d, lam) for lam in lams]
+        fixed = cp.off_data_positions
+        if fixed is None:
+            return d, tt
+        where = get_backend().where
+        return (where(fixed.rows, fixed.d, d),
+                [where(fixed.rows, held, t)
+                 for held, t in zip(fixed.bragg, tt, strict=True)])
+
+    def _drawn_positions(self, ip: int, tt_bragg_lines: list,
+                         values: dict[str, float], d=None) -> list:
+        """Where phase ``ip``'s own list is drawn, per emission line:
+        :meth:`apparent_two_theta`, with each reflection centred off the data
+        kept where the stage found it (:class:`OffDataPositions`)."""
+        out = [self.apparent_two_theta(tt, values, phase=ip, d=d)
+               for tt in tt_bragg_lines]
+        fixed = self.phases[ip].off_data_positions
+        if fixed is None:
+            return out
+        where = get_backend().where
+        return [where(fixed.rows, held, pos)
+                for held, pos in zip(fixed.drawn, out, strict=True)]
 
     def _memo(self, cp: "CompiledPhase", slot: str, key_fn, build):
         """``build()`` memoised on exact equality of a small scalar key.
@@ -3750,8 +3840,7 @@ class CompiledModel:
         positions = self._memo(
             cp, "pos", lambda: (cell_key(), self._shift_key(values),
                                 self._peq_key(ip, values, ("shift",))),
-            lambda: [self.apparent_two_theta(tt, values, phase=ip, d=d)
-                     for tt in tt_bragg_lines])
+            lambda: self._drawn_positions(ip, tt_bragg_lines, values, d))
 
         def width_key():
             return (cell_key(), self._strain_key(ip, values),
@@ -5728,8 +5817,9 @@ class CompiledModel:
 
         Then one row per reflection centred off the data
         (:attr:`PawleyBlock.off_data`): √λ/s·I_k, a ridge toward zero whose
-        width s is the phase's largest on-data intensity (WP-1459, issue
-        #440).  A reflection that stays off the data meets it only through a
+        width s is the pattern's largest on-data intensity, over every phase
+        fitted by Pawley (:func:`_off_data_ridge_width`; WP-1459, issue #440).
+        Until WP-2228 it was the phase's own.  A reflection that stays off the data meets it only through a
         tail, so its column is all but zero and it is bounded below only: on a
         synthetic fluorapatite pattern ending at 74.99° the (6 0 2) at 75.44°
         refined to 1.45e8 against a median of 81, a warm-started series
@@ -5786,8 +5876,7 @@ class CompiledModel:
         intens = self.pawley_x0()
         off = np.zeros(pb.n, dtype=bool)
         off[pb.off_data] = True
-        # each phase's largest on-data intensity: the ridge's width below, and
-        # the group scale's floor relative to it
+        # each phase's largest on-data intensity, which floors its group scales
         top = np.zeros(pb.n, dtype=np.float64)
         for a, b in pb.phase_slices:
             on = intens[a:b][~off[a:b]]
@@ -5805,12 +5894,11 @@ class CompiledModel:
                 for j in g:
                     row[j] = (np.sqrt(lam_g) / s) * ((1.0 if j == k else 0.0) - frac[kk])
                 rows.append(row)
-        for a, b in (pb.phase_slices if off_rows else []):
-            s = max(float(top[a]) if b > a else 0.0, PAWLEY_OFF_DATA_SCALE_FLOOR)
-            for k in np.flatnonzero(off[a:b]):
-                row = np.zeros(pb.n, dtype=np.float64)
-                row[a + k] = np.sqrt(lam_r) / s
-                rows.append(row)
+        s = _off_data_ridge_width(intens, off)
+        for k in (np.flatnonzero(off) if off_rows else []):
+            row = np.zeros(pb.n, dtype=np.float64)
+            row[k] = np.sqrt(lam_r) / s
+            rows.append(row)
         pb.restraint = np.array(rows, dtype=np.float64) if rows else None
 
     def _build_pawley_penalty(self, weight: float) -> None:
@@ -6692,6 +6780,42 @@ def orbit_split_of(model: CompiledModel) -> list:
     return [list(cp.sites.ops) for cp in model.phases]
 
 
+def _given_positions(given: dict, refl, n_lines: int) -> OffDataPositions | None:
+    """One phase of :func:`off_data_positions_of`, laid on the list ``refl`` by
+    (h, k, l, m); ``None`` where it names no reflection of that list."""
+    if not given:
+        return None
+    n = len(refl)
+    out = OffDataPositions(rows=np.zeros(n, dtype=bool), d=np.zeros(n),
+                           bragg=np.zeros((n_lines, n)), drawn=np.zeros((n_lines, n)))
+    for k, row in enumerate(refl.hklm):
+        at = given.get(tuple(int(v) for v in row))
+        if at is not None and len(at[1]) == n_lines:
+            out.rows[k], out.d[k], out.bragg[:, k], out.drawn[:, k] = True, *at
+    return out if out.rows.any() else None
+
+
+def off_data_positions_of(model: CompiledModel) -> list[dict] | None:
+    """Where ``model`` draws each reflection centred off the data, per phase:
+    ``{(h, k, l, m): (d, bragg, drawn)}``, ``bragg`` and ``drawn`` one 2θ per
+    emission line.  ``None`` where no phase has one.
+
+    The value ``compile_model(..., off_data_positions=)`` takes.  An intensity
+    off the data was fitted to a tail at this place, so a compile that carries
+    the intensity without fitting it again carries the place too: the model a
+    result is measured on, a replay, a probe at the answer (WP-2228).
+    """
+    out = []
+    for cp in model.phases:
+        fixed = cp.off_data_positions
+        out.append({} if fixed is None else {
+            tuple(int(v) for v in cp.reflections.hklm[k]):
+                (float(fixed.d[k]), tuple(float(v) for v in fixed.bragg[:, k]),
+                 tuple(float(v) for v in fixed.drawn[:, k]))
+            for k in np.flatnonzero(fixed.rows)})
+    return out if any(out) else None
+
+
 #: hkl every compile in the current context leaves out of each phase's nuclear
 #: reflection list, or ``None``.  The extinction screen's one seam (WP-2076):
 #: it scores a class on the lattice **minus only the forbidden lines it can
@@ -6829,7 +6953,8 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
                   window_slack_deg: float | None = None,
                   window_area_tol: float | None = None,
                   orbit_split: list | None = None,
-                  movement_slack: bool = False) -> CompiledModel:
+                  movement_slack: bool = False,
+                  off_data_positions: list[dict] | None = None) -> CompiledModel:
     """Freeze reflection lists, orbits, windows and FCJ nodes for one stage.
 
     ``moving_paths`` is every parameter the coming stage can move, or ``None``
@@ -6856,6 +6981,12 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
     ``restraint_weight_scale`` is the coming stage's c_w (McCusker eq 7),
     frozen onto the model like every other discrete choice; 1.0 is the identity
     and is what every caller outside the staged runner passes.
+
+    ``off_data_positions`` (:func:`off_data_positions_of`) draws the named
+    reflections where another compile drew them.  Every reflection of a Le Bail
+    or Pawley phase centred off the data is drawn at one place for the life of
+    the model (:class:`OffDataPositions`), and left out, that place is where
+    the values compiled here put it, which is what a stage asks for.
 
     ``window_slack_deg`` overrides ``WINDOW_MIN_DEG`` as the absolute capture
     slack added to every window half-width (``Stage.window_slack_deg`` has
@@ -7188,6 +7319,12 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
         fcj_n = np.zeros((n_lines, n), dtype=np.int64)
         tt_primary = fwhm_primary = None
         on_data = np.zeros(n, dtype=bool)
+        # WP-2228: where another compile drew the reflections off the data,
+        # and where this one puts every reflection
+        given = (_given_positions(off_data_positions[ip], refl, n_lines)
+                 if off_data_positions is not None
+                 and pm in ("lebail", "pawley") else None)
+        bragg0, drawn_at = np.zeros((n_lines, n)), np.zeros((n_lines, n))
         # Stephens anisotropic strain: freeze the quartic monomials and take
         # the width estimate *with* Λ, so a direction that is three times
         # broader than the isotropic average still gets a wide enough window.
@@ -7256,6 +7393,8 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
             nonlocal tt_primary, fwhm_primary
             for il, lam in enumerate(lams):
                 tt_bragg = refl.two_theta(cell, lam)
+                if given is not None:
+                    tt_bragg = np.where(given.rows, given.bragg[il], tt_bragg)
                 theta = 0.5 * tt_bragg
                 pos = tt_bragg + _shift_est(theta, tt_bragg)
                 # WP-2107: the windows follow the phase's equations, read at
@@ -7273,6 +7412,10 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
                         extra_g2 = sq if extra_g2 is None else extra_g2 + sq
                     if "lor_fwhm" in eqs:
                         extra_l = _term("lor_fwhm", refl, frame, tt_bragg, drawn)
+                if given is not None:
+                    pos = np.where(given.rows, given.drawn[il], pos)
+                if primary:
+                    bragg0[il], drawn_at[il] = tt_bragg, pos
                 g_est = gaussian_fwhm(theta, instrument.profile.u.value,
                                       instrument.profile.v.value, instrument.profile.w.value,
                                       phase.gauss_size.value, phase.gauss_strain.value,
@@ -7471,6 +7614,13 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
         # read by Pawley's ridge and by the Le Bail partition's (WP-2228),
         # which a Rietveld model's Le Bail probe (``report.layer0``) runs too
         cp.off_data = ~on_data
+        held = cp.off_data if given is None else cp.off_data | given.rows
+        if pm in ("lebail", "pawley") and held.any():
+            d0 = d_spacings(refl.index, *cell)
+            if given is not None:
+                d0 = np.where(given.rows, given.d, d0)
+            cp.off_data_positions = OffDataPositions(
+                rows=held.copy(), d=d0, bragg=bragg0, drawn=drawn_at)
         if pm == "pawley":
             cp.tt_primary, cp.fwhm_primary = tt_primary, fwhm_primary
         # March-Dollase preferred orientation acts on *calculated* structure-
@@ -7941,7 +8091,7 @@ def _pawley_columns(col: np.ndarray, tt: np.ndarray | None, fwhm: np.ndarray | N
 def pawley_layout_at(model: CompiledModel, values: dict[str, float]
                      ) -> tuple[list[list[int]], list[int]] | None:
     """The overlap groups and off-data columns of ``model``'s Pawley block,
-    read off the peaks ``model`` draws at ``values`` (WP-2317).
+    read off the peaks a compile at ``values`` would draw (WP-2317).
 
     The compile reads them off its own width estimate where the stage
     starts and freezes them, as it freezes the windows.  A stage that moves
@@ -7969,7 +8119,18 @@ def pawley_layout_at(model: CompiledModel, values: dict[str, float]
         if tails is not None:  # the compile's tailed FWHM (WP-2351)
             gamma = tailed_fwhm(gamma, eta, np.asarray(tails[0], dtype=np.float64))
         on = np.zeros(r1 - r0, dtype=bool)
-        for pos, *_ in peaks:
+        cp = model.phases[ip]
+        places = [pos for pos, *_ in peaks]
+        if cp.off_data_positions is not None:
+            # where a compile at ``values`` would draw them: a reflection held
+            # off the data for this stage (:class:`OffDataPositions`) still
+            # crosses the edge when the cell carries it over
+            d = d_spacings(cp.reflections.index, *model._phase_cell(ip, values))
+            places = [model.apparent_two_theta(two_theta_deg(d, lam), values,
+                                               phase=ip, d=d)
+                      for lam in model.line_lambdas(values)]
+            pos0 = places[0]
+        for pos in places:
             pos = np.asarray(pos, dtype=np.float64)
             on |= (pos >= model.tt_min) & (pos <= model.tt_max)
         g, o = _pawley_columns(pb.refl_col[r0:r1], np.asarray(pos0, dtype=np.float64),
