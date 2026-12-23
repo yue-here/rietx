@@ -320,7 +320,7 @@ Preferred orientation, spherical harmonics.
 
 Quantitative phase analysis and microabsorption.
 
-**Verified by:** `test_the_qpa_agrees_with_topas_within_its_own_esd`, `test_drx_phase_scales_are_the_same_answer_as_topas`, `test_sample1_fractions_within_participant_spread`, `test_sample1_ponkcs_calibrated_on_1e_measures_every_mixture`, `test_a_supported_trace_phase_is_never_held`, `test_sample2_brucite_march_dollase`, `test_sample2_brucite_spherical_harmonics`, `test_sample1_fractions_beat_the_dispersion_free_fit`, `test_chained_qpa_within_participant_spread`
+**Verified by:** `test_the_qpa_agrees_with_topas_within_its_own_esd`, `test_drx_phase_scales_are_the_same_answer_as_topas`, `test_sample1_fractions_within_participant_spread`, `test_sample1_ponkcs_calibrated_on_1e_measures_every_mixture`, `test_a_supported_trace_phase_is_never_held`, `test_a_fit_with_reflections_on_the_width_floor_reaches_its_minimum`, `test_sample2_brucite_march_dollase`, `test_sample2_brucite_spherical_harmonics`, `test_sample1_fractions_beat_the_dispersion_free_fit`, `test_chained_qpa_within_participant_spread`
 
 **Validated by:** `test_sample1_fractions_within_participant_spread`, dataset `qarr` (development data).
 
@@ -1135,6 +1135,16 @@ Quantitative phase analysis against weighed truth, at tolerances referenced to w
 **Measured:** no phase path held and none released across all nine stages, the closing stage included, and no PHASE_UNCONSTRAINED; from sample_broadening on the width twin hold holds U, X and Y, which the test excludes (WP-2002; 1.9.0 ran eight stages and held nothing); the fractions are the row above's
 
 **Diagnostics:** `PHASE_UNCONSTRAINED` asserted *absent*
+
+#### `test_a_fit_with_reflections_on_the_width_floor_reaches_its_minimum`
+
+`own_result` · dataset `qarr`
+
+**Claims:** a fit whose answer puts reflections on the Gaussian width's floor ends because its steps are small, not because none is accepted (WP-2317)
+
+**Referenced to:** the chi2 at which the same fit stopped short while the width columns were forward differences; the bar is halfway from there to the answer.  No accuracy is claimed
+
+**Measured:** cpd-1d stops as shift_over_esd at chi2 1.671217, against slow_descent at 1.671232 before; the bar is 1.671225 (macOS arm64, 2026-12-23)
 
 #### `test_sample2_brucite_march_dollase`
 

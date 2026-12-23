@@ -1208,6 +1208,21 @@ CLAIMS: tuple[Claim, ...] = (
         features=("qpa",),
     ),
     Claim(
+        "test_acceptance_qpa_roundrobin",
+        "test_a_fit_with_reflections_on_the_width_floor_reaches_its_minimum",
+        "qarr", ("own_result",),
+        "a fit whose answer puts reflections on the Gaussian width's floor "
+        "ends because its steps are small, not because none is accepted "
+        "(WP-2317)",
+        reference="the chi2 at which the same fit stopped short while the "
+                  "width columns were forward differences; the bar is halfway "
+                  "from there to the answer.  No accuracy is claimed",
+        measured="cpd-1d stops as shift_over_esd at chi2 1.671217, against "
+                 "slow_descent at 1.671232 before; the bar is 1.671225 "
+                 "(macOS arm64, 2026-12-23)",
+        features=("qpa",),
+    ),
+    Claim(
         "test_acceptance_qpa_roundrobin", "test_sample2_brucite_march_dollase",
         "qarr", ("spread", "characterisation", "identity", "ceiling"),
         "platy brucite is detected as preferred orientation rather than "

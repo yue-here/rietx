@@ -318,7 +318,8 @@ def test_a_joint_fit_with_one_misplaced_and_one_blank_histogram(lab6, no_check):
     """The case nobody had measured.  Each pattern answers for itself: the
     blank one's zero shift and widths are held, the misplaced one's stay free
     and reach the peaks, and the shared cell comes home.  Without the check
-    both are held, the cell stops 7800 ppm short and Rwp is 0.92."""
+    both are held, no peak is found and the cell never comes home: it stops
+    7800 ppm short, or stays held with its phase, which reads 2.9σ (WP-2317)."""
     data = [_pattern(lab6, A_TRUE, seed=14), _pattern(lab6, A_TRUE, seed=3, scale=0.0)]
 
     def run():
@@ -341,7 +342,9 @@ def test_a_joint_fit_with_one_misplaced_and_one_blank_histogram(lab6, no_check):
     without = run()
     assert without.patterns[0].statistics.rwp > 0.9
     rows = {p.path: p for p in without.parameters}
-    assert abs(rows["phases.0.cell.a"].value / A_TRUE - 1.0) > 0.005
+    # a held cell is no measurement, so it has no row (WP-1301)
+    cell = rows.get("phases.0.cell.a")
+    assert cell is None or abs(cell.value / A_TRUE - 1.0) > 0.005
 
 
 # ---- a blank frame ----------------------------------------------------------
