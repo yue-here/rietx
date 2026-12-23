@@ -18,6 +18,11 @@
  * block of the document, so {@link withPlanOf} puts that block in and keeps the
  * rest of the buffer.
  *
+ * What was typed while an Apply was on its way is not merged either (WP-2378).
+ * The server says whether the text it applied reads as the project now stands.
+ * Where it does, the buffer is an edit of the new rendering. Where it does not,
+ * as when a cell's tied lengths followed the one typed, the buffer is stale.
+ *
  * **Only the server decides validity.** Every {@link SyncState.problems} entry
  * arrives from a `PUT` response; nothing here inspects the text. `lib/rxt.ts`
  * colours it and has no `error` token to emit.
@@ -69,7 +74,10 @@ export type SyncEvent =
   | { kind: "checking"; seq: number }
   | { kind: "checked"; seq: number; wouldChange: boolean }
   | { kind: "applying" }
-  | { kind: "applied"; text: string; revision: string; verbs: string[] }
+  /** `typedOn` is a buffer typed into since it was sent: "current" where the
+   *  server reads the text it applied as the project now stands. */
+  | { kind: "applied"; text: string; revision: string; verbs: string[];
+      typedOn?: "current" | "stale" }
   | { kind: "refused"; seq?: number; code: string; message: string; problems?: Problem[] }
   /** The action bar's Refine choice changed, which rewrites the plan block and
    *  nothing else (WP-2389). An edit elsewhere in the buffer is kept, and an
@@ -142,11 +150,18 @@ export function reduce(state: SyncState, event: SyncEvent): SyncState {
     case "applying":
       return { ...state, phase: "applying", notice: "" };
 
-    case "applied":
-      return adopt(state, event.text, event.revision,
-                   event.verbs.length
-                     ? `applied ${event.verbs.length} change(s)`
-                     : "nothing to apply");
+    case "applied": {
+      const said = event.verbs.length ? `applied ${event.verbs.length} change(s)` : "nothing to apply";
+      if (!event.typedOn || event.text === state.buffer) {
+        return adopt(state, event.text, event.revision, said);
+      }
+      const typed: SyncState = { ...state, phase: "dirty", base: event.text, problems: [],
+                                 wouldChange: false, seq: state.seq + 1 };
+      // a stale one keeps the revision it was typed against, as a restored one
+      // does, so a kept copy of it is stale again
+      return event.typedOn === "stale" ? { ...typed, stale: true, notice: STALE_NOTICE }
+        : { ...typed, revision: event.revision, stale: false, notice: said };
+    }
 
     case "restored": {
       const fresh = adopt(state, event.text, event.revision, "");

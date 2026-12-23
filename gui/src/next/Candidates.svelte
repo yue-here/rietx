@@ -301,9 +301,15 @@
 
   let draft = $state<IndexingControls | null>(null);
   let formError = $state("");
+  /** Saves on their way, sent one at a time so the last press is the one the
+   *  server keeps. Until all are answered the form holds what was pressed: an
+   *  earlier answer would put a later press back (WP-2378). */
+  let saving = $state(0);
+  let wire: Promise<unknown> = Promise.resolve();
   $effect(() => {
     // re-synced from the document whenever it moves, refusals included
-    draft = doc ? clone(controlsFromDoc(doc)) : null;
+    const held = doc;
+    if (!saving) draft = held ? clone(controlsFromDoc(held)) : null;
   });
 
   const caps = $derived(capabilities ?? {});
@@ -328,15 +334,23 @@
     return l[0].toUpperCase() + l.slice(1);
   };
 
-  async function commit() {
+  function commit() {
     if (!draft) return;
     formError = "";
+    saving += 1;
+    const pressed = clone(draft);
+    wire = wire.then(() => save(pressed));
+  }
+
+  async function save(indexing: IndexingControls) {
     try {
-      onproject(await api.patchProject({ indexing: draft }));
+      onproject(await api.patchProject({ indexing }));
     } catch (exc) {
       formError = (exc as Error).message;
       // the document the server kept re-syncs the form
       try { onproject(await api.project()); } catch { /* the next head move does */ }
+    } finally {
+      saving -= 1;
     }
   }
 

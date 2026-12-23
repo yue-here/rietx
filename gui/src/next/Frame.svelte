@@ -139,7 +139,7 @@
   let pendingTouched = $state(0);
   let pendingInvalid = $state("");
   let paramsPanel = $state<any>(null);
-  let refining = false;
+  let refining = $state(false);
   /** The Interactive tab's pending slider values and the preview they drew
    *  (WP-2128, mounted here by WP-2218). The action bar counts both panels'
    *  edits as one set, as today's page does. */
@@ -467,7 +467,12 @@
    *  good; what only reads a finished step waits on `running`, or on nothing. */
   const watch = $derived<Watch | null>(run?.watch ?? project?.watch ?? null);
   const watching = $derived(!!watch);
-  const busy = $derived(running || watching);
+  /** The same, for what reads the run itself: its words, and its end. */
+  const underway = $derived(running || watching);
+  /** A run's request is on its way: the server has no run yet, and an edit or a
+   *  checkout sent now would move what the run starts from. */
+  let asking = $state(false);
+  const busy = $derived(underway || asking);
   /** The window follows a folder of runs, so it has no project: no model, no
    *  history and no report, only what the newest run recorded. */
   const record = $derived(!!project?.record);
@@ -504,7 +509,7 @@
   });
   /** A re-fit's one stage is said in the title line's words, never by the
    *  stage's internal name (WP-2227, the maintainer's consent of 2026-11-22). */
-  const runNow = $derived(project && busy ? howWords(run?.run?.how, corpus) || runWords(run) : "");
+  const runNow = $derived(project && underway ? howWords(run?.run?.how, corpus) || runWords(run) : "");
   /** The words of a run that ended within `MIN_RUN_MS` of its start, held for
    *  the rest of it so they can be read. The result and the next run wait for
    *  nothing (WP-2389). */
@@ -518,9 +523,6 @@
    *  answers is reported by the stream first, and the answer, which says
    *  `running`, must not be drawn over that. */
   let ended = 0;
-  /** A run's request is on its way: the server has no run yet, so `busy` is
-   *  still false, and a checkout sent now would move the head the run starts from. */
-  let asking = false;
   async function starting<T extends RunState>(name: string, ask: () => Promise<T>): Promise<T> {
     const at = ended;
     heldText = runWords({ state: "running", run: { kind: "stage", name, stage: null } } as RunState);
@@ -543,8 +545,8 @@
     holdTimer = setTimeout(() => (holding = false), MIN_RUN_MS);
   }
   const runText = $derived(watch ? watchWords(watch, run) : runNow || (project && holding ? heldText : ""));
-  const refineRuns = $derived((busy && ["fit", "stage"].includes(run?.run?.kind ?? ""))
-    || (holding && !busy));
+  const refineRuns = $derived((underway && ["fit", "stage"].includes(run?.run?.kind ?? ""))
+    || (holding && !underway));
   /** What the last run did, until the next one. */
   const last = $derived(project && !watching ? lastRun(run) : null);
   /** The Map's count while it has a saved series' fits recomputed (WP-2376;
@@ -754,13 +756,12 @@
     undoTick += 1;
   }
 
-  /** The pending edits that just applied are history nodes now: their steps
-   *  leave the window's history, and what is left is the new baseline. */
-  function settleUndo() {
-    for (const [owner, panel] of [["params", paramsPanel], ["interactive", interactivePanel]] as const) {
-      const draft = panel?.draft() ?? null;
-      if (!draft) undoHistory.reset(owner, null);
-    }
+  /** A panel's pending edits just applied and are history nodes now: their
+   *  steps leave the window's history. What the panel still holds was edited
+   *  while they were on their way, and is one step. */
+  function settleUndo(owner: "params" | "interactive") {
+    const panel = owner === "params" ? paramsPanel : interactivePanel;
+    undoHistory.applied(owner, panel?.draft() ?? null, performance.now());
     undoTick += 1;
   }
 
@@ -775,7 +776,7 @@
   const headTo = new Set<string>();
   let jumpTo: string | null = null;
   $effect(() => {
-    const at = head, path = project?.path ?? null, running = busy;
+    const at = head, path = project?.path ?? null, running = underway;
     untrack(() => {
       if (!at || !path) {
         headWas = null;
@@ -825,7 +826,7 @@
    *  never check out from a head the first has already moved. */
   let stepping = false;
   /** An Apply in flight (`applyPending`). */
-  let applying = false;
+  let applying = $state(false);
 
   /** Check `node` out as ⌘Z's or ⇧⌘Z's step: the Console shows the call,
    *  and the head's move is this step's, never a new one. */
@@ -1010,7 +1011,7 @@
   // the applied toast follows the head and the run while the Report tab is
   // unmounted too (`followApplied`)
   $effect(() => {
-    const next = followApplied(applied, head, busy);
+    const next = followApplied(applied, head, underway);
     if (next !== applied) applied = next;
   });
 
@@ -1426,8 +1427,8 @@
   /** A choice was pressed during a run, so the text still shows the older one. */
   let refineOwed = false;
   async function keepRefine() {
-    if (busy) refineOwed = true;
-    if (!project || busy || keeping) return;
+    if (underway) refineOwed = true;
+    if (!project || underway || keeping) return;
     keeping = true;
     refineOwed = false;
     try {
@@ -1436,7 +1437,7 @@
         choice = refineKept;
         if (refineChoice(project) !== choice) await saveUi({ [REFINE_KEY]: choice });
         await textPanel?.replan();
-      } while (project && !busy && refineKept !== choice);
+      } while (project && !underway && refineKept !== choice);
       if (refineKept !== choice) refineOwed = true;
     } finally {
       keeping = false;
@@ -1476,29 +1477,27 @@
     if (!touched) return true;
     if (busy || invalid) return false;
     applying = true;
-    applyRun = applyAll().finally(() => {
-      applying = false;
-      settleUndo();
-    });
+    applyRun = applyAll().finally(() => (applying = false));
     return applyRun;
   }
 
+  /** The Parameters edits, then the slider values, so a slider wins a path
+   *  both panels touched; each panel's apply is its own node. */
+  async function applyValues(): Promise<boolean> {
+    for (const owner of ["params", "interactive"] as const) {
+      const panel = owner === "params" ? paramsPanel : interactivePanel;
+      if (!(await panel?.apply())) {
+        modelTab = owner;
+        openModel();
+        return false;
+      }
+      settleUndo(owner);
+    }
+    return true;
+  }
+
   async function applyAll(): Promise<boolean> {
-    if (!(await applyText())) return false;
-    const ok = !!(await paramsPanel?.apply());
-    if (!ok) {
-      modelTab = "params";
-      openModel();
-      return false;
-    }
-    // the slider values second, so a slider wins a path both panels touched;
-    // each panel's apply is its own node, as on today's page
-    const slid = !!(await interactivePanel?.apply());
-    if (!slid) {
-      modelTab = "interactive";
-      openModel();
-      return false;
-    }
+    if (!(await applyText()) || !(await applyValues())) return false;
     // the plan last: it moves no head, and a refused plan is drawn in its tab
     const planned = planPanel ? !!(await planPanel.save()) : true;
     if (!planned) {
@@ -1569,25 +1568,13 @@
     try {
       while (applying) if (!(await applyRun)) return;
       if (!(await applyText())) return;
-      if (pendingTouched + sliderTouched) {
-        if (!(await paramsPanel?.apply())) {
-          modelTab = "params";
-          openModel();
-          return;
-        }
-        if (!(await interactivePanel?.apply())) {
-          modelTab = "interactive";
-          openModel();
-          return;
-        }
-      }
+      if (pendingTouched + sliderTouched && !(await applyValues())) return;
       if (leftFor(path)) return;
       await startRun({ kind: "stage", stage }, echo, stageScript(stage));
     } catch (error) {
       say("refusal", `refused: ${(error as Error).message}`);
     } finally {
       refining = false;
-      settleUndo();
     }
   }
 
@@ -2608,7 +2595,7 @@
         {#if !watching}
         <!-- mounted while hidden too: it follows the agent's fit for the graphs -->
         <div class="pane" class:gone={!!wfSteps || modelTab !== "agent"}>
-          <AgentPanel bind:this={agentPanel} stamp={run?.agent?.n ?? 0} {head} {busy} {say} active={agentUp}
+          <AgentPanel bind:this={agentPanel} stamp={run?.agent?.n ?? 0} {head} {busy} applying={applying || refining} {say} active={agentUp}
             compared={compared?.id ?? null} range={viewed}
             oncompare={(c) => { compared = c; if (c) showCompared(); }} onlive={(c) => (agentFit = c)}
             onagent={(a) => (agentSaid = a)} onout={(out) => (agentOut = out)} onmoved={() => void structureMoved()} />
@@ -2681,7 +2668,7 @@
         <!-- keyed on the project: two projects' heads can share an id, and
              History re-reads only when its head changes -->
         {#key opens}
-          <History stamp={run?.agent?.n ?? 0} {head} {busy} {watch} onshow={(id) => void showStep(id)} {say} view={historyView} compared={compared?.id ?? null}
+          <History stamp={run?.agent?.n ?? 0} {head} {busy} applying={applying || refining} {watch} onshow={(id) => void showStep(id)} {say} view={historyView} compared={compared?.id ?? null}
             oncount={(n) => (historyCount = n)} oncompare={(c) => { compared = c; if (c) maxed = false; }}
             onrestore={(plan) => paramsPanel?.loadRestore(plan)} onmoved={historyMoved} />
         {/key}
@@ -2690,7 +2677,7 @@
         <!-- keyed on the project, as History is: a head id names a node of
              one project only -->
         {#key opens}
-          <Report head={readAt} {busy} {watching} {say} bind:applied shown={bottomTab === "report"}
+          <Report head={readAt} {busy} applying={applying || refining} {watching} {say} bind:applied shown={bottomTab === "report"}
             chi2={result?.statistics?.chi2 ?? null} diagnostics={result?.diagnostics ?? []}
             read={readDiags} onapply={applySuggestion} onframe={frameWindow} onmoved={structureMoved} />
         {/key}

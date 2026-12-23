@@ -78,6 +78,8 @@ interface Entry {
   after?: string;
   /** a head move made in History */
   jump?: true;
+  /** the edits an Apply left pending, made while it was on its way */
+  left?: true;
 }
 
 /** The keys whose values differ between two states, as one comparable string:
@@ -162,7 +164,12 @@ export class WindowUndo {
   moved(before: string, after: string, jump = false): void {
     const entry: Entry = { owner: HEAD, before: JSON.stringify(before), after: JSON.stringify(after) };
     if (jump) entry.jump = true;
+    // the Apply's own node can be reported after the edits it left pending are
+    // recorded: it goes under them, since a pending edit is taken back first
+    const over: Entry[][] = [];
+    while (!jump && this.past.at(-1)?.every((e) => e.left)) over.unshift(this.past.pop()!);
     this.push(entry, false);
+    this.past.push(...over);
     this.last = { owner: "", keys: "", at: -Infinity };
   }
 
@@ -202,6 +209,16 @@ export class WindowUndo {
     this.past = keep(this.past);
     this.future = keep(this.future);
     this.last = { owner: "", keys: "", at: -Infinity };
+  }
+
+  /** An Apply took the owner's edits and `state` is what it left pending, made
+   *  while it was on its way: one step, whatever the steps before it were. */
+  applied(owner: string, state: unknown, at: number): void {
+    this.reset(owner, null);
+    if (state == null) return;
+    this.now.set(owner, JSON.stringify(state));
+    this.record(owner, "null", JSON.stringify(state), at, false);
+    this.past[this.past.length - 1][0].left = true;
   }
 
   /** Take `state` as what a state owner now holds, recording nothing: the

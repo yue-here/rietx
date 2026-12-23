@@ -129,19 +129,11 @@ No flag, threshold or automatic action. The inventory walk is a test.
 
 ### Inherited
 
-- **A click that moves the head, in the same interval as ⌘Z's (2026-12-22, read in the code, not tried).**
-  History's Make current, the Report tab's Undo and the agent panel's buttons wait on `busy`,
-  which is false until the server answers a run's request (14 to 84 ms here). A click in that
-  interval would move the run's start. If one can be made to land there, counting the request on
-  its way as `busy` closes all of them at once.
-- **An edit made while an Apply is on its way is dropped (2026-12-23, read in the code, not tried).**
-  Each panel empties its pending edits when its request lands, and an edit made after the request
-  went is emptied with them: `next/Params.svelte:clearPending`, `next/Interactive.svelte:apply`,
-  `next/Plan.svelte:put`, and `lib/sync.ts` on `applied`. The edit leaves the screen without a
-  word. A Refine pressed on it now waits for the Apply and then fits without it, where the press
-  used to be dropped. Params also echoes such an edit to the Console as if it had run. A panel that
-  notes what it sent, and drops only what still equals that, closes it. The Text tab needs a call
-  first, since it merges nothing (WP-1013).
+- **A stage that frees nothing makes the Text tab's document unreadable (2026-12-23, seen in the
+  browser).** Add a stage in the Plan tab, apply it empty, and the Text tab prints `stage stage 6
+  free` with nothing after `free`. The parser refuses that line, so no edit in the tab can apply
+  until the stage frees something. `textdoc`'s renderer and parser need one spelling for an empty
+  list.
 - **Where the browser tests run, proposed 2026-12-23 and not built.** No CI job installs a
   browser, so all 27 files skip there. The proposal and its cost are in the handover entry of
   2026-12-23. The maintainer's word starts it.
@@ -441,6 +433,11 @@ The walk's gaps, each a row of WP-2214's inventory that `/next` does not reach. 
       `not exported` or `partly:` with the closest equivalent. A link opens the program's
       part of the manual's new § What an export keeps. The writers' sentences stay in the
       Python diagnostics and the Console. PR #2347.
+- [x] **No edit is lost while an Apply is on its way.** Every panel keeps what was edited after its
+      request went (`gui/src/lib/pending.ts`): Parameters, Interactive, Plan, Text, the Instrument
+      dialog and the indexing search form. `tests/test_gui_edit_in_flight_browser.py`.
+- [x] **No click moves the head while a run is being asked for.** A run's request counts as `busy`,
+      and History's, the Report's and the agent panel's buttons wait for an Apply too.
 - [ ] **TOPAS transparency line confirmed in TOPAS (Mike).** The maintainer, 2026-12-18:
       "1. accept, and tag mike for a topas run before confirming. don't wait to build it,
       though." The line `th2_offset = -Rad*(t)*Sin(2*Th);` ships by default. Mike was asked
