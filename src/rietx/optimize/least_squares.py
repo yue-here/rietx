@@ -4825,13 +4825,29 @@ def _check_magnetic_width_compiled(model: CompiledModel,
     made — would split the draw for every plot and replay of a magnetic phase
     and cost the last two digits of a converged fit, since (a + b)·Ω and
     a·Ω + b·Ω are not the same doubles.
+
+    **A phase whose intensities are extracted never has the family**, whatever
+    was claimed, so its width reaches no row and moving it costs nothing.  Tied
+    to a Rietveld phase's width it follows a column that is live there, a legal
+    tie (issue #2512).  It is refused only where the column moves nothing else.
     """
+    unseen: dict[str, bool] = {}          # path -> the phase is Rietveld
     for path in table.moving_paths:
         m = _MAGNETIC_WIDTH_PATH.match(path)
         if m is None:
             continue
         ip = int(m.group(1))
         if ip < len(model.phases) and not model.mag_split(ip):
+            unseen[path] = model.phases[ip].mode == "rietveld"
+    if not unseen:
+        return
+    reach = table.column_reach()
+    for path, rietveld in unseen.items():
+        if not rietveld and all(
+                any(q not in unseen and not is_variable_path(q) for q in moved)
+                for moved in reach.values() if path in moved):
+            continue
+        if rietveld:
             raise ValueError(
                 f"{path} can move in this stage, but the model was compiled "
                 f"without the magnetic component's own frozen windows, so the "
@@ -4840,6 +4856,11 @@ def _check_magnetic_width_compiled(model: CompiledModel,
                 f"— compile_model(..., moving_paths=set(table.moving_paths)) "
                 f"— which is what fit() and every staged plan already pass, "
                 f"or seed the term off zero before compiling")
+        raise ValueError(
+            f"{path} can move in this stage, but its phase's intensities are "
+            f"extracted, so no magnetic component is drawn and its Jacobian "
+            f"column would be identically zero. Fix it, or tie it to the width "
+            f"of a phase refined by Rietveld")
 
 
 def _drive_single(model: CompiledModel, table: ParameterTable, residual, jacobian,
