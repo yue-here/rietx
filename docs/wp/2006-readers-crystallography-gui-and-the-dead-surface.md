@@ -359,10 +359,12 @@ reading defaults.
   sets how long each kept projector column is. `basis_vectors` divides by that length, so the
   orthonormality residual is round-off over it. In planted gauges it is 6e-15 to 5e-10 for a column
   of 4e-2 to 4e-7, and the product of the two stays under 2e-15. The runner's own column was not seen.
+  Main's run 51412945224 gave the same 3.1e-12, so that runner gives it every time.
   *Done*: the test holds that product to 1e-12, and a second test plants the short column. The bar
   for irreps of dimension 1 is unchanged. No value and no tier moved.
   *Measured* (win32, Python 3.12, `[dev]`): the sweep over 23 groups in eight random gauges has a
-  product of at most 6.7e-15; `ISOTROPY_ATOL`'s algebraic uses stay under 5e-15 in all of them.
+  product of at most 6.7e-15; in WSL Ubuntu, over OpenBLAS's Haswell, Zen,
+  Sandybridge and Prescott kernels, at most 1.1e-14 with a shortest column of 0.0078; `ISOTROPY_ATOL`'s algebraic uses stay under 5e-15 in all of them.
   *For Mike*: a gauge whose kept column is near 1e-7 or shorter makes `basis_vectors` refuse a correct
   irrep ("this is a bug, not a tolerance"): planted at 4e-8, four of five did. No library has been
   seen to pick one. Orthogonalising a second time, or taking the longest column left, would remove

@@ -251,8 +251,8 @@ def test_the_mode_and_order_parameter_cuts_sit_in_a_gap(monkeypatch, numbers):
     under the whole irrep's projector, which no gauge moves, times a gauge's
     share of it.  So that length carries the kept side for d > 1.  The dropped
     side has no fixed edge either: Gram-Schmidt divides by the kept length, so
-    the orthonormality residual is round-off over the shortest one.  One Linux
-    run read 3.1e-12 (2026-12-23), what a column of about 1e-3 gives.  What holds in every gauge is their product.
+    the orthonormality residual is round-off over the shortest one.  GitHub's
+    Linux read 3.1e-12 (2026-12-23), what a column of about 1e-3 gives.  What holds in every gauge is their product.
     """
     mode = _record(monkeypatch, (modes, "MODE_ATOL"))
     lengths, products = [], []
