@@ -325,6 +325,7 @@ def test_two_symbols_of_different_settings_are_refused(tmp_path, one, two):
     ("F d -3 m", "F d -3 m:2", "F d -3 m:2"),
     ("R -3 m:H", "R -3 m", "R -3 m:H"),
     ("P 1 21/n 1", "not a symbol", "P 1 21/n 1"),
+    ("P n m a", "P 21/n 21/m 21/a", "P n m a"),
     ("F d -3 m:2", "F d -3 m:1", None),
     ("P 1 21/c 1", "P 1 21/n 1", None),
 ])
@@ -367,12 +368,69 @@ def test_a_quoted_placeholder_beside_a_value_is_not_a_second_value(tmp_path):
     assert structure.phases[0].cell.a.value == pytest.approx(3.567)
 
 
-def test_an_atom_type_listed_once_per_site_joins_in_any_order(tmp_path):
-    """ICSD files list a type once per site, so the key of the loop repeats."""
-    loops = ("loop_\n_atom_type_symbol\n_atom_type_oxidation_number\nC0+ 0\nSi0+ 0\nC0+ 0\n"
-             "loop_\n_atom_type.symbol\n_atom_type.oxidation_number\nSi0+ 0\nC0+ 0\nC0+ 0\n")
+@pytest.mark.parametrize("short, full", [
+    ("P n m a", "P 21/n 21/m 21/a"), ("P 42/m n m", "P 42/m 21/n 2/m"),
+    ("R -3 c", "R -3 2/c"), ("P 63/m m c", "P 63/m 2/m 2/c"),
+    ("P m -3 m", "P 4/m -3 2/m"), ("I a -3 d", "I 41/a -3 2/d"),
+    ("I m m m", "I 2/m 2/m 2/m (body centred)")])
+def test_a_short_symbol_beside_the_full_one_is_one_statement(tmp_path, short, full):
+    """``name_H-M_full`` is defined to hold the full symbol, and the older tag that
+    is its alias mostly holds the short one.  Main reads these files."""
+    text = (_diamond("").split("_space_group_name")[0]
+            + f"_symmetry_space_group_name_H-M '{short}'\n"
+              f"_space_group.name_H-M_full '{full}'\n"
+              "loop_\n_atom_site" + _diamond("").split("loop_\n_atom_site")[1])
+    structure, _ = _read(tmp_path, text)
+    assert structure.phases[0].space_group.split(":")[0] == short
+    if short == "P n m a":
+        with pytest.raises(ValueError, match="gives them different values"):
+            _read(tmp_path, text.replace("'P n m a'", "'P b c a'"))
+
+
+def test_atom_types_that_differ_do_not_refuse_a_file(tmp_path):
+    """Nothing in the reader takes a number from the atom type loop."""
+    loops = ("loop_\n_atom_type_symbol\n_atom_type_oxidation_number\nC0+ 0\n"
+             "loop_\n_atom_type.symbol\n_atom_type.oxidation_number\nSi0+ 0\nC0+ 0\n")
     structure, _ = _read(tmp_path, _diamond("").replace("loop_", loops + "loop_", 1))
     assert structure.phases[0].cell.a.value == pytest.approx(3.567)
+
+
+def test_a_refusal_quotes_the_tag_that_holds_the_value(tmp_path):
+    """The symbol read is the older tag's, so the refusal names that tag."""
+    text = _diamond(_loop("_space_group_symop_operation_xyz", ["x,y,z"])).replace(
+        "_space_group_name_H-M_alt 'F d -3 m'",
+        "_symmetry_space_group_name_H-M 'F d -3 m:2'\n_space_group.name_H-M_alt 'F d -3 m'")
+    with pytest.raises(ValueError) as said:
+        _read(tmp_path, text)
+    assert "'F d -3 m:2'" in str(said.value)
+    assert "_space_group.name_H-M_alt 'F d -3 m:2'" not in str(said.value)
+
+
+def test_a_repeated_label_is_refused_under_the_files_aniso_tag(tmp_path):
+    text = _diamond("", "C1 C 0 0 0 1 0.003\nC1 C 0.5 0 0 1 0.003\n") + (
+        "loop_\n_atom_site_aniso.label\n_atom_site_aniso.U_11\nC1 0.003\n")
+    with pytest.raises(ValueError, match=r"_atom_site_aniso\.label names"):
+        _read(tmp_path, text)
+
+
+@pytest.mark.parametrize("tag", ["_space_group.name_H-M_alt", "_space_group.name_H-M_full"])
+def test_a_dotted_symbol_does_not_take_the_magnetic_operators_place(tmp_path, tag):
+    """A magCIF's nuclear group comes from its magnetic operators, here ``I b m 2``
+    for a file whose parent symbol is ``I m a 2``."""
+    from tests.test_magcif import _magcif, _moment_loop
+
+    text = _magcif(
+        tmp_path, "ima2", parent="I m a 2", it=46, bns="46.245", symbol="I m' a' 2",
+        cell=(5.0, 15.0, 5.5, 90.0, 90.0, 90.0),
+        operations=("x,y,z,+1", "-x,-y,z,+1", "x,-y+1/2,z,-1", "-x,y+1/2,z,-1"),
+        centerings=("x,y,z,+1", "x+1/2,y+1/2,z+1/2,+1"), sites=("Fe1 Fe3+ 0 0 0 1",),
+        moment_loop=_moment_loop([("Fe1", "0.0", "0.0", "2.0", "0,0,mz")])
+    ).read_text(encoding="utf-8")
+    alone, said = _read(tmp_path, text)
+    both, said_too = _read(tmp_path, text.replace(
+        "_cell_length_a", f"{tag} 'I m a 2'\n_cell_length_a", 1))
+    assert alone.phases[0].space_group == both.phases[0].space_group == "I b m 2"
+    assert [d.code for d in said] == [d.code for d in said_too]
 
 
 def test_a_placeholder_operator_beside_a_loop_is_not_a_second_list(tmp_path):

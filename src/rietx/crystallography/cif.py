@@ -1251,8 +1251,7 @@ _DDLM_NAMES: dict[str, tuple[str, ...]] = {
 
 #: The key of each category a CIF loops over, under its DDL1 and DDLm names.
 _DDLM_KEYS = (("_atom_site_label", "_atom_site.label"),
-              ("_atom_site_aniso_label", "_atom_site_aniso.label"),
-              ("_atom_type_symbol", "_atom_type.symbol"))
+              ("_atom_site_aniso_label", "_atom_site_aniso.label"))
 
 
 def _hall_operations(symbol: str) -> frozenset[str]:
@@ -1278,10 +1277,16 @@ def _states_nothing(token: str) -> bool:
 
 
 def _hm_settings(token: str) -> set[str]:
-    """The tabulated settings an H-M token can name; P4(2)/mnm is an older print
-    of P42/mnm."""
-    return set(_named_settings(
-        re.sub(r"\((\d)\)", r"\1", gemmi.cif.as_string(token).strip())))
+    """The tabulated settings an H-M token can name.
+
+    P4(2)/mnm is an older print of P42/mnm.  gemmi's table holds the short
+    symbols, so a full one it lacks (``P 21/n 21/m 21/a``) is looked up without
+    the axes the short form (``P n m a``) leaves out: a twofold beside a plane,
+    and in a cubic symbol the fourfold too.
+    """
+    symbol = re.sub(r"\((\d)\)", r"\1", gemmi.cif.as_string(token).strip())
+    short = re.sub(r"(?<= )(?:21?|4[1-3]?(?=/\w -3))/(?=\w)", "", symbol)
+    return set(_named_settings(symbol) or _named_settings(short))
 
 
 def _one_statement(ddlm: str, a: str, b: str) -> str | None:
@@ -1295,6 +1300,8 @@ def _one_statement(ddlm: str, a: str, b: str) -> str | None:
     bare ``F d -3 m`` beside ``F d -3 m:1``, ``5.43`` beside ``5.430(1)``.  They
     agree, and the one that says more is returned, as :func:`_legacy_origin`
     takes the origin from whichever symbol states it.  Otherwise it is ``a``.
+    A symbol no table holds (``P n n n (origin at -1)``) cannot be shown to
+    differ, so it gives way to one that a table does.
     """
     x, y = (gemmi.cif.as_string(t).strip() for t in (a, b))
     plain = ["".join(t.split()) for t in (x, y)]
@@ -1311,10 +1318,10 @@ def _one_statement(ddlm: str, a: str, b: str) -> str | None:
             unread = [gemmi.find_spacegroup_by_name(t) is None for t in (x, y)]
             return min((len(known[0]), unread[0], 0, a),
                        (len(known[1]), unread[1], 1, b))[-1]
-        if plain[0].lower() != plain[1].lower():
-            return None
-        return b if known[1] else a
-    if ddlm in ("_atom_site.type_symbol", "_atom_type.symbol"):
+        if any(known):
+            return a if known[0] else b
+        return a if plain[0].lower() == plain[1].lower() else None
+    if ddlm == "_atom_site.type_symbol":
         plain = [normalize_cif_species(t)[0].lower() for t in plain]
     if plain[0] == plain[1]:
         return a
@@ -1331,9 +1338,8 @@ def _join_split_loops(block) -> None:
 
     A reader takes a site's columns from the loop its label is in, so an
     occupancy in the other loop was dropped without a word.  Rows are matched by
-    the key, in whatever order each loop lists them; a key repeated on identical
-    rows (an atom type listed once per site) matches any of them.  Loops whose
-    keys differ are left apart for :func:`_read_ddlm_names` to refuse.
+    the key, in whatever order each loop lists them.  Loops whose keys differ are
+    left apart for :func:`_read_ddlm_names` to refuse.
     """
     for old, new in _DDLM_KEYS:
         loop, other = (block.find_loop(t).get_loop() for t in (old, new))
@@ -1341,11 +1347,10 @@ def _join_split_loops(block) -> None:
             continue
         to, of = ([gemmi.cif.as_string(v) for v in block.find_values(t)]
                   for t in (old, new))
-        tags, values, width = list(other.tags), list(other.values), other.width()
-        stated = {tuple(values[k * width:(k + 1) * width]) for k in range(len(of))}
-        if to != of and (sorted(to) != sorted(of) or len(stated) > len(set(of))):
+        if to != of and (len(set(to)) < len(to) or sorted(to) != sorted(of)):
             continue
         rows = range(len(to)) if to == of else [of.index(key) for key in to]
+        tags, values, width = list(other.tags), list(other.values), other.width()
         for tag in tags:
             block.find_values(tag).erase()
         loop.add_columns(tags, "?")
@@ -1384,9 +1389,10 @@ def _compare_symbols(block, path: str, spelled: dict[str, str]) -> None:
             f"atoms are in, so the file is not read; delete the one that is wrong")
     if known[1] and (not known[0] or len(known[1]) < len(known[0])):
         columns[0][0] = full
+        spelled[_HM_TAGS[0].lower()] = spelled.get(_HM_TAGS[1].lower(), _HM_TAGS[1])
 
 
-def _read_ddlm_names(block, path: str) -> dict[str, str]:
+def _read_ddlm_names(block, path: str, *, magnetic: bool = False) -> dict[str, str]:
     """Read each item of :data:`_DDLM_NAMES` the block spells in DDLm under its
     DDL1 name, renaming it in the parsed block before anything reads it.
 
@@ -1398,13 +1404,18 @@ def _read_ddlm_names(block, path: str) -> dict[str, str]:
     one: the value is read, whichever name holds it.  Returns ``{DDL1 tag, lower
     case: the tag as the file spells it}`` for each item whose value was read
     from its DDLm name, so a refusal further on names the tag the file holds.
+
+    A ``magnetic`` file keeps its dotted symbols and operators as they are: its
+    nuclear group comes from its magnetic operators, and an ordinary symbol
+    gemmi can read would take their place
+    (:func:`~rietx.crystallography.magcif.resolve_nuclear_symmetry`).
     """
     null = _states_nothing
     _join_split_loops(block)
     spelled: dict[str, str] = {}
     for ddlm, aliases in _DDLM_NAMES.items():
         dotted = block.find_values(ddlm)
-        if not dotted:
+        if not dotted or (magnetic and ddlm.startswith("_space_group")):
             continue
         # gemmi takes the first DDL1 symmetry item present, null or not: a null
         # one renamed would hide the symbol or operators the file states under
@@ -1453,6 +1464,8 @@ def _read_ddlm_names(block, path: str) -> dict[str, str]:
                 elif read != held:
                     other[k] = read
                     taken += 1
+            if what is not None and ddlm.startswith("_atom_type"):
+                continue               # nothing here reads atom types
             if what is not None:
                 raise ValueError(
                     f"{path}: {dotted.tag} and {other.tag} are one item in the "
@@ -1469,7 +1482,8 @@ def _read_ddlm_names(block, path: str) -> dict[str, str]:
     return spelled
 
 
-def _rename_labels(block, path: str) -> list[tuple[int, str, str]]:
+def _rename_labels(block, path: str, spelled: dict[str, str]
+                   ) -> list[tuple[int, str, str]]:
     """Give each atom site of ``block`` a label a phase can hold, or refuse (WP-2140).
 
     Returns the renames, ``(row, old, new)``; the caller says them as
@@ -1515,7 +1529,7 @@ def _rename_labels(block, path: str) -> list[tuple[int, str, str]]:
         if named & set(repeated):
             raise ValueError(
                 f"{path}: the atom site label(s) {repeated} are each stated "
-                f"more than once, and {tag} names "
+                f"more than once, and {spelled.get(tag.lower(), tag)} names "
                 f"{sorted(named & set(repeated))}, so the file does not say "
                 f"which site that row belongs to. Give every site its own "
                 f"label, in both loops, and read the file again.")
@@ -1959,8 +1973,8 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
     source = _structure_block(doc, path, diagnostics)
     # before gemmi's builder and every reader below: they take the DDL1 names
     # only, so a DDLm-spelled cell, operator loop or site was dropped (#2324)
-    file_tags = _read_ddlm_names(source, path)
-    renames = _rename_labels(source, path)
+    file_tags = _read_ddlm_names(source, path, magnetic=_magnetic_content(text))
+    renames = _rename_labels(source, path, file_tags)
     # a caller keys moment_ions and moment_g by the file's own label; a label
     # stated once and renamed for being no path segment (``Mn(1)`` to
     # ``Mn_1_``) is the one site under either spelling (WP-2140)
@@ -2052,7 +2066,11 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
               or source.find_value("_space_group_name_H-M_alt")
               or (magcif.parent_space_group(source, path,
                                             diagnostics=diagnostics)
-                  if block is not None else None))
+                  if block is not None else None)
+              or next((v for tag in ("_space_group.name_H-M_alt",
+                                     "_space_group.name_H-M_full")
+                       if (v := source.find_value(tag)) is not None
+                       and not _states_nothing(v)), None))
         if hm is None and block is not None:
             raise magcif.MagCifError(
                 f"{path} states a magnetic structure and no space group this "
