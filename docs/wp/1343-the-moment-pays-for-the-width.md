@@ -567,7 +567,7 @@ the cheaper of the two at the time; the skill row is required either way.
   *#1831.* `MAGNETIC_WIDTH_ROUNDOFF_F2` = 2⁻⁵² of the phase's strongest row, on both cuts, as Mike
   ruled. Over 20 k ≠ 0 children round-off reaches 7.3e-30 and the weakest real row is 1.3e-7.
   The Mn₃ReO₆ data of the report was not run here. `THRESHOLDS_VERSION` is 1.20 as
-  landed, after PR #2555 (1.18) and PR #2253 (1.19).
+  landed.
 
   *#1831 covers a child built exactly.* Mike's finding, on #1075: a child whose coordinates were
   rounded does not cancel, and 43 rows the parent forbids stay in the nuclear set at up to 1.8e-8
