@@ -131,6 +131,15 @@ def fit_peaks(data: PatternData, instrument: Instrument,
     """Profile-fit the peaks at ``positions`` and nothing else, with no structure,
     space group or refinement.
 
+    Parameters
+    ----------
+    flag_contamination
+        ``True`` leaves a Kβ or tungsten Lα copy of a stronger line out of
+        :meth:`PeakList.usable`, flagged. ``False`` leaves no line out for that
+        reason.
+
+    Notes
+    -----
     The peer of :func:`pick_peaks` for the case where the caller already knows
     where the peaks are: a Williamson-Hall analysis over a chosen set of lines,
     a d-spacing lookup, a lab check on one reflection.  Detection still runs,
@@ -171,9 +180,6 @@ def fit_peaks(data: PatternData, instrument: Instrument,
     residual proposes a position and ΔBIC decides whether it pays
     (:func:`~rietx.indexing.peakfit.reseed_candidate`) — so it catches a
     component detection never seeded as well as one it did.
-
-    ``flag_contamination`` is :func:`pick_peaks`' own: ``False`` keeps every
-    named line in :meth:`PeakList.usable`, Kβ and tungsten copies included.
 
     Returns a :class:`PeakList` like :func:`pick_peaks`, so
     :meth:`PeakList.usable` is still the screened view and ``peaks`` still

@@ -2244,10 +2244,19 @@ def write_gsas2_instprm(instrument: Instrument, path: str | Path, *,
     decodes.  See :func:`from_instrument_gsas2` for what crosses and what does
     not.
 
-    ``strict=False`` writes an instrument whose geometry is unstated with no
-    ``Diff-type`` item and names the omission in ``diagnostics=``
-    (``EXPORT_SETTING_CHANGED``), which it then requires (provisional name,
-    WP-2378).  GSAS-II fills the item in from the number of wavelengths.
+    Parameters
+    ----------
+    strict
+        ``True`` raises on an instrument whose geometry is unstated. ``False``
+        writes it with no ``Diff-type`` item, which GSAS-II fills in from the
+        number of wavelengths, and names the omission in ``diagnostics=``
+        (``EXPORT_SETTING_CHANGED``), which it then requires. Every other
+        refusal of the writer stands.
+
+    Notes
+    -----
+    The names ``strict`` and ``EXPORT_SETTING_CHANGED`` are provisional
+    (WP-2378).
     """
     from ..schemas.pattern import require_two_theta
     from .projects.export_loss import policy

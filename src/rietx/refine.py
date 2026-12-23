@@ -4676,10 +4676,13 @@ class Refinement:
             ([parameter map](parameters.md)). A literal path the model
             lacks raises; a glob that matches nothing changes nothing.
         vary
-            ``True`` frees what matches and ``False`` fixes it. A locked or tied
-            parameter is not freed, nor a wavelength beside a free cell; a held one is
-            skipped under a glob and refused by its own path. A plan's stage may free a
-            fixed parameter again; :meth:`hold` is what keeps one fixed.
+            ``True`` refines what matches, ``False`` fixes it, and ``None`` leaves it
+            to the plan. A locked row, or one tied by symmetry or :meth:`tie`, takes no
+            setting (a glob skips it, a literal path set ``True`` warns), but a
+            coordinate, ADP or strain tied to its own DOF does take one. ``True`` does
+            not free a row held for a floating origin, nor a wavelength beside a free
+            cell, and a fit that would refine the wavelength and a cell together is
+            refused.
 
         Notes
         -----
@@ -4834,6 +4837,14 @@ class Refinement:
     def use_preset(self, preset: str) -> list[str]:
         """Set a preset's parameters to refine.
 
+        Parameters
+        ----------
+        preset
+            A preset name from the [plan presets](plans.md). ``lab_calibrate`` is
+            refused; name it as ``fit``'s ``plan``.
+
+        Notes
+        -----
         A preset is a starting set of flags.  This writes ``True`` on the
         parameters it names, as :meth:`set_vary` would, and the next
         :meth:`fit` refines them; read them with :meth:`parameters` and change
@@ -5265,7 +5276,8 @@ class Refinement:
         value
             Its starting value.
         vary
-            Whether it is free. :meth:`set_vary` changes that later.
+            Its refine setting, as :meth:`set_vary`'s ``vary``; the default ``None``
+            leaves it to the plan. :meth:`set_vary` changes it later.
         min
             Its lower bound. Give it the bounds of the parameter it stands for, or a
             width may refine below zero.
@@ -5622,10 +5634,10 @@ class Refinement:
         Parameters
         ----------
         paths
-            A dot-path or a list of them; ``*`` globs
-            ([parameter map](parameters.md)). They match the ties this
-            refinement declared, never a symmetry tie. A released parameter is fixed at
-            its last value.
+            A dot-path or a list of them; ``*`` globs ([parameter map](parameters.md)).
+            They match the ties this refinement declared, never a symmetry tie. A
+            released parameter keeps its last value and the refine setting it had: one
+            set ``True`` refines again.
 
         Notes
         -----
@@ -5637,9 +5649,9 @@ class Refinement:
         of the model warns (WP-2303); one matching parameters none of which
         is a user tie stays silent, so a repeated sweep says nothing.
 
-        An untied parameter comes back **held** at the value its tie last gave
-        it, not free: releasing a constraint is not a decision to refine, and
-        :meth:`set_vary` is where that decision is spelled.
+        An untied parameter keeps the value its tie last gave it and its own
+        refine setting.  One not set ``True`` comes back fixed at that value,
+        even where a plan had freed it before the tie.
         """
         self._before_write()
         globs = [paths] if isinstance(paths, str) else list(paths)
@@ -5856,11 +5868,10 @@ class Refinement:
         Parameters
         ----------
         path_globs
-            A dot-path or a list of them; ``*`` globs
-            ([parameter map](parameters.md)). They match the holds this
-            refinement declared, and the holds that fix a floating origin; a literal
-            path that is not held is refused. A released parameter stays fixed at its
-            current value.
+            A dot-path or a list of them; ``*`` globs ([parameter map](parameters.md)).
+            They match the rows set ``False``, and the holds that fix a floating
+            origin; a literal path that is neither is refused. A released row is left
+            to the plan and stays at its value until set or freed by a named plan.
 
         Notes
         -----
@@ -6170,7 +6181,8 @@ class Refinement:
             How many candidate groups to return, best first.
         include
             Dot-path globs a candidate must match ([parameter map](parameters.md)).
-            ``"*"`` takes every held parameter that could be freed.
+            ``"*"`` takes every parameter that could be freed and is neither free nor
+            fixed.
         exclude
             Dot-path globs that drop candidates ``include`` matched.
         mode
@@ -7824,11 +7836,15 @@ class Refinement:
             ``"rietveld"`` refines the structure; ``"lebail"`` and ``"pawley"`` extract
             each reflection's intensity from the pattern instead.
         plan
-            The stages to run: a preset name from the [plan presets](plans.md), a
-            ``RefinementPlan`` or its ``PlanSpec``. ``"mccusker_default"`` is read for the
-            mode and the geometry: it runs ``profile_only`` under Le Bail and
-            ``pawley_default`` under Pawley, and on a Bragg-Brentano instrument it frees
-            the specimen displacement in place of the zero shift.
+            ``None`` refines the rows set ``True`` (:meth:`set_vary`,
+            :meth:`use_preset`), in stages, and is refused while that leaves a choice
+            open, such as nothing set or an undecided background. A preset from the
+            [plan presets](plans.md), a ``RefinementPlan`` or its ``PlanSpec`` names
+            the stages instead, and leaves a fixed parameter fixed.
+            ``"mccusker_default"`` is read for the mode and the geometry: it runs
+            ``profile_only`` under Le Bail and ``pawley_default`` under Pawley, and on
+            a Bragg-Brentano instrument it frees the specimen displacement in place of
+            the zero shift.
         two_theta_limits
             ``(low, high)``: only the channels between them are fitted, in degrees 2θ, or
             in microseconds for a time-of-flight pattern. ``None`` fits the whole pattern.
@@ -7855,14 +7871,24 @@ class Refinement:
         progress
             A text stream or a path that gets one line per stage boundary. ``None``
             writes none.
-        refit
-            What a re-fit of a pattern this model already converged on runs:
-            ``"single"`` collapses the plan into one stage, ``"stages"`` runs the plan
-            as a first fit does. A plan that turns parameters off, or frees one the
-            last fit held, runs staged either way. A first fit always runs the plan.
+        staged
+            ``None``, the default, runs in stages, but repeats a converged fit of the
+            same pattern as one stage, unless the plan has a ``turn_off`` stage or
+            frees a parameter that fit held. ``True`` always runs in stages. ``False``
+            frees everything at once, and is refused for a plan with a ``turn_off``
+            stage.
+        **retired
+            Takes no setting. It catches ``refit=``, which raises ``TypeError`` naming
+            ``staged=``, and any other unknown keyword, which raises too.
 
         Notes
         -----
+        ``plan=None`` is refused when no row is set to refine, or when nobody has
+        decided the background, the scale of a phase fitted by its structure, or
+        a row that a row set ``True`` follows.  A named plan is refused when a
+        row set ``True``, and not fixed by ``mode``, is freed by none of its
+        stages.
+
         ``events`` — optional per-iteration telemetry: a path (JSONL appended),
         a callable (called per event dict), or an
         :class:`~rietx.history.events.EventStream`.  See that module for the
@@ -17824,11 +17850,14 @@ def refine(data: PatternData, structure: Structure, instrument: Instrument,
         ``"rietveld"`` refines the structure; ``"lebail"`` and ``"pawley"`` extract each
         reflection's intensity from the pattern instead.
     plan
-        The stages to run: a preset name from the [plan presets](plans.md), a
-        ``RefinementPlan`` or its ``PlanSpec``. ``"mccusker_default"`` is read for the
-        mode and the geometry: it runs ``profile_only`` under Le Bail and
-        ``pawley_default`` under Pawley, and on a Bragg-Brentano instrument it frees
-        the specimen displacement in place of the zero shift.
+        ``None`` refines the rows set ``True`` on the models (``Parameter.vary``), in
+        stages, and is refused while that leaves a choice open, such as nothing set or
+        an undecided background. A preset from the [plan presets](plans.md), a
+        ``RefinementPlan`` or its ``PlanSpec`` names the stages instead, and leaves a
+        fixed parameter fixed. ``"mccusker_default"`` is read for the mode and the
+        geometry: it runs ``profile_only`` under Le Bail and ``pawley_default`` under
+        Pawley, and on a Bragg-Brentano instrument it frees the specimen displacement
+        in place of the zero shift.
     two_theta_limits
         ``(low, high)``: only the channels between them are fitted, in degrees 2θ, or
         in microseconds for a time-of-flight pattern. ``None`` fits the whole pattern.
@@ -17858,10 +17887,13 @@ def refine(data: PatternData, structure: Structure, instrument: Instrument,
         What the run is called in ``rietx watch``: the phase, the sample or the
         candidate it fits. ``None`` names it after its project, else after the
         working directory. It changes no number the fit produces.
-    refit
-        ``"single"`` or ``"stages"``, as in ``Refinement.fit``. It acts only when
-        ``history`` is a tree whose head is an accepted fit of ``data`` at these
-        models' values.
+    staged
+        ``True``, ``False`` or ``None``, as in ``Refinement.fit``. ``None`` repeats in
+        one stage only when ``history`` is a tree whose head is an accepted fit of
+        ``data`` at these models' values.
+    **retired
+        Takes no setting. It catches ``refit=``, which raises ``TypeError`` naming
+        ``staged=``, and any other unknown keyword, which raises too.
 
     Notes
     -----
