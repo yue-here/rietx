@@ -683,34 +683,64 @@ def test_lines_of_one_phase_are_not_grouped_twice():
     grouped by its reflections, and two of its line centres (intensity-
     weighted) can still fall within 0.4 FWHM of each other; they stay two.
     The positive arm: without the phases, the same three positions merge."""
-    pos, fwhm, seen = [10.0, 10.05, 10.06], [0.2, 0.2, 0.2], [True] * 3
+    pos, fwhm, t = [10.0, 10.05, 10.06], [0.2, 0.2, 0.2], [9.0] * 3
     assert M._one_line_groups(pos, fwhm, range(3)) == [[0, 1, 2]]
-    assert M._coinciding_groups(pos, fwhm, [0, 0, 0], seen) == [[0], [1], [2]]
+    assert M._coinciding_groups(pos, fwhm, [0, 0, 0], t) == [[0], [1], [2]]
     # two lines of one phase are never a pair; a third phase's seen line within
     # reach of both still connects them
-    assert M._coinciding_groups(pos, fwhm, [0, 0, 1], seen) == [[0, 1, 2]]
+    assert M._coinciding_groups(pos, fwhm, [0, 0, 1], t) == [[0, 1, 2]]
     # out of reach of the first, the second pair is alone
     assert M._coinciding_groups([10.0, 10.05, 10.2], fwhm, [0, 0, 1],
-                                seen) == [[0], [1], [2]]
+                                t) == [[0], [1], [2]]
 
 
 def test_a_line_too_weak_to_see_does_not_join_two_resolved_lines():
     """A third line midway between two the data resolve (0.12 apart, radius
     0.08) is within reach of both.  Seen, it chains them; not seen, it belongs
-    to each of them and joins neither to the other.  Two lines within reach of
-    each other are one group whether seen or not, so two lines each just under
-    the bar count by their sum, and the order of the lines decides nothing."""
+    to each of them and joins neither to the other."""
     pos, fwhm, phase = [10.0, 10.06, 10.12], [0.2, 0.2, 0.2], [0, 2, 1]
-    assert M._coinciding_groups(pos, fwhm, phase, [True] * 3) == [[0, 1, 2]]
-    weak = [True, False, True]
+    assert M._coinciding_groups(pos, fwhm, phase, [9.0] * 3) == [[0, 1, 2]]
+    weak = [9.0, 1.0, 9.0]
     assert M._coinciding_groups(pos, fwhm, phase, weak) == [[0, 1], [1, 2]]
     assert M._coinciding_groups(pos[::-1], fwhm, phase[::-1], weak) == [[0, 1], [1, 2]]
-    assert M._coinciding_groups(pos[:2], fwhm[:2], phase[:2], [False] * 2) == [[0, 1]]
     # within reach of each other: one group with the weak line in it
     assert M._coinciding_groups([10.0, 10.02, 10.04], fwhm, phase, weak) == [[0, 1, 2]]
-    # a chain of weak lines joins nothing beyond its pairs
-    assert M._coinciding_groups([10.0, 10.06, 10.12, 10.18], [0.2] * 4,
-                                [0, 1, 2, 3], [False] * 4) == [[0, 1], [1, 2], [2, 3]]
+
+
+def test_weak_lines_count_by_their_sum_and_none_counts_twice():
+    """Two weak lines within reach are one group.  A weak line already part of
+    a seen group takes no further weak line with it: a second, out of the seen
+    line's reach, would otherwise make a sum holding the first one twice.  In
+    a chain of weak lines the strongest takes its partner, whatever the order."""
+    pos, fwhm = [10.0, 10.06], [0.2, 0.2]
+    assert M._coinciding_groups(pos, fwhm, [0, 1], [2.0, 2.0]) == [[0, 1]]
+    assert M._coinciding_groups([10.0, 10.06, 10.11], [0.2] * 3, [0, 1, 2],
+                                [9.0, 2.5, 1.0]) == [[0, 1], [2]]
+    chain, t = [9.95, 10.0, 10.06], [1.5, 2.6, 1.4]
+    assert M._coinciding_groups(chain, [0.2] * 3, [0, 1, 2], t) == [[0, 1], [2]]
+    assert M._coinciding_groups(chain[::-1], [0.2] * 3, [2, 1, 0],
+                                t[::-1]) == [[0], [1, 2]]
+
+
+@pytest.mark.parametrize(("strong", "faint_magnetic", "fires"),
+                         [("magnetic", False, True), ("nuclear", True, False)])
+def test_two_weak_lines_beside_a_seen_one_do_not_become_a_line_of_their_own(
+        strong, faint_magnetic, fires):
+    """A weak line in the radius of a seen line and a second one, further out,
+    within the radius of the first only: the pair passed the bar on a sum that
+    counted the first twice, and as the lowest line decided the finding
+    (silent for two faint nuclear lines below a magnetic one, firing for two
+    faint magnetic lines below a nuclear one)."""
+    anchor = _impurity(17.0 - _MAGNETIC_001, 0.1, "anchor")
+    if not faint_magnetic:
+        extra = [G.child_phase(), _impurity(-0.06, 4e-4, "w1"),
+                 _impurity(-0.11, 1e-4, "w2")]
+    else:
+        extra = [_impurity(0.0, 0.1, "strong"), _copy_at(-0.06, 0.026, "w1"),
+                 _copy_at(-0.11, 0.006, "w2")]
+    found, lines = _on_one_line(*extra, anchor)
+    assert bool(found) is fires, (strong, [(ln[1], ln[3], ln[6]) for ln in lines])
+    assert len([ln for ln in lines if ln[1] < 9.5]) == 1
 
 
 @pytest.mark.parametrize("scale", [1e-9, 1e-6, 1e-3])
@@ -804,7 +834,7 @@ def test_lines_are_joined_by_the_narrower_width_and_in_no_order():
     its two lines and in the order they are listed.  The positive arm: at the
     broader width the same pair does merge."""
     pos, fwhm, phase = [8.675, 8.875], [0.17, 0.56], [1, 0]
-    ok = [True, True]
+    ok = [9.0, 9.0]
     assert M._coinciding_groups(pos, fwhm, phase, ok) == [[0], [1]]
     assert M._coinciding_groups(pos[::-1], fwhm[::-1], phase[::-1], ok) == [[0], [1]]
     assert M._coinciding_groups(pos, [0.56, 0.56], phase, ok) == [[0, 1]]

@@ -1,6 +1,6 @@
 - `LOW_ANGLE_ASYMMETRY_UNCALIBRATED` groups lines of different phases before it judges any
-  of them. Two lines are one when they lie within 0.4 of the narrower line's width, and such
-  pairs chain only through a line seen on its own, so a phase that draws nothing
+  of them. Two lines are one when they lie within 0.4 of the narrower line's width, and only a
+  line seen on its own chains such pairs, so in a Rietveld fit a phase that draws nothing
   cannot join two lines the data resolve. Neither the order of the phases nor a 1e-5°
   shift of one line changes the answer, and a sharp line beside a broad one is no longer
   merged with it. The group as a whole is then tested for being seen, instead of each

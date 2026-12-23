@@ -1276,28 +1276,33 @@ def _one_line_groups(pos, fwhm, order) -> list[list[int]]:
     return groups
 
 
-def _coinciding_groups(pos, fwhm, phase, seen) -> list[list[int]]:
+def _coinciding_groups(pos, fwhm, phase, t) -> list[list[int]]:
     """Lines of different phases the data cannot tell apart, grouped without
-    an order.
+    an order.  ``t`` is each line's own :func:`_line_t`.
 
     Two lines of different phases are a pair when they lie within
     :data:`~.schemas.VALIDITY_RADIUS_FWHM` times the **narrower** of their
     two FWHM of each other.  The narrower width is the one the data resolve
     the pair by: a sharp line beside a broad one is measured apart from it
     once their gap is past 0.4 of the sharp line's width, whichever sorts
-    first.  The sets of lines that are all pairs with one another are then
-    joined where they share a line that is ``seen`` on its own.  A line too
-    weak to see therefore joins nothing by itself: two lines the data resolve
-    stay two, and the weak line belongs to both.  Two weak lines within the
-    radius are still one group, so two lines each just under the bar count by
-    their sum.  Every step is symmetric, so neither the order of the phases
-    nor the sign of a tiny shift decides it.  Two lines of one phase are
-    never a pair (that phase's reflections were grouped by
-    :func:`_phase_lines`), though a seen third line can still connect them.
-    A line right at the radius's edge, or at the bar, can change group with a
-    very small shift: both bound where a first-order description holds, and
-    neither is a sharp edge in the data.  Groups come back as sorted index
-    lists, sorted; a weak line can be in more than one.
+    first.
+
+    A line **seen** on its own (``t`` at
+    :data:`~.schemas.MIN_COEF_SIGNIFICANCE` or above) joins its pairs: seen
+    lines group as connected sets.  A line too weak to see joins nothing.  It
+    is part of every seen group it is a pair of, so two seen lines the data
+    resolve stay two.  Weak lines with no seen line in reach group among
+    themselves, each with lines it and every other member are pairs of,
+    starting from the strongest, so two lines each just under the bar count
+    by their sum and none is counted twice.  Two lines of one phase are never
+    a pair (that phase's reflections were grouped by :func:`_phase_lines`),
+    though a seen third line can still connect them.
+
+    Neither the order of the phases nor the sign of a tiny shift decides
+    anything.  A line right at the radius's edge, or at the bar, can change
+    group with a very small shift: both bound where a first-order description
+    holds, and neither is a sharp edge in the data.  Groups come back as
+    sorted index lists, sorted.
     """
     n = len(pos)
     pos = np.asarray(pos, dtype=np.float64)
@@ -1315,22 +1320,9 @@ def _coinciding_groups(pos, fwhm, phase, seen) -> list[list[int]]:
                     VALIDITY_RADIUS_FWHM * min(fwhm[i], fwhm[j])):
                 near[i].add(j)
                 near[j].add(i)
+    seen = [v >= MIN_COEF_SIGNIFICANCE for v in t]
 
-    cliques: list[set[int]] = []
-
-    def grow(r, p, x):  # Bron & Kerbosch (1973), Commun. ACM 16, 575
-        if not p and not x:
-            cliques.append(r)
-            return
-        for v in sorted(p):
-            grow(r | {v}, p & near[v], x & near[v])
-            p = p - {v}
-            x = x | {v}
-
-    for i in range(n):  # one start per line, its earlier neighbours excluded
-        grow({i}, {j for j in near[i] if j > i}, {j for j in near[i] if j < i})
-
-    parent = list(range(len(cliques)))
+    parent = list(range(n))
 
     def find(i):
         while parent[i] != i:
@@ -1338,28 +1330,41 @@ def _coinciding_groups(pos, fwhm, phase, seen) -> list[list[int]]:
             i = parent[i]
         return i
 
-    owner: dict[int, int] = {}
-    for c, clique in enumerate(cliques):
-        for i in clique:
-            if seen[i]:
-                parent[find(c)] = find(owner.setdefault(i, c))
+    for i in range(n):
+        for j in near[i]:
+            if seen[i] and seen[j]:
+                parent[find(j)] = find(i)
     groups: dict[int, set[int]] = {}
-    for c, clique in enumerate(cliques):
-        groups.setdefault(find(c), set()).update(clique)
-    # a set of weak lines wholly inside a joined group adds nothing to it
-    return sorted(sorted(g) for g in groups.values()
-                  if not any(g < other for other in groups.values()))
+    for i in range(n):
+        if seen[i]:
+            g = groups.setdefault(find(i), set())
+            g.add(i)
+            g.update(j for j in near[i] if not seen[j])
+
+    out = list(groups.values())
+    free = set(range(n)).difference(*out)
+    # strongest first; position breaks a tie, so no order of the phases does
+    rank = sorted(free, key=lambda i: (-t[i], pos[i]))
+    for seed in rank:
+        if seed not in free:
+            continue
+        g = {seed}
+        for j in rank:
+            if j in free and g <= near[j]:
+                g.add(j)
+        free -= g
+        out.append(g)
+    return sorted(sorted(g) for g in out)
 
 
-def _seen(line: dict, sigma: np.ndarray) -> bool:
-    """Whether the t of the line's drawn profile's scale against the counting
-    noise, √Σ(P/σ)², reaches :data:`~.schemas.MIN_COEF_SIGNIFICANCE`; an
-    empty line draws nothing and is never seen."""
+def _line_t(line: dict, sigma: np.ndarray) -> float:
+    """The t of the line's drawn profile's scale against the counting noise,
+    √Σ(P/σ)²; 0 for an empty line, which draws nothing."""
     if line["empty"]:
-        return False
+        return 0.0
     y = line["y"]
-    t = np.sqrt(np.sum((y / sigma[line["i0"]:line["i0"] + len(y)]) ** 2))
-    return bool(t >= MIN_COEF_SIGNIFICANCE)
+    return float(np.sqrt(np.sum(
+        (y / sigma[line["i0"]:line["i0"] + len(y)]) ** 2)))
 
 
 def _derivative(line: dict) -> np.ndarray:
@@ -1603,11 +1608,11 @@ def _line_shifts(model, values, r: np.ndarray, sigma: np.ndarray):
     The lines of all phases are **grouped first and judged after**.  Two
     lines of different phases are one when they lie within
     :data:`~.schemas.VALIDITY_RADIUS_FWHM` times the narrower one's FWHM of
-    each other; such pairs are chained only through a line seen on its own,
-    and built in no order (:func:`_coinciding_groups`), so which phase is
+    each other; only a line seen on its own chains such pairs, and the groups
+    are built in no order (:func:`_coinciding_groups`), so which phase is
     listed first, or which of two lines sorts first, decides nothing.  The
     group is then the unit: it is **seen** when the t of its summed profile's
-    scale against the counting noise (:func:`_seen`) reaches the bar, so two
+    scale against the counting noise (:func:`_line_t`) reaches the bar, so two
     lines each just under it count by their sum, and only when its ±
     :data:`~.schemas.MAGNETIC_WIDTH_TAIL_FWHM` · FWHM window lies inside the
     fitted range; a line centred off the data is read by its tail alone.  A
@@ -1624,7 +1629,7 @@ def _line_shifts(model, values, r: np.ndarray, sigma: np.ndarray):
     for g in _coinciding_groups([ln["pos"] for ln in pooled],
                                 [ln["fwhm"] for ln in pooled],
                                 [ln["phase"] for ln in pooled],
-                                [_seen(ln, sigma) for ln in pooled]):
+                                [_line_t(ln, sigma) for ln in pooled]):
         members = [pooled[k] for k in g]
         if all(m["empty"] for m in members):
             continue
@@ -1632,7 +1637,7 @@ def _line_shifts(model, values, r: np.ndarray, sigma: np.ndarray):
         reach = MAGNETIC_WIDTH_TAIL_FWHM * line["fwhm"]
         if line["pos"] - reach < lo_data or line["pos"] + reach > hi_data:
             continue
-        if not _seen(line, sigma):
+        if _line_t(line, sigma) < MIN_COEF_SIGNIFICANCE:
             continue
         _derivative(line)
         lines.append(line)
