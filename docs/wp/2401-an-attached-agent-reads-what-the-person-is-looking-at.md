@@ -84,7 +84,11 @@ line count in the prompt box, drops one selection with an X, and has two setting
 for good. Its page was read again before it was cited. Zed and Copilot attach a selection by the
 user's own act. Cursor's forum asks for an off switch. No shared term for the whole was found.
 
-Settled by Claude under that practice. The alternative was a plain line and no switch.
+The place is Yue's too. The review page asked where the line goes, and Yue answered "Status bar"
+(2026-12-23), so it stays as built. Yue was told that the fields `withheld` and `turned_off` keep
+their names unless Yue objects.
+
+The rest is settled by Claude under that practice. The alternative was a plain line and no switch.
 
 1. While an agent is attached, the window says in a few words what the agent sees now.
 2. An × there withholds that until the person selects something else.
@@ -97,12 +101,12 @@ Withholding is the server's work: a withheld value reaches the agent by no route
 
 Settled by Claude while building it. A `decision-check` agent picked the same in all seven it was
 given. Its searches had shown it the built choice in five, so only the second row and the row on
-stored values were checked blind. It would bring two to the maintainer: the line's place, which the
-review page asks, and the two field names, listed below.
+stored values were checked blind. It would bring two to the maintainer, the line's place and the two
+field names. Both are answered above.
 
 | Call | Grounds | The alternative |
 |---|---|---|
-| The line is on the status bar | a selection in Parameters is on screen only while the Agent tab is not, and a `--watch` window has no Agent tab | the Agent tab's head, beside the sign that an agent is attached |
+| The line is on the status bar, which Yue then chose | a selection in Parameters is on screen only while the Agent tab is not, and a `--watch` window has no Agent tab | the Agent tab's head, beside the sign that an agent is attached |
 | It says what the server answered, never what the page sent | a line that disagreed with the agent's read would be worse than none | build it from the page's own state |
 | Each field is withheld by itself, until it holds a different value | Claude Code's X: the count returns when the person selects different text. Leaving a tab and coming back is no new choice | any change shows everything again |
 | The graph's name is not withheld by the × | it is no selection, and the setting covers it | withhold it too |
@@ -118,8 +122,7 @@ zoom on the Map replaces a withheld zoom of the pattern. A note sent before the 
 
 ### For the maintainer
 
-- The names of the class `View`, its seven fields and the route `POST /api/agent/view`. The
-  attribute `view` is settled above.
+- The names of the class `View`, its other five fields and the route `POST /api/agent/view`.
 
 ## Non-goals
 
@@ -150,6 +153,27 @@ npm --prefix gui test
 The trial row is met as milestone session 3 states it.
 
 ## Handover log
+
+- **2026-12-23 (fourth session)** — Yue chose the status bar for the line that says what an agent
+  sees, so it stays as built. PR #2537 is ready for its merge.
+
+  *Done.* The answer is in § What the person sees, and how they withhold it, and in `gui/STYLE.md`.
+  It concerns this WP's own screen, so `docs/rulings.md` has no entry for it. Main was merged in at
+  `3567b5ee9`. The one conflict was the release record, where both sides' sections are kept.
+
+  *Also in the PR, as its own commit.* A branch run of `nightly.yml` no longer fails two tests of
+  `tests/test_gui_dist.py` because the built page in git is older than `gui/`. Main rebuilds that
+  page after a merge, and a branch never carries one (WP-1313). `ci.yml` already skipped those tests.
+  A whole nightly on main still fails on a stale page, since it is the release gate
+  (`docs/RELEASING.md` step 4) and `release.yml` has no check of its own.
+
+  *Measured* (`[dev]` venv plus playwright, macOS arm64, Python 3.12, on the merged tree with the
+  page built locally): the
+  fast suite, browser tests included, 22 442 passed, 590 skipped and 36 xfailed. Vitest 1306
+  passed; `svelte-check` 0 errors; CI's lint steps clean, with Vale at 0 errors.
+
+  *Next.* The merge. PR #2575 (History in the right-hand panel, WP-2417) sits on this branch. The
+  two follow-ons stay in WP-2402 § Inherited.
 
 - **2026-12-23 (third session)** — The window now says what an attached agent sees, and the
   person can keep it back for the moment or for good. PR #2537, still a draft.
