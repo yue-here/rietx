@@ -39,14 +39,17 @@ four refusals, every one turning the test aimed at it red.
 """
 
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
 import pytest
 
 import rietx as rx
+from rietx.background.diagnostics import _KBETA
 from rietx.model.forward import WINDOW_AREA_TOL, compile_model, d_spacings
 from rietx.params.vector import ParameterTable
+from rietx.schemas.instrument import EmissionLine
 from rietx.schemas.pattern import PatternData
 from rietx.solve import cost as solve_cost
 from rietx.solve.cost import ExtractionRefused, SolveCost
@@ -857,6 +860,53 @@ def test_a_zero_reflection_outside_the_fitted_range_is_not_refused(imma):
     cp.win = win
     assert not np.any(_in_range(cp)[zero])
     solve_cost._refuse_empty_columns(model, v, 0, "pawley")
+
+
+@pytest.mark.parametrize("seen", [True, False], ids=["second-line", "neither-line"])
+def test_a_reflection_only_the_second_line_gives_intensity_is_not_refused(seen):
+    """Each line has an |F|² of its own where f′ differs between them
+    (WP-2416), so a column is empty only where every line's is zero.
+
+    Two Ni half a body diagonal apart cancel at h+k+l odd, on Cu Kα₁ and Cu Kβ
+    alike, and several of those sums are exactly 0.  A second f′ on one Ni at
+    Kβ alone leaves intensity there on that line
+    and none on line 0: :func:`omega_lines` carries it, so the check accepts it,
+    and Σ_l Ω_l·F_l reproduces the phase's curve.  With the f′ left alone both lines
+    are zero, and the reflections are refused."""
+    ins = rx.Instrument.bragg_brentano(radiation="CuKa1")
+    ins.source.lines.append(EmissionLine(wavelength=_KBETA["CuKa"],
+                                         weight=rx.Parameter(value=0.2, min=0.0)))
+    st = rx.Structure(phases=[_orthohex("P -1", [("Ni", 0.1, 0.2, 0.3), ("Ni", 0.6, 0.7, 0.8)],
+                                        cell=(4.2, 5.1, 6.3, 90, 90, 90))])
+    model, v = compile_model(st, ins, _flat(15, 90), mode="rietveld"), _values(st, ins)
+    cp = model.phases[0]
+    odd = np.asarray(cp.reflections.hkl).sum(axis=1) % 2 == 1
+    on_1 = cp.win[1, :, 1] > cp.win[1, :, 0]
+    if seen:
+        line0, line1 = cp.line_sites
+        cp.line_sites = (line0, replace(line1, f_anom=line1.f_anom + np.array([0.0, 2.0])))
+    f2 = [np.asarray(x) for x in model._line_f2(
+        0, d_spacings(cp.reflections.index, *solve_cost._cell(v, 0)), v,
+        solve_cost._cell(v, 0))]
+    empty = odd & (f2[0] == 0)
+    assert np.count_nonzero(empty & on_1) >= 5
+    if not seen:
+        with pytest.raises(ExtractionRefused, match="the solved phase has") as err:
+            solve_cost._refuse_empty_columns(model, v, 0, "pawley")
+        assert err.value.reason == "empty_column"
+        return
+    assert np.all(f2[1][empty] > 0.1)
+    # a reflection Kβ's fitted range misses has no line left: out of this case
+    win = np.array(cp.win)
+    win[0, empty & ~on_1, 1] = win[0, empty & ~on_1, 0]
+    cp.win = win
+    solve_cost._refuse_empty_columns(model, v, 0, "pawley")
+    lines = solve_cost.omega_lines(model, 0, v)
+    assert np.all(lines[0].getnnz(axis=0)[empty] == 0)
+    assert np.all(lines[1].getnnz(axis=0)[empty & on_1] > 0)
+    y = np.asarray(model.phase_component(0, v))
+    drawn = sum(om @ f for om, f in zip(lines, f2, strict=True))
+    assert np.max(np.abs(drawn - y)) <= OMEGA_BAR * np.max(np.abs(y))
 
 
 # -- texture at a stated March-Dollase r (WP-2109) --------------------------------
