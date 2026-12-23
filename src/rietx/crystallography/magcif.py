@@ -2472,7 +2472,10 @@ def write_magnetic_block(block, phase, *,
       *modulus*, which is where WP-1327 puts a moment's uncertainty (the
       component ``stderr`` of a refined moment is ``None`` by design, because
       the components are written back from the DOFs and the DOF that carries
-      the esd is the modulus).  Keyed by site label;
+      the esd is the modulus).  Keyed by site label.  Where symmetry fixes
+      the site's moment direction, each component's ``_su`` is its exact
+      share of it, |u_i|·su(|m|) (:func:`_fixed_direction_sus`); everywhere
+      else a component with no ``stderr`` is written ``.``;
     * the ion and the Landé g under :data:`PRIVATE_TAGS`, which no magnetic
       dictionary defines and without which a round trip loses which form factor
       the refinement used.
@@ -2501,16 +2504,20 @@ def write_magnetic_block(block, phase, *,
     esds = magnitude_esds or {}
     axes = ("crystalaxis_x", "crystalaxis_y", "crystalaxis_z")
     rows, private = [], []
+    group = magnetic.group() if sites else None
     for atom in sites:
         m, where = atom.moment, atom.label
         components = [getattr(m, n) for n in axes]
+        magnitude = moment_magnitude(m.values(), cell6)
+        shares = _fixed_direction_sus(group, atom, magnitude,
+                                      esds.get(atom.label))
         rows.append(
             [text("_atom_site_moment.label", where)]
             + [_moment_number(f"_atom_site_moment.{n}", p.value, where)
                for n, p in zip(axes, components, strict=True)]
-            + [_number_or_dot(p.stderr) for p in components]
-            + [_moment_number("_atom_site_moment.magnitude",
-                              moment_magnitude(m.values(), cell6), where),
+            + [_number_or_dot(p.stderr if p.stderr is not None else share)
+               for p, share in zip(components, shares, strict=True)]
+            + [_moment_number("_atom_site_moment.magnitude", magnitude, where),
                _number_or_dot(esds.get(atom.label))])
         private.append([
             text("_rietx_atom_site_moment.label", where),
@@ -2593,6 +2600,46 @@ def _printed_cell(block, phase) -> tuple[float, ...]:
     if any(v is None for v in values):
         return phase.cell.lengths_angles()
     return tuple(gemmi.cif.as_number(v) for v in values)
+
+
+def _fixed_direction_sus(group, atom, magnitude: float,
+                         magnitude_su: float | None) -> list[float | None]:
+    """Each crystal-axis component's su where symmetry fixes the moment's
+    direction, else ``None`` for all three.
+
+    Where the site's allowed moment basis
+    (:meth:`~rietx.crystallography.magnetic.operators.MagneticGroup.allowed_moment_basis`,
+    the construction the parameter table builds the moment's DOFs from) is one
+    vector, the direction is fixed and the modulus is the moment's one degree
+    of freedom, so each component is a fixed multiple of it:
+    m_i = u_i·|m|, with u = m/|m| the unit direction in the file's own
+    crystal-axis components and |m| computed under the cosine metric
+    ``cif_mag.dic`` defines (the ``magnitude`` written beside them).  Then
+    su(m_i) = |u_i|·su(|m|) exactly, with no covariance needed: symmetry fixes
+    the metric ratios the shares depend on.  A component the basis fixes at
+    zero has no su (``None``, written ``.``).
+
+    Every other site keeps ``None``: two or three free directions need the
+    full covariance, and a direction the *fit* held (a cubic collinear moment,
+    whose direction the powder cannot see; Shirane 1959, *Acta Cryst.* **12**,
+    282, p. 284) is where the fit started, not a measurement, so its components
+    stated to the modulus's precision would be two files contradicting each
+    other from one dataset.  No modulus su, a zero modulus or a setting whose
+    integer action is not the crystal-axis action (the basis refuses it) also
+    give ``None``: the file then says what it said before.
+    """
+    if magnitude_su is None or group is None or not magnitude:
+        return [None, None, None]
+    xyz = (atom.x.value, atom.y.value, atom.z.value)
+    try:
+        basis = group.allowed_moment_basis(xyz)
+    except ValueError:
+        return [None, None, None]
+    if len(basis) != 1:
+        return [None, None, None]
+    values = atom.moment.values()
+    return [None if basis[0][i] == 0
+            else abs(values[i]) / magnitude * magnitude_su for i in range(3)]
 
 
 def _number_or_dot(value: float | None) -> str:

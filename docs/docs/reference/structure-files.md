@@ -371,7 +371,9 @@ The form-factor ion and the Landé g have no magnetic-dictionary tag.
 They go out in a `_rietx_atom_site_moment` loop with `label`, `ion` and `g` items, and without it a round trip would lose which form factor the refinement used.
 The `magnitude_su` column is written on every row.
 A refinement CIF fills it with the esd of the moment's modulus, where a moment's uncertainty lives.
-`Structure.to_cif` writes `.` there.
+`Structure.to_cif` writes `.` in it, and writes a component's `_su` where the structure carries one.
+Where symmetry fixes the site's moment direction (its allowed moment basis is one vector), the modulus is the moment's one degree of freedom, and each component's `_su` is its exact share of that esd, |u<sub>i</sub>|·su(|m|), with u = m/|m| in the file's own crystal-axis components; a component symmetry fixes at zero keeps `.`.
+Every other refined moment keeps `.` on its components, a direction the fit held included: a cubic collinear moment's direction is where the fit started, not a measurement.
 
 `_space_group_magn.transform_BNS_Pp_abc` is written only when `MagneticSymmetry.setting` is a transform in the dictionary's form, the (P,p) from the current setting to the BNS one, and is left out otherwise.
 A group built from its number is in spglib's default database setting.
