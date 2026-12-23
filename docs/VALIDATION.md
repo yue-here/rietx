@@ -1794,7 +1794,7 @@ The only externally *graded* feature in the package. Bergmann et al. (2004) publ
 
 **Measured:** 17 usable; supports_indexing True with m20/f_n absent for cause; four systems searched to completion; 12 candidates, certified cell first at -18 ppm, caveats exactly [fom_panel_reduced] so the grade holds at medium and best_or_none() still refuses -- the capping caveat is what keeps a 17-line high unreachable
 
-**Diagnostics:** `INDEX_PANEL_REDUCED`, `INDEX_ABSTAINED`, `INDEX_DATA_INSUFFICIENT` asserted *absent*
+**Diagnostics:** `INDEX_PANEL_REDUCED`, `INDEX_DATA_INSUFFICIENT` asserted *absent*
 
 #### `test_a_hexagonal_lab_pattern_recovers_its_lattice`
 
@@ -1826,7 +1826,7 @@ The only externally *graded* feature in the package. Bergmann et al. (2004) publ
 
 **Measured:** zero boxes explored by the dichotomy, premise unchanged; svd AND trial_error both return a = 10.2512 A, +21 ppm (+19 on 1.9.0) from the certified 10.2510, in both the P and the I description of identical axes.  Le Bail chooses: I predicts 0 of 837 absent at Rwp 0.155, P predicts 80 of 1668 at Rwp 0.193.  The panel does NOT -- borda leads with P 4-3 on margins of 0.5 % and 0.01 % against m_rev separating them 961x (1425.5 vs 1.48; 693x on 1.9.0) and m_sym 1926x (399x); pinned until 2026-09-27, when the supercell check inverted it (WP-1449): the P description is an index-2 superlattice of the I cell, and 1 of its 187 added lines no extinction could remove sits on an observed line at p0 = 0.030 (p = 1.0), so P now sits below I with supercell_refuted.  No aggregate of the panel was needed.  Still low / best_or_none() None on engines_disagree.  This row has now turned over TWICE -- 'cannot be indexed' died in WP-1040, 'only svd can' in WP-1041, where trial_error turned out to have reached the cell all along and discarded it: its dedup key was scale-invariant (every cubic candidate hashing to one entry) and carried no centring across the centring loop, so P claimed the metric and I was dropped unscored.  Three recorded no-goes have died on this one dataset.  A recorded no-go inherits the defects of the run that produced it
 
-**Diagnostics:** `INDEX_SEARCH_INCOMPLETE`, `INDEX_ABSTAINED`
+**Diagnostics:** `INDEX_SEARCH_INCOMPLETE`
 
 #### `test_the_formula_window_ranks_the_fluorapatite_cell_where_the_search_does`
 
@@ -1858,7 +1858,7 @@ The only externally *graded* feature in the package. Bergmann et al. (2004) publ
 
 **Measured:** 12 candidates, all low, M20 3.1-4.7, none validated, best_or_none() None; systems_searched reported and search_complete False on two of the four, so the null is not dressed up as an exhausted domain
 
-**Diagnostics:** `INDEX_ABSTAINED`, `INDEX_SEARCH_INCOMPLETE`
+**Diagnostics:** `INDEX_SEARCH_INCOMPLETE`
 
 ### `tests/test_acceptance_wavelength.py`
 
