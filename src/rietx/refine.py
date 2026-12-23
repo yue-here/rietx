@@ -1250,6 +1250,8 @@ def _scale_b_probe(model: CompiledModel, table: ParameterTable,
     values = table.decode(theta)
     index = {p: k for k, p in enumerate(table.free_paths)}
     sigma = np.asarray(model.sigma, dtype=np.float64)
+    if _is_tof(model):
+        model = model.in_range()
     out: dict[int, float] = {}
     for ip in sorted(columns):
         if not _own_scale_is_free(reach, ip):

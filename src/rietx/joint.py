@@ -1307,6 +1307,7 @@ def _scale_b_probe_multi(models, mtable, phases: set[int] | None = None,
     w = [1.0] * len(models) if weights is None else weights
     inv = [math.sqrt(wh) / np.asarray(m.sigma, dtype=np.float64)
            for m, wh in zip(models, w, strict=True)]
+    models = [m.in_range() if _is_tof(m) else m for m in models]
     out: dict[int, float] = {}
     for ip in sorted(columns):
         if ip not in scale_cols:

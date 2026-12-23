@@ -312,3 +312,24 @@ def test_a_width_that_grows_brings_its_line_in_at_the_next_compile():
         if len(stages) == 1:
             assert "FROZEN_COMPILE_STALE" in {d.code for d in result.diagnostics}
     assert chi2[2] < 1.0 < 100.0 < chi2[1]
+
+
+def test_a_far_tail_does_not_free_a_scale_and_a_b_one_line_cannot_separate():
+    """One line of the phase in range: its scale and B are one direction, held
+    as they were.  Read with the far (1 0 0)'s tail the pair looked separable,
+    and the freed scale came back 14 % off."""
+    g = pattern(0.9 * DIFC, 4.6 * DIFC)
+    wide, v = compiled(cubic(), bank(WIDE), g)
+    x, y1, bkg = wide.tof, np.asarray(wide.evaluate(v)), np.asarray(wide.background(v))
+    cut = (x > 1.95 * DIFC) & (x < 2.12 * DIFC)
+    scale = 3e4 / (y1 - bkg)[cut].max()
+    y = np.random.default_rng(0).poisson((bkg + scale * (y1 - bkg))[cut]).astype(float)
+    data = PatternData(intensity_basis="counts", tof=x[cut].tolist(), intensity=y.tolist(),
+                       sigma=np.sqrt(np.maximum(y, 1.0)).tolist())
+    big = ["phases.*.scale", "instrument.background.c*"]
+    ref = rx.Refinement(cubic(1.05 * scale), bank(WIDE))
+    result = ref.fit(data, plan=rx.RefinementPlan(stages=[
+        rx.Stage("s", big), rx.Stage("b", [*big, "phases.*.atoms.*.biso"])]))
+    assert ref._model.past_margin[0].any()
+    assert "SCALE_B_INSEPARABLE" in {d.code for d in result.diagnostics}
+    assert result.parameter("phases.0.scale").value == pytest.approx(scale, rel=0.02)

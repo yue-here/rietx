@@ -414,7 +414,8 @@ class CompiledTOFModel:
     #: Per phase, which listed lines lie past :attr:`d_range` and are there for
     #: the tail they put on the data (:func:`_generate_bank_reflections`).  They
     #: count toward the pattern and toward nothing that asks what the fitted
-    #: range holds: the σ²(d) and γ(d) rows, a phase's mean s².
+    #: range holds: the σ²(d) and γ(d) rows, a phase's line count, its mean s²,
+    #: whether its scale and B separate (:meth:`in_range`).
     past_margin: list[np.ndarray] = field(default_factory=list)
     #: DIFC in µs/Å at stage compile.  The one calibration constant the width
     #: laws use (ΔT = DIFC·ε·d and DIFC·(K/L)·d²,
@@ -1131,6 +1132,22 @@ class CompiledTOFModel:
             return self.past_margin[ip]
         return np.zeros(len(self.phases[ip].reflections.hkl), dtype=bool)
 
+    def in_range(self) -> "CompiledTOFModel":
+        """This model without the lines past the margin, for a question asked
+        of what the fitted range holds: whether a phase's scale and B separate
+        (``refine._scale_b_probe``).  A far line's tail is a second d-spacing
+        the data barely measure, and it freed that pair.  ``self`` where no
+        line lies past."""
+        if not any(self.outside(ip).any() for ip in range(len(self.phases))):
+            return self
+        phases, flat = [], []
+        for ip, cp in enumerate(self.phases):
+            far, win, (idx, seg) = self.outside(ip), cp.win.copy(), self.flat_windows[ip]
+            win[:, far, 1] = win[:, far, 0]
+            phases.append(replace(cp, win=win))
+            flat.append((idx[~far[seg]], seg[~far[seg]]))
+        return replace(self, phases=phases, flat_windows=flat)
+
     def phase_line_counts(self) -> np.ndarray:
         """How many frozen windows of each phase cover a point at all, the
         lines past the margin left out."""
@@ -1236,7 +1253,8 @@ def _line_reach(src, phase: Phase, ip: int, d, share=1.0) -> tuple[np.ndarray, .
     """``(makes_a_peak, pos, half_lo, half_hi)``: how far lines at ``d`` carry.
 
     The window arithmetic of :func:`compile_tof_model` at the stored values,
-    with the Lorentzian component held to the scan's
+    on the back-to-back exponential profile (Von Dreele, Jorgensen & Windsor,
+    1982, *J. Appl. Cryst.* **15**, 581-589), with the Lorentzian component held to the scan's
     :data:`~rietx.model.forward.WINDOW_AREA_TOL` and the movement slack always
     the shipped one: a caller's ``window_slack_us`` widens windows and never
     changes which lines exist.  ``share`` is each line's intensity against one
