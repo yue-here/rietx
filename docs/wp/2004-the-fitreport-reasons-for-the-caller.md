@@ -1,6 +1,6 @@
 # WP-2004 — The FitReport reasons for the caller: its gates, actions and thresholds
 
-Milestone: generality · Status: 🔄 2026-12-23 — the Le Bail gap reads a settled partition (PR #NNNN); every unaudited report constant has a proposed tier (`2004-batch/rows.json`), and the batch to the maintainer is next
+Milestone: generality · Status: 🔄 2026-12-23 — the Le Bail gap reads a settled partition (PR #2563); every unaudited report constant has a proposed tier (`2004-batch/rows.json`), and the batch to the maintainer is next
 Track: The audits
 Depends on: 2002, 2003
 Priority: P2 2026-12-20 — the inventory is in `2004-batch/`; the tiering and the batch to the maintainer are next, and the version bump waits on this WP's own demotions
@@ -304,7 +304,7 @@ split) and the version bump's diff.
 
 ## Handover log
 
-### 2026-12-23 — the Le Bail gap reads a settled partition (ghostshift runner, PR #NNNN)
+### 2026-12-23 — the Le Bail gap reads a settled partition (ghostshift runner, PR #2563)
 
 The report compares a structural fit with a fit whose peak heights are free, to say whether the
 structure is what is wrong. The free heights were worked out in five passes, which is too few where
