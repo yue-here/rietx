@@ -215,6 +215,7 @@ FEATURES: dict[str, Feature] = {
         "Anomalous scattering f′ and f″ (Source.dispersion)",
         theory=(
             "intensities § Anomalous scattering and the powder average",
+            "intensities § One structure factor per emission line",
         ),
     ),
     "displacement_parameters": Feature(

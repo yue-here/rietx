@@ -12987,10 +12987,17 @@ def _phase_agreement(model: CompiledModel, values: dict[str, float],
 def _radiation(model: CompiledModel, values: dict[str, float]) -> Radiation:
     """The source a result's curves were fitted with (WP-2042): the compiled
     kind and each line's λ at ``values``, so a refined wavelength is recorded
-    as refined.  One builder for both result writers, the single fit's and
+    as refined, and the f′, f″ each phase was compiled with.  One builder for both result writers, the single fit's and
     the joint fit's per pattern."""
     return Radiation(kind=model.source_kind,
-                     wavelengths=[float(lam) for lam in model.line_lambdas(values)])
+                     wavelengths=[float(lam) for lam in model.line_lambdas(values)],
+                     dispersion=[] if _is_tof(model) else [
+                         [] if cp.sites.f_anom is None else [
+                             {sp: (float(f.real), float(f.imag))
+                              for sp, f in zip(sites.species, sites.f_anom, strict=True)}
+                             for sites in cp.line_sites
+                             or (cp.sites,) * len(model.line_wavelengths)]
+                         for cp in model.phases])
 
 
 

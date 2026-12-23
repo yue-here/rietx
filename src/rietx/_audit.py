@@ -4029,7 +4029,10 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.schemas.results.StageResult.scale_b_held", "action", tier=1, ambiguity=1,
         evidence=("numerical floor: under 2*sqrt(PINV_RCOND) the covariance's pinv cut cannot see "
                   "scale and B as two directions (WP-1534 derivation); measured cases read 1e-12 or"
-                  " 0.19-0.40")),
+                  " 0.19-0.40.  Simulated, two sites on two reflections read 1e-12 where the "
+                  "source's lines share one |F|^2 and 2e-4 to 5e-3 where LINE_SHARE_TOL splits "
+                  "them, so there Biso is not held (WP-2416, test_scale_b_ridge.py::"
+                  "test_a_split_line_s_separation_is_far_over_the_floor)")),
     Row("rietx.schemas.results.StageResult.width_twins_held", "action", tier=3, ambiguity=1,
         evidence=("physics: a pattern sees each angular term of the widths as one total "
                   "(CompiledModel._width_block): U with gauss_strain in tan^2, X with lor_size in "
@@ -5056,23 +5059,35 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.crystallography.cif.CIF_STATED_MULTIPLICITY_SNAP_TOL", "constant", value=0.001),
     Row("rietx.crystallography.cif.DUPLICATE_U_TOLERANCE", "constant", value=0.0002),
     Row("rietx.crystallography.cif.OCCUPANCY_TOLERANCE", "constant", value=0.01),
-    Row("rietx.crystallography.dispersion.LINE_DISPERSION_TOL", "constant", value=0.01,
-        evidence=("for the maintainer: tier 3 proposed, weak to the judge (2026-12-07, 2026-12-22). "
-                  "dispersion.resolve shares one |F|^2 across a source's emission lines, so f' and "
-                  "f'' come from the primary line, and refuses a line whose f' or f'' differs from "
-                  "it by more than 1 % of Z. On the K-alpha doublet the value holds: over Z = 3-98 "
-                  "at the six anodes (576 pairs) the edge-interval check refuses four by itself (At "
-                  "at Mo, Eu at Cu, Ru and Pu at Ag) and this constant four more: Ho at Cu (2.7 % "
-                  "of Z), Rn at Mo (1.7 %), Np at Mo (1.2 %), Eu at Co (1.1 %). What it lets "
-                  "through moves a lone atom's Ka1 + Ka2 intensity by at most 2.4 % at any angle; "
-                  "Ho at Cu would move it 7.3 % "
-                  "(tests/test_dispersion.py::test_what_sharing_one_structure_factor_over_the_doublet_costs). "
-                  "A probe of 2026-12-22: at 2 % only Ho is refused, at 0.5 % eight more. Where it "
-                  "fails: a declared Cu K-beta line, where it refuses 67 elements, six with an edge "
-                  "between the lines. Ca is one of the 67, its |f|^2 off by 0.4 % "
-                  "(::test_a_kbeta_line_is_refused_for_elements_with_no_edge_near), Cd and U others "
-                  "at 1.5 %. The bar is on f'', which falls smoothly with energy, and not on the "
-                  "intensity")),
+    Row("rietx.crystallography.dispersion.LINE_SHARE_TOL", "constant", tier=1, value=0.005,
+        evidence=("numerical setting: an emission line whose f' and f'' stay within 0.5 % of "
+                  "Z of line 0's reuses line 0's |F|^2 in place of its own "
+                  "(crystallography.dispersion.resolve_lines, WP-2416). 0 is the exact "
+                  "answer, one |F|^2 per line, at 9 % of an ordinary Jacobian. The bar is "
+                  "read from the use. A scale within 0.4 % holds a weight fraction within "
+                  "0.1 wt % (W(1-W) x 0.4 %; 0.2 for two phases biased oppositely), "
+                  "against the 6.0 wt % round-robin spread (Madsen 2001 Fig. 2). A Biso "
+                  "within 0.04 A^2 is an eighth of the least spread between Hill's "
+                  "(1992, Table 8) 16 X-ray refinements of PbSO4: sigma_ext, the esd of "
+                  "their weighted mean, is 0.081 to 0.132 A^2, so the spread is 0.32 A^2 or "
+                  "more. An occupancy holds within 0.003, a bar with no outside source. Bounded over Z = 3 to 98 on the "
+                  "six Ka doublets and a Kb line at 14 % of its doublet's area, one element "
+                  "alone (tests/test_line_dispersion.py::"
+                  "test_what_sharing_costs_stays_under_its_bar), and over all 69 pairs of "
+                  "an element and an anode that share with f' or f'' over 0.1 % of Z apart, "
+                  "in six host structures, the four perovskites also with an occupancy free "
+                  "(::test_what_sharing_costs_over_every_anode_and_host, slow; its worst "
+                  "six in the fast suite): 0.39 %, 0.029 A^2, 0.0026, and at most 1.4 esd at "
+                  "10^4 counts in the strongest peak. So it is looser than the 0.1 esd the "
+                  "closing stage is held to (WP-2002), and a bias, which longer counting "
+                  "does not shrink. In simulated Cu Ka mixtures of two phases, fitted shared "
+                  "and exact, a weight fraction moves by at most 0.075 wt % (Gd2O3 beside "
+                  "CeO2), 0.31 esd at 10^4 counts and 0.80 at 10^5 at most (2026-12-23, "
+                  "WP-2416 § The calls). Not covered: Ka2 and Kb sharing at once, which at Cu Kb "
+                  "happens only up to Si. The same test decides where write_fullprof_pcr "
+                  "refuses a second line, since a .pcr states one pair per species. "
+                  "Practice: GSAS-II (checked) and FullProf's nam line (manual) hold one "
+                  "pair for all lines, TOPAS too (recall)")),
     Row("rietx.crystallography.fragments.COLLINEAR_TOL", "constant", tier=1, value=1e-06,
         evidence=('numerical floor on a Z-matrix reference triple: below a sine of 1e-6 at C the '
                   "dihedral's reference direction is undefined and the line is refused by name; "
@@ -10663,9 +10678,9 @@ ROWS: tuple[Row, ...] = (
                   "DISPERSION_NEGLECTED says so"
                   "; seven programs, 2026-10-21 (docs/practice.md): all seven apply f', f'' by default, BGMN through the .ano table its default LAMBDA names")),
     Row("rietx.schemas.instrument.Source:harmonics", "default", tier=1, ambiguity=1, value=(),
-        evidence=("physics/arithmetic: an X-ray Source refuses a declared harmonic "
-                  "(harmonics_supported False, f' shared across lines), so empty is the only legal "
-                  "value; off is exact")),
+        evidence=("arithmetic: an X-ray Source refuses a declared harmonic (harmonics_supported "
+                  "False, a scope choice until a case needs one; a plain EmissionLine carries a "
+                  "lambda/n line, WP-2416), so empty is the only legal value; off is exact")),
     Row("rietx.refine.Refinement.fit:mode", "default", tier=2, ambiguity=1, value="rietveld",
         evidence=("GSAS-II 5.8.4 GSASIIphsGUI.py:9404: a phase-histogram's 'LeBail' defaults False,"
                   " i.e. Rietveld (checked)"
@@ -12415,7 +12430,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.crystallography.cif.CIF_STATED_MULTIPLICITY_SNAP_TOL",
     "rietx.crystallography.cif.DUPLICATE_U_TOLERANCE",
     "rietx.crystallography.cif.OCCUPANCY_TOLERANCE",
-    "rietx.crystallography.dispersion.LINE_DISPERSION_TOL",
     "rietx.crystallography.magcif.MOMENT_FORM_AGREEMENT_MU_B",
     "rietx.crystallography.magnetic.isotropy.CROSS_IRREP_DRAWS",
     "rietx.crystallography.magnetic.isotropy.DEFAULT_CELL_SCALE",

@@ -7072,8 +7072,10 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         description=(
             "The source the fit used: its kind and each emission line's wavelength at "
             "the answer, primary first, so a refined wavelength is recorded as "
-            "refined. `RefinementResult.plot` names it on the 2θ axis. `None` means "
-            "not recorded, as in a result saved before the field existed."
+            "refined. `Radiation.dispersion` holds the f′ and f″ each phase was "
+            "computed with, per emission line. `RefinementResult.plot` names the "
+            "source on the 2θ axis. `None` means not recorded, as in a result saved "
+            "before the field existed."
         ),
         anchor="reference/figures.html#the-fit-figure",
     ),

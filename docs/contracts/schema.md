@@ -1275,3 +1275,10 @@ holds the values written). Additive and defaulted to ``None``, "a result
 stored before the field", the 0.25 → 0.26 rule; every runner writes a mapping,
 empty on a stage that moved nothing. An older build refuses a record carrying
 the key.
+
+Also in 0.64 (WP-2416): ``Radiation.dispersion``, the f′ and f″ each phase was
+computed with, per emission line and species. Additive and defaulted to
+``None`` ("not recorded"); an older build refuses a result carrying the key.
+A source whose line differs from line 0 by more than 1 % of Z in f′ or f″, a
+Cu Kβ line above all, was refused and now fits with a structure factor of the
+line's own.

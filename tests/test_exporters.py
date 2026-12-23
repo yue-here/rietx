@@ -569,7 +569,7 @@ def test_the_atom_types_state_the_dispersion_the_fit_used(fitted_lab6):
                                          "_atom_type_scat_dispersion_real",
                                          "_atom_type_scat_dispersion_imag",
                                          "_atom_type_scat_dispersion_source"])}
-    lam = tuple(line.wavelength.value for line in instrument.source.lines)
+    lam = instrument.source.lines[0].wavelength.value
     for atom in ref.fitted_structure.phases[0].atoms:
         f = resolve([atom.species], lam)[atom.species]
         row = rows[atom.species]

@@ -3890,6 +3890,14 @@ GAPS: tuple[tuple[str, str], ...] = (
      "stops a red push landing on main today.  Every number in this document "
      "was produced by a green tree, but the enforcement that would keep it "
      "that way arrives with the v1.0 release (WP-1003)."),
+    ("An emission line's own |F|^2 is not yet validated.",
+     "A line whose f' or f'' differs from line 0's by more than 0.5 % of Z "
+     "gets a structure factor of its own (WP-2416).  It is verified against "
+     "the one-line path, central differences and simulated patterns "
+     "(tests/test_line_dispersion.py), and no measured pattern in tests/data "
+     "declares a Kb line.  What would close it: an unfiltered Cu pattern of a "
+     "weighed mixture holding Ni, Co or Fe, whose fractions the composition "
+     "checks."),
     ("The manual background is not yet validated.",
      "Its real-data rows compare it with the measured-blank arm on SRM 640c "
      "(WP-2382), and that arm's level is fitted: the blank's scale (0.84) "

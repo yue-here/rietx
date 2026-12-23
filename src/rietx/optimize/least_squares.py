@@ -1901,7 +1901,8 @@ def _site_df2(table: ParameterTable, c: int, reach: list[str],
     U^ij, Biso and occupancy.  Each enters the pattern through |F_N|² alone,
     so only the intensity scalar moves.  ``grads`` is
     :meth:`CompiledModel.structural_f2_grads` at this θ, ``({j: ∂/∂xyz},
-    {j: ∂/∂U}, {j: ∂/∂B}, {j: ∂/∂occ})``.  The column's ∂|F|² is the sum over
+    {j: ∂/∂U}, {j: ∂/∂B}, {j: ∂/∂occ})``, with a leading emission-line axis,
+    which this keeps, where the phase's lines each have an |F|² (WP-2416).  The column's ∂|F|² is the sum over
     the site rows it moves of each row's gradient weighted by ∂p_q/∂θ_c,
     ``lj_cols[c]``, column c of the table's
     :meth:`~ParameterTable.local_jacobian` at θ as a dense vector (one
@@ -1931,9 +1932,9 @@ def _site_df2(table: ParameterTable, c: int, reach: list[str],
         elif name == "occ":
             g = g_occ[j]
         elif name in ("x", "y", "z"):
-            g = g_xyz[j][:, "xyz".index(name)]
+            g = g_xyz[j][..., "xyz".index(name)]
         else:
-            g = g_u[j][:, U_NAMES.index(name)]
+            g = g_u[j][..., U_NAMES.index(name)]
         term = w * g
         df2 = term if df2 is None else df2 + term
     return df2
@@ -1961,7 +1962,7 @@ def _site_columns(model: CompiledModel, bases: DerivativeBases,
     out = [np.zeros(model.n_points) if df2 is None else None for df2 in df2s]
     if not live:
         return out
-    block = np.stack([df2s[k] for k in live], axis=1)
+    block = np.stack([df2s[k] for k in live], axis=-1)
     dint = model.site_intensity_grad(ip, block, values)
     pp = bases.planes[ip]
     lay = pp.layout
