@@ -125,8 +125,9 @@ def test_a_row_the_parent_forbids_enters_neither_set(name):
 
 
 def test_the_floor_sits_in_a_gap_of_twenty_decades():
-    """What makes the floor numerical: no row of any child lies near it, so any
-    value in the gap classifies every row the same way."""
+    """What makes the floor numerical: no row of a child built exactly lies near
+    it, so any value in the gap classifies every row the same way.  A child read
+    from rounded coordinates has no such gap (Mike on #1075, 2026-12-23)."""
     noise, real = 0.0, np.inf
     for name in PARENTS:
         for _label, _k, _transform, model, values in _states(name):

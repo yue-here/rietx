@@ -1,6 +1,6 @@
 # WP-1343 — the magnetic peaks are broader, and the moment pays for it
 
-Milestone: magnetic · Status: 🔄 2026-12-23 — 12 of 12 tasks done; #2511, #2512 and #1831 fixed (PR #2543); PR #1111 merged (the synthetic k = 0 case, a wide esd and the path named); PR #1706 merged (the separate magnetic-width family only on the rows the magnetic group allows); open: Mike's choice (under #1075) of fix for `MAGNETIC_WIDTH_UNMODELLED`'s silence where every magnetic reflection is also nuclear (a strict xfail holds the case)
+Milestone: magnetic · Status: 🔄 2026-12-23 — 12 of 12 tasks done; #2511, #2512 and, for a child built exactly, #1831 fixed (PR #2543); PR #1111 merged (the synthetic k = 0 case, a wide esd and the path named); PR #1706 merged (the separate magnetic-width family only on the rows the magnetic group allows); open: Mike's choice (under #1075) of fix for `MAGNETIC_WIDTH_UNMODELLED`'s silence where every magnetic reflection is also nuclear (a strict xfail holds the case)
 Depends on: 1327 (the moment, the magnetic |F_⊥|², the shared scale);
 1326 soft (the satellites that make the term identifiable)
 Priority: P2 2026-10-05 — was P3: `STAGE_FREES_MAGNETIC_WIDTH_WITH_MOMENT` fires on a warm refit under `fit` (#729), a flag firing wrongly whose workaround is `run_stage`
@@ -559,7 +559,18 @@ the cheaper of the two at the time; the skill row is required either way.
 
   *#1831.* `MAGNETIC_WIDTH_ROUNDOFF_F2` = 2⁻⁵² of the phase's strongest row, on both cuts, as Mike
   ruled. Over 20 k ≠ 0 children round-off reaches 7.3e-30 and the weakest real row is 1.3e-7.
-  The Mn₃ReO₆ data of the report was not run here. `THRESHOLDS_VERSION` is 1.18.
+  The Mn₃ReO₆ data of the report was not run here. `THRESHOLDS_VERSION` is 1.19, since PR #2555
+  takes 1.18.
+
+  *#1831 covers a child built exactly.* Mike's finding, on #1075: a child whose coordinates were
+  rounded does not cancel, and 43 rows the parent forbids stay in the nuclear set at up to 1.8e-8
+  of the strongest. He asks for an issue of its own. The effect reproduces here on simulated
+  2a,2b,c children of a P 1 2₁/n 1 parent. It needs a coordinate whose half ends on the rounding
+  digit, so that symmetry copies round apart: 0.31179 halves to 0.155895. Of 100 children from
+  parents typed to five decimals, all with odd last digits, 78 kept forbidden rows in the nuclear
+  set, 3 to 47 of them, at up to 1.4e-8. One kept 43, at 4.6e-9. Where a magnetic site's own copies
+  round apart, 750 to 1516 forbidden rows enter the magnetic set as well (33 of the 100), the report's
+  own complaint.
 
   *Left out.* `STAGE_FREES_MAGNETIC_WIDTH_WITH_MOMENT` and `MAGNETIC_WIDTH_MOVED_MOMENT` still
   read freed paths by name (the 2026-10-12 entry above). PR #2312 removes both codes, so
@@ -580,8 +591,9 @@ the cheaper of the two at the time; the skill row is required either way.
   (3) A Stephens or texture phase with a formula-set coefficient builds no positivity row, as the
   width floors do. The alternative was to freeze the formula at its start.
 
-  *For Mike*, none blocking and listed in the PR: tier 1 for the floor's audit row, the tick row,
-  and the three points in 1418's entry.
+  *Ruled by Mike,* 2026-12-23, on [#1075](https://github.com/yue-here/rietx/issues/1075#issuecomment-7984006339):
+  tier 1 for the floor's audit row, with its reach stated in his words. Still his, and not
+  blocking: the tick row, and the `PLAN_FREES_NO_MOMENT` sentence in 1418's entry.
 
   *Generality* (the judge's verdicts; its full report was read by the runner).
   `MAGNETIC_WIDTH_ROUNDOFF_F2`: holds, with a limit to state. A child read from a CIF whose

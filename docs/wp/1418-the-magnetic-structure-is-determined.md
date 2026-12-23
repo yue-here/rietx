@@ -1255,10 +1255,12 @@ string, and is refused otherwise. `Fraction(0.3354)` is refused by name in
 bound "is not a commensurate fence on a ratio". `kgrid_strata` still takes no step finer than 1/64;
 that is a limit on the search, and only its message changed.
 
-*For Mike, not blocking.* (1) The ruling's list of places to change did not name
-`check_candidate_denominators`, so its new reach is a reading of the sentence quoted above. (2)
-The `K_MAX_DENOMINATOR` audit row keeps its approval of 2026-12-17 over reworded grounds. (3) The
-sentence added to the `PLAN_FREES_NO_MOMENT` suggestion is new wording on the magnetic path.
+*Ruled by Mike,* 2026-12-23, on [#1075](https://github.com/yue-here/rietx/issues/1075#issuecomment-7984006339):
+a generator's 1/97 is accepted, because the bound says how a decimal is read and does not limit a
+ratio. The k-grid step stays capped at 1/64. The `K_MAX_DENOMINATOR` audit row carries that date.
+
+*For Mike, not blocking.* The sentence added to the `PLAN_FREES_NO_MOMENT` suggestion is new
+wording on the magnetic path.
 
 *Checks:* in 1343's entry of the same date.
 

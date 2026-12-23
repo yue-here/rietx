@@ -35,7 +35,7 @@ from ..strategy.staged import BACKGROUND_ABSORPTION_GUARD
 # Any change a consumer could observe bumps the last component by one, and
 # its note in ``docs/contracts/report-thresholds.md`` says what changed — no
 # classification, no digest (WP-1117).
-THRESHOLDS_VERSION = "1.18"
+THRESHOLDS_VERSION = "1.19"
 
 #: WP-1343.  How far the moment must move when a magnetic width is released
 #: before the release is called a *measurement of the correlation*, in units
@@ -84,8 +84,10 @@ MAGNETIC_WIDTH_PURITY = 0.05
 #: alike).  Without it a row both of whose terms cancel is read by the ratio of
 #: two round-offs.  The value is one ulp of the strongest row.  Measured over 20
 #: k ≠ 0 children, round-off reaches 7.3e-30 and the weakest real row is 1.3e-7,
-#: so any value between classifies every row the same way
-#: (``tests/test_magnetic_width_roundoff_rows.py``).
+#: so on a child built exactly any value between classifies every row the same
+#: way (``tests/test_magnetic_width_roundoff_rows.py``).  A child read from
+#: rounded coordinates does not cancel, and its forbidden rows can stay in
+#: either set, 1e-9 to 1e-8 of the strongest.
 MAGNETIC_WIDTH_ROUNDOFF_F2 = 2.0 ** -52
 #: How many times its own noise the differential split must exceed before the
 #: diagnostic fires.  3.0 is this package's standing significance bar

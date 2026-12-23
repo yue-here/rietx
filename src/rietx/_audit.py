@@ -5459,12 +5459,13 @@ ROWS: tuple[Row, ...] = (
         grounds=("A refusal only, and one step fixes the input. It bounds the reading of a "
                  "decimal, float or string, as a rational: a ratio (1/96, 1677/5000) is exact "
                  "at any denominator, and the refusal names the ratio to write (#1851, ruled "
-                 "by Mike 2026-12-15, option b2). The k grid takes it as its finest step too. No "
+                 "by Mike 2026-12-15, option b2; that a generator's 1/97 passes and the k grid's "
+                 "step stays capped at 1/64, as a search limit, on #1075, 2026-12-23). No "
                  "dissenter found. Tier 3 ruled by Mike on PR #1636 (2026-11-23) under #1075; "
                  "a refusal threshold's approval is the maintainer's (Mike, #1636, "
                  "2026-12-17), the generality judge's check of 2026-11-24 its evidence. "
                  "Ruled by Mike on PR #2335."),
-        approved="2026-12-17"),
+        approved="2026-12-23"),
     Row("rietx.crystallography.representation.irreps._H", "constant", tier=1, value=0.5,
         evidence=('arithmetic: the exact rational Fraction(1, 2) used to write the '
                   'primitive-basis tables (irreps.py:333)')),
@@ -9168,11 +9169,18 @@ ROWS: tuple[Row, ...] = (
         value=2.220446049250313e-16,
         evidence=("numerical floor: one ulp of the phase's strongest |F|^2; a row whose structure "
                   "factor cancels exactly comes out at (n eps)^2 of it, 7.3e-30 at most over 20 "
-                  "k != 0 children of four parents, and the weakest real row is 1.3e-7, so any "
-                  "value between classifies every row alike "
-                  "(tests/test_magnetic_width_roundoff_rows.py); ruled a numerical floor for "
+                  "k != 0 children of four parents, and the weakest real row is 1.3e-7, so on a "
+                  "child built exactly any value between classifies every row alike. The value is "
+                  "not chosen in that gap: it is one ulp, which an exact cancellation of n terms "
+                  "stays under for n below 6.7e7. A child whose coordinates were rounded is not "
+                  "covered: on a 2a,2b,c child rounded to five decimals, 43 rows the parent "
+                  "forbids carry up to 1.8e-8 of the strongest nuclear row and stay in the "
+                  "nuclear set. Test: "
+                  "tests/test_magnetic_width_roundoff_rows.py; ruled a numerical floor for "
                   "both sets by Mike on #1831, 2026-12-15, whose own census put the gap at "
-                  "8.1e-31 to 2.2e-6 on 22 children, Mn3ReO6 among them")),
+                  "8.1e-31 to 2.2e-6 on 22 children, Mn3ReO6 among them; tier 1 and the reach "
+                  "above ruled by Mike on #1075, 2026-12-23"),
+        approved="2026-12-23"),
     Row("rietx.report.schemas.MAGNETIC_WIDTH_SIGMA", "constant", value=3.0),
     Row("rietx.report.schemas.MAGNETIC_WIDTH_TAIL_FWHM", "constant", value=2.0),
     Row("rietx.report.schemas.MATURITY_MAX_RWP", "constant", value=0.35),
