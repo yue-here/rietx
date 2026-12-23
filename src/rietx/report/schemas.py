@@ -34,23 +34,7 @@ from ..schemas.structure import Phase
 # Any change a consumer could observe bumps the last component by one, and
 # its note in ``docs/contracts/report-thresholds.md`` says what changed — no
 # classification, no digest (WP-1117).
-THRESHOLDS_VERSION = "1.19"
-
-#: WP-1343.  How far the moment must move when a magnetic width is released
-#: before the release is called a *measurement of the correlation*, in units
-#: of the tighter of the two fits' own esds.
-#:
-#: **1.0, and the unit is the point.**  The question this answers is not "is
-#: the width significant" — that is ``MOMENT_SUPPORT_SIGMA``'s question one
-#: parameter over — but "did holding the width at zero bias the number a
-#: reader would have quoted".  So the bar is one error bar: a shift the
-#: off-state fit's own uncertainty does not cover is a shift that fit got
-#: wrong by more than it claimed.  The denominator is
-#: ``min(esd_off_state, esd_released)``: the off-state number is the one that
-#: would have been quoted, so its error bar is the honest yardstick, and
-#: taking the minimum keeps that without making the answer depend on which of
-#: the two fits happened to be looser.
-MAGNETIC_WIDTH_MOMENT_SHIFT_SIGMA = 1.0
+THRESHOLDS_VERSION = "1.20"
 
 #: WP-1343 — the ``MAGNETIC_WIDTH_UNMODELLED`` family.  The statistic is the
 #: centre-versus-tails sign split of the *weighted* residual at a phase's
