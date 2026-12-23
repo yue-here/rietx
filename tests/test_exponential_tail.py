@@ -587,14 +587,22 @@ def test_the_batched_cell_and_width_columns_carry_the_tail(monkeypatch):
 def test_the_window_keeps_a_long_tail():
     """m = -0.6°, several FWHM: the frozen windows grow by |m| and drop no
     more than the compile's tolerance; the windows are wider than the
-    untailed model's by about |m| each way."""
+    untailed model's by about |m| each way, and ``window_sizing``'s
+    half-widths by |m| exactly."""
+    from rietx.model.forward import window_sizing
+
     structure, ins, pattern = _tailed(hi=80.0, m0=-0.6)
     model, table = _model(ins, structure, pattern)
     v = table.decode(table.x0())
     loss = window_loss(model, v)
     assert loss is not None and loss < WINDOW_AREA_TOL
     structure0, ins0, _ = _lab_state()
-    plain, _ = _model(ins0, structure0, pattern)
+    plain, table0 = _model(ins0, structure0, pattern)
+    ((_, _, half),) = window_sizing(model, v)
+    ((_, _, half0),) = window_sizing(plain, table0.decode(table0.x0()))
+    finite = np.isfinite(half0)
+    assert finite.sum() >= 10
+    assert np.allclose((half - half0)[finite], 0.6, rtol=0.0, atol=1e-12)
     step = float(model.tt[1] - model.tt[0])
     win, win0 = model.phases[0].win, plain.phases[0].win
     grown = (np.diff(win, axis=-1) - np.diff(win0, axis=-1))[..., 0]

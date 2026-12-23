@@ -199,7 +199,9 @@ caveat. A QPA at given values with a supplied scale covariance reproduces the fi
   - Messages: the pattern's label (1477-01 and -04), in
     `test_a_qpa_trajectory_keeps_a_rows_none_and_marks_a_held_variable`; the "have none" clause
     (1477-07), in `test_refinement_qpa_forms_fractions_at_the_held_values_with_no_fit`; the
-    multiple of the flag threshold (1477-02), in `tests/test_strain_cap.py`.
+    multiple of the flag threshold (1477-02), in `tests/test_strain_cap.py`. The trajectory's
+    other caveat, for a phase not measured at a point, dropped its label the same way with no
+    test failing. The same test now reads it.
   *Not testable (1477-05).* The note asks for a replay whose row lists the `BOUND_HIT` paths.
   `replay` hands `_build_result` neither a guard nor a stage record, and then `conditional_on`
   is `None` by design. The planted line needs a stage record with no guard. Every fit passes

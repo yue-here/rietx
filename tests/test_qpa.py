@@ -1791,7 +1791,8 @@ def test_a_qpa_trajectory_keeps_a_rows_none_and_marks_a_held_variable():
                  [Diagnostic(level="warning", code="PHASE_UNCONSTRAINED",
                              message="m", where=where, value=1.2)])
         return SeriesEntry(index=i, x=float(i), label=f"{300 + i} K",
-                           qpa=QuantitativePhaseAnalysis(phases=rows),
+                           qpa=QuantitativePhaseAnalysis(
+                               phases=rows, unmeasured_phases=["Si"] if i == 1 else []),
                            diagnostics=diags)
 
     series = SeriesResult(entries=[entry(0, None, None), entry(1, [], None),
@@ -1799,7 +1800,8 @@ def test_a_qpa_trajectory_keeps_a_rows_none_and_marks_a_held_variable():
     caf2 = series.qpa_trajectory("CaF2")
     assert caf2.conditional_on == [None, [], ["vars.A"]]
     assert caf2.unconstrained == [False, False, True]
-    # the caveat names the pattern by its label
+    # each caveat names the pattern by its label
+    assert "301 K: relative to the phases seen; Si not measured" in str(caf2)
     assert ("302 K: PHASE_UNCONSTRAINED on this phase; the fraction is "
             "conditional on vars.A") in str(caf2)
     assert series.qpa_trajectory("LaB6").unconstrained == [False, False, False]

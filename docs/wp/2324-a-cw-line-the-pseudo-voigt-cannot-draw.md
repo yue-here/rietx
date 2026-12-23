@@ -216,6 +216,11 @@ the fast suite's counts move by exactly the tests added; every existing golden u
     `window_sizing` grows by b/2 to 1e-12°, and the compile's window edges move by b/2 to one
     grid point. The note's own idea, `window_sizing` reproducing `CompiledPhase.win`, was not
     used: both could carry the same error.
+  - Four siblings outside WP-2374's sample were planted too. The compile's own half-width
+    could lose 1 % of b/2 or change its sign, and `window_sizing` could change the sign of the
+    tail's |m|, with the old tests passing. The test above and
+    `test_the_window_keeps_a_long_tail`, which now reads `window_sizing`, catch them. The
+    compile's tail term was already caught.
   - The shift column (2278-03): `test_a_shift_equation_column_carries_the_box`, for a phase and
     for the instrument, and
     `test_a_phase_shift_column_declines_its_exact_form_under_a_tail`.

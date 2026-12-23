@@ -649,8 +649,8 @@ def test_the_windows_grow_by_half_the_box_width_each_way():
         # windows the grid's ends do not clip
         inner = (on[0, :, 0] > 0) & (on[0, :, 1] < len(tt)) & (off[0, :, 1] > off[0, :, 0])
         assert inner.sum() >= 10
-        for side in (0, 1):
-            moved = np.abs(on[0, inner, side] - off[0, inner, side]) * step
+        for side, outward in ((0, -1), (1, 1)):
+            moved = outward * (on[0, inner, side] - off[0, inner, side]) * step
             assert np.max(np.abs(moved - grown[inner])) <= 1.001 * step, (who, side)
 
 
