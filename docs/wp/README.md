@@ -92,7 +92,7 @@ names hard dependencies, and *soft* marks a preferred order.
 | [2382](2382-a-background-drawn-through-points-the-user-places.md) | A background drawn through points the user places | 2026-12-20 | P3 | [gui-overhaul](#gui-overhaul) |
 | [2384](2384-a-frozen-fit-runs-in-ci-on-linux-and-windows.md) | A frozen one-fit script runs in CI on Linux and Windows | 2026-12-19 | P3 | [Unscheduled](#unscheduled-candidates-named-on-a-use-case-not-yet-on-a-measurement) |
 | [2385](2385-the-dev-workflow-on-a-windows-desktop.md) | The development workflow on a Windows desktop | 2026-12-22 | — | [Unscheduled](#unscheduled-the-repo-s-own-process) |
-| [2394](2394-the-hdf5-readers-follow-ups.md) | The NeXus/HDF5 reader's follow-ups: one group of several, a rate's σ, metadata, the legacy axis, a raw run refused | 2026-12-20 | P3 | [Unscheduled](#unscheduled-one-file-many-patterns) |
+| [2394](2394-the-hdf5-readers-follow-ups.md) | The NeXus/HDF5 reader's follow-ups: one group of several, a rate's σ, metadata, the legacy axis, a raw run refused | 2026-12-23 | P3 | [Unscheduled](#unscheduled-one-file-many-patterns) |
 | [2413](2413-the-merge-path-at-agent-volume.md) | The merge path at agent volume | 2026-12-22 | P2 | [Unscheduled](#unscheduled) |
 
 ## Next, by priority
@@ -858,7 +858,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 |---|---|---|---|---|
 | [1315](1315-zip-collection-reader.md) | A zip of patterns is N scans | ✅ 2026-12-09 | — | — |
 | [1316](1316-hdf5-multiscan-reader.md) | A NeXus/HDF5 multi-scan reader, behind an extra | ✅ 2026-12-19 | — | — |
-| [2394](2394-the-hdf5-readers-follow-ups.md) | The NeXus/HDF5 reader's follow-ups: one group of several, a rate's σ, metadata, the legacy axis, a raw run refused | 🔄 2026-12-20 | P3 | — |
+| [2394](2394-the-hdf5-readers-follow-ups.md) | The NeXus/HDF5 reader's follow-ups: one group of several, a rate's σ, metadata, the legacy axis, a raw run refused | 🔄 2026-12-23 | P3 | — |
 | [2395](2395-a-mantid-bank-read-as-time-of-flight.md) | One bank of a Mantid NeXus workspace read as a time-of-flight pattern | ⬜ | P3 | #2328 |
 | [2396](2396-the-hdf5-reader-counted-over-the-archive.md) | The HDF5 reader counted over the maintainer's archive | ⬜ | P3 | — |
 
