@@ -57,6 +57,11 @@ on:
 
 env:
   MPLBACKEND: Agg
+  # As in ci.yml: with gui.yml's switch on, a branch carries the GUI's sources
+  # and not their build, so the freshness tests skip there.  Only a branch's own
+  # `branch` run is excused.  Every run on main fails on a stale dist, and so
+  # does an `all` run anywhere, since that is what a release is checked by.
+  RIETX_STALE_DIST: ${{ inputs.scope == 'branch' && github.ref != 'refs/heads/main' && vars.GUI_DIST_PUBLISH == 'on' && 'skip' || 'fail' }}
 
 jobs:
   full:
