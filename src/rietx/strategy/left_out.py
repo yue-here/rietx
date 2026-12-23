@@ -99,11 +99,11 @@ def sigma_left_out(x_fit, y_fit, sigma_fit, x_out, y_out) -> np.ndarray:
 
     1. The variance of a count is linear in its expectation, plus a constant
        where a background was subtracted or a scale applied, so
-       σ² = a + b·y with a, b ≥ 0 is fitted over all the fitted channels by
-       non-negative least squares (Lawson, C. L. & Hanson, R. J., 1974, *Solving
-       Least Squares Problems*, ch. 23), weighted by the law's own 1/σ² and
-       refitted until it stands still.  Weighted by the channels' σ instead,
-       one dead channel (zero counts, σ = 1) would outweigh all the others.
+       v = a + b·y with a, b ≥ 0 is fitted to σ² over all the fitted channels,
+       by the largest Σ(σ²·ln v − v).  That is the form of a Poisson
+       likelihood: it has one maximum, and a dead channel (zero counts, σ = 1)
+       is one channel in it, where weights of 1/σ² would let it outweigh the
+       rest.
     2. That law is scaled by the median ratio of σ² to it over the fitted
        channels within :data:`~rietx.report.fit_range.CUT_WINDOW_DEG` of the
        cut, interpolated linearly from one side to the other and constant past
@@ -114,7 +114,7 @@ def sigma_left_out(x_fit, y_fit, sigma_fit, x_out, y_out) -> np.ndarray:
     No value is below the smallest σ among the fitted channels.
 __MEASURED__
     """
-    from scipy.optimize import nnls
+    from scipy.optimize import minimize_scalar
 
     from ..report.fit_range import CUT_WINDOW_DEG
 
@@ -122,15 +122,17 @@ __MEASURED__
     var = np.asarray(sigma_fit, dtype=np.float64) ** 2
     floor = float(var.min())
     y = np.maximum(np.asarray(y_fit, dtype=np.float64), 0.0)
-    design = np.column_stack([np.ones_like(y), y])
-    fitted_law = np.full(y.size, float(np.median(var)))
-    for _n in range(100):                    # a runaway guard; a few suffice
-        before = fitted_law
-        (a, b), _ = nnls(design / before[:, None], var / before)
-        fitted_law = np.maximum(a + b * y, floor)
-        if np.allclose(fitted_law, before):
-            break
-    ratio = var / fitted_law
+    # at the maximum Σv = Σσ², so one number is left to find: b·y's share of it
+    mean = float(var.mean())
+    shape = y / y.mean() if y.any() else np.ones_like(y)
+
+    def law_at(share: float, of: np.ndarray) -> np.ndarray:
+        return mean * ((1.0 - share) + share * of)
+
+    share = float(minimize_scalar(
+        lambda f: -np.sum(var * np.log(law_at(f, shape))),
+        bounds=(0.0, 1.0), method="bounded").x)
+    ratio = var / np.maximum(law_at(share, shape), floor)
     scale = np.empty(x_out.size)
     after = np.searchsorted(x_fit, x_out)    # one value per cut
     for i in np.unique(after):
@@ -143,7 +145,8 @@ __MEASURED__
             near = np.searchsorted(x_fit, x_fit[i] + CUT_WINDOW_DEG, side="right")
             sides.append((x_fit[i], np.median(ratio[i:near])))
         scale[inside] = np.interp(x_out[inside], *zip(*sides))
-    law = a + b * np.maximum(np.asarray(y_out, dtype=np.float64), 0.0)
+    expected = np.maximum(np.asarray(y_out, dtype=np.float64), 0.0)
+    law = law_at(share, expected / y.mean() if y.any() else np.ones_like(expected))
     return np.sqrt(np.maximum(law * scale, floor))
 
 

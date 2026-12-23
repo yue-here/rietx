@@ -125,6 +125,16 @@ def test_the_fitted_number_is_the_fits_own_curves_and_sigma(cut_on_the_line):
     assert apart[1].n_fitted == a.size
 
 
+def with_known_sigma(trials, below):
+    """The sum over the channels under ``below``, σ from the simulated curve."""
+    a, b = (np.asarray(rx.Refinement(t._refinement.fitted_structure, neutron())
+                       .predict(GRID)) for t in trials)
+    truth = np.asarray(rx.Refinement(rx.Structure(
+        phases=[model(A_TYPE_BNS, (3.5, 0.0, 0.0))]), neutron()).predict(GRID))
+    cut = GRID < below
+    return np.sum((b - a)[cut] ** 2 / (truth + BACKGROUND)[cut])
+
+
 @SHARED
 def test_the_left_out_number_against_the_known_sigma(pattern, cut_on_the_line):
     """The cut's σ is modelled; the counts were drawn from a known curve, so the
@@ -239,15 +249,20 @@ def test_one_line_under_two_hkl_is_one_line():
 @SHARED
 @pytest.mark.parametrize("share", [0.0, 0.3], ids=["dead", "shadowed"])
 def test_a_bad_channel_kept_beside_the_cut_does_not_set_its_sigma(pattern, share):
-    """Limits placed one channel too low, on the edge of a beam stop."""
+    """Limits placed one channel too low, on the edge of a beam stop.
+
+    Against the σ of the curve the counts were drawn from, at the fit's own
+    models.  The bad channel stays in the fit, whose background it pulls down by
+    a quarter near the edge, and the σ law reads that background: hence 35 %.
+    A scale read off the bad channel alone is 18 to 50 times out.
+    """
     start = LINE_010 + 1.0
     first = float(GRID[GRID >= start][0])
     bad = with_channels(pattern, (first, first),
                         share * pattern.y()[GRID >= start][0])
-    limits = (start, float(GRID[-1]))
-    good = compare(pattern, limits=limits)[1][1]
-    got = compare(bad, limits=limits)[1][1]
-    assert got.left_out == pytest.approx(good.left_out, rel=0.15)
+    trials, apart = compare(bad, limits=(start, float(GRID[-1])))
+    assert apart[1].left_out == pytest.approx(
+        with_known_sigma(trials, start), rel=0.35)
 
 
 @SHARED
