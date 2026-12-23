@@ -69,6 +69,7 @@ LOOKING: frozenset[tuple[str, str]] = frozenset({
     ("POST", "/api/project/reveal"),
     ("POST", "/api/settings"),
     ("POST", "/api/cancel"),
+    ("POST", "/api/agent/view"),
     ("POST", "/api/watch/show"),
     ("POST", "/api/watch/copy"),
 })

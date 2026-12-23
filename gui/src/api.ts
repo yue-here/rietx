@@ -8,6 +8,7 @@
  * toast) and `NO_RESULT` / `NO_PROJECT` (an empty state, not an error).
  */
 
+import type { OnScreen } from "./next/agent";
 import { refused } from "./next/inuse";
 
 export class ApiError extends Error {
@@ -383,6 +384,15 @@ export const api = {
   /** `twoTheta` is the range in view, or null at full scale. */
   agentNote: (text: string, twoTheta: [number, number] | null) =>
     call("POST", "/api/agent/note", { text, ...(twoTheta ? { two_theta: twoTheta } : {}) }),
+  /** What is on screen, for an agent asked about "this peak" (WP-2401): null
+   *  as the page closes, so a `keepalive` request, which outlives the page.
+   *  Nobody reads the answer: another project may have been opened since. */
+  agentView: (project: string, view: OnScreen | null) => {
+    fetch("/api/agent/view", {
+      method: "POST", keepalive: true, headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ project, view }),
+    }).catch(() => {});
+  },
   /** The fit running in the agent's copy; `since` is the curve the page holds. */
   agentLive: (since: number | null) =>
     call("GET", `/api/agent/live${since == null ? "" : `?since=${since}`}`),

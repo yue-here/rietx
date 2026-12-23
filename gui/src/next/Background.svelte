@@ -494,6 +494,11 @@
              top: below ? s.y + 10 : s.y - 10, below };
   });
   const barPoint = $derived(selected !== null ? points[selected] ?? null : null);
+
+  /** The selected point's path, for the agent (WP-2401). */
+  export function selectedPaths(): string[] {
+    return barPoint ? [barPoint.path] : [];
+  }
   const barTerm = $derived(barPoint ? terms.find((t) => t.path === barPoint.path)
     ?? header?.terms.find((t) => t.path === barPoint.path) ?? null : null);
 

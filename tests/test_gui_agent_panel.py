@@ -24,6 +24,7 @@ from rietx.gui.attached import (
     TITLE_MAX,
     WAIT_MAX,
     WAITING,
+    View,
     check_title,
 )
 from rietx.gui.server import PERSON_ROUTES, ROUTES
@@ -32,6 +33,7 @@ from rietx.project import Project
 from rietx.strategy.staged import Stage
 from tests.test_gui_agent_modes import _edit, _head, fitted, window  # noqa: F401
 from tests.test_gui_peaks import _answer, _candidate
+from tests.test_gui_server import Client
 
 pytestmark = pytest.mark.xdist_group("gui-agent")
 
@@ -43,6 +45,82 @@ def _wait_idle(session):
 
 def _turns(session):
     return session.history()["turns"]
+
+
+# ----------------------------------------------------------------------
+# what the person has on screen (WP-2401)
+# ----------------------------------------------------------------------
+WHOLE = {"graph": "pattern", "two_theta": None, "selected": [], "peak": None,
+         "pattern": None}
+
+
+def _shows(session, **view):
+    return session.agent_view({"project": str(session.project.path),
+                               "view": {**WHOLE, **view}})
+
+
+def test_an_agent_reads_what_the_person_has_on_screen(window):  # noqa: F811
+    session, state, server = window
+    # no page has said: absent, and never "the whole pattern"
+    live = attach(state_dir=state)
+    assert live.view is None and "person's screen:" not in str(live)
+    log = session.project.history.path.read_bytes()
+    told = session.agent()
+    client = Client(server.server_address[1], server.key.value)
+    status, _ = client.post(
+        "/api/agent/view", {"project": str(session.project.path), "view": {
+            **WHOLE, "two_theta": [31.200000000000003, 32.9],
+            "selected": ["phases.0.atoms.4"]}},
+        headers={"Origin": f"http://127.0.0.1:{client.port}"})
+    assert status == 200
+    assert live.view is None  # read once, as every field is
+    live = attach(state_dir=state)
+    assert live.view == View(graph="pattern", two_theta=(31.2, 32.9),
+                             selected=["phases.0.atoms.4"], peak=None, pattern=None)
+    assert ("on the person's screen: the pattern graph at 31.20 to 32.90 degrees 2theta; "
+            "selected phases.0.atoms.4\n") in str(live)
+    # nothing was written, and no page is told to ask again
+    assert session.project.history.path.read_bytes() == log
+    assert session.agent() == {**told, "view": session.agent()["view"], "attached": True}
+
+
+def test_a_view_says_when_the_curve_is_not_the_projects():
+    said = str(View(graph="pattern", two_theta=None, selected=[], peak=None, pattern="T300"))
+    assert said == ("the pattern graph, drawing T300 of a series, which result() does "
+                    "not read")
+    said = str(View(graph=None, two_theta=None, selected=[], peak=31.774, pattern=None))
+    assert said == "selected the peak at 31.774"
+    assert str(View(None, None, [], None, None)) == "no graph"
+
+
+def test_a_view_is_of_the_project_it_names_and_goes_with_it(window):  # noqa: F811
+    session, state, _ = window
+    _shows(session, two_theta=[30, 31])
+    # a page still saying what it showed before another project was opened
+    with pytest.raises(GuiError) as err:
+        session.agent_view({"project": "/elsewhere/other.rex", "view": WHOLE})
+    assert err.value.code == "OTHER_PROJECT"
+    assert attach(state_dir=state).view.two_theta == (30, 31)
+    session.project_open({"path": str(session.project.path)})
+    assert attach(state_dir=state).view is None
+    _shows(session)
+    assert attach(state_dir=state).view.two_theta is None
+    # the page closed
+    session.agent_view({"project": str(session.project.path), "view": None})
+    assert attach(state_dir=state).view is None
+
+
+@pytest.mark.parametrize("wrong", [
+    {"two_theta": [1]}, {"two_theta": [1, "x"]}, {"two_theta": [1, float("nan")]},
+    {"selected": "phases.0"}, {"selected": [4]}, {"peak": True}, {"graph": 3},
+    {"pattern": 3}, {"hovered": 31.2}], ids=str)
+def test_a_view_of_another_shape_is_refused(window, wrong):  # noqa: F811
+    session, _, _ = window
+    with pytest.raises(GuiError):
+        _shows(session, **wrong)
+    with pytest.raises(GuiError):
+        session.agent_view({"project": str(session.project.path)})
+    assert session.agent()["view"] is None
 
 
 # ----------------------------------------------------------------------
@@ -75,7 +153,8 @@ COMMITS = {
 }
 
 COMMITS_NONE = {
-    "agent": ["answer", "copies", "finish_without_proposal", "mode", "note", "stop", "working"],
+    "agent": ["answer", "copies", "finish_without_proposal", "mode", "note", "stop", "view",
+              "working"],
     "examples": ["open", "reset"],
     "history": ["annotate", "branch", "checkout", "tag"],
     "index": ["", "extinction"],

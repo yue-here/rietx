@@ -59,7 +59,7 @@
   import { WORKFLOWS, isNotBuilt, menuLabel, panelWidth, stepGraph, workflow,
            type WorkflowId } from "../lib/workflows";
   import ActionBar from "./ActionBar.svelte";
-  import { noticeText, type Agent } from "./agent";
+  import { noticeText, type Agent, type OnScreen } from "./agent";
   import AgentPanel from "./AgentPanel.svelte";
   import Console from "./Console.svelte";
   import { eventLine, makeLine, pushLine, serverScript, sessionScript, sharedSay, stageScript, type Line,
@@ -245,6 +245,7 @@
    *  each is up (WP-2214 row 242) */
   let patternPanel: ReturnType<typeof Pattern> | undefined = $state();
   let structurePanel: ReturnType<typeof Structure> | undefined = $state();
+  let backgroundPanel: ReturnType<typeof Background> | undefined = $state();
   /** the workflow panel, whose verbs the plot's peak gestures call */
   let indexingPanel: ReturnType<typeof Indexing> | undefined = $state();
   /** the series workflow's panel, which folds the run's events (WP-2243) */
@@ -567,6 +568,37 @@
   const seriesShown = $derived(wf === "series" ? seriesView : lastCurve);
 
   const agentUp = $derived(modelUp && wf === "refine" && modelTab === "agent");
+  /** What is on screen, told to the server for an agent asked about "this
+   *  peak" (WP-2401). A panel that is not up says nothing, so a selection left
+   *  on a hidden tab is not taken for the one meant. The graphs unmount with
+   *  their tab. As text, so an equal view is not sent twice. */
+  const onScreen = $derived.by(() => {
+    if (!project) return "";
+    const graph = graphsUp ? graphTab : null;
+    const peak = wf === "index" ? peaksPayload?.peaks?.find((p) => p.index === selectedPeak) : null;
+    const view: OnScreen = {
+      graph, two_theta: graph === "map" ? seriesZoom : graph === "pattern" ? viewed : null,
+      selected: [...new Set([
+        ...(graphsUp ? [...(structurePanel?.selectedPaths() ?? []), ...(backgroundPanel?.selectedPaths() ?? [])] : []),
+        ...(modelUp && wf === "refine" && modelTab === "params" ? paramsPanel?.selectedPaths() ?? [] : []),
+      ])],
+      peak: peak?.two_theta ?? null,
+      pattern: (graph === "pattern" && seriesShown?.name) || null,
+    };
+    return JSON.stringify(view);
+  });
+  /** A drag or a wheel moves the zoom many times a second, and one report as it
+   *  settles is enough: the Text tab's own wait (WP-1013). */
+  const VIEW_SETTLE_MS = 300;
+  /** counts the returns to this window: the page last used is the one meant */
+  let returns = $state(0);
+  $effect(() => {
+    const [path, view] = [project?.path, onScreen];
+    void returns; void opens;
+    if (!path || !view) return;
+    const timer = setTimeout(() => api.agentView(path, JSON.parse(view)), VIEW_SETTLE_MS);
+    return () => clearTimeout(timer);
+  });
   const overlays = $derived([...(agentFit ? [{ drawn: agentFit, dashed: true }] : []),
                              ...(compared ? [{ drawn: compared, dashed: false }] : [])]);
   /** The proposal made current by itself that the person has seen in the tab. */
@@ -1344,6 +1376,7 @@
   function pageHidden() {
     const unsent = recoveryWriter.takeUnsent();
     if (unsent) api.putRecoveryOnHide(unsent.project, unsent.head, unsent.draft);
+    if (project?.path) api.agentView(project.path, null);
   }
 
   /** A range or a region from the Pattern graph, persisted on the verb (WP-1033). */
@@ -2239,7 +2272,7 @@
   });
 </script>
 
-<svelte:window onkeydown={keydown} onpagehide={pageHidden} bind:innerWidth={windowWidth} />
+<svelte:window onkeydown={keydown} onpagehide={pageHidden} onfocus={() => (returns += 1)} bind:innerWidth={windowWidth} />
 
 <!-- stacked, the graphs' toggle draws the top half and the model's the bottom
      strip, as the prototype's do (round 11) -->
@@ -2374,7 +2407,7 @@
             <Peaks {plotKey} {theme} {overlays} preview={previewAnswer} {previewError} named={drawnAs}
               rwp={result?.statistics?.rwp ?? null} oncurves={(c) => (baseCurves = c)} />
           {:else if graphTab === "background"}
-            <Background {head} {busy} {watching} step={olderStep} {theme} {say} protocol={protocolKey} holds={pendingHolds}
+            <Background bind:this={backgroundPanel} {head} {busy} {watching} step={olderStep} {theme} {say} protocol={protocolKey} holds={pendingHolds}
               onhold={(path, held, serverHeld) => paramsPanel?.setHold(path, held, serverHeld)}
               ondropped={(gone) => paramsPanel?.dropPending(gone)}
               onmoved={structureMoved} onscreen={graphsUp} />

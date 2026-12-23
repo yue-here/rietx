@@ -27,6 +27,7 @@ const applyAction = vi.fn(async (kind: string, _paths?: string[]) => ({
 vi.mock("../api", () => ({
   ApiError: class extends Error { code = ""; },
   api: {
+    agentView: () => {},
     settings: async () => ({ ui: settingsUi }),
     patchSettings: (ui: any) => patchSettings(ui),
     patchProject: (patch: any) => patchProject(patch),

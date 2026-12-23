@@ -5,6 +5,19 @@ import { rwpText, stepName, type HistoryNode } from "./history";
 
 export type AgentMode = "approval" | "auto";
 
+/** What the person has on screen (`rietx.gui.View`, WP-2401). */
+export interface OnScreen {
+  graph: string | null;
+  /** the zoom, null at full scale and on a graph with none */
+  two_theta: [number, number] | null;
+  /** the dot-paths selected */
+  selected: string[];
+  /** the selected picked peak's 2θ */
+  peak: number | null;
+  /** the series' pattern drawn, null for the project's own */
+  pattern: string | null;
+}
+
 /** One row for a stretch of the history (`rietx.gui.agent.turns`). */
 export interface Turn {
   id: string;

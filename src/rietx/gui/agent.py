@@ -57,6 +57,9 @@ class AgentDesk:
         #: what the person sent, oldest first, and how many the agent was given
         self.sent: list[dict] = []
         self.n_read = 0
+        #: what the person has on screen, as their page last said (WP-2401):
+        #: the fields of :class:`~rietx.gui.attached.View`, or ``None``
+        self.view: dict | None = None
         #: what the agent says it is doing, ``None`` when it has said nothing
         #: since it last waited or proposed
         self.title: str | None = None

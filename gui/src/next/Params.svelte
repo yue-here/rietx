@@ -1056,6 +1056,20 @@
     (event.currentTarget as HTMLElement).focus({ preventScroll: true });
   }
 
+  /** What is selected here, for the agent (WP-2401): the values ⌘ and Shift
+   *  added, or the atom row. */
+  export function selectedPaths(): string[] {
+    return selectedAtom ? [selectedAtom, ...picked] : [...picked];
+  }
+
+  /** Going to another window is no click elsewhere: the page's focus stays on
+   *  the row, and so does its selection, or it would be gone by the time the
+   *  person asks their agent about it (WP-2401). */
+  function atomLeft(event: FocusEvent, path: string) {
+    if (document.activeElement === event.currentTarget) return;
+    if (selectedAtom === path) selectedAtom = null;
+  }
+
   /** Delete (Backspace on a Mac keyboard) deletes the selected atom at once,
    *  as the atom menu's Delete does (interaction rules 11 and 12); Esc
    *  clears the selection (rule 2). */
@@ -2437,7 +2451,7 @@
             aria-selected={selectedAtom === atom.path}
             onclick={(e) => selectAtom(e, atom.path)}
             onkeydown={(e) => atomKey(e, item.phase, atom.index, atom.label)}
-            onfocusout={() => { if (selectedAtom === atom.path) selectedAtom = null; }}
+            onfocusout={(e) => atomLeft(e, atom.path)}
             oncontextmenu={(e) => atomMenu(e, item.phase, atom.index)}>
             <!-- the row's menu, as a Start row's and a phase band's ⋯: shown
                  on hover, on selection and while open, in the gutter where a

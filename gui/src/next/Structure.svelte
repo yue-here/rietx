@@ -435,6 +435,11 @@
     selected = atom;
   }
 
+  /** The selected atom's path, for the agent (WP-2401). */
+  export function selectedPaths(): string[] {
+    return geo && selIndex >= 0 ? [geo.sites[geo.atoms[selIndex].site].path] : [];
+  }
+
   /** Show the selected atom's environment alone, or end it (WP-1468). */
   function coordination() {
     if (!geo || !selected) return;

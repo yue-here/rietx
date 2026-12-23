@@ -56,6 +56,7 @@ import warnings
 from collections import deque
 from collections.abc import Callable
 from contextlib import contextmanager
+from dataclasses import fields
 from datetime import UTC, datetime
 from fnmatch import fnmatchcase
 from pathlib import Path
@@ -116,6 +117,7 @@ from .attached import (
     WAIT_MAX,
     WAITING,
     AgentMode,
+    View,
     check_title,
 )
 from .imports import (
@@ -5531,6 +5533,7 @@ class GuiSession:
                     "held": {k: self._agent_held[k] for k in tips
                              if k in self._agent_held},
                     "attached": desk.attached, "agent": desk.state(),
+                    "view": desk.view,
                     "notes": desk.notes(),
                     "rows": [{k: v for k, v in r.items() if k != "copy"}
                              for r in desk.rows]}
@@ -5603,23 +5606,46 @@ class GuiSession:
         text = str(_need(body, "text")).strip()
         if not text:
             raise GuiError("the note is empty", where=["text"])
-        view = body.get("two_theta")
-        if view is not None:
-            # a zoom's ends are pixel arithmetic (32.739999999999995); a
-            # thousandth of a degree is under any step a diffractometer takes
-            view = _pair(view, "two_theta")
-            if len(view) != 2 or not all(
-                    isinstance(v, (int, float)) and not isinstance(v, bool)
-                    and math.isfinite(v) for v in view):
-                raise GuiError(f"'two_theta' takes two numbers, got {list(view)!r}",
-                               where=["two_theta"])
-            view = [round(v, 3) for v in view]
+        view = _zoom(body.get("two_theta"))
         with self._cond:
             p = self._need_project()
             self._desk.send("note", len(p.history), text=text, two_theta=view,
                             node=p.refinement._head_id)
             self._agent_changed()
             return self.agent()
+
+    def agent_view(self, body: dict) -> dict:
+        """What the person has on screen, as their page says it (WP-2401).
+
+        ``view`` holds the fields of :class:`~rietx.gui.attached.View`, or is
+        ``None`` from a page being closed.  It is kept in memory for
+        :meth:`agent` to answer, and is in no file.  ``project`` is the one the
+        page shows, since a page can still be saying what it showed before
+        another was opened.
+        """
+        if "view" not in body:
+            raise GuiError("missing 'view' (an object, or null when the page closes)",
+                           where=["view"])
+        view = body["view"]
+        if view is not None:
+            names = {f.name for f in fields(View)}
+            if not isinstance(view, dict) or set(view) != names:
+                raise GuiError(f"'view' is null, or an object of {sorted(names)}",
+                               where=["view"])
+            peak, selected = view["peak"], view["selected"]
+            for name in ("graph", "pattern"):
+                if not isinstance(view[name], str | None):
+                    raise GuiError(f"{name!r} is a string or null", where=[name])
+            if not isinstance(selected, list) or not all(
+                    isinstance(path, str) for path in selected):
+                raise GuiError("'selected' is a list of paths", where=["selected"])
+            if peak is not None and not _is_number(peak):
+                raise GuiError("'peak' is a 2theta or null", where=["peak"])
+            view = {**view, "two_theta": _zoom(view["two_theta"])}
+        with self._cond:
+            self.agents_project(_need(body, "project"))
+            self._desk.view = view
+        return {"view": view}
 
     def agent_wait_for_reply(self, query: dict, *,
                    gone: Callable[[], bool] = lambda: False) -> dict:
@@ -6907,6 +6933,26 @@ def _pair(value, where: str) -> tuple:
         raise GuiError(f"'{where}' takes [lo, hi] pairs, got {value!r}",
                        where=[where])
     return tuple(value)
+
+
+def _is_number(v) -> bool:
+    return (isinstance(v, (int, float)) and not isinstance(v, bool)
+            and math.isfinite(v))
+
+
+def _zoom(value) -> list[float] | None:
+    """The 2theta range a page is zoomed to, or ``None`` at full scale.
+
+    A zoom's ends are pixel arithmetic (32.739999999999995); a thousandth of a
+    degree is under any step a diffractometer takes.
+    """
+    if value is None:
+        return None
+    ends = _pair(value, "two_theta")
+    if len(ends) != 2 or not all(map(_is_number, ends)):
+        raise GuiError(f"'two_theta' takes two numbers, got {list(ends)!r}",
+                       where=["two_theta"])
+    return [round(v, 3) for v in ends]
 
 
 def _need(body: dict, key: str):

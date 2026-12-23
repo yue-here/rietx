@@ -23,6 +23,7 @@ const checkout = vi.fn(async (_node: string) => ({}));
 const patchProject = vi.fn(async (body: any): Promise<any> =>
   ({ ...PROJECT, doc: { ...PROJECT.doc, ui: body.ui ?? {} } }));
 const putRecovery = vi.fn(async () => ({}));
+const agentView = vi.fn();
 const TEXT = 'rxt 1\nproject "fap"\n';
 const putTextdoc = vi.fn(async (text: string, _rev: string, validateOnly: boolean) =>
   validateOnly ? { would_change: true } : { text, revision: "r2", applied: ["ref.set_values({...})"] });
@@ -51,6 +52,7 @@ vi.mock("../api", () => ({
     history: async () => ({ head: "n1", nodes: [{ id: "n0", kind: "root", parents: [] },
                                                 { id: "n1", kind: "stage", parents: ["n0"] }] }),
     checkout: (node: string) => checkout(node),
+    agentView: (path: string, view: unknown) => agentView(path, view),
     textdoc: async () => ({ text: TEXT, revision: "r1" }),
     putTextdoc: (t: string, r: string, v: boolean) => putTextdoc(t, r, v),
   },
@@ -83,6 +85,7 @@ beforeEach(() => {
   kept = { draft: null };
   runFit.mockClear();
   checkout.mockClear();
+  agentView.mockClear();
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
 });
 
@@ -214,6 +217,32 @@ describe("the action bar", () => {
     flushSync();
     expect(bar()).toContain("9.28 %");
     expect(bar()).toContain("1.66");
+  });
+});
+
+describe("what an agent is told of the screen (WP-2401)", () => {
+  const whole = { graph: "pattern", two_theta: null, selected: [], peak: null, pattern: null };
+
+  it("is the graph that is up, said once as it settles, and none while the graphs are hidden", async () => {
+    await boot();
+    expect(agentView).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(agentView).toHaveBeenCalledTimes(1));
+    expect(agentView).toHaveBeenLastCalledWith("/tmp/fap.rex", whole);
+    button("Hide the graphs")!.click();
+    flushSync();
+    await vi.waitFor(() => expect(agentView).toHaveBeenLastCalledWith(
+      "/tmp/fap.rex", { ...whole, graph: null }));
+    expect(agentView).toHaveBeenCalledTimes(2);
+  });
+
+  it("is said again on the return to this window, and withdrawn as the page closes", async () => {
+    await boot();
+    await vi.waitFor(() => expect(agentView).toHaveBeenCalledTimes(1));
+    window.dispatchEvent(new Event("focus"));
+    await vi.waitFor(() => expect(agentView).toHaveBeenCalledTimes(2));
+    expect(agentView).toHaveBeenLastCalledWith("/tmp/fap.rex", whole);
+    window.dispatchEvent(new Event("pagehide"));
+    expect(agentView).toHaveBeenLastCalledWith("/tmp/fap.rex", null);
   });
 });
 

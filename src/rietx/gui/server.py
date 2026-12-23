@@ -388,6 +388,8 @@ ROUTES: dict[tuple[str, str], Any] = {
     # what the person and the agent say to each other, and the agent's fit as
     # it runs in its copy (WP-2398)
     ("POST", "/api/agent/note"): lambda s, q, b: s.agent_note(b),
+    # what the person has on screen, which `AttachedGui.view` reads (WP-2401)
+    ("POST", "/api/agent/view"): lambda s, q, b: s.agent_view(b),
     ("GET", "/api/agent/live"): lambda s, q, b: s.agent_live(q),
     ("POST", "/api/agent/stop"): lambda s, q, b: s.agent_stop(b),
     ("GET", "/api/agent/wait_for_reply"): lambda s, q, b: s.agent_wait_for_reply(q),
@@ -419,7 +421,8 @@ del _kind
 #: agent that found the route and means no harm.  It is no lock: a program that
 #: holds the key can send the header.
 PERSON_ROUTES = frozenset({("POST", "/api/agent/mode"), ("POST", "/api/agent/answer"),
-                           ("POST", "/api/agent/note"), ("POST", "/api/agent/stop")})
+                           ("POST", "/api/agent/note"), ("POST", "/api/agent/stop"),
+                           ("POST", "/api/agent/view")})
 
 #: ``(method, path) → upload kind``.  The **only** routes in this surface whose
 #: body is not JSON: a file goes up as its own bytes, and its name and options
@@ -627,9 +630,10 @@ def _handler(session: GuiSession, holder: dict):
                 if ((method, path) in PERSON_ROUTES
                         and not self.headers.get("Origin")):
                     raise GuiError(
-                        "the person decides this, in the window. A script reads "
-                        "the mode from attach().proposal_mode and the person's "
-                        "answers from attach().wait_for_reply()", code="PERSON_ONLY", status=403)
+                        "this is the person's, in the window. A script reads the "
+                        "mode from attach().proposal_mode, what they look at from "
+                        "attach().view and their answers from "
+                        "attach().wait_for_reply()", code="PERSON_ONLY", status=403)
                 if path == "/api/agent/wait_for_reply":
                     self._json(session.agent_wait_for_reply(query, gone=self._gone))
                     return

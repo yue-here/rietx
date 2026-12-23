@@ -9,6 +9,7 @@ works there with the whole Python API, and offers what it found::
 
     live = attach()
     print(live)                    # the project, where it stands, unapplied edits
+    live.view                      # the 2theta range and the row they are looking at
     live.report()                  # the FitReport of the fit on the person's screen
     p = live.copy_project()        # a Project of your own, at the same step
     p.refinement.set_vary("phases.*.profile.lor_size", True)
@@ -410,6 +411,50 @@ class Reply:
                        ", and gave no reason: stop, and wait for a note")
 
 
+@dataclass(frozen=True)
+class View:
+    """What the person has on screen, as their page last said it (WP-2401).
+
+    Read it when they say "this peak" or "this atom".  It holds what shows now:
+    a choice made on a tab they have left is not in it.  It follows the page
+    within a second.
+    """
+
+    #: The graph that is up, such as ``"pattern"`` or ``"structure"``; ``None``
+    #: when the graphs are hidden.
+    graph: str | None
+    #: The 2theta range that graph is zoomed to.  ``None``: all of it, or a
+    #: graph with no zoom, so read it with ``graph``.
+    two_theta: tuple[float, float] | None
+    #: The dot-paths of the parameters and atoms they have selected, as
+    #: ``"phases.0.atoms.4"``.
+    selected: list[str]
+    #: The 2theta of the peak they have selected in the peak list.
+    peak: float | None
+    #: The pattern of a series that is drawn, by its name.  ``None``: the
+    #: project's own, which :meth:`AttachedGui.result` reads.
+    pattern: str | None
+
+    def __str__(self) -> str:
+        at = ("" if self.graph is None else f"the {self.graph} graph" + (
+            "" if self.two_theta is None else
+            " at {:.2f} to {:.2f} degrees 2theta".format(*self.two_theta)))
+        if self.pattern is not None:
+            at += f", drawing {self.pattern} of a series, which result() does not read"
+        chosen = list(self.selected)
+        if self.peak is not None:
+            chosen.append(f"the peak at {self.peak:.3f}")
+        return "; ".join(filter(None, [
+            at, "selected " + ", ".join(chosen) if chosen else ""])) or "no graph"
+
+
+def _view(said: dict | None) -> "View | None":
+    if said is None:
+        return None
+    return View(**{**said, "two_theta": tuple(said["two_theta"])
+                   if said["two_theta"] else None})
+
+
 def _replies(items: list[dict]) -> "list[Reply]":
     return [Reply(kind=i["kind"], text=i.get("text") or "", node=i["node"],
                   two_theta=tuple(i["two_theta"]) if i.get("two_theta") else None)
@@ -460,6 +505,9 @@ class AttachedGui:
     #: What the person has sent and :meth:`wait_for_reply` has not brought you yet.
     #: Looking here does not mark it read.
     unread: "list[Reply]"
+    #: What the person has on screen: the 2theta range and what they have
+    #: selected.  ``None`` when no page has said, as after they close it.
+    view: "View | None"
     #: What every call carries, kept out of the repr.
     _key: str | None = field(default=None, repr=False)
 
@@ -474,14 +522,17 @@ class AttachedGui:
 
         doc = ask("/api/project")
         tree = ask("/api/history")
+        agent = ask("/api/agent")
         return cls(url=url, path=Path(ask("/api/version")["project"]),
                    head=tree["head"], nodes=tree["nodes"],
                    running=ask("/api/run/state")["state"],
-                   proposal_mode=ask("/api/agent")["mode"],
+                   proposal_mode=agent["mode"],
                    project_settings={k: doc["doc"][k] for k in SETTINGS},
                    unapplied=ask("/api/recovery")["draft"],
                    scratch_of=doc.get("scratch_of"),
                    unread=_replies(ask("/api/agent/wait_for_reply?look=1")["items"]),
+                   # a window of an earlier rietx does not say
+                   view=_view(agent.get("view")),
                    _key=key)
 
     def __getattr__(self, name: str):
@@ -510,6 +561,8 @@ class AttachedGui:
                  f"  at {self.head} ({at['name'] or at['kind']}{fit}), "
                  f"{len(self.nodes)} steps, {self.running}"]
         lines.append("  " + ", ".join(f"{k} {v}" for k, v in self.project_settings.items()))
+        if self.view is not None:
+            lines.append(f"  on the person's screen: {self.view}")
         if self.scratch_of:
             lines.append(f"  a scratch copy of {self.scratch_of}")
         if self.unapplied:
