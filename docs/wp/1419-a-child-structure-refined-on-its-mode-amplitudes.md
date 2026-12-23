@@ -161,6 +161,19 @@ the transposed rotation set is a group too and passes any dimension count.
 
 ### Inherited
 
+- **2026-12-23, ruled by Mike on
+  [#1075](https://github.com/yue-here/rietx/issues/1075#issuecomment-7982896688): the distortion
+  block test charges the block's own size, and its refits change too.** He builds it as his own PR
+  after #2523. (1) `m` in the ΔBIC is the block's own number of modes, so a column held outside
+  the block costs nothing. (2) The restricted, restart and reduced-child refits take no phase hold
+  the caller's fit did not take. Where a hold would have fired, both refits are made and the lower
+  χ² stands. (3) A block the full fit held stays untested, and the reason names the hold. (4) The
+  restart loop gets a cap. The charge alone is not enough: on one simulated child ΔBIC reads
+  −42.9 today, +4.0 with the charge corrected and −3.7 with no hold (his measurements, on
+  `02b3beb7c`). He leaves two readings to [2018](2018-the-clash-table-measured.md), read in the
+  code and not measured: `rigid_body_misfit` and the split-site check refit through a plain
+  `_trial`, so a hold taken there could raise χ² the same way; and a restricted fit in
+  `compare_freed` that held a phase can have too high a χ², which `chi2_ordered` does not show.
 - **2026-12-22, from [2414](2414-a-refusal-reaches-the-client-that-sent-it.md): seed 16's
   collinearity differs by rounding, not by platform. What the test then asserts is Mike's
   call.** `test_after_a_restart_each_row_reads_the_restarted_fits_covariance[16]` fails on
@@ -876,12 +889,15 @@ candidates come back refused, saying so, and every other candidate is stated as 
   The test's counts are written by hand from a factor-group analysis. 2H-MoS₂'s are the
   published 18 modes, and its two orbits are the control.
 - *Settled by Claude* under #286's ruling and PR #1135's refusal shape: the existing code,
-  over a fourth one. A blind check picked the same. It also sends the call to Mike, because
-  the code used to mean "every draw kept more operations" and here no draw is taken.
+  over a fourth one. A blind check picked the same, and sent the call to Mike.
+- *Ruled by Mike,* 2026-12-23, on
+  [#1075](https://github.com/yue-here/rietx/issues/1075#issuecomment-7984006339): one code. The
+  meaning and what the reader does next are the same, and an empty `draws` tells a refusal made
+  by counting from one made by the probe.
 - *Found, not changed.* `test_distortion_block_machinery.py::test_after_a_restart_each_row_reads_the_restarted_fits_covariance[16]`
   (slow) fails on Windows, on `main` `b8232a77a` too: 0.99068 against 0.98350 ± 0.003. Its
   own comment records the macOS to Linux split of the same number.
-- Next: Mike's word on the widened code before PR #2544 merges. Task 2 is unchanged.
+- Next: nothing here waits for Mike. Task 2 is unchanged.
 
 ### 2026-12-20 (3rd session) — PR #2225 gives `child_metric` a public inverse
 
