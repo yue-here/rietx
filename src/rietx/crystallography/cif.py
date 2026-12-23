@@ -967,11 +967,23 @@ def _bare_moment_sites_refusal(path, unstated: dict[str, str],
     rowless = [k for k in unstated if k not in stateable]
     ions = ", ".join(f"{k!r}: '<ion>'" for k in stateable)
     fix = f" Pass moment_ions={{{ions}}} to Structure.from_cif." if stateable else ""
+    need_g = [k for k, v in stateable.items()
+              if stated_g.get(k) is None and form_factor.needs_explicit_g(v)]
+    if stateable:
+        # the way through where the call cannot be made (the GUI's import reads
+        # a file and passes no moment_ions).  The loop rietx writes states the
+        # ion, the neutral atom and a Lande g; a charged ion also reads as the
+        # site's own type symbol, which then becomes its species too (Yue,
+        # review of #2434; the defect review of the answer)
+        fix += (f" Or state it in the file, which also reads where moment_ions= "
+                f"cannot be passed (the GUI): a `_rietx_atom_site_moment` loop "
+                f"with `.label`, `.ion` and, for a 4f/5f ion, `.g` rows for "
+                f"{', '.join(map(repr, stateable))}, or a charged ion as that "
+                f"site's `_atom_site_type_symbol` (as `Cr3+`), which also makes it "
+                f"the site's species, so its X-ray scattering factor reads that ion.")
     if rowless:
         fix += (f" No moment_ions= entry reads {', '.join(map(repr, rowless))}: the file "
                 f"reads only without the _atom_site_moment row(s) of those site(s).")
-    need_g = [k for k, v in stateable.items()
-              if stated_g.get(k) is None and form_factor.needs_explicit_g(v)]
     g_note = (" A 4f/5f ion also needs its Landé g: moment_g={"
               + ", ".join(f"{k!r}: <g>" for k in need_g) + "}."
               if need_g else "")

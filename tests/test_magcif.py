@@ -2640,6 +2640,86 @@ def test_an_uncharged_type_symbol_on_a_moment_is_refused_naming_the_ions(tmp_pat
     assert not [d for d in quiet if "ION" in d.code or "LANDE" in d.code]
 
 
+def _charged_cr_fixture(tmp_path, symbol="Cr3+"):
+    """Cr2WO6's own cited geometry with the magnetic site's type symbol written with its charge."""
+    sites = (f"Cr1 {symbol} 0.00000 0.00000 0.33450 1",) + _CR2WO6["sites"][1:]
+    return _fixture(tmp_path, "Cr2WO6", sites=sites)
+
+
+_LOOP = ("loop_\n_rietx_atom_site_moment.label\n_rietx_atom_site_moment.ion\n_rietx_atom_site_moment.g\n"
+         "{label} {ion} {g}\n")
+
+
+def _with_loop(path, label, ion, g="."):
+    """``path``'s text with rietx's own ion and g loop appended, which the reader takes the ion and g from."""
+    out = path.with_name(path.stem + "_loop.mcif")
+    out.write_text(path.read_text() + "\n" + _LOOP.format(label=label, ion=ion, g=g))
+    return out
+
+
+def test_the_refusal_offers_the_ion_in_the_file_and_both_routes_read(tmp_path):
+    """Yue's review of #2434, item 2: where ``Structure.from_cif`` cannot be called (the GUI's import reads a file
+    and passes no ``moment_ions``), the file can state the ion itself, and the refusal says how: in rietx's own
+    ``_rietx_atom_site_moment`` loop (any ion, the neutral atom, and a g), or, for a charged ion, as the site's
+    ``_atom_site_type_symbol`` written with its charge.  Both read, with the moment on that ion, the same moment a
+    ``moment_ions=`` read gives; the type-symbol route also makes it the site's species."""
+    bare = _fixture(tmp_path, "Cr2WO6")
+    with pytest.raises(magcif.MagCifError) as err:
+        structure_from_cif(str(bare))
+    text = str(err.value)
+    for part in ("`_rietx_atom_site_moment` loop with `.label`, `.ion`", "'Cr1'",
+                 "`_atom_site_type_symbol` (as `Cr3+`)", "also makes it the site's species"):
+        assert part in text, (part, text)
+    by_argument = structure_from_cif(str(bare), moment_ions={"Cr1": "Cr3+"}).phases[0].atoms[0]
+    by_loop = structure_from_cif(str(_with_loop(bare, "Cr1", "Cr3+"))).phases[0].atoms[0]
+    by_symbol = structure_from_cif(str(_charged_cr_fixture(tmp_path))).phases[0].atoms[0]
+    assert by_symbol.moment == by_argument.moment == by_loop.moment and by_loop.moment.ion == "Cr3+"
+    assert by_symbol.species == "Cr3+" and by_argument.species == by_loop.species == "Cr"
+    # the neutral atom the message offers as `Cr0` is stated in the loop, never as a type symbol
+    assert structure_from_cif(str(_with_loop(bare, "Cr1", "Cr0"))).phases[0].atoms[0].moment.ion == "Cr0"
+
+
+def test_the_gui_import_refuses_with_the_file_route_and_reads_a_file_that_states_the_ion(tmp_path):
+    """The GUI's two readers call ``structure_from_cif`` with no ``moment_ions``, so a person there gets the
+    refusal's text and nothing else: it must name a way that works from a file, and each way must read.  Both GUI
+    readers are driven: the import step's ``preview_cif`` and the session's structure payload."""
+    from rietx.gui.imports import UploadRefused, UploadStore, preview_cif
+    from rietx.gui.session import GuiError, _structure_form
+
+    store = UploadStore(tmp_path / "uploads")
+    bare = store.stage("cif", "bare.mcif", _fixture(tmp_path, "Cr2WO6").read_bytes())
+    with pytest.raises(UploadRefused, match="_rietx_atom_site_moment` loop with"):
+        preview_cif(bare)
+    with pytest.raises(GuiError, match="_rietx_atom_site_moment` loop with"):
+        _structure_form({"upload": bare.token}, store)
+    # one fixture file per call (the helpers write the same name), so read each before building the next
+    texts = {"charged.mcif": _charged_cr_fixture(tmp_path).read_bytes()}
+    texts["loop.mcif"] = _with_loop(_fixture(tmp_path, "Cr2WO6"), "Cr1", "Cr3+").read_bytes()
+    for name, data in texts.items():
+        staged = store.stage("cif", name, data)
+        assert preview_cif(staged)["structure"]["phases"][0]["atoms"][0]["moment"]["ion"] == "Cr3+", name
+        assert _structure_form({"upload": staged.token}, store).phases[0].atoms[0].moment.ion == "Cr3+", name
+
+
+def test_a_4f_site_reads_in_the_file_through_the_loop_with_its_g_and_not_through_the_type_symbol(tmp_path):
+    """A bare Dy needs a Landé g as well.  The loop carries it, so the GUI reads the site with ion and g; a Dy
+    written ``Dy3+`` as its type symbol still lacks the g and is refused, as the phase refuses a 4f ion with none."""
+    from rietx.gui.imports import UploadStore, preview_cif
+
+    bare = _bare_site_fixture(tmp_path, "Dy")
+    with pytest.raises(magcif.MagCifError) as err:
+        structure_from_cif(str(bare))
+    assert "moment_g={'Dy1': <g>}" in str(err.value) and "`.g` rows for 'Dy1'" in str(err.value)
+    loop = _with_loop(bare, "Dy1", "Dy3+", "1.333")
+    moment = preview_cif(UploadStore(tmp_path / "up").stage("cif", "dy.mcif", loop.read_bytes()))[
+        "structure"]["phases"][0]["atoms"][1]["moment"]
+    assert (moment["ion"], moment["g"]) == ("Dy3+", 1.333)
+    dy3 = tmp_path / "dy3.mcif"
+    dy3.write_text(bare.read_text().replace("Dy1 Dy ", "Dy1 Dy3+ "))
+    with pytest.raises(Exception, match="Give g explicitly"):
+        structure_from_cif(str(dy3))
+
+
 def _bare_site_fixture(tmp_path, element):
     """LaMnO3's own real, cited geometry and operator list, with the magnetic
     site's type symbol and label swapped to a bare ``element`` — a synthetic

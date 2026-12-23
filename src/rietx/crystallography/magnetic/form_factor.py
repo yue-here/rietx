@@ -621,9 +621,12 @@ def bare_label_error(label: str) -> KeyError | ValueError:
     offered = [f"{i!r} ({_pct(share(i))})" if total else repr(i) for i in ranked]
     if neutral is not None:
         offered.append(f"{neutral!r} for the neutral atom")
+    rest = (" They do not add to 100%: the rest are reports of ions that "
+            "carry no moment or that this table has no row for."
+            if total and ranked and sum(share(i) for i in ranked) < 0.995 else "")
     census = (f" The shares are of {sym} cation reports in one ICSD census "
               f"({CENSUS}); they say how often each is reported, not which "
-              f"one this site is." if total and ranked else "")
+              f"one this site is.{rest}" if total and ranked else "")
     return ValueError(
         f"{label!r} states no oxidation state, and a magnetic form factor "
         f"depends on it: the moment a fit returns moves with the ion chosen. "

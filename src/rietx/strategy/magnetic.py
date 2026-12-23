@@ -1155,8 +1155,8 @@ def _magnetic_sites(phase, sites, species, ion, g=None) -> tuple[
                   if any(needs_explicit_g(sp) for _, sp, _ in unstated) and g is None else "")
         reasons = " ".join(dict.fromkeys(m for _, _, m in unstated))
         raise ValueError(
-            f"solve_magnetic(): the site(s) {named} state no oxidation state, "
-            f"and each could carry a moment.{unread} "
+            f"solve_magnetic(): the site(s) {named} have a bare element "
+            f"as species, and each could carry a moment.{unread} "
             f"{reasons} Pass ion={{label: ion}} for each magnetic site, and "
             f"sites=[...] to leave out the ones that carry none.{need_g}")
     if contradicted:

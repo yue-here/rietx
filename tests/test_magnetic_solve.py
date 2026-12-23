@@ -1152,11 +1152,13 @@ def test_a_bare_species_that_could_carry_a_moment_is_refused_until_its_ion_is_st
     with pytest.raises(ValueError) as err:
         _magnetic_sites(phase, None, None, None)
     text = str(err.value)
-    for part in ("'RE1' (Dy) state no oxidation state", "'Dy3+'",
+    for part in ("'RE1' (Dy) have a bare element as species", "'Dy3+'",
                  "ion={label: ion}", "sites=[...]"):
         assert part in text, (part, text)
     assert "'A1'" not in text and "'O1'" not in text
-    with pytest.raises(ValueError, match="'RE1' \\(Dy\\) state no oxidation state"):
+    # Yue's follow-up 2 on #2434: the two halves of the message did not each say it
+    assert text.count("no oxidation state") == 1, text
+    with pytest.raises(ValueError, match="'RE1' \\(Dy\\) have a bare element as species"):
         _magnetic_sites(phase, ["RE1"], None, None)
     with pytest.raises(ValueError, match="ion='Dy' for 'RE1'.*'Dy' states no oxidation state"):
         _magnetic_sites(phase, ["RE1"], None, "Dy")
@@ -1181,7 +1183,7 @@ def test_a_bare_spectator_with_no_ion_that_carries_a_moment_is_not_refused():
     with pytest.raises(ValueError) as err:
         _magnetic_sites(phase, None, None, None)
     assert "'Mn1' (Mn)" in str(err.value) and "'Y1'" not in str(err.value)
-    with pytest.raises(ValueError, match="'Y1' \\(Y\\) state no oxidation state.*'Y0'"):
+    with pytest.raises(ValueError, match="'Y1' \\(Y\\) have a bare element as species.*'Y0'"):
         _magnetic_sites(phase, ["Y1"], None, None)
 
 

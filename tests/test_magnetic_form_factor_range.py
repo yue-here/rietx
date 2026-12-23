@@ -298,7 +298,7 @@ def test_neutral_pd_builds_a_phase_reads_from_a_magcif_and_is_picked_by_the_solv
         _atom("Pd1", "Pd", (0.0, 0.0, 0.0)), _atom("F", "F", (0.3050, 0.3050, 0.0))],
         "magnetic_symmetry": None})
     assert _magnetic_sites(phase, None, ["Pd"], "Pd0")[0] == [(0, "Pd1", "Pd0")]
-    with pytest.raises(ValueError, match=r"'Pd1' \(Pd\) state no oxidation state.*'Pd0' for the neutral atom"):
+    with pytest.raises(ValueError, match=r"'Pd1' \(Pd\) have a bare element as species.*'Pd0' for the neutral atom"):
         _magnetic_sites(phase, None, ["Pd"], None)
 
 

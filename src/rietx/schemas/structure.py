@@ -2351,7 +2351,9 @@ class Phase(_InheritsDeclaredDefaults):
                 # pydantic wraps a ValueError into its own report and lets a
                 # KeyError through raw, which would reach a caller as an
                 # unhandled exception with no path in it
-                raise ValueError(f"{where}: {exc.args[0]}") from exc
+                hint = (" Set it in `Atom.moment.ion` (not `Atom.species`)."
+                        if is_stored_bare(atom.moment.ion) else "")
+                raise ValueError(f"{where}: {exc.args[0]}{hint}") from exc
             try:
                 resolve_g(atom.moment.ion, atom.moment.g)
             except ValueError as exc:

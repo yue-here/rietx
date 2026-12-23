@@ -86,3 +86,31 @@ def test_every_census_count_is_the_sources_and_every_covered_element_has_a_row()
     assert ff._ICSD_REPORTS["Mn"] == {1: 95, 2: 9504, 3: 3188, 4: 1399, 5: 53, 6: 15, 7: 89}
     assert ff._ICSD_REPORTS["U"] == {1: 1, 2: 66, 3: 325, 4: 1002, 5: 160, 6: 4382}
     assert "Ding, Kumagai, Oba & Burton (2020)" in ff.CENSUS
+
+
+def test_the_census_shares_say_when_they_do_not_add_to_100_percent():
+    """Yue's follow-up 3 on #2434: the shares list only ions with a moment, so for Cr they add to about 81 %, and the
+    message says what the rest is.  An element whose every census report is a listed ion says nothing of the kind."""
+    cr = ff.bare_label_error("Cr").args[0]
+    assert "They do not add to 100%: the rest are reports of ions that carry no moment or that this table has " \
+        "no row for." in cr, cr
+    listed = sum(ff._ICSD_REPORTS["Cr"][ff._element(i)[1]] for i in ff._ions_of("Cr"))
+    assert 0.7 < listed / sum(ff._ICSD_REPORTS["Cr"].values()) < 0.9
+    # an element whose listed shares print as 100 % (Dy: 97 % and 3 %) does not say they fall short of it
+    assert "do not add to 100%" not in ff.bare_label_error("Dy").args[0]
+    for element in ff._ICSD_REPORTS:
+        if not ff._ions_of(element):
+            continue
+        counts = ff._ICSD_REPORTS[element]
+        left = 1 - sum(counts.get(ff._element(i)[1], 0) for i in ff._ions_of(element)) / sum(counts.values())
+        assert ("do not add to 100%" in ff.bare_label_error(element).args[0]) is (left >= 0.005), element
+
+
+def test_a_bare_moment_ion_on_a_phase_says_where_to_state_it():
+    """Yue's follow-up 1: the refusal names ``Atom.moment.ion``, since the reader cannot tell the moment's ion from
+    the atom's species; a charged ion the table lacks does not get the hint."""
+    with pytest.raises(ValidationError, match=r"Set it in `Atom.moment.ion` \(not `Atom.species`\)"):
+        _rutile("Fe", "Fe", FEF2_CELL)
+    with pytest.raises(ValidationError) as err:
+        _rutile("Fe", "Fe9+", FEF2_CELL)
+    assert "Atom.moment.ion" not in str(err.value)
