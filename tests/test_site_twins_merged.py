@@ -1582,9 +1582,11 @@ def test_a_series_hook_names_dofs_as_the_series_own_structure_numbers_them(pbso4
         inner = ref.fit
 
         def fit(*args, **kwargs):
-            seen[index] = (_fixed(ref), _y(ref.structure, "O5"), _z_dofs(ref, j),
-                           [d.message for d in ref._twin_findings
-                            if d.code == "SITE_TWINS_MERGED"])
+            # the warm rung's start: the toy pattern's error-level code sends the
+            # ladder on to a cold rung, which once found the hold the warm one lost
+            seen.setdefault(index, (_fixed(ref), _y(ref.structure, "O5"), _z_dofs(ref, j),
+                                    [d.message for d in ref._twin_findings
+                                     if d.code == "SITE_TWINS_MERGED"]))
             return inner(*args, **kwargs)
         ref.fit = fit
 
@@ -1597,6 +1599,161 @@ def test_a_series_hook_names_dofs_as_the_series_own_structure_numbers_them(pbso4
     assert holds == {f"{site}.dof.1"}                                 # z held, y fixed
     (message,) = messages
     assert "Constraints:" not in message          # the fix rides on y and z (WP-2341)
+
+
+def _merging_series(pbso4, constrain, **kwargs):
+    """Three patterns whose O5 z is prepared 0.004 further along each time, the second
+    landing O5 on the y = 1/4 mirror, where z is ``dof.1`` and not ``dof.2``.  Returns
+    the series, each pattern's prepared and first-attempt fitted z, and its entries."""
+    from rietx.sequential import SequentialRefinement
+    from rietx.strategy.staged import RefinementPlan
+    j = _o5(pbso4)
+    y0, z0 = pbso4.atoms[j].y.value, pbso4.atoms[j].z.value
+    on_mirror = _moved(pbso4, "O5", y=0.25 - y0)
+    patterns = [_pattern(Structure(phases=[p])) for p in (pbso4, on_mirror, pbso4)]
+    given = [z0 + 0.004 * i for i in range(3)]
+    ended: dict[int, float] = {}
+
+    def prepare(index, data, structure, instrument):
+        atom = structure.phases[0].atoms[j]
+        atom.y.value = 0.2501 if index == 1 else y0
+        atom.z.value = given[index]
+
+    def hook(index, ref):
+        constrain(index, ref)
+        inner = ref.fit
+
+        def fit(*args, **kwargs):
+            result = inner(*args, **kwargs)
+            ended.setdefault(index, ref.structure.phases[0].atoms[j].z.value)
+            return result
+        ref.fit = fit
+
+    kwargs.setdefault("plan", RefinementPlan(stages=[
+        Stage("scale", ["phases.*.scale"]), Stage("xyz", [f"phases.0.atoms.{j}.dof.*"])]))
+    chain = SequentialRefinement(Structure(phases=[pbso4]), INSTRUMENT)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", UserWarning)
+        series = chain.fit(patterns, prepare=prepare, constrain=hook, **kwargs)
+    assert [e.rungs_tried for e in series.entries] == [["cold"], ["warm"], ["warm"]]
+    assert "SITE_TWINS_MERGED" in [d.code for d in series.entries[1].diagnostics]
+    return chain, given, ended, series
+
+
+@pytest.mark.parametrize("route", ["hold", "declare"])
+def test_a_series_hold_survives_a_merge_at_a_pattern_boundary(pbso4, route):
+    """The put-back of the warm coordinates replaced the ``Parameter`` objects the hold
+    was written on (WP-2341 moved a hold onto them), so on the merged pattern the held
+    z refined from 0.8126 to 0.8086 and nothing said so.  A held coordinate is the
+    number it was given, bit for bit, in every pattern."""
+    j = _o5(pbso4)
+    path = f"phases.0.atoms.{j}.dof.2"                       # z, as declared
+
+    def hold(index, ref):
+        if route == "hold":
+            ref.hold([path])
+
+    kwargs = {"declare": rx.Declaration(held=[path])} if route == "declare" else {}
+    chain, given, ended, series = _merging_series(pbso4, hold, **kwargs)
+    assert [ended[i] for i in range(3)] == given
+    blocked = [d.where for d in series.entries[1].diagnostics if d.code == "HOLD_BLOCKED_PLAN"]
+    assert blocked == [[f"phases.0.atoms.{j}.dof.1"]]        # z, as the mirror numbers it
+    assert series.entries[1].held_values[f"phases.0.atoms.{j}.z"] == given[1]
+
+
+def test_a_hold_a_hook_makes_on_one_merged_pattern_stays_on_that_pattern(pbso4):
+    """The hook was lent the series' own ``Parameter`` objects, so its fix was written
+    into the declared structure and every later pattern inherited it."""
+    j = _o5(pbso4)
+
+    def hold(index, ref):
+        if index == 1:
+            ref.hold([f"phases.0.atoms.{j}.dof.2"])
+
+    chain, given, ended, series = _merging_series(pbso4, hold)
+    assert ended[1] == given[1]
+    assert abs(ended[0] - given[0]) > 1e-6 and abs(ended[2] - given[2]) > 1e-3
+    assert chain.structure == Structure(phases=[pbso4])
+
+
+def test_a_coordinate_a_hook_sets_to_refine_refines_on_the_merged_pattern(pbso4):
+    """The same loss with the other setting: a series fitted from its flags left the
+    merged pattern's z where it started, though the hook had set it to refine."""
+    j = _o5(pbso4)
+
+    def free(index, ref):
+        ref.set_vary(["phases.0.scale", f"phases.0.atoms.{j}.dof.2"], True)
+        ref.set_vary("instrument.background.*", False)
+
+    _, given, ended, series = _merging_series(pbso4, free, plan=None)
+    assert abs(ended[1] - given[1]) > 1e-3
+    row = {p.path: p for p in series.entries[1].parameters}[f"phases.0.atoms.{j}.z"]
+    assert row.stderr is not None
+
+
+def _hooked(declared: Phase, warm: Phase, hook):
+    """``hook`` run on a refinement of ``warm`` in ``declared``'s numbering."""
+    from rietx.sequential import _constrain_in_declared_numbering
+    own = Structure(phases=[declared])
+    stated = own.model_copy(deep=True)
+    ref = rx.Refinement(Structure(phases=[warm]), INSTRUMENT)
+    _constrain_in_declared_numbering(ref, own, lambda index, ref: hook(ref), 1)
+    assert own == stated                                # the series' model is not the hook's
+    return ref
+
+
+def test_a_hook_keeps_what_prepare_fixed_and_can_release_it(pbso4):
+    """The lent site carries this pattern's settings: a coordinate ``prepare`` fixed is
+    fixed for the hook too, stays fixed if the hook leaves it, and can be released."""
+    j = _o5(pbso4)
+    warm = _moved(pbso4, "O5", y=0.2501 - pbso4.atoms[j].y.value)
+    warm.atoms[j].z.vary = False
+    path = f"phases.0.atoms.{j}.dof.2"
+    seen: list = []
+    kept = _hooked(pbso4, warm, lambda ref: seen.append(path in _fixed(ref)))
+    assert seen == [True] and _fixed(kept) == {f"phases.0.atoms.{j}.dof.1"}
+    released = _hooked(pbso4, warm, lambda ref: ref.unhold([path]))
+    assert _fixed(released) == set()
+
+
+def test_a_hooks_tensor_hold_survives_the_merge(pbso4):
+    """An ADP pattern's hold is written on the U^ij it moves, which the put-back
+    replaced as it did the coordinates.  On the mirror U13 is ``adp.3``; on the
+    general position it is ``adp.4``."""
+    from rietx.schemas.structure import AnisoU
+    j = _o5(pbso4)
+    phase = pbso4.model_copy(deep=True)
+    phase.atoms[j].aniso = AnisoU(**{u: Parameter(value=v) for u, v in (
+        ("u11", 0.02), ("u22", 0.02), ("u33", 0.02), ("u13", 0.001))})
+    warm = _moved(phase, "O5", y=0.2501 - phase.atoms[j].y.value)
+    ref = _hooked(phase, warm, lambda ref: ref.hold([f"phases.0.atoms.{j}.adp.4"]))
+    aniso = ref.structure.phases[0].atoms[j].aniso
+    assert aniso.u13.vary is False and aniso.u11.vary is None
+    assert _fixed(ref) == {f"phases.0.atoms.{j}.adp.3"}
+
+
+def test_a_setting_the_merged_position_cannot_take_is_cleared_and_said(pbso4):
+    """O5 warm on the inversion centre has no free coordinate, so ``vary=True`` from the
+    hook would make the parameter table refuse the pattern."""
+    j = _o5(pbso4)
+    atom = pbso4.atoms[j]
+    warm = _moved(pbso4, "O5", x=1e-4 - atom.x.value, y=-atom.y.value, z=-atom.z.value)
+    ref = _hooked(pbso4, warm, lambda ref: ref.set_vary([f"phases.0.atoms.{j}.dof.*"], True))
+    now = ref.structure.phases[0].atoms[j]
+    assert [now.x.vary, now.y.vary, now.z.vary] == [False] * 3
+    assert any("vary=False" in d.message for d in ref._twin_findings)
+    ref.parameters()
+
+
+def test_a_value_a_hook_writes_on_a_renumbered_site_is_said_to_be_dropped(pbso4):
+    """The hook's step was taken from the declared site, so the warm coordinate stands;
+    it was dropped in silence, and written into the series' own structure."""
+    j = _o5(pbso4)
+    warm = _moved(pbso4, "O5", y=0.2501 - pbso4.atoms[j].y.value, z=0.01)
+    ref = _hooked(pbso4, warm, lambda ref: ref.set_values({f"phases.0.atoms.{j}.dof.2": 0.02}))
+    assert ref.structure.phases[0].atoms[j].z.value == warm.atoms[j].z.value
+    (d,) = [d for d in ref._twin_findings if d.code == "SITE_TWINS_MERGED"]
+    assert "the value the constrain hook gave z was not kept" in d.message
 
 
 def test_a_tie_through_a_scaled_dof_rescales_its_target_and_its_constant():
