@@ -604,6 +604,10 @@ def _phase_comment(phase) -> str:
     facts = phase_facts(phase, 0)
     if "error" in facts:
         return f"{phase.space_group}: unresolvable symbol"
+    if facts.get("setting_error"):
+        # a list no tabulated setting names (#1688): the facts it gives alone
+        return (f"{phase.space_group}: {facts['n_operations']} operations, "
+                f"{facts['crystal_system']}, no tabulated setting")
     if facts["n_operations"] is not None:
         # an operation list has no number of its own: the one quoted is its
         # closest type's, and the line says so rather than naming it

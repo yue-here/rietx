@@ -54,7 +54,7 @@ for c in arm.candidates[:3]:
 | `SatelliteCandidate.star_size` | arms of the star of k | |
 | `SatelliteCandidate.minus_k_distinct` | whether −k is a second vector | false when 2k is a reciprocal-lattice vector; the test respects centring. in the default candidate set only (⅓ ⅓ 0) and (⅓ ⅓ ½) on a hexagonal lattice are true, since 2k is not a lattice vector there |
 
-The candidate set is enumerated, not searched: the zone-boundary vectors where k ≡ −k on the phase's own lattice (2k a reciprocal-lattice vector), plus (⅓ ⅓ 0) and (⅓ ⅓ ½) on a hexagonal or trigonal lattice, one per star.
+The candidate set is enumerated, not searched: the zone-boundary vectors where k ≡ −k on the phase's own lattice (2k a reciprocal-lattice vector), plus (⅓ ⅓ 0) and (⅓ ⅓ ½) on a hexagonal P lattice, one per star. These two are the K and H points, which an R lattice does not have in either setting. A child that states its cell through a parent (`Phase.parent_cell`) takes them from the parent, carried into its own axes.
 On a primitive lattice those are {0, ½}³ without the origin; on a centred one they are not, and F adds the X points (1 0 0), (0 1 0) and (0 0 1).
 An incommensurate k is outside it, and so is any commensurate k it does not list, so a good pattern can score nothing.
 `solve_magnetic` takes another candidate set through `generator=`.
@@ -190,7 +190,7 @@ print(row.magnitude, row.magnitude_esd, row.supported, row.unmeasured_directions
 
 | Field | Is | Reads as |
 |---|---|---|
-| `MomentEvidence.phase`, `MomentEvidence.atom` | which site | the labels you gave, which may repeat across phases |
+| `MomentEvidence.phase`, `MomentEvidence.atom` | which site | the labels you gave, which may repeat across phases. A phase that states its cell through a parent (`Phase.parent_cell`) is named with the parent's setting, the transform and its magnetic group's BNS number, each with its crystal system |
 | `MomentEvidence.path` | the name of the site's modulus, a `phases.*.atoms.*.moment.dof0` parameter | the key to the same number in `RefinementResult.parameters` |
 | `MomentEvidence.ion` | the form-factor key in force | |
 | `MomentEvidence.magnitude`, `MomentEvidence.magnitude_esd` | the refined modulus and its esd, μ<sub>B</sub> | the esd is copied from `RefinementResult.parameters`, Bérar-Lelann inflated like every esd; `None` when the block did not refine |
@@ -251,6 +251,8 @@ Such an angle carries its profile interval in place of an esd ([How to quote a p
 After the last stage, a single-pattern fit runs `Refinement.profile_interval` for each angle the test left out, stepping from its half-width, and stores the answer on the row as `RefinedParameter.interval`.
 `MOMENT_ANGLE_STATIONARY` then gives each angle's distance from the direction and says whether the interval includes it.
 Where it does, the data cannot tell the moment from one along that direction.
+For a phase that states its cell through a parent (`Phase.parent_cell`), both findings name the direction, and the axis of a flat rotation, as the parent's lattice direction first with this cell's beside it.
+They leave the direction out where the round moved a variable of yours, or where the site's other angle is tied.
 
 The modulus of each such site gets its profile interval too, on its own row.
 Its esd stays on the row, and it assumes the angles sit on the direction.
