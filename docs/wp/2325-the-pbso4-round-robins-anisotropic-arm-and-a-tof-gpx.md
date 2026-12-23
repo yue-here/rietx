@@ -130,7 +130,7 @@ the Table 9 arm reporting each β's distance from its reference.
 
 ## Handover log
 
-- **2026-12-23** — by a ghostshift runner (PR #PRNUM). Hill's PbSO₄ round robin now tests
+- **2026-12-23** — by a ghostshift runner (PR #2540). Hill's PbSO₄ round robin now tests
   rietx's anisotropic displacements, and what the published β_ij mean is settled. On the
   neutron pattern, 18 of the 22 values fall inside the range six participants reported. The
   four others miss by less than half of the fit's own esd. With the peaks' low-angle foot
