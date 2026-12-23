@@ -1,0 +1,2 @@
+- **The GUI says what reading a CIF changed** (WP-1933).
+  A CIF that leaves out a cell length, or states an angle its space group does not allow, was corrected with nothing on screen. New project now has a line under the phase, and the Report tab keeps a row that the status bar counts. The row survives a reopen, and undoing the step that read the file takes it away. An instrument profile does the same. A pattern file's warnings, and those of a series' files, now show beside the file.

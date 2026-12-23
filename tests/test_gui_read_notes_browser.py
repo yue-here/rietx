@@ -135,8 +135,14 @@ def test_rutile_without_b_says_so_before_and_after_create(window, files, tmp_pat
 
 def test_a_file_that_needed_no_change_shows_nothing(window, files, tmp_path):
     page = window
-    dialog = _dialog(page, files, cif="whole.cif")
+    # rutile without b, taken out again for the file that states it
+    dialog = _dialog(page, files, cif="rutile.cif")
     phases = _part(dialog, "Phases")
+    expect(phases.get_by_text(FILLED)).to_be_visible()
+    phases.get_by_role("button", name="Remove this phase").click()
+    phases.get_by_role("button", name="Add phase").click()
+    _pick(page, phases.get_by_role("menuitem", name="From a CIF…").click, files / "whole.cif")
+    phases.get_by_text("whole.cif").wait_for()
     expect(phases.locator(".nbody > p.warn")).to_have_count(0)
     expect(phases.get_by_text("How the file was read")).to_have_count(0)
     _create(page, dialog, tmp_path)

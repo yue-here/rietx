@@ -28,7 +28,7 @@ links. An entry given in a session and recorded nowhere else is marked (recorded
 
 A call in one of these areas goes to the person named, even when the answer looks clear.
 An area becomes a trigger after two of his reversals in it, or when he says so. Claude's
-log of the reversals is kept outside the repo; the trigger each one makes is written here.
+log of them is kept outside the repo; each trigger is written here.
 
 - **2026-11-16, Yue.** Thresholded verdicts over fit metrics or residuals. This covers an
   automatic action, warning, retry or summary line that fires on a tuned threshold. On his
@@ -82,8 +82,7 @@ log of the reversals is kept outside the repo; the trigger each one makes is wri
   apply: Claude's reading. (recorded here)
 - **2026-11-22, Yue.** He withdrew a rule a session had made of his wording note: "program
   names isn't really a rule, it just felt weird there." A wording note applies where it was
-  given. Widening one is reading into his words a meaning they do not state, which his own
-  instructions already send to him. A reported defect is different: its siblings are found
+  given. A reported defect is different: its siblings are found
   and fixed. A second reversal in the same area came on 2026-12-02: sessions had widened
   his API-naming delegation (§ Delegations) to every name, and he kept it to the names it
   was given for. So a ruling of his applies to the case it was given for, and widening one
@@ -107,7 +106,7 @@ Claude, and listed under **Settled for you**.
   diagnostic text, result and report fields) are settled in their PR with a blind check. He
   reads the whole diff once per release. Source: [RELEASING.md](RELEASING.md) step 2.
 - **2026-11-22, Yue.** A row settled by Claude under an explicit delegation of his counts as
-  his approval: `approved_by` stays `"maintainer"` and its date is the settlement's. Source:
+  his approval: `approved_by` stays `"maintainer"` and its date is the settlement's.
   [WP-2238](wp/2238-the-decision-funnel.md).
 - **2026-10-31, Yue.** Clear-cut pull requests may always be merged. Releases and tags stay
   his. (recorded here)
@@ -247,7 +246,8 @@ These files carry his rulings and are the authority.
 - The GUI: `gui/STYLE.md`, each rule tagged with his ruling and date, and
   [gui-overhaul.md § The rebuild](milestones/gui-overhaul.md#the-rebuild) (autosave, caveats
   shown beside Adopt and never gating it, the prototype as the ruling for every visible
-  difference).
+  difference). What reading a file changed shows where it is chosen and in Report
+  (2026-12-23, [WP-1933](wp/1933-the-cif-module-beyond-the-structure-block.md)).
 - Series: [series.md § The rules](milestones/series.md#the-rules) and § Ruled after the open.
 - Parametric refinement: [parametric.md § Scope](milestones/parametric.md#scope) (machinery
   for expert users on rietx's own terms, never TOPAS parity).
