@@ -35,14 +35,15 @@ def test_fitting_an_all_zero_pattern_raises_by_name_before_any_work():
     with pytest.raises(ValueError,
                        match=r"Refinement\.fit\(\): every one of this "
                              r"pattern's 2100 counts is zero"):
-        _refinement().fit(_pattern(np.zeros_like(TT)), events=events.append)
+        _refinement().fit(_pattern(np.zeros_like(TT)), events=events.append,
+                          plan="mccusker_default")
     assert events == [], "refused after the run had started"
 
 
 @pytest.mark.parametrize("mode", ["lebail", "pawley"])
 def test_the_structure_free_modes_refuse_it_too(mode):
     with pytest.raises(ValueError, match="counts is zero"):
-        _refinement().fit(_pattern(np.zeros_like(TT)), mode=mode)
+        _refinement().fit(_pattern(np.zeros_like(TT)), mode=mode, plan="mccusker_default")
 
 
 def test_run_stage_and_suggest_refuse_it():
@@ -59,7 +60,7 @@ def test_run_stage_and_suggest_refuse_it():
 def test_a_window_that_leaves_only_zeros_names_where_the_counts_are():
     y = np.where(TT > 20.0, 100.0, 0.0)
     with pytest.raises(ValueError) as info:
-        _refinement().fit(_pattern(y), two_theta_limits=(3.0, 19.0))
+        _refinement().fit(_pattern(y), two_theta_limits=(3.0, 19.0), plan="mccusker_default")
     msg = str(info.value)
     assert "the 1601 channels this fit would take, from 3° to 19°" in msg
     assert "counts lie between 20.01° and 23.99°" in msg
@@ -89,7 +90,7 @@ def test_a_refused_fit_keeps_the_refit_state():
     ref = _refinement()
     ref._refit_key, ref._refit_frees = "sentinel", frozenset()
     with pytest.raises(ValueError, match="counts is zero"):
-        ref.fit(_pattern(np.zeros_like(TT)))
+        ref.fit(_pattern(np.zeros_like(TT)), plan="mccusker_default")
     assert ref._refit_key == "sentinel"
 
 
@@ -107,7 +108,7 @@ def test_a_joint_fit_names_the_histogram():
     joint = JointRefinement(make_lab6(), [ins, ins.model_copy(deep=True)])
     with pytest.raises(ValueError,
                        match=r"JointRefinement\.fit\(\), pattern 1 of 2"):
-        joint.fit([good, _pattern(np.zeros_like(TT))])
+        joint.fit([good, _pattern(np.zeros_like(TT))], plan="mccusker_default")
 
 
 def test_predict_still_evaluates_on_a_grid_of_zeros():

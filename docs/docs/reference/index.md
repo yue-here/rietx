@@ -10,10 +10,11 @@ Most of them are built from the code that owns their facts, so they match the ve
 - [The instrument](instrument.md) gives the fields of `Instrument`: its constructors, the X-ray, neutron and time-of-flight sources, the geometry, the peak width, the background and declared extra peaks.
 - [Background models](background.md) gives the fields of the four background models: a Chebyshev polynomial, a P-spline, a measured curve plus a polynomial, and a manual background through points you place.
 - [Pattern files](pattern-files.md) gives the formats `read_pattern` opens, where each takes its esds, and what each reader repairs, reports or refuses, time-of-flight banks included.
-- [Structure files](structure-files.md) gives what a CIF and a magnetic CIF read and write, and how a magnetic phase crosses to and from TOPAS and FullProf.
+- [Structure files](structure-files.md) gives what a CIF and a magnetic CIF read and write.
 - [Instrument files](instrument-files.md) gives the instrument profile, the GSAS-I `.prm` and `.iparm` and the GSAS-II `.instprm`, with what each reader converts and refuses.
 - [Refinement files from other programs](foreign-files.md) gives what `read_project_model` reads from a GSAS-II, GSAS, TOPAS or FullProf refinement, how it recognises each format, and which TOPAS constructs it carries.
 - [Files written for other programs](foreign-writers.md) gives what the TOPAS, FullProf, GSAS and GSAS-II writers put in a file, and what each refuses.
+- [Magnetic phases in TOPAS and FullProf files](foreign-magnetic.md) gives how a magnetic phase crosses to and from a TOPAS `.inp` and a FullProf `.pcr`.
 - [Models of other programs' files](foreign-models.md) gives the fields of `TopasModel`, `FullProfModel`, `GsasModel` and `Gsas2Model`.
 - [Pattern diagnostics](pattern-diagnostics.md) gives each field `diagnose` measures on a pattern before a fit, and the two low-angle checks a fit adds.
 - [Parameter map](parameters.md) lists the refinable parameters of the phases and the named variables, grouped by what each does.
@@ -23,7 +24,8 @@ Most of them are built from the code that owns their facts, so they match the ve
 - [Plan presets](plans.md) draws each preset's stages.
 - [Stage tolerances](stopping.md) gives when each stage stops: the tolerance on the fall in cost, and the shift test on the last stage.
 - [The refinement](refinement.md) gives the calls that run a fit and where each setting goes, the fit modes, the plan and stage objects and their stored form, what each stage records, the guard findings, the event stream, cancellation and the provenance record.
-- [Magnetic refinement](magnetic.md) gives the satellite test for unexplained intensity, the moment and magnetic space group fields, what the report says about a moment, the magnetic peak width, and `solve_magnetic` with its answer types.
+- [Magnetic refinement](magnetic.md) gives the satellite test for unexplained intensity, the moment and magnetic space group fields, what the report says about a moment, and `solve_magnetic` with its answer types.
+- [Magnetic peak width](magnetic-width.md) gives `Phase.magnetic_lor_size` and `Phase.magnetic_lor_strain`, the `magnetic_width` preset, and the diagnostics that say whether a width is needed and measured.
 - [Peak lists for indexing](peaks.md) gives what `pick_peaks` and `fit_peaks` return and refuse, the fields of a `PeakList` and an `ObservedPeak`, the peak flags, and whether a list can be indexed, with its systematic-shift screen.
 - [The indexing search and its result](indexing.md) gives what `index_pattern` takes and refuses, its engines, presets and search settings, and the fields of an `IndexingResult` and each `CellCandidate`, with the confidence gate and its caveats.
 - [Indexing evidence and the route to a phase](indexing-evidence.md) gives the evidence view of an indexing result, the figures drawn from it, and how a candidate cell becomes a phase to refine.
@@ -74,6 +76,7 @@ structure-files
 instrument-files
 foreign-files
 foreign-writers
+foreign-magnetic
 foreign-models
 pattern-diagnostics
 parameters
@@ -84,6 +87,7 @@ plans
 refinement
 stopping
 magnetic
+magnetic-width
 peaks
 indexing
 indexing-evidence

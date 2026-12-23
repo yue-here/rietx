@@ -17,7 +17,9 @@ for each part (statistic, threshold, action); per constant and default its role,
 decides, the dataset it was measured on, and a proposed tier with the evidence. A proposal
 is this WP's reading for the maintainer's batch, never a ruling: no row of the audit table
 moves here. The script stops on an item with no judgement, on a judgement the tree no longer
-has, and on a hand-written text cut short (WP-2006's rule).
+has, and on a hand-written text cut short (WP-2006's rule). A row still `unaudited` also carries
+`settles`, one sentence on what would settle it (2026-12-23); the script stops where one is
+missing, and where a settled row keeps one.
 """
 from __future__ import annotations
 
@@ -360,8 +362,16 @@ def build() -> dict:
              | {f"defaults:{k}:{f}": v[f] for k, v in jd.items() for f in ("decides", "evidence")}
              | {f"{g}:{k}:question": v["question"] for g, jj in (("codes", jc), ("constants", jk),
                                                                 ("defaults", jd))
-                for k, v in jj.items() if v.get("question")})
+                for k, v in jj.items() if v.get("question")}
+             | {f"{g}:{k}:settles": v["settles"] for g, jj in (("codes", jc), ("constants", jk),
+                                                               ("defaults", jd))
+                for k, v in jj.items() if "settles" in v})
     bad = [k for k, t in texts.items() if cut(t)]
+    # a row still unaudited says what would settle it, and no other row does
+    tiers = {**{c: rows[c].tier for c in wanted if c in rows},
+             **{c["name"]: c["tier"] for c in consts}, **{r.name: r.tier for r in defaults}}
+    bad += [f"{k}:settles" for k, v in (jc | jk | jd).items()
+            if ("settles" in v) != (tiers.get(k) == "unaudited")]
     bad += [f"codes:{k}:kind" for k, v in jc.items() if v["kind"] not in KINDS]
     bad += [f"codes:{k}:{p}" for k, v in jc.items() for p in ("statistic", "threshold", "action")
             if v[p] not in TIERS]
@@ -388,7 +398,7 @@ def build() -> dict:
                       "tests_naming_it": tests.get(c, 0),
                       **{k: j[k] for k in ("condition", "kind", "statistic", "threshold", "action",
                                            "measured_on", "evidence")},
-                      "question": j.get("question", "")})
+                      "question": j.get("question", ""), "settles": j.get("settles", "")})
     crows = []
     for c in consts:
         j = jk[c["name"]]
@@ -397,10 +407,11 @@ def build() -> dict:
                       "tier_now": c["tier"],
                       "read_by": rd.get(c["name"], []),
                       **{k: j[k] for k in ("role", "decides", "measured_on", "proposed", "evidence")},
-                      "question": j.get("question", "")})
+                      "question": j.get("question", ""), "settles": j.get("settles", "")})
     drows = [{"name": r.name, "value": repr(r.value), "tier_now": r.tier,
               **{k: jd[r.name][k] for k in ("decides", "proposed", "evidence")},
-              "question": jd[r.name].get("question", "")} for r in defaults]
+              "question": jd[r.name].get("question", ""),
+              "settles": jd[r.name].get("settles", "")} for r in defaults]
     counts = {
         "codes": len(codes),
         "codes_by_tier_now": dict(Counter(str(r["tier_now"]) for r in codes)),
@@ -432,7 +443,7 @@ def main() -> None:
         return
     inv = build()
     (HERE / "inventory.json").write_text(json.dumps(inv, indent=1, ensure_ascii=False) + "\n",
-                                         encoding="utf-8")
+                                         encoding="utf-8", newline="\n")
     print(json.dumps(inv["counts"], indent=1))
 
 

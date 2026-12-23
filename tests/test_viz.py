@@ -50,7 +50,7 @@ def fitted():
     pattern = synthesize()
     pattern.excluded_regions = [EXCLUDED]
     structure, ins = perturbed_models()
-    result = rx.Refinement(structure, ins, history=False).fit(pattern)
+    result = rx.Refinement(structure, ins, history=False).fit(pattern, plan="mccusker_default")
     return pattern, result
 
 
@@ -361,7 +361,8 @@ def test_a_result_names_the_radiation_its_fit_used(radiation, label):
     rule."""
     def preset():
         return rx.Instrument.bragg_brentano(radiation=radiation)
-    result = rx.Refinement(make_lab6(), preset(), history=False).fit(_lab6_on(preset()))
+    result = rx.Refinement(make_lab6(), preset(), history=False).fit(_lab6_on(preset()),
+                                                                     plan="mccusker_default")
     assert result.radiation.kind == "xray_cw"
     assert result.plot().get_axes()[0].get_xlabel() == label
     # the record survives a save

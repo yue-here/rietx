@@ -87,7 +87,8 @@ a finding.
    would act otherwise, and in what situation? Think of a different
    instrument, specimen or experiment, and of what the established programs
    do (GSAS-II, FullProf, TOPAS, RIETAN-FP, BGMN, MAUD, EasyDiffraction;
-   the rule's tier 2). For the second kind: does it rank with its evidence, and pick
+   for indexing alone, DICVOL, ITO, TREOR and McMaille too; the rule's
+   tier 2). For the second kind: does it rank with its evidence, and pick
    only in Rule 1's two cases? For the third: does it report the number and
    stop?
 4. The case for acting. Would every competent refiner act here anyway? What
@@ -97,7 +98,9 @@ a finding.
 5. Which tier, with its source? For tier 2, what the cited program does *by
    default*, and whether you checked that in this repository or recall it. A
    dissenting program keeps a statistic, threshold or default at tier 2; a
-   choice outside the range of the seven must name its reason.
+   choice outside the range of the seven must name its reason. An indexing
+   program counts for an indexing row only, where it makes the same choice and
+   its manual or source has been read.
    For `invariant`, the test asserting its margin, by file and name, or say
    that none exists.
 6. For a search heuristic: the benchmark, its known answers and families,

@@ -539,6 +539,36 @@ def test_sample4_microabsorption_characterised_not_hidden():
 
 # -- PONKCS: corundum as a phase of no known structure -----------------------
 
+#: Fluorite's weight fraction over zincite's, divided by the weighed ratio, as
+#: three programs published it on sample 1.  It needs no corundum, so it reads
+#: the same in a PONKCS fit and an all-Rietveld one.  Reported beside rietx's,
+#: never a bar: no paper states the displacement parameters' protocol (ruled
+#: 2026-12-22, WP-2321).  TOPAS from the refined scales and ZMV of Scarlett &
+#: Madsen (2006), Table I; KoalaRiet and SR5 from Madsen et al. (2001), Table 1,
+#: the organisers' fits to their own data.  SR5's is the range over 1d-1h.
+PUBLISHED_FL_ZN = {
+    "TOPAS": {"cpd-1e": 0.9986},
+    "KoalaRiet": {"cpd-1d": 1.004, "cpd-1e": 1.010, "cpd-1f": 1.004,
+                  "cpd-1g": 1.005, "cpd-1h": 1.011},
+    "SR5": (0.978, 0.998),
+}
+
+
+def _fl_zn_report(ratios: dict[str, float]) -> str:
+    """rietx's fluorite-to-zincite ratios beside the published ones, on the
+    mixtures where every phase is 13 wt % or more."""
+    majors = [s for s in ratios if min(WEIGHED[s].values()) > 13.0]
+    lines = ["fluorite/zincite over the weighed ratio (a report, no pass bar)",
+             "  " + "program".ljust(10) + "".join(s[4:].rjust(8) for s in majors)]
+    for name, row in {"rietx": ratios, **PUBLISHED_FL_ZN}.items():
+        if isinstance(row, tuple):
+            cells = f"   {row[0]:.3f} to {row[1]:.3f} over the five"
+        else:
+            cells = "".join((f"{row[s]:.3f}" if s in row else "-").rjust(8) for s in majors)
+        lines.append("  " + name.ljust(10) + cells)
+    return "\n".join(lines)
+
+
 @pytest.mark.slow
 def test_sample1_ponkcs_calibrated_on_1e_measures_every_mixture():
     """Scarlett & Madsen (2006) Example 1, on the round robin it was built on.
@@ -559,6 +589,10 @@ def test_sample1_ponkcs_calibrated_on_1e_measures_every_mixture():
     weighed value (its Fig. 4); rietx's is inside that on four of eight
     mixtures, so the bands below are the suite's participant-spread bands,
     and the TOPAS figure is reported here, not asserted.
+
+    Fluorite against zincite is printed beside three programs' published
+    ratios (``pytest -s``, :data:`PUBLISHED_FL_ZN`), and nothing about it is
+    asserted.
     """
     _require_data()
     from rietx.schemas.instrument import Dispersion
@@ -586,6 +620,7 @@ def test_sample1_ponkcs_calibrated_on_1e_measures_every_mixture():
                                   weighed=WEIGHED["cpd-1e"])
     assert cal.stderr is not None and 0.0 < cal.stderr < 0.05 * cal.cell_mass
 
+    fl_zn = {}
     for sample in SAMPLE1:
         _r, result = fit(sample, [cal.calibrated_phase.model_copy(deep=True),
                                   zincite_phase(), fluorite_phase()])
@@ -600,3 +635,7 @@ def test_sample1_ponkcs_calibrated_on_1e_measures_every_mixture():
         row = next(r for r in result.qpa.phases if r.name == "corundum")
         assert row.cell_mass_calibration is not None
         assert row.weight_fraction_stderr is not None
+        weighed = WEIGHED[sample]
+        fl_zn[sample] = (got["fluorite"] / got["zincite"]
+                         * weighed["zincite"] / weighed["fluorite"])
+    print("\n" + _fl_zn_report(fl_zn))

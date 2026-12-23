@@ -44,6 +44,7 @@ from rietx.indexing.consensus import (
     supercell_checks,
 )
 from rietx.indexing.engines import (
+    EngineResult,
     SearchSpec,
     agreement,
     corroborated,
@@ -323,25 +324,18 @@ def test_two_high_candidates_are_not_a_singleton():
 
     codes = {d.code for d in index_diagnostics(result)}
     assert "INDEX_MULTIPLE_SOLUTIONS" in codes
-    assert "INDEX_ABSTAINED" in codes
 
 
-def test_the_abstention_names_the_refuting_caveats_the_gate_uses():
-    """The suggestion's list of caveats to act on first is read off the gate's
-    own set, so it cannot keep naming one the gate moved to a cap (C3 moved
-    ``predicted_but_absent``)."""
+def test_only_an_empty_list_is_reported_as_no_cell():
+    """A listed candidate prints its own grade and caveats, so no diagnostic
+    judges the list; an empty one is an error (WP-2007)."""
     from rietx.indexing.diagnostics import index_diagnostics
-    from rietx.schemas.indexing import INDEX_REFUTING_CAVEATS
 
-    a, b = _candidate(TRUE_A), _candidate(2 * TRUE_A)
-    for cand in (a, b):
-        cand.confidence = "high"
-    text = next(d.suggestion for d in index_diagnostics(_result([a, b]))
-                if d.code == "INDEX_ABSTAINED")
-    refuting_part = text.split("(")[1].split(")")[0]
-    named = {w.strip() for w in refuting_part.split(",")}
-    assert named == INDEX_REFUTING_CAVEATS
-    assert "predicted_but_absent" not in refuting_part
+    listed = {d.code for d in index_diagnostics(_result([_candidate(TRUE_A)]))}
+    assert "INDEX_ABSTAINED" not in listed
+    (empty,) = [d for d in index_diagnostics(_result([]))
+                if d.code == "INDEX_ABSTAINED"]
+    assert empty.level == "error" and "search_complete" in empty.suggestion
 
 
 def test_an_ambiguous_winner_is_not_a_singleton():
@@ -560,6 +554,134 @@ def test_the_reported_cap_is_applied_after_the_merge_and_says_what_it_dropped(
     assert len(truncated) == 1
     assert "ranked below it" in truncated[0].message
     assert truncated[0].level == "info"
+
+
+def test_an_engines_first_cell_is_reported_or_named_when_the_cap_fills(
+        cubic_peaks):
+    """WP-2112 — the reported cap, filled by corroborated cells, against one
+    engine's rank 1 that no other engine found.
+
+    Devitrite (#1375) never filled the cap: the most any re-run merged was four
+    lattices.  This list fills it on purpose.  A wide cubic dichotomy pass gives
+    nineteen distinct lattices.  The true cell is handed to ``svd`` alone, as its
+    rank 1; the other eighteen are handed to ``dichotomy`` and ``trial_error``
+    both, so every one of them is corroborated.  The positive arms come first:
+    with equal agreement the panel ranks the truth first, so whatever drops it
+    is the corroboration key, not its figures of merit; and a cap with room
+    reports it.
+
+    The WP's close condition is either branch: the cell is in the reported
+    list, or the truncation diagnostic names the unit whose first choice went.
+    The ranking keeps corroboration first (WP-1046), so it is the second:
+    ``INDEX_CANDIDATES_TRUNCATED`` names ``svd:cubic`` and says no other engine
+    found that cell, while the two units whose first cell was reported go
+    unnamed.  On ``main`` before WP-2112 it was neither, and this row was a
+    strict xfail.
+    """
+    from dataclasses import replace
+
+    from rietx.indexing.dichotomy import search_dichotomy
+
+    spec = SearchSpec(systems=("cubic",), min_d_axis=2.0, max_d_axis=16.0,
+                      max_volume=4000.0, shift_allowance_deg=1e-9,
+                      budget_seconds=120.0)
+    found = search_dichotomy(cubic_peaks, spec=spec).candidates
+    truth = [c for c in found if c.centring == "P"
+             and abs(c.cell[0] - TRUE_A) < 1e-3]
+    assert len(truth) == 1
+    others = [c for c in found if c is not truth[0]]
+    assert len(others) > spec.max_candidates, "the list must fill the cap"
+
+    # the positive arm: one finder each, so the panel alone orders them
+    panel = rank_candidates([replace(c, fom=[], found_by=[]) for c in found],
+                            cubic_peaks, max_candidates=len(found),
+                            shortlist=None)
+    assert panel[0].cell == truth[0].cell
+
+    def engine(name, cands):
+        return EngineResult(
+            engine=name, systems_searched=("cubic",),
+            search_complete={"cubic": True},
+            candidates=[replace(c, engine=name, fom=[], found_by=[])
+                        for c in cands])
+
+    # a cell whose reduction fails joins no merge group, so it is no unit's
+    # first cell: listed first under its own system, it is passed over and
+    # not named (and, unplaced, it once raised a KeyError here)
+    unreducible = replace(truth[0], system="tetragonal",
+                          fit=replace(truth[0].fit, af=np.zeros(6)))
+
+    def results():
+        return [engine("dichotomy", others), engine("trial_error", others),
+                engine("svd", [unreducible, *truth])]
+
+    # a cap with room reports the lone cell, so ``reported`` below can fire
+    roomy = consensus(results(), cubic_peaks, ambiguity=False,
+                      spec=replace(spec, max_candidates=len(found)))
+    assert sum(c.found_by == ["svd"] for c in roomy.candidates) == 1
+    assert not any(d.code == "INDEX_CANDIDATES_TRUNCATED"
+                   for d in roomy.diagnostics)
+
+    outcome = consensus(results(), cubic_peaks, spec=spec, ambiguity=False)
+    assert len(outcome.candidates) == spec.max_candidates
+    assert all(c.found_by == ["dichotomy", "trial_error"]
+               for c in outcome.candidates)
+    assert not any(c.found_by == ["svd"] for c in outcome.candidates)
+
+    truncated = [d for d in outcome.diagnostics
+                 if d.code == "INDEX_CANDIDATES_TRUNCATED"]
+    assert len(truncated) == 1
+    assert truncated[0].where == ["svd:cubic"]
+    assert ("The first cell of svd:cubic was found by that engine alone and "
+            "is not in the list.") in truncated[0].message
+    assert f"{len(found)} distinct lattices" in truncated[0].message
+
+
+def test_the_inlier_retrys_first_cell_is_named_too(cubic_peaks, monkeypatch):
+    """The inlier retry puts the first pass's cells ahead of its own, so a unit
+    then has two first cells, one per pass, and the second sat mid-list where
+    the clause did not look.  Here svd's first pass returns a cell the retry
+    corroborates, which is reported, and its retry ranks the truth first and
+    alone, which the cap cuts.
+    """
+    from dataclasses import replace
+
+    from rietx.indexing import engines
+    from rietx.indexing.dichotomy import search_dichotomy
+
+    peaks = cubic_peaks.model_copy(deep=True)
+    # a list of one intensity has no anchor lines, and then no retry runs
+    for i, peak in enumerate(peaks.peaks):
+        peak.intensity = 1000.0 if i % 3 == 0 else 150.0
+    spec = SearchSpec(systems=("cubic",), min_d_axis=2.0, max_d_axis=16.0,
+                      max_volume=4000.0, shift_allowance_deg=1e-9,
+                      budget_seconds=120.0)
+    found = search_dichotomy(cubic_peaks, spec=spec).candidates
+    truth = [c for c in found if c.centring == "P"
+             and abs(c.cell[0] - TRUE_A) < 1e-3]
+    others = [c for c in found if c is not truth[0]]
+
+    def stub(name, first, retry):
+        def search(_peaks, *, spec, **_kw):
+            cands = first if spec.n_unindexed is None else retry
+            return EngineResult(
+                engine=name, systems_searched=("cubic",),
+                search_complete={"cubic": True},
+                candidates=[replace(c, engine=name, fom=[], found_by=[])
+                            for c in cands])
+        monkeypatch.setitem(engines._REGISTRY, name, search)
+
+    stub("dichotomy", [], others)
+    stub("trial_error", [], others)
+    stub("svd", others[:1], truth)
+    result = index_pattern(peaks, spec=spec, validate=False,
+                           engines=("dichotomy", "trial_error", "svd"))
+    assert any(d.code == "INDEX_INLIER_RETRY" for d in result.diagnostics)
+    assert not any(c.found_by == ["svd"] for c in result.candidates)
+    truncated = [d for d in result.diagnostics
+                 if d.code == "INDEX_CANDIDATES_TRUNCATED"]
+    assert [d.where for d in truncated] == [["svd:cubic"]]
+    assert "found by that engine alone" in truncated[0].message
 
 
 def test_the_expensive_checks_cover_every_promotable_candidate():
@@ -1080,7 +1202,7 @@ def test_a_failed_check_reports_nothing_measured(lab6_pattern, monkeypatch):
                               validated=True, provenance=Provenance(package_version="t")))
     assert "Pawley check failed" in text and "reflections absent" not in text
     codes = {d.code for d in candidate_diagnostics(cand)}
-    assert not codes & {"INDEX_PREDICTED_BUT_ABSENT", "INDEX_IMPURITY_LINES"}
+    assert "INDEX_PREDICTED_BUT_ABSENT" not in codes
 
     matplotlib.use("Agg")
     fig = plot_validation(failed)
@@ -1234,7 +1356,7 @@ def test_a_peaks_only_run_abstains_by_declaration(cubic_peaks):
     assert top.confidence == "medium"
     assert top.confidence_caveats == ["not_validated"]
     codes = {d.code for d in result.diagnostics}
-    assert {"INDEX_NOT_VALIDATED", "INDEX_ABSTAINED"} <= codes
+    assert "INDEX_NOT_VALIDATED" in codes and "INDEX_ABSTAINED" not in codes
 
 
 def test_a_short_clean_list_is_searched_ranked_and_capped():

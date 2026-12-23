@@ -59,6 +59,7 @@ from .layer2 import (
     resolution_limited_action,
     suggest_actions,
     texture_actions,
+    unidentified_phase,
 )
 from .localisation import (
     cumulative_chi2,
@@ -67,6 +68,7 @@ from .localisation import (
     weighted_residual,
 )
 from .magnetic import analyse_moments, flat_rotation_fired
+from .residual_structure import background_bulge, replica_scan, structured_residual
 from .satellites import analyse_satellites
 from .schemas import (
     LEBAIL_GAP_NOTABLE,
@@ -104,8 +106,11 @@ from .schemas import (
     StrainAnalysis,
     SuggestedAction,
     TextureAnalysis,
+    TOFRegion,
+    TOFUnmatchedPeak,
     TrendAnalysis,
     TrendTemplate,
+    UnidentifiedPhase,
     UnmatchedPeak,
     VerificationOutcome,
 )
@@ -149,8 +154,11 @@ __all__ = [
     "StrainAnalysis",
     "SuggestedAction",
     "TextureAnalysis",
+    "TOFRegion",
+    "TOFUnmatchedPeak",
     "TrendAnalysis",
     "TrendTemplate",
+    "UnidentifiedPhase",
     "UnmatchedPeak",
     "VerificationOutcome",
     "abstention_flavour",
@@ -164,6 +172,7 @@ __all__ = [
     "assess_identifiability",
     "attribute_regions",
     "background_actions",
+    "background_bulge",
     "background_clause",
     "block_collinearity",
     "block_comparison",
@@ -191,10 +200,12 @@ __all__ = [
     "predict_then_verify",
     "recipe",
     "reindex_action",
+    "replica_scan",
     "residual_peak_indices",
     "resolution_limited_action",
     "split_localisation",
     "stage_for",
+    "structured_residual",
     "suggest_actions",
     "texture_actions",
     "too_flexible",
@@ -368,7 +379,8 @@ def build_report(result: RefinementResult, *, model=None, values=None,
                  structure=None, instrument=None, held: list[str] | None = None,
                  top_n: int = 15, match_tol_deg: float = LAYER0_MATCH_TOL_DEG,
                  min_peak_sigma: float = 5.0,
-                 covariance: tuple | None = None) -> FitReport:
+                 covariance: tuple | None = None,
+                 instrument_y_refined: bool | None = None) -> FitReport:
     """Build the report, going as deep as the inputs allow.
 
     Parameters
@@ -406,6 +418,10 @@ def build_report(result: RefinementResult, *, model=None, values=None,
         powder-degenerate moment pair whose moduli lie on a discarded
         direction still folds into its quadrature sum when the data determine
         that sum (WP-2230); without it such a pair is left unfolded.
+    instrument_y_refined:
+        Whether the ``instrument.profile.y`` in ``values`` was refined on this
+        pattern, copied to each :class:`~rietx.report.schemas.StrainAnalysis`.
+        ``Refinement.report()`` reads it off the stages that ran.
 
     ``model`` without ``structure`` and ``instrument`` is refused, except for a
     Pawley model, whose intensity block is the solve's and is read as it is.
@@ -430,8 +446,11 @@ def build_report(result: RefinementResult, *, model=None, values=None,
 
         plan = resolve_plan(plan, result.mode,
                             model.geometry_kind if model is not None else None)
+    # a bank's census reads its matching radius off the model's drawn widths
+    # (#1978), so the model goes in; a scan's Layer 0 does not read it
     report = build_layer0(result, top_n=top_n, match_tol_deg=match_tol_deg,
-                          min_peak_sigma=min_peak_sigma)
+                          min_peak_sigma=min_peak_sigma, model=model,
+                          values=values)
     # Soft-restraint deviations are model-free (carried from the result), so they
     # surface even at Layer 0 — a restraint fighting the data is worth reporting
     # regardless of whether the fit is mature enough to linearise.
@@ -510,7 +529,7 @@ def build_report(result: RefinementResult, *, model=None, values=None,
         covariance=covariance)
     if result.axis == "tof":
         # **Layer 1 and Layer 2 do not run on a flight-time fit, and the
-        # report says so rather than returning an empty action list.**  Three
+        # report says so rather than returning an empty action list.**  Two
         # independent reasons, each fatal on its own, and none of them is that
         # the physics is missing:
         #
@@ -521,7 +540,9 @@ def build_report(result: RefinementResult, *, model=None, values=None,
         #   different functions, not the same ones read on another axis.
         # * It builds them from ``model.derivative_bases``, which a bank
         #   refuses by name: its Jacobian is finite-difference.
-        # * It has no regions to attribute anyway — Layer 0 abstained above.
+        #
+        # Layer 0's regions are in ``tof_regions``, in µs, which neither of
+        # those can read (#1978).
         #
         # Layer 2's actions are projections of Layer 1's evidence, so they go
         # with it; ``POSITION_TEMPLATES`` would raise on this arm's
@@ -554,7 +575,8 @@ def build_report(result: RefinementResult, *, model=None, values=None,
     # March-Dollase block the schema would refuse beside it
     harmonic = frozenset(ip for ip, cp in enumerate(model.phases)
                          if cp.tex_basis is not None)
-    report.strain = analyse_strain(model, values)
+    report.strain = analyse_strain(model, values,
+                                   instrument_y_refined=instrument_y_refined)
     # The satellite arm (WP-1326) is computed here, on the same terms and for
     # the same reason as texture and strain: intensity the model puts nowhere
     # is a *cause* of an immature fit, so the arm must still speak when the
@@ -589,6 +611,11 @@ def build_report(result: RefinementResult, *, model=None, values=None,
             f"Phase identification does not rest on that misfit.")
 
     ticks = [t for positions in result.ticks.values() for t in positions]
+    # Layer 0's impurity evidence as numbers, from the computation both
+    # branches' layer0_actions call words (same unmatched, attributions and
+    # ticks), so the record and the action agree on every branch
+    report.unidentified_phase = unidentified_phase(report.unmatched,
+                                                   attributions, ticks=ticks)
     reason = maturity_gate(result.statistics.rwp, attributions)
     if reason is not None:
         # Abstain from *parameter-level* statements: keep the per-region
