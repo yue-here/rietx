@@ -126,7 +126,9 @@ The 1b docs recipe rests on one synthetic family and says so.
   calibrated phase is now a third.
 
 - **2026-11-21, issue triage (#1653 items 1 and 2): two more fields the table and the
-  trajectory do not carry.** WP-1942 (PR #1642, open on 2026-11-21) adds
+  trajectory do not carry.** *Unblocked 2026-12-23: PR #1642 merged, so both fields are on `main`,
+  and neither writer reads them yet. Item 3 is done too: that PR refuses a list member that carries
+  its own `restraints`. As filed:* WP-1942 (PR #1642, open on 2026-11-21) adds
   `PhaseQuantity.element_counts` and `QuantitativePhaseAnalysis.weight_fraction_covariance`.
   Neither reaches `write_qpa_table` (`io/exporters.py:302`) or `SeriesResult.qpa_trajectory`
   (`schemas/sequential.py:1104`), the two writers this WP already extends. Checked at

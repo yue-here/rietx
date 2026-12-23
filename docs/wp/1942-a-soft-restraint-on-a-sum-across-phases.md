@@ -1,9 +1,8 @@
 # WP-1942 — a soft restraint on a sum of parameters across phases
 
-Milestone: unscheduled · Status: 🔄 2026-11-17 — all tasks built; PR #1642 in review
+Milestone: unscheduled · Status: ✅ 2026-12-23 — closed: a soft restraint on a linear sum of parameters across phases, and one call that builds it for a conserved element ratio (PR #1642)
 Track: Coming from another code
 Depends on: —
-Priority: P3 2026-10-11 — a named user has waited since 2026-09-01; a variable, a tie and a value restraint cover it today, clumsily
 
 ## Goal
 
@@ -180,7 +179,8 @@ carries no closing keyword by design, so #212 is closed by hand once
       renumbered through `carry_restraints` like a phase's own list.
       *Note 2026-12-06:* 1.13.0 shipped 0.62 on 2026-11-29, so the note is now
       `docs/contracts/schema.md`'s "Also in 0.63 (WP-1942)", beside the others
-      added after the cut.
+      added after the cut. *Corrected 2026-12-23:* 1.14.0 shipped 0.63 without it, so the
+      note is under 0.64.
 - [x] Compile, residual and analytic partials; the geometry-esd path
       handles or excludes it; `summarise_restraints` and
       `RESTRAINT_TENSION` report it under one stable `where`. *Done
@@ -220,6 +220,12 @@ diffraction alone leaves the partition flat: the restrained fit recovers the
 true weight fractions within their esds, and `RESTRAINT_TENSION` fires when
 the declared ratio is wrong by 5σ.
 
+*Met 2026-12-23, with the last clause read as the physics allows.* Where the pattern cannot see
+the partition, nothing pulls against the restraint, so it sits on its target whatever ratio was
+declared, and no check on its residual can fire. `RESTRAINT_TENSION` fires where the data measure
+the partition (−3.6σ for a ratio declared 5σ off). The tests pin both halves, and the review of
+2026-11-24 on PR #1642 accepted that as the acceptance.
+
 ```sh
 .venv/bin/python -m pytest tests/test_restraints.py tests/test_cross_backend.py tests/test_qpa.py
 .venv/bin/python -m ruff check src tests examples
@@ -235,6 +241,26 @@ the declared ratio is wrong by 5σ.
   weight-fraction relation W_p ∝ S_p·(ZMV)_p the coefficients rest on.
 
 ## Handover log
+
+- **2026-12-23** — closed. A refinement can hold a sum of parameters from several phases near a
+  value, and one call builds that sum for an element ratio that a reaction conserves. PR #1642
+  (Michael Gaultois) merged on 2026-12-23 through #2561. Entry from that merge round, docs only (PR #2567).
+  - *Measured, by the review on the merged tree* (Windows, Python 3.12): 2250 passed, 164 skipped,
+    2 xfailed and 1 failed. The failure was the size cap on the skill's `api.md`, which PR #2559
+    fixed in the same merge. The row's residual agrees with the closed form to 1e-13 of an esd.
+    Re-run here on the merged tree: the row's own tests, the restraint and the
+    phase-fraction files, 174 passed; the backend agreement file, 195 passed, 287 skipped (no jax or
+    torch in this environment) and 2 xfailed.
+  - *Follow-ups, each with an open owner.* Two on the diagnostics are in
+    [2005](2005-refine-py-codes-and-literals.md)'s `### Inherited`: a declared restraint is dropped
+    in Le Bail and Pawley without a word, and what `LINEAR_RESTRAINT_STALE` prints. The exported
+    phase-fraction table and the series trajectory do not carry the two new fields (#1653), which is
+    [2073](2073-the-qpa-record-says-what-its-fraction-rests-on.md)'s. PR #2136 (open) retires
+    `RESTRAINT_TENSION`, so it takes this WP's tests and pages with it.
+  - *Issue #212 is still open.* The PR carries no closing keyword by design. It is closed by hand,
+    naming PR #1642 for the soft form and WP-2118 for the exact one. The comment is drafted and
+    waits for approval.
+  - *Next:* nothing here.
 
 - **2026-11-22** — #1653 item 3 closed here, as the maintainer asked there:
   `gui/session._as_structure` refuses a list member carrying

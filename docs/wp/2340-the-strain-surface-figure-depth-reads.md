@@ -25,7 +25,9 @@ through a `LightSource(azdeg=225, altdeg=35)`. The facets come from WP-1960's `s
 Colour is the FWHM of ΔM/M on viridis, and a direction outside the physical cone is drawn in the
 `--bad` colour at √|σ²|. The a\*, b\*, c\* axes are `ax.plot` lines from the origin to 1.2 times
 the largest radius, so they start inside the surface. Matplotlib also draws the colour bar and
-the guard's one-line message (cut to one line by the same ruling).
+one line of text, which at the PR's present head gives the share of directions outside the cone.
+*2026-12-23: PR #1620 is still open. How the figure draws its axes and labels its colour bar is
+with Yue.*
 
 **Why depth can read wrong there.** mplot3d has no per-pixel depth test. It sorts each polygon by
 one depth (`zsort`: average, min or max of its corners) and paints back to front, and it orders

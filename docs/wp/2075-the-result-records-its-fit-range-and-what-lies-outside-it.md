@@ -151,8 +151,8 @@ chunk 2 is computed there.
 
 - **2026-12-11, from the issue triage: #2174, an axis-neutral name for `two_theta_limits`.**
   On a time-of-flight bank `two_theta_limits` holds flight times in µs, as built; Mike ruled
-  that on PR #2135 (item 5), and his PR #2175 documents it and makes both empty-window
-  refusals name the unit. The rename is the open question. Options on the issue: (a) keep
+  that on PR #2135 (item 5), and his PR #2175 (merged 2026-12-23) documents it and makes both
+  empty-window refusals name the unit. The rename is the open question. Options on the issue: (a) keep
   the name, documented per axis; (c) add `limits=` in the pattern's own abscissa unit, keep
   `two_theta_limits` as a deprecated alias on a scan, and migrate the stored field. Mike's
   addendum (2026-12-10) proposes instead a window realised as channels once at fit start,
@@ -249,6 +249,13 @@ pdCIF dictionary (`_pd_meas_2theta_range_*`, `_pd_proc_2theta_range_*`,
 Cryst. 24, 1. Issue #1219; WP-1517 row 6; WP-1033 (the fitted mask).
 
 ## Handover log
+
+- **2026-12-23** — On a time-of-flight bank, the documentation of the fit window now says it is in
+  µs, and an empty window is refused with its unit and range named. Mike's PR #2175 merged on
+  2026-12-23 through #2561. No behaviour moved. The keyword task stays open: `two_theta_limits`
+  still holds flight times on a bank until `tof_limits` and `d_limits` exist (ruled 2026-12-12), and
+  issue #2174 stays open with it. Entry from that merge round, docs only (PR #2567).
+  *Next:* the keyword task, then task 5 only if ruled.
 
 - **2026-12-15** — the follow-ups from the maintainer's last two reviews of PR #1480 (round 3,
   2026-12-07; round 4, 2026-12-12), recorded after the merge of 2026-12-13, docs only.

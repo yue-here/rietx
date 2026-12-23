@@ -71,8 +71,13 @@ cell 0.2 s. Phase keys at 0.5 % cell tolerance: 149 373 for 136 727
 ### Inherited
 
 - **2026-12-20, from the issue triage (#2283): `reduce_cell` returns an unreduced cell,
-  silently, when the input's float64 numbers no longer fix the lattice.** In PR #2325
-  (mustachefeeling, open). Reproduced at `a9c8dc2bb` on macOS arm64: the cell
+  silently, when the input's float64 numbers no longer fix the lattice.** *On `main` since
+  2026-12-23, PR #2325 (mustachefeeling):* `reduce_cell` raises `ValueError` where the input's
+  volume, or its own answer's, is not finite and positive. So `find(cell=)` (task 1b) must expect
+  that error. On x86-64 the input check also refuses some oblique cells that the old code reduced
+  correctly: none with basis elements up to 30, 32 of 1500 up to 100, and 216 of 1500 up to 300
+  (the reviewer's count). Issue #2283 stays open for the 60 cases below, and that half is Mike's.
+  *As filed:* reproduced at `a9c8dc2bb` on macOS arm64: the cell
   (2504.82, 7962.63, 2757.59 Å, 179.960°, 179.990°, 0.051°) has a NaN gemmi volume and comes
   back unchanged; a unimodular re-set of (3.9, 12.4, 97.3 Å, 90°, 90°, 90°) with elements up
   to 763 has a finite volume (120 543.80 Å³ against the lattice's 4705.43) and comes back as
@@ -81,8 +86,7 @@ cell 0.2 s. Phase keys at 0.5 % cell tolerance: 149 373 for 136 727
   6000 large-element re-sets uncaught, each with a finite volume both ways. Catching those
   needs a bound on the rounding, the issue's option 3, which is a tier-3 number. The
   `reduce_cell` half is an indexing call, so it is Mike's (the 2026-12-15 delegation in
-  `docs/rulings.md`). This WP reaches `reduce_cell` through `find(cell=)` (task 1b): read
-  the PR's final diff before that task.
+  `docs/rulings.md`). This WP reaches `reduce_cell` through `find(cell=)` (task 1b).
 
 - **2026-12-17, from [2374](2374-the-agent-written-tests-measured.md) (the planted-error
   measurement of the agent-written tests): `_niggli_violation` has three conditions no test
