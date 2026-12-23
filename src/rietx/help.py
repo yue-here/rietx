@@ -3964,7 +3964,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "for a system, outgrew a size limit on its grid, or was stopped by the "
             "overall time limit. Finding no cell there is then no evidence that none "
             "exists. More time helps only when time was the cause. A size limit is eased "
-            "by narrowing the search."
+            "by narrowing the search. A trial-and-error search names the lattice "
+            "centrings a stopped system never entered: a cell with one of them cannot "
+            "be among its candidates."
         ),
     ),
     "INDEX_SHIFT_ALLOWANCE": HelpEntry(
@@ -5683,8 +5685,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "or a second phase. If the size is on its limit, the bound set the width and "
             "nothing was measured. If the answer stage held the size rather than "
             "refining it (a phase the data cannot see, your own hold, or a plan that "
-            "never freed it), the message says held at: the number is the value that "
-            "stage started from, not a measurement."
+            "never freed it or fixed it again), the message says held at and the "
+            "suggestion names which: the number is the value that stage started "
+            "from, not a measurement."
         ),
     ),
     "SOLVE_B_TIED_PER_PARENT_SITE": HelpEntry(
@@ -5893,9 +5896,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "to this phase and not to an unmodelled peak shape, an amorphous component "
             "or a second phase. If the strain is on its limit, the bound set the width. "
             "If the answer stage held the strain rather than refining it (a phase the "
-            "data cannot see, your own hold, or a plan that never freed it), the "
-            "message says held at: the number is the value that stage started from, "
-            "not a measurement."
+            "data cannot see, your own hold, or a plan that never freed it or fixed "
+            "it again), the message says held at and the suggestion names which: the "
+            "number is the value that stage started from, not a measurement."
         ),
     ),
     "TEXTURE_NOT_POSITIVE": HelpEntry(
@@ -7839,8 +7842,12 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "misfit do: compare the counts before reading a jump as a worse fit. A warm "
             "fit that kept a minor phase's c 0.34 Å off read about 2.0, where a right fit "
             "reads about 1. A high ratio is a reason to rerun that pattern with "
-            "`refit=\"stages\"`. Recorded under `refit=\"stages\"` and `reseed=False` "
-            "too. `None` without a warm start or when the first attempt raised."
+            "`refit=\"stages\"`. Under a caller's `first_rung_factor`, a first rung "
+            "the bound cut short still sets it, so a high ratio there can be an early "
+            "stop rather than a wrong basin; the ladder climbs that rung anyway, and "
+            "`rungs_tried` shows it. Recorded under `refit=\"stages\"` and "
+            "`reseed=False` too. `None` without a warm start or when the first attempt "
+            "raised."
         ),
     ),
     "SeriesEntry.seeded_from": HelpEntry(

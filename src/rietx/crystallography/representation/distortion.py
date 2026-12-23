@@ -70,10 +70,15 @@ Conventions, each of which a caller can get wrong silently:
    parent with no measured cell.  The two differ by the Γ1 strain between the
    child's parent-symmetric cell and the stated one (Campbell et al. 2006
    § 4.5: strain is a Γ-point order parameter).  For a cubic parent
-   A_τ(parent) = A_τ(average)/(1 + ε) exactly, so a guessed parent cell
-   rescales every A_τ; ``ModeDecomposition.reference_strain`` and
-   :func:`reference_strain` print ε per parent axis.  The reference is fixed
-   for the life of a ``DistortionModes`` record (``reference_cell``): a fit
+   A_τ(parent) = A_τ(average)/(1 + ε) exactly, with 1 + ε = a_rms/a_parent and
+   a_rms = (tr G/3)^½ of the child's metric in the parent frame, a pure scale,
+   so a guessed parent cell rescales every A_τ.  For a lower parent each free
+   edge has its own ratio, one A_τ can mix them, and a free angle moves the
+   amplitudes too.  ``ModeDecomposition.reference_strain`` and
+   :func:`reference_strain` print ε per parent axis, edges only: a parent
+   stated at a wrong free angle reads zero there.  SrZrO₃ (Pnma) read under
+   ``"average"`` is ×0.9890 of the printed amplitudes.  The reference is
+   fixed for the life of a ``DistortionModes`` record (``reference_cell``): a fit
    refines the parent's cell and the amplitudes, never re-decomposes, and
    reports A_τ = ‖A‖ in the stated reference with the strain beside it.
    Test: tests/test_distortion_modes.py::test_the_default_reproduces_the_printed_amplitudes_at_their_last_digit,
@@ -1532,12 +1537,37 @@ def _lost_translations(big, centrings) -> list[np.ndarray]:
 
 
 def _parent_actions(parent, ref: _Reference, big, small) -> list[tuple[np.ndarray, np.ndarray]]:
-    """Every operation of G modulo the child lattice, as (child-frame R, permutation).
+    """The parent group's actions on a field over the child cell, as (child-frame R, permutation).
 
     (g·u)_{n'} = R·u_{perm(n')}: the whole parent group, its lost translations
     included, acting on a field over the child cell, the action whose
     invariant subspaces are the modes (Perez-Mato, Orobengoa & Aroyo 2010,
     *Acta Cryst.* A**66**, 558, eqs. 3–4).
+
+    A mode field is periodic on the child lattice, so g·u depends on
+    g = {R|t} only through its coset {R|t + RΔ}, Δ in the child lattice:
+    ``_permutation`` is the same on every operation of one coset, and can
+    differ between {R|t} and {R|t + Δ} when R does not keep the child lattice.
+    The set is every listed parent operation (centrings included) combined
+    with each integer vector modulo the child lattice, one action per distinct
+    (rotation, permutation).  On Fm-3m → P2₁/n that is one action per coset,
+    96 = |G| × |det P| (192 listed operations × ½), all distinct, although 32
+    of the 48 rotations move the child lattice.  The integer vectors are
+    distinct modulo the child lattice but not always modulo its image under R,
+    so where a rotation moves the child lattice some cosets can go unreached,
+    under a primitive or a centred parent (P = diag(2, 1, 1): 64 of 96 for
+    Pm-3m, 128 of 192 for Im-3m).
+
+    Two results read the set.  The ``parent_invariant`` flag does not need the
+    unreached cosets: the set holds every parent lattice translation and at
+    least one operation per rotation, and a field that every translation fixes
+    is periodic on the parent lattice, so one operation decides each rotation.
+    The rotations that move the child lattice are needed: without them the
+    S6 k = 0 field of Fm-3m → P2₁/n is flagged ``parent_invariant``.  The
+    seed's stabiliser order against |H| would be exact on the operations that
+    keep the child lattice alone: the actions are compared at the child cell's
+    atoms only, so one that moves the child lattice can seem to fix a field it
+    changes, and the order counted here can then depend on the child's axes.
     """
     inv = np.linalg.inv(big)
     rot_g, tran_g = _operations(_group(parent))
