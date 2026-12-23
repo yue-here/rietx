@@ -143,6 +143,29 @@ describe("the Index step", () => {
     expect(index).toHaveBeenCalled();
   });
 
+  it("starts the search once the settings pressed before it are saved, in order (WP-2378)", async () => {
+    doc = { indexing: indexing() };
+    await boot();
+    let first = () => {};
+    patchProject.mockImplementationOnce(async (body: any) => {
+      await new Promise<void>((done) => (first = done));
+      return (doc = { ...doc, indexing: body.indexing });
+    });
+    button("tetragonal").click();
+    await settle();
+    button("hexagonal").click();
+    button("Index").click();
+    await settle();
+    expect(index).not.toHaveBeenCalled();
+    first();
+    await settle();
+    await settle();
+    expect(patchProject.mock.calls.map(([body]) => body.indexing.search.systems))
+      .toEqual([["cubic", "hexagonal"], ["cubic"]]);
+    expect(index).toHaveBeenCalledTimes(1);
+    expect(index.mock.invocationCallOrder[0]).toBeGreaterThan(patchProject.mock.invocationCallOrder[1]);
+  });
+
   it("names the engines in words, and turns one off by its name (WP-2249)", async () => {
     doc = { indexing: indexing() };
     const corpus = { indexing_engines: { svd: { title: "SVD", description: "", unit: null,

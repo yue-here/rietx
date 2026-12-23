@@ -182,10 +182,10 @@ def test_a_result_type_with_no_lead_raises(monkeypatch):
 
 @pytest.mark.parametrize("pages", [
     {"result-fields.md": ("RefinementResult", "StageResult", "UnmatchedPeak",
-                          "FlankEvidence"),
+                          "TOFUnmatchedPeak", "FlankEvidence"),
      "result-fields-series.md": ("SeriesResult",)},
     {"result-fields.md": ("RefinementResult", "StageResult", "UnmatchedPeak",
-                          "FlankEvidence", "SeriesEntry"),
+                          "TOFUnmatchedPeak", "FlankEvidence", "SeriesEntry"),
      "result-fields-series.md": ("SeriesEntry", "SeriesResult")},
 ], ids=["a type on no page", "a type on two pages"])
 def test_a_result_type_not_on_exactly_one_page_raises(monkeypatch, pages):

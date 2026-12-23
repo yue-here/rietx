@@ -88,8 +88,7 @@ def assess_background(result: RefinementResult,
     # residual statistic or a ratio of sums over channels, so the *quantity* on
     # the axis never enters — only the region bounds have to be quoted in it,
     # and the caller supplies those from the same array.  Nothing this section
-    # reports carries an axis, which is why it speaks on a flight-time fit
-    # while the region and unmatched-peak sections cannot.
+    # reports carries an axis, so it speaks on a flight-time fit too.
     tt = result.x()
     y_obs = np.asarray(result.y_obs, dtype=np.float64)
     y_bkg = np.asarray(result.y_background, dtype=np.float64)

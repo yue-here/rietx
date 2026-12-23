@@ -31,7 +31,7 @@
   import type { HelpCorpus } from "../lib/help";
   import { resolve as helpEntry } from "../lib/help";
   import {
-    type Stage, Undo, dropIndex, moveStage, newStageName, planDiffers, resolvedPrefix, slideOffset,
+    type Stage, Undo, asStored, dropIndex, moveStage, newStageName, planDiffers, resolvedPrefix, slideOffset,
   } from "../lib/plan";
   import type { PlanDraft } from "../lib/recovery";
   import { STAGE_INT_WORDS, STAGE_NULLABLE_WORDS, STAGE_WORDS } from "../lib/rxt";
@@ -275,8 +275,15 @@
     void load();
   }
 
-  async function put(body: Record<string, unknown>): Promise<boolean> {
+  /** The plan on screen as the last request left it. An edit since then differs. */
+  let asSent = "";
+
+  /** Store a plan, and bring the stored one up on screen: with `picked`, as one
+   *  undo step. A plan edited while the request was on its way stays on screen
+   *  instead, pending over the stored one. False when the server refused it. */
+  async function put(body: Record<string, unknown>, picked = false): Promise<boolean> {
     ++generation;
+    asSent = JSON.stringify(snapshot());
     let payload: any;
     try {
       payload = await api.putPlan(body);
@@ -288,8 +295,22 @@
     }
     saved = payload.plan.stages;
     savedGuard = payload.plan.correlation_guard;
-    stages = structuredClone(payload.plan.stages);
-    guard = payload.plan.correlation_guard;
+    const before = snapshot();
+    if (JSON.stringify(before) === asSent) {
+      stages = structuredClone(payload.plan.stages);
+      guard = payload.plan.correlation_guard;
+      asSent = JSON.stringify(snapshot());
+      if (picked) {
+        history.record(before);
+        typing = "";
+        undoTick += 1;
+        onedit();
+      }
+    } else if (body.plan) {
+      const fill = asStored((body.plan as { stages: Stage[] }).stages, payload.plan.stages);
+      stages = fill(before.stages);
+      history.rewrite((held) => ({ ...held, stages: fill(held.stages) }));
+    }
     extra = otherFields(payload.plan);
     preset = payload.preset;
     error = "";
@@ -315,16 +336,11 @@
 
   /** Load a saved plan into the project, as a preset pick does: one undo step. */
   async function pickSaved(name: string): Promise<boolean> {
-    const before = snapshot();
-    const held = await put({ saved: name });
+    const held = await put({ saved: name }, true);
     if (held) {
-      const plan = { ...extra, stages: $state.snapshot(stages), correlation_guard: guard };
-      say("call", `p.doc.plan = rx.PlanSpec(stages=[${stages.length}], correlation_guard=${guard})  # ${JSON.stringify(name)}`,
+      const plan = { ...extra, stages: $state.snapshot(saved), correlation_guard: savedGuard };
+      say("call", `p.doc.plan = rx.PlanSpec(stages=[${saved.length}], correlation_guard=${savedGuard})  # ${JSON.stringify(name)}`,
           `p.doc.plan = rx.PlanSpec.model_validate_json(${JSON.stringify(JSON.stringify(plan))})`);
-      history.record(before);
-      typing = "";
-      undoTick += 1;
-      onedit();
     }
     return held;
   }
@@ -363,15 +379,10 @@
   }
 
   async function pick(name: string): Promise<boolean> {
-    const before = snapshot();
-    const held = await put({ preset: name });
+    const held = await put({ preset: name }, true);
     if (held) {
       say("call", `p.doc.plan = rx.PlanSpec.from_plan(resolve_plan(${JSON.stringify(name)}, ${JSON.stringify(mode)}))`,
           `p.doc.plan = rx.PlanSpec.from_plan(rx.strategy.staged.resolve_plan(${JSON.stringify(name)}, ${JSON.stringify(mode)}))`);
-      history.record(before);
-      typing = "";
-      undoTick += 1;
-      onedit();
     }
     return held;
   }
