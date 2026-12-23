@@ -2426,8 +2426,11 @@ def test_a_two_phase_bank_builds_its_result():
     ``QPA_INTENSITY_FACTOR`` (WP-2107) read the 2θ range (``model.tt``,
     which raises on a bank) before asking whether any phase carries an
     ``intensity_factor``, so every two-phase bank fit raised building its
-    result.  A bank builds no peak equation, so the screen is silent there,
-    and the fit returns both fractions."""
+    result (#2073).  A bank builds no peak equation, so the screen is silent
+    there, and the fit returns both fractions.
+
+    They are checked against the generating scales.  Both phases are Si with
+    Z·M equal, so W₀ = S₀V₀/(S₀V₀ + S₁V₁)."""
     from rietx.model.forward_tof import compile_tof_model
 
     def two_phases(s0: float, s1: float) -> Structure:
@@ -2453,4 +2456,7 @@ def test_a_two_phase_bank_builds_its_result():
             rx.Stage("scale_bkg", ["phases.*.scale", "instrument.background.c*"])]),
         telemetry=False)
     assert result.qpa is not None and len(result.qpa.phases) == 2
+    s0v0, s1v1 = 12.0 * A_GEN ** 3, 6.0 * 5.6 ** 3
+    assert [p.weight_fraction for p in result.qpa.phases] == pytest.approx(
+        [s0v0 / (s0v0 + s1v1), s1v1 / (s0v0 + s1v1)], abs=5e-3)
     assert "QPA_INTENSITY_FACTOR" not in {d.code for d in result.diagnostics}

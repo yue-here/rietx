@@ -830,6 +830,49 @@ def test_a_standard_pins_only_the_banks_it_shares_a_phase_with(
             plan=_anchor_plan(difc="instrument.source.difc"), telemetry=False)
 
 
+def test_a_two_phase_joint_fit_returns_each_banks_weight_fractions():
+    """#2073 on the joint path.  Each bank's result is built by the single
+    fit's ``_quantify_phases``, so a mixture on two banks raised there as it
+    did on one.  Each bank keeps its own scales, and both see one specimen, so
+    each bank's fractions are the generating ones.  Both phases are Si with
+    Z·M equal: W₀ = S₀V₀/(S₀V₀ + S₁V₁)."""
+    from rietx.model.forward_tof import compile_tof_model
+
+    a_b = 5.6
+
+    def mixture(s0: float, s1: float) -> Structure:
+        st = silicon()
+        st.phases.append(silicon(a_b).phases[0].model_copy(update={"name": "Si-b"}))
+        st.phases[0].scale.value, st.phases[1].scale.value = s0, s1
+        return st
+
+    data = []
+    for seed, (gen, grid, k) in enumerate(((BANK_90, GRID_90, 1.0),
+                                           (BANK_150, GRID_150, 0.5)), start=21):
+        lo, hi, step = grid
+        x = np.arange(lo, hi + 0.5 * step, step)
+        blank = PatternData(tof=x.tolist(), intensity=[1.0] * len(x),
+                            intensity_basis="counts")
+        ins = bank(**gen)
+        ins.background.coefficients[0].value = 40.0
+        # the banks' absolute scales differ and the ratio of the phases does not
+        truth = mixture(12.0 * k, 6.0 * k)
+        y = _poisson_from(compile_tof_model(truth, ins, blank), truth, ins, seed)
+        data.append(PatternData(tof=x.tolist(), intensity=y.tolist(),
+                                sigma=np.sqrt(np.maximum(y, 1.0)).tolist(),
+                                intensity_basis="counts"))
+    result = rx.JointRefinement(
+        mixture(8.0, 8.0), [bank(**BANK_90), bank(**BANK_150)]).fit(
+            data, plan=rx.RefinementPlan(stages=[rx.Stage(
+                "scale_bkg", ["phases.*.scale", "instrument.background.c*"])]),
+            telemetry=False)
+    s0v0, s1v1 = 2.0 * A_GEN ** 3, a_b ** 3
+    for h, pattern in enumerate(result.patterns):
+        assert pattern.axis == "tof" and pattern.qpa is not None, h
+        assert [p.weight_fraction for p in pattern.qpa.phases] == pytest.approx(
+            [s0v0 / (s0v0 + s1v1), s1v1 / (s0v0 + s1v1)], abs=5e-3), h
+
+
 # ----------------------------------------------------------------------
 # 5. what the joint fit says about its banks (report.tof_banks)
 # ----------------------------------------------------------------------
