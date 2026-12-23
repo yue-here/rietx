@@ -3086,3 +3086,14 @@ def _anode_lines(radiation: str, ka2_ratio: float) -> list[EmissionLine]:
                          weight=Parameter(value=1.0 if i == 0 else ka2_ratio,
                                           min=0.0))
             for i, wl in enumerate(lines)]
+
+
+def _is_a_tubes(source) -> bool:
+    """Do ``source``'s lines equal one anode's tabulated lines exactly?
+
+    True of every source an anode's name built, one stored before the name
+    fixed its wavelengths included (WP-2358).  A λ a fit has moved, or one typed
+    to fewer digits, is not a table's.
+    """
+    return source.kind == Source.model_fields["kind"].default and tuple(
+        line.wavelength.value for line in source.lines) in _RADIATIONS.values()

@@ -1896,11 +1896,14 @@ class SequentialRefinement:
         self._wavelength_note = None
         if plan is not None:
             base_plan = resolve_plan(plan, mode, self.instrument.geometry.kind)
-            # asked once, of the models every pattern starts from: a rung edits
-            # the plan, and an edited one no longer reads as the preset
+            # asked once, of the models every pattern starts from, so the series
+            # says it once and every pattern runs one plan
             check_calibrant(base_plan, self.structure, mode)
-            base_plan, self._wavelength_note = settle_wavelength(
-                base_plan, ParameterTable(self.structure, self.instrument))
+            # (a tube's fixed line stays in the plan, and each pattern's own fit
+            # settles what it says of it)
+            base_plan, self._wavelength_note, _ = settle_wavelength(
+                base_plan, ParameterTable(self.structure, self.instrument),
+                self.instrument)
             check_staged(staged, base_plan)
         else:
             base_plan = _FlagPlan()

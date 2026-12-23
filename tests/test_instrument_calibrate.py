@@ -55,8 +55,7 @@ def test_a_cell_held_with_hold_counts_as_fixed():
     structure.phases[0].cell.a.vary = None
     ref = rx.Refinement(structure, rx.Instrument.debye_scherrer(0.4124), history=False)
     ref.hold("phases.0.cell.*")
-    plan = resolve_plan("instrument_calibrate", "rietveld")
-    assert settle_wavelength(plan, ref._working_table()) == (plan, None)
+    assert _settle(ref.structure, ref.instrument, table=ref._working_table()) == (PLAN, None, set())
 
 
 def test_an_unfixed_cell_holds_the_wavelength_and_the_result_warns(pattern):
@@ -66,13 +65,20 @@ def test_an_unfixed_cell_holds_the_wavelength_and_the_result_warns(pattern):
     assert note.level == "warning"
     assert note.where == [PRIMARY_WAVELENGTH, "phases.0.cell.a"]
     assert note.value == instrument.source.lines[0].wavelength.value
-    assert "phases.0.cell.a is not fixed" in note.message
+    assert note.message == (
+        f"The calibration kept the wavelength at {note.value:.6f} A and did not refine it, "
+        "because phases.0.cell.a is not fixed. An error in the wavelength moves every cell "
+        "refined with this instrument by the same fraction.")
+    assert note.suggestion == (
+        "To refine it, set the standard's cell to its certified value and fix it (vary=False), "
+        "or build the standard with rx.Structure.from_standard. If the wavelength is already "
+        "known, fix it: ref.set_vary('instrument.source.lines.*.wavelength', False).")
     assert not _note(result, "HOLD_BLOCKED_PLAN")
     assert PRIMARY_WAVELENGTH not in {p.path for p in result.parameters if p.stderr}
 
 
 def test_a_wavelength_the_caller_fixed_stays_and_the_result_says_so(pattern):
-    """An anode's name fixes it (R3), and so does ``vary=False`` by hand."""
+    """A typed wavelength fixed by hand: this fit's own fact, so it is named."""
     structure, instrument = _models()
     instrument.source.lines[0].wavelength.vary = False
     result = _fit(structure, instrument, pattern)
@@ -81,63 +87,164 @@ def test_a_wavelength_the_caller_fixed_stays_and_the_result_says_so(pattern):
     assert not _note(result) and not _note(result, "WAVELENGTH_CALIBRATION")
 
 
-def _table(structure, instrument):
-    return rx.Refinement(structure, instrument, history=False)._working_table()
+PLAN = rx.RefinementPlan.instrument_calibrate()
+
+
+def _settle(structure, instrument, plan=PLAN, table=None):
+    if table is None:
+        table = rx.Refinement(structure, instrument, history=False)._working_table()
+    return settle_wavelength(plan, table, instrument)
+
+
+def _open_standard():
+    structure = rx.Structure.from_standard("SRM 660c")
+    structure.phases[0].cell.a.vary = None
+    return structure
+
+
+def _lists_wavelength(plan):
+    return PRIMARY_WAVELENGTH in {g for s in plan.stages for g in s.turn_on}
+
+
+def test_a_tubes_wavelength_is_passed_over_in_silence():
+    """Fixed by its name, or left open in a file saved before the name fixed it."""
+    named = rx.Instrument.bragg_brentano(radiation="CuKa")
+    stored = named.model_copy(deep=True)
+    for line in stored.source.lines:
+        line.wavelength.vary = None
+    data = _tube_pattern(named)
+    for instrument, held in ((named, [PRIMARY_WAVELENGTH]), (stored, [])):
+        ref = rx.Refinement(rx.Structure.from_standard("SRM 660c"), instrument, history=False)
+        for result in (ref.fit(data, plan="instrument_calibrate"),
+                       ref.run_stage(data, PLAN.stages[1])):
+            assert not {d.code for d in result.diagnostics} & {
+                "HOLD_BLOCKED_PLAN", "WAVELENGTH_HELD", "WAVELENGTH_CALIBRATION"}
+            # the record keeps what the finding leaves out
+            stage = next(s for s in result.stages if s.name == "zero_disp")
+            assert stage.blocked_by_hold == held
+        assert ref.instrument.source.primary_wavelength == named.source.primary_wavelength
+
+
+def _tube_pattern(instrument):
+    made = rx.Refinement(rx.Structure.from_standard("SRM 660c"), instrument, history=False)
+    tt = np.arange(18.0, 100.0, 0.04)
+    y = np.random.default_rng(3).poisson(made.predict(tt) + 50.0).astype(float)
+    return rx.PatternData(two_theta=tt.tolist(), intensity=y.tolist())
+
+
+def test_a_series_on_a_tube_says_nothing_of_its_wavelength():
+    named = rx.Instrument.bragg_brentano(radiation="CuKa")
+    data = _tube_pattern(named)
+    series = rx.SequentialRefinement(rx.Structure.from_standard("SRM 660c"), named, history=False)
+    result = series.fit([data, data], plan="instrument_calibrate")
+    assert "HOLD_BLOCKED_PLAN" not in {c.code for c in result.code_counts}
+
+
+def test_the_callers_own_plan_on_a_tube_still_reports_the_block():
+    named = rx.Instrument.bragg_brentano(radiation="CuKa")
+    ref = rx.Refinement(rx.Structure.from_standard("SRM 660c"), named, history=False)
+    own = rx.RefinementPlan(stages=[
+        rx.Stage("scale", ["phases.*.scale", "instrument.background.*"]),
+        rx.Stage("zero", ["instrument.zero_shift", PRIMARY_WAVELENGTH])])
+    assert _note(ref.fit(_tube_pattern(named), plan=own), "HOLD_BLOCKED_PLAN")
 
 
 def test_a_wavelength_the_caller_set_to_refine_is_left_alone():
     instrument = rx.Instrument.debye_scherrer(0.4124)
     instrument.source.lines[0].wavelength.vary = True
-    structure = rx.Structure.from_standard("SRM 660c")
-    structure.phases[0].cell.a.vary = None
-    plan = resolve_plan("instrument_calibrate", "rietveld")
-    assert settle_wavelength(plan, _table(structure, instrument)) == (plan, None)
+    assert _settle(_open_standard(), instrument) == (PLAN, None, set())
 
 
-def test_every_phases_cell_is_asked():
+def test_a_new_budget_leaves_it_the_preset_and_a_new_turn_on_does_not():
+    ins = rx.Instrument.debye_scherrer(0.4124)
+    budget = rx.RefinementPlan.instrument_calibrate()
+    budget.stages[2].max_iter = 7
+    settled = _settle(_open_standard(), ins, budget)
+    assert settled.note and not _lists_wavelength(settled.plan)
+    assert settled.plan.stages[2].max_iter == 7
+    own = rx.RefinementPlan.instrument_calibrate()
+    own.stages[2].turn_on.append("instrument.profile.y")
+    assert _settle(_open_standard(), ins, own) == (own, None, set())
+
+
+def test_the_presets_wavelength_stage_run_by_hand_decides_too(pattern):
+    structure, instrument = _models(cell_fixed=False)
+    ref = rx.Refinement(structure, instrument, history=False)
+    ref.run_stage(pattern, PLAN.stages[0])
+    result = ref.run_stage(pattern, PLAN.stages[1])
+    assert len(_note(result)) == 1
+    assert ref.instrument.source.primary_wavelength == instrument.source.primary_wavelength
+    # a stage of the caller's own is theirs, and the next one says nothing of it
+    assert not _note(ref.run_stage(pattern, PLAN.stages[2]))
+    own = rx.Stage("zero", ["instrument.zero_shift", PRIMARY_WAVELENGTH])
+    ref.run_stage(pattern, own)
+    assert ref.instrument.source.primary_wavelength != instrument.source.primary_wavelength
+
+
+def test_a_mixture_is_told_to_calibrate_on_the_standard_alone():
+    """Every phase's cell is asked, and nothing tells the reader to fix the sample's."""
     structure = rx.Structure(phases=[rx.Structure.from_standard("SRM 660c").phases[0],
                                      rx.Structure.from_standard("SRM 676a").phases[0]])
     structure.phases[1].cell.c.vary = None
-    _, note = settle_wavelength(resolve_plan("instrument_calibrate", "rietveld"),
-                                _table(structure, rx.Instrument.debye_scherrer(0.4124)))
+    note = _settle(structure, rx.Instrument.debye_scherrer(0.4124)).note
     assert note.where == [PRIMARY_WAVELENGTH, "phases.1.cell.c"]
+    assert "because phases.1.cell.c is not fixed" in note.message
+    assert note.suggestion.startswith("To refine it, calibrate on the standard alone")
+    assert "phases.*" not in note.suggestion
 
 
 def test_a_neutron_wavelength_refines_and_a_bank_has_none():
-    plan = resolve_plan("instrument_calibrate", "rietveld")
+    from tests.test_tof_refine import bank
+
     standard = rx.Structure.from_standard("SRM 660c")
-    neutron = rx.Instrument.constant_wavelength_neutron(1.54)
-    assert settle_wavelength(plan, _table(standard, neutron)) == (plan, None)
+    assert _settle(standard, rx.Instrument.constant_wavelength_neutron(1.54)) == (PLAN, None, set())
+    settled = _settle(standard, bank())
+    assert settled.note is None and not _lists_wavelength(settled.plan)
 
 
 def test_a_project_stores_the_plan_and_the_fit_still_decides():
     """A project keeps the expanded stages, so the decision cannot rest on the name."""
-    stored = PlanSpec.model_validate_json(
-        PlanSpec.from_plan(resolve_plan("instrument_calibrate", "rietveld")).model_dump_json())
-    structure = rx.Structure.from_standard("SRM 660c")
-    structure.phases[0].cell.a.vary = None
-    _, note = settle_wavelength(resolve_plan(stored, "rietveld"),
-                                _table(structure, rx.Instrument.debye_scherrer(0.4124)))
-    assert note is not None
+    stored = PlanSpec.model_validate_json(PlanSpec.from_plan(PLAN).model_dump_json())
+    assert _settle(_open_standard(), rx.Instrument.debye_scherrer(0.4124),
+                   resolve_plan(stored, "rietveld")).note is not None
 
 
-def test_a_joint_fit_holds_every_wavelength_and_says_so(pattern):
+def _scoped(h):
+    return f"pattern.{h}.{PRIMARY_WAVELENGTH}"
+
+
+def test_a_joint_fit_holds_every_wavelength_and_names_each(pattern):
     structure, instrument = _models()
     result = rx.JointRefinement(structure, [instrument, instrument]).fit(
         [pattern, pattern], plan="instrument_calibrate")
     [note] = _note(result)
+    assert note.where == [_scoped(0), _scoped(1)] and note.value is None
     assert "joint fit" in note.message
     assert not any(p.stderr for p in result.parameters if p.path.endswith("wavelength"))
 
 
+def test_a_joint_fit_keeps_the_wavelength_the_caller_set_to_refine(pattern):
+    structure, instrument = _models()
+    known = instrument.model_copy(deep=True)
+    known.source.lines[0].wavelength.value = WAVELENGTH
+    instrument.source.lines[0].wavelength.vary = True
+    result = rx.JointRefinement(structure, [known, instrument]).fit(
+        [pattern, pattern], plan="instrument_calibrate")
+    [note] = _note(result)
+    assert (note.where, note.value) == ([_scoped(0)], WAVELENGTH)
+    lam = result.parameter(_scoped(1))
+    assert abs(lam.value - WAVELENGTH) < 4 * lam.stderr
+
+
 def test_a_joint_fit_asks_every_patterns_wavelength():
-    """A tube first and a beamline second: the second is the open one."""
+    """A tube beside a beamline: the beamline's is the open one."""
     joint = rx.JointRefinement(rx.Structure.from_standard("SRM 660c"), [
         rx.Instrument.bragg_brentano(radiation="CuKa"), rx.Instrument.debye_scherrer(0.4124)])
-    plan, note = settle_joint_wavelengths(
-        resolve_plan("instrument_calibrate", "rietveld"), joint.mtable.tables)
-    assert note.value == 0.4124
-    assert PRIMARY_WAVELENGTH not in {g for s in plan.stages for g in s.turn_on}
+    settled = settle_joint_wavelengths(PLAN, joint.mtable)
+    assert (settled.note.where, settled.note.value) == ([_scoped(1)], 0.4124)
+    assert settled.tube == {_scoped(0)}
+    assert _scoped(0) in settled.plan.stages[1].turn_on
+    assert not _lists_wavelength(settled.plan)
 
 
 def test_a_cell_and_a_space_group_calibrate_by_pawley(pattern):
