@@ -359,7 +359,14 @@ hold; `SOFT_MODES_K` and `SOFT_MODE_MIN_LOADING` weak. On its reasons the loadin
 `unaudited`, `SOFT_MODES_K` gained a zero-column test and a limit to the whole fit, and `_EQUIV_REF_R`'s
 row names the range tried and the pairs a short scan merges. It was not run again on the reworded rows.
 
-**Measured** (`[dev]`, win32, worktree venv, Python 3.12): @@MEASURED@@
+**Measured** (`[dev]`, win32, worktree venv, Python 3.12): the fast suite gave 3 failed, 20332
+passed, 619 skipped and 31 xfailed in 28 min, before the last three edits. Two failures were main's stale
+GUI build, cleared by merging main's rebuild. The third was this WP's: a time-of-flight test
+(`test_the_layer_clause_joins_a_summary_that_ends_a_sentence`) needed the removed sentence to end its
+summary, and now supplies one itself. That is Mike's area, so he should see the edit. The files touched
+since pass on a re-run, and the whole suite was not run again. The slow rows of the report loop, texture,
+SRM 660c, NAC and FAP tests pass (22). `tests.reader_output` exits 0, because no sample printout held the
+sentence. The branch nightly was not started: the shift lead starts it.
 
 **Question for the maintainer:** approve the cost of one agent round (`tests/eval_report_agent`) for the
 sentences above, shared with `HIGH_CORRELATION`'s. It unblocks 12 names here.
