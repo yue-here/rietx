@@ -1097,12 +1097,15 @@ Every pair in `2002-batch/clashes.md` has a measured row or a stated reason it w
   request yet.
   - *Removed.* `RIGID_BODY_MISFIT`, `MISFIT_ALPHA`, `MISFIT_BIC`, the keywords `alpha` and
     `bic_threshold`, and `BodyMisfitRow.fires`, whose `True` was the same verdict. *Grounds:* the
-    2026-11-16 trigger in `docs/rulings.md`, and Yue's answer of 2026-12-23.
+    2026-11-16 trigger in `docs/rulings.md`, which says a demotion to a field is not brought.
   - *Nothing was in the message alone*, so no field is added. `f_statistic` and `p_value` are now
     `None` where Hamilton's test has no degree of freedom. They were 0 and 1, and a p-value of 1
     reads as a body the data accept.
   - *The tests keep the bars*, p < 1e-3 and ΔBIC > 10, as their own (`tests/test_body_misfit.py`,
     `rejected`). The deposited acridine body must now also have a negative ΔBIC.
+  - *Judge* (`generality-review`): the four removed rows hold. Its corrections to the manual's text
+    are in. It notes that the field has no `rietx.help` entry. None is added, since
+    `FreedComparison` and `SplitSiteTest`, the sibling comparisons, have none either.
 - **2026-12-23** — A second reader checked the five calls of PR #2523 without seeing the picks, and
   picked the same on all five. The first check had seen them. The code is unchanged.
   - *Blind check* (`decision-check`, on a checkout without the change). (1) A second count beside

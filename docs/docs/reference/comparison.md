@@ -258,30 +258,33 @@ It returns a `rietx.report.body_misfit.BodyMisfitResult`, whose `rows` hold one 
 | `BodyMisfitRow.n_points`, `BodyMisfitRow.n_effective` | the channel count and the effective count both tests used |
 | `BodyMisfitRow.n_free_body`, `BodyMisfitRow.n_added` | the free parameters of the body refit, and how many the released refit adds |
 | `BodyMisfitRow.n_charged` | the parameters both tests charge: `n_added`, with those each refit's stage held counted too |
-| `BodyMisfitRow.f_statistic`, `BodyMisfitRow.p_value` | Hamilton's test: F, and the chance of a χ² drop this large if the body has the right shape. Both are `None` where the effective count leaves the test no degrees of freedom |
+| `BodyMisfitRow.f_statistic`, `BodyMisfitRow.p_value` | Hamilton's test: F, and the chance of a χ² drop this large if the body has the right shape. Both are `None` where the test is undefined: `n_charged` is 0, or the effective count leaves no degrees of freedom |
 | `BodyMisfitRow.delta_bic` | ΔBIC, positive favouring the released atoms |
 | `BodyMisfitRow.status_body`, `BodyMisfitRow.status_released`, `BodyMisfitRow.chi2_ordered` | each refit's `status`, and whether the released refit's cost, restraint rows included, is at or below the body refit's plus 2 |
-| `BodyMisfitRow.deviations` | (label, template value, released value, Δ/σ) for each template bond and angle, largest first |
+| `BodyMisfitRow.deviations` | (label, template value, released value, Δ/σ) for each template bond and angle, largest first. σ is the restraint width, `bond_sigma` or `angle_sigma`, not an esd |
 | `BodyMisfitRow.dropped` | your ties and holds that could not follow into the released refit |
 
 Read `p_value` and `delta_bic` together.
-The released atoms carry more parameters, so they fit at least as well as the body whatever its shape, and each number asks whether the drop in χ² is more than that.
+The released atoms carry more parameters, so they normally fit at least as well as the body whatever its shape, and each number asks whether the drop in χ² is more than that.
 A small `p_value` says the drop is unlikely to be the extra parameters fitting noise.
 A positive `delta_bic` says the drop is worth more than the parameters cost, at ln N<sub>eff</sub> each.
-On Kass and Raftery's (1995) scale for the Bayes factor ΔBIC approximates, 2 to 6 is positive evidence, 6 to 10 strong and above 10 very strong.
+ΔBIC approximates twice the natural log of a Bayes factor, and on Kass and Raftery's (1995) scale 2 to 6 is positive evidence, 6 to 10 strong and above 10 very strong.
 
 When both favour the released atoms, check the template's bond lengths, angles and atom assignment against the source they came from.
 Start with the first entries of `deviations`, the ones the data moved furthest.
 Correct the template and refit before you quote the body's geometry.
 When neither does, the data give no reason to change the shape.
+A small `p_value` with a negative `delta_bic` is undecided, because ΔBIC charges more for each parameter.
+It does not clear the body, so look at the first `deviations` before you quote those bonds.
 
 On the measured pattern of acridine form IX, the published molecule gives p = 0.40 and ΔBIC = −233.
-The same molecule with one C–C bond made 0.3 Å too long gives p = 9 × 10<sup>−43</sup> and ΔBIC = +52, and that bond comes first in `deviations`, at −12σ.
+The same molecule with one C–C bond made 0.3 Å too long gives p = 9 × 10<sup>−43</sup> and ΔBIC = +52, and that bond comes first in `deviations`, moved from 1.705 to 1.463 Å (−12 restraint widths).
 
 A refit that stopped short biases both numbers.
 If `status_released` is not `converged`, or `chi2_ordered` is false, the released atoms could still gain.
 If `status_body` is not `converged`, part of the gain may be the body refit unfinished.
-Raise `max_iter` and run the check again.
+Raise `max_iter` where a status is `max_iter`, and run the check again.
+[`COMPARISON_UNCONVERGED`](diagnostics-refinement.md#comparison_unconverged) says what to do in the other cases.
 
 A template bond wrong by more than the bonding criterion's slack is not found as a bond, so the check cannot see it.
 A tie or hold on the released body, or on a later body of its phase whose index the release shifts, is dropped from the released refit and listed in `dropped`.
