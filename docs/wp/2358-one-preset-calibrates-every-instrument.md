@@ -1,9 +1,9 @@
 # WP-2358 — One preset calibrates every instrument on a calibrant, and refines λ where a monochromator sets it
 
-Milestone: unscheduled · Status: 🔄 2026-12-23 — built: the preset, the standards library and the wavelength decision (PR #PRNUM); what is left is the S/L = H/L tie, which waits on WP-2012's plan channel
+Milestone: unscheduled · Status: 🔄 2026-12-23 — built: the preset, the standards library and the wavelength decision (PR #2581); what is left is the S/L = H/L tie, which waits on WP-2012's plan channel
 Track: The specimen is not an angle, and the neutron follow-through
 Depends on: 2148 soft (an internal standard mixed into the sample)
-Priority: P3 2026-12-23 — the silent wrong wavelength is fixed (PR #PRNUM); what is left, the axial-ratio tie, moves a refined λ by 3 to 12 ppm on the two scans measured and waits on WP-2012
+Priority: P3 2026-12-23 — the silent wrong wavelength is fixed (PR #2581); what is left, the axial-ratio tie, moves a refined λ by 3 to 12 ppm on the two scans measured and waits on WP-2012
 
 ## Goal
 
@@ -358,7 +358,7 @@ NIST standard, and rietx supplies its certified cell and holds it fixed. If they
 wavelength as a number, the fit measures it against that cell. On an X-ray tube the wavelength stays at
 the emission line. On two 11-BM scans the measured wavelength lands 19 ppm above and 10 ppm below the
 one the beamline states. The way the peak asymmetry is modelled moves the silicon answer by
-more than that, so one scan gives a wavelength to a few tens of ppm. PR #PRNUM.
+more than that, so one scan gives a wavelength to a few tens of ppm. PR #2581.
 
 *Done.* Every open task, bar the axial-ratio tie.
 - Anode constructors fix λ, and `debye_scherrer(radiation="CuKa1")` works.
