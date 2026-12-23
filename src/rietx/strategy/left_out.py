@@ -15,9 +15,9 @@ threshold, warns, or moves a rank.
 regions, channels outside ``two_theta_limits``, and channels dropped because
 their σ is zero or below.
 
-**The background is not in it.**  No datum holds the background inside a cut,
-so two fits can differ there for reasons that have nothing to do with
-magnetism.
+**The background is not in it.**  No fitted channel holds the refined
+background inside a cut, so two fits can differ there for reasons that have
+nothing to do with magnetism.
 
 **σ in a channel left out never comes from that channel** (:func:`sigma_left_out`).
 Dead channels read zero counts, whose Poisson σ is a floor and not a weight.
@@ -111,7 +111,8 @@ def sigma_left_out(x_fit, y_fit, sigma_fit, x_out, y_out) -> np.ndarray:
        detectors behind a channel can change with angle.  A median, since one
        dead channel kept beside the cut would otherwise scale all of it.
 
-    No value is below the smallest σ among the fitted channels.
+    No value is below the smallest σ among the fitted channels.  Dead channels
+    that fill more than half of that window still set the scale.
 
     Measured by hiding 4° windows of five public patterns that state their σ
     (two BT-1, two HB-2A, one 11-BM), each also with its background taken off:
@@ -296,6 +297,9 @@ def rival_differences(trials, leader, data: PatternData,
         np.interp(x[left_out], x[fitted], background)
         + lead.y[left_out] + lead.declared[left_out])
 
+    # The background is interpolated even where a declared hump or a measured
+    # blank says what it is inside the cut: with one of 1000-5000 counts on 40
+    # there, the summed difference read 1.2 to 2.2 times too large.
     out: dict[int, RivalDifference] = {}
     for trial in rivals:
         curves = _Curves(trial, grid)

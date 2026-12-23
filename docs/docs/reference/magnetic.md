@@ -356,13 +356,14 @@ A small moment's direction barely moves the pattern, and the default driver scal
 When the fit left channels out, `MagneticTrial.from_leader` says how far each class's calculated pattern is from the leading class's there.
 It is a `RivalDifference` with two sums of ((y<sub>rival</sub> − y<sub>leader</sub>)/σ)², one over the channels left out and one over the fitted ones, and the lines with the largest part of the first.
 Left out are the excluded regions, the channels outside `two_theta_limits`, and channels dropped for a σ of zero or below.
-y is the phases' calculated intensity without the background, which no datum holds inside a cut.
+y is the phases' calculated intensity without the background, since no fitted channel holds the refined background inside a cut.
 A sum over the channels left out that is large beside the fitted one means the cut holds lines that separate the two models.
 A small sum does not show that the cut was harmless.
 It compares two models with each other and neither with the data, so a line that every listed class gets wrong in the same way is not in it.
 Nothing is ranked by these numbers and no threshold is applied to them.
 In a channel left out, σ never comes from the channel's own counts, since a dead channel's counts are zero.
 It comes from the fitted channels: σ² = a + b·y is fitted to them, evaluated at the leading class's calculated intensity on the background interpolated across the cut, and scaled to the median σ² of the fitted channels within 1° of the cut.
+A declared hump or a line of a measured blank inside the cut is not in that σ, which makes the sum too large, by up to 2.2 times in the cases tried.
 
 A `plan` that leaves no moment free at its end in some class is refused; `phases.*.atoms.*.moment.dof*` covers every class.
 
