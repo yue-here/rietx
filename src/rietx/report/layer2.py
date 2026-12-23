@@ -240,7 +240,7 @@ def _hamilton_f(chi2_restricted: float, chi2_full: float, n_points: int,
 
 def delta_bic(chi2_restricted: float, chi2_full: float,
               n_points: int, n_added: int, *,
-              n_effective: float | None = None) -> float:
+              n_effective: float | None = None) -> float | None:
     """BIC difference (restricted − full); positive favours the fuller model.
 
     ΔBIC = N·ln(χ²_r/χ²_f) − n_added·ln(N)  (Schwarz 1978, Gaussian errors).
@@ -261,9 +261,12 @@ def delta_bic(chi2_restricted: float, chi2_full: float,
     and N_eff = N/f² turned all four negative (#270).  ``None``, the default,
     is the raw-N form, kept for the callers whose N *is* a count of
     independent points (a peak list, a reflection set).
+
+    ``None`` where either χ² is not positive: the ratio has no logarithm, and
+    a 0.0 would say the data prefer neither model.
     """
     if chi2_full <= 0 or chi2_restricted <= 0:
-        return 0.0
+        return None
     n = float(n_points) if n_effective is None else float(n_effective)
     return n * math.log(chi2_restricted / chi2_full) - n_added * math.log(max(n, 2.0))
 

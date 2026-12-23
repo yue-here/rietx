@@ -1542,8 +1542,11 @@ def determine_extinction_symbol(data: PatternData, candidate: CellCandidate,
         raised = scored if isinstance(scored, Exception) else None
         if raised is None:
             entry.chi2 = _chi2_absolute(scored.statistics)
-            entry.delta_bic = delta_bic(entry.chi2, screen.reference_chi2,
-                                        screen.n_points, entry.n_testable)
+            # an exact fit, which no measured pattern gives, leaves no ratio;
+            # the field keeps its 0.0 because the ranking sorts on it
+            gain = delta_bic(entry.chi2, screen.reference_chi2,
+                             screen.n_points, entry.n_testable)
+            entry.delta_bic = 0.0 if gain is None else gain
             entry.absences_rejected = hamilton_justified(
                 entry.chi2, screen.reference_chi2, screen.n_points,
                 int(scored.statistics.n_free_parameters), entry.n_testable)

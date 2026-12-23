@@ -83,9 +83,18 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from .._nearmiss import refuse_retired
 from ..schemas.common import Diagnostic
 from ..schemas.pattern import require_two_theta
 from ..schemas.structure import AngleRestraint, BondRestraint, Structure
+
+#: The two limits went with ``RIGID_BODY_MISFIT`` (WP-2018): the caller judges.
+_RETIRED_KEYWORDS: dict[str, str] = {
+    "alpha": "the check no longer judges a body. Compare each row's p_value "
+             "with your own level",
+    "bic_threshold": "the check no longer judges a body. Compare each row's "
+                     "delta_bic with your own level",
+}
 
 
 @dataclass
@@ -121,10 +130,12 @@ class BodyMisfitRow:
     n_added: int
     n_charged: int
     #: ``None``, with ``p_value``, where the test is undefined: no parameter
-    #: charged, or no degree of freedom left at ``n_effective``
+    #: charged, no degree of freedom left at ``n_effective``, or a
+    #: ``chi2_released`` that is not positive
     f_statistic: float | None
     p_value: float | None
-    delta_bic: float
+    #: ``None`` where either χ² is not positive, which leaves no ratio
+    delta_bic: float | None
     # no defaults: a defaulted "converged" would read as an answer about a
     # refit no code had looked at (WP-1076's rule)
     status_body: str
@@ -474,7 +485,8 @@ def rigid_body_misfit(ref, data, *, free: tuple[str, ...] = (
         "phases.*.scale", "instrument.background.*"),
         bond_sigma: float = 0.02, angle_sigma: float = 2.0,
         max_iter: int = 200,
-        on_arm: Callable[[str, str, object], None] | None = None) -> BodyMisfitResult:
+        on_arm: Callable[[str, str, object], None] | None = None,
+        **retired) -> BodyMisfitResult:
     """Compare every rigid body of ``ref``'s fitted model with its atoms released.
 
     ``ref`` must have been fitted: both arms start from its refined state, and
@@ -490,6 +502,7 @@ def rigid_body_misfit(ref, data, *, free: tuple[str, ...] = (
     judges, and a ``COMPARISON_UNCONVERGED`` warning per body whose two arms
     did not both reach their optimum (WP-2220).
     """
+    refuse_retired("check_rigid_bodies()", retired, _RETIRED_KEYWORDS)
     require_two_theta(data, "rigid_body_misfit()", instrument=ref.instrument)
     if ref.result_ is None:
         raise ValueError(

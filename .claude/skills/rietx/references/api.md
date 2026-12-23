@@ -136,7 +136,7 @@ None nests inside another. An `rx.IndexingResult` carries no `cell` key by desig
 - `rx.SuggestionResult` — Ranked, gated answer to "which parameter should be freed next?".
   Fields: `groups: list[CandidateGroup] = []`, `non_separable: list[ParameterCandidate] = []`, `bound_limited: list[ParameterCandidate] = []`, `skipped: list[str] = []`, `n_evaluated: int = 0`, `chi2_red: float`, `noise_floor: float`, `summary: str`, `n_effective: float | None = None`
 - `rx.CandidateGroup` — One candidate, or a tie of candidates the data cannot split.
-  Fields: `members: list[ParameterCandidate]`, `gain: float`, `resolved: bool`, `delta_bic: float`, `delta_bic_raw_n: float | None = None`
+  Fields: `members: list[ParameterCandidate]`, `gain: float`, `resolved: bool`, `delta_bic: float | None`, `delta_bic_raw_n: float | None = None`
 
 ## Fit report
 
@@ -149,7 +149,7 @@ None nests inside another. An `rx.IndexingResult` carries no `cell` key by desig
 - `rx.report.predict_then_verify(refinement, data, action: SuggestedAction, *, min_improvement: float = 0.01) -> VerificationOutcome` — Try an action on a branch, keep it only if χ² actually improves.
 - `rx.report.compare_freed(restricted, full) -> FreedComparison` — ΔBIC of the parameters `full` frees beyond `restricted`, each one's t beside it.
 - `rx.report.FreedComparison` — The effect of freeing parameters, as ΔBIC with each one's t-ratio beside it.
-  Fields: `freed: list[FreedParameter]`, `n_added: int`, `n_charged: int`, `n_points: int`, `chi2_restricted: float`, `chi2_full: float`, `esd_inflation: float | None = None`, `n_effective: float`, `delta_bic: float`, `delta_bic_raw_n: float`, `status_restricted: Literal['converged', 'max_iter', 'diverged']`, `status_full: Literal['converged', 'max_iter', 'diverged']`, `chi2_ordered: bool`, `n_identified: int`, `diagnostics: list[Diagnostic] = []`
+  Fields: `freed: list[FreedParameter]`, `n_added: int`, `n_charged: int`, `n_points: int`, `chi2_restricted: float`, `chi2_full: float`, `esd_inflation: float | None = None`, `n_effective: float`, `delta_bic: float | None`, `delta_bic_raw_n: float | None`, `status_restricted: Literal['converged', 'max_iter', 'diverged']`, `status_full: Literal['converged', 'max_iter', 'diverged']`, `chi2_ordered: bool`, `n_identified: int`, `diagnostics: list[Diagnostic] = []`
 - `rx.report.FreedParameter` — One parameter the fuller fit frees and the restricted fit held.
   Fields: `path: str`, `held_at: float | None = None`, `value: float`, `esd: float | None = None`, `t_ratio: float | None = None`, `at_bound: bool | None = None`, `t_reason: str | None = None`
 

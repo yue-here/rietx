@@ -1172,8 +1172,9 @@ class FreedComparison(Base):
     chi2_full: float
     esd_inflation: float | None = None
     n_effective: float
-    delta_bic: float
-    delta_bic_raw_n: float
+    #: both ``None`` where either χ² is not positive, which leaves no ratio
+    delta_bic: float | None
+    delta_bic_raw_n: float | None
     status_restricted: Literal["converged", "max_iter", "diverged"]
     status_full: Literal["converged", "max_iter", "diverged"]
     chi2_ordered: bool
@@ -1254,7 +1255,8 @@ class DistortionBlockTest(Base):
     esd_inflation_restricted: float | None = None
     esd_inflation_full: float | None = None
     chi2_red_full: float
-    delta_bic: float
+    #: ``None`` where either χ² is not positive, as :class:`FreedComparison`'s
+    delta_bic: float | None
     lambda_: float
     lambda_p: float
     a_det: float | None = None

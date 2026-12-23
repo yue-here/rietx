@@ -128,8 +128,8 @@ class CandidateGroup(Base):
 
     Predicted, not measured: the linearisation is the same one ``gain`` is,
     and a group whose predicted ``chi2_full`` reaches zero leaves the linear
-    regime entirely, where layer2's own guard returns ``0.0`` — no claim
-    rather than an infinite one.
+    regime entirely, and ``delta_bic`` is then ``None``: no claim rather than
+    an infinite one.
 
     A positive ``gain`` above the noise floor with ``delta_bic`` at or below
     zero is not a contradiction and is the common case on a long pattern: the
@@ -141,11 +141,12 @@ class CandidateGroup(Base):
     members: list[ParameterCandidate] = Field(min_length=1)
     gain: float
     resolved: bool
-    delta_bic: float
+    delta_bic: float | None
     #: the same ΔBIC at the raw residual row count, the pre-#270 figure: an
     #: upper bound on the evidence, which the serial correlation measured in
     #: :attr:`SuggestionResult.n_effective` says to discount.  ``None`` where
-    #: the group was not built by ``suggest`` (written by ``build_suggestion``).
+    #: the group was not built by ``suggest`` (written by ``build_suggestion``),
+    #: and where :attr:`delta_bic` is.
     delta_bic_raw_n: float | None = None
 
 
@@ -187,7 +188,7 @@ class SuggestionResult(Base):
 
         ``None`` whenever there is nothing above the noise floor, the top
         group is an unresolved tie, or the top group's own ``delta_bic`` is
-        at or below zero (WP-1998) — never a confident singleton the gates
+        ``None`` or at or below zero (WP-1998) — never a confident singleton the gates
         cannot defend, and never a parameter the same result's ΔBIC refuses.
         The ΔBIC gate is Schwarz's (1978) criterion, which the summary
         already applied to the same group ("ΔBIC refuses it"); it is read on
@@ -197,6 +198,7 @@ class SuggestionResult(Base):
         evidence reads ``groups`` directly.
         """
         if (not self.groups or not self.groups[0].resolved
+                or self.groups[0].delta_bic is None
                 or self.groups[0].delta_bic <= 0.0):
             return None
         return self.groups[0].members[0]

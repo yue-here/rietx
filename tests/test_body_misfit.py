@@ -182,6 +182,32 @@ def test_an_undefined_hamilton_test_reads_none(monkeypatch):
     assert row.f_statistic is None and row.p_value is None
 
 
+def test_an_undefined_delta_bic_reads_none(monkeypatch):
+    """A χ² that is not positive leaves no ratio, and a ΔBIC of 0 would read as
+    data that prefer neither shape."""
+    ref, pattern = _fitted(0.3)
+    monkeypatch.setattr("rietx.optimize.statistics._chi2_absolute", lambda s: 0.0)
+    (row,) = ref.check_rigid_bodies(pattern, max_iter=1).rows
+    assert row.delta_bic is None
+
+
+@pytest.mark.parametrize("keyword, field", [("alpha", "p_value"),
+                                            ("bic_threshold", "delta_bic")])
+def test_a_removed_limit_is_refused_before_any_fit(monkeypatch, keyword, field):
+    """The two limits went with the warning (WP-2018), and the refusal names the
+    field to compare instead."""
+    ref, pattern = _fitted(0.3)
+
+    def no_fit(*a, **k):
+        raise AssertionError("an arm was fitted")
+    monkeypatch.setattr("rietx.report.body_misfit._fit", no_fit)
+    with pytest.raises(TypeError, match=rf"check_rigid_bodies\(\) has no keyword "
+                                        rf"'{keyword}'.*{field}"):
+        ref.check_rigid_bodies(pattern, **{keyword: 1e-3})
+    with pytest.raises(TypeError, match="unexpected keyword argument 'bond_sigm'"):
+        ref.check_rigid_bodies(pattern, bond_sigm=0.02)
+
+
 def test_no_body_no_rows():
     from tests.test_coordinates import make_rutile, synthesize_rutile
     pattern = synthesize_rutile()

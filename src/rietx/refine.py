@@ -10054,7 +10054,7 @@ class Refinement:
                              else None))
         s = self.suggest(data, top_n=sys.maxsize)
         listed = [pc for g in s.groups for pc in g.members]
-        n = sum(pc.delta_bic > 0.0 for pc in listed)
+        n = sum(pc.delta_bic is not None and pc.delta_bic > 0.0 for pc in listed)
         tied = (f"; {len(s.non_separable)} more left out, strongly correlated with the free ones"
                 if s.non_separable else "")
         head = (f"  fixed parameters to consider: {n or 'none'} of "

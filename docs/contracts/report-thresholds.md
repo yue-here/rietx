@@ -378,7 +378,10 @@ and no number moved where neither fit held a column.
 ``bic_threshold`` keywords that set them, and ``BodyMisfitRow.fires``.
 Every number its message gave is on ``BodyMisfitRow``.  ``f_statistic`` and
 ``p_value`` are ``None`` where the test has no degree of freedom, and were
-0 and 1.  No other number moved.
+0 and 1.  ``delta_bic`` on ``BodyMisfitRow``, ``FreedComparison`` (with
+``delta_bic_raw_n``) and ``DistortionBlockTest``, and the function
+``rietx.report.delta_bic``, are ``None`` where either χ² is not positive, and
+were 0.  No other number moved.
 
 1.14 → 1.15 (WP-2081, the maintainer's ruling of 2026-11-16): 1.9's
 ``SEQUENTIAL_WIDTH_GROWTH`` is removed with its three thresholds, so a

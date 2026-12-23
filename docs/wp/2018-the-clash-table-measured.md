@@ -1106,6 +1106,18 @@ Every pair in `2002-batch/clashes.md` has a measured row or a stated reason it w
   - *Judge* (`generality-review`): the four removed rows hold. Its corrections to the manual's text
     are in. It notes that the field has no `rietx.help` entry. None is added, since
     `FreedComparison` and `SplitSiteTest`, the sibling comparisons, have none either.
+  - *Checked blind on 2026-12-23*, and the check agreed with the call. It named two gaps, closed
+    the same day. (1) `alpha` and `bic_threshold` are refused before any refit, naming `p_value` and
+    `delta_bic` (`_nearmiss.refuse_retired`). `row.fires` raises Python's own `AttributeError`: the
+    package has no form for a removed attribute. (2) `report.delta_bic` returns `None` where either
+    χ² is not positive. It returned 0, which reads as no preference.
+  - *The other callers of `delta_bic`.* `compare_freed`, `suggest`, the distortion block test, the
+    magnetic trials and the subgroup audit pass the `None` to their fields. The readers of those
+    fields take the branch they took at 0, with one exception: the distortion test's reduced-child
+    retest took a block at 0 and leaves an undefined one alone. The peak fitter publishes no ΔBIC and still keeps no
+    component on an undefined one. `ExtinctionCandidate.delta_bic` stays a number. The ranking and
+    the GUI's table sort on it, its 0.0 is documented as the unfitted state beside `screened`, and
+    a class reaches a χ² of 0 only by fitting a measured pattern exactly.
 - **2026-12-23** — A second reader checked the five calls of PR #2523 without seeing the picks, and
   picked the same on all five. The first check had seen them. The code is unchanged.
   - *Blind check* (`decision-check`, on a checkout without the change). (1) A second count beside

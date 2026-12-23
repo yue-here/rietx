@@ -45,7 +45,7 @@ Its keywords are `top_n` (5 groups by default), `include` and `exclude` (dot-pat
 | `CandidateGroup.members` | one or more `ParameterCandidate` | |
 | `CandidateGroup.gain` | the predicted fall in χ² from freeing the whole group | the joint gain the data measures; the members' own gains are near-equal by construction |
 | `CandidateGroup.resolved` | false exactly when the group has more than one member | a tie the data cannot split, merged by pairwise collinearity instead of being reported as a winner |
-| `CandidateGroup.delta_bic` | the gain read as a model-selection answer, ΔBIC at `SuggestionResult.n_effective` | Schwarz's ΔBIC {cite}`schwarz1978` at the Gauss-Newton prediction of what freeing the group reaches; positive favours freeing |
+| `CandidateGroup.delta_bic` | the gain read as a model-selection answer, ΔBIC at `SuggestionResult.n_effective` | Schwarz's ΔBIC {cite}`schwarz1978` at the Gauss-Newton prediction of what freeing the group reaches; positive favours freeing, and `None` where the predicted χ² is not positive |
 | `CandidateGroup.delta_bic_raw_n` | the same ΔBIC at the raw residual row count | an upper bound on the evidence; where it is positive and `delta_bic` is not, the leverage is real and the serial correlation says it is not independent evidence |
 
 `gain` ranks: it is the leverage the parameter has on χ² at this state.
@@ -111,7 +111,7 @@ On a synthetic LaB₆ fit whose model lacks the data's Lorentzian width (21 400 
 | `FreedComparison.chi2_restricted`, `FreedComparison.chi2_full` | each fit's Σw·Δ², its `Statistics.chi2` times N − P | what ΔBIC takes |
 | `FreedComparison.esd_inflation` | the restricted fit's Bérar-Lelann factor f | the residual `suggest` measures f on, so a prediction and its refit are charged alike |
 | `FreedComparison.n_effective` | N/f² | `rietx.optimize.statistics.effective_sample_size` |
-| `FreedComparison.delta_bic` | ΔBIC charged at `n_effective` | positive favours the fuller model |
+| `FreedComparison.delta_bic` | ΔBIC charged at `n_effective` | positive favours the fuller model; `None` where either χ² is not positive, as `delta_bic_raw_n` is |
 | `FreedComparison.delta_bic_raw_n` | the same at the channel count | an upper bound on the evidence, kept so the gap is visible |
 | `FreedComparison.status_restricted`, `FreedComparison.status_full` | each fit's own `status` | a fit not `converged` may not sit at its optimum |
 | `FreedComparison.chi2_ordered` | whether the fuller fit's last `StageResult.cost_final`, the data χ² plus any restraint and penalty rows it minimised, is at or below the restricted fit's plus 2, the absolute margin `rietx.report.layer2.NESTED_COST_MARGIN` in cost units | `False` proves the fuller fit short of its minimum, since a model that contains another cannot fit worse at its optimum |
@@ -258,8 +258,8 @@ It returns a `rietx.report.body_misfit.BodyMisfitResult`, whose `rows` hold one 
 | `BodyMisfitRow.n_points`, `BodyMisfitRow.n_effective` | the channel count and the effective count both tests used |
 | `BodyMisfitRow.n_free_body`, `BodyMisfitRow.n_added` | the free parameters of the body refit, and how many the released refit adds |
 | `BodyMisfitRow.n_charged` | the parameters both tests charge: `n_added`, with those each refit's stage held counted too |
-| `BodyMisfitRow.f_statistic`, `BodyMisfitRow.p_value` | Hamilton's test: F, and the chance of a χ² drop this large if the body has the right shape. Both are `None` where the test is undefined: `n_charged` is 0, or the effective count leaves no degrees of freedom |
-| `BodyMisfitRow.delta_bic` | ΔBIC, positive favouring the released atoms |
+| `BodyMisfitRow.f_statistic`, `BodyMisfitRow.p_value` | Hamilton's test: F, and the chance of a χ² drop this large if the body has the right shape. Both are `None` where the test is undefined: `n_charged` is 0, the effective count leaves no degrees of freedom, or `chi2_released` is not positive |
+| `BodyMisfitRow.delta_bic` | ΔBIC, positive favouring the released atoms; `None` where either χ² is not positive |
 | `BodyMisfitRow.status_body`, `BodyMisfitRow.status_released`, `BodyMisfitRow.chi2_ordered` | each refit's `status`, and whether the released refit's cost, restraint rows included, is at or below the body refit's plus 2 |
 | `BodyMisfitRow.deviations` | (label, template value, released value, Δ/σ) for each template bond and angle, largest first. σ is the restraint width, `bond_sigma` or `angle_sigma`, not an esd |
 | `BodyMisfitRow.dropped` | your ties and holds that could not follow into the released refit |

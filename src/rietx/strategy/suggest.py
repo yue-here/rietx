@@ -362,7 +362,8 @@ def build_suggestion(jac: np.ndarray, resid: np.ndarray, free: list[int],
 
 
 def _predicted_delta_bic(gain: float, n_added: int, chi2_state: float,
-                         n_rows: int, n_effective: float | None = None) -> float:
+                         n_rows: int, n_effective: float | None = None
+                         ) -> float | None:
     """Schwarz's ΔBIC for freeing ``n_added`` parameters, predicted not fitted.
 
     The package's one BIC form (:func:`rietx.report.layer2.delta_bic`,
@@ -409,18 +410,22 @@ def _summary(groups: list[CandidateGroup], floor: float, n_evaluated: int,
         return ("nothing clears the noise floor — the fit is converged for "
                 f"every separable held parameter ({tail})")
     top = groups[0]
+    dbic = top.delta_bic
+    said = ("ΔBIC undefined, since the predicted χ² is not positive"
+            if dbic is None else f"ΔBIC {dbic:+.1f}")
     if top.resolved:
-        verb = ("free {} next" if top.delta_bic > 0.0 else "{} leads")
+        verb = ("free {} next" if dbic is not None and dbic > 0.0
+                else "{} leads")
         head = (verb.format(top.members[0].path) + ": predicted "
-                f"Δχ² {top.gain:.3g}, ΔBIC {top.delta_bic:+.1f}")
+                f"Δχ² {top.gain:.3g}, {said}")
         if top.members[0].action_kind:
             head += f" (Layer 2 agrees: {top.members[0].action_kind})"
     else:
         paths = ", ".join(pc.path for pc in top.members)
         head = (f"the data cannot separate {paths}: joint predicted "
-                f"Δχ² {top.gain:.3g}, ΔBIC {top.delta_bic:+.1f} — free one, "
+                f"Δχ² {top.gain:.3g}, {said} — free one, "
                 "not on this evidence alone")
-    if top.delta_bic <= 0.0:
+    if dbic is not None and dbic <= 0.0:
         head += (f"; ΔBIC refuses it — the predicted gain does not pay for "
                  f"{len(top.members)} parameter(s) at "
                  + (f"N={n_rows}" if n_eff is None else
