@@ -1,0 +1,1 @@
+- `crystallography.fragments.to_zmatrix(refs=)` and `crystallography.bodies.zmatrix_body_from_atoms` refuse reference atoms so close to a line that the Z-matrix would not put an atom back where it was measured. The message names the atoms. Before, such lines moved an atom by tenths of an ångström with no word (WP-1813).

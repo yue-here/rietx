@@ -171,6 +171,20 @@ def _parent_contradicted_silent() -> list:
     return _parent_contradicted(None) + _parent_contradicted("-")
 
 
+def _cell_filled_fires() -> list:
+    """Rutile without its b: read as a and said (``cif.py``'s ``_fill_cell``)."""
+    from tests.test_cif_cell_filled import RUTILE, cif
+
+    return _read_cif(cif("P 42/m n m", RUTILE, without=("b",)))
+
+
+def _cell_filled_silent() -> list:
+    """The same rutile stating all six."""
+    from tests.test_cif_cell_filled import RUTILE, cif
+
+    return _read_cif(cif("P 42/m n m", RUTILE))
+
+
 def _cell_tie_fires() -> list:
     """A cubic b printed 5.64101 beside a = 5.641: one value within the file's
     digits, read as a and said (``cif.py``'s ``_correct_cell_ties``)."""
@@ -638,6 +652,20 @@ def _weight_unusable_fires() -> list:
     from tests.test_readers import _W
 
     return _weight_read([-w if i == 2 else w for i, w in enumerate(_W)])
+
+
+def _weight_esd_fires() -> list:
+    """The same column holding √y, the esd of each count."""
+    from tests.test_readers import _Y
+
+    return _weight_read([y ** 0.5 for y in _Y])
+
+
+def _weight_esd_silent() -> list:
+    """The same column holding 1/σ²."""
+    from tests.test_readers import _Y
+
+    return _weight_read([1.0 / y for y in _Y])
 
 
 def _weight_unusable_silent() -> list:
@@ -2074,6 +2102,8 @@ SILENCE: dict[str, Pair] = {
     "BANK_SIGMA_SUSPECT": Pair(
         lambda: _sigma_scatter(2.0), lambda: _sigma_scatter(1.0),
         "report/tof_banks.sigma_suspect on a stub bank"),
+    "CIF_CELL_FILLED_FROM_SYMMETRY": Pair(
+        _cell_filled_fires, _cell_filled_silent, "tests/test_cif_cell_filled.py"),
     "CIF_CELL_TIE_CORRECTED": Pair(
         _cell_tie_fires, _cell_tie_silent, "tests/test_cell_ties.py"),
     "CIF_PARENT_CONTRADICTED": Pair(
@@ -2168,6 +2198,8 @@ SILENCE: dict[str, Pair] = {
         lambda: (_held_moment("magnetic_structural")
                  + _held_moment("mccusker_structural", moment=False)),
         "tests/test_magnetic_structural_preset.py"),
+    "PATTERN_WEIGHT_SCALES_AS_ESD": Pair(
+        _weight_esd_fires, _weight_esd_silent, "tests/test_readers.py"),
     "PATTERN_WEIGHT_UNUSABLE": Pair(
         _weight_unusable_fires, _weight_unusable_silent, "tests/test_readers.py"),
     "QPA_INTENSITY_FACTOR": Pair(

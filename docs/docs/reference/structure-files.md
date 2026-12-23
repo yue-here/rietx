@@ -72,6 +72,21 @@ A label of digits only takes its element in front: `3` on an iron site becomes `
 The same report names each rename.
 Where the anisotropic or the moment loop names a repeated label, the file does not say which site that row belongs to, and the read raises, naming the labels.
 
+A lattice parameter that the file leaves out, or writes as `?` or `.`, is filled in where the space group gives it, and reported as [`CIF_CELL_FILLED_FROM_SYMMETRY`](diagnostics-structures.md#cif_cell_filled_from_symmetry).
+A rutile file with a = 4.594 Å and c = 2.959 Å under `P 42/m n m` and no b is read with b = 4.594 Å.
+Any stated length of a set that symmetry makes equal supplies the others, and a fixed angle is 90° or 120°.
+Compare the filled cell with the source of the file, because the missing number would have been a check on the space group and on the stated numbers.
+
+The read raises, naming the file and each missing item, where the space group does not settle the value:
+
+- symmetry leaves the item free, such as c of a tetragonal cell or β of a monoclinic one
+- the file names no space group, or its operator loop, Hall symbol, Hermann-Mauguin symbols and number do not agree on one
+- the symbol leaves its axes open, such as `R -3 m`, and the stated angles do not say whether they are hexagonal or rhombohedral
+- the numbers the file does state contradict its space group
+- the file is a magCIF
+
+It raises too on a number no cell can have: a length of 0 Å or below, an angle outside 0° to 180°, or three angles that form no cell.
+
 A cell angle that differs from its space group's fixed value by a small amount is set to that value, and reported as [`CIF_CELL_ANGLE_CORRECTED`](diagnostics-structures.md#cif_cell_angle_corrected).
 A β of 90.002(3) under `P m m m` is an experimenter quoting a refined number.
 Past `rietx.crystallography.cif.CIF_ANGLE_CORRECT_MAX_DEG` the symbol and the angle contradict each other, and one of the two is wrong.
@@ -357,7 +372,9 @@ The form-factor ion and the Landé g have no magnetic-dictionary tag.
 They go out in a `_rietx_atom_site_moment` loop with `label`, `ion` and `g` items, and without it a round trip would lose which form factor the refinement used.
 The `magnitude_su` column is written on every row.
 A refinement CIF fills it with the esd of the moment's modulus, where a moment's uncertainty lives.
-`Structure.to_cif` writes `.` there.
+`Structure.to_cif` writes `.` in it, and writes a component's `_su` where the structure carries one.
+Where symmetry fixes the site's moment direction (its allowed moment basis is one vector), the modulus is the moment's one degree of freedom, and each component's `_su` is its exact share of that esd, |u<sub>i</sub>|·su(|m|), with u = m/|m| in the file's own crystal-axis components; a component symmetry fixes at zero keeps `.`.
+Every other refined moment keeps `.` on its components, a direction the fit held included: a cubic collinear moment's direction is where the fit started, not a measurement.
 
 `_space_group_magn.transform_BNS_Pp_abc` is written only when `MagneticSymmetry.setting` is a transform in the dictionary's form, the (P,p) from the current setting to the BNS one, and is left out otherwise.
 A group built from its number is in spglib's default database setting.

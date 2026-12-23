@@ -6271,6 +6271,30 @@ class ParameterTable:
             self._refresh_derived()
         return done
 
+    def body_anchors(self) -> list[tuple]:
+        """Every body's rotation and torsion anchors, for :meth:`seat_body_anchors`.
+
+        An anchor is rebound at a commit, never written in place, so holding
+        the arrays is enough (:meth:`_commit_state`).
+        """
+        return [(b.q0, b.r0, b.axes, b.phi0) for _, _, b in self._bodies]
+
+    def seat_body_anchors(self, anchors: Iterable[tuple]) -> None:
+        """Put every body back on ``anchors``, however many commits ago.
+
+        :meth:`restore_body_anchors` steps back one commit, and a stage that
+        re-solved after a hold or a release has made two.  So a caller going
+        back to the stage's start keeps :meth:`body_anchors` from there, seats
+        them here, and then restores the values.  The one-commit record is
+        dropped, or that restore would step off the anchors seated here.
+        """
+        for (_, _, block), (q0, r0, axes, phi0) in zip(self._bodies, anchors,
+                                                       strict=True):
+            block.restore_anchor(q0, r0, axes)
+            block.restore_torsions(phi0)
+        self._precommit_anchor = {}
+        self._precommit_torsions = {}
+
     def stderr_physical(self, theta: np.ndarray, stderr_internal: np.ndarray,
                         correlation: np.ndarray | None = None, *,
                         discarded: DiscardedSubspace | None = None

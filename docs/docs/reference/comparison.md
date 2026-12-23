@@ -29,9 +29,10 @@ Its keywords are `top_n` (5 groups by default), `include` and `exclude` (dot-pat
 
 | Field | Is | Reads as |
 |---|---|---|
-| `SuggestionResult.groups` | the ranked answer, at most `top_n` `CandidateGroup` entries | descending gain, and only candidates above the noise floor; a converged fit has an empty list, which is the right suggestion |
-| `SuggestionResult.non_separable` | the candidates the absorption gate refused | each one's `ParameterCandidate.absorption` says why; reported, not dropped |
+| `SuggestionResult.groups` | the ranked answer, at most `top_n` `CandidateGroup` entries; the members of a group past `top_n` are in no list | descending gain, and only candidates above the noise floor; a converged fit has an empty list, which is the right suggestion |
+| `SuggestionResult.non_separable` | the candidates the absorption gate refused | each one's `ParameterCandidate.absorption` says why; reported, not dropped; one that is a listed candidate's twin is a member of that group instead |
 | `SuggestionResult.bound_limited` | the separable candidates whose gain clears the floor only with their bounds ignored | a parameter on its bound with the data pushing it through: the data would move it and its box will not; `ParameterCandidate.gain_unbounded` says how far |
+| `SuggestionResult.below_floor` | the other separable candidates, at or below the noise floor, largest gain first | one can still have a positive `delta_bic` where the logarithm of `n_effective` is under 9 or `chi2_red` is under 1; `None` in a result stored before the field |
 | `SuggestionResult.skipped` | dot-paths whose columns are zero at this state | no leverage either way |
 | `SuggestionResult.n_evaluated` | how many candidates were scored | what tells "no suggestion" from "nothing was looked at" |
 | `SuggestionResult.chi2_red` | the current state's reduced χ², seeded candidates excluded | the scale the floor is set from |
@@ -45,6 +46,7 @@ Its keywords are `top_n` (5 groups by default), `include` and `exclude` (dot-pat
 | `CandidateGroup.members` | one or more `ParameterCandidate` | |
 | `CandidateGroup.gain` | the predicted fall in χ² from freeing the whole group | the joint gain the data measures; the members' own gains are near-equal by construction |
 | `CandidateGroup.resolved` | false exactly when the group has more than one member | a tie the data cannot split, merged by pairwise collinearity instead of being reported as a winner |
+| `CandidateGroup.rho2` | how alike the members are: the squared correlation the fit would report for the pair if both were freed | members merge above 0.95; for three or more, the smallest value the group needs to hold together; `None` for one member |
 | `CandidateGroup.delta_bic` | the gain read as a model-selection answer, ΔBIC at `SuggestionResult.n_effective` | Schwarz's ΔBIC {cite}`schwarz1978` at the Gauss-Newton prediction of what freeing the group reaches; positive favours freeing |
 | `CandidateGroup.delta_bic_raw_n` | the same ΔBIC at the raw residual row count | an upper bound on the evidence; where it is positive and `delta_bic` is not, the leverage is real and the serial correlation says it is not independent evidence |
 
@@ -56,7 +58,6 @@ Four synchrotron fits of about 49 500 channels each gave raw-N ΔBIC of +36 to +
 A group can clear the noise floor, the 3σ point of χ²₁ on every pattern, and still be refused by ΔBIC on a long pattern.
 The reading is then "this parameter has leverage, and the leverage does not justify it".
 That is what a pair of nested refits would measure, available before you run them.
-`Refinement.summary` counts the candidates whose own `delta_bic` is positive, and names none.
 
 | Field | Is | Reads as |
 |---|---|---|
@@ -64,17 +65,18 @@ That is what a pair of nested refits would measure, available before you run the
 | `ParameterCandidate.gain` | the exact Gauss-Newton predicted fall in χ² from freeing this parameter alone, as far as its bounds let it move | in units of Σw·Δ², not divided by N − P; compare it with `SuggestionResult.noise_floor` and nothing else; 0 on a bound the data push it through |
 | `ParameterCandidate.gain_unbounded` | the same prediction with the bounds ignored | equal to `gain` unless a bound is nearer than the step; `None` on a candidate `suggest` did not build |
 | `ParameterCandidate.gradient` | ∂χ²/∂p in the parameter's physical units, sign included | which way the parameter wants to move |
+| `ParameterCandidate.delta_bic` | the predicted ΔBIC of freeing this parameter alone, charged as its group's is | in a tie one member can be positive where the group is not, because the group is charged for every member |
 | `ParameterCandidate.absorption` | the R² of this column on the span of the free columns | 0.0 when nothing is free; near 1 puts the candidate in `SuggestionResult.non_separable` |
 | `ParameterCandidate.seeded` | whether the score was measured away from the stored value | true for surface roughness at 0, a Stephens block at S ≡ 0 and an FCJ axial ratio at 0, scored where their stage would start the solve; a width at 0 is scored at 0 and never seeded |
 | `ParameterCandidate.seed_value` | where, when it was seeded | a probe point that was assumed must never look like a measured state |
 | `ParameterCandidate.action_kind` | the matching `SuggestedAction.kind`, when `report=` was passed and the paths agree | two independent methods naming the same move |
 
-On the NAC Rietveld fit, `ref.suggest(data)` scores 31 candidates against a noise floor of 112, at N<sub>eff</sub> 349.
-It returns five groups, all resolved, led by the impurity's `phases.1.lor_strain` at a gain of 31 942 and ΔBIC +37.
-Eight candidates are refused as non-separable.
+On the NAC Rietveld fit, `ref.suggest(data)` scores 29 candidates against a noise floor of 112, at N<sub>eff</sub> 349.
+It returns five groups, all resolved, led by the impurity's `phases.1.lor_strain` at a gain of 31 953 and ΔBIC +38.
+Sixteen more groups are past `top_n`.
+Six candidates are refused as non-separable.
 Four are the major phase's sample widths, at absorption values of 0.986 to 0.991, which the free instrument widths already reproduce.
-`phases.1.atoms.0.occ` is refused at 0.973 with a gain of 7529, and `instrument.polarization` at exactly 1.000.
-`instrument.geometry.axial_sl` and `instrument.geometry.axial_hl` are refused at 0.957.
+`phases.1.atoms.0.occ` is refused at 0.973 with a gain of 7840, and `instrument.polarization` at exactly 1.000.
 Nothing is skipped.
 
 ## Measuring a freed parameter
@@ -354,3 +356,4 @@ At 0.20 Å they were not: no Δχ² exceeded 2.5 either way.
 There is no verdict field.
 A Δχ² near zero says the pattern cannot choose between the two, and never that the site is ordered.
 To compare them by a refit, fit `SplitSiteTest.alternative` yourself.
+Repeat a split-pair refit from several separations: the split and the elongated atom can each hold a stable minimum at nearly the same χ², as in BaTiO₃ {cite}`kwei1993`, and a prediction from one linearised step does not see the second.
