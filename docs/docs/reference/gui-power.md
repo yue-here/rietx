@@ -264,6 +264,27 @@ What the window then shows is [Working with your agent](gui-agent.md).
 `live.proposal_mode` reads the mode you chose, and `proposal.status` is `waiting` or
 `current`. `current` says the window took it in Auto, and you may not have looked yet.
 
+`live.view` says what is on your screen, so you can ask about "this peak" in your agent's
+own window and type no number. With the Pattern graph zoomed and an atom selected,
+`print(live)` has the line:
+
+```text
+  on the person's screen: the pattern graph at 31.60 to 32.20 degrees 2theta; selected phases.0.atoms.4
+```
+
+| Field | Holds |
+|---|---|
+| `graph` | the graph that is up, or `None` while the graphs are hidden |
+| `two_theta` | the 2θ range it is zoomed to, or `None` at full scale |
+| `selected` | the paths of the values and the atom you have selected in the Parameters panel, the atom in the Structure graph, or the background point |
+| `peak` | the 2θ of the line you have selected in Peaks and indexing |
+| `pattern` | the pattern of a series the graph draws, which `result()` does not read |
+
+It holds what shows at that moment, and `attach` reads it once, so the agent attaches again
+for a later look. A selection on a tab you have left is not in it. `view` is `None` once you
+close the page. With the project open in two browser tabs, it is the tab you used last. The
+view is kept in the window's memory and written to no file.
+
 An agent that fits with another mode, 2θ range or excluded region names it, as in
 `project_settings=["excluded_regions"]`. Accepting then changes the setting with the fit. A
 difference it does not name is refused. `live.finish_without_proposal("Preferred orientation did not
@@ -409,9 +430,10 @@ indices int32, so a browser reads each array without copying it.
 | `GET /api/history/diff` · `GET /api/history/compare` | one node against its parent; two nodes against each other |
 | `GET /api/history/curves` | one node's calculated curve, recomputed at its own values, and its difference from the data in esd, for Compare |
 | `POST /api/history/propose` | add the steps made in a copy of the project as a branch; `copy` is its folder, `node` its step and `why` the sentence shown beside it; `status` in the answer is `current` where the window made it so, or `waiting`, with the reason in `waiting_because`; waits up to a minute for a run in flight |
-| `GET /api/agent` | whether a proposal waits (`approval`) or is taken (`auto`), the proposal the window has a notice about, in `taken` the one the fit stands at and the step before it, every one that can be answered (`waiting`, and why in `held`), and the notes and rows of the Agent tab |
+| `GET /api/agent` | whether a proposal waits (`approval`) or is taken (`auto`), the `view` the page last said, the proposal the window has a notice about, in `taken` the one the fit stands at and the step before it, every one that can be answered (`waiting`, and why in `held`), and the notes and rows of the Agent tab |
 | `POST /api/agent/mode` · `POST /api/agent/answer` | set that mode; `accept`, `decline` or `go_back` for the proposal `node_id`, with a `reason`; a page's to call, and a script gets 403 `PERSON_ONLY` |
 | `POST /api/agent/note` · `POST /api/agent/stop` | the person's note, with the `two_theta` range they look at; stop the fit `run` in the agent's copy; a page's to call too |
+| `POST /api/agent/view` | what the page shows, as `project` and `view`: the fields of `live.view`, or null as the page closes; a page's to call too |
 | `GET /api/agent/live` | the fit running in one of the agent's copies, with the curve and difference of its last finished stage, and what the agent is doing |
 | `GET /api/agent/wait_for_reply` | the notes and answers the agent has not read, waiting up to `seconds` for one |
 | `POST /api/agent/working` · `POST /api/agent/finish_without_proposal` | a `title` for what the agent is doing, or for a try it proposes nothing from |

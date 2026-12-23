@@ -33,6 +33,13 @@ range, and the line under the box says so. At full scale it carries none.
 The window shows what the agent changed and the titles it gives its work. The agent's
 own replies stay where you talk to it.
 
+### Asking about what you see
+
+You can also ask in your agent's own window, as in "What is this peak?" The agent can read
+which graph is up, the 2θ range you have zoomed to, and the values, atom, background point
+or picked peak you have selected. So zoom to the peak or click the row, then ask. It cannot
+see the pointer, or a tab you have left.
+
 ### Proposals
 
 A proposal is a row with a title. The count beside the tab's name is how many wait.
