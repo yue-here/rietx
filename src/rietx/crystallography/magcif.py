@@ -407,6 +407,15 @@ def parse_su(text: str) -> tuple[float, float | None]:
     return value, int(m.group(2)) / 10 ** decimals
 
 
+def _half_a_place(text: str) -> float:
+    """Half a unit of the last decimal place of a CIF number: what an su
+    written inline on it is rounded to the nearest of.  ``2.35(2)`` gives
+    0.005, so any su from 0.015 to 0.025 reads inline as ``(2)``."""
+    digits = _SU.match(str(text)).group(1)
+    point = digits.find(".")
+    return 0.5 / 10 ** (0 if point < 0 else len(digits) - point - 1)
+
+
 # ---------------------------------------------------------------------------
 # the propagation-vector loop, which gemmi cannot tokenise
 # ---------------------------------------------------------------------------
@@ -2115,8 +2124,11 @@ def _value_and_su(row: dict[str, str], item: str, label: str, path: str
     ``cif_mag.dic`` gives every moment component (crystal-axis, Cartesian and
     spherical) an ``_su`` item beside it, and a file may instead write the su
     in parentheses on the value: two spellings of one number, read to one
-    result.  A file writing both is held to them agreeing; where they disagree
-    one of them is the esd and this reader will not choose.  An item the row
+    result.  A file writing both is held to them agreeing, and they agree where
+    the inline su is the column's rounded to the last digit the inline form
+    can print (within half a unit of that digit, as ``2.35(2)`` with
+    ``0.0214``); the column's value is kept.  Where they differ by more, one
+    of them is the esd and this reader will not choose.  An item the row
     does not state reads as ``0`` with no su, as a missing component of a
     stated form always has.
     """
@@ -2126,8 +2138,8 @@ def _value_and_su(row: dict[str, str], item: str, label: str, path: str
     if column is None:
         return value, inline
     stated, _ = parse_su(column)
-    if inline is not None and not math.isclose(inline, stated, rel_tol=1e-6,
-                                               abs_tol=1e-12):
+    if inline is not None and abs(inline - stated) > _half_a_place(text) * (
+            1 + 1e-9):
         raise MagCifError(
             f"{path}: site {label!r} states {item} = {text!r} with an inline "
             f"standard uncertainty and {item}_su = {column!r} as well, and the "

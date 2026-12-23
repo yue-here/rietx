@@ -260,7 +260,7 @@ The matrix is always the BNS transform.
 A loop row may be, so the loop is refused unless every row's `_space_group_magn_transforms.source` names `OG` or `data_block_CURRENT`, in any case; the refusal names each row sourced `BNS` or stating no source.
 A loop of only such rows is read past: a `data_block_CURRENT` row is the identity, and an `OG` row is read past as `_space_group_magn.transform_OG_Pp_abc` is.
 Beside `transform_BNS_Pp_abc` they are all read past, and the setting is read from it.
-A superspace-group or transform item whose own value is `?` or `.` states nothing, and refuses nothing.
+A superspace-group or transform item whose own value is `?` or `.` states nothing, and refuses nothing, wherever the file writes it: on the line after its tag, second on a line, or as the only row of a loop.
 
 `MagneticSymmetry.uni_number` is derived from the operators through spglib, so it is the same on both sides of a round trip.
 Where no tabulated magnetic group matches, it is `None`, with [`CIF_MAGNETIC_UNIDENTIFIED`](diagnostics-structures.md#cif_magnetic_unidentified).
@@ -328,7 +328,8 @@ A larger disagreement is refused.
 
 Standard uncertainties follow the form the moment is taken from.
 Each may be written in parentheses on the value or in the item's `_su` column (`crystalaxis_x_su`, `Cartn_x_su`, `spherical_modulus_su`), and the two read the same.
-A row writing both must agree, or it is refused naming the site and both items.
+A row writing both must agree: the inline su agrees where it is the column's rounded to the last digit the inline form can print (`2.35(2)` beside `0.0214`), and the column's value is kept.
+A real difference is refused, naming the site and both items.
 A crystal-axis row keeps its own.
 A Cartesian row's go through the conversion, which is linear, assuming no correlation between components since a CIF row states none.
 A spherical row's are not propagated, because that conversion is nonlinear and singular on the pole.

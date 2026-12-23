@@ -347,6 +347,46 @@ def test_a_su_written_both_ways_must_agree(tmp_path):
         _moment(other)
 
 
+_ROUNDED_SU = {
+    # form: (tags, row with the su inline, the same row with the su alone in
+    # its column, the same row with a column the inline su does not round)
+    "cartesian": (("Cartn_x", "Cartn_y", "Cartn_z", "Cartn_y_su"),
+                  ("Mn1", "0.0000", "2.9098(5)", "0.0000", "0.00054"),
+                  ("Mn1", "0.0000", "2.9098", "0.0000", "0.00054"),
+                  "0.00061"),
+    "crystal-axis": (("crystalaxis_x", "crystalaxis_y", "crystalaxis_z",
+                      "crystalaxis_x_su"),
+                     ("Mn1", "1.50(5)", "3.00", "0.0", "0.054"),
+                     ("Mn1", "1.50", "3.00", "0.0", "0.054"),
+                     "0.061"),
+    "spherical": (("spherical_modulus", "spherical_polar",
+                   "spherical_azimuthal", "spherical_modulus_su"),
+                  ("Mn1", "2.910(5)", "90.0", "90.0", "0.0054"),
+                  ("Mn1", "2.910", "90.0", "90.0", "0.0054"),
+                  "0.0061"),
+}
+
+
+@pytest.mark.parametrize("form", _ROUNDED_SU)
+def test_an_inline_su_that_is_the_rounding_of_the_column_agrees(tmp_path, form):
+    """``2.9098(5)`` is the rounding of ``0.00054`` to the last digit the inline
+    form can print, so the two agree: the file reads, to the column's value.  A
+    column the inline su does not round to (a real difference) is still
+    refused, in all three forms."""
+    tags, inline, column_only, other = _ROUNDED_SU[form]
+    seen: dict[str, list] = {"both": [], "column": []}
+    both = _moment(_hexagonal(tmp_path, [inline], tags, name="both"),
+                   seen["both"])
+    only = _moment(_hexagonal(tmp_path, [column_only], tags, name="column"),
+                   seen["column"])
+    assert both.model_dump(mode="json") == only.model_dump(mode="json")
+    assert ([d.code for d in seen["both"]]
+            == [d.code for d in seen["column"]])
+    differ = _hexagonal(tmp_path, [(*inline[:-1], other)], tags, name="differ")
+    with pytest.raises(magcif.MagCifError, match="the two disagree"):
+        _moment(differ)
+
+
 def test_a_spherical_su_column_is_reported_as_the_inline_su_is(tmp_path):
     """The spherical form's su is not propagated, inline or in a column, and
     ``CIF_MAGNETIC_SPHERICAL_ESD_NOT_STORED`` names it either way, so a
