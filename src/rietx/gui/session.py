@@ -56,7 +56,6 @@ import warnings
 from collections import deque
 from collections.abc import Callable
 from contextlib import contextmanager
-from dataclasses import fields as dataclass_fields
 from datetime import UTC, datetime
 from fnmatch import fnmatchcase
 from pathlib import Path
@@ -102,7 +101,17 @@ from . import method as method_mod
 from . import named_plans, series_store, symmetry
 from . import recovery as recovery_mod
 from . import series as series_mod
-from .agent import CHANNELS, AgentDesk, narrower, offered_settings, proposal_of, turns
+from .agent import (
+    AGENT_VIEW,
+    CHANNELS,
+    CHOSEN,
+    VIEW_OFF,
+    AgentDesk,
+    narrower,
+    offered_settings,
+    proposal_of,
+    turns,
+)
 from .attached import (
     MADE_BY_NOTE,
     PERSON,
@@ -117,7 +126,6 @@ from .attached import (
     WAIT_MAX,
     WAITING,
     AgentMode,
-    View,
     check_title,
 )
 from .imports import (
@@ -314,6 +322,8 @@ class GuiSession:
         # theme this session writes (WP-1429): a reader resolving a different
         # directory is a bug that looks like the choice not sticking
         self.state_dir = theme.state_dir(state_dir)
+        #: the app's settings where they could not be written, which still hold
+        self._unsaved_ui: dict | None = None
         #: staged uploads (WP-1014).  Session-scoped on purpose: a token is only
         #: meaningful to the process that issued it, and the directory goes away
         #: with :meth:`close` rather than accumulating in a temp dir.
@@ -1216,6 +1226,8 @@ class GuiSession:
         keys — and an unreadable or hand-mangled file is an empty one, never an
         error, because no setting here is worth refusing to start over.
         """
+        if self._unsaved_ui is not None:
+            return {"ui": dict(self._unsaved_ui)}
         try:
             raw = json.loads((self.state_dir / "settings.json").read_text(encoding="utf-8"))
         except (OSError, ValueError):
@@ -1247,13 +1259,17 @@ class GuiSession:
                 ui[key] = value
         try:
             self.state_dir.mkdir(parents=True, exist_ok=True)
-            (self.state_dir / "settings.json").write_text(
-                json.dumps({"ui": ui}, indent=2), encoding="utf-8")
+            # moved into place whole, as `theme.set_theme_choice` does: half a
+            # file reads as no settings, so as leave to look at the screen
+            path = self.state_dir / "settings.json"
+            temporary = path.with_name(path.name + ".tmp")
+            temporary.write_text(json.dumps({"ui": ui}, indent=2), encoding="utf-8")
+            _writer._once_closed(lambda: temporary.replace(path))
+            self._unsaved_ui = None
         except OSError:
-            # a read-only home costs the *persistence*, not the choice: the
-            # client applied it before it asked, exactly as `_remember` treats
-            # an unwritable recent list
-            pass
+            # a read-only home costs the *persistence*, not the choice, which
+            # this process keeps
+            self._unsaved_ui = ui
         return {"ui": ui}
 
     # ------------------------------------------------------------------
@@ -3293,7 +3309,8 @@ class GuiSession:
 
     def _state_frame_locked(self) -> dict:
         return {"state": self._state, "run": dict(self._run),
-                "agent": {"mode": self._agent_mode, "n": self._agent_n},
+                "agent": {"mode": self._agent_mode, "n": self._agent_n,
+                          "attached": self._desk.attached},
                 # set once another program has the project or its files moved
                 # under this window, which has stopped writing (WP-2397)
                 "stopped": self._stopped,
@@ -5629,7 +5646,6 @@ class GuiSession:
                     "held": {k: self._agent_held[k] for k in tips
                              if k in self._agent_held},
                     "attached": desk.attached, "agent": desk.state(),
-                    "view": desk.view,
                     "notes": desk.notes(),
                     "rows": [{k: v for k, v in r.items() if k != "copy"}
                              for r in desk.rows]}
@@ -5701,7 +5717,8 @@ class GuiSession:
         """The person's note to their agent, with what they are looking at.
 
         ``two_theta`` is the range the graph is zoomed to, left out at full
-        scale.  The step they stand at goes with it.
+        scale.  The step they stand at goes with it.  A range they withhold
+        from the agent is withheld here too (WP-2401).
         """
         text = str(_need(body, "text")).strip()
         if not text:
@@ -5709,6 +5726,8 @@ class GuiSession:
         view = _zoom(body.get("two_theta"))
         with self._cond:
             p = self._need_project()
+            if not self._agent_may_look() or view == self._desk.withheld.get("two_theta"):
+                view = None
             self._desk.send("note", len(p.history), text=text, two_theta=view,
                             node=p.refinement._head_id)
             self._agent_changed()
@@ -5717,19 +5736,22 @@ class GuiSession:
     def agent_view(self, body: dict) -> dict:
         """What the person has on screen, as their page says it (WP-2401).
 
-        ``view`` holds the fields of :class:`~rietx.gui.attached.View`, or is
-        ``None`` from a page being closed.  It is kept in memory for
-        :meth:`agent` to answer, and is in no file.  ``project`` is the one the
-        page shows, since a page can still be saying what it showed before
-        another was opened.  ``page`` names the browser tab: one that closes
-        withdraws its own view, and never what another tab said since.
+        ``view`` holds the graph and :data:`~rietx.gui.agent.CHOSEN`, or is
+        ``None`` from a page being closed.  It is kept in memory for ``attach``
+        to read, and is in no file.  ``project`` is the one the page shows,
+        since a page can still be saying what it showed before another was
+        opened.  ``page`` names the browser tab: one that closes withdraws its
+        own view, and never what another tab said since.  ``withhold`` is the
+        person's ×, for what this view has chosen (:meth:`AgentDesk.shows`).
+        The answer is what an agent would read now, which is what the window
+        tells the person.
         """
         if "view" not in body:
             raise GuiError("missing 'view' (an object, or null when the page closes)",
                            where=["view"])
         view = body["view"]
         if view is not None:
-            names = {f.name for f in dataclass_fields(View)}
+            names = {"graph", *CHOSEN}
             if not isinstance(view, dict) or set(view) != names:
                 raise GuiError(f"'view' is null, or an object of {sorted(names)}",
                                where=["view"])
@@ -5746,10 +5768,20 @@ class GuiSession:
             view = {**view, "two_theta": _zoom(view["two_theta"])}
         with self._cond:
             self.agents_project(_need(body, "project"))
-            desk, page = self._desk, body.get("page")
-            if view is not None or page == desk.view_page:
-                desk.view, desk.view_page = view, page
-            return {"view": desk.view}
+            self._desk.shows(view, body.get("page"), withhold=body.get("withhold") is True)
+            return {"view": self._agent_sees()}
+
+    def _agent_may_look(self) -> bool:
+        """The person's setting, read at each use: another window of theirs may
+        have changed it.  Anything but absent or ``true`` keeps the view back."""
+        return self.settings()["ui"].get(AGENT_VIEW, True) is True
+
+    def _agent_sees(self) -> dict | None:
+        """What an agent may read of the screen: the one place that answers it."""
+        if self._agent_may_look():
+            return self._desk.view
+        self._desk.view = None  # nor told of it when the setting is on again
+        return VIEW_OFF
 
     def agent_wait_for_reply(self, query: dict, *,
                    gone: Callable[[], bool] = lambda: False) -> dict:
@@ -5757,7 +5789,9 @@ class GuiSession:
 
         ``seconds`` is how long to wait for something, at most
         :data:`~rietx.gui.attached.WAIT_MAX`.  ``look=1`` answers at once and
-        leaves it all unread: :func:`attach` asks so.  ``gone`` says whether the
+        leaves it all unread: :func:`attach` asks so, and it is told what is on
+        the person's screen.  No other route tells it, so nobody reads the
+        screen without the window saying an agent is attached (WP-2401).  ``gone`` says whether the
         caller has left.  A coding agent's shell ends a long command, and a
         note handed to a dead one would be marked read and reach nobody.
         """
@@ -5768,7 +5802,7 @@ class GuiSession:
                 desk.attached = True
                 self._agent_changed()
             if query.get("look"):
-                return {"items": desk.unread()}
+                return {"items": desk.unread(), "view": self._agent_sees()}
             try:
                 seconds = float((query.get("seconds") or ["0"])[0])
             except ValueError:

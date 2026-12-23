@@ -17,6 +17,7 @@ import time
 import pytest
 
 from rietx.gui import AttachError, GuiError, attach
+from rietx.gui.agent import CHOSEN
 from rietx.gui.attached import (
     MADE_BY_NOTE,
     PERSON,
@@ -66,6 +67,7 @@ def test_an_agent_reads_what_the_person_has_on_screen(window):  # noqa: F811
     assert live.view is None and "person's screen:" not in str(live)
     log = session.project.history.path.read_bytes()
     told = session.agent()
+    assert "view" not in told  # it would be read with no agent said to be attached
     client = Client(server.server_address[1], server.key.value)
     status, _ = client.post(
         "/api/agent/view", {"project": str(session.project.path), "view": {
@@ -82,7 +84,7 @@ def test_an_agent_reads_what_the_person_has_on_screen(window):  # noqa: F811
             "selected phases.0.atoms.4\n") in str(live)
     # nothing was written, and no page is told to ask again
     assert session.project.history.path.read_bytes() == log
-    assert session.agent() == {**told, "view": session.agent()["view"], "attached": True}
+    assert session.agent() == {**told, "attached": True}
 
 
 def test_a_view_says_when_the_curve_is_not_the_projects():
@@ -132,12 +134,139 @@ def test_a_tab_that_closes_withdraws_its_own_view_alone(window):  # noqa: F811
     {"selected": "phases.0"}, {"selected": [4]}, {"selected_peak": True}, {"graph": 3},
     {"pattern_label": 3}, {"hovered": 31.2}], ids=str)
 def test_a_view_of_another_shape_is_refused(window, wrong):  # noqa: F811
-    session, _, _ = window
+    session, state, _ = window
     with pytest.raises(GuiError):
         _shows(session, **wrong)
     with pytest.raises(GuiError):
         session.agent_view({"project": str(session.project.path)})
-    assert session.agent()["view"] is None
+    assert attach(state_dir=state).view is None
+
+
+def _read(state) -> View:
+    return attach(state_dir=state).view
+
+
+def test_what_the_person_withholds_comes_back_when_they_choose_something_else(window):  # noqa: F811
+    session, state, _ = window
+    path = str(session.project.path)
+    atom, other = "phases.0.atoms.4", "phases.0.atoms.1"
+    seen = {**WHOLE, "two_theta": [31.2, 32.9], "selected": [atom]}
+
+    def says(view, **more):
+        return session.agent_view({"project": path, "view": view, **more})["view"]
+
+    says(seen)
+    # the page is told what an agent reads, and draws its line from that
+    assert says(seen, withhold=True) == {
+        **seen, "two_theta": None, "selected": None,
+        "withheld": ["two_theta", "selected"], "turned_off": False}
+    view = _read(state)
+    # never as an empty selection, or as the whole pattern
+    assert view.selected is None and view.withheld == ["two_theta", "selected"]
+    assert "the person withheld two_theta, selected\n" in str(attach(state_dir=state))
+    # said again, as a click or a repaint does, and after a visit to another tab
+    says(seen)
+    says({**WHOLE, "graph": "structure"})
+    assert _read(state) == View("structure", None, [], None, None)
+    says(seen)
+    assert _read(state) == view
+
+    # a zoom is one field, and does not tell of the atom
+    says({**seen, "two_theta": [40, 41]})
+    assert _read(state) == View("pattern", (40, 41), None, None, None, ["selected"])
+    # a second value beside the withheld one tells of the second alone
+    says({**seen, "selected": [atom, other]})
+    assert _read(state) == View("pattern", (31.2, 32.9), [other], None, None, ["selected"])
+    says({**seen, "selected": [other]})
+    says({**seen, "selected": [atom]})
+    assert _read(state) == View("pattern", (31.2, 32.9), [atom], None, None)
+
+
+def _off(session, on=False):
+    return session.settings_patch({"ui": {"agent_view": on}})
+
+
+def test_turned_off_the_view_says_so_and_never_reads_as_empty(window):  # noqa: F811
+    session, state, _ = window
+    seen = {"two_theta": [31.2, 32.9], "selected": ["phases.0.atoms.4"]}
+    _shows(session, **seen)
+    _off(session)
+    for _ in range(2):  # before the page says anything more, and after
+        view = _read(state)
+        assert view.turned_off and view.selected is None
+        assert set(view.withheld) == {"graph", *CHOSEN}
+        assert ("on the person's screen: not told: the person turned this off in the "
+                "window's Settings") in str(attach(state_dir=state))
+        assert _shows(session, **seen)["view"]["turned_off"]
+    _off(session, True)
+    # on again, an agent reads what the page says next and nothing from before
+    assert _read(state) is None
+    _shows(session, **seen)
+    assert _read(state).two_theta == (31.2, 32.9)
+
+
+@pytest.mark.parametrize("stored", ["no", 0, "false"], ids=repr)
+def test_a_setting_that_is_not_yes_keeps_the_view_back(window, stored):  # noqa: F811
+    session, state, _ = window
+    _shows(session)
+    _off(session, stored)
+    assert _read(state).turned_off
+
+
+def test_the_choice_holds_where_it_cannot_be_written(window, monkeypatch):  # noqa: F811
+    session, state, _ = window
+    _shows(session)
+
+    def full(*args, **kwargs):
+        raise OSError("no space")
+
+    monkeypatch.setattr("rietx._writer._once_closed", full)
+    _off(session)
+    assert session.settings()["ui"]["agent_view"] is False
+    assert _read(state).turned_off
+
+
+@pytest.mark.parametrize("how", ["the x", "the setting"])
+def test_no_route_an_agent_can_call_tells_what_is_withheld(window, how):  # noqa: F811
+    """Every `GET`, and the routes a script would try, with a range no fit or
+    file of this project holds."""
+    session, state, server = window
+    client = Client(server.server_address[1], server.key.value)
+    page = {"Origin": f"http://127.0.0.1:{client.port}"}
+    seen = {**WHOLE, "two_theta": [31.217, 32.943], "selected_peak": 32.071}
+    body = {"project": str(session.project.path), "view": seen}
+    assert client.post("/api/agent/view", body, headers=page)[0] == 200
+    look = "/api/agent/wait_for_reply?look=1"
+    assert client.get(look)[1]["view"]["two_theta"] == [31.217, 32.943]
+    if how == "the x":
+        client.post("/api/agent/view", {**body, "withhold": True}, headers=page)
+    else:
+        client.post("/api/settings", {"ui": {"agent_view": False}}, headers=page)
+        # a script turns nothing back on, and says nothing of the screen itself
+        for ui in ({"agent_view": True}, {"agent_view": None}):
+            status, said = client.post("/api/settings", {"ui": ui})
+            assert (status, said["error"]["code"]) == (403, "PERSON_ONLY")
+        assert client.post("/api/settings", {"ui": {"density": "compact"}})[0] == 200
+    assert client.post("/api/agent/view", body)[0] == 403
+    # a note carries the range in view, so not this one
+    client.post("/api/agent/note", {"text": "look here", "two_theta": seen["two_theta"]},
+                headers=page)
+
+    answers = {path: client.get(path) for method, path in ROUTES if method == "GET"}
+    answers |= {path: client.get(path) for path in (
+        look, "/api/agent/wait_for_reply?seconds=0", "/api/events?poll=1&since=0")}
+    answers |= {path: client.post(path, sent) for path, sent in {
+        "/api/agent/working": {"title": "Looking"}, "/api/agent/copies": {},
+        "/api/agent/finish_without_proposal": {"title": "Looked"}}.items()}
+    assert answers[look][1]["view"]["withheld"]
+    assert [i["text"] for i in answers["/api/agent/wait_for_reply?seconds=0"][1]["items"]] or \
+        answers["/api/agent"][1]["notes"]
+    for path, (_, said) in answers.items():
+        for number in ("31.217", "32.943", "32.071"):
+            assert number not in repr(said), path
+    for file in session.project.path.rglob("*"):
+        if file.is_file() and file.suffix in {".json", ".jsonl"}:
+            assert "31.217" not in file.read_text(encoding="utf-8"), file
 
 
 # ----------------------------------------------------------------------

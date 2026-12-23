@@ -27,6 +27,7 @@ export const MODEL_HELP: Record<ModelTab, HelpBoxEntry> = {
     items: [
       "Click a row to see its reason and its steps.",
       "A note goes with the 2θ range you have zoomed to.",
+      "The status bar says what the agent sees of your screen.",
       "The menu at the top says whether a proposal waits for you.",
     ],
     anchor: "working-with-your-agent",

@@ -585,11 +585,13 @@ def test_the_head_adds_the_age_of_its_words_after_a_minute(window):
 
 
 def _view_is(state, **fields):
-    """Wait for the page's report, which follows the screen as it settles."""
+    """Wait for the page's report, which follows the screen as it settles. A
+    field given as ``any`` waits for something in it."""
     end = time.monotonic() + 5
     while True:
         view = attach(state_dir=state).view
-        if view is not None and all(getattr(view, k) == v for k, v in fields.items()):
+        if view is not None and all(
+                bool(getattr(view, k)) if v is any else getattr(view, k) == v for k, v in fields.items()):
             return view
         assert time.monotonic() < end, (view, fields)
         time.sleep(0.05)
@@ -614,7 +616,7 @@ def test_an_agent_reads_the_zoom_and_the_row_the_person_has(window):
              selected_peak=None, pattern_label=None)
     _drag(page, 0.3, 0.5)
     time.sleep(1)
-    lo, hi = _view_is(state, graph="pattern").two_theta
+    lo, hi = _view_is(state, graph="pattern", two_theta=any).two_theta
     assert 30 < lo < hi < 100
 
     atom = page.locator("tr[data-atom='phases.0.atoms.0']")
@@ -675,7 +677,7 @@ def test_an_agent_reads_the_atom_the_point_and_the_peak_picked_on_a_graph(window
         if bar.count():
             break
     assert bar.count(), "no atom under any click"
-    atom, = _view_is(state, graph="structure").selected
+    atom, = _view_is(state, graph="structure", selected=any).selected
     assert atom.startswith("phases.0.atoms.") and f"{atom}.x" in paths
     label = session.project.refinement.structure.phases[0].atoms[int(atom.split(".")[-1])].label
     assert label in bar.inner_text()
@@ -683,7 +685,7 @@ def test_an_agent_reads_the_atom_the_point_and_the_peak_picked_on_a_graph(window
     page.locator("button.mbtn.wf").click()
     page.get_by_role("menuitemradio", name="Peaks and indexing", exact=True).click()
     page.locator(".foot").get_by_role("button", name="Pick peaks", exact=True).click()
-    page.wait_for_selector("table.lines tbody tr")
+    page.wait_for_selector("table.lines tbody tr", timeout=180_000)  # 10 s of work, 39 s on a busy Mac
     page.locator("table.lines tbody tr").nth(1).locator("td.num").first.click()
     expect(page.locator("table.lines tbody tr").nth(1)).to_have_class(re.compile(r"\bsel\b"))
     peaks = [p["two_theta"] for p in session.peaks()["peaks"]]
@@ -752,3 +754,67 @@ def test_a_selected_atom_an_agent_removes_meanwhile_is_not_told(window):
     expect(row).to_have_count(0)
     page.bring_to_front()
     _view_is(state, selected=[])
+
+
+def test_the_person_sees_what_the_agent_sees_and_withholds_it(window):
+    """WP-2401: a line that names another thing than the agent reads, a × whose
+    press clears the very row it is about, and a setting that is only the page's."""
+    session, state, page = window
+    _fit_on_screen(session, page)
+    _drag(page, 0.3, 0.5)
+    rows = [page.locator(f"tr[data-atom='phases.0.atoms.{k}']") for k in (0, 1)]
+    labels = [a.label for a in session.project.refinement.structure.phases[0].atoms]
+    rows[0].locator("td").nth(2).click()
+    line = page.locator("footer .sees .words")
+    time.sleep(0.6)  # past the page's own wait
+    expect(line).to_have_count(0)  # no agent is attached
+
+    lo, hi = _view_is(state, selected=["phases.0.atoms.0"]).two_theta
+    zoom = f"{lo:.1f}–{hi:.1f}° 2θ"
+    expect(line).to_have_text(f"Agent sees: {zoom}, atom {labels[0]}")
+    keep = page.get_by_role("button", name="Withhold from the agent")
+    keep.click()
+    expect(line).to_have_text("Agent sees: Pattern graph, range and selection withheld")
+    expect(keep).to_have_count(0)
+    expect(rows[0]).to_have_attribute("aria-selected", "true")
+    kept = attach(state_dir=state).view
+    assert (kept.two_theta, kept.selected) == (None, None)
+    assert kept.withheld == ["two_theta", "selected"]
+    # a look at another tab and back is no new choice
+    page.get_by_role("tab", name="Plan").click()
+    _view_is(state, selected=[])
+    page.get_by_role("tab", name="Parameters", exact=True).click()
+    rows[0].locator("td").nth(2).click()
+    _view_is(state, selected=None)
+    rows[1].locator("td").nth(2).click()
+    _view_is(state, two_theta=None, selected=["phases.0.atoms.1"])
+    expect(line).to_have_text(f"Agent sees: atom {labels[1]}, range withheld")
+
+    # a narrow bar shortens the words and keeps the × whole
+    page.set_viewport_size({"width": 560, "height": 900})
+    _frames(page)
+    bar, x = page.locator("footer").bounding_box(), keep.bounding_box()
+    assert x["width"] >= 24 and x["x"] + x["width"] <= bar["x"] + bar["width"]
+    page.set_viewport_size({"width": 1440, "height": 900})
+
+    line.click()
+    box = page.get_by_role("checkbox", name="Sees your 2θ range and selection")
+    expect(box).to_be_checked()
+    box.click()
+    expect(line).to_have_count(0)
+    _view_is(state, turned_off=True, selected=None)
+    page.get_by_role("button", name="Done").click()
+    rows[0].locator("td").nth(2).click()
+    time.sleep(0.6)
+    assert attach(state_dir=state).view.turned_off
+    page.reload()  # the choice is the person's, and outlives the page
+    page.wait_for_selector("section.graphs .u-over")
+    time.sleep(0.6)
+    assert attach(state_dir=state).view.turned_off
+    expect(line).to_have_count(0)
+    page.get_by_role("button", name="Settings").click()
+    expect(box).not_to_be_checked()
+    box.click()
+    page.get_by_role("button", name="Done").click()
+    expect(line).to_have_text("Agent sees: Pattern graph")
+    assert not _view_is(state, graph="pattern").turned_off

@@ -423,6 +423,9 @@ class View:
     them.  It holds what shows: a choice made on a tab they have left is not in
     it.  It follows the page within a second, and a browser that crashed leaves
     its last one.
+
+    The person can keep any of it from you, and ``withheld`` says which.  Ask
+    them what they mean then, and do not guess it from the fit.
     """
 
     #: The graph that is up, such as ``"pattern"`` or ``"structure"``; ``None``
@@ -432,26 +435,36 @@ class View:
     #: graph with no zoom, so read it with ``graph``.
     two_theta: tuple[float, float] | None
     #: The dot-paths of the parameters and atoms they have selected, as
-    #: ``"phases.0.atoms.4"``.
-    selected: list[str]
+    #: ``"phases.0.atoms.4"``.  ``[]``: none.  ``None``: withheld.
+    selected: list[str] | None
     #: The 2theta of the peak they have selected in the peak list.
     selected_peak: float | None
     #: The label of the series' pattern that is drawn, or marked on the
     #: ``"map"``.  ``None`` on ``"pattern"``: the project's own, which
     #: :meth:`AttachedGui.result` reads.  ``"trends"`` draws no one pattern.
     pattern_label: str | None
+    #: The names of the fields above that the person withheld.  Each is ``None``
+    #: and says nothing of the screen, but ``selected`` holds what they chose since.
+    withheld: list[str] = field(default_factory=list)
+    #: The person turned this off in the window's Settings, so every field is withheld.
+    turned_off: bool = False
 
     def __str__(self) -> str:
+        if self.turned_off:
+            return ("not told: the person turned this off in the window's Settings. "
+                    "Ask them what they mean")
         at = ("" if self.graph is None else f"the {self.graph} graph" + (
             "" if self.two_theta is None else
             " at {:.2f} to {:.2f} degrees 2theta".format(*self.two_theta)))
         if self.pattern_label is not None:
             at += f", drawing {self.pattern_label} of a series, which result() does not read"
-        chosen = list(self.selected)
+        chosen = list(self.selected or [])
         if self.selected_peak is not None:
             chosen.append(f"the peak at {self.selected_peak:.3f}")
         return "; ".join(filter(None, [
-            at, "selected " + ", ".join(chosen) if chosen else ""])) or "no graph"
+            at, "selected " + ", ".join(chosen) if chosen else "",
+            f"the person withheld {', '.join(self.withheld)}" if self.withheld else "",
+        ])) or "no graph"
 
 
 def _view(said: dict | None) -> "View | None":
@@ -512,7 +525,8 @@ class AttachedGui:
     #: Looking here does not mark it read.
     unread: "list[Reply]"
     #: What the person has on screen: the 2theta range and what they have
-    #: selected.  ``None`` when no page has said, as after they close it.
+    #: selected.  ``None`` when no page has said, as after they close it.  What
+    #: they keep from you is named in its ``withheld`` and is never ``None`` here.
     view: "View | None"
     #: What every call carries, kept out of the repr.
     _key: str | None = field(default=None, repr=False)
@@ -528,17 +542,18 @@ class AttachedGui:
 
         doc = ask("/api/project")
         tree = ask("/api/history")
-        agent = ask("/api/agent")
+        # one look: what waits to be read, and what is on the person's screen
+        look = ask("/api/agent/wait_for_reply?look=1")
         return cls(url=url, path=Path(ask("/api/version")["project"]),
                    head=tree["head"], nodes=tree["nodes"],
                    running=ask("/api/run/state")["state"],
-                   proposal_mode=agent["mode"],
+                   proposal_mode=ask("/api/agent")["mode"],
                    project_settings={k: doc["doc"][k] for k in SETTINGS},
                    unapplied=ask("/api/recovery")["draft"],
                    scratch_of=doc.get("scratch_of"),
-                   unread=_replies(ask("/api/agent/wait_for_reply?look=1")["items"]),
+                   unread=_replies(look["items"]),
                    # a window of an earlier rietx does not say
-                   view=_view(agent.get("view")),
+                   view=_view(look.get("view")),
                    _key=key)
 
     def __getattr__(self, name: str):

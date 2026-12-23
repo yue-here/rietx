@@ -32,6 +32,7 @@
    * "Preview, not refined" as the Pattern graph's does (`gui/STYLE.md` § Layout:
    * a preview never reads as a changed fit).
    */
+  import type { Picked } from "./agent";
   import { type Say } from "./console";
   import { onDestroy, untrack } from "svelte";
 
@@ -435,9 +436,11 @@
     selected = atom;
   }
 
-  /** The selected atom's path, for the agent (WP-2401). */
-  export function selectedPaths(): string[] {
-    return geo && selIndex >= 0 ? [geo.sites[geo.atoms[selIndex].site].path] : [];
+  /** The selected atom, for the agent (WP-2401). */
+  export function selectedItems(): Picked[] {
+    if (!geo || selIndex < 0) return [];
+    const site = geo.sites[geo.atoms[selIndex].site];
+    return [{ path: site.path, words: `atom ${site.label}` }];
   }
 
   /** Show the selected atom's environment alone, or end it (WP-1468). */

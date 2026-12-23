@@ -48,6 +48,7 @@ from ..project import HISTORY_FILE, Project
 from ..viz.packed import MEDIA_TYPE as PACKED_MEDIA_TYPE
 from ..viz.packed import Packed
 from . import access, watching
+from .agent import AGENT_VIEW
 from .attached import write_record
 from .imports import MAX_UPLOAD_BYTES, UPLOAD_KINDS, over_upload_limit
 from .session import EXPORT_DEFAULTS, RESERVED_ROUTES, GuiError, GuiSession
@@ -428,6 +429,14 @@ PERSON_ROUTES = frozenset({("POST", "/api/agent/mode"), ("POST", "/api/agent/ans
                            ("POST", "/api/agent/note"), ("POST", "/api/agent/stop"),
                            ("POST", "/api/agent/view")})
 
+
+def _the_persons(method: str, path: str, body: dict) -> bool:
+    """Whether only the person makes this request: a :data:`PERSON_ROUTES` row,
+    or the setting that lets an agent read their screen (WP-2401)."""
+    ui = body.get("ui") if path == "/api/settings" else None
+    return (method, path) in PERSON_ROUTES or (isinstance(ui, dict) and AGENT_VIEW in ui)
+
+
 #: ``(method, path) → upload kind``.  The **only** routes in this surface whose
 #: body is not JSON: a file goes up as its own bytes, and its name and options
 #: travel in the query string.  Base64 in a JSON envelope was the alternative and
@@ -630,18 +639,17 @@ def _handler(session: GuiSession, holder: dict):
                         options=_upload_options(query)))
                     return
                 handler = ROUTES.get((method, path))
-                if ((method, path) in PERSON_ROUTES
-                        and not self.headers.get("Origin")):
-                    raise GuiError(
-                        "this is the person's, in the window. A script reads the "
-                        "mode from attach().proposal_mode, what they look at from "
-                        "attach().view and their answers from "
-                        "attach().wait_for_reply()", code="PERSON_ONLY", status=403)
                 if path == "/api/agent/wait_for_reply":
                     self._json(session.agent_wait_for_reply(query, gone=self._gone))
                     return
                 if handler is not None:
                     body = self._body() if method != "GET" else {}
+                    if not self.headers.get("Origin") and _the_persons(method, path, body):
+                        raise GuiError(
+                            "this is the person's, in the window. A script reads the "
+                            "mode from attach().proposal_mode, what they look at from "
+                            "attach().view and their answers from "
+                            "attach().wait_for_reply()", code="PERSON_ONLY", status=403)
                     answer = handler(session, query, body)
                     if method != "GET":
                         session.wake()

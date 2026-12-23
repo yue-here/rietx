@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Picked } from "./agent";
   import { untrack } from "svelte";
 
   /**
@@ -1081,9 +1082,10 @@
   /** What is selected here, for the agent (WP-2401): the values ⌘ and Shift
    *  added, or the atom row. An undo or a checkout can take a selected row
    *  away, and a path the model no longer has is not said. */
-  export function selectedPaths(): string[] {
-    const atom = selectedAtom && byPath.has(`${selectedAtom}.x`) ? [selectedAtom] : [];
-    return [...atom, ...[...picked].filter((path) => byPath.has(path))];
+  export function selectedItems(): Picked[] {
+    const at = selectedAtom && byPath.has(`${selectedAtom}.x`) ? /^phases\.(\d+)\.atoms\.(\d+)$/.exec(selectedAtom) : null;
+    return [...(at ? [{ path: at[0], words: `atom ${names.labels[Number(at[1])]?.[Number(at[2])] ?? at[0]}` }] : []),
+            ...[...picked].filter((path) => byPath.has(path)).map((path) => ({ path, words: describe(path) }))];
   }
 
   /** Going to another window is no click elsewhere: the page's focus stays on

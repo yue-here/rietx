@@ -57,6 +57,9 @@ be a guess of the third kind (DESIGN-RULES Rule 1) if two agents could set the s
   carries the 2θ range and no selection. An agent that reads it late finds `attach().view` has
   moved on. The option is a `selected` on `Reply`, holding what was on screen at sending, with
   words in the box's "Goes with" line. Those words are visual, so they are his.
+  Practice: in Claude Code's VS Code extension a queued message keeps the selection it had when
+  sent ([guide](https://code.claude.com/docs/en/vs-code-guide.md), read 2026-12-23). A selection
+  on a note would obey the × and the Settings box, as the note's range does.
 - **From WP-2401 (2026-12-23), read in the code and not run.** In a `rietx gui --watch` window
   showing an older step, `WatchSession.history` answers the agent's newest step as the head while
   `result()` answers for the step shown. So `print(attach())` can name another step than the one
