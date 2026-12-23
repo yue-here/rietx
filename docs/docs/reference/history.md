@@ -220,6 +220,7 @@ The wavelengths that the `WAVELENGTH_CALIBRATION` check measures a refined λ ag
 | `ReflectionState.stderr` | the esd of each intensity, which Pawley has and Le Bail does not |
 | `ReflectionState.varied` | whether the intensities were free parameters |
 | `ReflectionState.merged_groups` | after a Pawley fit, the groups refined as one intensity, each a `MergedGroup`; `None` for Le Bail |
+| `ReflectionState.off_data_positions` | where each reflection centred past the end of the data was drawn, each an `OffDataPosition`; `None` where there is none |
 
 | Field | Holds |
 |---|---|
@@ -233,6 +234,16 @@ A Pawley fit refines reflections whose d-spacings agree in every cell of the spa
 A phase whose model reads the indices keeps one intensity per reflection, since its members' peaks differ: a Stephens strain block, a peak equation, satellites or a magnetic component.
 The pattern measures only their sum, which `MergedGroup.intensity` records with its esd.
 Each member's row in `ReflectionState.intensity` is its share of the sum by multiplicity, and its `ReflectionState.stderr` row is infinite, because no member's own intensity is measured.
+
+A Le Bail or Pawley stage keeps a reflection centred past the end of the data where the stage found it, so the node's own cell cannot say where that was.
+A replay and a checkout read it here.
+
+| Field | Holds |
+|---|---|
+| `OffDataPosition.row` | the row in `ReflectionState.hkl` |
+| `OffDataPosition.d` | d in Å |
+| `OffDataPosition.bragg` | the Bragg angle in degrees 2θ, one per emission line |
+| `OffDataPosition.two_theta` | the angle it was drawn at, with every shift added, one per emission line |
 
 In the walkthrough of [A first fit in Python](../start/first-fit.md#worked-example-a-synchrotron-pattern-with-an-impurity), the Pawley node carries 129 refined intensities, among them 37 merged groups, and the Rietveld nodes carry none.
 
