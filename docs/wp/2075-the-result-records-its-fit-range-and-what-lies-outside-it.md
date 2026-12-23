@@ -254,7 +254,7 @@ Cryst. 24, 1. Issue #1219; WP-1517 row 6; WP-1033 (the fitted mask).
   µs, and an empty window is refused with its unit and range named. Mike's PR #2175 merged on
   2026-12-23 through #2561. No behaviour moved. The keyword task stays open: `two_theta_limits`
   still holds flight times on a bank until `tof_limits` and `d_limits` exist (ruled 2026-12-12), and
-  issue #2174 stays open with it. Entry from that merge round, docs only.
+  issue #2174 stays open with it. Entry from that merge round, docs only (PR #2567).
   *Next:* the keyword task, then task 5 only if ruled.
 
 - **2026-12-15** — the follow-ups from the maintainer's last two reviews of PR #1480 (round 3,

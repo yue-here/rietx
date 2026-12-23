@@ -858,7 +858,7 @@ A distorted structure can be written with some of its mode amplitudes reversed i
 be the same crystal, seen in another domain. Two fits that differ only that way agree. rietx can
 now list which sign patterns are equivalent, so such a pair need not be read as two answers.
 `AmplitudeAction.domain_map()` returns the list as numbers. It gives no verdict and changes no
-fit. Mike's PR #2028 merged on 2026-12-23 through #2561. Entry from that merge round, docs only.
+fit. Mike's PR #2028 merged on 2026-12-23 through #2561. Entry from that merge round, docs only (PR #2567).
 
 - *Done.* A frozen `DomainMap` (`crystallography/representation/distortion.py`): each parent
   operation's action on each irrep block, the block's sign where the action is ±1, and the

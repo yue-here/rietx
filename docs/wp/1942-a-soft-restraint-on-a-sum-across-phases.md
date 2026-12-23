@@ -244,7 +244,7 @@ the partition (−3.6σ for a ratio declared 5σ off). The tests pin both halves
 
 - **2026-12-23** — closed. A refinement can hold a sum of parameters from several phases near a
   value, and one call builds that sum for an element ratio that a reaction conserves. PR #1642
-  (Michael Gaultois) merged on 2026-12-23 through #2561. Entry from that merge round, docs only.
+  (Michael Gaultois) merged on 2026-12-23 through #2561. Entry from that merge round, docs only (PR #2567).
   - *Measured, by the review on the merged tree* (Windows, Python 3.12): 2250 passed, 164 skipped,
     2 xfailed and 1 failed. The failure was the size cap on the skill's `api.md`, which PR #2559
     fixed in the same merge. The row's residual agrees with the closed form to 1e-13 of an esd.

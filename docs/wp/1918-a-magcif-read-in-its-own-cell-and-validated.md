@@ -606,7 +606,7 @@ transcriptions were deliberately not copied. TOPAS is a black box.
   Four of Mike's PRs merged on 2026-12-23 through #2561. An uncertainty given in its own column is
   read. A superspace group beside ordinary operator loops is refused by name, where it was dropped
   without a word. A moment on a bare element label (`Mn`) is refused, and the message lists the
-  ions to choose from. No task is ticked. Entry from that merge round, docs only.
+  ions to choose from. No task is ticked. Entry from that merge round, docs only (PR #2567).
   - *PR #2306.* `tests/test_magcif_dictionary_census.py` holds each of the magnetic dictionary's 179
     items to one stance: read, ignored with a reason, refused by name, or open with an owner.
     *Owed by PR #2224:* it drops `_parent_propagation_vector.id` from `IGNORED_TAGS` when it reads

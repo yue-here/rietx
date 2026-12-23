@@ -328,7 +328,7 @@ spglib convention, as PRs against the migration branch once it exists.
 - **2026-12-23** — Both pull requests that waited on this WP's setting question have merged, and
   neither changes which library rietx calls. A CIF with a bare two-origin symbol now reads in origin
   choice 1 and warns (PR #2323). A magnetic group typed as a number no longer claims a setting
-  (PR #2315). Both are recorded under `### Inherited`, with what each left. Docs only. *Next:* the
+  (PR #2315). Both are recorded under `### Inherited`, with what each left. Docs only (PR #2567). *Next:* the
   TOPAS file that states the wrong origin for 218 magnetic groups, which is Mike's. Then the setting a
   bare magnetic number gives, also Mike's.
 

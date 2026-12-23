@@ -753,7 +753,7 @@ rule above applies to the form factors.
   moment back and solves once more. A direction the powder average cannot see was held along the
   old crystal axes there. It is now carried across as a direction in the lattice, so the hold
   still lies along it when the cell angle has moved. PR #2247 (Michael Gaultois) merged on
-  2026-12-23 through #2561. Entry from that merge round, docs only.
+  2026-12-23 through #2561. Entry from that merge round, docs only (PR #2567).
   - *Done.* `refine._axes_across_frames`, in the single-pattern runner. A fit that never meets
     that restore is unchanged to the bit.
   - *Measured, by the review on the merged tree* (Windows, Python 3.12): the magnetic moment files,

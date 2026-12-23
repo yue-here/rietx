@@ -225,7 +225,7 @@ star, puts it back, because the skill's role is now narrower than interpreting v
   magnetic structure between programs has a page of its own, `references/magnetic-interchange.md`,
   and `references/magnetic.md` keeps the refinement. The text moved as it stood. PR #2063 (Michael
   Gaultois), which Yue approved on 2026-12-07, merged on 2026-12-23 through #2561. Entry from that
-  merge round, docs only. *Left:* `SKILL.md`'s §7j row still names `magnetic.md` alone. The first page
+  merge round, docs only (PR #2567). *Left:* `SKILL.md`'s §7j row still names `magnetic.md` alone. The first page
   points to the second, so the row waits until the body has 48 bytes to give. No task moves.
 
 - **2026-12-23** — An agent about to fit one pattern now loads a shorter list of rietx's calls.

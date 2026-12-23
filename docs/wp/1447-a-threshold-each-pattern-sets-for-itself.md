@@ -129,7 +129,7 @@ screen, which keeps its fixed count.*
 
 The indexing screen goes on leaving out suspected Kβ and W Lα copies when at least five of the
 eight strongest reflections carry one. A pattern does not set that count for itself. Entry from the
-2026-12-23 merge round, docs only.
+2026-12-23 merge round, docs only (PR #2567).
 
 - *What Yue ruled* (2026-12-22, [2007](2007-indexing-codes-constants-and-gates.md) § Rulings 3):
   the exclusion stays as it is, and an agent must be able to see it and undo it. PR #2522 does the

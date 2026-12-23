@@ -403,7 +403,7 @@ unit, and each other task is ticked or declined with its reason.
   peaks no reflection explains and the regions that hold the misfit, in µs. Before, it declined
   to. That closes the Layer 0 task. Four more follow-ups of the bank fit merged from outside the
   same day, and the joint fit over several banks (PR #2018) the day before. Entry from the
-  2026-12-23 merge round, docs only.
+  2026-12-23 merge round, docs only (PR #2567).
   - *PR #2253, Layer 0 on a bank (#1978).* `FitReport.tof_regions` and `tof_unmatched`, additive.
     A residual peak belongs to a line within 0.4 of that line's drawn width. `summary()` names the
     worst regions in µs. `TOF_REGION_GAP_CHANNELS` (20) is approved by Mike, 2026-12-23. The
