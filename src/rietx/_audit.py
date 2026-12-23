@@ -8296,9 +8296,13 @@ ROWS: tuple[Row, ...] = (
                   "keeps its number, 55 % set has none, and nothing in the data marks the "
                   "difference. Second use (WP-2317, 2026-12-23): the Gaussian width columns "
                   "under _GAUSS_TANGENT_FLOOR, which the 2026-12-05 ruling does not name; the "
-                  "line there waits on the maintainer. On the CPD mixtures and brucite each such "
-                  "esd read a ratio of 0.13-0.21 or within 0.98-1.02, so any line between gives "
-                  "the same split; no Gaussian esd was seen part set"),
+                  "line there waits on the maintainer. In the acceptance fits "
+                  "such an esd read 0.10-0.25 (the CPD mixtures and brucite, all but the floor's own) "
+                  "or 0.82 and up, bar two cases near the line of 0.742: SRM 660c's U, "
+                  "0.60-0.70 in four fits, and one corundum size, 0.73. The line leaves that U "
+                  "absent. Its esd would be 1.9e-4 deg^2, main's 0.9e-4, and refits put its 95 % "
+                  "range 1.8e-3 below the value and 1.7e-4 above, which no symmetric esd "
+                  "describes"),
         grounds=("A reporting line no program has a view on (no program holds the cone, "
                  "docs/practice.md). The maintainer ruled option (c) of the R11 handover "
                  "brief (PR #2031) on 2026-12-05, which reads \"withhold an S esd once the "

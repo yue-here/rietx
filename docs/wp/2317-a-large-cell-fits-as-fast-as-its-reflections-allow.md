@@ -1085,8 +1085,11 @@ end, so the 0.07 between them says nothing about the change. No scale or width m
 
 **The withheld esds and bounds.** 38 of the 351 fits lose at least one: 96 Gaussian sizes, 96
 strains, 33 W and 5 U. Most are round-robin mixtures, where the plan frees both terms for every phase.
-Each such esd moved to 0.13-0.21 of itself with the floor lowered, so the floor set it. Main's
-printed 95 % bound against the one refitting gives:
+With the floor lowered tenfold those esds fall to 0.10-0.25 of themselves, so the floor set them. The
+five U are one standard, SRM 660c, where U reads 0.60-0.70 and the line is 0.742. There the floor sets 57-71 %
+of the variance. V and W keep their esds. U is −5.1e-4 deg²; main printed ± 0.9e-4, and refits give a 95 % range
+of −2.3e-3 to −3.4e-4, which no symmetric esd describes. Every esd that is kept reads 0.82 or more. One
+corundum size reads 0.73 and is absent. Main's printed 95 % bound against the one refitting gives:
 
 | Fit | Row | printed on main | from refits | wrong by |
 |---|---|---|---|---|
@@ -1123,6 +1126,8 @@ strongest peak and past 125°. The branch's curve is within 0.13 σ of main's on
 the others, all of it at the brucite 001 peak, where obs − calc is many σ on both trees.
 
 **Settled by Claude**
+- *The blind check was told that no Gaussian esd lies near the line.* The later survey found SRM 660c's U there. It
+  had answered that no measurement changes its pick, so the pick stands and the question below carries the case.
 - *The fraction, 1e-3.* Grounds: the window measured in the row of `_audit.py`, 3e-4 to 1e-2. The blind check
   picked it as a lean. Alternative: any value in the window.
 - *No esd and no bound for such a row.* Grounds: Rule 4, and `CLAUDE.md`'s rule that a direction
@@ -1171,8 +1176,10 @@ the others, all of it at the brucite 001 peak, where obs − calc is many σ on 
 
 **Question for the maintainer.** On 2026-12-05 you ruled that an anisotropic strain coefficient shows no esd once the
 solver's floor sets more than half of that esd's variance. This PR applies the same line to a Gaussian size, strain, U and
-W. Does your ruling cover them? No measured esd lies near the line: each reads as nearly all the floor's or nearly all
-the data's.
+W. Does your ruling cover them? In most fits the line decides nothing, since the floor sets nearly all of such an esd or
+little of it. It decides the U of the SRM 660c standard, which loses its esd: the floor sets 57-71 % of that
+variance. Option (a), recommended: the ruling covers them, as built. Option (b): keep printing an esd until the floor sets
+nearly all of it. SRM 660c's U would then read ± 1.9e-4 deg² on −5.1e-4, and refits say the range is one-sided.
 
 GATES_PLACEHOLDER
 
