@@ -479,7 +479,8 @@ def _floor_start():
     return structure, ins
 
 
-def test_a_width_on_the_floor_reports_no_esd(monkeypatch):
+@pytest.mark.parametrize("solver", ["lm", "trf"])
+def test_a_width_on_the_floor_reports_no_esd(monkeypatch, solver):
     """The data ask for no Gaussian width, so W ends on its floor and every
     reflection's slope there is the convention's.  Its esd would be a hundred
     or a hundred thousand times another convention's, so the row carries none,
@@ -488,19 +489,22 @@ def test_a_width_on_the_floor_reports_no_esd(monkeypatch):
     data = _lorentzian_pattern()
 
     def fit():
-        return Refinement(*_floor_start(), history=False).fit(data, plan=FLOOR_PLAN)
+        return Refinement(*_floor_start(), history=False, solver=solver).fit(
+            data, plan=FLOOR_PLAN)
 
     result = fit()
-    _draw(result, "gaussian_width_floor_no_esd")
+    _draw(result, f"gaussian_width_floor_no_esd_{solver}")
     rows = {p.path: p for p in result.parameters}
-    assert rows[W].value == _MIN_GAMMA_G2 and rows[W].at_bound
+    # TRF keeps its iterates a hair inside the bound
+    assert rows[W].value == pytest.approx(_MIN_GAMMA_G2, abs=1e-12) and rows[W].at_bound
     assert rows[W].stderr is None and rows[W].stderr_uncorrected is None
     assert all(p.stderr is not None for q, p in rows.items() if q != W)
     # and the result says which row and why
     (d,) = [d for d in result.diagnostics if d.code == "CONSTRAINT_ACTIVE"]
     assert d.where == [W] and "no esd" in d.message
+    assert 0.0 < d.value < 0.74       # the ratio that took it off
 
-    monkeypatch.setattr(ls, "_gauss_floor_columns", lambda *a, **k: [])
+    monkeypatch.setattr(ls, "_gauss_floor_columns", lambda *a, **k: {})
     unmarked = {p.path: p for p in fit().parameters}
     assert unmarked[W].stderr > 0.0
     for path, row in rows.items():

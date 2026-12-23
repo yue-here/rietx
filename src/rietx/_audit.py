@@ -1149,15 +1149,18 @@ ROWS: tuple[Row, ...] = (
                   "comparison and rigid_body_misfit (WP-2220)")),
     Row("CONSTRAINT_ACTIVE", "code", tier=1, ambiguity=1,
         response="info",
-        responds=("note which width the floor held; the next fit's start decides whether it "
-                  "holds again"),
+        responds=("note which width the floor held, and quote a row in where without an esd; "
+                  "the next fit's start decides whether it holds again"),
         scope=('microstructure', 'calibration'),
         evidence=("arithmetic: counts the LM steps held against a built-in linear inequality "
-                  "(the Stephens cone, Gamma_G^2 >= 1e-8) in the final stage; fires exactly "
-                  "when the count is above zero; the inequalities are physics (a variance "
-                  "cannot be negative); gates nothing. It also fires, held step or none, "
-                  "when _gauss_floor_columns withheld a Gaussian width's esd, and lists those "
-                  "rows in where (WP-2317)")),
+                  "(the Stephens cone, Gamma_G^2 >= 1e-8) in the final stage; fires where that "
+                  "count is above zero, or under either solver where _gauss_floor_columns "
+                  "withheld a Gaussian width's esd (WP-2317); the inequalities are physics (a variance "
+                  "cannot be negative); gates nothing. The "
+                  "two are one event, an answer resting on the width's floor, so they share "
+                  "a code: where lists the rows with no esd and value the largest ratio that "
+                  "withheld one. Info, where STEPHENS_ESD_UNAVAILABLE warns: these are the "
+                  "peak shape's nuisance terms in most fits (38 of 351 test fits)")),
     Row("COVARIANCE_DIRECTION_DISCARDED", "code", tier=1, ambiguity=1,
         evidence=("arithmetic: names the parameters sharing a direction the covariance build "
                   "dropped under PINV_RCOND (tier 1), a set no FLAT_DIRECTION pair already "
@@ -7464,10 +7467,15 @@ ROWS: tuple[Row, ...] = (
                   "main 2.39267), and an esd resting on the floor is the floor's number, "
                   "which least_squares._gauss_floor_columns leaves absent. A fixed floor in "
                   "deg^2 is wrong: at 1e-5, a whole synchrotron Gamma_G^2, Si 640c ends 1.4 "
-                  "joint esd^2 higher. Held-out family: none measured"),
+                  "joint esd^2 higher. Three families that differ in resolution: the CPD "
+                  "round robin (lab), Si 640c (APS 11-BM) and acridine (NSLS X16C). 3e-4, 1e-3 "
+                  "and 1e-2 withhold the same esds on CPD 1a, 1d, 1e, 1f, 1h and brucite, and move no "
+                  "cell, Biso or scale by over 0.02 esd between them. Held-out family: none measured"),
         grounds=("A numerical setting in a derivative no refiner has a view on; rietx's own "
                  "value, inside the window measured on lab and synchrotron data. The "
-                 "maintainer ruled the rule built, one chosen number included, 2026-12-23.")),
+                 "maintainer ruled the build on 2026-12-23 (WP-2317 R12); the value is "
+                 "the generality judge's to approve"),
+        approved="2026-12-23", approved_by="checked"),
     Row("rietx.model.profiles.caglioti._MIN_GAMMA_G2", "constant", tier=3, value=1e-08,
         evidence=("Gaussian-variance floor (WP-2002, 2026-10-21, tests/test_gaussian_width_floor.py): "
                   "max |dy|/sigma at fixed parameters 0 on SRM 660c, FAP and NAC and 4.8e-9 on cpd-1a; "
@@ -8030,7 +8038,12 @@ ROWS: tuple[Row, ...] = (
                   "0.925 and 0.920 (0.11, 0.15, 0.15). The share read at 0.1 is the lowest of "
                   "the three, and every f gives the same absent and kept esds. The maintainer's "
                   "ruling states its line at the tenfold lowering. WP-2317 R11. Second use: "
-                  "_gauss_floor_columns lowers the Gaussian width tangent's floor by it")),
+                  "_gauss_floor_columns lowers the Gaussian width tangent's floor by it. There a "
+                  "floor-set esd can read below sqrt(f): the bound needs the reflections on and "
+                  "off the floor in separate channels, and overlapped ones partly cancel in the "
+                  "weakest direction. On CPD 1a, 1d, 1e, 1f, 1h and brucite f = 0.1 reads 0.13-0.21 on "
+                  "each withheld esd and f = 0.01 0.03-0.05; the esds kept read at least 0.985 "
+                  "at 0.1 and 0.84 at 0.01, so both give the same absent and kept esds")),
     Row("rietx.optimize.least_squares._FACE_TEST_MOVE", "constant", tier=3, value=0.05,
         evidence=("WP-2317 R11: the relative move of a Stephens column's esd, with the "
                   "tangent's floor lowered tenfold, past which STEPHENS_ESD_FACE_DEPENDENT "
@@ -8066,8 +8079,9 @@ ROWS: tuple[Row, ...] = (
                   "Stephens being a rare feature. Where it fails: an esd 45 % set by the floor "
                   "keeps its number, 55 % set has none, and nothing in the data marks the "
                   "difference. Second use (WP-2317, 2026-12-23): the Gaussian width columns "
-                  "under _GAUSS_TANGENT_FLOOR. On the CPD mixtures and brucite each such esd "
-                  "read a ratio of 0.13-0.21 or within 0.98-1.02, so any line between gives "
+                  "under _GAUSS_TANGENT_FLOOR, which the 2026-12-05 ruling does not name; the "
+                  "line there waits on the maintainer. On the CPD mixtures and brucite each such "
+                  "esd read a ratio of 0.13-0.21 or within 0.98-1.02, so any line between gives "
                   "the same split; no Gaussian esd was seen part set"),
         grounds=("A reporting line no program has a view on (no program holds the cone, "
                  "docs/practice.md). The maintainer ruled option (c) of the R11 handover "
@@ -9868,7 +9882,10 @@ ROWS: tuple[Row, ...] = (
                   "holds chi-squared unmoved over eight decades of a nuisance column's scale, "
                   "and :205-231 holds the cost to 1e-13 against an independent pinv at the "
                   "same cut. The chi-squared floor's matrix takes it too: "
-                  "test_the_floor_s_rank_cut_does_not_follow_the_texture (WP-1997)")),
+                  "test_the_floor_s_rank_cut_does_not_follow_the_texture (WP-1997). That "
+                  "matrix is a difference, whose rounding reaches 7e-14 on the scaled diagonal; "
+                  "with a list 20 deg past the data real directions go down to 1e-11, "
+                  "ten times above the cut")),
     Row("rietx.solve.chemistry.OCCUPANCY_MAX_DENOMINATOR", "constant", tier=3, value=12,
         evidence=("#1016 review round 4 (2026-10-23), the maintainer's suggestion: q <= 12 "
                   "holds 1/2, 1/3, 1/4, 1/6, 1/8 and 1/12. No tool surveyed reads a printed "

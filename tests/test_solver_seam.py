@@ -143,13 +143,15 @@ def test_constraint_active_diagnostic_units():
     assert d.where == []
 
     # a width whose esd the floor set is named once, held step or none, with
-    # every row that follows it; a Stephens column's code is another (WP-2317)
-    w, s = "instrument.profile.w", "phases.0.microstrain.dof.0"
+    # every row that follows it (WP-2317)
+    w, u = "instrument.profile.w", "instrument.profile.u"
     (d,) = _constraint_diagnostics("all", SimpleNamespace(
-        n_constraint_truncations=0, withheld_esds={w: 1.0, s: 1.0},
-        face_esd_ratios={s: 0.3}), {w: [w, "vars.x"], s: [s]})
-    assert (d.code, d.level, d.where) == ("CONSTRAINT_ACTIVE", "info", [w, "vars.x"])
-    assert "step(s)" not in d.message and "2 Gaussian width" in d.message
+        n_constraint_truncations=0, width_floor_ratios={w: 0.13, u: 0.21}),
+        {w: [w, "vars.x"], u: [u]})
+    assert (d.code, d.level, d.where) == ("CONSTRAINT_ACTIVE", "info",
+                                          [w, "vars.x", u])
+    assert "step(s)" not in d.message and "3 Gaussian width" in d.message
+    assert d.value == 0.21 and "×0.21" in d.message
     assert "profile_interval" in d.suggestion and "seed" not in d.suggestion
 
 

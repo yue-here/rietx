@@ -587,7 +587,7 @@ what it costs here.
     two to three times smaller, and 20 fits move by more than 0.1 of it.
   - *The fraction is 1e-3, and a Gaussian width whose esd rests on the floor shows none.* Settled
     by Claude under Rule 4 ("an unmeasured value is `None`") and checked blind. Alternatives:
-    3e-4 to 1e-2, which nothing measured separates; printing the number with a mark.
+    3e-4 to 1e-2, which move no cell, Biso or scale by 0.02 esd; printing the number with a mark.
 
 **Angles beyond the three WPs** (kept open, not yet measured):
 
@@ -1027,7 +1027,8 @@ what it costs here.
 ### 2026-12-23 (2nd session) — the Gaussian width floor's fix, built as ruled (solver-stall runners; PR #2556)
 
 **What a user sees.** An ordinary fit gives the same answer. A fit that ends with a reflection on the
-Gaussian width's floor now runs on to its minimum. Its Gaussian size, strain or W then shows no esd
+Gaussian width's floor no longer freezes there. It stops on the shift test, at its minimum or, for the
+brucite mixture, further down a shallow valley whose end no fraction tried reaches. Its Gaussian size, strain or W then shows no esd
 and no 95 % bound, and `CONSTRAINT_ACTIVE` names each such row.
 
 **What was built.**
@@ -1129,7 +1130,49 @@ the others, all of it at the brucite 001 peak, where obs − calc is many σ on 
 - *The rows are named in `CONSTRAINT_ACTIVE`, with no new code.* The blind check's own option.
   Alternative: a code of its own, as the Stephens coefficients have.
 
-GENERALITY_PLACEHOLDER
+**Generality** (`generality-review`, on the five rows of `_audit.py`; its text, then the author's answer)
+
+- **1. `_GAUSS_TANGENT_FLOOR` (1e-3, new): holds.** "The case for acting is stronger. My verdict can
+  approve this row. […] This one sets how a slope is computed. The line that withholds an esd is
+  `_FACE_ABSENT_SHARE` (item 2). […] Whether 3e-4 or 1e-2 withholds the same esds: **none given**. […] The
+  window has a failing case on each side: 1e-4 leaves cpd-1d stalled, and 1e-1 ends Si 640c 1.9 joint esd²
+  higher. […] The WP says 'nothing measured separates' 3e-4 to 1e-2. Its own numbers do. Brucite drops 0.44 joint
+  esd² below main at 1e-3 and 0.98 at 1e-2, while acridine costs 0.02 at 1e-2. […] 'Now runs to its minimum' is
+  too strong for brucite."
+  *Answer:* measured since: 3e-4, 1e-3 and 1e-2 withhold the same esds on CPD 1a, 1d, 1e, 1f, 1h and brucite, and no cell,
+  Biso or scale moves by over 0.02 esd between them. The row names the three families. The two sentences are corrected.
+- **2. `_FACE_ABSENT_SHARE` (0.5, second use): weak.** "The value is well supported for the new use, but the
+  approval as written does not cover it. This goes to the maintainer whatever my verdict, because it is the
+  threshold of an automatic action (withholding an esd). […] The row's `grounds` quote the 2026-12-05 ruling […] That
+  names Stephens strain coefficients only. […] Option A named size and strain. The build also withholds 33 W and
+  5 U esds. Under R12, 'He was shown' […] does not list that 38 of 351 fits lose esds. […] Would change it: one line
+  from him that the half-variance rule applies to Gaussian size, strain, U and W, quoted in `grounds` with its date."
+  *Answer:* asked, below. The row says the line waits on him.
+- **3. `_FACE_TEST_FLOOR_FACTOR` (0.1, second use): weak.** "The choice of 0.1 looks harmless, but the arithmetic
+  the row rests on does not describe the new use. The row says an esd set by the floor 'reads sqrt(f) whatever f
+  is'. At f = 0.1 that is 0.316 […] The Gaussian esds read 0.13-0.21 […] Would change it: the Gaussian ratios at
+  f = 0.01 on one CPD mixture giving the same absent and kept rows, plus a sentence saying the ratio can fall below
+  √f and why."
+  *Answer:* measured on six mixtures: f = 0.1 reads 0.13-0.21 and f = 0.01 reads 0.03-0.05 on each withheld esd,
+  with the same rows absent. The √f bound needs the reflections on and off the floor in separate channels. Overlapped
+  ones share channels and partly cancel in the weakest direction, so an esd can fall further. Both are in the row.
+- **4. `CONSTRAINT_ACTIVE` (now also for a withheld esd): weak.** "Reporting the withheld esd is right, but the
+  code now carries a second consequence that its row, level and documentation do not describe. […] 'never `trf`' is no
+  longer true. […] The statistic is missing. […] Would change it: corrected evidence and skill text; a `responds` that
+  covers the missing esd; the ratio recorded per row; and either a separate code or a stated reason for sharing one at
+  `info`."
+  *Answer:* the evidence, `responds` and skill row are corrected, a `trf` test added, and `value` and the message give the
+  largest ratio. It shares the code because both say one thing, that the answer rests on the width's floor. It stays
+  `info`, since these are the peak shape's nuisance terms in most fits (38 of 351).
+- **5. `NUISANCE_RCOND` (1e-12, second use): holds.** "The old cut depended on the declared texture and dropped a direction
+  the data measure. […] Limit to add to the row: this matrix comes from a subtraction […] With reflections 20° past the
+  data, real directions go down to 1e-11, ten times above the cut."
+  *Answer:* added to the row.
+
+**Question for the maintainer.** On 2026-12-05 you ruled that an anisotropic strain coefficient shows no esd once the
+solver's floor sets more than half of that esd's variance. This PR applies the same line to a Gaussian size, strain, U and
+W. Does your ruling cover them? No measured esd lies near the line: each reads as nearly all the floor's or nearly all
+the data's.
 
 GATES_PLACEHOLDER
 

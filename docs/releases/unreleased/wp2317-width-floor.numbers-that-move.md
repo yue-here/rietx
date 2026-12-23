@@ -1,5 +1,5 @@
-- **A fit whose Gaussian width reaches zero at some reflection now runs to its minimum** (WP-2317).
-  Such a fit could stop early and still read `converged`. Most fits do not change. Of 351 test
+- **A fit whose Gaussian width reaches zero at some reflection no longer stops early** (WP-2317).
+  Such a fit could freeze short of its minimum and still read `converged`. Most fits do not change. Of 351 test
   fits, 11 move a parameter by more than 0.1 of its reported esd, by 0.6 at most, in the axial
   ratio and the widths above all. No cell, Biso or scale moves by 0.1 esd.
 - **A Gaussian size, strain, U or W that rests on that zero reports no esd and no 95 % bound**

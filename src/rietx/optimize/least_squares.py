@@ -443,9 +443,13 @@ class LSQOutcome:
     #: free path → the esd a tangent's floor set, which :func:`_without_esds`
     #: took off :attr:`stderr_internal` (WP-2317).  Never a number to quote: it
     #: is the one scale left to step a profile in
-    #: (:func:`~rietx.strategy.parameter_interval.profile_interval`), and its
-    #: keys are the rows ``CONSTRAINT_ACTIVE`` names.
+    #: (:func:`~rietx.strategy.parameter_interval.profile_interval`).  Written
+    #: by :func:`run_least_squares` alone, a joint fit having no profile.
     withheld_esds: dict[str, float] = field(default_factory=dict)
+    #: free path → the ratio that took a Gaussian width's esd off, its esd
+    #: with the width tangent's floor lowered tenfold over the solve's own
+    #: (:func:`_gauss_floor_columns`).  The rows ``CONSTRAINT_ACTIVE`` names.
+    width_floor_ratios: dict[str, float] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -1748,7 +1752,8 @@ def _without_esds(stderr: np.ndarray, subspace: DiscardedSubspace | None,
 def _gauss_floor_columns(models: list[CompiledModel], tables: list[ParameterTable],
                          col_maps: list[np.ndarray], jacobian,
                          x: np.ndarray, fun: np.ndarray, stationary: list[int],
-                         n_data: int, stderr: np.ndarray | None) -> list[int]:
+                         n_data: int, stderr: np.ndarray | None
+                         ) -> dict[int, float]:
     """The Gaussian width columns whose esd the width tangent's floor sets.
 
     The twin of :func:`_face_esd_ratios` for Γ_G = √Γ_G² (WP-2317).  Where a
@@ -1762,8 +1767,8 @@ def _gauss_floor_columns(models: list[CompiledModel], tables: list[ParameterTabl
 
     A column is asked when it reaches U, V, W, a Gaussian size or strain, or a
     coefficient of a width equation in Γ_G², through a tie or a named variable
-    included.  Its index is returned where the floor sets more than half its
-    variance, and the caller leaves that esd absent.  An empty list means no
+    included.  Its index and ratio are returned where the floor sets more than
+    half its variance, and the caller leaves that esd absent.  Empty means no
     such column: none is free, no drawn reflection reads the floor (then no
     Jacobian is taken), or the lowered covariance could not be formed.
 
@@ -1789,7 +1794,7 @@ def _gauss_floor_columns(models: list[CompiledModel], tables: list[ParameterTabl
     columns = [c for c, reach in enumerate(_column_entries(tables, col_maps, n_table))
                if any(p in names[h] for h, p in reach)]
     if not columns:
-        return []
+        return {}
     values = [table.decode(np.asarray(x, dtype=np.float64)[m])
               for table, m in zip(tables, col_maps, strict=True)]
     token = _GAUSS_FLOOR_FACTOR.set(_FACE_TEST_FLOOR_FACTOR)
@@ -1798,12 +1803,13 @@ def _gauss_floor_columns(models: list[CompiledModel], tables: list[ParameterTabl
                    for model, v in zip(models, values, strict=True)
                    if not is_tof_model(model)
                    for ip in range(len(model.phases))):
-            return []
+            return {}
         lowered = jacobian(x)
     except (_NonFiniteJacobian, DegenerateCellError):
-        return []
+        return {}
     finally:
         _GAUSS_FLOOR_FACTOR.reset(token)
+
     def esds(j):
         return _guarded_covariance(_without_columns(j, stationary), fun, len(x),
                                    n_data=n_data)[0]
@@ -1811,10 +1817,10 @@ def _gauss_floor_columns(models: list[CompiledModel], tables: list[ParameterTabl
     own = stderr if stderr is not None else esds(jacobian(x))
     low = esds(lowered)
     if own is None or low is None:
-        return []
-    return [c for c in columns
-            if np.isfinite(own[c]) and np.isfinite(low[c]) and own[c] > 0.0
-            and floor_sets_esd(float(low[c] / own[c]))]
+        return {}
+    ratios = {c: float(low[c] / own[c]) for c in columns
+              if np.isfinite(own[c]) and np.isfinite(low[c]) and own[c] > 0.0}
+    return {c: r for c, r in ratios.items() if floor_sets_esd(r)}
 
 
 def _strain_tangent(model: CompiledModel, ip: int, values: dict[str, float],
@@ -5122,6 +5128,7 @@ def run_least_squares(model: CompiledModel, table: ParameterTable,
     covariance_error = esd_inflation = None
     moment_angle_tests = None
     withheld: dict[str, float] = {}
+    width_ratios: dict[str, float] = {}
     if compute_uncertainties and res.jac is not None and len(res.fun) > len(res.x):
         # a moment angle at a direction the pattern is even about leaves the
         # covariance, and only the covariance (WP-1929)
@@ -5150,10 +5157,12 @@ def run_least_squares(model: CompiledModel, table: ParameterTable,
             absent = [col[p] for p, r in (face_ratios or {}).items()
                       if floor_sets_esd(r)]
             # and a Gaussian width's, by the same test (WP-2317)
-            absent += _gauss_floor_columns(
+            floor_set = _gauss_floor_columns(
                 [model], [table], [np.arange(n_table)], gauss_jacobian,
                 res.x, res.fun, stationary, model.n_points,
                 stderr_full if backend == "numpy" else None)
+            width_ratios = {table.free_paths[i]: r for i, r in floor_set.items()}
+            absent += floor_set
             withheld = {table.free_paths[i]: float(stderr_full[i]) for i in absent}
             stderr_full, subspace = _without_esds(stderr_full, subspace, absent)
     if stderr_full is not None:
@@ -5198,7 +5207,7 @@ def run_least_squares(model: CompiledModel, table: ParameterTable,
                       moment_angle_tests=moment_angle_tests,
                       face_esd_ratios=face_ratios,
                       background_esd=esd_curve,
-                      withheld_esds=withheld)
+                      withheld_esds=withheld, width_floor_ratios=width_ratios)
 
 
 def _data_background_esd(model, table, theta, jac, fun) -> np.ndarray | None:
@@ -5718,7 +5727,7 @@ def run_multi_least_squares(models: list[CompiledModel],
 
     stderr = corr = covariance_error = moment_angle_tests = esd_inflation = None
     stderr_full = discards = subspace = corr_full = subspace_full = None
-    withheld: dict[str, float] = {}
+    width_ratios: dict[str, float] = {}
     if compute_uncertainties and res.jac is not None and len(res.fun) > len(res.x):
         # the single-pattern rule (WP-1929) on the stacked residual: a
         # moment angle's column is every pattern's rows of it, and a shared
@@ -5742,8 +5751,9 @@ def run_multi_least_squares(models: list[CompiledModel],
                 [mtable.col_map(h) for h in range(len(mtable.tables))],
                 gauss_jacobian, res.x, res.fun, stationary, n_data_total,
                 stderr_full if backend == "numpy" else None)
-            withheld = {mtable.free_paths[i]: float(stderr_full[i]) for i in absent}
-            stderr_full, subspace = _without_esds(stderr_full, subspace, absent)
+            width_ratios = {mtable.free_paths[i]: r for i, r in absent.items()}
+            stderr_full, subspace = _without_esds(stderr_full, subspace,
+                                                  list(absent))
         corr_full, subspace_full = corr, subspace
         if stderr_full is not None:
             stderr, corr = stderr_full[:n_table], corr[:n_table, :n_table]
@@ -5788,7 +5798,7 @@ def run_multi_least_squares(models: list[CompiledModel],
                                                 else 0),
                       truncated_by=(dict(res.truncated_by) if solver == "lm"
                                     else {}),
-                      withheld_esds=withheld)
+                      width_floor_ratios=width_ratios)
 
 
 def covariance_estimates(jac: np.ndarray, fun: np.ndarray, n_free: int,

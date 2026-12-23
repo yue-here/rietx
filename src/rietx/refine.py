@@ -11232,16 +11232,15 @@ def _constraint_diagnostics(stage_name: str, outcome,
     coefficients are admissible, not measured (WP-0601: they still span
     ~100 % across starting seeds under both drivers).
 
-    A withheld esd (``LSQOutcome.withheld_esds``, WP-2317) is said here once a
-    fit, held step or none, with every row that carries none in ``where``:
-    ``reach`` is ``column_reach``, the C that carries it to a tied row.  A
-    Stephens column's is ``STEPHENS_ESD_UNAVAILABLE``'s to say.  ``joint``
+    A Gaussian width's withheld esd (``LSQOutcome.width_floor_ratios``,
+    WP-2317) is said here once a fit, held step or none, since it is the same
+    event: the answer rests on that width's floor.  ``where`` lists every row
+    that carries none, ``reach`` (``column_reach``, the C) adding a tied one,
+    and ``value`` is the largest of the ratios that withheld them.  ``joint``
     drops the pointer to ``profile_interval``, which a joint fit has not.
     """
     n = getattr(outcome, "n_constraint_truncations", 0)
-    face = getattr(outcome, "face_esd_ratios", None) or {}
-    withheld = [p for p in getattr(outcome, "withheld_esds", None) or {}
-                if p not in face]
+    withheld = getattr(outcome, "width_floor_ratios", None) or {}
     where = list(dict.fromkeys(
         q for p in withheld for q in [p, *(reach or {}).get(p, [])]))
     if not n and not withheld:
@@ -11274,9 +11273,12 @@ def _constraint_diagnostics(stage_name: str, outcome,
         message.append(
             f"{len(where)} Gaussian width parameter(s) carry no esd: they "
             f"rest on the width's floor in stage {stage_name!r}, and an esd "
-            f"there would be the floor's number and not the data's.")
+            f"there would be the floor's number and not the data's. With the "
+            f"floor its derivative reads lowered tenfold it moved to "
+            f"×{max(withheld.values()):.2f} or less.")
     return [Diagnostic(level="info", code="CONSTRAINT_ACTIVE",
                        message=" ".join(message), where=where,
+                       value=max(withheld.values(), default=None),
                        suggestion=suggestion.strip())]
 
 
