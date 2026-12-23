@@ -544,6 +544,23 @@ def test_a_collapsed_cell_is_refused_before_the_grid_is_allocated():
     # the message names the cell and the likely cause, not just the size
     assert "56800" in str(err.value)
     assert "collapsed or mis-scaled" in str(err.value)
+    assert "Use a larger d_min" in str(err.value)
+
+
+def test_every_hkl_grid_refusal_names_the_way_past_it():
+    """A real 200 Å cell meets the ceiling, so its caller needs the fix by name."""
+    from rietx.crystallography.satellites import _parent_grid, lattice_two_theta
+    from rietx.crystallography.symmetry import generate_reflections, get_spacegroup
+
+    cell = (200.0, 200.0, 200.0, 90.0, 90.0, 90.0)
+    lam, hi = 1.5406, 100.0     # d_min 1.006 Å
+    for refused in (
+            lambda: generate_reflections("P 1", cell, wavelength=lam, two_theta_max=hi),
+            lambda: lattice_two_theta("P 1", cell, wavelength=lam, two_theta_max=hi),
+            lambda: _parent_grid(get_spacegroup("P 1"), cell, lam, hi)):
+        with pytest.raises(ValueError, match="or a smaller cell") as err:
+            refused()
+        assert "Use a larger d_min (a smaller 2θ_max or a longer wavelength)" in str(err.value)
 
 
 def test_the_grid_limit_clears_every_physical_cell():

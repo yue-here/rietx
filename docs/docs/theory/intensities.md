@@ -60,10 +60,11 @@ correction {cite}`kissel1990` is applied on top of it, and reaches −1.3 e at
 uranium.
 
 Absorption edges are never interpolated across, since $f''$ jumps by nearly an
-order of magnitude across one grid interval at the Fe K edge. Within
-{{ NEAR_EDGE_EV }} eV of an edge the request is refused outright, because the
-true $f''$ there is the XANES of the compound, which no atomic table knows.
-Supply measured overrides instead.
+order of magnitude across one grid interval at the Fe K edge. A wavelength
+inside the interval that holds the edge is refused. The table's values are
+returned right up to that interval, and they are unreliable within a few tens
+of eV of the edge: the true $f''$ there is the XANES of the compound, which no
+atomic table knows. Supply measured overrides there.
 
 Dispersion is applied by default. It was opt-in through v0.6, so every number
 recorded in `docs/milestones/` up to and including that milestone was measured

@@ -34,8 +34,9 @@ Its known weaknesses, recorded so they are not rediscovered as bugs:
 * **Near an edge it is wrong in principle.** From DABAX's own header, it "does
   not account for the effects of neighboring atoms, which can be critical near
   an absorption edge" — within a few tens of eV the true f″ is the XANES of
-  the *compound*, which no atomic table knows.  Hence :data:`NEAR_EDGE_EV` and
-  the ``overrides`` escape hatch on the schema block.
+  the *compound*, which no atomic table knows.  Hence the
+  ``overrides`` escape hatch on the schema block, and :func:`near_edge` for a
+  caller who wants to ask.
 * **It produces occasional spurious f′** at the extremes of its range;
   xraylarch, which ships both, recommends Chantler over it wherever the two
   differ.  Between edges in the 3–70 keV powder band the two agree closely,
@@ -74,12 +75,19 @@ _DATA_FILE = "f1f2_CromerLiberman.dat"
 #: hydrous phase (brucite, fluorapatite) refine with dispersion on.
 _ZERO_DISPERSION = frozenset({"H", "D", "He"})
 
-#: Within this distance of an absorption edge the *tabulation* is wrong in
-#: principle, not merely coarsely sampled: f″ there is the near-edge structure
-#: of the compound, which depends on coordination and oxidation state.  Values
-#: are still returned (they are the best atomic estimate available) but the
-#: caller is expected to warn, and to prefer a measured override.
-NEAR_EDGE_EV = 50.0
+#: The way out a refusal outside the tabulated band names (issue #661,
+#: WP-1532).  An agent at a 74 keV beamline met the refusal and found the
+#: escape only in the :class:`~rietx.schemas.instrument.Dispersion`
+#: docstring.  A caller that has already taken it (the recipe reader, which
+#: declines and says so) strips it with ``str.removesuffix``.  The cost of
+#: the escape is stated as it is: ``refine._dispersion_diagnostics`` sizes
+#: the neglect with this same table, so out of band it skips every element
+#: and no DISPERSION_NEGLECTED is emitted (WP-1925 owns that silence).
+OUT_OF_BAND_ESCAPE = (
+    "; set `instrument.source.dispersion = None` to use f = f0 there (no "
+    "DISPERSION_NEGLECTED then sizes the neglect: it reads this same table, "
+    "WP-1925), or supply a measured pair through the source's dispersion "
+    "overrides")
 
 
 @lru_cache(maxsize=1)
@@ -159,9 +167,14 @@ def _table_for(sym: str) -> np.ndarray:
     return table[sym]
 
 
-def near_edge(element: str, wavelength: float,
-              window_ev: float = NEAR_EDGE_EV) -> float | None:
-    """The absorption edge within ``window_ev`` of this wavelength, or None."""
+def near_edge(element: str, wavelength: float, window_ev: float) -> float | None:
+    """The absorption edge within ``window_ev`` of this wavelength, or None.
+
+    Near an edge f″ is the near-edge structure of the compound, which depends
+    on coordination and oxidation state, so the atomic values
+    :func:`dispersion` returns there are unreliable and a measured override is
+    better.  How near matters is the caller's, so the window has no default.
+    """
     energy = _HC_EV_ANGSTROM / wavelength
     for e in edges(element):
         if abs(energy - e) <= window_ev:
@@ -190,7 +203,8 @@ def dispersion(element: str, wavelength: float) -> tuple[float, float]:
     if not (e[0] <= energy <= e[-1]):
         raise ValueError(
             f"wavelength {wavelength} A (E = {energy / 1e3:.3f} keV) is outside "
-            f"the tabulated {e[0] / 1e3:.0f}-{e[-1] / 1e3:.0f} keV band for {sym}")
+            f"the tabulated {e[0] / 1e3:.0f}-{e[-1] / 1e3:.0f} keV band for {sym}"
+            + OUT_OF_BAND_ESCAPE)
     i = int(np.searchsorted(e, energy)) - 1
     i = max(0, min(i, len(e) - 2))
     if grid[i + 1, 2] > grid[i, 2]:

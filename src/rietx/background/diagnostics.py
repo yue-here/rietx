@@ -1203,12 +1203,19 @@ def dead_channels(
     separate a dead cell from a channel that legitimately counted zero — both
     are low, and the bundled fixtures carry 217 of the second kind.  What
     separates them is the σ column: a channel that counted zero honestly
-    carries *less* weight than a live one, while a dead cell's error bar
+    carries about its neighbours' weight (0.94 to 3.00 times it on those
+    fixtures, :data:`DEAD_WEIGHT_RATIO_MIN`), while a dead cell's error bar
     collapsed along with its intensity and it carries thousands of times more.
-    Under the Poisson fallback σ = √max(y, 1) that distinction does not exist —
-    every low channel would look dead — so answering at all would be reporting
-    the fallback rather than the file, the same refusal
-    :func:`counting_coverage` makes and for the same reason.
+    Under the Poisson fallback σ = √max(y, 1) no error bar was measured, so
+    every caller passes ``None`` for it, as :func:`counting_coverage`'s do.
+
+    **A σ a reader derived from the counts is judged like any other** (a
+    rate's √(y·t)/t; ruled 2026-12-22, WP-2337).  Honest counting cannot look
+    dead under it.  The weight ratio of a channel of ``c`` raw counts against
+    a level of ``B`` is B/max(c, 1), so :data:`DEAD_WEIGHT_RATIO_MIN` needs a
+    level at least about 100 times the count.  Counting noise at B is √B: a
+    live channel under 2000 counts reads 2000 ± 45, never 2 or 3, and one that
+    counted zero sits under a level far below 100.
 
     Why the *level* is a median of the envelope rather than of the
     intensities: the comparison a dead channel has to lose is against its own

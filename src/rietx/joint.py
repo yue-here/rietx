@@ -5,8 +5,9 @@ patterns at once — different wavelengths, geometries or temperatures — each 
 its own :class:`~rietx.schemas.instrument.Instrument`.  The patterns are
 stacked into one residual (Von Dreele, 1997, J. Appl. Cryst. 30, 517): shared
 structural parameters (cell, coordinates, occupancies, ADPs …) draw information
-from every pattern, while each pattern keeps its own scale, background, zero and
-resolution.  See :mod:`rietx.params.multi` for the parameter-sharing map and
+from every pattern, while each pattern keeps its own scale, preferred
+orientation, background, zero and resolution.  See :mod:`rietx.params.multi`
+for the parameter-sharing map and
 :func:`rietx.optimize.least_squares.run_multi_least_squares` for the stacked
 solve.
 
@@ -80,6 +81,7 @@ from .optimize.least_squares import (
     rechart_outcome,
     run_multi_least_squares,
     stationary_columns,
+    strain_cone_outside,
 )
 from .optimize.statistics import (
     background_absorption,
@@ -117,6 +119,7 @@ from .refine import (
     _absorption_diagnostics,
     _absorption_record,
     _air_scatter_undeclared_diagnostics,
+    _answer_stopped,
     _anti_bump_start_phases,
     _asks_moment_angle,
     _axis_in_crystal_axes,
@@ -199,7 +202,9 @@ from .refine import (
     _size_flag_diagnostics,
     _slow_descent_diagnostics,
     _species_fallback_diagnostics,
+    _stages_freed,
     _start_support,
+    _still_case,
     _strain_flag_diagnostics,
     _symmetry_silence_diagnostics,
     _tick_rows,
@@ -254,6 +259,7 @@ from .sequential import _SeriesStream
 from .strategy.staged import (
     BACKGROUND_ABSORPTION_GUARD,
     ROUGHNESS_ABSORPTION_GUARD,
+    STRAIN_SEED_PPM,
     GuardFinding,
     GuardReport,
     RefinementPlan,
@@ -634,9 +640,10 @@ GUARD_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
                      "directions: a phase is named once, from the first "
                      "pattern whose reflections leave the cone"),
     "nonpositive_texture": (
-        (SPECIMEN,), "one coefficient set, sampled at each pattern's own ψ: "
-                     "a phase is named once, from the first pattern where "
-                     "P leaves the physical set (WP-1960)"),
+        (SPECIMEN,), "the texture's coefficients, asked of every pattern at "
+                     "its own ψ: a per-pattern block is named pattern.h, and "
+                     "one the caller shared once, from the first pattern "
+                     "where P leaves the physical set (WP-1960, _specimen_once)"),
     "nonpositive_peak_width": (
         (SPECIMEN,), "a phase's width equations, evaluated at each pattern's "
                      "own reflections and angles: an equation is named once, "
@@ -1927,11 +1934,13 @@ class JointRefinement:
     which parameters each pattern refines on its own (``per_pattern``), which
     are one value for every pattern (``shared``), which are held at the value
     the models carry (``held``) and which an equation computes
-    (``parametric``).  Undeclared, an ``instrument.`` path or a ``.scale`` is
-    per pattern and everything else is shared.  After :meth:`fit`, :attr:`fitted_structures`
+    (``parametric``).  Undeclared, an ``instrument.`` path, a ``.scale`` or a
+    phase's preferred orientation (``preferred_orientation.*``, ``texture.*``)
+    is per pattern and everything else is shared.  After :meth:`fit`,
+    :attr:`fitted_structures`
     and :attr:`fitted_instruments` hold the per-pattern refined models (their
-    shared parameters are identical; scale, background, zero and resolution
-    differ).
+    shared parameters are identical; scale, preferred orientation, background,
+    zero and resolution differ).
 
     ``structure`` may be a list, one per pattern (WP-1325): the same model
     with each pattern's own starting values, agreeing on every shared path
@@ -2312,7 +2321,8 @@ class JointRefinement:
         joint table.  Bare globs match a pattern's own paths, in table order,
         and the group is tied in every pattern, each to its own source when
         the rows are per pattern: one equality group per pattern, never one
-        across them (that is ``declare=``).  Globs scoped to one pattern
+        across them (that is ``declare=``).  A bare glob matching different
+        rows in two patterns raises.  Globs scoped to one pattern
         (``pattern.<h>.…``) tie that pattern's alone.  The first match carries
         the freedom unless ``source`` names another.  Returns the targets.  An
         unknown literal path raises, whatever else the globs match, as
@@ -2337,8 +2347,21 @@ class JointRefinement:
         if not 0 <= h0 < self.n_patterns:
             raise ValueError(f"no pattern {h0} in this {self.n_patterns}-pattern fit")
         self.mtable._refuse_unknown_literals(globs)
-        matched = [e.path for e in self.mtable.tables[h0].entries
-                   if any(fnmatch.fnmatchcase(e.path, g) for g in bare)]
+        per_table = [[e.path for e in table.entries
+                      if any(fnmatch.fnmatchcase(e.path, g) for g in bare)]
+                     for table in self.mtable.tables]
+        matched = per_table[h0]
+        if not scoped:
+            # one pattern may lack a row another has (a preferred orientation
+            # only the plate declares), and pattern 0's list would leave the
+            # other's rows untied without a word
+            for h, mine in enumerate(per_table):
+                if odd := sorted(set(mine) ^ set(matched)):
+                    raise ValueError(
+                        f"{globs} matches different rows in pattern 0 and pattern "
+                        f"{h} ({odd[0]} is in one only), so it is not one group "
+                        "for every pattern; tie each pattern's own rows with "
+                        "globs scoped to it, 'pattern.<h>.…'")
         if not matched:
             raise ValueError(f"no parameter matches {globs}")
         src = source if source is not None else prefix + matched[0]
@@ -2540,11 +2563,14 @@ class JointRefinement:
         no history.
 
         **No** ``stage_reports=``.  A rung would be one report per pattern
-        per stage, and a report build costs a fixed ~0.36 s (issue #245), so
-        the trajectory would multiply the solo tax by the pattern count.
-        WP-1335 owns that cost.  Until it lands, the stage trajectory of a
-        joint fit is its event log, and :meth:`report` builds the answer's
-        report per pattern.
+        per stage, and a report build's cost grows with the reflection count
+        on a large cell (WP-2347), so a rung per pattern multiplies it by the
+        pattern count.  WP-1335 owns that cost and is open.  Rungs are not
+        built and nothing is filed for them (settled 2026-11-23,
+        DESIGN-RULES Rule 5, Direction: nothing is built before a case needs
+        it); the option reopens when a user or an agent asks for a joint fit's
+        stage trajectory.  Until then the stage trajectory of a joint fit is its
+        event log, and :meth:`report` builds the answer's report per pattern.
         """
         check_mode(mode)
         _refuse_without_phases(self.mtable.structures[0], "refine_joint")
@@ -3123,27 +3149,47 @@ class JointRefinement:
                     seeded.update(_seeded_values(
                         self.mtable,
                         self.mtable.seed_stephens(freed, stage.strain_seed)))
-                self.mtable.apply_to_models()
-                # the single-pattern runner's rule (``_run_stage``, #598): the
-                # moment frames follow the cell this stage starts from, and the
-                # compile reads the DOFs in the table's frames, not its own
-                self.mtable.reframe_moments()
                 previous = models
-                # one compiler per pattern, chosen by the (pattern,
-                # instrument) pair at the single fit's one routing point
-                # (``refine._compile_for``, T-5), so a bank compiles here as it
-                # does there; ``lim`` is on each pattern's own axis
-                models = [
-                    _compile_pattern(
-                        h, len(data), s, ins, d, mode=mode, limits=lim,
-                        moving_paths=set(tab.moving_paths),
-                        restraint_weight_scale=stage.restraint_weight_scale,
-                        window_area_tol=recorded_window_tol(window_tol),
-                        orbit_split=split, lorentz_window_tol=lorentz_tol)
-                    for h, (s, ins, d, lim, tab, split) in enumerate(zip(
-                        self.mtable.structures, self.mtable.instruments, data, limits,
-                        self.mtable.tables, orbit_splits, strict=True))]
-                self.mtable.push_moment_frames(models)
+                # the single runner's move (``_run_stage``, WP-2018 C12, ruled
+                # by the maintainer 2026-11-17): under LM a Stephens block
+                # that starts outside any pattern's cone, on that pattern's
+                # compiled reflections, moves onto the isotropic ray, the
+                # move recorded, and the stage compiles again from there
+                strain_moved: dict[str, float] = {}
+                while True:
+                    self.mtable.apply_to_models()
+                    # the single-pattern runner's rule (``_run_stage``, #598): the
+                    # moment frames follow the cell this stage starts from, and the
+                    # compile reads the DOFs in the table's frames, not its own
+                    self.mtable.reframe_moments()
+                    # one compiler per pattern, chosen by the (pattern,
+                    # instrument) pair at the single fit's one routing point
+                    # (``refine._compile_for``, T-5), so a bank compiles here as
+                    # it does there; ``lim`` is on each pattern's own axis
+                    models = [
+                        _compile_pattern(
+                            h, len(data), s, ins, d, mode=mode, limits=lim,
+                            moving_paths=set(tab.moving_paths),
+                            restraint_weight_scale=stage.restraint_weight_scale,
+                            window_area_tol=recorded_window_tol(window_tol),
+                            orbit_split=split, lorentz_window_tol=lorentz_tol)
+                        for h, (s, ins, d, lim, tab, split) in enumerate(zip(
+                            self.mtable.structures, self.mtable.instruments, data,
+                            limits, self.mtable.tables, orbit_splits,
+                            strict=True))]
+                    self.mtable.push_moment_frames(models)
+                    outside = ({h: [b.removesuffix(".microstrain") for b in
+                                    strain_cone_outside(m, tab, tab.x0())]
+                                for h, (m, tab) in enumerate(
+                                    zip(models, self.mtable.tables, strict=True))}
+                               if self._solver == "lm" and not strain_moved else {})
+                    moved = (self.mtable.move_stephens_onto_ray(
+                        outside, stage.strain_seed or STRAIN_SEED_PPM)
+                        if any(outside.values()) else {})
+                    if not moved:
+                        break
+                    strain_moved.update(moved)
+                    seeded.update(_seeded_values(self.mtable, list(moved)))
                 if mode == "pawley":
                     _seed_joint_pawley(models, previous)
                 pawley_start = ([None if m.pawley is None else m.pawley_x0()
@@ -3454,7 +3500,8 @@ class JointRefinement:
                     moment_flat_axes=kept_axes,
                     moment_turned=[b for b in kept_axes if b in moment_turned],
                     unknown_paths=unknown_paths, unreached_patterns=unreached,
-                    seeded=seeded, blocked_by_hold=blocked_by_hold, fixed=fixed,
+                    seeded=seeded, strain_start_moved=strain_moved,
+                    blocked_by_hold=blocked_by_hold, fixed=fixed,
                     moment_angle_tests=outcome.moment_angle_tests,
                     cell_reset=cell_reset, collapsed=restored,
                     window_loss=max(losses) if losses else None, rwp=rwp,
@@ -3826,8 +3873,26 @@ class JointRefinement:
             # reads one pattern's diagnostics and must not have to know that
             # this one row lives somewhere else.
             moving_h = set(table.moving_paths)
-            diags.extend(_strain_flag_diagnostics(model, values, struct, moving_h))
-            diags.extend(_size_flag_diagnostics(model, values, struct, moving_h))
+            # which hold kept a still path (WP-2073): the answer stage's held
+            # columns cut to this pattern's own names, as the origin findings
+            # cut ``freed`` (``_joint_origin_findings``), and this pattern's
+            # table for the caller's hold
+            def own(names, prefix=f"pattern.{h}."):
+                return {_unscoped(q) for q in names
+                        if q.startswith(prefix) or not q.startswith("pattern.")}
+
+            stopped_h = _answer_stopped(stage_results)
+            if stopped_h is not None:
+                stopped_h = own(stopped_h)
+
+            def still_h(path, table=table, stopped=stopped_h,
+                        refined=own(_stages_freed(stage_results))):
+                return _still_case(path, table, stopped, refined)
+
+            diags.extend(_strain_flag_diagnostics(model, values, struct, moving_h,
+                                                  still=still_h))
+            diags.extend(_size_flag_diagnostics(model, values, struct, moving_h,
+                                                still=still_h))
             # The data-side width check (WP-1336), per pattern for the same
             # reason: its comparator is this instrument's fitted widths on this
             # pattern's channels, the one place a too-narrow declared profile
@@ -4436,7 +4501,8 @@ class JointRefinement:
         report.large_biso = _large_biso_once(mt, models)
         report.negative_biso = _specimen_once(mt, models, check_biso_negative)
         report.nonpositive_strain = _stephens_once(mt, models)
-        report.nonpositive_texture = _texture_once(mt, models)
+        report.nonpositive_texture = _specimen_once(
+            mt, models, check_texture_positive)
         report.nonpositive_peak_width = _first_per_path(
             mt, models, check_peak_width_positive)
         if outcome.correlation is not None and len(free) > 1:
@@ -4716,16 +4782,24 @@ def _specimen_path(mtable, h: int, path: str) -> str:
     finding names its site (``phases.0.atoms.1``), which is no table entry:
     the site is the pattern's own when **any** entry that moves it is
     (``adp.k`` is the column a joint fit frees, ``u11`` only its follower).
+    A texture finding names its block (``phases.0.texture``) the same way, and
+    the entries that move it are the block's coefficients.
     """
-    if not _ADP_SITE.fullmatch(path):
+    if _ADP_SITE.fullmatch(path):
+        moved = [f"{path}.{leaf}" for leaf in _ADP_LEAVES]
+    elif _TEXTURE_BLOCK.fullmatch(path):
+        moved = [e.path for e in mtable.tables[h].entries
+                 if e.path.startswith(f"{path}.")]
+    else:
         return mtable._canonical(h, path)
-    shared = all(mtable.sharing.is_shared(f"{path}.{leaf}")
-                 for leaf in _ADP_LEAVES)
+    shared = all(mtable.sharing.is_shared(q) for q in moved)
     return path if shared else f"pattern.{h}.{path}"
 
 
 #: an ADP finding's subject: a site, not an entry
 _ADP_SITE = re.compile(r"phases\.\d+\.atoms\.\d+")
+#: a texture finding's subject: a phase's block, not a coefficient
+_TEXTURE_BLOCK = re.compile(r"phases\.\d+\.texture")
 
 
 def _joint_instrument_at_defaults(models, mtable) -> dict[str, float | str]:
@@ -4886,23 +4960,9 @@ def _stephens_once(mtable, models) -> list[GuardFinding]:
     return list(seen.values())
 
 
-def _texture_once(mtable, models) -> list[GuardFinding]:
-    """``TEXTURE_NOT_POSITIVE`` for the joint fit, one per phase (WP-1960).
-
-    :func:`_stephens_once`'s shape: the coefficients are shared, each
-    pattern samples them at its own ψ, and a phase is named from the first
-    pattern where P leaves the physical set.
-    """
-    seen: dict[tuple[str, ...], GuardFinding] = {}
-    for table, model in zip(mtable.tables, models, strict=True):
-        for finding in check_texture_positive(table, model):
-            seen.setdefault(tuple(finding.paths), finding)
-    return list(seen.values())
-
-
 def _first_per_path(mtable, models, check) -> list[GuardFinding]:
     """``check(table, model)`` on every pattern, one finding per path tuple:
-    :func:`_texture_once`'s shape for a guard that reads the compile."""
+    :func:`_stephens_once`'s shape for a guard that reads the compile."""
     seen: dict[tuple[str, ...], GuardFinding] = {}
     for table, model in zip(mtable.tables, models, strict=True):
         for finding in check(table, model):
