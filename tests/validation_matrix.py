@@ -1155,11 +1155,16 @@ CLAIMS: tuple[Claim, ...] = (
                   "published participant spread (Madsen 2001 Fig. 2), 6.0 "
                   "wt % for majors and 2.0 for traces, the all-Rietveld row's "
                   "bands.  Scarlett & Madsen (2006) Fig. 4 puts TOPAS's hkl "
-                  "phase within about 0.35 wt %; reported, not asserted",
+                  "phase within about 0.35 wt %; reported, not asserted.  "
+                  "Fluorite against zincite is printed beside TOPAS, "
+                  "KoalaRiet and SR5 (Madsen 2001 Table 1), with no bar",
         measured="ZM 781.6 +- 14.2 (table scale, 62 reflections); bias RMS "
                  "0.37 wt %, worst 0.78 (1h fluorite); corundum -0.27 to "
                  "+0.66, inside 0.35 on four of eight.  The same protocol "
-                 "all-Rietveld: RMS 0.69, worst 1.37",
+                 "all-Rietveld: RMS 0.69, worst 1.37.  Fluorite/zincite over "
+                 "the weighed ratio 1.014-1.047 on 1d-1h (2026-12-22, "
+                 "Windows x64, numpy), beside TOPAS 0.999 (1e), KoalaRiet "
+                 "1.004-1.011 and SR5 0.978-0.998",
         features=("qpa",),
         domain="the eight sample-1 mixtures (corundum, zincite and fluorite, 1a-1h), one laboratory instrument (Cu Ka doublet, graphite monochromator), one calibration mixture (1e) and one standard (zincite); weight fractions to the participant spread",
     ),
@@ -1684,6 +1689,25 @@ CLAIMS: tuple[Claim, ...] = (
                  "closing stage), which is why that row carries starts=4",
         starts=4,
         diagnostics=("STEPHENS_STRAIN_NOT_POSITIVE",),
+        features=("stephens_strain",),
+    ),
+    Claim(
+        "test_acceptance_stephens",
+        "test_an_outside_start_under_lm_moves_onto_the_ray_and_stays_in_the_cone",
+        "qarr", ("characterisation",),
+        "under solver='lm' a caller's start outside the cone is moved onto "
+        "the isotropic ray in the stage that frees the block, recorded, and "
+        "the fit ends inside the cone (WP-2018 C12, Q7b)",
+        reference="the physics constraint itself, as in the rows above: "
+                  "sigma^2(M) > 0 on all 43 reflections.  The start is the "
+                  "800 ppm ray with s004 negated, 12 of 43 outside; before the "
+                  "move the LM driver dropped the cone rows at such a start "
+                  "and the fit ended with 19 of 43 outside, the guard "
+                  "diagnostic its only sign",
+        measured="0 of 43 violations and no STEPHENS_STRAIN_NOT_POSITIVE; "
+                 "the four strain dof recorded as moved, in sample_broadening "
+                 "only",
+        diagnostics=("!STEPHENS_STRAIN_NOT_POSITIVE",),
         features=("stephens_strain",),
     ),
     # ---- WP-1026: indexing, the first externally graded feature ----------

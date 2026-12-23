@@ -12,6 +12,7 @@ Nothing here rules on, moves or removes anything; the 17 rows that needed no app
 | `batch.md` | The decision batch put to the maintainer: eleven class briefs with their current picks, revised on 2026-10-25 against DESIGN.md § Rules on the numbers re-measured on `main`, the fixes that need no ruling and two investigations owed. |
 | `clashes.md` | The clash table, X1-X17: each pair of chain actions that read or move the same thing, measured where possible; X1-X5 and X13 carry dated notes from the 2026-10-25 re-measurement, X16 and X17 are from it. |
 | `reseed.md`, `reseed/`, `measure_reseed.py` | The reseed measurement: the script, its JSONs (rewritten 2026-10-25 on `main` at `9ad4d1f6`, every arm) and the 2026-10-24 rendered tables (`reseed.md`; re-render with `--table`). |
+| `measure-2026-12-22/` | A March r per pattern for a minor phase and on a short pattern: the script and its output. |
 | `README.md` | This page, and task 3's question answered below. |
 
 `rows.json` follows `batch.md`: the proposals of C1, C2, C3, C9 and C10 that its 2026-10-25

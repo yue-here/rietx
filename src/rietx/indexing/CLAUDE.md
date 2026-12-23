@@ -19,7 +19,7 @@ device) — three of them, `high` meaning *every* engine that ran found the latt
 raises the bar. They must fail differently for that to mean anything, and they do: wide domain
 (dichotomy), poisoned base line (trial_error), bad starting basin (svd). The
 **extinction symbol**, not the space group, is what a powder measures — `determine_extinction_symbol`
-has ranked classes, each carrying a *list* of space groups; its singleton is
+has ranked classes, each a *list* of space groups; its singleton is
 unmeasurable. **No default path calls either `best_or_none`** (WP-2007).
 Its absence test can only speak where its own null model is silent — a σ
 threshold is counting noise, not model error, and a forbidden position inside a neighbour's tail
@@ -141,8 +141,8 @@ engine's unbounded harvest and consensus has none). Applied lower, Borda's rank-
 the pool makes the cap the ranking. Two
 numbers because they price different things — the pool is panel time, the reported cap
 is validation, which `estimate_ceiling` prices; and `INDEX_CANDIDATES_TRUNCATED` says
-what the list left out, a count at the merge and a flag at the pool. The cap binds in
-the low-symmetry sets, which the high-symmetry known-cell corpus cannot test.
+what the list omits: merge count, pool flag, each unit's lost rank 1 **named, never
+seated** (WP-2112). The cap binds at low symmetry, untested by the high-symmetry corpus.
 
 **Corroboration outranks every figure of merit — and it is binary, not a count**
 (`engines.corroborated`, WP-1046). The doctrine above applied to the *order*:

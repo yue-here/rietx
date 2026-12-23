@@ -73,7 +73,7 @@ MEASURE = """() => {
 def _serve(tmp_path_factory, name: str, *, aniso: bool):
     session = GuiSession(None, state_dir=tmp_path_factory.mktemp(f"{name}-state"))
     httpd = _start(session)
-    client = Client(httpd.server_address[1])
+    client = Client(httpd.server_address[1], httpd.key.value)
     status, doc = client.post("/api/examples/open", {"name": "fap"})
     assert status == 200, doc
     if aniso:
@@ -88,7 +88,7 @@ def fap(request, tmp_path_factory):
     httpd, client = _serve(tmp_path_factory, f"width-{request.param}",
                            aniso=request.param == "aniso")
     try:
-        yield request.param, f"http://127.0.0.1:{httpd.server_address[1]}/", client
+        yield request.param, httpd.link, client
     finally:
         httpd.shutdown()
 
@@ -156,7 +156,7 @@ def test_the_table_stays_whole_through_anisotropic_atoms_and_a_refinement(
     need = """() => { const box = document.querySelector('section.model .atomsw');
       return [box.scrollWidth, box.clientWidth]; }"""
     try:
-        page = _open(browser, f"http://127.0.0.1:{httpd.server_address[1]}/")
+        page = _open(browser, httpd.link)
         opened = page.evaluate(MEASURE)["model"]
         atoms = client.get("/api/structure")[1]["structure"]["phases"][0]["atoms"]
         for j in range(len(atoms)):
@@ -188,7 +188,7 @@ def test_a_dragged_width_wins_over_the_measured_one(browser, tmp_path_factory):
     """A width the person dragged is kept with the project and opens the next page,
     narrower than the table needs or not (gui/CLAUDE.md § Shell and layout)."""
     httpd, client = _serve(tmp_path_factory, "width-dragged", aniso=False)
-    url = f"http://127.0.0.1:{httpd.server_address[1]}/"
+    url = httpd.link
     client.post("/api/settings", {"ui": {"density": "reading"}})
     try:
         page = _open(browser, url)
@@ -246,7 +246,7 @@ def test_a_second_project_opens_at_its_own_table_width(browser, tmp_path):
     first = _project(tmp_path / "first.rex", data).path
     session.project_open({"path": str(first)})
     httpd = _start(session)
-    client = Client(httpd.server_address[1])
+    client = Client(httpd.server_address[1], httpd.key.value)
     status, run = client.post("/api/run", {"kind": "stage", "stage": {
         "name": "scale", "turn_on": ["phases.*.scale"], "max_iter": 5}})
     assert status == 200, run
@@ -254,7 +254,7 @@ def test_a_second_project_opens_at_its_own_table_width(browser, tmp_path):
     assert client.get("/api/history")[1]["head"] != "n0000"
     client.post("/api/settings", {"ui": {"density": "reading"}})
     try:
-        page = _open(browser, f"http://127.0.0.1:{httpd.server_address[1]}/")
+        page = _open(browser, httpd.link)
         page.locator("header .proj button").first.click()
         page.get_by_role("menuitem", name="Open recent").click()
         page.get_by_role("menuitem", name="fap", exact=True).click()

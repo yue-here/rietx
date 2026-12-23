@@ -856,7 +856,9 @@ reverse it knowing what it would be giving up.
   tier 2, ambiguity 3. Every part of the split has a program that makes it by default.
   MAUD shares the specimen terms as rietx does, and four programs keep the scale per pattern. GSAS-II, FullProf and TOPAS keep size, microstrain and preferred
   orientation per pattern, and FullProf and TOPAS the cell. Preferred orientation across two
-  mounts is brought to the maintainer separately (WP-2003's handover of 2026-12-20).
+  mounts was brought to the maintainer separately (WP-2003's handover of 2026-12-20).
+  **Ruled by Yue 2026-12-22:** it is per pattern by default, since the same powder sits
+  differently in different holders (WP-2003's handover of that day).
 - **Three items from the same pass, answered 2026-11-22.** They waited on the maintainer
   from 2026-11-21.
 
