@@ -391,11 +391,14 @@ def test_a_refusal_is_an_entry_in_capabilities_not_a_side_table():
 # --------------------------------------------------------------------- head
 def test_the_head_read_is_bounded_and_reports_the_mark(tmp_path):
     """A sniff may not cost O(file): the predecessor decoded a whole file and
-    then sliced 4 kB off it, once per registered format."""
+    then sliced the head off it, once per registered format."""
+    from rietx.io.formats.base import HEAD_BYTES
+
     p = tmp_path / "big.xy"
     p.write_text("BANK 1\n" + "0.0 1.0\n" * 40_000, encoding="utf-8")
+    assert p.stat().st_size > 4 * HEAD_BYTES
     h = head(p)
-    assert len(h.raw) == 4096 and h.encoding == "utf-8" and h.bom is False
+    assert len(h.raw) == HEAD_BYTES and h.encoding == "utf-8" and h.bom is False
     assert h.text.startswith("BANK 1")
 
 
@@ -822,9 +825,10 @@ def test_the_deposit_files_read_with_the_range_their_count_line_states(
         name, n, first, last, y0, zero_last):
     """WP-2309, issue #1834: the WinPLOTR files of the Mendeley deposit read as
     FullProf reads them, with FullProf's point counts (its ``.out`` files).
-    σ is √y, and a final count of 0 has no weight, as FullProf and GSAS-II fit
-    it.  That holds under WinPLOTR's sigma warning too: withheld, σ would
-    fall back to √max(y, 1) and fit that 0 as a measured zero."""
+    The file carries no σ, so none is read and every counted channel is
+    weighted by √y, as FullProf weights it (WP-2337).  A final count of 0 has
+    no weight, as FullProf and GSAS-II fit it: it becomes an excluded region,
+    since the fallback would fit it at σ = 1 as a measured zero."""
     path = DATA / "fullprof_ins0" / name
     found: list = []
     pattern = rx.read_pattern(path, diagnostics=found)
@@ -837,11 +841,14 @@ def test_the_deposit_files_read_with_the_range_their_count_line_states(
     assert np.diff(tt) == pytest.approx(0.15, abs=1e-9)
     assert pattern.intensity[0] == y0
     y = np.asarray(pattern.intensity)
-    assert np.asarray(pattern.sigma)[y > 0] == pytest.approx(np.sqrt(y[y > 0]))
+    assert pattern.sigma is None
+    assert pattern.sig()[y > 0] == pytest.approx(np.sqrt(y[y > 0]))
     codes = [d.code for d in found]
-    assert ("PATTERN_SIGMA_NONPOSITIVE" in codes) is zero_last
-    assert list(np.flatnonzero(pattern.nonpositive_sigma_mask())) == (
+    assert "PATTERN_SIGMA_NONPOSITIVE" not in codes
+    assert ("PATTERN_ZERO_WEIGHT_EXCLUDED" in codes) is zero_last
+    assert list(np.flatnonzero(~pattern.in_range_mask())) == (
         [n - 1] if zero_last else [])
+    assert len(pattern.excluded_regions) == int(zero_last)
 
 
 def test_winplotr_s_sigma_warning_is_reported_with_the_file_it_came_from():
@@ -914,15 +921,87 @@ def test_a_line_after_the_count_line_that_is_not_numbers_is_refused(tmp_path):
 
 def test_a_count_of_zero_or_below_has_no_weight(tmp_path):
     """FullProf fits a count of 0 or -5 at no weight ("Intensity fixed to 1.0
-    and variance to 1E6").  The value stays the file's."""
+    and variance to 1E6").  The run of them becomes one excluded region and is
+    reported as the reader's act, never as a σ the file wrote (WP-2337).  The
+    values stay the file's, and every other point keeps σ = √y."""
     p = _ins0(tmp_path, "! t\n 10.0 0.5 12.0\n9 0 -5 16 25\n")
     found: list = []
     pattern = rx.read_pattern(p, diagnostics=found)
     assert list(pattern.intensity) == [9, 0, -5, 16, 25]
-    assert list(pattern.sigma) == [3, 0, 0, 4, 5]
-    assert list(pattern.nonpositive_sigma_mask()) == [False, True, True, False,
-                                                      False]
-    assert "PATTERN_SIGMA_NONPOSITIVE" in {d.code for d in found}
+    assert pattern.sigma is None
+    assert pattern.excluded_regions == [(10.25, 11.25)]
+    assert list(pattern.in_range_mask()) == [True, False, False, True, True]
+    assert list(pattern.sig()[pattern.in_range_mask()]) == [3, 4, 5]
+    (note,) = [d for d in found if d.code == "PATTERN_ZERO_WEIGHT_EXCLUDED"]
+    assert note.level == "info" and note.value == 2.0
+    assert note.message == (
+        "f.dat: 2 of 5 points have a count of zero or below, at 2θ 10.5-11°. "
+        "FullProf gives such a point no weight, so they became 1 excluded "
+        "region(s); the counts stay as written.")
+    assert "PATTERN_SIGMA_NONPOSITIVE" not in {d.code for d in found}
+
+
+def test_an_ins0_file_reads_as_the_poisson_fallback_it_is(tmp_path):
+    """WP-2337: the format carries no σ, so the reader returns none, and the
+    checks that read a missing σ run.  A value no count can take is reported
+    by ``PATTERN_INTENSITY_NOT_COUNTS``, which a computed σ = √y used to
+    silence.  The count below zero is excluded and still counted, since one
+    such value shows the column is not raw counts (a background-subtracted
+    file).  ``nonpositive_sigma`` has no σ to act on and is reported as
+    ignored."""
+    p = _ins0(tmp_path, "! t\n 10.0 0.5 12.0\n0.5 -2 3 4 5\n")
+    found: list = []
+    pattern = rx.read_pattern(p, diagnostics=found, nonpositive_sigma="poisson")
+    assert pattern.sigma is None
+    (not_counts,) = [d for d in found if d.code == "PATTERN_INTENSITY_NOT_COUNTS"]
+    assert not_counts.value == 2.0
+    assert "1 between 0 and 1 and 1 below 0" in not_counts.message
+    assert "each fitted point is weighted" in not_counts.message
+    codes = [d.code for d in found]
+    assert "PATTERN_ZERO_WEIGHT_EXCLUDED" in codes
+    assert "READER_OPTION_IGNORED" in codes
+
+
+def _rate_scan(tmp_path, background, seed, *, dead=False, t=2.0):
+    """A Poisson scan written as a ``_2THETACPS`` block, so the reader derives
+    σ = √(y·t)/t: ``background`` raw counts a step under one peak."""
+    rng = np.random.default_rng(seed)
+    tt = 10 + 0.02 * np.arange(1500)
+    peak = np.exp(-4 * np.log(2) * ((tt - 20) / 0.1) ** 2)
+    counts = rng.poisson(background * (1 + 5 * peak)).astype(float)
+    if dead:
+        counts[750:752] = [2.0, 3.0]
+    path = write_uxd(tmp_path / f"b{background}-{seed}-{dead}.uxd", [dict(
+        drive="COUPLED", marker="_2THETACPS", steptime=t,
+        rows=[(f"{a:.4f}", f"{c / t:.4f}") for a, c in zip(tt, counts)])])
+    found: list = []
+    data = rx.read_pattern(path, diagnostics=found)
+    assert data.sigma is not None
+    return tt, data, [d for d in found if d.code == "PATTERN_DEAD_CHANNELS"]
+
+
+@pytest.mark.parametrize("background", [0.3, 1, 3, 10, 30, 100, 300, 2000])
+def test_honest_counting_never_looks_dead_under_a_derived_sigma(tmp_path, background):
+    """WP-2337, ruled 2026-12-22: the dead-channel check stays on for a σ the
+    reader derived from a counting time.  Its weight-ratio test needs a level
+    about 100 times the count, and Poisson scatter does not reach that at any
+    background, a channel that counted zero included."""
+    from rietx.background.diagnostics import diagnose
+
+    for seed in range(3):
+        _, data, warned = _rate_scan(tmp_path, background, seed)
+        assert not warned, (background, seed)
+        assert diagnose(data).dead_channels == []
+
+
+@pytest.mark.parametrize("background", [300, 2000])
+def test_a_dead_pair_is_found_under_a_derived_sigma(tmp_path, background):
+    """Two channels of 2-3 counts under a level whose own scatter is √level:
+    no live channel reads that, so the pair is reported at its 2θ."""
+    for seed in range(3):
+        tt, _, warned = _rate_scan(tmp_path, background, seed, dead=True)
+        (found,) = warned
+        assert f"{tt[750]:.2f}" in found.message, found.message
 
 
 def test_a_count_line_with_a_negative_step_reads_reversed(tmp_path):
@@ -1279,6 +1358,16 @@ def test_the_pks_escape_survives_a_comment_header_and_a_short_scan(tmp_path):
                              for i in range(40)), encoding="utf-8")
         assert rx.io.readers.identify_format(p).name == "xy"
         assert len(rx.read_pattern(p).two_theta) == 40
+
+    footed = tmp_path / "footed.pks"        # a footer far below the opening rows
+    footed.write_text("".join(f"{10 + 0.02 * i:.2f} {100 + i % 7}\n"
+                              for i in range(1200)) + "End of data\n", encoding="utf-8")
+    assert len(rx.read_pattern(footed).two_theta) == 1200
+
+    # nor does NUL padding below the opening 4 kB make a text scan binary
+    padded = tmp_path / "padded.xy"
+    padded.write_bytes(footed.read_bytes().replace(b"End of data\n", b"\0" * 512))
+    assert rx.io.readers.identify_format(padded).name == "xy"
 
     # and a peak list is still one: its rows carry an hkl and its header is not
     # a comment marker either reader knows
@@ -1756,20 +1845,16 @@ def _gsas_behind_long_time_map(path, *, table_rows, data_rows=40):
 
 
 def test_a_bank_past_the_sniff_window_is_still_claimed_as_gsas(tmp_path):
-    """A ``TIME_MAP`` step table can push the first ``BANK`` record past the 4 kB
-    ``head`` window, and the sniff read only that window — so a real GSAS file
-    was not claimed and fell to the ``xy`` catch-all, which read its
-    fixed-format records as columns and refused with the wrong cause (a 2θ axis
-    it never had, and only a misread column running backwards kept that from
-    being a plausible *wrong pattern* instead).  The ``TIME_MAP`` token is
-    GSAS-shaped evidence and does land in the window, so a file showing it earns
-    one more bounded read to look past the table — the ``.chi`` count-check
-    discipline, not a widened window for every file.
+    """A ``TIME_MAP`` step table can push the first ``BANK`` record past 4 kB
+    (the real ``vnb5053.dat``: byte 6068), and the sniff once read only 4 kB —
+    so a real GSAS file was not claimed and fell to the ``xy`` catch-all, which
+    read its fixed-format records as columns and refused with the wrong cause
+    (a 2θ axis it never had).  The 64 kB window holds it (WP-2006 Ruling 19).
     """
     from rietx.io.formats.base import HEAD_BYTES
     p, bank_offset = _gsas_behind_long_time_map(
-        tmp_path / "vnb.dat", table_rows=HEAD_BYTES // 80 + 30)
-    assert bank_offset > HEAD_BYTES          # the fixture really is past-window
+        tmp_path / "vnb.dat", table_rows=4096 // 80 + 30)
+    assert 4096 < bank_offset < HEAD_BYTES   # past the old window, inside this one
     assert identify_format(p).name == "gsas"
 
 
@@ -1784,9 +1869,8 @@ def test_a_time_map_bank_past_the_window_refuses_by_name_not_as_missing(tmp_path
     it absent — a file plainly holding a ``BANK`` record told it had none, and
     the by-name refusal #142 built never reached.
     """
-    from rietx.io.formats.base import HEAD_BYTES
     p, _ = _gsas_behind_long_time_map(
-        tmp_path / "vnb.dat", table_rows=HEAD_BYTES // 80 + 30)
+        tmp_path / "vnb.dat", table_rows=4096 // 80 + 30)
     with pytest.raises(ValueError) as e:
         rx.read_pattern(p)
     msg = str(e.value)
@@ -3530,6 +3614,25 @@ def test_an_unfamiliar_drive_is_read_as_two_theta_and_says_so(tmp_path):
     diagnostics = []
     assert len(rx.read_pattern(p, diagnostics=diagnostics).two_theta) == 50
     assert "PATTERN_X_AXIS_ASSUMED" in [x.code for x in diagnostics]
+
+
+def test_a_flagged_drive_counts_as_the_scanned_one_only_at_the_start_angle_itself(tmp_path):
+    """The drive test is absolute, 1e-6° and no relative term (WP-2006 Ruling 5).
+
+    numpy's default ``rtol`` would widen it to 1e-4° at a 10° start, enough to
+    take a flagged θ drive 5e-5° off the start as the scanned axis and refuse a
+    locked-coupled scan.  At the written tolerance the flag and the position
+    disagree, so the scan type answers, as for an unflagged file.
+    """
+    from tests.writers_xrd import write_raw4
+
+    p = write_raw4(tmp_path / "near.raw", [dict(
+        start=10.0, step=0.01, intensity=[500.0] * 50,
+        drives=(("2Theta", 10.0, 0), ("Theta", 10.00005, 2)))])
+
+    diagnostics = []
+    assert len(rx.read_pattern(p, diagnostics=diagnostics).two_theta) == 50
+    assert [x.code for x in diagnostics] == []
 
 
 def test_the_scan_type_answers_when_no_drive_record_is_flagged(tmp_path):

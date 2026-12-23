@@ -912,9 +912,9 @@ the APS SVN host has since been intermittently behind a failover page.)
 | Established | Evidence |
 |---|---|
 | A `TIME_MAP` step table is written **before** the bank it feeds | `TIME_MAP10   703   71 TIME_MAP  50 CONLOG[0.30:0.0005]` opening the file, followed by 71 records of `(10I8)` |
-| A long table pushes the first `BANK` record **past the 4 kB sniff window** | first bank at byte **6068** — the sniff read only `head()`'s 4 kB, so the file was never claimed as `gsas` and fell to the `xy` catch-all |
+| A long table pushes the first `BANK` record **past the 4 kB sniff window** | first bank at byte **6068** — the sniff then read only 4 kB, so the file was never claimed as `gsas` and fell to the `xy` catch-all. `HEAD_BYTES` is 64 kB since WP-2006 and reaches it |
 | A real `TIME_MAP` bank writes **one coefficient** (the map number), not the CONS start/step pair | `BANK  1  7550  755 TIME_MAP   1 STD 00000000` — which is why a strict two-coefficient record regex cannot see it, and the bintype must be read off a **loose header match** before the layout parse |
-| The `TIME_MAP` token itself lands **inside** the first 4 kB | it opens the table — the shape gate the bounded 64 kB escalation fires on, so a random pattern never escalates |
+| The `TIME_MAP` token itself lands **inside** the first 4 kB | it opens the table. The escalation that once fired on it is gone, since the one 64 kB window reaches the bank |
 | What the miss cost before this round | `xy` read the 8-column fixed-format records as columns and refused with the wrong cause — "2θ does not run in one direction — 18002° → 12°" — a 2θ complaint about a file that has no 2θ axis, and only the misread column running backwards kept it from being a plausible wrong pattern |
 
 The synthetic fixture reproduces every row of that table by construction (the
@@ -1729,7 +1729,7 @@ drawn width of `y_calc − y_bkg` in `fit_profile.txt`:
 | `Itth_weights` | 1/σ² | `PatternData.sigma` = 1/√w | Confirmed against `easydiff/conversions.py:crop_and_sigma` |
 | `fit_range` | °2θ, **inclusive** both ends | `two_theta_limits` | Same source |
 | `Uiso` | Å² | `biso` = 8π²·Uiso | Direct |
-| Chebyshev coefficients | GSAS-II domain | count and `refine_flag` carried; **coefficients re-seeded** | The two codes scale the Chebyshev domain differently; carrying the numbers would be a wrong start dressed as a right one |
+| Chebyshev coefficients | GSAS-II `chebyschev-1`, T_n over the fitted range | count, `refine_flag` and curve carried, the coefficients **restated** on rietx's fitted range | GSAS-II's fitted range ends at `x[searchsorted(x, hi)]`, one channel past a limit between channels (`GSASIIstrMath.getPowderProfile`, 5.8.4); on DRX_33 the restated curve matches GSAS-II's `y_bkg` column to 0.0056 counts, the printed coefficients' rounding, where the unconverted numbers miss by 0.033 (WP-2006 Ruling 21) |
 
 ## Philips/PANalytical pattern formats (WP-1407)
 
@@ -1934,8 +1934,8 @@ run on the deposit's own 200 K `.pcr` with 19 variants of `MAB_200K.dat`, measur
 | intensities | `READ(i_dat,*)` of `npts` values, free format | read seven to a line and comma-separated alike; reals are read as written (8787.5) | whole numbers, ten to a line in fields of 8, the last line short | `npts` values, any number to a line, separated by whitespace or commas |
 | fewer values than `npts` | an error exit | "Error on Intensity file, check your instr parameter!" | none | refused, naming both counts |
 | more values than `npts` | the read stops at `npts` | read the first `npts` and ignored the rest | none | refused, naming both counts, since a wrong step also gives this disagreement (`src/rietx/io/CLAUDE.md` § The stored number) |
-| σ | not given for `Ins = 0`; the other count formats set `var = y` | `var = y`: scaling every count by 4 halves R_exp, 1.44 to 0.721 %, and `w = 1/y` over the 828 fitted points predicts 1.45 % | no σ column | σ = √y |
-| a count of zero or below | not given | "Intensity fixed to 1.0 and variance to 1E6" for 0 and for −5 | the last count of 7 of the 9 files is 0 | σ = 0, so `read_pattern` leaves the point out of the fit (`PATTERN_SIGMA_NONPOSITIVE`) and keeps its value |
+| σ | not given for `Ins = 0`; the other count formats set `var = y` | `var = y`: scaling every count by 4 halves R_exp, 1.44 to 0.721 %, and `w = 1/y` over the 828 fitted points predicts 1.45 % | no σ column | none: `sigma` is `None`, and the Poisson fallback √max(y, 1) is √y on every count of 1 or more (WP-2337) |
+| a count of zero or below | not given | "Intensity fixed to 1.0 and variance to 1E6" for 0 and for −5 | the last count of 7 of the 9 files is 0 | each run becomes an excluded region (`PATTERN_ZERO_WEIGHT_EXCLUDED`), and the value is kept |
 | axis | Ti may be 2θ, a flight time or an energy; the `.pcr` says which | not run | 2θ | read as 2θ; nothing in the file states an axis |
 | `BANK` line | read as an Argonne time-of-flight header | not run | none | not this reader's: the `gsas` reader claims a `BANK` line first |
 | NUL and other control bytes | not mentioned | read `MAB_100K.dat` unchanged | in line 3 of 8 of the 9 files | allowed in header lines |

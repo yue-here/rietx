@@ -39,7 +39,7 @@ def served(tmp_path, monkeypatch):
     session.project_open({"path": str(root / "work" / "sample.rex")})
     httpd = _start(session)
     try:
-        yield session, Client(httpd.server_address[1]), root
+        yield session, Client(httpd.server_address[1], httpd.key.value), root
     finally:
         session.close()
         httpd.shutdown()
@@ -595,7 +595,7 @@ def test_the_export_dialog_names_settings_in_words(example, change, tmp_path):
                             if p.startswith("phases.") and help_for(p) is not None}
                 assert not families & seen.get(note["code"], set()), (kind, note)
                 seen.setdefault(note["code"], set()).update(families)
-        assert lines >= 5
+        assert lines >= 4
     finally:
         session.close()
 

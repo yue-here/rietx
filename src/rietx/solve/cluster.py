@@ -290,6 +290,7 @@ class Solution:
     chi2: float
     clash: float
     seed: int
+    chi2_patterns: tuple[float, ...] | None = None    # each pattern's own χ²
 
 
 @dataclass
@@ -344,6 +345,7 @@ class RankedSolution:
     margin_to_next: float | None     # (χ²_next − χ²)/χ², None for the last
     control_rmsd_ang: float | None
     control_chi2_data: float | None
+    chi2_patterns: tuple[float, ...] | None = None    # each pattern's own χ²
 
 
 def rank(clusters: list[Cluster], *, floor: float, labels, species,
@@ -369,7 +371,8 @@ def rank(clusters: list[Cluster], *, floor: float, labels, species,
             seeds=c.seeds, n_members=len(c.members), spread_ang=c.spread,
             margin_to_next=margin,
             control_rmsd_ang=None if c0 is None else align(eq, s.xyz, c0.xyz, species).rmsd,
-            control_chi2_data=None if c0 is None else c0.chi2))
+            control_chi2_data=None if c0 is None else c0.chi2,
+            chi2_patterns=s.chi2_patterns))
     return out
 
 

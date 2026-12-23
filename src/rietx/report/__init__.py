@@ -66,7 +66,8 @@ from .localisation import (
     split_localisation,
     weighted_residual,
 )
-from .magnetic import analyse_moments
+from .magnetic import analyse_moments, flat_rotation_fired
+from .residual_structure import background_bulge, replica_scan, structured_residual
 from .satellites import analyse_satellites
 from .schemas import (
     LEBAIL_GAP_NOTABLE,
@@ -164,6 +165,7 @@ __all__ = [
     "assess_identifiability",
     "attribute_regions",
     "background_actions",
+    "background_bulge",
     "background_clause",
     "block_collinearity",
     "block_comparison",
@@ -191,10 +193,12 @@ __all__ = [
     "predict_then_verify",
     "recipe",
     "reindex_action",
+    "replica_scan",
     "residual_peak_indices",
     "resolution_limited_action",
     "split_localisation",
     "stage_for",
+    "structured_residual",
     "suggest_actions",
     "texture_actions",
     "too_flexible",
@@ -497,6 +501,7 @@ def build_report(result: RefinementResult, *, model=None, values=None,
     # second opinion about it.
     report.magnetic = analyse_moments(
         model, values, structure, held=held,
+        held_reach=(result.stages[-1].held_reach if result.stages else None),
         # the esds the fit measured, copied rather than recomputed (WP-1076:
         # one writer per number) — ``supported`` is a ratio against them
         esd={p.path: p.stderr for p in result.parameters
@@ -512,6 +517,10 @@ def build_report(result: RefinementResult, *, model=None, values=None,
         flat_axes=(result.stages[-1].moment_flat_axes if result.stages
                    else None),
         turned=(result.stages[-1].moment_turned if result.stages else None),
+        # #1576 Q6: the sites whose stationary-angle round the flat-rotation
+        # guard flagged, read off the same record
+        conditional=flat_rotation_fired(result.stages[-1] if result.stages
+                                        else None),
         covariance=covariance)
     if result.axis == "tof":
         # **Layer 1 and Layer 2 do not run on a flight-time fit, and the
@@ -609,8 +618,9 @@ def build_report(result: RefinementResult, *, model=None, values=None,
             reason += " " + extra
         report.abstained_reason = reason
         report.abstained_kind = kind
-        actions = layer0_actions(report.unmatched, attributions, ticks=ticks)
-        reindex = reindex_action(attributions)
+        actions = layer0_actions(report.unmatched, attributions, ticks=ticks,
+                                 geometry=model.geometry_kind)
+        reindex = reindex_action(attributions, geometry=model.geometry_kind)
         if reindex is not None:
             actions.append(reindex)
         # the one action whose remedy is the beamline, emitted exactly on the
@@ -656,7 +666,10 @@ def build_report(result: RefinementResult, *, model=None, values=None,
                               rwp=result.statistics.rwp, ticks=ticks,
                               geometry=model.geometry_kind,
                               wavelength=model.wavelength,
-                              axial_off=nominal_axial is not None)
+                              axial_off=nominal_axial is not None,
+                              capillary_offsets_held=(
+                                  model.geometry_kind == "debye_scherrer"
+                                  and not model.radius_mm))
     predicted = estimate_delta_chi2(result, attributions)
     for action in actions:
         action.expected_delta_chi2 = predicted
