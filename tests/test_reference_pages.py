@@ -156,6 +156,22 @@ def test_the_result_field_pages_show_every_field_under_its_type():
         assert f"\n`{name}`\n: {entry['title']}. " in sections[name.split(".")[0]], name
 
 
+@pytest.mark.parametrize("pages", [
+    {"result-fields.md": ("RefinementResult", "StageResult", "SeriesEntry",
+                          "SeriesResult", "UnmatchedPeak", "FlankEvidence"),
+     "elsewhere.md": ("StageResult",)},
+    {"result-fields.md": ("RefinementResult",)},
+    {"result-fields.md": ("RefinementResult", "StageResult", "SeriesEntry",
+                          "SeriesResult", "UnmatchedPeak", "FlankEvidence"),
+     "elsewhere.md": ("NoSuchResult",)},
+])
+def test_a_result_type_shown_twice_or_nowhere_raises(monkeypatch, pages):
+    """Each result type lands on exactly one result-field page."""
+    monkeypatch.setattr(reference_pages, "RESULT_FIELD_PAGES", pages)
+    with pytest.raises(RuntimeError, match="exactly one page"):
+        reference_pages.result_field_page("result-fields.md")
+
+
 def test_a_result_type_with_no_lead_raises(monkeypatch):
     leads = dict(reference_pages._RESULT_TYPE_LEADS)
     leads.pop("StageResult")

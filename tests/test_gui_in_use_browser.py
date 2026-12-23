@@ -7,6 +7,7 @@ is missing, which includes CI.
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import shutil
 from pathlib import Path
@@ -25,6 +26,11 @@ from tests.test_watch_browser import _chromium  # noqa: E402
 
 expect.set_options(timeout=15_000)
 SIZES = [(1280, 800), (1440, 900)]
+#: Whether this computer can tell a program that has a project from one that is gone:
+#: by a lock, which Windows has no POSIX call for, so there the window says it cannot
+#: tell and always offers Take over (WP-2397 § The design, its Windows row).
+SURE = importlib.util.find_spec("fcntl") is not None
+CANNOT_TELL = "This computer cannot tell whether it is still open there."
 
 
 @pytest.fixture(scope="module")
@@ -95,7 +101,8 @@ def test_take_over_and_take_back(start, rex, size):
     a.locator("section.graphs").wait_for()
     second, b = start(size)
     asked = b.get_by_role("dialog")
-    expect(asked).to_contain_text("LaB6 is open in another window")
+    expect(asked).to_contain_text("LaB6 is open in another window" if SURE else "LaB6 is in use")
+    expect(asked.get_by_text(CANNOT_TELL)).to_have_count(0 if SURE else 1)
     one_row(asked)                                 # and the safe button has the keyboard
     expect(button(b, "Go to that window")).to_be_focused()
 
@@ -166,14 +173,15 @@ def test_a_script_that_wrote_unseen_is_said_and_opened_again(start, rex):
     assert live.set(0.02)["head"] == "n0002"
 
 
-def test_a_fit_in_a_script_offers_no_take_over(start, rex):
+def test_a_fit_in_a_script_offers_a_take_over_only_where_it_may_be_gone(start, rex):
     script = Other(rex)
     try:
         assert script("c = _writer.hold(path, program='ramp.py')") == "ok"
         _, page = start()
         asked = page.get_by_role("dialog")
-        expect(asked).to_contain_text("A script is refining LaB6")
-        expect(button(page, "Take over")).to_have_count(0)
+        expect(asked).to_contain_text("A script is refining LaB6" if SURE else "LaB6 is in use")
+        expect(asked.get_by_text(CANNOT_TELL)).to_have_count(0 if SURE else 1)
+        expect(button(page, "Take over")).to_have_count(0 if SURE else 1)
         button(page, "Cancel").click()
     finally:
         script.kill()

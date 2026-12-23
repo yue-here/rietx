@@ -1144,7 +1144,10 @@ _DISPERSION_NAM = re.compile(r"([a-z]{1,2})(?:[+-]\d*)?")
 #: file's wavelength and still be read as the same model, in electrons. A file
 #: this module wrote carries ``repr`` of rietx's own number, and FullProf prints
 #: its tabulated pairs to three decimals; the pairs the two tables disagree on
-#: are the ones that matter (Fe at 1.85 Å: 0.45 e in f′, #568 review).
+#: are the ones that matter (Fe at 1.85 Å: 0.45 e in f′, #568 review). It reads
+#: every pair printed to two decimals or more, and reading one at the bar moves
+#: a lone atom's |f|² by at most 2.5 % up to sinθ/λ = 0.6 Å⁻¹ (Li; 0.7 % from
+#: Na on). Past it f₀ falls: 1.8 % from Na on at Ag Kα's limit, 36 % for Li.
 _DISPERSION_ATOL_E = 0.01
 
 
@@ -1157,11 +1160,14 @@ def _dispersion_disagreement(element: str, fp: float, fpp: float,
     ``io/CLAUDE.md`` § Project writers): within :data:`_DISPERSION_ATOL_E` of
     plain Cromer-Liberman at ``lam``, and rietx has a value there.
     """
-    from ...crystallography.dispersion import dispersion
+    from ...crystallography.dispersion import OUT_OF_BAND_ESCAPE, dispersion
     try:
         ours = dispersion(element, lam)
     except (KeyError, ValueError) as exc:
-        return f"rietx has no value for it at {lam} Å ({exc})"
+        # the table's own way out is no advice here: a file's stated pair is
+        # being checked, and its writer refuses `dispersion = None` (WP-1532)
+        reason = str(exc).removesuffix(OUT_OF_BAND_ESCAPE)
+        return f"rietx has no value for it at {lam} Å ({reason})"
     if max(abs(fp - ours[0]), abs(fpp - ours[1])) > _DISPERSION_ATOL_E:
         return f"rietx computes {ours[0]:.4g} / {ours[1]:.4g} at {lam} Å"
     return None
@@ -1286,7 +1292,8 @@ def _read_user_scatterers(cur: _Cursor, path: Path, model: FullProfModel) -> Non
 #: How far a cell may stray from ``a = b = c``/``α = β = γ`` and still be called
 #: rhombohedral axes. Generous on purpose: the discrimination it has to make is
 #: against the *hexagonal* setting of the same R symbol, whose metric is
-#: ``α = β = 90°, γ = 120°`` — thirty degrees away, not a rounding.
+#: ``α = β = 90°, γ = 120°`` — thirty degrees away, not a rounding. So any
+#: angle band from a printed cell's rounding to 30° picks the same setting.
 _RHOMBOHEDRAL_LENGTH_RTOL = 1e-3
 _RHOMBOHEDRAL_ANGLE_ATOL = 1e-2
 
@@ -3778,12 +3785,6 @@ def atom_tie_recoverability(phase: FullProfPhase) -> dict[str, bool]:
     return out
 
 
-#: Two decoded multipliers count as the same coefficient within this tolerance.
-#: They come off the same ``round(magnitude - 10*number, 6)`` path, so equality
-#: is exact for a well-formed codeword; the tolerance guards the float compare.
-_CELL_TIE_MULTIPLIER_TOL = 1e-6
-
-
 def _symmetry_reproduces(space_group: str, target: str, source: str) -> bool:
     """Would this phase's own symmetry tie cell edge ``target`` to ``source``?
 
@@ -3877,8 +3878,10 @@ def cell_parameter_ties(phase: FullProfPhase, where: str | None = None
             f"{key}(x{multiplier:+g})" for key, multiplier in members)
         text = f"parameter {number}: {described}"
         ref_key, ref_multiplier = members[0]
+        # compared exactly: one parameter number and one multiplier are one
+        # codeword, which decode_codeword turns into one float
         equality_reproduced = all(
-            abs(multiplier - ref_multiplier) < _CELL_TIE_MULTIPLIER_TOL
+            multiplier == ref_multiplier
             and _symmetry_reproduces(phase.space_group, key, ref_key)
             for key, multiplier in members[1:])
         (carried if equality_reproduced else dropped).append(text)
@@ -5338,12 +5341,16 @@ def _anomalous(phase, atom, typ: str, dispersion, wavelengths: tuple[float, ...]
         _refuse_unreadable_dispersion(phase, atom, fp, fpp, wavelengths[0],
                                       strict=strict, diagnostics=diagnostics)
         return fp, fpp, 2
-    from ...crystallography.dispersion import resolve
+    from ...crystallography.dispersion import OUT_OF_BAND_ESCAPE, resolve
     try:
         f = resolve([atom.species], wavelengths, dispersion.overrides)[atom.species]
     except (KeyError, ValueError) as exc:
+        # a strict write refuses both ways out the table names (``dispersion =
+        # None``, an override) as unreadable back, so neither is advice there
+        # (WP-1532)
+        reason = str(exc).removesuffix(OUT_OF_BAND_ESCAPE) if strict else str(exc)
         raise ValueError(f"phase {phase.name!r}: atom {atom.label!r}: "
-                         f"{exc}") from None
+                         f"{reason}") from None
     fp = _finite(f.real, f"the f' of {atom.species}")
     fpp = _finite(f.imag, f"the f'' of {atom.species}")
     _refuse_unreadable_dispersion(phase, atom, fp, fpp, wavelengths[0],

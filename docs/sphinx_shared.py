@@ -30,7 +30,6 @@ from sphinxcontrib.bibtex.style.referencing.author_year import AuthorYearReferen
 from rietx import __version__
 from rietx._about import REPO_URL
 from rietx.crystallography.atomic_volume import VOLUME_RATIO_BOUNDS, VOLUME_SCATTER
-from rietx.crystallography.dispersion import NEAR_EDGE_EV
 from rietx.crystallography.magnetic.form_factor import (
     S_MAX_BROWN_3D_4D,
     S_MAX_BROWN_ACTINIDE,
@@ -77,19 +76,19 @@ from rietx.model.geometry import (
     VARIANCE_CANCELLATION_FLOOR,
 )
 from rietx.model.microstructure import BOUND_QUANTILE
-from rietx.model.profiles.caglioti import _MIN_GAMMA_G2
 from rietx.model.profiles.box import BOX_GL_ORDER, BOX_SERIES_RATIO
-from rietx.model.profiles.tail import (
-    TAIL_GAUSS_ORDER,
-    TAIL_MEAN_FRACTION,
-    TAIL_SERIES_RATIO,
-    TAIL_TRUNCATION,
-)
+from rietx.model.profiles.caglioti import _MIN_GAMMA_G2
 from rietx.model.profiles.fcj import (
     CLOSING_NODES_PER_FWHM,
     CLOSING_SKIP_EXTENT_FWHM_RATIO,
     NODES_PER_FWHM,
     SKIP_EXTENT_FWHM_RATIO,
+)
+from rietx.model.profiles.tail import (
+    TAIL_GAUSS_ORDER,
+    TAIL_MEAN_FRACTION,
+    TAIL_SERIES_RATIO,
+    TAIL_TRUNCATION,
 )
 from rietx.optimize.least_squares import (
     _FACE_ABSENT_SHARE,
@@ -351,7 +350,6 @@ MYST_SUBSTITUTIONS = {
     # A phase under this many esds of scale is held for the stage (WP-1523).
     "PHASE_SUPPORT_SIGMA": f"{PHASE_SUPPORT_SIGMA:g}",
     "MIN_REGION_R2": MIN_REGION_R2,
-    "NEAR_EDGE_EV": NEAR_EDGE_EV,
     # where Y³⁺'s ITC fit hands over to neutral Y (WP-1527).  The package
     # computes it from the two curves, so the chapter quotes it.
     "Y3_HANDOVER_STOL": f"{_itc_handover('Y3+'):.3f}",

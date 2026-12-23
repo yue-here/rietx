@@ -2865,8 +2865,8 @@ class GuiSession:
             n_stages = len(run_engines or engine_names())
         elif kind == "extinction":
             # WP-1025 served (WP-1027): rank the extinction classes of one
-            # candidate.  Deliberately *not* gated on the adopt verdict — on
-            # real data with no measured shift ``best_or_none()`` is None by
+            # candidate.  Deliberately *not* gated on the grade — on
+            # real data with no measured shift no candidate reaches ``high`` by
             # design, and a screen is a read-only measurement ("IF this cell,
             # THEN these classes").  Nor is it gated on a phase: the screen
             # fits its own Le Bail models, so a pattern-only project screens
@@ -3776,13 +3776,13 @@ class GuiSession:
     # indexing (WP-1027)
     # ------------------------------------------------------------------
     def index_result(self) -> dict:
-        """The last indexing answer, with the gate's pick answered per row.
+        """The last indexing answer, with each row's adoption note.
 
-        ``adopt`` runs parallel to ``result.candidates``: whether
-        ``best_or_none()`` picks the row, and for a row it does not, the
-        sentence :meth:`index_adopt` records when a person adopts it anyway.
-        The pick is the server's, never a client's reading of ``confidence``
-        (the ``report.apply`` rule).  ``refuting_caveats`` is served so the
+        ``adopt`` runs parallel to ``result.candidates``: the sentence
+        :meth:`index_adopt` records when a person adopts that row, its grade
+        and caveats.  No row is marked as rietx's pick (Yue, 2026-12-22,
+        WP-2007): the list, the grades and the reasons are the answer.
+        ``refuting_caveats`` is served so the
         client colours chips from the constant rather than a hand-written list.
         """
         from ..schemas.indexing import INDEX_REFUTING_CAVEATS
@@ -3796,17 +3796,10 @@ class GuiSession:
                 "an indexing run is in flight; follow /api/events" if busy
                 else "no indexing run has completed in this session yet; "
                      "POST /api/index", code="NO_INDEX_RESULT", status=409)
-        best = result.best_or_none()
-        adopt = []
-        for cand in result.candidates:
-            picked = best is not None and cand is best
-            # Every row can be adopted (Yue's ruling B, 2026-11-08, WP-2124).
-            # ``picked`` is the gate's own pick and ``why`` the sentence an
-            # adoption of any other row records in its history node.
-            adopt.append({"picked": picked,
-                          "why": "" if picked else _unpicked_note(cand)})
         return {"result": result.model_dump(mode="json"),
-                "adopt": adopt,
+                # every row can be adopted (Yue's ruling B, 2026-11-08, WP-2124)
+                "adopt": [{"why": _adoption_note(result, cand)}
+                          for cand in result.candidates],
                 "refuting_caveats": sorted(INDEX_REFUTING_CAVEATS),
                 "running": busy}
 
@@ -3996,12 +3989,10 @@ class GuiSession:
     def index_extinction(self) -> dict:
         """The last extinction screen — ranked classes, never one space group.
 
-        ``best`` is the index :meth:`ExtinctionScreen.best_or_none` points at
-        (or ``None``), served for the same reason ``adopt`` rides
-        ``index_result``: the panel's badge and the package's gate must be one
-        answer.  Even the best row lists *every* space group in its class —
-        the one place the singleton is unmeasurable rather than merely
-        unsupported (WP-1025).
+        The ranking is served and no class is marked as rietx's pick (Yue,
+        2026-12-22, WP-2007).  Every row lists *every* space group in its
+        class — the one place the singleton is unmeasurable rather than
+        merely unsupported (WP-1025).
         """
         self._need_project()
         with self._cond:
@@ -4015,10 +4006,8 @@ class GuiSession:
                 "no extinction screen has run; POST /api/index/extinction",
                 code="NO_EXTINCTION_RESULT", status=409)
         screen = entry["screen"]
-        best = screen.best_or_none()
         return {"result": screen.model_dump(mode="json"),
                 "candidate": entry["candidate"],
-                "best": None if best is None else screen.candidates.index(best),
                 "running": busy}
 
     def index_adopt(self, body: dict) -> dict:
@@ -4028,9 +4017,8 @@ class GuiSession:
         Yue ruled on 2026-11-08 (WP-2124, option B) that a person may adopt
         any candidate, on WP-1043's ground: give them all the evidence and let
         the user, human or machine, be the judge.  That reverses WP-1027's
-        gate here.  ``best_or_none()`` is still asked, so a candidate it does
-        not pick carries the reason into the node's label: its grade, its
-        caveats, and the ambiguity or tie that kept it out.  Adoption is
+        gate here.  The node's label carries the candidate's grade, its
+        caveats, and any ambiguity or tie at ``high``.  Adoption is
         a model edit (``Refinement.edit`` → one ``edit_model`` node, no new
         NodeKind): the structure becomes WP-1024's single-phase Le Bail scaffold
         (absence-free lattice group unless a ``space_group`` from the extinction
@@ -4061,8 +4049,6 @@ class GuiSession:
                            "'pawley' mode", where=["mode"])
         index = self._peak_number(body, "candidate", int)
         candidate = self._candidate_number(result, index)
-        best = result.best_or_none()
-        picked = best is not None and candidate is best
         from ..indexing.workflow import structure_from_candidate
 
         space_group = body.get("space_group") or None
@@ -4074,9 +4060,8 @@ class GuiSession:
             raise GuiError(str(exc), where=["space_group"]) from None
         a, b, c = candidate.cell[:3]
         label = (f"adopted indexed cell {a:.4f} {b:.4f} {c:.4f} Å "
-                 f"({candidate.system}, {space_group or candidate.lattice_group})")
-        if not picked:
-            label += f"; {_unpicked_note(candidate)}"
+                 f"({candidate.system}, {space_group or candidate.lattice_group})"
+                 f"; {_adoption_note(result, candidate)}")
         ref = p.refinement
         was = self._method_now(p)
         convert = mode == "pawley" and method_mod.unconverted(ref.structure, p.doc.mode)
@@ -4103,7 +4088,7 @@ class GuiSession:
             p.save()
         sg = f", space_group={space_group!r}" if space_group else ""
         sg += f", mode={mode!r}" if "mode" in body else ""
-        return {"node_id": node, "mode": mode, "plan": plan, "picked": picked,
+        return {"node_id": node, "mode": mode, "plan": plan,
                 "api_call": f"session.adopt_candidate({index}{sg})",
                 **self.structure()}
 
@@ -6683,7 +6668,7 @@ def _summarize_extinction(result, token) -> dict:
     """The run-record fields a finished extinction screen supplies.
 
     Like an indexing search, a cancelled screen *returns* what it has (the
-    unfitted classes stay ``screened=False`` and ``best_or_none`` abstains),
+    unfitted classes stay ``screened=False``),
     so the status is read off the token.
     """
     cancelled = token is not None and bool(token)
@@ -6720,25 +6705,26 @@ def _absent_ticks(candidate, symbol: str, hkl, line) -> list[int] | None:
             if int(ln) == 0 and tuple(int(v) for v in h) in wanted]
 
 
-def _unpicked_note(candidate) -> str:
-    """Why ``best_or_none()`` does not pick this candidate, in one line.
+def _adoption_note(result, candidate) -> str:
+    """This candidate's grade and what qualifies it, in one line.
 
     The one sentence both surfaces quote: the ``adopt`` arm's ``why`` and the
     label of the ``edit_model`` node an adoption of this candidate records
     (WP-2124).  It names the grade and the caveats, as Yue's ruling of
     2026-11-08 asks, and for a ``high`` candidate the ambiguity or the tie
-    that kept the gate from picking it.
+    with another ``high`` one.
     """
     caveats = ", ".join(candidate.confidence_caveats)
-    note = (f"not best_or_none()'s pick: grade {candidate.confidence!r}"
-            + (f" ({caveats})" if caveats else ""))
+    note = f"grade {candidate.confidence!r}" + (f" ({caveats})" if caveats else "")
     if candidate.confidence != "high":
         return note
     if candidate.ambiguity:
         return (note + "; a geometrically indistinguishable lattice exists, "
                 "and the discriminating reflections are listed on the "
                 "candidate")
-    return note + "; more than one candidate reached 'high'"
+    if sum(c.confidence == "high" for c in result.candidates) > 1:
+        return note + "; more than one candidate reached 'high'"
+    return note
 
 
 def _idle_run() -> dict:
@@ -6938,7 +6924,8 @@ def _write_foreign(kind: str, project: Project, target: Path,
                                strict=False)
         elif kind == "gsas2":
             write_gsas2_phase_cif(ref.structure, main, diagnostics=notes)
-            write_gsas2_instprm(ref.instrument, second, diagnostics=notes)
+            write_gsas2_instprm(ref.instrument, second, diagnostics=notes,
+                                strict=False)
         else:
             # the file's name as DESCR, a card's 66 latin-1 columns: a name
             # that does not fit leaves the title empty rather than refusing

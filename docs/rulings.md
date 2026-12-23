@@ -27,16 +27,14 @@ links. An entry given in a session and recorded nowhere else is marked (recorded
 ## Triggers
 
 A call in one of these areas goes to the person named, even when the answer looks clear.
-An area becomes a trigger after two of his reversals in it, or when he says so. Claude's
-log of the reversals is kept outside the repo; the trigger each one makes is written here.
+An area becomes a trigger after two of his reversals in it, or when he says so.
 
 - **2026-11-16, Yue.** Thresholded verdicts over fit metrics or residuals. This covers an
   automatic action, warning, retry or summary line that fires on a tuned threshold. On his
   third reversal in the area (WP-2003, WP-1944, WP-2080) he asked "would it not be more in
   keeping to notify the caller?" Expect a field, and the caller decides. A tally that no
   single pattern shows, such as a bound hit in 42 of 68 patterns, keeps its summary line (his
-  ruling of 2026-11-03). Demoting such a verdict to a field is not brought: Claude's plan,
-  WP-2238 part 1. Source: [WP-2080](wp/2080-a-warm-fit-in-a-wrong-basin.md),
+  ruling of 2026-11-03). Demoting such a verdict to a field is not brought. Source: [WP-2080](wp/2080-a-warm-fit-in-a-wrong-basin.md),
   [WP-2238](wp/2238-the-decision-funnel.md).
 - **2026-11-06, Yue.** Visual design questions: colour, type, density, boxes, chips,
   affordances and layout, in the GUI, the manual and rietx.org. In the GUI rebuild he reviews
@@ -138,9 +136,12 @@ Claude, and listed under **Settled for you**.
   first guideline is that an agent asks whether a parameter is physically meaningful. Source:
   [WP-2008](wp/2008-the-skill-read-against-the-table.md).
 - **2026-12-10, Yue.** An agent stops "once the fit is good enough to answer the question the
-  experiment was designed to ask". Neutron guidance goes to its own skill file, because many
-  people never use neutron data. So does series work: "the core refinement concepts are in the
+  experiment was designed to ask". Neutron guidance goes to its own skill file. So does series work: "the core refinement concepts are in the
   main skill", and an agent opens the other files for advanced work. Source: [WP-2008](wp/2008-the-skill-read-against-the-table.md).
+
+- **2026-12-22, Yue.** No print, exit status or GUI badge picks one cell or extinction
+  class: "remove it". A caller may still ask with `best_or_none()`. Source:
+  [WP-2007](wp/2007-indexing-codes-constants-and-gates.md).
 
 ### Defaults and bounds
 
@@ -160,8 +161,7 @@ Claude, and listed under **Settled for you**.
   from physics is. Source: [WP-2002](wp/2002-the-single-fit-actions.md).
 - **2026-12-07, Yue.** A Rietveld plan that refines the profile refines each phase's scale
   with it: "By intent, it's not really possible to refine the profile in rietveld properly
-  without including the scale." Given on `profile_only`, which froze the scale in Rietveld
-  mode. Source: [WP-2320](wp/2320-broadened-peaks-standing-in-for-a-flat-background-read-as-seen.md).
+  without including the scale." Source: [WP-2320](wp/2320-broadened-peaks-standing-in-for-a-flat-background-read-as-seen.md).
 
 - **2026-12-05, Yue.** A parameter a person or an agent fixed is never freed later by the
   package: "if something is fixed by a user, a human or a machine, they wouldn't expect it to
@@ -241,7 +241,7 @@ Claude, and listed under **Settled for you**.
 These files carry his rulings and are the authority.
 
 - The audit's tiers and evidence: [generality.md § The rule](milestones/generality.md#the-rule)
-  (numerical settings, rare features, the seven programs, the `caller` class, solver
+  (numerical settings, rare features, the seven programs, the indexing programs, the `caller` class, solver
   constants, family relatedness).
 - The GUI: `gui/STYLE.md`, each rule tagged with his ruling and date, and
   [gui-overhaul.md § The rebuild](milestones/gui-overhaul.md#the-rebuild) (autosave, caveats

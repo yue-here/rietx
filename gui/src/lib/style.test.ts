@@ -430,3 +430,52 @@ describe("centre dots", () => {
     for (const good of ["k·σ window", "CuSO4·5H2O", '"·"']) expect(DOT.test(good)).toBe(false);
   });
 });
+
+/**
+ * A token every theme sets is read without a literal fallback (the
+ * maintainer's review of #1786, extending #1395's ask about `--fg`). A
+ * custom property declared in a top-level `:root` block of `tokens.css` or
+ * `app.css` resolves under every theme, so a `|| "#888"` after reading it
+ * never fires in the app; it only lets a stale second copy of the palette
+ * drift from `src/rietx/viz/theme.py` unseen.
+ *
+ * A read is `getPropertyValue("--x")` or a local `read("--x")`, with or
+ * without `.trim()`, followed by `||` and a string. A property no
+ * top-level `:root` declares is not on the list, so a fallback stays where a
+ * value may really be missing.
+ */
+describe("theme tokens are read without a fallback", () => {
+  const READ = /(?:getPropertyValue|read)\(\s*["'](--[\w-]+)["']\s*\)(?:\.trim\(\))?\s*\|\|\s*["'`]/g;
+
+  /** Custom properties declared in a top-level `:root { … }` block. */
+  function rootTokens(css: string): Set<string> {
+    const out = new Set<string>();
+    const text = css.replace(/\/\*[\s\S]*?\*\//g, "");
+    for (const m of text.matchAll(/(^|\n):root\s*\{([^{}]*)\}/g))
+      for (const d of m[2].matchAll(/(--[\w-]+)\s*:/g)) out.add(d[1]);
+    return out;
+  }
+  const always = () => new Set([...rootTokens(read("tokens.css")), ...rootTokens(read("app.css"))]);
+
+  it("gives no token every theme sets a literal fallback", () => {
+    const tokens = always();
+    const found: string[] = [];
+    for (const rel of allSources().filter((r) => !/\.test\.ts$/.test(r)))
+      read(rel).split("\n").forEach((line, i) => {
+        for (const m of line.matchAll(READ))
+          if (tokens.has(m[1])) found.push(`${rel}:${i + 1}: ${m[1]}`);
+      });
+    expect(found).toEqual([]);
+  });
+
+  it("knows the tokens, and would see a fallback", () => {
+    const tokens = always();
+    for (const t of ["--fg", "--warn", "--muted", "--line", "--hover", "--accent", "--bg", "--mono-family"])
+      expect(tokens.has(t)).toBe(true);
+    // the dark blocks are not top-level `:root`, and a nested one is not read
+    expect(rootTokens("@media (x) {\n  :root {\n    --only-dark: #000;\n  }\n}").size).toBe(0);
+    for (const bad of ['style.getPropertyValue("--muted").trim() || "#888"', 'read("--warn") || "#a80"'])
+      expect([...bad.matchAll(READ)].map((m) => m[1])).toHaveLength(1);
+    expect([...'read("--fg").trim()'.matchAll(READ)]).toHaveLength(0);
+  });
+});

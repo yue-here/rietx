@@ -503,7 +503,9 @@ A joint run writes no `snapshot.json`, so `rietx watch` lists it and follows its
 The live view draws one pattern, and a joint fit has several.
 
 `JointRefinement.fit` takes no `stage_reports=`.
-A report at each stage would be one report per pattern per stage, and a report build takes about 0.36 s however fast the fit is.
+A report at each stage would be one report per pattern per stage.
+A report's cost grows with the reflection count on a large cell (WP-2347), so a rung per pattern multiplies it by the pattern count; WP-1335 owns that cost.
+Nothing is built until someone asks for a joint fit's stage trajectory (settled 2026-11-23).
 Until that changes, a joint fit's stage trajectory is its event log, with each pattern's Rwp on every `stage_end`.
 
 ## Report per pattern

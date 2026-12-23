@@ -1190,6 +1190,106 @@ def test_uploads_refuse_a_filename_that_is_a_path_and_a_body_that_is_a_claim(bla
     assert client.upload("cif", token="deadbeef")[0] == 404
 
 
+def test_the_upload_cap_is_the_byte_after_it_and_far_from_any_committed_file(blank):
+    """``MAX_UPLOAD_BYTES`` from both sides.  One byte over is refused off the
+    declared length alone, naming both numbers, so the person reads how far
+    over the file is.  The cap itself is accepted, and the largest pattern or
+    structure in the repository is a tenth of it."""
+    from rietx.gui.imports import MAX_UPLOAD_BYTES, UploadStore, UploadTooLarge
+
+    _, client = blank
+    over = MAX_UPLOAD_BYTES + 1
+    # four bytes are sent under the claim, so an answer means no body was read
+    status, payload = client.upload("pattern", b"1 2\n", declared=over,
+                                    filename="huge.xy")
+    assert status == 413 and payload["error"]["code"] == "UPLOAD_TOO_LARGE"
+    assert str(over) in payload["error"]["message"]
+    assert str(MAX_UPLOAD_BYTES) in payload["error"]["message"]
+
+    store = UploadStore()
+    try:
+        full = bytes(MAX_UPLOAD_BYTES)
+        assert store.stage("pattern", "full.xy", full).size == MAX_UPLOAD_BYTES
+        with pytest.raises(UploadTooLarge, match=f"{over} bytes"):
+            store.stage("pattern", "over.xy", full + b"0")
+    finally:
+        store.close()
+
+    package = Path(rx.__file__).parent / "data"
+    sizes = {p.name: p.stat().st_size for root in (DATA, package)
+             for p in root.rglob("*") if p.is_file()}
+    largest = max(sizes, key=sizes.get)
+    assert sizes[largest] < MAX_UPLOAD_BYTES / 10, largest
+
+
+def test_a_file_over_the_upload_cap_opens_by_the_way_its_refusal_names(
+        blank, tmp_path, monkeypatch):
+    """The refusal says to create the project by path from Python and open it in
+    the window.  Both steps work on the file the upload refused."""
+    from rietx.gui import imports, server
+
+    source = DATA / "11BM_NAC.fxye"
+    for module in (imports, server):
+        monkeypatch.setattr(module, "MAX_UPLOAD_BYTES", 1_000_000)
+    _, client = blank
+    status, payload = client.upload("pattern", source.read_bytes(),
+                                    filename=source.name)
+    message = payload["error"]["message"]
+    assert status == 413 and "rietx.Project.create(" in message and "Open…" in message
+
+    root = tmp_path / "big.rex"
+    rx.Project.create(root, pattern=source,
+                      instrument=rx.Instrument.debye_scherrer(0.4139))
+    status, payload = client.post("/api/project/open", {"path": str(root)})
+    assert status == 200, payload
+
+
+def test_the_preview_curves_size_reaches_no_project(blank, tmp_path, monkeypatch):
+    """``PREVIEW_POINTS`` thins the curve a wizard step draws and nothing else:
+    the project committed from the same upload is the same at any of them."""
+    from rietx.gui import imports
+
+    session, client = blank
+    raw = (DATA / "11BM_NAC.fxye").read_bytes()
+    made = {}
+    for points in (100, imports.PREVIEW_POINTS, 5000):
+        monkeypatch.setattr(imports, "PREVIEW_POINTS", points)
+        shown = client.upload("pattern", raw, filename="nac.fxye")[1]
+        assert points / 2 < shown["curve"]["n_returned"] <= 2 * points
+        status, payload = client.post("/api/project/new", {
+            "pattern": {"upload": shown["upload"]}, "structure": None,
+            "path": str(tmp_path / f"p{points}" / "nac.rex"),
+            "instrument": {"preset": "debye_scherrer", "wavelength": 0.4139}})
+        assert status == 200, payload
+        project = session.project
+        made[points] = (project.data_ref.model_dump_json(),
+                        (project.path / project.data_ref.filename).read_bytes(),
+                        project.refinement.structure.model_dump_json(),
+                        project.refinement.instrument.model_dump_json(),
+                        {k: v for k, v in shown.items()
+                         if k not in ("upload", "curve", "suggested_project")})
+    assert made[100] == made[900] == made[5000]
+
+
+def test_a_preview_keeps_the_strongest_peak_of_a_long_scan(tmp_path):
+    """One point in 40 000 carries the peak, and the thinned curve still has it."""
+    from rietx.gui.imports import UploadStore, preview_pattern
+
+    y = 100.0 + np.arange(40_000) % 7
+    y[23_457] = 9e5
+    text = "\n".join(f"{5 + 0.003 * i:.3f} {v:.0f}" for i, v in enumerate(y))
+    store = UploadStore()
+    try:
+        shown = preview_pattern(store.stage("pattern", "long.xy", text.encode()))
+    finally:
+        store.close()
+    curve = shown["curve"]
+    assert shown["n_points"] == 40_000 and curve["n_returned"] < 2000
+    top = int(np.argmax(curve["intensity"]))
+    assert curve["intensity"][top] == 9e5
+    assert curve["two_theta"][top] == pytest.approx(5 + 0.003 * 23_457)
+
+
 def test_an_instrument_profile_uploads_frozen_and_patches_in(blank, tmp_path,
                                                              pattern_file):
     """`load_instrument_profile`'s contract, unchanged by crossing the wire."""
@@ -1905,6 +2005,102 @@ def test_an_orbit_collision_blocks_only_when_the_occupancies_say_it_is_one(
     assert out["blocked"] is False
     assert [n["kind"] for n in out["notes"] if n["kind"].startswith("orbit")] \
         == ["orbit_collision_shared"]
+
+
+def _committed_structures():
+    """Every CIF in the repository that reads as a structure."""
+    import warnings
+
+    from rietx.crystallography.cif import structure_from_cif
+
+    package = Path(rx.__file__).parent / "data"
+    for path in sorted([*DATA.rglob("*.cif"), *package.rglob("*.cif")]):
+        try:
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                yield path.name, structure_from_cif(path)
+        except ValueError:
+            continue           # a pattern-only CIF, or one refused on purpose
+
+
+def test_how_close_two_orbits_come_before_they_are_one_site():
+    """``ORBIT_COLLISION_TOL`` sits in a gap.  Two spellings of one site differ
+    by the rounding of two printed coordinates (1e-4 at four decimals), and the
+    closest pair of *different* sites in any committed structure is 0.028 of a
+    cell edge apart, so ten times the tolerance would call the same pairs."""
+    from rietx.gui.symmetry import ORBIT_COLLISION_TOL, _orbits, orbit_collisions
+    from rietx.schemas.structure import Atom
+
+    base = perturbed_models()[0]
+    for apart, found in ((5e-4, [(0, 1)]), (2e-3, [])):
+        phase = base.phases[0].model_copy(deep=True)
+        phase.space_group = "P 1"
+        phase.atoms = [Atom(label=n, species="B", x={"value": 0.2 + d},
+                            y={"value": 0.1}, z={"value": 0.3})
+                       for n, d in (("X1", 0.0), ("X2", apart))]
+        structure = rx.Structure(phases=[phase])
+        assert [members for members, _ in orbit_collisions(structure, 0)] == found
+
+    nearest = []
+    for _name, structure in _committed_structures():
+        for i in range(len(structure.phases)):
+            orbits = _orbits(structure, i)
+            for k, one in enumerate(orbits):
+                for other in orbits[k + 1:]:
+                    d = one[:, None, :] - other[None, :, :]
+                    d = np.abs(((d + 0.5) % 1.0) - 0.5).max(axis=-1).min()
+                    if d > 0.0:       # exactly 0 is a mixed site, listed twice
+                        nearest.append(float(d))
+    assert len(nearest) > 100
+    assert min(nearest) > 10 * ORBIT_COLLISION_TOL
+
+
+def test_how_far_off_its_site_a_typed_position_may_sit():
+    """``POSITION_TOL`` from both sides, on a site free along one axis, and
+    every coordinate a committed CIF carries is where its site allows."""
+    from rietx.gui.symmetry import position_values
+
+    structure = perturbed_models()[0]            # B on 6f, (x, 1/2, 1/2)
+    x = structure.phases[0].atoms[1].x.value
+    near = position_values(structure, "phases.0.atoms.1", [x + 0.01, 0.5 + 5e-7, 0.5])
+    assert list(near["values"].values()) == pytest.approx([0.01], abs=1e-12)
+    with pytest.raises(ValueError, match="cannot reach"):
+        position_values(structure, "phases.0.atoms.1", [x + 0.01, 0.5 + 2e-6, 0.5])
+    # a site with nothing free: the same bar
+    assert position_values(structure, "phases.0.atoms.0", [5e-7, 0.0, 0.0])["values"] == {}
+    with pytest.raises(ValueError, match="fully fixed"):
+        position_values(structure, "phases.0.atoms.0", [2e-6, 0.0, 0.0])
+
+    seen = 0
+    for name, structure in _committed_structures():
+        for i, phase in enumerate(structure.phases):
+            for j, atom in enumerate(phase.atoms):
+                xyz = [atom.x.value, atom.y.value, atom.z.value]
+                out = position_values(structure, f"phases.{i}.atoms.{j}", xyz)
+                assert out == {"values": {}, "nearest": xyz}, (name, atom.label)
+                seen += 1
+    assert seen > 100
+
+
+def test_the_letter_caches_size_changes_no_letter(monkeypatch):
+    """``LETTER_CACHE`` saves searches and answers nothing: structures asked for
+    in turn get the same letters with one entry kept as with the default."""
+    from functools import lru_cache
+
+    from rietx.gui import symmetry
+
+    structures = [s for _, s in _committed_structures() if len(s.phases[0].atoms) < 9][:4]
+    assert len(structures) == 4
+    asked = structures * 2
+    symmetry._letters_for.cache_clear()
+    default = [symmetry.site_letters(s, 0) for s in asked]
+    assert symmetry._letters_for.cache_info().hits >= 4
+    kept = symmetry._letters_for.cache_info().misses
+    one = lru_cache(maxsize=1)(symmetry._letters_for.__wrapped__)
+    monkeypatch.setattr(symmetry, "_letters_for", one)
+    assert [symmetry.site_letters(s, 0) for s in asked] == default
+    assert one.cache_info().misses > kept     # the small cache did search again
+    assert any("wyckoff" in row for rows in default for row in rows)
 
 
 def test_an_operation_list_phase_resolves_its_list_on_every_symmetry_route(

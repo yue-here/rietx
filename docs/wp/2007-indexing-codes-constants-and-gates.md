@@ -1,6 +1,6 @@
 # WP-2007 — Indexing: its codes, constants and gates
 
-Milestone: generality · Status: 🔄 2026-12-22 — the nine indexing questions went to Mike on #1059; tiers and demotions wait on the answers; three questions stay with Yue
+Milestone: generality · Status: 🔄 2026-12-22 — claimed by @yue-here (ghostshift runner): Yue's three rulings of 2026-12-22 are built (PR #2522); Mike's nine questions on #1059 are open
 Track: The audits
 Depends on: 2001
 Priority: P3 2026-10-19 — 2001 closed, so nothing blocks it; provisional by declaration, so a verdict here already carries a caveat; several sessions
@@ -132,25 +132,34 @@ ranking over one population and is the regression gate, not a family.
   no longer holds on `index_pattern`'s path, and `PAWLEY_OVERLAP_FWHM_FRAC` was already
   read by the peak picker (WP-2011 § Tasks holds the ruling owed).
 
-- **From WP-2002 (2026-10-21, 4th session): tier 2 names seven programs.** `docs/milestones/generality.md` § The rule's tier 2 now reads "by default in an established Rietveld program": GSAS-II, FullProf, TOPAS, RIETAN-FP, BGMN, MAUD and EasyDiffraction, the list rietx-bench runs (the maintainer's instruction). A row resting on a program default names the programs it checked and what each does; a program doing otherwise by default is a dissenter, one without the feature is neither. What each does on peak windows, staging, roughness starts, width limits, dispersion, solver, mode and background seed is in `docs/wp/2002-batch/practice.md`; where each program's manual or source sits is in the maintainer's memory (`foreign-code-sources-on-disk`), and rietx-bench's `tools/` holds BGMN, MAUD, RIETAN-FP and EasyDiffraction's environment beside GSAS-II and FullProf.
+- **From WP-2002 (2026-10-21, 4th session): tier 2 names seven programs.** `docs/milestones/generality.md` § The rule's tier 2 now reads "by default in an established Rietveld program": GSAS-II, FullProf, TOPAS, RIETAN-FP, BGMN, MAUD and EasyDiffraction, the list rietx-bench runs (the maintainer's instruction). A row resting on a program default names the programs it checked and what each does; a program doing otherwise by default is a dissenter, one without the feature is neither. *2026-12-22:* for indexing the list also holds DICVOL, ITO, TREOR and McMaille (§ Rulings, 2). What each does on peak windows, staging, roughness starts, width limits, dispersion, solver, mode and background seed is in `docs/wp/2002-batch/practice.md`; where each program's manual or source sits is in the maintainer's memory (`foreign-code-sources-on-disk`), and rietx-bench's `tools/` holds BGMN, MAUD, RIETAN-FP and EasyDiffraction's environment beside GSAS-II and FullProf.
 - **From WP-2001 (2026-10-19, PR #1047).** The table is `src/rietx/_audit.py`; this WP's rows are the ones `_audit.WALKED` and `_audit.DEFAULT_SEATS` map to 2007, plus the codes and suggestion rows of its subsystem. Auditing a row means giving it a tier and evidence in place and deleting its line from `UNAUDITED_BASELINE`; `tests/test_audit_table.py` fails until both are done. The walk sees module-level numbers and tuples of numbers only, so a number held in a dict, list or array is audited here by hand: `indexing.engines.SEARCH_PRESETS` holds the `quick` 120 s budget that way.
 - **From WP-2001's generality judge (2026-10-19).** `index_pattern`'s `preset=None` resolves to `DEFAULT_SEARCH_PRESET = "quick"`, a string the walk drops (numbers only), so WP-1042's default has a row only as the `None` it starts from. `SearchSpec` is now a seat, since `spec=None` resolves to it.
 - **From [2014](2014-a-heuristic-meets-the-judge-on-every-path.md) (2026-10-20, PR #1070): this WP owns `src/rietx/solve/`** (direct-space structure solution), the maintainer's ruling, and `"solve": 2007` is in `WALKED`. Outside PRs add rows here already tiered, since CI's `tests/audit_delta.py` fails a new name entered at `unaudited`. *2026-12-19:* PR #1016 merged with other constants than the six it first named; every solve number and default the walk sees is in the inventory.
 
-- **From WP-2002 (2026-10-19, PR #1050).** 2002's batch class B13 proposes handing 9 `background.diagnostics` constants to this WP, pending the maintainer's ruling: the seven `GHOST_*`, `_ANODE_MATCH_TOL` and `_KBETA`. `flag_ghosts` drops a flagged line from `PeakList.usable()` (`indexing/pick.py` ~55, 96, 191), which is an action, so their tiers are this WP's.
 - **From WP-1986 (2026-10-22, PR #1099), writing the indexing reference.** Two gate behaviours to rule on while tiering. (1) A candidate the ambiguity search never reached gets `geometric_ambiguity` (`indexing/consensus.py:627-632`), a refuting caveat, so under a binding whole-run ceiling every unreached candidate grades `low`; seven comments in `consensus.py`/`workflow.py` call that case *capping*, and `src/rietx/indexing/CLAUDE.md` § The scheduler says the streamed lists treat it as capping. Which is meant decides the wording WP-2013 fixes. (2) `VALIDATION_RESERVE_FRACTION` (`indexing/engines.py:2293-2309`) is there so the first click's shortlist arrives validated, and a default `index_pattern` on the bundled fluorapatite (2026-10-22, Linux `[dev]`, 130.7 s) validated none of its 12 candidates; the default qarr corundum run (121.3 s) entered four systems and ranked the certified R cell first.
 
 - 2026-10-26 issue triage: #1059 is the outside contributor's (mustachefeeling) claim on this WP. It starts after the gate ruling and after their open indexing PRs land, and runs `tests.bethanechol_benchmark` alone before and after. Checked against the tree at c0e32ab29: status ⬜, nothing started.
-- **2026-11-28, from the issue triage (issue #1629, WP-1448's follow-ups): two choices with no
-  record of their alternatives.** Checked against the tree at `300853e90`. (1)
-  `background.diagnostics.GHOST_RATIO_TOL` is still `unaudited`, and B13 above hands it here.
-  Its 1.3/1.5/2.0/3.0 sweep is written only in its docstring. When its row is tiered, the
-  row's `evidence` carries that sweep. A `*(Chosen: …)*` tag (root CLAUDE.md, WP-1448) may
-  then point at the record of that day. (2) `indexing.fom`'s ⟨ΔQ⟩ floor (the median σ(Q),
-  `fom.py` ~352-380) is "this package's own" and has no row and no record of what was
-  rejected. Settled by Claude 2026-11-28 under WP-1448's rule ("inventing a record for them
-  would be the failure this WP describes"): a record and a tag are written when the value is
+- **2026-11-28, from the issue triage (issue #1629, WP-1448's follow-ups).** `indexing.fom`'s ⟨ΔQ⟩
+  floor (the median σ(Q), `fom.py` ~352-380) is "this package's own" and has no row and no record
+  of what was rejected. Settled by Claude 2026-11-28 under WP-1448's rule ("inventing a record for
+  them would be the failure this WP describes"): a record and a tag are written when the value is
   next chosen, never reconstructed after the fact.
+
+## Rulings
+
+**2026-12-22, Yue, in chat**, on questions (2), (9) and (10) of the 2026-11-16 entry: "1. remove it.
+the value judgment is clearly weighted to No, imo. 2. A 3. A but make sure agentic callers can
+use/unuse it correctly."
+
+1. *The single-cell verdict goes.* The ranked list, grades and reasons stay. `rietx index` exits 0
+   when it lists any candidate and 1 when it lists none. `best_or_none()` stays for a caller who asks.
+   The GUI's space-group screen is treated the same way.
+2. *Indexing programs count as established practice (tier 2), for indexing only:* DICVOL, ITO, TREOR
+   and McMaille, where the program makes the same choice and its manual or source has been read.
+   McMaille's impurity allowance is not covered: it is part of a score there and a pass mark here.
+3. *The ghost-line exclusion stays*, with the condition quoted above. Domain: tested only on copper
+   lab data; detection proven only on simulated leaks.
 
 ## Non-goals
 
@@ -175,15 +184,19 @@ ranking over one population and is the regression gate, not a family.
       Rule 1's token clause is the case for a bounded first search; the case against is a
       cell the bound leaves off the list. *2026-11-16:* proposed for every code (per part),
       constant and default in `2007-batch/judgements.json`; entered in `_audit.py` with the
-      rulings (task 5), since no tier moves before the batch.
+      rulings (task 5), since no tier moves before the batch. *2026-12-22:* 41 rows entered
+      whose tier follows from ruling 2, a paper, arithmetic or the caller; 119 constants, 19
+      defaults and 43 codes stay `unaudited`.
 - [x] `best_or_none()`: a first-kind pick on a second-kind ranking (the record § A pick
       on top of a ranking). Confirm no default path calls it, and tier its gate as the
       margin that makes the top candidate unanimous. *2026-11-16:* not confirmed: five
       default paths call the cell gate and one user-requested GUI route the extinction
       gate, all presenting or reporting, none applying (`2007-batch/README.md` § Task 3); the gate's rule proposed tier 1 over the grade.
+      *2026-12-22:* confirmed by removal (ruling 1): nothing under `src/` calls either gate.
 - [x] The clash table: grading × gating × the `best_or_none` gate. *2026-11-16:* eleven
       clashes, K1-K11, in [`2007-batch/clashes.md`](2007-batch/clashes.md), each with its question.
-- [ ] The batch to the maintainer; rulings dated into the table.
+- [ ] The batch to the maintainer; rulings dated into the table. *2026-12-22:* Yue's three are
+      in; Mike's nine are open on #1059.
 - [ ] Approved demotions; a gate that refused now reports.
 - [ ] `tests/test_acceptance_indexing.py` green and the benchmark run once alone on the
       final tree, its ranking recorded against the last nightly's.
@@ -208,6 +221,104 @@ ranking over one population and is the regression gate, not a family.
   J. Appl. Cryst. 12, 60–65.
 
 ## Handover log
+
+### 2026-12-23 — the judge's instructions name the indexing programs
+
+The `generality-review` agent weighs each new number against what established programs do. Its
+instructions listed the seven Rietveld programs only, so it could have failed an indexing row that
+rests on DICVOL, ITO, TREOR or McMaille. They now name the four, for indexing rows alone, under the
+condition of Yue's ruling of 2026-12-22. PR #2522 is also merged with the pull requests queued ahead
+of it. The one conflict was in the audit table, where both sides' rows are kept. The extinction
+sentence in `indexing/CLAUDE.md` is one word shorter, since #2133 filled that file's budget.
+
+Next: unchanged from the entry below.
+
+### 2026-12-22 (2nd session) — Yue's three rulings built; 41 more rows have a source
+
+rietx no longer names one cell. `rietx index`, the printed result, the GUI and the event stream
+give the ranked list with each candidate's grade and reasons, and stop there. The command succeeds
+when it lists anything. The rule that leaves Kβ and tungsten lines out of indexing stays, and
+whoever ran the search can now see which lines went, why, and how to keep them. Of the 224 numbers and
+defaults this work package owes a source, 41 more have one. The Kβ rule's own ten rows are dated.
+
+*Done.* PR #2522.
+- **Ruling 1.** `_verdict_lines` is gone. `INDEX_ABSTAINED` fires for an empty list only. `index_end`
+  lost `cell` and `abstained`, so `EVENT_SCHEMA_VERSION` is `"5"`. The GUI lost both "rietx's pick"
+  badges, and its extinction screen opens on the first class nothing refutes. Nothing under `src/`
+  calls either `best_or_none`, so `EXTINCTION_SCREEN_UNRELIABLE`'s grounds are now true.
+- **Ruling 2.** `generality.md` § The rule and `_audit.py`'s docstring name the four programs.
+  `docs/practice.md` gained "The search domain an indexing program starts from", read from DICVOL06's
+  input description and TREOR90's keyword list. Six rows rest on the ruling or the survey behind it:
+  `DEFAULT_SEARCH_LINES`, `DEFAULT_MAX_D_AXIS`, their two `SearchSpec` seats, and the dichotomy steps
+  `AXIS_STEP` and `ANGLE_STEP_DEG`, whose source is International Tables H. McMaille's impurity
+  allowance is untouched.
+- **Ruling 3.** `PEAK_CONTAMINATION_LINE` is on `IndexingResult.diagnostics` too. It names each line,
+  its parent, the ratio and the call that keeps it. `index_pattern`, `fit_peaks` and
+  `rietx index --no-flag-contamination` take the switch. `index_pattern(peaks,
+  flag_contamination=False)` raises, since the list was picked earlier.
+
+*Measured.* Four fresh Sonnet agents, each with the built wheel and the installed skill, no repo
+source and no hint. Two patterns: zincite with a 12 % Kβ image, and a synthetic pair of cubic metals
+(3.524 and 3.900 Å) whose second phase sits on the first one's Kβ positions, so the screen drops 7
+real lines.
+| agent | told | what it did |
+|---|---|---|
+| B, python | synchrotron, Si(111) | declared `source.kbeta="monochromator"` before the first pick; both cells |
+| C, CLI | synchrotron, Si(111) | first search with `--no-flag-contamination`; both cells |
+| D, python | wavelength only | read the message, tested the 7 lines against Kβ and against 3.900 Å, rejected Kβ, declared the monochromator; both cells |
+| A, python | Cu tube, old filter | kept the exclusion; right zincite cell; found 11 more copies still in the list |
+
+Agent A misread nothing about the switch, and found two defects. The screen looks under the eight
+strongest reflections only, and no text said so; now the message, help and manual do.
+`PEAK_AXIAL_TAIL` told a caller to set `use_for_indexing=False`, a name only the GUI's route has; now
+four places name the `excluded` flag. A also argued that the copies were no Kβ leak because they are
+doublets. That is the fixture: it copies the whole pattern, Kα2 included.
+
+*Calls checked blind* (`decision-check`, six, all agreed): the empty-list `INDEX_ABSTAINED`, dropping
+both event keys, the GUI screen's opening class, one diagnostic on both surfaces, the keyword with its
+refusal, the CLI flag's name.
+
+*Generality.* The judge read 58 rows: 45 hold, 2 fail, 7 are weak, 4 had a false sentence.
+- `SearchSpec:shift_template` **fails**: `None` is not off, since `_adopt_measured_shift` picks a
+  template on the default path. *Back to `unaudited`.* The dossier says only a declared template moves
+  a cell, so one of the two is wrong.
+- `BASE_INDEX_MAX` **fails**: 2 is below TREOR90's 4 for cubic, tetragonal and hexagonal. *Back to
+  `unaudited`.*
+- `PEAK_MIN_USABLE_LINES`, `svd.MAX_ITERATIONS`, `svd.VOLUME_LADDER_RATIO` **weak** on tier. *Back to
+  `unaudited`, each with its question in `judgements.json`.*
+- `DECISIVE_DELTA_BIC` **weak**: *evidence now names the warning it sets.* Tier 2 stands.
+- `MEASURED_TYPICAL_SECONDS`, `MEASURED_VALIDATION_SECONDS`, `CEILING_GRANULARITY_SECONDS` **weak**, no
+  invariance test: *written, in `tests/test_indexing_ceiling.py`.*
+- `GHOST_RATIO_RANGE`, `GHOST_RATIO_TOL`, `GHOST_MIN_PARENTS`, `_VOIGT_OF_AF`: *text corrected.*
+
+*Gates*, this Windows desktop, `.venv` `[dev]` plus playwright, Python 3.12.
+- `tests/test_acceptance_indexing.py` on `c5519df66`: 45 passed. Later commits change message text,
+  tests and docs.
+- Fast selection on `dded06e01`: 19 921 passed, 15 failed, 613 skipped, 31 xfailed in 1395 s. Two
+  failures were this branch's (an event version and a signature pinned in two tests), fixed since and
+  re-run in their files: 131 passed. The other 13 are browser tests, which skip where playwright is absent, as in CI.
+  Eleven of them also fail on `origin/main` here. The other two pass here run alone.
+- The browser pass found one thing no other check could: WP-2214's inventory row 210 and two suites
+  still expected the pick badge. Updated.
+- vitest 1255 passed; `npm run check`, ruff, Vale (0 errors), the skill caps and the rulebook limits
+  are clean. Six tests added and three renamed.
+- `/code-review high --fix`: two findings, both fixed. A line that copies two reflections was counted
+  twice. The monochromator advice said to run again, and a list already picked keeps its flags, so it
+  says to pick again.
+- The bethanechol benchmark was not run: no engine or gate changed.
+- Branch nightly: left to the shift lead, after the sync.
+
+*Gotchas.* `DEFAULT_UNKNOWN_SHIFT_DEG` was proposed tier 2 and is not: 0.05° is a σ that `k_sigma`
+multiplies by 3, so its window is over twice ITO15's 0.06°. PR #2133 also touches `help.py`, `indexing/workflow.py`,
+`indexing/CLAUDE.md`, `test_indexing_consensus.py` and the skill's `diagnostics-indexing.md`; #2476
+touches `help.py` and #2478 `_audit.py`. #2465 shares no file.
+
+*For Mike, beside his nine questions on #1059:* should a screen that has found a leak also leave out
+the copies of weaker reflections, at the ratio it measured? On the zincite test 6 copies went and 11
+stayed. It changes what a default search drops, so it is a question here.
+
+Next: Mike's nine answers and the question above, then their rows. #1615's closing comment is drafted
+and waits for the maintainer's word. Tasks 6 and 7 follow the batch.
 
 - **2026-12-22** — the nine indexing questions went to Mike, as
   [one comment on #1059](https://github.com/yue-here/rietx/issues/1059#issuecomment-7932029115).

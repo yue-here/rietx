@@ -2746,7 +2746,7 @@ def test_the_fit_index_and_judge_steps_run_to_an_adopted_cell(browser, tmp_path_
             "dichotomy", "SVD", "trial and error"]
         page.get_by_role("button", name="Screen extinctions", exact=True).click()
         page.wait_for_selector("table.classes tbody tr", timeout=180_000)
-        assert page.locator("table.classes .mark").count() == 1
+        assert page.locator("table.classes .mark").count() == 0  # no class is picked out
         groups = page.locator(".sgs button")
         assert groups.first.get_attribute("aria-pressed") == "true"
         foot.get_by_role("button", name="Adopt as a Pawley start", exact=True).click()

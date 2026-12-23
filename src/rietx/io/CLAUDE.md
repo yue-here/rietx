@@ -424,20 +424,20 @@ same reason. Rules the pattern readers do not need:
 - **Where a file states its symmetry twice, the operators outrank the symbol —
   and where it states it once, the reader says so** (WP-1118, issue #101). A
   Hermann-Mauguin symbol is ambiguous for some of gemmi's settings, the `:1`/`:2`
-  origin choices and the `:H`/`:R` axis choices, and gemmi has to pick one. A
+  origin choices and the `:H`/`:R` axis choices, and gemmi picks one. A
   format that also writes the operations has already chosen:
   `crystallography.symmetry.setting_from_operators` takes the expanded group
-  and returns the setting that matches exactly, so the choice is an equality
-  checked rather than a convention adopted — the same footing as § Adding a
-  format's rule that a unit is measured against the format's own reference
-  output. GSAS-II writes them (`SGData['SGOps']` × `SGCen` × `SGInv`), and
-  phases in its public corpus state a bare two-setting symbol whose operators
-  are the other origin choice (`tests/data/README.md`). A `.EXP` and a `.inp`
-  state only a symbol, so they
-  cannot be read this way and raise `SPACE_GROUP_SETTING_ASSUMED` **at read**
-  instead — from `symmetry.setting_diagnostics`, the one builder a fit uses too,
-  since a reader and a fit are reporting one fact. The next reader answers which
-  of the two it is before it is written; `.m50` states operators
+  and returns the matching setting, so the choice is an equality
+  checked rather than a convention adopted — the footing of § Adding a format's
+  reference-output rule for a unit. GSAS-II writes them
+  (`SGData['SGOps']` × `SGCen` × `SGInv`), and phases in its public corpus
+  state a bare two-setting symbol whose operators are the other origin choice (`tests/data/README.md`). A `.EXP`, a `.inp` and a
+  CIF with a bare two-origin symbol, no operator loop or Hall symbol (read
+  as origin 1) state only a symbol, so they cannot be read this way and raise
+  `SPACE_GROUP_SETTING_ASSUMED` **at read** instead — from
+  `symmetry.setting_diagnostics`, the builder a fit uses too, so reader and
+  fit report one fact. The next reader answers which
+  it is before it is written; `.m50` states operators
   ([1314](../../../docs/wp/1314-mfile-reader.md)).
 
 ## `instrument_tof.py` — a calibration, not a model and not a pattern

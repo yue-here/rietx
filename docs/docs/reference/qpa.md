@@ -31,6 +31,8 @@ for row in result.qpa.phases:
 | `QuantitativePhaseAnalysis.microabsorption_skipped` | why it did not run, when a phase asked for it |
 | `QuantitativePhaseAnalysis.formula_unit_withheld` | why the mole fractions are absent, naming the phase: a formula unit left unresolved, or a calibrated cell mass (then both bases are absent) |
 | `QuantitativePhaseAnalysis.esd_basis` | where the esds came from when `Refinement.qpa` was given a covariance, and `None` otherwise |
+| `QuantitativePhaseAnalysis.scale_cov` | the covariance of the scales the fractions were formed from, in `scale_cov_paths` order: a fit's own block, or the one `Refinement.qpa` was given; `None` where none was |
+| `QuantitativePhaseAnalysis.scale_cov_paths` | the scale path of each row of `scale_cov` |
 
 `PhaseQuantity` is one phase's row.
 
@@ -257,7 +259,7 @@ With no covariance every esd is `None`.
 An esd on a fraction comes from the covariance of the scales a fit refined, and nothing here refined one.
 Pass `scale_cov` to propagate one: the covariance of the scales of the phases that have a reflection in range and a Z·M·V (a Pawley phase has none), in phase order, square.
 The esds are then propagated through the whole of it, correlations included.
-The covariance that marginalises the background and every other parameter is a fit's own, and the package exposes no fit's scale covariance today.
+The covariance that marginalises the background and every other parameter is a fit's own, and its `result.qpa.scale_cov` is that block in this shape (`scale_cov_paths` names the rows), so `ref.qpa(data, scale_cov=result.qpa.scale_cov)` at the fit's values gives the fit's own esds.
 A block from a solve that held them drops the scales' correlations with them, and an esd then moves by ×0.71 to ×1.15, in both directions.
 `QuantitativePhaseAnalysis.esd_basis` says so whenever `scale_cov` was given, and the QPA table repeats it.
 

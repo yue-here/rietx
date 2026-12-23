@@ -395,7 +395,7 @@ def test_a_view_a_notebook_form_would_not_add_to_shows_its_text(fap, name):
     assert bundle == {"text/plain": str(obj)}
 
 
-def test_an_indexing_result_prints_its_candidates_and_verdict():
+def test_an_indexing_result_prints_its_candidates_and_no_verdict():
     from rietx.schemas.common import Provenance
     from rietx.schemas.indexing import CellCandidate, IndexingResult
     cand = CellCandidate(cell=(5.43, 5.43, 5.43, 90, 90, 90), cell_esd=(1e-4,) * 3 + (0,) * 3,
@@ -405,7 +405,8 @@ def test_an_indexing_result_prints_its_candidates_and_verdict():
                                                created_utc="2026-10-07T00:00:00Z"))
     text = str(res)
     assert text.splitlines()[0].startswith("engines: svd   systems: cubic")
-    assert "5.43000 5.43000 5.43000 Å" in text and "NO CELL" in text
+    assert "5.43000 5.43000 5.43000 Å" in text
+    assert "CELL" not in text, "the ranking prints and no single cell is named (WP-2007)"
     assert _notebook_text(res) == text, "no diagnostic, so nothing to add"
 
 

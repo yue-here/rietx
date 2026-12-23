@@ -836,6 +836,21 @@ class QuantitativePhaseAnalysis(Base):
     #: both directions (WP-1072).  ``None`` is not "measured": a fraction with
     #: no esd carries ``weight_fraction_stderr`` ``None`` either way.
     esd_basis: str | None = None
+    #: The physical covariance of the scales the fractions were formed from
+    #: (WP-2073, the follow-up on #1477), rows and columns in
+    #: :attr:`scale_cov_paths` order.  On a fit's QPA it is the block of the
+    #: fit's full covariance, which marginalises the background and every other
+    #: free parameter, the one the esds were propagated through; from
+    #: ``Refinement.qpa(data, scale_cov=...)`` it is the one given.  It has the
+    #: shape ``Refinement.qpa`` takes, so ``ref.qpa(data,
+    #: scale_cov=result.qpa.scale_cov)`` at the fit's values reproduces the
+    #: fit's esds.  ``None`` where no covariance reached the fractions: no esd
+    #: was measured, or a scale's own row was not (``QPA_ESD_UNAVAILABLE``).
+    scale_cov: list[list[float]] | None = None
+    #: the scale path of each row of :attr:`scale_cov`, in phase order: the
+    #: phases whose fraction is formed from a scale (none of
+    #: :attr:`unmeasured_phases`).  ``None`` with it.
+    scale_cov_paths: list[str] | None = None
 
 
 class PhaseAgreement(Base):

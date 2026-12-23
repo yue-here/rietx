@@ -228,6 +228,8 @@ The turn changes the direction the fit reports.
 `StageResult.moment_flat_axes` gives the axis per site, `StageResult.moment_turned` lists the sites turned, and the moment's note says the reported direction is one of a cone of equally good ones.
 Quote the angle to the axis, not the direction.
 
+[Tie a supercell's pairs first](structure-files.md#a-supercell-phase-refined-directly).
+
 ### An angle at a symmetry direction
 
 A free angle can end at a direction the site symmetry fixes, such as a moment along a in an orthorhombic group.
@@ -330,7 +332,7 @@ On the Cr<sub>2</sub>WO<sub>6</sub> 4 K tutorial pattern f is 3.38, so ΔBIC cha
 It is reported and ranks nothing.
 A supported moment is a condition for winning.
 A trial whose every moment fails the support test cannot win whatever its ΔBIC, and neither can one whose ΔBIC is not positive.
-When no trial passes both, the verdict is `"nothing to solve"`.
+When no trial passes both, the verdict is `"nothing to solve"`, or `"abstained"` if no moment has an esd.
 
 Classes whose ΔBIC lies within `MagneticSolution.tie_width` of the leader's are tied on ΔBIC.
 A tie is an abstention: `MagneticSolution.tied` names the classes, the verdict is `"abstained"`, and the reason gives each tied class's moment-parameter count and magnetic-only R.
@@ -352,6 +354,8 @@ Two places can differ by their esds and still be one assignment, so before it re
 It does this only for the classes the solve leaves open, such as the best and those tied with it.
 Every start frees the moduli before the directions.
 A small moment's direction barely moves the pattern, and the default driver scales every column to the same size, so with both free it took its largest steps along the direction and stopped far from the minimum.
+
+A `plan` that leaves no moment free at its end in some class is refused; `phases.*.atoms.*.moment.dof*` covers every class.
 
 A stage pattern that frees nothing makes the compared models differ from the ones the plan describes, so `solve_magnetic` puts any such pattern in the caveats.
 A trial fit or nuclear reference that stops on its iteration budget is continued up to ten times, and one still short is listed and not ranked.
@@ -452,8 +456,8 @@ The nuclear model it starts from is the one in the refinement you hand it, fitte
 | `MomentRow.magnitude`, `MomentRow.esd` | \|m\| in μ<sub>B</sub> and the modulus's esd | the components carry none |
 | `MomentRow.sigma` | \|m\| over its own esd | `None` without an esd |
 | `MomentRow.crystalaxis` | the three components | |
-| `MomentRow.supported` | the support test for this site | |
+| `MomentRow.supported` | the support test for this site | `None` without an esd |
 | `MomentRow.unmeasured_directions` | directions the powder average did not determine | a result about the measurement |
 | `MomentRow.paired_with` | the other site this modulus is powder-degenerate with | |
 | `MomentRow.paired_magnitude`, `MomentRow.paired_magnitude_esd` | the pair's quadrature sum and its esd | the number the powder measures for the pair; `None` without a pair |
-| `MomentRow.pair_supported` | the support test on the quadrature sum | each modulus of a degenerate pair fails alone, its esd being the length of the flat direction, so the gate reads this; false for an ordinary row |
+| `MomentRow.pair_supported` | the support test on the quadrature sum | each modulus of a degenerate pair fails alone, its esd being the length of the flat direction, so the gate reads this; false for an ordinary row, `None` with no esd |

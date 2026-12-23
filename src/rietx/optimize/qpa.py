@@ -588,7 +588,8 @@ def compute_qpa(structure: Structure, values: dict[str, float],
     ``values`` is the physical value dict from ``ParameterTable.decode`` (refined
     cell, occupancies and scales); ``scale_cov`` is the physical covariance of
     the measured phases' scales in phase order (``None`` when no esds were
-    estimated).
+    estimated); it is kept on the record as ``scale_cov`` with its
+    ``scale_cov_paths``, the shape :meth:`rietx.Refinement.qpa` takes.
 
     ``unmeasured`` are the indices of phases with no reflection in the fitted
     range, or whose scale a stage held (WP-1958); ``held`` is the subset held
@@ -802,6 +803,14 @@ def compute_qpa(structure: Structure, values: dict[str, float],
             if calibrated_measured else
             None if not withheld else _formula_unit_withheld_reason(
                 [(structure.phases[ip].name, zmvs[ip]) for ip in withheld])))
+    if scale_cov is not None:
+        # the covariance the fractions were formed from travels with them, in
+        # the shape Refinement.qpa takes, so a caller can hand it back
+        # (WP-2073, the follow-up on #1477)
+        cov = np.asarray(scale_cov, dtype=np.float64)
+        if cov.shape == (len(measured), len(measured)):
+            qpa.scale_cov = cov.tolist()
+            qpa.scale_cov_paths = [f"phases.{ip}.scale" for ip in measured]
     if skip:
         # Brindley's τ compares each phase's µ with the mixture's volume-mean
         # µ̄, which needs every phase's fraction, the unmeasured one's too
@@ -892,6 +901,13 @@ def _phase_mu_neutron(zmv: ZMV, wavelength: float) -> float:
 #: no table, and every caller declines for it with a reason rather than borrow
 #: another radiation's: X-ray and neutron µ are different quantities, not
 #: coarse and fine versions of one.
+#: A kind missing from this table also skips the Brindley correction in phase
+#: quantification.
+#: ``capabilities.RadiationCapability.absorption_estimable`` reads membership
+#: here (``kind in`` this dict) for a constant-wavelength source, so the arm a
+#: client reads cannot disagree with what the estimators do; the
+#: time-of-flight arm estimates µR(λ) outside this table
+#: (``model.forward_tof.compile_tof_model``) and the flag reads it there.
 LINEAR_ATTENUATION_BY_SOURCE = {
     "xray_cw": _phase_mu_xray,
     "neutron_cw": _phase_mu_neutron,

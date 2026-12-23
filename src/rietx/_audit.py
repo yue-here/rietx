@@ -5,7 +5,9 @@ restated here beyond what a row needs.  Each part of a heuristic is tiered on
 its own: (1) physics or arithmetic; (2) established practice, a citation that
 tested it or the same choice made *by default* in an established Rietveld
 program (the seven rietx-bench runs: GSAS-II, FullProf, TOPAS, RIETAN-FP,
-BGMN, MAUD, EasyDiffraction), whatever the other six do; (3) rietx's own, kept only on the record's two grounds with a
+BGMN, MAUD, EasyDiffraction), whatever the other six do, and for indexing alone
+in DICVOL, ITO, TREOR or McMaille where its manual or source was read
+(2026-12-22); (3) rietx's own, kept only on the record's two grounds with a
 dated approval: the maintainer's on a code, action or default row, the
 ``generality-review`` judge's agreement on a constant or suggestion row and
 on an indexing or structure-solution default whose ``grounds`` open "Search
@@ -193,8 +195,8 @@ NOT_WALKED: dict[str, str] = {
     "_about.py": "the distribution's names, format tokens and state directory",
     "_audit.py": "this table",
     "_display.py": "the widths of printed displays, which read fields and compute nothing",
-    "_http.py": ("how long the local servers wait for a client to close: nginx's two defaults, "
-                 "which reach no fit"),
+    "_http.py": ("how long the local servers wait for a client to close, nginx's two defaults, and "
+                 "how many connections may wait, Werkzeug's: none reaches a fit"),
     "_writer.py": ("who is writing a project: a lock file and a process id, with no number "
                    "that reaches a fit"),
     "_nearmiss.py": "difflib's own 0.6 cutoff, ranking the names a 'did you mean' error offers",
@@ -253,6 +255,9 @@ DEFAULT_SEATS: dict[str, int] = {
     "rietx.indexing.kvector.kgrid_bound": 2007,
     "rietx.indexing.kvector.kvector_equivalents": 2007,
     "rietx.crystallography.representation.subgroups.maximal": 2006,
+    "rietx.crystallography.representation.distortion.distortion_basis": 2006,
+    "rietx.crystallography.representation.distortion.mode_amplitudes": 2006,
+    "rietx.crystallography.representation.distortion.displacive_statement": 2006,
     "rietx.crystallography.setting.standard_setting": 2006,
 }
 
@@ -1233,7 +1238,9 @@ ROWS: tuple[Row, ...] = (
                   "PbSO4 X-ray at x0.99, is gone: that cell now prefits into the basin and "
                   "reads 0.12"),
         grounds=("Withholds the pick and keeps the ranking, and no default path calls the "
-                 "pick; ruled 2026-10-21 (PR #939)."),
+                 "pick; ruled 2026-10-21 (PR #939). The GUI's screen route called it until "
+                 "the 2026-12-22 ruling took it out (WP-2007), so the sentence is true "
+                 "since then."),
         approved="2026-10-21", response="warning",
         responds=("read the classes as a ranking only, since the reference fit they are "
                   "scored against does not model the allowed lines; refine the cell or the "
@@ -2209,7 +2216,9 @@ ROWS: tuple[Row, ...] = (
     Row("LOW_ANGLE_ASYMMETRY_UNCALIBRATED", "code", tier=3, ambiguity=3,
         evidence=("geometry and arithmetic, reported only (WP-2056): fires exactly when a "
                   "magnetic-only line the data sees (MAGNETIC_WIDTH_PURITY's cut, seen at "
-                  "MIN_COEF_SIGNIFICANCE) lies below the lowest seen nuclear-only line; "
+                  "MIN_COEF_SIGNIFICANCE) lies below the lowest seen nuclear-only line, "
+                  "lines of different phases within VALIDITY_RADIUS_FWHM counting as one "
+                  "line by its intensity-weighted magnetic fraction (ruled on #2227); "
                   "quotes each such line's position shift by linear least squares on its "
                   "own position derivative and profile with the counting-noise esd, and a one-term "
                   "cot 2theta shape through them; no threshold on any number. Ba2FeSbSe5 "
@@ -2219,7 +2228,8 @@ ROWS: tuple[Row, ...] = (
                   "unaudited on main (MAGNETIC_WIDTH_PURITY, MIN_COEF_SIGNIFICANCE, "
                   "VALIDITY_RADIUS_FWHM, MAGNETIC_WIDTH_TAIL_FWHM), so the row follows "
                   "their pending tier. One level in every state it fires in; where names "
-                  "the moment of each site of the phases whose lines are listed, so "
+                  "the moment of each site of the phases drawing magnetic intensity in "
+                  "the lines listed, so "
                   "level_under reads warning under the magnetic purpose (ruled on #1493)"),
         grounds=("Rule 1's third kind: a number with its meaning. The same geometry needs "
                  "opposite treatment on the two measured samples (issue #1090), so the "
@@ -2853,7 +2863,24 @@ ROWS: tuple[Row, ...] = (
     Row("PAWLEY_OVERLAP_UNRESOLVED", "code"),
     Row("PEAK_ASYMMETRY_UNMODELLED", "code"),
     Row("PEAK_AXIAL_TAIL", "code"),
-    Row("PEAK_CONTAMINATION_LINE", "code"),
+    Row("PEAK_CONTAMINATION_LINE", "code", tier=3, ambiguity=1,
+        evidence=("info; fires when at least five of the eight strongest reflections carry a "
+                  "line at the K-beta or W L-alpha position at one common ratio. The "
+                  "positions are emission physics; the joint rule and its numbers are rietx's "
+                  "(the GHOST_* rows). 20 flags fell to none on 17 monochromated Cu patterns "
+                  "under the joint rule (WP-1442); an injected 10 % image is found on "
+                  "corundum and zincite"),
+        grounds=("The lines leave indexing and stay in the list, flagged. The code names each "
+                 "line, its parent, the ratio and the call that keeps it, on the peak list "
+                 "and on the indexing result. Dissenter: a caller whose beam cannot carry the "
+                 "lines (a synchrotron near a tube's wavelength), who declares it or passes "
+                 "flag_contamination=False. Approved by the maintainer 2026-12-22 (WP-2007, "
+                 "WP file, Rulings). Domain: tested only on copper lab data; detection proven "
+                 "only on simulated leaks."),
+        approved="2026-12-22", response="info",
+        responds=("check the listed lines against the beam; where it cannot carry them, or "
+                  "one is a real reflection, run again with flag_contamination=False and "
+                  "compare the rankings")),
     Row("PEAK_EXPECTED_FALSE_LINES", "code"),
     Row("PEAK_KALPHA2_ALIAS", "code"),
     Row("PEAK_KALPHA2_RESIDUAL", "code"),
@@ -4165,18 +4192,22 @@ ROWS: tuple[Row, ...] = (
                   "b: start-invariant from 0.3 and 0 on five lab patterns from three families "
                   "(NIST LaB6, GSAS-II FAP, CPD corundum, fluorite, zincite), every Biso, scale "
                   "and b within 2.7e-3 of the smaller esd (tests/test_seed_invariance.py). "
-                  "Pitschke's c: not start-invariant, from 0 CPD zincite lands in the turned-over "
-                  "regime (scale x2.1, ROUGHNESS_OUTSIDE_REGIME) and corundum's Biso moves 0.26 "
-                  "esd; no program supplies a Pitschke start (FullProf's examples start at "
+                  "Pitschke's c: start-invariant from 0.3 and 0 on the same five since WP-2412, "
+                  "within 0.039 plain esd (2026-12-22, Windows x86-64); before it, rounding moved "
+                  "tau at c = 0 and corundum's Biso by up to 0.8 esd. WP-2002 recorded zincite "
+                  "once in the turned-over regime from 0 (scale x2.1, ROUGHNESS_OUTSIDE_REGIME), "
+                  "not reproduced since; a tau started at 0.3 reaches both; no program supplies a Pitschke start (FullProf's examples start at "
                   "1.2-1.5; docs/practice.md). Since B14 the field also records "
                   "Stage.strain_seed's Stephens rows, whose start is STRAIN_SEED_PPM's row"),
         grounds=("The seeding action is the stage's, recorded in the field, except the axial "
                  "lift, which is the runner's own and fires on every stage that newly frees a "
-                 "ratio on zero (WP-1955, amended for the review of #1372); Suortti's start is "
-                 "answer-invariant and Pitschke's is kept at 0.3 because from 0.3 the fit reaches "
-                 "the switched-off branch inside the model's valid range, while from 0 the lower "
-                 "chi2 is one the model flags as invalid (the sixth round's Q3, ruled (c) "
-                 "2026-10-21: one number in the code, the two models recorded apart)."),
+                 "ratio on zero (WP-1955, amended for the review of #1372); both strengths' starts are "
+                 "answer-invariant, and Pitschke's stays at 0.3 because from 0.3 the fit reached "
+                 "the switched-off branch inside the model's valid range when from 0 it reached "
+                 "a lower chi2 the model flags as invalid (the sixth round's Q3, ruled (c) "
+                 "2026-10-21: one number in the code, the two models recorded apart); since "
+                 "WP-2412 the two starts agree and nothing measured favours another value; at c = 0 "
+                 "tau has no effect, so a start off zero lets the data weigh both."),
         approved="2026-10-21"),
     Row("rietx.schemas.results.StageResult.strain_start_moved", "action", tier=3, ambiguity=1,
         evidence=("WP-2018 C12: under LM a caller's Stephens block that starts a stage "
@@ -4813,13 +4844,82 @@ ROWS: tuple[Row, ...] = (
                  "and through the indexing peak picker; kept at its v0.2 value (B12, ruled "
                  "2026-10-19)."),
         approved="2026-10-19"),
-    Row("rietx.background.diagnostics.GHOST_ESD_MAX_DEG", "constant", value=0.15),
-    Row("rietx.background.diagnostics.GHOST_MATCH_K", "constant", value=3.0),
-    Row("rietx.background.diagnostics.GHOST_MIN_PARENTS", "constant", value=5),
-    Row("rietx.background.diagnostics.GHOST_N_PARENTS", "constant", value=8),
-    Row("rietx.background.diagnostics.GHOST_RATIO_RANGE", "constant", value=(0.005, 0.25)),
-    Row("rietx.background.diagnostics.GHOST_RATIO_TOL", "constant", value=2.0),
-    Row("rietx.background.diagnostics.GHOST_TOL_DEG", "constant", value=0.15),
+    Row("rietx.background.diagnostics.GHOST_ESD_MAX_DEG", "constant", tier=3, value=0.15,
+        evidence=("Equal to GHOST_TOL_DEG by definition: a line known less well than the "
+                  "prediction it is matched to cannot confirm it. On 1 108 fitted lines of 17 "
+                  "monochromated Cu patterns it drops 2.0 %; without it two failed fits on "
+                  "FAP.XRA matched every parent, 32 of that pattern's 35 raw matches (WP-1442)"),
+        grounds=("The exclusion this number serves is kept, with a switch on every entry "
+                 "point that applies it (flag_contamination) and the lines and evidence in "
+                 "PEAK_CONTAMINATION_LINE. Approved by the maintainer 2026-12-22 (WP-2007, "
+                 "WP file, Rulings). Domain: tested only on copper lab data; detection proven "
+                 "only on simulated leaks."),
+        approved="2026-12-22"),
+    Row("rietx.background.diagnostics.GHOST_MATCH_K", "constant", tier=3, value=3.0,
+        evidence=("3 combined esds, which can only widen the 0.15 deg floor; at or under the "
+                  "floor for 93.7 % of parent-line pairs on the 17 monochromated Cu patterns "
+                  "(WP-1442). Its own value has no sweep"),
+        grounds=("The exclusion this number serves is kept, with a switch on every entry "
+                 "point that applies it (flag_contamination) and the lines and evidence in "
+                 "PEAK_CONTAMINATION_LINE. Approved by the maintainer 2026-12-22 (WP-2007, "
+                 "WP file, Rulings). Domain: tested only on copper lab data; detection proven "
+                 "only on simulated leaks."),
+        approved="2026-12-22"),
+    Row("rietx.background.diagnostics.GHOST_MIN_PARENTS", "constant", tier=3, value=5,
+        evidence=("Over 2 656 draws (16 round-robin Cu patterns x 166 wavelengths that are no "
+                  "emission line) the count reached 4 and never 5, and the real K-beta "
+                  "reached 2 on the worst pattern; an injected K-beta image scored at least 6 "
+                  "at a ratio of 0.10 on six of them (WP-1442, WP-1447). At 0.15, near an "
+                  "unfiltered tube, the least was 5, which is the bar with no margin; at 0.05 "
+                  "the least was 2, so a weak leak is missed on some patterns"),
+        grounds=("The exclusion this number serves is kept, with a switch on every entry "
+                 "point that applies it (flag_contamination) and the lines and evidence in "
+                 "PEAK_CONTAMINATION_LINE. Approved by the maintainer 2026-12-22 (WP-2007, "
+                 "WP file, Rulings). Domain: tested only on copper lab data; detection proven "
+                 "only on simulated leaks."),
+        approved="2026-12-22"),
+    Row("rietx.background.diagnostics.GHOST_N_PARENTS", "constant", tier=3, value=8,
+        evidence=("The eight strongest lines are searched, since a copy of a weak line is "
+                  "under the noise. No sweep; GHOST_MIN_PARENTS was calibrated with it at 8"),
+        grounds=("The exclusion this number serves is kept, with a switch on every entry "
+                 "point that applies it (flag_contamination) and the lines and evidence in "
+                 "PEAK_CONTAMINATION_LINE. Approved by the maintainer 2026-12-22 (WP-2007, "
+                 "WP file, Rulings). Domain: tested only on copper lab data; detection proven "
+                 "only on simulated leaks."),
+        approved="2026-12-22"),
+    Row("rietx.background.diagnostics.GHOST_RATIO_RANGE", "constant", tier=3, value=(0.005, 0.25),
+        evidence=("The ceiling is 1.6 times the largest tabulated 3d K-beta/K-alpha ratio "
+                  "(Hoelzer et al. 1997 Table VI, 0.137 to 0.152), so the factor is rietx's; "
+                  "an image injected into corundum is found through 0.24 and not from 0.26 "
+                  "(WP-1442). The 0.005 floor keeps noise-level lines out and has no sweep"),
+        grounds=("The exclusion this number serves is kept, with a switch on every entry "
+                 "point that applies it (flag_contamination) and the lines and evidence in "
+                 "PEAK_CONTAMINATION_LINE. Approved by the maintainer 2026-12-22 (WP-2007, "
+                 "WP file, Rulings). Domain: tested only on copper lab data; detection proven "
+                 "only on simulated leaks."),
+        approved="2026-12-22"),
+    Row("rietx.background.diagnostics.GHOST_RATIO_TOL", "constant", tier=3, value=2.0,
+        evidence=("Swept at 1.3, 1.5, 2.0 and 3.0: the control's maximum count is 4 at each, "
+                  "and an injected leak at a ratio of 0.10 scores 5 at 1.3 and 1.5 and 6 at "
+                  "2.0 and 3.0, one more than the bar needs. 2.0 is the widest at which \"a "
+                  "common ratio\" still means something, which is a judgement (WP-1442)"),
+        grounds=("The exclusion this number serves is kept, with a switch on every entry "
+                 "point that applies it (flag_contamination) and the lines and evidence in "
+                 "PEAK_CONTAMINATION_LINE. Approved by the maintainer 2026-12-22 (WP-2007, "
+                 "WP file, Rulings). Domain: tested only on copper lab data; detection proven "
+                 "only on simulated leaks."),
+        approved="2026-12-22"),
+    Row("rietx.background.diagnostics.GHOST_TOL_DEG", "constant", tier=3, value=0.15,
+        evidence=("A floor on the match window for the error of the predicted position: about "
+                  "0.02 deg at 60 deg from the K-beta wavelength table, plus any unmodelled "
+                  "2theta shift. No sweep; the control behind GHOST_MIN_PARENTS was drawn "
+                  "with it"),
+        grounds=("The exclusion this number serves is kept, with a switch on every entry "
+                 "point that applies it (flag_contamination) and the lines and evidence in "
+                 "PEAK_CONTAMINATION_LINE. Approved by the maintainer 2026-12-22 (WP-2007, "
+                 "WP file, Rulings). Domain: tested only on copper lab data; detection proven "
+                 "only on simulated leaks."),
+        approved="2026-12-22"),
     Row("rietx.background.diagnostics.SAMPLING_HEIGHT_FRACTION", "constant", value=0.03),
     Row("rietx.background.diagnostics.SAMPLING_PROMINENCE_SIGMA", "constant", value=5.0),
     Row("rietx.background.diagnostics.STEPS_PER_FWHM_MAX", "constant", tier=2, value=10.0,
@@ -4832,7 +4932,17 @@ ROWS: tuple[Row, ...] = (
                   "2, read in the paper (WP-2004, 2026-12-20): 'There should be at least five "
                   "steps (but generally not more than ten) across the top of each peak' (p. 2 "
                   "of the PDF). The paper sets the band")),
-    Row("rietx.background.diagnostics._ANODE_MATCH_TOL", "constant", value=0.01),
+    Row("rietx.background.diagnostics._ANODE_MATCH_TOL", "constant", tier=3, value=0.01,
+        evidence=("A pattern within 0.01 A of an anode's K-alpha1 is read as that anode; the "
+                  "closest pair in the table is 0.147 A apart (Fe, Co), so it cannot pick the "
+                  "wrong one. It can read a synchrotron beam at that wavelength as a tube, "
+                  "which the diagnostic's suggestion says how to declare"),
+        grounds=("The exclusion this number serves is kept, with a switch on every entry "
+                 "point that applies it (flag_contamination) and the lines and evidence in "
+                 "PEAK_CONTAMINATION_LINE. Approved by the maintainer 2026-12-22 (WP-2007, "
+                 "WP file, Rulings). Domain: tested only on copper lab data; detection proven "
+                 "only on simulated leaks."),
+        approved="2026-12-22"),
     Row("rietx.background.diagnostics._DEAD_INTERVAL_DECIMALS", "constant", value=3),
     Row("rietx.background.diagnostics._DEAD_REPAIR_PASSES", "constant", value=6),
     Row("rietx.background.diagnostics._W_LA1", "constant", tier=1, value=1.47638,
@@ -4966,50 +5076,48 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.crystallography.cif.DUPLICATE_U_TOLERANCE", "constant", value=0.0002),
     Row("rietx.crystallography.cif.OCCUPANCY_TOLERANCE", "constant", value=0.01),
     Row("rietx.crystallography.dispersion.LINE_DISPERSION_TOL", "constant", value=0.01,
-        evidence=("dispersion.resolve shares one |F|^2 across a source's emission lines, so "
-                  "f' and f'' come from the primary line, and refuses a line whose f' or "
-                  "f'' differs from the primary's by more than 1 % of Z. The constant's "
-                  "comment: Cu Ka1 and Ka2 are 20 eV apart and harmless unless an edge "
-                  "falls between them, while a modelled Kb sits about 860 eV away. No "
-                  "test names the constant (grep of tests/, 2026-11-17). No dataset "
-                  "family: the rationale is the Cu line spacing, not a measurement. Its "
-                  "failing side is a refusal, so no value moves. Not checked whether any "
-                  "program evaluates f' and f'' per line (GSAS-II computes them once per "
-                  "histogram wavelength)"
-                  ". The generality judge (2026-12-07) called it weak: tests/test_dispersion.py pins a census of 7 refused element-and-anode doublets of 576, Eu and Ho at Cu among them, which this row does not cite, and which of the 7 this constant refuses rather than the edge-interval check is unmeasured. Rerun the census at 0.5 % and 2 % of Z before tiering")),
-    Row("rietx.crystallography.dispersion.NEAR_EDGE_EV", "constant", value=50.0,
-        evidence=("within 50 eV of an absorption edge dispersion.near_edge flags the "
-                  "Cromer-Liberman values, which are still returned, since f'' there is "
-                  "the compound's near-edge structure; the caller warns and should prefer "
-                  "a measured override. tests/test_dispersion.py::test_near_edge_flags_the_"
-                  "xanes_region asserts Zn K + 30 eV is flagged and + 500 eV is not, "
-                  "which brackets the value without fixing it. No dataset family. A "
-                  "warning only: the values are returned either way. The 50 eV width "
-                  "carries no citation in the docstring"
-                  ". The generality judge (2026-12-07) found it fails: dispersion.near_edge has no caller under src, so no warning fires on any default path, and docs/docs/theory/intensities.md says such a request is refused, which no code does. Wire a warning with its own code row, or say the constant gates only a helper called by name, before tiering")),
+        evidence=("for the maintainer: tier 3 proposed, weak to the judge (2026-12-07, 2026-12-22). "
+                  "dispersion.resolve shares one |F|^2 across a source's emission lines, so f' and "
+                  "f'' come from the primary line, and refuses a line whose f' or f'' differs from "
+                  "it by more than 1 % of Z. On the K-alpha doublet the value holds: over Z = 3-98 "
+                  "at the six anodes (576 pairs) the edge-interval check refuses four by itself (At "
+                  "at Mo, Eu at Cu, Ru and Pu at Ag) and this constant four more: Ho at Cu (2.7 % "
+                  "of Z), Rn at Mo (1.7 %), Np at Mo (1.2 %), Eu at Co (1.1 %). What it lets "
+                  "through moves a lone atom's Ka1 + Ka2 intensity by at most 2.4 % at any angle; "
+                  "Ho at Cu would move it 7.3 % "
+                  "(tests/test_dispersion.py::test_what_sharing_one_structure_factor_over_the_doublet_costs). "
+                  "A probe of 2026-12-22: at 2 % only Ho is refused, at 0.5 % eight more. Where it "
+                  "fails: a declared Cu K-beta line, where it refuses 67 elements, six with an edge "
+                  "between the lines. Ca is one of the 67, its |f|^2 off by 0.4 % "
+                  "(::test_a_kbeta_line_is_refused_for_elements_with_no_edge_near), Cd and U others "
+                  "at 1.5 %. The bar is on f'', which falls smoothly with energy, and not on the "
+                  "intensity")),
     Row("rietx.crystallography.fragments.COLLINEAR_TOL", "constant", tier=1, value=1e-06,
         evidence=('numerical floor on a Z-matrix reference triple: below a sine of 1e-6 at C the '
                   "dihedral's reference direction is undefined and the line is refused by name; "
                   'at 1e-6 that direction is still good to ~1e-9 rad from a 15-digit template '
-                  '(fragments.py:119-123). '
+                  '(fragments.py:140-145). '
                   'tests/test_fragments.py::test_a_collinear_reference_triple_is_refused_naming_it '
                   'refuses a 180 deg triple and accepts the same triple at 170 deg and with an '
                   'off-line dummy point; ::test_zmatrix_tangent_over_a_collinear_triple_at_180 '
                   'reads it at 0 and 180; to_zmatrix writes an atom within it of its reference '
-                  'line at exactly 0 or 180 deg, moving it by at most r*1e-6 A, a numerical floor '
-                  'far below any coordinate esd (fragments.py:786-791; '
-                  'tests/test_fragments.py::test_acetylene_is_written_at_exactly_180_degrees)')),
+                  'line at exactly 0 or 180 deg, moving that atom by at most r*1e-6 A (a bound per '
+                  'atom, r its distance to its first reference), a numerical floor far below any '
+                  'coordinate esd (fragments.py:1002-1006; '
+                  'tests/test_fragments.py::test_the_writer_takes_the_best_conditioned_dihedral_reference '
+                  'snaps an atom 1e-6 rad off its line and holds every distance of the round trip '
+                  'under 5*COLLINEAR_TOL)')),
     Row("rietx.crystallography.fragments.INERTIA_RANK_TOL", "constant", tier=1, value=1e-06,
         evidence=('numerical setting for the inertia rank: an eigenvalue under 1e-6 of the '
                   "largest is a null rotation, i.e. atoms within ~1e-3 of the fragment's size "
-                  'from one line (fragments.py:94-99). '
+                  'from one line (fragments.py:166-171). '
                   'tests/test_fragments.py::test_the_rotation_dof_count_is_the_inertia_rank_with_a_near_linear_tolerance '
                   'holds both arms: CO2 with +-5e-5 A noise keeps 2 rotations, CO2 bent by 1 deg '
                   'has 3')),
     Row("rietx.crystallography.fragments._COINCIDENT_A2", "constant", tier=1, value=1e-20,
         evidence=('numerical floor: a largest inertia eigenvalue under 1e-20 A^2 (atoms within '
                   '1e-10 A of each other) has no rotation axis, so the fragment gets no rotation '
-                  'DOF (fragments.py:101-102, 190); '
+                  'DOF (fragments.py:173-174, 269); '
                   'tests/test_fragments.py::test_the_rotation_dof_count_is_the_inertia_rank_with_a_near_linear_tolerance '
                   'holds a single atom and two coincident atoms at 0')),
     Row("rietx.crystallography.fragments.ZMATRIX_ANGLE_EDGE", "constant", tier=1,
@@ -5299,16 +5407,24 @@ ROWS: tuple[Row, ...] = (
                   'nuclear magnetons, r_0 = 2.818 fm the classical electron radius, CODATA), in '
                   'the unit of the Sears table (scattering.py:70-76); tests/test_magnetic.py '
                   'pins the magnetic-to-nuclear scale')),
-    Row("rietx.crystallography.magnetic.supercell.CHILD_SITE_TOL", "constant", value=0.0001,
+    Row("rietx.crystallography.magnetic.supercell.CHILD_SITE_TOL", "constant", tier=2, value=0.0001,
         evidence=("an alias, CHILD_SITE_TOL = SITE_TOL, with no free factor: the child "
                   "positions are the parent's pushed through an exact rational transform. "
-                  "Takes symmetry.SITE_TOL's tier when that row is given one (Mike on PR "
+                  "Takes symmetry.SITE_TOL's tier, 2 since 2026-12-22 (Mike on PR "
                   "#1636, 2026-11-23: not tier 3 on its own)")),
     Row("rietx.crystallography.metric.COSINE_SNAP", "constant", tier=1, value=1e-12,
         evidence=("numerical floor: P^T.G.P puts a symmetry-forced cosine within ~2e-16 of 0 or +-1/2 "
                   "(hexagonal gamma 119.99999999999999 unsnapped); 1e-12 on a cosine is 6e-11 deg at 90, "
                   "far below any refined departure. The literal main's _child_cell_parameters already "
                   "used. test_the_cosine_snap_removes_round_off_and_nothing_physical")),
+    Row("rietx.crystallography.metric.METRIC_ROUNDOFF", "constant", tier=1, value=1e-12,
+        evidence=("numerical round-off bound: max |R^T G R - G|_ij / sqrt(G_ii G_jj) over a group's "
+                  "rotations below which a stated cell is left as stated and above which "
+                  "isotropy.structure_factors refuses a lattice. Measured: compatible_cell over every "
+                  "tabulated setting and the cells read_stated_cell returns sit at most 7.1e-16 (564 settings) and "
+                  "1.7e-14 (read cells) from invariance; the first absence count to move on a drifted long cell (P n m a, P 6_3/m m c, P 4/m m m with a 30 A axis, "
+                  "reading bypassed) needs 1.7e-9 to 2.0e-9 per element (counts unchanged to 6e-10). "
+                  "test_the_round_off_bound_clears_rietxs_lattices_and_no_count_moves_under_it")),
     Row("rietx.crystallography.neutron.NEUTRON_LAMBDA_EV_ANGSTROM", "constant", tier=1, value=0.286014,
         evidence=('physical constant: lambda = h / sqrt(2 m_n E) = 0.286014 A eV^0.5 / sqrt(E) '
                   'with CODATA 2018 h, m_n and e (neutron.py:93); tests/test_neutron_cw.py')),
@@ -5376,8 +5492,9 @@ ROWS: tuple[Row, ...] = (
                  "satellite rung and in the k grid whatever its form, and only as_kvector "
                  "admits it exactly, as a Fraction; the float refusal says to pass one. No "
                  "dissenter found. Tier 3 ruled by Mike on PR #1636 (2026-11-23) under #1075; "
-                 "a refusal threshold's approval is the maintainer's, the generality judge's "
-                 "check of 2026-11-24 its evidence. Ruled by Mike on PR #2335."),
+                 "a refusal threshold's approval is the maintainer's (Mike, #1636, "
+                 "2026-12-17), the generality judge's check of 2026-11-24 its evidence. "
+                 "Ruled by Mike on PR #2335."),
         approved="2026-12-17"),
     Row("rietx.crystallography.representation.irreps._H", "constant", tier=1, value=0.5,
         evidence=('arithmetic: the exact rational Fraction(1, 2) used to write the '
@@ -5536,7 +5653,15 @@ ROWS: tuple[Row, ...] = (
                  "7-point chunk to the same classes, to the bit, and fails when the scan "
                  "stops after one chunk.",
         value=1728),
-    Row("rietx.crystallography.spherical_harmonics._TOL", "constant", value=1e-09),
+    Row("rietx.crystallography.spherical_harmonics._TOL", "constant", tier=1, value=1e-09,
+        evidence=("a numerical floor in a gap: over every rotation set in the space-group table and "
+                  "l to 8, the projector returns an allowed harmonic to better than 1e-13 or leaves "
+                  "less than 1e-13 of a forbidden one, and the other norm is 1. "
+                  "tests/test_spherical_harmonics.py::test_the_projector_tolerance_sits_in_a_wide_gap "
+                  "holds both, no cubic coefficient within four decades of the bar at l to 16, and "
+                  "a tilted axis (neither) refused"),
+        grounds=("The two sides are round-off and 1, so no choice of value between them moves a "
+                 "basis.")),
     Row("rietx.crystallography.stephens._DEG_PER_RAD", "constant", tier=1, value=57.29577951308232,
         evidence=('arithmetic: 180/pi, the radian-to-degree conversion of the Stephens strain '
                   'width (stephens.py:98)')),
@@ -5617,15 +5742,21 @@ ROWS: tuple[Row, ...] = (
                  "smaller cell. The 30M figure is rietx's own. Approved at its value by the "
                  "maintainer (WP-2006 § Rulings 16)."),
         approved="2026-12-22"),
-    Row("rietx.crystallography.symmetry.SITE_TOL", "constant", value=0.0001,
-        evidence=("unaudited, for the maintainer's tier. Besides site_orbit's snap it has two "
+    Row("rietx.crystallography.symmetry.SITE_TOL", "constant", tier=2, value=0.0001,
+        evidence=("inside the range of program defaults, the same measure (fractional, per "
+                  "coordinate): GSAS-II 5.8.4 counts an image within 2e-4 as the site, TOPAS "
+                  "compares to 1e-15, FullProf detects nothing (docs/practice.md, How close a site "
+                  "must be to count as on a special position). RIETAN-FP, BGMN, MAUD and "
+                  "EasyDiffraction were not checked. pymatgen-core, no refinement program, uses "
+                  "1e-4. The value was ruled on 2026-12-13 (WP-2006 Ruling 18, reversed). "
+                  "Besides site_orbit's snap it has two "
                   "rigid-body uses (WP-1807, #1005). (1) params.vector._refuse_body_off_its_"
                   "sites holds the exact invariance miss to _BODY_SITE_MISS_FACTOR x SITE_TOL, "
                   "the two positions' snap residuals (at most 6 x SITE_TOL, 8 chosen). (2) "
                   "params.bodies._SNAP_REACH, the snap's reach per fractional coordinate, "
                   "from which RigidBodyBlock._axis_tilt_bound derives the linear-body axis "
                   "test's tilt bound in radians (a derived value, whose tier follows this "
-                  "row's once given); that test compared the tilt with "
+                  "row's); that test compared the tilt with "
                   "this fractional tolerance itself until #1226's finding, refusing a CO2-like "
                   "body on the P n m a mirror whose atoms all passed the site check")),
     Row("rietx.crystallography.symmetry.SYMMETRY_ANGLE_TOL_DEG", "constant", tier=3,
@@ -5735,7 +5866,13 @@ ROWS: tuple[Row, ...] = (
                   '9.999999999998899e-05 (ICSD 18318 B11 and B16, issue #215) falls on one side '
                   'by crystallography rather than binary rounding (symmetry.py:787-793); '
                   'tests/test_symmetry_orbits.py asserts shift <= SITE_TOL x (1 + 1e-9)')),
-    Row("rietx.crystallography.symmetry._SNAP_MESSAGE_SITES", "constant", value=4),
+    Row("rietx.crystallography.symmetry._SNAP_MESSAGE_SITES", "constant", tier=1, value=4,
+        evidence=("tier 1's cap clause: SITE_SNAPPED_TO_SPECIAL_POSITION's message names four sites "
+                  "and counts the rest, and where carries every one. "
+                  "tests/test_symmetry_orbits.py::test_a_long_snap_list_is_cut_in_the_message_and_whole_in_where: "
+                  "five sites, five paths, 'and 1 more', the largest shift taken over the unnamed "
+                  "one too"),
+        grounds=("Every snapped site is in where, so the cap hides none.")),
     Row("rietx.crystallography.symmetry._SNAP_NOISE", "constant", tier=1, value=1e-12,
         evidence=('numerical floor: below 1e-12 a snap did nothing and SiteOrbit.shift reports '
                   '0.0, a site on its position averaging to itself only to an ulp or two; seven '
@@ -5747,8 +5884,37 @@ ROWS: tuple[Row, ...] = (
                   'stated operator is keyed by integers in twelfths and compared with a '
                   'tabulated one without a tolerance (symmetry.py:518-540); '
                   'tests/test_projects_gsas2.py and tests/test_magcif.py use operator_key')),
-    Row("rietx.gui.imports.MAX_UPLOAD_BYTES", "constant", value=67108864),
-    Row("rietx.gui.imports.PREVIEW_POINTS", "constant", value=900),
+    Row("rietx.gui.imports.MAX_UPLOAD_BYTES", "constant", tier=3, value=67108864,
+        evidence=("ceiling on an uploaded file the GUI server reads into memory, since "
+                  "Content-Length is a number the client chose. A declared length one byte over is answered 413 "
+                  "with both numbers before the body is read, and the cap itself is accepted "
+                  "(tests/test_gui_server.py::test_the_upload_cap_is_the_byte_after_it_and_far_from_any_committed_file). "
+                  "What it must clear: a laboratory or synchrotron pattern. The largest file "
+                  "committed, 11-BM's LaB6 660a (APS, 132 992 points with esds, 5.7 MB), is under "
+                  "a tenth of it (same test; at 32 MB that margin fails). The other families are "
+                  "smaller: a Bruker .brml 0.65 MB, a PANalytical 2-D mesh .xrdml 0.60 MB, an ILL "
+                  "or HFIR neutron scan under 0.2 MB. At 11-BM's 43 bytes a point 64 MB holds "
+                  "1.5 million points. A competent caller who meets it: an HDF5 scan "
+                  "with area-detector frames in it, or a zipped series of hundreds of patterns, "
+                  "which must be unpacked or have its scan named as well. "
+                  "The refusal names the way past, creating the project by the file's path from "
+                  "Python, and "
+                  "::test_a_file_over_the_upload_cap_opens_by_the_way_its_refusal_names takes "
+                  "it. Practice elsewhere: Jupyter Server refuses a body over 512 MB by default "
+                  "(max_body_size, serverapp.py, read 2026-12-23). The refinement programs "
+                  "open by path and have no upload (recalled)"),
+        grounds=("A memory bound whose failing side is a named refusal before allocation, the "
+                 "shape of symmetry.MAX_HKL_GRID_POINTS, approved by the maintainer 2026-12-22. "
+                 "It ranks and moves nothing. The "
+                 "refusal names the way past it. The 64 MB figure is rietx's own"),
+        approved="2026-12-23", approved_by="checked"),
+    Row("rietx.gui.imports.PREVIEW_POINTS", "constant", tier='invariant', value=900,
+        evidence=("answer-invariant: the curve a wizard step draws. "
+                  "tests/test_gui_server.py::test_the_preview_curves_size_reaches_no_project "
+                  "commits one upload at 100, 900 and 5000 points and holds the pattern file, data "
+                  "reference, structure, instrument and every other field of the preview equal; "
+                  "::test_a_preview_keeps_the_strongest_peak_of_a_long_scan finds a peak one point "
+                  "wide in 40 000 (viz.compare.decimation_index keeps each bucket's extremes)")),
     Row("rietx.gui.imports.WAVELENGTH_RTOL", "constant", tier=1, value=0.0005,
         evidence=('suggest_instrument matches a header wavelength to an anode within the wider '
                   'of this band and the header\'s own printed rounding (_printed_reach, WP-2006 '
@@ -5763,9 +5929,31 @@ ROWS: tuple[Row, ...] = (
                   '(test_a_header_wavelength_reaches_the_hint_with_its_printed_digits)'),
         grounds=("The printed-digit convention (crystallography.cif.CIF_PRINTED_ROUNDING) "
                  'and a margin over a measured spread that no answer depends on.')),
-    Row("rietx.gui.symmetry.LETTER_CACHE", "constant", value=64),
-    Row("rietx.gui.symmetry.ORBIT_COLLISION_TOL", "constant", value=0.001),
-    Row("rietx.gui.symmetry.POSITION_TOL", "constant", value=1e-06),
+    Row("rietx.gui.symmetry.LETTER_CACHE", "constant", tier='invariant', value=64,
+        evidence=("answer-invariant: how many letter searches are remembered, keyed on the whole "
+                  "input. tests/test_gui_server.py::test_the_letter_caches_size_changes_no_letter "
+                  "asks four committed structures twice in turn and gets the same letters with one "
+                  "entry kept")),
+    Row("rietx.gui.symmetry.ORBIT_COLLISION_TOL", "constant", tier=1, value=0.001,
+        evidence=("a gap in the coordinates: two spellings of one site differ by the rounding of "
+                  "two printed coordinates, 1e-4 at four decimals and up to the bar itself at "
+                  "three, and the closest two different sites in any committed CIF are 0.028 of a "
+                  "cell edge apart (cod_4003235, H1A and H1C), 28 times the bar. "
+                  "tests/test_gui_server.py::test_how_close_two_orbits_come_before_they_are_one_site "
+                  "pins 5e-4 as one site, 2e-3 as two and the nearest committed pair past ten times "
+                  "the bar. It gates a space-group edit only where the shared occupancy also passes "
+                  "1"),
+        grounds=("Any value from 1e-3 to 0.02 calls every committed pair alike; two atoms closer "
+                 "than that cannot both be there.")),
+    Row("rietx.gui.symmetry.POSITION_TOL", "constant", tier=1, value=1e-06,
+        evidence=("arithmetic: it sits above the least-squares round-off (about 1e-16) and at or "
+                  "below the last digit a CIF prints (4 to 6 decimals), so re-typing a stored "
+                  "coordinate passes and asking for another site does not. "
+                  "tests/test_gui_server.py::test_how_far_off_its_site_a_typed_position_may_sit "
+                  "accepts 5e-7 off the allowed subspace, refuses 2e-6, and round-trips every "
+                  "coordinate of the committed CIFs with no displacement. The refusal names the "
+                  "nearest position the site can reach"),
+        grounds=("The two sides are the arithmetic's and the file's digits, ten decades apart.")),
     Row("rietx.indexing.ambiguity.AMBIGUITY_DISCREPANCY_SLACK", "constant", value=1.5),
     Row("rietx.indexing.ambiguity.AMBIGUITY_EXTEND_FACTOR", "constant", value=1.5),
     Row("rietx.indexing.ambiguity.MAX_AMBIGUITY_INDEX", "constant", value=4),
@@ -5786,9 +5974,15 @@ ROWS: tuple[Row, ...] = (
         value=0.0005),
     Row("rietx.indexing.diagnostics.WIDTH_MISMATCH_RATIO", "constant", value=3.0),
     Row("rietx.indexing.dichotomy.ACCEPT_SPACING_FRAC", "constant", value=0.25),
-    Row("rietx.indexing.dichotomy.ANGLE_STEP_DEG", "constant", value=5.0),
+    Row("rietx.indexing.dichotomy.ANGLE_STEP_DEG", "constant", tier=2, value=5.0,
+        evidence=("5 deg is DICVOL's own top-level step (International Tables Vol. H ch. 3.4, "
+                  "section 3.4.3.1.5, which describes the program); indexing programs count "
+                  "for indexing (generality.md, 2026-12-22)")),
     Row("rietx.indexing.dichotomy.ANNEAL_FACTOR", "constant", value=4.0),
-    Row("rietx.indexing.dichotomy.AXIS_STEP", "constant", value=0.4),
+    Row("rietx.indexing.dichotomy.AXIS_STEP", "constant", tier=2, value=0.4,
+        evidence=("0.4 A is DICVOL's own top-level step (International Tables Vol. H ch. 3.4, "
+                  "section 3.4.3.1.5, which describes the program); indexing programs count "
+                  "for indexing (generality.md, 2026-12-22)")),
     Row("rietx.indexing.dichotomy.DEDUP_EVERY", "constant", value=2000),
     Row("rietx.indexing.dichotomy.MAX_ANGLE_COSINE", "constant", value=0.8660254037844387),
     Row("rietx.indexing.dichotomy.MAX_ASSIGN_PASSES", "constant", value=4),
@@ -5820,16 +6014,37 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.indexing.dichotomy.MAX_TRIAL_HKL", "constant", value=200000),
     Row("rietx.indexing.dichotomy._SAME_BOX_RTOL", "constant", value=0.001),
     Row("rietx.indexing.engines.ANCHOR_LINES", "constant", value=5),
-    Row("rietx.indexing.engines.CEILING_GRANULARITY_SECONDS", "constant", value=10.0),
-    Row("rietx.indexing.engines.DEDUP_STACK_FIRST", "constant", value=16),
+    Row("rietx.indexing.engines.CEILING_GRANULARITY_SECONDS", "constant", tier="invariant", value=10.0,
+        evidence=("Read only by estimate_ceiling; it states the worst case and moves no "
+                  "search, rank or grade. tests/test_indexing_ceiling.py "
+                  "(test_the_estimate_s_measured_seconds_move_no_answer) runs one search with "
+                  "it changed and compares the results")),
+    Row("rietx.indexing.engines.DEDUP_STACK_FIRST", "constant", tier="invariant", value=16,
+        evidence=("The comment says it moves the clock, never a verdict, and "
+                  "tests/test_indexing_engines.py "
+                  "(test_the_stacked_dedup_groups_exactly_as_one_pair_at_a_time) asserts the "
+                  "stacked pass builds the plain pass's groups with a match in the first "
+                  "stack, the second, none, and the cache")),
     Row("rietx.indexing.engines.DEDUP_VOLUME_RTOL", "constant", value=0.01),
     Row("rietx.indexing.engines.DEFAULT_BUDGET_SECONDS", "constant", value=30.0),
     Row("rietx.indexing.engines.DEFAULT_MAX_CANDIDATES", "constant", value=12),
-    Row("rietx.indexing.engines.DEFAULT_MAX_D_AXIS", "constant", value=25.0),
+    Row("rietx.indexing.engines.DEFAULT_MAX_D_AXIS", "constant", tier=2, value=25.0,
+        evidence=("Indexing programs count as established practice for indexing where the "
+                  "manual or source was read (generality.md, 2026-12-22). DICVOL06 AMAX, "
+                  "BMAX and CMAX default to 25 A (card 3) and TREOR90 CEM = 25 A "
+                  "(docs/practice.md, The search domain an indexing program starts from). "
+                  "They bound a cell edge and this bounds d(100), which is never longer")),
     Row("rietx.indexing.engines.DEFAULT_MIN_D_AXIS", "constant", value=2.0),
     Row("rietx.indexing.engines.DEFAULT_MIN_VOLUME", "constant", value=15.0),
     Row("rietx.indexing.engines.DEFAULT_N_UNINDEXED", "constant", value=2),
-    Row("rietx.indexing.engines.DEFAULT_SEARCH_LINES", "constant", value=20),
+    Row("rietx.indexing.engines.DEFAULT_SEARCH_LINES", "constant", tier=2, value=20,
+        evidence=("Indexing programs count as established practice for indexing where the "
+                  "manual or source was read (generality.md, 2026-12-22). DICVOL06 drives its "
+                  "search with N lines, \"e.g. N = 20\" (card 2, an example and no default); "
+                  "TREOR90 USE = 19, at most 20; McMaille's automatic mode takes twenty "
+                  "(docs/practice.md, Which lines an indexing search is given). Dissenters: "
+                  "Conograph 48, N-TREOR09 43, ITO15 up to 40, GSAS-II every fitted line. "
+                  "Which twenty is SEARCH_POOL_MULTIPLE's row")),
     Row("rietx.indexing.engines.DEFAULT_UNKNOWN_SHIFT_DEG", "constant", value=0.05),
     Row("rietx.indexing.engines.DEFAULT_VOLUME_CEILING", "constant", value=8000.0),
     Row("rietx.indexing.engines.DRIVEN_MIN_LINES", "constant", tier=1,
@@ -5842,8 +6057,17 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.indexing.engines.INLIER_DOF_MARGIN", "constant", value=4),
     Row("rietx.indexing.engines.INLIER_FRACTION", "constant", value=0.6),
     Row("rietx.indexing.engines.MAX_PREDICTED_REFLECTIONS", "constant", value=2000000),
-    Row("rietx.indexing.engines.MEASURED_TYPICAL_SECONDS", "constant", value=(4.0, 440.0)),
-    Row("rietx.indexing.engines.MEASURED_VALIDATION_SECONDS", "constant", value=(0.6, 44.0)),
+    Row("rietx.indexing.engines.MEASURED_TYPICAL_SECONDS", "constant", tier="invariant", value=(4.0, 440.0),
+        evidence=("Read only by estimate_ceiling, a pre-run estimate; it moves no search, "
+                  "rank or grade. tests/test_indexing_ceiling.py "
+                  "(test_the_estimate_s_measured_seconds_move_no_answer) runs one search with "
+                  "it changed and compares the results")),
+    Row("rietx.indexing.engines.MEASURED_VALIDATION_SECONDS", "constant", tier="invariant", value=(0.6, 44.0),
+        evidence=("Read only by estimate_ceiling, a pre-run estimate; it moves no search, "
+                  "rank or grade. tests/test_indexing_ceiling.py "
+                  "(test_the_estimate_s_measured_seconds_move_no_answer) runs one search with "
+                  "it changed and compares the results. The range was timed on Le Bail "
+                  "validation fits, and Pawley ones have taken longer")),
     Row("rietx.indexing.engines.MIN_AGREEMENT", "constant", value=2),
     Row("rietx.indexing.engines.PROVISIONAL_STREAM_TOP", "constant", value=3),
     Row("rietx.indexing.engines.QUICK_TOTAL_BUDGET_SECONDS", "constant", value=120.0),
@@ -5878,12 +6102,41 @@ ROWS: tuple[Row, ...] = (
 ),
     Row("rietx.indexing.engines.WIDTH_ALLOWANCE_FWHM", "constant", value=1.0),
     Row("rietx.indexing.engines.WIDTH_ALLOWANCE_QUANTILE", "constant", value=0.25),
-    Row("rietx.indexing.engines._INDEX_MARGIN", "constant", value=1e-06),
-    Row("rietx.indexing.engines._INDEX_MAX_CONDITION", "constant", value=1000000.0),
-    Row("rietx.indexing.engines._INDEX_MAX_SHARE", "constant", value=0.5),
-    Row("rietx.indexing.engines._INDEX_MIN_DEFECT", "constant", value=1e-06),
-    Row("rietx.indexing.engines._INDEX_MIN_ROWS", "constant", value=15000),
-    Row("rietx.indexing.extinction.DECISIVE_DELTA_BIC", "constant", value=10.0),
+    Row("rietx.indexing.engines._INDEX_MARGIN", "constant", tier=1, value=1e-06,
+        evidence=("A numerical margin fifty times the derived rounding; a looser bound costs "
+                  "rows, never correctness, and the row-completeness test "
+                  "(tests/test_indexing_engines.py) asserts no needed row is lost")),
+    Row("rietx.indexing.engines._INDEX_MAX_CONDITION", "constant", tier=1, value=1000000.0,
+        evidence=("A numerical floor with its rounding bound derived in the comment (6.7e-10 "
+                  "of Q against a 1e-6 margin). tests/test_indexing_engines.py "
+                  "(test_the_trial_index_keeps_every_row_a_cell_can_put_in_range_in_order) "
+                  "asserts every needed row is kept, in order, over at least 300 restricted "
+                  "cases")),
+    Row("rietx.indexing.engines._INDEX_MAX_SHARE", "constant", tier="invariant", value=0.5,
+        evidence=("A cost switch between two paths that return the same rows in the same "
+                  "order: the restriction keeps a superset of the needed rows in the set's "
+                  "own order (tests/test_indexing_engines.py), and WP-1509 replays finished "
+                  "units to their digests (python -m tests.unit_replay). "
+                  "test_assign_lines_answers_the_same_through_the_index asserts the same "
+                  "answer through both")),
+    Row("rietx.indexing.engines._INDEX_MIN_DEFECT", "constant", tier=1, value=1e-06,
+        evidence=("A numerical floor whose rounding (≲ 1.3e-8 of the determinant above it) is "
+                  "derived in the comment; a metric below it takes the whole set. Covered by "
+                  "the same row-completeness test (tests/test_indexing_engines.py)")),
+    Row("rietx.indexing.engines._INDEX_MIN_ROWS", "constant", tier="invariant", value=15000,
+        evidence=("A cost switch measured for speed (1188 to 138 µs at 150 381 rows); the "
+                  "indexed and scanned paths keep the same rows "
+                  "(tests/test_indexing_engines.py asserts a small set is scanned whole), and "
+                  "row_local_product checks the product's rounding once a process. "
+                  "test_assign_lines_answers_the_same_through_the_index asserts the same "
+                  "answer through both")),
+    Row("rietx.indexing.extinction.DECISIVE_DELTA_BIC", "constant", tier=2, value=10.0,
+        evidence=("Kass & Raftery (1995) call a difference above 10 very strong evidence. "
+                  "ExtinctionScreen.best_or_none() asks it of the leading class, and no "
+                  "default path calls that since WP-2007 (2026-12-22). Every screen reads it "
+                  "for EXTINCTION_SYMBOL_AMBIGUOUS and for whether the data prefer a class "
+                  "the caller's prior excludes; between rivals the bar is the larger of 10 "
+                  "and 2 ln N + d, so 10 rarely binds there")),
     Row("rietx.indexing.extinction.SILENT_POSITIONS_UNDECIDED", "constant", tier=3, value=2,
         evidence=("best_or_none() names the leading class only when the runner-up's ΔBIC exceeds "
                   "it by more than max(DECISIVE_DELTA_BIC, value·ln N + d), d the tested positions "
@@ -5923,7 +6176,12 @@ ROWS: tuple[Row, ...] = (
                   "development data."),
         grounds="Kept on both grounds, ruled 2026-10-21 (PR #939).",
         approved="2026-10-21"),
-    Row("rietx.indexing.extinction._MODULI", "constant", value=(2, 3, 4, 6)),
+    Row("rietx.indexing.extinction._MODULI", "constant", tier=1, value=(2, 3, 4, 6),
+        evidence=("Physics: crystallographic translations (centring, glide and screw "
+                  "components) are 1/2, 1/3, 1/4 or 1/6 of a lattice vector, so these are the "
+                  "only moduli a condition can have; the whole-table test "
+                  "(tests/test_extinction_symbol.py) leaves one of the 550 settings "
+                  "unexplained, the non-standard C 4 2 21")),
     Row("rietx.indexing.extinction.DENSITY_Z_TOLERANCE", "constant", tier=2,
         evidence="Richards & Lindley (2006), International Tables for Crystallography "
                  "Vol. C, ch. 3.2, sect. 3.2.1, p. 156: when Z is assigned, measured and "
@@ -5940,7 +6198,9 @@ ROWS: tuple[Row, ...] = (
                  "uses inline.",
         value=0.602214076),
     Row("rietx.indexing.fom.FOM_N", "constant", value=20),
-    Row("rietx.indexing.fom.LINE_COINCIDENCE_RTOL", "constant", value=1e-09),
+    Row("rietx.indexing.fom.LINE_COINCIDENCE_RTOL", "constant", tier=1, value=1e-09,
+        evidence=("A numerical floor nine orders below any measurement precision, merging "
+                  "exact coincidences only; tests/test_indexing_screen.py reads it")),
     Row("rietx.indexing.fom.MATCH_SIGMA", "constant", value=3.0),
     Row("rietx.indexing.fom.RESOLUTION_FWHM", "constant", tier=3, value=1.0,
         evidence=("Three roles, tested together: merge distance, seen half-width and p0's scale, "
@@ -5956,7 +6216,12 @@ ROWS: tuple[Row, ...] = (
                  "nothing below 1.0 better. Bounded above only by the synthetic tests, a "
                  "1.7-FWHM split; nothing above 1.0 was run on real data."),
         approved="2026-10-21"),
-    Row("rietx.indexing.fom._AGGREGATE_FLOOR_RTOL", "constant", value=1e-06),
+    Row("rietx.indexing.fom._AGGREGATE_FLOOR_RTOL", "constant", tier=1, value=1e-06,
+        evidence=("A relative numerical floor that keeps the aggregate unit-invariant. Its "
+                  "only reader, fom._log_sum_scores, is unwired: no module calls it (grep "
+                  "2026-11-16; consensus.py names it in a docstring) and "
+                  "indexing/CLAUDE.md § Engines and the FoM panel says it stays unwired, so "
+                  "today it moves nothing returned")),
     Row("rietx.indexing.fom._BOUNDARY_RTOL", "constant", value=1e-09),
     Row("rietx.indexing.kvector._BLOCK", "constant", tier="invariant", value=2000.0,
         evidence=("answer-invariant layout: the degrees each k's windows are shifted by so one "
@@ -5978,32 +6243,83 @@ ROWS: tuple[Row, ...] = (
         evidence=("answer-invariant layout: where an unused window slot sits, past any 2θ, so "
                   "no peak locates it; any value in (180, _BLOCK) gives the same rows "
                   "(test_the_layout_constants_do_not_change_the_rows runs _PAD 300 beside 900)")),
-    Row("rietx.indexing.peakfit._H_POS", "constant", value=1e-05),
-    Row("rietx.indexing.peakfit._H_WIDTH", "constant", value=1e-07),
+    Row("rietx.indexing.peakfit._H_POS", "constant", tier=1, value=1e-05,
+        evidence=("Covered by the same test as _H_WIDTH (tests/test_peak_picking.py), "
+                  "whose docstring names the FCJ node-vector differences; worst column within "
+                  "5e-5")),
+    Row("rietx.indexing.peakfit._H_WIDTH", "constant", tier=1, value=1e-07,
+        evidence=("A numerical setting whose error a test bounds: "
+                  "test_group_jacobian_matches_finite_differences "
+                  "(tests/test_peak_picking.py) holds the analytic Jacobian within 5e-5 "
+                  "of central differences on six shapes including true Voigt and asymmetric "
+                  "FCJ")),
     Row("rietx.indexing.peakfit._SEED_GAUSS_FRACTION", "constant", value=0.8),
-    Row("rietx.indexing.peakfit._SPARROW_DIP_MIN", "constant", value=1e-06),
+    Row("rietx.indexing.peakfit._SPARROW_DIP_MIN", "constant", tier=1, value=1e-06,
+        evidence=("Sparrow's criterion is whether a dip exists; 1e-6 only keeps a rounding "
+                  "ripple on a flat top from counting as one, a numerical floor. No test pins "
+                  "it")),
     Row("rietx.indexing.peaks.MIN_GROUP_POINTS", "constant", value=8),
     Row("rietx.indexing.peaks.TRIAL_GAP_STEPS", "constant", value=3.0),
-    Row("rietx.indexing.peaks._LN2_8", "constant", value=5.545177444479562),
+    Row("rietx.indexing.peaks._LN2_8", "constant", tier=1, value=5.545177444479562,
+        evidence="Arithmetic: FWHM² = 8 ln 2 σ² for a Gaussian"),
     Row("rietx.indexing.priors.CLASSIFY_ATOL_DEG", "constant", value=0.25),
     Row("rietx.indexing.priors.CLASSIFY_RTOL", "constant", value=0.002),
     Row("rietx.indexing.priors.MAX_PRIOR_INDEX", "constant", value=40),
     Row("rietx.indexing.priors.MAX_PRIOR_PASSES", "constant", value=4),
     Row("rietx.indexing.priors.PRIOR_DRIFT_MAX", "constant", value=0.1),
-    Row("rietx.indexing.qspace._VOIGT_OF_AF", "constant", value=(0, 1, 2, 5, 4, 3)),
+    Row("rietx.indexing.qspace._VOIGT_OF_AF", "constant", tier=1, value=(0, 1, 2, 5, 4, 3),
+        evidence=("Arithmetic: (A..F) = (G*₁₁, G*₂₂, G*₃₃, 2G*₂₃, 2G*₁₃, 2G*₁₂) by definition "
+                  "of Q(hkl); read by the metric-basis builder alone, which "
+                  "tests/test_indexing_core.py covers "
+                  "(test_metric_basis_is_integer_and_spans_the_true_cell)")),
     Row("rietx.indexing.quality.VOLUME_ENVELOPE_SLACK", "constant", value=1.5),
     Row("rietx.indexing.reduce.BRAVAIS_OBLIQUITIES", "constant", value=(0.5, 1.0, 2.0, 3.0)),
     Row("rietx.indexing.reduce.BRAVAIS_SYMPREC_SIGMAS", "constant", value=(1.0, 3.0, 10.0)),
     Row("rietx.indexing.reduce.CELL_EQUALITY_CHI2", "constant", value=16.8119),
     Row("rietx.indexing.reduce.CELL_EQUALITY_RELATIVE", "constant", value=0.005),
-    Row("rietx.indexing.reduce.CELL_PINV_RCOND", "constant", value=1e-15),
-    Row("rietx.indexing.reduce.NIGGLI_EPS_RELATIVE", "constant", value=1e-05),
+    Row("rietx.indexing.reduce.CELL_PINV_RCOND", "constant", tier=1, value=1e-15,
+        evidence=("numpy's own pinv default, a numerical floor; "
+                  "tests/test_indexing_reduce_boundaries.py holds that the PSD "
+                  "pseudo-inverse is taken at it and a rounding eigenvalue cannot make "
+                  "chi-squared negative")),
+    Row("rietx.indexing.reduce.NIGGLI_EPS_RELATIVE", "constant", tier=2,
+        evidence=("Grosse-Kunstleve, Sauter & Adams (2004), Acta Cryst. A60, 1-6: § 3 eq. (3), ε "
+                  "= ε_relative·V^(1/3), 'a practical value is' 1e-5; § 5, their Test 3 (a "
+                  "Niggli cell re-set by a unimodular matrix reduces to the same cell) fails at "
+                  "1e-10 on matrices with elements near 50 and passes from 1e-6, on cctbx's "
+                  "implementation.  Three uses read the constant.  (1) reduce_cell's Niggli "
+                  "comparisons and (2) the predicate that checks its result, at one ε as § 3 "
+                  "asks: the paper's value and its test (§ 3 exempts the sign tests of steps "
+                  "A5-A7; whether gemmi does is not checked).  (3) crystallography.setting rule "
+                  "3: (a) is reduce_cell; the monoclinic step ties of (b) and the orthorhombic "
+                  "ordering ties of (c) are rietx's own reuse, which the paper does not test.  "
+                  "Measured on main ad636eb40 at 1e-3, 1e-4, 1e-5, 1e-6, 1e-7, 1e-9 and 1e-10, "
+                  "on 507 synthetic cells with a tie condition offset by 0 to 1e-2·V^(1/3) Å² "
+                  "and 1824 distinct cells read from CIFs, each re-set by 8 matrices, same "
+                  "answer within 1e-4 (Å, °); test_niggli_reduction_is_unimodular_invariant "
+                  "holds the property in the suite.  On matrices with elements up to 100 the "
+                  "Niggli test fails on 31, 19, 1, 2, 4, 30, 70 synthetic and 83, 13, 0, 0, 5, "
+                  "91, 217 read cells in that order of value (Linux x86-64); at 1e-5 every "
+                  "output meets the Niggli conditions; macOS arm64 agrees on every matrix at "
+                  "1e-5 and 1e-6 and differs at 1e-4 and from 1e-7 down.  The monoclinic steps "
+                  "fail on 7, 3, 0, 0, 0, 0, 0 of 143 synthetic cells there.  An orthorhombic "
+                  "tie inside ε keeps the stated order and moves a length by under ε/2a (6e-6 Å "
+                  "in a 5 × 6 × 7 Å cell at 1e-5), below what that test resolves.  Past elements "
+                  "of 100 the six numbers of a re-set cell can sit several ε from its lattice "
+                  "(19 ε measured at 279) and results differ by machine at every value: at 1e-5, "
+                  "of 603 such re-set read cells, 11 (Linux) and 16 (macOS) come back different, "
+                  "1 and 5 of them breaking a Niggli condition, the macOS five as cells of "
+                  "thousands of Å.  Cell geometry only; untested beyond those cells."),
+        value=1e-05),
     Row("rietx.indexing.reduce.SELLING_GATE_RELATIVE", "constant", value=0.05),
     Row("rietx.indexing.reduce.SELLING_GATE_SIGMAS", "constant", value=5.125289625962615),
     Row("rietx.indexing.reduce._SELLING_DEPTH", "constant", value=(1, 2)),
     Row("rietx.indexing.reduce._SELLING_STEPS", "constant", value=1000),
     Row("rietx.indexing.reduce._SETTING_STEPS", "constant", value=200),
-    Row("rietx.indexing.reduce._SETTING_TIE", "constant", value=1e-12),
+    Row("rietx.indexing.reduce._SETTING_TIE", "constant", tier=1, value=1e-12,
+        evidence=("A numerical floor four orders above double rounding; "
+                  "tests/test_indexing_reduce.py::test_rounding_is_not_a_setting_to_re_set "
+                  "holds that rounding-level ties are not re-set")),
     Row("rietx.indexing.screen.SCREEN_WINDOW_LINES", "constant", tier=2,
         evidence="de Wolff's window: M20 is defined on the first 20 observed lines and the "
                  "calculated lines up to the Q of the 20th (de Wolff 1968, J. Appl. Cryst. 1, "
@@ -6067,8 +6383,30 @@ ROWS: tuple[Row, ...] = (
                  "real subtracted deposits pending. A subtracted pattern windowed onto a peak "
                  "cluster, with no empty baseline in range, misfires."),
         approved="2026-10-24"),
-    Row("rietx.io.formats.base.HEAD_BYTES", "constant", value=65536),
-    Row("rietx.io.formats.base.INTEGRAL_TOL", "constant", value=0.001),
+    Row("rietx.io.formats.base.HEAD_BYTES", "constant", tier=1, value=65536,
+        evidence=("a setting that bounds what a dispatch reads, its value set in WP-2006 Ruling 19. "
+                  "tests/test_readers.py::test_the_sniff_window_decides_no_committed_file (slow): "
+                  "at an eighth of it and at eight times it the same pattern reader and the same "
+                  "project reader claim every file under tests/data (.md, .py, .npz, .json and .pov "
+                  "aside), more than 50 of them longer than the window. Domain: evidence inside the "
+                  "first 64 kB; the neighbouring tests put a file's first evidence behind up to 32 "
+                  "kB of preamble and it still reads, which 4 kB did not. A file whose evidence "
+                  "lies deeper goes to a later reader, which refuses it or opens it as columns"),
+        grounds=("No committed file's reader changes from 8 kB to 512 kB.")),
+    Row("rietx.io.formats.base.INTEGRAL_TOL", "constant", tier=1, value=0.001,
+        evidence=("arithmetic on how a rate is stored: a 4-byte float is off by 6e-8 of itself, so "
+                  "up to 1e4 counts y x t comes back within 6e-4 of its integer, and four printed "
+                  "decimals are off by 5e-5 x t, within the bar to 20 s; a scan of 1000 points "
+                  "scaled by a factor that is no whole number misses by 0.03 or more somewhere. "
+                  "Tests: "
+                  "tests/test_readers.py::test_a_rate_is_read_back_as_counts_through_its_storage "
+                  "and ::test_a_scale_that_is_no_counting_time_never_reads_as_counts (at 1e-4 the "
+                  "first fails, at 5e-2 the second). Domain: a 4-byte rate past about 2e4 counts, "
+                  "or four decimals past 20 s, exceeds the bar by storage alone and has its sigma "
+                  "withheld (PATTERN_INTENSITY_SCALED), as the second test holds"),
+        grounds=("The failing side withholds sigma and says so. A scale off by a whole-number "
+                 "factor leaves whole numbers and passes at any tolerance, so no value of this one "
+                 "could catch it.")),
     Row("rietx.io.formats.base.NAMED_RUNS", "constant", tier=1, value=3,
         evidence=("report scope (tier 1's cap clause, ruled 2026-10-21): how many runs or "
                   "lines PATTERN_ROWS_DROPPED, PATTERN_SIGMA_NONPOSITIVE and "
@@ -6078,7 +6416,32 @@ ROWS: tuple[Row, ...] = (
                   "or row (WP-2373). The read pattern and the level do not move. tests/"
                   "test_readers_robust.py::test_separate_runs_are_named_three_at_a_time and "
                   "::test_a_long_where_names_what_the_message_names")),
-    Row("rietx.io.formats.dif._MIN_ROWS", "constant", value=3),
+    Row("rietx.io.formats.dif._MIN_ROWS", "constant", tier=3, value=3,
+        evidence=("how many lines of a .dif with no column names must read as reflections (two "
+                  "numbers, then a whole-number h k l) before it is refused as a peak list. Both "
+                  "sides are counted by "
+                  "tests/test_readers.py::test_three_hkl_rows_are_the_shortest_whole_table_and_no_scan_has_one. "
+                  "Above: the whole table of Fe, V, W or Ni under Cr K-alpha is three lines, so "
+                  "at 4 it would open as a scan. Below: no measured column scan committed holds "
+                  "even one such line, over six laboratories (APS 11-BM, ILL D1B, HFIR HB-2A, LLB "
+                  "G4.1, the CPD round robin's diffractometer, an X'Pert). A row of two or three "
+                  "columns cannot match, so only header lines test the count, and of these six "
+                  "only 11-BM's and D1B's files have any. Two stray lines "
+                  "still open with the lines named "
+                  "(::test_a_dif_is_a_peak_list_from_its_third_hkl_row). Where it fails: "
+                  "diamond's two lines under Cr K-alpha, or a table cut to one or two, open as a "
+                  "scan when the column names are missing; and a scan written as rows of five or "
+                  "more whole-number counts, as FullProf's Ins = 0 is, is refused under this "
+                  "suffix. A headerless list with no h k l columns opens as a "
+                  "scan at any length. A fit refuses fewer than 10 points (model.forward), so "
+                  "under that length the count buys an earlier and clearer message, not a fit "
+                  "prevented. No .dif file is committed"),
+        grounds=("Refining against a table of reflections fits a profile to delta functions and "
+                 "reports a plausible Rwp, so no competent refiner would open one as a scan: the "
+                 "refusal is unanimous and only the count is on trial. The column names decide "
+                 "first; the count speaks only where they are missing. It moves no number of a "
+                 "fit. The figure is rietx's own"),
+        approved="2026-12-23", approved_by="checked"),
     Row("rietx.io.formats.fullprof_ins0._MIN_POINTS", "constant", tier=1, value=4,
         evidence=("the format's own rule: FullProf's Ins = 0 code skips a line whose three "
                   "numbers give fewer than four points (IF(npts < 4) CYCLE, An Introduction "
@@ -6171,7 +6534,18 @@ ROWS: tuple[Row, ...] = (
         evidence=("arithmetic: the median of |z| for a standard normal z, the 0.75 "
                   "quantile, which turns a median absolute value into a standard "
                   "deviation (DER_SNR's 1.482602 is its reciprocal)")),
-    Row("rietx.io.formats.peaklist._MIN_ROWS", "constant", value=8),
+    Row("rietx.io.formats.peaklist._MIN_ROWS", "constant", value=8,
+        evidence=("for the maintainer: the judge found it weak at tier 3 (2026-12-23). A list of "
+                  "8 to dozens of bare rows opens as a scan and nothing says so, a fit refuses "
+                  "fewer than 10 points anyway, and no .pks or .udi file exists here to test "
+                  "either side. A .pks or .udi of plain numeric "
+                  "rows opens as a scan from this many and is refused as a peak list below it. A "
+                  "powder scan never has seven points and a cubic peak list can, so no scan is "
+                  "refused. Where it fails: a headerless numeric peak list of 8 rows or more opens "
+                  "as a scan. "
+                  "tests/test_readers.py::test_a_pks_of_numeric_rows_is_a_scan_from_its_eighth pins "
+                  "both sides. A blind check (2026-12-22) kept the 8 over dropping the count and "
+                  "over 100")),
     Row("rietx.io.instrument_profile.INSTPRM_SHL_FLOOR", "constant", tier=1, value=0.002,
         evidence=("GSAS-II's own floor: max(SH/L, 0.002) at GSASIIpwd.py:1645, :1863 and :2806 "
                   '(GSAS-II 5.8.4); the writer only reports it, at '
@@ -6214,8 +6588,19 @@ ROWS: tuple[Row, ...] = (
                   '(tests/test_gsas2_instprm.py::test_the_reader_takes_gsas2s_variance_to_rietxs_fwhm_squared)')),
     Row("rietx.io.instrument_profile._PRM_PER_RECORD", "constant", tier=1, value=4,
         evidence='format layout: four coefficients to a PRCF continuation record (4E15.6)'),
-    Row("rietx.io.projects.fullprof._CELL_TIE_MULTIPLIER_TOL", "constant", value=1e-06),
-    Row("rietx.io.projects.fullprof._DISPERSION_ATOL_E", "constant", value=0.01),
+    Row("rietx.io.projects.fullprof._DISPERSION_ATOL_E", "constant", tier=1, value=0.01,
+        evidence=("arithmetic: a pair printed to two decimals is off by at most 0.005 e, so any "
+                  "file stating rietx's own f' and f'' to two decimals or more reads; the factor of "
+                  "two over that is a margin. A pair inside the bar is replaced by rietx's and no "
+                  "note says so. That moves a lone atom's |f|^2 by at most 2.5 % (Li) up to "
+                  "sin(theta)/lambda = 0.6 1/A, 0.7 % from Na on, and to back-reflection by at most "
+                  "1.8 % from Na on (Li, whose f0 is then nearly gone, 36 % at Ag Ka), over Z = "
+                  "3-98 at the six anodes "
+                  "(tests/test_projects_fullprof.py::test_the_dispersion_bar_covers_a_printed_pair_and_little_more; "
+                  "FullProf's own Fe at 1.85 A, 0.45 e off, moves it 11 % and is refused). Not "
+                  "checked: how many of FullProf's tabulated pairs fall inside, since no FullProf "
+                  "was at hand"),
+        grounds=("Past the bar the file is refused by name with both pairs, never read as rietx's.")),
     Row("rietx.io.projects.fullprof._MAGNETIC_MATCH_ATOL", "constant", value=0.0001),
     Row("rietx.io.projects.fullprof._NAM_WIDTH", "constant", tier=1, value=4,
         evidence=("format layout: LINE 12's NAM is 'Character A4' (FullProf manual); measured: a "
@@ -6239,11 +6624,46 @@ ROWS: tuple[Row, ...] = (
                  "raises nothing (ruled 2026-12-22, WP-2006)."),
         approved="2026-12-22"),
     Row("rietx.io.projects.fullprof._OCCUPANCY_RTOL", "constant", value=0.005),
-    Row("rietx.io.projects.fullprof._RHOMBOHEDRAL_ANGLE_ATOL", "constant", value=0.01),
-    Row("rietx.io.projects.fullprof._RHOMBOHEDRAL_LENGTH_RTOL", "constant", value=0.001),
+    Row("rietx.io.projects.fullprof._RHOMBOHEDRAL_ANGLE_ATOL", "constant", tier=1, value=0.01,
+        evidence=("a gap: rhombohedral axes have alpha = beta = gamma, the hexagonal setting of the "
+                  "same symbol alpha = 90 and gamma = 120, 30 degrees apart, and a printed angle is "
+                  "rounded at 1e-3 or finer. "
+                  "tests/test_projects_fullprof.py::test_how_far_a_cell_may_stray_and_still_be_rhombohedral_axes "
+                  "pins it from both sides, and ::test_no_hexagonal_cell_reads_as_rhombohedral_axes "
+                  "holds seven hexagonal cells from c/a 0.4 to 8 off rhombohedral axes, gemmi's own "
+                  "choice agreeing on each"),
+        grounds=("Any band from the print's rounding to 30 degrees picks the same setting; a cell "
+                 "past it fits neither and keeps the bare symbol.")),
+    Row("rietx.io.projects.fullprof._RHOMBOHEDRAL_LENGTH_RTOL", "constant", tier=1, value=0.001,
+        evidence=("not what separates the settings: a hexagonal cell with c = a is told apart by "
+                  "its angles (_RHOMBOHEDRAL_ANGLE_ATOL). It bounds how unequal the three edges may "
+                  "be printed, 5e-3 A on 5 A. "
+                  "tests/test_projects_fullprof.py::test_how_far_a_cell_may_stray_and_still_be_rhombohedral_axes "
+                  "pins it from both sides, and ::test_no_hexagonal_cell_reads_as_rhombohedral_axes "
+                  "holds seven hexagonal cells from c/a 0.4 to 8 off rhombohedral axes, gemmi's own "
+                  "choice agreeing on each"),
+        grounds=("A cell with equal angles off 90 and 120 and unequal edges fits no R setting; "
+                 "past the band it keeps the bare symbol.")),
     Row("rietx.io.projects.fullprof._USER_B_ATOL_FM", "constant", value=0.001),
-    Row("rietx.io.projects.topas_input.CALC_POINTS_PER_FWHM", "constant", value=16),
-    Row("rietx.io.projects.topas_input.DEFAULT_RADIUS_MM", "constant", value=217.5),
+    Row("rietx.io.projects.topas_input.CALC_POINTS_PER_FWHM", "constant", tier=1, value=16,
+        evidence=("a numerical setting: TOPAS computes a peak on this grid and joins it by straight "
+                  "lines, so its error is at most 1/N^2 of a Lorentzian's height and ln2/N^2 of a "
+                  "Gaussian's, 3.9e-3 and 2.7e-3 at 16. The bar is the 1 % the TOPAS comparisons "
+                  "are held to; 8 points miss it for both. "
+                  "tests/test_topas_whole_input.py::test_the_calculation_grid_holds_a_peak_to_the_oracle_tolerance "
+                  "measures both and holds every written step to a sixteenth of the narrowest FWHM. "
+                  "TOPAS on the P-spline case: 6.3e-2 off at a step of 1, 2.6e-3 at the 6 this "
+                  "writes"),
+        grounds=("tier 1's numerical-setting clause; it changes how finely TOPAS computes and no "
+                 "parameter.")),
+    Row("rietx.io.projects.topas_input.DEFAULT_RADIUS_MM", "constant", tier='invariant', value=217.5,
+        evidence=("answer-invariant: written only for an instrument that states no radius, where "
+                  "the two axial lengths are ratios of it and TOPAS divides them by the Rs beside "
+                  "them. "
+                  "tests/test_topas_whole_input.py::test_the_radius_written_for_an_instrument_stating_none_cancels "
+                  "gets the same S/L and H/L at 100, 217.5 and 500 mm. A displacement, which would "
+                  "read it, is refused off Bragg-Brentano, whose radius is required "
+                  "(::test_a_displacement_of_a_specimen_that_is_not_flat_is_refused)")),
     Row("rietx.io.projects.topas_input._BESSEL_SWITCH", "constant", tier=1, value=3.75,
         evidence=("published: Abramowitz & Stegun (1964) NBS AMS 55 eqs 9.8.1-9.8.4, the closest TOPAS spelling of e^(-x)(I0 + I1), which has no Bessel function; within 3.6e-8 of i0e + i1e (tests/test_topas_whole_input.py::test_the_written_laue_factor_is_within_its_stated_bound)")),
     Row("rietx.io.projects.topas_input._I0_LARGE", "constant", tier=1, value=(0.39894228, 0.01328592, 0.00225319, -0.00157565, 0.00916281, -0.02057706, 0.02635537, -0.01647633, 0.00392377),
@@ -6318,7 +6738,8 @@ ROWS: tuple[Row, ...] = (
                  "the bank's own range is a design for its own change. "
                  "Ruling: #1548, review round 3 of 2026-11-25 (pullrequestreview-6055554267), "
                  "item 2, where the generality judge confirmed tier 3; a refusal threshold's "
-                 "approval is the maintainer's, the judge's check its evidence. "
+                 "approval is the maintainer's (Mike, #1636, 2026-12-17), the judge's check "
+                 "its evidence. "
                  "Ruled by Mike on PR #2335."),
         approved="2026-12-17"),
     Row("rietx.io.projects.topas_tof._EXACT", "constant", tier=1, value=1e-09,
@@ -8166,7 +8587,7 @@ ROWS: tuple[Row, ...] = (
                   "far below any structural distance")),
     Row("rietx.params.bodies._DEG", "constant", tier=1, value=0.017453292519943295,
         evidence="arithmetic: degrees to radians"),
-    Row("rietx.params.bodies._SNAP_REACH", "constant", tier=1, value=0.00010000000010000001,
+    Row("rietx.params.bodies._SNAP_REACH", "constant", tier=2, value=0.00010000000010000001,
         evidence=("arithmetic: site_orbit's snapped position is the mean of images each within "
                   "SITE_TOL x (1 + _SITE_TOL_SLACK) of the typed site in every fractional "
                   "coordinate (its step-1 test), so the mean is too, and it lies on the site's "
@@ -8178,8 +8599,8 @@ ROWS: tuple[Row, ...] = (
                   "site's plane or line), so the tilt's sine is at most the reach x "
                   "sum |s_i| / sum s_i^2. It replaces the comparison of that sine with "
                   "SITE_TOL itself (#1226). Its tier follows SITE_TOL's: the value is SITE_TOL "
-                  "x (1 + _SITE_TOL_SLACK), both still unaudited, and the derivation has no "
-                  "free factor, so it takes whatever tier SITE_TOL is given "
+                  "x (1 + _SITE_TOL_SLACK), the slack tier 1, and the derivation has no "
+                  "free factor, so it takes SITE_TOL's tier, 2 "
                   "(docs/milestones/generality.md, The rule). Tested: a CO2-like body (C-O 1.16 A) on the "
                   "P n m a mirror with an O typed up to SITE_TOL/2 off it builds at b = 6 and "
                   "20 A, as one along the P 1 2 1 2-fold does, both refused on main; a body "
@@ -8977,11 +9398,15 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.schemas.indexing.PAIR_CLUSTER_HALF_WIDTH_DEG", "constant", value=0.01),
     Row("rietx.schemas.indexing.PAIR_MAX_M", "constant", value=8),
     Row("rietx.schemas.indexing.PAIR_MAX_P", "constant", value=0.01),
-    Row("rietx.schemas.indexing.PAIR_MIN_CLUSTERED", "constant", value=3),
+    Row("rietx.schemas.indexing.PAIR_MIN_CLUSTERED", "constant", tier=2, value=3,
+        evidence=("Dong (1999) §3 asks for at least three reflection pairs with close zero "
+                  "shifts")),
     Row("rietx.schemas.indexing.PAIR_MIN_Z", "constant", value=4.0),
     Row("rietx.schemas.indexing.PAIR_NULL_REPLICATES", "constant", value=200),
     Row("rietx.schemas.indexing.PAIR_REFUTE_K_FRACTION", "constant", value=0.6),
-    Row("rietx.schemas.indexing.PAIR_WINDOW_DEG", "constant", value=0.2),
+    Row("rietx.schemas.indexing.PAIR_WINDOW_DEG", "constant", tier=2, value=0.2,
+        evidence=("Dong (1999) §3's own window, used there to find 11 pairs on a pattern "
+                  "carrying −0.182°")),
     Row("rietx.schemas.indexing.PEAK_ALIAS_RATIO_RANGE", "constant", value=(0.25, 4.0)),
     Row("rietx.schemas.indexing.PEAK_ALIAS_TOL_FWHM_FRAC", "constant", value=0.3),
     Row("rietx.schemas.indexing.PEAK_ASSUMED_ESD_DEG", "constant", value=0.02),
@@ -8989,14 +9414,21 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.schemas.indexing.PEAK_AXIAL_TAIL_MAX_FWHM", "constant", value=3.5),
     Row("rietx.schemas.indexing.PEAK_DETECT_SEPARATION_FWHM_FRAC", "constant", value=0.25),
     Row("rietx.schemas.indexing.PEAK_FDR_Q", "constant", value=0.01),
-    Row("rietx.schemas.indexing.PEAK_KEEP_COMPONENT_MIN_DELTA_BIC", "constant", value=6.0),
+    Row("rietx.schemas.indexing.PEAK_KEEP_COMPONENT_MIN_DELTA_BIC", "constant", tier=2, value=6.0,
+        evidence=("Kass & Raftery (1995): 6 is the edge of the strong band, cited in "
+                  "schemas/indexing.py; the statistic is report.layer2.delta_bic")),
     Row("rietx.schemas.indexing.PEAK_MAX_RESEED_PASSES", "constant", value=2),
     Row("rietx.schemas.indexing.PEAK_MIN_HEIGHT_SIGMA", "constant", value=5.0),
     Row("rietx.schemas.indexing.PEAK_MIN_PROMINENCE_SIGMA", "constant", value=3.0),
     Row("rietx.schemas.indexing.PEAK_MIN_USABLE_LINES", "constant", value=20),
     Row("rietx.schemas.indexing.PEAK_NO_INTENSITY_SIGMA", "constant", value=1.0),
     Row("rietx.schemas.indexing.PEAK_POSITION_BOUND_FWHM", "constant", value=0.5),
-    Row("rietx.schemas.indexing.PEAK_POSITION_ESD_MAX_DEG", "constant", value=180.0),
+    Row("rietx.schemas.indexing.PEAK_POSITION_ESD_MAX_DEG", "constant", tier=1, value=180.0,
+        evidence=("The bar is the axis: 2θ spans at most 180°, so an esd of 180° admits every "
+                  "angle and the line locates nothing; measured, the next-worst esd is "
+                  "0.868°, 207× inside, and the one line it drops moved FAP's cell 1 376 ppm "
+                  "(WP-1442). Unanimity: none found who would match on a line of unbounded "
+                  "position")),
     Row("rietx.schemas.indexing.PEAK_REFUTED_SIGMA", "constant", value=3.0),
     Row("rietx.schemas.indexing.PEAK_SATELLITE_MAX_RATIO", "constant", value=0.25),
     Row("rietx.schemas.indexing.PEAK_SATELLITE_NEAR_FWHM", "constant", value=1.5),
@@ -9426,7 +9858,12 @@ ROWS: tuple[Row, ...] = (
                   "general 16, a cell 1e-9 relative from a = b gives the same index, "
                   "and one 5e-3 off gives 16 again")),
     Row("rietx.solve.cost.NAMED_REFLECTIONS", "constant", value=5),
-    Row("rietx.solve.cost.NUISANCE_RCOND", "constant", value=1e-12),
+    Row("rietx.solve.cost.NUISANCE_RCOND", "constant", tier=1, value=1e-12,
+        evidence=("A numerical floor on a unit-diagonal matrix; "
+                  "tests/test_solve_cost.py::test_chi2_does_not_depend_on_the_impurity_s_stored_scale "
+                  "holds chi-squared unmoved over eight decades of a nuisance column's scale, "
+                  "and :205-231 holds the cost to 1e-13 against an independent pinv at the "
+                  "same cut")),
     Row("rietx.solve.chemistry.OCCUPANCY_MAX_DENOMINATOR", "constant", tier=3, value=12,
         evidence=("#1016 review round 4 (2026-10-23), the maintainer's suggestion: q <= 12 "
                   "holds 1/2, 1/3, 1/4, 1/6, 1/8 and 1/12. No tool surveyed reads a printed "
@@ -9546,7 +9983,7 @@ ROWS: tuple[Row, ...] = (
                  "stated before these fits and not read off them; the count says the starts "
                  "ended apart, not that the data choose between them. Provisional, untested "
                  "beyond synthetic k = 0 neutron P n m a sets of two and four magnetic sites "
-                 "(the B12 clause, ruled 2026-10-19; this row ruled 2026-11-25)."),
+                 "(the B12 clause, ruled 2026-10-19; this row ruled by Mike on #1726 (2026-11-25))."),
         approved="2026-11-25"),
     Row("rietx.strategy.magnetic.SOLVE_RELEASE_FRACTION", "constant", tier=3, value=0.05,
         evidence=("WP-1327: Ba6Co6 (GSAS-II Magnetic-III tutorial, not vendored), released from "
@@ -9627,16 +10064,20 @@ ROWS: tuple[Row, ...] = (
                   "b: start-invariant from 0.3 and 0 on five lab patterns from three families "
                   "(NIST LaB6, GSAS-II FAP, CPD corundum, fluorite, zincite), every Biso, scale "
                   "and b within 2.7e-3 of the smaller esd (tests/test_seed_invariance.py). "
-                  "Pitschke's c: not start-invariant, from 0 CPD zincite lands in the turned-over "
-                  "regime (scale x2.1, ROUGHNESS_OUTSIDE_REGIME) and corundum's Biso moves 0.26 "
-                  "esd; no program supplies a Pitschke start (FullProf's examples start at "
+                  "Pitschke's c: start-invariant from 0.3 and 0 on the same five since WP-2412, "
+                  "within 0.039 plain esd (2026-12-22, Windows x86-64); before it, rounding moved "
+                  "tau at c = 0 and corundum's Biso by up to 0.8 esd. WP-2002 recorded zincite "
+                  "once in the turned-over regime from 0 (scale x2.1, ROUGHNESS_OUTSIDE_REGIME), "
+                  "not reproduced since; a tau started at 0.3 reaches both; no program supplies a Pitschke start (FullProf's examples start at "
                   "1.2-1.5; docs/practice.md); suggest.SUGGEST_SEED_ROUGHNESS and "
                   "viz.compare's two roughness variants take it by reference since the B14 lift"),
-        grounds=("Suortti's start is answer-invariant and Pitschke's is kept at 0.3 because "
-                 "from 0.3 the fit reaches the switched-off branch inside the model's valid "
-                 "range, while from 0 the lower chi2 is one the model flags as invalid (the "
-                 "sixth round's Q3, ruled (c) 2026-10-21: one number in the code, the two models "
-                 "recorded apart)."),
+        grounds=("Both starts are answer-invariant, and Pitschke's stays at 0.3 because from "
+                 "0.3 the fit reached the switched-off branch inside the model's valid range "
+                 "when from 0 it reached a lower chi2 the model flags as invalid (the sixth "
+                 "round's Q3, ruled (c) 2026-10-21: one number in the code, the two models "
+                 "recorded apart); since WP-2412 the two starts agree and nothing measured "
+                 "favours another value; at c = 0 tau has no effect, so a start off zero lets the "
+                 "data weigh both."),
         approved="2026-10-21"),
     Row("rietx.strategy.staged.STEPHENS_CONE_TOL", "constant", tier=1, value=1e-09,
         evidence=("numerical floor: absorbs last-bit disagreement between the solver's and the "
@@ -10656,9 +11097,19 @@ ROWS: tuple[Row, ...] = (
         value=(1,),
         evidence=("definition: (1,) is the first-order hypothesis H ± k; (2,) or (3,) scores 2k "
                   "or 3k as its own hypothesis (issue #795, K1a)")),
-    Row("rietx.indexing.workflow.index_pattern:peaks", "default", value=None),
-    Row("rietx.indexing.workflow.index_pattern:data", "default", value=None),
-    Row("rietx.indexing.workflow.index_pattern:instrument", "default", value=None),
+    Row("rietx.indexing.workflow.index_pattern:peaks", "default", tier="caller", ambiguity=1, value=None,
+        evidence=("The caller's input: supplying a list or a pattern is the caller's act, and "
+                  "the picker's own numbers have their own rows in indexing/pick.py and "
+                  "indexing/peaks.py. Dated grep, 2026-12-22: no default path under src/ sets "
+                  "it unasked")),
+    Row("rietx.indexing.workflow.index_pattern:data", "default", tier="caller", ambiguity=1, value=None,
+        evidence=("The caller's input; the package chooses nothing at this seat, and what a "
+                  "missing pattern costs is reported (INDEX_NOT_VALIDATED). Dated grep, "
+                  "2026-12-22: no default path under src/ sets it unasked")),
+    Row("rietx.indexing.workflow.index_pattern:instrument", "default", tier="caller", ambiguity=1, value=None,
+        evidence=("The caller's input; None with no peaks raises rather than assuming a "
+                  "wavelength. Dated grep, 2026-12-22: no default path under src/ sets it "
+                  "unasked")),
     Row("rietx.indexing.workflow.index_pattern:spec", "default", value=None),
     Row("rietx.indexing.workflow.index_pattern:preset", "default", value=None),
     Row("rietx.indexing.workflow.index_pattern:engines", "default", value=None),
@@ -10666,24 +11117,56 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.indexing.workflow.index_pattern:shift_from_pairs", "default", value=True),
     Row("rietx.indexing.workflow.index_pattern:validate", "default", value=True),
     Row("rietx.indexing.workflow.index_pattern:check_top", "default", value=None),
-    Row("rietx.indexing.workflow.index_pattern:two_theta_limits", "default", value=None),
+    Row("rietx.indexing.workflow.index_pattern:two_theta_limits", "default", tier="caller", ambiguity=1, value=None,
+        evidence=("Off by default: None narrows nothing, and a range is the caller's declared "
+                  "act; the package chooses nothing inside it. Dated grep, 2026-12-22: no "
+                  "default path under src/ sets it unasked")),
+    Row("rietx.indexing.workflow.index_pattern:flag_contamination", "default", tier=3,
+        ambiguity=1, value=True,
+        evidence=("hands pick_peaks its own default; the rule behind it is the "
+                  "PEAK_CONTAMINATION_LINE and GHOST_* rows"),
+        grounds=("Leaves K-beta and W L-alpha copies out of the search unless the caller "
+                 "declares a monochromator or passes False; the result says which lines "
+                 "went. Dissenter: a caller at a synchrotron near a tube's wavelength. "
+                 "Approved by the maintainer 2026-12-22 (WP-2007, WP file, Rulings). Domain: "
+                 "tested only on copper lab data; detection proven only on simulated "
+                 "leaks."),
+        approved="2026-12-22"),
     Row("rietx.indexing.workflow.index_pattern:formula", "default", tier="caller", ambiguity=1,
         value=None,
         evidence=("opt-in: formula=None by default; a formula is recorded on the result and "
                   "as each candidate's formula_units, and moves no search, rank or grade "
                   "(WP-2030 withdrew INDEX_Z_NOT_INTEGER, which fired on 12 of 16 true "
                   "inorganic cells)")),
-    Row("rietx.indexing.workflow.index_pattern:temperature", "default", value=298.0),
-    Row("rietx.indexing.workflow.index_pattern:events", "default", value=None),
-    Row("rietx.indexing.workflow.index_pattern:cancel", "default", value=None),
+    Row("rietx.indexing.workflow.index_pattern:temperature", "default", tier=2, ambiguity=1, value=298.0,
+        evidence=("Used only once the formula switch is on, so tiered on its own: 298 K is "
+                  "the temperature Hofmann (2002) tabulates his volumes at (Table 2's caption "
+                  "and § 3, crystallography/atomic_volume.py, TABLE_TEMPERATURE). It "
+                  "moves the reported formula_units only")),
+    Row("rietx.indexing.workflow.index_pattern:events", "default", tier="caller", ambiguity=1, value=None,
+        evidence=("Off by default; an event sink is the caller's, and the stream (provisional "
+                  "cells, per-system consensus) moves nothing in the returned result. Dated "
+                  "grep, 2026-12-22: no default path under src/ sets it unasked")),
+    Row("rietx.indexing.workflow.index_pattern:cancel", "default", tier="caller", ambiguity=1, value=None,
+        evidence=("Off by default; a token is the caller's, and a cancelled run returns a "
+                  "complete result over what it reached. Dated grep, 2026-12-22: no default "
+                  "path under src/ sets it unasked")),
     Row("rietx.indexing.engines.SearchSpec:systems", "default", value=("cubic", "hexagonal", "trigonal", "tetragonal", "orthorhombic", "monoclinic", "triclinic")),
-    Row("rietx.indexing.engines.SearchSpec:centrings", "default", value=None),
+    Row("rietx.indexing.engines.SearchSpec:centrings", "default", tier=1, ambiguity=1, value=None,
+        evidence=("Physics: CENTRINGS lists the fourteen Bravais lattices in conventional "
+                  "settings (cubic P I F, trigonal P R, tetragonal P I, orthorhombic P C I F, "
+                  "monoclinic P C, hexagonal and triclinic P); a centred filter prunes rather "
+                  "than adds work")),
     Row("rietx.indexing.engines.SearchSpec:min_d_axis", "default", value=2.0),
-    Row("rietx.indexing.engines.SearchSpec:max_d_axis", "default", value=25.0),
+    Row("rietx.indexing.engines.SearchSpec:max_d_axis", "default", tier=2, ambiguity=2, value=25.0,
+        evidence=("DEFAULT_MAX_D_AXIS by reference: 25 A in DICVOL06 and TREOR90 "
+                  "(docs/practice.md; generality.md, 2026-12-22)")),
     Row("rietx.indexing.engines.SearchSpec:min_volume", "default", value=15.0),
     Row("rietx.indexing.engines.SearchSpec:max_volume", "default", value=None),
     Row("rietx.indexing.engines.SearchSpec:n_unindexed", "default", value=None),
-    Row("rietx.indexing.engines.SearchSpec:n_search_lines", "default", value=20),
+    Row("rietx.indexing.engines.SearchSpec:n_search_lines", "default", tier=2, ambiguity=2, value=20,
+        evidence=("DEFAULT_SEARCH_LINES by reference: TREOR90 (19, at most 20) and McMaille "
+                  "(docs/practice.md; generality.md, 2026-12-22)")),
     Row("rietx.indexing.engines.SearchSpec:k_sigma", "default", value=3.0),
     Row("rietx.indexing.engines.SearchSpec:shift_allowance_deg", "default", value=0.0),
     Row("rietx.indexing.engines.SearchSpec:shift_template", "default", value=None),
@@ -10691,8 +11174,15 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.indexing.engines.SearchSpec:total_budget_seconds", "default", value=None),
     Row("rietx.indexing.engines.SearchSpec:max_candidates", "default", value=12),
     Row("rietx.indexing.engines.SearchSpec:seed", "default", value=0),
-    Row("rietx.indexing.engines.SearchSpec:prior_cells", "default", value=()),
-    Row("rietx.indexing.engines.SearchSpec:prior_spacegroups", "default", value=()),
+    Row("rietx.indexing.engines.SearchSpec:prior_cells", "default", tier="caller", ambiguity=1, value=(),
+        evidence=("Off by default: a prior is the caller's declared knowledge; it steers and "
+                  "never gates, and the numbers used once it is on (priors.py constants) have "
+                  "their own rows. Dated grep, 2026-12-22: no default path under src/ sets it "
+                  "unasked")),
+    Row("rietx.indexing.engines.SearchSpec:prior_spacegroups", "default", tier="caller", ambiguity=1, value=(),
+        evidence=("Off by default, as prior_cells; INDEX_PRIOR_USED records what was "
+                  "supplied. Dated grep, 2026-12-22: no default path under src/ sets it "
+                  "unasked")),
     Row("rietx.solve.workflow.solve_structure:composition", "default", tier="caller", ambiguity=1, value=None,
         evidence=("opt-in: composition=None declares no composition; exactly one of composition= and units= is the caller's (solve_structure refuses both or neither), and the composition is atoms per cell by species. Dated grep, 2026-11-24: nothing under src/ calls solve_structure, so no default path reaches this switch")),
     Row("rietx.solve.workflow.solve_structure:units", "default", tier="caller", ambiguity=1, value=None,
@@ -10734,6 +11224,83 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.crystallography.representation.subgroups.maximal:supercell", "default", tier="caller",
         ambiguity=1, value=None,
         evidence="off by default; a caller names the cell whose translations every subgroup keeps"),
+    Row("rietx.crystallography.representation.distortion.distortion_basis:reference", "default", tier=3, ambiguity=3, value="parent",
+        evidence=("a convention, not a threshold: the metric the modes are orthonormal in.  Ground: the "
+                  "unstrained reference metric (Orobengoa et al. 2009, J. Appl. Cryst. 42, 820, "
+                  "sec. 2.2, p. 822; ruled on #286).  Not invariant: the two references differ by "
+                  "the parent-symmetric part of the strain, a pure scale a_parent/a_rms for a cubic "
+                  "parent; for a lower one each free edge has its own ratio, one amplitude can mix "
+                  "them, and a free angle enters too, so the gap grows with how far the stated "
+                  "parent cell is from the child's.  reference_strain reads the edges only: a "
+                  "P 1 2/m 1 parent stated at beta = 115 deg for a child at 100 deg reads zero there "
+                  "while one amplitude is x0.930 of \"average\".  Measured: \"parent\" reproduces the SrZrO3 "
+                  "Pnma amplitudes printed in Perez-Mato et al. 2010's supplementary material "
+                  "(Acta Cryst. A66, 558) to every printed digit, \"average\" reads them x0.9890; "
+                  "LaMnO3 Pnma on a 3.9 A parent, \"parent\" reads x0.99087 of \"average\".  "
+                  "Dissenter: a user whose parent has no measured cell (a virtual one such as LaMnO3 at 300 K), "
+                  "whose guessed edge rescales every amplitude, and who wants \"average\"."),
+        grounds=("The stated parent cell is what AMPLIMODES measures amplitudes in (Orobengoa et al. "
+                 "2009 p. 822: an unstrained parent lattice), and \"average\" is one keyword away for a "
+                 "parent with no measured cell.  Whether the stated cell was measured is outside the "
+                 "pattern; reference_strain reports the strain of the parent's edges beside A_tau, not of "
+                 "a free angle.  Perovskites only, untested beyond them.  Ruled by Mike on PR #2010."),
+        approved="2026-12-15"),
+    Row("rietx.crystallography.representation.distortion.mode_amplitudes:reference", "default", tier=3, ambiguity=3, value="parent",
+        evidence=("passed to distortion_basis; as rietx.crystallography.representation.distortion.distortion_basis:reference"),
+        grounds=("As distortion_basis:reference, which it passes through.  Ruled by Mike on PR #2010."),
+        approved="2026-12-15"),
+    Row("rietx.crystallography.representation.distortion.mode_amplitudes:tolerance", "default", tier=3, ambiguity=1, value=1.5,
+        evidence=("the largest displacement (A) a child atom is paired across.  Ground: "
+                  "Orobengoa et al. 2009, J. Appl. Cryst. 42, 820, pp. 826-827: the tolerance "
+                  "length limits the allowed atomic displacements, and \"reasonable values will "
+                  "rarely exceed 1 A\".  A lower cap would refuse a large-amplitude child: the largest "
+                  "measured in a published one is 0.91 A (1.5 A clears it by 1.64), BiCoO3 P4mm (Oka "
+                  "et al. 2010, J. Am. Chem. Soc. 132, 9438) with Bi on the parent's site and a "
+                  "parent of the child's volume; "
+                  "PbVO3 P4mm (Belik et al. 2005, Chem. Mater. 17, 269) reads 0.86 A the same way.  Two "
+                  "more structure types: alpha-cristobalite from Fd-3m 0.64 A (Lee & Xu 2019, Acta "
+                  "Cryst. B75, 160), VO2 P2_1/c from rutile 0.22 A (Rogers 1993, Powder Diffr. 8, 240), "
+                  "whose nearest wrong setting pairs at 1.57 A and is refused.  Refusing a pairing "
+                  "across several A is unanimous; the value is not.  A user at the cited 1 A would check "
+                  "a pairing between 1 and 1.5 A, which passes here, and one whose correct polar child "
+                  "is stated at another origin along its free axis would want a higher cap, since the "
+                  "figure is read before the mean shift is removed: KNiCl3 P6_3cm reads "
+                  "0.80 A as printed, 1.39 A moved by 0.10 c, and is refused at 1.51 A moved by "
+                  "0.12 c, one crystal with one set of amplitudes."),
+        grounds=("Orobengoa et al. 2009 pp. 826-827 give \"rarely exceed 1 A\" for the tolerance length; "
+                 "the value 1.5 is rietx's own.  Measured by a census of the largest pairing distance "
+                 "(the figure compared with the tolerance, before the mean shift) over three structure "
+                 "types, development data and not pinned by a test: perovskites 0.19-0.46 A (LaMnO3 and "
+                 "SrZrO3 Pnma from the Perez-Mato et al. 2010 supplementary material, LaMnO3 Pnma from a "
+                 "published neutron-data CIF, NaTaO3 P4/mbm); the hexagonal ABX3 type, KNiCl3 P6_3cm, "
+                 "0.80 A (0.52 A after the mean shift, since a polar group's free origin adds to the "
+                 "figure); alpha-quartz P3_221, 0.40 A, a child built from a published structure in the "
+                 "tests' parent and not shipped.  1.5 A clears each by a factor of 1.87 or more.  Failing "
+                 "side: wrong quartz settings pair at 1.59 A or more and are refused, the nearest 1.06 times "
+                 "the cap; a pairing between 1 and 1.5 A passes silently.  Untested beyond these three "
+                 "types and those the evidence names.  Ruled by Mike on PR #2010."),
+        approved="2026-12-15"),
+    Row("rietx.crystallography.representation.distortion.displacive_statement:child", "default", tier="caller", ambiguity=1, value=None,
+        evidence=("not given: the call names child and transform, or candidate=, and is refused "
+                  "with a ValueError naming both forms when it names neither or both")),
+    Row("rietx.crystallography.representation.distortion.displacive_statement:transform", "default", tier="caller", ambiguity=1, value=None,
+        evidence="not given: as displacive_statement:child, which it travels with"),
+    Row("rietx.crystallography.representation.distortion.displacive_statement:candidate", "default", tier="caller", ambiguity=1, value=None,
+        evidence="not given: as displacive_statement:child, the other form of the call"),
+    Row("rietx.crystallography.representation.distortion.displacive_statement:seed", "default", tier="invariant", ambiguity=1, value=0.01,
+        evidence=("the constant rietx.crystallography.representation.distortion.DISTORTION_SEED as a keyword, answer-invariant by the same "
+                  "measured margin: tests/test_displacive_statement.py::"
+                  "test_the_seed_magnitude_does_not_move_the_answer")),
+    Row("rietx.crystallography.representation.distortion.displacive_statement:reference", "default", tier=3, ambiguity=3, value="parent",
+        evidence=("as rietx.crystallography.representation.distortion.distortion_basis:reference; a parent "
+                  "stated by an operator list has no parent_cell, so reference_strain() raises for its child "
+                  "and no strain is reported beside the amplitudes"),
+        grounds=("As distortion_basis:reference, which it passes through.  Ruled by Mike on PR #2010."),
+        approved="2026-12-15"),
+    Row("rietx.crystallography.representation.distortion.displacive_statement:tolerance", "default", tier=3, ambiguity=1, value=1.5,
+        evidence=("as rietx.crystallography.representation.distortion.mode_amplitudes:tolerance, on the child= route's pairing"),
+        grounds=("As mode_amplitudes:tolerance, whose pairing the child= route uses.  Ruled by Mike on PR #2010."),
+        approved="2026-12-15"),
     Row("rietx.crystallography.setting.standard_setting:origin_choice", "default", tier=2,
         ambiguity=1, value=2,
         evidence=("Parthé & Gelato (1984) Acta Cryst. A40, 169, p. 172 rule 2(c), page-verified: the "
@@ -10752,8 +11319,9 @@ ROWS: tuple[Row, ...] = (
                   "cell; orthorhombic a ≤ b ≤ c over the affine normaliser, Burzlaff & Zimmermann "
                   "1980); the monoclinic glide and C groups' best cell for cell choice 1, Parthé & "
                   "Gelato (1985) Acta Cryst. A41, 142, Table 1 p. 146 and Figs. 3(a), 4(a), "
-                  "page-verified; its ε is indexing.reduce.NIGGLI_EPS_RELATIVE, Grosse-Kunstleve et "
-                  "al. 2004; False stops at rule 2")),
+                  "page-verified; its ε is indexing.reduce.NIGGLI_EPS_RELATIVE (Grosse-Kunstleve et "
+                  "al. 2004 tested it for the Niggli reduction; the monoclinic step ties and the "
+                  "orthorhombic ordering ties are rietx's reuse); False stops at rule 2")),
     # suggestion: 197
     Row("ABSORPTION_ESTIMATE_UNAVAILABLE.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=("arithmetic: names the field that takes the value by hand, and the one "
@@ -11232,7 +11800,14 @@ ROWS: tuple[Row, ...] = (
     Row("PAWLEY_OVERLAP_UNRESOLVED.suggestion", "suggestion", value=1),
     Row("PEAK_ASYMMETRY_UNMODELLED.suggestion", "suggestion", value=1),
     Row("PEAK_AXIAL_TAIL.suggestion", "suggestion", value=1),
-    Row("PEAK_CONTAMINATION_LINE.suggestion", "suggestion", value=1),
+    Row("PEAK_CONTAMINATION_LINE.suggestion", "suggestion", tier=3, value=1,
+        evidence=("says when leaving the lines out is right, when it is not, and the exact "
+                  "calls that keep them; it names no cause the data cannot show"),
+        grounds=("The way back the maintainer asked for with his approval of the exclusion, "
+                 "2026-12-22: \"make sure agentic callers can use/unuse it correctly\" "
+                 "(WP-2007). Domain: tested only on copper lab data; detection proven only on "
+                 "simulated leaks."),
+        approved="2026-12-22"),
     Row("PEAK_EXPECTED_FALSE_LINES.suggestion", "suggestion", value=1),
     Row("PEAK_KALPHA2_ALIAS.suggestion", "suggestion", value=1),
     Row("PEAK_KALPHA2_RESIDUAL.suggestion", "suggestion", value=1),
@@ -11641,8 +12216,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "PEAK_ASYMMETRY_UNMODELLED.suggestion",
     "PEAK_AXIAL_TAIL",
     "PEAK_AXIAL_TAIL.suggestion",
-    "PEAK_CONTAMINATION_LINE",
-    "PEAK_CONTAMINATION_LINE.suggestion",
     "PEAK_EXPECTED_FALSE_LINES",
     "PEAK_EXPECTED_FALSE_LINES.suggestion",
     "PEAK_KALPHA2_ALIAS",
@@ -11705,23 +12278,14 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.background.diagnostics.DEAD_LEVEL_FRACTION",
     "rietx.background.diagnostics.DEAD_LEVEL_WINDOW_DEG",
     "rietx.background.diagnostics.DEAD_WEIGHT_RATIO_MIN",
-    "rietx.background.diagnostics.GHOST_ESD_MAX_DEG",
-    "rietx.background.diagnostics.GHOST_MATCH_K",
-    "rietx.background.diagnostics.GHOST_MIN_PARENTS",
-    "rietx.background.diagnostics.GHOST_N_PARENTS",
-    "rietx.background.diagnostics.GHOST_RATIO_RANGE",
-    "rietx.background.diagnostics.GHOST_RATIO_TOL",
-    "rietx.background.diagnostics.GHOST_TOL_DEG",
     "rietx.background.diagnostics.SAMPLING_HEIGHT_FRACTION",
     "rietx.background.diagnostics.SAMPLING_PROMINENCE_SIGMA",
-    "rietx.background.diagnostics._ANODE_MATCH_TOL",
     "rietx.background.diagnostics._DEAD_INTERVAL_DECIMALS",
     "rietx.background.diagnostics._DEAD_REPAIR_PASSES",
     "rietx.crystallography.cif.CIF_STATED_MULTIPLICITY_SNAP_TOL",
     "rietx.crystallography.cif.DUPLICATE_U_TOLERANCE",
     "rietx.crystallography.cif.OCCUPANCY_TOLERANCE",
     "rietx.crystallography.dispersion.LINE_DISPERSION_TOL",
-    "rietx.crystallography.dispersion.NEAR_EDGE_EV",
     "rietx.crystallography.magcif.MOMENT_FORM_AGREEMENT_MU_B",
     "rietx.crystallography.magnetic.isotropy.CROSS_IRREP_DRAWS",
     "rietx.crystallography.magnetic.isotropy.DEFAULT_CELL_SCALE",
@@ -11734,7 +12298,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.crystallography.magnetic.scattering.INVARIANCE_MOMENT_TOL",
     "rietx.crystallography.magnetic.scattering.INVARIANCE_POS_TOL",
     "rietx.crystallography.magnetic.scattering.METRIC_TOL",
-    "rietx.crystallography.magnetic.supercell.CHILD_SITE_TOL",
     "rietx.crystallography.representation.distortion._PROBE_AMPLITUDE",
     "rietx.crystallography.representation.distortion._PROBE_SYMPREC",
     "rietx.crystallography.representation.distortion._RANK_TOL",
@@ -11743,14 +12306,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.crystallography.representation.modes.MODE_ATOL",
     "rietx.crystallography.representation.modes.POSITION_ATOL",
     "rietx.crystallography.representation.order_parameter.ISOTROPY_ATOL",
-    "rietx.crystallography.spherical_harmonics._TOL",
-    "rietx.crystallography.symmetry.SITE_TOL",
-    "rietx.crystallography.symmetry._SNAP_MESSAGE_SITES",
-    "rietx.gui.imports.MAX_UPLOAD_BYTES",
-    "rietx.gui.imports.PREVIEW_POINTS",
-    "rietx.gui.symmetry.LETTER_CACHE",
-    "rietx.gui.symmetry.ORBIT_COLLISION_TOL",
-    "rietx.gui.symmetry.POSITION_TOL",
     "rietx.indexing.ambiguity.AMBIGUITY_DISCREPANCY_SLACK",
     "rietx.indexing.ambiguity.AMBIGUITY_EXTEND_FACTOR",
     "rietx.indexing.ambiguity.MAX_AMBIGUITY_INDEX",
@@ -11762,9 +12317,7 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.indexing.diagnostics.BRAGG_BRENTANO_CELL_PPM",
     "rietx.indexing.diagnostics.WIDTH_MISMATCH_RATIO",
     "rietx.indexing.dichotomy.ACCEPT_SPACING_FRAC",
-    "rietx.indexing.dichotomy.ANGLE_STEP_DEG",
     "rietx.indexing.dichotomy.ANNEAL_FACTOR",
-    "rietx.indexing.dichotomy.AXIS_STEP",
     "rietx.indexing.dichotomy.DEDUP_EVERY",
     "rietx.indexing.dichotomy.MAX_ANGLE_COSINE",
     "rietx.indexing.dichotomy.MAX_ASSIGN_PASSES",
@@ -11773,41 +12326,30 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.indexing.dichotomy.MAX_TRIAL_HKL",
     "rietx.indexing.dichotomy._SAME_BOX_RTOL",
     "rietx.indexing.engines.ANCHOR_LINES",
-    "rietx.indexing.engines.CEILING_GRANULARITY_SECONDS",
-    "rietx.indexing.engines.DEDUP_STACK_FIRST",
     "rietx.indexing.engines.DEDUP_VOLUME_RTOL",
     "rietx.indexing.engines.DEFAULT_BUDGET_SECONDS",
     "rietx.indexing.engines.DEFAULT_MAX_CANDIDATES",
-    "rietx.indexing.engines.DEFAULT_MAX_D_AXIS",
     "rietx.indexing.engines.DEFAULT_MIN_D_AXIS",
     "rietx.indexing.engines.DEFAULT_MIN_VOLUME",
     "rietx.indexing.engines.DEFAULT_N_UNINDEXED",
-    "rietx.indexing.engines.DEFAULT_SEARCH_LINES",
     "rietx.indexing.engines.DEFAULT_UNKNOWN_SHIFT_DEG",
     "rietx.indexing.engines.DEFAULT_VOLUME_CEILING",
     "rietx.indexing.engines.ENGINE_POOL_MULTIPLE",
     "rietx.indexing.engines.INLIER_DOF_MARGIN",
     "rietx.indexing.engines.INLIER_FRACTION",
     "rietx.indexing.engines.MAX_PREDICTED_REFLECTIONS",
-    "rietx.indexing.engines.MEASURED_TYPICAL_SECONDS",
-    "rietx.indexing.engines.MEASURED_VALIDATION_SECONDS",
     "rietx.indexing.engines.MIN_AGREEMENT",
     "rietx.indexing.engines.PROVISIONAL_STREAM_TOP",
     "rietx.indexing.engines.QUICK_TOTAL_BUDGET_SECONDS",
     "rietx.indexing.engines.SAME_SOLUTION_RTOL",
     "rietx.indexing.engines.SEARCH_POOL_MULTIPLE",
     "rietx.indexing.engines.SearchSpec:budget_seconds",
-    "rietx.indexing.engines.SearchSpec:centrings",
     "rietx.indexing.engines.SearchSpec:k_sigma",
     "rietx.indexing.engines.SearchSpec:max_candidates",
-    "rietx.indexing.engines.SearchSpec:max_d_axis",
     "rietx.indexing.engines.SearchSpec:max_volume",
     "rietx.indexing.engines.SearchSpec:min_d_axis",
     "rietx.indexing.engines.SearchSpec:min_volume",
-    "rietx.indexing.engines.SearchSpec:n_search_lines",
     "rietx.indexing.engines.SearchSpec:n_unindexed",
-    "rietx.indexing.engines.SearchSpec:prior_cells",
-    "rietx.indexing.engines.SearchSpec:prior_spacegroups",
     "rietx.indexing.engines.SearchSpec:seed",
     "rietx.indexing.engines.SearchSpec:shift_allowance_deg",
     "rietx.indexing.engines.SearchSpec:shift_template",
@@ -11815,44 +12357,27 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.indexing.engines.SearchSpec:total_budget_seconds",
     "rietx.indexing.engines.WIDTH_ALLOWANCE_FWHM",
     "rietx.indexing.engines.WIDTH_ALLOWANCE_QUANTILE",
-    "rietx.indexing.engines._INDEX_MARGIN",
-    "rietx.indexing.engines._INDEX_MAX_CONDITION",
-    "rietx.indexing.engines._INDEX_MAX_SHARE",
-    "rietx.indexing.engines._INDEX_MIN_DEFECT",
-    "rietx.indexing.engines._INDEX_MIN_ROWS",
-    "rietx.indexing.extinction.DECISIVE_DELTA_BIC",
-    "rietx.indexing.extinction._MODULI",
     "rietx.indexing.fom.FOM_N",
-    "rietx.indexing.fom.LINE_COINCIDENCE_RTOL",
     "rietx.indexing.fom.MATCH_SIGMA",
-    "rietx.indexing.fom._AGGREGATE_FLOOR_RTOL",
     "rietx.indexing.fom._BOUNDARY_RTOL",
-    "rietx.indexing.peakfit._H_POS",
-    "rietx.indexing.peakfit._H_WIDTH",
     "rietx.indexing.peakfit._SEED_GAUSS_FRACTION",
-    "rietx.indexing.peakfit._SPARROW_DIP_MIN",
     "rietx.indexing.peaks.MIN_GROUP_POINTS",
     "rietx.indexing.peaks.TRIAL_GAP_STEPS",
-    "rietx.indexing.peaks._LN2_8",
     "rietx.indexing.priors.CLASSIFY_ATOL_DEG",
     "rietx.indexing.priors.CLASSIFY_RTOL",
     "rietx.indexing.priors.MAX_PRIOR_INDEX",
     "rietx.indexing.priors.MAX_PRIOR_PASSES",
     "rietx.indexing.priors.PRIOR_DRIFT_MAX",
-    "rietx.indexing.qspace._VOIGT_OF_AF",
     "rietx.indexing.quality.VOLUME_ENVELOPE_SLACK",
     "rietx.indexing.reduce.BRAVAIS_OBLIQUITIES",
     "rietx.indexing.reduce.BRAVAIS_SYMPREC_SIGMAS",
     "rietx.indexing.reduce.CELL_EQUALITY_CHI2",
     "rietx.indexing.reduce.CELL_EQUALITY_RELATIVE",
-    "rietx.indexing.reduce.CELL_PINV_RCOND",
-    "rietx.indexing.reduce.NIGGLI_EPS_RELATIVE",
     "rietx.indexing.reduce.SELLING_GATE_RELATIVE",
     "rietx.indexing.reduce.SELLING_GATE_SIGMAS",
     "rietx.indexing.reduce._SELLING_DEPTH",
     "rietx.indexing.reduce._SELLING_STEPS",
     "rietx.indexing.reduce._SETTING_STEPS",
-    "rietx.indexing.reduce._SETTING_TIE",
     "rietx.indexing.svd.ANGLE_HI",
     "rietx.indexing.svd.ANGLE_LO",
     "rietx.indexing.svd.IMPURITY_CUT_DEG",
@@ -11877,33 +12402,17 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.indexing.workflow.ABSENT_WINDOW_FWHM",
     "rietx.indexing.workflow.VALIDATION_METRIC_REL",
     "rietx.indexing.workflow.VALIDATION_SLACK_BOUNDS_DEG",
-    "rietx.indexing.workflow.index_pattern:cancel",
     "rietx.indexing.workflow.index_pattern:check_top",
-    "rietx.indexing.workflow.index_pattern:data",
     "rietx.indexing.workflow.index_pattern:engines",
-    "rietx.indexing.workflow.index_pattern:events",
-    "rietx.indexing.workflow.index_pattern:instrument",
-    "rietx.indexing.workflow.index_pattern:peaks",
     "rietx.indexing.workflow.index_pattern:preset",
     "rietx.indexing.workflow.index_pattern:quality",
     "rietx.indexing.workflow.index_pattern:shift_from_pairs",
     "rietx.indexing.workflow.index_pattern:spec",
-    "rietx.indexing.workflow.index_pattern:temperature",
-    "rietx.indexing.workflow.index_pattern:two_theta_limits",
     "rietx.indexing.workflow.index_pattern:validate",
-    "rietx.io.formats.base.HEAD_BYTES",
-    "rietx.io.formats.base.INTEGRAL_TOL",
-    "rietx.io.formats.dif._MIN_ROWS",
     "rietx.io.formats.peaklist._MIN_ROWS",
-    "rietx.io.projects.fullprof._CELL_TIE_MULTIPLIER_TOL",
-    "rietx.io.projects.fullprof._DISPERSION_ATOL_E",
     "rietx.io.projects.fullprof._MAGNETIC_MATCH_ATOL",
     "rietx.io.projects.fullprof._OCCUPANCY_RTOL",
-    "rietx.io.projects.fullprof._RHOMBOHEDRAL_ANGLE_ATOL",
-    "rietx.io.projects.fullprof._RHOMBOHEDRAL_LENGTH_RTOL",
     "rietx.io.projects.fullprof._USER_B_ATOL_FM",
-    "rietx.io.projects.topas_input.CALC_POINTS_PER_FWHM",
-    "rietx.io.projects.topas_input.DEFAULT_RADIUS_MM",
     "rietx.optimize.identifiability.EXCHANGE_MIN_LOADING",
     "rietx.optimize.identifiability.SOFT_MODES_K",
     "rietx.optimize.identifiability.SOFT_MODE_MIN_LOADING",
@@ -11991,11 +12500,9 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.schemas.indexing.PAIR_CLUSTER_HALF_WIDTH_DEG",
     "rietx.schemas.indexing.PAIR_MAX_M",
     "rietx.schemas.indexing.PAIR_MAX_P",
-    "rietx.schemas.indexing.PAIR_MIN_CLUSTERED",
     "rietx.schemas.indexing.PAIR_MIN_Z",
     "rietx.schemas.indexing.PAIR_NULL_REPLICATES",
     "rietx.schemas.indexing.PAIR_REFUTE_K_FRACTION",
-    "rietx.schemas.indexing.PAIR_WINDOW_DEG",
     "rietx.schemas.indexing.PEAK_ALIAS_RATIO_RANGE",
     "rietx.schemas.indexing.PEAK_ALIAS_TOL_FWHM_FRAC",
     "rietx.schemas.indexing.PEAK_ASSUMED_ESD_DEG",
@@ -12003,14 +12510,12 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.schemas.indexing.PEAK_AXIAL_TAIL_MAX_FWHM",
     "rietx.schemas.indexing.PEAK_DETECT_SEPARATION_FWHM_FRAC",
     "rietx.schemas.indexing.PEAK_FDR_Q",
-    "rietx.schemas.indexing.PEAK_KEEP_COMPONENT_MIN_DELTA_BIC",
     "rietx.schemas.indexing.PEAK_MAX_RESEED_PASSES",
     "rietx.schemas.indexing.PEAK_MIN_HEIGHT_SIGMA",
     "rietx.schemas.indexing.PEAK_MIN_PROMINENCE_SIGMA",
     "rietx.schemas.indexing.PEAK_MIN_USABLE_LINES",
     "rietx.schemas.indexing.PEAK_NO_INTENSITY_SIGMA",
     "rietx.schemas.indexing.PEAK_POSITION_BOUND_FWHM",
-    "rietx.schemas.indexing.PEAK_POSITION_ESD_MAX_DEG",
     "rietx.schemas.indexing.PEAK_REFUTED_SIGMA",
     "rietx.schemas.indexing.PEAK_SATELLITE_MAX_RATIO",
     "rietx.schemas.indexing.PEAK_SATELLITE_NEAR_FWHM",
@@ -12028,7 +12533,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.schemas.suggest.SUGGEST_GROUP_R2",
     "rietx.schemas.suggest.SUGGEST_MIN_GAIN",
     "rietx.solve.cost.NAMED_REFLECTIONS",
-    "rietx.solve.cost.NUISANCE_RCOND",
     "rietx.strategy.magnetic.SOLVE_D_MIN",
     "rietx.strategy.staged.BACKGROUND_ABSORPTION_GUARD",
     "rietx.strategy.staged.HUMP_MIN_WIDTH_MULT",
@@ -12152,7 +12656,6 @@ RESPONSE_BASELINE: tuple[str, ...] = (
     "PAWLEY_OVERLAP_UNRESOLVED",
     "PEAK_ASYMMETRY_UNMODELLED",
     "PEAK_AXIAL_TAIL",
-    "PEAK_CONTAMINATION_LINE",
     "PEAK_EXPECTED_FALSE_LINES",
     "PEAK_KALPHA2_ALIAS",
     "PEAK_KALPHA2_RESIDUAL",

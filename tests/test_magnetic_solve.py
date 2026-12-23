@@ -35,6 +35,7 @@ so each block below turns on something specific:
 
 from __future__ import annotations
 
+import math
 from pathlib import Path
 
 import numpy as np
@@ -2020,6 +2021,235 @@ def test_an_ordinary_row_is_not_pair_supported():
     row = MomentRow(label="Mn1", ion="Mn3+", magnitude=3.0, esd=0.1,
                     crystalaxis=(3.0, 0.0, 0.0), supported=True)
     assert row.pair_supported is False
+
+
+def test_a_pair_with_no_esd_was_not_tested_and_cannot_win():
+    """A quadrature sum with no esd was never put to the null test, so its
+    verdict is ``None``, the row's own convention (``moment_supported``), and
+    it must not make the class supported: before this, ``esd is None`` read as
+    "supported" and a pair nothing had measured could win the solve."""
+    trial = _paired_trial(0, delta_bic=500.0, m=0.42, esd=2.0,
+                          pair_m=2.83, pair_esd=None)
+    assert all(r.pair_supported is None for r in trial.moments)
+    assert trial.supported is False
+    _o, tied, verdict, _reason = _rank([trial], SOLVE_TIE_DELTA_BIC)
+    assert verdict == "abstained" and tied == ()
+
+
+def test_a_modulus_with_no_esd_keeps_none_on_its_row(monkeypatch):
+    """``_moment_rows`` copies the report's verdict as it is: a modulus with no
+    esd (stated and held, or a discarded direction, WP-2219) carries
+    ``supported=None``, "not tested", never ``False``, which reads as a
+    measured absence.  The printed trial table and the reason sentence say "not tested" for it rather than "unsupported"."""
+    from dataclasses import replace
+
+    from rietx.report import magnetic as report_magnetic
+    from rietx.report.schemas import MomentEvidence
+
+    untested = MomentEvidence(
+        phase="p", atom="Mn1", ion="Mn3+",
+        path="phases.0.atoms.0.moment.dof0", magnitude=2.5,
+        magnitude_esd=None, crystalaxis=[2.5, 0.0, 0.0],
+        approximation="test", supported=None)
+    monkeypatch.setattr(report_magnetic, "analyse_moments",
+                        lambda *a, **k: [untested])
+    monkeypatch.setattr(_magnetic_module, "_values_of", lambda ref: {})
+    monkeypatch.setattr(_magnetic_module, "_moment_correlations",
+                        lambda ref, result: [])
+    monkeypatch.setattr(_magnetic_module, "_live_covariance",
+                        lambda ref, result: None)
+
+    class _Result:
+        parameters = ()
+        stages = ()
+
+    class _Ref:
+        _model = None
+
+    rows, _n, _pairs = _magnetic_module._moment_rows(_Ref(), _Result(), None)
+    assert [r.supported for r in rows] == [None]
+
+    trial = replace(_trial(0, delta_bic=-5.0, r_mag=0.1, free=1), moments=rows)
+    assert trial.supported is False
+    _o, tied, verdict, reason = _rank([trial], SOLVE_TIE_DELTA_BIC)
+    assert verdict == "abstained" and tied == ()
+    assert "unmagnetised" not in reason and "at its floor" not in reason, reason
+    table = str(_solution((trial,), (), verdict, reason))
+    assert "(not tested)" in table and "(unsupported)" not in table, table
+
+
+@pytest.mark.parametrize("m, esd", [(2.83, math.nan), (math.nan, 0.045)])
+def test_a_ratio_that_is_not_a_number_is_untested(m, esd):
+    """Every comparison with NaN is false, so "not below the bar" let a NaN
+    modulus or esd through as supported.  It is no measurement: ``None``."""
+    from rietx.report.magnetic import moment_supported
+
+    assert moment_supported(m, esd) is None
+    trial = _paired_trial(0, delta_bic=500.0, m=0.42, esd=2.0,
+                          pair_m=m, pair_esd=esd)
+    assert all(r.pair_supported is None for r in trial.moments)
+    assert _rank([trial], SOLVE_TIE_DELTA_BIC)[2] == "abstained"
+    # an infinite esd is an answer: the data say nothing about the modulus
+    assert moment_supported(2.83, math.inf) is False
+
+
+def test_nothing_to_solve_is_said_only_of_moments_that_were_tested():
+    """The sentence reads "what an unmagnetised pattern looks like" only where
+    every moment was tested, and where none was the verdict is an abstention
+    (ruled on #2487): a modulus with no esd is no answer about the specimen."""
+    from dataclasses import replace
+
+    def rank_of(*rows):
+        trial = replace(_trial(0, delta_bic=-5.0, r_mag=0.1, free=1), moments=rows)
+        _o, tied, verdict, reason = _rank([trial], SOLVE_TIE_DELTA_BIC)
+        assert tied == ()
+        return verdict, reason
+
+    def row(m, esd, supported):
+        return MomentRow(label="Mn1", ion="Mn3+", magnitude=m, esd=esd,
+                         crystalaxis=(m, 0.0, 0.0), supported=supported)
+
+    untested, failed = row(2.0, None, None), row(0.1, 1.0, False)
+    verdict, reason = rank_of(failed)
+    assert verdict == "nothing to solve"
+    assert "every modulus (and" in reason and "unmagnetised" in reason
+
+    verdict, reason = rank_of(untested, failed)
+    assert verdict == "nothing to solve"
+    assert "1 of the 2 moments had no esd" in reason, reason
+    assert "unmagnetised" not in reason, reason
+
+    # each modulus of a pair has an esd, the sum the powder measures has none
+    pair = _paired_trial(0, delta_bic=500.0, m=0.42, esd=2.0,
+                         pair_m=2.83, pair_esd=None).moments
+    for rows in ((untested,), pair):
+        verdict, reason = rank_of(*rows)
+        assert verdict == "abstained", reason
+        assert "none was put to the support test" in reason, reason
+        assert "not a result about the specimen" in reason, reason
+        for claim in ("unmagnetised", "at its floor"):
+            assert claim not in reason, reason
+
+
+#: two sites of Pnma whose classes do not all put a moment on both: Mn on 4b
+#: orders in four of the eight one-dimensional irreps, Fe on 4c in all eight
+def _mn_fe() -> Phase:
+    return Phase(name="mn fe", space_group="P n m a", cell=_cell(5.74, 7.70, 5.54),
+                 atoms=[_atom("Mn1", "Mn", MN_SITE),
+                        _atom("Fe1", "Fe", (0.05, 0.25, 0.99))])
+
+
+#: two sites with one site symmetry, so every class puts a moment on both
+def _two_mn() -> Phase:
+    return Phase(name="two mn", space_group="P n m a", cell=_cell(5.74, 7.70, 5.54),
+                 atoms=[_atom("Mn1", "Mn", MN_SITE),
+                        _atom("Mn2", "Mn", (0.0, 0.0, 0.0))])
+
+
+def _solve_with_plan(phase, plan, *, sites=("Mn1",), k=(0, 0, 0), **kw):
+    """``solve_magnetic`` from a scale-only nuclear fit of ``phase``."""
+    instrument = neutron()
+    data = simulate(phase, instrument)
+    ref = rx.Refinement(rx.Structure(phases=[phase]), instrument)
+    ref.fit(data, plan=_plan())
+    ions = {label: {"Mn": "Mn3+", "Fe": "Fe3+"}[label[:2]] for label in sites}
+    return rx.solve_magnetic(ref, data, sites=list(sites), ion=ions, k=k,
+                             plan=plan, **kw)
+
+
+def _turned_off():
+    plan = _plan(PACKAGE_MOMENTS)
+    return rx.RefinementPlan(stages=[*plan.stages, rx.Stage(
+        "last", ["phases.*.scale"], turn_off=[PACKAGE_MOMENTS])])
+
+
+@pytest.mark.parametrize("plan, k, tie", [
+    (_plan(), (0, 0, 0), False),                                  # no moment stage
+    (_plan("phases.*.atoms.*.moments.dof*"), (0, 0, 0), False),   # matches nothing
+    (_plan("phases.*.atoms.0.moment.dof*"), (0, 0, 0), False),    # not a magnetic atom
+    (_turned_off(), (0, 0, 0), False),                            # freed, then fixed
+    (_plan(), (0, 0, "1/2"), True),                               # a child cell, tied
+], ids=["no stage", "typo", "other atom", "turned off", "k and tie_to_parent"])
+def test_a_plan_that_fits_no_moment_is_refused_before_any_fit(
+        monkeypatch, plan, k, tie):
+    """A magnetic solve with no moment to fit contradicts itself (ruled on
+    #2487): it answered "nothing to solve" on a pattern with a real moment."""
+    monkeypatch.setattr(_magnetic_module, "_fit",
+                        lambda *a, **kw: pytest.fail("a fit ran"))
+    phase = tetragonal() if tie else perovskite()
+    with pytest.raises(ValueError, match="plan= leaves no moment free") as err:
+        _solve_with_plan(phase, plan, k=k, tie_to_parent=tie)
+    # true of a plan that fits the moments and then fixes them too
+    assert "its last stage would fit no moment" in str(err.value)
+    assert PACKAGE_MOMENTS in str(err.value)
+
+
+def test_a_plan_that_fits_a_moment_in_some_classes_only_is_refused(monkeypatch):
+    """A class held at its starting moments cannot win and would be ranked, a
+    guess, beside fits.  The refusal names those classes and no other."""
+    monkeypatch.setattr(_magnetic_module, "_fit",
+                        lambda *a, **kw: pytest.fail("a fit ran"))
+    with pytest.raises(ValueError, match="candidate classes: class") as err:
+        _solve_with_plan(_mn_fe(), _plan("phases.*.atoms.0.moment.dof*"),
+                         sites=("Mn1", "Fe1"))
+    text = str(err.value)
+    on_mn = {c.bns_number for c in candidates("P n m a", MN_SITE, (0, 0, 0))}
+    on_fe = {c.bns_number for c in candidates("P n m a", (0.05, 0.25, 0.99), (0, 0, 0))}
+    assert on_fe - on_mn and on_fe & on_mn
+    for bns in on_fe | on_mn:
+        assert (f"({bns} " in text) is (bns not in on_mn), (bns, text)
+    assert PACKAGE_MOMENTS in text
+
+
+@pytest.mark.parametrize("phase, sites, plan", [
+    (perovskite, ("Mn1",), None),
+    (_mn_fe, ("Mn1", "Fe1"), None),
+    (perovskite, ("Mn1",), _plan(PACKAGE_MOMENTS)),
+    (_mn_fe, ("Mn1", "Fe1"), _plan(PACKAGE_MOMENTS)),
+    (perovskite, ("Mn1",), _plan("phases.*.atoms.*.moment.dof0")),
+    (_two_mn, ("Mn1", "Mn2"), _plan("phases.*.atoms.0.moment.dof*")),
+], ids=["built-in", "built-in, two sites", "every moment", "every moment, two sites",
+        "angles held", "one site held"])
+def test_a_plan_that_fits_some_moment_of_every_class_reaches_the_fits(
+        monkeypatch, phase, sites, plan):
+    """The controls: the built-in plan, and a plan that holds some of a class's
+    moments, which is a stated constraint and not a contradiction."""
+    ran = []
+
+    def fit(*_a, **_kw):
+        ran.append(1)
+        raise RuntimeError("stop at the first fit")
+
+    monkeypatch.setattr(_magnetic_module, "_fit", fit)
+    solution = _solve_with_plan(phase(), plan, sites=sites)
+    assert len(ran) == len(solution.trials) > 0
+    assert all("stop at the first fit" in t.refusal for t in solution.trials)
+
+
+def test_a_class_the_plan_check_cannot_read_is_left_to_its_trial(monkeypatch):
+    """A class whose table cannot be built is that class's refusal, listed with
+    the others as it is without ``plan=``, and never the end of the call."""
+    real, ran = _magnetic_module._trial_refinement, []
+
+    def broken_once(*args, **kw):
+        ran.append(1)
+        if len(ran) == 1:
+            raise RuntimeError("no table for this class")
+        return real(*args, **kw)
+
+    monkeypatch.setattr(_magnetic_module, "_trial_refinement", broken_once)
+    monkeypatch.setattr(_magnetic_module, "_fit",
+                        lambda *a, **kw: (_ for _ in ()).throw(RuntimeError("stop")))
+    solution = _solve_with_plan(perovskite(), _plan(PACKAGE_MOMENTS))
+    assert len(solution.trials) == 4 and len(ran) == 4
+
+
+def test_a_site_that_allows_no_moment_keeps_its_own_answer(monkeypatch):
+    """No class can be stated, so the plan was never the reason."""
+    monkeypatch.setattr(_magnetic_module, "_state_k0", lambda *a, **kw: None)
+    solution = _solve_with_plan(perovskite(), _plan())
+    assert solution.verdict == "abstained"
+    assert "forbids a moment on every named site" in solution.reason
 
 
 #: Cr₂WO₆ at 150 K on the pre-#527 tree (review of #592, the tree's tutorial

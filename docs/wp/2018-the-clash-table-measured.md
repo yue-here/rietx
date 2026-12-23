@@ -472,6 +472,8 @@ outside the regime from both starts, and both agree); both corundum answers conv
 *Superseded in part, 2026-12-22.* From c = 0 corundum does not always reach the ceiling.
 Rounding picks between that answer and the off one, and zincite's turned-over answer exists
 too, reached from τ = 0.3. The handover entry of that date has the mechanism and the counts.
+Since WP-2412 (the same day) the start at 0 reaches the off answer on corundum too, so C20's seed
+is no longer load-bearing there.
 
 **C21, extinction and roughness free together** (`extinction_roughness.py`; macOS arm64,
 `[dev]`). The same five protocols (no closing stage) with neither correction, primary

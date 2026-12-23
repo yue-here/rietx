@@ -99,9 +99,12 @@ CELL_EQUALITY_CHI2 = 16.8119
 #: an order looser than a synchrotron cell's precision, so it never *tightens* a
 #: comparison the χ² test would have made.
 CELL_EQUALITY_RELATIVE = 5e-3
-#: **Relative** tolerance for every floating-point comparison inside the Niggli
-#: reduction, as ε = ``NIGGLI_EPS_RELATIVE`` · V^(1/3) — Grosse-Kunstleve, Sauter
-#: & Adams (2004), *Acta Cryst.* **A60**, 1-6, eq. (3), and their value.
+#: **Relative** tolerance for every comparison of the Niggli reduction that the
+#: paper puts ε on, as ε = ``NIGGLI_EPS_RELATIVE`` · V^(1/3) — Grosse-Kunstleve,
+#: Sauter & Adams (2004), *Acta Cryst.* **A60**, 1-6, eq. (3), and their value.
+#: Its § 3 exempts the sign tests of Křivý-Gruber steps A5-A7, whose argument
+#: is first compared, with the tolerance, against A or B, which are strictly
+#: positive; whether gemmi exempts them too is not checked.
 #:
 #: **The Křivý-Gruber reduction is not stable in floating point without one**, and
 #: gemmi's default is an *absolute* 1e-9.  That paper's Test 3 — reduce a Niggli
