@@ -254,14 +254,18 @@ and the carried Pawley chain within 0.1 esd of its closing-stage answer.
   | | | prototype | 33 / 33 | 28 | 68 |
   | | | shipped | 17 / 68 | 73 | 52 |
 
-  At 45° or above the two agree cell for cell. Below 37° the shipped code counts worse than the
+  At 45° or above the two give the same counts. Below 37° the shipped code counts worse than the
   prototype. The fits there are chaotic. On cpd-1b and cpd-1g, seven of the nine ends below 37° differ
   from the prototype. With only the drawn angle frozen, three of the seven return to it and four do
   not. Those cells are lost in every version. Main itself is within 1000 ppm on 19 of the 180, and its cells there are up to
   23 % off. So d and θ stay frozen, since that is what makes the cell's column exactly zero. *Settled
   by Claude under the same words; the alternative is to freeze the drawn angle alone.* The three
   synthetic seeds, the ramp's ten single fits and its twenty cuts give the prototype's counts.
-  @@LEBAIL@@
+
+  Le Bail, the same patterns, against the Pawley cell of the full range: at 45° or above (512 cells)
+  102 better and 9 worse, 34 over 3 esd against main's 81, all equal to the prototype's counts. From 37
+  to 45° (127 cells) 38 better and 8 worse, 16 over 3 esd against 23, equal again. Below 37° (173 cells)
+  22 better and 47 worse, where the prototype counted 30 and 52.
 
 
   *The limits, for whoever reads the numbers.* Ends below 45°: no design is safe, because a phase
