@@ -279,7 +279,7 @@ a test shows on a stand-in.
 
 ## Handover log
 
-- **2026-12-23** — created, from Yue's ruling on the strain figure (quoted in Context). rietx's
+- **2026-12-23** — created (PR #2580), from Yue's ruling on the strain figure (quoted in Context). rietx's
   ten figure functions grew one at a time, so the same keyword is missing on one, means
   something else on another and has three defaults across them. This file holds the rules Yue
   approved, a measured table of where each function stands, and the questions left. Nothing is
