@@ -13650,10 +13650,10 @@ def _pawley_off_data_diagnostics(model: CompiledModel,
         return [Diagnostic(
             level="info", code="PAWLEY_OFF_DATA_UNDETERMINED", where=labels,
             message=(f"{n_refl[ip]} reflection(s) of {structure.phases[ip].name} lie "
-                     f"outside the fitted flight times, and the data do not determine "
-                     f"their intensities to better than {PAWLEY_UNRESOLVED_REL:.0%}, "
-                     f"so none is reported. The fitted curve includes their tails; a "
-                     f"replay of this fit does not."),
+                     f"outside the fitted flight times. The part of their peaks that "
+                     f"reaches the data leaves each intensity uncertain by more than "
+                     f"{PAWLEY_UNRESOLVED_REL:.0%}, so none is reported. The fitted "
+                     f"curve includes these peaks, and a replay of this fit does not."),
             suggestion="Widen the fitted range if you need them.",
         ) for ip, labels in by_phase.items()]
     return [Diagnostic(
