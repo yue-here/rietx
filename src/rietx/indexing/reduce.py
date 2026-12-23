@@ -62,6 +62,7 @@ the search needs both.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from functools import lru_cache
@@ -99,9 +100,12 @@ CELL_EQUALITY_CHI2 = 16.8119
 #: an order looser than a synchrotron cell's precision, so it never *tightens* a
 #: comparison the χ² test would have made.
 CELL_EQUALITY_RELATIVE = 5e-3
-#: **Relative** tolerance for every floating-point comparison inside the Niggli
-#: reduction, as ε = ``NIGGLI_EPS_RELATIVE`` · V^(1/3) — Grosse-Kunstleve, Sauter
-#: & Adams (2004), *Acta Cryst.* **A60**, 1-6, eq. (3), and their value.
+#: **Relative** tolerance for every comparison of the Niggli reduction that the
+#: paper puts ε on, as ε = ``NIGGLI_EPS_RELATIVE`` · V^(1/3) — Grosse-Kunstleve,
+#: Sauter & Adams (2004), *Acta Cryst.* **A60**, 1-6, eq. (3), and their value.
+#: Its § 3 exempts the sign tests of Křivý-Gruber steps A5-A7, whose argument
+#: is first compared, with the tolerance, against A or B, which are strictly
+#: positive; whether gemmi exempts them too is not checked.
 #:
 #: **The Křivý-Gruber reduction is not stable in floating point without one**, and
 #: gemmi's default is an *absolute* 1e-9.  That paper's Test 3 — reduce a Niggli
@@ -245,9 +249,24 @@ def reduce_cell(cell: tuple[float, ...], centring: str = "P", *,
     41 × 51 Å cell.  A
     second reduction starts from the exact image, so it reaches the reduced
     cell in one more pass where the input's own float64 metric fixes it.
+
+    **Raises** ``ValueError`` where the six numbers no longer fix a lattice
+    in float64 (issue #2283), which angles near 0° or 180°, as a re-set by
+    integer matrices with elements in the hundreds gives, can do.  Two ways,
+    each a failure that already happens and neither a bound: the input's
+    volume is not finite and positive (before any work; ε would be NaN and
+    fail every comparison), or the reduction comes back as a cell whose own
+    volume is not (the input's volume can be finite and wrong).  Before this
+    the cell came back unreduced, or as a cell thousands of Å long, with
+    nothing said, and on some oblique cells whose volume gemmi rounds to 0
+    (x86-64) it came back right; the six numbers do not tell which.  The fix is the caller's: give the cell in a less oblique
+    basis, for instance reduce it before the change of basis that made it
+    oblique.
     """
     import gemmi
 
+    cell = tuple(cell)
+    _refuse_lost_lattice(cell, _volume(cell))
     uc = gemmi.UnitCell(*cell)
     eps = NIGGLI_EPS_RELATIVE * uc.volume ** (1.0 / 3.0)
     gv = gemmi.GruberVector(uc, centring, track_change_of_basis=True)
@@ -264,10 +283,65 @@ def reduce_cell(cell: tuple[float, ...], centring: str = "P", *,
         op, image = _complete_niggli(cell, op, eps)
     else:
         image = _metric_image(cell, op.triplet())
+    reduced = _cell_from_metric(image)
+    _refuse_lost_lattice(cell, uc.volume, _volume(reduced), reduced)
     return ReducedCell(
-        cell=_cell_from_metric(image),
+        cell=reduced,
         change_of_basis=op.triplet(), centring=centring, kind=kind,
         already_reduced=already)
+
+
+def _volume(cell) -> float:
+    """gemmi's volume of ``cell``, 0.0 where an angle is straight and NaN where
+    one is not finite.
+
+    An angle whose cosine is ±1 in float64 puts two axes on one line, so the
+    cell spans no volume.  gemmi is not asked there: it reports a volume of
+    1.0 for γ = 0°, and raises its own "Impossible angle" for α or β = 0°.
+    """
+    import gemmi
+
+    if not all(math.isfinite(angle) for angle in cell[3:]):
+        return math.nan
+    if any(abs(math.cos(math.radians(angle))) == 1.0 for angle in cell[3:]):
+        return 0.0
+    return gemmi.UnitCell(*cell).volume
+
+
+def _refuse_lost_lattice(cell, volume: float, reduced_volume: float | None = None,
+                         reduced=None) -> None:
+    """Raise when a volume is not finite and positive (:func:`reduce_cell`, #2283).
+
+    ``volume`` is :func:`_volume`'s for the input; ``reduced_volume``, when
+    given, is its value for the cell the reduction returned.  A lattice has a
+    finite, positive volume in every basis, so either failing means the six
+    numbers have lost the lattice to float64 rounding.  Only the volume
+    refuses; an edge or angle that is no length or angle changes the words,
+    since no change of basis mends it.  No tolerance: this tests only what is already undefined.
+    """
+    def six(c):
+        return "(" + ", ".join(f"{float(x):.6g}" for x in c) + ")"
+
+    fix = ("Give the cell in a less oblique basis: for instance reduce it before the "
+           "change of basis that made it oblique, or compute its six numbers from the "
+           "exact integer change of basis rather than from rounded ones.")
+    if not (np.isfinite(volume) and volume > 0.0):
+        if not (all(math.isfinite(edge) and edge > 0.0 for edge in cell[:3])
+                and all(math.isfinite(angle) for angle in cell[3:])):
+            raise ValueError(
+                f"reduce_cell: cell {six(cell)} has volume {volume:.6g}: it has an edge that is "
+                f"not finite and positive, or an angle that is not finite, so these six numbers "
+                f"describe no lattice. Give the edges in Å and the angles in degrees.")
+        raise ValueError(
+            f"reduce_cell: cell {six(cell)} has volume {volume:.6g}, so these six numbers "
+            f"describe no lattice in float64: either the three angles close no cell, or "
+            f"the basis is so oblique (angles near 0° or 180°, as a re-set by integer "
+            f"matrices with elements in the hundreds gives) that rounding has lost it. {fix}")
+    if reduced_volume is not None and not (np.isfinite(reduced_volume) and reduced_volume > 0.0):
+        raise ValueError(
+            f"reduce_cell: cell {six(cell)} (volume {volume:.6g}) reduced to {six(reduced)}, "
+            f"which has volume {reduced_volume:.6g}: in float64 these six numbers no longer "
+            f"fix the lattice, so no reduced cell can be trusted. {fix}")
 
 
 def _complete_niggli(cell: tuple[float, ...], op, eps: float):
@@ -280,9 +354,10 @@ def _complete_niggli(cell: tuple[float, ...], op, eps: float):
     fractional C change).  A pass is kept only if it lowers the violation,
     so the loop ends without a count: on an input whose own float64 metric
     no longer fixes the lattice (a basis with elements in the hundreds puts
-    the rounding of M·G·Mᵀ above ε, and near-0° or 180° angles give a
-    volume of NaN, so a NaN ε fails every comparison and no pass runs) it
-    returns the best image found.  Where the first image meets the
+    the rounding of M·G·Mᵀ above ε; near-0° or 180° angles give a volume of
+    NaN, which :func:`reduce_cell` refuses before this runs) it returns the
+    best image found, and :func:`reduce_cell` refuses that too when its
+    volume is not finite and positive.  Where the first image meets the
     conditions nothing more runs, and the answer is the one before.
     """
     import gemmi

@@ -198,6 +198,16 @@ centred outside the data. Pawley (1981), read 2026-12-04, says nothing about one
 None of the seven tests whether its answer depends on the path or the start, and none of
 their manuals discusses it.
 
+Outside diffraction, surveyed 2026-12-22 for WP-2341:
+
+| Program | What it does | Checked |
+|---|---|---|
+| ADMB (statistical models) | every parameter carries a phase number, the step at which it is freed; earlier ones stay free. With no number it is freed in phase 1, so unphased is simultaneous | manual: Getting Started Guide § 7.2.1 |
+| Stock Synthesis (fish-stock assessment, on ADMB) | the same, and a negative phase fixes a parameter. Advice is to free the overall scale first. "Bad phasing can lead to the estimation being trapped in a local minimum" | manual: "Guidance on Phases" |
+
+RIETAN-FP's manual calls `NAUTO = 2` "recommended in most cases" (§ on Le Bail input, and
+§17.3.17 for `NAUTO = 1`).
+
 Surveyed 2026-11-19 for WP-2224. The three programs without staging run one solve of whatever
 is free from the current values, so a re-fit in one stage is what their users do.
 
@@ -671,7 +681,7 @@ searched for a joint mode. No program was run.
 
 | Program | One value for every pattern by default | One value per pattern by default | How a user shares or splits | A size across wavelengths |
 |---|---|---|---|---|
-| rietx | everything outside the two per-pattern families: cell, coordinates, occupancies, ADPs, size and strain, extinction, preferred orientation (`params.multi.SharingMap.is_shared`, checked (source)) | every `instrument.*` path and every `.scale` (checked (source)) | `Declaration.per_pattern` and `.shared` globs, checked in that order before the default (checked (source)) | one size; the width coefficient scales by λ_h/λ_0 (`SIZE_LAMBDA_POWER`, checked (source)) |
+| rietx | everything outside the three per-pattern families: cell, coordinates, occupancies, ADPs, size and strain, extinction (`params.multi.SharingMap.is_shared`, checked (source)) | every `instrument.*` path, every `.scale` and, since 2026-12-22, preferred orientation in both forms, March-Dollase and spherical harmonics (checked (source)) | `Declaration.per_pattern` and `.shared` globs, checked in that order before the default (checked (source)) | one size; the width coefficient scales by λ_h/λ_0 (`SIZE_LAMBDA_POWER`, checked (source)) |
 | GSAS-II | cell, coordinates, occupancies, Uiso and Uij, keyed by phase alone (`GSASIIstrIO.py:1005-1019`, checked (source)) | instrument, wavelength, background, sample displacement and absorption, keyed by histogram; phase fraction, size, microstrain, preferred orientation, extinction, hydrostatic strain Dij, keyed by phase and histogram (HAP), each pair independent, new-link defaults at `GSASIImath.py:6294-6299` (checked (source)) | a constraint ties two values; the Copy menus copy values or flags between histograms and tie nothing (`GSASIIddataGUI.py:1253-1300`, checked (source)) | size in µm, the width built with each histogram's own wavelength (`GSASIIstrMath.py:3238`, checked (source)) |
 | FullProf | the atom block, once per phase (checked (manual)) | for each pattern a phase contributes to: profile, cell (Line 29), preferred orientation and asymmetry, size, strain and scale; zero, wavelength and background per pattern (checked (manual)) | two parameters given the same codeword number refine as one (checked (manual)) | `GausSiz` and `LorSiz` are width coefficients, not scaled by wavelength (inferred from the manual) |
 | TOPAS | nothing: a `str` is written inside each `xdd`, and a parameter is shared only when two places give it the same name (checked (manual)) | every parameter of every `xdd` and `str`, unless named alike (checked (manual)) | the same name shares; `$name` or `local` splits (checked (manual)) | `CS_L` in nm, the width built with the `xdd`'s own `Lam` (checked (manual)) |
@@ -687,10 +697,13 @@ does rietx. Every one shares the atoms. The phase scale is per pattern everywher
 MAUD, which keeps one phase scale and an intensity per dataset. The programs split on the
 cell and on the specimen terms. GSAS-II, MAUD and EasyDiffraction share the cell; FullProf
 and TOPAS do not. GSAS-II, FullProf and TOPAS keep size, microstrain and preferred
-orientation per pattern by default. MAUD shares them, as rietx does. GSAS-II gives a reason
+orientation per pattern by default, and EasyDiffraction preferred orientation. MAUD shares
+them. GSAS-II gives a reason
 only for its per-histogram Dij: the cell can differ slightly between histograms. Its help
-and code give none for size, microstrain and preferred orientation. rietx's default is
-MAUD's, inside the range of practice. Where it shares a size across wavelengths it shares
+and code give none for size, microstrain and preferred orientation. rietx shares size and
+strain, as MAUD does, and keeps preferred orientation per pattern, as the other four do
+(ruled by Yue 2026-12-22, WP-2003: the same powder sits differently in different holders).
+Both are inside the range of practice. Where it shares a size across wavelengths it shares
 the size and never the width coefficient, as GSAS-II, TOPAS and MAUD do once a user ties it.
 
 ## A pdCIF weight column with bad entries
@@ -778,6 +791,78 @@ short block read?
 | GSAS-II 5.8.4 | Reads the unnumbered key as the bank's profile when present and the numbered `PRCF1 ` key otherwise (`GSASIIfiles.py:308-342`). NCOF is never read: the first seven slots are split by whitespace and mapped by function type, so a short block reads like a full one. For an unnumbered function-2 set it prints that the coefficients are not valid GSAS-II ones and maps them anyway; a numbered one has no branch, so the bank comes back without profile terms. It refuses neither (checked (source) by reading, not run) |
 | GSAS-I | The Technical Manual (LAUR 86-748, 2004 edition) reads `(COF(I),I=1,NCOF)`, and the first set is the default (p. 223). It describes no short block: function 3 "has 21 coefficients" (p. 148), and only functions 4 and 5 give a count that follows the Laue symmetry (14-27 and 14-21, p. 152). What GSAS-I does with a 14-coefficient function-3 block is not documented (checked (manual) 2026-11-24, WP-2146) |
 | FullProf, TOPAS, RIETAN-FP, BGMN, MAUD | Not checked |
+
+## Several time-of-flight banks in one fit
+
+Surveyed 2026-11-06 for T-5 (issue #193), from manuals, help pages and papers only; no program source was opened.
+The question: how do the established programs weight the banks of one time-of-flight instrument against each
+other, what do they share between banks and what do they keep per bank, and which calibration constants do they free
+beside a shared cell? Every row is "checked (manual)" unless marked.
+
+| Program | Point weight | Weight between histograms | Default |
+|---|---|---|---|
+| GSAS | from the variances of the observed counts and of the fitted incident spectrum | an adjustable factor $f_h$ per powder histogram, "to balance the contributions from each histogram ... so that no contribution can overwhelm the others" (Larson and Von Dreele 2004, p. 166; menu item "Modify powder histogram weighting factors", p. 35) | not printed for a powder histogram; restraint factors "are normally set to unity" (p. 169) |
+| GSAS-II | $1/\sigma^2$ | "Weight factor", "a multiplier on the data point weights; normally 1.0 but could be adjusted ... to provide better balance in a combined data refinement" (GSAS-II help, the powder histogram item) | 1.0 |
+| FullProf | $w_i = 1/\sigma_i^2$ (`Iwg` = 0), or maximum likelihood, or unit weights | $\chi^2_T = \sum_P \omega_P \chi^2_P$, with $\omega_P$ from the optional keyword `W_PAT`, "internally normalised" to $\sum \omega_P = 1$ (Rodriguez-Carvajal 2001, eq. 3.4 and `W_PAT`) | `W_PAT` is optional and its omitted value is not stated; equal $\omega_P$ is the plain sum of the $\chi^2_P$ |
+| TOPAS | the `weighting` expression of each `xdd` | none separate: the minimised function sums $w_m(Y_o - Y_c)^2$ over every point of every `xdd` (Coelho 2015, Technical Reference, eq. 4-3 on p. 26; `weighting` on p. 144); `xdd_sum` is offered to "give the patterns approximately similar weights" (§ 6.1.3, p. 49) | `weighting = 1 / Max(Yobs, 1)`, counting statistics only for raw counts |
+| JANA | not found | not found | not found |
+
+Only GSAS-II states a default for its per-histogram multiplier (1.0); GSAS prints none for a powder histogram,
+FullProf does not state its omitted `W_PAT`, and TOPAS has no separate multiplier. The GSAS-II help gives the
+multiplier for "better balance in a combined data refinement", and TOPAS offers `xdd_sum` for patterns of very
+different intensity. None of the sources read advises reweighting the banks of one time-of-flight instrument. Toby (2006, p. 67) gives the
+reason for $w = 1/\sigma^2$: with purely statistical errors it gives the smallest parameter uncertainties. The
+GSAS-II help adds that using 1 for every dataset "provides optimal statistical weighting, unless there is systematic
+error present" (its reflection-histogram item). Henry et al. (2022, p. 1341) compared three inter-pattern schemes on
+one neutron and two X-ray patterns, found the results "very similar and/or ... within the uncertainty of each
+other", and note that the literature gives no definitive answer; this is a constant-wavelength neutron and X-ray case,
+not several banks of one instrument. Toby (2006, p. 68) calls rescaling the esds by the goodness of fit a "Band-Aid", the same objection that
+applies to down-weighting a pattern with a systematic misfit.
+
+A TOPAS file that keeps the default `1 / Max(Yobs, 1)` on vanadium-normalised banks weights each bank by how it was
+normalised and not by the counts it holds. That is rietx's reading of the default (inferred from the manual's
+wording, not run), and the reason a bank with no esd column is refused in a joint fit (`docs/docs/reference/joint.md`)
+instead of being given $\sqrt{y}$.
+
+### What is shared between banks, and what is kept per bank
+
+Attfield (2004, p. 100) states the split of GSAS's multidataset refinement: "Each dataset is
+fitted with an individual background and peak shape function, but the sample parameters are common to all the
+fits." A time-of-flight bank has a different resolution through the $\cot\theta$ term, so two such data sets "cannot easily be
+summed together" (p. 100), which led to multidataset refinement. For a conventional multi-bank instrument, Huq et
+al. (2011, p. 128) say that, given "significant resolution differences" between banks, the data sets "cannot be
+combined usefully into a single diffraction profile". The split rietx takes (checked against these sources, not
+against a program's file): the structure, the extinction and the sample widths shared; scale, background,
+calibration (DIFC, DIFA, TZERO, DIFB) and instrument profile per bank. How a program treats absorption is not
+settled in the sources read, so rietx computes it from the composition and holds it.
+
+### Which calibration constants are free beside a shared cell
+
+Every source read holds the calibration from a standard by default. The GSAS-II help says the instrument
+parameters are "fitted only to calibration materials" and "not refined when fitting samples". Avdeev et al. (2007,
+p. 711) give the position coefficients A and C as "usually determined using diffraction data for the standard
+material and are kept fixed", and say they may be refined in multi-bank fits to absorb sample displacement. For the
+case where the banks disagree, McCusker et al. (1999, p. 45) advise "allowing all diffractometer constants, except
+that of the highest-angle detectors, to vary simultaneously with the lattice parameters". That is the time-of-flight
+form of the refinable-wavelength rule: with one shared cell, all $N$ DIFC values free is a flat direction and $N-1$ is
+measurable (the Theory tab, "The wavelength–cell degeneracy").
+
+### What published multi-bank refinements share
+
+GEM was designed for "the ability to use all of these detector banks simultaneously" (Day et al. 2004, p. 20),
+and Paddison (2025, p. 3 of the arXiv v1) quotes a GEM example that uses data from banks 1 to 4. Neither states a
+non-unit bank weight. The other multi-bank papers surveyed (WISH, HIPD) were read for the same point and did not
+either, but are not cited here.
+
+References: Larson and Von Dreele (2004), *General Structure Analysis System (GSAS)*, Los Alamos report LAUR 86-748;
+Rodriguez-Carvajal (2001), *An Introduction to the Program FullProf 2000*; Coelho (2015), *TOPAS-Academic Version 6
+Technical Reference*; Toby (2006), [10.1154/1.2179804](https://doi.org/10.1154/1.2179804); McCusker et al. (1999),
+[10.1107/S0021889898009856](https://doi.org/10.1107/S0021889898009856); Attfield (2004),
+[10.6028/jres.109.007](https://doi.org/10.6028/jres.109.007); Avdeev et al. (2007),
+[10.1107/S0021889807030014](https://doi.org/10.1107/S0021889807030014); Henry et al. (2022),
+[10.1107/S1600576722008123](https://doi.org/10.1107/S1600576722008123); Day et al. (2004),
+[10.1080/00323910490970564](https://doi.org/10.1080/00323910490970564); Huq et al. (2011), *Z. Kristallogr.
+Proc.* 1, 127 to 135; Paddison (2025), [10.1107/S1600576725003632](https://doi.org/10.1107/S1600576725003632).
 
 ## A GSAS-II time-of-flight `.instprm`'s width terms
 
@@ -1258,6 +1343,25 @@ lists with one loss. A floor applied to every search before it runs is therefore
 (tier 3). A floor tried after the full list finds nothing has precedent (tier 2, Bergmann et
 al. 2004 and DICVOL91's advice). rietx drives with the strongest twenty from a low-angle pool
 and scores on every line (WP-1039), which keeps the convention's count and changes its order.
+
+## The search domain an indexing program starts from
+
+Read 2026-12-22 for WP-2007, after the ruling that indexing programs count as established practice
+for indexing ([generality.md](milestones/generality.md#the-rule)). DICVOL06 is the program's own input description, `dicvol.pdf`
+at psi.ch/lns-diffraction/LinuxEN, checked (manual). TREOR90 is its keyword list in the CCP14 mirror
+at cristal.org (`tutorial/crys/program/treor90.htm`), checked (manual).
+
+| Setting | DICVOL06 | TREOR90 | rietx |
+|---|---|---|---|
+| longest cell edge | AMAX, BMAX, CMAX 25 Å (card 3) | CEM 25 Å | `DEFAULT_MAX_D_AXIS` 25 Å, on d(100) |
+| largest volume | VOLMAX 2500 Å³ | VOL 2000 Å³ | the data's envelope, else 8000 Å³ |
+| largest base-line index | none: it searches the cell, not the indices | 2 for orthorhombic and monoclinic (OH1 to OL3, MH1 to ML4), 4 for cubic, tetragonal and hexagonal, each with a cap on the sum | `BASE_INDEX_MAX` 2, every system |
+| lines left unindexed | N_IMP, the user's, with no default stated | NIX 1, among the USE first lines, as its stop rule | `DEFAULT_N_UNINDEXED` 2 |
+| match window | EPS 0.03° 2θ | fixed in sin²θ (D1, D2, SSQTL) | 3σ, with an assumed 0.05° shift inside σ, so 0.15° or more on a laboratory pattern |
+
+The last two rows are not the same choice. rietx's 2 has no program default at 2. Its assumed shift
+enters as a σ and is multiplied by `k_sigma`, so its window is over twice the widest fixed one read
+(ITO15's 0.06°).
 
 ## The doublet ratio and asymmetry a peak picker holds
 
@@ -2504,6 +2608,33 @@ row but one. It refines a displacement and a transparency in mm, as GSAS-II and 
 four programs refine angular coefficients. Its physical cell and Biso follow TOPAS, FullProf and
 MAUD.
 
+## The key to a local server
+
+Surveyed 2026-12-22 for WP-2403, on what a server bound to 127.0.0.1 asks of the programs and
+browsers that reach it. No Rietveld program serves a page, so the practice is that of notebook
+and editor servers. Each row was read in the source at the commit under Sources.
+
+| Server | The key, and how long it lives | How a browser gets and keeps it | A request without it | Read |
+|---|---|---|---|---|
+| Jupyter Server | 24 random bytes, new at each start unless configured | `?token=` in the printed link, then an `HttpOnly` cookie named after the host and port. The browser it starts is given a private file that redirects, so the token is on no command line. Logs hide the token | a login page with a field to paste the token into | checked (source) |
+| VS Code, `serve-web` | one UUID, kept in a `0600` file and used again at every start | `?tkn=`, then a redirect to the clean address with a cookie: `Lax` for a week in the server, `Strict` for 30 days in the command-line front end. Every page load begins the period again | a bare 403, "Forbidden: missing or invalid connection token" | checked (source) |
+| marimo | 16 random bytes, new at each start | `?access_token=`, then a cookie named after the port. A script sends `Authorization: Bearer`. A request that brings the cookie must come from a page of the same origin, port included | a login page with a password field | checked (source) |
+| TensorBoard | none | | served | README searched, not found |
+
+What rietx does (WP-2403): marimo's 16 bytes, new at each start, and its Bearer header and
+origin check; Jupyter's page to paste the key into; a cookie named after the port, `HttpOnly`
+and `SameSite=Strict`, for 30 days from the last page load. It departs in two places.
+
+- **The browser it starts.** Jupyter's redirect file fails for a browser installed as an Ubuntu
+  snap, which cannot read a hidden folder (Launchpad bug 1959417, checked (manual)). rietx puts a
+  second key in that address, and it works once.
+- **The clean address.** VS Code redirects to it. A browser withholds a `Strict` cookie from a
+  redirect that another site's page started, so rietx answers a page that replaces its own
+  address. `tests/test_gui_access_browser.py` clicks such a link in Chromium (ran).
+
+A cookie belongs to a host and ignores the port (RFC 6265 § 8.5, checked (manual)). So a browser
+shows it to every server on 127.0.0.1, in all three programs and in rietx.
+
 ## How an API meets a caller's mistake
 
 Surveyed 2026-11-22 by the lead, asked whether DESIGN.md should gain a test for how hard the API
@@ -2681,6 +2812,22 @@ Not determined:
 - FullProf's handling of a `Jbt` = 2 phase inside the QPA sum, and whether a mixed-`Jbt` `.pcr` runs cleanly (manual read only).
 - MAUD's weight-fraction computation, PONKCS support and amorphous handling.
 - How TOPAS users derive the calibration constant in the reference's own words (the reference states a constant "has been determined" without describing it).
+
+## Where overlap sets in, by d
+
+Surveyed 2026-12-08 for WP-2344 (issue #2078), by the implementing session alone. A minor decision, so the search was GSAS-II's source, the IUCr core dictionary and recall. The other five programs were not checked.
+
+| Source | What it reports about overlap | How it bins by d |
+|---|---|---|
+| rietx | `DataSupport.n_effective_observations`, Altomare et al. (1995)'s overlap-corrected count, and since WP-2344 the same count by d in `DataSupport.shells`. Pawley's overlap groups join adjacent reflections closer than half their mean FWHM (`model.forward.PAWLEY_OVERLAP_FWHM_FRAC`) | ten shells of equal reflection count, largest d first |
+| GSAS-II 5.8.4 | No per-d report found. The Dysnomia (MEM) export groups adjacent reflections whose spacing is under `overlap` × FWHM, with `overlap` set to 0.2 or 1.0 by the two GUI initialisers (checked (source): `GSASIIpwd.py:5381-5400`, `GSASIIphsGUI.py:2427`, `GSASIIphsGUI2.py:117-118`) | none |
+| EXPO (Altomare et al.) | The program of the paper's authors, which computes M_ind (recall, not checked) | not checked |
+| IUCr core dictionary | The `REFLNS_SHELL` category: "reflections divided into shells bounded by d resolution limits", keyed by `_reflns_shell.d_res_low` (largest d) and `_reflns_shell.d_res_high` (smallest d), with counts such as `number_unique_all` per shell (checked (manual): `cif_core.dic` from COMCIFS/cif_core) | the shell limits are the data's, the count of shells is not fixed |
+| Single-crystal merging tables | Statistics per resolution shell, the shells usually of roughly equal reflection count and about ten to twenty of them (recall, not checked) | equal count |
+
+### Practice adds up to
+
+The powder programs checked report no overlap table by d. The one statistic the literature gives per reflection is Altomare's fraction, and McCusker et al. (1999) §9 names it as the way to correct the observation count. Binning by d follows the single-crystal habit of resolution shells, and the IUCr dictionary names a shell's limits. The shell count is a reading resolution, not a threshold.
 
 ## What a run costs: unasked work, reported time, and a cost that grows
 
@@ -3625,6 +3772,13 @@ A second writer (WP-2397, read 2026-12-20, through a page fetcher):
 - Emacs `src/filelock.c`, `lisp/userlock.el`; https://vimhelp.org/usr_11.txt.html ; https://sqlite.org/rescode.html , `lockingv3.html`, `wal.html`, `walformat.html`; git `lockfile.c`, `config/core.adoc`; HDF5's file-locking page, support.hdfgroup.org/documentation/hdf5/latest/_file_lock.html
 - GSAS-II `GSASIImiscGUI.py`, `GSASIIscriptable.py` (parts); topas.webspace.durham.ac.uk/tutorial_running_examples; FullProf by two searches and the EdPCR page
 - Redis persistence docs; LevelDB `db/log_reader.cc`; RocksDB wiki, WAL recovery modes; systemd `JOURNAL_FILE_FORMAT` and `journal-file.c` at v245
+
+The key to a local server (WP-2403, read 2026-12-22):
+
+- `jupyter-server/jupyter_server` `db93ba3c9272b81655b5a70b42e29035a68d5fc6`: `auth/identity.py:209-224, 374-384`, `serverapp.py:1141-1177, 1402-1418`, `log.py`
+- `microsoft/vscode` `1c91914aed890a383db08033967cda600038c34a`: `src/vs/server/node/serverConnectionToken.ts:80-105`, `webClientServer.ts:336-357, 505-520`; `cli/src/commands/serve_web.rs:90, 310`
+- `marimo-team/marimo` `d5a6f1db0112de8b2e635cc37ad3fe0aab06f0aa`: `marimo/_server/tokens.py` and the cookie code beside it
+- https://bugs.launchpad.net/snapd/+bug/1972762 and bug 1959417; jupyter_server issue 435; RFC 6265 § 8.5
 
 ## Several patterns in one structure-solution search
 

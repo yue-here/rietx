@@ -1,0 +1,1 @@
+- **The refusal of a field the child's own modes do not reach carries a code, `CHILD_FIELD_UNREACHED`.** `mode_amplitudes` and `displacive_statement` raise the same `ValueError` as before, now opening with the code, as their `CHILD_ATOMS_UNPAIRED` refusals do. Code that matched the message's start should match the code instead.

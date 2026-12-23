@@ -821,7 +821,7 @@ def lattice_cosets(basis) -> tuple[tuple[int, int, int], ...]:
     counts every atom of a centred parent twice, and the child cell's volume
     ratio is the arithmetic that says so.
 
-    **h classes, which is |det P| only for an integer P** (D104, the #1937
+    **h classes, which is |det P| only for an integer P** (the #1937
     follow-up).  The classes are those of ℤ³ modulo ℤ³ ∩ L_child, and there are
     h = |det P| · [ℤ³ + L_child : ℤ³] of them: the second factor is the order of
     P's columns modulo ℤ³, 1 for an integer P, and 2 to 4 for a centred
@@ -844,7 +844,7 @@ def lattice_cosets(basis) -> tuple[tuple[int, int, int], ...]:
     to 1/720 cannot tell two classes apart once |det P| is large, and a key
     built from :func:`~.isotropy._fraction_inverse`'s floats is not exact).
 
-    **The order is kept, and it decides the child cell** (D94, issue #1826).
+    **The order is kept, and it decides the child cell** (issue #1826).
     (0, 0, 0) comes first, then each class's first vector in a shortest-first
     walk: cubes of half-width 1, 2, … up to 8, each in (|v|², v) order.  The
     child positions are wrapped mod 1, so a representative never moves an atom,
@@ -963,7 +963,7 @@ def _child_positions(parent_phase, basis, shift, cosets):
     ``x_child = P⁻¹·(x_parent + n − p)`` with ``n`` a coset of ℤ³/L_child and
     ``p`` the origin shift of the transform.
 
-    **A coinciding position is dropped, and today's entries come first** (D104).
+    **A coinciding position is dropped, and today's entries come first**.
     For an integer P :func:`lattice_cosets` lists |det P| classes, no two
     entries coincide, and this is the list it always was.  For a centred
     parent's fractional P it lists h > |det P| classes, and a site's centring
@@ -1274,7 +1274,7 @@ def magnetic_supercell(parent: Phase, candidate=None, *, group=None,
                        ion: str | dict[str, str] | None = None,
                        g: float | dict[str, float] | None = None,
                        magnitude: float = 1.0,
-                       vary: bool = True, name: str | None = None,
+                       vary: bool | None = None, name: str | None = None,
                        parent_cell: bool | None = None
                        ) -> SupercellStatement:
     r"""The nuclear phase of ``parent`` restated in the magnetic cell of a k.
@@ -1469,7 +1469,7 @@ def magnetic_supercell(parent: Phase, candidate=None, *, group=None,
     if nuclear_group == "magnetic":
         # the 'parent' branch refuses such a cell when it carries the parent's
         # group across (#787); this branch carries no parent operation, so
-        # nothing else would see it (D104)
+        # nothing else would see it (the #1937 follow-up)
         _refuse_a_child_lattice_outside_the_parents(basis, transform, parent,
                                                     parent_group)
     # Every block the parent declares is carried exactly or refused by name,
@@ -1751,7 +1751,7 @@ def _refuse_a_child_lattice_outside_the_parents(basis, transform: str, parent,
     A child cell is a supercell only when each of its axes (a column of P) is
     a lattice vector of the parent: an integer vector, plus one of the parent's
     centring translations.  ``a/2,b,2c`` on a primitive parent is not, and
-    ``nuclear_group='magnetic'`` built it before D104 as a one-atom child with
+    ``nuclear_group='magnetic'`` built it before the #1937 follow-up as a one-atom child with
     an atom at o + a/2, where the parent has none, and none at o + c: a
     structure that is not the parent's, with no word.  The parent's lattice
     translations are read from its own operations (every one whose rotation is

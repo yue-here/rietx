@@ -59,7 +59,7 @@ intensity/|F|² does not depend on the atoms.  So a lab Kα₁/Kα₂ doublet ca
 each line's own Lp, which Le Bail and Pawley do not apply (Lp(Kα₂)/Lp(Kα₁) − 1
 runs from −0.6 % to +1.3 % over 17–128° on the FAP pattern), and multi-line
 data is supported.  Two private members are read,
-:meth:`~rietx.model.forward.CompiledModel._total_f2` and
+:meth:`~rietx.model.forward.CompiledModel._line_f2` and
 ``Refinement._two_theta_limits``, so a rename of either fails this module's
 tests.
 
@@ -125,6 +125,7 @@ from ..model.forward import d_spacings
 from ..model.preferred_orientation import march_dollase_and_dr, orbit_layout
 from ..optimize import lapack
 from ..optimize.statistics import column_rescale
+from ..schemas.results import DataSupportShell
 from ..schemas.structure import MARCH_R_MIN
 
 _CELL_KEYS = ("a", "b", "c", "alpha", "beta", "gamma")
@@ -281,15 +282,22 @@ def omega_lines(model, ip: int, values: dict, *, with_factor: bool = True
     n_refl = len(cp.reflections)
     bases = model.derivative_bases(values, profile_derivs=False)
     peaks = bases.peaks[ip]
-    if with_factor:
+    ref0 = np.asarray(peaks[0][3], dtype=np.float64)
+    if with_factor or cp.line_sites is not None:
         cell = _cell(values, ip)
-        ref = np.asarray(model._total_f2(ip, d_spacings(cp.reflections.index, *cell),
-                                         values, cell), dtype=np.float64)
+        # each line's own |F|² where the dummy atom's f′ moves between lines
+        # (WP-2416), so the ratio stays free of the atoms
+        refs = [np.asarray(f2, dtype=np.float64) for f2 in model._line_f2(
+            ip, d_spacings(cp.reflections.index, *cell), values, cell)]
+        if not with_factor:
+            # |F_l|² · (I_0 / |F_0|²): I_l over it holds the per-line terms alone
+            per_f2 = np.where(refs[0] > 0, ref0 / np.where(refs[0] > 0, refs[0], 1.0), 0.0)
+            refs = [f2 * per_f2 for f2 in refs]
     else:
-        ref = np.asarray(peaks[0][3], dtype=np.float64)
-    safe = np.where(ref > 0, ref, 1.0)
-    fac = [np.where(ref > 0, np.asarray(p[3], dtype=np.float64) / safe, 0.0)
-           for p in peaks]
+        refs = [ref0] * len(peaks)
+    fac = [np.where(ref > 0, np.asarray(p[3], dtype=np.float64)
+                    / np.where(ref > 0, ref, 1.0), 0.0)
+           for p, ref in zip(peaks, refs, strict=True)]
     parts: list[tuple[list, list, list]] = [([], [], []) for _ in peaks]
     for il, k, i0, i1, prof, *_ in bases.entries[ip]:
         if fac[il][k] == 0.0:
@@ -459,6 +467,9 @@ class SolveCost:
     # -- what the pattern was measured with, for pairing with an instrument ----
     neutron: bool | None = None            # None: a cost built by hand states neither
     wavelength: float | None = None        # the primary line's, Å
+    # -- where the extraction's reflections overlap (WP-2344) -------------------
+    shells: list[DataSupportShell] | None = None  # the extraction's shells; None
+    #                                    from from_model, which holds no extraction
 
     # -- the form -------------------------------------------------------------
     def matvec(self, f: np.ndarray) -> np.ndarray:
@@ -569,6 +580,11 @@ class SolveCost:
         ``data`` is the pattern it was fitted to; the 2θ range is the fit's,
         and a fitted-point count other than the fit's is refused
         (``ValueError``).
+        :attr:`shells` is the extraction's
+        :attr:`~rietx.schemas.results.DataSupport.shells`: where in d the
+        pattern's reflections overlap, at the intensities the fit extracted.
+        Every phase is pooled, so on a two-phase extraction the shells count
+        the other phase's reflections beside the solved one's.
         Refuses, with :class:`ExtractionRefused`, a magnetic structure, a
         refinement that holds no fit or a Rietveld fit, one whose solver did not
         converge, and one the package calls unusable
@@ -635,6 +651,13 @@ class SolveCost:
                                                   solved.symmetry_operations))
         cost.records["extraction"] = {"mode": result.mode, "status": result.status,
                                       "rwp": rwp}
+        # the extraction's own shells, read and never recomputed: the cost's
+        # compile carries dummy-atom intensities, and the fraction is a
+        # comparison of intensities (WP-2344)
+        # copied, so an edit to the cost's table cannot reach the result's
+        support = result.data_support
+        cost.shells = (None if support is None or support.shells is None
+                       else [s.model_copy() for s in support.shells])
         return cost
 
     @classmethod

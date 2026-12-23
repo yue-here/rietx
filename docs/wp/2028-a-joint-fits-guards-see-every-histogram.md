@@ -145,7 +145,10 @@ that caveat until 1421 lands.
 ## Non-goals
 
 - The joint fit's compile at the answer (the #272 sibling): WP-1421.
-- The report's cost, and `stage_reports=` on a joint fit: WP-1335.
+- `stage_reports=` on a joint fit (2026-11-23): not built, and nothing is filed for it.
+  The cost of a report is WP-1335's, which is open. The option reopens when a user or an
+  agent asks for a joint fit's stage trajectory. Ground: DESIGN-RULES Rule 5, Direction
+  (nothing is built before a case needs it).
 - Tiering the single fit's report gates: WP-2004, which touches no joint-fit
   code.
 - Issue #442 (`unreached_histograms`), which the maintainer tied to the TOF
@@ -289,6 +292,10 @@ shows the findings that name histogram h.
   WP-2001 and WP-2004 (the tier rule).
 
 ## Handover log
+
+- **2026-12-23** — one non-goal reworded after the close. PR #1364 (Michael Gaultois, merged as
+  `a4aae64d5`) gives the ground for a joint fit having no `stage_reports=` and points at WP-1335 for
+  the report's cost. No work is owed here. Docs only, from the 2026-12-23 merge round.
 
 - **2026-12-10** (ghostshift runner; PR #2154, closes the WP) — the last four gaps in what a joint fit tells its reader are closed, and the WP with them. A stage glob that names one atom site and frees nothing is now reported on a joint fit, as a single fit reports it, so a plan that froze a site by mistake no longer passes in silence. A pattern that sees no phase holds its own zero shift and profile widths, and a finding now names those rows and patterns; before, with the structure shared, nothing said it. A width held in many patterns is named once with its patterns, so the message no longer grows by a path per pattern. The Stephens and texture positivity texts now say that the default LM driver holds the constraint only from a start inside it, so an LM user who sees the finding is no longer told to switch to the driver they are on.
 

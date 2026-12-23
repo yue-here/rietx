@@ -1155,11 +1155,16 @@ CLAIMS: tuple[Claim, ...] = (
                   "published participant spread (Madsen 2001 Fig. 2), 6.0 "
                   "wt % for majors and 2.0 for traces, the all-Rietveld row's "
                   "bands.  Scarlett & Madsen (2006) Fig. 4 puts TOPAS's hkl "
-                  "phase within about 0.35 wt %; reported, not asserted",
+                  "phase within about 0.35 wt %; reported, not asserted.  "
+                  "Fluorite against zincite is printed beside TOPAS, "
+                  "KoalaRiet and SR5 (Madsen 2001 Table 1), with no bar",
         measured="ZM 781.6 +- 14.2 (table scale, 62 reflections); bias RMS "
                  "0.37 wt %, worst 0.78 (1h fluorite); corundum -0.27 to "
                  "+0.66, inside 0.35 on four of eight.  The same protocol "
-                 "all-Rietveld: RMS 0.69, worst 1.37",
+                 "all-Rietveld: RMS 0.69, worst 1.37.  Fluorite/zincite over "
+                 "the weighed ratio 1.014-1.047 on 1d-1h (2026-12-22, "
+                 "Windows x64, numpy), beside TOPAS 0.999 (1e), KoalaRiet "
+                 "1.004-1.011 and SR5 0.978-0.998",
         features=("qpa",),
         domain="the eight sample-1 mixtures (corundum, zincite and fluorite, 1a-1h), one laboratory instrument (Cu Ka doublet, graphite monochromator), one calibration mixture (1e) and one standard (zincite); weight fractions to the participant spread",
     ),
@@ -1684,6 +1689,25 @@ CLAIMS: tuple[Claim, ...] = (
                  "closing stage), which is why that row carries starts=4",
         starts=4,
         diagnostics=("STEPHENS_STRAIN_NOT_POSITIVE",),
+        features=("stephens_strain",),
+    ),
+    Claim(
+        "test_acceptance_stephens",
+        "test_an_outside_start_under_lm_moves_onto_the_ray_and_stays_in_the_cone",
+        "qarr", ("characterisation",),
+        "under solver='lm' a caller's start outside the cone is moved onto "
+        "the isotropic ray in the stage that frees the block, recorded, and "
+        "the fit ends inside the cone (WP-2018 C12, Q7b)",
+        reference="the physics constraint itself, as in the rows above: "
+                  "sigma^2(M) > 0 on all 43 reflections.  The start is the "
+                  "800 ppm ray with s004 negated, 12 of 43 outside; before the "
+                  "move the LM driver dropped the cone rows at such a start "
+                  "and the fit ended with 19 of 43 outside, the guard "
+                  "diagnostic its only sign",
+        measured="0 of 43 violations and no STEPHENS_STRAIN_NOT_POSITIVE; "
+                 "the four strain dof recorded as moved, in sample_broadening "
+                 "only",
+        diagnostics=("!STEPHENS_STRAIN_NOT_POSITIVE",),
         features=("stephens_strain",),
     ),
     # ---- WP-1026: indexing, the first externally graded feature ----------
@@ -2411,7 +2435,7 @@ CLAIMS: tuple[Claim, ...] = (
                  "[fom_panel_reduced] so the grade holds at medium and "
                  "best_or_none() still refuses -- the capping caveat is what "
                  "keeps a 17-line high unreachable",
-        diagnostics=("INDEX_PANEL_REDUCED", "INDEX_ABSTAINED",
+        diagnostics=("INDEX_PANEL_REDUCED",
                      "!INDEX_DATA_INSUFFICIENT"),
         features=("indexing",),
     ),
@@ -2493,7 +2517,7 @@ CLAIMS: tuple[Claim, ...] = (
                  "the metric and I was dropped unscored.  Three recorded "
                  "no-goes have died on this one dataset.  A recorded no-go "
                  "inherits the defects of the run that produced it",
-        diagnostics=("INDEX_SEARCH_INCOMPLETE", "INDEX_ABSTAINED"),
+        diagnostics=("INDEX_SEARCH_INCOMPLETE",),
         features=("indexing",),
     ),
     Claim(
@@ -2554,7 +2578,7 @@ CLAIMS: tuple[Claim, ...] = (
                  "best_or_none() None; systems_searched reported and "
                  "search_complete False on two of the four, so the null is not "
                  "dressed up as an exhausted domain",
-        diagnostics=("INDEX_ABSTAINED", "INDEX_SEARCH_INCOMPLETE"),
+        diagnostics=("INDEX_SEARCH_INCOMPLETE",),
         features=("indexing",),
     ),
     # ---- Nd2Ru2O7: the refinable wavelength ----------------------------
@@ -3729,10 +3753,12 @@ INTERMEDIATE_FTOL_DEFAULT = 1e-6
 #:   fit before it, bit for bit.
 #: * *Off by default since WP-2222* (ruled 2026-11-19: users found the fit time
 #:   too high, and TOPAS's 2 % windows give accuracy its users find sufficient).
-#:   ``None`` is the live default recorded here.  The suites that pin numbers
-#:   at the closing stage name ``1e-3`` on their plans, so their numbers did
-#:   not move with the default.
-CLOSING_WINDOW_TOL_DEFAULT = None
+#:   ``"auto"`` is the live default recorded here (#1850, #1854): the fit's
+#:   table settles it, to ``None`` on every fit that frees no magnetic width,
+#:   which is every suite here, and to ``1e-3`` on one that frees one.  The
+#:   suites that pin numbers at the closing stage name ``1e-3`` on their plans,
+#:   so their numbers did not move with the default.
+CLOSING_WINDOW_TOL_DEFAULT = "auto"
 
 
 #: **The one default WP-1001 was chartered to decide, and how it went.**
@@ -3866,6 +3892,14 @@ GAPS: tuple[tuple[str, str], ...] = (
      "stops a red push landing on main today.  Every number in this document "
      "was produced by a green tree, but the enforcement that would keep it "
      "that way arrives with the v1.0 release (WP-1003)."),
+    ("An emission line's own |F|^2 is not yet validated.",
+     "A line whose f' or f'' differs from line 0's by more than 0.5 % of Z "
+     "gets a structure factor of its own (WP-2416).  It is verified against "
+     "the one-line path, central differences and simulated patterns "
+     "(tests/test_line_dispersion.py), and no measured pattern in tests/data "
+     "declares a Kb line.  What would close it: an unfiltered Cu pattern of a "
+     "weighed mixture holding Ni, Co or Fe, whose fractions the composition "
+     "checks."),
     ("The manual background is not yet validated.",
      "Its real-data rows compare it with the measured-blank arm on SRM 640c "
      "(WP-2382), and that arm's level is fitted: the blank's scale (0.84) "

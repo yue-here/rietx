@@ -208,10 +208,13 @@ def test_to_structure_carries_the_flags_across(pbso4):
     assert phase.name == "PBSO4"
     assert phase.space_group == "P n m a"
     assert phase.cell.a.value == pytest.approx(8.4804429, abs=1e-6)
-    assert phase.cell.a.vary and phase.cell.b.vary and phase.cell.c.vary
+    # WP-2341 B2: the reader carries the file's flag again
+    assert phase.cell.a.vary is None and phase.cell.b.vary is None and phase.cell.c.vary is None
     assert len(phase.atoms) == 5
-    assert all(a.biso.vary for a in phase.atoms)
-    assert not any(a.occ.vary for a in phase.atoms)
+    # WP-2341 B2: the reader carries the file's flag again
+    assert all(a.biso.vary is None for a in phase.atoms)
+    # WP-2341 B2: the reader carries the file's flag again
+    assert all(a.occ.vary is None for a in phase.atoms)
 
 
 def test_uiso_becomes_biso(pbso4):
@@ -233,7 +236,8 @@ def test_the_x_flag_is_read_through_the_site_symmetry(pbso4):
     """
     structure = to_structure(pbso4)
     pb = structure.phases[0].atoms[0]
-    assert pb.x.vary and pb.z.vary
+    # WP-2341 B2: the reader carries the file's flag again
+    assert pb.x.vary is None and pb.z.vary is None
     refinement = rx.Refinement(structure, rx.Instrument.bragg_brentano())
     free = {row.path for row in refinement.parameters() if row.refinable}
     assert any(p.startswith("phases.0.atoms.0.dof") for p in free)
@@ -1192,7 +1196,8 @@ def test_a_carried_texture_is_gsas2s_multiplier(tmp_path, case):
         assert named == set(case["noninvariant"])
         return
     assert "GSAS2_GPX_TEXTURE_CONVERTED" in {d.code for d in notes}
-    assert all(p.vary for p in phase.texture.coefficients.values())
+    # WP-2341 B2: the reader carries the file's flag again
+    assert all(p.vary is None for p in phase.texture.coefficients.values())
     p = _carried_p(phase, case["hkl"], cell)
     assert np.allclose(p, case["p"]["Bragg"], atol=2e-5)
     assert np.max(np.abs(p - 1.0)) > 1e-3  # the texture moved P, 50× the tolerance
@@ -1238,7 +1243,9 @@ def test_two_histograms_stating_one_texture_carry_it(tmp_path):
         "PWDR b.xye": ("Bragg-Brentano", _sh(4, {"C(2,0)": 0.3}, refined=True))})
     structure = to_structure(read_gsas2_gpx(_write_gpx(tmp_path / "two.gpx", tree)))
     (c,) = structure.phases[0].texture.coefficients.values()
-    assert c.value == pytest.approx(-0.15) and c.vary
+    assert c.value == pytest.approx(-0.15)
+    # WP-2341 B2: the reader carries the file's flag again
+    assert c.vary is None
 
 
 def test_a_numpy_integer_order_is_read(tmp_path):
@@ -1518,3 +1525,62 @@ def test_a_tof_histogram_lists_no_two_theta_span():
     scans = list_scans(SETTING)
     assert all(s.two_theta_range == (0.0, 0.0) for s in scans)
     assert all("time-of-flight" in s.label for s in scans)
+
+
+@pytest.mark.parametrize("index,label", [
+    (0, "PWDR PBSO4.CWN Bank 1"), (1, "PWDR PBSO4.XRA Bank 1")])
+def test_an_empty_histogram_title_falls_back_to_the_tree_label(index, label):
+    """GSAS-II writes ``histTitle: ''`` by default, as both PbSO₄ histograms
+    do, so the fallback has to fire on ``''`` and not only on an absent title
+    (review of #1482, follow-up 2)."""
+    data0, _arrays, _hist = _stored(PBSO4, index)
+    assert data0["histTitle"] == ""
+    assert rx.read_pattern(PBSO4, scan=index).metadata["title"] == label
+
+
+@pytest.mark.parametrize("stated,expected", [
+    (None, "PWDR synth0.xye Bank 1"), ("", "PWDR synth0.xye Bank 1"),
+    ("   ", "PWDR synth0.xye Bank 1"), (" run 7 ", "run 7")])
+def test_a_stated_title_is_kept_and_a_blank_one_is_the_label(tmp_path, stated,
+                                                             expected):
+    from tests.writers_xrd import write_gpx
+
+    x = 10.0 + 0.02 * np.arange(12)
+    y = 500.0 + np.arange(12) % 7
+    h = dict(x=x, y=y, w=1.0 / y)
+    if stated is not None:
+        h["title"] = stated
+    pat = rx.read_pattern(write_gpx(tmp_path / "a.gpx", [h]))
+    assert pat.metadata["title"] == expected
+
+
+@pytest.mark.parametrize("calc", [["n/a"] * 12, [{}] * 12],
+                         ids=["text", "object"])
+def test_an_unreadable_calc_refuses_neither_the_pattern_nor_the_count(tmp_path,
+                                                                      calc):
+    """``calc`` is GSAS-II's last answer, not the measurement, so one that
+    cannot become float costs only itself (review of #1482, follow-up 3)."""
+    from rietx.io.projects.gsas2 import histogram_arrays, powder_items
+    from tests.writers_xrd import write_gpx
+
+    x = 10.0 + 0.02 * np.arange(12)
+    y = 500.0 + np.arange(12) % 7
+    path = write_gpx(tmp_path / "a.gpx", [dict(x=x, y=y, w=1.0 / y, calc=calc)])
+    arrays = histogram_arrays(powder_items(path)[0][1])
+    assert arrays is not None and arrays.calc is None
+    assert len(rx.read_pattern(path).two_theta) == 12
+    assert read_gsas2_gpx(path).histograms[0].n_points == 12
+
+
+def test_a_y_of_another_size_refuses_the_pattern_but_not_the_count(tmp_path):
+    """The pattern read needs x, y and w of one size; the project model's
+    point count is the stored abscissa's, as it was before WP-1943 (review of
+    #1482, follow-up 3)."""
+    from tests.writers_xrd import write_gpx
+
+    x = 10.0 + 0.02 * np.arange(12)
+    y = 500.0 + np.arange(11) % 7
+    path = write_gpx(tmp_path / "a.gpx", [dict(x=x, y=y, w=np.ones(12))])
+    assert read_gsas2_gpx(path).histograms[0].n_points == 12
+    with pytest.raises(ValueError, match="three equal-length arrays"):
+        rx.read_pattern(path)

@@ -148,11 +148,11 @@ def _plan(extra):
                                      rx.Stage("third", MOM + extra)])
 
 
-def _fit(data, alpha0, extra, *, auto_intervals=True):
+def _fit(data, alpha0, extra, *, auto_intervals=True, plan=None):
     ref = rx.Refinement(rx.Structure(phases=[_with_moment(_child(alpha0), (3.0, 0.2, 0.2))]),
                         rx.Instrument.constant_wavelength_neutron(LAM))
     ref._auto_intervals = auto_intervals
-    return ref, ref.fit(data, plan=_plan(extra))
+    return ref, ref.fit(data, plan=plan or _plan(extra))
 
 
 def _rows(result):
@@ -179,6 +179,41 @@ def test_a_stage_that_frees_the_angle_keeps_the_hold(data, alpha0, extra):
     assert not {d.code for d in result.diagnostics} & set(CODES)
     fitted = ref.fitted_structure.phases[0]
     assert _psi(fitted.atoms[0].moment.values(), _cell6(fitted)) == pytest.approx(71.0, abs=1.0)
+
+
+def test_a_hold_through_variables_is_asked_in_the_answer_s_frame(data):
+    """Review of #2271, item 3: the reframe gate reads columns by their reach.
+
+    Both angles driven by ``vars.theta`` and ``vars.phi``: the hold holds
+    ``vars.phi`` and the free path is ``vars.theta``, so no angle *name* is
+    free or held.  Read by name, the gate skipped the answer's reframe, the
+    release question ran in a frame α had left non-orthonormal, read the
+    flat rotation as visible and let ``vars.phi`` go, and the modulus came
+    back with no esd.  Read through ``entry_reach``, the hold stays.
+    """
+    from rietx.refine import _asks_moment_angle
+
+    ref = rx.Refinement(rx.Structure(phases=[_with_moment(_child(60.002), (3.0, 0.2, 0.2))]),
+                        rx.Instrument.constant_wavelength_neutron(LAM))
+    stated = {r.path: r.value for r in ref.parameters()}
+    for dof, name in (("dof1", "theta"), ("dof2", "phi")):
+        ref.add_variable(name, stated[f"{MOMENT}.{dof}"], vary=True)
+        ref.tie(f"{MOMENT}.{dof}", f"vars.{name}")
+    reach = ref._working_table().entry_reach()
+    moment = BASE + [f"{MOMENT}.dof0", "vars.*"]
+    result = ref.fit(data, plan=rx.RefinementPlan(stages=[
+        rx.Stage("scale", BASE), rx.Stage("moment", moment),
+        rx.Stage("third", moment + [ALPHA])]))
+    stage = result.stages[-1]
+    assert stage.held == ["vars.phi"], stage.held
+    assert stage.released == []
+    assert stage.moment_turned == [SITE]
+    row = _rows(result)[f"{MOMENT}.dof0"]
+    assert row.stderr is not None and row.stderr < 0.02, row.stderr
+    assert not {d.code for d in result.diagnostics} & set(CODES)
+    # the gate itself: by name it asks nothing, by reach it asks
+    assert not _asks_moment_angle(["vars.theta"], ["vars.phi"])
+    assert _asks_moment_angle(["vars.theta"], ["vars.phi"], reach)
 
 
 def test_the_modulus_is_the_moment_at_the_cell_the_stage_hands_on(data):
@@ -292,10 +327,11 @@ def _modulus_gap(ref, result) -> float:
     return abs(abs(_rows(result)[f"{MOMENT}.dof0"].value) - modulus)
 
 
-def _third_stage_patched(data, monkeypatch, second_call):
+def _third_stage_patched(data, monkeypatch, second_call, *, plan=None):
     """``_fit`` from α 60.7 freeing α, with the third stage's second solve
     replaced by ``second_call(real, model, table, **kwargs)``; returns the
-    refinement, the result, and the third stage's start values and frames."""
+    refinement, the result, and the third stage's start values and frames.
+    ``plan`` replaces `_plan`'s three stages."""
     refine = importlib.import_module("rietx.refine")
     real = refine.run_least_squares
     starts: list[tuple[dict[str, float], dict[str, np.ndarray]]] = []
@@ -311,7 +347,7 @@ def _third_stage_patched(data, monkeypatch, second_call):
     monkeypatch.setattr(refine, "run_least_squares", solve)
     # Neither caller reads an interval; at α 60.7 the automatic profile interval
     # would refit two moment DOFs and cost ~25 s (as ``Refinement._trial`` does).
-    ref, result = _fit(data, 60.7, [ALPHA], auto_intervals=False)
+    ref, result = _fit(data, 60.7, [ALPHA], auto_intervals=False, plan=plan)
     assert len(starts) == 2, "the answer's reframe bought no second solve"
     return ref, result, starts[0]
 
@@ -463,3 +499,61 @@ def test_the_joint_second_solve_stopped_non_finite_puts_the_frame_back_too(monke
             rtol=1e-12, atol=1e-14)
         assert abs(values[f"{MOMENT}.dof0"]) == pytest.approx(
             float(np.sqrt(m @ unit_metric(_cell_of(values)) @ m)), rel=1e-12)
+
+
+def test_a_collapse_that_puts_the_cell_back_turns_about_the_axis_it_found(data, monkeypatch):
+    """Review of #1908, round 3 (follow-up): the single runner's collapse
+    finds a flat combination in the answer's frame, and the same restore puts
+    the phase's cell back, so the frame is rebuilt at the start cell before
+    the turn.  The axis is carried across as a lattice direction (not in
+    crystal-axis components alone), so the turn is about [111] in the
+    restored frame and the record names [111].
+
+    The collapse is forced: the third stage's start-of-stage hold is turned
+    off, so both angles run free while α moves from 60.7°, and the answer's
+    phase collapse also puts α back.  The moment is first freed in that stage,
+    so it starts off the flat meridian: a stage before it would have turned it
+    there already, and the moment written back would then say nothing about
+    this turn.  Read uncarried in the start frame, the axis is 0.005° off: the
+    turn misses the floor and is refused, and the moment stays 0.17 off the
+    meridian's plane (the sine of the angle).
+    """
+    refine = importlib.import_module("rietx.refine")
+    real_hold = refine._hold_flat_moments
+    real_unsupported = refine._unsupported_phase_paths
+
+    def hold(model, table):
+        if ALPHA in table.free_paths:
+            return [], {}, {}, {}
+        return real_hold(model, table)
+
+    def unsupported(model, table, *args, **kwargs):
+        found = real_unsupported(model, table, *args, **kwargs)
+        if kwargs.get("at_answer") and ALPHA in table.free_paths:
+            return [*found, ALPHA]
+        return found
+
+    monkeypatch.setattr(refine, "_hold_flat_moments", hold)
+    monkeypatch.setattr(refine, "_unsupported_phase_paths", unsupported)
+    ref, result, (start, frames) = _third_stage_patched(
+        data, monkeypatch, lambda real, model, table, **kwargs: real(model, table, **kwargs),
+        plan=rx.RefinementPlan(stages=[rx.Stage("scale", BASE),
+                                       rx.Stage("third", MOM + [ALPHA])]))
+    stage = result.stages[-1]
+    assert f"{MOMENT}.dof2" in stage.held and ALPHA in stage.held, stage.held
+    fitted = ref.fitted_structure.phases[0]
+    assert fitted.parent_cell.cell.alpha.value == start[ALPHA]
+    cell = _cell6(fitted)
+    u = _axis_111(cell)
+    u /= np.linalg.norm(u)
+    recorded = moment_to_cartesian(np.asarray(stage.moment_flat_axes[SITE], float), cell)
+    assert abs(float(recorded @ u)) / np.linalg.norm(recorded) == pytest.approx(1.0, abs=1e-6)
+    assert stage.moment_turned == [SITE], stage.moment_turned
+    # on the meridian through [111] and the frame's pole: the held azimuth's
+    # tangent is the flat rotation, and the polar angle the second solve frees
+    # keeps the moment in that plane
+    m = moment_to_cartesian(np.asarray(fitted.atoms[0].moment.values(), float), cell)
+    pole = moment_to_cartesian(moment_from_dofs(frames[SITE], [1.0, 0.0, 0.0]), cell)
+    pole /= np.linalg.norm(pole)
+    off_plane = abs(float(np.linalg.det(np.column_stack([m / np.linalg.norm(m), u, pole]))))
+    assert off_plane < 1e-6, off_plane

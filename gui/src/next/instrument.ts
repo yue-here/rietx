@@ -13,6 +13,7 @@
  */
 import { at, clone, instrumentFields, validateField, writeField,
          type InstrumentField } from "../lib/model";
+import { put } from "../lib/pending";
 
 /** One anode of `GET /api/capabilities`. */
 export interface Anode {
@@ -162,13 +163,13 @@ export function anodeOf(anodes: readonly Anode[], wavelengths: readonly number[]
  * leaves nothing pending.
  */
 export function withAnode(edits: ReadonlyMap<string, string>, anode: Anode,
-                          shown: (path: string) => string): Map<string, string> {
-  const next = new Map(edits);
+                          shown: (path: string) => string,
+                          sent?: ReadonlyMap<string, string>): Map<string, string> {
+  let next = new Map(edits);
   anode.wavelengths.forEach((w, i) => {
     const path = `source.lines.${i}.wavelength`;
     const current = Number(shown(path));
-    if (Number.isFinite(current) && same(current, w)) next.delete(path);
-    else next.set(path, String(w));
+    next = put(next, path, String(w), Number.isFinite(current) && same(current, w), sent);
   });
   return next;
 }

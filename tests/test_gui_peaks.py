@@ -64,14 +64,15 @@ def served(tmp_path_factory, pattern_file):
     httpd = build_server(session, port=0)
     threading.Thread(target=httpd.serve_forever,
                      kwargs={"poll_interval": 0.02}, daemon=True).start()
-    yield session, project, httpd.server_address[1]
+    yield session, project, httpd
     session.close()
     httpd.shutdown()
 
 
 class Client:
-    def __init__(self, port: int) -> None:
+    def __init__(self, port: int, key: str) -> None:
         self.port = port
+        self.key = key
 
     def request(self, method: str, path: str, body: dict | None = None):
         conn = HTTPConnection("127.0.0.1", self.port, timeout=60)
@@ -79,6 +80,7 @@ class Client:
         try:
             conn.request(method, path, body=payload,
                          headers={"Host": f"127.0.0.1:{self.port}",
+                                  "Authorization": f"Bearer {self.key}",
                                   **({"Content-Type": "application/json"}
                                      if payload else {})})
             response = conn.getresponse()
@@ -95,7 +97,7 @@ class Client:
 
 @pytest.fixture(scope="module")
 def client(served):
-    return Client(served[2])
+    return Client(served[2].server_address[1], served[2].key.value)
 
 
 def _wait_idle(client: Client, timeout: float = 60.0) -> dict:
@@ -219,7 +221,7 @@ def test_a_peak_list_keyed_to_one_pattern_is_refused_against_another(
     threading.Thread(target=httpd.serve_forever,
                      kwargs={"poll_interval": 0.02}, daemon=True).start()
     try:
-        status, payload = Client(httpd.server_address[1]).get("/api/peaks")
+        status, payload = Client(httpd.server_address[1], httpd.key.value).get("/api/peaks")
         assert status == 409
         assert payload["error"]["code"] == "PEAKS_WRONG_PATTERN"
         assert "different pattern" in payload["error"]["message"]
@@ -242,7 +244,7 @@ def test_undo_puts_the_peak_list_back_byte_for_byte_and_redo_replays_it(
     httpd = build_server(session, port=0)
     threading.Thread(target=httpd.serve_forever,
                      kwargs={"poll_interval": 0.02}, daemon=True).start()
-    client = Client(httpd.server_address[1])
+    client = Client(httpd.server_address[1], httpd.key.value)
     stored = project.path / "peaks.json"
     try:
         status, refused = client.post("/api/peaks/undo")
@@ -299,7 +301,7 @@ def test_a_peak_edit_typed_in_the_rxt_is_one_undo_step(
     httpd = build_server(session, port=0)
     threading.Thread(target=httpd.serve_forever,
                      kwargs={"poll_interval": 0.02}, daemon=True).start()
-    client = Client(httpd.server_address[1])
+    client = Client(httpd.server_address[1], httpd.key.value)
     stored = project.path / "peaks.json"
     try:
         _, picked = client.post("/api/peaks", {})
@@ -398,15 +400,15 @@ def _answer(*candidates: CellCandidate) -> IndexingResult:
                               created_utc="2026-07-31T00:00:00Z"))
 
 
-def test_any_candidate_can_be_adopted_and_an_unpicked_one_records_why(
+def test_any_candidate_can_be_adopted_and_the_node_records_its_grade(
         served, client):
     """Yue's ruling B (2026-11-08, WP-2124): a person may adopt any candidate.
 
     The medium candidate is the *normal* real-data outcome
     (``shift_allowance_assumed``), and on FAP nothing reaches ``high`` at all,
-    so a gate on Adopt left the right cell unreachable.  The gate is still
-    asked: the arm says the row is not its pick and why, and the adoption
-    writes the same sentence, grade and caveats included, into the node.
+    so a gate on Adopt left the right cell unreachable.  No row is marked as
+    rietx's pick (Yue, 2026-12-22): the arm carries each row's grade and
+    caveats, and the adoption writes the same sentence into the node.
     """
     session, project, _ = served
     medium = _candidate("medium", ["shift_allowance_assumed"])
@@ -416,30 +418,26 @@ def test_any_candidate_can_be_adopted_and_an_unpicked_one_records_why(
     status, answer = client.get("/api/index/result")
     assert status == 200
     why = answer["adopt"][0]["why"]
-    assert answer["adopt"] == [{"picked": False, "why": why}]
-    assert why == ("not best_or_none()'s pick: grade 'medium' "
-                   "(shift_allowance_assumed)")
+    assert answer["adopt"] == [{"why": why}]
+    assert why == "grade 'medium' (shift_allowance_assumed)"
 
     status, adopted = client.post("/api/index/adopt", {"candidate": 0})
     assert status == 200, adopted
-    assert adopted["picked"] is False
+    assert "picked" not in adopted
     node = project.history.nodes[adopted["node_id"]]
     assert node.action.kind == "edit_model"
     assert node.label.startswith("adopted indexed cell 4.1568")
     assert node.label.endswith(f"; {why}")
 
-    # two high candidates: no singleton, so neither is the pick, and the
-    # sentence says why a `high` row was still not picked
+    # two high candidates: the sentence says the grade does not separate them
     with session._cond:
         session._index_result = _answer(_candidate("high", []),
                                         _candidate("high", []))
     _, answer = client.get("/api/index/result")
-    assert [a["picked"] for a in answer["adopt"]] == [False, False]
     assert answer["adopt"][1]["why"] == (
-        "not best_or_none()'s pick: grade 'high'; more than one candidate "
-        "reached 'high'")
+        "grade 'high'; more than one candidate reached 'high'")
     status, adopted = client.post("/api/index/adopt", {"candidate": 1})
-    assert status == 200 and adopted["picked"] is False
+    assert status == 200
     assert project.history.nodes[adopted["node_id"]].label.endswith(
         answer["adopt"][1]["why"])
 
@@ -472,12 +470,11 @@ def test_adopting_the_one_high_candidate_is_a_model_edit(served, client):
         session._index_result = _answer(_candidate("high", []))
 
     _, answer = client.get("/api/index/result")
-    assert answer["adopt"] == [{"picked": True, "why": ""}]
+    assert answer["adopt"] == [{"why": "grade 'high'"}]
 
     head_before = project.refinement._head_id
     status, adopted = client.post("/api/index/adopt", {"candidate": 0})
     assert status == 200
-    assert adopted["picked"] is True
     assert adopted["api_call"] == "session.adopt_candidate(0)"
     assert adopted["node_id"] and adopted["node_id"] != head_before
     # a bare cell is a structure-free scaffold: dummy atom, absence-free group,
@@ -489,9 +486,8 @@ def test_adopting_the_one_high_candidate_is_a_model_edit(served, client):
     assert len(phase["atoms"]) == 1
     node = project.history.nodes[adopted["node_id"]]
     assert node.action.kind == "edit_model"
-    # the gate's own pick carries no "not picked" sentence
     assert node.label == ("adopted indexed cell 4.1568 4.1568 4.1568 Å "
-                          "(cubic, P m -3 m)")
+                          "(cubic, P m -3 m); grade 'high'")
 
 
 # ----------------------------------------------------------------------
@@ -540,10 +536,8 @@ def test_extinction_screen_rides_the_run_machine_and_ranks_classes(
         # every class lists *all* its space groups — the shape rule: the
         # extinction symbol is measurable, one space group is not
         assert isinstance(cls["space_groups"], list) and cls["space_groups"]
-    # the served best is the package's own gate, or None — never a local pick
-    if answer["best"] is not None:
-        assert 0 <= answer["best"] < len(ranked)
-        assert not ranked[answer["best"]]["refuted"]
+    # the ranking is the answer: no class is served as a pick (WP-2007)
+    assert "best" not in answer
 
 
 def test_extinction_screen_is_cleared_when_the_candidates_renumber(
@@ -600,7 +594,7 @@ def ticks_served(tmp_path_factory):
     httpd = build_server(session, port=0)
     threading.Thread(target=httpd.serve_forever,
                      kwargs={"poll_interval": 0.02}, daemon=True).start()
-    yield session, project, Client(httpd.server_address[1])
+    yield session, project, Client(httpd.server_address[1], httpd.key.value)
     session.close()
     httpd.shutdown()
     httpd.server_close()
@@ -852,7 +846,7 @@ def test_a_pattern_only_project_picks_peaks_indexes_adopts_and_only_then_fits(
     httpd = build_server(session, port=0)
     threading.Thread(target=httpd.serve_forever,
                      kwargs={"poll_interval": 0.02}, daemon=True).start()
-    client = Client(httpd.server_address[1])
+    client = Client(httpd.server_address[1], httpd.key.value)
     try:
         # the document says so, which is what disables Run in the client
         assert client.get("/api/project")[1]["n_phases"] == 0
@@ -924,7 +918,7 @@ def test_the_pick_route_takes_the_range_and_the_contamination_marks(
     httpd = build_server(session, port=0)
     threading.Thread(target=httpd.serve_forever,
                      kwargs={"poll_interval": 0.02}, daemon=True).start()
-    client = Client(httpd.server_address[1])
+    client = Client(httpd.server_address[1], httpd.key.value)
     try:
         # a bad range is refused in the project's own words, and named
         status, refused = client.post("/api/peaks",

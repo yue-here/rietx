@@ -12,20 +12,28 @@ from __future__ import annotations
 import re
 import time
 
+import numpy as np
 import pytest
 
 playwright = pytest.importorskip("playwright")
 
 from tests.test_gui_inventory_browser import (  # noqa: E402
+    CHANGED_PIXELS,
+    _bottom,
     _btn,
+    _changed,
     _edit_a_value,
     _frames,
+    _item,
     _open,
+    _over,
+    _picture,
     _run_answered,
     _serve,
     _wait_idle,
     browser,  # noqa: F401 - the shared fixture
 )
+from tests.test_gui_server import _packed  # noqa: E402
 
 pytestmark = pytest.mark.xdist_group("gui-undo")
 
@@ -36,7 +44,7 @@ def fitted_one(tmp_path_factory):
     httpd, client = _serve(tmp_path_factory, "undo-fitted", phases=1, region=False,
                            fit={"kind": "fit"})
     try:
-        yield f"http://127.0.0.1:{httpd.server_address[1]}/", client
+        yield httpd.link, client
     finally:
         httpd.shutdown()
 
@@ -122,10 +130,8 @@ def test_undo_takes_a_run_made_in_the_page_back_in_one_step(browser, fitted_one)
     page = _open(browser, url)
     try:
         # the staged plan: a run of several stages, each its own node
-        page.get_by_role("group", name="Refine").get_by_role(
-            "button", name=re.compile(r"^Staged")).click()
         with _run_answered(page):
-            _btn(page, "Refine").click()
+            page.locator(".actions button.plan").click()
         _wait_idle(client)
         ran = _head(client)
         made = client.get("/api/history")[1]["n_nodes"] - n_nodes
@@ -155,7 +161,7 @@ def test_undo_leaves_the_model_alone_while_a_run_is_on_its_way(browser, fitted_o
     try:
         held = []
         page.route("**/api/run", held.append)
-        _btn(page, "Refine").click()
+        _btn(page, "Refine ticked").click()
         end = time.monotonic() + 10
         while not held and time.monotonic() < end:
             page.wait_for_timeout(50)
@@ -176,3 +182,124 @@ def test_undo_leaves_the_model_alone_while_a_run_is_on_its_way(browser, fitted_o
         assert not page.errors, page.errors
     finally:
         page.close()
+
+
+def _curve_is(page, client, node: str, word: str) -> bytes:
+    """The graph draws ``node``'s own curve under ``word``: read under the
+    pointer at the strongest calculated channel, against the curve the history
+    computes for that node by itself. Returns the plot's picture."""
+    page.wait_for_function(
+        "w => document.querySelector('.pattern .gtitle b')?.textContent === w", arg=word, timeout=15_000)
+    own = _packed(client, f"/api/history/curves?node={node}").arrays
+    tt, y = np.asarray(own["two_theta"]), np.asarray(own["y_calc"])
+    over, box = _over(page)
+    lo, hi = (client.get("/api/project")[1]["data"]["two_theta_range"])
+    at = tt[int(np.argmax(y))]
+    page.mouse.move(box["x"] + box["width"] * (at - lo) / (hi - lo), box["y"] + box["height"] * 0.8)
+    _frames(page)
+    read = page.locator("footer.statusbar .ro")
+    said = {read.nth(i).get_attribute("data-id"): read.nth(i).inner_text() for i in range(read.count())}
+    # the pointer lands on a pixel, which holds a few channels
+    theta = float(re.search(r"[\d.]+", said["pos"].replace("2θ", ""))[0])
+    near = y[np.abs(tt - theta) < 2 * np.median(np.diff(tt))]
+    value = float(re.search(r"[\d.]+$", said["calc"].strip())[0])
+    assert said["calc"].startswith(word), said
+    assert np.min(np.abs(near - value)) <= 0.5, (said, near)
+    page.mouse.move(5, 5)
+    _frames(page)
+    return _picture(page, ".pattern .host")
+
+
+@pytest.fixture
+def edited(tmp_path_factory):
+    """A run's node, then a node that only edited a value, and the head there."""
+    httpd, client = _serve(tmp_path_factory, "undo-edited", phases=1, region=False,
+                           fit={"kind": "fit"})
+    fit = _head(client)
+    a = next(r["value"] for r in client.get("/api/params")[1]["parameters"]
+             if r["path"] == "phases.0.cell.a")
+    assert client.patch("/api/params", {"values": {"phases.0.cell.a": a * 1.002}})[0] == 200
+    try:
+        yield httpd.link, client, fit, _head(client)
+    finally:
+        httpd.shutdown()
+
+
+def test_make_current_draws_the_step_it_lands_on(browser, edited):  # noqa: F811
+    """A fitted step is drawn as its fit, and a step that only edited a value as
+    a curve calculated there, under a name that claims no fit (WP-2406)."""
+    url, client, fit, edit = edited
+    page = _open(browser, url)
+
+    def make_current(node: str) -> None:
+        page.locator(f'section.bottom [data-node="{node}"]').first.click(button="right")
+        _item(page, "Make current").click()
+        _wait_head(client, node)
+
+    try:
+        _bottom(page, "History")
+        make_current(fit)
+        fitted = _curve_is(page, client, fit, "Last fit")
+        make_current(edit)
+        calculated = _curve_is(page, client, edit, "Current values")
+        assert _changed(fitted, calculated) > CHANGED_PIXELS
+        # no part of the longer name is cut in the key
+        cut = page.locator(".legend .key .t").evaluate_all(
+            "els => els.filter(e => { const r = document.createRange(); r.selectNodeContents(e);"
+            " return r.getBoundingClientRect().width > e.getBoundingClientRect().width + 0.5; })"
+            ".map(e => e.textContent)")
+        assert not cut, cut
+        assert not page.errors, page.errors
+    finally:
+        page.close()
+
+
+def test_an_apply_leaves_no_curve_called_current_values(browser, edited):  # noqa: F811
+    """An Apply moves the values and keeps the curve on screen, so a curve no
+    fit gave is then named by the step it was drawn for (WP-2406)."""
+    url, client, fit, edit = edited
+    # a page opened here has no curve: a checkout draws the step
+    assert client.post("/api/history/checkout", {"node_id": edit})[0] == 200
+    page = _open(browser, url)
+    named = "w => document.querySelector('.pattern .gtitle b')?.textContent === w"
+    try:
+        page.wait_for_function(named, arg="Current values", timeout=15_000)
+        _edit_a_value(page)
+        _btn(page.locator(".actions"), "Apply").click()
+        page.wait_for_function(named, arg=f"Step {edit}", timeout=15_000)
+        assert _head(client) != edit
+        assert not page.errors, page.errors
+    finally:
+        page.close()
+
+
+def test_undo_and_redo_draw_the_step_they_land_on(browser, edited):  # noqa: F811
+    url, client, fit, edit = edited
+    page = _open(browser, url)
+    try:
+        page.wait_for_timeout(1500)
+        page.mouse.click(5, 450)
+        page.keyboard.press("ControlOrMeta+z")
+        _wait_head(client, fit)
+        fitted = _curve_is(page, client, fit, "Last fit")
+        page.keyboard.press("ControlOrMeta+Shift+z")
+        _wait_head(client, edit)
+        calculated = _curve_is(page, client, edit, "Current values")
+        assert _changed(fitted, calculated) > CHANGED_PIXELS
+
+        # presses faster than the curves are drawn: none is lost
+        back = _parent(client, _parent(client, fit))
+        for _ in range(3):
+            page.keyboard.press("ControlOrMeta+z")
+        _wait_head(client, back)
+        page.wait_for_timeout(1500)
+        assert _head(client) == back
+        _curve_is(page, client, back, "Last fit" if _fitted(client, back) else "Current values")
+        assert not page.errors, page.errors
+    finally:
+        page.close()
+
+
+def _fitted(client, node: str) -> bool:
+    nodes = client.get("/api/history")[1]["nodes"]
+    return next(n for n in nodes if n["id"] == node)["kind"] == "stage"

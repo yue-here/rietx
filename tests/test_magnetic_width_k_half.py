@@ -98,7 +98,6 @@ from rietx.crystallography.magnetic.supercell import anti_translation_residual
 from rietx.model.forward import compile_model
 from rietx.params.vector import ParameterTable
 from rietx.report.magnetic import _classified_reflections
-from rietx.report.schemas import MAGNETIC_WIDTH_MOMENT_SHIFT_SIGMA
 from rietx.strategy.staged import PLAN_PRESETS
 from tests import _synthetic_crsbr as G
 
@@ -261,12 +260,21 @@ def test_a1_the_planted_width_and_moment_are_recovered(arms):
 
 
 def test_a1_prime_releasing_the_width_moves_the_moment(arms):
+    """Both rungs are on the result (#1075), and against the planted moment
+    the one with the width free is the nearer: a held width lowers the
+    moment, since |F_m|² ∝ m² is the only way a too-narrow peak matches a
+    broad one's height."""
     _ref, res = arms["a1"]
-    hits = [d for d in res.diagnostics if d.code == "MAGNETIC_WIDTH_MOVED_MOMENT"]
-    assert len(hits) == 1, sorted(_codes(res))
-    print(f"A1' moved-moment statistic {hits[0].value:.1f}x")
-    assert hits[0].value > MAGNETIC_WIDTH_MOMENT_SHIFT_SIGMA
-    assert any("magnetic_lor" in q for q in hits[0].where)
+    rows = {r.path: r for r in res.magnetic_width_rungs or []}
+    row = rows["phases.0.atoms.0.moment.dof0"]            # the untied dof0
+    print(f"A1' |m| {row.held_moment:.4f}+-{row.held_esd:.4f} held -> "
+          f"{row.free_moment:.4f}+-{row.free_esd:.4f} free")
+    assert row.delta_moment > 0.0
+    assert abs(row.free_moment - TRUTH_M) < abs(row.held_moment - TRUTH_M)
+    assert set(row.widths) == {"phases.0.magnetic_lor_size",
+                               "phases.0.magnetic_lor_strain"}
+    assert not {"MAGNETIC_WIDTH_MOVED_MOMENT",
+                "STAGE_FREES_MAGNETIC_WIDTH_WITH_MOMENT"} & _codes(res)
 
 
 def test_a2_without_the_width_the_moment_is_biased_low(arms):
@@ -319,7 +327,7 @@ def test_c1b_no_width_is_found_where_none_was_planted(arms):
     codes = _codes(res)
     assert (w.stderr is None or w.value < 2.0 * w.stderr
             or "MAGNETIC_WIDTH_UNMEASURED" in codes)
-    assert "MAGNETIC_WIDTH_MOVED_MOMENT" not in codes
+    assert res.magnetic_width_rungs     # recorded with no verdict (#1075)
 
 
 def test_c2_above_tn_finds_no_moment_and_no_width(arms):

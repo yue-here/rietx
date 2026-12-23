@@ -40,11 +40,11 @@ def fitted(tmp_path_factory):
 
 @pytest.fixture
 def window(fitted, tmp_path):
-    """A window on a copy of it: the session, its state dir and its port."""
+    """A window on a copy of it: the session, its state dir and its server."""
     shutil.copytree(fitted, tmp_path / "fap.rex")
     session = GuiSession(Project.open(tmp_path / "fap.rex"), state_dir=tmp_path / "state")
     server = serve(session, port=0, open_browser=False, block=False)
-    yield session, tmp_path / "state", server.server_address[1]
+    yield session, tmp_path / "state", server
     server.shutdown()
     session.close()
 
@@ -70,7 +70,7 @@ def test_approval_is_the_default_and_the_fit_waits(window):
     assert live.proposal_mode == "approval" and "approval mode" in str(live)
     mine = _head(session)
     copy = live.copy_project()
-    copy.fit()
+    copy.fit(plan=copy.doc.plan or "mccusker_default")
     out = live.propose(copy, "fitted again", title="A try")
     assert (out.status, out.waiting_because) == ("waiting", WAITING["approval"])
     assert _head(session) == mine
@@ -85,7 +85,7 @@ def test_accept_makes_it_current_with_its_fit_on_screen_and_go_back_returns(wind
     session, state, _ = window
     live = attach(state_dir=state)
     copy = live.copy_project()
-    copy.fit()
+    copy.fit(plan=copy.doc.plan or "mccusker_default")
     out = live.propose(copy, "fitted again", title="A try")
     # the person went on, so the branch does not start from where they are
     _edit(session.project, 0.001)
@@ -388,7 +388,7 @@ def test_the_mode_is_the_open_projects_and_starts_at_approval(window):
 
 def test_no_verb_of_an_attached_window_reaches_the_mode_or_an_answer(window, monkeypatch):
     """Every public callable is called, and the requests it makes are read."""
-    session, state, port = window
+    session, state, _ = window
     live = attach(state_dir=state)
     copy = live.copy_project()
     _edit(copy, 0.002)
@@ -422,19 +422,22 @@ def test_no_verb_of_an_attached_window_reaches_the_mode_or_an_answer(window, mon
     # nor does an argument slipped into the one thing it posts
     _edit(copy, 0.003)
     real(live.url, "POST", "/api/history/propose",
-         {"copy": str(copy.path), "why": "x", "title": "x", "mode": "auto", "status": "accepted"})
+         {"copy": str(copy.path), "why": "x", "title": "x", "mode": "auto", "status": "accepted"},
+         key=live._key)
     assert session.agent()["mode"] == "approval"
 
 
 @pytest.mark.parametrize("route", sorted(PERSON_ROUTES))
 def test_a_script_is_refused_the_persons_routes_and_a_page_is_not(window, route):
-    session, _, port = window
+    session, _, server = window
+    port = server.server_address[1]
+    client = Client(port, server.key.value)
     assert route in ROUTES
     body = {"mode": "auto", "node_id": "n0001", "answer": "accept"}
-    status, answer = Client(port).request(*route, body)
+    status, answer = client.request(*route, body)
     assert (status, answer["error"]["code"]) == (403, "PERSON_ONLY")
     assert session.agent()["mode"] == "approval"
-    status, _ = Client(port).request(
+    status, _ = client.request(
         *route, body, headers={"Origin": f"http://127.0.0.1:{port}"})
     assert status != 403
 

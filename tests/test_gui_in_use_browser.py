@@ -7,6 +7,7 @@ is missing, which includes CI.
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import shutil
 from pathlib import Path
@@ -25,6 +26,11 @@ from tests.test_watch_browser import _chromium  # noqa: E402
 
 expect.set_options(timeout=15_000)
 SIZES = [(1280, 800), (1440, 900)]
+#: Whether this computer can tell a program that has a project from one that is gone:
+#: by a lock, which Windows has no POSIX call for, so there the window says it cannot
+#: tell and always offers Take over (WP-2397 § The design, its Windows row).
+SURE = importlib.util.find_spec("fcntl") is not None
+CANNOT_TELL = "This computer cannot tell whether it is still open there."
 
 
 @pytest.fixture(scope="module")
@@ -52,22 +58,27 @@ def rex(made, tmp_path):
 
 @pytest.fixture
 def start(browser, rex, tmp_path):
-    """``start(size)`` is a window on the project and the page showing it."""
+    """``start(size)`` is a window on the project and the page showing it.
+
+    The pages are tabs of one browser, as a person's are, so each window's key
+    is known in every tab (WP-2403).
+    """
     running, pages = [], []
+    person = browser.new_context()
 
     def go(size=SIZES[0]):
         running.append(Window(rex, tmp_path / "state"))
-        page = browser.new_page(viewport={"width": size[0], "height": size[1]})
+        page = person.new_page()
+        page.set_viewport_size({"width": size[0], "height": size[1]})
         page.errors = []
         page.on("pageerror", lambda e: page.errors.append(str(e)))
-        page.goto(running[-1].url)
+        page.goto(running[-1].link)
         pages.append(page)
         return running[-1], page
 
     yield go
     errors = [e for page in pages for e in page.errors]
-    for page in pages:
-        page.close()
+    person.close()
     for w in running:
         w.p.kill()
         w.p.wait()
@@ -90,7 +101,8 @@ def test_take_over_and_take_back(start, rex, size):
     a.locator("section.graphs").wait_for()
     second, b = start(size)
     asked = b.get_by_role("dialog")
-    expect(asked).to_contain_text("LaB6 is open in another window")
+    expect(asked).to_contain_text("LaB6 is open in another window" if SURE else "LaB6 is in use")
+    expect(asked.get_by_text(CANNOT_TELL)).to_have_count(0 if SURE else 1)
     one_row(asked)                                 # and the safe button has the keyboard
     expect(button(b, "Go to that window")).to_be_focused()
 
@@ -107,7 +119,7 @@ def test_take_over_and_take_back(start, rex, size):
     one_row(lost)
     a.keyboard.press("Escape")
     expect(a.locator("section.graphs")).to_be_visible()      # its fit is still there to read
-    button(a, "Refine").click()                     # refused, and said where it was asked
+    button(a, "Refine ticked").click()                     # refused, and said where it was asked
     expect(lost).to_contain_text("Another window took over LaB6")
     a.keyboard.press("Escape")
     expect(lost).to_have_count(0)
@@ -123,6 +135,38 @@ def test_take_over_and_take_back(start, rex, size):
     button(b, "Close project").click()
     b.locator(".start").wait_for()
     assert ids(rex) == ["n0000", "n0001", "n0002"]
+
+
+def test_a_project_lost_again_before_take_over_answers_is_said(start, rex):
+    """The answer came late and closed the newer question, so the window said
+    "Not saving" and nothing else."""
+    first, a = start()
+    a.locator("section.graphs").wait_for()
+    second, _ = start()
+    take = {"path": str(rex), "take_over": True}
+    second("POST", "api/project/open", take)
+    lost = a.get_by_role("dialog")
+    expect(lost).to_contain_text("Another window took over LaB6")
+    a.evaluate("""() => {
+      const real = window.fetch, held = new Promise((go) => { window.letGo = go; });
+      window.fetch = async (url, how) => {
+        const answer = await real(url, how);
+        if (String(url).endsWith("/api/project/open")) { window.answered = true; await held; }
+        return answer;
+      };
+    }""")
+    button(a, "Take over").click()
+    a.wait_for_function("window.answered")
+    expect(lost).to_have_count(0)                  # the stream has said it is ours
+    second("POST", "api/project/open", take)
+    expect(lost).to_contain_text("Another window took over LaB6")
+    a.evaluate("window.letGo()")
+    a.wait_for_timeout(1000)                       # time for the late answer to act
+    expect(lost).to_contain_text("Another window took over LaB6", timeout=1000)
+    button(a, "Take over").click()
+    expect(lost).to_have_count(0)
+    expect(button(a, "Not saving")).to_have_count(0)
+    assert first.set(0.01)["head"] == "n0001"
 
 
 def test_a_working_copy_leaves_the_project_to_its_window(start, rex):
@@ -161,14 +205,15 @@ def test_a_script_that_wrote_unseen_is_said_and_opened_again(start, rex):
     assert live.set(0.02)["head"] == "n0002"
 
 
-def test_a_fit_in_a_script_offers_no_take_over(start, rex):
+def test_a_fit_in_a_script_offers_a_take_over_only_where_it_may_be_gone(start, rex):
     script = Other(rex)
     try:
         assert script("c = _writer.hold(path, program='ramp.py')") == "ok"
         _, page = start()
         asked = page.get_by_role("dialog")
-        expect(asked).to_contain_text("A script is refining LaB6")
-        expect(button(page, "Take over")).to_have_count(0)
+        expect(asked).to_contain_text("A script is refining LaB6" if SURE else "LaB6 is in use")
+        expect(asked.get_by_text(CANNOT_TELL)).to_have_count(0 if SURE else 1)
+        expect(button(page, "Take over")).to_have_count(0 if SURE else 1)
         button(page, "Cancel").click()
     finally:
         script.kill()

@@ -20,6 +20,7 @@ from rietx.params.vector import ParameterTable
 from rietx.schemas.common import Parameter, phase_modes
 from rietx.schemas.instrument import BackgroundChebyshev
 from rietx.schemas.structure import Atom, Cell, Phase, Structure
+from rietx.strategy.staged import Stage
 from tests.test_pawley import _save
 
 TRUE = {"LaB6": 4.1566, "Si": 5.4311}
@@ -49,7 +50,10 @@ def _models(a_lab6: float = TRUE["LaB6"], a_si: float = TRUE["Si"], *,
 
 
 def _pattern(seed: int = 1) -> PatternData:
-    s, ins = _models(pawley=False)
+    return _drawn(*_models(pawley=False), seed)
+
+
+def _drawn(s: Structure, ins: Instrument, seed: int) -> PatternData:
     tt = np.arange(15.0, 100.0, 0.02)
     blank = PatternData(two_theta=tt.tolist(), intensity=np.zeros_like(tt).tolist())
     model = compile_model(s, ins, blank, mode="rietveld")
@@ -59,11 +63,17 @@ def _pattern(seed: int = 1) -> PatternData:
     return PatternData(two_theta=tt.tolist(), intensity=y.tolist())
 
 
+def _overlapped_pattern() -> PatternData:
+    """Si beside the primitive phase on Si's own cell, from their structures."""
+    s, ins = _models(a_lab6=TRUE["Si"], pawley=False)
+    return _drawn(s, ins, 1)
+
+
 @pytest.fixture(scope="module")
 def mixed_fit():
     s, ins = _models(a_lab6=4.1580, a_si=5.4295)
     ref = Refinement(s, ins)
-    result = ref.fit(_pattern(), mode="rietveld")
+    result = ref.fit(_pattern(), mode="rietveld", plan="mccusker_default")
     _save(result, "pawley_beside_rietveld.png")
     return ref, result
 
@@ -102,7 +112,7 @@ def test_a_pawley_phases_atoms_can_be_tied_before_and_after_a_fit():
     paths = ["phases.0.atoms.0.biso", "phases.0.atoms.1.biso"]
     ref = Refinement(*_models())
     assert ref.tie_equal(paths) == paths[1:]
-    first = ref.fit(_pattern(), mode="rietveld")
+    first = ref.fit(_pattern(), mode="rietveld", plan="mccusker_default")
     assert not set(paths) & {p.path for p in first.parameters}
     assert ref.untie(paths[1]) == paths[1:]
     assert ref.tie_equal(paths) == paths[1:]
@@ -179,7 +189,7 @@ def test_a_pawley_phase_in_a_lebail_fit_is_refused_before_any_work():
     with pytest.raises(ValueError, match=r"\['LaB6'\].*mode='lebail'"):
         phase_modes(s, "lebail")
     with pytest.raises(ValueError, match="Le Bail and Pawley do not mix"):
-        Refinement(s, ins, history=False).fit(_pattern(), mode="lebail")
+        Refinement(s, ins, history=False).fit(_pattern(), mode="lebail", plan="mccusker_default")
 
 
 def test_the_fit_mode_still_governs_every_phase():
@@ -208,7 +218,7 @@ def test_a_joint_fit_refuses_a_pawley_phase_beside_rietveld_ones():
     s, ins = _models()
     joint = JointRefinement(s, [ins, ins.model_copy(deep=True)])
     with pytest.raises(NotImplementedError, match="joint fit"):
-        joint.fit([_pattern(), _pattern(2)], mode="rietveld")
+        joint.fit([_pattern(), _pattern(2)], mode="rietveld", plan="mccusker_default")
 
 
 def test_a_report_reads_a_mixed_fit(mixed_fit):
@@ -246,3 +256,114 @@ def test_two_pawley_phases_after_a_structural_one_group_as_without_it():
                          mode="pawley").pawley
     assert pure.cross_groups
     assert mixed.cross_groups == pure.cross_groups
+
+
+#: the stage of WP-2392's trial: the Pawley phase's cell and width, and
+#: nothing of the Rietveld phase
+_PAWLEY_ONLY = ["phases.0.cell.a", "phases.0.lor_size"]
+
+
+def _run(ref: Refinement, pattern: PatternData, paths: list[str]):
+    """One stage refining ``paths`` and nothing else, each said by the flags
+    and by the stage alike."""
+    ref.set_vary(["*"], False)
+    ref.set_vary(paths, True)
+    ref.run_stage(pattern, Stage("w", paths))
+    return ref.result_
+
+
+def _held_or_unseen(result) -> list[str]:
+    return [p for s in result.stages for p in s.held] + [
+        d.code for d in result.diagnostics if d.code == "PHASE_UNCONSTRAINED"]
+
+
+@pytest.mark.parametrize("stored", [1.0, 0.5])
+def test_a_stage_that_leaves_the_rietveld_scale_alone_reads_it_at_the_data(stored):
+    """A stage freeing the Pawley phase alone raised ``IndexError`` after its
+    solve: the reading of Si's scale (WP-2320) rebuilt the Jacobian from the
+    table and left the Pawley intensities off θ.  Si's significance is now the
+    one a stage freeing its scale measures, whatever value was stored."""
+    def run(turn_on, scale):
+        s, ins = _models(a_lab6=4.1580)
+        s.phases[1].scale.value = scale * SI_SCALE
+        return _run(Refinement(s, ins), _pattern(), turn_on)
+
+    fixed, freed = run(_PAWLEY_ONLY, stored), run([*_PAWLEY_ONLY, "phases.1.scale"], 1.0)
+    if stored == 1.0:
+        _save(fixed, "pawley_beside_rietveld_scale_fixed.png")
+    assert fixed.status == "converged"
+    assert _held_or_unseen(fixed) == []
+    assert "phases.1.scale" not in {p.path for p in fixed.parameters}
+    a, b = (r.parameter("phases.0.cell.a") for r in (fixed, freed))
+    assert a.stderr > 0
+    if stored == 1.0:
+        assert abs(a.value - b.value) < 0.1 * b.stderr
+    z, z_free = (r.qpa.phases[1].support_sigma for r in (fixed, freed))
+    assert z == pytest.approx(z_free, rel=1e-3) and z > 100
+
+
+def test_the_scale_is_read_with_the_pawley_intensities_of_the_answer():
+    """Every Si line under a line of the Pawley phase, on Si's own cell: Si's
+    scale is then read against what the Pawley intensities left of the data,
+    so the reading is right only at the intensities the solve reached.  At the
+    flat start the stage began from it is a different number."""
+    s, ins = _models(a_lab6=TRUE["Si"])
+    ref = Refinement(s, ins)
+    result = _run(ref, _overlapped_pattern(), ["instrument.background.c0"])
+    model = ref._model
+    values = ParameterTable(ref.structure, ref.instrument)
+    at = values.decode(values.x0())
+    # the residual is linear in the one scale, so its reading is a projection
+    y_si = model.phase_component(1, at) / model.sigma
+    r = (model.y_obs - model.evaluate(at)) / model.sigma
+    want = np.linalg.norm(y_si) + (y_si @ r) / np.linalg.norm(y_si)
+    got = result.qpa.phases[1].support_sigma
+    assert got == pytest.approx(want, rel=1e-3)
+
+
+def test_an_unseen_phase_under_pawley_lines_is_not_said_to_be_read_at_the_data():
+    """Si's scale stored near zero under the Pawley phase's lines: the Pawley
+    intensities take all of Si's, so the reading follows the stored value.
+    ``PHASE_UNCONSTRAINED`` must not claim the data chose it."""
+    s, ins = _models(a_lab6=TRUE["Si"])
+    s.phases[1].scale.value = 1e-9 * SI_SCALE
+    result = _run(Refinement(s, ins), _overlapped_pattern(),
+                  ["instrument.background.c0", "phases.1.cell.a"])
+    _save(result, "pawley_over_unseen_rietveld.png")
+    (found,) = [d for d in result.diagnostics if d.code == "PHASE_UNCONSTRAINED"]
+    assert "rather than the value handed in" not in found.message
+    assert "that scale follows the value handed in" in found.message
+
+
+def test_a_pawley_phase_is_not_called_unseen_after_a_rietveld_fit():
+    """The trial's own path (WP-2392): both phases fitted from their
+    structures, then one refitted by Pawley.  The Rietveld fit's free scale
+    stays in θ as a dead column, whose significance read 0σ, so a phase plain
+    in the data was held and ``PHASE_UNCONSTRAINED`` advised taking it out."""
+    s, ins = _models(a_lab6=4.1580, a_si=5.4295, pawley=False)
+    ref = Refinement(s, ins)
+    _run(ref, _pattern(), ["phases.*.scale", "phases.*.cell.a", *_PAWLEY_ONLY[1:]])
+    structure = ref.structure.model_copy(deep=True)
+    structure.phases[0].intensities = "pawley"
+    ref.edit(structure=structure)
+    ref.run_stage(_pattern(), Stage("w", _PAWLEY_ONLY))
+    result = ref.result_
+    _save(result, "pawley_after_rietveld.png")
+    assert _held_or_unseen(result) == []
+    assert result.stages[-1].freed == _PAWLEY_ONLY
+    row = result.parameter("phases.0.cell.a")
+    assert row.stderr > 0 and abs(row.value - TRUE["LaB6"]) < 4 * row.stderr
+
+
+def test_a_phase_that_appears_beside_a_pawley_phase_is_released():
+    """The reading's other rebuild: Si starts too weak to see, so its cell is
+    held at the stage start, and the answer measures it with the cell freed.
+    That Jacobian needs the Pawley intensities too."""
+    s, ins = _models(a_lab6=4.1580, a_si=5.4305)
+    s.phases[1].scale.value = 1e-9
+    result = _run(Refinement(s, ins), _pattern(),
+                  [*_PAWLEY_ONLY, "phases.1.scale", "phases.1.cell.a"])
+    _save(result, "pawley_beside_released_rietveld.png")
+    assert result.stages[-1].released == ["phases.1.cell.a"]
+    row = result.parameter("phases.1.cell.a")
+    assert row.stderr > 0 and abs(row.value - TRUE["Si"]) < 4 * row.stderr

@@ -248,6 +248,10 @@ def test_dofs_and_ties_follow_the_laue_basis():
     paths = [e.path for e in t.entries]
     assert [p for p in paths if p.startswith("phases.0.microstrain.dof.")] == [
         f"phases.0.microstrain.dof.{k}" for k in range(4)]  # P-3m1 → 4
+    # the isotropic seed leaves the block to the plan (WP-2341), so a glob
+    # frees exactly the four DOFs
+    assert t.free_paths == []
+    t.set_vary(["phases.*.microstrain.dof.*"], True)
     assert t.free_paths == [f"phases.0.microstrain.dof.{k}" for k in range(4)]
     # every component is either tied to the DOFs or locked at zero
     for name in S_NAMES:
@@ -297,6 +301,7 @@ def test_write_back_and_json_round_trip():
     before = np.array(structure.phases[0].microstrain.values())
     inst = Instrument.bragg_brentano()
     t = ParameterTable(structure, inst)
+    t.set_vary(["phases.*.microstrain.dof.*"], True)
     theta = t.x0()
     theta[0] *= 1.5
     t.commit(theta)
@@ -491,7 +496,9 @@ def _brucite_coef(microstrain: float) -> np.ndarray:
     return coef
 
 
-def _strain_from_coef(coef, *, vary: bool = True) -> StephensStrain:
+def _strain_from_coef(coef, *, vary: bool | None = None) -> StephensStrain:
+    # left to the plan by default (WP-2341): ``True`` would be a setting that
+    # every fit must free, refused by a plan with no microstrain stage
     basis = stephens_basis("P -3 m 1").astype(np.float64)
     return StephensStrain.from_values(basis.T @ np.asarray(coef), vary=vary)
 
@@ -621,6 +628,12 @@ def test_the_finding_carries_the_intensity_share_the_clamp_zeroed():
     on = (lb.phases[0].win[..., 1] > lb.phases[0].win[..., 0]).any(axis=0)
     want = 3.0 * (clamped & on).sum() / (np.where(clamped, 3.0, 1.0) * on).sum()
     assert stephens_clamp_share(lb, 0, lb_table, clamped) == pytest.approx(want)
+    # a Pawley phase in a Rietveld fit has the fit's mode "rietveld" and its
+    # own intensities (WP-2062)
+    structure.phases[0].intensities = "pawley"
+    mixed = compile_model(structure, inst, _pattern(), mode="rietveld")
+    mixed.phases[0].hkl_intensity = np.where(clamped, 3.0, 1.0)
+    assert stephens_clamp_share(mixed, 0, lb_table, clamped) == pytest.approx(want)
 
 
 def test_out_of_cone_reflections_get_zero_width_not_nan():
@@ -736,11 +749,10 @@ def test_a_pawley_fit_holds_the_cone_under_lm():
 
 
 def test_a_block_that_starts_outside_the_cone_fires_the_guard_under_lm():
-    """The LM driver holds no cone for a block that starts a stage outside it
-    (``least_squares.strain_cone_inequalities`` skips it), so the guard can
-    fire under the default driver too (WP-2028), and the texts say so.  The
-    block is held here, so the test pins the finding and its words, not where
-    a freed block would land."""
+    """A block held outside the cone, which no stage frees, is never moved
+    onto the ray (a freed one is: ``test_joint_stage_seeds``, WP-2018 C12),
+    so the guard fires under the default driver too (WP-2028), and the texts
+    say which case that is.  The test pins the finding and its words."""
     truth, inst = _injection_state(_brucite_coef(600.0))
     data = _synthetic(truth, inst)
     bad = _brucite_coef(600.0)
@@ -755,8 +767,9 @@ def test_a_block_that_starts_outside_the_cone_fires_the_guard_under_lm():
     assert result.provenance.solver == "lm"
     (found,) = [d for d in result.diagnostics
                 if d.code == "STEPHENS_STRAIN_NOT_POSITIVE"]
-    assert "Under LM, this finding means a stage started the block outside" in (
+    assert "under LM this finding means no stage freed the block" in (
         found.suggestion)
+    assert all(not st.strain_start_moved for st in result.stages)
 
 
 def _fit_isotropic_only(data, *, seed_ppm: float) -> Refinement:

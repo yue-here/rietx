@@ -264,58 +264,43 @@ def test_a_fault_that_is_no_atoms_species_is_re_raised_untouched():
     """A failure that belongs to no atom keeps its original message.
 
     The compile boundary catches ``(KeyError, ValueError)`` around the two
-    lookups, but not every such error is a bad species: the emission-line
-    dispersion-edge guard raises ``ValueError`` naming a *valid* element and two
-    wavelengths, because one structure factor cannot serve both across an edge.
-    The locator must not dress that up as an atom's fault — it re-walks the
-    atoms, finds every species resolves, and re-raises the original object
-    unchanged.  Pinned on the locator directly so it does not depend on which
-    anode straddles which edge.
+    lookups, but not every such error is a bad species.  The locator must not
+    dress another one up as an atom's fault: it re-walks the atoms, finds every
+    species resolves, and re-raises the original object unchanged.  Pinned on
+    the locator directly, so it needs no compile that fails that way.
     """
     from rietx.model.forward import _reraise_species_fault
 
     phase = _hand_structure("Fe").phases[0]       # a valid, tabulated species
-    sentinel = ValueError(
-        "Fe dispersion differs by 3.4 e between the source's 1.79 A and "
-        "1.62 A lines: an absorption edge lies between them")
+    sentinel = ValueError("a fault that names no atom")
     with pytest.raises(ValueError) as excinfo:
         _reraise_species_fault(phase, None, (1.79, 1.62), sentinel)
     assert excinfo.value is sentinel              # untouched, not re-wrapped
 
 
-def test_an_edge_fault_is_not_pinned_on_a_later_unrelated_atom():
-    """The dispersion walk runs the edge guard, so it stops at the real species.
-
-    ``dispersion.resolve`` checks two things per species — the primary line and
-    the emission-line edge guard over the secondary lines — and it was the
-    *guard* that refused here.  A re-walk that checked only ``dispersion(sym,
-    lams[0])`` resolves ``Fe`` at 1.79 Å happily, falls through the atom the
-    compile actually choked on, and reaches ``Xx1``, which has no dispersion
-    data at all: the source's absorption edge then comes back as an atom's
-    spelling, with the wrong atom named and the real reason gone.  Running the
-    guard finds ``Fe`` first, recognises a fault that is no atom's, and
-    re-raises the compile's own object — the single-atom sibling above cannot
-    see this, because with one atom there is no later atom to fall through to.
-    """
+def test_an_edge_at_the_second_line_is_pinned_on_the_atom_that_has_it():
+    """The dispersion walk makes one pass per emission line, as the compile
+    does (``dispersion.resolve_lines``, WP-2416).  Fe reads at line 0 and its K
+    edge sits at line 1, so a walk of line 0 alone would fall through and
+    re-raise a message naming no atom.  With an atom unreadable at line 0
+    beside it, that one is what the compile choked on first."""
+    from rietx.crystallography.attenuation import _HC_EV_ANGSTROM
+    from rietx.crystallography.dispersion import edges
     from rietx.model.forward import _reraise_species_fault
     from rietx.schemas.instrument import Dispersion
 
-    phase = Phase(
-        name="P", space_group="P 1", cell=Cell.cubic(5.0),
-        scale=Parameter(value=5e-3),
-        atoms=[
-            Atom(label="Fe1", species="Fe", x=Parameter(value=0.0),
-                 y=Parameter(value=0.0), z=Parameter(value=0.0)),
-            Atom(label="Xx1", species="Xx", x=Parameter(value=0.5),
-                 y=Parameter(value=0.5), z=Parameter(value=0.5)),
-        ])
-    sentinel = ValueError(
-        "Fe dispersion differs by 3.4 e between the source's 1.79 A and "
-        "1.62 A lines: an absorption edge lies between them")
-    with pytest.raises(ValueError) as excinfo:
-        _reraise_species_fault(phase, Dispersion(), (1.79, 1.62), sentinel)
-    assert excinfo.value is sentinel              # untouched, not re-wrapped
-    assert "Xx1" not in str(excinfo.value)        # and not blamed on atom 1
+    def atom(label, species, x):
+        return Atom(label=label, species=species, x=Parameter(value=x),
+                    y=Parameter(value=x), z=Parameter(value=x))
+
+    lams = (1.79, _HC_EV_ANGSTROM / edges("Fe")[0])
+    sentinel = ValueError("the compile's own message")
+    for atoms, named in (([atom("O1", "O", 0.5), atom("Fe1", "Fe", 0.0)], "Fe1"),
+                         ([atom("Fe1", "Fe", 0.0), atom("Xx1", "Xx", 0.5)], "Xx1")):
+        phase = Phase(name="P", space_group="P 1", cell=Cell.cubic(5.0),
+                      scale=Parameter(value=5e-3), atoms=atoms)
+        with pytest.raises(ValueError, match=f"atom 1 .'{named}'"):
+            _reraise_species_fault(phase, Dispersion(), lams, sentinel)
 
 
 def test_an_xray_compile_names_the_atom_its_own_lookup_choked_on():
@@ -559,6 +544,23 @@ def test_a_collapsed_cell_is_refused_before_the_grid_is_allocated():
     # the message names the cell and the likely cause, not just the size
     assert "56800" in str(err.value)
     assert "collapsed or mis-scaled" in str(err.value)
+    assert "Use a larger d_min" in str(err.value)
+
+
+def test_every_hkl_grid_refusal_names_the_way_past_it():
+    """A real 200 Å cell meets the ceiling, so its caller needs the fix by name."""
+    from rietx.crystallography.satellites import _parent_grid, lattice_two_theta
+    from rietx.crystallography.symmetry import generate_reflections, get_spacegroup
+
+    cell = (200.0, 200.0, 200.0, 90.0, 90.0, 90.0)
+    lam, hi = 1.5406, 100.0     # d_min 1.006 Å
+    for refused in (
+            lambda: generate_reflections("P 1", cell, wavelength=lam, two_theta_max=hi),
+            lambda: lattice_two_theta("P 1", cell, wavelength=lam, two_theta_max=hi),
+            lambda: _parent_grid(get_spacegroup("P 1"), cell, lam, hi)):
+        with pytest.raises(ValueError, match="or a smaller cell") as err:
+            refused()
+        assert "Use a larger d_min (a smaller 2θ_max or a longer wavelength)" in str(err.value)
 
 
 def test_the_grid_limit_clears_every_physical_cell():

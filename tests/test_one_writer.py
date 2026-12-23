@@ -13,6 +13,7 @@ import shutil
 import socket
 import subprocess
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -130,7 +131,7 @@ def test_the_second_script_is_refused_before_anything_moves(rex, other):
     assert theirs(f"p = Project.open(path); p.refinement.set_values({{'{ZERO}': 0.02}})") == "ok"
 
     for verb in (lambda: edit(mine, 0.01), lambda: mine.refinement.set_vary("*.scale"),
-                 lambda: mine.refinement.hold("*.scale"), lambda: mine.fit()):
+                 lambda: mine.refinement.hold("*.scale"), lambda: mine.fit(plan=mine.doc.plan or "mccusker_default")):
         with pytest.raises(rx.ProjectInUseError) as caught:
             verb()
         assert caught.value.code == "PROJECT_CHANGED" and caught.value.writer is None
@@ -169,7 +170,7 @@ def test_a_claim_is_refused_by_name_and_a_killed_holder_leaves_nothing_shut(rex,
     holder = other(rex)
     assert holder("c = _writer.hold(path, program='fit.py')") == "ok"
     project = Project.open(rex)
-    for verb in (lambda: edit(project, 0.01), project.fit, project.save):
+    for verb in (lambda: edit(project, 0.01), lambda: project.fit(plan="mccusker_default"), project.save):
         with pytest.raises(rx.ProjectInUseError, match=r"in use by a Python script \(fit\.py\)"
                            ) as caught:
             verb()
@@ -193,7 +194,7 @@ def test_a_fit_holds_the_project_while_it_runs_and_no_longer(rex, other):
         if event["kind"] == "stage_start" and not said:
             said.append(second(f"p.refinement.set_values({{'{ZERO}': 0.5}})"))
 
-    project.fit(events=during)
+    project.fit(plan=project.doc.plan or 'mccusker_default', events=during)
     assert said[0][:2] == ["ProjectInUseError", "PROJECT_IN_USE"]
     assert not claim.exists()
 
@@ -201,7 +202,7 @@ def test_a_fit_holds_the_project_while_it_runs_and_no_longer(rex, other):
         def stop(_):
             assert claim.exists()
             raise RuntimeError("stop")
-        project.fit(events=stop)
+        project.fit(plan=project.doc.plan or 'mccusker_default', events=stop)
     assert not claim.exists()
     assert len(set(ids(rex))) == len(ids(rex)) == len(Project.open(rex).history)
 
@@ -350,13 +351,15 @@ class Window:
             [sys.executable, "-m", "rietx.cli", "gui", *([str(path)] if path else []),
              "--no-open", "--machine", "--port", "0", "--state-dir", str(state)], stdout=subprocess.PIPE, text=True,
             encoding="utf-8")
-        self.url = json.loads(self.p.stdout.readline())["url"]
+        self.link = json.loads(self.p.stdout.readline())["url"]
+        self.url, _, self.key = self.link.partition("?key=")
 
     def __call__(self, method, route, body=None):
         request = urllib.request.Request(
             self.url + route, method=method,
             data=None if body is None else json.dumps(body).encode(),
-            headers={"Content-Type": "application/json"})
+            headers={"Content-Type": "application/json",
+                     "Authorization": f"Bearer {self.key}"})
         try:
             with urllib.request.urlopen(request, timeout=60) as answer:
                 return json.load(answer)
@@ -415,12 +418,12 @@ def test_a_script_beside_a_window_reads_and_is_sent_to_a_copy(rex, window, other
     live = window(rex)
     script = other(rex)
     assert script("p = Project.open(path); p.parameters()") == "ok"
-    name, code, message = script("p.fit()")
+    name, code, message = script("p.fit(plan=p.doc.plan or 'mccusker_default')")
     assert (name, code) == ("ProjectInUseError", "PROJECT_IN_USE")
     assert "copy_project()" in message and live.url in message
     assert script("assert p.history['n0000'].state.structure.phases") == "ok"   # as it says
     live("POST", "api/project/close")
-    assert script("p.fit()") == "ok"
+    assert script("p.fit(plan=p.doc.plan or 'mccusker_default')") == "ok"
     assert not (rex / _writer.WRITER_FILE).exists()
 
 
@@ -553,6 +556,78 @@ def test_a_claim_written_again_is_never_without_its_lock(rex, other, monkeypatch
     assert second("_writer.check(path)") == "ok"
 
 
+# -- a take-over that lands between a look and the write that rests on it --
+def _takes_over(rex, other):
+    """Another program's Take over, begun in the middle of a write here. It has
+    half a second to finish, which is ample where nothing makes it wait."""
+    theirs, begun = other(rex), []
+
+    def now():
+        if not begun:
+            begun.append(threading.Thread(target=lambda: said.append(theirs(
+                "c = _writer.hold(path, take_over=True); p = Project.open(path)"))))
+            begun[0].start()
+            begun[0].join(0.5)
+
+    said: list = []
+
+    def ended():
+        begun[0].join(30)
+        return said == ["ok"] and theirs
+
+    return now, ended
+
+
+def test_a_look_never_writes_over_a_claim_made_since_it_read(rex, other, monkeypatch):
+    now, ended = _takes_over(rex, other)
+    _writer.hold(rex, program="window")
+    read = _writer._read
+
+    def then_taken(root):
+        found = read(root)
+        now()
+        return found
+
+    monkeypatch.setattr(_writer, "_read", then_taken)
+    _writer.check(rex)              # it was ours as this began
+    theirs = ended()
+    assert theirs("_writer.check(path)") == "ok"
+    with pytest.raises(rx.ProjectInUseError):
+        _writer.check(rex)
+
+
+@posix
+@pytest.mark.parametrize("write", ["settings", "step"])
+def test_a_take_over_waits_for_a_write_that_has_looked(rex, other, monkeypatch, write):
+    """It would otherwise open on files that change a moment later, and stop."""
+    from rietx import project as project_module
+    from rietx.history import tree
+
+    now, ended = _takes_over(rex, other)
+    _writer.hold(rex, program="window")
+    mine = Project.open(rex)
+    module, name = ((project_module, "_replace") if write == "settings"
+                    else (tree, "append_record"))
+    real = getattr(module, name)
+
+    def late(*args, **kw):
+        now()
+        return real(*args, **kw)
+
+    monkeypatch.setattr(module, name, late)
+    if write == "settings":
+        mine.doc.two_theta_limits = (30, 80)
+        mine.save()
+    else:
+        edit(mine, 0.01)
+    theirs = ended()
+    assert theirs("p._check_writer()") == "ok"
+    assert theirs("assert p.doc.two_theta_limits == (30, 80)" if write == "settings"
+                  else "assert len(p.history) == 2") == "ok"
+    with pytest.raises(rx.ProjectInUseError):
+        mine.save()
+
+
 def test_a_claim_somebody_is_reading_is_still_removed(rex, monkeypatch):
     """Windows removes no file that is open, and another window reads this one."""
     claim, unlink, tries = _writer.hold(rex, program="fit.py"), Path.unlink, []
@@ -582,7 +657,7 @@ def test_a_log_saved_over_itself_keeps_its_half_line(torn):
 def test_a_profile_holds_the_project_between_its_refits(rex, other, monkeypatch):
     """Taken between two, the log would stay at a pinned refit, as its head."""
     project, second, said = Project.open(rex), other(rex), []
-    project.fit()
+    project.fit(plan=project.doc.plan or 'mccusker_default')
     head, run_stage = project.history.head, rx.Refinement.run_stage
 
     def then_asked(self, *args, **kw):
@@ -591,7 +666,7 @@ def test_a_profile_holds_the_project_between_its_refits(rex, other, monkeypatch)
         return result
 
     monkeypatch.setattr(rx.Refinement, "run_stage", then_asked)
-    path = next(r.path for r in project.parameters() if r.vary)
+    path = next(r.path for r in project.parameters() if r.free)
     project.refinement.profile_interval(project.data, path)
     assert len(said) > 1
     assert all(s != "ok" and s[1] == "PROJECT_IN_USE" for s in said)
@@ -605,7 +680,7 @@ def test_an_action_nobody_could_try_is_not_rejected(rex, other):
     from rietx.report import predict_then_verify
 
     project = Project.open(rex)
-    project.fit()
+    project.fit(plan=project.doc.plan or 'mccusker_default')
     assert other(rex)("c = _writer.hold(path, program='window')") == "ok"
     action = SimpleNamespace(kind="refine_zero_shift", parameter_paths=[ZERO],
                              expected_delta_chi2=-1.0)

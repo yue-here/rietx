@@ -36,6 +36,7 @@
   let {
     head = null,
     busy = false,
+    applying = false,
     watching = false,
     shown = true,
     chi2 = null,
@@ -49,6 +50,9 @@
   }: {
     head?: string | null;
     busy?: boolean;
+    /** the window's edits are on their way: a step taken now would move what
+     *  they, or the run after them, start from (WP-2378) */
+    applying?: boolean;
     /** another process refines: `busy` for good, and every finished step reads */
     watching?: boolean;
     /** whether the tab is up: the report is read only then */
@@ -211,9 +215,8 @@
   </div>{/if}
 
   {#if !report}
-    <!-- a checkout (Undo among them) clears the fit server-side, so the
-         empty state says how to get one back (today's panel's sentence) -->
-    <p class="muted line1">{empty ? "No fit to report on. After a checkout, refine again to get one."
+    <!-- before any fit, or after an edit was applied -->
+    <p class="muted line1">{empty ? "No fit to report on. Refine to get one."
       : loadError ? "" : "Loading the report…"}</p>
   {:else}
     {@const hl = h!}
@@ -383,7 +386,7 @@
     <span>Applied {applied.kind}</span>
     <span class="muted">Δχ² predicted <span class="mono tabular">{applied.predicted === null ? "—" : applied.predicted.toPrecision(4)}</span>,
       observed <span class="mono tabular">{observed === null ? "running…" : observed.toPrecision(4)}</span></span>
-    <button class="ghost" disabled={busy} onclick={undo}
+    <button class="ghost" disabled={busy || applying} onclick={undo}
       title="Go back to where the project stood before the action">Undo</button>
     <button class="ib" aria-label="Dismiss" title="Dismiss" onclick={() => (applied = null)}>
       <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" /></svg>

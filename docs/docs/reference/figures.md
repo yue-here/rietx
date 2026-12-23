@@ -14,7 +14,7 @@ It forwards to `rietx.viz.plots.plot_result`.
 | Keyword | Default | Effect |
 |---|---|---|
 | `path` | `None` | writes the figure to that file as well |
-| `two_theta_limits` | the whole pattern | a window in degrees 2θ, whatever the x axis |
+| `two_theta_limits` | the whole pattern | a window in the pattern's own abscissa unit, whatever the x axis: degrees 2θ on a scan, µs on a time-of-flight bank |
 | `show_background` | `True` | draws the background curve |
 | `weighted` | `False` | draws Δ/σ in a panel of its own, with a ±3σ band |
 | `x_axis` | `"two_theta"` | `"q"` or `"d"` redraws against Q or d-spacing |
@@ -29,7 +29,7 @@ It forwards to `rietx.viz.plots.plot_result`.
 `two_theta_limits` selects channels rather than cropping a whole-range figure.
 The intensity scale, the difference offset and the tick rows are built from what the window contains, so a zoom into a weak region is a figure of its own data.
 An argument that requests a window is named `two_theta_limits`, and a field that describes the span something covers is named `two_theta_range`, as `DataRef.two_theta_range` is.
-A window holding no points raises `ValueError`.
+A window holding no points raises `ValueError`. Where it misses every fitted channel of a time-of-flight bank's result, the message gives the fitted range in µs.
 
 `weighted=True` puts the residual on an absolute statistical scale.
 A raw difference shares the intensity axis, so the eye reads a small deviation on a strong peak as a large error.
@@ -39,6 +39,7 @@ It is not the default because its panel separates the residual from the peak tha
 The 2θ axis label names the radiation the fit used, which `RefinementResult.radiation` records as a `Radiation`.
 `Radiation.kind` is the source's `kind`, `"xray_cw"` or `"neutron_cw"`.
 `Radiation.wavelengths` holds each emission line's λ in Å at the answer, primary first, so a refined wavelength is recorded as refined.
+`Radiation.dispersion` holds the f′ and f″ each phase was computed with: one entry per phase, holding one per emission line, holding a pair per species.
 The label reads `2θ (degrees), Cu Kα, λ = 1.54059 Å`, by the rule `PatternData.plot` uses ([Plotting a pattern](data.md#plotting-a-pattern)).
 A refined wavelength, a synchrotron or a neutron source shows λ alone.
 A joint fit records each pattern's own in `PatternResult.radiation`, so `result.for_pattern(h).plot()` names pattern `h`'s.

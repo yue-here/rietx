@@ -307,7 +307,29 @@ radius is set.  The bump also carries PR #2248's two sample-broadening
 ``alternatives`` on ``increase_background_flexibility``, which no version
 recorded.  No threshold moved.
 
-1.18 → 1.19 (WP-2348, issue #2105): ``StrainAnalysis.anisotropy`` becomes
+1.17 → 1.18 (WP-2004): the summary, and ``identifiability_clause`` with it,
+has no sentence about a soft mode.  ``SOFT_MODE_NOTABLE_EIGENVALUE`` is
+removed; ``soft_modes`` carries the three softest modes as before.  A
+``refine_preferred_orientation`` beside an ``add_impurity_phase`` is capped at
+that action's confidence, where it was capped 0.05 below, and is still listed
+after it; ``TEXTURE_IMPURITY_MARGIN`` is removed.
+``BACKGROUND_ABSORPTION_NOTABLE``, a second name for
+``BACKGROUND_ABSORPTION_GUARD``, is removed.
+
+1.19 → 1.20 (#1075, the magnetic path's ruling of 2026-11-25):
+``MAGNETIC_WIDTH_MOVED_MOMENT`` is removed with its threshold
+``MAGNETIC_WIDTH_MOMENT_SHIFT_SIGMA``, and
+``STAGE_FREES_MAGNETIC_WIDTH_WITH_MOMENT``, which read the plan and had no
+threshold, is removed with it.  In the linear regime the shift the first
+code measured, in the held fit's esds, is ρ/√(1−ρ²) times the width's own
+value/esd, so the bar measured how strongly the width correlates with the
+moment, not whether the width is real.  Both rungs stay on the result,
+with no verdict: ``RefinementResult.magnetic_width_rungs`` (schema
+0.63 → 0.64).  A consumer counting either code sees it vanish, and
+``MAGNETIC_WIDTH_UNMEASURED`` no longer changes its wording when the
+moment moved.  No other threshold moved.
+
+1.20 → 1.21 (WP-2348, issue #2105): ``StrainAnalysis.anisotropy`` becomes
 ``float | None``, default ``None``.  A fitted width of zero along a quotable
 direction now leaves the ratio and both hkl fields ``None``, where it used
 to quote the 10⁶ cap beside a pair.  ``StrainAnalysis`` gains
@@ -331,3 +353,16 @@ also carries WP-2003's earlier removal of ``SEQUENTIAL_DISCONTINUITY`` with
 ``DISCONTINUITY_FACTOR``, ``DISCONTINUITY_SIGMA`` and
 ``MIN_POINTS_FOR_DISCONTINUITY``, which no version recorded; its statistic
 is ``SeriesResult.steps``.
+
+1.18 → 1.19 (#1978, the maintainer's ruling of 2026-12-04): Layer 0 runs on
+a time-of-flight bank in µs.  ``FitReport`` gains ``tof_regions``
+(``TOFRegion``) and ``tof_unmatched`` (``TOFUnmatchedPeak``), and
+``FlankEvidence`` gains ``peak_tof`` and ``peak_fwhm_us``, on 1.11 → 1.12's
+precedent.  A bank's residual peak is matched to a reflection within
+``VALIDITY_RADIUS_FWHM`` times that reflection's FWHM, the satellite arm's
+radius; ``match_tol_deg`` is refused there.  Lines more than
+``TOF_REGION_GAP_CHANNELS`` (20) apart go to separate regions, the channel
+half of the scan's rule.
+``StageReport.n_unmatched_obs`` and ``n_unmatched_calc``, always 0 on a bank
+before, now count its rows, and ``abstained_reason`` says that Layer 1 and
+Layer 2 did not run.  Nothing moved on a scan.

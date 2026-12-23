@@ -17,11 +17,15 @@ const RESULT = {
 };
 let result: any = RESULT;
 let kept: any = { draft: null };
+let recent: any[] = [];
+/** The project the stub server has open. */
+let served: any = PROJECT;
 // an idle answer, so a second Refine is not refused as a run in flight
 const runFit = vi.fn(async (_body: unknown) => ({ state: "idle", run: {} }));
 const checkout = vi.fn(async (_node: string) => ({}));
+let planned: any[] = [];
 const patchProject = vi.fn(async (body: any): Promise<any> =>
-  ({ ...PROJECT, doc: { ...PROJECT.doc, ui: body.ui ?? {} } }));
+  ({ ...served, doc: { ...served.doc, ui: body.ui ?? {} } }));
 const putRecovery = vi.fn(async () => ({}));
 const TEXT = 'rxt 1\nproject "fap"\n';
 const putTextdoc = vi.fn(async (text: string, _rev: string, validateOnly: boolean) =>
@@ -33,12 +37,13 @@ vi.mock("../api", () => ({
     settings: async () => ({ ui: {} }),
     patchSettings: async () => ({}),
     version: async () => ({ package_version: "9.9.9" }),
-    project: async () => PROJECT,
+    project: async () => served,
     patchProject: (body: unknown) => patchProject(body),
     runState: async () => ({ state: "idle", run: {} }),
     capabilities: async () => ({}),
     help: async () => ({ docs_url: null }),
-    recent: async () => ({ recent: [] }),
+    recent: async () => ({ recent }),
+    openProject: async (path: string) => (served = { ...PROJECT, path, name: "nac" }),
     examples: async () => ({ examples: [] }),
     events: async () => ({ events: [] }),
     result: async () => ({ result }),
@@ -48,6 +53,9 @@ vi.mock("../api", () => ({
     params: async () => ({ head: "n1", rows: [] }),
     structure: async () => ({ phases: [] }),
     run: (body: unknown) => runFit(body),
+    plan: async () => ({ plan: { stages: planned, correlation_guard: 0.98 }, preset: null }),
+    plans: async () => ({ plans: [] }),
+    planResolve: async () => ({ stages: [], order_problem: null, set_aside: [] }),
     history: async () => ({ head: "n1", nodes: [{ id: "n0", kind: "root", parents: [] },
                                                 { id: "n1", kind: "stage", parents: ["n0"] }] }),
     checkout: (node: string) => checkout(node),
@@ -81,6 +89,9 @@ const button = (name: string) => [...document.querySelectorAll<HTMLButtonElement
 beforeEach(() => {
   result = RESULT;
   kept = { draft: null };
+  planned = [];
+  recent = [];
+  served = PROJECT;
   runFit.mockClear();
   checkout.mockClear();
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
@@ -116,20 +127,21 @@ describe("the Parameters panel at /next", () => {
 });
 
 describe("the action bar", () => {
-  it("ends the model panel with Revert, Apply and Refine, the first two idle without edits", async () => {
+  it("ends the model panel with Revert, Apply and Refine ticked, the first two idle without edits", async () => {
     await boot();
     const bar = document.querySelector("section.model .actions")!;
     expect(bar).not.toBeNull();
     expect(button("Revert")!.disabled).toBe(true);
     expect(button("Apply")!.disabled).toBe(true);
-    expect(button("Refine")!.disabled).toBe(false);
+    expect(button("Refine ticked")!.disabled).toBe(false);
+    expect(button("Run plan:\u00a0this project's plan")!.disabled).toBe(false);
   });
 
-  it("runs the staged plan on Refine and on ⌘Enter", async () => {
+  it("refines what is ticked on Refine ticked and on ⌘Enter", async () => {
     await boot();
-    button("Refine")!.click();
+    button("Refine ticked")!.click();
     for (let i = 0; i < 4; i++) await tick();
-    expect(runFit).toHaveBeenLastCalledWith({ kind: "fit" });
+    expect(runFit).toHaveBeenLastCalledWith({ kind: "fit", ticked: true });
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", metaKey: true, bubbles: true }));
     for (let i = 0; i < 4; i++) await tick();
     expect(runFit).toHaveBeenCalledTimes(2);
@@ -143,18 +155,59 @@ describe("the action bar", () => {
     };
     let answer!: (frame: any) => void;
     runFit.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
-    button("Refine")!.click();
+    button("Refine ticked")!.click();
     for (let i = 0; i < 4; i++) await tick();
     expect(runFit).toHaveBeenCalledTimes(1);
     await undo();
     expect(checkout).not.toHaveBeenCalled();
+    // nor does any button that waits for a run: a click there is as early
+    expect(document.querySelector<HTMLButtonElement>(".actions button.refine")!.disabled).toBe(true);
     answer({ state: "idle", run: {} });
     for (let i = 0; i < 24; i++) await tick();
     await undo();
     expect(checkout).toHaveBeenLastCalledWith("n0");
   });
 
-  it("runs the staged plan on `r`, but never from a text field (WP-2214 row 231)", async () => {
+  it("takes each ⌘Z pressed during a step in turn, and none from a key held down (WP-2406)", async () => {
+    await boot();
+    const press = async (repeat = false) => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "z", metaKey: true, bubbles: true, repeat }));
+      for (let i = 0; i < 24; i++) await tick();
+    };
+    let land!: (answer: any) => void;
+    checkout.mockImplementationOnce(() => new Promise((resolve) => (land = resolve)));
+    await press();
+    await press();
+    await press(true);
+    expect(checkout).toHaveBeenCalledTimes(1);
+    land({});
+    for (let i = 0; i < 48; i++) await tick();
+    expect(checkout).toHaveBeenCalledTimes(2);
+  });
+
+  it("takes a ⇧⌘Z pressed during the ⌘Z it takes back (WP-2406)", async () => {
+    await boot();
+    const press = async (shiftKey: boolean) => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "z", metaKey: true, shiftKey, bubbles: true }));
+      for (let i = 0; i < 24; i++) await tick();
+    };
+    // the tree's head follows the checkouts, as the server's does
+    let at = "n1";
+    const { api } = await import("../api");
+    const read = vi.spyOn(api, "history").mockImplementation(async () => ({ head: at, nodes: [
+      { id: "n0", kind: "root", parents: [] }, { id: "n1", kind: "stage", parents: ["n0"] }] }) as any);
+    let land!: (answer: any) => void;
+    checkout.mockImplementationOnce(() => new Promise((resolve) => (land = resolve)));
+    await press(false);
+    await press(true);
+    at = "n0";
+    land({});
+    for (let i = 0; i < 48; i++) await tick();
+    expect(checkout.mock.calls.map(([node]) => node)).toEqual(["n0", "n1"]);
+    read.mockRestore();
+  });
+
+  it("refines what is ticked on `r`, but never from a text field (WP-2214 row 231)", async () => {
     await boot();
     document.querySelector<HTMLInputElement>("#param-filter")!.dispatchEvent(
       new KeyboardEvent("keydown", { key: "r", bubbles: true }));
@@ -162,7 +215,7 @@ describe("the action bar", () => {
     expect(runFit).not.toHaveBeenCalled();
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "r", bubbles: true }));
     for (let i = 0; i < 4; i++) await tick();
-    expect(runFit).toHaveBeenLastCalledWith({ kind: "fit" });
+    expect(runFit).toHaveBeenLastCalledWith({ kind: "fit", ticked: true });
   });
 
   it("brings the Parameters tab up on `/` (WP-2214 rows 83, 234)", async () => {
@@ -179,31 +232,51 @@ describe("the action bar", () => {
     expect(tab("Parameters").getAttribute("aria-selected")).toBe("true");
   });
 
-  it("runs one stage on what is ticked when Together is chosen", async () => {
+  it("runs the project's plan on Run plan, whatever is ticked", async () => {
     await boot();
-    button("Together")!.click();
-    flushSync();
-    button("Refine")!.click();
+    button("Run plan:\u00a0this project's plan")!.click();
     for (let i = 0; i < 4; i++) await tick();
-    expect(runFit).toHaveBeenLastCalledWith({ kind: "stage", stage: { name: "cycle", turn_on: [] } });
+    expect(runFit).toHaveBeenLastCalledWith({ kind: "fit" });
   });
 
-  it("keeps the last choice pressed, though the first is still being kept", async () => {
+  it("lists the plans on the arrow beside Run plan, and running is not one of them", async () => {
+    await boot();
+    runFit.mockClear();
+    const arrow = button("Choose a plan")!;
+    expect(arrow.getAttribute("aria-expanded")).toBe("false");
+    arrow.click();
+    flushSync();
+    expect(arrow.getAttribute("aria-expanded")).toBe("true");
+    const menu = document.querySelector('[role="menu"][aria-label="Plan"]')!;
+    expect(menu.textContent).toContain("Built-in plans");
+    const edit = [...menu.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent!.includes("Edit this plan…"))!;
+    edit.click();
+    for (let i = 0; i < 4; i++) await tick();
+    flushSync();
+    expect(document.querySelector('[role="menu"]')).toBeNull();
+    const tab = [...document.querySelectorAll('section.model [role="tab"]')].find((t) => t.textContent!.trim() === "Plan")!;
+    expect(tab.getAttribute("aria-selected")).toBe("true");
+    expect(runFit).not.toHaveBeenCalled();
+  });
+
+  it("has one button for the edits where the row is narrow, idle without any", async () => {
+    await boot();
+    expect(button("No edits")!.disabled).toBe(true);
+  });
+
+  it("refines all at once with In stages cleared, and keeps that with the project", async () => {
     await boot();
     patchProject.mockClear();
-    const real = patchProject.getMockImplementation()!;
-    let answer = () => {};
-    patchProject.mockImplementationOnce(async (body) => {
-      await new Promise<void>((done) => (answer = done));
-      return real(body);
-    });
-    button("Together")!.click();
-    flushSync();
-    button("Staged (this project's plan)")!.click();
-    flushSync();
-    answer();
+    const box = document.querySelector<HTMLInputElement>(".actions .stages input")!;
+    expect(box.checked).toBe(true);
+    box.click();
     for (let i = 0; i < 24; i++) await tick();
-    expect(patchProject.mock.calls.map(([body]) => body.ui.refine)).toEqual(["ticked", "staged"]);
+    expect(patchProject.mock.calls.map(([body]) => body.ui)).toEqual([{ in_stages: false }]);
+    button("Refine ticked")!.click();
+    for (let i = 0; i < 4; i++) await tick();
+    expect(runFit).toHaveBeenLastCalledWith({ kind: "fit", ticked: true, staged: false });
+    // the plan has its own stages
+    runFit.mockClear();
   });
 
   it("carries Rwp and GoF only while the graphs are hidden", async () => {
@@ -282,6 +355,83 @@ describe("the recovery offer", () => {
     putRecovery.mockClear();
     await new Promise((resolve) => setTimeout(resolve, 700));
     expect(putRecovery).toHaveBeenCalledTimes(1);
+  });
+
+  it("runs a Refine pressed while an Apply is on its way (WP-2378)", async () => {
+    // the press was dropped, and nothing said so
+    kept = { draft: { count: 0, text: { buffer: TEXT + "limits none\n", revision: "r1" } },
+             saved_utc: null, head: "n1", head_now: "n1" };
+    await boot();
+    button("Restore")!.click();
+    for (let i = 0; i < 24; i++) await tick();
+    flushSync();
+    putTextdoc.mockClear();
+    let answer: (a: any) => void = () => {};
+    putTextdoc.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
+    button("Apply")!.click();
+    await tick();
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", metaKey: true, bubbles: true }));
+    for (let i = 0; i < 24; i++) await tick();
+    expect(runFit).not.toHaveBeenCalled();
+    answer({ text: TEXT + "limits none\n", revision: "r2", applied: ["ref.set_values({...})"] });
+    for (let i = 0; i < 48; i++) await tick();
+    expect(putTextdoc).toHaveBeenCalledTimes(1);
+    expect(runFit).toHaveBeenCalledTimes(1);
+    // the writer's delay, so its clear lands in no later test
+    await new Promise((resolve) => setTimeout(resolve, 700));
+  });
+
+  it("runs no Refine on a project opened while it waits for an Apply (WP-2378)", async () => {
+    kept = { draft: { count: 0, text: { buffer: TEXT + "limits none\n", revision: "r1" } },
+             saved_utc: null, head: "n1", head_now: "n1" };
+    recent = [{ path: PROJECT.path, name: "fap.rex", missing: false },
+              { path: "/tmp/nac.rex", name: "nac.rex", missing: false }];
+    const settle = async () => { for (let i = 0; i < 48; i++) await tick(); flushSync(); };
+    const item = (name: string) => [...document.querySelectorAll<HTMLButtonElement>("[role=menuitem]")]
+      .find((b) => b.textContent!.trim().startsWith(name))!;
+    await boot();
+    button("Restore")!.click();
+    await settle();
+    kept = { draft: null };
+    let answer: (a: any) => void = () => {};
+    putTextdoc.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
+    button("Apply")!.click();
+    await tick();
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", metaKey: true, bubbles: true }));
+    document.querySelector<HTMLButtonElement>("header .proj button")!.click();
+    await settle();
+    item("Open recent").click();
+    await settle();
+    item("nac").click();
+    await settle();
+    expect(document.querySelector("header .proj")!.textContent).toContain("nac");
+    answer({ text: TEXT + "limits none\n", revision: "r2", applied: ["ref.set_values({...})"] });
+    await settle();
+    expect(runFit).not.toHaveBeenCalled();
+    await new Promise((resolve) => setTimeout(resolve, 700));
+  });
+
+  it("runs a stage asked for while an Apply is on its way, once it has landed (WP-2378)", async () => {
+    // it met the Text tab mid-apply, took that for a refusal and ran nothing
+    planned = [{ name: "cell", turn_on: ["phases.*.cell.*"] }];
+    kept = { draft: { count: 0, text: { buffer: TEXT + "limits none\n", revision: "r1" } },
+             saved_utc: null, head: "n1", head_now: "n1" };
+    await boot();
+    button("Restore")!.click();
+    for (let i = 0; i < 24; i++) await tick();
+    flushSync();
+    let answer: (a: any) => void = () => {};
+    putTextdoc.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
+    button("Apply")!.click();
+    await tick();
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: ".", bubbles: true }));
+    for (let i = 0; i < 24; i++) await tick();
+    expect(runFit).not.toHaveBeenCalled();
+    answer({ text: TEXT + "limits none\n", revision: "r2", applied: ["ref.set_values({...})"] });
+    for (let i = 0; i < 48; i++) await tick();
+    expect(runFit).toHaveBeenCalledTimes(1);
+    expect(runFit.mock.calls[0][0]).toMatchObject({ kind: "stage", stage: { name: "cell" } });
+    await new Promise((resolve) => setTimeout(resolve, 700));
   });
 
   it("offers nothing for kept Model forms, and leaves that copy alone", async () => {

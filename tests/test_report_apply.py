@@ -244,6 +244,7 @@ def test_a_trajectory_rung_keeps_the_ranked_head_and_counts_the_rest(n_active):
     report = SimpleNamespace(
         suggested_actions=active[:2] + vetoed + active[2:], rwp=0.1, gof=1.0,
         summary="", abstained_reason=None, abstained_kind=None, unmatched=[],
+        tof_unmatched=[],
         lebail_gap=None, background=None)
     rung = FitReport.for_stage(report, "s")
     kept = min(n_active, TRAJECTORY_MAX_ACTIONS)
@@ -306,15 +307,17 @@ def _models(delta_a: float = 0.0005):
 class Client:
     """The same tiny client ``test_gui_server`` uses; kept local, not shared."""
 
-    def __init__(self, port: int) -> None:
+    def __init__(self, port: int, key: str) -> None:
         self.port = port
+        self.key = key
 
     def request(self, method: str, path: str, body: dict | None = None):
         from http.client import HTTPConnection
 
         conn = HTTPConnection("127.0.0.1", self.port, timeout=120)
         payload = None if body is None else json.dumps(body).encode()
-        head = {"Host": f"127.0.0.1:{self.port}"}
+        head = {"Host": f"127.0.0.1:{self.port}",
+                "Authorization": f"Bearer {self.key}"}
         if payload is not None:
             head["Content-Type"] = "application/json"
         try:
@@ -357,7 +360,7 @@ def _serve(root: Path, state_dir: Path, plot: str = ""):
     httpd = build_server(session, port=0)
     threading.Thread(target=httpd.serve_forever, kwargs={"poll_interval": 0.02},
                      daemon=True).start()
-    client = Client(httpd.server_address[1])
+    client = Client(httpd.server_address[1], httpd.key.value)
     assert client.post("/api/run", {"kind": "fit"})[0] == 200
     state = _wait_idle(client)
     assert state["run"]["status"] == "converged", state
