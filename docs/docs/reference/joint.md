@@ -472,8 +472,7 @@ Each copy is the same finding about one pattern, so count it once.
 The rule is written as data.
 `rietx.joint.DIAGNOSTIC_SCOPES` places the output of each function that writes diagnostics, and `rietx.joint.GUARD_SCOPES` each field of a `GuardReport`, each row with its reason.
 Rows marked absent are diagnostics a joint fit does not compute, each with its reason.
-Among them are `LEBAIL_ALTERNATION_STOPPED` (Le Bail is refused), `WARM_REFIT_REJECTED` (a joint fit has no one-stage collapse to fall back from) and the two magnetic-width checks, `STAGE_FREES_MAGNETIC_WIDTH_WITH_MOMENT` and `MAGNETIC_WIDTH_MOVED_MOMENT`.
-The magnetic-width checks read the single-pattern plan, so a joint fit's width-before-moment ordering is unchecked.
+Among them are `LEBAIL_ALTERNATION_STOPPED` (Le Bail is refused) and `WARM_REFIT_REJECTED` (a joint fit has no one-stage collapse to fall back from).
 `DATA_SUPPORT_LOW` is withheld on purpose.
 Its ratio of observations to parameters has no agreed definition across patterns, and one pattern's reflections counted against the shared columns would warn about a fit the other patterns support.
 Its two sibling checks, `PATTERN_UNDERSAMPLED` and `PATTERN_DEAD_CHANNELS`, are about one measurement, so each pattern gets them.
