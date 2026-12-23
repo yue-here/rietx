@@ -74,9 +74,8 @@ Read the calibration's diagnostics:
 
 <!-- output of examples/guides/calibrate.py -->
 ```text
-warning[HIGH_CORRELATION]: Correlated pair: instrument.zero_shift ~ instrument.geometry.sample_displacement (ρ=+0.993). Flagged in stages: zero_disp, profile_w, profile, lines_axial, biso, closing.
+info[HIGH_CORRELATION]: Correlated pair: instrument.zero_shift ~ instrument.geometry.sample_displacement (ρ=+0.993). Flagged in stages: zero_disp, profile_w, profile, lines_axial, biso, closing.
   at: instrument.zero_shift, instrument.geometry.sample_displacement
-  help: Fix one of the two at a known value, or free them in separate stages.
 ```
 
 The zero shift and the specimen displacement still correlate with the cell held.

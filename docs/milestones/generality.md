@@ -878,7 +878,8 @@ reverse it knowing what it would be giving up.
   that § The rule asks of a contested demotion, a spend. **Ruled by Yue 2026-11-22:** deferred. The contested
   demotions (`HIGH_CORRELATION` and this one) wait for one agent run on
   `tests/eval_report_agent` after WP-2008 rewrites skill rule 7, so one spend measures both.
-  It flips if the warning is found causing harm in fits today.
+  It flips if the warning is found causing harm in fits today. **Ruled by Yue 2026-12-23:** the run is
+  waived for `HIGH_CORRELATION`, which is `info` from that day (WP-2004).
 
 ## The two reviews at the open
 

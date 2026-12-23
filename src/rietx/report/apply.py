@@ -24,12 +24,10 @@ sometimes with a phase index in them (texture), and a second copy here could
 disagree with the rationale printed beside it.
 
 **Not every kind is a button, and each non-button says why in its own terms.**
-Four of the eighteen are advice, and none of them for want of effort:
+Three of the seventeen are advice, and none of them for want of effort:
 
 * ``add_impurity_phase`` — nothing is named yet, so there is nothing to free.
   Identifying the phase is the work, and adding it is an ``edit_model``.
-* ``collect_better_data`` — there is no verb; the fit is saying the pattern is
-  the limit.
 * ``increase_background_flexibility`` / ``decrease_background_flexibility`` —
   these change what the background can *absorb* rather than which parameters
   move.  A Chebyshev term, a knot spacing or a ``lambda_smooth`` is a property
@@ -128,11 +126,6 @@ RECIPES: dict[ActionKind, Recipe] = {
              "two_theta_range), then add it to the structure — that is an "
              "edit_model move, and the search for a candidate is not something "
              "this report can do for you."),
-    "collect_better_data": Recipe(
-        kind="collect_better_data", how="advice",
-        note="no parameter can be freed for this one: the fit is saying the "
-             "pattern itself is the limit — count longer, use a narrower "
-             "receiving slit, or re-mount the specimen."),
     "increase_background_flexibility": Recipe(
         kind="increase_background_flexibility", how="advice",
         note="this changes what the background can absorb, not which parameters "

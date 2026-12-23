@@ -59,11 +59,10 @@ and `delta_r_intercept`: a slope above 1 can mean σ is underestimated, or that 
 
 ## Step 13 — the exchange row
 
-An `exchangeable=True` row says a held parameter's signature lies inside the
-fitted span (`r2` → 1) and its fitted partner stands far from its null. `r2`
-cannot say which of the two is physical. The swap is in
-[history](history.md). `identifiability_clause` is `None` when no report was
-built or nothing crossed a comment threshold, never a verdict.
+`r2` → 1 says a held parameter's signature lies inside the fitted span, on a
+right fit as on a wrong one. A partner far from its null beside it says the data
+support a correction, not which of the two it belongs to. The swap is in
+[history](history.md).
 
 ## Step 16 — where the CIF puts the R factors
 

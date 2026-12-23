@@ -604,7 +604,6 @@ OTHER_RECORD_FIELDS: frozenset[str] = frozenset({
     "rietx.schemas.results.Statistics.chi2",
     "rietx.schemas.results.Statistics.durbin_watson",
     "rietx.schemas.results.Statistics.gof",
-    "rietx.schemas.results.Statistics.identifiability_clause",
     "rietx.schemas.results.Statistics.max_shift_over_esd",
     "rietx.schemas.results.Statistics.n_free_parameters",
     "rietx.schemas.results.Statistics.n_points",
@@ -2132,7 +2131,28 @@ ROWS: tuple[Row, ...] = (
         evidence=("arithmetic: fires exactly when a declared harmonic's weight path is free "
                   "in no stage, so it stays at its declared value (refine.py "
                   "_harmonic_diagnostics); the harmonic is the caller's declaration")),
-    Row("HIGH_CORRELATION", "code"),
+    Row("HIGH_CORRELATION", "code", tier=3, ambiguity=3,
+        response="info",
+        responds="nothing: each esd comes from the full covariance and already carries the correlation",
+        evidence=("arithmetic past a limit: fires when a pair of free parameters has |rho| above "
+                  "plan.correlation_guard (CORRELATION_GUARD, 0.98, unaudited in its own row), rho "
+                  "from the covariance the esds come from; the paths and rho are in where and value. "
+                  "Practice (docs/practice.md, Correlations): GSAS-II 5.8.4 lists pairs in its log, "
+                  "TOPAS v9 gives the matrix and flags nothing, FullProf 8.20 writes the matrix on "
+                  "request and its manual advises refining separately any pair above about 50 %; "
+                  "McCusker et al. (1999) use it as a check for a refinement that is going badly, "
+                  "where refining both of a pair may not be sensible. RIETAN-FP, BGMN, MAUD and "
+                  "EasyDiffraction were not checked. Development data (WP-2037, macOS arm64): 24 of the 49 warnings printed on "
+                  "cpd-1a under qpa."),
+        grounds=("As a warning it asked every reader to act, and a GSAS-II user who quotes a cell "
+                 "refined beside a correlated zero would not. The maintainer took the demotion to "
+                 "info as recommended on 2026-11-22 and put it off until an agent run; on 2026-12-23 "
+                 "he waived the run ('skip it'). The advice to fix one of the two goes with the "
+                 "warning. The code itself stays, though the milestone's demotion rule would delete "
+                 "one whose limit decides whether it exists: his answer on this code is the more "
+                 "specific. FLAT_DIRECTION stays the warning for a pair the data do not separate at "
+                 "all."),
+        approved="2026-12-23"),
     Row("HIGH_CORRELATION_OMITTED", "code", tier=1, ambiguity=1,
         evidence=("arithmetic: written by the printed view alone "
                   "(schemas.results._cap_one_code) when more than HIGH_CORRELATION_MAX "
@@ -10093,20 +10113,11 @@ ROWS: tuple[Row, ...] = (
                   "five configurations (tests/test_residual_structure.py::test_the_analytic_"
                   "null_meets_a_monte_carlo_of_the_same_scan)")),
     Row("rietx.report.satellites._FWHM_FALLBACK_DEG", "constant", value=0.2),
-    Row("rietx.report.schemas.COLLECT_DATA_CONFIDENCE", "constant", value=0.5),
-    Row("rietx.report.schemas.CONTENTS_MAX_TEMPLATE_R2", "constant", value=0.3),
-    Row("rietx.report.schemas.CONTENTS_MIN_INTENSITY_SHARE", "constant", value=0.5),
-    Row("rietx.report.schemas.CONTENTS_MIN_REGIONS", "constant", value=4),
-    Row("rietx.report.schemas.CONTENTS_MIN_SIGN_MINORITY", "constant", value=0.25),
-    Row("rietx.report.schemas.EXCHANGEABLE_MIN_R2", "constant", value=0.9),
-    Row("rietx.report.schemas.EXCHANGE_PARTNER_MIN_SIGNIFICANCE", "constant", value=5.0),
     Row("rietx.report.schemas.IMPURITY_SHIFT_CAP", "constant", value=0.3),
-    Row("rietx.report.schemas.LEBAIL_GAP_NOTABLE", "constant", value=1.5),
     Row("rietx.report.schemas.LEBAIL_GAP_TOL", "constant", tier=3, value=1e-3,
         evidence=("a numerical setting: the relative fall in Rwp the gap's partition may predict "
                   "it has still to come when it stops. Its use sets it: LeBailGap.ratio prints to "
-                  "two decimals (one in the summary) and is read against LEBAIL_GAP_NOTABLE, so "
-                  "0.5 %, half a unit of the second decimal at 1 and 0.0075 at 1.5, is what it is "
+                  "two decimals, so 0.5 %, half a unit of the second decimal at 1, is what it is "
                   "wanted to. The prediction is not a bound and can read low, so it is asked for "
                   "a fifth of that. Against the same solve carried on to rounding, over 504 "
                   "partitions (final fits and stage rungs: 8 standards, 11 round-robin fits, "
@@ -10122,8 +10133,7 @@ ROWS: tuple[Row, ...] = (
                   "test_the_gap_stops_within_its_bound_where_peaks_crowd"),
         grounds=("Arithmetic accuracy (DESIGN-RULES Rule 5): the ratio is held as accurately as "
                  "it is read, and the report spends no wait past that. It moves no threshold, no "
-                 "fit and no intensity. A ratio within 0.5 % of 1.5 can fall on the other side of "
-                 "it (one simulated fit of 46, 1.50004). Dissent: a refiner who "
+                 "fit and no intensity. Dissent: a refiner who "
                  "wants the intensities settled runs a Le Bail fit, whose stop is unchanged. "
                  "Settled by Claude (generality judge: holds, 2026-12-23)."),
         approved="2026-12-23", approved_by="checked"),
@@ -10221,13 +10231,12 @@ ROWS: tuple[Row, ...] = (
                   "3 sigma is a common bar and rietx's own choice here."),
         grounds=("The maintainer weighed listing uncertain readings under a label and answered 'Stay "
                  "silent' (2026-12-23, WP-2004 brief 2, a value judgement). It sets "
-                 "BasisCoefficient.significant, and so which intensity readings the wrong-contents "
-                 "sentence counts, which regions make an asymmetry suggestion, and which unmatched "
-                 "peaks a shift explains, which leave the impurity count. It also picks the trend "
-                 "templates that become a suggestion and scales their confidence. A dissenter "
-                 "exists: a statistician would report every estimate with its uncertainty, and the "
-                 "coefficients and their esds are fields either way. The magnetic path's use of the "
-                 "same number is Mike's and not ruled on here."),
+                 "BasisCoefficient.significant, and so which regions make an asymmetry suggestion, "
+                 "and which unmatched peaks a shift explains, which leave the impurity count. It "
+                 "also picks the trend templates that become a suggestion and scales their "
+                 "confidence. A dissenter exists: a statistician would report every estimate with "
+                 "its uncertainty, and the coefficients and their esds are fields either way. The "
+                 "magnetic path's use of the same number is Mike's and not ruled on here."),
         approved="2026-12-23"),
     Row("rietx.report.schemas.MIN_REGION_CHI2_RED", "constant", tier=3, value=1.5,
         evidence=("Not tested by the fits behind the 2026-12-23 ruling, whose count of right and "
@@ -10258,12 +10267,6 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.report.schemas.MOMENT_SUPPORT_SIGMA", "constant", value=3.0),
     Row("rietx.report.schemas.OFF_REGION_CHI2_RED_HIGH", "constant", value=1.5),
     Row("rietx.report.schemas.OFF_REGION_DW_LOW", "constant", value=1.0),
-    Row("rietx.report.schemas.REINDEX_MIN_FAR_FRACTION", "constant", value=0.5),
-    Row("rietx.report.schemas.REINDEX_MIN_FAR_REGIONS", "constant", value=3),
-    Row("rietx.report.schemas.RESOLUTION_LIMITED_MIN_FRACTION", "constant", value=0.5),
-    Row("rietx.report.schemas.RESOLUTION_LIMITED_MIN_R2", "constant", value=0.9),
-    Row("rietx.report.schemas.RESOLUTION_LIMITED_MIN_REGIONS", "constant", value=3),
-    Row("rietx.report.schemas.RIVAL_DECISIVE_MIN_CHI2_RATIO", "constant", value=1.1),
     Row("rietx.report.schemas.SEPARABILITY_MIN_SS_RATIO", "constant", tier=3, value=2.0,
         evidence=("How many times more residual sum of squares the runner-up template must leave. No "
                   "fit behind the 2026-12-23 ruling isolates it: the comment beside the constant "
@@ -10308,9 +10311,9 @@ ROWS: tuple[Row, ...] = (
                  "silent' (2026-12-23, WP-2004 brief 2, a value judgement). A dissenter exists: a "
                  "statistician would report every estimate with its uncertainty, and so does the "
                  "record, since the withheld reading stays on FitReport.attribution. The failure "
-                 "prints the shift and the radius. It also feeds abstained_kind and the pairing that "
-                 "caps an impurity suggestion. The magnetic path, the satellite match and a time-of- "
-                 "flight bank's match read the same number, and are not ruled on here."),
+                 "prints the shift and the radius. It also feeds the pairing that caps an impurity "
+                 "suggestion. The magnetic path, the satellite match and a time-of-flight bank's "
+                 "match read the same number, and are not ruled on here."),
         approved="2026-12-23"),
     Row("rietx.report.strain._C", "constant", tier=1, value=5.729577951308232e-05,
         evidence=("arithmetic: (180/pi)*1e-6, the unit factor of "
@@ -12779,7 +12782,6 @@ ROWS: tuple[Row, ...] = (
         evidence=("read instrument_profile.py:690: 'Name the set with read_gsas_prm(..., "
                   "profile_set=N)', the argument that overrides the default")),
     Row("HARMONIC_HELD.suggestion", "suggestion", value=1),
-    Row("HIGH_CORRELATION.suggestion", "suggestion", value=1),
     Row("HISTORY_ATOM_REFERENCES_KEPT.suggestion", "suggestion", tier=1, ambiguity=1,
         value=1,
         evidence=("arithmetic: names the two repairs the message's finding admits and "
@@ -13343,8 +13345,7 @@ ROWS: tuple[Row, ...] = (
                   "that lists every path")),
     Row("STAGE_SLOW_DESCENT.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("arithmetic: points at the findings that name a shallow direction, "
-                  "HIGH_CORRELATION and a bound hit, and defers the remedy to their own "
-                  "suggestions; picks no lever and claims no outcome, as "
+                  "HIGH_CORRELATION and a bound hit; picks no lever and claims no outcome, as "
                   "STAGE_NOT_FINITE.suggestion")),
     Row("STAGE_WINDOWS_STALE.suggestion", "suggestion", value=1, tier=3, ambiguity=3,
         evidence=("WP-2045's re-solve from the runaway went from axial_sl 558 to 4114, "
@@ -13449,8 +13450,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "FLOOR_HIT.suggestion",
     "FROZEN_COMPILE_STALE",
     "HARMONIC_HELD.suggestion",
-    "HIGH_CORRELATION",
-    "HIGH_CORRELATION.suggestion",
     "HUMP_TOO_NARROW",
     "HUMP_TOO_NARROW.suggestion",
     "INDEX_BRAVAIS_AMBIGUOUS",
@@ -13626,15 +13625,7 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.report.layer2.TEXTURE_AXIS_AMBIGUITY",
     "rietx.report.magnetic._MAGNETIC_WIDTH_FLOOR_DEG",
     "rietx.report.satellites._FWHM_FALLBACK_DEG",
-    "rietx.report.schemas.COLLECT_DATA_CONFIDENCE",
-    "rietx.report.schemas.CONTENTS_MAX_TEMPLATE_R2",
-    "rietx.report.schemas.CONTENTS_MIN_INTENSITY_SHARE",
-    "rietx.report.schemas.CONTENTS_MIN_REGIONS",
-    "rietx.report.schemas.CONTENTS_MIN_SIGN_MINORITY",
-    "rietx.report.schemas.EXCHANGEABLE_MIN_R2",
-    "rietx.report.schemas.EXCHANGE_PARTNER_MIN_SIGNIFICANCE",
     "rietx.report.schemas.IMPURITY_SHIFT_CAP",
-    "rietx.report.schemas.LEBAIL_GAP_NOTABLE",
     "rietx.report.schemas.MAGNETIC_WIDTH_MIN_REFLECTIONS",
     "rietx.report.schemas.MAGNETIC_WIDTH_PURITY",
     "rietx.report.schemas.MAGNETIC_WIDTH_SIGMA",
@@ -13643,12 +13634,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.report.schemas.MOMENT_SUPPORT_SIGMA",
     "rietx.report.schemas.OFF_REGION_CHI2_RED_HIGH",
     "rietx.report.schemas.OFF_REGION_DW_LOW",
-    "rietx.report.schemas.REINDEX_MIN_FAR_FRACTION",
-    "rietx.report.schemas.REINDEX_MIN_FAR_REGIONS",
-    "rietx.report.schemas.RESOLUTION_LIMITED_MIN_FRACTION",
-    "rietx.report.schemas.RESOLUTION_LIMITED_MIN_R2",
-    "rietx.report.schemas.RESOLUTION_LIMITED_MIN_REGIONS",
-    "rietx.report.schemas.RIVAL_DECISIVE_MIN_CHI2_RATIO",
     "rietx.report.schemas.SHIFT_PAIR_WINDOW_DEG",
     "rietx.report.schemas.SHIFT_TICK_PROXIMITY_FWHM",
     "rietx.report.schemas.STRAIN_MAX_GRAM_CONDITION",
@@ -13752,7 +13737,6 @@ RESPONSE_BASELINE: tuple[str, ...] = (
     "GSAS_FIELD_OVERFLOW",
     "GSAS_IPARM_PROFILE_DECLINED",
     "GSAS_PRM_FIELD_NOT_WRITTEN",
-    "HIGH_CORRELATION",
     "HIGH_CORRELATION_OMITTED",
     "HUMP_TOO_NARROW",
     "INDEX_ABSTAINED",

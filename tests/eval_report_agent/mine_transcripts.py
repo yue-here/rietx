@@ -77,6 +77,8 @@ SURFACES = ("probed", "delivered", "voiced")
 #: rename instead of the miner silently counting zero.  ``background`` joined
 #: for round 3 (WP-1064): the python arm's "read the evidence tables?"
 #: question needs both halves of the WP-1055/1056 evidence counted
+#: ``exchangeable`` left the schema in thresholds version 1.28; the archived
+#: rounds carry it, so it is still counted (:data:`RETIRED_FIELD_TOKENS`)
 FIELD_TOKENS: dict[str, tuple[type[pydantic.BaseModel], str]] = {
     "exchangeable": (ExchangeFinding, "exchangeable"),
     "identifiability": (FitReport, "identifiability"),
@@ -91,6 +93,8 @@ FIELD_TOKENS: dict[str, tuple[type[pydantic.BaseModel], str]] = {
 }
 
 #: every citation token: the fields above plus the whole action vocabulary
+RETIRED_FIELD_TOKENS = frozenset({"exchangeable"})
+
 TOKENS: tuple[str, ...] = tuple(FIELD_TOKENS) + tuple(get_args(ActionKind))
 
 def _pull_tokens() -> dict[str, tuple[object, str, str]]:
@@ -145,20 +149,15 @@ _CELL_RE = re.compile(
 _TRAJECTORY_WORDS = ("trajectory", "rung")
 
 #: the WP-1056 exchange clause as **round 2 delivered it**, frozen on purpose.
-#: This is not a quotation of the live :func:`identifiability_clause` and must
-#: never become one: the record cannot change and WP-1063 rewords the live
-#: sentence, so a miner that tracked the code would score the old record zero
-#: and call that a finding
+#: The record cannot change, WP-1063 reworded the sentence and thresholds
+#: version 1.28 removed it, so a miner that tracked the code would score the
+#: old record zero and call that a finding
 CLAUSE_PHRASE = "exchangeable with the held"
 
-#: the WP-1065 license's anchor as the 2.2 round delivers it (PROTOCOL.md 2.2
+#: the WP-1065 license's anchor as the 2.2 round delivered it (PROTOCOL.md 2.2
 #: read-out (a): *in-context* is this text on the delivered or voiced
-#: surface, never a word-match on ``answer.json`` summaries).  Unlike
-#: :data:`CLAUSE_PHRASE` this one must match the **live** sentence while its
-#: round runs, so ``test_mine_transcripts`` pins it against a rendered
-#: clause — a later WP that rewords the license breaks that pin loudly, and
-#: the successor freezes this phrase for the archived records before quoting
-#: the new sentence
+#: surface, never a word-match on ``answer.json`` summaries).  Frozen like
+#: :data:`CLAUSE_PHRASE` since the package stopped writing the sentence
 LICENSE_PHRASE = "the data has chosen"
 
 
