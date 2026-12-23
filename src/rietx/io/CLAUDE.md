@@ -131,17 +131,17 @@ Poisson fallback √max(y, 1), which is **correct** for raw counts and wrong by
 that counted zero gets the same floor a counts channel gets.
 
 Which of the two a file holds is decided by **what kind of declaration it
-makes**, and the three cases are the whole rule:
+makes**; the first that applies wins:
 
-- **Structural** — trusted. `.uxd` names the unit in the token that opens the
-  data block (`_2THETACOUNTS` / `_2THETACPS`) and `.xrdml` in a schema-enumerated
-  attribute *on* the data element, where neither can disagree with itself.
-- **Free text** — measured, not trusted, by `base.sigma_by_arithmetic`: counts
-  are integers, and a rate times its counting time is. Both Rigaku formats
-  declare the unit this way and real files of each get it wrong (v1.0 record).
-- **Neither settles it** — σ is **withheld** with `PATTERN_INTENSITY_SCALED`,
-  never faked. The caveat says the fallback is being applied to a quantity whose
-  scale could not be verified.
+1. **The file's own esds**, with a positive entry.
+2. **A structural unit**, trusted, whole or not: `.uxd`'s block token and
+   `.xrdml`'s attribute (counts: none; cps: √(yt)/t); NeXus TOF counts/µs alone,
+   no y < 0, even beside a `count_time` (√max(yW, 1)/W). Another density → 5.
+3. **Poisson where every y is whole**: free text, measured by
+   `base.sigma_by_arithmetic`, not trusted.
+4. **A rate times its stated `count_time`**: √(y·t)/t, every y·t whole,
+   measured the same way. Real Rigaku files get this unit wrong (v1.0 record).
+5. **Neither settles it**: σ **withheld** (`PATTERN_INTENSITY_SCALED`), never faked.
 
 Deriving the counting time is part of this: `.uxd` gives `_STEPTIME` in seconds
 directly, `.ras` gives a speed whose **unit** must be read (`deg/min`, so a step
@@ -201,8 +201,8 @@ confidently wrong cell, so every format that states an axis uses one policy:
 - unrecognisable → read as 2θ **and say so** (`PATTERN_X_AXIS_ASSUMED`).
 
 **The second row is declared, never inferred** (no *value* can decide it: a GSAS
-**bintype**, a stated `xy` unit or the caller's `axis=` on `xy` settles it, a bare
-mention with no unit takes the fourth row). `base.pattern_data(..., axis=...)` is the only way one is
+**bintype**, a stated `xy` unit, an `NXdata` name in µs or the caller's `axis=` on `xy` settles it; a bare
+mention takes the fourth row, in `NXdata` the third). `base.pattern_data(..., axis=...)` is the only way one is
 declared (default `"two_theta"`); `gsas` refuses a file whose banks are not
 all one axis kind. **A bank is a detector and picking one is the caller's**:
 `read_gsas(path, bank=n)` selects by the file's own `BANK` number, and
@@ -269,7 +269,7 @@ a convention, which is the one repair a reader may never make.
 |---|---|---|---|
 | `bruker_raw` | one of four magic strings at offset 0 — **first**, being the only entry whose sniff names the format *and* its version | measured by arithmetic; neither version declares a unit, and the counting time is **ms** in v4, seconds in v3 | multi-range; **nothing is located by counting and nothing is a fixed stride** — v4 is walked to EOF and strided by `datumSize`, v3 by `data_record_length` past `total_size_of_extra_records`, v2 (WP-2059) by four bytes from the header length at 0x100, with 0x100 + header length + 4n equal to the file size and a block count of 1 (a multi-range v2 file is refused by name; counts are never raised to 1). **v2 states no axis, so it is § The axis is never trusted's fourth case and emits nothing**: its block header has no scan-type or drive field, so a non-2θ v2 file would read as 2θ silently. **v1 is named and refused**: no description of it exists. v3's global gate — the declared ranges must account for the file — judges the leftover by **content, not length**: a range read at the wrong offset leaves counts behind and counts are not zeros, so a zero pad is admitted and any non-zero tail past one datum's slack still refuses, naming its first byte's offset |
 | `philips_rd` | magic `V3RD` or `V5RD` at offset 0 — **second**, on the same footing as `bruker_raw` and disjoint from it by construction (`.raw` has six vendors, `.rd` two) | the Poisson fallback, and no arithmetic test: the √ encoding establishes that the decoded quantity is a count | single-scan. **Intensities are √-compressed**, `counts = v²//100`, truncating like xylib and the kit's own converter (§ The stored number). Data at **250** for V3 and **810** for V5. Three gates, all the file's own redundancy: `len == data_start + 2n`, `n == round((end−start)/step) + 1`, and `uint16@136 == max(v)`. **V5 is read on the length gate alone and says so when it fails**: no V5 file is obtainable, but `n` comes from header fields, so the gate tests the header offsets *and* the data start jointly and a wrong 810 cannot shift a pattern silently. `.sd` is that V5, not a separate format, so there is no by-name refusal for it. The anode code at 85 is the one enumerated field carried into the pattern (`suggest_instrument` matches on it, and λα1 states it again); the other codes decode but no `METADATA_KEYS` entry consumes them |
-| `hdf5` | HDF5 signature at offset 0, **third** | declared `errors`, else arithmetic (too smooth: `PATTERN_SUB_POISSON`), else withheld (`PATTERN_INTENSITY_SCALED`) | multi-scan; `hdf5` extra (no h5py: refused by name). `@signal`/`@axes` trusted; else a **search** for a 2θ or Q axis, always `PATTERN_X_AXIS_ASSUMED` (span fits both: 2θ, names Q), several refused. Flight-time axis refused: no intensity basis (#1548). Datasets read whole. |
+| `hdf5` | HDF5 signature at offset 0, **third** | declared `errors` or count/µs, else arithmetic (too smooth: `PATTERN_SUB_POISSON`), else withheld | multi-scan; `hdf5` extra (no h5py: refused by name). `@signal`/`@axes` trusted; else a **search** for a 2θ or Q axis, always `PATTERN_X_AXIS_ASSUMED` (span fits both: 2θ, names Q), several refused. `tof` in µs: TOF, other µs refused; basis: signal unit (`@distribution` must agree) or caller. |
 | `gsas2_gpx` | `gsas2.looks_gpx` (pickle opcode at byte 0, GSAS-II tree label in the head) — **fourth**, after `hdf5` | σ = 1/√w; scale from the stored Rwp; zero weight excluded as pdCIF's is | multi-scan (`scan` counts `PWDR`); shares `gsas2.histogram_arrays` with `read_gsas2_gpx`; TOF refused (WP-1943) |
 | `udf` | both of `DataAngleRange` and `ScanStepSize` present as `Key,Value,/` lines in the bounded head — the two the parser needs to build an abscissa at all, so a file matching them is a `.udf` or is nothing | the Poisson fallback; the format declares no intensity unit anywhere, and the real files' values are whole | single-scan; not a legacy format (a PANalytical Aeris on sale today writes it). **A value may contain commas** (`Title1`), so a line splits on the *first* comma only, and an empty value (`Title2,,/`) is a present key. The abscissa is reconstructed from the range and the step, never stored, so the point count is the gate. The block is a bare marker line (`RawScan`) then comma-separated integers terminated by `/`, the comma before it optional. **`ScanStepTime` is not seconds per step** on a PIXcel-class detector and nothing is derived from it. **No axis field**, so no `PATTERN_X_AXIS_ASSUMED` (§ The axis is never trusted) |
 | `rasx` | a zip holding a `Data<N>/Profile<N>.txt` member | the same arithmetic as `.ras` | multi-scan; `root.xml` is the authority on order and membership, not the zip name list; every member read through a cap, because `ZipInfo.file_size` is the archive's own claim |
@@ -283,7 +283,7 @@ a convention, which is the one repair a reader may never make.
 | `dif_peaklist` | `.dif` **and** peak-list content | — | refused; matched on evidence not suffix, so a real profile misnamed `.dif` still reaches `xy` |
 | `peak_list` | the `.pks` (Stoe) or `.udi` (PANalytical) suffix, **unless** the file reads as a plain two-column profile | — | refused; matched on the *name*, because no sample of either format could be obtained — and the message says so rather than implying a content test. The negative gate keeps `.dif`'s escape |
 | `total_scattering` | an `#L` line labelling r against G/g or Q against S/F, or a PDFgetX2 (`History written` + `Get_XPDF` banner) or PDFgetX3 (`[DEFAULT]`, bare in 2.1.0 or behind `#` in 1.0, + `qmaxinst`/a version) header, **whatever the suffix**; with neither, the `.gr`/`.sq`/`.fq` suffix alone — directly above `xy`, the one entry these files fell to (#1240) | — | refused with `PATTERN_TOTAL_SCATTERING` at `error`, appended to `diagnostics=` and carried on `TotalScatteringRefused.diagnostic`: the one refusal with a code, so a caller branches on what the file *is*. PDFgetX2's `#L` line sits past the window, so its **banner** is the content evidence rather than a bounded escalation; and its lines end `\r\n`, which `$` under `re.M` does not match. A suffix-only match says so and offers the rename escape; an `#L` labelling I against Q is a diffraction pattern and not claimed. Reading these files is #192, fenced. No fixture in `test_readers_robust.py` (§ Adding a format, step 4): a refusal parses nothing, as for `dif_peaklist` and `peak_list` |
-| `fullprof_ins0` | count line, then counts — **just above `xy`**, below `fullprof_ins8` (PSI's `lambda=` line 2; σ block; fields read by column) | √y, none at y ≤ 0 | a line above the count line is header; **another value count is refused**: another layout gives one |
+| `fullprof_ins0` | count line, then counts — **just above `xy`**, below `fullprof_ins8` (PSI's `lambda=` line 2; σ block; fields read by column) | none (Poisson); counts ≤ 0 become excluded regions, FullProf's zero weight | a line above the count line is header; **another value count is refused**: another layout gives one |
 | `xy` | text, not binary — **last of the readers** | third column when written | a NUL in the first 64 kB is refused by name unless behind a BOM (ASCII-range UTF-16LE is valid UTF-8 with NULs: `base.py`). **A row is data only at the file's most common column count** (a tie goes to the last row's), and the rest are dropped and reported by line (`PATTERN_ROWS_DROPPED`): a numeric header row was otherwise read as a point (#266), and a *minimum* count lets one short row strip σ from every row. **A line inside the data that is not a row of numbers is reported by line** under the same code (WP-1952): inside is between the first and last row at the file's column count, since a header above is ordinary and a footer below cannot be a lost point. `,` and `;` separate like whitespace, so `;` also opens a comment line, as in `.uxd`; a field opening `#` or `!` ends the row silently, since no number changes, while `'` and `/` open a comment only at line start, as inside a row they begin a quote or a path. **A comma inside a number is refused, never converted**, on one row: a whitespace- or `;`-separated field that is a number with its commas (`10,02`, `1,234`) is a decimal comma or a thousands separator and cannot be told apart, and a row without one only held a value that needed none (`10` beside `10,5`). A CSV row is one field or has a field ending in its comma, so it never matches. Quoted fields are refused by name. **A comment stating the x-axis unit is read** (Mantid's `' The X-axis unit is: Time-of-flight` → a TOF pattern; `dSpacing`, `MomentumTransfer`, `Wavelength`, `Energy` → refused by name; anything else stated → `PATTERN_X_AXIS_ASSUMED` quoting it). **A FullProf `XYDATA` heading is read, and its `INTER` multipliers applied** (`XYDATA_INTER_APPLIED`); `Interpol = 1` stays refused by name (`formats/xy.py`). **`axis=` is the caller's declaration** (`AxisKind`'s spellings, #1064), for a headerless bank that has nothing else to say what x is: recorded as `declared_axis`, never inferred, and a unit the file states that contradicts it is **refused quoting both**, never resolved by picking one; every other format states its own axis and drops the option |
 | `raw_unclaimed` | a binary `.raw` every reader above declined — **last of everything**, so it can shadow nothing | — | refused, **claiming nothing**: it names the six vendors who write `.raw`, says this build reads Bruker v2 (single-range)/v3/v4 and Philips PC-APD, and picks none. This is where a Stoe reader hangs if files ever arrive — the cheap ask is a few `.raw` files paired with the WinXPOW ASCII export of the *same* scans, which is an exact oracle |
 
@@ -424,28 +424,28 @@ same reason. Rules the pattern readers do not need:
 - **Where a file states its symmetry twice, the operators outrank the symbol —
   and where it states it once, the reader says so** (WP-1118, issue #101). A
   Hermann-Mauguin symbol is ambiguous for some of gemmi's settings, the `:1`/`:2`
-  origin choices and the `:H`/`:R` axis choices, and gemmi has to pick one. A
+  origin choices and the `:H`/`:R` axis choices, and gemmi picks one. A
   format that also writes the operations has already chosen:
   `crystallography.symmetry.setting_from_operators` takes the expanded group
-  and returns the setting that matches exactly, so the choice is an equality
-  checked rather than a convention adopted — the same footing as § Adding a
-  format's rule that a unit is measured against the format's own reference
-  output. GSAS-II writes them (`SGData['SGOps']` × `SGCen` × `SGInv`), and
-  phases in its public corpus state a bare two-setting symbol whose operators
-  are the other origin choice (`tests/data/README.md`). A `.EXP` and a `.inp`
-  state only a symbol, so they
-  cannot be read this way and raise `SPACE_GROUP_SETTING_ASSUMED` **at read**
-  instead — from `symmetry.setting_diagnostics`, the one builder a fit uses too,
-  since a reader and a fit are reporting one fact. The next reader answers which
-  of the two it is before it is written; `.m50` states operators
+  and returns the matching setting, so the choice is an equality
+  checked rather than a convention adopted — the footing of § Adding a format's
+  reference-output rule for a unit. GSAS-II writes them
+  (`SGData['SGOps']` × `SGCen` × `SGInv`), and phases in its public corpus
+  state a bare two-setting symbol whose operators are the other origin choice (`tests/data/README.md`). A `.EXP`, a `.inp` and a
+  CIF with a bare two-origin symbol, no operator loop or Hall symbol (read
+  as origin 1) state only a symbol, so they cannot be read this way and raise
+  `SPACE_GROUP_SETTING_ASSUMED` **at read** instead — from
+  `symmetry.setting_diagnostics`, the builder a fit uses too, so reader and
+  fit report one fact. The next reader answers which
+  it is before it is written; `.m50` states operators
   ([1314](../../../docs/wp/1314-mfile-reader.md)).
 
 ## `instrument_tof.py` — a calibration, not a model and not a pattern
 
 Neither a `PatternFormat` (returns an `Instrument`, no pattern) nor a project
 reader (no model). `instrument_profile.py` is its native sibling and shares
-its contract: **every parameter comes back `vary=False`**, because freeing
-DIFC beside a free cell reopens the flat direction a free wavelength does one
+its contract: **a calibration term comes back `vary=False`** (DIFC at WP-2341
+B1): freeing DIFC beside a free cell reopens a free λ's flat direction one
 axis over.
 
 - **The calibration is never in the data file** — no DIFC in any GSAS

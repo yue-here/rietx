@@ -26,7 +26,7 @@ instrument = rx.Instrument.debye_scherrer(wavelength=0.4139090)
 ref = rx.Refinement(structure, instrument)
 
 # structure-free Pawley first: cell + profile + background
-pawley = ref.fit(data, mode="pawley", two_theta_limits=(2, 24))
+pawley = ref.fit(data, mode="pawley", plan="pawley_default", two_theta_limits=(2, 24))
 
 # then Rietveld under the staged turn-on order of McCusker et al. (1999)
 result = ref.fit(data, plan="mccusker_default", two_theta_limits=(2, 24))

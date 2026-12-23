@@ -525,7 +525,7 @@ def test_the_refinement_cif_writers_take_the_opt_out_they_name(tmp_path, monkeyp
     monkeypatch.setattr(scattering, "lattice_allows_orbit",
                         _parent_centrings_on_the_representative)
     ref.edit(structure=rx.Structure(phases=[primitive_in_body_centred()]))
-    ref.fit(_pattern(50.0))
+    ref.fit(_pattern(50.0), plan=_SCALE_ONLY)
     with pytest.raises(ValueError, match="Pass verify=False to write it anyway"):
         ref.write_cif(tmp_path / "a.cif")
     assert not (tmp_path / "a.cif").exists()
@@ -561,6 +561,11 @@ def test_verify_takes_a_bool_only(tmp_path, verify):
 
 def _instrument():
     return rx.Instrument.constant_wavelength_neutron(1.5)
+
+
+#: a fit has to say what refines: with no plan and nothing set to refine it is
+#: refused before the reach check
+_SCALE_ONLY = rx.RefinementPlan(stages=[rx.Stage("s", turn_on=["phases.*.scale"])])
 
 
 def test_a_fit_of_a_phase_in_error_is_refused(m1_planted):
@@ -667,7 +672,7 @@ def test_the_fit_checks_the_lines_below_1_angstrom_its_data_reach(monkeypatch):
     assert _codes(validate_magnetic_phase(phase, dmin=0.6)) == ["MAGNETIC_P1_MISMATCH"]
     ref = _bct_refinement()
     with pytest.raises(ValueError, match="Refinement refuses phase 'bct'") as caught:
-        ref.fit(_pattern(140.0))
+        ref.fit(_pattern(140.0), plan=_SCALE_ONLY)
     assert f"(to d = {D_MIN_140:g} Å)" in str(caught.value)
 
 
@@ -675,7 +680,7 @@ def test_data_above_1_angstrom_add_no_check(spy, no_fit, monkeypatch):
     monkeypatch.setattr(scattering, "lattice_allows_orbit", _below(0.8))
     ref = _bct_refinement()
     with pytest.raises(_Stop):
-        ref.fit(_pattern(50.0))          # d_min 1.18 Å
+        ref.fit(_pattern(50.0), plan=_SCALE_ONLY)          # d_min 1.18 Å
     assert spy == [None]
 
 
@@ -691,15 +696,15 @@ def test_the_reach_is_checked_once_per_d_range_and_never_on_refined_state(spy, n
     assert spy == [None]
     for _ in range(2):
         with pytest.raises(_Stop):
-            ref.fit(_pattern(140.0))
+            ref.fit(_pattern(140.0), plan=_SCALE_ONLY)
     assert spy == [None, pytest.approx(D_MIN_140)]
     with pytest.raises(_Stop):
-        ref.fit(_pattern(160.0))
+        ref.fit(_pattern(160.0), plan=_SCALE_ONLY)
     assert len(spy) == 3 and spy[2] < D_MIN_140
     with pytest.raises(_Stop):
-        ref.branch().fit(_pattern(170.0))
+        ref.branch().fit(_pattern(170.0), plan=_SCALE_ONLY)
     with pytest.raises(_Stop):
-        ref._trial(record=False).fit(_pattern(170.0))
+        ref._trial(record=False).fit(_pattern(170.0), plan=_SCALE_ONLY)
     assert len(spy) == 3
 
 
@@ -861,15 +866,15 @@ def test_the_series_and_joint_fits_check_the_reach_too(spy, monkeypatch):
     instrument = rx.Instrument.constant_wavelength_neutron(1.0)
     series = rx.SequentialRefinement(structure, instrument)
     with pytest.raises(ValueError, match="SequentialRefinement refuses phase 'bct'"):
-        series.fit([_pattern(140.0), _pattern(140.0)])
+        series.fit([_pattern(140.0), _pattern(140.0)], plan=_SCALE_ONLY)
     joint = rx.JointRefinement(structure, [instrument])
     with pytest.raises(ValueError, match="JointRefinement refuses phase 'bct'"):
-        joint.fit([_pattern(140.0)])
+        joint.fit([_pattern(140.0)], plan=_SCALE_ONLY)
     assert spy == [None, pytest.approx(D_MIN_140)] * 2
 
 
 @pytest.mark.parametrize("bad", [
-    {"direction": "forwards"}, {"mode": "rietveldt"}, {"refit": "always"},
+    {"direction": "forwards"}, {"mode": "rietveldt"}, {"staged": "always"},
     {"on_error": "ignore"}])
 def test_a_mistyped_series_argument_is_refused_before_the_reach_check(spy, bad):
     """The check costs seconds to minutes below 1 Å, so a word the fit would
@@ -878,7 +883,7 @@ def test_a_mistyped_series_argument_is_refused_before_the_reach_check(spy, bad):
     series = rx.SequentialRefinement(structure,
                                      rx.Instrument.constant_wavelength_neutron(1.0))
     with pytest.raises(ValueError):
-        series.fit([_pattern(140.0), _pattern(140.0)], **bad)
+        series.fit([_pattern(140.0), _pattern(140.0)], plan=_SCALE_ONLY, **bad)
     assert spy == [None]
 
 
@@ -890,7 +895,7 @@ def test_a_repeated_phase_name_is_refused_before_the_reach_check(spy):
                                      rx.Instrument.constant_wavelength_neutron(1.0))
     built = len(spy)
     with pytest.raises(ValueError, match="more than once|twice|same name|repeat"):
-        series.fit([_pattern(140.0), _pattern(140.0)])
+        series.fit([_pattern(140.0), _pattern(140.0)], plan=_SCALE_ONLY)
     assert len(spy) == built
 
 
@@ -900,8 +905,34 @@ def test_a_bad_joint_weight_is_refused_before_the_reach_check(spy, weights):
     joint = rx.JointRefinement(structure,
                                [rx.Instrument.constant_wavelength_neutron(1.0)])
     with pytest.raises(ValueError, match="weights"):
-        joint.fit([_pattern(140.0)], weights=weights)
+        joint.fit([_pattern(140.0)], plan=_SCALE_ONLY, weights=weights)
     assert spy == [None]
+
+
+@pytest.mark.parametrize("entry", ["single", "series", "joint"])
+def test_a_fit_with_nothing_set_to_refine_is_refused_before_the_reach_check(
+        spy, monkeypatch, entry):
+    """A phase whose fault lies below 1 Å, fitted with nothing set to refine:
+    that refusal is instant and comes first, and it checks nothing.  The phase
+    is still never fitted unheard: once the call says what refines, the same
+    object refuses it by name."""
+    monkeypatch.setattr(scattering, "lattice_allows_orbit", _below(0.8))
+    structure = rx.Structure(phases=[primitive_in_body_centred()])
+    instrument = rx.Instrument.constant_wavelength_neutron(1.0)
+    ref, data = {
+        "single": lambda: (rx.Refinement(structure, instrument), _pattern(140.0)),
+        "series": lambda: (rx.SequentialRefinement(structure, instrument),
+                           [_pattern(140.0)]),
+        "joint": lambda: (rx.JointRefinement(structure, [instrument]),
+                          [_pattern(140.0)]),
+    }[entry]()
+    built = list(spy)
+    with pytest.raises(ValueError, match="set to refine"):
+        ref.fit(data)
+    assert spy == built
+    with pytest.raises(ValueError, match="refuses phase 'bct'"):
+        ref.fit(data, plan=_SCALE_ONLY)
+    assert spy == [*built, pytest.approx(D_MIN_140)]
 
 
 # ------------------------- the capped warning reaches every result it belongs to
@@ -916,9 +947,6 @@ def low_cap(monkeypatch):
     """The cap raised to 0.8 Å so data to 0.53 Å are capped and the fits stay small."""
     monkeypatch.setattr(validate, "P1_CHECK_DMIN_CAP", 0.8)
     monkeypatch.setattr(scattering, "lattice_allows_orbit", _below(0.7))
-
-
-_SCALE_ONLY = rx.RefinementPlan(stages=[rx.Stage("s", turn_on=["phases.*.scale"])])
 
 
 def test_a_rejected_warm_refit_keeps_the_capped_warning(low_cap, monkeypatch):

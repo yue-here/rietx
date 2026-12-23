@@ -198,6 +198,16 @@ centred outside the data. Pawley (1981), read 2026-12-04, says nothing about one
 None of the seven tests whether its answer depends on the path or the start, and none of
 their manuals discusses it.
 
+Outside diffraction, surveyed 2026-12-22 for WP-2341:
+
+| Program | What it does | Checked |
+|---|---|---|
+| ADMB (statistical models) | every parameter carries a phase number, the step at which it is freed; earlier ones stay free. With no number it is freed in phase 1, so unphased is simultaneous | manual: Getting Started Guide § 7.2.1 |
+| Stock Synthesis (fish-stock assessment, on ADMB) | the same, and a negative phase fixes a parameter. Advice is to free the overall scale first. "Bad phasing can lead to the estimation being trapped in a local minimum" | manual: "Guidance on Phases" |
+
+RIETAN-FP's manual calls `NAUTO = 2` "recommended in most cases" (§ on Le Bail input, and
+§17.3.17 for `NAUTO = 1`).
+
 Surveyed 2026-11-19 for WP-2224. The three programs without staging run one solve of whatever
 is free from the current values, so a re-fit in one stage is what their users do.
 
@@ -671,7 +681,7 @@ searched for a joint mode. No program was run.
 
 | Program | One value for every pattern by default | One value per pattern by default | How a user shares or splits | A size across wavelengths |
 |---|---|---|---|---|
-| rietx | everything outside the two per-pattern families: cell, coordinates, occupancies, ADPs, size and strain, extinction, preferred orientation (`params.multi.SharingMap.is_shared`, checked (source)) | every `instrument.*` path and every `.scale` (checked (source)) | `Declaration.per_pattern` and `.shared` globs, checked in that order before the default (checked (source)) | one size; the width coefficient scales by λ_h/λ_0 (`SIZE_LAMBDA_POWER`, checked (source)) |
+| rietx | everything outside the three per-pattern families: cell, coordinates, occupancies, ADPs, size and strain, extinction (`params.multi.SharingMap.is_shared`, checked (source)) | every `instrument.*` path, every `.scale` and, since 2026-12-22, preferred orientation in both forms, March-Dollase and spherical harmonics (checked (source)) | `Declaration.per_pattern` and `.shared` globs, checked in that order before the default (checked (source)) | one size; the width coefficient scales by λ_h/λ_0 (`SIZE_LAMBDA_POWER`, checked (source)) |
 | GSAS-II | cell, coordinates, occupancies, Uiso and Uij, keyed by phase alone (`GSASIIstrIO.py:1005-1019`, checked (source)) | instrument, wavelength, background, sample displacement and absorption, keyed by histogram; phase fraction, size, microstrain, preferred orientation, extinction, hydrostatic strain Dij, keyed by phase and histogram (HAP), each pair independent, new-link defaults at `GSASIImath.py:6294-6299` (checked (source)) | a constraint ties two values; the Copy menus copy values or flags between histograms and tie nothing (`GSASIIddataGUI.py:1253-1300`, checked (source)) | size in µm, the width built with each histogram's own wavelength (`GSASIIstrMath.py:3238`, checked (source)) |
 | FullProf | the atom block, once per phase (checked (manual)) | for each pattern a phase contributes to: profile, cell (Line 29), preferred orientation and asymmetry, size, strain and scale; zero, wavelength and background per pattern (checked (manual)) | two parameters given the same codeword number refine as one (checked (manual)) | `GausSiz` and `LorSiz` are width coefficients, not scaled by wavelength (inferred from the manual) |
 | TOPAS | nothing: a `str` is written inside each `xdd`, and a parameter is shared only when two places give it the same name (checked (manual)) | every parameter of every `xdd` and `str`, unless named alike (checked (manual)) | the same name shares; `$name` or `local` splits (checked (manual)) | `CS_L` in nm, the width built with the `xdd`'s own `Lam` (checked (manual)) |
@@ -687,10 +697,13 @@ does rietx. Every one shares the atoms. The phase scale is per pattern everywher
 MAUD, which keeps one phase scale and an intensity per dataset. The programs split on the
 cell and on the specimen terms. GSAS-II, MAUD and EasyDiffraction share the cell; FullProf
 and TOPAS do not. GSAS-II, FullProf and TOPAS keep size, microstrain and preferred
-orientation per pattern by default. MAUD shares them, as rietx does. GSAS-II gives a reason
+orientation per pattern by default, and EasyDiffraction preferred orientation. MAUD shares
+them. GSAS-II gives a reason
 only for its per-histogram Dij: the cell can differ slightly between histograms. Its help
-and code give none for size, microstrain and preferred orientation. rietx's default is
-MAUD's, inside the range of practice. Where it shares a size across wavelengths it shares
+and code give none for size, microstrain and preferred orientation. rietx shares size and
+strain, as MAUD does, and keeps preferred orientation per pattern, as the other four do
+(ruled by Yue 2026-12-22, WP-2003: the same powder sits differently in different holders).
+Both are inside the range of practice. Where it shares a size across wavelengths it shares
 the size and never the width coefficient, as GSAS-II, TOPAS and MAUD do once a user ties it.
 
 ## A pdCIF weight column with bad entries
@@ -1330,6 +1343,25 @@ lists with one loss. A floor applied to every search before it runs is therefore
 (tier 3). A floor tried after the full list finds nothing has precedent (tier 2, Bergmann et
 al. 2004 and DICVOL91's advice). rietx drives with the strongest twenty from a low-angle pool
 and scores on every line (WP-1039), which keeps the convention's count and changes its order.
+
+## The search domain an indexing program starts from
+
+Read 2026-12-22 for WP-2007, after the ruling that indexing programs count as established practice
+for indexing ([generality.md](milestones/generality.md#the-rule)). DICVOL06 is the program's own input description, `dicvol.pdf`
+at psi.ch/lns-diffraction/LinuxEN, checked (manual). TREOR90 is its keyword list in the CCP14 mirror
+at cristal.org (`tutorial/crys/program/treor90.htm`), checked (manual).
+
+| Setting | DICVOL06 | TREOR90 | rietx |
+|---|---|---|---|
+| longest cell edge | AMAX, BMAX, CMAX 25 Å (card 3) | CEM 25 Å | `DEFAULT_MAX_D_AXIS` 25 Å, on d(100) |
+| largest volume | VOLMAX 2500 Å³ | VOL 2000 Å³ | the data's envelope, else 8000 Å³ |
+| largest base-line index | none: it searches the cell, not the indices | 2 for orthorhombic and monoclinic (OH1 to OL3, MH1 to ML4), 4 for cubic, tetragonal and hexagonal, each with a cap on the sum | `BASE_INDEX_MAX` 2, every system |
+| lines left unindexed | N_IMP, the user's, with no default stated | NIX 1, among the USE first lines, as its stop rule | `DEFAULT_N_UNINDEXED` 2 |
+| match window | EPS 0.03° 2θ | fixed in sin²θ (D1, D2, SSQTL) | 3σ, with an assumed 0.05° shift inside σ, so 0.15° or more on a laboratory pattern |
+
+The last two rows are not the same choice. rietx's 2 has no program default at 2. Its assumed shift
+enters as a σ and is multiplied by `k_sigma`, so its window is over twice the widest fixed one read
+(ITO15's 0.06°).
 
 ## The doublet ratio and asymmetry a peak picker holds
 
@@ -2576,6 +2608,33 @@ row but one. It refines a displacement and a transparency in mm, as GSAS-II and 
 four programs refine angular coefficients. Its physical cell and Biso follow TOPAS, FullProf and
 MAUD.
 
+## The key to a local server
+
+Surveyed 2026-12-22 for WP-2403, on what a server bound to 127.0.0.1 asks of the programs and
+browsers that reach it. No Rietveld program serves a page, so the practice is that of notebook
+and editor servers. Each row was read in the source at the commit under Sources.
+
+| Server | The key, and how long it lives | How a browser gets and keeps it | A request without it | Read |
+|---|---|---|---|---|
+| Jupyter Server | 24 random bytes, new at each start unless configured | `?token=` in the printed link, then an `HttpOnly` cookie named after the host and port. The browser it starts is given a private file that redirects, so the token is on no command line. Logs hide the token | a login page with a field to paste the token into | checked (source) |
+| VS Code, `serve-web` | one UUID, kept in a `0600` file and used again at every start | `?tkn=`, then a redirect to the clean address with a cookie: `Lax` for a week in the server, `Strict` for 30 days in the command-line front end. Every page load begins the period again | a bare 403, "Forbidden: missing or invalid connection token" | checked (source) |
+| marimo | 16 random bytes, new at each start | `?access_token=`, then a cookie named after the port. A script sends `Authorization: Bearer`. A request that brings the cookie must come from a page of the same origin, port included | a login page with a password field | checked (source) |
+| TensorBoard | none | | served | README searched, not found |
+
+What rietx does (WP-2403): marimo's 16 bytes, new at each start, and its Bearer header and
+origin check; Jupyter's page to paste the key into; a cookie named after the port, `HttpOnly`
+and `SameSite=Strict`, for 30 days from the last page load. It departs in two places.
+
+- **The browser it starts.** Jupyter's redirect file fails for a browser installed as an Ubuntu
+  snap, which cannot read a hidden folder (Launchpad bug 1959417, checked (manual)). rietx puts a
+  second key in that address, and it works once.
+- **The clean address.** VS Code redirects to it. A browser withholds a `Strict` cookie from a
+  redirect that another site's page started, so rietx answers a page that replaces its own
+  address. `tests/test_gui_access_browser.py` clicks such a link in Chromium (ran).
+
+A cookie belongs to a host and ignores the port (RFC 6265 § 8.5, checked (manual)). So a browser
+shows it to every server on 127.0.0.1, in all three programs and in rietx.
+
 ## How an API meets a caller's mistake
 
 Surveyed 2026-11-22 by the lead, asked whether DESIGN.md should gain a test for how hard the API
@@ -2753,6 +2812,22 @@ Not determined:
 - FullProf's handling of a `Jbt` = 2 phase inside the QPA sum, and whether a mixed-`Jbt` `.pcr` runs cleanly (manual read only).
 - MAUD's weight-fraction computation, PONKCS support and amorphous handling.
 - How TOPAS users derive the calibration constant in the reference's own words (the reference states a constant "has been determined" without describing it).
+
+## Where overlap sets in, by d
+
+Surveyed 2026-12-08 for WP-2344 (issue #2078), by the implementing session alone. A minor decision, so the search was GSAS-II's source, the IUCr core dictionary and recall. The other five programs were not checked.
+
+| Source | What it reports about overlap | How it bins by d |
+|---|---|---|
+| rietx | `DataSupport.n_effective_observations`, Altomare et al. (1995)'s overlap-corrected count, and since WP-2344 the same count by d in `DataSupport.shells`. Pawley's overlap groups join adjacent reflections closer than half their mean FWHM (`model.forward.PAWLEY_OVERLAP_FWHM_FRAC`) | ten shells of equal reflection count, largest d first |
+| GSAS-II 5.8.4 | No per-d report found. The Dysnomia (MEM) export groups adjacent reflections whose spacing is under `overlap` × FWHM, with `overlap` set to 0.2 or 1.0 by the two GUI initialisers (checked (source): `GSASIIpwd.py:5381-5400`, `GSASIIphsGUI.py:2427`, `GSASIIphsGUI2.py:117-118`) | none |
+| EXPO (Altomare et al.) | The program of the paper's authors, which computes M_ind (recall, not checked) | not checked |
+| IUCr core dictionary | The `REFLNS_SHELL` category: "reflections divided into shells bounded by d resolution limits", keyed by `_reflns_shell.d_res_low` (largest d) and `_reflns_shell.d_res_high` (smallest d), with counts such as `number_unique_all` per shell (checked (manual): `cif_core.dic` from COMCIFS/cif_core) | the shell limits are the data's, the count of shells is not fixed |
+| Single-crystal merging tables | Statistics per resolution shell, the shells usually of roughly equal reflection count and about ten to twenty of them (recall, not checked) | equal count |
+
+### Practice adds up to
+
+The powder programs checked report no overlap table by d. The one statistic the literature gives per reflection is Altomare's fraction, and McCusker et al. (1999) §9 names it as the way to correct the observation count. Binning by d follows the single-crystal habit of resolution shells, and the IUCr dictionary names a shell's limits. The shell count is a reading resolution, not a threshold.
 
 ## What a run costs: unasked work, reported time, and a cost that grows
 
@@ -3697,6 +3772,13 @@ A second writer (WP-2397, read 2026-12-20, through a page fetcher):
 - Emacs `src/filelock.c`, `lisp/userlock.el`; https://vimhelp.org/usr_11.txt.html ; https://sqlite.org/rescode.html , `lockingv3.html`, `wal.html`, `walformat.html`; git `lockfile.c`, `config/core.adoc`; HDF5's file-locking page, support.hdfgroup.org/documentation/hdf5/latest/_file_lock.html
 - GSAS-II `GSASIImiscGUI.py`, `GSASIIscriptable.py` (parts); topas.webspace.durham.ac.uk/tutorial_running_examples; FullProf by two searches and the EdPCR page
 - Redis persistence docs; LevelDB `db/log_reader.cc`; RocksDB wiki, WAL recovery modes; systemd `JOURNAL_FILE_FORMAT` and `journal-file.c` at v245
+
+The key to a local server (WP-2403, read 2026-12-22):
+
+- `jupyter-server/jupyter_server` `db93ba3c9272b81655b5a70b42e29035a68d5fc6`: `auth/identity.py:209-224, 374-384`, `serverapp.py:1141-1177, 1402-1418`, `log.py`
+- `microsoft/vscode` `1c91914aed890a383db08033967cda600038c34a`: `src/vs/server/node/serverConnectionToken.ts:80-105`, `webClientServer.ts:336-357, 505-520`; `cli/src/commands/serve_web.rs:90, 310`
+- `marimo-team/marimo` `d5a6f1db0112de8b2e635cc37ad3fe0aab06f0aa`: `marimo/_server/tokens.py` and the cookie code beside it
+- https://bugs.launchpad.net/snapd/+bug/1972762 and bug 1959417; jupyter_server issue 435; RFC 6265 § 8.5
 
 ## Several patterns in one structure-solution search
 

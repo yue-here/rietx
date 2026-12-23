@@ -206,20 +206,21 @@ def test_a_bare_number_is_a_held_profile_coefficient():
     seed table as a plain float far more often than as a refinement
     declaration, and ``ProfileTOF(alpha1=0.45)`` reading as a validation
     error where ``TOFSource(difc=5123.45)`` beside it did not would be a
-    papercut every caller hits.  Held, like
-    every calibration read from a file: it was refined against a standard.
+    papercut every caller hits.  A bare number carries no refine setting,
+    so it is left to the plan (WP-2341); the calibration loaders fix what they
+    read.
     """
     coerced = ProfileTOF(alpha1=0.45)
-    assert coerced.alpha1 == rx.Parameter(value=0.45, vary=False, unit="A/us")
+    assert coerced.alpha1 == rx.Parameter(value=0.45, vary=None, unit="A/us")
     assert coerced == ProfileTOF(
-        alpha1=rx.Parameter(value=0.45, vary=False, unit="A/us"))
+        alpha1=rx.Parameter(value=0.45, vary=None, unit="A/us"))
 
     # every field, and the unit is the field's own default rather than a
     # second table: a coerced coefficient and a defaulted one describe
     # themselves the same way
     for name in ProfileTOF.model_fields:
         one = getattr(ProfileTOF(**{name: 1.25}), name)
-        assert (one.value, one.vary) == (1.25, False)
+        assert (one.value, one.vary) == (1.25, None)
         assert one.unit == getattr(ProfileTOF(), name).unit
 
     # a Parameter passed in inherits what it left out, unit included -- the
@@ -228,7 +229,7 @@ def test_a_bare_number_is_a_held_profile_coefficient():
     bare = ProfileTOF(alpha1=rx.Parameter(value=0.45))
     assert bare.alpha1.unit == "A/us" and bare == coerced
     assert TOFSource(difc=5123.45, two_theta_bank_deg=61.2).difc == rx.Parameter(
-        value=5123.45, vary=False, unit="us/A", min=1.0)
+        value=5123.45, vary=None, unit="us/A", min=1.0)
 
     # …and the coercion is for numbers only: a bool is not a coefficient and
     # a string is still refused
@@ -1271,8 +1272,9 @@ def test_fit_refuses_a_crossed_pair_either_way(tof_pattern, cw_models):
     flight time against a constant-wavelength instrument, and a 2θ scan
     against a bank — each by name, before a run begins."""
     structure, instrument = cw_models
-    for call in (lambda: rx.Refinement(structure, instrument).fit(tof_pattern),
-                 lambda: rx.refine(tof_pattern, structure, instrument)):
+    for call in (lambda: rx.Refinement(structure, instrument).fit(tof_pattern,
+                                                                  plan="mccusker_default"),
+                 lambda: rx.refine(tof_pattern, structure, instrument, plan="mccusker_default")):
         with pytest.raises(ValueError) as exc:
             call()
         message = str(exc.value)
@@ -1284,7 +1286,7 @@ def test_fit_refuses_a_crossed_pair_either_way(tof_pattern, cw_models):
                        intensity=[10.0] * 200)
     with pytest.raises(ValueError, match=r"^Refinement\.fit\(\): this "
                        r"instrument's source is a neutron_tof bank"):
-        rx.Refinement(structure, bank, history=False).fit(scan)
+        rx.Refinement(structure, bank, history=False).fit(scan, plan="mccusker_default")
 
 
 def test_the_multi_histogram_entry_names_which_histogram(tof_pattern, cw_models):
@@ -1297,7 +1299,7 @@ def test_the_multi_histogram_entry_names_which_histogram(tof_pattern, cw_models)
                      intensity=[10.0] * 200)
     with pytest.raises(ValueError) as exc:
         rx.JointRefinement(structure, [instrument, instrument]).fit(
-            [cw, tof_pattern])
+            [cw, tof_pattern], plan="mccusker_default")
     message = str(exc.value)
     assert message.startswith("JointRefinement.fit(), pattern 1 of 2")
     assert "time of flight in microseconds" in message
@@ -1309,7 +1311,7 @@ def test_the_sequential_entry_names_which_pattern(tof_pattern, cw_models):
     cw = PatternData(two_theta=[10.0 + 0.02 * i for i in range(200)],
                      intensity=[10.0] * 200)
     with pytest.raises(ValueError) as exc:
-        rx.refine_sequential([cw, tof_pattern], structure, instrument)
+        rx.refine_sequential([cw, tof_pattern], structure, instrument, plan="mccusker_default")
     _assert_authored(exc, "refine_sequential(), pattern 1 of 2")
 
 

@@ -53,7 +53,7 @@ def _serve(tmp_path_factory, cif: str, aniso: bool):
     session = GuiSession(project, state_dir=tmp_path_factory.mktemp("viewer-state"))
     httpd = _start(session)
     try:
-        yield f"http://127.0.0.1:{httpd.server_address[1]}/"
+        yield httpd.link
     finally:
         httpd.shutdown()
 

@@ -628,7 +628,7 @@ def test_a_well_behaved_fit_never_fires_it():
     ins = Instrument.debye_scherrer(wavelength=0.4139)
     ins.background = BackgroundChebyshev.with_terms(3)
     ref = Refinement(structure, ins, history=False)
-    result = ref.fit(synthesize())
+    result = ref.fit(synthesize(), plan="mccusker_default")
     assert not any(d.code == "CELL_RUNAWAY" for d in result.diagnostics)
     assert all(s.cell_reset == [] for s in result.stages)
     assert result.statistics.rwp < 0.05

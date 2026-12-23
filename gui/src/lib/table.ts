@@ -14,6 +14,8 @@
  * sent as N globs and would bury the history log under N nodes.
  */
 
+import { put } from "./pending";
+
 export interface TieSpec {
   sources?: string[];
   coefficients?: number[];
@@ -157,11 +159,9 @@ export function varyOf(row: ParamRow, edits: ReadonlyMap<string, boolean>): bool
  * box clicked twice has nothing to apply — `set_vary` would record a node
  * saying nothing. */
 export function varyEdit(edits: ReadonlyMap<string, boolean>, row: ParamRow,
-                         checked: boolean): Map<string, boolean> {
-  const next = new Map(edits);
-  if (checked === row.vary) next.delete(row.path);
-  else next.set(row.path, checked);
-  return next;
+                         checked: boolean,
+                         sent?: ReadonlyMap<string, boolean>): Map<string, boolean> {
+  return put(edits, row.path, checked, checked === row.vary, sent);
 }
 
 /**
