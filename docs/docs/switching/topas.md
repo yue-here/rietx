@@ -98,7 +98,7 @@ Each line of a TOPAS parametric input has its rietx spelling:
 | `for xdds { ... }`, with `existing_prm i += 1;` and `#T_val(i)` | a python loop over the files, with each file's `T` at the same row of the coordinate table |
 | `#define`, `#ifdef` and `macro` | no equivalent: write out what they expand to, or a python function that builds the repeated part |
 | `fn cell_fT(a0, grad, theta, te) = a0 + grad/(Exp(theta/te) - 1);` | no equivalent: write the body into each formula with the arguments substituted, or build the text with a python function |
-| a phase's parameter under one name in every `xdd`, such as its `Strain_L` term or a coordinate | nothing: every pattern shares a phase's parameters unless `Declaration.per_pattern` names them |
+| a phase's parameter under one name in every `xdd`, such as its `Strain_L` term or a coordinate | nothing: every pattern shares a phase's parameters unless `Declaration.per_pattern` names them, except its scale and preferred orientation, which `Declaration.shared` shares |
 | `TCHZ_Peak_Type` on a phase | the phase's `gauss_strain` for the Gaussian tan²θ term U, `gauss_size` for the Gaussian 1/cos²θ term Z, `lor_strain` for the Lorentzian tanθ term X and `lor_size` for the Lorentzian 1/cosθ term Y. A phase's own V and W have no spelling, because rietx's V and W belong to the instrument. |
 | `local height` and `th2_offset = -2 57.2957795 (height) Cos(Th) / Rs;` | `instrument.geometry.sample_displacement`, in mm with the same sign, one per pattern. This is TOPAS's `Specimen_Displacement` written out, and the instrument's `goniometer_radius_mm` takes the place of `Rs`. |
 | `local` on a phase's parameter, such as each temperature's `beq` | `declare=rx.Declaration(per_pattern=["phases.0.atoms.0.biso"])` |

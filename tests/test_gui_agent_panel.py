@@ -435,11 +435,12 @@ def test_a_note_reaches_a_waiting_agent_once(window):  # noqa: F811
 
 
 def test_a_note_is_not_lost_to_a_wait_whose_caller_was_killed(window):  # noqa: F811
-    session, state, port = window
+    session, state, server = window
     live = attach(state_dir=state)
-    with socket.create_connection(("127.0.0.1", port)) as caller:
+    with socket.create_connection(server.server_address) as caller:
         caller.sendall(b"GET /api/agent/wait_for_reply?seconds=60 HTTP/1.1\r\n"
-                       b"Host: 127.0.0.1\r\n\r\n")
+                       b"Host: 127.0.0.1\r\nAuthorization: Bearer "
+                       + server.key.value.encode() + b"\r\n\r\n")
         while session.agent()["agent"]["state"] != "waiting":
             time.sleep(0.02)
     for _ in range(100):  # the window notices within a second or so
@@ -546,15 +547,36 @@ def test_a_note_sorts_by_the_steps_there_were_when_it_was_written(window):  # no
 # ----------------------------------------------------------------------
 # the agent's fit, as it goes
 # ----------------------------------------------------------------------
-def _live_until(session, done, seconds=60.0):
-    end = time.monotonic() + seconds
-    since = ""
-    while time.monotonic() < end:
-        run = session.agent_live({"since": [since]})["run"]
-        if done(run):
-            return run
-        time.sleep(0.01)
-    raise AssertionError("the fit in the copy was not seen")
+def _fit_standing_at(stage, copy, **how):
+    """The copy's fit on a thread, standing at the start of ``stage``.
+
+    Returns what lets it run to its end and gives the exceptions it raised.  The
+    window is asked while the fit stands, however slow the machine.
+    """
+    at, go, raised = threading.Event(), threading.Event(), []
+
+    def hold(event):
+        if event["kind"] == "stage_start" and event["data"]["index"] == stage:
+            at.set()
+            go.wait(60)
+
+    def work():
+        try:
+            copy.fit(events=hold, **how)
+        except Exception as exc:  # noqa: BLE001 - handed to the test
+            raised.append(exc)
+
+    fit = threading.Thread(target=work, daemon=True)
+    fit.start()
+    assert at.wait(60), raised
+
+    def let_go():
+        go.set()
+        fit.join(60)
+        assert not fit.is_alive()
+        return raised
+
+    return let_go
 
 
 def test_a_fit_in_the_copy_is_drawn_as_it_goes_and_leaves_a_row(window, monkeypatch):  # noqa: F811
@@ -563,15 +585,15 @@ def test_a_fit_in_the_copy_is_drawn_as_it_goes_and_leaves_a_row(window, monkeypa
     live = attach(state_dir=state)
     copy = live.copy_project()
     assert session.agent_live({})["run"] is None
-    fit = threading.Thread(target=lambda: copy.fit(two_theta_limits=(25.0, 60.0)))
-    fit.start()
-    run = _live_until(session, lambda r: r is not None and r["written"] is not None)
+    let_go = _fit_standing_at(2, copy, two_theta_limits=(25.0, 60.0))
+    run = session.agent_live({})["run"]
+    assert run["index"] == 2 and run["written"] is not None
     assert len(run["curve"]["two_theta"]) == len(run["curve"]["y_calc"])
     assert run["range"][0] >= 25.0 and run["range"][1] <= 60.0  # part of the pattern
     again = session.agent_live({"since": [str(run["written"])]})["run"]
-    assert again is None or again["written"] != run["written"] or "curve" not in again
-    fit.join(60)
-    _live_until(session, lambda r: r is None)
+    assert again["written"] == run["written"] and "curve" not in again
+    assert let_go() == []
+    assert session.agent_live({})["run"] is None
     rows = session.agent()["rows"]
     assert [(r["kind"], r["stopped"]) for r in rows] == [("fit", False)]
     assert rows[0]["rwp"] > 0
@@ -704,29 +726,14 @@ def test_stop_ends_the_agents_fit_and_the_row_says_so(window, monkeypatch):  # n
     monkeypatch.setenv("RIETX_TELEMETRY", "1")
     session, state, _ = window
     copy = attach(state_dir=state).copy_project()
-    ended: list = []
-
-    def fit():
-        try:
-            for _ in range(50):
-                copy.fit(plan="mccusker_default")
-        except RefinementCancelled as exc:
-            ended.append(exc)
-
-    worker = threading.Thread(target=fit)
-    worker.start()
-    run = _live_until(session, lambda r: r is not None)
+    let_go = _fit_standing_at(1, copy, plan="mccusker_default")
+    run = session.agent_live({})["run"]
     with pytest.raises(GuiError):
         session.agent_stop({"run": "../../elsewhere"})
-    while not ended:
-        run = session.agent_live({})["run"] or run
-        try:
-            session.agent_stop({"run": run["id"]})
-        except GuiError:
-            pass
-        time.sleep(0.05)
-    worker.join(60)
-    _live_until(session, lambda r: r is None)
+    assert session.agent_stop({"run": run["id"]}) == {"stopping": run["id"]}
+    assert session.agent_live({})["run"]["stopping"]
+    assert [type(exc) for exc in let_go()] == [RefinementCancelled]
+    assert session.agent_live({})["run"] is None
     assert session.agent()["rows"][-1]["stopped"] is True
     # said to the agent too, since a fit past its last evaluation never reads it
     assert session.agent_wait_for_reply({"seconds": ["0"]})["items"][0]["kind"] == "stopped"
