@@ -24,6 +24,7 @@ naming a registry asserts that every member is quoted in the message.
 
 from __future__ import annotations
 
+import functools
 import sys
 import typing
 from types import SimpleNamespace
@@ -96,7 +97,13 @@ def _admits_str(annotation) -> bool:
         _admits_str(arg) for arg in typing.get_args(annotation))
 
 
-def _callables():
+@functools.lru_cache(maxsize=None)
+def _callables() -> tuple:
+    """The public callables, derived once: it takes 12 s and three tests read it."""
+    return tuple(_derived_callables())
+
+
+def _derived_callables():
     import inspect
 
     surface = api_surface.derive_surface()
