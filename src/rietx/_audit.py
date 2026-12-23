@@ -2695,11 +2695,20 @@ ROWS: tuple[Row, ...] = (
                   'degrees (probe, 2026-11-17)'),
         grounds=('The 0 degrees bound is the direct beam, physics; the code acts on nothing and '
                  'states the number with what to do next.')),
-    Row("PATTERN_ZERO_WEIGHT_EXCLUDED", "code", tier=1, ambiguity=1,
-        evidence=("info; a record of an act the file's own value asks for: the pdCIF "
-                  "dictionary defines _pd_proc_ls_weight = 0 as 'a data point not used for "
-                  "refinement', and a point of weight 0 adds nothing to sum(w r^2), so "
-                  "excluding it is arithmetic; fires exactly when points were excluded"),
+    Row("PATTERN_ZERO_WEIGHT_EXCLUDED", "code", tier=2, ambiguity=1,
+        evidence=("info; fires exactly when a reader excluded points of no weight, and a "
+                  "point of weight 0 adds nothing to sum(w r^2). Two of its sites read the "
+                  "file's own zero weight: the pdCIF dictionary defines _pd_proc_ls_weight = 0 "
+                  "as 'a data point not used for refinement', and a GSAS-II .gpx histogram "
+                  "stores w = 0. The third, a FullProf Ins = 0 count of zero or below, takes "
+                  "the default of both programs checked: FullProf 8.20 fits it at variance 1e6 "
+                  "('Intensity fixed to 1.0 and variance to 1E6', measured WP-2309) and "
+                  "GSAS-II 5.8.4 sets w = 0 (imports/G2pwd_FP.py:117-123, checked 2026-12-09)"),
+        grounds=("Tier 2 for the Ins = 0 site, established practice; the other two are the "
+                 "file's own word. Leaving zeros out biases a mean of a few counts up (a true "
+                 "1.0 fits as 1.30) and keeping them at sigma = 1 biases it down (0.74), so "
+                 "neither is right there and practice decides (WP-2337 § Rulings 2)."),
+        approved="2026-12-22",
         response="info",
         responds=("nothing: the points of weight 0 are excluded, every other point keeps "
                   "its sigma")),
@@ -4787,7 +4796,7 @@ ROWS: tuple[Row, ...] = (
         evidence=('physical constant: the Avogadro constant 6.02214076e23 mol^-1 (exact in SI '
                   'since 2019) times 1e-24 cm^2 per barn, so mu/rho[cm^2/g] = sigma[barn] x '
                   '0.602214076 / A')),
-    Row("rietx.crystallography.cif.CIF_ANGLE_CORRECT_MAX_DEG", "constant", value=0.1,
+    Row("rietx.crystallography.cif.CIF_ANGLE_CORRECT_MAX_DEG", "constant", tier=3, value=0.1,
         evidence=("decides correct-and-record against refuse in "
                   "cif._correct_symmetry_angles: a symmetry-fixed angle stored more than "
                   "SYMMETRY_ANGLE_TOL_DEG and at most 0.1 deg from its value is set to it "
@@ -4808,7 +4817,13 @@ ROWS: tuple[Row, ...] = (
                   "the WP-1066 rename and no record of the alternatives first weighed "
                   "survives (WP-2006 § Inherited, 2026-11-28): this row is the record of "
                   "2026-12-07 and reconstructs none"
-                  ". The generality judge (2026-12-07) found the value holds: an angle delta off its value moves d by at most delta/2 in radians, 873 ppm at 0.1 deg for any cell. It sets the line between a recorded repair and a refusal, so its approval is the maintainer's")),
+                  ". The generality judge (2026-12-07) found the value holds: an angle delta off its value moves d by at most delta/2 in radians, 873 ppm at 0.1 deg for any cell. It sets the line between a recorded repair and a refusal"),
+        grounds=("Below the bar a stored angle reads as a refined value quoted by its author, "
+                 "and the snap is recorded with both numbers. Above it symbol and angle "
+                 "contradict each other, and choosing between them is the caller's, so "
+                 "ParameterTable refuses. The number is rietx's own. Approved at its value by "
+                 "the maintainer (WP-2006 § Rulings 16)."),
+        approved="2026-12-22"),
     Row("rietx.crystallography.cif.CIF_PRINTED_ROUNDING", "constant", tier=1,
         evidence="arithmetic: a number printed to d decimals by rounding to the nearest "
                  "digit stands for every value within half its last digit, ties included "
@@ -5451,10 +5466,10 @@ ROWS: tuple[Row, ...] = (
                  "allocation, the shape of the approved caps "
                  "indexing.dichotomy.MAX_GRID_BYTES and "
                  "crystallography.site_classes.MAX_SITE_ASSIGNMENTS; it ranks and moves "
-                 "nothing. The 30M figure is rietx's own. Kept at tier 3: settled by "
-                 "Claude 2026-11-22, checked blind (WP-2006 § Rulings 16); approved_by "
-                 "records the generality judge's check."),
-        approved="2026-12-07", approved_by="checked"),
+                 "nothing. The refusal names both ways past it, a larger d_min and a "
+                 "smaller cell. The 30M figure is rietx's own. Approved at its value by the "
+                 "maintainer (WP-2006 § Rulings 16)."),
+        approved="2026-12-22"),
     Row("rietx.crystallography.symmetry.SITE_TOL", "constant", value=0.0001,
         evidence=("unaudited, for the maintainer's tier. Besides site_orbit's snap it has two "
                   "rigid-body uses (WP-1807, #1005). (1) params.vector._refuse_body_off_its_"
@@ -5466,7 +5481,7 @@ ROWS: tuple[Row, ...] = (
                   "row's once given); that test compared the tilt with "
                   "this fractional tolerance itself until #1226's finding, refusing a CO2-like "
                   "body on the P n m a mirror whose atoms all passed the site check")),
-    Row("rietx.crystallography.symmetry.SYMMETRY_ANGLE_TOL_DEG", "constant",
+    Row("rietx.crystallography.symmetry.SYMMETRY_ANGLE_TOL_DEG", "constant", tier=3,
         value=0.001,
         evidence=("largest deviation of a symmetry-fixed angle from its value that "
                   "symmetry.check_cell_angles accepts (cell_tie_tolerance returns it for "
@@ -5485,7 +5500,13 @@ ROWS: tuple[Row, ...] = (
                   "WP-1066 rename and no record of the alternatives first weighed "
                   "survives (WP-2006 § Inherited, 2026-11-28): this row is the record of "
                   "2026-12-07 and reconstructs none"
-                  ". The generality judge (2026-12-07) found the value holds: at most 8.7 ppm in d for any cell. It is the lower edge of CIF_CELL_ANGLE_CORRECTED's repair band, so its approval is the maintainer's")),
+                  ". The generality judge (2026-12-07) found the value holds: at most 8.7 ppm in d for any cell. It is the lower edge of CIF_CELL_ANGLE_CORRECTED's repair band"),
+        grounds=("The bar is a distance in d: inside it a stored angle moves no line by more "
+                 "than 8.7 ppm, a fifth of SRM 660c's 48 ppm certificate band, and past it "
+                 "the table refuses by name, so nothing is changed in silence on either "
+                 "side. The number is rietx's own. Approved at its value by the maintainer "
+                 "(WP-2006 § Rulings 16)."),
+        approved="2026-12-22"),
     Row("rietx.crystallography.symmetry.SYMMETRY_LENGTH_RTOL", "constant", tier=1, value=1e-05,
         evidence=("arithmetic on its consequence, as SYMMETRY_ANGLE_TOL_DEG was sized: the table "
                   "builds a tied length from its source, so a stored length a relative eps off "
@@ -7907,6 +7928,19 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.optimize.statistics.COLUMN_SAFE_EXPONENT", "constant", tier=1, value=400,
         evidence=("arithmetic: 2^-400 = 3.9e-121 squares to 1.5e-241, a normal double; 1/d^2 stays "
                   "under 1e241 (docstring, WP-1463)")),
+    Row("rietx.optimize.statistics._DATA_SUPPORT_SHELLS", "constant", tier=1, value=10,
+        evidence=("report scope (tier 1's cap clause, ruled 2026-10-21): the shells partition "
+                  "every measured reflection at any count, their counts adding to "
+                  "DataSupport's two counts (tests/test_data_support.py, NAC and LaB6); the "
+                  "number sets how finely d is read and gates nothing (WP-2344)")),
+    Row("rietx.optimize.statistics._TIE_RTOL", "constant", tier=1, value=1e-06,
+        evidence=("numerical floor: coincident reflections an extraction starts at equal "
+                  "intensity differ by rounding alone, so any value between rounding and a real "
+                  "difference of intensity gives one count. On NAC (11-BM, 121 reflections on 50 "
+                  "distinct lines) Le Bail, Pawley and Rietveld all read 50.00, and a start cell "
+                  "moved by 1e-9 leaves it; without the tie Le Bail read 102.5 and 96.6 for the "
+                  "same two starts (WP-2344 handover, 2026-12-22; "
+                  "tests/test_data_support.py::test_an_extraction_counts_a_tied_pair_once)")),
     Row("rietx.optimize.statistics.EFFECTIVE_OBS_ALPHA", "constant", tier=2, value=2.0,
         evidence=("Altomare, Cascarano, Giacovazzo, Guagliardi, Moliterni, Burla & Polidori "
                   "(1995) J. Appl. Cryst. 28, 738-744, read in the paper (WP-2004, 2026-12-20): "
@@ -8429,6 +8463,147 @@ ROWS: tuple[Row, ...] = (
                   "Finger-Cox-Jephcoat tail is live, the column at 1e-4 differs from the one "
                   "at 1e-5 by under 1e-6 of its peak on every line, about 6e-8 measured, "
                   "and a step of 1e-3 misses the bar")),
+    Row("rietx.report.residual_structure.EDGE_WIDTHS_DEG", "constant", tier=3, value=(1.0, 3.0),
+        evidence=("Issue #1215's edge widths. Synthetic (tests/test_residual_structure.py, one "
+                  "source): a low-edge rise 0.1 of the background reads above 10 on both head "
+                  "windows and under 4 on both tails. Read on five public standards, four "
+                  "unrelated families by laboratory and instrument (NIST lab SRM 660c, GSAS-II "
+                  "tutorial lab FAP, CPD round-robin lab corundum, APS 11-BM LaB6 660a and NAC; "
+                  "WP-2074 handover, development data): FAP's 15-18 deg head +17, corundum's 5-8 "
+                  "deg head +32, the 11-BM capillary's 2-3 deg head -11. Fails where a run is "
+                  "shorter than the width (SRM 660c's per-line windows): that edge is not read"),
+        grounds=("Report only: on demand (ruled 2026-11-17), no threshold, no code; a width "
+                 "sets which channels one printed sum covers and moves no fitted value. Two "
+                 "widths so a step at the very edge and a slope over a few degrees both show. "
+                 "No dissenter found: a refiner wanting another width passes "
+                 "edge_widths_deg=."),
+        approved="2026-12-09", approved_by="checked"),
+    Row("rietx.report.residual_structure.NULL_DRAWS", "constant", tier=1, value=2000,
+        evidence=("numerical setting: the Monte Carlo draws behind each replica p value; the "
+                  "smallest p is 1/2001, five times under the 0.01 count level, and a p at the "
+                  "level carries a binomial error of +-0.0022. Tested under a stated bar "
+                  "(tests/test_residual_structure.py::test_an_exact_models_lines_carry_no_copy): "
+                  "exact-model lines at p < 0.01 stay within three times the level's rate over "
+                  "ten seeds on both synthetic families")),
+    Row("rietx.report.residual_structure.NULL_LEVEL", "constant", tier=3, value=0.99,
+        evidence=("Issue #1215's level for the white-noise point printed beside each scan "
+                  "scale. Exact-model synthetic nulls stay under it on at least 19 of 20 seeds "
+                  "per family (tests/test_residual_structure.py); the three public standards "
+                  "long enough to scan at 10 deg read 4.6-6.7 times above it, all five 4-22 "
+                  "times at 0.3 deg (WP-2074 handover, "
+                  "development data, four unrelated families). Fails as a test on real data, "
+                  "where every scale exceeds it: hence a reference, never a test"),
+        grounds=("Report only: a reference point printed beside a number, gating nothing "
+                 "(on demand, ruled 2026-11-17). 1 % is the conventional significance level "
+                 "of the issues' own tables. No dissenter found: the quantity a reader "
+                 "weighs is the span and the effect in counts, which the level does not touch."),
+        approved="2026-12-09", approved_by="checked"),
+    Row("rietx.report.residual_structure.ON_PEAK_NET_SIGMA", "constant", tier=3, value=1.0,
+        evidence=("A channel is on a peak where the model's net line is at least 1 sigma. "
+                  "SRM 660c's largest 0.3 deg window, on a line, reads 100 % on peak (#1215: "
+                  "100 % on (200)); under Layer 0's tick regions a 0.3 deg window on (200) "
+                  "read 37 %. FAP's 10 "
+                  "deg window 99 % (#1215: 99 %), the 11-BM capillary's 26 % (#1215: 26 %). "
+                  "Synthetic: a hump between lines reads under 0.6, a low-edge rise 0 "
+                  "(tests/test_residual_structure.py). Five public standards, four unrelated "
+                  "families (WP-2074 handover, development data). Fails on a line whose tail "
+                  "is under 1 sigma but still misfit: those channels read off peak"),
+        grounds=("Report only: a share printed beside a window, deciding nothing (on demand, "
+                 "ruled 2026-11-17). One sigma is the counting noise's own unit: where the "
+                 "line is below it, a line-shape error of the line's size cannot show. No "
+                 "dissenter found."),
+        approved="2026-12-09", approved_by="checked"),
+    Row("rietx.report.residual_structure.REPLICA_COUNT_LEVEL", "constant", tier=3, value=0.01,
+        evidence=("Issue #1216's level for the per-pattern count of lines with a shifted copy, "
+                  "against Binomial(L, 0.01). Exact-model synthetic lines stay within three "
+                  "times its rate over ten seeds per family; a planted 5 % copy one FWHM out "
+                  "is at p < 0.01 on at least 60 % of lines (tests/test_residual_structure.py). "
+                  "Public standards (WP-2074 handover, development data, four unrelated "
+                  "families): 19/24 SRM 660c, 12/21 FAP, 36/66 11-BM LaB6, 11/12 corundum, "
+                  "43/56 NAC. Fails as a detector on real data: line-shape tails reach it"),
+        grounds=("Report only: a count printed with its binomial tail, and every line's p and "
+                 "q stay on the record (on demand, ruled 2026-11-17). 1 % is the issues' "
+                 "conventional level. No dissenter found."),
+        approved="2026-12-09", approved_by="checked"),
+    Row("rietx.report.residual_structure.REPLICA_DELTA_FWHM", "constant", tier=3, value=(0.3, 2.5),
+        evidence=("Issue #1216's offset range, in FWHMs of the line. Under 0.3 a shifted copy "
+                  "is a width change the nuisance shift absorbs; past 2.5 the copy leaves the "
+                  "line. A planted copy at 1 FWHM reads back at 1.0 +- 0.3 "
+                  "(tests/test_residual_structure.py). On the public standards hits land at "
+                  "both ends (SRM 660c: 10 of 19 at 2.5), so the range is a choice (WP-2074 "
+                  "handover, development data, four unrelated families). Fails on a component "
+                  "closer than 0.3 FWHM (a relative split of 3e-4 goes unseen, #1216)"),
+        grounds=("Report only: the offsets scanned for one printed statistic per line, deciding "
+                 "nothing (on demand, ruled 2026-11-17). No dissenter found."),
+        approved="2026-12-09", approved_by="checked"),
+    Row("rietx.report.residual_structure.REPLICA_LINE_FLOOR_SIGMA", "constant", tier=3, value=20.0,
+        evidence=("Issue #1216's floor: a line is scanned when its net peak stands 20 sigma. "
+                  "A 5 % copy of a 20-sigma line is 1 sigma at its top, the least the scan can "
+                  "find. Public standards: SRM 660c scans 24 lines, FAP 21 (183 ticks "
+                  "skipped as weak or crowded), 11-BM LaB6 66, corundum 12, NAC 56 (WP-2074 "
+                  "handover, development data, four unrelated families). Fails on a weak "
+                  "pattern: no line is scanned and the table is empty"),
+        grounds=("Report only: which lines one printed table covers, deciding nothing (on "
+                 "demand, ruled 2026-11-17); every skipped tick is counted in n_skipped. No "
+                 "dissenter found."),
+        approved="2026-12-09", approved_by="checked"),
+    Row("rietx.report.residual_structure.REPLICA_WINDOW_FWHM", "constant", tier=3, value=3.5,
+        evidence=("The replica window's half-width and its isolation radius, in FWHMs: the "
+                  "largest offset (2.5) plus one FWHM, so the furthest copy's core lies inside "
+                  "the window. Issue #1216 isolated at 2.5; at 2.5 SRM 660c's amplitudes read "
+                  "1.6-35 % (median 10.5 %), at 3.5 1.2-8.4 % (median 3.5 %; #1216 reported "
+                  "0.7-3.6 %). Chosen on SRM 660c alone; the other four standards are its "
+                  "held-out cases (WP-2074 handover, development data, four unrelated "
+                  "families): median amplitudes 0.9-5.9 % at 3.5. Fails on a crowded "
+                  "pattern: fewer lines are isolated"),
+        grounds=("Report only: the window one printed statistic reads, deciding nothing (on "
+                 "demand, ruled 2026-11-17). Departs from #1216's 2.5 for the reason in the "
+                 "evidence. No dissenter found."),
+        approved="2026-12-09", approved_by="checked"),
+    Row("rietx.report.residual_structure.RUN_GAP_NEIGHBOURS", "constant", tier=1, value=5,
+        evidence=("arithmetic: the local median step is taken over five steps each side, so "
+                  "one wide step is outvoted ten to one and a change of step between scan "
+                  "segments (SRM 660c: 0.008 to 0.016 deg) moves the median with it. Tested "
+                  "(tests/test_residual_structure.py::test_a_run_breaks_at_an_excluded_gap_and"
+                  "_not_at_a_step_change): a step change makes no break, one missing channel "
+                  "makes one")),
+    Row("rietx.report.residual_structure.RUN_GAP_STEPS", "constant", tier=1, value=1.5,
+        evidence=("arithmetic: one excluded channel doubles the step, so any factor between 1 "
+                  "and 2 separates a gap from a uniform grid; 1.5 is the midpoint. Tested by "
+                  "the same test as RUN_GAP_NEIGHBOURS. SRM 660c's per-line windows read 24 "
+                  "runs, one per measured window")),
+    Row("rietx.report.residual_structure.SCAN_MAX_RUN_FRACTION", "constant", tier=3, value=0.25,
+        evidence=("Issue #1215's rule: a scale is scanned on a run only where its window is at "
+                  "most a quarter of the run; a window as long as the run is the run's edge "
+                  "sum, which the edge windows report. SRM 660c's per-line windows (about 3 "
+                  "deg) scan only at 0.3 deg; NAC's 22 deg run is not scanned at 10 deg "
+                  "(WP-2074 handover, development data). The analytic null is held within 0.15 "
+                  "of a Monte Carlo down to a window of a quarter of the run "
+                  "(tests/test_residual_structure.py)"),
+        grounds=("Report only: which scales one run is read at, deciding nothing (on demand, "
+                 "ruled 2026-11-17); a scale with no run scanned says so (n_runs_scanned 0). "
+                 "No dissenter found."),
+        approved="2026-12-09", approved_by="checked"),
+    Row("rietx.report.residual_structure.SCAN_SCALES_DEG", "constant", tier=3, value=(0.3, 1.0, 3.0, 10.0),
+        evidence=("Issue #1215's widths, degrees 2theta: a line, a cluster, a background wave, "
+                  "a hump. Synthetic: a planted hump 3 deg wide is found at 10 deg over its "
+                  "position at 4-12 % of the background (tests/test_residual_structure.py). "
+                  "Public standards (WP-2074 handover, development data, four unrelated "
+                  "families): FAP +24.8 over 43-53 deg (#1215: +25 over 43-53), 11-BM LaB6 "
+                  "+25.9 over 10-20 deg (#1215: +26 over 10-20). Fails where runs are short: "
+                  "SRM 660c reads at 0.3 deg only"),
+        grounds=("Report only: the widths one function reports at, each with its own null, "
+                 "deciding nothing (on demand, ruled 2026-11-17). Degrees rather than line "
+                 "widths, since a background feature's width does not scale with "
+                 "resolution; a caller passes scales_deg= for others. No dissenter found."),
+        approved="2026-12-09", approved_by="checked"),
+    Row("rietx.report.residual_structure._NU_RHO", "constant", tier=1, value=0.5825971579390108,
+        evidence=("mathematics: -zeta(1/2)/sqrt(2 pi), the constant of Siegmund's "
+                  "discrete-sampling correction nu(x) ~ exp(-0.5826 x) (Siegmund 1985, "
+                  "Sequential Analysis; Siegmund & Yakir 2007 sec. 4.4). The scan's analytic "
+                  "99 % point is held within 0.15 of a 4000-draw Monte Carlo of the same scan on "
+                  "five configurations (tests/test_residual_structure.py::test_the_analytic_"
+                  "null_meets_a_monte_carlo_of_the_same_scan)")),
     Row("rietx.report.satellites._FWHM_FALLBACK_DEG", "constant", value=0.2),
     Row("rietx.report.schemas.BACKGROUND_ABSORPTION_NOTABLE", "constant", value=0.25),
     Row("rietx.report.schemas.COLLECT_DATA_CONFIDENCE", "constant", value=0.5),
@@ -11361,7 +11536,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.background.diagnostics._ANODE_MATCH_TOL",
     "rietx.background.diagnostics._DEAD_INTERVAL_DECIMALS",
     "rietx.background.diagnostics._DEAD_REPAIR_PASSES",
-    "rietx.crystallography.cif.CIF_ANGLE_CORRECT_MAX_DEG",
     "rietx.crystallography.cif.CIF_STATED_MULTIPLICITY_SNAP_TOL",
     "rietx.crystallography.cif.DUPLICATE_U_TOLERANCE",
     "rietx.crystallography.cif.OCCUPANCY_TOLERANCE",
@@ -11390,7 +11564,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.crystallography.representation.order_parameter.ISOTROPY_ATOL",
     "rietx.crystallography.spherical_harmonics._TOL",
     "rietx.crystallography.symmetry.SITE_TOL",
-    "rietx.crystallography.symmetry.SYMMETRY_ANGLE_TOL_DEG",
     "rietx.crystallography.symmetry.TWIN_DISTANCE",
     "rietx.crystallography.symmetry._SNAP_MESSAGE_SITES",
     "rietx.gui.imports.MAX_UPLOAD_BYTES",

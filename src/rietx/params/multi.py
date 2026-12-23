@@ -4,9 +4,10 @@ A joint refinement fits one **shared** :class:`~rietx.schemas.structure.Structur
 against several patterns, each measured on its **own**
 :class:`~rietx.schemas.instrument.Instrument` (different wavelength, geometry,
 resolution, background).  Physically the split is instrument-vs-sample: the
-crystal (cell, coordinates, occupancies, ADPs, size/strain, extinction, texture)
-is one object seen by every pattern, while the instrument and the per-pattern
-scale (incident flux × illuminated volume) differ.
+crystal (cell, coordinates, occupancies, ADPs, size/strain, extinction)
+is one object seen by every pattern, while the instrument, the per-pattern
+scale (incident flux × illuminated volume) and the preferred orientation (how
+the powder sits in its holder) differ.
 
 :class:`MultiParameterTable` owns one ordinary :class:`ParameterTable` per
 pattern — so each keeps its crystal-system cell ties, Wyckoff DOFs and
@@ -30,6 +31,7 @@ from __future__ import annotations
 import copy
 import fnmatch
 import math
+import re
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -77,8 +79,8 @@ def _unscoped(path: str) -> str:
 #: WP-1131 found wrong with the sharing map, written as data so a new size term
 #: joins it in one line.  ``lor_size`` is a FWHM coefficient and goes as λ
 #: (Scherrer, ``(180/π)·K·λ/L``); ``gauss_size`` is a *variance* coefficient and
-#: goes as λ².  Everything else a phase carries — strain (both), Stephens Λ(hkl),
-#: extinction, texture, cell, coordinates, ADPs — is λ-free and stays shared as
+#: goes as λ².  Everything else a phase shares — strain (both), Stephens Λ(hkl),
+#: extinction, cell, coordinates, ADPs — is λ-free and stays shared as
 #: it always was, which is what makes the strain control of WP-1131 § Finding 2
 #: bit-identical across this change.
 #: ``magnetic_lor_size`` (WP-1343) joins in that one line and carries λ¹ for
@@ -379,6 +381,12 @@ def size_value_scales(structure: Structure, instruments: list[Instrument],
     return scales
 
 
+#: The two preferred-orientation blocks of a phase, March-Dollase and spherical
+#: harmonics: per pattern by default, since they describe the powder in its
+#: mount (ruled by Yue 2026-12-22, WP-2003).
+_ORIENTATION = re.compile(r"phases\.\d+\.(?:preferred_orientation|texture)(?:\.|$)")
+
+
 def size_unit(instrument: Instrument) -> float | None:
     """One size coefficient's unit, per specimen K/L in Å⁻¹ (T-5c).
 
@@ -464,13 +472,19 @@ def _name_size_units(start: Structure, structures: list[Structure],
 class SharingMap:
     """Which parameter paths are shared across patterns vs. per-pattern.
 
-    Default rule: a path is **per-pattern** iff it starts with ``instrument.``
-    or ends with ``.scale``; everything else (cell, coordinates, occupancies,
-    ADPs, size/strain, extinction, preferred orientation) is **shared** — one
-    specimen, one crystal.  ``per_histogram`` / ``shared`` are override glob
+    Default rule: a path is **per-pattern** iff it starts with ``instrument.``,
+    ends with ``.scale`` or is a preferred orientation
+    (``phases.N.preferred_orientation.*``, ``phases.N.texture.*``); everything
+    else (cell, coordinates, occupancies, ADPs, size/strain, extinction) is
+    **shared** — one specimen, one crystal.  Orientation is the mount's: the
+    same powder sits differently in a flat plate and in a capillary, and an
+    X-ray and a neutron pattern always come from two mounts.  GSAS-II, FullProf
+    and TOPAS keep it per pattern too (``docs/practice.md``).
+    ``per_histogram`` / ``shared`` are override glob
     lists (fnmatch on the bare unscoped path, no brackets), checked in that
-    order before the default, so a caller can e.g. give each pattern its own
-    preferred-orientation axis (``per_histogram=["phases.*.preferred_orientation.*"]``)
+    order before the default, so a caller can e.g. pool the orientation of
+    patterns taken on one mount
+    (``shared=["phases.*.preferred_orientation.*"]``)
     or tie a sample-displacement across mounts.
     """
 
@@ -484,7 +498,8 @@ class SharingMap:
             return False
         if any(fnmatch.fnmatchcase(path, g) for g in self.shared):
             return True
-        return not (path.startswith("instrument.") or path.endswith(".scale"))
+        return not (path.startswith("instrument.") or path.endswith(".scale")
+                    or _ORIENTATION.match(path))
 
 
 def row_shared(sharing: SharingMap, entry) -> bool:
@@ -996,11 +1011,11 @@ class MultiParameterTable:
         off the nearest enclosing part of the model that holds table paths
         (:func:`_enclosed_paths`): a preferred-orientation axis shapes
         ``phases.i.preferred_orientation.r``; a magnetic symmetry or a
-        restraint, holding none of their own, shapes the phase.  Two axes under
-        one shared ``r`` are two models under one column, refused naming the
-        field.  Under ``Declaration(per_pattern=["phases.*.preferred_orientation.*"])``
-        each pattern has its own ``r`` and the axes may differ, as GSAS-II
-        keeps texture per pattern (``docs/practice.md``).
+        restraint, holding none of their own, shapes the phase.  By default each
+        pattern has its own ``r``, so the axes may differ, and one pattern may
+        declare the correction where another does not.  Two axes under one
+        ``r`` the caller shared are two models under one column, refused naming
+        the field.
 
         A shared path is one column, so it has one starting value: the column
         map writes each pattern's into it and keeps the last, which would

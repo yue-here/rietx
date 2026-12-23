@@ -5,8 +5,9 @@ patterns at once — different wavelengths, geometries or temperatures — each 
 its own :class:`~rietx.schemas.instrument.Instrument`.  The patterns are
 stacked into one residual (Von Dreele, 1997, J. Appl. Cryst. 30, 517): shared
 structural parameters (cell, coordinates, occupancies, ADPs …) draw information
-from every pattern, while each pattern keeps its own scale, background, zero and
-resolution.  See :mod:`rietx.params.multi` for the parameter-sharing map and
+from every pattern, while each pattern keeps its own scale, preferred
+orientation, background, zero and resolution.  See :mod:`rietx.params.multi`
+for the parameter-sharing map and
 :func:`rietx.optimize.least_squares.run_multi_least_squares` for the stacked
 solve.
 
@@ -634,9 +635,10 @@ GUARD_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
                      "directions: a phase is named once, from the first "
                      "pattern whose reflections leave the cone"),
     "nonpositive_texture": (
-        (SPECIMEN,), "one coefficient set, sampled at each pattern's own ψ: "
-                     "a phase is named once, from the first pattern where "
-                     "P leaves the physical set (WP-1960)"),
+        (SPECIMEN,), "the texture's coefficients, asked of every pattern at "
+                     "its own ψ: a per-pattern block is named pattern.h, and "
+                     "one the caller shared once, from the first pattern "
+                     "where P leaves the physical set (WP-1960, _specimen_once)"),
     "nonpositive_peak_width": (
         (SPECIMEN,), "a phase's width equations, evaluated at each pattern's "
                      "own reflections and angles: an equation is named once, "
@@ -1927,11 +1929,13 @@ class JointRefinement:
     which parameters each pattern refines on its own (``per_pattern``), which
     are one value for every pattern (``shared``), which are held at the value
     the models carry (``held``) and which an equation computes
-    (``parametric``).  Undeclared, an ``instrument.`` path or a ``.scale`` is
-    per pattern and everything else is shared.  After :meth:`fit`, :attr:`fitted_structures`
+    (``parametric``).  Undeclared, an ``instrument.`` path, a ``.scale`` or a
+    phase's preferred orientation (``preferred_orientation.*``, ``texture.*``)
+    is per pattern and everything else is shared.  After :meth:`fit`,
+    :attr:`fitted_structures`
     and :attr:`fitted_instruments` hold the per-pattern refined models (their
-    shared parameters are identical; scale, background, zero and resolution
-    differ).
+    shared parameters are identical; scale, preferred orientation, background,
+    zero and resolution differ).
 
     ``structure`` may be a list, one per pattern (WP-1325): the same model
     with each pattern's own starting values, agreeing on every shared path
@@ -2312,7 +2316,8 @@ class JointRefinement:
         joint table.  Bare globs match a pattern's own paths, in table order,
         and the group is tied in every pattern, each to its own source when
         the rows are per pattern: one equality group per pattern, never one
-        across them (that is ``declare=``).  Globs scoped to one pattern
+        across them (that is ``declare=``).  A bare glob matching different
+        rows in two patterns raises.  Globs scoped to one pattern
         (``pattern.<h>.…``) tie that pattern's alone.  The first match carries
         the freedom unless ``source`` names another.  Returns the targets.  An
         unknown literal path raises, whatever else the globs match, as
@@ -2337,8 +2342,21 @@ class JointRefinement:
         if not 0 <= h0 < self.n_patterns:
             raise ValueError(f"no pattern {h0} in this {self.n_patterns}-pattern fit")
         self.mtable._refuse_unknown_literals(globs)
-        matched = [e.path for e in self.mtable.tables[h0].entries
-                   if any(fnmatch.fnmatchcase(e.path, g) for g in bare)]
+        per_table = [[e.path for e in table.entries
+                      if any(fnmatch.fnmatchcase(e.path, g) for g in bare)]
+                     for table in self.mtable.tables]
+        matched = per_table[h0]
+        if not scoped:
+            # one pattern may lack a row another has (a preferred orientation
+            # only the plate declares), and pattern 0's list would leave the
+            # other's rows untied without a word
+            for h, mine in enumerate(per_table):
+                if odd := sorted(set(mine) ^ set(matched)):
+                    raise ValueError(
+                        f"{globs} matches different rows in pattern 0 and pattern "
+                        f"{h} ({odd[0]} is in one only), so it is not one group "
+                        "for every pattern; tie each pattern's own rows with "
+                        "globs scoped to it, 'pattern.<h>.…'")
         if not matched:
             raise ValueError(f"no parameter matches {globs}")
         src = source if source is not None else prefix + matched[0]
@@ -4442,7 +4460,8 @@ class JointRefinement:
         report.large_biso = _large_biso_once(mt, models)
         report.negative_biso = _specimen_once(mt, models, check_biso_negative)
         report.nonpositive_strain = _stephens_once(mt, models)
-        report.nonpositive_texture = _texture_once(mt, models)
+        report.nonpositive_texture = _specimen_once(
+            mt, models, check_texture_positive)
         report.nonpositive_peak_width = _first_per_path(
             mt, models, check_peak_width_positive)
         if outcome.correlation is not None and len(free) > 1:
@@ -4733,16 +4752,24 @@ def _specimen_path(mtable, h: int, path: str) -> str:
     finding names its site (``phases.0.atoms.1``), which is no table entry:
     the site is the pattern's own when **any** entry that moves it is
     (``adp.k`` is the column a joint fit frees, ``u11`` only its follower).
+    A texture finding names its block (``phases.0.texture``) the same way, and
+    the entries that move it are the block's coefficients.
     """
-    if not _ADP_SITE.fullmatch(path):
+    if _ADP_SITE.fullmatch(path):
+        moved = [f"{path}.{leaf}" for leaf in _ADP_LEAVES]
+    elif _TEXTURE_BLOCK.fullmatch(path):
+        moved = [e.path for e in mtable.tables[h].entries
+                 if e.path.startswith(f"{path}.")]
+    else:
         return mtable._canonical(h, path)
-    shared = all(mtable.sharing.is_shared(f"{path}.{leaf}")
-                 for leaf in _ADP_LEAVES)
+    shared = all(mtable.sharing.is_shared(q) for q in moved)
     return path if shared else f"pattern.{h}.{path}"
 
 
 #: an ADP finding's subject: a site, not an entry
 _ADP_SITE = re.compile(r"phases\.\d+\.atoms\.\d+")
+#: a texture finding's subject: a phase's block, not a coefficient
+_TEXTURE_BLOCK = re.compile(r"phases\.\d+\.texture")
 
 
 def _joint_instrument_at_defaults(models, mtable) -> dict[str, float | str]:
@@ -4903,23 +4930,9 @@ def _stephens_once(mtable, models) -> list[GuardFinding]:
     return list(seen.values())
 
 
-def _texture_once(mtable, models) -> list[GuardFinding]:
-    """``TEXTURE_NOT_POSITIVE`` for the joint fit, one per phase (WP-1960).
-
-    :func:`_stephens_once`'s shape: the coefficients are shared, each
-    pattern samples them at its own ψ, and a phase is named from the first
-    pattern where P leaves the physical set.
-    """
-    seen: dict[tuple[str, ...], GuardFinding] = {}
-    for table, model in zip(mtable.tables, models, strict=True):
-        for finding in check_texture_positive(table, model):
-            seen.setdefault(tuple(finding.paths), finding)
-    return list(seen.values())
-
-
 def _first_per_path(mtable, models, check) -> list[GuardFinding]:
     """``check(table, model)`` on every pattern, one finding per path tuple:
-    :func:`_texture_once`'s shape for a guard that reads the compile."""
+    :func:`_stephens_once`'s shape for a guard that reads the compile."""
     seen: dict[tuple[str, ...], GuardFinding] = {}
     for table, model in zip(mtable.tables, models, strict=True):
         for finding in check(table, model):

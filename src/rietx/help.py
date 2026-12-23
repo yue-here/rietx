@@ -1182,7 +1182,9 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "hkl axis. At r = 1 there is no correction. Whether a value above or below "
             "1 means platy or needle-like crystallites flips between reflection and "
             "transmission geometry, so read r against the mount and not from the number "
-            "alone. The March factor divides by r, so r = 0 is a pole. The default lower "
+            "alone. In a joint fit it is per pattern, because each pattern has its own "
+            "mount, unless Declaration.shared names it. The March factor divides by r, "
+            "so r = 0 is a pole. The default lower "
             "bound of 1e-6 keeps r off it, and there is no default upper bound."
         ),
         unit=None, default="1.0",
@@ -1219,7 +1221,9 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "One coefficient `C_l^n` of the spherical-harmonics preferred-orientation "
             "correction, named `c<l>_<n>` after GSAS-II's C(l,n). With every "
             "coefficient at 0 there is no correction. The Laue class decides which "
-            "coefficients exist. The texture index J = 1 + Σ C²/(2l+1) summarises their "
+            "coefficients exist. In a joint fit they are per pattern, because each "
+            "pattern has its own mount, unless Declaration.shared names them. "
+            "The texture index J = 1 + Σ C²/(2l+1) summarises their "
             "size, and J = 1 is a random powder. A Bragg-Brentano coefficient is "
             "GSAS-II's multiplied by `P_l(0)`, because rietx measures the sample angle "
             "from the plate normal. In -3m1 the metric makes hkl and `khl` coincide "
@@ -4733,12 +4737,12 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "The pdCIF dictionary defines a `_pd_proc_ls_weight` of zero as a data point "
             "not used for refinement, and a GSAS-II `.gpx` histogram's zero weight "
-            "takes a point out of every sum. The reader turned each run of such points "
-            "into an excluded region, so the fit leaves out exactly the points the "
-            "file's author left out, and every other point keeps σ = 1/√w. The code's value is the "
-            "number of points excluded. Their σ is the Poisson value, a placeholder the "
-            "fit never reads; remove a region from `excluded_regions` only if you mean "
-            "to fit those points."
+            "takes a point out of every sum. FullProf and GSAS-II give a count of zero or "
+            "below in a FullProf `Ins = 0` file no weight. The reader turned each run of such points "
+            "into an excluded region, so the fit leaves out exactly those points, and "
+            "every other point keeps its weight. The code's value is the number of points "
+            "excluded. Their σ is the Poisson value, a placeholder the fit never reads; "
+            "remove a region from `excluded_regions` only if you mean to fit those points."
         ),
     ),
     "PAWLEY_OFF_DATA_RIDGED": HelpEntry(
@@ -7053,7 +7057,10 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         description=(
             "How many independent observations the pattern holds: the reflections "
             "measured, the count corrected for overlap, and each per structural "
-            "parameter (`optimize.statistics`). It gates nothing. `None` for a joint "
+            "parameter (`optimize.statistics`). Its `shells` split both counts by d. "
+            "Where a shell's overlap-corrected count falls behind its count, its "
+            "reflections share their intensity with stronger neighbours. It gates "
+            "nothing. `None` for a joint "
             "fit, and for a result recorded before the field."
         ),
     ),
