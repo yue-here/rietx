@@ -322,6 +322,8 @@ def too_stiff(bg: BackgroundEvidence) -> bool:
     Both halves are required and the schema comment says why: the magnitude is
     σ-scaled and the Durbin-Watson d is not, so a pattern whose esds are
     merely mis-scaled cannot fire this on its own.
+
+    Read by a time-of-flight bank's summary line alone (WP-2004).
     """
     return (bg.off_region_chi2_reduced >= OFF_REGION_CHI2_RED_HIGH
             and bg.off_region_durbin_watson is not None

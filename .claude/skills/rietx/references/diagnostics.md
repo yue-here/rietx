@@ -129,21 +129,17 @@ if "BACKGROUND_ABSORPTION" in codes:
     # stiffen the background BEFORE reporting anything intensity-derived
     ...
 
-# the same measurement as evidence rather than as a bit — and the two
-# background hypotheses, which are advice: they change what the background can
-# *absorb*, not which parameters move, so there is no stage to run
+# the same measurement as evidence rather than as a bit
 bg = report.background                      # None only if no background curve
 bg.worst_absorption, bg.worst_absorption_path    # 0.46, "…atoms.0.biso"; None = not measured
 bg.absorption                                    # every screened path → R²
 bg.off_region_chi2_reduced, bg.off_region_durbin_watson   # 12.6, 0.19
-report.action("decrease_background_flexibility")  # fewer terms, larger λ
-report.action("increase_background_flexibility")  # capped at 0.6 — see below
+report.action("decrease_background_flexibility")  # fewer terms, larger λ; raises KeyError if not suggested
 ```
 
-`increase_background_flexibility` is capped however strong its evidence,
-because an amorphous hump, an unmodelled broad crystalline phase and line
-tails broader than the drawn profile give the same between-peak signature as
-a too-stiff background, and bending the background over any of the three
-**hides** it while improving every statistic. `add_impurity_phase` rides in
-its `alternatives` for that reason, and each names the other. If you add the
+No action reads the off-region pair: an amorphous hump, an unmodelled broad
+crystalline phase and line tails broader than the drawn profile give the same
+numbers as a too-stiff background. Bending the background over any of the three
+**hides** it while improving every statistic. Look at the difference curve first
+(tails decay away from each line, a hump ignores the lines). If you add the
 flexibility anyway, read any QPA as fractions of the crystalline content you did model.

@@ -820,7 +820,7 @@ The absolute lab anchor. NIST's own SRM 660c certification measurement, refined 
 
 **Referenced to:** the shape of a known systematic: the certification data carry axial divergence (the apertures refine to about 0.025 and 0.037 when declared), so the action must fire and its rationale name the zero apertures; no accuracy is asserted
 
-**Measured:** three gated regions below 40 deg read asymmetry +0.020 to +0.025 at 7-9 esd; refine_axial_asymmetry 0.50 first, increase_background_flexibility 0.49 (WP-2054)
+**Measured:** three gated regions below 40 deg read asymmetry +0.020 to +0.025 at 7-9 esd; refine_axial_asymmetry 0.50 first (WP-2054)
 
 #### `test_srm660c_extinction_does_no_harm`
 

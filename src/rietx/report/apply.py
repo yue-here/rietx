@@ -4,9 +4,9 @@
 ``THRESHOLDS_VERSION``.  This module says *how* — and the two halves are
 deliberately separate files, because they version differently: the vocabulary is
 a contract an agent reads, while the mapping onto verbs is a property of what
-this build can actually do and changes when a verb *arrives* (indexing is the
-live example: ``reindex_or_recheck_cell`` has been emitted since v0.2 with
-nothing behind it).
+this build can actually do and changes when a verb *arrives* (indexing was the
+example: ``reindex_or_recheck_cell`` was in the vocabulary from v0.2 with
+nothing behind it until WP-1024).
 
 Three rules.
 
@@ -41,11 +41,14 @@ Four of the eighteen are advice, and none of them for want of effort:
   :func:`~rietx.optimize.statistics.background_absorption` — reached a caller
   only as the ``BACKGROUND_ABSORPTION`` diagnostic, so these notes could name
   an edit whose effect the report could not show.  It is now
-  ``FitReport.background``, which is also what finally gave both kinds an
-  emitter (:func:`~rietx.report.layer2.background_actions`); before that they
-  were advice with nothing to travel on.
+  ``FitReport.background``, which gave the ``decrease`` kind its emitter
+  (:func:`~rietx.report.layer2.background_actions`).
 
-and one — ``reindex_or_recheck_cell`` — is gated on a flag a client can watch:
+``increase_background_flexibility`` and ``reindex_or_recheck_cell`` are no longer
+suggested on their own (WP-2004): each names a rival in another action's
+``alternatives``, and its recipe says what taking it up means.
+
+One more — ``reindex_or_recheck_cell`` — is gated on a flag a client can watch:
 ``capabilities().features["indexing"]``.  The design held up half-way: nothing
 here needed editing when the engine landed (WP-1024), but the flag it watches
 was mis-derived (``hasattr(rx, "index")`` against an export named

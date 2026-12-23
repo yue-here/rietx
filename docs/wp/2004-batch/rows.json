@@ -165,9 +165,9 @@
   "where": "src/rietx/report/layer2.py:787",
   "tier": 3,
   "class": "K",
-  "route": "brief 1 of 2026-12-23 (remove the wrong-cell and the stiff-background suggestions): waits on the maintainer",
+  "route": "removed 2026-12-23 with its suggestion ('Drop both')",
   "evidence": "a suggestion's confidence level or cap, so it sets the ranking's order (the WP's Context: the suggestions are the report's ranking); stated as levels by argument (schemas.py:176-194, layer2.py BACKGROUND_INCREASE_CAP and TEXTURE_AXIS_AMBIGUITY comments); TEXTURE_IMPURITY_MARGIN cites one impurity injection",
-  "applied": false
+  "applied": true
  },
  {
   "name": "rietx.report.layer2.IMPURITY_SIGMA",
@@ -235,7 +235,7 @@
   "where": "src/rietx/report/schemas.py:194",
   "tier": 3,
   "class": "K",
-  "route": "brief 3 of 2026-12-23 (waive the agent round, or pay for it): waits on the maintainer",
+  "route": "the agent round is waived (the maintainer, 2026-12-23, 'skip it'): demote to numbers",
   "evidence": "a suggestion's confidence level or cap, so it sets the ranking's order (the WP's Context: the suggestions are the report's ranking); stated as levels by argument (schemas.py:176-194, layer2.py BACKGROUND_INCREASE_CAP and TEXTURE_AXIS_AMBIGUITY comments); TEXTURE_IMPURITY_MARGIN cites one impurity injection",
   "applied": false
  },
@@ -245,7 +245,7 @@
   "where": "src/rietx/report/schemas.py:249",
   "tier": 3,
   "class": "G",
-  "route": "brief 3 of 2026-12-23 (waive the agent round, or pay for it): waits on the maintainer",
+  "route": "the agent round is waived (the maintainer, 2026-12-23, 'skip it'): demote to numbers",
   "evidence": "the contents clause of the summary (schemas.py:234-251); measured on the LaB6 misfit-injection fixtures (tests/test_fitreport_layers.py, 2026-08-12), one family and development data (the pore proxy)",
   "applied": false
  },
@@ -255,7 +255,7 @@
   "where": "src/rietx/report/schemas.py:248",
   "tier": 3,
   "class": "G",
-  "route": "brief 3 of 2026-12-23 (waive the agent round, or pay for it): waits on the maintainer",
+  "route": "the agent round is waived (the maintainer, 2026-12-23, 'skip it'): demote to numbers",
   "evidence": "the contents clause of the summary (schemas.py:234-251); measured on the LaB6 misfit-injection fixtures (tests/test_fitreport_layers.py, 2026-08-12), one family and development data (the pore proxy)",
   "applied": false
  },
@@ -265,7 +265,7 @@
   "where": "src/rietx/report/schemas.py:250",
   "tier": 3,
   "class": "G",
-  "route": "brief 3 of 2026-12-23 (waive the agent round, or pay for it): waits on the maintainer",
+  "route": "the agent round is waived (the maintainer, 2026-12-23, 'skip it'): demote to numbers",
   "evidence": "the contents clause of the summary (schemas.py:234-251); measured on the LaB6 misfit-injection fixtures (tests/test_fitreport_layers.py, 2026-08-12), one family and development data (the pore proxy)",
   "applied": false
  },
@@ -275,7 +275,7 @@
   "where": "src/rietx/report/schemas.py:251",
   "tier": 3,
   "class": "G",
-  "route": "brief 3 of 2026-12-23 (waive the agent round, or pay for it): waits on the maintainer",
+  "route": "the agent round is waived (the maintainer, 2026-12-23, 'skip it'): demote to numbers",
   "evidence": "the contents clause of the summary (schemas.py:234-251); measured on the LaB6 misfit-injection fixtures (tests/test_fitreport_layers.py, 2026-08-12), one family and development data (the pore proxy)",
   "applied": false
  },
@@ -285,7 +285,7 @@
   "where": "src/rietx/report/schemas.py:305",
   "tier": 3,
   "class": "S",
-  "route": "brief 3 of 2026-12-23 (waive the agent round, or pay for it): waits on the maintainer",
+  "route": "the agent round is waived (the maintainer, 2026-12-23, 'skip it'): demote to numbers",
   "evidence": "the exchange sentence (schemas.py:285-306); Prince (2004) Mathematical Techniques in Crystallography and Materials Science, § Correlation: reparameterising is 'usually not worthwhile ... unless ... |rho_ij| > 0.95', a rule about a pair; reading it as a projection R2 of 0.90 onto a span is rietx's; held and transparency columns read 0.9999 and 0.9729, Biso rows 0.65-0.76, measured on the LaB6 misfit-injection fixtures (tests/test_fitreport_layers.py, 2026-08-12), one family and development data",
   "applied": false
  },
@@ -295,7 +295,7 @@
   "where": "src/rietx/report/schemas.py:306",
   "tier": 3,
   "class": "S",
-  "route": "brief 3 of 2026-12-23 (waive the agent round, or pay for it): waits on the maintainer",
+  "route": "the agent round is waived (the maintainer, 2026-12-23, 'skip it'): demote to numbers",
   "evidence": "5 esd from the partner's null (schemas.py:301-306): 127.7 sigma on the compensating partner against 1.2-1.6 sigma on converged controls, measured on the LaB6 misfit-injection fixtures (tests/test_fitreport_layers.py, 2026-08-12), one family and development data",
   "applied": false
  },
@@ -325,7 +325,7 @@
   "where": "src/rietx/report/schemas.py:211",
   "tier": 3,
   "class": "S",
-  "route": "brief 3 of 2026-12-23 (waive the agent round, or pay for it): waits on the maintainer",
+  "route": "the agent round is waived (the maintainer, 2026-12-23, 'skip it'): demote to numbers",
   "evidence": "summary sentence on the Le Bail gap (schemas.py:196-211): 2.36 on the pore proxy against <= 1.00 on four controls, measured on the LaB6 misfit-injection fixtures (tests/test_fitreport_layers.py, 2026-08-12), one family and development data",
   "applied": false
  },
@@ -385,9 +385,9 @@
   "where": "src/rietx/report/schemas.py:336",
   "tier": 3,
   "class": "G",
-  "route": "brief 2 of 2026-12-23 (keep the Layer-1 gates and the abstention, or list the readings with a label): waits on the maintainer",
+  "route": "tier 3 in the table: kept by the maintainer, 2026-12-23 ('Stay silent')",
   "evidence": "a Layer-1 gate or maturity threshold: it decides whether a region's or the report's parameter-level statements are made or withheld; no measurement or source recorded beside it (schemas.py:94-108, :334-343); task 3's eval round and the batch decide keep or demote",
-  "applied": false
+  "applied": true
  },
  {
   "name": "rietx.report.schemas.MATURITY_MIN_EXPLAINED_FRACTION",
@@ -395,9 +395,9 @@
   "where": "src/rietx/report/schemas.py:343",
   "tier": 3,
   "class": "G",
-  "route": "brief 2 of 2026-12-23 (keep the Layer-1 gates and the abstention, or list the readings with a label): waits on the maintainer",
+  "route": "tier 3 in the table: kept by the maintainer, 2026-12-23 ('Stay silent')",
   "evidence": "a Layer-1 gate or maturity threshold: it decides whether a region's or the report's parameter-level statements are made or withheld; no measurement or source recorded beside it (schemas.py:94-108, :334-343); task 3's eval round and the batch decide keep or demote",
-  "applied": false
+  "applied": true
  },
  {
   "name": "rietx.report.schemas.MATURITY_MIN_MISFIT_SHARE",
@@ -405,9 +405,9 @@
   "where": "src/rietx/report/schemas.py:340",
   "tier": 3,
   "class": "G",
-  "route": "brief 2 of 2026-12-23 (keep the Layer-1 gates and the abstention, or list the readings with a label): waits on the maintainer",
+  "route": "tier 3 in the table: kept by the maintainer, 2026-12-23 ('Stay silent')",
   "evidence": "a Layer-1 gate or maturity threshold: it decides whether a region's or the report's parameter-level statements are made or withheld; no measurement or source recorded beside it (schemas.py:94-108, :334-343); task 3's eval round and the batch decide keep or demote",
-  "applied": false
+  "applied": true
  },
  {
   "name": "rietx.report.schemas.MAX_GRAM_CONDITION",
@@ -415,9 +415,9 @@
   "where": "src/rietx/report/schemas.py:108",
   "tier": 3,
   "class": "G",
-  "route": "brief 2 of 2026-12-23 (keep the Layer-1 gates and the abstention, or list the readings with a label): waits on the maintainer",
+  "route": "tier 3 in the table: kept by the maintainer, 2026-12-23 ('Stay silent')",
   "evidence": "a Layer-1 gate or maturity threshold: it decides whether a region's or the report's parameter-level statements are made or withheld; no measurement or source recorded beside it (schemas.py:94-108, :334-343); task 3's eval round and the batch decide keep or demote",
-  "applied": false
+  "applied": true
  },
  {
   "name": "rietx.report.schemas.MIN_COEF_SIGNIFICANCE",
@@ -425,9 +425,9 @@
   "where": "src/rietx/report/schemas.py:110",
   "tier": 3,
   "class": "G",
-  "route": "brief 2 of 2026-12-23 (keep the Layer-1 gates and the abstention, or list the readings with a label): waits on the maintainer",
+  "route": "tier 3 in the table: kept by the maintainer, 2026-12-23 ('Stay silent')",
   "evidence": "3 sigma on a region coefficient or trend template; every trend action requires it and scales its confidence by it; a bare 3 sigma is rietx's own in the table's precedents (rietx.background.select.PEAK_MASK_SIGMA, the WP-1523 rows)",
-  "applied": false
+  "applied": true
  },
  {
   "name": "rietx.report.schemas.MIN_REGION_CHI2_RED",
@@ -435,9 +435,9 @@
   "where": "src/rietx/report/schemas.py:103",
   "tier": 3,
   "class": "G",
-  "route": "brief 2 of 2026-12-23 (keep the Layer-1 gates and the abstention, or list the readings with a label): waits on the maintainer",
+  "route": "tier 3 in the table: kept by the maintainer, 2026-12-23 ('Stay silent')",
   "evidence": "a Layer-1 gate or maturity threshold: it decides whether a region's or the report's parameter-level statements are made or withheld; no measurement or source recorded beside it (schemas.py:94-108, :334-343); task 3's eval round and the batch decide keep or demote",
-  "applied": false
+  "applied": true
  },
  {
   "name": "rietx.report.schemas.MIN_REGION_R2",
@@ -445,9 +445,9 @@
   "where": "src/rietx/report/schemas.py:99",
   "tier": 3,
   "class": "G",
-  "route": "brief 2 of 2026-12-23 (keep the Layer-1 gates and the abstention, or list the readings with a label): waits on the maintainer",
+  "route": "tier 3 in the table: kept by the maintainer, 2026-12-23 ('Stay silent')",
   "evidence": "a Layer-1 gate or maturity threshold: it decides whether a region's or the report's parameter-level statements are made or withheld; no measurement or source recorded beside it (schemas.py:94-108, :334-343); task 3's eval round and the batch decide keep or demote",
-  "applied": false
+  "applied": true
  },
  {
   "name": "rietx.report.schemas.MOMENT_PAIR_RHO_MIN",
@@ -475,7 +475,7 @@
   "where": "src/rietx/report/schemas.py:282",
   "tier": 3,
   "class": "S",
-  "route": "brief 1 of 2026-12-23 (remove the wrong-cell and the stiff-background suggestions): waits on the maintainer",
+  "route": "read by a time-of-flight bank's sentence alone since 2026-12-23 (its suggestion went, 'Drop both'): Mike's",
   "evidence": "with OFF_REGION_DW_LOW, the stiff-background sentence and increase_background_flexibility (schemas.py:270-283); measured on the LaB6 misfit-injection fixtures (tests/test_fitreport_layers.py, 2026-08-12), one family and development data; the same 1.5 as MIN_REGION_CHI2_RED",
   "applied": false
  },
@@ -485,7 +485,7 @@
   "where": "src/rietx/report/schemas.py:283",
   "tier": 3,
   "class": "S",
-  "route": "brief 1 of 2026-12-23 (remove the wrong-cell and the stiff-background suggestions): waits on the maintainer",
+  "route": "read by a time-of-flight bank's sentence alone since 2026-12-23 (its suggestion went, 'Drop both'): Mike's",
   "evidence": "statistic tier 2, threshold ours: Hill & Flack (1987) J. Appl. Cryst. 20, 356-361, p. 1 of the PDF, test d against Q, a function of N and P at a significance level, and set no fixed d; 1.0 is rietx's own, measured d 0.18-0.44 on three under-flexible backgrounds against 1.99-2.04 on controls, measured on the LaB6 misfit-injection fixtures (tests/test_fitreport_layers.py, 2026-08-12), one family and development data",
   "applied": false
  },
@@ -495,7 +495,7 @@
   "where": "src/rietx/report/schemas.py:162",
   "tier": 3,
   "class": "G",
-  "route": "brief 1 of 2026-12-23 (remove the wrong-cell and the stiff-background suggestions): waits on the maintainer",
+  "route": "its suggestion went 2026-12-23 ('Drop both'); it sorts an abstention until the resolution-limited kind goes with brief 3",
   "evidence": "abstention flavour and reindex_or_recheck_cell (schemas.py:145-163, :213-232); measured on the LaB6 misfit-injection fixtures (tests/test_fitreport_layers.py, 2026-08-12), one family and development data",
   "applied": false
  },
@@ -505,7 +505,7 @@
   "where": "src/rietx/report/schemas.py:163",
   "tier": 3,
   "class": "G",
-  "route": "brief 1 of 2026-12-23 (remove the wrong-cell and the stiff-background suggestions): waits on the maintainer",
+  "route": "its suggestion went 2026-12-23 ('Drop both'); it sorts an abstention until the resolution-limited kind goes with brief 3",
   "evidence": "abstention flavour and reindex_or_recheck_cell (schemas.py:145-163, :213-232); measured on the LaB6 misfit-injection fixtures (tests/test_fitreport_layers.py, 2026-08-12), one family and development data",
   "applied": false
  },
@@ -515,7 +515,7 @@
   "where": "src/rietx/report/schemas.py:230",
   "tier": 3,
   "class": "G",
-  "route": "brief 3 of 2026-12-23 (waive the agent round, or pay for it): waits on the maintainer",
+  "route": "the agent round is waived (the maintainer, 2026-12-23, 'skip it'): demote to numbers",
   "evidence": "abstention flavour and reindex_or_recheck_cell (schemas.py:145-163, :213-232); measured on the LaB6 misfit-injection fixtures (tests/test_fitreport_layers.py, 2026-08-12), one family and development data",
   "applied": false
  },
@@ -525,7 +525,7 @@
   "where": "src/rietx/report/schemas.py:232",
   "tier": 3,
   "class": "G",
-  "route": "brief 3 of 2026-12-23 (waive the agent round, or pay for it): waits on the maintainer",
+  "route": "the agent round is waived (the maintainer, 2026-12-23, 'skip it'): demote to numbers",
   "evidence": "abstention flavour and reindex_or_recheck_cell (schemas.py:145-163, :213-232); measured on the LaB6 misfit-injection fixtures (tests/test_fitreport_layers.py, 2026-08-12), one family and development data",
   "applied": false
  },
@@ -535,7 +535,7 @@
   "where": "src/rietx/report/schemas.py:231",
   "tier": 3,
   "class": "G",
-  "route": "brief 3 of 2026-12-23 (waive the agent round, or pay for it): waits on the maintainer",
+  "route": "the agent round is waived (the maintainer, 2026-12-23, 'skip it'): demote to numbers",
   "evidence": "abstention flavour and reindex_or_recheck_cell (schemas.py:145-163, :213-232); measured on the LaB6 misfit-injection fixtures (tests/test_fitreport_layers.py, 2026-08-12), one family and development data",
   "applied": false
  },
@@ -545,7 +545,7 @@
   "where": "src/rietx/report/schemas.py:321",
   "tier": 3,
   "class": "S",
-  "route": "brief 3 of 2026-12-23 (waive the agent round, or pay for it): waits on the maintainer",
+  "route": "the agent round is waived (the maintainer, 2026-12-23, 'skip it'): demote to numbers",
   "evidence": "quoted in the exchange sentence, gates nothing (schemas.py:307-321); the report eval's registered decision band, SRM 660c 1.1679 against tie states 1.0075 and 1.0001; a reading rule the text states, so a judge-approvable constant",
   "applied": false
  },
@@ -555,9 +555,9 @@
   "where": "src/rietx/report/schemas.py:117",
   "tier": 3,
   "class": "G",
-  "route": "brief 2 of 2026-12-23 (keep the Layer-1 gates and the abstention, or list the readings with a label): waits on the maintainer",
+  "route": "tier 3 in the table: kept by the maintainer, 2026-12-23 ('Stay silent')",
   "evidence": "residual-SS ratio between best and runner-up template (schemas.py:111-117); the comment gives the span 1.0 to 10 on one dataset and no measurement of 2; also read by the indexing shift fit",
-  "applied": false
+  "applied": true
  },
  {
   "name": "rietx.report.schemas.SHIFT_PAIR_WINDOW_DEG",
@@ -685,9 +685,9 @@
   "where": "src/rietx/report/schemas.py:96",
   "tier": 3,
   "class": "G",
-  "route": "brief 2 of 2026-12-23 (keep the Layer-1 gates and the abstention, or list the readings with a label): waits on the maintainer",
+  "route": "tier 3 in the table: kept by the maintainer, 2026-12-23 ('Stay silent')",
   "evidence": "a Layer-1 gate or maturity threshold: it decides whether a region's or the report's parameter-level statements are made or withheld; no measurement or source recorded beside it (schemas.py:94-108, :334-343); task 3's eval round and the batch decide keep or demote",
-  "applied": false
+  "applied": true
  },
  {
   "name": "rietx.report.strain._C",
