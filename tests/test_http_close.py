@@ -1,4 +1,5 @@
-"""The local servers let a client read an answer sent before its body arrived.
+"""The local servers take every connection, and let a client read an answer sent before
+its body arrived.
 
 ``rietx gui``, ``rietx watch`` and ``rietx compare`` share ``rietx._http``.  The
 client here sends its header, waits for the server to have answered, then sends
@@ -42,17 +43,18 @@ def ports(tmp_path_factory):
     for httpd in serving.values():
         threading.Thread(target=httpd.serve_forever, kwargs={"poll_interval": 0.02},
                          daemon=True).start()
-    yield {name: httpd.server_address[1] for name, httpd in serving.items()}
+    yield ({name: httpd.server_address[1] for name, httpd in serving.items()},
+           serving["gui"].key.value)
     for httpd in serving.values():
         httpd.shutdown()
         httpd.server_close()
 
 
 def late_body(port: int, method: str, path: str, *, declared: int = 4000, early: int = 0,
-              origin: str | None = None) -> int:
+              origin: str | None = None, key: str = "") -> int:
     """The status a client reads that sends its last 4000 bytes after the answer."""
     head = [f"{method} {path} HTTP/1.1", f"Host: 127.0.0.1:{port}",
-            f"Content-Length: {declared}"]
+            f"Content-Length: {declared}", f"Authorization: Bearer {key}"]
     if origin:
         head.append(f"Origin: {origin}")
     with socket.create_connection(("127.0.0.1", port), timeout=30) as sock:
@@ -77,7 +79,8 @@ def late_body(port: int, method: str, path: str, *, declared: int = 4000, early:
 ])
 def test_an_answer_sent_before_the_body_reaches_the_client(ports, server, method, path, kw,
                                                            status):
-    assert late_body(ports[server], method, path, **kw) == status
+    numbers, key = ports
+    assert late_body(numbers[server], method, path, key=key, **kw) == status
 
 
 def test_every_request_handler_in_the_package_closes_this_way():
@@ -88,6 +91,28 @@ def test_every_request_handler_in_the_package_closes_this_way():
                             path.read_text(encoding="utf-8"))
     assert len(found) == 3
     assert all(bases.startswith("LingeringClose, ") for bases in found), found
+
+
+def test_a_page_s_connections_wait_for_a_busy_server():
+    """Nobody takes these up, as while a fit holds the interpreter.  With 5 allowed to
+    wait, Windows refused the rest and the page lost its stylesheet (WP-2378)."""
+    waiting, server = [], _http.LocalServer(("127.0.0.1", 0), http.server.BaseHTTPRequestHandler)
+    try:
+        for _ in range(30):
+            waiting.append(socket.create_connection(server.server_address, timeout=5))
+    finally:
+        for sock in waiting:
+            sock.close()
+        server.server_close()
+    assert len(waiting) == 30
+
+
+def test_every_server_in_the_package_is_the_local_one():
+    made = {}
+    for path in sorted(Path(rietx.__file__).parent.rglob("*.py")):
+        for found in re.findall(r"\w*HTTPServer\b(?=\(|\):)", path.read_text(encoding="utf-8")):
+            made.setdefault(path.name, []).append(found)
+    assert made == {"_http.py": ["ThreadingHTTPServer"]}
 
 
 def _one_request(monkeypatch, do_get=None):

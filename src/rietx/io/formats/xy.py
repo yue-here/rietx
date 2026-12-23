@@ -95,6 +95,7 @@ from .base import (
     NAMED_RUNS,
     PatternFormat,
     ascending,
+    basis_from_unit,
     check_axis,
     head,
     looks_binary,
@@ -154,25 +155,6 @@ _Y_UNIT_RE = re.compile(
     r"\by[-\s]?(?:axis\s*(?:units?)?|units?)\s*(?:is)?\s*[:=]\s*(\S.*?)\s*$",
     re.I)
 
-#: A stated y unit that is a count **per unit flight time**: the file has
-#: already divided by the channel width and the flight-time forward model owes
-#: it no factor of W (``schemas.pattern.PatternData.intensity_basis``).  The
-#: time unit is required — this is the whole discrimination, and it is why
-#: "Counts per microAmp.hour" and "Counts per second" are *not* here.  Both of
-#: those divide by a **scalar** (an integrated proton charge, a counting time),
-#: which is exactly degenerate with the phase scale; only a division by the
-#: channel's own width has a shape in flight time.
-_DENSITY_UNIT_RE = re.compile(
-    r"per\s*(?:micro\s*second|microsec|µs|us\b|usec)"
-    r"|/\s*(?:µs|us\b|microsecond)"
-    r"|counts?\s*[/·]\s*(?:µs|us\b)", re.I)
-
-#: …and one that is a count per channel, however else it is normalised.  Read
-#: after :data:`_DENSITY_UNIT_RE`, so "Counts per microsecond" is a density and
-#: "Counts per microAmp.hour" is a count.
-_COUNTS_UNIT_RE = re.compile(r"\bcounts?\b", re.I)
-
-
 def _stated_basis(comments: list[str]) -> IntensityBasis | None:
     """The intensity basis from a **stated** y-axis unit, or ``None``.
 
@@ -194,12 +176,7 @@ def _stated_basis(comments: list[str]) -> IntensityBasis | None:
         m = _Y_UNIT_RE.search(line)
         if not m:
             continue
-        stated = m.group(1)
-        if _DENSITY_UNIT_RE.search(stated):
-            return "density"
-        if _COUNTS_UNIT_RE.search(stated):
-            return "counts"
-        return None
+        return basis_from_unit(m.group(1))
     return None
 
 
