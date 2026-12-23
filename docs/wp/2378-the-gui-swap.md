@@ -1,6 +1,6 @@
 # WP-2378 — the swap: `/` serves the rebuilt GUI, today's shell goes, and the manual is rewritten for it
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-22 — every task but one has landed: the swap merged (PR #2369, 2026-12-19; `/` serves the rebuilt page, the old one is deleted, the manual's screenshots are retaken as WebP) after the round-3 review fixes (PRs #2370 and #2371, 2026-12-18); the TOPAS transparency line waits on Mike's run in TOPAS (asked on PR #2347)
+Milestone: gui-overhaul · Status: 🔄 2026-12-23 — every task but one has landed: the swap merged (PR #2369, 2026-12-19; `/` serves the rebuilt page, the old one is deleted, the manual's screenshots are retaken as WebP) after the round-3 review fixes (PRs #2370 and #2371, 2026-12-18); the TOPAS transparency line waits on Mike's run in TOPAS (asked on PR #2347)
 Depends on: 2214 (the rebuild's plan, its inventory and § The swap); 2243 (R7, the last piece)
 Priority: P2 2026-12-16 — the step the open milestone was opened for; all seven rebuild pieces are closed
 
@@ -708,6 +708,93 @@ npm --prefix gui test && npm --prefix gui run check
 - Issue #1667 item 1.
 
 ## Handover log
+
+- **2026-12-23** (ghostshift runner, PR #PRNUM) — The tests that drive the GUI in a real browser
+  failed on a Windows desktop, some always and some now and then. Most of the "now and then" was one
+  real defect: on Windows a page of rietx could open blank or without its style. That is fixed, with
+  three smaller faults of the pages. The other failures were the tests' own. No CI job runs these
+  tests, so the entry ends with a costed proposal for one that would.
+
+  *The pages.*
+  1. The three local servers let five connections wait (`socketserver`'s default). A page asks for
+     more at once, and Windows refuses the rest. `_http.LocalServer` lets 128 wait, Werkzeug's number.
+     In eight loads of the agent panel's test, 15 stylesheet or script requests were refused at five
+     and none at 128.
+  2. Opening a second project drew its tables, went back to "Loading the table…" and drew them again,
+     with every route fetched twice. The run's frame names the next project before the open answers.
+     `next/Frame.svelte` now keeps that frame until the project is published.
+  3. Apply, Refine or Run this stage pressed while an Apply was on its way did nothing. Each now waits
+     for it. A run whose project was replaced during the wait is dropped, and the Console says so.
+  4. The watcher's run list drew its heading as `r…` at its narrowest in Windows' Consolas. The floor
+     counted the cell's 14 px of padding in characters. It is now 69ch + 14 px: 513 px on a Mac as
+     before, and 470 px on Windows, up from 469.
+
+  *The tests, each with its cause.*
+  | Test | Failed on main, of 3 | Cause | Now |
+  |---|---|---|---|
+  | in use, three cases | 3 | Windows has no lock to ask, so it says it cannot tell (WP-2397) | each platform's words |
+  | icons in every bar, tabs' words, Compact | 3 | a chevron's thin tips fade, so its painted centre read 0.25 px low | the icon's centre is its shapes' |
+  | an atom's row | 3 | the Wyckoff letters are a second answer | waits for them |
+  | a closed tab's edit | 3 | `browser.new_page()` closes its window with the tab, and that ends the last request: 0 of 10 arrived, and 10 of 10 from a window that stays | the test's own window |
+  | a dense pattern as one band | 3 | Windows paints a slanted 1 px stroke fainter: 0.476 of the plot is inked, against a bar of 0.5 | bar 0.25; without the fill it is 0.025 |
+  | the watcher's floor | 3 | page fault 4 | fixed in the page |
+  | inventory, Plan | 2 | page fault 1, and stages counted before they were drawn | waits for them |
+  | a second project's width | 2 | page fault 2 | fixed in the page |
+  | the background graph's edits | 1 | page fault 3 | fixed in the page |
+  | the agent's Undo | 1 | a ⌘Z pressed during a step is dropped | **PR #2500 fixes it**; not touched here |
+  | the watcher's old panel choice | 0 | seen once: Windows gave the server port 10080, which Chromium refuses to open | this PC's setting, below |
+
+  On Windows the words of a Compact bar are painted 0.75 px above the icons' centre, the whole of what
+  the test allows. An icon's offset is now read to the quarter pixel, the picture's own step.
+  Two more failed only with four workers, in the inventory's graphs and in Settings. Both read a page
+  before it had answered, and both now wait.
+
+  *Measured* (Windows 11, Python 3.12, `[dev]` with playwright 1.66.1, other sessions running). The 15
+  named tests, each alone in its own process, three times: 43 of 45 passed, and the two that failed
+  were faults in this branch's first edits, fixed before the second round. All 28 browser files on four
+  workers: 352 passed, 10 skipped. Fast suite: 19955 passed, 607 skipped, 31 xfailed, the browser files among them. vitest: 1259 passed, four of them new.
+
+  *Not generalised.* Resetting the open example reopens the same path, so its frame is not kept and it
+  still draws twice. A Refine waiting on an Apply could still reach a project that New project is
+  creating, until the server answers; that needs an Apply slower than filling the form.
+  `rietx watch` and `rietx compare` do not refuse a port in use on Windows as the GUI's server does;
+  not tried. This PC hands out ports from 1024 up, so about one server in a thousand gets one that
+  Chromium refuses. `netsh int ipv4 set dynamicport tcp start=49152 num=16384`, as administrator,
+  sets the usual range.
+
+  *Review* (`/code-review high`): two findings. A Refine could run on a project opened during its wait,
+  fixed. An edit made while an Apply is on its way is dropped, older than this branch, now in
+  § Inherited.
+
+  *Generality* (the judge's verdicts). The queue length, a number `_audit.py` leaves out of the
+  table: **holds**, since it reaches no fit and its source checks out. The page's waiting: **weak**
+  on the first reading. It found that Run this stage did not wait, that New project skipped the
+  check, and that a dropped Refine said nothing. *Author:* all three are fixed, the first
+  with a test. The dropped edit it also names is in § Inherited.
+
+  *Settled by Claude* (the checker picked the same four; it had seen the first two in the code).
+  - The watcher's floor is 69ch + 14 px, on the padding being in pixels. The other way: 72ch, which
+    moves the Mac by 7 px for nothing, or a before/after for the maintainer over one pixel.
+  - An icon's centre is read off its shapes, on the 0.25 px being the reading's own. The other way:
+    a bar of 1 px, which would pass a real slip. A planted 1 px shift fails, up or down.
+  - The dense band's bar is 0.25, ten times the broken value. The other way: 0.45, 5 % above
+    one machine's antialiasing.
+  - 128 connections wait, Werkzeug's number. The other way: the system's maximum, which varies.
+
+  *Where the browser tests could run: proposed, not built.* A job `browser` in `nightly.yml`, on Linux,
+  under the condition `middle` has, so a branch's run and the run after a merge do not pay for it. It
+  installs `[dev]` and playwright, runs `playwright install --with-deps --only-shell chromium`, and
+  runs the 28 files on four workers. Here that is 8 minutes of wall clock and about 34 minutes of test
+  time. CI has run 3 to 4 times slower than a desktop (WP-1547), so expect 25 to 35 runner minutes a
+  night, on top of the 334 that the night of 2026-12-22 took. The same job on each PR that touches the
+  GUI would cost at least five times that: 72 of the last 310 merges did, about five a day, before
+  counting their second pushes. JupyterLab runs its browser tests on PRs and on a schedule, whose runs
+  feed a flakiness report. marimo runs them on PRs that touch its front end. Playwright's own guide
+  advises against caching the browser. Not measured: whether the files pass on Linux, whose fonts
+  differ again. One dispatched run answers that before the job is allowed to turn a night red.
+
+  *Next:* the maintainer says whether to build that job. Then the edit dropped during an Apply
+  (§ Inherited). The WP still waits on Mike's TOPAS run (PR #2347).
 
 - **2026-12-22** (at the maintainer's word, PR #2496) — A series stopped exactly between two
   patterns was recorded as finished. `rietx watch` showed it so. The GUI's window corrected it by
