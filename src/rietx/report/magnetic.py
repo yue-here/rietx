@@ -87,6 +87,8 @@ def analyse_moments(model, values, structure=None, *,
     powder-degenerate pair (S2(a,b)-shaped: ``isotropy.determinable_amplitudes``
     would have called this the same rank deficiency, pre-fit, on the
     candidate's own amplitude Jacobian) — see :func:`_pair_degenerate_moments`.
+    Two rows listed there that both lack an esd pair at any ρ, when
+    ``covariance`` determines their quadrature sum.
     ``None`` (the default) leaves every row exactly as before Q5: a fit whose
     top-|ρ| list was not passed in, or that never measured one, reports each
     modulus on its own, which is the honest state when nothing said otherwise

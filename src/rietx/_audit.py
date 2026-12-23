@@ -2057,7 +2057,7 @@ ROWS: tuple[Row, ...] = (
                   "the log (WP-2397)")),
     Row("HOLD_BLOCKED_PLAN", "code", tier='caller', ambiguity=1,
         response="info",
-        responds="nothing: the held paths stayed where the caller held them",
+        responds="nothing: the held paths stayed where they were held",
         evidence=("opt-in: Refinement.hold(), nothing held by default "
                   "(StageResult.blocked_by_hold's row, caller); a series' "
                   "Declaration(held=...) and the GUI pass on the caller's own hold. The "

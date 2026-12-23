@@ -6,5 +6,7 @@
   with `tie_to_parent=True`, as before.
 - In `solve_magnetic`, two moduli that have no esd of their own fold into one
   `MOMENT_PAIR_DEGENERATE` pair when their quadrature sum is determined, whatever their
-  correlation. The pair's note and message also say what each modulus would be if the two
-  were equal, for comparison with a refinement that ties them.
+  correlation. A `FitReport` folds such a pair only when it is among the strongest
+  correlations it lists (thresholds version 1.18). The pair's note and message also say
+  what each modulus would be if the two were equal, for comparison with a refinement that
+  ties them.
