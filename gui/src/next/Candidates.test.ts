@@ -42,7 +42,7 @@ const answered = {
       message: "The run hit its declared ceiling of 120 s, so the answer covers what was reached.",
       where: ["truncated: hexagonal", "not reached: tetragonal"] }],
   },
-  adopt: [{ picked: false, why: "grade low" }, { picked: false, why: "grade low" }],
+  adopt: [{ why: "grade 'low'" }, { why: "grade 'low'" }],
 };
 
 let doc: any;
@@ -328,11 +328,11 @@ describe("the Judge step", () => {
     await settle();
     expect(heads()).toContain("Pawley check");
     expect(button("‹").disabled).toBe(true);
-    // the extinction screen, then its classes with the gate's pick
+    // the extinction screen, then its ranked classes, no row marked as a pick
     button("Screen extinctions").click();
     await settle();
     expect(screenExtinctions).toHaveBeenCalledWith(0);
-    screen = { candidate: 0, best: 1, result: { candidates: [
+    screen = { candidate: 0, result: { candidates: [
       cls("P - - -", { refuted: true, n_present: 2, delta_bic: 3, forbidden_hkl: [[0, 0, 1]],
                        forbidden_two_theta: [12.84], representative: "P 6/m", space_groups: ["P 6/m"] }),
       cls("P 63 - -")], diagnostics: [] } };
@@ -341,7 +341,8 @@ describe("the Judge step", () => {
     const rows = [...document.querySelectorAll("table.classes tbody tr")];
     // live classes first; a refuted one stays, muted (call 17)
     expect(rows.map((r) => r.querySelector(".sg")!.getAttribute("aria-label"))).toEqual(["P 63 - -", "P - - -"]);
-    expect(text(rows[0].querySelector(".mark"))).toBe("rietx's pick");
+    expect(text(rows[0])).not.toContain("pick");
+    expect(rows[0].classList.contains("sel")).toBe(true);
     expect(rows[1].classList.contains("off")).toBe(true);
     // its refuting lines are one click away, so the row stays one line
     expect(text(rows[1].querySelector("td.note [role=button]"))).toBe("refuted");

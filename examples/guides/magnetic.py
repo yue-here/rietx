@@ -26,7 +26,7 @@ model = nuclear.fitted_structure.model_copy(deep=True)
 phase = model.phases[0]
 phase.magnetic_symmetry = "62.448"   # BNS number of Pn'ma'
 site = next(i for i, atom in enumerate(phase.atoms) if atom.label == "Mn2")
-phase.atoms[site].moment = rx.Moment.from_values((1.0, 0.0, 1.0), "Mn3+", vary=True)
+phase.atoms[site].moment = rx.Moment.from_values((1.0, 0.0, 1.0), "Mn3+")
 model = rx.Structure.model_validate(model.model_dump())   # re-runs the whole structure's checks
 # guide: moment end
 

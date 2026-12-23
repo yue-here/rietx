@@ -1144,7 +1144,10 @@ _DISPERSION_NAM = re.compile(r"([a-z]{1,2})(?:[+-]\d*)?")
 #: file's wavelength and still be read as the same model, in electrons. A file
 #: this module wrote carries ``repr`` of rietx's own number, and FullProf prints
 #: its tabulated pairs to three decimals; the pairs the two tables disagree on
-#: are the ones that matter (Fe at 1.85 Å: 0.45 e in f′, #568 review).
+#: are the ones that matter (Fe at 1.85 Å: 0.45 e in f′, #568 review). It reads
+#: every pair printed to two decimals or more, and reading one at the bar moves
+#: a lone atom's |f|² by at most 2.5 % up to sinθ/λ = 0.6 Å⁻¹ (Li; 0.7 % from
+#: Na on). Past it f₀ falls: 1.8 % from Na on at Ag Kα's limit, 36 % for Li.
 _DISPERSION_ATOL_E = 0.01
 
 
@@ -1289,7 +1292,8 @@ def _read_user_scatterers(cur: _Cursor, path: Path, model: FullProfModel) -> Non
 #: How far a cell may stray from ``a = b = c``/``α = β = γ`` and still be called
 #: rhombohedral axes. Generous on purpose: the discrimination it has to make is
 #: against the *hexagonal* setting of the same R symbol, whose metric is
-#: ``α = β = 90°, γ = 120°`` — thirty degrees away, not a rounding.
+#: ``α = β = 90°, γ = 120°`` — thirty degrees away, not a rounding. So any
+#: angle band from a printed cell's rounding to 30° picks the same setting.
 _RHOMBOHEDRAL_LENGTH_RTOL = 1e-3
 _RHOMBOHEDRAL_ANGLE_ATOL = 1e-2
 
@@ -3781,12 +3785,6 @@ def atom_tie_recoverability(phase: FullProfPhase) -> dict[str, bool]:
     return out
 
 
-#: Two decoded multipliers count as the same coefficient within this tolerance.
-#: They come off the same ``round(magnitude - 10*number, 6)`` path, so equality
-#: is exact for a well-formed codeword; the tolerance guards the float compare.
-_CELL_TIE_MULTIPLIER_TOL = 1e-6
-
-
 def _symmetry_reproduces(space_group: str, target: str, source: str) -> bool:
     """Would this phase's own symmetry tie cell edge ``target`` to ``source``?
 
@@ -3880,8 +3878,10 @@ def cell_parameter_ties(phase: FullProfPhase, where: str | None = None
             f"{key}(x{multiplier:+g})" for key, multiplier in members)
         text = f"parameter {number}: {described}"
         ref_key, ref_multiplier = members[0]
+        # compared exactly: one parameter number and one multiplier are one
+        # codeword, which decode_codeword turns into one float
         equality_reproduced = all(
-            abs(multiplier - ref_multiplier) < _CELL_TIE_MULTIPLIER_TOL
+            multiplier == ref_multiplier
             and _symmetry_reproduces(phase.space_group, key, ref_key)
             for key, multiplier in members[1:])
         (carried if equality_reproduced else dropped).append(text)
@@ -4334,8 +4334,13 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
     concatenated*). A file with one pattern needs none.
 
     ``Biso`` is FullProf's B and rietx's ``biso`` is also B — no 8π²
-    conversion. The cell, the coordinates, the displacement parameters and the
-    scale all carry the file's own refine flags, decoded from the codewords.
+    conversion. The codewords' refine flags on the cell, the coordinates, the
+    displacement parameters, the scale and the moments are decoded and not yet
+    carried (WP-2341): every parameter arrives left to the plan
+    (``vary=None``).  ``vary`` is now the caller's setting, and a flag from a
+    file needs a record that it came from one before a plan can replace it,
+    as ruled 2026-12-07 (WP-2341 task B2).  Until then the file's flags would
+    read as the caller's own fixes.
 
     The one repair this reader makes on a value it hands to the ``Structure`` is
     the species spelling: :func:`normalize_species` reads FullProf's ``CR`` as
@@ -4628,7 +4633,7 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
             dropped_cell_ties.append((f"phases.{structure_index}.cell", group))
 
         def _p(value: Value, what: str, **kw):
-            """One rietx Parameter carrying the file's own refine flag.
+            """One rietx Parameter, its file flag checked and left to the plan.
 
             The tri-state is **not** collapsed here. ``vary is None`` means the
             codeword column was absent from the line, so the file states no
@@ -4646,7 +4651,8 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
                     f"slot, so an absent column is a damaged line rather than a "
                     f"held parameter, and reading it as vary=False would make it "
                     f"indistinguishable from one the file genuinely fixed.")
-            return rx.Parameter(value=value.value, vary=free, **kw)
+            del free    # decoded, carried from WP-2341 task B2
+            return rx.Parameter(value=value.value, **kw)
 
         # `rx.Cell` and the atoms are built *inside* the try with the phase: a
         # pydantic refusal on a degenerate cell length or an out-of-bound
@@ -4664,8 +4670,8 @@ def to_structure(model: FullProfModel, *, nuclear_only: bool = False,
             def _moment(atom_index: int):
                 if reading is None or atom_index not in reading.moments:
                     return None
-                components, ion, free = reading.moments[atom_index]
-                return rx.Moment.from_values(components, ion, vary=free)
+                components, ion, _free = reading.moments[atom_index]
+                return rx.Moment.from_values(components, ion, vary=None)
 
             # FullProf names an atom by its place in the list, so a repeated
             # label, or one that cannot be a path segment, is legal there and

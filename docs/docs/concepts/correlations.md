@@ -95,7 +95,7 @@ The [bound section](../theory/esds.md#an-interval-for-a-parameter-on-its-bound) 
 
 A correlation can be handled in five ways:
 
-- Hold one parameter at a value known from elsewhere, with `Refinement.hold`.
+- Fix one parameter at a value known from elsewhere, with `Refinement.set_vary(path, False)`.
   Calibrating the instrument on a standard with a certified cell is this case.
 - Free the two in different stages, so the fit approaches the answer one parameter at a time.
   The last stage still refines both, so its esds still show the correlation.
