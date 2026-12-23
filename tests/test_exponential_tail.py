@@ -554,6 +554,18 @@ def test_an_instrument_shift_column_declines_its_exact_form_under_a_tail():
     _assert_columns_match_fd(model, table)
 
 
+def test_a_phase_shift_column_declines_its_exact_form_under_a_tail():
+    """The phase twin: a phase's own ``shift`` moves the angle the tail is
+    read at, so ∂position alone is a short column there too."""
+    structure, ins, pattern = _tailed("m1*tan(theta)", hi=FD_HI, m1=-0.3)
+    ins.geometry.axial_sl.value = ins.geometry.axial_hl.value = 0.0
+    structure.phases[0].peak_equations = [_equation("shift", "z0*cos(theta)", z0=0.02)]
+    path = "phases.0.peak_equations.0.z0"
+    model, table = _model(ins, structure, pattern, [path])
+    assert model.peak_equation_partials(0, table.decode(table.x0()), path) is None
+    _assert_columns_match_fd(model, table)
+
+
 def test_the_batched_cell_and_width_columns_carry_the_tail(monkeypatch):
     """WP-1945's column batch builds a cell or width column's per-peak
     scalars in one broadcast; with the tail live it must carry the extent
@@ -575,14 +587,22 @@ def test_the_batched_cell_and_width_columns_carry_the_tail(monkeypatch):
 def test_the_window_keeps_a_long_tail():
     """m = -0.6°, several FWHM: the frozen windows grow by |m| and drop no
     more than the compile's tolerance; the windows are wider than the
-    untailed model's by about |m| each way."""
+    untailed model's by about |m| each way, and ``window_sizing``'s
+    half-widths by |m| exactly."""
+    from rietx.model.forward import window_sizing
+
     structure, ins, pattern = _tailed(hi=80.0, m0=-0.6)
     model, table = _model(ins, structure, pattern)
     v = table.decode(table.x0())
     loss = window_loss(model, v)
     assert loss is not None and loss < WINDOW_AREA_TOL
     structure0, ins0, _ = _lab_state()
-    plain, _ = _model(ins0, structure0, pattern)
+    plain, table0 = _model(ins0, structure0, pattern)
+    ((_, _, half),) = window_sizing(model, v)
+    ((_, _, half0),) = window_sizing(plain, table0.decode(table0.x0()))
+    finite = np.isfinite(half0)
+    assert finite.sum() >= 10
+    assert np.allclose((half - half0)[finite], 0.6, rtol=0.0, atol=1e-12)
     step = float(model.tt[1] - model.tt[0])
     win, win0 = model.phases[0].win, plain.phases[0].win
     grown = (np.diff(win, axis=-1) - np.diff(win0, axis=-1))[..., 0]
@@ -740,6 +760,26 @@ def test_a_tail_coefficient_takes_the_exact_column(expression, monkeypatch):
     _assert_columns_match_fd(model, table)
 
 
+def test_the_tail_column_is_sized_by_the_points_not_the_two_theta_axis():
+    """The tail's exact column sized its answer by ``len(model.tt)``, where its
+    siblings read ``model.n_points`` (#2018, round 4): the same column on a
+    constant-wavelength model, and an ``AttributeError`` on one with no 2θ
+    axis."""
+    from rietx.optimize.least_squares import _instrument_equation_column
+    from tests.test_peak_equations import _SizedByPoints
+
+    structure, ins, pattern = _tailed(hi=FD_HI)
+    model, table = _model(ins, structure, pattern, TAIL_PATHS[:1])
+    values = table.decode(table.x0())
+    bases = model.derivative_bases(values)
+    plain = _instrument_equation_column(model, bases, values, TAIL_PATHS[0])
+    assert plain is not None and np.linalg.norm(plain) > 0.0
+    got = _instrument_equation_column(_SizedByPoints(model), bases, values,
+                                      TAIL_PATHS[0])
+    assert got is not None and len(got) == model.n_points
+    assert np.array_equal(got, plain)
+
+
 def test_the_exact_tail_column_declines_beside_a_magnetic_family():
     """A phase drawing its magnetic component on its own family has a second
     set of positions the nuclear planes do not hold, so the exact column
@@ -824,14 +864,22 @@ def test_a_saved_profile_keeps_the_tail_frozen(tmp_path):
 
 def test_a_hold_keeps_the_tail_coefficients_fixed():
     """``Refinement.hold`` reaches a tail coefficient by its dot-path, and a
-    later glob that would free it is refused by the hold, as for any entry."""
+    plan's glob that would free it is refused by the hold, as for any entry.
+
+    The hold is the setting ``False`` (WP-2341), so the glob that meets it is
+    a stage's ``turn_on``, the table's ``set_vary``; a later
+    ``Refinement.set_vary`` replaces the setting (clause 5)."""
     structure, ins, _ = _tailed("m0 + m1*tan(theta)", m0=-0.05, m1=-0.2)
     ref = rx.Refinement(structure, ins, history=False)
     assert ref.hold("instrument.peak_equations.0.*") == list(TAIL_PATHS)
-    ref.set_vary(["instrument.peak_equations.*"], True)
+    table = ref._working_table()
+    assert table.paths_with_setting(False) == list(TAIL_PATHS)
+    assert not set(table.set_vary(["instrument.peak_equations.*"], True)) & set(TAIL_PATHS)
+    assert not set(table.free_paths) & set(TAIL_PATHS)
     rows = {r.path: r for r in ref.parameters() if r.path in TAIL_PATHS}
     assert set(rows) == set(TAIL_PATHS)
-    assert all(not r.vary and r.held_because for r in rows.values())
+    assert all(r.vary is False and not r.free and r.held_because
+               for r in rows.values())
 
 
 #: the planted tail: m = m0 + m1·tanθ, low-angle, about 0.11° at 20° and
@@ -959,6 +1007,47 @@ def test_tailed_fwhm_is_gamma_at_zero_and_continuous_through_the_switch():
     assert np.isnan(out[0]) and out[1] == GAMMA
 
 
+@pytest.mark.parametrize("scale", [2.0 ** -20, 2.0 ** 10])
+def test_tailed_fwhm_scales_with_the_line(scale):
+    """The width has the units of Γ and m, so scaling both scales it.  By a
+    power of two every product in it is exact, and the two agree to the bit
+    if every tolerance scales with Γ as documented; a tolerance that does not
+    would stop a line 1e-7° wide on a bracket wider than itself."""
+    from rietx.model.profiles.tail import tailed_fwhm
+
+    etas = np.array(ETAS)[:, None]
+    ms = np.array([-10.0, -2.0, -0.1, 0.1, 2.0, 10.0]) * GAMMA
+    wide = tailed_fwhm(GAMMA, etas, ms[None, :])
+    assert np.array_equal(tailed_fwhm(scale * GAMMA, etas, scale * ms[None, :]),
+                          scale * wide)
+
+
+def test_the_root_finder_bisects_where_the_secant_leaves_the_bracket():
+    """``_illinois``'s fallback: with a root on the upper end, or an infinite
+    value at the lower one, the secant point is no interior point and the step
+    is the bracket's midpoint.  Each root is closed-form, beside one a secant
+    finds, and no step leaves its bracket."""
+    from rietx.model.profiles.tail import _illinois
+
+    lo, hi = np.array([1.0, 0.0, 1.0]), np.array([4.0, 5.0, 4.0])
+    root = np.array([4.0, 2.0, 3.0])
+    fs = (lambda x: 4.0 - x, lambda x: -np.log(x / 2.0), lambda x: 9.0 - x * x)
+    probes: list[list[float]] = [[], [], []]
+
+    def f(x, k):
+        for j, v in zip(k, x, strict=True):
+            probes[j].append(float(v))
+        with np.errstate(divide="ignore"):
+            return np.array([fs[j](v) for j, v in zip(k, x, strict=True)])
+
+    got = _illinois(f, lo.copy(), hi.copy(), np.full(3, 1e-9))
+    assert np.all(np.abs(got - root) <= 1e-9)
+    # after the two ends, the first step
+    assert probes[0][2] == 2.5 and probes[1][2] == 2.5
+    for j in range(3):
+        assert all(lo[j] <= v <= hi[j] for v in probes[j])
+
+
 def test_pawley_overlap_groups_read_the_tailed_fwhm():
     """A tail 9° long on LaB₆ lines 4° apart: Γ + |m| would group the pairs,
     and the tailed line's own FWHM, about a degree, leaves them resolved.
@@ -1002,7 +1091,7 @@ def test_the_observation_interval_is_two_tailed_fwhm():
     entries = _reflection_peaks(model, v)
     assert len(entries) >= 4
     pos0 = np.asarray(lines[0][0])
-    for lo, hi, peaks in entries:
+    for lo, hi, peaks, _d in entries:
         k = int(np.argmin(np.abs(pos0 - peaks[0][0])))
         edges = []
         for (pos, w1, w2, _i), m in zip(lines, tails, strict=True):

@@ -55,7 +55,7 @@ export const MODEL_HELP: Record<ModelTab, HelpBoxEntry> = {
     items: [
       "Drag the handle to reorder, or focus it and use the arrow keys.",
       "Fix offers only what is free by that stage.",
-      "Refine runs this plan when Staged is chosen.",
+      "Run plan runs this. Refine ticked does not.",
     ],
     anchor: "plan",
   },

@@ -9,12 +9,16 @@ click: a data directory inside the package, and a build that is a plain
 **The protocol is quoted, never restated.**  Each example *is* an entry in
 :data:`rietx.viz.compare.STANDARDS` — the same registry the settings-comparison
 UI ranks corrections on, pinned field by field against the acceptance suites by
-``tests/test_compare_ui.py``.  So an example's plan, held parameters and
-excluded regions are the ones the suite measures, and there is no second copy
-to drift.  One field is the package's rather than the suite's: the closing
-stage, which a first fit runs only where the default does (WP-2036).  What
-this module adds is a sentence for a person who has not refined anything yet,
-which is a different reader from the one comparing corrections.
+``tests/test_compare_ui.py``.  So an example's model, limits and excluded
+regions are the ones the suite measures, and there is no second copy to drift.
+What this module adds is a sentence for a person who has not refined anything
+yet, which is a different reader from the one comparing corrections.
+
+**The plan is not quoted.**  An example stores none, as a new project does, so
+it opens on the package's default preset under that preset's name.  A
+standard's plan is its suite's own list of stages and matches no preset, so the
+window called it "this project's plan" on the first open of a project nobody
+had planned (WP-2341, the maintainer, 2026-12-23).
 
 **The list is derived from what shipped.**  :func:`list_examples` is
 ``STANDARDS`` filtered by :meth:`Standard.available` against
@@ -150,26 +154,9 @@ def build_example(name: str, into: str | Path) -> "Project":
         Path(into) / f"{name}{PROJECT_SUFFIX}",
         pattern=root / std.pattern,
         structure=inputs.structure, instrument=inputs.instrument,
-        plan=_first_fit_plan(inputs.plan),
         two_theta_limits=inputs.two_theta_limits,
         excluded_regions=list(inputs.data.excluded_regions) or None,
         reader_options=dict(std.reader_options) or None)
-
-
-def _first_fit_plan(plan):
-    """The standard's plan with the package's default closing stage.
-
-    A standard declares its suite's closing stage so that ``rietx compare``
-    reproduces the acceptance numbers.  An example is a person's first fit, and
-    a first fit runs the default, which has no closing stage since WP-2222
-    (ruled 2026-11-19: its time was too high for a default).  Every other field
-    is the standard's (WP-2036)."""
-    from dataclasses import replace
-
-    from .strategy.staged import RefinementPlan
-
-    default = RefinementPlan(stages=[]).closing_window_tol
-    return replace(plan, closing_window_tol=default)
 
 
 @dataclass(frozen=True)
