@@ -2166,7 +2166,8 @@ the maintainer on 2026-10-24): CuCr₂O₄ goes from tetragonal `I4₁/amd` to
 orthorhombic `Fddd` near 130 K, continuously, with ferrimagnetic order at the
 same temperature. So a chain fitted in `I4₁/amd` throughout is missing a
 component below a known onset, and a chain fitted in `Fddd` throughout should
-fire nothing. Nothing in the tree fits these files yet.
+fire nothing. WP-2301 fits them (`tests/test_series_preset_ramp.py`), and so does
+WP-2018's `docs/wp/2018-measure/ramp.py`.
 
 **Provenance.** The tutorial cites no paper. The link to Suchomel *et al.*
 (2012) below rests on the files themselves: every header gives `Composition =
