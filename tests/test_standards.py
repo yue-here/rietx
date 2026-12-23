@@ -140,6 +140,17 @@ def _bank_pattern():
                           intensity=y.tolist(), sigma=[3.0] * len(tof))
 
 
+def _simulated(ins, size=None):
+    """A scan of SRM 660c on ``ins``, its size the certificate's or ``size``."""
+    structure = rx.Structure.from_standard("SRM 660c", own_width=size is None)
+    if size is not None:
+        structure.phases[0].lor_size.value = size
+    tt = np.arange(8, 40, 0.05)
+    y = rx.Refinement(structure, ins, history=False).predict(tt)
+    y = np.random.default_rng(1).poisson(2000 * y / y.max() + 50).astype(float)
+    return rx.PatternData(two_theta=tt.tolist(), intensity=y.tolist())
+
+
 def _said(result):
     return [d for d in result.diagnostics if d.code == "STANDARD_WIDTH_HELD"]
 
@@ -169,6 +180,25 @@ def test_a_joint_fit_beside_a_bank_writes_each_patterns_unit(bank_first):
     [note] = _said(result)
     assert note.where == ["phases.0.lor_size", "phases.0.lor_strain"]
     assert note.value == NIST_SIZE_K / 8000.0
+
+
+@pytest.mark.parametrize("with_bank", [False, True])
+def test_leave_one_out_refits_a_joint_fit_on_a_standard(with_bank):
+    # the refit's starts once disagreed on the shared size in the last digit
+    instruments = [rx.Instrument.debye_scherrer(x)
+                   for x in ((0.4139, 1.0) if with_bank else (0.41, 0.6199, 0.8))]
+    data = [_simulated(ins) for ins in instruments]
+    if with_bank:
+        instruments.append(bank())
+        data.append(_bank_pattern())
+    plan = rx.RefinementPlan(stages=[rx.Stage("s", [
+        "phases.*.scale", "instrument.background.*", "phases.*.atoms.*.biso"])])
+    result = rx.JointRefinement(rx.Structure.from_standard("SRM 660c"), instruments).fit(
+        data, plan=plan, leave_one_out=True, telemetry=False)
+    rows = [d for d in result.diagnostics if d.code == "BANK_LEAVE_ONE_OUT"]
+    assert [d.where[0] for d in rows] == [f"pattern.{h}" for h in range(len(data))]
+    assert not [d.message for d in rows if "did not run" in d.message]
+    assert len(_said(result)) == 1      # the caller's own fit still names the certificate
 
 
 @pytest.mark.parametrize("per_pattern", [False, True])
@@ -209,6 +239,30 @@ def test_a_series_counts_it_once_a_pattern():
     result = series.fit([synthesize(), synthesize()], plan="profile_only")
     counts = {c.path: c.count for c in result.code_counts if c.code == "STANDARD_WIDTH_HELD"}
     assert counts["phases.0.lor_size"] == 2      # the second pattern is not a carried value
+
+
+@pytest.mark.parametrize("true_size", [0.05, 0.0])
+def test_a_series_carries_a_size_its_hook_freed(true_size):
+    size = "phases.0.lor_size"
+    ins = rx.Instrument.debye_scherrer(WAVELENGTH)
+    starts = []
+
+    def free(k, ref):
+        ref.set_vary([size], True)
+        starts.append(ref.structure.phases[0].lor_size.value)
+
+    data = _simulated(ins, true_size)
+    if not true_size:           # peaks narrower than the model's put it on its floor
+        ins.profile.w.value *= 1.5
+    plan = rx.RefinementPlan(stages=[
+        rx.Stage("s", ["phases.*.scale", "instrument.background.*", size])])
+    result = rx.SequentialRefinement(
+        rx.Structure.from_standard("SRM 660c"), ins, history=False).fit(
+            [data, data], plan=plan, constrain=free)
+    [fitted] = [p.value for p in result.entries[0].parameters if p.path == size]
+    assert fitted == pytest.approx(true_size, rel=0.1)
+    assert starts == pytest.approx([_phase("SRM 660c", WAVELENGTH).lor_size.value, fitted],
+                                   rel=1e-12)
 
 
 def test_a_copy_made_before_the_size_is_written_warns(recwarn):

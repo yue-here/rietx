@@ -1906,8 +1906,15 @@ def _column_starts(mt, keep: list[int]) -> list[Structure]:
     the new list will have: a bank's K/L whenever a bank is kept, else
     the first kept scan's.  Every copy gets the one value, its window and the
     column's unit name, which the constructor renames per arm.
+
+    The copies drop a standard's certificate (WP-2358).  With it the
+    constructor would write the size again on those copies whose value still
+    matches their own record, a last digit from the others, and refuse them.
     """
     starts = [copy.deepcopy(mt.structures[h]) for h in keep]
+    for start in starts:
+        for phase in start.phases:
+            phase._own_width = None
     paths = sorted(set().union(*(set(sc) for sc in mt.value_scales)))
     if not paths:
         return starts

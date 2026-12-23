@@ -811,9 +811,13 @@ def _carry_into(structure: Structure, instrument: Instrument,
     previous = _values_onto(source, structure)
     table = ParameterTable(structure, instrument)
     # a certified standard's size is written for each pattern's own wavelength
-    # when its ``Refinement`` is built, so the last pattern's is not carried
-    certified = {f"phases.{ip}.lor_size" for ip, phase in enumerate(structure.phases)
-                 if phase._own_width is not None and phase._own_width.stands_on(phase)}
+    # when its ``Refinement`` is built, so the last pattern's is not carried.
+    # One the caller's ``constrain`` hook freed or set there is the caller's,
+    # and carries as any other value does
+    certified = {f"phases.{ip}.lor_size"
+                 for ip, pair in enumerate(zip(structure.phases, source[0].phases))
+                 if all(p._own_width is not None and p._own_width.stands_on(p)
+                        for p in pair)}
 
     def named(path: str) -> bool:
         return path not in certified and any(fnmatch.fnmatchcase(path, g) for g in carry)
@@ -822,6 +826,12 @@ def _carry_into(structure: Structure, instrument: Instrument,
         value = previous.get(e.path)
         if value is not None and named(e.path):
             e.value = value
+    # the certificate goes with the size it no longer sets: beside a carried
+    # zero it would read as a size still to be written
+    for ip, phase in enumerate(structure.phases):
+        path = f"phases.{ip}.lor_size"
+        if path in previous and named(path):
+            phase._own_width = None
     # a rigid body carries its record, the quaternion and the origin, never
     # its increment (WP-1805): the increment reads zero on a fresh table
     orientations = {f"phases.{ip}.rigid_bodies.{b}": body.orientation
