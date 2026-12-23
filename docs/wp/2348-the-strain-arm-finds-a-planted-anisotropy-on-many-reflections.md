@@ -201,7 +201,15 @@ range the issue measured.
 
   At 50° (one seed) narrow 0.25 and amplitude 0.75 also read a higher r² than the live values.
 
-  *Gates.* GATES
+  *Gates.* `[dev]` venv, Windows 11, Python 3.12.16. The fast suite passed on this work over main
+  05b436ec1, with 21 313 passed, 632 skipped and 36 xfailed. Main then moved to 3567b5ee9. On that
+  merged tree the strain, Stephens and report-cost files passed, slow rows included (344 passed,
+  2 xfailed). So did the audit, help, manual, skill and docs files (668 passed, 1 skipped). CI's lint
+  steps pass, Vale with no errors, and `tests.reader_output` exits 0. The full fast suite was not
+  repeated on the merged tree, because this branch goes next into a combined pull request whose
+  tree gets the fast and slow suites. Three tests were added. The longest,
+  `test_without_its_trust_region_the_extraction_runs_away`, took 11-17 s in two loaded runs. It
+  stays in the fast tier as the only check there that each step limit does any work on a pattern.
 
   *Gotchas.* The reading on an overlapped pattern does not settle with more per-reflection
   steps, so `_GAUSS_NEWTON_ITERATIONS` cannot take the tier-1 route WP-2004 planned (its
@@ -253,7 +261,7 @@ range the issue measured.
 
   *Next*: nothing here. WP-1335 makes the solve cheaper against this WP's fixture. WP-2004 holds
   the arm's remaining untiered numbers, and a dataset not used here would test narrow 0.25 first.
-  The shift lead starts the branch's slow suite (`nightly.yml`, `scope=branch`) after syncing it.
+  The combined pull request that takes this branch gets the slow suite; none was started here.
 
 - **2026-12-23** — Merged with main again, after PR #2312 and the 23 pull requests of #2561.
   Every conflict was two additions side by side, or a line one side had removed. The
