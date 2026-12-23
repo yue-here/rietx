@@ -198,6 +198,16 @@ centred outside the data. Pawley (1981), read 2026-12-04, says nothing about one
 None of the seven tests whether its answer depends on the path or the start, and none of
 their manuals discusses it.
 
+Outside diffraction, surveyed 2026-12-22 for WP-2341:
+
+| Program | What it does | Checked |
+|---|---|---|
+| ADMB (statistical models) | every parameter carries a phase number, the step at which it is freed; earlier ones stay free. With no number it is freed in phase 1, so unphased is simultaneous | manual: Getting Started Guide § 7.2.1 |
+| Stock Synthesis (fish-stock assessment, on ADMB) | the same, and a negative phase fixes a parameter. Advice is to free the overall scale first. "Bad phasing can lead to the estimation being trapped in a local minimum" | manual: "Guidance on Phases" |
+
+RIETAN-FP's manual calls `NAUTO = 2` "recommended in most cases" (§ on Le Bail input, and
+§17.3.17 for `NAUTO = 1`).
+
 Surveyed 2026-11-19 for WP-2224. The three programs without staging run one solve of whatever
 is free from the current values, so a re-fit in one stage is what their users do.
 
@@ -671,7 +681,7 @@ searched for a joint mode. No program was run.
 
 | Program | One value for every pattern by default | One value per pattern by default | How a user shares or splits | A size across wavelengths |
 |---|---|---|---|---|
-| rietx | everything outside the two per-pattern families: cell, coordinates, occupancies, ADPs, size and strain, extinction, preferred orientation (`params.multi.SharingMap.is_shared`, checked (source)) | every `instrument.*` path and every `.scale` (checked (source)) | `Declaration.per_pattern` and `.shared` globs, checked in that order before the default (checked (source)) | one size; the width coefficient scales by λ_h/λ_0 (`SIZE_LAMBDA_POWER`, checked (source)) |
+| rietx | everything outside the three per-pattern families: cell, coordinates, occupancies, ADPs, size and strain, extinction (`params.multi.SharingMap.is_shared`, checked (source)) | every `instrument.*` path, every `.scale` and, since 2026-12-22, preferred orientation in both forms, March-Dollase and spherical harmonics (checked (source)) | `Declaration.per_pattern` and `.shared` globs, checked in that order before the default (checked (source)) | one size; the width coefficient scales by λ_h/λ_0 (`SIZE_LAMBDA_POWER`, checked (source)) |
 | GSAS-II | cell, coordinates, occupancies, Uiso and Uij, keyed by phase alone (`GSASIIstrIO.py:1005-1019`, checked (source)) | instrument, wavelength, background, sample displacement and absorption, keyed by histogram; phase fraction, size, microstrain, preferred orientation, extinction, hydrostatic strain Dij, keyed by phase and histogram (HAP), each pair independent, new-link defaults at `GSASIImath.py:6294-6299` (checked (source)) | a constraint ties two values; the Copy menus copy values or flags between histograms and tie nothing (`GSASIIddataGUI.py:1253-1300`, checked (source)) | size in µm, the width built with each histogram's own wavelength (`GSASIIstrMath.py:3238`, checked (source)) |
 | FullProf | the atom block, once per phase (checked (manual)) | for each pattern a phase contributes to: profile, cell (Line 29), preferred orientation and asymmetry, size, strain and scale; zero, wavelength and background per pattern (checked (manual)) | two parameters given the same codeword number refine as one (checked (manual)) | `GausSiz` and `LorSiz` are width coefficients, not scaled by wavelength (inferred from the manual) |
 | TOPAS | nothing: a `str` is written inside each `xdd`, and a parameter is shared only when two places give it the same name (checked (manual)) | every parameter of every `xdd` and `str`, unless named alike (checked (manual)) | the same name shares; `$name` or `local` splits (checked (manual)) | `CS_L` in nm, the width built with the `xdd`'s own `Lam` (checked (manual)) |
@@ -687,10 +697,13 @@ does rietx. Every one shares the atoms. The phase scale is per pattern everywher
 MAUD, which keeps one phase scale and an intensity per dataset. The programs split on the
 cell and on the specimen terms. GSAS-II, MAUD and EasyDiffraction share the cell; FullProf
 and TOPAS do not. GSAS-II, FullProf and TOPAS keep size, microstrain and preferred
-orientation per pattern by default. MAUD shares them, as rietx does. GSAS-II gives a reason
+orientation per pattern by default, and EasyDiffraction preferred orientation. MAUD shares
+them. GSAS-II gives a reason
 only for its per-histogram Dij: the cell can differ slightly between histograms. Its help
-and code give none for size, microstrain and preferred orientation. rietx's default is
-MAUD's, inside the range of practice. Where it shares a size across wavelengths it shares
+and code give none for size, microstrain and preferred orientation. rietx shares size and
+strain, as MAUD does, and keeps preferred orientation per pattern, as the other four do
+(ruled by Yue 2026-12-22, WP-2003: the same powder sits differently in different holders).
+Both are inside the range of practice. Where it shares a size across wavelengths it shares
 the size and never the width coefficient, as GSAS-II, TOPAS and MAUD do once a user ties it.
 
 ## A pdCIF weight column with bad entries
@@ -1330,6 +1343,25 @@ lists with one loss. A floor applied to every search before it runs is therefore
 (tier 3). A floor tried after the full list finds nothing has precedent (tier 2, Bergmann et
 al. 2004 and DICVOL91's advice). rietx drives with the strongest twenty from a low-angle pool
 and scores on every line (WP-1039), which keeps the convention's count and changes its order.
+
+## The search domain an indexing program starts from
+
+Read 2026-12-22 for WP-2007, after the ruling that indexing programs count as established practice
+for indexing ([generality.md](milestones/generality.md#the-rule)). DICVOL06 is the program's own input description, `dicvol.pdf`
+at psi.ch/lns-diffraction/LinuxEN, checked (manual). TREOR90 is its keyword list in the CCP14 mirror
+at cristal.org (`tutorial/crys/program/treor90.htm`), checked (manual).
+
+| Setting | DICVOL06 | TREOR90 | rietx |
+|---|---|---|---|
+| longest cell edge | AMAX, BMAX, CMAX 25 Å (card 3) | CEM 25 Å | `DEFAULT_MAX_D_AXIS` 25 Å, on d(100) |
+| largest volume | VOLMAX 2500 Å³ | VOL 2000 Å³ | the data's envelope, else 8000 Å³ |
+| largest base-line index | none: it searches the cell, not the indices | 2 for orthorhombic and monoclinic (OH1 to OL3, MH1 to ML4), 4 for cubic, tetragonal and hexagonal, each with a cap on the sum | `BASE_INDEX_MAX` 2, every system |
+| lines left unindexed | N_IMP, the user's, with no default stated | NIX 1, among the USE first lines, as its stop rule | `DEFAULT_N_UNINDEXED` 2 |
+| match window | EPS 0.03° 2θ | fixed in sin²θ (D1, D2, SSQTL) | 3σ, with an assumed 0.05° shift inside σ, so 0.15° or more on a laboratory pattern |
+
+The last two rows are not the same choice. rietx's 2 has no program default at 2. Its assumed shift
+enters as a σ and is multiplied by `k_sigma`, so its window is over twice the widest fixed one read
+(ITO15's 0.06°).
 
 ## The doublet ratio and asymmetry a peak picker holds
 
@@ -2781,6 +2813,22 @@ Not determined:
 - MAUD's weight-fraction computation, PONKCS support and amorphous handling.
 - How TOPAS users derive the calibration constant in the reference's own words (the reference states a constant "has been determined" without describing it).
 
+## Where overlap sets in, by d
+
+Surveyed 2026-12-08 for WP-2344 (issue #2078), by the implementing session alone. A minor decision, so the search was GSAS-II's source, the IUCr core dictionary and recall. The other five programs were not checked.
+
+| Source | What it reports about overlap | How it bins by d |
+|---|---|---|
+| rietx | `DataSupport.n_effective_observations`, Altomare et al. (1995)'s overlap-corrected count, and since WP-2344 the same count by d in `DataSupport.shells`. Pawley's overlap groups join adjacent reflections closer than half their mean FWHM (`model.forward.PAWLEY_OVERLAP_FWHM_FRAC`) | ten shells of equal reflection count, largest d first |
+| GSAS-II 5.8.4 | No per-d report found. The Dysnomia (MEM) export groups adjacent reflections whose spacing is under `overlap` × FWHM, with `overlap` set to 0.2 or 1.0 by the two GUI initialisers (checked (source): `GSASIIpwd.py:5381-5400`, `GSASIIphsGUI.py:2427`, `GSASIIphsGUI2.py:117-118`) | none |
+| EXPO (Altomare et al.) | The program of the paper's authors, which computes M_ind (recall, not checked) | not checked |
+| IUCr core dictionary | The `REFLNS_SHELL` category: "reflections divided into shells bounded by d resolution limits", keyed by `_reflns_shell.d_res_low` (largest d) and `_reflns_shell.d_res_high` (smallest d), with counts such as `number_unique_all` per shell (checked (manual): `cif_core.dic` from COMCIFS/cif_core) | the shell limits are the data's, the count of shells is not fixed |
+| Single-crystal merging tables | Statistics per resolution shell, the shells usually of roughly equal reflection count and about ten to twenty of them (recall, not checked) | equal count |
+
+### Practice adds up to
+
+The powder programs checked report no overlap table by d. The one statistic the literature gives per reflection is Altomare's fraction, and McCusker et al. (1999) §9 names it as the way to correct the observation count. Binning by d follows the single-crystal habit of resolution shells, and the IUCr dictionary names a shell's limits. The shell count is a reading resolution, not a threshold.
+
 ## What a run costs: unasked work, reported time, and a cost that grows
 
 Surveyed 2026-12-08 for WP-2347 (the scaling audit, PR #2106), five agents, one per
@@ -3077,7 +3125,7 @@ Surveyed 2026-12-09 for WP-2358. The question: does any program ship a library o
 | RIETAN-FP | No library. Section 3.11.3 advises Si (SRM 640d) mixed in, or SRM 640 or 660 alone, with its lattice parameters fixed "at a certificated value" while t0 to t3 refine. checked (manual). | An ordinary phase. checked (manual). | Zero and peak shift (3.11.3); line widths for size and strain analysis, kept as `instrument.gpd` (13.4.1, 13.4.2). checked (manual). | The same as any phase. checked (manual). | None stated. checked (manual). | Input and output files only. Inferred. |
 | TOPAS, BGMN, Profex | Not checked: no TOPAS Technical Reference or Profex manual on disk. Recall: no named calibrant library in TOPAS. Recall. | Not checked. | Instrument profile (fundamental parameters or measured). Recall. | A structure block or file. Recall. | Not checked. | Not checked. |
 
-The NIST certificate for SRM 660c (checked, manual, tsapps.nist.gov/srmext/certificates/660c.pdf) states the use as "calibration of diffraction line positions and line shapes". It certifies a = 0.415 682 6 nm, expanded uncertainty (k = 2) 0.000 008 nm, at 22.5 °C. NIST adjusted the refined value to 22.5 °C with the LaB6 thermal expansion of Sirota et al. Recall: SRM 640 (Si) is a line-position standard certified at 22.5 °C. SRM 674b (CeO2 and others) and 676a (Al2O3) are quantitative-analysis standards. SRM 1976 (Al2O3 plate) is an intensity standard.
+The NIST certificate for SRM 660c (checked, manual, tsapps.nist.gov/srmext/certificates/660c.pdf) states the use as "calibration of diffraction line positions and line shapes". It certifies a = 0.415 682 6 nm, expanded uncertainty (k = 2) 0.000 008 nm, at 22.5 °C. NIST adjusted the refined value to 22.5 °C with the LaB6 thermal expansion of Sirota et al. The certificates for SRM 640c to 640g and 660a, read 2026-12-23 (checked, manual, same site, superseded editions under `certificates/archives/`), state one use, line position and line shape, at 22.5 °C. SRM 674b (ZnO, TiO2, Cr2O3 and CeO2) and 676a (Al2O3) are internal standards for quantitative analysis, and their cells are certified at 22.5 °C too (2017 and 2012 revisions). GSAS-II's entry for 676a is 55 ppm below the certified a and 41 ppm below c. NIST fits a size-broadening term of the powder's own when it calibrates its diffractometer on 660c, and keeps it out of the instrument (640e certificate, p. 2). Recall: SRM 1976 (Al2O3 plate) is an intensity standard.
 
 ### Practice adds up to
 

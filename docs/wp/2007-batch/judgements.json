@@ -76,14 +76,14 @@
    "evidence": "Group theory: Laue classes sharing every position and absence differ only in the intensity partition inside overlapped multiplets, which a powder does not expose. Info, and it moves nothing."
   },
   "INDEX_ABSTAINED": {
-   "condition": "Fires whenever `IndexingResult.best_or_none()` returns None: no candidate, or not exactly one candidate graded high without ambiguity partners; warning with candidates, error with none (indexing/diagnostics.py:893-912).",
+   "condition": "Fires when the search lists no candidate (indexing/diagnostics.py, index_diagnostics); error. Since Yue's ruling of 2026-12-22 a list with candidates raises nothing: each row prints its own grade and caveats.",
    "kind": 2,
    "statistic": 1,
-   "threshold": 3,
-   "action": 3,
+   "threshold": "n/a",
+   "action": 1,
    "measured_on": "NIST SRM 660c LaB6 (lab Cu Ka, analyzer); IUCr CPD QPA round-robin qarr lab Cu Ka patterns (one source; corundum SRM 676a, zincite, zircon, brucite, magnetite, fluorite, cpd-1a); APS 11-BM NAC (synchrotron); GSAS-II LabData fluorapatite (lab); hl2 bare position list (unknown phase)",
-   "evidence": "The statistic is arithmetic over the gate's grades (schemas/indexing.py:2245-2263). The threshold is the gate itself: high needs zero caveats and every engine behind the cell (consensus.py:765-769), with INDEX_REFUTING_CAVEATS's split rietx's own (WP-1024, WP-1042). The action withholds the pick and keeps the ranking with every caveat. Unanimity on withholding: yes, none found; on the level: on real data with no measured shift `high` is unreachable by design (shift_allowance_assumed, indexing/CLAUDE.md), so this warning fires on nearly every default run.",
-   "question": "Attention clause 1: a warning that fires on nearly every real-data run tells no fit from another; should the abstention be the record (best_or_none None plus the caveats) and the code fire only where it says something a run can differ on? And is error right for an empty search, which is an answer rather than unreadable values? Separately, best_or_none is reached on default paths: workflow._emit_end's `index_end` event carries its cell (workflow.py:1211), the CLI exit code (cli.py:374) and the GUI's picked row (gui/session.py:2593)."
+   "evidence": "The statistic is a count of zero, so there is no threshold, and the code withholds nothing. Until 2026-12-22 it fired whenever best_or_none() returned None, which was nearly every real-data run.",
+   "question": "Is error the right level for an empty search, which is an answer rather than an unreadable value?"
   },
   "INDEX_MULTIPLE_SOLUTIONS": {
    "condition": "Fires when more than one candidate is graded high (`len(high) > 1`, indexing/diagnostics.py:881).",
@@ -422,7 +422,7 @@
    "threshold": 3,
    "action": 3,
    "measured_on": "17 bundled monochromated patterns (20 flags to none after the joint rule, WP-1442); IUCr CPD QPA round-robin qarr lab Cu Ka patterns (one source; corundum SRM 676a, zincite, zircon, brucite, magnetite, fluorite, cpd-1a).",
-   "evidence": "The Kbeta and W Lalpha positions are emission physics; the joint ratio rule and the GHOST_* numbers are rietx's (WP-2002 B13 proposes their tiers here). **Removes a line:** both flags are in PEAK_UNUSABLE_FLAGS, excluded and never subtracted. Unanimity: yes for a confirmed common-ratio leak, none found."
+   "evidence": "Yue kept the exclusion on 2026-12-22 (tier 3, dated that day in _audit.py), with the domain stated: tested only on copper lab data, detection proven only on simulated leaks. The code names each line, its parent, the ratio and the call that keeps it, on the peak list and on the indexing result."
   },
   "PEAK_ASYMMETRY_UNMODELLED": {
    "condition": "Fires on lines whose residual's odd-cubic projection exceeds PEAK_ASYMMETRY_MIN_SIGMA (4) in |t| (indexing/diagnostics.py:214).",
@@ -544,9 +544,8 @@
    "role": "threshold",
    "decides": "The longest principal d-spacing a search considers, the upper edge of the box every engine searches (engines.py:103).",
    "measured_on": "bethanechol published peak sets (longest axis 15.9 Å)",
-   "proposed": 3,
-   "evidence": "rietx's own: the comment justifies 25 Å by small-molecule organics and the bethanechol benchmark's 15.9 Å axis, one family. A cell with a longer axis is never found and the result does not say the box excluded it beyond spec_notes.",
-   "question": "Is there an indexing program default for the longest axis in the repo's survey (docs/practice.md has none), and should a run whose envelope exceeds the box say so (engines.py:103)?"
+   "proposed": 2,
+   "evidence": "DICVOL06 AMAX, BMAX and CMAX default to 25 Å and TREOR90 CEM = 25 Å (docs/practice.md § The search domain an indexing program starts from), tier 2 since the 2026-12-22 ruling."
   },
   "rietx.indexing.engines.DEFAULT_MIN_VOLUME": {
    "role": "threshold",
@@ -575,8 +574,7 @@
    "decides": "How many driven lines a cell may leave unindexed and still be accepted on the default first pass, and on a list with no anchor (engines.py:173, SearchSpec.miss_budget).",
    "measured_on": "not measured as a value; the inlier retry's measurements are on synthetic Si",
    "proposed": 3,
-   "evidence": "The comment cites DICVOL06's reported gain from an impurity tolerance but names no DICVOL default count, and Bergmann et al. (2004) record manual runs tolerating 8-10 unindexed lines (docs/practice.md:717). The value 2 is rietx's own, with the failure case stated (more off-lattice lines than the cap complete as no cell, fixed by the inlier retry).",
-   "question": "Does DICVOL06's manual give a default count of impurity lines (dicvol06.inf), which would make the default tier 2 if 2 sits inside the programs' range (engines.py:173)?"
+   "evidence": "rietx's own. DICVOL06's N_IMP is the user's and its input description states no default; TREOR90's NIX = 1 is a stop rule on the lines left unindexed (docs/practice.md § The search domain an indexing program starts from). Two sits outside the one program default read."
   },
   "rietx.indexing.engines.INLIER_FRACTION": {
    "role": "threshold",
@@ -610,9 +608,9 @@
    "role": "tolerance",
    "decides": "The systematic 2θ allowance added in quadrature to every line's σ when no shift is measured, the cap on the width-derived allowance (engines.py:266).",
    "measured_on": "qarr corundum (SRM 676a), NIST SRM 660c (where 0.060° manufactured a wrong high cell)",
-   "proposed": 2,
-   "evidence": "The indexing programs' default matching windows bracket it: DICVOL06 0.03° 2θ (dicvol06.inf:139-157), ITO15 TOLG 0.06° (ito15.inf:337-342), TOPAS index_max_th2_error 0.05° (inferred from a summarised manual fetch), docs/practice.md:279-286; a value between two programs' values is inside the range. Every result reports it as INDEX_SHIFT_ALLOWANCE, and shift_allowance_assumed keeps high unreachable on real data.",
-   "question": "The seven programs of generality.md's tier 2 are Rietveld programs; DICVOL06 and ITO15 are indexing programs, which the WP names as tier-2 sources for indexing, and TOPAS's 0.05 degrees is inferred, not read (docs/practice.md:280). Does an indexing program's default count here, or is this tier 3 on the corundum and SRM 660c measurements?"
+   "proposed": 3,
+   "evidence": "rietx's own on corundum and SRM 660c. The earlier tier-2 proposal compared unlike quantities: DICVOL06's 0.03° and ITO15's 0.06° are whole match windows, and this 0.05° enters as a σ that k_sigma = 3 multiplies, so its window is 0.15° or more on a laboratory pattern, over twice the widest program default read.",
+   "question": "Is a match window over twice ITO15's the right default when no shift was measured?"
   },
   "rietx.indexing.engines.WIDTH_ALLOWANCE_FWHM": {
    "role": "tolerance",
@@ -987,8 +985,7 @@
    "decides": "The ΔBIC margin by which the top surviving extinction class must beat the next before ExtinctionScreen.best_or_none returns it (schemas/indexing.py:2653-2660).",
    "measured_on": "n/a",
    "proposed": 2,
-   "evidence": "Kass & Raftery (1995) call a difference above 10 very strong evidence, the band the rule itself names as tier 2 (extinction.py:149-153). Note for the best_or_none task: the GUI's extinction route calls screen.best_or_none() (gui/session.py:2803), so this pick margin reaches a default path. The sham probe in the module docstring (corundum SRM 676a, round robin: 40-50 % of sham positions 1-3 FWHM from an allowed line clear 3σ, up to 24.7σ, extinction.py:61-79) measures the absence test's ABSENT_SIGMA (workflow.py:106, outside this slice) on one family only, and the fix it motivated is _model_is_quiet, not a threshold.",
-   "question": "The GUI route reaches this pick margin: is the GUI's 'best' marker the pick verb the rule allows, or a default that must pass the unanimity gate?"
+   "evidence": "Kass & Raftery (1995) call a difference above 10 very strong evidence, the band the rule itself names as tier 2. No default path reaches the pick it gates since 2026-12-22 (WP-2007)."
   },
   "rietx.indexing.extinction.REFERENCE_NET_RWP_MAX": {
    "role": "threshold",
@@ -1246,7 +1243,8 @@
    "decides": "The usable-line count below which the classical figures of merit are not computed and the fom_panel_reduced caveat caps confidence at medium; it never stops a search.",
    "measured_on": "n/a",
    "proposed": 2,
-   "evidence": "de Wolff (1968) defines M₂₀ on the first twenty lines and Smith (1977) quotes the envelope at N = 20 (schemas/indexing.py:436-455); the engines' defaults in docs/practice.md agree (DICVOL card 2 N = 20, TREOR USE ≤ 20). Smith & Snyder recommend N = 30 for F_N, and scoring F_N at 20 is rietx's choice, said in the comment."
+   "evidence": "de Wolff (1968) defines M₂₀ on the first twenty lines and Smith (1977) quotes the envelope at N = 20 (schemas/indexing.py:436-455); the engines' defaults in docs/practice.md agree (DICVOL card 2 N = 20, TREOR USE ≤ 20). Smith & Snyder recommend N = 30 for F_N, and scoring F_N at 20 is rietx's choice, said in the comment. The 2026-12-22 generality judge: twenty is M20's own definition, and the constant also sets PEAK_LIST_TOO_SHORT, withholds F_N and caps the grade. The row stays unaudited, since a warning's threshold is the maintainer's.",
+   "question": "Should the F_N part and the warning be tiered apart from M20's twenty?"
   },
   "rietx.schemas.indexing.METRIC_DOF": {
    "role": "count",
@@ -1435,8 +1433,7 @@
    "decides": "The top-level grid step, 0.4 Angstrom in a principal d-spacing, of the dichotomy's staged grid (dichotomy.py:129, _stage_edges at :595).",
    "measured_on": "not measured",
    "proposed": 2,
-   "evidence": "Altomare et al. (2019), International Tables Vol. H ch. 3.4 section 3.4.3.1.5, the DICVOL step the module cites (dichotomy.py:6, :128).",
-   "question": "Is the grid step answer-invariant (the pruning below it is exact), which would make it invariant rather than tier 2 once a test shows it?"
+   "evidence": "Altomare et al. (2019), International Tables Vol. H ch. 3.4 section 3.4.3.1.5, the DICVOL step the module cites (dichotomy.py:6, :128). Tier 2 since the 2026-12-22 ruling; invariant would need a test nobody has written."
   },
   "rietx.indexing.dichotomy.ANGLE_STEP_DEG": {
    "role": "threshold",
@@ -1654,8 +1651,9 @@
    "role": "cap",
    "decides": "How many Table 1 step (iv) iterations an SVD call takes before giving up (svd.py:201).",
    "measured_on": "WP-1040 corpus: NIST SRM 660c LaB6, APS 11-BM NAC, IUCr CPD QPA round robin (zincite, zircon, corundum), GSAS-II fluorapatite, bethanechol published sets (five unrelated families)",
-   "proposed": 2,
-   "evidence": "Coelho (2003), J. Appl. Cryst. 36, 86-95: N_T1 = 20, the engine's published default; the corpus converges in 3-9 (svd.py:197-200)."
+   "proposed": 3,
+   "evidence": "Coelho (2003), J. Appl. Cryst. 36, 86-95: N_T1 = 20, the engine's published default; the corpus converges in 3-9 (svd.py:197-200). The 2026-12-22 generality judge: a printed iteration stop is the row's source and not tier 2. The row stays unaudited.",
+   "question": "Does TOPAS's indexer use 20 by default, or is this a tier-3 row with a synthetic case that reaches the cap?"
   },
   "rietx.indexing.svd.NC_NO_LO": {
    "role": "threshold",
@@ -1676,8 +1674,9 @@
    "role": "threshold",
    "decides": "The factor the SVD engine's volume ladder grows by per rung (svd.py:208, :866).",
    "measured_on": "WP-1040 corpus: NIST SRM 660c LaB6, APS 11-BM NAC, IUCr CPD QPA round robin (zincite, zircon, corundum), GSAS-II fluorapatite, bethanechol published sets (five unrelated families)",
-   "proposed": 2,
-   "evidence": "Coelho (2003) eq. (3), nu_1 = 1.1, as the module cites it (svd.py:66, :207)."
+   "proposed": 3,
+   "evidence": "Coelho (2003) eq. (3), nu_1 = 1.1, as the module cites it (svd.py:66, :207). The 2026-12-22 generality judge: a step schedule in a randomised search is a search heuristic. The row stays unaudited.",
+   "question": "What does the hit rate over seeds do as the ratio moves?"
   },
   "rietx.indexing.svd.CONTROL": {
    "role": "budget",
@@ -1758,8 +1757,8 @@
    "decides": "The largest index a trial-and-error base line may be given, which decides which cells the engine can find (trial_error.py:82).",
    "measured_on": "tests/indexing_gallery.py and tests/test_acceptance_indexing.py families: NIST SRM 660c LaB6, APS 11-BM NAC, IUCr CPD QPA round robin (corundum, zincite, zircon), GSAS-II fluorapatite tutorial list, bethanechol published sets",
    "proposed": 3,
-   "evidence": "rietx's own: a cell needing a higher index on a low-angle line is reported by INDEX_DOMINANT_ZONE naming the bound (tests/test_indexing_engines.py:1781-1800). No TREOR or ITO default is cited in the repo.",
-   "question": "Does TREOR90's or N-TREOR09's published base-line index limit match 2, which would make it tier 2?"
+   "evidence": "TREOR90 caps an orthorhombic or monoclinic base-line index at 2 and a cubic, tetragonal or hexagonal one at 4 (docs/practice.md § The search domain an indexing program starts from), tier 2 since the 2026-12-22 ruling. The 2026-12-22 generality judge: 2 is below TREOR90's 4 in cubic, tetragonal and hexagonal, so it is outside the program's range in those three, and INDEX_DOMINANT_ZONE speaks only for systems of at most two free parameters after an empty search. The row stays unaudited.",
+   "question": "Why 2 rather than TREOR90's 4 in cubic, tetragonal and hexagonal, or should it be 4 there?"
   },
   "rietx.indexing.trial_error.DOMINANT_ZONE_PROBE_LADDER": {
    "role": "threshold",
@@ -2026,8 +2025,8 @@
   },
   "rietx.indexing.engines.SearchSpec:max_d_axis": {
    "decides": "The default 25 Å upper bound on a principal d-spacing (DEFAULT_MAX_D_AXIS).",
-   "proposed": 3,
-   "evidence": "Follows rietx.indexing.engines.DEFAULT_MAX_D_AXIS's proposed tier."
+   "proposed": 2,
+   "evidence": "Follows DEFAULT_MAX_D_AXIS."
   },
   "rietx.indexing.engines.SearchSpec:min_volume": {
    "decides": "The default 15 Å³ volume floor (DEFAULT_MIN_VOLUME).",
@@ -2062,8 +2061,9 @@
   },
   "rietx.indexing.engines.SearchSpec:shift_template": {
    "decides": "shift_template=None moves no cell for a shift; a measured shift only sizes windows (engines.py:383).",
-   "proposed": "caller",
-   "evidence": "Off by default: declaring a template (constant, cos θ, sin 2θ) is the caller's act, since the magnitude is knowable from the list and the cause is not (indexing/CLAUDE.md § The search window and the shift). The cost of the off default, a cell biased by roughly the shift, is reported (INDEX_SHIFT_ALLOWANCE, shift_allowance_assumed keeps high unreachable)."
+   "proposed": 1,
+   "evidence": "Off by default: declaring a template (constant, cos θ, sin 2θ) is the caller's act, since the magnitude is knowable from the list and the cause is not (indexing/CLAUDE.md § The search window and the shift). The cost of the off default, a cell biased by roughly the shift, is reported (INDEX_SHIFT_ALLOWANCE, shift_allowance_assumed keeps high unreachable). The 2026-12-22 generality judge: None is not off. _adopt_measured_shift (workflow.py) picks a template on the default path when the pair screen measured a shift and its cause reads as nameable, and src/rietx/indexing/CLAUDE.md says only a declared template moves a cell. The row stays unaudited.",
+   "question": "Which is meant: the adoption, or the rulebook's sentence?"
   },
   "rietx.indexing.engines.SearchSpec:budget_seconds": {
    "decides": "The default 30 s per (engine × system) unit (DEFAULT_BUDGET_SECONDS).",
@@ -2200,6 +2200,16 @@
    "decides": "total_budget_seconds=None sets no whole-run ceiling; the run ends when its units do (solve/engines.py:87).",
    "proposed": "caller",
    "evidence": "Off state: a number is the caller's, and a stop it causes is recorded (status 'budget', partial, units_not_run). Dated grep, 2026-11-24, rechecked 2026-12-19: nothing under src/ calls solve_structure, so no default path reaches this seat."
+  },
+  "rietx.indexing.workflow.index_pattern:flag_contamination": {
+   "decides": "Whether Kβ and tungsten Lα copies of the strongest lines are left out when index_pattern picks the peaks itself.",
+   "proposed": 3,
+   "evidence": "Yue kept the exclusion on 2026-12-22 (tier 3, dated that day in _audit.py); the numbers behind it are the background.diagnostics.GHOST_* rows."
+  },
+  "rietx.solve.workflow.solve_structure:weights": {
+   "decides": "How several patterns' costs are weighted in one structure-solution search; None weights each 1.",
+   "proposed": 2,
+   "evidence": "Entered at tier 2 by its own WP (issue #2085): TOPAS's default sum. This judgement proposes that tier."
   }
  }
 }

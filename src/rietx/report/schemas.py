@@ -30,28 +30,11 @@ from ..schemas.results import (
     SoftMode,
 )
 from ..schemas.structure import Phase
-from ..strategy.staged import BACKGROUND_ABSORPTION_GUARD
 
 # Any change a consumer could observe bumps the last component by one, and
 # its note in ``docs/contracts/report-thresholds.md`` says what changed — no
 # classification, no digest (WP-1117).
-THRESHOLDS_VERSION = "1.17"
-
-#: WP-1343.  How far the moment must move when a magnetic width is released
-#: before the release is called a *measurement of the correlation*, in units
-#: of the tighter of the two fits' own esds.
-#:
-#: **1.0, and the unit is the point.**  The question this answers is not "is
-#: the width significant" — that is ``MOMENT_SUPPORT_SIGMA``'s question one
-#: parameter over — but "did holding the width at zero bias the number a
-#: reader would have quoted".  So the bar is one error bar: a shift the
-#: off-state fit's own uncertainty does not cover is a shift that fit got
-#: wrong by more than it claimed.  The denominator is
-#: ``min(esd_off_state, esd_released)``: the off-state number is the one that
-#: would have been quoted, so its error bar is the honest yardstick, and
-#: taking the minimum keeps that without making the answer depend on which of
-#: the two fits happened to be looser.
-MAGNETIC_WIDTH_MOMENT_SHIFT_SIGMA = 1.0
+THRESHOLDS_VERSION = "1.21"
 
 #: WP-1343 — the ``MAGNETIC_WIDTH_UNMODELLED`` family.  The statistic is the
 #: centre-versus-tails sign split of the *weighted* residual at a phase's
@@ -178,12 +161,6 @@ SHIFT_TICK_PROXIMITY_FWHM = 1.0
 #: the position-error evidence — deliberately below the reindex action's 0.4,
 #: because on that evidence the phase is the less likely explanation.
 IMPURITY_SHIFT_CAP = 0.3
-#: how far below a coexisting ``add_impurity_phase`` call the texture action is
-#: capped: an un-modelled foreign peak leaks into the per-reflection extraction
-#: and can manufacture the texture signature (measured: a pure impurity
-#: injection scored a phantom (1,0,1) axis at R²=0.66, outranking the impurity
-#: call at 0.40), so the detection must never outrank its likely cause.
-TEXTURE_IMPURITY_MARGIN = 0.05
 #: ``collect_better_data`` on a resolution-limited abstention (WP-1106).  A
 #: level, not a measurement: the abstention evidence cannot separate
 #: instrumental breadth (better data exists — finer optics, longer counting)
@@ -262,9 +239,9 @@ CONTENTS_MIN_SIGN_MINORITY = 0.25
 #: 0.02, and a converged clean fit reads 0.02 / 0.97 / 2.00 — so neither gate
 #: can fire on the other's failure and the clean control fires neither.
 #:
-#: ``BACKGROUND_ABSORPTION_NOTABLE`` is deliberately
-#: :data:`~rietx.strategy.staged.BACKGROUND_ABSORPTION_GUARD` itself rather
-#: than a second number: the report and the ``BACKGROUND_ABSORPTION``
+#: The flexible direction reads
+#: :data:`~rietx.strategy.staged.BACKGROUND_ABSORPTION_GUARD` itself: the
+#: report and the ``BACKGROUND_ABSORPTION``
 #: diagnostic describe one measurement, and a report recommending a stiffer
 #: background while the guard stays silent would be two verdicts on it.
 #:
@@ -279,11 +256,10 @@ CONTENTS_MIN_SIGN_MINORITY = 0.25
 #: gate from reading a weighting error as a background error.  Measured
 #: d: 0.18-0.44 across three under-flexible backgrounds against 1.99-2.04 on
 #: every converged control.
-BACKGROUND_ABSORPTION_NOTABLE = BACKGROUND_ABSORPTION_GUARD
 OFF_REGION_CHI2_RED_HIGH = 1.5
 OFF_REGION_DW_LOW = 1.0
 
-#: Identifiability section (WP-1056) — all three measured on the LaB₆
+#: Identifiability section (WP-1056) — both measured on the LaB₆
 #: fixtures (tests/test_fitreport_layers.py, 2026-08-12; the spike table is
 #: in the WP handover).
 #:
@@ -320,17 +296,6 @@ EXCHANGE_PARTNER_MIN_SIGNIFICANCE = 5.0
 #: :class:`RivalComparison` — the package states the reading rule and never
 #: applies it (WP-1063's no-``decisive`` fence).
 RIVAL_DECISIVE_MIN_CHI2_RATIO = 1.10
-#: A soft mode earns a summary sentence only below this eigenvalue of the
-#: unit-column Gram (for a pair, 1 − |ρ|).  Prince's |ρ| > 0.95 (eigenvalue
-#: 0.05) is the citable "worthwhile" line, but it cannot be the *comment*
-#: threshold: the TCHZ u/v/w family is collinear on every finite window —
-#: measured, the clean full-range control's softest mode is the u/v/w
-#: combination at 1.21e-02 (its worst *pair* only 0.9465 — Watkin's point
-#: that the combination is worse than any pair shows), against 6.68e-04 for
-#: the same mode on a 20-56° window.  The threshold sits between those two;
-#: the carrier keeps the softest modes whatever their eigenvalues, so
-#: nothing below comment level is lost.
-SOFT_MODE_NOTABLE_EIGENVALUE = 3e-3
 
 #: a fit worse than this is "immature": Layer 1 abstains from parameter-level
 #: statements entirely
@@ -397,6 +362,12 @@ class FlankEvidence(Base):
     valley_over_sigma: float | None
     lines_as_strong: int | None
     lines_with_lobe: int | None
+    #: The drawn peak's flight time and width, in µs, on a time-of-flight
+    #: row (:class:`TOFUnmatchedPeak`, #1978).  There ``peak_two_theta`` and
+    #: ``peak_fwhm_deg`` are ``None`` and these two take their place, ``None``
+    #: on the same terms.  ``None`` on every angular row.
+    peak_tof: float | None = None
+    peak_fwhm_us: float | None = None
 
 
 class UnmatchedPeak(Base):
@@ -414,6 +385,73 @@ class UnmatchedPeak(Base):
     # "unmatched_obs" (no calc tick within LAYER0_MATCH_TOL_DEG) |
     # "unmatched_calc"
     kind: str
+    flank: FlankEvidence | None = None
+
+
+class UnidentifiedPhase(Base):
+    """Layer 0's impurity evidence as numbers; ``FitReport.unidentified_phase``.
+
+    The counts the ``add_impurity_phase`` action states in its rationale, read
+    from the same computation (``layer2.unidentified_phase``), so a program
+    need not parse the prose.  ``present`` is whether Layer 0 emitted that
+    action at all: some strong unmatched observed peak survives the
+    small-shift region test.  ``n_foreign`` counts those the position-error
+    evidence does not account for; ``n_shift_matched`` counts those it does
+    (they sit near a calculated position or pair with a missing calculated
+    line).  ``present`` with ``n_foreign == 0`` is the capped call, where a
+    wrong cell or zero error is the likelier reading than a new phase.
+    ``strongest_two_theta`` (degrees) is the strongest counted peak, foreign
+    ones first, the position the action names; ``None`` when nothing counted.
+    """
+
+    present: bool
+    n_foreign: int
+    n_shift_matched: int
+    strongest_two_theta: float | None = None
+
+
+class TOFRegion(Base):
+    """One Layer-0 peak-cluster region of a time-of-flight bank (#1978).
+
+    :class:`Region`'s statistics with its ends in the bank's own abscissa, a
+    flight time in µs: ``Region`` names them ``two_theta_*``, and a field
+    of that name holds degrees.  The list is ``FitReport.tof_regions``,
+    sorted by ``chi2_share`` as ``FitReport.regions`` is.
+    """
+
+    tof_lo: float
+    tof_hi: float
+    local_rwp: float
+    chi2_share: float
+    max_abs_delta_over_sigma: float
+    n_reflections: int
+
+
+class TOFUnmatchedPeak(Base):
+    """One Layer-0 peak-accounting row of a time-of-flight bank (#1978).
+
+    :class:`UnmatchedPeak` with its position as a flight time in µs; the list
+    is ``FitReport.tof_unmatched``.  ``kind`` reads as it does there.  A
+    residual peak is matched when a reflection of the model lies within
+    ``match_tol_us`` of it, whether or not it has calculated intensity, as on
+    a scan.  The distance is taken from the top of that reflection's drawn
+    profile, and ``match_tol_us`` is :data:`VALIDITY_RADIUS_FWHM` times its
+    FWHM, the radius the satellite arm already matches within on a scan, or
+    half a channel where that is wider.  A fixed window in µs would be too
+    wide at short flight times and too narrow at long ones, since a bank's
+    widths grow with the flight time.  ``match_tol_us`` is the radius of
+    the reflection that came nearest to matching, counted in its own radii;
+    ``None`` where the model has no reflection at all.
+
+    ``flank`` is :class:`FlankEvidence` with the drawn peak in
+    ``peak_tof``/``peak_fwhm_us``; ``None`` on the same terms as on
+    :class:`UnmatchedPeak`.
+    """
+
+    tof: float
+    height_over_sigma: float
+    kind: str
+    match_tol_us: float | None
     flank: FlankEvidence | None = None
 
 
@@ -538,8 +576,8 @@ class BackgroundEvidence(Base):
     (:class:`~rietx.schemas.results.Identifiability`).  Pairwise ρ cannot see
     it — measured ~0.2 per coefficient while the block absorbed ~46 %.  Every
     screened pair is reported, not just the ones over
-    :data:`BACKGROUND_ABSORPTION_NOTABLE`, because the number is the evidence
-    and the threshold is only where the comment starts.  ``None`` — never an
+    :data:`~rietx.strategy.staged.BACKGROUND_ABSORPTION_GUARD`, because the
+    number is the evidence and the threshold is only where the comment starts.  ``None`` — never an
     empty table, never a zero headline — whenever nothing was screened
     (WP-1465): the result carried no Jacobian-time measurement at all, or the
     answer stage had no target or no block to screen it against.  Le Bail and
@@ -886,10 +924,32 @@ class StrainAnalysis(Base):
     templates already cover, but of hkl — and a Stephens block on it is worth
     declaring.  ``anisotropy`` is the fitted broadest/narrowest Λ ratio with
     ``broadest_hkl``/``narrowest_hkl`` naming the directions, so the finding
-    reads as "widths along (00l) are 3.4× those along (hk0)".  Its ceiling
-    value (10⁶) means the fit wants *zero* strain along ``narrowest_hkl``, so
-    the ratio is unbounded rather than measured; the hkl fields are ``None``
-    when no two reflections carry enough leverage to contrast at all.
+    reads as "widths along (00l) are 3.4× those along (hk0)".  The ratio
+    and the hkl fields are ``None`` when no two reflections carry enough
+    leverage to contrast at all, and when the fitted width reaches zero along
+    a quotable direction, where a ratio has no value.
+
+    ``instrument_y_included`` says which widths were read.  ``False``: the
+    phase's own strain width, with the instrument's Lorentzian ``Y`` taken
+    as instrumental.  ``True``: the whole tanθ width, ``Y`` added, because
+    the phase's own width reached zero along a quotable direction, which is
+    what a fit that refined ``Y`` and not ``lor_strain`` leaves.  ``None`` when
+    fewer than two quotable directions were read.
+
+    ``instrument_y_refined`` says what that ``Y`` is.  ``True``: a stage
+    refined it on this pattern, so it holds the specimen's strain, together
+    with any instrumental tanθ width the pattern has.  ``False``: no stage
+    refined it, so it is the value the fit was given.  One held from a
+    standard is instrument width alone, and the ratio read with it is a lower
+    bound on the specimen's.  A stage that refines ``Y`` and a later one that
+    fixes it leave ``True``, and writing another value over it leaves
+    ``False``.  The record is the refinement object's own, so a ``Y`` refined
+    on this specimen elsewhere and carried in reads ``False``.  ``None``: the
+    report was built without the record.  It is set on every row, whatever
+    ``instrument_y_included`` says.
+
+    ``r2`` and ``gram_condition`` are ``None`` when the phase had too few
+    reflections with leverage to read at all.
 
     The measurement is of the **specimen**, not of the residual: refining a
     ``microstrain`` block does not make ``detected`` go False, it makes the two
@@ -909,14 +969,16 @@ class StrainAnalysis(Base):
 
     phase_index: int
     n_reflections_used: int = 0
-    r2: float = 0.0
-    anisotropy: float = 1.0
+    r2: float | None = None
+    anisotropy: float | None = None
     broadest_hkl: tuple[int, int, int] | None = None
     narrowest_hkl: tuple[int, int, int] | None = None
     n_patterns: int = 0
-    gram_condition: float = 0.0
+    gram_condition: float | None = None
     separable: bool = False
     detected: bool = False
+    instrument_y_included: bool | None = None
+    instrument_y_refined: bool | None = None
 
 
 # ----------------------------------------------------------------------
@@ -1753,6 +1815,16 @@ class FitReport(Base):
     regions: list[Region] = Field(default_factory=list)
     n_regions_total: int = 0
     unmatched: list[UnmatchedPeak] = Field(default_factory=list)
+    #: Layer 0 on a time-of-flight bank (#1978): the regions and the
+    #: unmatched-peak census in µs, since ``regions`` and ``unmatched`` name
+    #: their positions in degrees and stay empty on a bank.  Filled when the
+    #: report is built with the compiled model (``Refinement.report()`` passes
+    #: it), because the matching radius is read off the widths the fit drew;
+    #: empty on every angular report, and on a bank report built from the
+    #: result alone, which then says so in ``abstained_reason``.
+    #: ``n_regions_total`` counts the regions of whichever list is filled.
+    tof_regions: list[TOFRegion] = Field(default_factory=list)
+    tof_unmatched: list[TOFUnmatchedPeak] = Field(default_factory=list)
     #: the satellite arm (WP-1326): per phase, whether the unexplained
     #: intensity indexes as satellites of an enumerated candidate set of
     #: propagation vectors.  Empty when no compiled model was supplied — the
@@ -1783,6 +1855,11 @@ class FitReport(Base):
     #: channels to read residuals from — its carrier-derived fields are
     #: individually None when the fit did not measure them.
     identifiability: IdentifiabilityEvidence | None = None
+    #: the impurity evidence behind ``add_impurity_phase`` as numbers, written
+    #: by ``build_report`` from ``layer2.unidentified_phase`` (the computation
+    #: ``layer0_actions`` reads).  None when that pass did not run (no
+    #: compiled model supplied), never "no unidentified phase"
+    unidentified_phase: UnidentifiedPhase | None = None
     summary: str = ""
 
     # -- Layer 1
@@ -1868,9 +1945,11 @@ class FitReport(Base):
             actions=active[:max_actions],
             n_actions_omitted=max(0, len(active) - max_actions),
             n_actions_vetoed=len(self.suggested_actions) - len(active),
-            n_unmatched_obs=sum(1 for u in self.unmatched
+            n_unmatched_obs=sum(1 for u in [*self.unmatched,
+                                            *self.tof_unmatched]
                                 if u.kind == "unmatched_obs"),
-            n_unmatched_calc=sum(1 for u in self.unmatched
+            n_unmatched_calc=sum(1 for u in [*self.unmatched,
+                                             *self.tof_unmatched]
                                  if u.kind == "unmatched_calc"),
             lebail_gap_ratio=None if self.lebail_gap is None
             else self.lebail_gap.ratio,

@@ -1,6 +1,6 @@
 # WP-2073 — The QPA record says what its fraction rests on, and QPA at given values has a route
 
-Milestone: unscheduled · Status: 🔄 2026-12-14 — held-at wording, docs, the record fields, the trajectory flag and `Refinement.qpa` are built and merged (#1477, 2026-12-14); one acceptance clause has no test yet (a supplied scale covariance reproducing a fit's own esd), and it needs a public scale-covariance accessor
+Milestone: unscheduled · Status: 🔄 2026-12-23 — every task done and the acceptance tested (#1477, 2026-12-14; #2263, 2026-12-23); the `### Inherited` entries remain: two writers without the molar and calibration columns, three missing tests, and #1600's five pieces
 Track: Render what the fit already knows
 Depends on: — (2060 soft: a one-sided limit for a sub-3σ phase is its profile interval)
 Priority: P3 2026-10-31 — a view over what the fit already knows: `PHASE_UNCONSTRAINED` fires on the unseen phase, but the QPA row, the exported table and the series trajectory carry none of it
@@ -209,6 +209,30 @@ caveat. A QPA at given values with a supplied scale covariance reproduces the fi
   numbers. Not re-read in triage.
 
 ## Handover log
+
+- **2026-12-23** — A fit now hands over the covariance its phase fractions were computed from,
+  and the last acceptance clause has its test. PR #2263 (Michael Gaultois) merged as `f3da0fb2d`.
+  Entry from the 2026-12-23 merge round, docs only.
+  - *Done.* `QuantitativePhaseAnalysis.scale_cov` and `scale_cov_paths` hold the block, `None`
+    where no covariance reached the fractions. `Refinement.qpa(data, scale_cov=...)` given that
+    block returns the fit's own esds bit for bit
+    (`test_a_fits_own_scale_covariance_gives_its_esds_through_refinement_qpa`). The issue's
+    0.3649 % was on its own pattern, so the test pins the clause on the fixture. The
+    `STRAIN_UNUSUALLY_LARGE` and `SIZE_UNUSUALLY_SMALL` suggestions now name which hold kept a
+    held width.
+  - *Not closed.* Every task is ticked and the acceptance holds. The `### Inherited` entries are
+    open work that no other WP carries. Read against `95fc17323`:
+    1. `write_qpa_table` (`QPA_COLUMNS`) and `qpa_trajectory` carry no mole fraction and no
+       `cell_mass_calibration` with its esd share, which the QPA record has. The other two
+       fields asked for, `element_counts` and `weight_fraction_covariance`, wait for PR #1642.
+    2. The three missing tests and three message checks of the 2026-12-17 entry. #2263 added none
+       of the three tests.
+    3. The five pieces of #1600. Not re-read here.
+  - *Follow-ups from the review, wording only.* "The answer stage" is rietx's own term, and "the
+    last stage" says it to any reader. "The value is yours" can read as "you typed this number",
+    where a hold keeps whatever value was there.
+  - *Next:* item 1, one change to the two writers. Then items 2 and 3, or a WP for item 3, and
+    this one closes.
 
 - **2026-12-14** — a repair of this log, by a maintainer session. PR #1477 merged today
   as `7f8a6113c`, and the log had no entry for its commits after 2026-12-07. The entry

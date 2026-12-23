@@ -38,18 +38,25 @@ On brucite, freeing a March-Dollase block in one stage ended 2.25 esd from the s
 `summary()` says how a re-fit ran: in one stage, or in stages, naming the parameter it released.
 An accepted fit is one with `status="converged"` and no error-level diagnostic.
 A project reopened at a converged fit's answer is a re-fit too.
-The GUI's `Refine` makes the same choice, and its Pattern graph says which way the fit ran ([How a Refine ran](../reference/gui-menus.md#how-a-refine-ran)).
+The GUI's two buttons make the same choice, and its Pattern graph says which way the fit ran ([How a Refine ran](../reference/gui-menus.md#how-a-refine-ran)).
 
 If the one stage diverges or carries an error-level diagnostic, rietx discards it.
 The model goes back to where that stage started, the staged plan runs from there, and the result carries `WARM_REFIT_REJECTED`.
-| `refit=` | A first fit | A re-fit |
+| `staged=` | A first fit | A re-fit |
 |---|---|---|
-| `"single"` (default) | the plan, in stages | one stage, `warm_refit`; if it is rejected, the plan in stages from the same start, with `WARM_REFIT_REJECTED` |
-| `"stages"` | the plan, in stages | the plan, in stages |
+| left out | in stages | one stage, `warm_refit`; if it is rejected, in stages from the same start, with `WARM_REFIT_REJECTED` |
+| `True` | in stages | in stages |
+| `False` | all at once, in one stage named `all_at_once` | all at once |
 
-`Refinement.fit` and `refine` both take `refit=`.
+`staged` never changes which parameters are refined.
+It works the same whether you set the refine flags yourself or named a plan.
+`staged=False` is what most refinement programs do on each run.
+It is faster, and it needs starting values near the answer.
+A plan with a stage that fixes parameters refuses `staged=False`.
+
+`Refinement.fit`, `refine`, `refine_sequential` and the joint fit all take `staged=`.
 `refine` builds a new `Refinement`, so it re-fits only when its `history` is a tree whose head is such a fit's answer.
-A plan with a stage that fixes parameters (`Stage.turn_off`) always runs in stages, because one stage cannot replay a fix that a later stage undid.
+A plan with a stage that fixes parameters (`Stage.turn_off`) always re-fits in stages, because one stage cannot replay a fix that a later stage undid.
 A series has made the same choice per pattern since v0.5 ([How to refine a series of patterns](../guides/series.md)).
 
 A plan is an ordinary Python object.
@@ -72,10 +79,11 @@ Each preset is a constructor on `RefinementPlan`, and `Refinement.fit` also take
 | `RefinementPlan.series_sample_refine` | each pattern of a series against a calibrated instrument held fixed: scale and background, specimen displacement, cell, then the specimen's size and strain widths; no other instrument parameter, and no displacement parameters ([How to fit a temperature series](../guides/series.md)) |
 | `RefinementPlan.profile_only` | background, zero shift, cell and widths, for a Le Bail fit or a Rietveld fit that leaves the structure alone; in Rietveld mode the first stage refines the scale too |
 | `RefinementPlan.pawley_default` | the same groups for a Pawley fit |
-| `RefinementPlan.magnetic_width` | the magnetic moment with the scale and background, then the magnetic peak widths, then both ([Magnetic peak width](../reference/magnetic.md#magnetic-peak-width)) |
+| `RefinementPlan.magnetic_width` | the magnetic moment with the scale and background, then the magnetic peak widths, then both ([Magnetic peak width](../reference/magnetic-width.md)) |
 
-`fit` runs `mccusker_default` unless you pass another.
-The name follows the geometry the instrument states.
+`Refinement.use_preset(preset)` sets a preset's parameters to refine, and `fit(data)` then refines them with any you add ([What refines](fit.md#what-refines)).
+`fit(data, plan=name)` runs the preset's own stages.
+The name `mccusker_default` follows the geometry the instrument states.
 On a `bragg_brentano` instrument it frees the specimen displacement in place of the zero shift, and the zero stays at the instrument's stated value. On a flat plate the displacement is the largest peak-position error, and the two correlate almost exactly when both are free, so the plan never frees both.
 It frees nothing else of `lab_bragg_brentano`: the Kα2 ratio and the axial-divergence ratios stay where you set them, which on a calibrated instrument is its calibration.
 On a capillary, a transmission plate or an unstated geometry it frees nothing geometry-specific.

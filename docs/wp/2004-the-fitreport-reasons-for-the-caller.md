@@ -1,6 +1,6 @@
 # WP-2004 — The FitReport reasons for the caller: its gates, actions and thresholds
 
-Milestone: generality · Status: 🔄 2026-12-22 — a wrong cell's alternatives are keyed by geometry (PR #2455); every unaudited report constant has a proposed tier (`2004-batch/rows.json`), and the batch to the maintainer is next
+Milestone: generality · Status: 🔄 2026-12-23 — five more report constants are settled, 58 of ours still wait (`2004-batch/rows.json` says for what); an agent round and the batch to the maintainer are next
 Track: The audits
 Depends on: 2002, 2003
 Priority: P2 2026-12-20 — the inventory is in `2004-batch/`; the tiering and the batch to the maintainer are next, and the version bump waits on this WP's own demotions
@@ -166,6 +166,10 @@ open under the same track; neither tiers a gate.
   *2026-12-08, from the issue triage (#2105):* the cap's empty state moves to WP-2348, which
   reworks the same lines of `analyse_strain`'s verdict step on a planted-anisotropy fixture.
   Tick it here when WP-2348 lands; the reference-page split above stays here.
+  *2026-12-09, WP-2348:* done. A zero width along a quotable direction now leaves
+  `StrainAnalysis.anisotropy` and both hkl fields `None`, and the 10⁶ cap is gone.
+  Where the zero came from a refined Y holding the specimen's strain, the arm reads
+  the whole tanθ width instead (`instrument_y_included`).
 
 - **From WP-2002 (2026-10-23, 8th session, PR #1113): two loose ends of the review.** (1) `docs/docs/reference/refinement.md`'s § Held parameters describes the start-of-stage hold and the release, never the collapse restore that `StageResult.collapsed` now records; three sentences there pushed the built twin to 50 279 characters, over `tests/test_manual.py`'s 50 000 cap, so the page needs splitting before the collapse can be explained on it. (2) `strategy.suggest.SUGGEST_SEED_ROUGHNESS` and `SUGGEST_SEED_STEPHENS` are aliases of `strategy.staged.ROUGHNESS_SEED` and `STRAIN_SEED_PPM` since B14's lift, yet keep rows of their own: the roughness one on `UNAUDITED_BASELINE`, the Stephens one at tier 3 repeating its source's evidence. They seed a suggestion's verify probe, whose own start was never measured; tier them as the probe's, or fold each into its source's row.
 - **From WP-2002 (2026-10-23, 8th session, PR #1113): 2002's rows settled.** The holds the report's rival fits run are settled; `StageResult.collapsed` now tells a collapse restore from a start-of-stage hold, which `PHASE_UNCONSTRAINED`'s message could use. This WP still waits on 2003.
@@ -269,8 +273,8 @@ open under the same track; neither tiers a gate.
       `refine_sample_displacement` among their alternatives on every geometry, a parameter
       force-fixed outside Bragg-Brentano (found by the inventory, 2026-12-20). Key them by
       geometry as `_POSITION_ACTIONS_BY_GEOMETRY` is, once Mike's PR #2248 (same file) lands.
-- [ ] The batch summary's half of task 8: `diagnostics_summary` counts a refused word as
-      "set by levels=" and says nothing of the refusal. The new public field is
+- [x] The batch summary's half of task 8: `diagnostics_summary` counted a refused word as
+      "set by levels=" and said nothing of the refusal. The new public field is
       `DiagnosticsSummary.refused: dict[str, str]`, code to refused word (Yue, 2026-12-22,
       "go on all", on option (a) of the 2026-12-20 entry's question).
 - [ ] #2456: `reindex_or_recheck_cell` prints no fitted offset; the "lower bound" claim goes from
@@ -300,6 +304,95 @@ split) and the version bump's diff.
   J. Appl. Cryst. 32, 36–50; Kass & Raftery (1995); Schwarz (1978).
 
 ## Handover log
+
+### 2026-12-23 — five constants settled, and what each other one waits for (ghostshift runner, PR #2555)
+
+The report's summary no longer says that a combination of parameters is "unconstrained". The number
+that switched the sentence on was set between two readings of one LaB₆ pattern. The three softest
+combinations stay on the result, and the help says how to read them. No fit result moved.
+
+**Done.** `UNAUDITED_BASELINE` goes from 435 to 430, and this WP's own part of it from 63 to 58
+(magnetic rows apart).
+- *Removed, no result depended on it:* `BACKGROUND_ABSORPTION_NOTABLE`, a second name for the stage
+  guard's number, whose row is WP-2005's and still unaudited. `TEXTURE_IMPURITY_MARGIN`: a texture
+  suggestion is now capped at the impurity suggestion's confidence, and the stable sort lists the
+  impurity first.
+- *Demoted to its field:* `SOFT_MODE_NOTABLE_EIGENVALUE`, with its sentence in `summary` and
+  `identifiability_clause`.
+- *Tier 1, with a test:* `_EQUIV_REF_R` (the same axis pairs merge at every r tried from 0.2 to 3, on
+  every Laue class) and `SOFT_MODES_K` (a listing cap).
+
+`THRESHOLDS_VERSION` is 1.18. Open PRs #2523, #2543, #2253 and #2312 plan the same number, so whoever
+lands later takes the next one.
+
+**Found: five Le Bail cycles are too few on an overlapped pattern.** `LeBailGap.ratio` compares the
+Rietveld Rwp with a Le Bail partition's, and a large one says the intensities are at fault. On LaB₆
+(23 reflections) five cycles are converged. On a simulated 447-reflection monoclinic cell with one atom
+missing the ratio reads 10.8, 6.4 and 3.4 at 5 cycles, for Lorentzian size widths of 0, 0.1 and 0.5°,
+and 15.9, 11.0 and 6.9 at 60. With no atom missing it reads 0.69, 0.58 and 0.47 against 1.03, 1.01 and
+0.96. So it understates the gap. The value was left alone, because changing it moves a reported number.
+It needs its own change: stop on convergence, or a count that meets a stated bar.
+
+**Left, and what settles each** (per row in `rows.json`):
+- `CONTENTS_*` (4) and `LEBAIL_GAP_NOTABLE`: demote after an agent round, since an episode's expected
+  answer rests on their sentences. The exchange clause's three and `RESOLUTION_LIMITED_*` (3) with
+  `COLLECT_DATA_CONFIDENCE` state a stopping rule, so they need the round too.
+- `MISFIT_ALPHA`, `MISFIT_BIC`, `RIGID_BODY_MISFIT` and its suggestion: demote once #2523 lands. The
+  row already carries p, ΔBIC and the deviations. Its docstring must then say which way a refit short
+  of its optimum biases both numbers, which `fires=None` says today.
+- `SUGGEST_*` (3): tiered in open PR #2492. `STRAIN_*` (4), `_QUOTABLE_WEIGHT_FRAC` and
+  `_GAUSS_NEWTON_ITERATIONS`: open PR #2123 rewrites that fit.
+- `SOFT_MODE_MIN_LOADING`: `RefinementResult.for_pattern` keeps or drops a mode by its listed loadings,
+  so the floor decides a joint fit's view. `EXCHANGE_MIN_LOADING` decides which partner an exchange
+  names. `TOP_CORRELATIONS_K` decides which moment pairs fold, which is Mike's.
+- The other 31: the Layer-1 gates, maturity, the wrong-cell counts, the detection floors, the
+  confidences and the eight `background.diagnostics` cut-offs. Each is the maintainer's to keep or
+  demote, or needs a known truth on three families.
+
+**Settled by Claude, blind-checked** (`decision-check`, 2026-12-23, four calls; three picks agreed, and
+the checker's was taken on the fourth):
+the soft-mode sentence goes (alternative: keep it at tier 3 for approval); the texture cap ties
+(alternatives: keep 0.05, or no cap); the contents and Le Bail sentences wait for the agent round
+(alternative: remove them now); the rigid-body demotion waits for #2523 (alternative: now, which
+this session had planned until the check; the checker calls its pick a lean). The checker
+asked for the soft modes' meaning in `rietx.help`, which was added, and proposed one round shared with
+the one owed for `HIGH_CORRELATION`.
+
+**Generality.** The `generality-review` judge, 2026-12-23: `_EQUIV_REF_R` holds; the three removals
+hold; `SOFT_MODES_K` and `SOFT_MODE_MIN_LOADING` weak. On its reasons the loading floor went back to
+`unaudited`, `SOFT_MODES_K` gained a zero-column test and a limit to the whole fit, and `_EQUIV_REF_R`'s
+row names the range tried and the pairs a short scan merges. It was not run again on the reworded rows.
+
+**Measured** (`[dev]`, win32, worktree venv, Python 3.12): the fast suite gave 3 failed, 20332
+passed, 619 skipped and 31 xfailed in 28 min, before the last three edits. Two failures were main's stale
+GUI build, cleared by merging main's rebuild. The third was this WP's: a time-of-flight test
+(`test_the_layer_clause_joins_a_summary_that_ends_a_sentence`) needed the removed sentence to end its
+summary, and now supplies one itself. That is Mike's area, so he should see the edit. The files touched
+since pass on a re-run, and the whole suite was not run again. The slow rows of the report loop, texture,
+SRM 660c, NAC and FAP tests pass (22). `tests.reader_output` exits 0, because no sample printout held the
+sentence. The branch nightly was not started: the shift lead starts it.
+
+**Question for the maintainer:** approve the cost of one agent round (`tests/eval_report_agent`) for the
+sentences above, shared with `HIGH_CORRELATION`'s. It unblocks 12 names here.
+
+Next: (1) the Le Bail cycle count; (2) the rigid-body demotion after #2523; (3) the agent round; (4) the
+batch to the maintainer for the gates.
+
+### 2026-12-22 (later) — a batch names the word it refused
+
+A script that sums diagnostics over many fits, and tries to quiet one that a fit raised as an
+error, is now told that the word was refused. The printed header says "1 allow refused: an error
+stays an error", as a single fit's summary does. Before, the header counted that code as one the
+caller had set.
+
+**Done.** `DiagnosticsSummary.refused` (`report/batch.py`), code to the refused word, filled from
+`DiagnosticRow.refused`; `results._refused_text`, the one clause both headers print. Two tests
+added and two extended; the manual's field table; a release note.
+
+**Settled by Claude 2026-12-22**, under DESIGN-RULES Rule 5 *Convention* (the row's own meaning):
+a code raised as an error in one fit and as a warning in another is counted as set and named as
+refused, since the map did both. Alternative: count it as refused alone, which hides that some rows
+moved. The header counts codes, as "N code(s) set by levels=" does; `summary()` counts rows.
 
 ### 2026-12-22 — a wrong cell's alternatives belong to the geometry measured (ghostshift runner, PR #2455)
 

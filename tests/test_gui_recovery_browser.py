@@ -77,7 +77,12 @@ def browser():
 
 
 def _page(browser, url: str):
-    page = browser.new_page(viewport={"width": 1300, "height": 900})
+    """A tab of a window that stays.  ``browser.new_page()`` makes a window for the one
+    tab and closes it with the tab, and that ends the tab's last request: on Windows the
+    ``keepalive`` write of a closed tab arrived in 0 of 10, and in 10 of 10 this way."""
+    context = browser.contexts[0] if browser.contexts else browser.new_context(
+        viewport={"width": 1300, "height": 900})
+    page = context.new_page()
     page.errors = []
     page.on("pageerror", lambda exc: page.errors.append(str(exc)))
     page.goto(url)

@@ -6,7 +6,7 @@ It belongs with [Sequential refinement](series.md), which gives the calls and th
 ## Restart ladder
 
 A rejected warm fit escalates one attempt at a time: the collapsed warm refit, then the full staged plan from the warm state, then the full staged plan from the starting models.
-Under `refit="stages"` the first attempt already is the staged warm fit, so the ladder has two attempts, `"warm_staged"` and `"cold"`, and `"warm"` never appears.
+Under `staged=True` the first attempt already is the staged warm fit, so the ladder has two attempts, `"warm_staged"` and `"cold"`, and `"warm"` never appears.
 Each attempt runs only when the trigger still fires on the best attempt so far, and the entry keeps the best.
 Best is an accepted attempt over a rejected one, then one that finished over one the bound cut, then the lower least-squares cost.
 `SeriesEntry.rungs_tried` names the attempts, and `SeriesEntry.n_iterations` sums those that returned a fit.
@@ -28,12 +28,12 @@ The ladder does not retry such a pattern, because two refiners would act differe
 `SeriesEntry.warm_gof_over_seed` records the ratio on every warm pattern: the first warm attempt's GoF over the GoF of the pattern its warm start came from.
 A ratio near 1 says the warm fit fitted as well as its seed.
 A high ratio means one of two things the ratio cannot tell apart: a wrong minimum, as above (about 2.0 there), or more counts at the same systematic misfit, since GoF moves with the counts once a misfit dominates.
-So compare the counts, then rerun that pattern with `refit="stages"`, which walks the full plan from the warm start; the staged fit that fits better is the answer.
+So compare the counts, then rerun that pattern with `staged=True`, which walks the full plan from the warm start; the staged fit that fits better is the answer.
 
 The first attempt is unbounded unless you pass `first_rung_factor`.
 Each stage of it, the closing one included, may then spend that multiple of the dearest stage of the first attempts this chain has converged, once three have.
 An attempt with any stage stopped there escalates, even if its closing stage converged.
-The bound does nothing under `refit="stages"` or `reseed=False`.
+The bound does nothing under `staged=True` or `reseed=False`.
 It is not the default because it can move an answer: at 3.0 on the planted ramp it cut a winning first attempt, 9.8 times the dearest before it, moving a zero shift 6.06 esd, to save 49 evaluations of 13 083.
 
 An attempt whose fit raises has lost in the same sense as a diverged one, and the ladder escalates past it the same way.

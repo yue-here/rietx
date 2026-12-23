@@ -320,10 +320,18 @@ def test_brucite_improvement_is_justified_but_leaves_the_physical_cone(
     assert fired[-1].where == ["phases.0.microstrain"]
     assert not [d for d in iso.diagnostics if d.code == "STEPHENS_STRAIN_NOT_POSITIVE"]
 
-    # the offending direction: hk0 is pushed to zero strain while 00l broadens
+    # the offending direction: hk0 is pushed to zero strain while 00l broadens.
+    # The phase's own width reads zero along (1 0 1), so the arm reads the
+    # whole tanθ width, the instrument's Y included (WP-2348): 2.40.  The
+    # ``profile`` stage refined that Y (0.142) on this specimen, and the width
+    # twin hold froze it from ``sample_broadening`` on, so it holds specimen
+    # strain although the last stage held it.  The old bar, > 3, passed on the
+    # 10⁶ that quoted the zero.
     strain = ani_ref.report().strain[0]
     assert strain.broadest_hkl[:2] == (0, 0)
-    assert strain.anisotropy > 3.0
+    assert strain.instrument_y_included
+    assert strain.instrument_y_refined is True
+    assert strain.anisotropy > 2.0
 
 
 @pytest.mark.slow
@@ -340,9 +348,10 @@ def test_corundum_is_reported_isotropic(corundum_plain):
     # diagnostic fit (r² 0.079) is noise, and it rode the instrument/specimen
     # split of the Lorentzian width (~1.9, 2.02 after WP-1112, 4.51 after
     # WP-1930).  WP-2002's width twin hold fixed that split at the instrument's
-    # stage-start Y, a reflection's specimen width then clips to zero, and the
-    # ratio is infinite (quoted as 1e6, forwarded to WP-2004).  The isotropic
-    # verdict is carried by ``detected`` and ``r2`` above.
+    # stage-start Y, and a reflection's specimen width then clips to zero.
+    # Since WP-2348 that zero leaves no ratio: read with Y, one quotable width
+    # still asks for zero, so ``anisotropy`` is None.  The isotropic verdict
+    # is carried by ``detected`` and ``r2`` above.
     assert strain.n_patterns == 4       # R-3c → Laue -3m
     assert strain.n_reflections_used > 40
 
@@ -468,6 +477,37 @@ def test_constrained_solver_keeps_brucite_inside_the_cone():
     assert sigma2.min() < 5e-3 * sigma2.max()
     # …and it costs Rwp, which is the point of not judging this by Rwp
     assert 0.17 < result.statistics.rwp < 0.20
+
+
+@pytest.mark.slow
+def test_an_outside_start_under_lm_moves_onto_the_ray_and_stays_in_the_cone():
+    """WP-2018 C12 on real data (Q7b, ruled by the maintainer 2026-11-17).
+
+    The caller hands in the 800 ppm ray with s004 negated, 12 of 43
+    reflections outside the cone.  Before the move the LM driver dropped the
+    cone rows at that start in each strain stage and the fit ended with 19 of
+    43 outside, the guard its only sign (WP-2018 § C12).  Now the stage that
+    frees the block puts it on the ray at the plan's 800 ppm, records the
+    caller's values, and the answer ends inside the cone.
+    """
+    from rietx.crystallography.stephens import S_NAMES
+    from rietx.strategy.staged import STEPHENS_CONE_TOL
+
+    phase = brucite_phase(textured=True)
+    s = list(StephensStrain.isotropic(800.0, phase.cell, vary=False).values())
+    s[S_NAMES.index("s004")] *= -1.0
+    phase.microstrain = StephensStrain.from_values(s)
+    ref, result = _fit_with_solver("brucite", phase, _plan(texture=True, stephens=True),
+                                   "brucite_outside_lm", solver="lm")
+    moved = [st for st in result.stages if st.strain_start_moved]
+    assert [st.name for st in moved] == ["sample_broadening"]
+    assert sorted(moved[0].strain_start_moved) == [
+        f"phases.0.microstrain.dof.{k}" for k in range(4)]
+    sigma2 = _sigma2_of(ref)
+    out = sigma2 < -STEPHENS_CONE_TOL * np.max(np.abs(sigma2))
+    assert not out.any(), f"{int(out.sum())} reflections left the cone"
+    assert not [d for d in result.diagnostics
+                if d.code == "STEPHENS_STRAIN_NOT_POSITIVE"]
 
 
 @pytest.mark.slow

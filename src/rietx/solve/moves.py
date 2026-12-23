@@ -429,15 +429,18 @@ class Radiation:
     def from_instrument(cls, instrument, species: Sequence[str]) -> Radiation:
         """The choice :func:`~rietx.model.forward.compile_model` makes per phase,
         read the same way: a ``neutron_cw`` source is neutron, and an X-ray
-        source with ``dispersion`` set resolves f′ + i·f″ at its lines."""
+        source with ``dispersion`` set resolves f′ + i·f″ at line 0.  The
+        search scores one |F|² per reflection, so a line whose f′ differs (a
+        Kβ line) is scored with line 0's: a ranking approximation, which a
+        Rietveld fit of the solution does not make (WP-2416)."""
         from ..crystallography.dispersion import resolve as resolve_dispersion
 
         src = instrument.source
         neutron = src.kind == "neutron_cw"
         f_anom = None
         if src.dispersion is not None and not neutron:
-            lams = tuple(line.wavelength.value for line in src.lines)
-            f_anom = resolve_dispersion(list(species), lams, src.dispersion.overrides)
+            f_anom = resolve_dispersion(list(species), src.lines[0].wavelength.value,
+                                        src.dispersion.overrides)
         return cls(neutron=neutron, f_anom=f_anom)
 
 

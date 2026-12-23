@@ -150,6 +150,11 @@ transcriptions were deliberately not copied. TOPAS is a black box.
   will not read back and name the JSON. Whether it does, and what the nuclear block states, are
   Mike's (magnetic path and distortion modes, #1075). Mike has claimed I-a to I-c and C-f (#757,
   2026-12-08).
+  **PR #2513, a CIF whose stated parent contradicts its operations, or states two parents:**
+  refused only where the parent is needed, otherwise read with a warning. Settled by Claude
+  2026-12-23 under the ruling of 2026-12-22 on refusals (Yue decides a refusal of a file main
+  reads today; this keeps reading it) and the stated-site-multiplicity precedent in `cif.py`.
+  Alternative: refuse every such file, as the PR was built. Blind check agreed.
 
 - **2026-12-20, from the issue triage (#1797): the print box is ruled, and
   none of it is built.** Ruled by Mike on #1797. 2026-11-23: the box is
