@@ -315,6 +315,28 @@ class Statistics(Base):
     identifiability_clause: str | None = None
 
 
+class DataSupportShell(Base):
+    """One shell of :attr:`DataSupport.shells`: the measured reflections
+    between two d limits, and their share of the overlap-corrected count
+    (WP-2344).
+
+    ``d_res_low`` and ``d_res_high`` are the largest and smallest d of the
+    reflections in the shell, in Å, named as the IUCr core dictionary's
+    ``_reflns_shell`` category names them.  ``n_unique_reflections`` counts
+    them, as :attr:`DataSupport.n_unique_reflections` counts the whole
+    pattern.  ``n_effective_observations`` sums their Altomare et al. (1995)
+    fractions, so the shells' values add to
+    :attr:`DataSupport.n_effective_observations`, and the ratio of the two
+    counts is the shell's mean fraction: 1 where every reflection stands
+    alone, falling as overlap sets in.
+    """
+
+    d_res_low: float
+    d_res_high: float
+    n_unique_reflections: int
+    n_effective_observations: float
+
+
 class DataSupport(Base):
     """How many observations the pattern actually holds (WP-1071).
 
@@ -380,6 +402,18 @@ class DataSupport(Base):
     about anything.  **The effective ratio is the one the paper's band is
     about**; the raw one is its upper bound, and the two are reported together
     because their *gap* is the pattern's overlap.
+
+    ``shells`` says where in d that gap opens (WP-2344).  The measured
+    reflections, sorted by d, are cut into
+    :data:`~rietx.optimize.statistics._DATA_SUPPORT_SHELLS` shells of equal
+    count, largest d first, each a :class:`DataSupportShell` carrying both
+    counts.  A shell whose two counts agree holds reflections that stand
+    alone; the effective count falls behind as overlap sets in.  The fraction
+    compares intensities, so a weak reflection beside a much stronger one
+    lowers its shell too, and an exact coincidence (a cubic cell's
+    (300)/(221)) lowers it however sharp the peaks are.  It names no single
+    d and cuts no data: which shells a solve or an extraction should trust is
+    the reader's call.  ``None`` where ``n_effective_observations`` is.
     """
 
     n_unique_reflections: int
@@ -387,6 +421,7 @@ class DataSupport(Base):
     n_structural_parameters: int
     observations_per_parameter: float | None = None
     effective_observations_per_parameter: float | None = None
+    shells: list[DataSupportShell] | None = None
 
 
 class CorrelationPair(Base):
@@ -852,7 +887,7 @@ class PhaseTexture(Base):
 
     Written by ``refine._phase_texture``, one row per phase that carries a
     texture block in Rietveld mode.  Empty otherwise, and empty for a joint
-    fit, whose shared coefficients meet each pattern at its own ψ.
+    fit, which does not compute the indices per pattern.
     """
 
     name: str                         # matches Phase.name
@@ -2456,6 +2491,14 @@ def _one_line(row: DiagnosticRow, deliverable: str | None) -> str:
     return f"info: {head}"
 
 
+def _refused_text(words: list[str | None]) -> str:
+    """The header's clause counting the ``levels=`` words refused on an error,
+    or nothing.  :class:`rietx.DiagnosticsSummary` prints it too."""
+    counts = [(words.count(w), w) for w in ("allow", "warn")]
+    said = " and ".join(f"{n} {w}" for n, w in counts if n)
+    return f"; {said} refused: an error stays an error" if said else ""
+
+
 def _diagnostic_header(rows: list[DiagnosticRow], deliverable: str | None) -> str:
     n_errors = sum(r.level == "error" for r in rows)
     n_set = sum(r.override is not None for r in rows)
@@ -2464,10 +2507,7 @@ def _diagnostic_header(rows: list[DiagnosticRow], deliverable: str | None) -> st
     by_caller = f"; {n_set} set by levels=" if n_set else ""
     # a word the view refused, so an `allow` on an error is never ignored in
     # silence (ruled 2026-10-24, clause 4)
-    refused = [sum(r.refused == w for r in rows) for w in ("allow", "warn")]
-    if any(refused):
-        words = " and ".join(f"{n} {w}" for n, w in zip(refused, ("allow", "warn")) if n)
-        by_caller += f"; {words} refused: an error stays an error"
+    by_caller += _refused_text([r.refused for r in rows])
     if deliverable is None:
         shown = ("none is printed in full" if not n_errors else
                  "only the error is printed in full" if n_errors == 1 else
