@@ -119,6 +119,7 @@ from .refine import (
     _absorption_diagnostics,
     _absorption_record,
     _air_scatter_undeclared_diagnostics,
+    _answer_stopped,
     _anti_bump_start_phases,
     _asks_moment_angle,
     _axis_in_crystal_axes,
@@ -201,7 +202,9 @@ from .refine import (
     _size_flag_diagnostics,
     _slow_descent_diagnostics,
     _species_fallback_diagnostics,
+    _stages_freed,
     _start_support,
+    _still_case,
     _strain_flag_diagnostics,
     _symmetry_silence_diagnostics,
     _tick_rows,
@@ -3867,8 +3870,26 @@ class JointRefinement:
             # reads one pattern's diagnostics and must not have to know that
             # this one row lives somewhere else.
             moving_h = set(table.moving_paths)
-            diags.extend(_strain_flag_diagnostics(model, values, struct, moving_h))
-            diags.extend(_size_flag_diagnostics(model, values, struct, moving_h))
+            # which hold kept a still path (WP-2073): the answer stage's held
+            # columns cut to this pattern's own names, as the origin findings
+            # cut ``freed`` (``_joint_origin_findings``), and this pattern's
+            # table for the caller's hold
+            def own(names, prefix=f"pattern.{h}."):
+                return {_unscoped(q) for q in names
+                        if q.startswith(prefix) or not q.startswith("pattern.")}
+
+            stopped_h = _answer_stopped(stage_results)
+            if stopped_h is not None:
+                stopped_h = own(stopped_h)
+
+            def still_h(path, table=table, stopped=stopped_h,
+                        refined=own(_stages_freed(stage_results))):
+                return _still_case(path, table, stopped, refined)
+
+            diags.extend(_strain_flag_diagnostics(model, values, struct, moving_h,
+                                                  still=still_h))
+            diags.extend(_size_flag_diagnostics(model, values, struct, moving_h,
+                                                still=still_h))
             # The data-side width check (WP-1336), per pattern for the same
             # reason: its comparator is this instrument's fitted widths on this
             # pattern's channels, the one place a too-narrow declared profile
