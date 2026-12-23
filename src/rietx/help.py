@@ -3891,8 +3891,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "No whole-pattern fit ran, so no candidate was tested against the whole "
             "profile. The figure-of-merit panel sees only the strongest lines. It is "
             "blind to impurity peaks and to reflections a cell predicts where the "
-            "pattern has none. Every candidate is capped below high confidence. Pass the "
-            "data and the instrument to validate them."
+            "pattern has none. Every candidate is capped below high confidence. To "
+            "validate them, pass the data and the instrument and leave `validate` on."
         ),
     ),
     "INDEX_PANEL_REDUCED": HelpEntry(
@@ -3967,9 +3967,10 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "The line positions show a systematic 2θ shift, and one physical template "
             "fits it clearly better than the others. The causes differ in how they "
-            "change with angle. Folding the shift into the cell biases the cell. Correct "
-            "the instrument parameter that matches the template, and carry that template "
-            "into the cell refinement."
+            "change with angle. Folding the shift into the cell biases the cell, so carry "
+            "the template into the cell refinement. A displaced specimen shifts lines as "
+            "an instrument error does. Check the shift on a standard before you correct "
+            "the instrument."
         ),
     ),
     "INDEX_SHIFT_FROM_PAIRS": HelpEntry(
@@ -4005,7 +4006,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "INDEX_SUPERCELL_REFUTED": HelpEntry(
         title="A smaller cell explains the same lines",
         description=(
-            "This lattice is a superlattice of a higher-ranked candidate. The extra "
+            "This lattice indexes every observed line that a higher-ranked candidate "
+            "indexes, and it predicts more lines than that candidate does. The extra "
             "lines it predicts, which no extinction could remove, are seen no more often "
             "than chance would place them. So it ranks below the smaller cell. A real "
             "superstructure with extra lines too weak to pick escapes this test. Check "
