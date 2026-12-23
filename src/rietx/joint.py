@@ -2656,6 +2656,10 @@ class JointRefinement:
         for i, (d, lim) in enumerate(zip(data, limits, strict=True)):
             require_counts(d, f"JointRefinement.fit(), pattern "
                               f"{i} of {n}", two_theta_limits=lim)
+        weights = [1.0] * n if weights is None else list(weights)
+        if len(weights) != n or any(w <= 0 for w in weights):
+            raise ValueError("weights must be one positive number per pattern")
+        # after the last refusal: the check costs seconds to minutes below 1 Å
         reach_warning = None
         if self._magnetic_statement:
             self._magnetic_checked_to, reach_warning = _judge_magnetic_reach(
@@ -2665,9 +2669,6 @@ class JointRefinement:
                 to_data_dmin=self._magnetic_to_data_dmin,
                 checked_to=self._magnetic_checked_to, what="JointRefinement",
                 override="JointRefinement(..., magnetic_check_to_data_dmin=True)")
-        weights = [1.0] * n if weights is None else list(weights)
-        if len(weights) != n or any(w <= 0 for w in weights):
-            raise ValueError("weights must be one positive number per pattern")
 
         stream = _attach_progress(as_event_stream(events), progress)
         # beside the caller's stream, never inside it, and once per job

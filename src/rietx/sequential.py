@@ -1598,15 +1598,6 @@ class SequentialRefinement:
         for i, pat in enumerate(patterns):
             require_two_theta(pat, f"refine_sequential(), pattern {i} of "
                                    f"{len(patterns)}", instrument=self.instrument)
-        reach_warning = None
-        if self._magnetic_statement:
-            self._magnetic_checked_to, reach_warning = _judge_magnetic_reach(
-                self._magnetic_statement,
-                min(_data_d_min(pat, self.instrument, two_theta_limits)
-                    for pat in patterns),
-                to_data_dmin=self._magnetic_to_data_dmin,
-                checked_to=self._magnetic_checked_to, what="SequentialRefinement",
-                override="SequentialRefinement(..., magnetic_check_to_data_dmin=True)")
         check_mode(mode)
         check_choice("refit", refit, REFIT_MODES)
         check_choice("direction", direction, DIRECTIONS)
@@ -1656,6 +1647,17 @@ class SequentialRefinement:
         staged = refit == "stages" or any(s.turn_off for s in base_plan.stages)
         warm_plan = _unseeded(base_plan) if staged else _collapse(base_plan)
         ladder = _ladder(base_plan, warm_plan, staged=staged)
+        # last of the refusals: the check costs seconds to minutes below 1 Å,
+        # and a word the fit would refuse anyway must not pay for it
+        reach_warning = None
+        if self._magnetic_statement:
+            self._magnetic_checked_to, reach_warning = _judge_magnetic_reach(
+                self._magnetic_statement,
+                min(_data_d_min(pat, self.instrument, two_theta_limits)
+                    for pat in patterns),
+                to_data_dmin=self._magnetic_to_data_dmin,
+                checked_to=self._magnetic_checked_to, what="SequentialRefinement",
+                override="SequentialRefinement(..., magnetic_check_to_data_dmin=True)")
 
         order = list(range(len(patterns)))
         if direction == "backward":

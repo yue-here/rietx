@@ -794,6 +794,30 @@ def test_the_series_and_joint_fits_check_the_reach_too(spy, monkeypatch):
     assert spy == [None, pytest.approx(D_MIN_140)] * 2
 
 
+@pytest.mark.parametrize("bad", [
+    {"direction": "forwards"}, {"mode": "rietveldt"}, {"refit": "always"},
+    {"on_error": "ignore"}])
+def test_a_mistyped_series_argument_is_refused_before_the_reach_check(spy, bad):
+    """The check costs seconds to minutes below 1 Å, so a word the fit would
+    refuse anyway is refused first: the validator runs once, at construction."""
+    structure = rx.Structure(phases=[primitive_in_body_centred()])
+    series = rx.SequentialRefinement(structure,
+                                     rx.Instrument.constant_wavelength_neutron(1.0))
+    with pytest.raises(ValueError):
+        series.fit([_pattern(140.0), _pattern(140.0)], **bad)
+    assert spy == [None]
+
+
+@pytest.mark.parametrize("weights", [[0.0], [-1.0], [1.0, 2.0]])
+def test_a_bad_joint_weight_is_refused_before_the_reach_check(spy, weights):
+    structure = rx.Structure(phases=[primitive_in_body_centred()])
+    joint = rx.JointRefinement(structure,
+                               [rx.Instrument.constant_wavelength_neutron(1.0)])
+    with pytest.raises(ValueError, match="weights"):
+        joint.fit([_pattern(140.0)], weights=weights)
+    assert spy == [None]
+
+
 @pytest.mark.parametrize(("name", "values"), [
     ("P1_CHECK_DMIN", (0.7, 1.5)),
     ("P1_CHECK_REL_TOL", (1e-6, 1e-11)),
