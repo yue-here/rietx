@@ -799,7 +799,7 @@ def test_a_preferred_subgroup_s_refit_is_judged(monkeypatch):
     groups, so a tie among the places the subgroup's own refit stopped is
     reported, and is said to be that refit's.  The audit is run on the two-site
     set with the class standing in for its own subgroup, and a winner whose χ²
-    is raised by 20 % so that the refit beats it."""
+    is put 20 % above the ranking's so that the refit beats it."""
     from rietx.strategy import magnetic as solve
     from tests import test_magnetic_solve as T
 
@@ -816,7 +816,8 @@ def test_a_preferred_subgroup_s_refit_is_judged(monkeypatch):
     winner = solution.best
     stats = winner._result.statistics
     worse = winner._result.model_copy(update={"statistics": stats.model_copy(
-        update={"chi2": 1.2 * stats.chi2})})
+        update={"chi2": 1.2 * winner.minima[0].chi2
+                / (stats.n_points - stats.n_free_parameters)})})
     winner = replace(winner, _result=worse)
     monkeypatch.setattr(solve, "_maximal_subgroups",
                         lambda _w, _c: [(4, (truth.label,), truth, "Mn1")])
@@ -840,9 +841,10 @@ def test_a_preferred_subgroup_s_refit_is_judged(monkeypatch):
 @pytest.mark.slow
 def test_an_unseparated_k_s_best_class_is_judged(monkeypatch):
     """Where ``K_VECTOR_UNSEPARATED`` leaves the runner-up k open, its best class
-    is in play too.  A c/2 pair in P 4/m m m, true at k = (0, 0, 1/2), with the
-    satellite arm made to offer (1/2, 1/2, 0) beside it; ``k_tie_width`` decides
-    whether the two k's count as separated."""
+    is in play too.  A pair (1/2, 1/2, 0) apart in P 4/m m m, true at
+    k = (0, 0, 1/2), with the
+    satellite arm made to offer the equivalent (0, 0, -1/2) beside it, which
+    fits as well; ``k_tie_width`` decides whether the two count as separated."""
     import rietx.report.satellites as satellites
     from rietx.crystallography.magnetic.isotropy import candidates
     from rietx.crystallography.magnetic.supercell import magnetic_supercell
@@ -851,10 +853,11 @@ def test_an_unseparated_k_s_best_class_is_judged(monkeypatch):
 
     def pair() -> rx.Phase:
         return rx.Phase(
-            name="pair", space_group="P 4/m m m", cell=T._cell(4.0, 4.0, 6.2),
+            name="pair", space_group="P 4/m m m", cell=T._cell(4.0, 4.0, 7.7),
             atoms=[T._atom("Mn1", "Mn", (0.0, 0.0, 0.0)),
-                   T._atom("Mn2", "Mn", (0.0, 0.0, 0.5)),
-                   T._atom("O1", "O", (0.5, 0.5, 0.21))])
+                   T._atom("Mn2", "Mn", (0.5, 0.5, 0.0)),
+                   T._atom("O1", "O", (0.5, 0.5, 0.21)),
+                   T._atom("O2", "O", (0.5, 0.0, 0.13))])
 
     instrument = T.neutron()
     truth = candidates("P 4/m m m", (0.0, 0.0, 0.0), (0, 0, "1/2"))[0]
@@ -873,7 +876,7 @@ def test_an_unseparated_k_s_best_class_is_judged(monkeypatch):
         k=list(k), name=name, vector=f"({', '.join(k)})", n_satellites=11,
         matched=11, matched_fraction=1.0, worst_offset_deg=offset)
         for name, k, offset in (("k1", ("0", "0", "1/2"), 0.100),
-                                ("k2", ("1/2", "1/2", "0"), 0.181))]
+                                ("k2", ("0", "0", "-1/2"), 0.181))]
     evidence = SatelliteEvidence(
         phase_index=0, radiation="neutron", n_residual_peaks=20,
         n_unexplained=20, excess_on_nuclear_lines=0,
@@ -882,18 +885,19 @@ def test_an_unseparated_k_s_best_class_is_judged(monkeypatch):
     monkeypatch.setattr(satellites, "analyse_satellites",
                         lambda *a, **k: [evidence])
 
-    def warned(**kw):
+    def warned(k_tie_width):
         solution = rx.solve_magnetic(fitted, data, sites=["Mn1", "Mn2"],
-                                     ion="Mn3+", **kw)
-        assert solution.k == ("0", "0", "1/2") and solution.verdict == "solved"
-        return solution, [d.message.split(": ")[0] for d in solution.diagnostics
-                          if d.code == "MOMENT_MINIMA_TIED"]
+                                     ion="Mn3+", k_tie_width=k_tie_width)
+        assert solution.verdict == "solved" and len(solution.k_trials) == 2
+        return ("K_VECTOR_UNSEPARATED" in [d.code for d in solution.diagnostics],
+                {d.message.split(": ")[0] for d in solution.diagnostics
+                 if d.code == "MOMENT_MINIMA_TIED"},
+                f"class {solution.best.class_index} "
+                f"(k = ({', '.join(solution.k)}))")
 
-    solution, names = warned()
-    best = f"class {solution.best.class_index} (k = (0, 0, 1/2))"
-    assert "K_VECTOR_UNSEPARATED" not in [d.code for d in solution.diagnostics]
-    assert names == [best]
-    solution, names = warned(k_tie_width=1e6)
-    assert "K_VECTOR_UNSEPARATED" in [d.code for d in solution.diagnostics]
-    assert len(names) == 2 and names[0] == best
-    assert names[1].endswith("(k = (1/2, 1/2, 0))"), names
+    # separated (no gap is below -1): the winner's class alone
+    unseparated, names, best = warned(-1.0)
+    assert not unseparated and names == {best}
+    unseparated, names, best = warned(10.0)
+    assert unseparated and best in names
+    assert names == {"class 0 (k = (0, 0, 1/2))", "class 0 (k = (0, 0, -1/2))"}
