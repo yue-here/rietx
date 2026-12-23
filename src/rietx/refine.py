@@ -4088,23 +4088,27 @@ class Refinement:
                 continue
             # the findings and the paths the caller sees read the new numbering
             site = moves.new_site(site) if isinstance(moves, NumberingMoves) else site
-            for n, d in enumerate(found):
-                if d.code == "SITE_TWINS_MERGED" and d.where == [site]:
-                    found[n] = d.model_copy(update={
-                        "message": d.message + " Constraints: "
-                        + "; ".join(notes) + "."})
-                    break
-            else:
-                what = ("coordinate directions and anisotropic ADP patterns"
-                        if any(".adp." in n for n in notes) else "coordinate directions")
-                found.append(Diagnostic(
-                    level="warning", code="SITE_DOFS_RENUMBERED", where=[site],
-                    message=(f"site {site} changed its site symmetry, so its {what} "
-                             f"were renumbered: " + "; ".join(notes)
-                             + "."),
-                    suggestion=f"check the holds and ties on this site's "
-                               f"{what.replace(' directions', 's')} against "
-                               f"parameters()."))
+            self._say_on_site(site, notes, found)
+
+    @staticmethod
+    def _say_on_site(site: str, notes: list[str], found: list[Diagnostic]) -> None:
+        """Add ``notes`` to ``site``'s merge finding, or a finding of its own."""
+        for n, d in enumerate(found):
+            if d.code == "SITE_TWINS_MERGED" and d.where == [site]:
+                found[n] = d.model_copy(update={
+                    "message": d.message + " Constraints: "
+                    + "; ".join(notes) + "."})
+                return
+        what = ("coordinate directions and anisotropic ADP patterns"
+                if any(".adp." in n for n in notes) else "coordinate directions")
+        found.append(Diagnostic(
+            level="warning", code="SITE_DOFS_RENUMBERED", where=[site],
+            message=(f"site {site} changed its site symmetry, so its {what} "
+                     f"were renumbered: " + "; ".join(notes)
+                     + "."),
+            suggestion=f"check the holds and ties on this site's "
+                       f"{what.replace(' directions', 's')} against "
+                       f"parameters()."))
 
     def _renumber_registers(self, renumber: Callable[[str], str | None],
                             what: str, *, stacklevel: int = 4) -> None:
