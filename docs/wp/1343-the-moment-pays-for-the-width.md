@@ -585,6 +585,16 @@ the cheaper of the two at the time; the skill row is required either way.
   Added fast tests: 28.6 s over 18. The cross-backend rows for jax and torch skipped here. The
   shift lead starts the branch nightly after the branch is synced.
 
+  *Measured again after Mike's answers.* On `main` `8ca0f1d03`, a local merge of this branch,
+  #2544 and #2554 gave 20 470 passed, 619 skipped and 31 xfailed on the fast suite. The slow rows
+  of the isotropy, modes and superspace files gave 31 passed, 1 xfailed. `main` then moved to
+  `fc98022b2`, where `vary=False` fixes a parameter through every plan (WP-2341). That merge had
+  one conflict, in `refine._held_moment_diagnostics`: `main` had added its own rule for a tied
+  moment whose every source is held, and this branch's rule already covers it. Two tests now
+  leave the moment or its variable to the plan. The fast suite was not repeated on that tree.
+  The touched and magnetic files were: 2456 passed, 270 skipped, 5 xfailed, and 62 passed on the
+  slow rows of the magnetic, satellite, texture and Stephens files.
+
   *Settled for you* (each checked blind; both picks agreed). (1) The width hold also fires where
   a variable drives the specimen width, because its docstring already promised it. The
   alternative was the formula case alone. (2) The floor is one ulp, not a round number mid-gap.
