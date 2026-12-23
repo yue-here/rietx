@@ -50,13 +50,13 @@ def gui(tmp_path_factory):
     project = _project(tmp_path_factory.mktemp("settings") / "sample.rex", data)
     session = GuiSession(project, state_dir=tmp_path_factory.mktemp("settings-state"))
     httpd = _start(session)
-    client = Client(httpd.server_address[1])
+    client = Client(httpd.server_address[1], httpd.key.value)
     status, run = client.post("/api/run", {"kind": "stage", "stage": {
         "name": "scale", "turn_on": ["phases.*.scale"], "max_iter": 5}})
     assert status == 200, run
     _wait_idle(client)
     try:
-        yield f"http://127.0.0.1:{httpd.server_address[1]}/", client
+        yield httpd.link, client
     finally:
         httpd.shutdown()
 
@@ -128,7 +128,7 @@ PANELS = """() => {
   const g = box('section.graphs'), m = box('section[aria-label="Model"]');
   return {stacked: !!document.querySelector('.app.stacked'), graphsRight: g.right,
           modelLeft: m.left, modelRight: m.right, strip: document.querySelector(
-            'section.graphs .tabs').scrollWidth, stripBox: g.width,
+            'section.graphs .tabs')?.scrollWidth ?? 0, stripBox: g.width,
           sideways: document.documentElement.scrollWidth > document.documentElement.clientWidth};
 }"""
 

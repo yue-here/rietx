@@ -127,7 +127,7 @@ def _serve(tmp_path_factory, name: str, *, phases: int = 2, fit: dict | None = N
     project = _project(tmp_path_factory.mktemp(name) / "sample.rex", data, structure=structure)
     session = GuiSession(project, state_dir=tmp_path_factory.mktemp(f"{name}-state"))
     httpd = _start(session)
-    client = Client(httpd.server_address[1])
+    client = Client(httpd.server_address[1], httpd.key.value)
     if region:
         status, out = client.post("/api/project", {"excluded_regions": [[10.0, 10.5]]})
         assert status == 200, out
@@ -143,7 +143,7 @@ def fitted(tmp_path_factory):
     """Two phases, an excluded region, the default staged plan run once."""
     httpd, client = _serve(tmp_path_factory, "inv-fitted", fit={"kind": "fit"})
     try:
-        yield f"http://127.0.0.1:{httpd.server_address[1]}/", client
+        yield httpd.link, client
     finally:
         httpd.shutdown()
 
@@ -153,7 +153,7 @@ def fresh(tmp_path_factory):
     """One phase, never fitted: the empty states."""
     httpd, client = _serve(tmp_path_factory, "inv-fresh", phases=1, region=False)
     try:
-        yield f"http://127.0.0.1:{httpd.server_address[1]}/", client
+        yield httpd.link, client
     finally:
         httpd.shutdown()
 
@@ -169,7 +169,7 @@ def indexing(tmp_path_factory):
         "max_candidates": 4}, "validate_candidates": False}})
     assert status == 200, out
     try:
-        yield f"http://127.0.0.1:{httpd.server_address[1]}/", client
+        yield httpd.link, client
     finally:
         httpd.shutdown()
 
@@ -184,7 +184,7 @@ def bare(tmp_path_factory):
     project = _project(tmp_path_factory.mktemp("inv-bare") / "sample.rex", data, structure=None)
     httpd = _start(GuiSession(project, state_dir=tmp_path_factory.mktemp("inv-bare-state")))
     try:
-        yield f"http://127.0.0.1:{httpd.server_address[1]}/", None
+        yield httpd.link, None
     finally:
         httpd.shutdown()
 
@@ -200,14 +200,14 @@ def start(tmp_path_factory):
     state = tmp_path_factory.mktemp("inv-start-state")
     first = _start(GuiSession(state_dir=state))
     try:
-        status, _ = Client(first.server_address[1]).post(
+        status, _ = Client(first.server_address[1], first.key.value).post(
             "/api/project/open", {"path": str(project.path)})
         assert status == 200
     finally:
         first.shutdown()
     httpd = _start(GuiSession(state_dir=state))
     try:
-        yield f"http://127.0.0.1:{httpd.server_address[1]}/"
+        yield httpd.link
     finally:
         httpd.shutdown()
 
@@ -225,7 +225,7 @@ def series(tmp_path_factory):
     session = GuiSession(project, state_dir=tmp_path_factory.mktemp("inv-series-state"))
     httpd = _start(session)
     try:
-        yield f"http://127.0.0.1:{httpd.server_address[1]}/", files
+        yield httpd.link, files
     finally:
         session.close()
         httpd.shutdown()
@@ -398,6 +398,14 @@ def _judge(section: str, got: dict[int, str], errors: list[str]) -> None:
 
 # -- the probes, section by section -----------------------------------------------
 
+def _run_answered(page):
+    """A block that ends once the server has answered the run its press asks for.
+    The page says ``Refining…`` from the press, before the server has the run, so
+    ``_wait_idle`` after the words alone can read the idle state from before it."""
+    return page.expect_response(lambda r: r.url.endswith("/api/run")
+                                and r.request.method == "POST")
+
+
 def _wait_refining(page) -> None:
     """Until the page says a refinement is in flight.  The status bar's words
     cannot say so: they carry the last run's line when none is (WP-2389).  The
@@ -446,13 +454,13 @@ def frame_probes(state):
     def r1(p):
         _btn(p, "Hide the graphs").click()
         _see(_btn(p, "Show the graphs"))
-        p.keyboard.press("ControlOrMeta+1")
+        p.keyboard.press("ControlOrMeta+b")
         _see(_btn(p, "Hide the graphs"))
 
     def r2(p):
         _btn(p, "Hide the model").click()
         _see(_btn(p, "Show the model"))
-        p.keyboard.press("ControlOrMeta+2")
+        p.keyboard.press("ControlOrMeta+Alt+b")
         _see(_btn(p, "Hide the model"))
 
     def r4(p):
@@ -1655,9 +1663,10 @@ def bottom_probes(state):
         history(p)
         _see(p.locator("section.bottom .tabs [role=tab]", has_text=re.compile(r"^History\s*\d")))
         row = p.locator("table.hist tbody tr[data-node]").nth(1)
+        # read before the pointer is on it: the window's tooltip then holds the words
+        assert row.get_attribute("title"), "a row carries no API call in its tooltip"
         row.click()
         _see(p.locator('aside[aria-label="Node details"]'))
-        assert row.get_attribute("title"), "a row carries no API call in its tooltip"
         _see(row.get_by_role("button", name="Compare"))
         row.click(button="right")
         for item in ("Compare values", "Make current", "Branch from here", "Name", "Note"):
@@ -1842,7 +1851,7 @@ def keys_probes(state):
         _see(dialog)
         text = dialog.inner_text()
         mod = _mod(p)  # the list writes Ctrl+ off a Mac (WP-2385)
-        for k in ("1", "2", "J", ",", "K", "."):
+        for k in ("B", "J", ",", "K", "."):
             assert mod + k in text, f"{mod}{k} is not in the list of keys"
 
     def r239(p):
@@ -1868,7 +1877,7 @@ def keys_probes(state):
 
     def r245(p):
         tip = _btn(p, "Hide the graphs").get_attribute("title") or ""
-        assert "\n" in tip and f"{_mod(p)}1" in tip, tip  # Ctrl+1 off a Mac (WP-2385)
+        assert "\n" in tip and f"{_mod(p)}B" in tip, tip  # Ctrl+B off a Mac (WP-2385)
 
     def r246(p):
         for tab, label in (("Pattern", "About the Pattern graph"), ("Peaks", "About the Peaks graph"),
@@ -2323,10 +2332,11 @@ def test_the_walk_covers_every_row_once():
 
 def _refit(client) -> None:
     """Run the staged plan again where an earlier section left the shared project
-    without a result: a stopped run (row 231) or a checkout (History) clears it,
-    and the report and the exports wait on one."""
+    without a fit of its own: a stopped run (row 231) clears it, and a checkout
+    (History) leaves one drawn from its node (WP-2406). The exports wait on one."""
     _wait_idle(client, timeout=300)
-    if client.get("/api/result")[0] == 200:
+    status, answer = client.get("/api/result")
+    if status == 200 and not answer["result"]["redrawn"]:
         return
     status, answer = client.post("/api/run", {"kind": "fit"})
     assert status == 200, answer

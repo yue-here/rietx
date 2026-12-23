@@ -634,7 +634,7 @@ def _verdict(card: dict[str, Any]) -> str:
 
 def _write(stem: str, card: dict[str, Any]) -> None:
     (OUTPUT / f"indexing_{stem}.gallery.json").write_text(
-        json.dumps(card, indent=2), encoding="utf-8")
+        json.dumps(card, indent=2), encoding="utf-8", newline="\n")
 
 
 def add_figure(stem: str, filename: str) -> None:
@@ -1363,7 +1363,7 @@ def write_summary(path: pathlib.Path | None = None, *,
     out = path or (OUTPUT / ("indexing_gallery_standalone.html" if inline
                              else "indexing_gallery.html"))
     out.parent.mkdir(exist_ok=True)
-    out.write_text(summary_html(inline=inline), encoding="utf-8")
+    out.write_text(summary_html(inline=inline), encoding="utf-8", newline="\n")
     return out
 
 

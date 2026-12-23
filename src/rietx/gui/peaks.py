@@ -43,7 +43,6 @@ from __future__ import annotations
 
 import dataclasses
 import json
-import os
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -51,6 +50,7 @@ from typing import Literal, get_args
 
 import numpy as np
 
+from .. import runs
 from ..indexing.diagnostics import peak_diagnostics
 from ..indexing.peakfit import GroupFit, fit_group, fit_group_at, group_profile
 from ..indexing.peaks import Detection, PeakGroup, detect_peaks, group_at
@@ -221,7 +221,7 @@ def _replace(project, raw: bytes) -> None:
     target = peaks_path(project)
     tmp = target.with_suffix(".json.tmp")
     tmp.write_bytes(raw)
-    os.replace(tmp, target)  # a crash leaves the previous list, not half of one
+    runs._replace(tmp, target)  # a crash leaves the previous list, not half of one
 
 
 def delete(project) -> bool:

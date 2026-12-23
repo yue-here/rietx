@@ -7,7 +7,7 @@ why every verb lives there and nothing about HTTP does.
 
 from __future__ import annotations
 
-from .attached import AttachedGui, AttachError, Proposal, attach
+from .attached import AttachedGui, AttachError, Proposal, Reply, attach
 from .imports import MAX_UPLOAD_BYTES, UPLOAD_KINDS, UploadStore
 from .server import DEFAULT_PORT, ROUTES, UPLOAD_ROUTES, build_server, main, serve
 from .session import EVENT_RING, RESERVED_ROUTES, GuiError, GuiSession, RunState
@@ -23,6 +23,7 @@ __all__ = [
     "Proposal",
     "RESERVED_ROUTES",
     "ROUTES",
+    "Reply",
     "RunState",
     "UPLOAD_KINDS",
     "UPLOAD_ROUTES",

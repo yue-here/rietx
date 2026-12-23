@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("./rxplot.mjs", () => ({
   unpack: () => ({ header: { node: "n0002" },
-                   arrays: { two_theta: new Float64Array([10, 11]), y_calc: new Float64Array([5, 6]) } }),
+                   arrays: { two_theta: new Float64Array([10, 11]), y_calc: new Float64Array([5, 6]), delta: new Float64Array([0, 1]) } }),
 }));
 
 const NODES = [

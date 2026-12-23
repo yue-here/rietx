@@ -19,6 +19,7 @@ let result: any = RESULT;
 let kept: any = { draft: null };
 // an idle answer, so a second Refine is not refused as a run in flight
 const runFit = vi.fn(async (_body: unknown) => ({ state: "idle", run: {} }));
+const checkout = vi.fn(async (_node: string) => ({}));
 const patchProject = vi.fn(async (body: any): Promise<any> =>
   ({ ...PROJECT, doc: { ...PROJECT.doc, ui: body.ui ?? {} } }));
 const putRecovery = vi.fn(async () => ({}));
@@ -47,6 +48,9 @@ vi.mock("../api", () => ({
     params: async () => ({ head: "n1", rows: [] }),
     structure: async () => ({ phases: [] }),
     run: (body: unknown) => runFit(body),
+    history: async () => ({ head: "n1", nodes: [{ id: "n0", kind: "root", parents: [] },
+                                                { id: "n1", kind: "stage", parents: ["n0"] }] }),
+    checkout: (node: string) => checkout(node),
     textdoc: async () => ({ text: TEXT, revision: "r1" }),
     putTextdoc: (t: string, r: string, v: boolean) => putTextdoc(t, r, v),
   },
@@ -78,6 +82,7 @@ beforeEach(() => {
   result = RESULT;
   kept = { draft: null };
   runFit.mockClear();
+  checkout.mockClear();
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
 });
 
@@ -91,7 +96,7 @@ afterEach(() => {
 describe("the status bar's right half", () => {
   it("counts the result's errors and warnings at rest", async () => {
     await boot();
-    expect(document.querySelector("footer .right")!.textContent!.trim()).toBe("2 findings");
+    expect(document.querySelector("footer .right button")!.getAttribute("aria-label")).toBe("1 error, 1 warning");
   });
 
   it("is empty with no fit", async () => {
@@ -128,6 +133,64 @@ describe("the action bar", () => {
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", metaKey: true, bubbles: true }));
     for (let i = 0; i < 4; i++) await tick();
     expect(runFit).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps ⌘Z off the model while a run's request is on its way (WP-2378)", async () => {
+    await boot();
+    const undo = async () => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "z", metaKey: true, bubbles: true }));
+      for (let i = 0; i < 24; i++) await tick();
+    };
+    let answer!: (frame: any) => void;
+    runFit.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    button("Refine")!.click();
+    for (let i = 0; i < 4; i++) await tick();
+    expect(runFit).toHaveBeenCalledTimes(1);
+    await undo();
+    expect(checkout).not.toHaveBeenCalled();
+    answer({ state: "idle", run: {} });
+    for (let i = 0; i < 24; i++) await tick();
+    await undo();
+    expect(checkout).toHaveBeenLastCalledWith("n0");
+  });
+
+  it("takes each ⌘Z pressed during a step in turn, and none from a key held down (WP-2406)", async () => {
+    await boot();
+    const press = async (repeat = false) => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "z", metaKey: true, bubbles: true, repeat }));
+      for (let i = 0; i < 24; i++) await tick();
+    };
+    let land!: (answer: any) => void;
+    checkout.mockImplementationOnce(() => new Promise((resolve) => (land = resolve)));
+    await press();
+    await press();
+    await press(true);
+    expect(checkout).toHaveBeenCalledTimes(1);
+    land({});
+    for (let i = 0; i < 48; i++) await tick();
+    expect(checkout).toHaveBeenCalledTimes(2);
+  });
+
+  it("takes a ⇧⌘Z pressed during the ⌘Z it takes back (WP-2406)", async () => {
+    await boot();
+    const press = async (shiftKey: boolean) => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "z", metaKey: true, shiftKey, bubbles: true }));
+      for (let i = 0; i < 24; i++) await tick();
+    };
+    // the tree's head follows the checkouts, as the server's does
+    let at = "n1";
+    const { api } = await import("../api");
+    const read = vi.spyOn(api, "history").mockImplementation(async () => ({ head: at, nodes: [
+      { id: "n0", kind: "root", parents: [] }, { id: "n1", kind: "stage", parents: ["n0"] }] }) as any);
+    let land!: (answer: any) => void;
+    checkout.mockImplementationOnce(() => new Promise((resolve) => (land = resolve)));
+    await press(false);
+    await press(true);
+    at = "n0";
+    land({});
+    for (let i = 0; i < 48; i++) await tick();
+    expect(checkout.mock.calls.map(([node]) => node)).toEqual(["n0", "n1"]);
+    read.mockRestore();
   });
 
   it("runs the staged plan on `r`, but never from a text field (WP-2214 row 231)", async () => {

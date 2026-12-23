@@ -207,7 +207,9 @@ CLOSING_WINDOW_TOL = 1e-3
 #: walk.  The test stays as it is for that fit (settled by Claude under Rule 5
 #: *Arithmetic accuracy*, WP-2317's handover of 2026-12-10).  GSAS-II, in its
 #: own program on the same fit, reports convergence 5.7-16.8 of its own esds
-#: from where its last step goes when run on.  The 2026-11-19 ruling turning
+#: from where its last step goes when run on, though that 200-cycle run did
+#: not converge and its Pawley holds no intensity positivity, so part of the
+#: walk may lie along a direction rietx's zero floor closes.  The 2026-11-19 ruling turning
 #: the closing stage off accepted 0.9-2.0 esd on three fits (WP-2222).  Two
 #: checks on the realised last step left that fit 1.05 and 1.07 esd short,
 #: and a 0.03 tolerance brought it to 0.06 esd at 1.8× its iterations.
@@ -346,8 +348,10 @@ class StageSpec(Base):
         "exactly on a lower bound of 0 or above (e.g. surface roughness, "
         "whose correction is the identity at 0)"))
     strain_seed: float = Field(0.0, description=(
-        "microstrain (ppm) to seed an all-zero Stephens block onto the "
-        "isotropic ray (exploding-gradient pathology — the opposite fix)"))
+        "microstrain (ppm) of the isotropic ray a freed Stephens block is put "
+        "on before solving: it starts an all-zero block (exploding-gradient "
+        "pathology — the opposite fix) and, under the LM driver, is where a "
+        "block that starts outside its positivity cone is moved"))
     restraint_weight_scale: float = Field(1.0, ge=0.0, description=(
         "c_w of McCusker eq (7), S = S_y + c_w·S_G: this stage's weight on the "
         "geometric restraints against the diffraction data; high early, "

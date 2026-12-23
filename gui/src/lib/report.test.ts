@@ -9,7 +9,8 @@ import { describe, expect, it } from "vitest";
 import {
   actionRows,
   confidenceTone,
-  countFindings,
+  findingCounts,
+  findingWords,
   headline,
   predictionNote,
   readDiagnostics,
@@ -215,7 +216,14 @@ describe("what reading the project repaired (WP-1522)", () => {
   });
 
   it("counts errors and warnings as findings, never an info", () => {
-    expect(countFindings([d("error", "A"), d("warning", "B"), d("info", "C"), d("note", "D")])).toBe(2);
-    expect(countFindings(undefined)).toBe(0);
+    expect(findingCounts([d("error", "A"), d("warning", "B"), d("info", "C"), d("note", "D")]))
+      .toEqual({ errors: 1, warnings: 1 });
+    expect(findingCounts(undefined)).toEqual({ errors: 0, warnings: 0 });
+  });
+
+  it("says the count in words", () => {
+    expect(findingWords({ errors: 1, warnings: 2 })).toBe("1 error, 2 warnings");
+    expect(findingWords({ errors: 0, warnings: 1 })).toBe("1 warning");
+    expect(findingWords({ errors: 0, warnings: 0 })).toBe("No errors or warnings");
   });
 });

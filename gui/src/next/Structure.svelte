@@ -69,6 +69,7 @@
   import Menu, { type MenuAt, type MenuEntry } from "./Menu.svelte";
   import type { StatusReadout } from "./readout";
   import { structureReadout, structureValues } from "./structure";
+  import { tip } from "../lib/keys";
 
   /** An atom by its site and fractional position. */
   type AtomId = { site: number; frac: number[] };
@@ -84,6 +85,7 @@
     theme = "light",
     values = null,
     say = () => {},
+    step = null,
     onreadout = () => {},
     saveAt = null,
   }: {
@@ -98,6 +100,8 @@
     /** the Interactive tab's unapplied slider values, or null */
     values?: Record<string, number> | null;
     say?: Say;
+    /** the older step a watching window shows, or null for the newest */
+    step?: string | null;
     onreadout?: (reading: StatusReadout | null) => void;
     /** File › Export › Structure image (WP-2378, inventory row 79): a request
      *  to open the Save image choices, as the View menu's item does, once the
@@ -305,7 +309,7 @@
       return;
     }
     const style = getComputedStyle(document.body);
-    const cell = style.getPropertyValue("--accent").trim() || "#c65d0a";
+    const cell = style.getPropertyValue("--accent").trim();
     const built = buildScene(theme === "dark" ? onDarkGround(geometry) : geometry,
                        { mode, hidden, showBoundary, exaggeration, cell, polyhedra: shown,
                          fills: planarRings ? geometry.rings ?? [] : [] });
@@ -345,7 +349,7 @@
       el = el.parentElement;
     }
     const token = getComputedStyle(document.body).getPropertyValue("--bg").trim();
-    return rgb(token || "#fbfaf8");
+    return rgb(token);
   }
 
   /** The a, b, c letters and the selection ring, as DOM over the canvas. */
@@ -638,6 +642,7 @@
     else if (selIndex >= 0) selected = null;
   }
 
+  const heading = $derived(step ? `Structure at step ${step}` : "Structure at the current values");
   const pctText = (p: number) => `${(p * 100).toFixed(0)} %`;
 </script>
 
@@ -645,14 +650,14 @@
 
 <div class="structgraph">
   <div class="ghead">
-    <div class="gtitle" title={[previewShown ? "Preview, not refined" : "Structure at the current values",
+    <div class="gtitle" title={[previewShown ? "Preview, not refined" : heading,
       previewError ? `Preview refused: ${previewError}` : "",
       geo && mode === "ellipsoid" ? `ellipsoids at ${pctText(geo.probability)}` : "",
       geo?.note ?? ""].filter(Boolean).join(". ")}>
       {#if previewShown}
         <b class="pv">Preview, not refined</b>
       {:else if geo}
-        <b>Structure at the current values</b>
+        <b>{heading}</b>
       {/if}
       {#if previewError}<span class="bad">Preview refused</span>{/if}
       {#if geo && mode === "ellipsoid"}
@@ -665,7 +670,7 @@
     <div class="gctl">
       {#if geo && geo.phases.length > 1}
         <select class="phase" aria-label="Phase" bind:value={phase}
-          onchange={() => { clearChemistry(); selected = null; }}>
+          onchange={() => { clearChemistry(); selected = null; }} title="Choose the phase to draw">
           {#each geo.phases as name, i (i)}<option value={i}>{name}</option>{/each}
         </select>
       {/if}
@@ -683,7 +688,7 @@
           title="Draw each atom's displacement ellipsoid">Ellipsoids</button>
       </span>
       <button class="ib" bind:this={viewButton} data-structview aria-label="View" aria-haspopup="menu"
-        aria-expanded={!!viewAt} disabled={!geo} onclick={openView}>
+        aria-expanded={!!viewAt} disabled={!geo} onclick={openView} title="Choose how the structure is drawn">
         <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="3.5" cy="8" r="1" /><circle cx="8" cy="8" r="1" /><circle cx="12.5" cy="8" r="1" /></svg>
       </button>
     </div>
@@ -719,7 +724,7 @@
             <button class="entry" aria-pressed={entry.available && polyOn(entry.formula, entry.byDefault)}
               disabled={!entry.available || !polyhedraIn[mode]}
               onclick={() => togglePolyhedra(entry.formula, entry.byDefault)}
-              title={entry.available ? `Show or hide the ${entry.formula} polyhedra` : undefined}>
+              title={entry.available ? `Show or hide the ${entry.formula} polyhedra` : `No ${entry.formula} polyhedron can be drawn here`}>
               <i class="poly" style:background={entry.color}></i>{entry.formula}</button>
           {/each}
         </span>
@@ -775,20 +780,23 @@
       {#if mode === "ellipsoid"}
         <label class="row">Probability
           <select value={String(geo.probability)}
-            onchange={(e) => setProbability((e.currentTarget as HTMLSelectElement).value)}>
+            onchange={(e) => setProbability((e.currentTarget as HTMLSelectElement).value)}
+            title="Choose how much of each atom's motion an ellipsoid holds">
             {#each levels as key (key)}<option value={key}>{pctText(Number(key))}</option>{/each}
           </select>
         </label>
         <label class="row">Size
           <input type="range" min="1" max="4" step="0.25" value={exaggeration}
-            oninput={(e) => (exaggeration = Number((e.currentTarget as HTMLInputElement).value))} />
+            oninput={(e) => (exaggeration = Number((e.currentTarget as HTMLInputElement).value))}
+            title="Draw every ellipsoid this many times larger" />
           <span class="num">×{exaggeration.toFixed(2)}</span>
         </label>
       {/if}
       <label class="row">Bonds up to
         <input type="range" min="0.9" max="1.4" step="0.05" value={tolerance}
           oninput={(e) => (toleranceShown = Number((e.currentTarget as HTMLInputElement).value))}
-          onchange={(e) => (tolerance = Number((e.currentTarget as HTMLInputElement).value))} />
+          onchange={(e) => (tolerance = Number((e.currentTarget as HTMLInputElement).value))}
+          title="Draw a bond up to this many times the usual length" />
         <span class="num">×{toleranceShown.toFixed(2)}</span>
       </label>
       {#if geo.centre_elements && geo.ligand_elements}
@@ -809,33 +817,37 @@
       {/if}
       {#if geo.minor_sites?.length}
         <label class="check"><input type="checkbox" checked={disorder === "major"}
-          onchange={(e) => (disorder = (e.currentTarget as HTMLInputElement).checked ? "major" : "all")} />
+          onchange={(e) => (disorder = (e.currentTarget as HTMLInputElement).checked ? "major" : "all")}
+          title={disorder === "major" ? "Draw every alternative of a disordered site" : "Draw only the fuller alternative of a disordered site"} />
           Major alternative only</label>
       {/if}
       <label class="check"><input type="checkbox" checked={showBoundary}
-        onchange={(e) => (showBoundary = (e.currentTarget as HTMLInputElement).checked)} />
+        onchange={(e) => (showBoundary = (e.currentTarget as HTMLInputElement).checked)}
+        title={showBoundary ? "Draw only the atoms inside the cell" : "Also draw the atoms that finish shapes at the cell's edge"} />
         Images outside the cell</label>
       <label class="check"><input type="checkbox" checked={depthCue}
         onchange={(e) => {
           depthCue = (e.currentTarget as HTMLInputElement).checked;
           renderer?.setDepthCue(depthCue);
           schedule();
-        }} />
+        }} title={depthCue ? "Draw far atoms as strongly as near ones" : "Fade the atoms further away"} />
         Depth cue</label>
       <label class="check"><input type="checkbox" checked={planarRings}
-        onchange={(e) => (planarRings = (e.currentTarget as HTMLInputElement).checked)} />
+        onchange={(e) => (planarRings = (e.currentTarget as HTMLInputElement).checked)}
+        title={planarRings ? "Leave flat rings open" : "Fill flat rings with colour"} />
         Fill planar rings</label>
       <div class="popactions">
         <button class="ghost" disabled={centres === null && ligands === null}
-          onclick={clearChemistry}>Default</button>
-        <button class="ghost" onclick={() => (pop = null)}>Done</button>
+          onclick={clearChemistry} title="Put back the centres and corners rietx chose">Default</button>
+        <button class="ghost" onclick={() => (pop = null)} title={tip("Close", "close")}>Done</button>
       </div>
     {:else}
       <label class="check"><input type="checkbox" checked={transparent}
-        onchange={(e) => (transparent = (e.currentTarget as HTMLInputElement).checked)} />
+        onchange={(e) => (transparent = (e.currentTarget as HTMLInputElement).checked)}
+        title={transparent ? "Save with the page's background" : "Save with no background"} />
         Transparent background</label>
       <div class="popactions">
-        <button class="ghost" onclick={() => (pop = null)}>Cancel</button>
+        <button class="ghost" onclick={() => (pop = null)} title={tip("Save nothing", "close")}>Cancel</button>
         <button onclick={saveImage}
           title="Save a PNG {EXPORT_LONG_SIDE} px on its long side">Save</button>
       </div>
