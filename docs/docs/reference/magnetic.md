@@ -231,7 +231,7 @@ It can also end at one the powder average cannot tell from its mirror image, wha
 The test sees the same vanishing column in both cases, so the finding names both without saying which.
 The data determine the angle there, so the fit does not hold it, but its Jacobian column vanishes there, so an esd read from it would depend on where the solver stopped, as would those of everything correlated with it.
 After each solve the fit tests for this with {eq}`est-stationary-angle` ([A moment angle at a direction the symmetry fixes](../theory/esds.md#a-moment-angle-at-a-direction-the-symmetry-fixes)).
-An angle that passes keeps its value, has no esd, and is named by [`MOMENT_ANGLE_STATIONARY`](diagnostics-structures.md#moment_angle_stationary).
+An angle that passes keeps its value, has no esd, and is named by [`MOMENT_ANGLE_STATIONARY`](diagnostics-structures.md#moment_angle_stationary), or by [`MOMENT_ANGLE_FLAT_ROTATION`](diagnostics-structures.md#moment_angle_flat_rotation) where the fit was left free to turn the moment about an axis the powder cannot see.
 `StageResult.moment_angle_tests` holds each round of the test:
 
 | Field | Holds |

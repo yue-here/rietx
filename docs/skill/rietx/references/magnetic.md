@@ -81,14 +81,14 @@ A child stated on mode amplitudes (`Phase.distortion_modes`) reports per irrep b
 
 ## Magnetic-width codes
 
-On `result.diagnostics`, from a fit (WP-1343). The terms are `Phase.magnetic_lor_size`/`_strain`, the magnetic component's own Lorentzian width; the turn-on order is `plan="magnetic_width"` (moment with widths at zero → widths beside the converged moment, which keeps refining → both).
+On `result.diagnostics`, from a fit (WP-1343). The terms are `Phase.magnetic_lor_size`/`_strain`, the magnetic component's own Lorentzian width; the turn-on order is `plan="magnetic_width"` (moment with widths held → widths beside the converged moment, which keeps refining → both).
 
 | code | what you must not assume, and what to do |
 |---|---|
 | `MAGNETIC_WIDTH_UNMODELLED` | (**warning**) Quote the refined moment. `value` is the residual's centre-vs-tails sign split at the magnetic-only reflections minus the same split at the nuclear-only ones, in units of its own noise; a wrong instrument profile or background moves both sets and cancels. Fires only while both widths are held at zero. Run `plan="magnetic_width"` |
-| `STAGE_FREES_MAGNETIC_WIDTH_WITH_MOMENT` | (**warning**, from the *plan*, before the first stage runs) Read either number as a measurement of its own quantity. Use the three-step order (`strategy.staged.MAGNETIC_WIDTH_STAGE_PATHS`); silent when the width already has a value |
-| `MAGNETIC_WIDTH_UNMEASURED` | (info) Quote a freed width as a magnetic coherence length. `value` = value/esd, against `MOMENT_SUPPORT_SIGMA` (3, the moment's own bar); `None` means back with **no esd**: not measured, never "zero", and the message names the cause it checked (zero magnetic intensity or the zero floor, else none). Expect one of the two terms back this way. Read `MAGNETIC_WIDTH_MOVED_MOMENT` before dropping it |
-| `MAGNETIC_WIDTH_MOVED_MOMENT` | (**warning**, from the plan's step-1 and step-3 rungs) Drop a width because it is unmeasured. Quote the released moment and give the width as an upper bound (value + esd) |
+| `MAGNETIC_WIDTH_UNMEASURED` | (info) Quote a freed width as a magnetic coherence length. `value` = value/esd, against `MOMENT_SUPPORT_SIGMA` (3, the moment's own bar); `None` means back with **no esd**: not measured, never "zero", and the message names the cause it checked (zero magnetic intensity or the zero floor, else none). Expect one of the two terms back this way. |
+
+`result.magnetic_width_rungs` holds, per moment (tied ones share a row), |m| and its esd from the first stage with every width held and from the last with a width free, Δ|m|, the widths with their esds, and any other path free since the held stage and not in it; no verdict. `None` if no stage fitted the moment with every width held.
 
 ## Series codes
 
