@@ -33,7 +33,7 @@ One is an ordinary laboratory pattern, and the other is a synchrotron pattern.
 
 `rietx.examples.build_example` writes one out as a `.rex` project directory
 ([](../concepts/project.md)) at its starting values. Nothing is fitted. The
-refinement is yours to run.
+refinement is yours to run. The project stores no plan, as a new project does.
 
 ```python
 import tempfile
@@ -43,13 +43,13 @@ from rietx.examples import build_example
 with tempfile.TemporaryDirectory() as parent:
     project = build_example("fap", parent)
     print(project.path.name)
-    print(project.doc.mode, len(project.doc.plan.stages), "stages")
+    print(project.doc.mode, len(project.refinement.structure.phases[0].atoms), "atoms")
     print(len(project.data.two_theta), "points")
 ```
 
 ```text
 fap.rex
-rietveld 6 stages
+rietveld 7 atoms
 5753 points
 ```
 

@@ -510,6 +510,18 @@ None open. The three entries were folded on 2026-12-21: see that day's handover 
 
 ## Rulings
 
+- **2026-12-23, Yue**, after opening an example in the window, verbatim: "when I opened the example
+  refinement, it said that the plan was this project's plan. On first open, a user wouldn't expect the
+  project to have a defined plan. Rather, they'd expect it to use a preset, wouldn't they?" The
+  example stored its acceptance suite's own stage list, which equals no preset. It now stores none, so
+  it opens on `mccusker_default` as every new project does (`examples.build_example`).
+  *Settled by Claude:* the default over `mccusker_structural`, because an example then behaves as a
+  user's own first project will. *Measured* (macOS arm64, `[dev]`, one run each): `fap` Rwp 9.09 %
+  against 9.25 % with the old plan, a 9.37262 against 9.37250 Å; `nac` 9.58 % against 9.32 %, a
+  10.25121 against 10.25122 Å. Biso stays at its starting value until a structural plan is chosen.
+  A copy opened before this keeps its stored plan until **Open a fresh copy**.
+- **2026-12-23, Yue**, on merging, verbatim: "Once you resolve the plan issue, feel free to merge."
+
 - **2026-12-22, Yue**, on which of the two runs is the filled button, after "This doesn't seem quite
   right to me": shown four versions on the real bar, with a lean to B, verbatim: "check practice on
   the button and then go with your lean if it's appropriate." Built as B. Run plan is filled while

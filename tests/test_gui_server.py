@@ -5585,7 +5585,9 @@ def test_opening_an_example_builds_it_once_and_then_reuses_it(examples):
         [False] * (len(listed) - 1), "opening one example built the others"
 
     # an example is a project like any other from the moment it exists
-    assert doc["doc"]["plan"]["stages"], doc
+    # that nobody has planned, so it opens on the default preset (WP-2341)
+    assert doc["doc"]["plan"] is None, doc
+    assert client.get("/api/plan")[1]["preset"] == "mccusker_default"
     stamp = (root / "project.json").stat().st_mtime_ns
 
     assert client.post("/api/examples/open", {"name": SMALL_EXAMPLE})[0] == 200

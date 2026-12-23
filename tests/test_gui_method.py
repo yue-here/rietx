@@ -18,7 +18,7 @@ import time
 import pytest
 
 import rietx as rx
-from rietx.examples import build_example
+from rietx.examples import build_example, examples_dir
 from rietx.gui import GuiSession
 from rietx.gui import method as method_mod
 from rietx.gui import textdoc as td
@@ -36,6 +36,7 @@ from rietx.schemas.structure import (
     lebail_scaffold,
 )
 from rietx.strategy.staged import resolve_plan
+from rietx.viz.compare import STANDARD_BY_KEY
 
 pytestmark = pytest.mark.xdist_group("gui-method")
 
@@ -50,10 +51,13 @@ def built(tmp_path_factory):
 
 @pytest.fixture(scope="module")
 def fitted(built, tmp_path_factory):
-    """``fap`` fitted once by Rietveld with the example's own plan."""
+    """``fap`` fitted once by Rietveld with its standard's plan, which is no preset."""
     root = tmp_path_factory.mktemp("method-fitted") / "fap.rex"
     shutil.copytree(built, root)
     session = _session(root, tmp_path_factory.mktemp("method-state"))
+    session.project.doc.plan = PlanSpec.from_plan(
+        STANDARD_BY_KEY["fap"].build(examples_dir()).plan)
+    session.project.save()
     _run(session)
     session.close()
     return root
@@ -163,7 +167,7 @@ def test_the_placeholder_is_told_from_a_one_carbon_structure():
 # the round trip
 # ----------------------------------------------------------------------
 def test_a_round_trip_moves_no_atom_and_returns_to_the_rietveld_answer(opened, fitted):
-    """Acceptance 1 and 2.  ``fap`` carries an edited plan, so both methods run
+    """Acceptance 1 and 2.  ``fitted`` stores an edited plan, so both methods run
     it and no preset's stages move a parameter the other leaves (the 4.9 esd
     row of the WP's table).  0.1 esd is the WP's bar; 0.016 was measured."""
     session = opened(fitted)
