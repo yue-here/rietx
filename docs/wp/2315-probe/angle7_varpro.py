@@ -2,8 +2,8 @@
 
 A measurement scaffold, not package code.  ``varpro`` replaces ``lm.minimize``
 on a sparse Pawley stage by the same driver over the table columns alone, with
-the intensities solved to their bounded minimum (warm from the last point's)
-inside every residual evaluation, and the Kaufman Jacobian projected off the
+the intensities solved to their bounded minimum (warm from the last point's
+values and active set) inside every residual evaluation, and the Kaufman Jacobian projected off the
 free ones.  ``joint`` times the shipped driver the same way.
 
     RIETX_ROOT=$PWD RIETX_TELEMETRY=0 VECLIB_MAXIMUM_THREADS=1 \\

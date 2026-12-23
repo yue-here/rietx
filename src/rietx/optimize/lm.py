@@ -1670,9 +1670,10 @@ def _proximal_block_step(A, lam: float, inv_d: np.ndarray, g: np.ndarray,
     nothing behind once the passes stop moving: the iteration ends where that
     miss is under :data:`.bccg._PCG_TOL` of the gradient, the box step's own
     stop.  A pass's own signs are certified as :func:`_block_step`'s are, to
-    :data:`_POLISH_STATIONARY` where one fails by a rounding.  The shift falls through :data:`_PROXIMAL_SHIFTS`, each pass
-    starting from the last one's active set.  A pass that does not settle
-    goes back one shift, about the newer point.
+    :data:`_POLISH_STATIONARY` where one fails by a rounding.  The shift
+    falls through :data:`_PROXIMAL_SHIFTS`, each pass starting from the last
+    one's active set.  A pass that does not settle goes back one shift, about
+    the newer point.
 
     The active set found is then handed to :func:`_block_step` unshifted,
     which returns the exact step where the block does factor.  Where it does
