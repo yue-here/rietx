@@ -534,8 +534,9 @@ class MagneticTrial:
     #: how far this class's calculated pattern is from the leading class's, in
     #: the channels the fit left out and in the fitted ones (issue #2542).
     #: ``None`` on the leader itself and on a refused trial, and on every trial
-    #: when no channel was left out or no class was eligible to lead.  Ranks
-    #: nothing; a small number does not show that a cut was harmless
+    #: when no channel was left out, no class was eligible to lead, or the
+    #: comparison failed (a caveat then says why).  Ranks nothing; a small
+    #: number does not show that a cut was harmless
     #: (:class:`~rietx.strategy.left_out.RivalDifference`)
     from_leader: RivalDifference | None = None
     _structure: Structure | None = field(default=None, repr=False, compare=False)
@@ -544,6 +545,10 @@ class MagneticTrial:
     #: :func:`_close` continues from
     _refinement: object | None = field(default=None, repr=False, compare=False)
     _plan: RefinementPlan | None = field(default=None, repr=False, compare=False)
+    #: the class's model as it was stated, before any fit: its cell is the
+    #: parent's exactly, which is what tells one line position from another
+    #: between classes in different cells (:mod:`rietx.strategy.left_out`)
+    _stated: Structure | None = field(default=None, repr=False, compare=False)
 
     @property
     def supported(self) -> bool:
@@ -814,16 +819,19 @@ class MagneticSolution:
             first = apart[0].from_leader
             rows.append(
                 f"  {first.n_left_out} channels were left out of the fit. "
-                f"Difference from class {first.leader}'s calculated phases, "
-                f"sum of (difference/sigma)^2:")
+                f"Calculated intensity without background against class "
+                f"{first.leader}'s, sum of (difference/sigma)^2:")
             for trial in apart:
                 d = trial.from_leader
                 line = (f"    class {trial.class_index}: {d.left_out:.4g} in the "
                         f"channels left out, {d.fitted:.4g} in the fitted")
                 if d.reflections:
                     line += "; largest left out: " + ", ".join(
-                        f"({' '.join(str(h) for h in r.hkl)}) at "
-                        f"{r.two_theta:.2f} deg ({r.left_out:.4g})"
+                        f"({' '.join(str(h) for h in r.hkl)})"
+                        + (f" of class {r.cell_of}'s cell"
+                           if r.cell_of != d.leader else "")
+                        + (f", emission line {r.line}," if r.line else "")
+                        + f" at {r.two_theta:.2f} deg ({r.left_out:.4g})"
                         for r in d.reflections[:3])
                 rows.append(line)
             rows.append("    a small number does not show that the cut was "
@@ -2978,7 +2986,7 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
                 fit_status=result.status,
                 reference_status=reference_of[(kk, index)][5],
                 _structure=ref.fitted_structure, _result=result,
-                _refinement=ref, _plan=trial_plan))
+                _refinement=ref, _plan=trial_plan, _stated=child_structure))
             if moments and all(abs(m.magnitude) <= MOMENT_FLOOR_MU_B
                                for m in moments):
                 # ruled on #1576 (Q14): at a modulus on its floor the model is
@@ -3133,7 +3141,8 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
                     f"minimum")
     # the refinements only the close continues from: a solution that kept
     # them would hold every trial's compiled model alive
-    ordered = tuple(replace(t, _refinement=None, _plan=None) for t in ordered)
+    ordered = tuple(replace(t, _refinement=None, _plan=None, _stated=None)
+                    for t in ordered)
 
     reference = _reported_reference(reference_of, references, kk, ordered, tied)
     if reference is not None:
