@@ -67,12 +67,11 @@ measuring, and drop a pair one of these changes dissolved, saying why.
 - **2026-12-23, on PR #2523: the rigid-body check counts the parameters that were held.** Its
   Hamilton test takes that count in the number of parameters added and in its denominator, so
   `RIGID_BODY_MISFIT` can fire where it did not. No case in the test suite does. The PR's own entry
-  left open whether the call goes to Yue. *Settled by Claude, and not ruled by Yue,* on the same words as
-  above: it goes in as built. *Grounds:* a parameter the fuller model states is part of that model
-  even where the data could not move it, no threshold moves, and only a caller who asks for the
-  check meets it. A blind check picked the same, as a lean. *The alternative:* count only what the
-  solver moved, as `main` does. *Why Yue may want it back:* `docs/rulings.md` (2026-11-16) keeps for
-  him a warning that fires on a tuned threshold.
+  left open whether the call goes to Yue. *Ruled by Yue, 2026-12-23 ("Go with your call", relayed by
+  the shift lead):* it goes in as built. *Grounds:* a parameter the fuller model states is part of
+  that model even where the data could not move it, no threshold moves, and only a caller who asks
+  for the check meets it. A blind check picked the same, as a lean. *The alternative:* count only what
+  the solver moved, as `main` did. *Next:* demote the warning `RIGID_BODY_MISFIT` to a field.
 
 - **From WP-2002 (2026-10-21, 5th session, PR #1085).** The closing stage meets every per-stage action, measured by WP-2002's test lanes. `AIR_SCATTER_UNDECLARED` scores lower under it only because its fixture is drawn at the 2 % windows (redrawn at 1e-3, every claim holds). The stopped-early `BOUND_HIT` case and the interval's short-of-minimum case no longer occur, since the closing stage carries the fit to its minimum. `HOLD_BLOCKED_PLAN`, `STAGE_PATH_UNKNOWN` and `HIGH_CORRELATION` name the closing stage. A per-stage finding repeated on the same paths is now reported once, the latest (`refine._run_plan`). Under TRF the closing stage stops CPD brucite where one S_HKL esd collapses (t = -268), LM unaffected.
 - **From WP-2002 (2026-10-21, PR #1085).** C20 measured: the Suortti roughness seed, 0.3 against 0, leaves Biso, the scale and b within 2.7e-3 of an esd on five lab patterns from three laboratories (`tests/test_seed_invariance.py`), but Pitschke's c under the same literal is not invariant (zincite lands in the turned-over regime from 0). C18 measured in part: the absent-phase hold flips between `intermediate_ftol` 1e-6 and 1e-9 on cpd-1a with zircon declared, under LM (`docs/wp/2002-batch/waiting.md` § B7). Polish both orderings to a fixed point from one common start: LaB6's polish fixed points are not unique.
@@ -1105,7 +1104,7 @@ Every pair in `2002-batch/clashes.md` has a measured row or a stated reason it w
     before, and Yue holds warnings that fire on a tuned threshold (`docs/rulings.md`, 2026-11-16).
     The counter-reading: no threshold moves, no suite case fires, and only a caller who asks for
     the check meets it. The shift lead decides whether it goes to him before the merge.
-    *Settled by Claude on 2026-12-23, not ruled by Yue:* § Inherited has the call.
+    *Yue ruled on 2026-12-23 that it goes in as built:* § Inherited has the call.
   - *Synced with main in a stack's merge commit.* `report-thresholds` lands as 1.24. The held-azimuth
     test leaves the moment of its nuclear start undecided (`vary=None`), since a row set to refine must
     now be freed by some stage (WP-2341).
