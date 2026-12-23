@@ -4412,7 +4412,7 @@ ROWS: tuple[Row, ...] = (
                   "first and no threshold (sequential.py _code_counts), the codes of "
                   "NOT_A_SERIES_FINDING left out (a fact about two codes that report how a "
                   "pattern was measured) and those of PLACED_IN_ITS_PATTERN counted on no path "
-                  "(their where is a 2theta span or a file line, which no two patterns share, so "
+                  "(their where is a 2theta span or a file line, which usually differs between patterns, so "
                   "on it one property of every file read as rows of 1 of N; WP-2373). It replaces SEQUENTIAL_PERSISTENT_FINDING, whose "
                   "half cut and five-pattern minimum had no measurement behind them and kept "
                   "planted's FLOOR_HIT, 63 of 248, silent. The summary prints one line naming "
@@ -5094,6 +5094,24 @@ ROWS: tuple[Row, ...] = (
                   "fragments.COLLINEAR_TOL (tier 1 on main); the factor 2 is a margin over that "
                   "test and moves a bound by at most 1.15e-4 degrees, below any angle esd; "
                   "WP-1814, review of #1665")),
+    Row("rietx.crystallography.fragments.ZMATRIX_REBUILD_TOL", "constant", tier=1, value=0.0001,
+        evidence=("numerical floor on how far Z-matrix lines measured off positions may put an "
+                  "atom from its place: placed again and laid on the original by a proper "
+                  "rotation, lines that miss by more than 1e-4 A are refused naming the reference "
+                  "triple (check_placement; to_zmatrix and bodies.zmatrix_body_from_atoms). "
+                  "Positions, not distances: a half-plane turned by 180 deg gives a mirror image "
+                  "with every distance kept (tests/test_fragments.py::"
+                  "test_a_reference_triple_that_mirrors_an_atom_is_refused). Arithmetic: the 0/180 "
+                  "deg write moves an atom by r*COLLINEAR_TOL, 1-2e-6 A, and a triple at sine s "
+                  "magnifies it by 1/s, so the refusal starts near s = 1e-2. Measured on random "
+                  "fragments with atoms planted off lines: every triple above s = 0.1 put atoms "
+                  "within 7e-6 A (10011 fragments), s of 1e-6 to 1e-5 missed by angstroms, and the "
+                  "writer's own choice by at most 6e-6 A (6084); a tree-built body missed by up to "
+                  "0.51 A (53 of 7310 past the bar). A coordinate typed to three decimals in A is off "
+                  "by 5e-4 A already (RIGID_BODY_INVARIANCE_TOL's own arithmetic). A cut on the "
+                  "angle instead would refuse templates that rebuild to rounding (::"
+                  "test_given_references_pass_wherever_the_lines_rebuild_the_fragment, ::"
+                  "test_whatever_to_zmatrix_returns_rebuilds_the_fragment); WP-1813")),
     Row("rietx.crystallography.fragments.ZMATRIX_R_FLOOR", "constant", tier=1, value=1e-06,
         evidence=("arithmetic: zmatrix_points refuses r <= 0, so a refined length's box stops "
                   "above 0, at MARCH_R_MIN's 1e-6 where every placement and tangent is finite "
