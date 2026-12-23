@@ -2157,8 +2157,8 @@ class DistortionRefusal:
     operations spglib found in the magnetic cell for the parent's atoms moved
     along a generic displacement the isotropy group keeps, or ``None`` where
     spglib named no space group.  ``operations`` is the isotropy group's own
-    count there.  A child is refused only when every draw disagrees with it,
-    and ``code`` is one of three, chosen from all the draws, never from the
+    count there.  A drawn child is refused only when every draw disagrees with
+    it, and ``code`` is one of three, chosen from all the draws, never from the
     last alone.  They are refusal prefixes, not ``Diagnostic`` codes:
 
     * ``DISTORTION_CHILD_SMALLER`` — at least one draw spglib identified kept
@@ -2171,7 +2171,11 @@ class DistortionRefusal:
       operations than the isotropy group.  An accidental extra operation
       survives a draw by chance, but a genuine one, which these atoms cannot
       break, survives every draw: the atoms cannot realise the direction's
-      group, so its child is not this candidate's.
+      group, so its child is not this candidate's.  Or the atoms carry the
+      irrep only as the uniform translation of the whole structure, at Γ,
+      which keeps every operation of the parent and is no mode of the basis
+      (:func:`_only_translates`).  That is a count and needs no draw, so
+      ``draws`` is empty.
     * ``DISTORTION_CHILD_UNIDENTIFIED`` — spglib named no space group on any
       draw, so no standard setting can be stated.
 
@@ -2190,6 +2194,46 @@ class _ChildRefused(ValueError):
     def __init__(self, refusal: DistortionRefusal):
         super().__init__(refusal.message)
         self.refusal = refusal
+
+
+def _only_translates(parent, parent_group, candidate: MagneticCandidate) -> bool:
+    """Whether the parent's atoms carry the candidate's irrep only as a uniform translation.
+
+    At Γ the three uniform translations span the polar vector representation,
+    and they are taken out of the mode basis (``representation.distortion``,
+    convention 3).  An irrep the displacements of all the parent's atoms
+    together hold no more often than that vector does has no mode left, so no
+    distortion of these atoms is driven by it: the acoustic modes of a
+    factor-group analysis, Rousseau, Bauman & Porto (1981), *J. Raman
+    Spectrosc.* **10**, 253.  Both counts are character inner products,
+    integers, so nothing is tuned.  It is asked of every atom of the parent,
+    not of the sites the candidates were built from, since two atoms that
+    carry the irrep once each move against each other.
+    """
+    from ..representation.distortion import _irreps_and_representations
+
+    if not _irreps.equivalent_kvectors(parent_group, candidate.k, (0, 0, 0)):
+        return False
+    irreps, representations = _irreps_and_representations(
+        parent_group, candidate.k,
+        [(float(a.x.value), float(a.y.value), float(a.z.value)) for a in parent.atoms])
+    index = [ir.label for ir in irreps].index(candidate.irrep_label)
+    held = sum(_modes.decompose(rep, irreps).multiplicities[index] for rep in representations)
+    little = irreps[index].little
+    vector = np.trace(_modes.vector_representation(little.rotations, "polar"), axis1=1, axis2=2)
+    return held == round(np.vdot(irreps[index].characters, vector).real / little.order)
+
+
+def _translation_refusal(candidate: MagneticCandidate) -> DistortionRefusal:
+    """The refusal of an irrep the atoms carry only as a translation (:func:`_only_translates`)."""
+    code = "DISTORTION_CHILD_LARGER"
+    k = tuple(str(c) for c in candidate.k)
+    return DistortionRefusal(
+        code=code, draws=(), operations=len(_colourless_operations(candidate.group)),
+        message=(f"{code}: the only displacement of the parent's atoms along {candidate.label} "
+                 f"at k = {k} is the uniform translation of the whole structure, which keeps "
+                 "every operation of the parent: these atoms cannot realise the direction's "
+                 "group, so its child is not this candidate's"))
 
 
 def _draw_text(n: int | None) -> str:
@@ -2575,7 +2619,8 @@ def distortion_candidates(parent, k, sites=None) -> tuple[DistortionCandidate, .
     every draw: ``DISTORTION_CHILD_SMALLER`` when a draw kept fewer operations
     than the group (a miss of the probe's tolerance, not of the atoms),
     ``DISTORTION_CHILD_LARGER`` when every draw spglib identified kept more
-    (the atoms cannot realise the group), and
+    (the atoms cannot realise the group) or, with no draw taken, when the atoms
+    carry the irrep at Γ only as a uniform translation (#2509), and
     ``DISTORTION_CHILD_UNIDENTIFIED`` when spglib named no group on any draw.
     """
     from ..representation.distortion import (
@@ -2624,6 +2669,8 @@ def distortion_candidates(parent, k, sites=None) -> tuple[DistortionCandidate, .
     out = []
     for cand, on in found.values():
         try:
+            if _only_translates(parent, parent_group, cand):
+                raise _ChildRefused(_translation_refusal(cand))
             symbol, big, small, _ = _standard_child(parent, parent_group, cand, metric_p)
         except _ChildRefused as refused:
             out.append(DistortionCandidate(candidate=cand, child=None, transform=None,

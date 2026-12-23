@@ -983,3 +983,87 @@ def test_a_chiral_child_keeps_the_parents_handedness():
     assert chiral.refusal is None
     assert chiral.child.space_group == "P 32"
     assert np.linalg.det(chiral.transform[0]) == pytest.approx(2.0)
+
+
+# --------------------------------------------------------------------------
+# #2509: an irrep the parent's atoms carry at Γ only as the uniform
+# translation.  The basis takes the translation out, so the child had no
+# component of its own irrep and the call raised "this is a bug" wherever the
+# other irreps' modes kept the isotropy group and the probe let it through.
+# --------------------------------------------------------------------------
+
+def _hexagonal(space_group, a, c, *sites):
+    return rx.Phase(name="hex", space_group=space_group, cell=_cell(a, a, c, gamma=120.0),
+                    atoms=[_atom(label, label, *xyz) for label, xyz in sites])
+
+
+#: Vibrations of each orbit at Γ by class (A, B, E1, E2 of the sixfold; g, u of
+#: the inversion), acoustic modes included.  Four atoms on a threefold axis
+#: (site group 3, 3m or 32 in class 6/m or 6/mmm): the displacement along the
+#: axis gives each one-dimensional class once and the (x, y) pair each E once.
+#: h.c.p. (2c, 6̄m2):
+#: the one Raman line E2g, B2g, and the acoustic A2u + E1u.  2H-MoS₂ is the sum
+#: of Mo on 2c and S on 4f: A1g + 2A2u + 2B2g + B1u + E1g + 2E1u + 2E2g + E2u,
+#: Verble & Wieting (1970), *Phys. Rev. Lett.* **25**, 362.
+_FOUR = dict(Ag=1, Au=1, Bg=1, Bu=1, E1g=1, E1u=1, E2g=1, E2u=1)
+_TWO = dict(Au=1, Bg=1, E1u=1, E2g=1)
+_MOS2 = {name: _FOUR.get(name, 0) + _TWO.get(name, 0) for name in _FOUR}
+THIRD = (1 / 3, 2 / 3)
+
+
+def _class_names(space_group):
+    """{irrep label: its class} from the characters of the sixfold and the inversion at Γ."""
+    irreps = I._irreps.small_irreps(space_group, K_GAMMA)
+    rotations = irreps[0].little.rotations
+    six = next(i for i, r in enumerate(rotations)
+               if round(np.linalg.det(r)) == 1 and np.trace(r) == 2)
+    inversion = next(i for i, r in enumerate(rotations) if np.array_equal(r, -np.eye(3)))
+    letter = {2: "A", -2: "B", 1: "E1", -1: "E2"}
+    return {ir.label: letter[round(2 * ir.characters[six].real / ir.dimension)]
+            + ("g" if ir.characters[inversion].real > 0 else "u") for ir in irreps}
+
+
+@pytest.mark.parametrize(("space_group", "sites", "k", "expected"), [
+    pytest.param("P 63/m", [("Ca", (*THIRD, 0.00191))], K_GAMMA, _FOUR, id="apatite-4f"),
+    pytest.param("P 63/m", [("Ca", (*THIRD, 0.1))], (0, 0, 1), _FOUR, id="apatite-4f-k001"),
+    pytest.param("P 63/m", [("Ca", (0, 0, 0.1))], K_GAMMA, _FOUR, id="P63m-4e"),
+    pytest.param("P 63/m m c", [("S", (*THIRD, 0.06))], K_GAMMA, _FOUR, id="P63mmc-4f"),
+    pytest.param("P 6/m", [("Ca", (*THIRD, 0.1))], K_GAMMA, _FOUR, id="P6m-4h"),
+    pytest.param("P 63/m c m", [("Ca", (*THIRD, 0.0))], K_GAMMA, _FOUR, id="P63mcm-4d"),
+    pytest.param("P 63/m m c", [("Mg", (*THIRD, 0.25))], K_GAMMA, _TWO, id="hcp"),
+    pytest.param("P 63/m m c", [("Mo", (*THIRD, 0.25)), ("S", (*THIRD, 0.621))], K_GAMMA,
+                 _MOS2, id="MoS2"),
+])
+def test_an_irrep_carried_only_as_a_translation_is_refused(space_group, sites, k, expected):
+    """#2509: refused where the class occurs once and is acoustic; every other class as before.
+
+    The class counts are the factor-group analysis above, written by hand, never
+    this package's.  Main raised on every four-atom orbit; MoS₂ is the control, whose two
+    orbits move against each other, so no class is a translation alone.
+    """
+    cands = I.distortion_candidates(_hexagonal(space_group, 3.2, 12.3, *sites), k)
+    names = _class_names(space_group)
+    assert {names[c.irrep] for c in cands} == set(expected)
+    acoustic = {"Au", "E1u"}
+    for c in cands:
+        name = names[c.irrep]
+        translates = name in acoustic and expected[name] == 1
+        assert (c.refusal is not None and c.refusal.draws == ()) == translates, c.label
+        if translates:
+            assert c.refusal.code == "DISTORTION_CHILD_LARGER" and c.child is None
+            assert "uniform translation" in c.refusal.message
+            assert c.refusal.operations == len(I._colourless_operations(c.candidate.group))
+        elif c.refusal is None:
+            # the general direction keeps every copy but the translation's
+            optical = expected[name] - (name in acoustic)
+            rows = len(c.candidate.direction.subspace)
+            assert optical * rows <= c.driving.n_modes <= optical * (2 if name[0] == "E" else 1)
+
+
+@pytest.mark.parametrize("k", [(0, 0, Fraction(1, 2)), (Fraction(1, 2), 0, 0)], ids=["A", "M"])
+def test_off_gamma_no_irrep_is_a_translation(k):
+    """The siblings of #2509 at the other k of the call's fence: nothing is refused as one."""
+    cands = I.distortion_candidates(_hexagonal("P 63/m", 9.37, 6.89, ("Ca", (*THIRD, 0.1))), k)
+    assert cands
+    for c in cands:
+        assert c.driving.n_modes if c.refusal is None else c.refusal.draws, c.label
