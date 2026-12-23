@@ -41,37 +41,40 @@ Each was put to a blind `decision-check` agent before the build. It sent none to
   a Biso. Passed over: 1 %, which keeps every Kα fit's bits and doubles the bias; 0.25 %; share
   and warn. A structure factor on every line always is the exact answer. It adds 9 % to the
   Jacobian of an ordinary Cu doublet (48.1 to 52.5 ms on cpd-2, 34 columns).
-- **Open, for Yue: should Kα1 and Kα2 stop sharing altogether?** The generality judge found that
-  the cut-off costs more, in esd, than the 0.1 esd the closing stage is held to. At 10⁴ counts in
+- **Kα1 and Kα2 keep sharing below 0.5 % of Z.** *Settled by Claude 2026-12-23 under Rule 5,
+  Intent and Arithmetic accuracy.* Sharing moves a simulated weight fraction by at most
+  0.075 wt %, about 1/80 of the spread between laboratories. No measured pattern held moves by
+  more than 0.026 esd in a quantity that has a reference. The alternative is an |F|² for every
+  line, which moves the default fit of every Kα doublet. An independent checker leaned to that
+  alternative before the weight-fraction shift was measured. The generality judge found that the
+  cut-off costs more, in esd, than the 0.1 esd the closing stage is held to. At 10⁴ counts in
   the strongest peak the scale of Gd₂O₃ moves by 0.9 esd on Cu Kα, CoO and NiO by 0.6, CeO₂ by
   0.1, and ZrO₂ on Mo Kα by 1.4. The bias does not shrink as counts grow. Exact is one constant
-  (`LINE_SHARE_TOL = 0`) and costs the 9 %. It moves the answer of every Kα doublet fit, which is
-  a changed default, so it is Yue's. This WP ships 0.5 %, which moves no Cu fit.
-  Measured since, and still open (2026-12-23):
+  (`LINE_SHARE_TOL = 0`) and costs the 9 %. At 0.5 % no Cu fit that ran before moves.
+  Measured (2026-12-23):
   - *Cu doublet mixtures*, simulated with exact lines and fitted both ways, 20–110° 2θ. Sharing
     moves a weight fraction by at most 0.06 wt % (NiO or Co₃O₄ beside corundum) and 0.075 wt %
-    (Gd₂O₃ beside CeO₂). That is up to 0.3 esd at 10⁴ counts in the strongest peak and 0.8 esd at
-    10⁵. The control, fluorite beside corundum, moves by 0.0014 wt %. The largest Biso shift is
+    (Gd₂O₃ beside CeO₂). That is up to 0.31 esd at 10⁴ counts in the strongest
+    peak and up to 0.80 esd at 10⁵. The control, fluorite beside corundum, moves by 0.0014 wt %. The largest Biso shift is
     0.023 Å², under 0.5 esd. The round robin's participants spread by about 6 wt % on a major phase.
   - *The acceptance fits* move by at most 0.026 esd, and their time by 1 to 7 %.
   - *Side effects of 0*: the FullProf writer would refuse every Cu doublet unless its own cut-off
     stays at 0.5 %, and the scale–Biso hold (next item) would stop firing for every Kα doublet.
-  - An independent checker leaned to exact everywhere once the side effects are repaired. Nothing
-    is settled: it moves a default.
-- **Open, for Yue: the scale–Biso hold on a source with a split line.** rietx holds a phase's
+- **No new hold for a Biso that only split lines separate from the scale.** *Settled by Claude
+  2026-12-23, and a blind check agreed.* A release at 3 esd would be an automatic action on a tuned
+  threshold, which the ruling of 2026-11-16 (`docs/rulings.md` § Triggers) turns down.
+  `FLAT_DIRECTION` warned in 20 of 20 trials. rietx holds a phase's
   Biso where the range cannot tell it from the scale, by a rounding-level test (6.3e-8). Two sites
   on two reflections used to read 1e-12. With a split line they read 2e-4 to 5e-3, so Biso
   refines. That holds for Cu Kβ and for all eight Kα doublets of § What the brief had wrong. Every
   such fit tried returned the truth within 3 esd and fired `FLAT_DIRECTION`. On 24.5–33° a
   corundum, zincite and fluorite mixture reports fractions at ±60 to ±1100 wt %, where the scan with
   no Kβ declared reports ±0.2 to ±0.4 for a Biso held at the value handed in.
-  *Kept as built by Claude 2026-12-23*, on a blind check. A near-ridge above the cut is left free
+  A near-ridge above the cut is left free
   by design (WP-1534: "the honest esd elsewhere"), and fluorite on 25–50° reads worse with one
   line, its scale at 0.02 of its esd. Probing with line 0's factors on every line freezes a Biso the
-  split lines do measure: NiO at 10⁶ counts gives its scale to 4 %. The repair that keeps
-  both sides also releases Biso where the split lines put the scale past 3 of its esds. That is an
-  automatic action on a threshold, which `docs/rulings.md` sends to him. It is written and
-  tested. With exact lines on the Kα doublet it returns that mixture's ±0.2 to ±0.4 wt %, where
+  split lines do measure: NiO at 10⁶ counts gives its scale to 4 %. The repair passed over keeps
+  both sides, by releasing Biso where the split lines put the scale past 3 of its esds. With exact lines on the Kα doublet it returns that mixture's ±0.2 to ±0.4 wt %, where
   the fit without it reports ±700 to ±16 500.
 - **Le Bail, Pawley and *hkl* phases look up no f′ at all.** Their intensities are not computed
   from atoms.
@@ -94,7 +97,7 @@ Cu, At at Mo, and Ru and Pu at Ag stay refused, because a line sits inside an ed
 table.
 
 It also asked whether the near-edge warning covers a second line. No such warning exists on any
-path: `dispersion.near_edge` has no caller, and PR #2524 removes its constant. Cu Kβ lies 74 eV
+path: `dispersion.near_edge` has no caller, and PR #2524 removed its constant. Cu Kβ lies 74 eV
 below the Cu K edge. The Theory page says so, and no warning was built.
 
 ## Non-goals
