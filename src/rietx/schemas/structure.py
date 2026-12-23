@@ -1071,7 +1071,7 @@ class TetherRestraint(Base):
     """A one-sided distance restraint: zero inside ``max_distance``, linear outside.
 
     TOPAS's ``Distance_Restrain_Keep_Within`` (Coelho, *TOPAS-Academic V6
-    Technical Reference*, 2016, p. 159; the program: Coelho 2018, *J. Appl.
+    Technical Reference*, 2015, p. 159; the program: Coelho 2018, *J. Appl.
     Cryst.* 51, 210) as a residual row √weight·max(0, d − max_distance)/sigma (WP-1809):
     a free atom held near a body (a counter-ion beside an anion) without fixing the
     distance.  Images as :class:`BondRestraint`.
@@ -1090,7 +1090,7 @@ class AntiBumpRestraint(Base):
     """A one-sided distance restraint: zero beyond ``min_distance``, linear inside.
 
     TOPAS's ``Distance_Restrain_Keep_Out`` / ``AI_Anti_Bump`` (Coelho,
-    *TOPAS-Academic V6 Technical Reference*, 2016, pp. 118–121, 159; Coelho
+    *TOPAS-Academic V6 Technical Reference*, 2015, pp. 118–121, 159; Coelho
     2018, *J. Appl. Cryst.* 51, 210) as a residual row
     √weight·min(0, d − min_distance)/sigma (WP-1809).  A pair list is
     **explicit** — each row names its two atoms and the image — and
@@ -1119,7 +1119,7 @@ class PlanarityRestraint(Base):
     Bergman 1959, *Acta Cryst.* 12, 600).  The rows' sum of squares is that
     eigenvalue, Σdₖ², so the term is order-free and needs no reference
     triple.  TOPAS's ``Flatten`` and ``AI_Flatten`` restrain the same
-    geometry (Coelho, *TOPAS-Academic V6 Technical Reference*, 2016, pp. 119,
+    geometry (Coelho, *TOPAS-Academic V6 Technical Reference*, 2015, pp. 119,
     159, which also asks for more than three sites); here the rows are the
     signed distances themselves, so the penalty is smooth at the plane.
 

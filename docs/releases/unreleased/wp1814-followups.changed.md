@@ -4,4 +4,6 @@
   through an angle or a dihedral from the dummy's own reference; in a flat group it is also the
   length or angle of an in-plane dummy used only for dihedrals. Such an internal used to run and
   come back with no esd and a `RIGID_BODY_UNSUPPORTED` warning after the fit. Hold it, as the
-  message says. A dummy's length tied to an internal that moves an atom is not refused.
+  message says. An internal tied to a variable is judged through the variable, and the message
+  then names the variable to hold. It is not refused where the variable also drives an atom or
+  another parameter.

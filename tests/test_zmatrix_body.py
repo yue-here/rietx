@@ -534,6 +534,47 @@ def test_a_direction_dummys_length_is_refused_though_its_reach_is_not_empty():
             _refusal(s, [f"{B0}.zmatrix.3.angle"])
 
 
+def test_an_inert_length_tied_to_a_variable_is_refused():
+    """#2235 round 1: a tied internal has no column of its own, and its
+    variable's row in **C** is not something the model reads.  Both kinds of
+    inert length are refused through the variable, and the fix names it:
+    holding the tied row would leave the variable free."""
+    for dummies, lines, why in (
+            ((8,), [*BRANCHED, ("X", 0, 1.0, 1, 90.0, 2, 30.0)], "every line it places"),
+            ((8,), [*BRANCHED, ("X", 0, 1.0, 1, 90.0, 2, 30.0),
+                    ("H", 0, 1.0, 8, 109.5, 1, 60.0)], "only as a direction")):
+        ref = _tied_to_a_variable(lines, dummies)
+        with pytest.raises(ValueError, match=rf"^RIGID_BODY_INERT_INTERNAL: .*{why}.* "
+                           r"hold it \(Refinement\.hold\('vars\.L'\)\)$"):
+            _fit_the_variable(ref)
+
+
+def test_a_variable_that_also_moves_something_is_not_inert():
+    """The dead length is one row of the column.  An atom's length in the same
+    body, or an expression tie reading the variable, gives the column a
+    gradient, so neither is refused."""
+    lines = [*BRANCHED, ("X", 0, 1.0, 1, 90.0, 2, 30.0)]
+    ref = _tied_to_a_variable(lines, (8,))
+    ref.tie(f"{B0}.zmatrix.7.r", "vars.L")
+    _fit_the_variable(ref)
+    for dummies_lines in (lines, [*lines, ("H", 0, 1.0, 8, 109.5, 1, 60.0)]):
+        ref = _tied_to_a_variable(dummies_lines, (8,))
+        ref.tie("phases.0.atoms.0.biso", expression="2 * L")
+        _fit_the_variable(ref)
+
+
+def _tied_to_a_variable(lines, dummies):
+    ref = Refinement(zbody_structure(lines, dummies=dummies), INS, history=False)
+    ref.add_variable("L", 1.0, vary=True)
+    ref.tie(f"{B0}.zmatrix.8.r", "vars.L")
+    return ref
+
+
+def _fit_the_variable(ref):
+    ref.fit(synthesize(ref.structure),
+            plan=RefinementPlan(stages=[Stage("L", ["vars.L"], max_iter=2)]))
+
+
 def test_a_site_body_may_not_move_an_atom_on_its_site():
     """M14 (1807's torsion rule): PbSO₄'s SO₄ on the Pnma mirror, rooted at S2.
     O3 is on the mirror; O5 is general and its image is the space group's."""
@@ -646,7 +687,8 @@ def test_the_joint_runner_refuses_a_free_internal_that_parts_a_stand_in():
     data = [synthesize(s), synthesize(s, seed=4)]
     joint = JointRefinement(s, [INS, INS.model_copy(deep=True)])
     plan = RefinementPlan(stages=[Stage("z", [f"{B0}.zmatrix.1.r"])])
-    with pytest.raises(ValueError, match=r"^RIGID_BODY_NOT_INVARIANT: .* line 3 \(dummy\)"):
+    with pytest.raises(ValueError, match=r"^RIGID_BODY_NOT_INVARIANT: .* line 3 \(dummy\).* "
+                       r"hold it \(JointRefinement\.hold\('phases"):
         joint.fit(data, plan=plan)
 
 

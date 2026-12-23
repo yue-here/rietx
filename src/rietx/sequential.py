@@ -1694,12 +1694,14 @@ class SequentialRefinement:
         # what a window in another process draws a series from (WP-2391)
         record = runs.recorder_of(stream)
         if record is not None:
+            header_relative, header_angles, _ = _series_paths(self.structure,
+                                                              self.instrument)
             record.write_series(
                 "header", patterns=patterns, labels=names, xs=xs, x_label=x_label,
                 direction=direction, mode=mode, carry=self.carry,
                 n_stages=len(base_plan.stages), limits=two_theta_limits,
-                relative=_relative_paths(self.structure, self.instrument),
-                angles=_angle_paths(self.structure, self.instrument),
+                relative=header_relative,
+                angles=header_angles,
                 **self._numbering.stamp())
         entries, results, trees, models, failures, _ = self._chain(
             order, patterns, names, xs, mode, base_plan, ladder,

@@ -4423,7 +4423,7 @@ class GuiSession:
         member.  Nothing is parsed here: a member is read on first use, and
         its fingerprint checked then (:meth:`_series_read`).
         """
-        from ..sequential import _angle_paths, _relative_paths
+        from ..sequential import _series_paths
 
         tokens: dict[Path, Any] = {}
         prints: dict[tuple, str] = {}
@@ -4496,8 +4496,8 @@ class GuiSession:
                 tree = self._series_tree(run, k)
                 if tree is not None:
                     state = tree[row.node_id].state
-                    run["relative"] = _relative_paths(state.structure, state.instrument)
-                    run["angles"] = _angle_paths(state.structure, state.instrument)
+                    run["relative"], run["angles"], _ = _series_paths(
+                        state.structure, state.instrument)
                     break
         with self._cond:
             self._series = setup
