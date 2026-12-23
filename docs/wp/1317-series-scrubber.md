@@ -287,6 +287,11 @@ file." Whether it is a precedent for other stored files was not said.
 
 ## Handover log
 
+- **2026-12-23** — PR #2365 merged as `73fb5dcf5`: GUI graphs read their colours from the theme
+  with no literal fallback, so a drifted copy can no longer be drawn. No colour changes on screen.
+  Entry from the 2026-12-23 merge round, docs only. It replaces the "Open PR" line of the entry
+  below. *Next:* unchanged, that entry's two items.
+
 - **2026-12-22** — a repair (ghostshift runner, close-only PR #2491). The log stopped at
   2026-11-22, so the session-start scan flagged this WP. The entry below reconstructs what
   merged since. This repair changed the Status line, the two entries and the WP index. Tasks 4

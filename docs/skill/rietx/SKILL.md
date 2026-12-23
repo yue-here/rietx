@@ -38,7 +38,7 @@ How to drive `rietx` on real data: the order of work, and the checks before you 
 | §6 something declined to answer | [abstention](references/abstention.md) |
 | §8 a result that makes no sense | [surprises](references/surprises.md) |
 | §9 a converged fit whose report suggests nothing, or several branches to choose between | [history](references/history.md) |
-| §9b a ramp or a sweep, or several patterns in one joint fit | [series](references/series.md) |
+| §9b a ramp or a sweep, or several patterns in one joint fit | [series](references/series.md), [api-series](references/api-series.md) |
 | §9c a screen, a tray of specimens or a pool of fits, before launch | [batch](references/batch.md), [operating](references/batch-operating.md), [api-batch](references/api-batch.md) |
 | §9d a human watching, or with the project open in `rietx gui`, or a finished run on disk | [watching](references/watching.md) |
 
@@ -112,8 +112,8 @@ Free parameters in groups, cumulatively, each group converged before the next (M
 Judge in this order. Act on each warning `ref.summary(deliverable=…)` prints in full, then grep its code. The fields: [judging](references/judging.md).
 
 8. **Status and guards first.** `result.usable` is false when the fit did not converge or carries an `"error"` diagnostic: read no value from it. Then `result.diagnostics`, then `result.statistics.max_shift_over_esd`. Above 0.1 under `converged`, a direction is still walking: bound it, or find its correlated partner (rule 6).
-9. **Read the difference curve by region**: `report.regions` (local Rwp, χ² share) and `cumulative_chi2_breakpoints`.
-10. **Read `report.unmatched`.** `unmatched_obs` is a missing phase, unless `flank.on_flank` (abstention.md). `unmatched_calc` is a modelled phase that is absent, or an absence error; read it in Rietveld mode only. `result.tick_hkl` names `result.ticks` by index.
+9. **Read the difference curve by region**: `report.regions` (local Rwp, χ² share) and `cumulative_chi2_breakpoints`; TOF: `tof_regions` alone.
+10. **Read `report.unmatched`** (TOF: `tof_unmatched`). `unmatched_obs` is a missing phase, unless `flank.on_flank` (abstention.md). `unmatched_calc` is an absent modelled phase or an absence error; read it in Rietveld mode only. `result.tick_hkl` names `result.ticks` by index.
 11. **Check that the values are possible**: no negative Biso, no occupancy above 1, no cell moved further than its start could have been off, no non-ellipsoid ADP. Read the bonds and angles in `result.geometry` too, which nothing scores. A `None` esd means no covariance or fixed by symmetry, never zero.
 12. **Quote each esd with its trio.** Every esd already carries `statistics.esd_inflation`. Pass on `report.identifiability`'s raw χ²_red, the inflation and Durbin-Watson beside it.
 13. **Settle an exchange by a swap.** An `exchangeable=True` row in `report.identifiability.exchanges` (or a `.soft_modes` entry) says a held parameter may carry the same signal as a free one. `rx.report.compare_rivals(ref, data, finding)` fits each member alone, the other at its null. If max(r, 1/r) of its `chi2_ratio` r (held over partner) is at least `rx.report.RIVAL_DECISIVE_MIN_CHI2_RATIO` (1.10), adopt the winner without caveat, unless its value is unphysical (§2). Below it, declare the pair unresolved or settle it by protocol. Never free both in one fit: that rides §3's ridge to a better Rwp. `result.statistics.identifiability_clause` carries the sentence to quote.
@@ -133,7 +133,7 @@ Judge in this order. Act on each warning `ref.summary(deliverable=…)` prints i
 
 | Deliverable | Rows that decide it | Stop when |
 |---|---|---|
-| Phase ID | `report.unmatched` (`unmatched_obs`); `report.lebail_gap.ratio`, Rietveld Rwp over Le Bail Rwp: ≫ 1 means every line is indexed and the intensity model is what misfits | no strong unmatched observed peak. `abstained_kind="resolution_limited"` does not block it |
+| Phase ID | `unmatched_obs` (rule 10); `report.lebail_gap.ratio`, Rietveld over Le Bail Rwp: ≫ 1: every line indexed, the intensity model misfits | no strong `unmatched_obs`. `abstained_kind="resolution_limited"` does not block it |
 | QPA | `result.qpa.phases` (`weight_fraction`, `zmv`); `report.background` absorption first, then absorption geometry, then impossible values. A large gap ratio means wrong fractions | fractions stable under a change of background flexibility, `worst_absorption` under its threshold, no unresolved scale or ZMV code, no trace-phase `ref.profile_fraction` finding. The esd is precision, not accuracy ([judging](references/judging.md)) |
 | Microstructure | `result.microstructure`: size (Å), Δd/d, `size_agreement`; the report's `separable`; `SIZE_UNUSUALLY_SMALL`, `STRAIN_UNUSUALLY_LARGE`, `BOUND_HIT` | `separable` is not `False` and the readings agree. Quote the size as an order of magnitude with its `scherrer_k`. `False` asks for a wider 2θ range |
 | Structure | all of §4, plus `report.texture`, `report.strain`, restraint tension, ADP positive-definiteness, `report.identifiability.exchanges` | the three stop conditions (§10), with every `exchangeable` row swapped (rule 13) |

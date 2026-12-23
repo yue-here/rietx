@@ -78,6 +78,9 @@ interface Entry {
   after?: string;
   /** a head move made in History */
   jump?: true;
+  /** the edits an Apply left pending, and the Apply's own node, whose head
+   *  move is still to be reported */
+  over?: string;
 }
 
 /** The keys whose values differ between two states, as one comparable string:
@@ -162,7 +165,14 @@ export class WindowUndo {
   moved(before: string, after: string, jump = false): void {
     const entry: Entry = { owner: HEAD, before: JSON.stringify(before), after: JSON.stringify(after) };
     if (jump) entry.jump = true;
+    // the Apply's own node reported after the edits it left pending were
+    // recorded goes under them, since a pending edit is taken back first
+    const over: Entry[][] = [];
+    while (!jump && this.past.at(-1)?.[0].over) over.unshift(this.past.pop()!);
     this.push(entry, false);
+    this.past.push(...over);
+    // a move past the Apply's node, or one that jumps, ends the wait for it
+    for (const [e] of this.past) if (jump || e.over === entry.after) delete e.over;
     this.last = { owner: "", keys: "", at: -Infinity };
   }
 
@@ -170,7 +180,7 @@ export class WindowUndo {
    *  jump. The run frame can report History's checkout before History says
    *  it made it, so `moved` has already recorded the move unmarked. */
   markJump(after: string): void {
-    const top = this.past[this.past.length - 1];
+    const top = this.past.filter((step) => !step[0].over).at(-1);
     if (top?.length === 1 && top[0].owner === HEAD && top[0].after === JSON.stringify(after)) {
       top[0].jump = true;
     }
@@ -202,6 +212,17 @@ export class WindowUndo {
     this.past = keep(this.past);
     this.future = keep(this.future);
     this.last = { owner: "", keys: "", at: -Infinity };
+  }
+
+  /** An Apply took the owner's edits and `state` is what it left pending, made
+   *  while it was on its way: one step, whatever the steps before it were.
+   *  `node` is the head the Apply made, where that move is not recorded yet. */
+  applied(owner: string, state: unknown, at: number, node: string | null = null): void {
+    this.reset(owner, null);
+    if (state == null) return;
+    this.now.set(owner, JSON.stringify(state));
+    this.record(owner, "null", JSON.stringify(state), at, false);
+    if (node) this.past[this.past.length - 1][0].over = JSON.stringify(node);
   }
 
   /** Take `state` as what a state owner now holds, recording nothing: the

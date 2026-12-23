@@ -230,6 +230,71 @@ def _stored_atom_references(pending: Sequence[Any]) -> list[Diagnostic]:
     return out
 
 
+def _stored_moment_ions(pending: Sequence[Any], head: str | None) -> list[Diagnostic]:
+    """Name each moment site a stored structure leaves with a bare ion.
+
+    1.14.0 read a bare ``Moment(ion="Fe")`` as the element's most common ICSD
+    ion and saved it as written.  This release refuses a bare ion (the
+    2026-12-20 ruling), and an old file always opens (Yue's ruling of
+    2026-11-03), so the reader skips that check
+    (:data:`~rietx.schemas.common.STORED_DOCUMENT`) and this says so, once per
+    site, as ``HISTORY_MOMENT_ION_UNSTATED``.  No ion is picked or recorded: the
+    next fit, and every other ``Refinement.edit``, refuses the structure until
+    the ion is stated
+    (:meth:`~rietx.schemas.structure.Structure._refuse_unstated_moment_ions`).
+    The saved fit's numbers stay readable, and the message says which ion
+    1.14.0 fitted the label as, or that it refused the label.  A ``MAGNETIC_ION_ASSUMED`` note
+    1.14.0 stored with a node is quoted when the record holds one, as
+    information only; the record usually holds none, since that note went to
+    the fit's result and not to the history.  A ``warning``, since the next fit
+    refuses.  Said only for a site the **head** holds bare: where only an
+    earlier node does, the head states its ion and the next fit runs, so
+    nothing is owed, and a checkout of that node and a fit from it refuse with
+    the site named.
+    """
+    from ..crystallography.magnetic.form_factor import bare_label_error, stored_bare_ion
+
+    sites: dict[tuple[int, int, str, str], list[str]] = {}
+    said: dict[tuple[int, int], str] = {}
+    for item in pending:
+        if not isinstance(item, HistoryNode):
+            continue
+        for ip, j, label, ion in item.state.structure._unstated_moment_ions():
+            sites.setdefault((ip, j, label, ion), []).append(item.id)
+            for d in item.diagnostics:
+                if (d.code == "MAGNETIC_ION_ASSUMED"
+                        and d.where == [f"phases.{ip}.atoms.{j}.moment.ion"]):
+                    said.setdefault((ip, j), d.message)
+    out: list[Diagnostic] = []
+    for (ip, j, label, ion), nodes in sites.items():
+        if head not in nodes:
+            continue
+        held = (f"node {nodes[0]}" if len(nodes) == 1 else
+                f"{len(nodes)} nodes, {nodes[0]} to {nodes[-1]}")
+        recorded = (f" The ion 1.14.0 used is in the record, for information only: "
+                    f"{said[(ip, j)]}" if (ip, j) in said else "")
+        read_as = stored_bare_ion(ion)
+        used = ("Release 1.14.0 refused that label, so an earlier release saved it."
+                if read_as is None else
+                f"Release 1.14.0 fitted that label as {read_as!r}; a release before "
+                f"it did not read a bare label that way.")
+        out.append(Diagnostic(
+            level="warning", code="HISTORY_MOMENT_ION_UNSTATED",
+            where=[f"phases.{ip}.atoms.{j}.moment.ion"],
+            message=(f"site {label!r} (phases[{ip}].atoms[{j}]) in {held} states its "
+                     f"moment's ion as the bare {ion!r}, which this release refuses "
+                     f"and picks no ion for. The history opens as stored and its "
+                     f"saved numbers stay readable; the next fit, and every other "
+                     f"Refinement.edit, refuses until the ion is stated. {used} "
+                     f"{bare_label_error(ion).args[0]}{recorded}"),
+            suggestion=(f"State the ion on a copy and apply it: "
+                        f"copy = ref.structure.model_copy(deep=True); "
+                        f"copy.phases[{ip}].atoms[{j}].moment.ion = '<ion>'; "
+                        f"ref.edit(structure=copy)."),
+            value=float(len(nodes))))
+    return out
+
+
 def _earlier_tree_skipped(path: str | Path, n_trees: int, loaded_from: int,
                           header: TreeHeader, first: int, last: int,
                           n: int) -> Diagnostic:
@@ -479,10 +544,6 @@ class RefinementTree:
         notes.extend(_tie_stored_cells(steps))
         notes.extend(_merge_stored_twins(steps))
         notes.extend(_stored_atom_references(steps))
-        if end.torn:
-            notes.append(_last_line_skipped(path, last_line + 1, end.torn))
-        if diagnostics is not None:
-            diagnostics.extend(notes)
 
         tree = cls(header, path=path)
         tree._end = end
@@ -495,6 +556,12 @@ class RefinementTree:
         # each id once, where it first came, so a parent stands before its child
         tree.order = list(held)
         tree.nodes = {i: tree.nodes[i] for i in held}
+        # after the tree, since which node is HEAD decides how it reads
+        notes.extend(_stored_moment_ions(steps, tree.refs.get(HEAD)))
+        if end.torn:
+            notes.append(_last_line_skipped(path, last_line + 1, end.torn))
+        if diagnostics is not None:
+            diagnostics.extend(notes)
         return tree
 
     # -- mutation -------------------------------------------------------
