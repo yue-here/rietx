@@ -1,6 +1,6 @@
 # WP-2404 — the Claude Desktop extension
 
-Milestone: agent-access · Status: 🔄 2026-12-23 — the format and other programs' add-ons surveyed (draft PR #PRNUM); buttons or Python waits on the maintainer
+Milestone: agent-access · Status: 🔄 2026-12-23 — the format and other programs' add-ons surveyed (draft PR #2550); buttons or Python waits on the maintainer
 Depends on: 2403 (the key); 2398 (the window shows the offer); 2402 soft (which agent proposed)
 Priority: P2 2026-12-22 — was P3: WP-2403 and WP-2398 shipped, so the milestone's last piece can start
 
@@ -178,8 +178,11 @@ Milestone session 5 holds, as its row states, with the two trials' counts record
 
 ## Handover log
 
-- **2026-12-23** — task 1 done and task 2's brief written, by a ghostshift runner. Docs only, draft
-  PR #PRNUM.
+- **2026-12-23** — it is now known what an add-on for Claude Desktop can be, how a person would get
+  it, and what stands between it and a first proposal. A person installs a file by hand on macOS or
+  Windows, and Claude then works on a private copy of their project. The maintainer has a brief on
+  whether Claude may also run Python there. Nothing was built. Written by a ghostshift runner, docs
+  only, draft PR #2550.
 
   *Found.* The directory no longer takes this kind of file, and a plugin's local server is ignored
   in Chat, so the extension ships as a file people install by hand. Its tools reach the Code tab, by
