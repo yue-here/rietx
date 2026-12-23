@@ -6,8 +6,8 @@ structure parameters with their refinement keys, and ``.m41`` the powder
 profile and instrument parameters with theirs. :func:`read_jana` takes any one
 of the three (or the stem) and reads the set into a :class:`JanaModel`, which
 is what the files state and nothing seeded; :func:`to_structure` builds a
-:class:`~rietx.schemas.Structure` from it, carrying the refinement keys onto
-``vary``.
+:class:`~rietx.schemas.Structure` from it, whose parameters are all left to
+the plan.
 
 **Specification, and how thin it is.** Written from Jana's own documentation
 with every program source closed (``ATTRIBUTION.md`` row "Jana"):
@@ -51,10 +51,10 @@ digit per value, ``1`` refined and ``0`` fixed. On an atom's displacement line
 the ten keys cover occupancy, x, y, z, then U11..U23. REFINE's **automatic
 mode** ignores the ``.m40`` keys of everything except scales, occupancies and
 twin volumes and refines "all refinable parameters" (M98 p. 225, Table 13),
-and M98 gives ``autkeys 1`` as the default (p. 236). The keys are carried as
-written either way; a set that does not state ``autkeys 0`` in its REFINE
-section is reported (``JANA_KEYS_MAY_BE_IGNORED``), because then the file does not
-establish that its keys are the refined set.
+and M98 gives ``autkeys 1`` as the default (p. 236). The keys are kept on the
+model as written either way; a set that does not state ``autkeys 0`` in its
+REFINE section is reported (``JANA_KEYS_MAY_BE_IGNORED``), because then the
+file does not establish that its keys are the refined set.
 
 **Refused by name** (:class:`JanaError`), each a construct whose model a
 :class:`~rietx.schemas.Structure` cannot hold or this grammar cannot place:
@@ -949,22 +949,22 @@ def _report(model: JanaModel, diagnostics: list[Diagnostic]) -> None:
             message=(
                 (f"{named} states autkeys {model.autkeys} in its REFINE section: "
                  f"Jana's automatic mode, in which REFINE ignores the .m40 keys "
-                 f"of all but scales and occupancies, so the vary flags read "
-                 f"from them are not the set the Jana run refined."
+                 f"of all but scales and occupancies, so the keys on the "
+                 f"model are not the set the Jana run refined."
                  if model.autkeys is not None else
                  f"{named} does not state autkeys in a REFINE section, and the "
                  f"Jana98 manual gives automatic mode (autkeys 1) as the "
                  f"default, in which REFINE ignores the .m40 keys of all but "
-                 f"scales and occupancies; so the vary flags read from them may "
-                 f"not be the set the Jana run refined.")),
+                 f"scales and occupancies; so the keys on the model may not be "
+                 f"the set the Jana run refined.")),
             suggestion=("Check which parameters the Jana run refined before "
                         "reusing its protocol.")))
     if model.constraints:
         diagnostics.append(Diagnostic(
             level="warning", code="JANA_CONSTRAINTS_NOT_CARRIED",
             message=(f"{named}: {len(model.constraints)} REFINE constraint "
-                     f"command(s) are not carried, so parameters they tie or "
-                     f"fix are free or held only as their own keys say: "
+                     f"command(s) are not carried, so the built structure applies none "
+                     f"of them: "
                      f"{'; '.join(model.constraints)}")))
 
 
@@ -1070,32 +1070,6 @@ def _keyed_rows(basis, keys: tuple[bool, ...]) -> list[bool]:
             for row in basis]
 
 
-def held_directions(basis, keys: tuple[bool, ...],
-                    names: tuple[str, ...]) -> list[tuple[int, str]]:
-    """The site's allowed directions its keys leave without one, where they free others.
-
-    ``ParameterTable`` frees an atom's symmetry-allowed coordinates on one
-    flag, and its allowed Uij on another, so keys that name only some of the
-    directions the site's symmetry lets move are merged to all of them.  A
-    direction (a row of ``basis``, the site's ``coordinate_basis`` or
-    ``adp_basis``) counts as keyed when any component it moves carries a key,
-    since Jana may key one member of a symmetry-tied set (x of an x, x, z
-    site) or all of them.  A component the symmetry fixes (z on 4g of Pbam,
-    U13 there) is rightly unkeyed and is in no direction.  Returns each
-    unkeyed direction as ``(k, components)``: ``k`` is the row's index in
-    ``basis``, which is the ``k`` of the table's ``dof.k`` (coordinates) or
-    ``adp.k`` (Uij) parameter, and ``components`` the components it moves
-    (``"z"``, ``"U11/U22/U12"``); an empty list when no key is set, when
-    every direction is keyed, or when the site allows none.
-    """
-    keyed = _keyed_rows(basis, keys)
-    if not any(keyed) or all(keyed):
-        return []
-    return [(i, "/".join(n for n, c in zip(names, row, strict=True)
-                         if abs(float(c)) > 1e-12))
-            for i, (row, k) in enumerate(zip(basis, keyed, strict=True)) if not k]
-
-
 def to_structure(model: JanaModel, *, phase: int | str | None = None,
                  diagnostics: list[Diagnostic] | None = None) -> Structure:
     """Build a :class:`~rietx.schemas.Structure` from a read :class:`JanaModel`.
@@ -1116,14 +1090,18 @@ def to_structure(model: JanaModel, *, phase: int | str | None = None,
     assumptions**: taken from the manuals' prose, not yet measured against a
     CIF Jana exported from the same refinement (the module docstring; a
     WP-1314 task).
-    The keys map onto ``vary``: ai to ``occ``, any of x/y/z to the site's
-    coordinates, the fifth to ``biso`` and any of the fifth to tenth to the
-    anisotropic block; a key set narrower than the directions the site allows
-    is merged to all of them and said (``JANA_REFINE_KEY_MERGED``).  The
-    cell's keys come from the ``.m41`` phase block, whose cell is the refined
-    one, a key on a tied length or angle (b of a cubic cell) freeing the one it
-    follows; where the ``.m41`` states no cell for the phase, the ``.m50`` cell is
-    taken and held (``JANA_NOT_CARRIED``).
+    The cell is the ``.m41`` phase block's, the refined one; where the
+    ``.m41`` states no cell for the phase, the ``.m50`` cell is taken
+    (``JANA_NOT_CARRIED``).
+
+    **The refinement keys are parsed and not yet carried** (WP-2341): every
+    parameter of the built structure is left to the plan (``vary=None``),
+    whatever its key says.  The keys stay on the model, on each atom, on the
+    scale and extinction lines and on the ``.m41`` sections.  Of the REFINE
+    section, ``autkeys`` and the constraint commands are read and reported;
+    its other commands are neither reported nor kept on the model.  The
+    ``.m41`` sections that change intensities (preferred orientation among
+    them) are kept on the model, applied to nothing and not reported.
 
     A nonzero overall temperature factor, nonzero extinction parameters, a
     nonzero ``sgshift``, a phase with no atoms, an atom type with no form factor
@@ -1137,18 +1115,13 @@ def to_structure(model: JanaModel, *, phase: int | str | None = None,
 
     from ...crystallography.adp import u_equivalent
     from ...crystallography.scattering import normalize_species
-    from ...crystallography.symmetry import cell_constraints, site_orbit
+    from ...crystallography.symmetry import site_orbit
     from ...crystallography.twins import (
         labels_renamed,
         merge_site_twins,
         renamed_labels,
     )
-    from ...crystallography.wyckoff import (
-        adp_basis,
-        coordinate_basis,
-        floating_origin_basis,
-        stabilizer_rotations,
-    )
+    from ...crystallography.wyckoff import coordinate_basis, stabilizer_rotations
     from ...params.vector import ParameterTable
     from ...schemas.instrument import Instrument
 
@@ -1209,7 +1182,8 @@ def to_structure(model: JanaModel, *, phase: int | str | None = None,
             f"{model.files['.m40']}: nonzero extinction parameters "
             f"({', '.join(f'{v:g}' for v in model.extinction.values if v)}), whose "
             f"correction the structure cannot state from what the Jana manuals say "
-            f"of it. Set them to zero in Jana and read the set again")
+            f"of it. Set them to zero in Jana, refine again, and read the set "
+            f"again")
     if not model.atoms[index]:
         raise JanaError(f"{model.files['.m40']}: phase {label!r} has no atoms, so "
                         f"there is no structure to build; its cell and symmetry "
@@ -1245,28 +1219,18 @@ def to_structure(model: JanaModel, *, phase: int | str | None = None,
             raise JanaError(f"{model.files['.m41']}: phase {label!r}: the cell "
                             f"section holds {len(cell_section.values)} values, "
                             f"not six")
-        cell, cell_vary = cell_section.values, list(cell_section.keys)
-        # the table frees a tied length or angle through the one it follows, so
-        # a key on any member of the tie is that one's (Jana may key b alone)
-        cell_names = ("a", "b", "c", "alpha", "beta", "gamma")
-        for tied, source in cell_constraints(sg).ties.items():
-            if cell_vary[cell_names.index(tied)]:
-                cell_vary[cell_names.index(source)] = True
+        cell = cell_section.values
     elif chosen.cell is not None and len(chosen.cell) == 6:
-        cell, cell_vary = list(chosen.cell), [False] * 6
+        cell = list(chosen.cell)
         not_carried.append("the .m41 states no cell for this phase, so the "
-                           ".m50 cell is taken and held")
+                           ".m50 cell is taken")
     else:
         raise JanaError(f"{named}: phase {label!r} states no cell")
 
-    if model.extinction and any(model.extinction.keys):
-        not_carried.append("the .m40's keys on extinction parameters that are zero")
-
     general = len(list(sg.operations()))
     # by index throughout: a Jana file may repeat a label
-    sites, frozen, snapped = [], [], []
+    sites, snapped = [], []
     moved: list[tuple[int, list[str]]] = []
-    merged: list[tuple[int, str, list[tuple[int, str]]]] = []  # (atom, "xyz"/"uij", held)
     for i, atom in enumerate(model.atoms[index]):
         xyz = np.array(atom.xyz, dtype=float)
         orbit = site_orbit(sg, xyz)
@@ -1288,30 +1252,15 @@ def to_structure(model: JanaModel, *, phase: int | str | None = None,
         if atom.ai != 0.0 and occupancy != 1.0 and abs(occupancy - 1.0) <= printed:
             snapped.append(i)
             occupancy = 1.0
-        # one flag for the three coordinates, freeing what symmetry permits,
-        # as GSAS's X flag does: ParameterTable frees a site's DOFs together,
-        # so a key set narrower than the site's allowed directions is merged
-        # to all of them.  A key on a component the symmetry fixes (z on 4g of
-        # Pbam) names no direction, so alone it frees none
-        rotations = stabilizer_rotations(sg, xyz)
-        vary_xyz = any(_keyed_rows(coordinate_basis(rotations), atom.keys[1:4]))
-        if any(atom.keys[1:4]) and not vary_xyz:
-            frozen.append(i)
         u = atom.adp
-        vary_aniso = False
         if atom.adp_type == 2:
             u, components = _tensor_within_print(sg, xyz, u, atom.adp_half)
             if components:
                 moved.append((i, components))
-            try:
-                vary_aniso = any(_keyed_rows(adp_basis(rotations), atom.keys[4:10]))
-            except ValueError:
-                vary_aniso = any(atom.keys[4:10])  # the table refuses the site
         sites.append(dict(
             atom=atom, species=chosen.atom_types[atom.type_index - 1].symbol,
-            occupancy=occupancy, vary_xyz=vary_xyz, u=u,
-            aniso=u if atom.adp_type == 2 else None,
-            vary_aniso=vary_aniso))
+            occupancy=occupancy, u=u,
+            aniso=u if atom.adp_type == 2 else None))
     # Jana repeats a label, or writes one that is no path segment, legally, and
     # nothing read here names an atom by label again (WP-2140)
     renames = renamed_labels([a.label for a in model.atoms[index]],
@@ -1335,20 +1284,18 @@ def to_structure(model: JanaModel, *, phase: int | str | None = None,
             name=label,
             space_group=sg.xhm(),
             cell=rx.Cell(**{
-                n: rx.Parameter(value=v, vary=f, **({"min": 1.0} if i < 3 else {}))
-                for i, (n, v, f) in enumerate(zip(
-                    ("a", "b", "c", "alpha", "beta", "gamma"), cell, cell_vary))}),
+                n: rx.Parameter(value=v, **({"min": 1.0} if i < 3 else {}))
+                for i, (n, v) in enumerate(zip(
+                    ("a", "b", "c", "alpha", "beta", "gamma"), cell))}),
             atoms=[rx.Atom(
                 label=name, species=s["species"],
-                x=rx.Parameter(value=s["atom"].xyz[0], vary=s["vary_xyz"]),
-                y=rx.Parameter(value=s["atom"].xyz[1], vary=s["vary_xyz"]),
-                z=rx.Parameter(value=s["atom"].xyz[2], vary=s["vary_xyz"]),
-                occ=rx.Parameter(value=s["occupancy"], min=0.0,
-                                 vary=s["atom"].keys[0]),
-                biso=rx.Parameter(value=s["biso"],
-                                  vary=s["aniso"] is None and s["atom"].keys[4]),
+                x=rx.Parameter(value=s["atom"].xyz[0]),
+                y=rx.Parameter(value=s["atom"].xyz[1]),
+                z=rx.Parameter(value=s["atom"].xyz[2]),
+                occ=rx.Parameter(value=s["occupancy"], min=0.0),
+                biso=rx.Parameter(value=s["biso"]),
                 aniso=(None if s["aniso"] is None else
-                       rx.AnisoU.from_values(s["aniso"], vary=s["vary_aniso"])))
+                       rx.AnisoU.from_values(s["aniso"])))
                 for name, s in zip(labels, sites, strict=True)],
             scale=rx.Parameter(value=1e-3, min=0.0))])
         ParameterTable(structure, Instrument.constant_wavelength_neutron(1.0))
@@ -1358,54 +1305,35 @@ def to_structure(model: JanaModel, *, phase: int | str | None = None,
                         f"model") from exc
 
     structure = merge_site_twins(structure, diagnostics=diagnostics, source=named)
-    # The keys the merge to all of a site's directions leaves unmentioned are
-    # read on the sites as built.  merge_site_twins ran first because it can move
-    # a site onto a special position, which renumbers its ``dof.k`` and drops
-    # the directions the position fixes; a path named before it could be one the
-    # table lacks.  It keeps the atoms in order, one for one.
+    # A key on a component the symmetry fixes (z on 4g of Pbam) names no
+    # coordinate.  Judged on the sites as built, since merge_site_twins can move
+    # one onto a special position; it keeps the atoms in order, one for one.
+    frozen = []
     for i, (atom, built) in enumerate(zip(model.atoms[index],
                                           structure.phases[0].atoms, strict=True)):
         final = np.array([built.x.value, built.y.value, built.z.value], dtype=float)
         directions = coordinate_basis(stabilizer_rotations(sg, final))
-        if built.x.vary and not any(_keyed_rows(directions, atom.keys[1:4])):
-            # its only keys were on what the position it moved to fixes
-            for name in ("x", "y", "z"):
-                getattr(built, name).vary = False
+        if any(atom.keys[1:4]) and not any(_keyed_rows(directions, atom.keys[1:4])):
             frozen.append(i)
-        held = held_directions(directions, atom.keys[1:4], ("x", "y", "z"))
-        if held:
-            merged.append((i, "xyz", held))
-        if atom.adp_type == 2:
-            try:
-                tensor = adp_basis(stabilizer_rotations(sg, final))
-            except ValueError:
-                tensor = []
-            held = held_directions(tensor, atom.keys[4:10], U_LABELS)
-            if held:
-                merged.append((i, "uij", held))
     if diagnostics is not None:
         if renames:
             diagnostics.append(labels_renamed(named, label, renames))
         _report_build(model, chosen, label, labels, diagnostics, not_carried=not_carried,
-                      frozen=frozen, merged=merged, snapped=snapped, moved=moved,
-                      polar=len(floating_origin_basis(sg)) > 0)
+                      frozen=frozen, snapped=snapped, moved=moved)
     return structure
 
 
 def _report_build(model: JanaModel, chosen: JanaPhase, label: str, labels: list[str],
                   diagnostics: list[Diagnostic], *, not_carried: list[str],
-                  frozen: list[int],
-                  merged: list[tuple[int, str, list[tuple[int, str]]]],
-                  snapped: list[int], moved: list[tuple[int, list[str]]],
-                  polar: bool) -> None:
+                  frozen: list[int], snapped: list[int],
+                  moved: list[tuple[int, list[str]]]) -> None:
     """What a build did, one code per kind (as the ``.EXP`` and ``.gpx`` readers split it).
 
     ``labels`` are the built atoms' own, and every other list names an atom by
     its index in them.
 
-    An action that moves what the Jana run held is a warning of its own
-    (``JANA_REFINE_KEY_MERGED``); keys on fully fixed sites, the seeded scale
-    and the two print-box repairs are infos of their own; ``JANA_NOT_CARRIED``
+    Keys on fully fixed sites, the seeded scale and the two print-box repairs
+    are infos of their own; ``JANA_NOT_CARRIED``
     is left with the omissions that differ from file to file, and is emitted
     only when one is left.
     """
@@ -1414,38 +1342,13 @@ def _report_build(model: JanaModel, chosen: JanaPhase, label: str, labels: list[
     def at(atom: int, field: str) -> str:
         return f"phases.0.atoms.{atom}.{field}"
 
-    if merged:
-        def path(atom: int, kind: str, k: int) -> str:
-            return at(atom, f"dof.{k}" if kind == "xyz" else f"adp.{k}")
-
-        parts = [f"{labels[atom]} {'coordinates' if kind == 'xyz' else 'U^ij'}: "
-                 + ", ".join(f"{name} ({path(atom, kind, k)})" for k, name in held)
-                 for atom, kind, held in merged]
-        where = [path(atom, kind, k) for atom, kind, held in merged for k, _ in held]
-        floats = polar and any(kind == "xyz" for _, kind, _ in merged)
-        diagnostics.append(Diagnostic(
-            level="warning", code="JANA_REFINE_KEY_MERGED",
-            message=(
-                f"{named}: phase {label!r}: a key on some of a site's allowed "
-                f"directions frees all of them, since a structure carries one "
-                f"flag for an atom's coordinates and one for its U^ij. These "
-                f"directions carry no Jana key and will refine: "
-                f"{'; '.join(parts)}."
-                + (" The group is polar, so a coordinate left without a key can "
-                   "be what fixed its origin, and Phase.floating_origin is off "
-                   "by default." if floats else "")),
-            suggestion=(f"To refine only what the Jana run keyed, hold those "
-                        f"parameters: Refinement.hold({where!r})"
-                        + (", or set Phase.floating_origin" if floats else "")
-                        + ". Do it before comparing the fit with the Jana run."),
-            where=where))
     if frozen:
         diagnostics.append(Diagnostic(
             level="info", code="JANA_COORDINATES_SYMMETRY_FIXED",
             message=(f"{named}: phase {label!r}: symmetry fixes every "
                      f"coordinate that carries a key on "
-                     f"{', '.join(labels[i] for i in frozen)}, so those keys free "
-                     f"nothing and the coordinates are held."),
+                     f"{', '.join(labels[i] for i in frozen)}, so those keys name "
+                     f"no coordinate that can refine."),
             where=[at(atom, "x") for atom in frozen]))
     if snapped or moved:
         repairs = []

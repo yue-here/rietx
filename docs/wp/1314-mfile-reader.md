@@ -210,10 +210,14 @@ flipping).
       `jana.M50_STANCES` and the module docstring; the documentation
       describes no magnetic keyword, so a commensurate magnetic phase is
       refused too (Handover log).*
-- [x] The reader: triplet → model + refine flags under the 1118 contract,
+- [x] The reader: triplet → model, the refine keys on it, under the 1118 contract,
       every uncarried construct named in diagnostics. *2026-11-16:
       `io/projects/jana.py` (`read_jana`, `to_structure`), not yet in the
       registry (Handover log).*
+- [ ] Carry the refine keys, which are parsed onto the model, to the built
+      structure once a flag can record that it came from a file (WP-2341, task
+      B2), with a warning where a site's keys name fewer directions than it
+      allows.
 - [ ] Fixtures: Jana-distributed examples licence-checked per file, else
       synthetic; perturbation fuzz in `test_readers_robust.py`'s arm;
       cross-check against at least one published Jana refinement's numbers.
@@ -224,7 +228,18 @@ flipping).
       read locally and compared field by field with the CIF Jana exported
       from it; nothing needs vendoring. Until this is done the reader's
       docstring states them as unverified assumptions and the reader stays
-      out of `PROJECT_FORMATS` (the next task waits on this one).
+      out of `PROJECT_FORMATS` (the next task waits on this one). The same
+      files answer two more (PR #1627, round 8):
+  - A site printed near a special position but not on it (an occupancy of
+    0.333 on six images; `ai` 1.0 beside a mirror, building 4 of 8 atoms) is
+    left as read. If a real file shows that Jana prints such positions, the
+    change goes to the maintainer with it.
+  - A `.m41` cell far from the `.m50`'s is not reported. A real file shows
+    whether Jana rewrites the `.m50` cell after a run, and that decides it.
+- [ ] Classify every name the reader meets, as `io/CLAUDE.md` asks of a
+      project reader, before it joins `PROJECT_FORMATS`: `REFINE` commands
+      other than `autkeys` and the constraints (not read), and the `.m41`
+      sections that change intensities (on the model, not reported).
 - [ ] `capabilities()` model-format arm entry, skill routing-row widening
       (SKILL.md byte budget — see 1118's Inherited), manual section,
       provenance rows.
@@ -257,6 +272,15 @@ The shipping PR carries `Closes #147`.
 
 ## Handover log
 
+- **2026-12-23** — round 8 of the review of PR #1627, after #2464 (WP-2341).
+  **What it means:** a structure built from a Jana set now leaves every
+  parameter to the plan, as the other project readers' do, so a later fit can
+  free one that Jana held.
+  - The refine keys stay on the model and are written to no `vary`. Carrying
+    them waits for a flag that records that a file set it (WP-2341, task B2).
+  - `JANA_REFINE_KEY_MERGED` is removed, since no key is merged into a flag now;
+    the reader has six codes. When the keys are carried, the warning and
+    `held_directions` can come back from commit `44fa3a5d6`.
 - **2026-12-23** — a defect review and `/code-review` of the whole diff, PR #1627.
   **What it means:** statements the reader used to pass over in silence are now
   refused by name or reported, so a set that builds is closer to the one Jana ran.
@@ -280,7 +304,8 @@ The shipping PR carries `Closes #147`.
     names the file.
   - *Open:* a site printed within 5e-4 of a special position but not on it. Its
     `ai` settles the atoms per cell, which the shared merge gate does not know, so
-    `SITE_TWINS_KEPT` offers an occupancy the file does not mean.
+    `SITE_TWINS_KEPT` offers an occupancy the file does not mean; and a site the
+    gate moves can build short (both cases are on the verification task).
 - **2026-11-17** — review fix-ups on PR #1627 (ghostshift). An anisotropic
   tensor whose symmetry tie misses only in its last printed digit (U12 =
   U11/2 on P6₃/mmc 2c, printed 0.012347 / 0.006174) is moved onto the site's

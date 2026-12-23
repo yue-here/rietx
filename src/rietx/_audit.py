@@ -2334,12 +2334,13 @@ ROWS: tuple[Row, ...] = (
         evidence=("warning; a record of what a read did not carry: the .m50's REFINE "
                   "section states equation/restric/fixed/keep commands (Jana98 manual "
                   "p. 224), which the reader keeps on JanaModel.constraints and applies "
-                  "to no vary flag; a command is found whole, extended or abbreviated, "
-                  "anywhere on its line, so a line that is no constraint can be listed; a "
-                  "two-letter abbreviation is recognised only where a line starts, since an "
-                  "argument may be an element; fires when one is found and diagnostics= is passed; "
-                  "acts on nothing (test_a_constraint_is_reported_wherever_and_however_"
-                  "it_is_written)"),
+                  "to nothing; a command is found whole or extended anywhere on its line; an "
+                  "abbreviation is recognised from three letters, or from two where a line "
+                  "starts, since an argument may be an element; a shorter one is not "
+                  "reported; a line that is no constraint can be listed; fires when one is "
+                  "found and diagnostics= is passed; acts on nothing "
+                  "(test_a_constraint_is_reported_wherever_and_however_it_is_written, "
+                  "test_an_element_named_on_a_refine_line_is_no_constraint)"),
         response="warning",
         responds=("tie or hold the coordinates, occupancies or ADPs the listed "
                   "commands name before comparing them with the Jana run's"),
@@ -2347,11 +2348,11 @@ ROWS: tuple[Row, ...] = (
     Row("JANA_COORDINATES_SYMMETRY_FIXED", "code", tier=1, ambiguity=1,
         evidence=("info; fires when a site's coordinate keys are only on components its "
                   "symmetry fixes (no row of coordinate_basis moves a keyed component), "
-                  "where the coordinates are held: every key of a fully fixed position, "
+                  "so those keys name no free coordinate: every key of a fully fixed position, "
                   "the same reading as GSAS_EXP_COORDINATES_SYMMETRY_FIXED "
-                  "(test_the_structure_carries_occupancy_symmetry_and_flags, Pbam 2a), "
+                  "(test_the_structure_carries_occupancy_and_symmetry, Pbam 2a), "
                   "and a key on z alone at (x, y, 0) "
-                  "(test_keys_only_on_a_symmetry_fixed_component_free_nothing, Pbam 4g)"),
+                  "(test_keys_only_on_a_symmetry_fixed_component_are_said, Pbam 4g)"),
         grounds='Site symmetry fixes it.',
         response='info',
         responds='nothing, a key on a fixed coordinate cannot refine anything'),
@@ -2365,27 +2366,25 @@ ROWS: tuple[Row, ...] = (
                   "acts on nothing"),
         response="warning",
         responds=("confirm which coordinates, occupancies and ADPs the Jana run "
-                  "refined before its vary flags are taken as the plan"),
+                  "refined before the keys on the model are taken as its protocol"),
         scope=("all",)),
     Row("JANA_NOT_CARRIED", "code", tier=1, ambiguity=1,
-        evidence=("info; a record of four things a build did not carry and that differ "
+        evidence=("info; a record of three things a build did not carry and that differ "
                   "from file to file: a phase the .m41 gives no cell (the .m50 cell "
-                  "taken and held), a stated fneutron or formtab (rietx computes its "
-                  "own scattering factors), keys on extinction parameters that are zero "
-                  "(nonzero ones are refused: test_nonzero_extinction_is_refused), and .m40 "
+                  "taken), a stated fneutron or formtab (rietx computes its "
+                  "own scattering factors), and .m40 "
                   "lines after the declared atoms "
                   "(test_rows_after_the_declared_atoms_are_counted_and_named); "
                   "fires only when one of them is present and diagnostics= is passed "
                   "(test_clauses_that_read_the_same_on_every_file_are_cut, "
                   "test_a_stated_form_factor_table_is_reported_not_carried); the no-.m41-cell "
-                  "clause holds the .m50 cell, which states no keys, and the record acts on "
-                  "nothing else"),
+                  "clause takes the .m50 cell, and the record acts on nothing"),
         grounds=("A capability limit of the reader, named item by item; the clauses "
                  "that read the same on every file were cut (PR #1627 review), except the "
                  "count of trailing .m40 lines, which any s.u. block triggers."),
         response="info",
         responds=("note which parts of the Jana set the structure does not hold; where the "
-                  ".m50 cell was taken, free it if it should refine"),
+                  ".m50 cell was taken, check that it is the cell the run refined"),
         scope=("all",)),
     Row("JANA_PRINTED_DIGIT_REPAIRED", "code", tier=1, ambiguity=1,
         evidence=("arithmetic on the file's own digits, read off each token as "
@@ -2411,33 +2410,6 @@ ROWS: tuple[Row, ...] = (
         responds=("note which sites' ai or U^ij were read within their last printed digit; "
                   "where ai is printed to few digits, check that the site is meant to be "
                   "full")),
-    Row("JANA_REFINE_KEY_MERGED", "code", tier=1, ambiguity=1,
-        evidence=("warning; a record of an action the structure's flag model forces: "
-                  "ParameterTable frees an atom's allowed coordinates on one flag and its "
-                  "allowed U^ij on another, so a key set covering some but not all of a "
-                  "site's allowed directions (rows of wyckoff.coordinate_basis or "
-                  "adp_basis; a tied direction keyed through any member) frees the rest; "
-                  "fires exactly then (jana.held_directions, which returns each unkeyed "
-                  "direction with its row index, the table's dof.k or adp.k, so the message "
-                  "and where name the parameters to hold), and not for a component the "
-                  "site's symmetry fixes (Pbam 4g/4h keyed on x, y: no warning); the "
-                  "polar-origin sentence prints only where wyckoff.floating_origin_basis "
-                  "of the group is non-empty; the message says the named directions carry "
-                  "no Jana key, which holds whether or not the .m50 states autkeys 0; tests: "
-                  "test_a_coordinate_key_on_some_allowed_axes_is_a_merge_warning, "
-                  "test_a_merge_in_a_polar_group_names_the_origin_and_offers_it, "
-                  "test_the_merge_warning_holds_whether_or_not_autkeys_is_stated, "
-                  "test_keys_on_every_direction_a_partly_special_site_allows_are_no_merge, "
-                  "test_a_tied_tensor_keyed_on_one_member_of_each_tie_is_no_merge, "
-                  "test_a_uij_key_on_some_components_is_reported_as_merged"),
-        grounds=("Arithmetic: whether keys cover a site's allowed directions is a "
-                 "nullspace of its stabiliser; the merge is a capability limit, said "
-                 "where it frees a direction the file's keys leave without one."),
-        response="warning",
-        responds=("hold the named coordinates or U^ij parameters (or, in a polar group, "
-                  "the origin) "
-                  "before comparing the fit with the Jana run"),
-        scope=("all",)),
     Row("JANA_SCALE_NOT_COMPARABLE", "code", tier=1, ambiguity=1,
         evidence=("info; the phase scale is seeded at 1e-3, as the .EXP and .gpx "
                   "conversions seed theirs (GSAS_EXP_SCALE_NOT_COMPARABLE), since Jana's "
@@ -12688,11 +12660,6 @@ ROWS: tuple[Row, ...] = (
                   "ranking them, and names the argument that forbids the retry")),
     Row("JANA_KEYS_MAY_BE_IGNORED.suggestion", "suggestion", tier=1, ambiguity=1,
         value=1, evidence="arithmetic: names the record the reader cannot see"),
-    Row("JANA_REFINE_KEY_MERGED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
-        evidence=("arithmetic: names the exact parameters (the table's dof.k / adp.k) for "
-                  "Refinement.hold, and Phase.floating_origin only where the group is "
-                  "polar (wyckoff.floating_origin_basis non-empty); ranks neither holding "
-                  "nor freeing")),
     Row("JANA_SCALE_NOT_COMPARABLE.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence="arithmetic: names the parameter the reader seeded"),
     Row("K_SEARCH_PARTNER.suggestion", "suggestion", tier=1, ambiguity=2, value=1,

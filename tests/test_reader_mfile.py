@@ -191,7 +191,7 @@ def test_keywords_may_be_abbreviated_while_unique(tmp_path):
 
 # --------------------------------------------------------------- converting
 
-def test_the_structure_carries_occupancy_symmetry_and_flags(tmp_path):
+def test_the_structure_carries_occupancy_and_symmetry(tmp_path):
     model = jana.read_jana(write_set(tmp_path))
     diags: list[Diagnostic] = []
     s = jana.to_structure(model, phase="Alpha", diagnostics=diags)
@@ -203,18 +203,11 @@ def test_the_structure_carries_occupancy_symmetry_and_flags(tmp_path):
     assert atoms["Ti1"].occ.value == pytest.approx(1.0)
     assert atoms["O1"].occ.value == pytest.approx(1.0)
     assert atoms["O2"].occ.value == pytest.approx(1.0)
-    assert atoms["Ba1"].occ.vary and not atoms["O1"].occ.vary
-    # Ba on 2a is fully fixed: its key is set, the coordinate is held
-    assert not atoms["Ba1"].x.vary
-    assert atoms["O2"].x.vary and atoms["O2"].z.vary
     assert atoms["Ba1"].biso.value == pytest.approx(0.010 * jana.EIGHT_PI_SQUARED)
-    assert atoms["Ba1"].biso.vary
     assert atoms["Ti1"].aniso is not None and atoms["Ti1"].aniso.u12.value == 0.001
-    assert atoms["Ti1"].aniso.u11.vary and not atoms["Ti1"].biso.vary
     cell = phase.cell
     assert [getattr(cell, n).value for n in ("a", "b", "c", "alpha", "beta", "gamma")] \
         == [8.11, 9.21, 4.31, 90.0, 90.0, 90.0]
-    assert (cell.a.vary, cell.c.vary, cell.alpha.vary) == (True, True, False)
     (fixed,) = [d for d in diags if d.code == "JANA_COORDINATES_SYMMETRY_FIXED"]
     assert "Ba1" in fixed.message and fixed.where == ["phases.0.atoms.0.x"]
     (scale,) = [d for d in diags if d.code == "JANA_SCALE_NOT_COMPARABLE"]
@@ -228,14 +221,38 @@ def test_the_cubic_phase_reads_its_setting_from_the_operators(tmp_path):
     # ai = 1/48 printed to six decimals: 0.020833 x 48 = 0.999984 lies within
     # 48 x 5e-7 of a full site, so it is read as full (and reported)
     assert [a.occ.value for a in phase.atoms] == [1.0, 1.0]
-    assert phase.cell.a.vary and phase.cell.a.value == 5.641
+    assert phase.cell.a.value == 5.641
 
 
 def test_a_single_phase_set_needs_no_phase_lines(tmp_path):
     model = jana.read_jana(write_set(tmp_path, two_phase=False))
     assert [p.name for p in model.phases] == [None]
     s = jana.to_structure(model)
-    assert s.phases[0].cell.a.value == 8.11 and s.phases[0].cell.a.vary
+    assert s.phases[0].cell.a.value == 8.11
+
+
+def _parameters(node):
+    """Every Parameter under a model object."""
+    if isinstance(node, rx.Parameter):
+        yield node
+    elif isinstance(node, list):
+        for item in node:
+            yield from _parameters(item)
+    elif hasattr(type(node), "model_fields"):
+        for name in type(node).model_fields:
+            yield from _parameters(getattr(node, name))
+
+
+def test_a_parameter_keyed_zero_is_left_to_the_plan_and_a_preset_frees_it(tmp_path):
+    """WP-2341: ``vary=False`` is the caller fixing a parameter, so a Jana key
+    of 0 must not write it: no later plan could free the parameter."""
+    o2 = _keyed([0.02, 0, 0, 0, 0, 0], "0000000000")
+    model = jana.read_jana(write_set(tmp_path, m40=m40(o2_adp=o2)))
+    s = jana.to_structure(model, phase="Alpha")
+    assert {p.vary for p in _parameters(s)} == {None}
+    ref = rx.Refinement(s, rx.Instrument.constant_wavelength_neutron(1.0))
+    freed = ref.use_preset("mccusker_structural")
+    assert {"phases.0.atoms.3.dof.0", "phases.0.atoms.3.biso"} <= set(freed)
 
 
 def test_several_phases_and_none_chosen_is_refused(tmp_path):
@@ -546,30 +563,6 @@ def _codes(diags):
     return [d.code for d in diags]
 
 
-def test_a_uij_key_on_some_components_is_reported_as_merged(tmp_path):
-    """Ti1 on 4g allows U11, U22, U33 and U12; a key on U11 alone is read by
-    ParameterTable as one flag for all four: said, as the xyz merge is."""
-    ti = _keyed([0.011, 0.012, 0.013, 0.001, 0, 0], "0110100000")
-    diags: list[Diagnostic] = []
-    jana.to_structure(jana.read_jana(write_set(tmp_path, m40=m40(ti_adp=ti))),
-                      phase="Alpha", diagnostics=diags)
-    info = _info(diags, "JANA_REFINE_KEY_MERGED")
-    assert info.level == "warning"
-    assert ("Ti1 U^ij: U22 (phases.0.atoms.1.adp.1), U33 (phases.0.atoms.1.adp.2), "
-            "U12 (phases.0.atoms.1.adp.3)") in info.message
-    assert info.where == [f"phases.0.atoms.1.adp.{k}" for k in (1, 2, 3)]
-
-
-def test_a_uij_key_on_every_allowed_component_reports_no_merge(tmp_path):
-    """The default fixture keys U11, U22, U33 and U12 and leaves the two the
-    4g symmetry fixes at zero: that is the whole allowed set, not a merge."""
-    ti = _keyed([0.011, 0.012, 0.013, 0.001, 0, 0], "0110111100")
-    diags: list[Diagnostic] = []
-    jana.to_structure(jana.read_jana(write_set(tmp_path, m40=m40(ti_adp=ti))),
-                      phase="Alpha", diagnostics=diags)
-    assert "JANA_REFINE_KEY_MERGED" not in _codes(diags)
-
-
 def test_a_nonzero_origin_shift_is_refused_and_a_zero_one_read(tmp_path):
     """No page of M98 says the listed operators include the shift, so a nonzero
     one could land the structure at the wrong origin without a signal."""
@@ -661,102 +654,6 @@ def test_a_second_refine_section_is_refused(tmp_path):
     assert jana.read_jana(write_set(tmp_path, stem="b", m50=other)).autkeys == 0
 
 
-def test_keys_on_every_direction_a_partly_special_site_allows_are_no_merge(tmp_path):
-    """Ti1 (4g) and O1 (4h) of Pbam have z fixed by symmetry and keys on x and
-    y: every allowed direction is keyed, so nothing is merged or reported."""
-    diags: list[Diagnostic] = []
-    s = jana.to_structure(jana.read_jana(write_set(tmp_path)), phase="Alpha",
-                          diagnostics=diags)
-    assert "JANA_REFINE_KEY_MERGED" not in _codes(diags)
-    # the first slice said "the per-axis coordinate keys of Ti1, O1" here
-    assert not any("Ti1" in d.message or "O1" in d.message for d in diags)
-    atoms = {a.label: a for a in s.phases[0].atoms}
-    assert atoms["Ti1"].x.vary and atoms["O1"].y.vary
-
-
-def test_a_coordinate_key_on_some_allowed_axes_is_a_merge_warning(tmp_path):
-    """O2 on 8i (general) keyed on x and y only: z, which the Jana run held,
-    is freed with them, and the warning names it."""
-    o2 = _keyed([0.02, 0, 0, 0, 0, 0], "0110100000")
-    diags: list[Diagnostic] = []
-    s = jana.to_structure(jana.read_jana(write_set(tmp_path, m40=m40(o2_adp=o2))),
-                          phase="Alpha", diagnostics=diags)
-    (warn,) = [d for d in diags if d.code == "JANA_REFINE_KEY_MERGED"]
-    assert warn.level == "warning"
-    assert "O2 coordinates: z (phases.0.atoms.3.dof.2)" in warn.message
-    assert "Ti1" not in warn.message and "O1" not in warn.message
-    # Pbam is centrosymmetric: its origin cannot float, so neither text offers it
-    assert "floating_origin" not in warn.message + warn.suggestion
-    assert "polar" not in warn.message
-    assert warn.where == ["phases.0.atoms.3.dof.2"]
-    assert "Refinement.hold(['phases.0.atoms.3.dof.2'])" in warn.suggestion
-    assert s.phases[0].atoms[3].z.vary
-    # the named path is the table's own row: holding it holds z and nothing else
-    ref = rx.Refinement(s, rx.Instrument.constant_wavelength_neutron(1.0))
-    assert ref.hold(warn.where) == ["phases.0.atoms.3.dof.2"]
-
-
-def test_a_site_the_build_moves_onto_a_special_position_is_judged_where_it_lands(tmp_path):
-    """O2 at z = 0.0002 is 8i of Pbam, 0.0017 A from 4g: ``merge_site_twins`` moves
-    it to z = 0, where z is fixed by symmetry and its ``dof.2`` no longer exists.
-    Keys on x and y are then every allowed direction, so no key is merged and no
-    path is named; judged on the coordinates as read, the warning named z
-    (``phases.0.atoms.3.dof.2``), which the table lacks and which
-    ``Refinement.hold`` refuses (PR #1627, round 6)."""
-    o2 = _keyed([0.02, 0, 0, 0, 0, 0], "0110100000")
-    diags: list[Diagnostic] = []
-    s = jana.to_structure(
-        jana.read_jana(write_set(tmp_path, m40=m40(o2_adp=o2, o2_z=0.0002))),
-        phase="Alpha", diagnostics=diags)
-    assert "SITE_TWINS_MERGED" in _codes(diags)
-    assert s.phases[0].atoms[3].z.value == 0.0
-    assert "JANA_REFINE_KEY_MERGED" not in _codes(diags)
-    # the same site left at 0.23, keyed the same way, is the merge warning
-    kept: list[Diagnostic] = []
-    jana.to_structure(jana.read_jana(write_set(tmp_path, stem="b", m40=m40(o2_adp=o2))),
-                      phase="Alpha", diagnostics=kept)
-    assert "JANA_REFINE_KEY_MERGED" in _codes(kept)
-
-
-def test_a_merge_onto_a_special_position_names_only_paths_the_table_has(tmp_path):
-    """Keyed on x alone, the moved site still leaves y held by the Jana run, and
-    the path named for it is a row ``ParameterTable`` carries."""
-    o2 = _keyed([0.02, 0, 0, 0, 0, 0], "0100100000")
-    diags: list[Diagnostic] = []
-    s = jana.to_structure(
-        jana.read_jana(write_set(tmp_path, m40=m40(o2_adp=o2, o2_z=0.0002))),
-        phase="Alpha", diagnostics=diags)
-    (warn,) = [d for d in diags if d.code == "JANA_REFINE_KEY_MERGED"]
-    assert warn.where == ["phases.0.atoms.3.dof.1"]
-    assert "O2 coordinates: y (phases.0.atoms.3.dof.1)" in warn.message
-    ref = rx.Refinement(s, rx.Instrument.constant_wavelength_neutron(1.0))
-    assert ref.hold(warn.where) == ["phases.0.atoms.3.dof.1"]
-
-
-def test_held_directions_counts_a_tied_direction_keyed_through_any_member():
-    """x, x, z: a key on x alone keys the tied x/y direction; on x and nothing
-    else of x, y, z, the held direction is z."""
-    basis = [[1, 1, 0], [0, 0, 1]]
-    assert jana.held_directions(basis, (True, False, True), ("x", "y", "z")) == []
-    assert jana.held_directions(basis, (True, False, False), ("x", "y", "z")) == [(1, "z")]
-    assert jana.held_directions(basis, (False, False, True), ("x", "y", "z")) == [(0, "x/y")]
-    assert jana.held_directions(basis, (False, False, False), ("x", "y", "z")) == []
-    assert jana.held_directions([], (True, True, True), ("x", "y", "z")) == []
-
-
-def test_a_tied_tensor_keyed_on_one_member_of_each_tie_is_no_merge(tmp_path):
-    """Mg1 on 2c of P6_3/mmc: U22 and U12 follow U11. Keys on U11 and U33 key
-    both allowed directions, so the earlier per-component test's merge report
-    (U22 and U12 unkeyed) was false."""
-    path = _p63mmc_set(tmp_path, (0.012347, 0.012347, 0.015, 0.0061735, 0, 0))
-    text = path.with_suffix(".m40").read_text(encoding="utf-8")
-    path.with_suffix(".m40").write_text(text.replace("0000111100", "0000101000"),
-                                        encoding="utf-8")
-    diags: list[Diagnostic] = []
-    jana.to_structure(jana.read_jana(path), diagnostics=diags)
-    assert "JANA_REFINE_KEY_MERGED" not in _codes(diags)
-
-
 def test_a_zero_cell_length_is_refused_naming_the_file(tmp_path):
     """U_eq's Cholesky factor of the metric raised LinAlgError outside the guard."""
     text = m41(two_phase=False).replace(
@@ -768,8 +665,7 @@ def test_a_zero_cell_length_is_refused_naming_the_file(tmp_path):
 
 
 def test_a_build_says_each_kind_under_its_own_code(tmp_path):
-    """The action is a warning; fixed keys, repairs and the seeded scale are
-    infos of their own; JANA_NOT_CARRIED holds only what is left."""
+    """Fixed keys, repairs and the seeded scale are infos of their own; JANA_NOT_CARRIED holds only what is left."""
     diags: list[Diagnostic] = []
     jana.to_structure(jana.read_jana(write_set(tmp_path)), phase=1, diagnostics=diags)
     assert _codes(diags) == ["JANA_PRINTED_DIGIT_REPAIRED", "JANA_SCALE_NOT_COMPARABLE"]
@@ -795,53 +691,6 @@ def test_clauses_that_read_the_same_on_every_file_are_cut(tmp_path):
                       phase="Alpha", diagnostics=diags)
     assert "fneutron" in _info(diags).message and "f'" not in _info(diags).message
 
-
-def _p1_set(tmp_path, refine: str = "autkeys 0"):
-    """One Zn on the general position of P1, a polar group, keyed on x and y only."""
-    text50 = "\n".join(
-        ["title polar", "lambda 1.5406 radtype 1", "-" * 40,
-         "cell 4.1 5.2 6.3 90 90 90", "spgroup P1 1 1", "lattice P",
-         "symmetry x y z", "atom Zn", "end", "*" * 60, "refine", refine, "end"]) + "\n"
-    text40 = "\n".join([
-        "    1    0    0    0",
-        _keyed([1.0, 0, 0, 0, 0, 0], "100000"), _num(0.0),
-        _keyed([0] * 6, "000000"), _keyed([0] * 6, "000000"),
-        "Zn1       1  1     " + "".join(_num(v) for v in (1.0, 0.11, 0.27, 0.23)),
-        _keyed([0.02, 0, 0, 0, 0, 0], "0110100000")]) + "\n"
-    text41 = "\n".join([
-        "bckgtype 1 bckgnum 3", "end", "*" * 60,
-        "# Cell parameters - a,b,c,alpha,beta,gamma",
-        _keyed([4.1, 5.2, 6.3, 90, 90, 90], "111000")]) + "\n"
-    return write_set(tmp_path, m50=text50, m40=text40, m41=text41, two_phase=False)
-
-
-def test_a_merge_in_a_polar_group_names_the_origin_and_offers_it(tmp_path):
-    """P1's origin floats along every axis, so a coordinate left without a key
-    can be what fixed it: the sentence and the verb are offered here, and only
-    here (the Pbam case above is silent on both)."""
-    diags: list[Diagnostic] = []
-    jana.to_structure(jana.read_jana(_p1_set(tmp_path)), diagnostics=diags)
-    warn = _info(diags, "JANA_REFINE_KEY_MERGED")
-    assert "Zn1 coordinates: z (phases.0.atoms.0.dof.2)" in warn.message
-    assert "The group is polar" in warn.message and "Phase.floating_origin" in warn.message
-    assert ", or set Phase.floating_origin" in warn.suggestion
-
-
-def test_the_merge_warning_holds_whether_or_not_autkeys_is_stated(tmp_path):
-    """Without ``autkeys 0`` the keys may not be what the Jana run held, so the
-    warning says the named directions carry no key, never that the run held them."""
-    for refine in ("autkeys 0", "autkeys 1", ""):
-        diags: list[Diagnostic] = []
-        path = write_set(tmp_path, stem="a" + str(len(refine)),
-                         m50=m50(refine=refine),
-                         m40=m40(o2_adp=_keyed([0.02, 0, 0, 0, 0, 0], "0110100000")))
-        jana.to_structure(jana.read_jana(path), phase="Alpha", diagnostics=diags)
-        warn = _info(diags, "JANA_REFINE_KEY_MERGED")
-        assert "carry no Jana key and will refine" in warn.message, refine
-        assert "the Jana run held" not in warn.message, refine
-
-
-# --------------------------------------------------------------- defect review (PR #1627)
 
 def _swap(text: str, old: str, new: str) -> str:
     """``text`` with its one ``old`` replaced: a fixture that drifts fails here."""
@@ -870,11 +719,13 @@ def test_nonzero_extinction_is_refused(tmp_path):
     lines = m40().split("\n")
     lines[4] = _keyed([0.5, 0, 0, 0, 0, 0], "100000")
     model = jana.read_jana(write_set(tmp_path, m40="\n".join(lines)))
-    with pytest.raises(jana.JanaError, match=r"syn\.m40: nonzero extinction parameters \(0\.5\)"):
+    with pytest.raises(jana.JanaError,
+                       match=r"syn\.m40: nonzero extinction parameters \(0\.5\)") as refusal:
         jana.to_structure(model, phase="Alpha")
+    assert "Set them to zero in Jana, refine again, and read the set again" in str(refusal.value)
     lines[4] = _keyed([0] * 6, "100000")
     _, diags = _build(tmp_path, stem="b", m40="\n".join(lines))
-    assert "keys on extinction parameters that are zero" in _info(diags).message
+    assert "JANA_NOT_CARRIED" not in _codes(diags)
 
 
 def test_a_phase_with_no_atoms_is_refused_by_name(tmp_path):
@@ -887,12 +738,12 @@ def test_a_phase_with_no_atoms_is_refused_by_name(tmp_path):
         jana.to_structure(model, phase="NaCl")
 
 
-def test_a_cell_the_m41_does_not_state_is_the_m50s_held_and_said(tmp_path):
+def test_a_cell_the_m41_does_not_state_is_the_m50s_and_said(tmp_path):
     head, a, b = m41().split("### phase ")
     a = "\n".join(line for i, line in enumerate(a.split("\n")) if i not in (1, 2))
     s, diags = _build(tmp_path, m41="### phase ".join([head, a, b]))
-    assert s.cell.a.value == 8.1 and not s.cell.a.vary
-    assert ".m50 cell is taken and held" in _info(diags).message
+    assert s.cell.a.value == 8.1 and s.cell.a.vary is None
+    assert ".m50 cell is taken." in _info(diags).message
 
 
 def test_two_phases_of_one_name_are_refused(tmp_path):
@@ -1001,22 +852,18 @@ def test_a_key_digit_other_than_0_and_1_is_refused(tmp_path):
         jana.read_jana(write_set(tmp_path, m40=m40(o2_adp=adp)))
 
 
-def test_keys_only_on_a_symmetry_fixed_component_free_nothing(tmp_path):
-    """Ti1 on 4g (x, y, 0) keyed on z and U13: both are fixed there, and
-    freeing x, y and the four allowed U^ij went unreported."""
+def test_keys_only_on_a_symmetry_fixed_component_are_said(tmp_path):
+    """Ti1 on 4g (x, y, 0) keyed on z and U13: both are fixed there."""
     adp = _keyed([0.011, 0.012, 0.013, 0.001, 0, 0], "0001000010")
     s, diags = _build(tmp_path, m40=m40(ti_adp=adp))
-    ti = s.atoms[1]
-    assert not ti.x.vary and not ti.y.vary and not ti.aniso.u11.vary
     assert "Ti1" in _info(diags, "JANA_COORDINATES_SYMMETRY_FIXED").message
 
 
-def test_a_moved_site_keyed_only_on_what_its_position_fixes_is_held(tmp_path):
+def test_a_moved_site_keyed_only_on_what_its_position_fixes_is_said(tmp_path):
     """O2 at z = 0.0002 is moved to 4g; a key on z alone names no direction there."""
     adp = _keyed([0.02, 0, 0, 0, 0, 0], "0001100000")
     s, diags = _build(tmp_path, m40=m40(o2_adp=adp, o2_z=0.0002))
     assert "SITE_TWINS_MERGED" in _codes(diags)
-    assert not any(p.vary for p in (s.atoms[3].x, s.atoms[3].y, s.atoms[3].z))
     assert "O2" in _info(diags, "JANA_COORDINATES_SYMMETRY_FIXED").message
 
 
@@ -1032,25 +879,13 @@ def test_an_ai_printed_zero_is_an_absent_atom(tmp_path):
     assert "JANA_PRINTED_DIGIT_REPAIRED" not in _codes(diags)
 
 
-def test_a_cell_key_on_a_tied_axis_frees_the_axis_it_follows(tmp_path):
-    """Cubic NaCl keyed on b alone kept a, the table's one free length, held."""
-    text = _swap(m41(), _keyed([5.641, 5.641, 5.641, 90, 90, 90], "100000"),
-                 _keyed([5.641, 5.641, 5.641, 90, 90, 90], "010000"))
-    s, _ = _build(tmp_path, phase="NaCl", m41=text)
-    assert s.cell.a.vary
-
-
 def test_labels_a_phase_cannot_hold_are_renamed_and_said(tmp_path):
     """The rename every project reader makes, and paths that follow the atom."""
     text = _swap(_swap(m40(), "O1        3", "O(1)      3"), "O2        3", "O(1)      3")
-    text = _swap(text, "0111100000", "0110100000")  # the second O(1): z unkeyed
     s, diags = _build(tmp_path, m40=text)
     assert len({a.label for a in s.atoms}) == 4
     assert _info(diags, "ATOM_LABELS_RENAMED").where == [
         "phases.0.atoms.2.label", "phases.0.atoms.3.label"]
-    (warn,) = [d for d in diags if d.code == "JANA_REFINE_KEY_MERGED"]
-    assert warn.where == ["phases.0.atoms.3.dof.2"]
-    assert s.atoms[3].label + " coordinates: z" in warn.message
 
 
 @pytest.mark.parametrize("symbol", ["Ba+2", "Xq"])

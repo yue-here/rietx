@@ -4176,9 +4176,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "The REFINE section of the .m50 holds constraint commands, which tie or "
             "fix parameters beyond the .m40 refinement keys. "
-            "The reader does not apply them, so each parameter is free or held only as "
-            "its own key says. Tie or hold those parameters yourself to reproduce the "
-            "Jana protocol."
+            "The reader applies none of them. Tie or hold those parameters yourself to "
+            "reproduce the Jana protocol."
         ),
     ),
     "JANA_COORDINATES_SYMMETRY_FIXED": HelpEntry(
@@ -4186,7 +4185,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "A site's only coordinate keys are on coordinates its symmetry fixes, for "
             "example x, y and z on an inversion centre, or z at (x, y, 0). Those keys "
-            "free nothing, so the site's coordinates are held. Nothing to do."
+            "name no coordinate that can refine. Nothing to do."
         ),
     ),
     "JANA_KEYS_MAY_BE_IGNORED": HelpEntry(
@@ -4194,20 +4193,18 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "Jana's automatic mode ignores the .m40 refinement keys of everything but "
             "scales and occupancies, and the Jana98 manual gives it as the default. The "
-            ".m50 did not switch it off, so the vary flags read from the keys may not "
-            "be the parameters the Jana run refined. Check the run's protocol before "
-            "reusing it."
+            ".m50 did not switch it off, so the keys kept on the model may not be the "
+            "set the Jana run refined. Check the run's protocol before reusing it."
         ),
     ),
     "JANA_NOT_CARRIED": HelpEntry(
         title="Parts of a Jana set were not carried",
         description=(
             "The message lists what the Jana files state that the structure does not "
-            "hold: the .m50 cell, taken and held, where the .m41 states none for the "
+            "hold: the .m50 cell, taken where the .m41 states none for the "
             "phase; a stated neutron scattering length or tabulated form factor, which "
-            "rietx replaces with its own; keys on extinction parameters that are zero; "
-            "and the number of .m40 lines after the declared atoms. Where the .m50 cell "
-            "was taken, free it yourself if it should refine."
+            "rietx replaces with its own; and the number of .m40 lines after the declared atoms. Where the .m50 cell "
+            "was taken, check that it is the cell the run refined."
         ),
     ),
     "JANA_PRINTED_DIGIT_REPAIRED": HelpEntry(
@@ -4221,21 +4218,6 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "occupancy below full is read as a partial site. The message names the "
             "sites; where an occupancy is printed to few digits, check that the site is "
             "meant to be full."
-        ),
-    ),
-    "JANA_REFINE_KEY_MERGED": HelpEntry(
-        title="Jana keys on some of a site's directions free all of them",
-        description=(
-            "A structure carries one refine flag for an atom's coordinates and one for "
-            "its `U^ij`, each freeing every direction the site's symmetry allows. Jana "
-            "keys each value, so a key on some allowed directions frees the rest, and the "
-            "rest carry no Jana key. The message names each atom, the directions left "
-            "without a key and the parameter path of each (`dof.k` for coordinates, "
-            "`adp.k` for `U^ij`). In a polar group a coordinate left without a key can "
-            "be what fixed the origin. Hold the named paths with `Refinement.hold`, "
-            "and in a polar group consider `Phase.floating_origin`, before you compare "
-            "the fit with the Jana run. Whether the Jana run refined or held them is "
-            "its `.m50`'s `autkeys 0`: without it the keys may not be what the run did."
         ),
     ),
     "JANA_SCALE_NOT_COMPARABLE": HelpEntry(
