@@ -293,15 +293,6 @@ now ``None``, "not judged": ``VerificationOutcome.accepted`` and
 ``BodyMisfitRow.fires`` become ``bool | None``.  No threshold moved, and
 no number on a pair of converged, ordered fits changed.
 
-1.20 → 1.21 (WP-1343, issue #1831): :data:`MAGNETIC_WIDTH_ROUNDOFF_F2`
-lands, and ``MAGNETIC_WIDTH_UNMODELLED`` no longer reads a reflection whose
-magnetic or nuclear |F|² is the round-off of a zero.  A k ≠ 0 child lists
-rows its parent forbids, and those were counted among the magnetic
-reflections or the nuclear control.  On such a child the code can fire where
-it was silent, or the reverse, and the reflections its message names change.
-A child whose coordinates were rounded is not covered: its forbidden rows
-stay above the floor.  No other threshold moved.
-
 1.16 → 1.17 (WP-2004): the calibration errors listed as ``alternatives`` of
 ``reindex_or_recheck_cell`` and of a capped ``add_impurity_phase`` are keyed
 by geometry, as the position actions are.  Both named
@@ -338,7 +329,29 @@ with no verdict: ``RefinementResult.magnetic_width_rungs`` (schema
 ``MAGNETIC_WIDTH_UNMEASURED`` no longer changes its wording when the
 moment moved.  No other threshold moved.
 
-1.21 → 1.22 (WP-2004): ``LeBailGap.ratio`` is
+1.20 → 1.21 (WP-2348, issue #2105): ``StrainAnalysis.anisotropy`` becomes
+``float | None``, default ``None``.  A fitted width of zero along a quotable
+direction now leaves the ratio and both hkl fields ``None``, where it used
+to quote the 10⁶ cap beside a pair.  ``StrainAnalysis`` gains
+``instrument_y_included``: where the phase's own widths reach zero and the
+instrument's Y is positive, the arm reads the whole tanθ width, Y included,
+so its ``r2``, ``anisotropy`` and ``detected`` move on such a phase.  It
+also gains ``instrument_y_refined``: whether that Y was refined on this
+pattern, and so holds the specimen's strain, or held at the value the fit
+was given.  The extraction's steps now sit in a trust region, after a step
+shared by the phase, which moves the arm's numbers on every phase.  No
+threshold moved.
+
+1.21 → 1.22 (WP-1343, issue #1831): :data:`MAGNETIC_WIDTH_ROUNDOFF_F2`
+lands, and ``MAGNETIC_WIDTH_UNMODELLED`` no longer reads a reflection whose
+magnetic or nuclear |F|² is the round-off of a zero.  A k ≠ 0 child lists
+rows its parent forbids, and those were counted among the magnetic
+reflections or the nuclear control.  On such a child the code can fire where
+it was silent, or the reverse, and the reflections its message names change.
+A child whose coordinates were rounded is not covered: its forbidden rows
+stay above the floor.  No other threshold moved.
+
+1.22 → 1.23 (WP-2004): ``LeBailGap.ratio`` is
 measured on a partition that has settled, by a Le Bail stage's own stop and
 cap, where it ran five cycles from a flat start.  On patterns with heavy
 overlap it reads higher: 1.17 to 1.93 on a simulated 294-reflection pattern
@@ -348,7 +361,7 @@ stopped at its cap, and ``n_cycles`` counts what ran.
 ``LEBAIL_GAP_CYCLES`` is removed.  ``LEBAIL_GAP_NOTABLE`` did not move, so its
 sentence appears on more patterns.
 
-1.22 → 1.23 (WP-2018, pair C22): ``FreedComparison`` and ``BodyMisfitRow``
+1.23 → 1.24 (WP-2018, pair C22): ``FreedComparison`` and ``BodyMisfitRow``
 gain ``n_charged``, the parameters the fuller model states and the
 restricted one does not, a column either fit's last stage held included.
 ``delta_bic``, ``delta_bic_raw_n`` and the rigid-body check's two tests

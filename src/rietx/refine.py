@@ -545,6 +545,25 @@ def mode_fixed_column(reached: list[str], mode: "Mode | Sequence[Mode]") -> bool
     return bool(moved) and all(mode_fixed_path(p, mode) for p in moved)
 
 
+#: the instrument's Lorentzian tanθ width, the one a report's strain reading
+#: adds to the phase's own (``StrainAnalysis.instrument_y_included``)
+INSTRUMENT_Y = "instrument.profile.y"
+
+
+def _refined_y(answer: dict[str, float], start: dict[str, float],
+               table: ParameterTable) -> bool:
+    """Whether a stage refined Y, from its values at both ends and its table.
+
+    A Y a second solve held after the first moved it still moved, and one put
+    back at the stage's start did not, so the values are asked first.  The
+    table is asked too, since a stage at its optimum can refine Y and take no
+    step.  A time-of-flight bank has no Y.
+    """
+    return INSTRUMENT_Y in answer and (
+        answer[INSTRUMENT_Y] != start[INSTRUMENT_Y]
+        or INSTRUMENT_Y in table.moving_paths)
+
+
 def _refuse_rows_on_held_values(structure: Structure, table: ParameterTable,
                                 pmodes: "Sequence[Mode]", stages: "Sequence[Stage]"
                                 ) -> None:
@@ -3729,6 +3748,10 @@ class Refinement:
         #: (WP-2341, clause 8).  A row set ``True`` on the models is freed on
         #: top of it by every table build, and one set ``False`` is held.
         self._free_paths: list[str] = []
+        #: ``instrument.profile.y`` as the last stage that refined it left it,
+        #: ``None`` until one has.  Compared with the Y a report reads
+        #: (:meth:`_instrument_y_refined`)
+        self._fitted_y: float | None = None
         #: paths the *last* stage held because the data could not see their
         #: phase (WP-1301).  Carried between stages rather than lifted at the
         #: end of one, because the free set a stage ends with is the set its
@@ -3909,11 +3932,25 @@ class Refinement:
         table = ParameterTable(self.structure, self.instrument)
         # the model's moment frames are the last stage's, not this table's (#598)
         table.pull_moment_frames(self._model)
-        return {"values": table.decode(table.x0()),
+        values = table.decode(table.x0())
+        return {"values": values,
+                "instrument_y_refined": self._instrument_y_refined(values),
                 "structure": self.structure.model_copy(deep=True),
                 "instrument": self.instrument.model_copy(deep=True),
                 "held": list(self._held),
                 "free_paths": list(self._free_paths)}
+
+    def _instrument_y_refined(self, values: dict[str, float]) -> bool:
+        """Whether the Y in ``values`` is one a stage here refined (WP-2348).
+
+        Read off what each solve moved, ties included, and not off the plan or
+        the free set: a later stage that fixes Y, or holds it beside a free
+        ``lor_strain`` (``StageResult.width_twins_held``), leaves the value
+        this specimen gave it.  The value is compared because
+        :meth:`set_values`, an edit or a checkout can write another one.
+        """
+        return (self._fitted_y is not None
+                and values.get(INSTRUMENT_Y) == self._fitted_y)
 
     def _recompute_answer(self, data: PatternData) -> None:
         """Give the head node its result back, without a fit (WP-2391).
@@ -3943,6 +3980,9 @@ class Refinement:
             return
         self._model, self._answer_covariance = model, None
         self._answer = self._freeze_answer()
+        if not self._answer["instrument_y_refined"]:
+            # another process's stages may have refined it: not known here
+            self._answer["instrument_y_refined"] = None
         self.result_ = result
 
     def _require_history(self) -> RefinementTree:
@@ -4259,6 +4299,7 @@ class Refinement:
         ref._mode = self._mode
         ref._two_theta_limits = self._two_theta_limits
         ref._free_paths = list(self._free_paths)
+        ref._fitted_y = self._fitted_y
         ref._ties = {p: s.model_copy(deep=True) for p, s in self._ties.items()}
         ref._variables = {n: v.model_copy(deep=True)
                           for n, v in self._variables.items()}
@@ -6765,11 +6806,13 @@ class Refinement:
             yield
             return
         saved = (self.structure.model_copy(deep=True),
-                 self.instrument.model_copy(deep=True), list(self._held))
+                 self.instrument.model_copy(deep=True), list(self._held),
+                 self._fitted_y)
         try:
             yield
         except RefinementCancelled as exc:
-            self.structure, self.instrument, self._held = saved
+            (self.structure, self.instrument, self._held,
+             self._fitted_y) = saved
             exc.stage = exc.stage or stage_name
             exc.completed_stages = list(completed)
             exc.node_id = self._head_id
@@ -7666,6 +7709,8 @@ class Refinement:
         # reads the answer the stage hands on.  The frozen Bragg curve is
         # computed once, for the loss and the stage's Rwp below (WP-2354, C2)
         answer = table.decode(outcome.theta)
+        if _refined_y(answer, start_values, table):
+            self._fitted_y = answer[INSTRUMENT_Y]
         y_bragg = model.bragg_component(answer)
         loss = window_loss(model, answer, frozen=y_bragg)
         # a real number, not the raw least-squares cost, measured on the
@@ -9799,7 +9844,9 @@ class Refinement:
                             structure=answer["structure"],
                             instrument=answer["instrument"],
                             held=list(answer["held"]),
-                            free_paths=list(answer["free_paths"]), **kw)
+                            free_paths=list(answer["free_paths"]),
+                            instrument_y_refined=answer["instrument_y_refined"],
+                            **kw)
 
     def split_site_tests(self, data: PatternData, *, sites=None):
         """Whether ``data`` can tell each split site from one elongated atom (WP-2053).

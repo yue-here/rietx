@@ -34,7 +34,7 @@ from ..schemas.structure import Phase
 # Any change a consumer could observe bumps the last component by one, and
 # its note in ``docs/contracts/report-thresholds.md`` says what changed — no
 # classification, no digest (WP-1117).
-THRESHOLDS_VERSION = "1.23"
+THRESHOLDS_VERSION = "1.24"
 
 #: WP-1343 — the ``MAGNETIC_WIDTH_UNMODELLED`` family.  The statistic is the
 #: centre-versus-tails sign split of the *weighted* residual at a phase's
@@ -939,10 +939,32 @@ class StrainAnalysis(Base):
     templates already cover, but of hkl — and a Stephens block on it is worth
     declaring.  ``anisotropy`` is the fitted broadest/narrowest Λ ratio with
     ``broadest_hkl``/``narrowest_hkl`` naming the directions, so the finding
-    reads as "widths along (00l) are 3.4× those along (hk0)".  Its ceiling
-    value (10⁶) means the fit wants *zero* strain along ``narrowest_hkl``, so
-    the ratio is unbounded rather than measured; the hkl fields are ``None``
-    when no two reflections carry enough leverage to contrast at all.
+    reads as "widths along (00l) are 3.4× those along (hk0)".  The ratio
+    and the hkl fields are ``None`` when no two reflections carry enough
+    leverage to contrast at all, and when the fitted width reaches zero along
+    a quotable direction, where a ratio has no value.
+
+    ``instrument_y_included`` says which widths were read.  ``False``: the
+    phase's own strain width, with the instrument's Lorentzian ``Y`` taken
+    as instrumental.  ``True``: the whole tanθ width, ``Y`` added, because
+    the phase's own width reached zero along a quotable direction, which is
+    what a fit that refined ``Y`` and not ``lor_strain`` leaves.  ``None`` when
+    fewer than two quotable directions were read.
+
+    ``instrument_y_refined`` says what that ``Y`` is.  ``True``: a stage
+    refined it on this pattern, so it holds the specimen's strain, together
+    with any instrumental tanθ width the pattern has.  ``False``: no stage
+    refined it, so it is the value the fit was given.  One held from a
+    standard is instrument width alone, and the ratio read with it is a lower
+    bound on the specimen's.  A stage that refines ``Y`` and a later one that
+    fixes it leave ``True``, and writing another value over it leaves
+    ``False``.  The record is the refinement object's own, so a ``Y`` refined
+    on this specimen elsewhere and carried in reads ``False``.  ``None``: the
+    report was built without the record.  It is set on every row, whatever
+    ``instrument_y_included`` says.
+
+    ``r2`` and ``gram_condition`` are ``None`` when the phase had too few
+    reflections with leverage to read at all.
 
     The measurement is of the **specimen**, not of the residual: refining a
     ``microstrain`` block does not make ``detected`` go False, it makes the two
@@ -962,14 +984,16 @@ class StrainAnalysis(Base):
 
     phase_index: int
     n_reflections_used: int = 0
-    r2: float = 0.0
-    anisotropy: float = 1.0
+    r2: float | None = None
+    anisotropy: float | None = None
     broadest_hkl: tuple[int, int, int] | None = None
     narrowest_hkl: tuple[int, int, int] | None = None
     n_patterns: int = 0
-    gram_condition: float = 0.0
+    gram_condition: float | None = None
     separable: bool = False
     detected: bool = False
+    instrument_y_included: bool | None = None
+    instrument_y_refined: bool | None = None
 
 
 # ----------------------------------------------------------------------

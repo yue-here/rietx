@@ -144,6 +144,17 @@ choice.
   - *Cancel.* `fit(stage_reports=True, cancel=...)` reads no token while a stage report is built, so
     a stop request waits for the whole report. `lebail_update` takes a `check`; `build_report` passes
     none. Read in the code, not timed.
+- **From WP-2348 (2026-12-09): the strain arm's solve is right first, and its fixture is
+  here.** `_strain_errors` now runs one to four *shared* steps (one Λ and one amplitude
+  for the phase, a two-column solve) before the four per-reflection solves, and every
+  step sits in a halve-or-double trust region. A shared step costs a column build and no
+  dense solve. A faster per-reflection solve (#2104's split by overlap cluster, or any
+  other) is checked against `tests/test_strain_arm_planted.py`: its six rows name h00
+  broadest or abstain, and the two 50° rows (1 146 and 1 154 reflections used, 59-72 s for
+  the arm alone on darwin arm64 under load) are `slow`. Equilibrating the columns before
+  the `rcond` cut was measured there and made the extraction worse (ΔΛ to −617 at 50°
+  with the profile held), so the cut's scaling is not the lever.
+
 - **From WP-2347 (2026-12-08): the strain extraction's solves grow as
   n_refl^2.6, and the report's misfit twin evaluates over windows a third of
   the pattern wide.** WP-2347's scaling audit found both. The guard row

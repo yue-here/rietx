@@ -269,6 +269,7 @@ RECORD_SCHEMAS: tuple[str, ...] = (
     "rietx.schemas.results.RefinementResult",
     "rietx.schemas.results.Statistics",
     "rietx.report.schemas.DistortionBlockTests",
+    "rietx.report.schemas.StrainAnalysis",
     "rietx.schemas.indexing.IndexingResult",
     "rietx.schemas.indexing.PeakList",
     "rietx.solve.solution.SolutionResult",
@@ -495,6 +496,17 @@ OTHER_RECORD_FIELDS: frozenset[str] = frozenset({
     "rietx.report.schemas.DistortionBlockTests.restarted_result",
     "rietx.report.schemas.DistortionBlockTests.tests",
     "rietx.report.schemas.DistortionBlockTests.untested",
+    "rietx.report.schemas.StrainAnalysis.anisotropy",
+    "rietx.report.schemas.StrainAnalysis.broadest_hkl",
+    "rietx.report.schemas.StrainAnalysis.detected",
+    "rietx.report.schemas.StrainAnalysis.gram_condition",
+    "rietx.report.schemas.StrainAnalysis.instrument_y_refined",
+    "rietx.report.schemas.StrainAnalysis.n_patterns",
+    "rietx.report.schemas.StrainAnalysis.n_reflections_used",
+    "rietx.report.schemas.StrainAnalysis.narrowest_hkl",
+    "rietx.report.schemas.StrainAnalysis.phase_index",
+    "rietx.report.schemas.StrainAnalysis.r2",
+    "rietx.report.schemas.StrainAnalysis.separable",
     "rietx.schemas.indexing.IndexingResult.candidates",
     "rietx.schemas.indexing.IndexingResult.diagnostics",
     "rietx.schemas.indexing.IndexingResult.engine_stats",
@@ -4081,7 +4093,7 @@ ROWS: tuple[Row, ...] = (
         response="info",
         responds=("nothing: compare the pattern with the file's own columns only after "
                   "multiplying them by the factors the message names")),
-    # action: 24
+    # action: 25
     Row("rietx.schemas.results.StageResult.termination", "action", tier=3, ambiguity=1,
         evidence=("WP-1334: reports the slow-descent stop (termination 'slow_descent', status "
                   "converged, ruled 2026-11-03, with STAGE_SLOW_DESCENT naming it) beside the "
@@ -4827,6 +4839,27 @@ ROWS: tuple[Row, ...] = (
                   "as does a per-pattern scale a free column ties to that phase's scale in "
                   "such a pattern (a constant ParametricEquation's vars., #1103 follow-up; a "
                   "polynomial link leaves it unmeasured, its narrow value being the start value)")),
+    Row("rietx.report.schemas.StrainAnalysis.instrument_y_included", "action", tier=3,
+        ambiguity=1,
+        evidence=("WP-2348 (#2105): Y and lor_strain are one tan(theta) column "
+                  "(caglioti.lorentzian_fwhm adds them), and mccusker_default frees Y and never "
+                  "lor_strain, so the specimen's strain sits in Y and the phase's own width "
+                  "reaches zero along some direction, where a ratio has no value. The arm then "
+                  "reads the width with Y added. On a planted Pnma anisotropy of ratio 2.0, "
+                  "profile free, that names (2 0 0) broadest at 20, 30 and 50 deg with ratios "
+                  "2.22, 2.72 and 2.39, where the phase alone gave the old 1e6 cap. It fires on "
+                  "a held Y too, and one held from a standard is instrument width alone, so the "
+                  "ratio is a lower bound: brucite strained along c alone, true ratio "
+                  "unbounded, reads 5.6 = (0.229 + Y)/Y at Y 0.05 "
+                  "(tests/test_strain_arm_planted.py). instrument_y_refined beside it says "
+                  "which case it is, read off what the stages moved: CPD brucite's Y, 0.142, "
+                  "is held in its last stages and was refined in an earlier one, so it reads "
+                  "True. It changes no fitted value and no suggestion"),
+        grounds=("A competent refiner would want no reading from a Y held from a standard; the "
+                 "alternative was to abstain there, which leaves every calibrated fit with a "
+                 "zero-width direction unread. Option (c): keep the reading and record whether Y "
+                 "was refined in the fit or held (ruled by the maintainer 2026-12-22)."),
+        approved="2026-12-22"),
     Row("rietx.schemas.indexing.PeakList.instrument_undeclared", "action", tier=1, ambiguity=1,
         evidence=("reads the declaration: the picker checks the instrument only where "
                   "indexing.diagnostics.lab_source finds a laboratory tube in the declared "
