@@ -246,12 +246,13 @@ three cases:
 ### Vector output
 
 A `path` ending `.svg` writes the same picture as vector shapes.
-Each atom is an ellipse, each stick an outline cut only where something passes between its ends, each polyhedron face a polygon at the viewer's translucency, and the letters are text.
+Each atom is an ellipse, each stick an outline, each polyhedron face a polygon at the viewer's translucency, and the letters are text.
 Every element carries a class naming its kind and its site (`atom Ca1`, `stick Ca1`, `cell`, and `face` with the polyhedron's formula), so a CSS rule such as `.Ca1` or a search by class finds every element of one site.
 User units are the PNG's pixels, so `.atoms` and `.letters` hold for both files, and `dpi=` sets the printed size.
 The returned figure's `.image` and `.report` are the PNG's either way.
 
 The shapes are sorted back to front rather than depth-tested.
+A stick is one shape unless something passes between its ends or `depth_cue=True` fades it along its length, and then it is cut into pieces.
 A bond passing behind an atom is hidden where it passes, a cell edge running through an atom is hidden inside it, and a face starts where it leaves the atoms at its corners.
 Two large ellipsoids that overlap are each drawn whole, the nearer centre in front.
 Shading and depth cueing are gradients within each shape.

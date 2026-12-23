@@ -2080,6 +2080,8 @@ def test_the_svg_is_the_pngs_picture_in_shapes(tmp_path, nac):
         at = next(L for L in fig.letters if L["text"] == t.text)
         assert float(t.get("x")) == pytest.approx(at["x"], abs=0.01)
         assert float(t.get("y")) == pytest.approx(at["y"], abs=0.01)
+        # the stroke font's baseline, where the PNG's letters stand
+        assert t.get("dy") == "0.3em"
     assert root.find(f"{SVG}rect").get("class") == "background"
     # every fill url names a gradient the document defines
     ids = {g.get("id") for g in root.iter() if g.tag.endswith("Gradient")}

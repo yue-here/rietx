@@ -422,9 +422,9 @@ def _rasterised(browser, path: Path) -> np.ndarray:
 #: (WP-1536, chromium 1259, macOS): balls 1.62 (median 0.86), with polyhedra
 #: 1.30 (0.80), ellipsoids 2.26 (0.97), all three grossular.  The PNG at its
 #: default 4 samples is 1.48, 1.02 and 2.06 from the same pictures, so what is
-#: left is mostly how edges antialias.  Before issue #1614's repairs the first
-#: two scored 4.1 and 3.8.
-SVG_PARITY_LEVELS = {"ball": 2.2, "polyhedra": 1.8, "ellipsoid": 2.8}
+#: left is mostly how edges antialias.  Before issue #1614's repairs the
+#: three scored 4.05, 3.84 and 2.61, and each bar is set to fail that.
+SVG_PARITY_LEVELS = {"ball": 2.2, "polyhedra": 1.8, "ellipsoid": 2.5}
 
 
 @pytest.mark.parametrize("name", list(SVG_PARITY_LEVELS))
