@@ -75,6 +75,7 @@ from ..crystallography.stephens import monomial_matrix, stephens_basis
 from ..crystallography.symmetry import resolve_group
 from ..model.forward import CompiledModel
 from ..optimize import lapack
+from ..optimize.banded import banded_lstsq
 from ..schemas.pattern import is_tof_model
 from .schemas import (
     STRAIN_MAX_GRAM_CONDITION,
@@ -275,8 +276,13 @@ def _strain_errors(model: CompiledModel, values: dict[str, float], ip: int,
     are returned with no solve.  ``n_reflections_used`` on such a phase is
     then counted at the fitted widths rather than four steps on; the two
     differ only where a reflection's leverage crosses the relative cut
-    between them.  The saving is small by construction, because the solve
-    costs npts × (2·n_group)² and a phase under the floor has few groups.
+    between them.  The saving is small by construction, because a phase
+    under the floor has few groups.
+
+    A group's two columns are held over its own window alone, and
+    :func:`~rietx.optimize.banded.banded_lstsq` solves them without forming
+    the npts × 2·n_group design (WP-1335).  What is left grows as the cube of
+    the group count, and its memory as the square.
     """
     cp = model.phases[ip]
     sl = values["instrument.geometry.axial_sl"]
@@ -292,6 +298,17 @@ def _strain_errors(model: CompiledModel, values: dict[str, float], ip: int,
     sw = 1.0 / model.sigma
     group = _degenerate_groups(np.asarray(cp.reflections.d, dtype=np.float64))
     n_group = int(group.max()) + 1 if n else 0
+    # the (line, reflection) pairs that draw anything, and the rows each
+    # group's columns can be non-zero on
+    drawn = [(il, k) for il, (pos, _g, _e, intensity) in enumerate(peaks)
+             for k in range(n)
+             if cp.win[il, k, 1] > cp.win[il, k, 0]
+             and np.isfinite(pos[k]) and intensity[k] != 0.0]
+    first_row = np.full(n_group, npts)
+    end_row = np.zeros(n_group, dtype=np.int64)
+    for il, k in drawn:
+        first_row[group[k]] = min(first_row[group[k]], cp.win[il, k, 0])
+        end_row[group[k]] = max(end_row[group[k]], cp.win[il, k, 1])
     # everything this phase does not own stays fixed: background, other phases
     y_other = model.evaluate(values) - model.phase_component(ip, values)
     if model.mag_split(ip):
@@ -311,43 +328,43 @@ def _strain_errors(model: CompiledModel, values: dict[str, float], ip: int,
     shared, n_shared, done, first = n_iter > 0, 0, 0, True
     while done < max(n_iter, 1):
         y = y_other.copy()
-        col_a = np.zeros((npts, n_group))
-        col_w = np.zeros((npts, n_group))
+        # each group's amplitude and Λ columns, over its own rows
+        columns = [np.zeros((max(int(hi - lo), 0), 2))
+                   for lo, hi in zip(first_row, end_row, strict=True)]
         # the trust region, per group in Λ units: the step that would move
         # the narrowest member's FWHM by its own size, and the Λ at which a
         # member's Lorentzian width reaches zero
         reach = np.full(n_group, np.inf)
         floor = np.full(n_group, -np.inf)
-        for il, (pos, _g, _e, intensity) in enumerate(peaks):
-            for k in range(n):
-                i0, i1 = int(cp.win[il, k, 0]), int(cp.win[il, k, 1])
-                if i1 <= i0 or not np.isfinite(pos[k]) or intensity[k] == 0.0:
-                    continue
-                g = group[k]
-                gl = max(gam_l[il, k] + d_lambda[g] * tan_theta[il, k], 0.0)
-                amp = float(intensity[k]) * amp_factor[g]
-                w1, w2 = model._peak_widths(gam_g[il, k], gl)
-                bx = None if boxes is None else boxes[il][k]
-                tl = None if tails is None else tails[il][k]
-                prof = model._reflection_profile(cp, il, k, pos[k], w1, w2, sl, hl,
-                                                 box=bx, tail=tl)
-                # ∂Ω/∂Λ by forward difference of the model's own profile: the
-                # FCJ smear, the width combination and the shape dispatch all
-                # come along, which a re-derivation here would have to
-                # duplicate and could drift from
-                w1h, w2h = model._peak_widths(
-                    gam_g[il, k], gl + h_lambda * tan_theta[il, k])
-                dp = (model._reflection_profile(cp, il, k, pos[k], w1h, w2h, sl, hl,
-                                                box=bx, tail=tl)
-                      - prof) / h_lambda
-                y[i0:i1] += amp * prof
-                col_a[i0:i1, g] += (amp * sw[i0:i1]) * prof
-                col_w[i0:i1, g] += (amp * sw[i0:i1]) * dp
-                tan_k = float(tan_theta[il, k])
-                if tan_k > 0.0:
-                    reach[g] = min(reach[g], float(model.peak_fwhm(w1, w2)) / tan_k)
-                    floor[g] = max(floor[g], -float(gam_l[il, k]) / tan_k)
-        weight = (col_w * col_w).sum(axis=0)
+        for il, k in drawn:
+            pos, _g, _e, intensity = peaks[il]
+            i0, i1 = int(cp.win[il, k, 0]), int(cp.win[il, k, 1])
+            g = group[k]
+            gl = max(gam_l[il, k] + d_lambda[g] * tan_theta[il, k], 0.0)
+            amp = float(intensity[k]) * amp_factor[g]
+            w1, w2 = model._peak_widths(gam_g[il, k], gl)
+            bx = None if boxes is None else boxes[il][k]
+            tl = None if tails is None else tails[il][k]
+            prof = model._reflection_profile(cp, il, k, pos[k], w1, w2, sl, hl,
+                                             box=bx, tail=tl)
+            # ∂Ω/∂Λ by forward difference of the model's own profile: the
+            # FCJ smear, the width combination and the shape dispatch all
+            # come along, which a re-derivation here would have to
+            # duplicate and could drift from
+            w1h, w2h = model._peak_widths(
+                gam_g[il, k], gl + h_lambda * tan_theta[il, k])
+            dp = (model._reflection_profile(cp, il, k, pos[k], w1h, w2h, sl, hl,
+                                            box=bx, tail=tl)
+                  - prof) / h_lambda
+            y[i0:i1] += amp * prof
+            at = slice(i0 - first_row[g], i1 - first_row[g])
+            columns[g][at, 0] += (amp * sw[i0:i1]) * prof
+            columns[g][at, 1] += (amp * sw[i0:i1]) * dp
+            tan_k = float(tan_theta[il, k])
+            if tan_k > 0.0:
+                reach[g] = min(reach[g], float(model.peak_fwhm(w1, w2)) / tan_k)
+                floor[g] = max(floor[g], -float(gam_l[il, k]) / tan_k)
+        weight = np.array([(c[:, 1] * c[:, 1]).sum() for c in columns])
         live = weight > 0.0
         if not live.any():
             return np.zeros(n), np.zeros(n)
@@ -364,8 +381,9 @@ def _strain_errors(model: CompiledModel, values: dict[str, float], ip: int,
             # starts every width far from its answer, and per-reflection steps
             # from there wandered (WP-2348: a 50° pattern of 1 175 reflections
             # ended with amplitudes 0.06 to 2.6 and h00 named narrowest)
-            design = np.stack([col_a[:, live].sum(axis=1),
-                               col_w[:, live].sum(axis=1)], axis=1)
+            design = np.zeros((npts, 2))
+            for g in np.nonzero(live)[0]:
+                design[first_row[g]:end_row[g]] += columns[g]
             try:
                 step, *_ = lapack.lstsq(design, delta, rcond=None)
             except np.linalg.LinAlgError:
@@ -379,13 +397,13 @@ def _strain_errors(model: CompiledModel, values: dict[str, float], ip: int,
             held = np.isfinite(reach[live]) & (d_lambda[live] != free)
             shared = bool(held.any()) and n_shared < _SHARED_STEPS_MAX
             continue
-        design = np.hstack([col_a[:, live], col_w[:, live]])
         # rcond, not the machine-precision default: peaks that merely *overlap*
         # strongly leave near-collinear columns whose split the data does not
         # determine; truncating those singular values spreads the correction
         # over the group instead of letting the iteration walk along them
         try:
-            step, *_ = lapack.lstsq(design, delta, rcond=1e-6)
+            step = banded_lstsq([(int(first_row[g]), columns[g])
+                                 for g in np.nonzero(live)[0]], delta, rcond=1e-6)
         except np.linalg.LinAlgError:
             # ``least_squares._guarded_covariance``'s rule (#225): a solve that
             # does not converge must not take the fit down.  The rounds that
@@ -399,10 +417,9 @@ def _strain_errors(model: CompiledModel, values: dict[str, float], ip: int,
             if not done:
                 return np.zeros(n), np.zeros(n)
             break
-        n_live = int(live.sum())
         amp_factor[live] *= 1.0 + np.clip(
-            step[:n_live], -_STEP_AMPLITUDE, _STEP_AMPLITUDE)
-        d_lambda[live] = _bounded(d_lambda[live], step[n_live:], reach[live],
+            step[:, 0], -_STEP_AMPLITUDE, _STEP_AMPLITUDE)
+        d_lambda[live] = _bounded(d_lambda[live], step[:, 1], reach[live],
                                   floor[live])
         done += 1
     counts = np.bincount(group, minlength=n_group)
