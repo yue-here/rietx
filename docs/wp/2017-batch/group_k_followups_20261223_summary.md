@@ -62,3 +62,11 @@ right phase, effective: 0 of 6 flagged
 wrong phase, channels: 18 of 30 flagged
 wrong phase, effective: 30 of 30 flagged
 ```
+
+The ramp on `main` at `3567b5ee9` (old bar, `Rwp > 0.8`), same function, frames 4 to 6:
+
+```
+frame 4 ['warm', 'warm_staged'] Rwp 0.039 a 4.2899 (true 4.2899) flagged False
+frame 5 ['warm'] Rwp 0.041 a 4.1670 (true 4.1670) flagged False
+frame 6 ['warm'] Rwp 0.041 a 4.1691 (true 4.1691) flagged False
+```

@@ -9928,9 +9928,9 @@ ROWS: tuple[Row, ...] = (
                   "retries it and reaches 0.039; the frame after it is rejected and recovers). The batch is "
                   "Rietveld. On a correct weak phase (same script, two draws a level) Rietveld is "
                   "silent at 10.7, 14.3 and 17.9 matched-filter sigma, while Pawley is flagged at 10.7 "
-                  "(2 of 2) and Le Bail at all three (2, 2, 1 of 2) and at 35.8 (2 of 2). Both spend a free intensity per "
-                  "reflection; Le Bail's flagged partitions end above the background-only "
-                  "chi-squared"),
+                  "(2 of 2) and Le Bail at all three (2, 2, 1 of 2) and at 35.8 (2 of 2). Pawley spends a free intensity per "
+                  "reflection, which costs the test its power; Le Bail spends none, and its flagged "
+                  "partitions end above the background-only chi-squared"),
         grounds=("Hamilton (1965, Acta Cryst. 18, 502) at the conventional 0.05, the level not "
                  "tuned. An EXCEPTION TO DESIGN Rule 4 (\"an Rwp comparison is never its "
                  "evidence\"), ruled by Yue on 2026-11-17 and recorded here, where it acts: the "
@@ -9940,7 +9940,8 @@ ROWS: tuple[Row, ...] = (
                  "Rwp. Known gap: a partial capture (scale at 0.2-25 % of the true value) can "
                  "read usable, because its model does carry Bragg intensity; its Rwp is "
                  "already printed. Known false alarm: a correct but weak phase can be flagged "
-                 "in Pawley and Le Bail, which spend one intensity per reflection, where "
+                 "in Pawley, which spends one intensity per reflection, and in Le Bail, "
+                 "whose partition can end above the background-only chi-squared, where "
                  "Rietveld is silent. Replaces the 2026-10-19 approval of the Rwp > 0.8 bar."),
         approved="2026-11-17"),
     Row("rietx.refine.MOMENT_PROBE_ANGLE_RAD", "constant", tier=3, value=0.1,

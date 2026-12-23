@@ -14930,7 +14930,7 @@ def _far_from_data_diagnostics(model: CompiledModel, y_calc, y_bkg,
     Its Rwp is printed for the reader.  A *wrong phase* can read usable too: the
     test counts channels as independent, a misfit is not, and a few overlaps
     make a small gain significant.  Of 30 wrong single-phase fits to laboratory
-    patterns 12 are silent, 7 of them at Rwp 0.808-0.824.  And group K's batch
+    patterns 12 are silent, 7 of them at Rwp 0.809-0.822.  And group K's batch
     is Rietveld: a correct but weak phase can be flagged in Pawley, which spends
     one parameter per reflection, and in Le Bail, whose partition can end above
     the background-only χ² (``docs/wp/2017-batch/group_k_followups.py``).
@@ -14976,11 +14976,16 @@ def _far_from_data_diagnostics(model: CompiledModel, y_calc, y_bkg,
                   "esds. Check the cell (it must lie within about 1 % of "
                   "the true one), the wavelength, the zero shift and the "
                   "2θ range, then re-index if the cell is in doubt.")
-    if any(cp.mode != "rietveld" for cp in getattr(model, "phases", ())):
-        # one intensity per reflection is what a weak pattern cannot pay for,
-        # so a right cell can draw this error (group K's follow-up)
+    # a right cell can draw this error on a weak pattern (group K's follow-up),
+    # by a different route in each structure-free mode
+    modes = {cp.mode for cp in getattr(model, "phases", ())}
+    if "pawley" in modes:
         suggestion += (" Or the Bragg signal is too weak to support one free "
                        "intensity per reflection.")
+    if "lebail" in modes:
+        suggestion += (" Or the Bragg signal is too weak for the Le Bail "
+                       "partition, which can then end worse than the "
+                       "background alone.")
     return [Diagnostic(
         level="error", code="MODEL_FAR_FROM_DATA",
         message=(f"Rwp = {stats.rwp:.1%}; the fit is no better than the "

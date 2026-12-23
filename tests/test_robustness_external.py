@@ -684,17 +684,16 @@ def test_a_collapse_below_rwp_08_is_caught_and_a_high_rwp_good_fit_is_not(tmp_pa
     # a "collapsed" calc: just the (best constant) background, Rwp well under 0.8
     out = _far_from_data_diagnostics(model, flat, flat, _S)
     assert [d.code for d in out] == ["MODEL_FAR_FROM_DATA"]
-    # a phase that spends one intensity per reflection can draw the error with a
-    # right cell, and the suggestion says so only there
-    weak = "too weak to support one free intensity per reflection"
-    assert weak not in out[0].suggestion
-    for mode in ("pawley", "lebail"):
+    # a weak pattern can draw the error with a right cell in Pawley and Le Bail,
+    # and the suggestion names each mode's own route only there
+    weak = {"pawley": "one free intensity per reflection",
+            "lebail": "the Le Bail partition"}
+    assert "too weak" not in out[0].suggestion
+    for mode in ("rietveld", "pawley", "lebail"):
         model.phases = [SimpleNamespace(mode=mode)]
         (d,) = _far_from_data_diagnostics(model, flat, flat, _S)
-        assert weak in d.suggestion
-    model.phases = [SimpleNamespace(mode="rietveld")]
-    (d,) = _far_from_data_diagnostics(model, flat, flat, _S)
-    assert weak not in d.suggestion
+        for other, text in weak.items():
+            assert (text in d.suggestion) == (other == mode)
     model.phases = []
     # and the real fit's own answer, noise and all, is not flagged
     fitted = np.asarray(result.y_calc, dtype=float)
