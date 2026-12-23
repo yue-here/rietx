@@ -364,6 +364,7 @@ Nothing is ranked by these numbers and no threshold is applied to them.
 In a channel left out, σ never comes from the channel's own counts, since a dead channel's counts are zero.
 It comes from the fitted channels: σ² = a + b·y is fitted to them, evaluated at the leading class's calculated intensity on the background interpolated across the cut, and scaled to the median σ² of the fitted channels within 1° of the cut.
 A declared hump or a line of a measured blank inside the cut is not in that σ, which makes the sum too large, by up to 2.2 times in the cases tried.
+A background of only a few counts also makes it too large: on a simulated pattern with about 4 counts it was 1.3 to 1.9 times the sum at the known σ.
 
 A `plan` that leaves no moment free at its end in some class is refused; `phases.*.atoms.*.moment.dof*` covers every class.
 

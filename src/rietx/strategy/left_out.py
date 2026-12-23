@@ -100,10 +100,11 @@ def sigma_left_out(x_fit, y_fit, sigma_fit, x_out, y_out) -> np.ndarray:
     1. The variance of a count is linear in its expectation, plus a constant
        where a background was subtracted or a scale applied, so
        v = a + b·y with a, b ≥ 0 is fitted to σ² over all the fitted channels,
-       by the largest Σ(σ²·ln v − v).  That is the form of a Poisson
-       likelihood: it has one maximum, and a dead channel (zero counts, σ = 1)
-       is one channel in it, where weights of 1/σ² would let it outweigh the
-       rest.
+       by the largest Σ(σ²·ln v − v).  That is the Poisson form of a
+       quasi-likelihood, which asks only for the relation between a mean and
+       its variance (Wedderburn, 1974, Biometrika 61, 439).  It has one
+       maximum, and a dead channel (zero counts, σ = 1) is one channel in it,
+       where weights of 1/σ² would let it outweigh the rest.
     2. That law is scaled by the median ratio of σ² to it over the fitted
        channels within :data:`~rietx.report.fit_range.CUT_WINDOW_DEG` of the
        cut, interpolated linearly from one side to the other and constant past
