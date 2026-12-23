@@ -169,8 +169,8 @@ export function bandTitle(header: BackgroundHeader, esd: ArrayLike<number> | nul
   if (!esd) {
     if (header.band_absent === "no finished fit") return watching
       ? "No band: a Pawley fit measures it as it finishes, and the history does not keep it"
-      : "No band until the next Refine. A Pawley fit measures it as it finishes, and "
-        + "a changed value, a hold, another fit range or a reopened step drops it";
+      : "No band until the next Refine. A Pawley fit measures it as it finishes, so there is "
+        + "none after a changed value, a hold or a new fit range, or in a reopened project or step";
     return header.band_absent === "unmeasured"
       ? "No band: a free parameter the background depends on is one the data do not constrain"
       : "No band: no background term is free, so the curve cannot move";

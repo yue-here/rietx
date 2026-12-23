@@ -227,7 +227,8 @@ greyed behind it, and the frame is set by the curve, so the peaks run off the
 top. The curve is drawn at the working values, the ones the next run starts
 from.
 
-The shaded band is where the curve may move when the free parameters refine.
+The shaded band is where the curve may move when the free parameters refine,
+except on a Pawley fit ([below](#the-band-on-a-pawley-fit)).
 It is the curve's esd at each channel, taken through the whole covariance of
 every free parameter: equation {eq}`est-derived` of
 [Esds of derived quantities](../theory/esds.md#esds-of-derived-quantities),
@@ -239,6 +240,30 @@ wider band exaggerates the picture and is not a probability. The band is lineari
 converges it describes the curvature there and nothing more. With no background
 term free there is no band, and the tooltip on `Band` says why. The route
 behind it is `GET /api/background`.
+
+(the-band-on-a-pawley-fit)=
+### The band on a Pawley fit
+
+On a fit with refined Pawley intensities the band shows how firmly the data
+alone fix the curve. It is `RefinementResult.y_background_esd` at each point, as
+the last Refine measured it
+([The background of a Pawley fit](derived.md#the-background-of-a-pawley-fit)).
+In a Pawley fit crowded peaks can take up the background's counts, and the
+curve then sinks at almost no cost in Rwp. A P-spline's stiffness still holds
+the sunken curve steady. A band that counted the stiffness as evidence would
+stay narrow there, so this one leaves it out.
+
+Read a wide band as a background the data do not fix. The intensities under it
+are no better known. The width does not estimate how far off the curve is. A
+narrow band does not show that the curve is right either, since the data can
+fix a background in the wrong place. Where the data do not fix the curve at
+all, the band has a gap.
+
+Only a finished fit measures this band, and the project does not store it. There
+is none after a changed value, a hold or a new fit range, or after a fit that
+was cancelled. There is none in a project just reopened or at a step
+reopened from the History tab, and a term held but not yet applied takes the band away too.
+The next Refine draws it. A window that only watches draws none.
 
 ```{image} ../screenshots/background-graph-light.webp
 :class: only-light

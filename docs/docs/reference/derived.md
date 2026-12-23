@@ -209,6 +209,7 @@ The background then falls while the high-angle intensities grow, and Rwp hardly 
 `RefinementResult.y_background_esd` shows how firmly the data fix the curve: the esd of `RefinementResult.y_background` at each channel, in counts.
 It is equation {eq}`est-background`, from the data rows alone and marginal over every other free parameter, the intensities included.
 [The background curve of a Pawley fit](../theory/esds.md#the-background-curve-of-a-pawley-fit) derives it.
+In the GUI it is the shaded band of the [Background graph](gui-guide.md#the-band-on-a-pawley-fit).
 
 Read it against the observed intensity over the high-angle end of the range, where reflections crowd most:
 
