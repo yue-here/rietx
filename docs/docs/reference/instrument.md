@@ -164,7 +164,7 @@ An override key is a bare element symbol, because f′ and f″ are core-level e
 Near an absorption edge the table is wrong in principle, since f″ there depends on the compound.
 A wavelength inside an absorption-edge interval of the table raises, and an override lifts that refusal for its element.
 Each emission line takes f′ and f″ at its own wavelength.
-Two lines that differ by less than 0.5 % of Z, as nearly every Kα doublet does, share one structure factor ([One structure factor per emission line](#int-per-line)).
+Two lines that differ by less than 0.5 % of Z, as most Kα doublets do, share one structure factor ([One structure factor per emission line](#int-per-line)).
 A Kβ line declared with `source.lines.append(rx.EmissionLine(...))` therefore scatters with its own.
 An override is one pair for every emission line, so beside a Kβ line it also holds that element's f′ and f″ equal on both.
 `RefinementResult.radiation.dispersion` records the pairs a fit used.
