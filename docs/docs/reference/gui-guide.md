@@ -241,30 +241,6 @@ converges it describes the curvature there and nothing more. With no background
 term free there is no band, and the tooltip on `Band` says why. The route
 behind it is `GET /api/background`.
 
-(the-band-on-a-pawley-fit)=
-### The band on a Pawley fit
-
-On a fit with refined Pawley intensities the band shows how firmly the data
-alone fix the curve. It is `RefinementResult.y_background_esd` at each point, as
-the last Refine measured it
-([The background of a Pawley fit](derived.md#the-background-of-a-pawley-fit)).
-In a Pawley fit crowded peaks can take up the background's counts, and the
-curve then sinks at almost no cost in Rwp. A P-spline's stiffness still holds
-the sunken curve steady. A band that counted the stiffness as evidence would
-stay narrow there, so this one leaves it out.
-
-Read a wide band as a background the data do not fix. The intensities under it
-are no better known. The width does not estimate how far off the curve is. A
-narrow band does not show that the curve is right either, since the data can
-fix a background in the wrong place. Where the data do not fix the curve at
-all, the band has a gap.
-
-Only a finished fit measures this band, and the project does not store it. There
-is none after a changed value, a hold or a new fit range, or after a fit that
-was cancelled. There is none in a project just reopened or at a step
-reopened from the History tab, and a term held but not yet applied takes the band away too.
-The next Refine draws it. A window that only watches draws none.
-
 ```{image} ../screenshots/background-graph-light.webp
 :class: only-light
 :alt: The Background graph with its band, Type, Terms and Hold at last fit
@@ -290,6 +266,31 @@ term is a pending edit, so the band redraws at once as the hold would leave it
 (`Preview` on the title line) and `Apply` writes it. A hold is
 `Refinement.hold`, and a release `Refinement.unhold`. The Parameters tab offers
 no switch per coefficient, since one coefficient alone means little.
+
+(the-band-on-a-pawley-fit)=
+### The band on a Pawley fit
+
+On a fit with refined Pawley intensities the band shows how firmly the data
+alone fix the curve. It is `RefinementResult.y_background_esd` at each point, as
+the last Refine measured it
+([The background of a Pawley fit](derived.md#the-background-of-a-pawley-fit)).
+In a Pawley fit crowded peaks can take up the background's counts, and the
+curve then sinks at almost no cost in Rwp. A P-spline's stiffness still holds
+the sunken curve steady. A band that counted the stiffness as evidence would
+stay narrow there, so this one leaves it out.
+
+Read a wide band as a background the data do not fix. The intensities under it
+are no better known. The width does not estimate how far off the curve is. A
+narrow band does not show that the curve is right either, since the data can
+fix a background in the wrong place. Where the data do not fix the curve at
+all, the band has a gap.
+
+Only a finished fit measures this band, and the project does not store it. There
+is none after a changed value, a hold or a new fit range, or after a fit that
+was cancelled. There is none in a reopened project, or at a step reopened
+from the History tab. A term held but not yet applied takes the band away too,
+and releasing it brings the band back. The next Refine draws a new one. A window
+that only watches draws none.
 
 ### A manual background
 
