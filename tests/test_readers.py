@@ -413,9 +413,8 @@ def test_a_dif_is_a_peak_list_from_its_third_hkl_row(tmp_path, rows, claimed):
 
 def test_three_hkl_rows_are_the_shortest_whole_table_and_no_scan_has_one():
     """Where ``dif._MIN_ROWS`` sits.  Below it is what a scan shows by accident;
-    at it is the shortest table a powder gives.  The shortest is a cubic metal
-    under Cr Kα, whose whole range holds three lines.  Diamond there holds two,
-    so its table without column names is the one that opens as a scan."""
+    at it is the whole table of a cubic metal under Cr Kα, three lines.
+    Diamond there holds two, so its table without column names opens as a scan."""
     from rietx.crystallography.symmetry import generate_reflections
     from rietx.io.formats.dif import _HKL_ROW, _MIN_ROWS
 
