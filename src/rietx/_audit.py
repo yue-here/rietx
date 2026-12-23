@@ -4138,7 +4138,7 @@ ROWS: tuple[Row, ...] = (
                   "development data, one family, untested beyond it; "
                   "tests/test_window_slack.py pins four of the draws); "
                   "NAC, SRM 660c, FAP and the Nb18W16O93 and HKUST-1 bench cases are "
-                  "bit-identical with it (docs/wp/2317-*.md, 2026-12-22).  NodeAction.movement_slack False tells a restart from a "
+                  "bit-identical with it (docs/wp/2317-*.md, 2026-12-23).  NodeAction.movement_slack False tells a restart from a "
                   "re-solve; the stage record alone does not.  Tried in the "
                   "structure-free modes on 30 of those draws from 2 and 2.25 % off, it gained no cell "
                   "in either and ended the Le Bail alternation's +2 % start at Rwp 1.49 "

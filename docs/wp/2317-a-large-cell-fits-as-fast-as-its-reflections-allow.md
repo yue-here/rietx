@@ -494,7 +494,7 @@ what it costs here.
     windows when `window_loss` passes its tolerance. No surveyed program adds
     movement slack, since they rebuild windows or freeze them with none
     (`docs/practice.md` § Room for a peak to move inside its window).
-  - *Amended 2026-12-22, the maintainer's to approve with the merge.* The sized
+  - *Amended 2026-12-23, the maintainer's to approve with the merge.* The sized
     windows lost single fits that start about 2 % off in the cell. A Rietveld
     stage that outgrows them and fits no better now starts over on 0.3°
     (handover of that date).
@@ -863,7 +863,7 @@ what it costs here.
       *Done 2026-11-28 in PR #1881 (`wp2317-window-slack`); its four held
       items settled for landing before v1.13.0 (handover, 4th session).*
 - [x] A single fit from a cell about 2 % off recovers what R7 cost it.
-      *Done 2026-12-22 (handover): the stage starts over on the uniform slack.*
+      *Done 2026-12-23 (handover): the stage starts over on the uniform slack.*
 - [ ] The joint runner's re-solve (`multi.py`, now `joint.py`), which R7 left out.
       *2026-12-20: waits on #2018 alone (#2131 merged; #2129 changes five lines
       of `joint.py`). #2018 rewrites the joint runner for
@@ -1014,7 +1014,7 @@ what it costs here.
 
 ## Handover log
 
-### 2026-12-22 (2nd session) — R7's narrower windows lost fits that start 2 % off in the cell; the stage now starts over on the wide ones (ghostshift runner)
+### 2026-12-23 — R7's narrower windows lost fits that start 2 % off in the cell; the stage now starts over on the wide ones (ghostshift runner)
 
 A single fit whose cell starts about 2 % off failed more often since R7. Such a fit finds its cell
 in the width stage: the peaks widen until they overlap the real ones. Windows sized for 3 FWHM of
