@@ -47,7 +47,7 @@ def _phase(space_group: str, moment, scale: float = 1.0) -> rx.Phase:
         atoms=[rx.Atom(label="Mn", species="Mn", x=P(value=0.0),
                        y=P(value=0.0), z=P(value=0.0), occ=P(value=1.0),
                        biso=P(value=0.3, unit="A^2"),
-                       moment=Moment.from_values(moment, "Mn2+", vary=True))],
+                       moment=Moment.from_values(moment, "Mn2+"))],
         magnetic_symmetry=MagneticSymmetry(operations=["x,y,z,+1"]))
 
 

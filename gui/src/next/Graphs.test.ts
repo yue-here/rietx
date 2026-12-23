@@ -258,7 +258,7 @@ describe("the Background graph (rows 63-68)", () => {
         heights: [90, 80.5, 70].map((value) => ({ value, vary: true })) });
       await settle(() => lines.length > 1);
       expect(lines).toContain(
-        "instrument.background = BackgroundManual.from_points([10.0, 15.0, 20.0], [90.0, 80.5, 70.0])");
+        "instrument.background = BackgroundManual.from_points([10.0, 15.0, 20.0], [90.0, 80.5, 70.0], vary=True)");
     } finally {
       answer.header = saved;
     }

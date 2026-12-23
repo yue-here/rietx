@@ -1032,6 +1032,7 @@ def test_a_joint_correlation_matrix_reads_the_rows_a_restraint_adds(layout):
             ValueRestraint(path=p, target=0.05, sigma=0.005)
             for p in (size, strain)], n=n)
         s.phases[0].gauss_size.value = s.phases[0].gauss_strain.value = 0.05
+        s.phases[0].atoms[1].x.vary = None  # left to the plan, which keeps it fixed
         return s, instruments
 
     s, (ins,) = start(1)

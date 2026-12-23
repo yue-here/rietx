@@ -197,7 +197,7 @@ def lab6_fit():
         ref = rx.Refinement(make_lab6(),
                             Instrument.debye_scherrer(wavelength=1.5406),
                             history=False)
-        result = ref.fit(_lab6_pattern())
+        result = ref.fit(_lab6_pattern(), plan="mccusker_default")
     finally:
         mp.undo()
     return ref, result, seen[-1]

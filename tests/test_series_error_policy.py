@@ -110,7 +110,7 @@ def fail_on_pattern(monkeypatch, eight_patterns):
 def test_an_invalid_policy_is_refused_by_name():
     series = _series()
     with pytest.raises(ValueError, match="on_error"):
-        series.fit([_make_pattern(TRUE_A, 1)], on_error="ignore")
+        series.fit([_make_pattern(TRUE_A, 1)], on_error="ignore", plan="mccusker_default")
 
 
 def test_the_reproduction_still_raises_the_trigger_error(
@@ -119,7 +119,7 @@ def test_the_reproduction_still_raises_the_trigger_error(
     the failure this whole module is about."""
     series = _series()
     with pytest.raises(np.linalg.LinAlgError, match="SVD did not converge"):
-        series.fit(eight_patterns, on_error="raise")
+        series.fit(eight_patterns, on_error="raise", plan="mccusker_default")
 
 
 # ----------------------------------------------------------------------
@@ -132,7 +132,7 @@ def test_raise_still_raises_but_keeps_the_partial_results(
     seen: list[int] = []
     with pytest.raises(np.linalg.LinAlgError) as excinfo:
         series.fit(eight_patterns, on_result=lambda k, r: seen.append(k),
-                   on_error="raise")
+                   on_error="raise", plan="mccusker_default")
 
     # what on_result already knew before the crash — the four converged
     # patterns preceding the one that failed
@@ -160,7 +160,7 @@ def test_skip_returns_seven_results_and_one_recorded_failure(
     series = _series()
     seen: list[int] = []
     result = series.fit(eight_patterns, on_result=lambda k, r: seen.append(k),
-                        on_error="skip")
+                        on_error="skip", plan="mccusker_default")
 
     assert len(result.entries) == N_PATTERNS - 1
     assert result.n_failed == 1
@@ -179,7 +179,7 @@ def test_skip_fits_the_next_pattern_cold(eight_patterns, fail_on_pattern):
     """"skip"'s documented difference from "carry": no warm start survives
     a pattern that never returned."""
     series = _series()
-    result = series.fit(eight_patterns, on_error="skip")
+    result = series.fit(eight_patterns, on_error="skip", plan="mccusker_default")
     successor = next(e for e in result.entries if e.index == FAIL_INDEX + 1)
     assert successor.rung == "cold"
     assert successor.rungs_tried == ["cold"]
@@ -187,7 +187,7 @@ def test_skip_fits_the_next_pattern_cold(eight_patterns, fail_on_pattern):
 
 def test_skip_reports_series_pattern_failed(eight_patterns, fail_on_pattern):
     series = _series()
-    result = series.fit(eight_patterns, on_error="skip")
+    result = series.fit(eight_patterns, on_error="skip", plan="mccusker_default")
     fired = [d for d in result.diagnostics if d.code == "SERIES_PATTERN_FAILED"]
     assert len(fired) == 1
     assert fired[0].level == "warning"
@@ -201,7 +201,7 @@ def test_skip_reports_series_pattern_failed(eight_patterns, fail_on_pattern):
 def test_carry_also_returns_seven_results_and_one_failure(
         eight_patterns, fail_on_pattern):
     series = _series()
-    result = series.fit(eight_patterns, on_error="carry")
+    result = series.fit(eight_patterns, on_error="carry", plan="mccusker_default")
     assert len(result.entries) == N_PATTERNS - 1
     assert result.n_failed == 1
     assert result.failures[0].index == FAIL_INDEX
@@ -209,7 +209,7 @@ def test_carry_also_returns_seven_results_and_one_failure(
 
 def test_carry_fits_the_next_pattern_warm(eight_patterns, fail_on_pattern):
     series = _series()
-    result = series.fit(eight_patterns, on_error="carry")
+    result = series.fit(eight_patterns, on_error="carry", plan="mccusker_default")
     successor = next(e for e in result.entries if e.index == FAIL_INDEX + 1)
     assert successor.rung != "cold"
     assert "warm" in successor.rung
@@ -242,7 +242,7 @@ def test_a_run_of_failed_patterns_is_never_bridged_by_a_step(
         return orig_fit(self, data, *args, **kwargs)
 
     monkeypatch.setattr(refine_mod.Refinement, "fit", patched_fit)
-    result = _series().fit(eight_patterns, on_error=policy)
+    result = _series().fit(eight_patterns, on_error=policy, plan="mccusker_default")
 
     assert [f.index for f in result.failures] == list(FAIL_RUN)
     assert [e.index for e in result.entries] == [0, 1, 2, 6, 7]
@@ -256,7 +256,7 @@ def test_a_run_of_failed_patterns_is_never_bridged_by_a_step(
 def test_a_chain_with_no_failures_is_unaffected_by_the_new_parameter(
         eight_patterns):
     series = _series()
-    result = series.fit(eight_patterns)  # the default policy
+    result = series.fit(eight_patterns, plan="mccusker_default")  # the default policy
     assert len(result.entries) == N_PATTERNS
     assert result.n_failed == 0
     assert result.failures == []
@@ -278,7 +278,7 @@ def test_the_default_carries_past_a_failed_pattern(eight_patterns,
 
     assert inspect.signature(SR.fit).parameters["on_error"].default == "carry"
     series = _series()
-    result = series.fit(eight_patterns)
+    result = series.fit(eight_patterns, plan="mccusker_default")
     assert len(result.entries) == N_PATTERNS - 1
     assert [f.index for f in result.failures] == [FAIL_INDEX]
     successor = next(e for e in result.entries if e.index == FAIL_INDEX + 1)
@@ -303,7 +303,7 @@ def test_a_series_that_measured_nothing_raises(eight_patterns, monkeypatch,
     monkeypatch.setattr(refine_mod.Refinement, "fit", always_fails)
     series = _series()
     with pytest.raises(np.linalg.LinAlgError) as excinfo:
-        series.fit(eight_patterns[:3], on_error=policy)
+        series.fit(eight_patterns[:3], on_error=policy, plan="mccusker_default")
     assert [f.index for f in excinfo.value.series_failures] == [0, 1, 2]
     assert excinfo.value.series_results == []
     assert series.failures_ == excinfo.value.series_failures
@@ -342,7 +342,7 @@ def test_a_raised_warm_rung_escalates_and_the_cold_rung_rescues_it(
     warm-started from the same state and raised in turn."""
     _poison(monkeypatch, eight_patterns[FAIL_INDEX], fails=lambda n: n <= 2)
     series = _series()
-    result = series.fit(eight_patterns, on_error="raise")
+    result = series.fit(eight_patterns, on_error="raise", plan="mccusker_default")
 
     assert len(result.entries) == N_PATTERNS
     assert result.n_failed == 0
@@ -364,7 +364,7 @@ def test_a_raised_warm_rung_escalates_and_the_cold_rung_rescues_it(
 def test_a_pattern_is_a_failure_only_when_every_rung_raised(
         eight_patterns, fail_on_pattern):
     series = _series()
-    result = series.fit(eight_patterns, on_error="carry")
+    result = series.fit(eight_patterns, on_error="carry", plan="mccusker_default")
     assert result.n_failed == 1
     fired = [d for d in result.diagnostics if d.code == "SERIES_PATTERN_FAILED"]
     assert "on every rung the chain tried" in fired[0].message
@@ -379,7 +379,7 @@ def test_reseed_false_declines_the_escalation_a_raise_would_take(
         eight_patterns, monkeypatch):
     calls = _poison(monkeypatch, eight_patterns[FAIL_INDEX], fails=lambda n: n == 1)
     series = _series()
-    result = series.fit(eight_patterns, on_error="carry", reseed=False)
+    result = series.fit(eight_patterns, on_error="carry", reseed=False, plan="mccusker_default")
     assert calls["n"] == 1                 # one rung, no ladder
     assert [f.index for f in result.failures] == [FAIL_INDEX]
 
@@ -394,7 +394,7 @@ def test_a_raise_in_the_callers_hook_is_the_callers(eight_patterns):
 
     series = _series()
     with pytest.raises(KeyError, match="typo"):
-        series.fit(eight_patterns, on_error="carry", constrain=constrain)
+        series.fit(eight_patterns, on_error="carry", constrain=constrain, plan="mccusker_default")
 
 
 # ----------------------------------------------------------------------
@@ -417,7 +417,7 @@ def test_a_backward_raise_keeps_the_complete_forward_chain(
             fails=_fails_after_the_forward_pass)
     series = _series()
     with pytest.raises(ValueError, match="refusing to enumerate") as excinfo:
-        series.fit(eight_patterns, direction="both", on_error="raise")
+        series.fit(eight_patterns, direction="both", on_error="raise", plan="mccusker_default")
 
     assert len(series.results_) == N_PATTERNS
     assert series.failures_ == []
@@ -440,7 +440,7 @@ def test_a_backward_failure_is_recorded_and_narrows_the_comparison(
     _poison(monkeypatch, eight_patterns[FAIL_INDEX],
             fails=_fails_after_the_forward_pass)
     series = _series()
-    result = series.fit(eight_patterns, direction="both", on_error="carry")
+    result = series.fit(eight_patterns, direction="both", on_error="carry", plan="mccusker_default")
 
     assert len(result.entries) == N_PATTERNS and result.n_failed == 0
     assert [f.index for f in result.backward.failures] == [FAIL_INDEX]
@@ -473,7 +473,7 @@ def test_a_cancelled_backward_chain_reports_the_comparison_as_not_run(
 
     series = _series()
     result = series.fit(eight_patterns, direction="both", events=watch,
-                        cancel=token)
+                        cancel=token, plan="mccusker_default")
 
     assert len(result.entries) == N_PATTERNS
     assert result.direction_gaps is None
@@ -489,7 +489,7 @@ def test_a_clean_both_way_series_reports_the_check_as_run(eight_patterns):
     a coefficient on its floor were the two paths a naive "unjudged" list
     named on every run."""
     series = _series()
-    result = series.fit(eight_patterns, direction="both")
+    result = series.fit(eight_patterns, direction="both", plan="mccusker_default")
     assert not any(d.code in ("SEQUENTIAL_PATH_CHECK_INCOMPLETE",
                               "SEQUENTIAL_PATH_CHECK_NOT_RUN")
                    for d in result.diagnostics)

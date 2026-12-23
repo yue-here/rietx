@@ -84,10 +84,13 @@ def _fitted(seed: int):
     y = np.random.default_rng(seed).poisson(y_true).astype(float)
     data = rx.PatternData(two_theta=GRID.tolist(), intensity=y.tolist(),
                           sigma=np.sqrt(np.maximum(y, 1.0)).tolist())
-    model = _phase(moment=Moment.from_values((0.5, 0.0, 0.0), "Mn3+", vary=True),
+    # the moment left to the plan, whose one moment stage frees the modulus
+    # alone, so the angles stay where they start.  A hold on the angles no
+    # longer says this: the model stores one setting per component, every DOF
+    # moves every component, so fixing an angle fixes the modulus (WP-2341)
+    model = _phase(moment=Moment.from_values((0.5, 0.0, 0.0), "Mn3+"),
                    magnetic=_magnetic(), scale=0.95 * scale)
     ref = rx.Refinement(Structure(phases=[model]), _instrument(), history=False)
-    ref.hold(ANGLES)
     plan = rx.RefinementPlan(stages=[
         rx.Stage("scale", ["phases.*.scale", "instrument.background.c*"]),
         rx.Stage("cell", ["phases.*.cell.*", "instrument.zero_shift",
