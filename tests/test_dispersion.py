@@ -570,7 +570,7 @@ def test_the_fullprof_pair_check_drops_the_way_out():
     """
     from rietx.io.projects.fullprof import _dispersion_disagreement
 
-    why = _dispersion_disagreement("Si", 0.0, 0.0, 0.1665)
+    why = _dispersion_disagreement("Si", 0.0, 0.0, _at_kev(250.0))
     assert "outside the tabulated" in why
     assert "dispersion = None" not in why
 
@@ -594,7 +594,7 @@ def test_the_fullprof_writer_does_not_advise_what_it_refuses():
             alpha=p(90.0), beta=p(90.0), gamma=p(90.0)),
         atoms=[rx.Atom(label="Si1", species="Si", x=p(0.125), y=p(0.125),
                        z=p(0.125), biso=p(0.5))])])
-    ins = rx.Instrument.debye_scherrer(wavelength=0.1665)     # 74.5 keV
+    ins = rx.Instrument.debye_scherrer(wavelength=_at_kev(250.0))     # above the 200 keV ceiling
     with pytest.raises(ValueError, match="outside the tabulated") as caught:
         fullprof.from_structure(silicon, instrument=ins)
     assert "dispersion = None" not in str(caught.value)
