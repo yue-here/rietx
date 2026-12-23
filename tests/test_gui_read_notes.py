@@ -22,6 +22,7 @@ from rietx.history.tree import (
     model_read_from,
 )
 from rietx.schemas.common import Diagnostic
+from rietx.schemas.structure import lebail_scaffold
 from tests.test_gui_server import blank, pattern_file, state_dir  # noqa: F401 - fixtures
 from tests.test_project import _BARE
 
@@ -190,6 +191,54 @@ def test_an_instrument_files_notes_go_the_same_way(blank, tmp_path, pattern_file
     assert client.patch("/api/instrument",
                         {"instrument": {"upload": fresh["upload"]}})[0] == 200
     assert _said(client.get("/api/project")[1]) == []
+    # as does a preset, which replaces the whole instrument from no file
+    assert client.patch("/api/instrument",
+                        {"instrument": {"upload": preview["upload"]}})[0] == 200
+    assert _said(client.get("/api/project")[1]) == [mine]
+    assert client.patch("/api/instrument", {"instrument": {
+        "preset": "bragg_brentano", "radiation": "CuKa"}})[0] == 200
+    assert _said(client.get("/api/project")[1]) == []
+
+
+def test_a_row_follows_its_atom(blank, tmp_path, pattern_file):  # noqa: F811
+    session, client = blank
+    upload = _staged(client, "cif", ANATASE, "anatase.cif")["upload"]
+    _new(client, tmp_path, pattern_file, {"upload": upload})
+    structure = client.get("/api/structure")[1]["structure"]
+    # Ti1 taken out: its row goes, and O1's follows O1 to index 0
+    del structure["phases"][0]["atoms"][0]
+    assert client.patch("/api/structure", {"structure": structure})[0] == 200
+    assert _said(client.get("/api/project")[1]) == [
+        (ANGLE, ["phases.0.cell.beta"]), (SPECIES, ["phases.0.atoms.0.species"])]
+
+
+def test_a_phase_never_takes_its_namesakes_notes(blank, tmp_path, pattern_file):  # noqa: F811
+    session, client = blank
+    forms = [{"upload": _staged(client, "cif", text, f"{n}.cif")["upload"]}
+             for n, text in (("rutile", RUTILE), ("whole", WHOLE))]
+    doc = _new(client, tmp_path, pattern_file, forms)
+    assert _said(doc) == [(FILLED, ["phases.0.cell.b"])]
+    structure = client.get("/api/structure")[1]["structure"]
+    assert [p["name"] for p in structure["phases"]] == ["Rutile", "Rutile"]
+    # the phase that lacked b taken out: the other stated its own
+    del structure["phases"][0]
+    assert client.patch("/api/structure", {"structure": structure})[0] == 200
+    assert _said(client.get("/api/project")[1]) == []
+
+
+def test_an_adopted_cell_takes_the_files_notes_with_the_phase(
+        blank, tmp_path, pattern_file):  # noqa: F811
+    session, client = blank
+    upload = _staged(client, "cif", ANATASE, "anatase.cif")["upload"]
+    doc = _new(client, tmp_path, pattern_file, {"upload": upload})
+    ref = session.project.refinement
+    # the structure Adopt gives: another name, and one atom that is no site
+    ref.edit(structure=lebail_scaffold("P 4/m m m", [4, 4, 3, 90, 90, 90],
+                                       name="indexed"))
+    assert _said(client.get("/api/project")[1]) == []
+    # the Rietveld switch puts the file's structure back, and its notes with it
+    ref.edit(structure=ref.history[doc["head"]].state.structure)
+    assert _said(client.get("/api/project")[1]) == _said(doc) != []
 
 
 def test_a_series_member_says_what_its_file_needed(blank, tmp_path, pattern_file):  # noqa: F811

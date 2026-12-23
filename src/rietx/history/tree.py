@@ -62,6 +62,7 @@ HEAD = "head"
 CALL_NOTE = "call"
 #: The marks on a step whose structure or instrument was read from a file, each
 #: holding the file's name.  The step's diagnostics are what the reader said.
+#: An empty name ends an earlier file's list: the model came from no file.
 STRUCTURE_FILE_NOTE = "structure_file"
 INSTRUMENT_FILE_NOTE = "instrument_file"
 #: The files one step read: for each of the two marks, a name and the reader's list.
@@ -85,35 +86,54 @@ def model_read_from(read: FilesRead) -> Iterator[None]:
     finally:
         _FILES_READ.reset(token)
 
-_PHASE_PATH = re.compile(r"^phases\.(\d+)")
+
+_PHASE_PATH = re.compile(r"^phases\.(\d+)(?:\.atoms\.(\d+))?")
 
 
 def _rows_now(rows: list[Diagnostic], then, now) -> list[Diagnostic]:
-    """``rows`` with each path at its phase's present index, by phase name.
+    """``rows`` with each path at its phase's and its atom's present index.
 
-    A renamed phase stands where it stood.  A row whose phases have all been
-    removed is dropped.
+    A phase is followed by name and an atom by its label within the phase.  A
+    renamed one stands where it stood.  A phase of another name that shares no
+    atom label with the old one is another phase, such as an indexed cell
+    adopted in its place.  A row whose phases or atoms have all been removed
+    is dropped, and so is one about phases of one name once any of them goes.
     """
     was, names = [p.name for p in then.phases], [p.name for p in now.phases]
-    if was == names:
-        return list(rows)
+    had = [[a.label for a in p.atoms] for p in then.phases]
+    has = [[a.label for a in p.atoms] for p in now.phases]
 
-    def index_now(i: int) -> int | None:
-        if i < len(names) and (names[i] == was[i] or (
-                names[i] not in was and was[i] not in names)):
-            return i
-        return names.index(was[i]) if was[i] in names else None
+    def phase_now(i: int) -> int | None:
+        at = [k for k, name in enumerate(names) if name == was[i]]
+        if at:
+            # two files can name their phases alike: paired in order, and
+            # where one of them is gone the names do not say which
+            return at[was[:i].count(was[i])] if len(at) >= was.count(was[i]) else None
+        renamed = (i < len(names) and names[i] not in was
+                   and not set(had[i]).isdisjoint(has[i]))
+        return i if renamed else None
+
+    def atom_now(old: list[str], new: list[str], j: int) -> int | None:
+        if old[j] in new:
+            return new.index(old[j])
+        return j if len(new) == len(old) and new[j] not in old else None
+
+    def path_now(path: str) -> str | None:
+        m = _PHASE_PATH.match(path)
+        if m is None:
+            return path
+        i = int(m[1])
+        k = phase_now(i)
+        if k is None:
+            return None
+        if m[2] is None:
+            return f"phases.{k}{path[m.end():]}"
+        j = atom_now(had[i], has[k], int(m[2]))
+        return None if j is None else f"phases.{k}.atoms.{j}{path[m.end():]}"
 
     out = []
     for d in rows:
-        where = []
-        for path in d.where:
-            m = _PHASE_PATH.match(path)
-            i = index_now(int(m[1])) if m else None
-            if m is None:
-                where.append(path)
-            elif i is not None:
-                where.append(f"phases.{i}{path[m.end():]}")
+        where = [w for w in map(path_now, d.where) if w is not None]
         if where or not d.where:
             out.append(d.model_copy(update={"where": where}))
     return out
@@ -639,8 +659,8 @@ class RefinementTree:
         that read one keeps its reader's list.  For each of the two this is the
         nearest such step at or above the head, along first parents: a later
         file replaces an earlier one's list, and a step back past the file
-        takes its list away.  A row about a phase follows that phase to its
-        present place, and goes when the phase does.
+        takes its list away.  A row about a phase or an atom follows it to its
+        present place, and goes when it does.
         """
         out: list[Diagnostic] = []
         wanted = [STRUCTURE_FILE_NOTE, INSTRUMENT_FILE_NOTE]

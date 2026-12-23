@@ -312,8 +312,9 @@ repo, under `1933/`.
 and `notes` fields a node already has. No stored format changes. `RefinementTree._file_diagnostics`
 walks back from the head to the last step that read a CIF and the last that read an instrument
 profile. So a reopen keeps the rows, an undo takes them away, and a clean file clears them. A row
-follows its phase: it is renumbered when an earlier phase goes, and dropped with its own phase. The
-project document carries the list as `file_diagnostics`.
+follows its phase by name and its atom by label, and goes when they do. The project document carries
+the list as `file_diagnostics`. The caller says which files a step read with
+`history.tree.model_read_from`, a context round the call, so no public verb gained a keyword.
 
 *Settled by Claude*, under his ruling and WP-1522's.
 
@@ -326,11 +327,21 @@ project document carries the list as `file_diagnostics`.
   record is the row in each pattern's result. A series read back from the project has no line until it
   is run, because the note is not stored with it.
 
-*Tests.* `test_gui_read_notes.py` (11, the routes and the row that follows its phase),
+*Tests.* `test_gui_read_notes.py` (14, the routes and the row that follows its phase),
 `test_gui_read_notes_browser.py` (6, real clicks in chromium, skipped in CI), `readnotes.test.ts` and
-one case in `report.test.ts`. The 17 Python cases all fail on the tree without the change.
+one case in `report.test.ts`. The 17 Python cases written first all failed on the tree without the change.
 
-*Next*: nothing on this item. The 2026-12-22 entry's list stands.
+*Code review* (`/code-review high --fix`), five findings. Four fixed, each with a test: an adopted
+indexed cell kept the replaced phase's rows; a row pointed at the wrong atom after one was deleted;
+of two phases with one name, the one that stayed could take the other's row; and a preset instrument
+kept the old file's row. **Left**: `Refinement.merge` takes the model from the preferred side, and the
+rows follow the first parent, so after a merge the rows can be the other side's or missing. The
+window has no merge, so this needs a script. The merge step does not record its side.
+
+*Gotcha.* `gui-guide.md` stands at 49 997 characters of its 50 000. The next sentence there needs a
+split or a cut.
+
+*Next*: the merge above, if a script user meets it. The 2026-12-22 entry's list stands.
 
 ### 2026-12-22 — a CIF cell value left out is filled from the space group or refused (PR #2499)
 

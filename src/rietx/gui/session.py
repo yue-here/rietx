@@ -2619,6 +2619,10 @@ class GuiSession:
         files = ModelFiles()
         instrument = _as_instrument(_with_file_optics(
             _need(body, "instrument"), lambda: p.data.metadata), self.uploads, files)
+        if not files.read and "preset" in body["instrument"]:
+            # a preset replaces the whole instrument, so an earlier file's
+            # notes are about nothing in it
+            files.add(INSTRUMENT_FILE_NOTE, "", [])
         label = body.get("label") or "instrument edited"
         arms = _register_arms(p.refinement, instrument)
         #: what the two ``set_vary`` calls changed, on the last run of ``apply``
