@@ -103,6 +103,21 @@ def test_a_result_that_carries_no_matrix_is_refused_by_name():
     assert "joint" not in str(refused.value)
 
 
+def test_a_refused_export_leaves_the_earlier_file(tmp_path):
+    """The refusal came after the file was opened, so a call on a result with
+    no matrix emptied the table an earlier fit had written."""
+    out = tmp_path / "rho.csv"
+    write_correlation_table(CorrelationMatrix.from_square(PATHS, SQUARE), out)
+    before = out.read_bytes()
+    with pytest.raises(ValueError, match="not measured"):
+        write_correlation_table(_bare_result(), out)
+    assert out.read_bytes() == before
+    new = tmp_path / "new.csv"
+    with pytest.raises(ValueError, match="not measured"):
+        write_correlation_table(_bare_result(), new)
+    assert not new.exists()
+
+
 def _resolve(dotted: str) -> None:
     """Walk ``result.a.b`` through the schema's declared fields, so a name
     that exists only on a populated result still has to be declared."""
@@ -139,6 +154,8 @@ def test_the_omitted_rows_suggestion_names_a_field_that_exists():
         # the matrix holds None against a direction the data do not determine,
         # which is what a FLAT_DIRECTION_OMITTED reader needs to be told
         assert "None where the data leave a pair undetermined" in row.suggestion
+        # a replayed node prints this row too and has no identifiability
+        assert "a replay carries none" in row.suggestion
         for dotted in named:
             _resolve(dotted)
 
@@ -203,9 +220,28 @@ def test_every_pair_quoted_elsewhere_is_an_entry_bit_for_bit(lab6_fit):
     c = result.identifiability.correlation
     for pair in result.identifiability.top_correlations:
         assert c.rho(pair.path_a, pair.path_b) == pair.rho
-    for d in result.diagnostics:
-        if d.code == "HIGH_CORRELATION":
-            assert c.rho(*d.where) == d.value
+
+
+def test_a_one_stage_fits_high_correlation_rows_are_its_entries():
+    """One stage, so no earlier stage's worse ρ is kept, and a guard low enough
+    that this fit's pairs fire.  A staged fit keeps the worst of any stage
+    (``refine._dedup_high_correlations``), which the docstring says."""
+    import rietx as rx
+    from rietx.schemas.instrument import Instrument
+    from rietx.strategy.staged import RefinementPlan, Stage
+    from tests.test_high_correlation_dedup import _lab6_pattern
+    from tests.test_schemas import make_lab6
+
+    result = rx.Refinement(
+        make_lab6(), Instrument.debye_scherrer(wavelength=1.5406), history=False,
+    ).fit(_lab6_pattern(), plan=RefinementPlan([Stage("all", [
+        "phases.*.scale", "phases.*.cell.*", "phases.*.atoms.*.biso",
+        "instrument.background.*"])], correlation_guard=0.3))
+    c = result.identifiability.correlation
+    high = [d for d in result.diagnostics if d.code == "HIGH_CORRELATION"]
+    assert high
+    for d in high:
+        assert c.rho(*d.where) == d.value
 
 
 @pytest.mark.xdist_group("correlation-lab6")

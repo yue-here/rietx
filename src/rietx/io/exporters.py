@@ -414,10 +414,12 @@ def write_correlation_table(source: RefinementResult | CorrelationMatrix,
     p = Path(path)
     if delimiter is None:
         delimiter = "\t" if p.suffix.lower() in (".tsv", ".tab") else ","
+    # built before the file is opened, so a refusal leaves an earlier file alone
+    text = correlation_table_csv(source, delimiter=delimiter)
     # newline="": the csv writer's own \r\n must not be translated again
     # (write_qpa_table's comment, WP-1002)
     with p.open("w", newline="", encoding="utf-8") as fh:
-        fh.write(correlation_table_csv(source, delimiter=delimiter))
+        fh.write(text)
 
 
 # ======================================================================

@@ -1,6 +1,6 @@
 # WP-1990 — the correlation matrix reaches the result
 
-Milestone: unscheduled · Status: 🔄 2026-11-23 — every task settled on #1475: the maintainer ruled no printed block and a joint fit carrying its matrix (2026-11-17), both built; waiting on review
+Milestone: unscheduled · Status: 🔄 2026-12-23 — #1475 builds every task but one: rebuilding a node's covariance (WP-2406's) is open; no printed block and a joint fit carrying its matrix are the maintainer's rulings of 2026-11-17
 Track: Render what the fit already knows
 Depends on: 1318 soft (the strain-surface band only, issue #1624)
 Priority: P3 2026-10-16 — a view over what the fit already computes; the one defect in it is a suggestion naming a field that does not exist, which misleads but changes no number
@@ -119,8 +119,8 @@ disagree.
   Landed as a `CorrelationMatrix` (`paths`, `lower`; `matrix()`, `rho()`,
   `from_square()`), filled from `GuardReport.measured_correlation`; the
   schema version was unreleased, so it is an "Also in" entry, not a new
-  number (0.61 when written, under 0.62 in `docs/contracts/schema.md` since
-  the 2026-11-21 merge of `main`).
+  number (under 0.64 in `docs/contracts/schema.md`; 1.14.0 shipped 0.63
+  without the field).
 - [x] An export: a labelled table and a CSV writer beside the existing
   exports. `rietx.io.exporters.correlation_table_csv` /
   `write_correlation_table` and `Refinement.write_correlation_table`; not
@@ -144,8 +144,8 @@ disagree.
   (slow).
 - [x] Skill: the reference row for `HIGH_CORRELATION_OMITTED` names the
   field, or "none" if the package's own suggestion now carries it
-  The suggestion carries it, so both `*_OMITTED` rows now point at the
-  suggestion rather than restating a field (−58 B on `diagnostics.md`).
+  The row names the field and its `None`, since the suggestion prints only
+  past ten pairs.
 
 ## Acceptance
 
@@ -162,6 +162,34 @@ disagree.
 - Issue #992.
 
 ## Handover log
+
+- **2026-12-23** (our own review before the merge, PR #1475) — a joint fit
+  with a soft restraint now reports the correlations the restraint settles,
+  and a parameter the data never see is left blank instead of reading as
+  independent of everything.
+
+  *Done.* (1) `run_multi_least_squares` hands its outcome the data rows only,
+  so the joint matrix was resolved without the penalty and restraint rows its
+  covariance holds; `LSQOutcome.jac_all_rows` keeps them and
+  `covariance_jacobian` reads them (round 1's follow-up, which now has a
+  case since WP-1995 brought soft restraints to joint fits). (2)
+  `statistics.blank_unmeasured_pairs`: a zero column's ρ of 0 is `nan`, single
+  and joint. (3) A refused export no longer empties an earlier file. (4)
+  `for_pattern` cuts its block from the packed triangle and no longer copies
+  the whole matrix for each view. (5) `GET /api/result` leaves the matrix to
+  `/api/result/whole`. (6) The detail moved from `reference/result.md`, which
+  is at its page cap on `main`, to `reference/exports.md`.
+
+  *Measured.* Rutile twice at weight ½, size and strain restrained, W free:
+  the single fit has no `None`; the joint one had 40, and has none now.
+
+  *Open.* A Pawley fit's matrix is the solver's own (`n_aux`): on brucite,
+  Gaussian strain against `lor_size` reads −0.54, 0.27, −0.08 and −0.69 as
+  the start cell moves by 1e-13. The docstring and the manual say so;
+  resolving it on the full Jacobian, intensities included, would also change
+  what `HIGH_CORRELATION` fires on in a Pawley fit. Two parameters of one
+  discarded direction keep the pseudo-inverse's ρ (−0.06, 0.85 and −0.58 on
+  fluorite's size, strain and W).
 
 - **2026-11-23** (fix of the 2026-11-23 pre-review, PR #1475) — the
   maintainer's two answers of 2026-11-17 are both in: no printed block

@@ -445,13 +445,21 @@ class CorrelationMatrix(Base):
     ``paths`` are the free parameters in table order; ``lower`` is the
     matrix's lower triangle, diagonal included, packed row by row:
     ρ(0,0), ρ(1,0), ρ(1,1), ρ(2,0), … — P(P+1)/2 entries for P paths.  It is
-    the matrix :class:`CorrelationPair` is cut from and the
-    ``HIGH_CORRELATION`` guard thresholds, so on a fit's own result the three
-    cannot disagree: the
-    solver's final one, with any direction the Jacobian cannot resolve
+    the solver's final matrix, with any direction the Jacobian cannot resolve
     projected out (WP-2050,
-    :func:`~rietx.optimize.statistics.resolved_correlation`).  ``None`` is a
-    pair the data does not determine, never a number standing in for one.
+    :func:`~rietx.optimize.statistics.resolved_correlation`), and the one the
+    ``HIGH_CORRELATION`` guard thresholds at the answer.  A pair in
+    ``top_correlations`` is its entry bit for bit.  A staged fit's
+    ``HIGH_CORRELATION`` row keeps the worst |ρ| of any stage, so its value can
+    be above the entry.
+
+    ``None`` is a pair the data does not determine: one parameter lies on a
+    direction the data does not resolve, or moves no channel, and the other
+    does not.  Two cases keep a number that is no measurement.  Two parameters
+    of the same unresolved direction keep the solver's ρ, near ±1 or, where the
+    covariance discarded the direction and their esds are ``None``, any value.
+    A Pawley fit's matrix is the solver's own, not resolved, so a ρ against
+    such a direction is set by rounding there.
 
     ρ rather than the covariance, because it is unitless and χ²_red and the
     Bérar-Lelann factor cancel in it.  It is carried on the result only,
@@ -2320,7 +2328,8 @@ def _cap_one_code(diagnostics: list[Diagnostic], code: str, omitted_code: str,
         # every name here is a declared field (WP-1990's test resolves them)
         suggestion="Read result.diagnostics for every row: only this printed "
                    "list is capped. result.identifiability.correlation is the "
-                   "full matrix, None where the data leave a pair undetermined.",
+                   "full matrix, None where the data leave a pair undetermined; "
+                   "a replay carries none.",
     )]
     return out
 
@@ -3435,10 +3444,10 @@ class RefinementResult(Base):
         Paths are spelled as a single fit spells them (WP-1341).  The joint
         result scopes a per-pattern row ``pattern.<h>.``; the view keeps
         pattern ``h``'s rows, unscoped, and drops every other pattern's,
-        in ``parameters``, ``instrument_at_defaults``, in the background screen and in the correlation
-        matrix alike: the view's matrix is the joint one's block over the
-        rows its ``parameters`` keep, so ``correlation.rho`` takes the
-        view's own paths.  A shared row
+        in ``parameters``, ``instrument_at_defaults``, the background screen
+        and the correlation matrix alike: the view's matrix is the joint
+        one's block over the rows its ``parameters`` keep, so
+        ``correlation.rho`` takes the view's own paths.  A shared row
         keeps the joint result's value, which for a WP-1131 size term is the
         shared column: a bank's K/L in Å⁻¹ when a bank is listed, otherwise
         the coefficient at pattern 0's wavelength.  A negative ``h`` counts from
@@ -3461,7 +3470,9 @@ class RefinementResult(Base):
         h %= n
         hr = self.patterns[h]
         prefix = f"pattern.{h}."
-        view = self.model_copy(deep=True)
+        # the joint matrix is P² numbers and the view takes a block of it, so
+        # it is cut from ``self`` below and never copied whole per view
+        view = self.model_copy(update={"identifiability": None}).model_copy(deep=True)
         view.parameters = [
             p.model_copy(update={"path": p.path[len(prefix):]})
             if p.path.startswith(prefix) else p
@@ -3513,8 +3524,8 @@ class RefinementResult(Base):
         for d in self.diagnostics:
             if _names_pattern(d, h) and d not in view.diagnostics:
                 view.diagnostics.append(d.model_copy(deep=True))
-        if view.identifiability is not None:
-            ident = view.identifiability
+        if self.identifiability is not None:
+            ident = self.identifiability
 
             def mine(screen: dict[str, float]) -> dict[str, float]:
                 return {k[len(prefix):]: v for k, v in screen.items()
@@ -3541,6 +3552,8 @@ class RefinementResult(Base):
             # patterns' own rows is theirs and is dropped (a Caglioti trade-
             # off in pattern 0's instrument is no part of pattern 1's report).
             update: dict = {
+                "exchangeability": [e.model_copy(deep=True)
+                                    for e in ident.exchangeability],
                 "background_absorption": mine(ident.background_absorption),
                 "extra_peak_absorption": mine(ident.extra_peak_absorption),
                 "top_correlations": [
@@ -3560,9 +3573,11 @@ class RefinementResult(Base):
                 # result, since a view's matrix must match its parameters
                 keep = [i for i, p in enumerate(joint.paths)
                         if p.startswith(prefix) or not p.startswith("pattern.")]
-                update["correlation"] = (CorrelationMatrix.from_square(
-                    [spelt(joint.paths[i]) for i in keep],
-                    joint.matrix()[np.ix_(keep, keep)])
+                # ``keep`` ascends, so i ≥ j and ρ(i, j) is at i(i+1)/2 + j
+                update["correlation"] = (CorrelationMatrix(
+                    paths=[spelt(joint.paths[i]) for i in keep],
+                    lower=[joint.lower[i * (i + 1) // 2 + j]
+                           for a, i in enumerate(keep) for j in keep[:a + 1]])
                     if len(keep) > 1 else None)
             view.identifiability = ident.model_copy(update=update)
         view.patterns = []

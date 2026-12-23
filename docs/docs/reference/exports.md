@@ -26,7 +26,8 @@ Both work on a base install.
 ## The correlation matrix
 
 `Identifiability.correlation` holds the correlation ρ of every pair of free parameters at the answer, as a `CorrelationMatrix`.
-`Identifiability.top_correlations` is cut from it, and the [`HIGH_CORRELATION`](diagnostics-refinement.md#high_correlation) check reads it ([Identifiability](result.md#identifiability)).
+`Identifiability.top_correlations` is cut from it ([Identifiability](result.md#identifiability)).
+The [`HIGH_CORRELATION`](diagnostics-refinement.md#high_correlation) check reads it too, and keeps the worst ρ of any stage, so its value can be above the matrix's.
 It is `None` where no correlation was formed: fewer than two free parameters, a covariance that could not be computed, or a replayed history node.
 
 | Name | Is |
@@ -38,9 +39,16 @@ It is `None` where no correlation was formed: fewer than two free parameters, a 
 | `CorrelationMatrix.from_square` | packs a P × P array over a list of dot-paths |
 
 A pair the data does not determine is `None` in `lower` and from `rho`, NaN in the array and an empty cell in the table, never a zero.
+One of its parameters lies on a direction the data does not resolve, or moves no channel, and the other does not.
+The diagonal is 1.
+
+Two cases keep a number that is not a measurement.
+Two parameters of the same unresolved direction keep the solver's ρ, which is near ±1, or any value where their esds are `None`.
+A Pawley fit's matrix is the solver's own, so a ρ against an unresolved direction is set by rounding there.
+
 The matrix is on the result only: a history node does not carry it, because 300 parameters make 45 150 numbers.
 
-A joint fit carries the matrix of the joint solve, with each pattern's own rows spelled `pattern.<h>.`.
+A joint fit carries the matrix of the joint solve, with each pattern's own rows spelled `pattern.<h>.`, as in `pattern.1.instrument.zero_shift`, and the shared rows as a single fit spells them.
 `RefinementResult.for_pattern` gives its view the block over that pattern's own rows and the shared ones, spelled as the view's `parameters` are.
 A pair with another pattern's own row is on the joint result's matrix, and so is any pair a diagnostic's `where` spells with `pattern.<h>.`.
 
