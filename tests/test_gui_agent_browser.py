@@ -696,3 +696,57 @@ def test_an_agent_reads_the_atom_the_point_and_the_peak_picked_on_a_graph(window
     _view_is(state, graph=None, selected_peak=view.selected_peak)
     page.locator("nav.steps button.step").nth(2).click()
     _view_is(state, graph=None, selected_peak=None)
+
+
+def test_a_selection_an_undo_removes_is_not_told(window):
+    """WP-2401: the panel keeps a value it picked by path, and an undo can take
+    that path out of the model, which an agent would then look up in vain."""
+    session, state, page = window
+    _fit_on_screen(session, page)
+    page.get_by_role("tab", name="Parameters", exact=True).click()
+    n = len(session.project.refinement.structure.phases[0].atoms)
+    new = f"phases.0.atoms.{n}"
+    page.get_by_role("button", name="fluorapatite actions", exact=True).click()
+    page.get_by_role("menuitem", name="Add atom").click()
+    form = page.locator('form[aria-label="Add an atom"]')
+    form.get_by_label("Label", exact=True).fill("O9")
+    form.get_by_label("Species", exact=True).fill("O")
+    form.get_by_role("button", name="Add", exact=True).click()
+    row = page.locator(f"tr[data-atom='{new}']")
+    expect(row).to_have_count(1)
+    kept = "phases.0.cell.a"
+    page.locator(f"section.model [data-path='{kept}']").first.click(modifiers=["ControlOrMeta"])
+    page.locator(f"section.model [data-path='{new}.biso']").first.click(modifiers=["ControlOrMeta"])
+    _view_is(state, selected=[kept, f"{new}.biso"])
+    page.keyboard.press("ControlOrMeta+z")
+    expect(row).to_have_count(0)
+    _view_is(state, selected=[kept])
+
+
+def test_a_selected_atom_an_agent_removes_meanwhile_is_not_told(window):
+    """WP-2401: the person asks from their agent's window, so the page has no
+    focus to lose and nothing clears the row when a proposal takes its atom."""
+    session, state, page = window
+    _tab(page)
+    _choose(page, "Auto")
+    page.get_by_role("tab", name="Parameters", exact=True).click()
+    atoms = session.project.refinement.structure.phases[0].atoms
+    last = f"phases.0.atoms.{len(atoms) - 1}"
+    row = page.locator(f"tr[data-atom='{last}']")
+    row.locator("td").nth(2).click()
+    _view_is(state, selected=[last])
+    page.context.new_cdp_session(page).send(
+        "Emulation.setFocusEmulationEnabled", {"enabled": False})
+    other = page.context.new_page()
+    other.bring_to_front()
+    page.wait_for_function("!document.hasFocus()")
+
+    live = attach(state_dir=state)
+    copy = live.copy_project()
+    fewer = copy.refinement.structure.model_copy(deep=True)
+    fewer.phases[0].atoms.pop()
+    copy.refinement.edit(structure=fewer)
+    assert live.propose(copy, "it is not there", title="Remove an atom").status == "current"
+    expect(row).to_have_count(0)
+    page.bring_to_front()
+    _view_is(state, selected=[])
