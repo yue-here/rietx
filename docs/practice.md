@@ -1349,6 +1349,11 @@ at cristal.org (`tutorial/crys/program/treor90.htm`), checked (manual).
 | lines left unindexed | N_IMP, the user's, with no default stated | NIX 1, among the USE first lines, as its stop rule | `DEFAULT_N_UNINDEXED` 2 |
 | match window | EPS 0.03° 2θ | fixed in sin²θ (D1, D2, SSQTL) | 3σ, with an assumed 0.05° shift inside σ, so 0.15° or more on a laboratory pattern |
 
+Lattice symmetry read off a found cell takes a tolerance too, the obliquity of Le Page (1982).
+cctbx's `iotbx.lattice_symmetry` allows 3° by default (`--delta`), checked (source). DIALS allows 2°
+(`lattice_symmetry_max_delta`), checked (source). gemmi has no default, so a caller states one.
+rietx sweeps 0.5° to 3°. No source for its tightest value was found.
+
 The match window is not the same choice. rietx's assumed shift enters as a σ and is multiplied by
 `k_sigma`, so its window is over twice the widest fixed one in this table (ITO15's 0.06°).
 

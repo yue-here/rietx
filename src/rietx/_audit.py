@@ -5988,7 +5988,12 @@ ROWS: tuple[Row, ...] = (
         evidence=("a cap on a list of where to look, nearest the range first; at 1, 6 and 40 "
                   "the partners are the same (tests/test_indexing_thresholds.py)")),
     Row("rietx.indexing.ambiguity.SUPERCELL_CHANCE_ALPHA", "constant", value=0.01),
-    Row("rietx.indexing.ambiguity.UNCANCELLABLE_METRIC_RTOL", "constant", value=0.052335956242943835),
+    Row("rietx.indexing.ambiguity.UNCANCELLABLE_METRIC_RTOL", "constant", tier=2, value=0.052335956242943835,
+        evidence=("sin(3 deg), the loosest of BRAVAIS_OBLIQUITIES with no factor added: the "
+                  "obliquity up to which a lattice symmetry counts is 3 deg by default in "
+                  "cctbx (iotbx.lattice_symmetry --delta) and 2 deg in DIALS "
+                  "(lattice_symmetry_max_delta), both read 2026-12-23, both Le Page's (1982) "
+                  "delta (docs/practice.md, The search domain an indexing program starts from)")),
     Row("rietx.indexing.ambiguity._DERIVATIVE_VOLUME_RTOL", "constant", tier="invariant", value=0.01,
         evidence=("skips a pair before _same_reduced_metric decides it on 0.5 % per "
                   "component; ten times the band pairs the same candidates over 108 parent "
@@ -12541,7 +12546,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.indexing.ambiguity.AMBIGUITY_DISCREPANCY_SLACK",
     "rietx.indexing.ambiguity.MAX_AMBIGUITY_INDEX",
     "rietx.indexing.ambiguity.SUPERCELL_CHANCE_ALPHA",
-    "rietx.indexing.ambiguity.UNCANCELLABLE_METRIC_RTOL",
     "rietx.indexing.consensus.CONSENSUS_CHECK_TOP",
     "rietx.indexing.diagnostics.WIDTH_MISMATCH_RATIO",
     "rietx.indexing.dichotomy.ACCEPT_SPACING_FRAC",

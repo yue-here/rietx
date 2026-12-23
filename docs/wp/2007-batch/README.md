@@ -30,6 +30,11 @@ exclusion with its B13 constants. `inventory.json` is regenerated and carries ea
 counts below are the 12-19 snapshot. Task 3's five default callers and the GUI's extinction pick are
 gone. So clash K7 is settled.
 
+**2026-12-23: 109 of 225 rows have moved, and 116 are left.** Two codes and one constant are gone, and
+the rest took a tier in `_audit.py`. Each row still `unaudited` now carries a `settles` line in
+`judgements.json`: one sentence on what would settle it. `collate_inventory.py` refuses an unaudited
+row without one, and a settled row that keeps one. `inventory.json` is regenerated.
+
 ## The counts, at `4d5bea8b5` (2026-12-19)
 
 - **53 codes**, not the WP's 48, at 63 raise sites: 44 `unaudited`, 5 tier 3, 1 tier 2, 3 tier 1. Kind:
