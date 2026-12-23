@@ -859,7 +859,7 @@ built; "follow-up PR" means one of ours, off `main` once this PR merges.
 | C27 | since WP-1952 no rule stacks: `sig()` returns the stored σ bit for bit; a planted zero is excluded or Poisson-weighted | 0.28 esd (excluded), 0.009 (Poisson) | dissolved by WP-1952 | Q17, settled | its re-derivation row rewritten to the current σ rules (2026-12-09) |
 | C29 | the March floor, the tie window and the unseen-phase hold never meet; at the 1e-6 floor 3 of 11 on-axis factors are NaN | — | independent | Q18, settled | clamp `cos2_alpha` to [0, 1] and correct the floor's docstring; raise `MARCH_R_MIN` only if a test after the clamp shows a need: follow-up PR (the March-Dollase floor) |
 | C33 | recompiling the list and windows three times as often changes nothing | 2e-11 | independent; closed | Q19, settled | none |
-| C35 | carried intensities, the equal-start seed and half the intensities on the floor all end at one answer, along the ramp in both directions (2026-12-22) | ≤ 2.3e-6 plain esd | independent: the partition forgets its start | settled by Claude on the measurement (2026-12-22) | none |
+| C35 | carried intensities, the equal-start seed and half the intensities on the floor all end at one answer, along the ramp in both directions (2026-12-22) | ≤ 2.3e-6 plain esd | independent for the refined parameters: the partition forgets its start | settled by Claude on the measurement (2026-12-22) | none |
 | C36 | the partition reads the background the stage starts from; from a zero start the weak-phase widths end off, the seed fixes W but not Y | 1.1-3.1 esd | ordered by design (WP-1542) | Q20a, settled; Q20b, ruled by the maintainer (2026-11-16) | Q20b: `seed=False` stays (#725 closed 2026-11-04) and the "under a broad hump, hold SNIP" recipe is withdrawn, carried out by #1630 (merged 2026-11-17) |
 | C37 | the blank's scale follows the Chebyshev order beside it (0.841 at 3 terms, 0.693 at 6) with no code firing; the specimen does not follow | 7.7 esd (blank scale); ≤ 0.44 esd (specimen) | independent for the specimen | Q21, settled | one `help.py` sentence: the blank's scale depends on the polynomial order beside it: follow-up PR (text and one test) |
 
@@ -1049,6 +1049,21 @@ Every pair in `2002-batch/clashes.md` has a measured row or a stated reason it w
 
 ## Handover log
 
+- **2026-12-23** — A second reader checked the five calls of PR #2523 without seeing the picks, and
+  picked the same on all five. The first check had seen them. The code is unchanged.
+  - *Blind check* (`decision-check`, on a checkout without the change). (1) A second count beside
+    `n_added`: clear. (2) Held parameters are charged and held moment components are not: a lean.
+    (3) The rigid-body check's Hamilton test takes the same count, in its denominator too: a lean.
+    (4) A pair that differs only in what was held raises: clear. (5) C35 is independent: clear, for
+    the refined parameters.
+  - *Where it corrects the entry below.* The moment exception does not follow from Mike's ruling
+    alone. #2273 charges a moment direction a stage held and leaves out only what the powder cannot
+    see. So moments stay as they are on `main` until he answers. C35 does not cover how the
+    intensity divides between reflections at one d-spacing, which keeps the ratio it starts with.
+  - *Routed by the check.* Call (3) lets the warning `RIGID_BODY_MISFIT` fire where it could not
+    before, and Yue holds warnings that fire on a tuned threshold (`docs/rulings.md`, 2026-11-16).
+    The counter-reading: no threshold moves, no suite case fires, and only a caller who asks for
+    the check meets it. The shift lead decides whether it goes to him before the merge.
 - **2026-12-22 (held columns, and the last pair)** — `compare_freed` and the rigid-body check now
   charge a parameter the fuller model states even where the fit held it because the data could
   not move it. Before, holding a parameter made a model look cheaper by one ln N_eff. The last
