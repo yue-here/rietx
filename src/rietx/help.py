@@ -4520,9 +4520,11 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "PATTERN_INTENSITY_BASIS_UNKNOWN": HelpEntry(
         title="A flight-time file did not say what a channel holds",
         description=(
-            "This is a time-of-flight bank, and nothing in the file says whether a "
+            "This is a time-of-flight bank, and the file does not settle whether a "
             "channel holds the counts it recorded or those counts already divided by "
-            "the channel width. The two differ by the width W(T), which grows with the "
+            "the channel width: it says nothing usable, or, in a NeXus/HDF5 file, the "
+            "signal's unit and the axis's `@distribution` flag disagree, and the "
+            "message quotes both. The two differ by the width W(T), which grows with the "
             "flight time on most banks. That is a slope across the bank, not a scale, "
             "and a displacement parameter pays for it if it is wrong. Set "
             "`pattern.intensity_basis` by hand from how the bank was reduced: "
@@ -4562,11 +4564,15 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "PATTERN_INTENSITY_SCALED": HelpEntry(
         title="The intensity scale could not be established",
         description=(
-            "The file does not settle whether its intensities are raw counts or a rate "
-            "already divided by a counting time. No esds were supplied, so the weights "
-            "fall back to Poisson statistics. Those suit counts and are wrong by the "
-            "square root of the counting time for a rate. The fit runs, but quote no "
-            "esds or χ² from it unless you re-export in counts or supply the esds."
+            "The file does not settle how its intensities relate to raw counts. They may "
+            "be a rate already divided by a counting time, or, on a flight-time pattern, "
+            "a density divided by a charge or a monitor besides the channel width, or "
+            "left with negative values by a subtraction. The file gives no usable esds, "
+            "so the weights fall back to Poisson statistics. Those suit counts and are "
+            "wrong by the square root of whatever divided them: a counting time is one "
+            "factor for the whole pattern, a channel width can vary along it. The fit "
+            "runs, but quote no esds or χ² from it unless you re-export in counts or "
+            "supply the esds."
         ),
     ),
     "PATTERN_NET_HAS_BACKGROUND": HelpEntry(
@@ -4632,6 +4638,27 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "weight and the fit is unweighted. The reader kept the values, because a "
             "uniform error is legal. Goodness of fit and χ² mean something only if every "
             "point has that error. A placeholder in the error field is the usual cause."
+        ),
+    ),
+    "PATTERN_SIGMA_FROM_DENSITY": HelpEntry(
+        title="σ derived for a flight-time signal stated per µs",
+        description=(
+            "The NeXus/HDF5 signal states its unit as a count over µs and nothing else, "
+            "holds no negative value, and the file gives no esds: no errors dataset, or "
+            "one with no positive entry, as the message says. Such a channel holds the "
+            "count N it recorded divided by its own width W, so the counted quantity is "
+            "y·W and the reader set σ = √max(y·W, 1)/W, the Poisson σ of that count, "
+            "floored at one count as every Poisson σ is. The file states no width, so W "
+            "is the spacing of the file's finite flight times, the width the flight-time "
+            "model multiplies a counts bank by: exact on a constant step, and on a step "
+            "that grows with the flight time a centred estimate, one-sided at the two end "
+            "channels, where W is off by about Δt/2t and σ by about Δt/4t. "
+            "The message gives W's range. √y would be √W too large, a factor that grows "
+            "across a logarithmic bank. A density that is not a count over µs alone "
+            "(counts/us/uAh, 1/us) or holds a negative value gets no σ "
+            "(PATTERN_INTENSITY_SCALED). If the channels in fact hold counts and only "
+            "the unit says per µs, set pattern.intensity_basis to 'counts' and "
+            "pattern.sigma to None."
         ),
     ),
     "PATTERN_SIGMA_NONPOSITIVE": HelpEntry(
