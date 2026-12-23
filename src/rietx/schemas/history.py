@@ -156,7 +156,8 @@ class NodeAction(Base):
     #: the area fraction the stage's windows dropped (``None``: the default)
     window_area_tol: float | None = None
     #: whether the stage's windows carried the movement slack sized from what
-    #: it frees (WP-2317 R7), which a plan gives a stage a later stage refits;
+    #: it frees (WP-2317 R7), which a plan gives a stage a later stage refits
+    #: unless the stage started over on the uniform slack;
     #: ``False`` is the uniform slack every node written before the field ran
     movement_slack: bool = False
     #: the absent-phase hold's threshold the stage ran at (``None``: the hold

@@ -1,6 +1,6 @@
 # WP-1343 — the magnetic peaks are broader, and the moment pays for it
 
-Milestone: magnetic · Status: 🔄 2026-11-29 — 12 of 12 tasks done; PR #1111 merged (the synthetic k = 0 case, a wide esd and the path named); PR #1706 merged (the separate magnetic-width family only on the rows the magnetic group allows); open: Mike's choice (under #1075) of fix for `MAGNETIC_WIDTH_UNMODELLED`'s silence where every magnetic reflection is also nuclear (a strict xfail holds the case)
+Milestone: magnetic · Status: 🔄 2026-12-23 — 12 of 12 tasks done; #2511, #2512 and, for a child built exactly, #1831 fixed (PR #2543); PR #1111 merged (the synthetic k = 0 case, a wide esd and the path named); PR #1706 merged (the separate magnetic-width family only on the rows the magnetic group allows); open: Mike's choice (under #1075) of fix for `MAGNETIC_WIDTH_UNMODELLED`'s silence where every magnetic reflection is also nuclear (a strict xfail holds the case)
 Depends on: 1327 (the moment, the magnetic |F_⊥|², the shared scale);
 1326 soft (the satellites that make the term identifiable)
 Priority: P2 2026-10-05 — was P3: `STAGE_FREES_MAGNETIC_WIDTH_WITH_MOMENT` fires on a warm refit under `fit` (#729), a flag firing wrongly whose workaround is `run_stage`
@@ -255,7 +255,14 @@ the cheaper of the two at the time; the skill row is required either way.
 ### Inherited
 
 - **2026-12-01, from the issue triage (#1850, a bug; in PR #1854): a plan that frees a
-  magnetic width runs no closing stage.** Since WP-2222 (#1708, ✅ 2026-11-19) no default
+  magnetic width runs no closing stage.** *Done 2026-12-23, PR #1854 merged and #1850 closed:*
+  `closing_window_tol` defaults to `"auto"`, which keeps the closing stage where the fit's own
+  parameter table frees a magnetic width. *Left, Mike's to build in one PR:* (1) a width tied to
+  a freed variable counts as freed (his ruling, 2026-12-15); `would_free` still skips tied rows.
+  (2) `gui/session.py` counts `run_stages()` before the plan settles, so its first count is one
+  stage short on such a fit. (3) Tests for the joint fit's settling. *And in a PR of its own:*
+  `report/distortion._fit_one_stage` runs its trials at the window the caller's fit ran at (his
+  ruling, 2026-12-07). *As filed:* since WP-2222 (#1708, ✅ 2026-11-19) no default
   plan runs the closing stage, `RefinementPlan.magnetic_width()` included, so a magnetic
   width is drawn on windows sized at `MAGNETIC_SIZING_FLOOR` (0.1°), whose `_audit` row
   rests on the closing stage. Mike ruled on #1708 (2026-11-19, before it merged): a plan
@@ -268,26 +275,17 @@ the cheaper of the two at the time; the skill row is required either way.
   (mustachefeeling, open) builds the ruling and closes #1850 on merge. The
   `STAGE_FREES_MAGNETIC_WIDTH_WITH_MOMENT` text the issue questions is #1075's, not this fix's.
 
-- **2026-11-28, from the issue triage (#1831, a bug): `MAGNETIC_WIDTH_UNMODELLED`
-  counts extinct child reflections as magnetic lines.** `report/magnetic.py`
-  `_classified_reflections` puts a row in `mag_rows` when f_mag / (f_nuc + f_mag)
-  ≥ 1 − `MAGNETIC_WIDTH_PURITY` and f_mag > 0 (`:716-717` at `02341ffdb`). There
-  is no absolute floor, so a row with f_nuc = 0 and a round-off f_mag (about
-  1e-28) has a fraction of exactly 1.0 and passes. The reporter's case is a
-  Mn₃ReO₆ `P_S-1` child in its 2a × 2b × c supercell at k = (½ ½ 0) (D20 10 K,
-  doi:10.7488/ds/1359): (0 0 1), (1 0 −1) and (0 1 0), all forbidden by the
-  parent, are listed as magnetic lines fitted too narrow. The width statistic
-  then reads the flank of the real (½ ½ 0) line 0.43° away and bare
-  background. In their set the warning fires in some Biso arms and not others
-  at nearly the same misfit (z ≈ 3.3-3.6), which this would explain. The code
-  path is as they describe; the real-data run was not repeated here. Their
-  ask: leave out rows whose |F_m|² falls below a floor relative to the phase's
-  strongest magnetic row, and a test that the parent-forbidden rows of a
-  k = (½ ½ 0) `P_S-1` child never enter `mag_rows`. Leaving round-off rows out
-  is the data settling it; the floor's value is a new tier-3 number on the
-  magnetic path, so it is Mike's to rule under #1075, with an `_audit` row.
-  Same function as this WP's open item (the silence where every magnetic
-  reflection is also nuclear), so one session reads both.
+- **2026-12-23, from the runner that fixed #1831: the magnetic tick row reads the
+  same fraction with no floor.** `refine.py` draws a reflection's tick on the
+  "(magnetic)" row where `_magnetic_fraction` is at or above
+  1 − `MAGNETIC_TICK_PURITY`. A child row the parent forbids has a fraction that
+  is the ratio of two round-offs, so its tick can land on either row. No finding
+  reads that choice. Mike's ruling on #1831 covers the two purity cuts of the
+  width statistic alone, and a moved tick changes a figure, so it is his to take
+  or leave. The floor alone would not do: a row that is not magnetic draws as
+  nuclear, so a floored forbidden row would draw there. The comment above
+  `MAGNETIC_TICK_PURITY` says a row between the two cuts draws on neither, and
+  the code draws it as nuclear.
 - **2026-10-12, from [1929](1929-an-esd-follows-where-the-solver-stopped-beside-a-flat-column.md):
   the moment rung reads moduli by name and skips a tied one.**
   `refine._moment_rung` keeps only untied `dof0` entries. A modulus a
@@ -525,6 +523,112 @@ the cheaper of the two at the time; the skill row is required either way.
   observed-width measurement this WP deliberately does not wait on.
 
 ## Handover log
+
+- **2026-12-23** — PR #2543 (issues #2511, #2512 and #1831; #2510 and #1851 are in
+  [1418](1418-the-magnetic-structure-is-determined.md)'s entry). A magnetic moment set by a
+  formula, `tie(path, expression="a")`, now refines. It used to keep its starting value,
+  with no esd and no word. Every background coefficient had the same fault, in any fit,
+  magnetic or not, and that is fixed too. A magnetic width can be shared between a Rietveld
+  phase and a Pawley phase. The warning that magnetic peaks are drawn too narrow no longer
+  counts reflections that carry no intensity.
+
+  *Cause of #2511.* A row a formula sets is written after the constraint matrix C and has no
+  row in it. A closed-form Jacobian column that reads its coefficient off C is then zero.
+  `_moment_column` and the background columns now read `ParameterTable.local_jacobian`,
+  which is C itself on a table with no formula, so no other fit moves.
+
+  *The class.* `test_cross_backend.py::test_a_column_a_formula_drives_matches_central_differences`
+  drives every free path of every synthetic config with a nonlinear formula and compares the
+  column with a central difference. With main's `src` it and the `tie_expression` row fail in
+  23 cases, each on a moment or a background coefficient. It found no other column. Four more
+  readers of C, or of a tie, took a formula or a variable for something that does not move,
+  and each has a test that fails on main:
+  1. `_width_twin_flats` did not hold an instrument width whose specimen twin a formula
+     drives. It missed a **linear** tie to a variable as well, because the variable's own
+     entry was read as something the pattern sees.
+  2. `_angle_source` took a formula-set polar angle for its own source, so the azimuth was
+     held after a turn that could not be written (#599's trap).
+  3. `_free_row_rank` charged no parameter for a moment a formula sets.
+  4. The Stephens and texture inequality rows took a formula's coefficient as a constant.
+     They now build no row for that phase, as the width floors already do.
+
+  A formula can have no finite slope where a stage starts, as `sqrt(a)` has at a = 0. The
+  review found that this stopped the width hold and the parameter count in an SVD.
+  `ParameterTable.finite_slopes` reads such a row as what it reaches, 1 in each column. In the
+  solver its column is now the forward difference. A fit that starts a moment or a background
+  coefficient there converges, where main left both at 0. A model that also has restraint rows
+  still ends such a stage `STAGE_NOT_FINITE`, as on main, because those rows chain through the
+  same slope. Not fixed: it is reported, and it needs a start value of 0.
+
+  *#2512.* A phase with extracted intensities never compiles a magnetic family, so its half of
+  the tie reaches no residual row. The tied width and its esd equal the ones the Rietveld phase
+  gives alone. The refusal stays where the column moves nothing else.
+
+  *#1831.* `MAGNETIC_WIDTH_ROUNDOFF_F2` = 2⁻⁵² of the phase's strongest row, on both cuts, as Mike
+  ruled. Over 20 k ≠ 0 children round-off reaches 7.3e-30 and the weakest real row is 1.3e-7.
+  The Mn₃ReO₆ data of the report was not run here. `THRESHOLDS_VERSION` is 1.22 as
+  landed.
+
+  *#1831 covers a child built exactly.* Mike's finding, on #1075: a child whose coordinates were
+  rounded does not cancel, and 43 rows the parent forbids stay in the nuclear set at up to 1.8e-8
+  of the strongest. He asks for an issue of its own. The effect reproduces here on simulated
+  2a,2b,c children of a P 1 2₁/n 1 parent. It needs a coordinate whose half ends on the rounding
+  digit, so that symmetry copies round apart: 0.31179 halves to 0.155895. Of 100 children from
+  parents typed to five decimals, all with odd last digits, 78 kept forbidden rows in the nuclear
+  set, 3 to 47 of them, at up to 1.4e-8. One kept 43, at 4.6e-9. Where a magnetic site's own copies
+  round apart, 750 to 1516 forbidden rows enter the magnetic set as well (33 of the 100), the report's
+  own complaint.
+
+  *Left out.* `STAGE_FREES_MAGNETIC_WIDTH_WITH_MOMENT` and `MAGNETIC_WIDTH_MOVED_MOMENT` still
+  read freed paths by name (the 2026-10-12 entry above). PR #2312 removes both codes, so
+  nothing was changed there. `_fd_typicals` takes a step of 1 for a formula's variable, which
+  costs accuracy in a forward difference and no column. The tick row is in § Inherited.
+
+  *Measured* (Windows 11, Python 3.12, `[dev]` without jax or torch, other suites sharing the
+  machine). Fast suite, on main `0e08d0b3d` merged in: 19 796 passed, 619 skipped, 31 xfailed,
+  1 failed. The failure was the skill's stale `api.md`, which quotes `THRESHOLDS_VERSION`; it was
+  regenerated and `tests/test_skill.py` passes. Slow rows of the magnetic, satellite, texture and
+  Stephens files, on the merge before that one: 100 passed, 1 xfailed. No stored number moved.
+  Added fast tests: 28.6 s over 18. The cross-backend rows for jax and torch skipped here. The
+  shift lead starts the branch nightly after the branch is synced.
+
+  *Measured again after Mike's answers.* On `main` `8ca0f1d03`, a local merge of this branch,
+  #2544 and #2554 gave 20 470 passed, 619 skipped and 31 xfailed on the fast suite. The slow rows
+  of the isotropy, modes and superspace files gave 31 passed, 1 xfailed. `main` then moved to
+  `fc98022b2`, where `vary=False` fixes a parameter through every plan (WP-2341). That merge had
+  one conflict, in `refine._held_moment_diagnostics`: `main` had added its own rule for a tied
+  moment whose every source is held, and this branch's rule already covers it. Two tests now
+  leave the moment or its variable to the plan. The fast suite was not repeated on that tree.
+  The touched and magnetic files were: 2456 passed, 270 skipped, 5 xfailed, and 62 passed on the
+  slow rows of the magnetic, satellite, texture and Stephens files.
+
+  *Settled for you* (each checked blind; both picks agreed). (1) The width hold also fires where
+  a variable drives the specimen width, because its docstring already promised it. The
+  alternative was the formula case alone. (2) The floor is one ulp, not a round number mid-gap.
+  (3) A Stephens or texture phase with a formula-set coefficient builds no positivity row, as the
+  width floors do. The alternative was to freeze the formula at its start.
+
+  *Ruled by Mike,* 2026-12-23, on [#1075](https://github.com/yue-here/rietx/issues/1075#issuecomment-7984006339):
+  tier 1 for the floor's audit row, with its reach stated in his words. Still his, and not
+  blocking: the tick row, and the `PLAN_FREES_NO_MOMENT` sentence in 1418's entry.
+
+  *Generality* (the judge's verdicts; its full report was read by the runner).
+  `MAGNETIC_WIDTH_ROUNDOFF_F2`: holds, with a limit to state. A child read from a CIF whose
+  coordinates are rounded to 4-6 decimals does not cancel exactly, so its forbidden rows can sit
+  far above the floor (its estimate is 1e-9 of the strongest row) and still enter a set.
+  `K_MAX_DENOMINATOR`: holds, but the refusal of 0.333 told the user to write 333/1000. Answer:
+  the message now offers "1/3" first. `width_twins_held`: holds as a correction inside an approved
+  action. Its row was out of date and now says the hold reads the local Jacobian. The judge also
+  notes that `INSTRUMENT_WIDTH_HELD` names the variable, `vars.s`, and not the specimen width it
+  drives. Left as it is, because the diagnostic's documented wording is to name a `vars.` column
+  by its path. The inline 10⁵ bound on the ratio a refusal prints: holds; now 10⁴.
+
+  Judged again on 2026-12-23, after Mike's answers: `MAGNETIC_WIDTH_ROUNDOFF_F2` and
+  `K_MAX_DENOMINATOR` hold. The first row now also says that a rounded child's forbidden rows can
+  enter the magnetic set, and whose measurement the 43 rows are. The second no longer says that
+  every refusal names the ratio to write.
+
+  *Next:* Mike's choice for `MAGNETIC_WIDTH_UNMODELLED`'s silence, unchanged.
 
 - **2026-12-08** — the maintainer ruled the two stored-format questions PR #1854 (the
   closing stage for a plan that frees a magnetic width) raised: "Accept both". Recorded by

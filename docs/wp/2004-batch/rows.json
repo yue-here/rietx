@@ -315,9 +315,9 @@
   "where": "src/rietx/report/schemas.py:210",
   "tier": 1,
   "class": "N",
-  "route": "a stop on convergence, or a cycle count that meets a bar: Le Bail alone is Claude's to settle; it moves LeBailGap.ratio, so its own change",
-  "evidence": "fails a stated bar (2026-12-23, scratch probe on simulated data): 5 cycles are converged on LaB6 (23 reflections) but not on an overlapped pattern. On a 447-reflection monoclinic cell with an atom missing the ratio reads 10.8, 6.4 and 3.4 at 5 cycles (Lorentzian size 0, 0.1, 0.5 deg) against 15.9, 11.0 and 6.9 at 60; with no atom missing 0.69, 0.58 and 0.47 against 1.03, 1.01 and 0.96. The gap is understated, never overstated",
-  "applied": false
+  "route": "removed 2026-12-23 (PR #2563): the gap stops where a Le Bail stage does (StageSpec:lebail_tol, lebail_cycles)",
+  "evidence": "failed a stated bar (2026-12-23, scratch probe on simulated data): 5 cycles are converged on LaB6 (23 reflections) but not on an overlapped pattern. On a 447-reflection monoclinic cell with an atom missing the ratio reads 10.8, 6.4 and 3.4 at 5 cycles (Lorentzian size 0, 0.1, 0.5 deg) against 15.9, 11.0 and 6.9 at 60; with no atom missing 0.69, 0.58 and 0.47 against 1.03, 1.01 and 0.96. The gap was understated, never overstated",
+  "applied": true
  },
  {
   "name": "rietx.report.schemas.LEBAIL_GAP_NOTABLE",
@@ -737,17 +737,17 @@
   "class": "W",
   "route": "thresholds of a warning or of the suggestion list: to the maintainer",
   "evidence": "R2 0.95 above which a candidate leaves the ranked list (variance inflated 20x) or two candidates merge into one group (suggest.py comments); no measurement or source recorded beside it",
-  "applied": false
+  "applied": true
  },
  {
   "name": "rietx.schemas.suggest.SUGGEST_GROUP_R2",
   "value": 0.95,
   "where": "src/rietx/schemas/suggest.py:46",
-  "tier": 3,
+  "tier": 2,
   "class": "W",
   "route": "thresholds of a warning or of the suggestion list: to the maintainer",
   "evidence": "R2 0.95 above which a candidate leaves the ranked list (variance inflated 20x) or two candidates merge into one group (suggest.py comments); no measurement or source recorded beside it",
-  "applied": false
+  "applied": true
  },
  {
   "name": "rietx.schemas.suggest.SUGGEST_MIN_GAIN",
@@ -757,6 +757,6 @@
   "class": "W",
   "route": "thresholds of a warning or of the suggestion list: to the maintainer",
   "evidence": "statistic tier 2 (the Rao score gain; Rao 1948, not read here), threshold the 3 sigma point of chi2_1 scaled by max(chi2_red, 1), a 3 sigma that is rietx's own by the table's precedents; calibrated on one LaB6 fixture (suggest.py comment); it gates a ranked list, not a warning, so the blind check routed it to the generality judge, a close call; kept in the batch since the floor decides what the report suggests",
-  "applied": false
+  "applied": true
  }
 ]
