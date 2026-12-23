@@ -105,7 +105,7 @@ result.
 | `INDEX_BUDGET_EXHAUSTED` | Read the answer as covering the requested search. `systems_searched` + `search_complete` distinguish three states: searched (present, `True`), truncated (present, `False`) and not reached (absent; the diagnostic's `where` names them). Candidates whose validation never ran read `not_validated` (capping), never `validation_failed` (refuting). Units run system-major (WP-1042), so a binding ceiling cuts trailing low-symmetry *systems* for every engine equally, and a candidate from a completed system keeps all its finders. A user cancellation never writes this code |
 | `INDEX_SINGLE_ENGINE` | (info) Read `low` as "refuted". Re-run with the default engine set for a gradeable answer. |
 | `INDEX_CELL_SYSTEMATIC_UNQUANTIFIED` | Quote a Bragg-Brentano cell to its esd. (Measured: the goniometer radius alone carries **≈ ±85 ppm** that no esd reports, because the data cannot identify it; Rwp moves 0.029 points across 180–320 mm) |
-| `INDEX_CANDIDATES_TRUNCATED` | (info) Read the reported list as everything the search produced. Its second clause is a flag rather than a count. Raising `max_candidates` raises the pool with it, and the cost is the validation fits. |
+| `INDEX_CANDIDATES_TRUNCATED` | (info) Read the reported list as everything the search produced. Its pool clause is a flag rather than a count. `where` lists the units with a full pool and each `engine:system` whose own first cell is not in the list; the last clause names the second kind. The cap cuts cells one engine found alone first. Raising `max_candidates` raises the pool with it, and the cost is the validation fits. |
 | `INDEX_PRIOR_USED` | (info; a warning when a prior lay outside the axis box, naming the value to pass) Read the answer as unsteered. A candidate whose `found_by` is `["prior"]` alone is stated-and-unconfirmed: treat it as your own hypothesis checked against the lines, not as a finding (WP-1045). |
 
 ## 7d. The closed loop: from a pattern of an unknown phase to a refinement
@@ -221,6 +221,9 @@ Six things about that sequence are load-bearing:
    lab data at all — the engines widen their matching window by an *assumed*
    allowance and say so — and the fix is evidence (an internal standard, a
    calibrated `shift_allowance_deg`), not a bigger constant.
+   A candidate you choose yourself after reading the caveats is screened the
+   same way: `determine_extinction_symbol(data, idx.candidates[i], instrument)`
+   takes any `CellCandidate`. The field is `.candidates`; there is no `.classes`.
 3. **Go through `structure_from_candidate`.** It supplies the mandatory dummy
    atom and, more importantly, defaults the space group to the **absence-free
    lattice group**. A plausible-looking space group would hide exactly the
