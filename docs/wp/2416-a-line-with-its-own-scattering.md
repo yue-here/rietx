@@ -47,6 +47,32 @@ Each was put to a blind `decision-check` agent before the build. It sent none to
   0.1, and ZrO₂ on Mo Kα by 1.4. The bias does not shrink as counts grow. Exact is one constant
   (`LINE_SHARE_TOL = 0`) and costs the 9 %. It moves the answer of every Kα doublet fit, which is
   a changed default, so it is Yue's. This WP ships 0.5 %, which moves no Cu fit.
+  Measured since, and still open (2026-12-23):
+  - *Cu doublet mixtures*, simulated with exact lines and fitted both ways, 20–110° 2θ. Sharing
+    moves a weight fraction by at most 0.06 wt % (NiO or Co₃O₄ beside corundum) and 0.075 wt %
+    (Gd₂O₃ beside CeO₂). That is up to 0.3 esd at 10⁴ counts in the strongest peak and 0.8 esd at
+    10⁵. The control, fluorite beside corundum, moves by 0.0014 wt %. The largest Biso shift is
+    0.023 Å², under 0.5 esd. The round robin's participants spread by about 6 wt % on a major phase.
+  - *The acceptance fits* move by at most 0.026 esd, and their time by 1 to 7 %.
+  - *Side effects of 0*: the FullProf writer would refuse every Cu doublet unless its own cut-off
+    stays at 0.5 %, and the scale–Biso hold (next item) would stop firing for every Kα doublet.
+  - An independent checker leaned to exact everywhere once the side effects are repaired. Nothing
+    is settled: it moves a default.
+- **Open, for Yue: the scale–Biso hold on a source with a split line.** rietx holds a phase's
+  Biso where the range cannot tell it from the scale, by a rounding-level test (6.3e-8). Two sites
+  on two reflections used to read 1e-12. With a split line they read 2e-4 to 5e-3, so Biso
+  refines. That holds for Cu Kβ and for all eight Kα doublets of § What the brief had wrong. Every
+  such fit tried returned the truth within 3 esd and fired `FLAT_DIRECTION`. On 24.5–33° a
+  corundum, zincite and fluorite mixture reports fractions at ±60 to ±1100 wt %, where the scan with
+  no Kβ declared reports ±0.2 to ±0.4 for a Biso held at the value handed in.
+  *Kept as built by Claude 2026-12-23*, on a blind check. A near-ridge above the cut is left free
+  by design (WP-1534: "the honest esd elsewhere"), and fluorite on 25–50° reads worse with one
+  line, its scale at 0.02 of its esd. Probing with line 0's factors on every line freezes a Biso the
+  split lines do measure: NiO at 10⁶ counts gives its scale to 4 %. The repair that keeps
+  both sides also releases Biso where the split lines put the scale past 3 of its esds. That is an
+  automatic action on a threshold, which `docs/rulings.md` sends to him. It is written and
+  tested. With exact lines on the Kα doublet it returns that mixture's ±0.2 to ±0.4 wt %, where
+  the fit without it reports ±700 to ±16 500.
 - **Le Bail, Pawley and *hkl* phases look up no f′ at all.** Their intensities are not computed
   from atoms.
 - **An override stays one pair for every line.** A pair per line would change a stored format.
@@ -100,6 +126,26 @@ Residual and Jacobian bytes of every bundled standard on Cu Kα, and of the sing
 Cromer & Liberman (1970, 1981); Kissel & Pratt (1990). Line wavelengths: NIST SRD 128.
 
 ## Handover log
+
+- **2026-12-23, second session** — a Biso that a short range cannot measure is no longer held when
+  the source has a split line, and the release note now says so. A ghostshift runner, on the side
+  branch `wp2416-split-line-guard`.
+
+  *Done.* Tests that pin what such a fit reports (five sources) and that a split line measures
+  Biso at high counts. The `.pcr` refusal names `diagnostics=[]` beside `strict=False`, without
+  which the advice raised a second error; both fixes are tested on the eight doublets. `main`
+  wrote those eight with line 1's pair and no message. The two open calls and their numbers are in
+  § The calls.
+
+  *Siblings.* No other hold reads |F|² for an exact degeneracy. The moment holds are neutron-only.
+  The width-twin, absent-line and extinction freezes are structural. Absorption is never refined.
+
+  *Generality*: the judge read the `StageResult.scale_b_held` row, whose evidence now carries the
+  split case, as `weak`: tier 1 and leaving Biso free hold, but no test asserted the separations
+  and the row did not name `LINE_SHARE_TOL`. Both are added.
+
+  Next: Yue rules on both open calls. The hold's repair is a patch outside the repo, named in the
+  runner's report.
 
 - **2026-12-23** — a source with a declared Kβ line can be fitted. rietx used to refuse it for
   two elements in three, because it drew every line of the source with one structure factor. The

@@ -470,3 +470,23 @@ def test_a_pcr_that_cannot_state_the_second_line_s_pair_says_so(tmp_path):
     said = [d for d in diagnostics if d.where == ["instrument.source.dispersion"]]
     assert [d.code for d in said] == ["EXPORT_SETTING_CHANGED"]
     assert "Ni2+" in said[0].message
+
+
+@pytest.mark.parametrize("element, anode", [
+    ("V", "CrKa"), ("Cs", "CrKa"), ("La", "CrKa"), ("Pr", "FeKa"),
+    ("Pm", "FeKa"), ("Y", "MoKa"), ("U", "MoKa"), ("U", "AgKa")])
+def test_a_split_doublet_s_pcr_refusal_names_two_fixes_that_work(
+        element, anode, tmp_path):
+    """The doublets a .pcr took before the lines split."""
+    from rietx.io.projects.fullprof import write_fullprof_pcr
+
+    phase = nio()
+    phase.atoms[0].species = element
+    st = rx.Structure(phases=[phase])
+    ins = rx.Instrument.bragg_brentano(radiation=anode)
+    with pytest.raises(ValueError, match=r"single-line instrument, or pass strict=False and diagnostics=\[\]"):
+        write_fullprof_pcr(st, tmp_path / "a.pcr", instrument=ins)
+    write_fullprof_pcr(st, tmp_path / "a.pcr", instrument=ins, strict=False,
+                       diagnostics=[])
+    del ins.source.lines[1]
+    write_fullprof_pcr(st, tmp_path / "b.pcr", instrument=ins)

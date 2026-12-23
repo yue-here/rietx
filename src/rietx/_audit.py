@@ -3893,7 +3893,10 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.schemas.results.StageResult.scale_b_held", "action", tier=1, ambiguity=1,
         evidence=("numerical floor: under 2*sqrt(PINV_RCOND) the covariance's pinv cut cannot see "
                   "scale and B as two directions (WP-1534 derivation); measured cases read 1e-12 or"
-                  " 0.19-0.40")),
+                  " 0.19-0.40.  Simulated, two sites on two reflections read 1e-12 where the "
+                  "source's lines share one |F|^2 and 2e-4 to 5e-3 where LINE_SHARE_TOL splits "
+                  "them, so there Biso is not held (WP-2416, test_scale_b_ridge.py::"
+                  "test_a_split_line_s_separation_is_far_over_the_floor)")),
     Row("rietx.schemas.results.StageResult.width_twins_held", "action", tier=3, ambiguity=1,
         evidence=("physics: a pattern sees each angular term of the widths as one total "
                   "(CompiledModel._width_block): U with gauss_strain in tan^2, X with lor_size in "

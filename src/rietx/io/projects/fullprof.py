@@ -5355,8 +5355,8 @@ def _anomalous(phase, atom, typ: str, dispersion, wavelengths: tuple[float, ...]
             f"{wavelengths[-1]} A line and f' = {f.real:.3f}, f'' = {f.imag:.3f} at the "
             f"{wavelengths[0]} A line, and a .pcr states one pair for both, so "
             f"FullProf would compute a different pattern. Write it from a "
-            f"single-line instrument, or pass strict=False to write the "
-            f"first line's pair",
+            f"single-line instrument, or pass strict=False and "
+            f"diagnostics=[] to write the first line's pair",
             where="instrument.source.dispersion",
             message=f"Anomalous dispersion of {atom.species} at the second "
                     f"emission line. The file states the first line's f\u2032 "
