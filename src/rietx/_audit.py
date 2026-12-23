@@ -4585,10 +4585,14 @@ ROWS: tuple[Row, ...] = (
                   "WP-2017 group F (2026-11-16): gains 0.067 (Si SRM 640c) and 0.245-0.817 (cpd-1a to "
                   "-1h); flipping the air term moves cpd-1a to -1h 0.049-0.17 plain esd, six of eight "
                   "past 0.1, and a weight fraction at most 0.022 wt %, neither choice nearer the "
-                  "weighed values, and Si SRM 640c 4e-6 esd; AIR_SCATTER_UNDECLARED fired on all nine "
-                  "with the term off and on none with it on, including the shipped pick on Si SRM 640c "
-                  "and cpd-1c, where declaring it moved 4e-6 and 0.049 esd "
-                  "(docs/wp/2017-batch/group_f_summary.md)"),
+                  "weighed values; AIR_SCATTER_UNDECLARED fired on all nine with the term off and on "
+                  "none with it on, including the shipped pick on Si SRM 640c and cpd-1c "
+                  "(docs/wp/2017-batch/group_f_summary.md). That run's Si figure, 4e-6 esd, is void: "
+                  "its script never freed the air coefficient. Re-run 2026-12-23 with it free: "
+                  "declaring the term on Si moves lor_size 0.56 plain esd, lambda, zero and Biso closer "
+                  "to the measured-blank arm (0.32, 0.29 and 0.13 esd against 0.43, 0.42 and 0.32) and "
+                  "raises Rwp 0.0874 to 0.0882; the cpd-1 flips move 0.056-0.30 esd, five of eight past "
+                  "0.1 (docs/wp/2017-batch/group_f_20261223_summary.md)"),
         grounds=("On the default path, since the skill tells every agent to call "
                  "auto_background (B12's ruling); kept as a pick rather than an abstention "
                  "near the trigger (ruled 2026-10-20) because no near-trigger choice moved a "
@@ -4624,7 +4628,7 @@ ROWS: tuple[Row, ...] = (
                   " within 0.43 plain esd of the measured-blank arm on lambda, zero and Biso (0.89 on "
                   "lor_size); with 8 deg knots Biso moves 3.0, zero 1.2 and lambda 1.1 esd from that "
                   "arm and lor_size 4.0 esd from the pick (Rwp 0.104 against 0.087), past the 0.8 esd "
-                  "these grounds rest on; cpd-1a to -1h score 0.19-0.36, and 8 deg moves them 0.20-1.21"
+                  "the grounds of 2026-10-20 rested on; cpd-1a to -1h score 0.19-0.36, and 8 deg moves them 0.20-1.21"
                   " plain esd and a weight fraction at most 0.19 wt %, 3 deg sitting nearer the weighed"
                   " values on two and within 0.05 wt % on six; one real hump, two families, development"
                   " data "
@@ -7292,7 +7296,11 @@ ROWS: tuple[Row, ...] = (
                   "NAC's 154 (329 and 140 Pawley intensities); cpd-1a's never pass the cut. 1e-5 and 1e-3"
                   " bit-identical on all three (37 and 35 projected-CG solves on FAP and NAC): no Armijo "
                   "test there fell between the two. Unreached; a synthetic case that reaches it is owed "
-                  "(generality.md § The rule, 2026-11-05)"),
+                  "(generality.md § The rule, 2026-11-05). "
+                  "Re-measured 2026-12-23, after WP-2315 merged lattice-forced groups into one column: "
+                  "FAP's solves reach 220 columns and it alone passes the cut (NAC 76, cpd-1a 122); "
+                  "1e-5 and 1e-3 are bit-identical to 1e-4 on it "
+                  "(docs/wp/2017-batch/group_c_20261223_summary.md)"),
         grounds=("A constant that decides where a line search stops, the textbook Armijo "
                  "value; no source validated it on rietx's problems, so tier 3 until refits "
                  "of three families on either side give one answer, as B10's solver-path "
@@ -7373,7 +7381,10 @@ ROWS: tuple[Row, ...] = (
                   "NAC's 154 (329 and 140 Pawley intensities); cpd-1a's never pass the cut. At 1 and 4 "
                   "FAP moves at most 0.007 plain esd (background 0.036; noise 2e-6) at 1.05x and 1.10x "
                   "the evaluations, NAC bit-identical. Reached on FAP alone and far below the size "
-                  "WP-1953 set it on; a third family past 1 000 columns owed"),
+                  "WP-1953 set it on; a third family past 1 000 columns owed. "
+                  "Re-measured 2026-12-23, after WP-2315 merged lattice-forced groups into one column: "
+                  "FAP's solves reach 220 columns and it alone passes the cut (NAC 76, cpd-1a 122); 1 "
+                  "and 4 are bit-identical to 2 on it (docs/wp/2017-batch/group_c_20261223_summary.md)"),
         grounds=("A solver-path switch no refiner has a view on; kept at tier 3 until refits of "
                  "three families on either side give one answer (B10, ruled 2026-10-19)."),
         approved="2026-10-19"),
@@ -7390,7 +7401,13 @@ ROWS: tuple[Row, ...] = (
                   "both sides. Two families, the looser side failing silently on one; a third past the "
                   "cut owed. Its failing case is FAP at 1e-8 (Q6, settled 2026-11-17): every stage "
                   "converged there, so no stop reason shows it, and no field is added (at the shipped "
-                  "1e-10 FAP sits 0.026 esd from the 1e-12 arm)"),
+                  "1e-10 FAP sits 0.026 esd from the 1e-12 arm). "
+                  "Re-measured 2026-12-23, after WP-2315 merged lattice-forced groups into one column: "
+                  "FAP's solves reach 220 columns and it alone passes the cut (NAC 76, cpd-1a 122); "
+                  "1e-8 and 1e-12 are now bit-identical to 1e-10 on it, so the 1e-8 case above no "
+                  "longer fails. A looser 1e-1 still moves it 1.3 plain esd with every stage converged, "
+                  "1e-4 moves it 5e-8. One family reached "
+                  "(docs/wp/2017-batch/group_c_20261223_summary.md)"),
         grounds=("A solver-path switch no refiner has a view on; kept at tier 3 until refits of "
                  "three families on either side give one answer (B10, ruled 2026-10-19)."),
         approved="2026-10-19"),
@@ -7720,7 +7737,13 @@ ROWS: tuple[Row, ...] = (
                   "from GSAS's against the shipped 0.15; cpd-1a (128, on the cut) moved to projected CG "
                   "shifts c 1.19 plain esd, Rwp 0.164302 to 0.164328; noise arms within 2.5e-6; so the "
                   "two paths do not give one answer on two of three families "
-                  "(docs/wp/2017-batch/group_b_q4_summary.md)"),
+                  "(docs/wp/2017-batch/group_b_q4_summary.md). "
+                  "Re-measured 2026-12-23, after WP-2315 merged lattice-forced groups into one column: "
+                  "the largest solves are now FAP 220, NAC 76 and cpd-1a 122, and moving the constant "
+                  "across each shifts FAP 4.9e-8, NAC 0.017 and cpd-1a 0.063 plain esd, Rwp the same to "
+                  "1e-6, so the two paths now agree within the 0.1 esd bar on all three; at the shipped "
+                  "128 only FAP reaches projected CG "
+                  "(docs/wp/2017-batch/group_b_q4_20261223_summary.md)"),
         grounds=("A solver-path switch no refiner has a view on; kept at tier 3 until refits of "
                  "three families on either side give one answer (B10, ruled 2026-10-19)."),
         approved="2026-10-19"),
@@ -8002,7 +8025,8 @@ ROWS: tuple[Row, ...] = (
                   "the far-from-data test (MODEL_FAR_FROM_DATA, now Hamilton's test at "
                   "MODEL_FAR_FROM_DATA_ALPHA; the Rwp bar this measurement used was "
                   "MODEL_FAR_FROM_DATA_RWP, deleted by PR #1577); cpd-1a +3 % arm 5 moves 103 esd against noise 3.99, to a lower chi2"
-                  " than shipped"),
+                  " than shipped. In the 2026-11-09 re-run of those starts arm 5 loses NAC +3 % too, Rwp "
+                  "5.755 times the answer's (docs/wp/2017-batch/group_a_hard_20261109_summary.md)"),
         grounds=("A constant that decides where a solve stops, taken from the paper that "
                  "defines the algorithm; the paper did not validate it on rietx's problems, so "
                  "tier 3 until refits of three families on either side give one answer, as "
@@ -8403,8 +8427,10 @@ ROWS: tuple[Row, ...] = (
                   "(it adds to the Gaussian variance linearly), so what moved cpd-1a's is "
                   "open (PR #1577). Group N scaled the whole step table at once, and none of "
                   "the four protocols refines extinction, so the um2 size (FLOOR_SEED_UM2) was "
-                  "not reached by any arm: every esd that moved was a width or W row. No case "
-                  "that reaches it exists yet"),
+                  "not reached by any arm: every esd that moved was a width or W row. "
+                  "Reached 2026-12-23 (docs/wp/2017-batch/group_n_um2.py): SRM 660c with extinction "
+                  "freed from 1e-3 ends on the bound at 0, and its esd is 0.709539, 0.709535 and "
+                  "0.709545 at x1, x10 and /10, Rwp unchanged to 1e-9; one family"),
         grounds=("The cpd-1a width and W esds follow the finite-difference step (51, 511, 4.26 "
                  "at x1, x10, /10), and Q22a says a live column's esd should not depend on it; "
                  "tier 3 as _MIN_GAMMA_G2. The um2 size itself is unmeasured: a fit that frees "
@@ -8550,7 +8576,10 @@ ROWS: tuple[Row, ...] = (
                   "them: LaB6+cBN and cpd-1a stop at a second pass that raised Rwp (13.609 to "
                   "13.649 %; 22.561 to 33.879 %), and FAP still gained 1.3 % at its last pass "
                   "(10.108 to 8.710 % over five), so the constant was reached on none of three "
-                  "families"),
+                  "families. Re-run 2026-12-23, after WP-2316's Newton partition: the same reading, still "
+                  "unreached (LaB6+cBN 13.633 to 13.670 %, cpd-1a 25.686 to 26.786 %, FAP 10.555 to "
+                  "8.869 %), and lebail_tol at 1e-6 and 1e-9 is bit-identical to shipped on all three "
+                  "(docs/wp/2017-batch/group_q_20261223_summary.md)"),
         grounds=("Stops an opt-in alternation once a pass no longer lowers Rwp; kept at tier 3 "
                  "under the 2026-11-05 ruling (Yue accepted, 2026-11-17), WP-1323's LaB6+cBN "
                  "case being the one it was set on. The neighbouring lebail_tol was measured on "
@@ -8575,9 +8604,18 @@ ROWS: tuple[Row, ...] = (
                   "0.05-1 counts a channel, three seeds, 464 fits; none of 64 correct starts flagged, "
                   "largest Hamilton p 4.65e-142 (FAP, 0.05 counts, seed 3); all 204 full collapses "
                   "(every phase scale 0, held or from a displaced start) flagged, p 1 to rounding; "
-                  "no case within a decade of alpha on either side. "
-                  "tests/test_far_from_data_family.py holds max correct p < alpha < min collapse p "
-                  "and fails with alpha moved past either edge"),
+                  "no correct start and no full collapse within a decade of alpha. "
+                  "tests/test_far_from_data_family.py holds max correct p < alpha < min collapse p and "
+                  "fails with alpha moved past either edge. Read again 2026-12-23: partial captures do "
+                  "straddle alpha (FAP p 0.0318 silent, 0.055 to 0.0941 flagged). Of the batch's 281 "
+                  "displaced fits that missed the answer 112 are silent, 102 of them above the old Rwp "
+                  "0.8 bar, so a series can accept such a frame and seed the next from it "
+                  "(docs/wp/2017-batch/group_k_followups.py: a synthetic LaB6 ramp with one frame's "
+                  "cell 3 % larger keeps the next two at Rwp 0.947 and 0.941, silent). The batch is "
+                  "Rietveld. On a correct weak phase (same script, two draws a level) Rietveld is "
+                  "silent at 10.7, 14.3 and 17.9 matched-filter sigma, while Pawley is flagged at 10.7 "
+                  "(2 of 2) and Le Bail at all three (2, 2, 1 of 2): a free intensity per reflection "
+                  "costs the test its power"),
         grounds=("Hamilton (1965, Acta Cryst. 18, 502) at the conventional 0.05, the level not "
                  "tuned. An EXCEPTION TO DESIGN Rule 4 (\"an Rwp comparison is never its "
                  "evidence\"), ruled by Yue on 2026-11-17 and recorded here, where it acts: the "
@@ -8763,7 +8801,9 @@ ROWS: tuple[Row, ...] = (
                   "point by 5 cycles on one family of three, not claimed for the others; on FAP and cpd-1a more cycles raise "
                   "the ratio (5 cycles under-reads FAP's by 0.07); every arm is a correct model "
                   "and none comes near LEBAIL_GAP_NOTABLE (1.5), so no arm here could change that "
-                  "verdict"),
+                  "verdict. The gap read passes no tol, so its partition runs exactly this many cycles and the "
+                  "count is its only stop; too few under-read the ratio, toward silence. Same three "
+                  "readings on 2026-12-23 (docs/wp/2017-batch/group_q_20261223_summary.md)"),
         grounds=("A numerical setting whose fixed-point claim holds on one family of three "
                  "and no test reads it; the partition stops on lebail_update's tol "
                  "(StageSpec.lebail_tol), not on LEBAIL_CONVERGED_REL, which stops the "

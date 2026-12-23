@@ -14336,10 +14336,15 @@ def _far_from_data_diagnostics(model: CompiledModel, y_calc, y_bkg,
     give relatively small χ² or Rwp values", which is why Rwp alone cannot
     say.
 
-    **One known gap.**  A *partial capture* — the scale at 0.3-16 % of the
-    true value, Rwp about 0.85 — reads usable under this test, because its
-    model does carry Bragg intensity.  Its Rwp is already printed for the
-    reader.
+    **Two known limits.**  A *partial capture* — the scale at 0.3-16 % of the
+    true value, or one phase of several lost — can read usable under this test,
+    because its model does carry Bragg intensity.  In group K's batch 112 of
+    281 displaced fits that missed the answer are silent, 102 of them above
+    Rwp 0.8, so a series can accept such a frame and seed the next from it.
+    Its Rwp is printed for the reader.  And the batch is Rietveld: Pawley and
+    Le Bail free one intensity per reflection, which costs the test power, so
+    a correct but very weak phase can be flagged in those modes where Rietveld
+    is silent (``docs/wp/2017-batch/group_k_followups.py``).
 
     The **cause is measured, not asserted**: the diagnostic reports what share
     of the observed above-background intensity the model actually put

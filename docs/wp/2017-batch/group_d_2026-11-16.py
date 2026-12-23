@@ -74,8 +74,8 @@ os.environ.setdefault(COMPILED_THREADS_ENV, "1")
 from pydantic import BaseModel  # noqa: E402
 
 import rietx as rx  # noqa: E402
-from rietx.model import compiled  # noqa: E402
 from rietx.joint import JointRefinement  # noqa: E402
+from rietx.model import compiled  # noqa: E402
 from rietx.optimize import blocked  # noqa: E402
 from rietx.schemas.common import Parameter  # noqa: E402
 from tests import test_window_domain as w  # noqa: E402

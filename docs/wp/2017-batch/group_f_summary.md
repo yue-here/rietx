@@ -1,5 +1,7 @@
 # WP-2017 group F: auto_background's pick near its triggers
 
+*Re-run on 2026-12-23 in [`group_f_20261223_summary.md`](group_f_20261223_summary.md): the Si SRM 640c air arms here never freed the air coefficient and are void; the re-run frees it.*
+
 Run at `998b47034`, Linux x86_64, Python 3.12.14, numpy 2.5.3, rietx-kernels 1.5.0, 4 workers, compiled tier on, one kernel thread.  Written by `group_f.py summary`; patterns and arms in its docstring.
 
 Shipped triggers: `HUMP_TRIGGER` 0.05, `AIR_SCATTER_TRIGGER` 0.3.

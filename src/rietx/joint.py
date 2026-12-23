@@ -366,8 +366,9 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
                       "patterns support, and the third over-counts repeats of "
                       "one radiation.  None was taken (2026-10-31)"),
     "_far_from_data_diagnostics": (
-        (PATTERN,), "Rwp against one pattern; a pooled Rwp can hide one "
-                      "pattern the model does not describe"),
+        (PATTERN,), "one pattern's χ² against its own background-only refit; "
+                      "a pooled one can hide a pattern the model does not "
+                      "describe"),
     "_low_angle_diagnostics": (
         (PATTERN,), "the region below one pattern's first reflection"),
     "_reader_diagnostics": (

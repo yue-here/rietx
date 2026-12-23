@@ -1,5 +1,7 @@
 # WP-2017 group B, Q4: `BVLS_MAX_COLUMNS` on three Pawley fits
 
+*Re-run on 2026-12-23 in [`group_b_q4_20261223_summary.md`](group_b_q4_20261223_summary.md): the solves are smaller since WP-2315 merged lattice-forced groups, and the two paths now agree.*
+
 Rows: 9 fits, head `b0346eb01` (this branch before a local rewrite that moved two private builders out of the tree; the code that ran is otherwise identical), Linux x86_64, numpy 2.5.3, rietx-kernels 1.5.0.  Written by `group_b_q4.py summary`; the raw rows are not committed.
 
 Columns: the constant; the largest LM solve's column count and the path it took; solves by path; Rwp; evaluations; status; the largest shift of any row against `shipped` in plain esd over the larger esd, and of the background rows apart.

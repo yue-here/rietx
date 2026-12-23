@@ -1,5 +1,7 @@
 # WP-2017 group C: the seven `bccg` constants on Pawley fits
 
+*Re-run on 2026-12-23 in [`group_c_20261223_summary.md`](group_c_20261223_summary.md): FAP's `_PCG_TOL` 1e-8 case no longer fails, and only FAP passes the column cut.*
+
 Run at `174276095`, Linux x86_64, Python 3.12.14, numpy 2.5.3, rietx-kernels 1.5.0, 2/8 workers, compiled tier on, one kernel thread.  Written by `group_c.py summary`; arms and reads in its docstring.
 
 ## Each family's shipped fit

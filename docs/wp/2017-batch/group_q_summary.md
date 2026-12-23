@@ -1,5 +1,7 @@
 # WP-2017 group Q, measured
 
+*Re-run on 2026-12-23 in [`group_q_20261223_summary.md`](group_q_20261223_summary.md): the verdicts stand, the Le Bail Rwp values have moved since WP-2316.*
+
 Raw: `group_q.jsonl`, 58 rows; head `f148d8abb`, Linux x86_64, Python 3.12.14, numpy 2.5.3, kernels 1.5.0.
 
 ## Q1, the synthetic (truth La 0.355, B 0.276 Å²)

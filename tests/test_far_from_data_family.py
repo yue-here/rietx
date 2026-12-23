@@ -69,7 +69,7 @@ def test_a_full_collapse_is_flagged(rows, case):
 
 
 def test_the_level_sits_between_the_largest_correct_p_and_the_smallest_collapse_p(rows):
-    # Both edges are far from 0.05, and the batch has no case nearer on either side.
+    # Both edges are far from 0.05.  Partial captures, neither class, do straddle it.
     # Correct side: the largest p of the 64 correct fits is 4.65e-142, FAP thinned to 0.05
     # counts a channel at seed 3 (F 53.8 on 14 added parameters, Rwp 0.916), the same to 10
     # digits on Linux x86_64 and macOS arm64.  No correct fit comes within a decade of α.
