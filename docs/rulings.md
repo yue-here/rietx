@@ -131,7 +131,7 @@ Claude, and listed under **Settled for you**.
 - **2026-12-22, Yue.** "A believable value is more important than a better fit. If we're not
   clear about whether or not we should free other things, then I think we just drop that
   information." `Refinement.summary()` no longer counts parameters worth freeing
-  (replaces 2026-12-09). Source: [WP-2350](wp/2350-the-audit-rows-2002-handed-to-nobody.md).
+  (replaces WP-2350's ruling of 2026-12-09). Source: [WP-2350](wp/2350-the-audit-rows-2002-handed-to-nobody.md).
 - **2026-12-09, Yue.** The skill gives a few strong guidelines, without their evidence
   (2026-11-30), and removing beats adding: "as agentic reasoning becomes stronger, we won't
   have to hold its hand as much". The first: ask whether a parameter is physically
@@ -280,5 +280,4 @@ Rulings that are now design rules or CLAUDE.md rules. The rule's text is the aut
 - 2026-11-01: a value that is not a measurement is the caller's. Root CLAUDE.md § Invariants.
 - 2026-11-03: neither an Rwp fence nor a first-rung budget acts by default in a series. Root
   CLAUDE.md § Data flow.
-- 2026-11-13: a σ ≤ 0 is no weight and leaves the fit, because practitioners rarely check
-  weights and the package must not invent a σ. Root CLAUDE.md § Invariants.
+- 2026-11-13: a σ ≤ 0 is no weight and leaves the fit. Root CLAUDE.md § Invariants.
