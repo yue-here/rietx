@@ -4401,8 +4401,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "A powder pattern cannot always separate the sizes of two moments. These two "
             "are almost fully correlated, or neither size has an error of its own "
             "because a direction the fit could not measure runs through both. Only the "
-            "quadrature sum of their sizes is measured, and the message also gives "
-            "their root mean square. Each size alone is an artefact. Quote the "
+            "quadrature sum of their sizes is measured. Each size alone is an artefact. "
+            "The message also says what each size would be if the two were equal, for "
+            "comparison with a refinement that ties them. Quote the "
             "combined value with its error, or add a constraint that the physics "
             "justifies."
         ),

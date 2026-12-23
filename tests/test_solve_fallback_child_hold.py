@@ -188,7 +188,9 @@ def test_a_p1_truth_whose_moduli_have_no_esd_folds_and_is_solved(p1_solved):
         assert r.paired_magnitude > 10.0 * r.paired_magnitude_esd
     pair = next(d for d in solution.diagnostics
                 if d.code == "MOMENT_PAIR_DEGENERATE" and "class 1" in d.message)
-    assert "rms of the two" in pair.message
+    # the per-site figure is conditional, never each site's moment
+    assert (f"If the two were equal each would be {pair.value / np.sqrt(2.0):.3f}"
+            in pair.message)
 
 
 I4_K = ("1/2", "1/2", "0")

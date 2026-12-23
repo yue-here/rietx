@@ -170,6 +170,19 @@ def _estimable_pair_esd(covariance, path_a: str, path_b: str,
     return math.sqrt(max(float(g[0] @ cov @ g[0]), 0.0))
 
 
+def _if_equal(m: float, esd_m: float) -> str:
+    """What a pair's quadrature sum gives each site *if* the two are equal.
+
+    √2 below the sum, with its esd: the per-site number of a refinement that
+    ties the two moduli equal.  Stated as a condition, because a bare per-site
+    figure reads as each site's moment, which the data do not determine.
+    """
+    return (f"If the two were equal each would be {m / math.sqrt(2.0):.3f} "
+            f"+/- {esd_m / math.sqrt(2.0):.3f}, the number to compare with a "
+            f"refinement that ties them; the data do not say that they are "
+            f"equal.")
+
+
 def _pair_degenerate_moments(rows: list[MomentEvidence], correlations: list,
                              signed: dict[str, float], *,
                              covariance: tuple | None = None
@@ -215,7 +228,7 @@ def _pair_degenerate_moments(rows: list[MomentEvidence], correlations: list,
     from ±1.  Measured on a synthetic trirutile P-1 truth (two Cr
     sublattices along generic directions, k = (0, 1/2, 1/2)): ρ = −0.153,
     with the quadrature sum determined to 0.005 μ_B.  Under the bar the true
-    class was gated out as unsupported and a nested class solved.
+    class had no supported moment and a nested class solved.
     """
     by_path = {r.path: i for i, r in enumerate(rows) if r.path}
 
@@ -257,13 +270,9 @@ def _pair_degenerate_moments(rows: list[MomentEvidence], correlations: list,
                if abs(c.rho) >= MOMENT_PAIR_RHO_MIN else
                "have no esd of their own (a direction the solve discarded "
                "runs through both)")
-
-        # the rms of the two moduli is the quadrature sum over sqrt(2): the
-        # per-site number to set beside a refinement that ties the two equal
         tail = (f"the powder measures their quadrature sum, sqrt(m_a^2 + "
-                f"m_b^2) = {m:.3f} +/- {esd_m:.3f} (rms of the two "
-                f"{m / math.sqrt(2.0):.3f} +/- {esd_m / math.sqrt(2.0):.3f}), "
-                f"and not each on its own (MOMENT_PAIR_DEGENERATE)")
+                f"m_b^2) = {m:.3f} +/- {esd_m:.3f}, and not each on its own "
+                f"(MOMENT_PAIR_DEGENERATE). {_if_equal(m, esd_m)}")
         note = (f"not separately determined: this modulus and {b.atom}'s "
                 f"({b.path}) {why} — {tail}")
         note_b = (f"not separately determined: this modulus and {a.atom}'s "
@@ -297,9 +306,8 @@ def moment_pair_diagnostics(rows: list[MomentEvidence]) -> list[Diagnostic]:
             message=(f"{r.path} and {other} are a powder-degenerate moment "
                      f"pair. Only their quadrature sum is determined: "
                      f"sqrt(m_a^2 + m_b^2) = {r.paired_magnitude:.3f} +/- "
-                     f"{r.paired_magnitude_esd:.3f} (rms of the two "
-                     f"{r.paired_magnitude / math.sqrt(2.0):.3f} +/- "
-                     f"{r.paired_magnitude_esd / math.sqrt(2.0):.3f})."),
+                     f"{r.paired_magnitude_esd:.3f}. "
+                     f"{_if_equal(r.paired_magnitude, r.paired_magnitude_esd)}"),
             where=[r.path, other], value=r.paired_magnitude))
     return out
 
