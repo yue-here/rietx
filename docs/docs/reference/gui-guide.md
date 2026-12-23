@@ -809,15 +809,16 @@ in sight until you fold it.
 
 ```{image} ../screenshots/history-graph-light.webp
 :class: only-light
-:alt: The History tab's Graph view, with the first way on folded under the step it left
+:alt: The History tab's Graph view, with a refit that was left as a branch
 ```
 
 ```{image} ../screenshots/history-graph-dark.webp
 :class: only-dark
-:alt: The History tab's Graph view, with the first way on folded under the step it left
+:alt: The History tab's Graph view, with a refit that was left as a branch
 ```
 
-In the pictures the plan was run, then run again from an earlier step.
+In the pictures the plan was run and refitted, then run again from an earlier step. One try was
+left, so it is drawn as a branch and there is nothing to fold.
 
 ### Table
 

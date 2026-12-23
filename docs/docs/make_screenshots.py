@@ -231,7 +231,7 @@ SHOTS: tuple[Shot, ...] = (
     Shot(
         "history-graph",
         "The History tab's Graph view after a second strategy was tried from "
-        "an earlier node: the first one folded into one row.",
+        "an earlier node: the refit that was left is a branch.",
         selector=MODEL,
         tab="History",
         view="Graph",
