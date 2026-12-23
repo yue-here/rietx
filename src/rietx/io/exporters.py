@@ -1022,7 +1022,11 @@ def refinement_cif_doc(result: RefinementResult, structure: Structure,
                               composition=(result.mode == "rietveld"
                                            and phase.intensities == "structure"),
                               cell_volume_su=volume_su.get(ip),
-                              dispersion=_dispersion(instrument, phase),
+                              # none entered those intensities either (WP-2416)
+                              dispersion=(_dispersion(instrument, phase)
+                                          if result.mode == "rietveld"
+                                          and phase.intensities == "structure"
+                                          else None),
                               undetermined=frozenset(
                                   p.removeprefix(f"phases.{ip}.") for p in no_su
                                   if p.startswith(f"phases.{ip}.")))

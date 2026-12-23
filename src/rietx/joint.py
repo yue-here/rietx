@@ -3892,7 +3892,7 @@ class JointRefinement:
                 y_calc=y_calc.tolist(), y_background=y_bkg.tolist(),
                 sigma=model.sigma.tolist(),
                 ticks=ticks, tick_hkl=tick_hkl,
-                radiation=_radiation(model, values, struct),
+                radiation=_radiation(model, values),
                 qpa=qpa,
                 # per pattern, like the QPA and the absorption record above:
                 # the partition is of *this* pattern's counts, so a joint fit

@@ -281,14 +281,19 @@ def omega_lines(model, ip: int, values: dict, *, with_factor: bool = True
     n_refl = len(cp.reflections)
     bases = model.derivative_bases(values, profile_derivs=False)
     peaks = bases.peaks[ip]
-    if with_factor:
+    ref0 = np.asarray(peaks[0][3], dtype=np.float64)
+    if with_factor or cp.line_sites is not None:
         cell = _cell(values, ip)
         # each line's own |F|² where the dummy atom's f′ moves between lines
         # (WP-2416), so the ratio stays free of the atoms
         refs = [np.asarray(f2, dtype=np.float64) for f2 in model._line_f2(
             ip, d_spacings(cp.reflections.index, *cell), values, cell)]
+        if not with_factor:
+            # |F_l|² · (I_0 / |F_0|²): I_l over it holds the per-line terms alone
+            per_f2 = np.where(refs[0] > 0, ref0 / np.where(refs[0] > 0, refs[0], 1.0), 0.0)
+            refs = [f2 * per_f2 for f2 in refs]
     else:
-        refs = [np.asarray(peaks[0][3], dtype=np.float64)] * len(peaks)
+        refs = [ref0] * len(peaks)
     fac = [np.where(ref > 0, np.asarray(p[3], dtype=np.float64)
                     / np.where(ref > 0, ref, 1.0), 0.0)
            for p, ref in zip(peaks, refs, strict=True)]

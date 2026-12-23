@@ -224,6 +224,10 @@ The magnetic-only width with extinction stays refused.
 
 ### Terms a TOPAS file omits
 
+The file states no f′ or f″, for one emission line or for several.
+TOPAS computes with its own.
+rietx gives a Kβ line its own pair ([One structure factor per emission line](#int-per-line)), and what TOPAS gives it has not been checked.
+
 A `str` written without `instrument=` does not state a phase's magnetic-only widths, its extinction, a preferred orientation with r ≠ 1 or a spherical-harmonics texture.
 TOPAS then computes the phase without them.
 [`TOPAS_FIELD_NOT_WRITTEN`](diagnostics-projects.md#topas_field_not_written) names each one.

@@ -39,7 +39,7 @@ It is not the default because its panel separates the residual from the peak tha
 The 2θ axis label names the radiation the fit used, which `RefinementResult.radiation` records as a `Radiation`.
 `Radiation.kind` is the source's `kind`, `"xray_cw"` or `"neutron_cw"`.
 `Radiation.wavelengths` holds each emission line's λ in Å at the answer, primary first, so a refined wavelength is recorded as refined.
-`Radiation.dispersion` holds the f′ and f″ each phase was computed with: phase name, then one entry per emission line, then species.
+`Radiation.dispersion` holds the f′ and f″ each phase was computed with: one entry per phase, holding one per emission line, holding a pair per species.
 The label reads `2θ (degrees), Cu Kα, λ = 1.54059 Å`, by the rule `PatternData.plot` uses ([Plotting a pattern](data.md#plotting-a-pattern)).
 A refined wavelength, a synchrotron or a neutron source shows λ alone.
 A joint fit records each pattern's own in `PatternResult.radiation`, so `result.for_pattern(h).plot()` names pattern `h`'s.

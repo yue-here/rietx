@@ -1995,16 +1995,17 @@ class Radiation(Base):
     #: Each emission line's wavelength in Å, in line order, primary first;
     #: empty on a time-of-flight bank, whose white beam has no line.
     wavelengths: list[float]
-    #: The f′ and f″ (electrons) each phase was computed with: phase name →
-    #: one entry per emission line, in line order → species → ``(f′, f″)``
-    #: (WP-2416).  A line whose f′ or f″ lies close to line 0's shares line
+    #: The f′ and f″ (electrons) each phase was computed with, in phase order:
+    #: one entry per emission line, in line order, holding species → ``(f′,
+    #: f″)`` (WP-2416).  A line whose f′ or f″ lies close to line 0's shares line
     #: 0's |F|², and then carries line 0's pairs here
     #: (``crystallography.dispersion.LINE_SHARE_TOL``); a line whose pairs
-    #: differ had a structure factor of its own.  A phase is absent where no
-    #: dispersion entered: a neutron source, ``Source.dispersion = None``, and
-    #: every phase whose intensities are not computed from atoms.  ``None``
-    #: is "not recorded", a result written before the field.
-    dispersion: dict[str, list[dict[str, tuple[float, float]]]] | None = None
+    #: differ had a structure factor of its own.  A phase's entry is
+    #: empty where no dispersion entered: a neutron source,
+    #: ``Source.dispersion = None``, and every phase whose intensities are not
+    #: computed from atoms.  ``None`` is "not recorded", a result written
+    #: before the field.
+    dispersion: list[list[dict[str, tuple[float, float]]]] | None = None
 
 
 class PatternResult(Base):

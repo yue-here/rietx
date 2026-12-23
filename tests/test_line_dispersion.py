@@ -342,7 +342,7 @@ def test_a_fit_recovers_the_truth_and_records_the_pairs():
                              ("phases.0.cell.a", 4.1771, 2e-5),
                              ("instrument.source.lines.2.weight", 0.2, 1e-3)):
         assert abs(row[path].value - truth) < bar, path
-    ka1, ka2, kb = result.radiation.dispersion["NiO"]
+    [[ka1, ka2, kb]] = result.radiation.dispersion
     assert ka2 == ka1 != kb
     assert kb["Ni2+"] == pytest.approx(dispersion("Ni", KB))
     again = rx.RefinementResult.model_validate_json(result.model_dump_json())
@@ -363,6 +363,20 @@ def test_structure_free_modes_never_ask_the_table(mode):
         compile_model(st, instrument(), pattern())
 
 
+@pytest.mark.parametrize("mode", ["lebail", "pawley"])
+def test_a_structure_free_fit_beside_an_edge_writes_its_cif(mode, tmp_path):
+    """The export asks the table for a pair only where the fit used one."""
+    phase = nio()
+    phase.atoms[0].species = "Eu"
+    ref = rx.Refinement(rx.Structure(phases=[phase]), instrument(kbeta=None))
+    result = ref.fit(pattern(lo=30.0, hi=50.0), mode=mode, plan=rx.RefinementPlan(
+        stages=[rx.Stage("background", ["instrument.background.*"])]))
+    assert result.radiation.dispersion == [[]]
+    ref.write_cif(tmp_path / "eu.cif")
+    assert "_atom_type_scat_dispersion_real" not in (
+        tmp_path / "eu.cif").read_text(encoding="utf-8")
+
+
 def test_the_reflection_table_gives_each_line_its_own_f_squared():
     from rietx.io.exporters import reflection_table
 
@@ -381,14 +395,17 @@ def test_the_solve_cost_s_design_stays_free_of_the_dummy_atom():
     """Ω carries no scattering, so an f′ that moves between lines leaves it."""
     from rietx.solve.cost import omega_lines
 
-    designs = []
-    for dispersion_block in (None, rx.Dispersion()):
-        ins = instrument()
-        ins.source.dispersion = dispersion_block
-        model, table = compiled([nio()], ins)
-        designs.append(omega_lines(model, 0, table.decode(table.x0())))
-    for off, on in zip(*designs, strict=True):
-        np.testing.assert_allclose(on.toarray(), off.toarray(), rtol=1e-12)
+    for with_factor in (True, False):
+        designs = []
+        for dispersion_block in (None, rx.Dispersion()):
+            ins = instrument()
+            ins.source.dispersion = dispersion_block
+            model, table = compiled([nio()], ins)
+            values = table.decode(table.x0())
+            lines = omega_lines(model, 0, values, with_factor=with_factor)
+            designs.append(lines)
+        for off, on in zip(*designs, strict=True):
+            np.testing.assert_allclose(on.toarray(), off.toarray(), rtol=1e-12)
 
 
 def test_a_pcr_that_cannot_state_the_second_line_s_pair_says_so(tmp_path):
