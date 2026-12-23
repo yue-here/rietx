@@ -8,11 +8,8 @@ light theme. They are written by `docs/wp/1538-measure/measure.py --pairs`, and 
 
 1. **D2: the three constants** (64 directions, 512-texel maps, a bias of 0.01 of the map's width). Keep them, or
    take ChimeraX's 1024-texel maps. Map size 256, 512 and 1024 moves the ball mean by at most 0.1 %, and the
-   bias 0.005 to 0.02 by at most 1.6 % (`results.txt`), so the ball sheets differ only in cost. Lean: keep the
-   directions and the map size, because 512 costs a quarter of the memory of 1024 for no visible change.
-   The bias matters more in ellipsoid mode, where it is wider than the sticks (0.18 to 0.28 Å against radii of
-   0.05 to 0.07 Å for LaB6, NAC and fluorapatite): on 16 of the 21 phases, 0.005 to 0.02 moves the mean by up to 2.5 points, and 0.0025 takes
-   rutile from 3.2 to 9.1 % (measured 2026-12-23). It also grows with what is drawn, being a share of the map.
+   bias 0.005 to 0.02 by at most 1.6 % (`results.txt`), so the sheets differ only in cost. Lean: keep them,
+   because 512 costs a quarter of the memory of 1024 for no visible change.
 
 | | |
 |---|---|
@@ -48,12 +45,3 @@ light theme. They are written by `docs/wp/1538-measure/measure.py --pairs`, and 
 4. **The label `ambient occlusion` under `drawing`** in the GUI viewer. Keep it, or call it `soft shadows`,
    which is ChimeraX's word for the lighting preset. Lean: keep it, because the toggle darkens crevices and
    nothing casts a shadow from the key light.
-
-5. **How far a neighbour may shade.** Nothing limits it, so the more is drawn the darker its middle, and in a
-   block that competes with the dimming that marks an image outside the cell (0.62 of its colour). For LaB6
-   drawn 3×3×3 in ball mode, 95 % of the La atoms inside the block come out no brighter than the brightest dimmed
-   one, against none without occlusion; for NAC 3×3×3, 33 % of the Ca and 31 % of the F. One cell of NAC keeps the
-   two apart. The 20 atoms nearest NAC's centre lose 33 % of their ambient light in one cell, 74 % in 3×3×3 and
-   90 % in 5×5×5. Keep it and say so, as the manual now does, or stop counting an occluder past a set distance,
-   or shade a block less. Lean: keep it for now, because the option is off by default and one cell is what the
-   viewer draws; a distance limit is a new constant, and belongs with the kernel (#1647).

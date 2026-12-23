@@ -2026,6 +2026,9 @@ def test_the_pov_refusal_of_occlusion_names_the_switch_that_draws_it(nac, tmp_pa
     through ``RIETX_RADIOSITY``, which the file is written with off."""
     with pytest.raises(ValueError, match="RIETX_RADIOSITY"):
         render_structure(nac, path=tmp_path / "nac.pov", ambient_occlusion=True)
+    with pytest.raises(ValueError, match="Blender's ambient occlusion") as glb:
+        render_structure(nac, path=tmp_path / "nac.glb", ambient_occlusion=True)
+    assert "POV" not in str(glb.value) and "RIETX" not in str(glb.value)
     path = tmp_path / "plain.pov"
     render_structure(nac, path=path, size=64)
     assert "#declare RIETX_RADIOSITY = off;" in path.read_text()

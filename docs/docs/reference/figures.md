@@ -164,7 +164,7 @@ The crop is part of the fit, so `atoms`, `letters`, `to_px` and `recipe` stay ri
 | `atom_labels` | `False` | each site's label beside its atom |
 | `outline` | `False` | inks the silhouettes, which the GUI does not |
 | `depth_cue` | `False` | fades each surface toward the background with its depth, as the GUI's toggle does; needs an opaque `background` |
-| `ambient_occlusion` | `False` | darkens each atom and stick by the share of ambient light its neighbours keep from it, as the GUI's toggle does; darkest in the middle of a block of cells, where an atom can come out as dark as the dimmed images outside; tens of times slower than the plain figure (0.36-2.51 s against 0.01-0.15 s at 1000 px on 21 inorganic phases, one cell each), so it is off by default; a `.png` option, refused with `.svg`, `.pov` and `.glb` |
+| `ambient_occlusion` | `False` | darkens each atom and stick by the share of ambient light its neighbours keep from it, so a crevice reads as deep, as the GUI's toggle does; darkest in the middle of a block of cells, where an atom can come out as dark as the dimmed images outside; tens of times slower than the plain figure (0.36-2.51 s against 0.01-0.15 s at 1000 px on 21 inorganic phases, one cell each), so it is off by default; refused with `.svg`, `.pov` and `.glb` |
 | `planar_rings` | `False` | `True` fills each flat ring of five or six bonded atoms in grey, as the GUI's "fill planar rings" does; a `"#rrggbb"` fills them in that colour |
 | `faces` | none | atom sets to fill, each a mask from `rietx.viz.select` or `rietx.viz.figure3d.cut`'s `plane`, `sphere` or `component`, or a `(mask, "#rrggbb")` pair |
 | `background` | `"white"` | `"white"`, `"black"`, `"#rrggbb"`, three channels from 0 to 1, or `None` for transparent |
@@ -259,7 +259,7 @@ Shading is a gradient per atom and per stick, so a depth-cued picture fades each
 ### Limits
 
 There is no PDF writer: the SVG is the vector form, and a vector editor converts it.
-Perspective and cast shadows are not drawn either; a ray tracer draws shadows from the scene `render_structure` writes for it. Ambient occlusion is drawn in the PNG only (`ambient_occlusion=True`): the SVG has no per-pixel darkening, and a scene file leaves it to the ray tracer.
+Perspective and cast shadows are not drawn either; a ray tracer draws shadows from the scene `render_structure` writes for it. Ambient occlusion is drawn in the PNG only (`ambient_occlusion=True`): the SVG has no per-pixel darkening, and a scene file leaves it to the ray tracer, which draws it only when asked: `RIETX_RADIOSITY` in the `.pov`, Blender's ambient occlusion for the `.glb`.
 The function follows the GUI's viewer, and the viewer is still changing, so its look and its keywords are {ref}`provisional <provisional-by-declaration>`.
 For a picture in another program's style, `Structure.to_cif` writes each phase with its anisotropic displacement loop, which VESTA and Jmol both read.
 

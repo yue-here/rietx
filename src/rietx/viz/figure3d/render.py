@@ -802,8 +802,8 @@ def render_structure(structure, phase: int = 0, *, mode: str = "ball", view="ope
     far away a neighbour may be, so the more is drawn the darker its middle:
     in a block of cells an atom inside can come out as dark as the dimmed
     images outside the cell.  The cell frame and the translucent faces neither
-    cast nor receive it.  Off by default; the GUI's drawing drawer has the
-    same toggle.  It draws on the numpy path, tens of times slower than the
+    cast nor receive it.  Off by default; the GUI viewer's ``Drawing…``
+    choices have the same toggle.  It draws on the numpy path, tens of times slower than the
     plain picture, and an ``.svg`` or a scene file refuses it.
     ``planar_rings=True`` fills each ring of five or six bonded atoms
     lying within ``rings.PLANAR_RING_TOLERANCE`` (0.1 Å) of one plane as a
@@ -861,9 +861,11 @@ def render_structure(structure, phase: int = 0, *, mode: str = "ball", view="ope
             raise ValueError(f"{', '.join(drawn_only)} {'sets' if one else 'set'} how the "
                              f"picture is drawn, and a {suffix} scene does not carry {them}: "
                              f"leave {them} at the default, and let the ray tracer draw "
-                             "edges, depth and occlusion (POV-Ray's fog, and the scene's "
-                             "own RIETX_RADIOSITY switched on; Blender's mist and ambient "
-                             "occlusion), antialias and set the resolution")
+                             + ("edges and depth (POV-Ray's fog) and occlusion (set "
+                                "RIETX_RADIOSITY to on in the .pov)" if suffix == ".pov" else
+                                "edges, depth (Blender's mist) and occlusion (Blender's "
+                                "ambient occlusion)")
+                             + ", antialias and set the resolution")
     if (isinstance(pad, bool) or not isinstance(pad, (int, float, np.integer, np.floating))
             or not 0 <= pad < 0.5):
         raise ValueError(f"pad {pad!r}: the share of each side left empty, from 0 "

@@ -1,6 +1,6 @@
 # WP-1538 — ambient occlusion in the structure figure
 
-Milestone: rietview · Status: 🔄 2026-11-17 — built in both renderers (PR #1641); the look choices wait on the maintainer
+Milestone: rietview · Status: 🔄 2026-11-17 — built in both renderers (PR #1641); the look choices ruled 2026-12-15
 Depends on: —
 Priority: P3 2026-10-02 — a workaround covers it: WP-1537's POV-Ray or Blender output computes ambient occlusion in the ray tracer
 
@@ -207,8 +207,7 @@ bound on what sticks add. The multishadow number is the WP's to measure.
   mode and barely touches ellipsoid mode, tagged with this WP's
   measurement (2026-11-17: superseded in part by the measurement, which
   found ellipsoid mode's atoms losing about 0.6 of what ball mode's do, the
-  sticks shading them. 2026-12-23: the clause gives the cost and the trap in
-  a block instead, the 0.6 not holding for molecular crystals).
+  sticks shading them, so the clause says that).
 
 ## Acceptance
 
@@ -232,26 +231,32 @@ bit for bit. The before-and-after pairs are committed and looked at.
 
 ## Handover log
 
-### 2026-12-23 — a review pass before the maintainer's: five fixes and a fifth look question
+### 2026-12-23 — the maintainer's rulings recorded, and a review pass with five fixes
 
-The two renderers still agree, on more scenes than before, and no wrong shading was found. The
-text around the option claimed more than it had measured, and the viewer said nothing when a GPU
-refused the depth maps. Both are fixed. The new question is what occlusion does to a block of cells.
+The look is settled. On 2026-12-15 the maintainer took all four leans of `1538-screenshots/README.md`: 64
+directions, 512-texel maps and a bias of 0.01; the faces and the cell frame neither cast nor receive; the
+label stays. The option stays off by default until a compiled kernel brings its cost near the plain figure's
+(ruled 2026-12-07; #1647). A hostile review then found no wrong shading and no difference between
+the renderers. It found text that claimed more than was measured and a refused GPU allocation that went unsaid.
 
 - **Fixed:** the viewer says in the console when it draws without the maps, and ticking the box
   again asks again (before, only a new scene did); the `.pov` refusal names `RIETX_RADIOSITY`, where it
-  named POV-Ray's shadows; the GUI guide has the box, which the task above had ticked without it;
+  named POV-Ray's shadows, and the `.glb` one names Blender alone; the GUI guide has the box;
   the docstring, the manual and the skill no longer quote 3-25 % and "0.6 of that", which hold for
   one cell of an inorganic phase (acridine's ratio is 1.57, COD 4003235's 2.81), nor "several times"
   for a cost of tens of times; a release note.
 - **Tests:** a picture's darkening against shares ray cast without maps, in three views, which fails
   for a point, a normal or a map row left in the wrong frame and for ten times the bias, none of
-  which CI saw before; the `.pov` message; the box and the refusal in vitest; the refusal in the browser.
-- **Measured** (arm64 Mac, wheel loaded): 16 of the 21 phases again, the COD refusing the other five
-  files, each share equal to `results.txt`. Browser parity 0.8 levels on a 557 × 718 canvas, and
-  1.0 against 12.3 where the occlusion shows. The bias in ellipsoid mode and the block numbers are in
-  `1538-screenshots/README.md`, questions 1 and 5.
-- **Next:** the maintainer's five answers.
+  which CI saw before; the two refusals' text; the box and the refusal in vitest; the refusal in the browser.
+- **Measured** (arm64 Mac, `[dev]` venv, wheel loaded): 16 of the 21 phases again, the COD refusing the other
+  five files, each share equal to `results.txt`. Browser parity 0.8 levels on a 557 × 718 canvas, and
+  1.0 against 12.3 where the occlusion shows.
+- **New for the maintainer**, asked in PR #1641's body: nothing limits how far an occluder may be, so in a
+  block of cells the inner atoms darken to the dimming that marks an image outside the cell (LaB6 3×3×3, ball mode: 95 %
+  of the inner La no brighter than the brightest dimmed one, none without occlusion). And the
+  bias's "at most 1.6 %" is ball mode's: in ellipsoid mode 0.005 to 0.02 moves the mean by up to 2.5
+  points, and 0.0025 takes rutile from 3.2 to 9.1 %.
+- **Next:** those two answers, then the kernel (#1647).
 
 ### 2026-11-17 — built in both renderers; the look choices wait on the maintainer
 
