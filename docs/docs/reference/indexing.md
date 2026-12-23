@@ -300,7 +300,7 @@ Printing a result gives the run line, one block per candidate with its grade and
 
 | Field | Holds |
 |---|---|
-| `CellCandidate.cell`, `CellCandidate.cell_esd` | a, b, c in Å and α, β, γ in degrees, with esds, in the conventional setting. An esd is the precision of the line positions; a displaced specimen can move the cell by many esds, and no esd reports it. Before quoting the cell, calibrate the instrument on a standard with its certified cell held, or refine the displacement against an internal standard |
+| `CellCandidate.cell`, `CellCandidate.cell_esd` | a, b, c in Å and α, β, γ in degrees, with esds, in the conventional setting. A displaced specimen can move the cell by many esds, and no esd reports it: calibrate on a certified standard, or refine the displacement against an internal one |
 | `CellCandidate.a`, `CellCandidate.b`, `CellCandidate.c`, `CellCandidate.alpha`, `CellCandidate.beta`, `CellCandidate.gamma` | the members of `cell` by name |
 | `CellCandidate.engine_cell`, `CellCandidate.change_of_basis` | the cell in the setting the engine found, and the integer matrix M taking it to `cell`; `None` on a candidate built some other way |
 | `CellCandidate.system`, `CellCandidate.centring` | the crystal system, and the Bravais centring letter |
@@ -473,7 +473,7 @@ The middle one is the classic doubled-cell false positive, which is why validati
 | `PawleyValidation.predicted_but_absent_uncancellable_in_window` | of those, the lines inside the first twenty observed lines; the caveat reads this one |
 | `PawleyValidation.n_lines_screened` | the lines the screen asked about, merged at the resolution; the share `predicted_but_absent` is of |
 | `PawleyValidation.absent_source` | `"line_screen"`, or `"fitted_background"` when no peak list was supplied |
-| `PawleyValidation.unmatched_observed` | observed peaks with no calculated reflection nearby, as the fit report's Layer 0 counts them. Compare it between candidates only, since a correct cell reads anything from 0 to tens on a real pattern. Most of the pattern unmatched means a wrong cell. For a second phase read `CellCandidate.unindexed_two_theta`: subtract the solved phase and index the lines left |
+| `PawleyValidation.unmatched_observed` | observed peaks with no calculated reflection nearby, as the fit report's Layer 0 counts them. Compare it between candidates only: a correct cell reads anything from 0 to tens. For a second phase read `CellCandidate.unindexed_two_theta` |
 | `PawleyValidation.predicted_but_absent_two_theta`, `PawleyValidation.unmatched_observed_two_theta` | where each of those is, ° 2θ |
 | `PawleyValidation.status` | the fit's status; `"failed"` when the fit raised, which is evidence about the cell and not a crash |
 | `PawleyValidation.n_stages` | the stages the fit ran, of the validation plan's four |
