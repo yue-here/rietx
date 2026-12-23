@@ -4852,11 +4852,11 @@ class Refinement:
             ``True`` refines what matches, ``False`` fixes it, and ``None`` leaves it
             to the plan. A locked row, or one tied by symmetry or :meth:`tie`, takes no
             setting, but a coordinate, ADP or strain tied to its own DOF does take
-            one. Set ``True``, a literal path naming a locked or symmetry-tied row
-            warns; one naming a row tied by :meth:`tie` does not. ``True`` does not
-            free a row held for a floating origin, nor a wavelength beside a free
-            cell, and a fit that would refine the wavelength and a cell together is
-            refused.
+            one. Set ``True``, a literal path naming a phase's locked or
+            symmetry-tied row warns, unless the call also frees what it follows;
+            one naming a row tied by :meth:`tie` does not. ``True`` does not free a
+            row held for a floating origin, nor a wavelength beside a free cell, and
+            a fit that would refine the wavelength and a cell together is refused.
 
         Notes
         -----
@@ -4877,9 +4877,10 @@ class Refinement:
         refused, naming ``…rotation.*``), a torsion row its ``vary``, and ``vars.<name>`` the variable's
         declaration.  A row tied by symmetry (a cubic ``b`` on ``a``) or by the
         caller's :meth:`tie`, and a locked row, take no setting, and a pattern
-        skips them.  Set ``True``, a literal naming a symmetry-tied or locked
-        row warns, saying what to free or where to read why; a literal naming
-        a row tied by :meth:`tie` does not warn.
+        skips them.  Set ``True``, a literal naming a phase's symmetry-tied or
+        locked row warns, saying what to free or where to read why, unless the
+        call also frees what it follows.  A literal naming a row tied by
+        :meth:`tie`, or a locked instrument row, does not warn.
 
         What the setting does in a fit is the plan's business: a stage's
         ``turn_on`` frees only rows left to the plan, a row set ``True`` must be
