@@ -1,6 +1,6 @@
 # WP-2008 — The skill slimmed to the API, the feedback surface and sourced traps
 
-Milestone: generality · Status: 🔄 2026-12-20 — batch.md's verdict rows cut (PR #2419); kind (d) in judging and history waits on PRs #2116, #2268 and #1596
+Milestone: generality · Status: 🔄 2026-12-23 — the series calls have their own index page, `api-series.md`; kind (d) in judging waits on PR #2268, and in history on nothing since #1596 merged
 Track: The prose
 Depends on: 2001, 2002, 2003, 2004 (2005, 2006, 2007 soft: those three move few skill rows)
 Priority: P3 2026-10-18 — down a rung from P2: nothing here can start until the audits have ruled; lifts when 2002–2004 close
@@ -105,6 +105,12 @@ is cut; a row the agent is thought to need, whatever the table says, is a contes
 and goes through the harness.
 
 ### Inherited
+
+- **2026-12-23, from the merge round: `references/diagnostics-reading.md` is 49 bytes over its
+  budget on `main`** (22 149 B against 22 100 B, `tests/skill_caps.py`). WP-2337's row and PR
+  #2328's each fitted alone, and merged together they pass it. The lint step fails only a pull
+  request that grows the file, so the next one to add a row there fails and has to cut first.
+  PRs #2534, #2513, #2499 and #2103 edit the file today. A cut of 50 B or more here clears it.
 
 - **From WP-2062 (2026-11-30): Yue ruled that the skill gives directions, without the
   supporting evidence, and asked whether it can be trimmed further in general.** Verbatim: "Can't
@@ -214,6 +220,45 @@ star, puts it back, because the skill's role is now narrower than interpreting v
 - `docs/milestones/generality.md`; WP-1330, 1338, 1905, 1985; `tests/skill_caps.py`.
 
 ## Handover log
+
+- **2026-12-23** — An agent about to fit one pattern now loads a shorter list of rietx's calls.
+  The calls that take several patterns, a warm-started chain or one joint fit, moved to a page
+  of their own, which the skill names in its row for ramps, sweeps and joint fits. The list had
+  34 bytes left under its size cap, so every pull request adding a public name failed a test.
+  It has 4 592 now, and the cap did not move. Written by a ghostshift runner, outside this WP's
+  tasks and spending no eval round, which Yue holds (his 2026-12-20 ruling below).
+  *Done*: a `series` entry in `make_api_index.py`'s `TECHNIQUES` renders
+  `references/api-series.md`: `refine_sequential`, `SequentialRefinement`, `refine_joint`,
+  `JointRefinement` (+ `report`), `SeriesResult` (+ four methods) and `SeriesEntry`. The body's
+  §9b row and `series.md` name the page. `api.md`'s history section points at it, and so does
+  `api-tof.md`, since several banks are one joint fit. The manual's API pages follow the same
+  selection, so these calls moved to its techniques page. WP-2025 and WP-2026 are told.
+  *Measured* (bytes): `api.md` 38 966 to 34 408, `api-series.md` new at 5 313, `api-tof.md`
+  2 547 to 2 618, the body 16 837 to 16 877 against 17 000, `series.md` 18 651 to 18 707.
+  *Settled by Claude* under WP-1920's ruling of 2026-10-11 (`api-series.md` is the next page)
+  and `make_api_index.py`'s criterion, a routed shape: which names go. Room left under the cap
+  by each seam, before a pointer: chain and joint fit 4 553 (chosen); the section "Series,
+  history, projects" as it stood 3 590, which parts `refine_sequential` from its result; that
+  section with the series results 6 315; history, projects and `CancelToken` 1 796; indexing
+  1 847, or 2 409 with the peak verbs §10 calls; the fit report 2 785, which §4 reads on every
+  fit. A blind `decision-check` picked the same seam as a clear call: a one-pattern session uses
+  the history verbs, so they stay.
+  *Gotchas*: a pointer in `tof.md` put seven stacked magnetic pull requests 28 B over that
+  file's budget, so the generated `api-tof.md` carries it.
+  A conflict in an `api*.md` is settled by regenerating: merge `make_api_index.py`, then
+  `python docs/skill/make_api_index.py && rietx skill --install . --copy`.
+  *Trial merges*, regenerated and re-synced, over the four skill test files: #1642 260 passed
+  (`api.md` 34 505), the seven-PR stack 267 passed (34 408), #2464 260 passed (34 425). #2464
+  is the only one of the three that conflicts, in `api.md`. With both in, the body is 16 989 B,
+  11 B under its budget, so the next body row pays with a cut.
+  *Gates* (Windows, py3.12, `[dev]`): the fast selection 20 327 passed, 619 skipped, 31 xfailed
+  in 22 min 22 s, on the pushed tree less this entry's text; no test added. The skill, manual and
+  record tests 581 passed, 6 skipped. CI's lint steps are clean, Vale included (local 3.32.0; CI
+  pins 3.24.0). `tests.reader_output` exits 0. `/code-review high` found nothing. No full suite:
+  no fitted number can move. No agent has run on the split pages.
+  *Next*: unchanged. Kind (d) in `judging.md` and `history.md` waits on PR #2268;
+  #2116 and #1596 have merged. The next cut of `api.md` has no seam yet: history alone frees 710 B.
+  PR: #2559.
 
 - **2026-12-20 (ruling)** — Ruled by Yue, 2026-12-20: "hold off on 2008". The baseline
   `eval_skill` round (task 1) stays unfunded, as he ruled on 2026-12-11. Issue #920 waits on

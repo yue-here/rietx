@@ -2,7 +2,8 @@
 
 This page gives the instrument files rietx reads and writes: its own JSON instrument profile, the GSAS-I `.prm` and GSAS-II `.instprm` of a constant-wavelength instrument, and the GSAS-I `.iparm` and GSAS-II `.instprm` of a time-of-flight bank.
 
-Every reader on this page returns an `Instrument` with every parameter `vary=False`.
+A constant-wavelength reader on this page returns an `Instrument` whose calibration terms are fixed (`vary=False`): the zero shift, the peak widths, the axial divergence and the line weights.
+The specimen displacement and transparency, the wavelength and the background are left to the plan (`vary=None`).
 An instrument-parameter file is a calibration refined against a standard, so it is data rather than a starting guess.
 Freeing the zero shift or a bank's DIFC beside a free cell reopens the correlation the calibration was made to remove.
 [The instrument](instrument.md) gives the fields each reader fills.
@@ -15,7 +16,7 @@ Pass none and the read is silent and returns the same instrument.
 
 ## Instrument profile
 
-`save_instrument_profile` writes an instrument as a JSON file, and `load_instrument_profile` reads it back with every parameter `vary=False`.
+`save_instrument_profile` writes an instrument as a JSON file, and `load_instrument_profile` reads it back with its calibration terms fixed.
 
 ```python
 import json
@@ -253,7 +254,7 @@ Such an item comes back at this package's default.
 
 ### Writing an .instprm
 
-`write_gsas2_instprm(instrument, path, diagnostics=)` writes what the reader reads back: the wavelengths and the doublet ratio, the polarisation, `U`, `V`, `W`, `X` and `Y` converted back, `SH/L`, `Zero` in degrees and the geometry as `Diff-type`.
+`write_gsas2_instprm(instrument, path, diagnostics=, strict=)` writes what the reader reads back: the wavelengths and the doublet ratio, the polarisation, `U`, `V`, `W`, `X` and `Y` converted back, `SH/L`, `Zero` in degrees and the geometry as `Diff-type`.
 `Z` is written at 0.
 Each value is written as its Python `repr`, so it reads back exactly.
 The refine flags are not written, because an `.instprm` states none.
@@ -268,6 +269,10 @@ An `.instprm` has no items for the background, the absorption, the displacement 
 
 Refused by name: a `flat_plate_transmission` geometry, which `Diff-type` cannot name; an unstated geometry, which GSAS-II would fill in by its wavelength rule; more than two emission lines; a harmonic on a neutron source; a time-of-flight bank; and a non-finite value.
 A value `read_gsas2_instprm` refuses is refused too, so that every file written reads back: a negative `profile.w` or `profile.x`, an `x` and `y` whose Lorentzian width is negative anywhere below 2θ = 180° (as [for a `.prm`](#writing-a-prm)), an X-ray polarisation outside 0 to 1, a negative weight on the second line, and a negative `axial_sl + axial_hl`.
+
+With `strict=False` and `diagnostics=[]` an unstated geometry is written with no `Diff-type` and named as [`EXPORT_SETTING_CHANGED`](diagnostics-projects.md#export_setting_changed).
+GSAS-II then reads a file with one wavelength as Debye-Scherrer and one with two as Bragg-Brentano, and the message says which.
+The rest stay refused.
 
 The structure half of what GSAS-II imports is a phase CIF from `write_gsas2_phase_cif`.
 
@@ -286,7 +291,7 @@ bank = rx.read_gsas2_instprm("Bank 2.instprm")              # source.kind "neutr
 d = bank.source.d_from_tof(pattern.tof_us())
 ```
 
-Both come back with every parameter `vary=False`, because an instrument-parameter file is a calibration refined against a standard, and freeing DIFC beside a free cell reopens the flat direction a free wavelength does.
+No preset plan frees a bank's calibration, because an instrument-parameter file is a calibration refined against a standard, and freeing DIFC beside a free cell reopens the flat direction a free wavelength does.
 A bank refines through `Refinement` like a scan ([Time-of-flight: the back-to-back exponentials](../theory/profiles.md#time-of-flight-the-back-to-back-exponentials) gives its peak shape).
 A joint fit takes several banks, or a bank beside a scan ([Joint refinement](joint.md#time-of-flight-banks)).
 

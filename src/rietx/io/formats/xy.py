@@ -34,11 +34,13 @@ policy (``io/CLAUDE.md`` § The axis is never trusted) rather than a silence.
 basis** — whether a channel holds the counts it recorded or those counts
 already divided by the channel's own width (``PatternData.intensity_basis``,
 GSAS's I_o = I'_o/(W·I_i)).  Read by :func:`_stated_basis`, and read the same
-way: only a declaration counts, and only a unit stating a division by a unit
-of *flight time* is a density.  The POWGEN export above states ``Counts per
-microAmp.hour``, which is a count normalised by an integrated proton charge —
-a scalar, degenerate with the phase scale — so a Mantid header is by itself no
-evidence of a density.  A file stating nothing leaves the field ``None``.
+way: only a declaration counts, only a unit stating a division by a unit
+of *flight time* is a density, and only a unit that is a count and nothing more
+is a count per channel.  The POWGEN export above states ``Counts per
+microAmp.hour``, a count divided by an integrated proton charge, which settles
+neither: the field stays ``None`` and ``PATTERN_INTENSITY_BASIS_UNKNOWN`` names
+the unit, so a Mantid header is evidence of neither basis.  A file stating
+nothing leaves the field ``None``.
 
 **FullProf's** ``XYDATA`` **header is read where the file opens with it.**  The
 FullProf manual (J. Rodríguez-Carvajal, *An Introduction to the Program
@@ -167,17 +169,49 @@ def _stated_basis(comments: list[str]) -> IntensityBasis | None:
     and an unstated one stays ``None`` rather than defaulting to either.
 
     The one obtainable Mantid ``.xye`` — an SNS POWGEN bank — states ``Counts
-    per microAmp.hour``, i.e. a **count**, normalised by an integrated proton
-    charge.  That is the case worth naming: the presence of a Mantid header is
-    *not* evidence of a density, and reading it as one would have applied the
-    wrong branch to that file.
+    per microAmp.hour``, a count divided by an integrated proton charge.  A
+    unit counts as a count per channel only when it is a count and nothing
+    more (:func:`base.basis_from_unit`); a count divided by anything else
+    leaves the basis ``None``.  On the four POWGEN files we hold, a
+    density fitted better and gave a physical displacement parameter, while a
+    count did not, so the unit does not settle it and a Mantid header is no
+    evidence of either.
     """
+    unit = _stated_y_unit(comments)
+    return None if unit is None else basis_from_unit(unit)
+
+
+def _stated_y_unit(comments: list[str]) -> str | None:
+    """The y-axis unit text a header comment states, or ``None``."""
     for line in comments:
         m = _Y_UNIT_RE.search(line)
-        if not m:
-            continue
-        return basis_from_unit(m.group(1))
+        if m:
+            return m.group(1)
     return None
+
+
+def _basis_unread(p: Path, unit: str) -> Diagnostic:
+    """``PATTERN_INTENSITY_BASIS_UNKNOWN`` for a flight-time ``.xy`` file that
+    states a y unit which settles neither basis, naming the unit (the NeXus
+    reader's diagnostic, in this format's terms)."""
+    return Diagnostic(
+        level="warning", code="PATTERN_INTENSITY_BASIS_UNKNOWN",
+        where=["intensity_basis"],
+        message=(f"{p.name}: this is a flight-time pattern, and the y-axis "
+                 f"unit is {unit!r}, which is neither a count per channel nor "
+                 f"a count per µs, so whether a channel holds the counts it "
+                 f"recorded ('counts') or those counts already divided by the "
+                 f"channel width ('density') is not settled. The two differ "
+                 f"by W(T), a slope in flight time that a displacement "
+                 f"parameter pays for, not a scale a refinement absorbs. The "
+                 f"pattern is read with intensity_basis None, and a fit of it "
+                 f"is refused until one is declared."),
+        suggestion=("set pattern.intensity_basis to 'counts' or to 'density' "
+                    "from how the data were reduced — 'counts' if a channel "
+                    "holds what it recorded, 'density' if that was divided by "
+                    "the channel width; until then Refinement.fit, run_stage, "
+                    "predict and suggest raise a ValueError naming the "
+                    "argument rather than guess"))
 
 
 #: What opens a comment line.  ``;`` is Bruker's comment marker (``uxd``), and
@@ -603,6 +637,10 @@ def read_xy(path: str | Path, *, axis: str | None = None,
         # column past 180° is left to that check, whose message offers the
         # flight-time and centidegree readings.
         raise ValueError(_too_wide(p, arity, kept[0], lines, hi))
+    unit = _stated_y_unit(comments)
+    if (diagnostics is not None and data.axis == "tof"
+            and data.intensity_basis is None and unit is not None):
+        diagnostics.append(_basis_unread(p, unit))
     # not_angle here is a rising column past 180°, which read_pattern refuses
     # next, so no read took the first three columns
     if arity > 3 and not not_angle and diagnostics is not None:

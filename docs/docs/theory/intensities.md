@@ -60,10 +60,11 @@ correction {cite}`kissel1990` is applied on top of it, and reaches −1.3 e at
 uranium.
 
 Absorption edges are never interpolated across, since $f''$ jumps by nearly an
-order of magnitude across one grid interval at the Fe K edge. Within
-{{ NEAR_EDGE_EV }} eV of an edge the request is refused outright, because the
-true $f''$ there is the XANES of the compound, which no atomic table knows.
-Supply measured overrides instead.
+order of magnitude across one grid interval at the Fe K edge. A wavelength
+inside the interval that holds the edge is refused. The table's values are
+returned right up to that interval, and they are unreliable within a few tens
+of eV of the edge: the true $f''$ there is the XANES of the compound, which no
+atomic table knows. Supply measured overrides there.
 
 Dispersion is applied by default. It was opt-in through v0.6, so every number
 recorded in `docs/milestones/` up to and including that milestone was measured
@@ -349,6 +350,52 @@ dispersion block is unchanged. Merging $\pm\mathbf{h}$ is therefore exact
 with or without anomalous scattering, but for two different reasons, and
 {eq}`int-friedel` is what keeps one representative per Laue orbit the
 *correct* thing to enumerate, not an approximation.
+
+(int-per-line)=
+### One structure factor per emission line
+
+$f'$ and $f''$ belong to a wavelength, so each emission line $l$ has a structure
+factor of its own:
+
+```{math}
+:label: int-line-f2
+
+\langle |F|^2 \rangle_l \;=\;
+\Bigl|\sum_j \bigl(f_{0,j} + f'_j(\lambda_l)\bigr) S_j\Bigr|^2
++ \Bigl|\sum_j f''_j(\lambda_l)\, S_j\Bigr|^2,
+\qquad
+S_j = \mathrm{occ}_j \sum_m T_{jm}\, e^{2\pi i \mathbf{h}\cdot\mathbf{x}_{jm}}
+```
+
+{source}`rietx.crystallography.dispersion.resolve_lines`
+
+This is {eq}`int-friedel` at each line's $f'$ and $f''$, read from the table of
+{cite}`cromer1981`.
+
+$S_j$ and $f_{0,j}$ depend on the reflection alone, so a second line costs two
+more sums and no second pass over the atoms. The two lines of a Kα doublet are
+so close that $f'$ and $f''$ hardly move, and rietx gives such a line the
+primary's $|F|^2$. The cut-off is a difference of {{ LINE_SHARE_TOL_PC }} % of
+$Z$ in $f'$ or $f''$, for any element of the phase. Sharing below it moves a phase
+scale by at most 0.4 %, which is at most 0.1 wt % of a phase fraction (0.2 where two
+phases move in opposite directions), and a
+$B_\mathrm{iso}$ by at most 0.04 Å². The round robin on PbSO₄ {cite}`hill1992`
+found the $B_\mathrm{iso}$ of its X-ray refinements to scatter by at least
+0.3 Å². The
+bound is computed over $Z$ = 3 to 98 for the six Kα doublets, alone and in six
+host structures, and for a Kβ line at 14 % of its doublet. On a simulated
+pattern with 10 000 counts in its strongest peak nothing moves by 2 esd. The
+scale of Gd₂O₃ moves by 0.9 esd on Cu Kα, that of CoO by 0.6 and that of CeO₂
+by 0.1. Past the cut-off the line gets its own.
+
+A Cu Kβ line is past it for every element heavier than silicon. Ni is the
+extreme case, since its K edge lies between Cu Kα and Cu Kβ. The first shell of
+edges above Cu Kβ is close too: the Cu K edge is only 75 eV away, and the
+compound's own near-edge structure can move $f''$ there.
+
+A structure factor per line has been verified on simulated patterns. It is not
+yet validated, because no measured pattern with a declared Kβ line is among the
+test data.
 
 ## The magnetic structure factor
 

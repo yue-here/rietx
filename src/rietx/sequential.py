@@ -139,7 +139,7 @@ the same ratio (DESIGN.md § Rules, 1) and GoF is Rwp over its expected value
 (§ Rules, 4).  So the ratio is a record and no trigger:
 ``SeriesEntry.warm_gof_over_seed`` is the first warm attempt's GoF over the GoF
 of the pattern its warm start came from, written on every warm pattern, and
-``refit="stages"`` is the rerun.
+``staged=True`` is the rerun.
 Two candidates were considered and rejected, and the reasons are the rule a new
 trigger has to satisfy.  *Guard findings* (``HIGH_CORRELATION``, at-bounds) fire
 legitimately on perfectly converged patterns: a correlated pair is a property of
@@ -185,14 +185,14 @@ import numbers
 import re
 import warnings
 from collections.abc import Callable, Sequence
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Literal
 
 import numpy as np
 
 from . import runs
-from ._nearmiss import check_choice
+from ._nearmiss import check_choice, refuse_retired
 from .backend.api import backend_dtype_note
 from .crystallography.twins import (
     CoordinateSnapshot,
@@ -250,8 +250,14 @@ from .schemas.structure import (
     repeated_labels,
 )
 from .strategy.parameter_interval import attach_stationary_intervals
-from .strategy.refit import REFIT_MODES, _collapse, _unseeded
-from .strategy.staged import CLOSING_STAGE_NAME, RefinementPlan, resolve_plan
+from .strategy.refit import (
+    RETIRED_FIT_KEYWORDS,
+    _all_at_once,
+    _collapse,
+    _unseeded,
+    check_staged,
+)
+from .strategy.staged import CLOSING_STAGE_NAME, RefinementPlan, Stage, resolve_plan
 
 #: Converged first rungs needed before a caller's ``first_rung_factor`` bounds
 #: anything (WP-1127); read only once a factor is passed, the bound being off
@@ -294,9 +300,7 @@ NOT_A_SERIES_FINDING = frozenset({"FROZEN_COMPILE_STALE", "STAGE_WINDOWS_STALE"}
 #: carry the worst one rather than a fixed level of its own.
 _LEVEL_RANK = {"info": 0, "warning": 1, "error": 2}
 
-#: What ``direction=`` accepts, as data, for :data:`REFIT_MODES`' reason
-#: (``REFIT_MODES`` itself is :mod:`rietx.strategy.refit`'s, shared with
-#: :meth:`~rietx.refine.Refinement.fit` since WP-2224).
+#: What ``direction=`` accepts, as data, so the GUI's menu and this check agree
 DIRECTIONS = ("forward", "backward", "both")
 
 #: How ``SequentialRefinement.fit`` reacts to a pattern on which **every
@@ -453,16 +457,47 @@ def _labels_for(patterns: Sequence[PatternData],
     return unique_labels(out)
 
 
-def _ladder(base_plan: RefinementPlan, warm_plan: RefinementPlan, *,
-            staged: bool) -> list[tuple[str, RefinementPlan, bool]]:
+@dataclass(frozen=True)
+class _FlagPlan:
+    """A series' plan where the caller named none: each pattern's own flags.
+
+    Built per pattern and not once, because ``prepare`` and ``constrain`` can
+    add a phase, a tie or a variable to one (WP-2341).  ``edits`` are what the
+    ladder does to a named plan, applied in order to the one just built.
+    """
+
+    edits: tuple[Callable[[RefinementPlan], RefinementPlan], ...] = ()
+    #: the stages the series' own models give, ``None`` where a hook decides
+    n_stages: int | None = None
+
+    def then(self, edit: Callable[[RefinementPlan], RefinementPlan]) -> "_FlagPlan":
+        return replace(self, edits=(*self.edits, edit))
+
+    def build(self, ref: Refinement, mode: Mode) -> RefinementPlan:
+        """``ref``'s plan, or the refusal :meth:`Refinement.fit` would raise."""
+        plan = ref._plan_from_flags(mode)
+        ref._refuse_unhonoured_settings(plan, mode)
+        for edit in self.edits:
+            plan = edit(plan)
+        return plan
+
+
+def _edited(plan: "RefinementPlan | _FlagPlan",
+            edit: Callable[[RefinementPlan], RefinementPlan]
+            ) -> "RefinementPlan | _FlagPlan":
+    return plan.then(edit) if isinstance(plan, _FlagPlan) else edit(plan)
+
+
+def _ladder(base_plan: RefinementPlan | _FlagPlan, warm_plan: RefinementPlan | _FlagPlan, *,
+            staged: bool) -> list[tuple[str, RefinementPlan | _FlagPlan, bool]]:
     """``(rung, plan, warm)`` for one warm-startable pattern, in ladder order.
 
-    Three rungs under the default ``refit="single"`` — the collapsed warm refit,
+    Three rungs by default — the collapsed warm refit,
     the full staged plan from the warm state, the full staged plan cold — and
-    **two** under ``refit="stages"``, where the first rung already *is* the
+    **two** under ``staged=True``, where the first rung already *is* the
     staged warm fit: re-running an identical plan from an identical starting
     point is a deterministic repeat, and charging the series an extra fit for it
-    would make ``refit="stages"`` cost more than ``"single"`` for nothing.
+    would make ``staged=True`` cost more than the default for nothing.
 
     The middle rung is what this ladder exists for.  Measured on the round-robin
     sample-1 series and quoted by :func:`_collapse` and
@@ -476,9 +511,9 @@ def _ladder(base_plan: RefinementPlan, warm_plan: RefinementPlan, *,
     one, so once any attempt clears the trigger the best one does too.
     """
     first = "warm_staged" if staged else "warm"
-    rungs: list[tuple[str, RefinementPlan, bool]] = [(first, warm_plan, True)]
+    rungs: list[tuple[str, RefinementPlan | _FlagPlan, bool]] = [(first, warm_plan, True)]
     if not staged:
-        rungs.append(("warm_staged", _unseeded(base_plan), True))
+        rungs.append(("warm_staged", _edited(base_plan, _unseeded), True))
     rungs.append(("cold", base_plan, False))
     return rungs
 
@@ -541,7 +576,8 @@ def _stage_peak(result: RefinementResult) -> int:
     return max((s.n_iterations for s in result.stages), default=0)
 
 
-def _bounded_plan(plan: RefinementPlan, budget_nfev: int | None) -> RefinementPlan:
+def _bounded_plan(plan: "RefinementPlan | _FlagPlan", budget_nfev: int | None
+                  ) -> "RefinementPlan | _FlagPlan":
     """``plan`` with each stage's evaluation budget capped at ``budget_nfev``.
 
     ``Stage.max_iter`` is in *iterations* and the solver caps *evaluations* at
@@ -555,6 +591,10 @@ def _bounded_plan(plan: RefinementPlan, budget_nfev: int | None) -> RefinementPl
     if budget_nfev is None:
         return plan
     cap = max(1, -(-budget_nfev // NFEV_PER_ITERATION))
+    if isinstance(plan, _FlagPlan):
+        # every stage it builds carries the default cap
+        return (plan if cap >= Stage("", []).max_iter
+                else plan.then(lambda built: _bounded_plan(built, budget_nfev)))
     stages = [replace(s, max_iter=min(s.max_iter, cap)) for s in plan.stages]
     if all(new.max_iter == old.max_iter
            for new, old in zip(stages, plan.stages, strict=True)):
@@ -562,8 +602,8 @@ def _bounded_plan(plan: RefinementPlan, budget_nfev: int | None) -> RefinementPl
     return replace(plan, stages=stages)
 
 
-def _cut_by_bound(result: RefinementResult, plan: RefinementPlan,
-                  bounded: RefinementPlan) -> bool:
+def _cut_by_bound(result: RefinementResult, plan: "RefinementPlan | _FlagPlan",
+                  bounded: "RefinementPlan | _FlagPlan") -> bool:
     """Did the first-rung bound stop any stage of ``result`` (WP-2003, C3)?
 
     Read off the rung's **own stages**, never ``result.status``: that is the
@@ -578,6 +618,8 @@ def _cut_by_bound(result: RefinementResult, plan: RefinementPlan,
     """
     if bounded is plan:
         return False
+    if isinstance(plan, _FlagPlan):       # the bound lowered every stage's cap
+        return any(s.status == "max_iter" for s in result.stages)
     capped = {new.name for new, old in zip(bounded.stages, plan.stages, strict=True)
               if new.max_iter < old.max_iter}
     if bounded.stages and bounded.stages[-1].name in capped:
@@ -1013,10 +1055,12 @@ def _keep_held_values(ref: Refinement, source: tuple[Structure, Instrument] | No
     does.  A site DOF is a step from where its fit began and a tied or locked
     path follows something else, so neither is written.
     """
-    holds = getattr(ref, "_user_holds", None)
-    if not holds or (source is None and not source_vars):
+    if source is None and not source_vars:
         return
     table = ref._working_table()
+    holds = _fixed_by_setting(table)
+    if not holds:
+        return
     anchored = table.anchored_dof_paths
     by_path = {e.path: e for e in table.entries}
     kept = _values_onto(source, ref.structure) if source is not None else {}
@@ -1037,6 +1081,19 @@ def _keep_held_values(ref: Refinement, source: tuple[Structure, Instrument] | No
         ref.set_values(values)
 
 
+def _fixed_by_setting(table: ParameterTable) -> set[str]:
+    """The rows the caller fixed through the refine setting (WP-2341).
+
+    What the hold register held before the setting replaced it: a row set
+    ``False`` that a stage's glob cannot free (``ParameterTable.held_by_setting``),
+    with a coordinate, U^ij or S_HKL set ``False`` among them, whose DOFs are the
+    rows that hold.
+    """
+    return {e.path for e in table.entries
+            if table.held_by_setting(e.path)
+            or (table.setting(e.path) is False and table.takes_setting(e.path))}
+
+
 def _held_values(ref: Refinement, moves: dict[str, str | None]) -> dict[str, float] | None:
     """Every path ``ref``'s caller held, at its value, in the series numbering.
 
@@ -1044,10 +1101,10 @@ def _held_values(ref: Refinement, moves: dict[str, str | None]) -> dict[str, flo
     held.  A site DOF is left out, since its value is a step from where the fit
     began (WP-1333).
     """
-    holds = getattr(ref, "_user_holds", None)
+    table = ref._working_table()
+    holds = _fixed_by_setting(table)
     if not holds:
         return None
-    table = ref._working_table()
     anchored = table.anchored_dof_paths
     return {renumber_path(e.path, moves) or e.path: float(e.value)
             for e in table.entries if e.path in holds and e.path not in anchored}
@@ -1072,10 +1129,10 @@ def _held_shift_over_esd(ref: Refinement, data: PatternData,
     try:
         shifts = ref._held_shift_over_esd(data)
     except ValueError as exc:
-        holds = getattr(ref, "_user_holds", None) or set()
-        # the paths the measurement would have keyed: a held path absent
-        # from this model is left out either way
-        present = [e.path for e in ref._working_table().entries if e.path in holds]
+        # the paths the measurement would have keyed: the rows the model
+        # fixes (WP-2341)
+        table = ref._working_table()
+        present = sorted(_fixed_by_setting(table))
         warnings.warn(
             f"held_shift_over_esd was not measured on this pattern ({exc!r}); "
             f"its {len(present)} held path(s) read None.", UserWarning, stacklevel=2)
@@ -1316,8 +1373,8 @@ class SequentialRefinement:
             x_label: str = "index",
             labels: Sequence[str] | None = None,
             mode: Mode = "rietveld",
-            plan: RefinementPlan | PlanSpec | str = "mccusker_default",
-            refit: str = "single",
+            plan: RefinementPlan | PlanSpec | str | None = None,
+            staged: bool | None = None,
             two_theta_limits: tuple[float, float] | None = None,
             direction: str = "forward",
             reseed: bool = True,
@@ -1332,7 +1389,7 @@ class SequentialRefinement:
             on_error: Literal["raise", "skip", "carry"] = "carry",
             events=None, cancel=None, progress=None, telemetry=None,
             label: str | None = None,
-            ) -> SeriesResult:
+            **retired) -> SeriesResult:
         """Run the series.
 
         Parameters
@@ -1346,12 +1403,19 @@ class SequentialRefinement:
         x, x_label:
             The series coordinate (temperature, time, pressure …) and its name.
             Without one the pattern index is the axis, and ``x_label`` says so.
-        plan, refit:
-            ``plan`` runs on the first pattern (cold) and on any reseeded one.
-            ``refit="single"`` (default) collapses it into one stage freeing
-            the same set for every subsequent pattern; ``refit="stages"``
-            re-walks the whole staged plan from the warm state, and so does a
-            plan with a ``turn_off`` under either (WP-2208).  Measured on
+        plan, staged:
+            Without a ``plan``, every pattern refines the parameters set to
+            refine on the models the series was built with, as
+            :meth:`Refinement.fit <rietx.refine.Refinement.fit>` does, and is
+            refused before the first fit when that leaves a choice open.
+            ``prepare`` and ``constrain`` may set more on a pattern.  A named
+            plan is the same for every pattern.
+            The plan runs on the first pattern (cold) and on any reseeded one.
+            By default every later pattern frees the same set in one stage.
+            ``staged=True`` re-walks the whole staged plan from the warm state,
+            and so does a plan with a ``turn_off`` (WP-2208).  ``staged=False``
+            frees everything at once on the first pattern too, and a pattern
+            that fails warm is tried again cold, still in one stage.  Measured on
             the eight round-robin sample-1 mixtures (WP-0505 acceptance): 904
             iterations against 1623 staged and 2863 unchained, with the QPA
             error identical to three decimals (RMS |ΔW| 2.26 vs 2.27 wt %).
@@ -1359,12 +1423,12 @@ class SequentialRefinement:
             a *poor* starting model, and a converged neighbour is not one —
             when the warm fit diverges or raises, the ladder escalates one rung
             at a time (:func:`_ladder`), re-walking the staged plan from the
-            warm state before giving the warm state up.  ``refit`` therefore
+            warm state before giving the warm state up.  ``staged`` therefore
             sets the ladder's *first* rung, not the only plan a pattern can be
             fitted with.  **A collapse every pattern shares is not caught**,
             and would not be by an Rwp fence either, since the median rises
             with it: under a plan freeing U, V and W the round-robin chain sat
-            1.04-1.29× above ``"stages"`` with no reseed, and what named it was
+            1.04-1.29× above ``staged=True`` with no reseed, and what named it was
             ``RESOLUTION_UNCONSTRAINED`` on U, V and W in most patterns, now
             counted on ``SeriesResult.code_counts`` (issue #475, WP-1469).
         direction:
@@ -1418,7 +1482,7 @@ class SequentialRefinement:
             the same warm state, and :func:`_prefer` keeps any completed
             attempt over it.  A bound that bites a *winning* rung therefore
             keeps the next rung's answer instead.  Inert under
-            ``refit="stages"``, where the first rung is the answer plan rather
+            ``staged=True``, where the first rung is the answer plan rather
             than a bet, and under ``reseed=False``, where a bitten rung could
             only escalate against the switch or be kept truncated.
         verify_steps:
@@ -1490,18 +1554,19 @@ class SequentialRefinement:
                     ref.tie_equal(["phases.0.atoms.0.biso",
                                    "phases.0.atoms.1.biso"],
                                   source="vars.B_site")
-                    ref.hold("phases.0.cell.*")   # WP-1435, the third
+                    ref.set_vary("phases.0.cell.*", False)
 
                 series.fit(patterns, plan=plan, constrain=constrain)
 
-            A tie, a named variable and a **hold** are the three facts of a
-            refinement that live in no model — ``Refinement._ties``,
-            ``._variables`` and ``._user_holds`` are the one authority for
-            each — so `carry`, which moves values between
-            ``Structure``/``Instrument`` pairs, cannot reach any of them, and
+            A tie and a named variable are facts of a refinement that live in
+            no model (``Refinement._ties`` and ``._variables`` are the one
+            authority for each), so `carry`, which moves values between
+            ``Structure``/``Instrument`` pairs, cannot reach either, and
             `prepare` runs one line before the ``Refinement`` exists.  Without
             this hook there is no object to declare a constraint on for any
-            pattern after the first.
+            pattern after the first.  A refine setting does live on the models
+            (WP-2341), so one set on the series' own models holds on every
+            pattern, and the hook sets one for some patterns only.
 
             It is a hook rather than a list of ties because a tie is a verb
             call against a live :class:`~rietx.params.vector.ParameterTable`:
@@ -1578,6 +1643,7 @@ class SequentialRefinement:
         # raise identically, and the ladder would read the first raise as a
         # divergence to escalate against.
         _refuse_without_phases(self.structure, "refine_sequential")
+        refuse_retired("refine_sequential()", retired, RETIRED_FIT_KEYWORDS)
         patterns = list(patterns)
         if not patterns:
             raise ValueError("a sequential refinement needs at least one pattern")
@@ -1588,7 +1654,8 @@ class SequentialRefinement:
             require_two_theta(pat, f"refine_sequential(), pattern {i} of "
                                    f"{len(patterns)}", instrument=self.instrument)
         check_mode(mode)
-        check_choice("refit", refit, REFIT_MODES)
+        self.structure._refuse_unstated_moment_ions()
+        check_staged(staged)
         check_choice("direction", direction, DIRECTIONS)
         check_choice("on_error", on_error, ON_ERROR_POLICIES)
         _check_verify_steps(verify_steps)
@@ -1609,11 +1676,24 @@ class SequentialRefinement:
         xs = [None] * len(patterns) if x is None else [float(v) for v in x]
         if x is not None and x_label == "index":
             x_label = "x"
-        base_plan = resolve_plan(plan, mode, self.instrument.geometry.kind)
+        base_plan: RefinementPlan | _FlagPlan
+        if plan is not None:
+            base_plan = resolve_plan(plan, mode, self.instrument.geometry.kind)
+            check_staged(staged, base_plan)
+        else:
+            base_plan = _FlagPlan()
+            if prepare is None and constrain is None:
+                # the models are every pattern's, so what the first would
+                # refuse is refused here, before a run is recorded.  A hook
+                # can settle it, so with one the first pattern is asked.
+                with _refined_state():
+                    built = base_plan.build(
+                        Refinement(self.structure, self.instrument), mode)
+                base_plan = replace(base_plan, n_stages=len(built.stages))
         pawley_any = mode == "pawley" or any(
             ph.intensities == "pawley" for ph in self.structure.phases)
         if (pawley_any and self.carry_hkl_intensities
-                and base_plan.closing_window_tol is None):
+                and getattr(base_plan, "_settled_closing_tol", None) is None):
             # Ruled 2026-11-19 (WP-2222) on a drift along a carried chain:
             # on the ten-pattern ramp of tests/test_pawley.fap_series, Rwp
             # rose to 0.0407 at pattern 5 against about 0.034 with the
@@ -1623,19 +1703,29 @@ class SequentialRefinement:
             # window that reaches no channel, so its tail in the data goes
             # unmodelled.  Cut the data at 72 deg and the carried chain
             # without the closing stage lands within 0.05 esd.  WP-2228's
-            # fix replaces this rule.  A plan's None cannot be told from the
-            # default, so the way out is carry_hkl_intensities=False.  The
+            # fix replaces this rule.  The test reads ``_settled_closing_tol``,
+            # which gives an explicit None and an unsettled ``"auto"`` alike
+            # as None (a Pawley table has no magnetic width to settle it), so
+            # the way out is carry_hkl_intensities=False.  The
             # same chain keeps the solver's 1e-9 stop rather than the shift
             # test, for the same reason (WP-2317 R6): what one pattern leaves
             # in its intensities, the next one inherits.
-            base_plan = replace(base_plan, closing_window_tol=CLOSING_WINDOW_TOL,
-                                shift_over_esd_tol=None)
+            base_plan = _edited(base_plan, lambda p: replace(
+                p, closing_window_tol=CLOSING_WINDOW_TOL, shift_over_esd_tol=None))
         # A plan that fixes is refit stage by stage (WP-2208): one stage cannot
         # replay a fix a later stage undoes, so the collapse would free what
         # the plan left fixed.  The entry's ``rung`` reads "warm_staged".
-        staged = refit == "stages" or any(s.turn_off for s in base_plan.stages)
-        warm_plan = _unseeded(base_plan) if staged else _collapse(base_plan)
-        ladder = _ladder(base_plan, warm_plan, staged=staged)
+        if staged is False:
+            base_plan = _edited(base_plan, _all_at_once)
+            if isinstance(base_plan, _FlagPlan) and base_plan.n_stages is not None:
+                base_plan = replace(base_plan, n_stages=1)
+        in_stages = bool(staged) or (isinstance(base_plan, RefinementPlan)
+                                     and any(s.turn_off for s in base_plan.stages))
+        warm_plan = _edited(base_plan, _unseeded if in_stages else _collapse)
+        ladder = _ladder(base_plan, warm_plan, staged=in_stages)
+        if staged is False:
+            # the staged rung would repeat the first one from the same start
+            ladder = [rung for rung in ladder if rung[0] != "warm_staged"]
 
         order = list(range(len(patterns)))
         if direction == "backward":
@@ -1700,7 +1790,8 @@ class SequentialRefinement:
             record.write_series(
                 "header", patterns=patterns, labels=names, xs=xs, x_label=x_label,
                 direction=direction, mode=mode, carry=self.carry,
-                n_stages=len(base_plan.stages), limits=two_theta_limits,
+                n_stages=(base_plan.n_stages if isinstance(base_plan, _FlagPlan)
+                          else len(base_plan.stages)), limits=two_theta_limits,
                 relative=_relative_paths(self.structure, self.instrument),
                 angles=_angle_paths(self.structure, self.instrument),
                 **self._numbering.stamp())
@@ -1977,7 +2068,7 @@ class SequentialRefinement:
                      "series_n": n, "series_pass": pass_name}
             attempts = ladder if warm else [("cold", base_plan, False)]
             # the bound applies to the *collapsed* first rung only: under
-            # refit="stages" the first rung already is the answer plan, and
+            # staged=True the first rung already is the answer plan, and
             # capping that would truncate the fit rather than the bet.  Nor
             # under reseed=False: a bitten rung could then only escalate
             # against the switch or be kept truncated (WP-2003, clash X2)
@@ -2345,6 +2436,13 @@ class SequentialRefinement:
                 _keep_held_values(ref, hold_source, hold_vars or {},
                                   (self.structure, self.instrument), self.carry)
         _carry_variables(ref, previous_vars or {}, self.carry)
+        if isinstance(plan, _FlagPlan):
+            # outside the guard below: a setting nobody made is the caller's
+            # to answer, never a rung that lost
+            try:
+                plan = plan.build(ref, mode)
+            except ValueError as exc:
+                raise ValueError(f"pattern {index} ({label!r}): {exc}") from None
         try:
             result = ref.fit(data, mode=mode, plan=plan,
                              two_theta_limits=two_theta_limits,
@@ -2520,7 +2618,7 @@ class SequentialRefinement:
         def declared(index: int, ref: Refinement) -> None:
             if constrain is not None:
                 constrain(index, ref)
-            ref.hold(held)
+            ref.set_vary(held, False)
 
         return declared
 

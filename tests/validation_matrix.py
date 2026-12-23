@@ -2435,7 +2435,7 @@ CLAIMS: tuple[Claim, ...] = (
                  "[fom_panel_reduced] so the grade holds at medium and "
                  "best_or_none() still refuses -- the capping caveat is what "
                  "keeps a 17-line high unreachable",
-        diagnostics=("INDEX_PANEL_REDUCED", "INDEX_ABSTAINED",
+        diagnostics=("INDEX_PANEL_REDUCED",
                      "!INDEX_DATA_INSUFFICIENT"),
         features=("indexing",),
     ),
@@ -2517,7 +2517,7 @@ CLAIMS: tuple[Claim, ...] = (
                  "the metric and I was dropped unscored.  Three recorded "
                  "no-goes have died on this one dataset.  A recorded no-go "
                  "inherits the defects of the run that produced it",
-        diagnostics=("INDEX_SEARCH_INCOMPLETE", "INDEX_ABSTAINED"),
+        diagnostics=("INDEX_SEARCH_INCOMPLETE",),
         features=("indexing",),
     ),
     Claim(
@@ -2578,7 +2578,7 @@ CLAIMS: tuple[Claim, ...] = (
                  "best_or_none() None; systems_searched reported and "
                  "search_complete False on two of the four, so the null is not "
                  "dressed up as an exhausted domain",
-        diagnostics=("INDEX_ABSTAINED", "INDEX_SEARCH_INCOMPLETE"),
+        diagnostics=("INDEX_SEARCH_INCOMPLETE",),
         features=("indexing",),
     ),
     # ---- Nd2Ru2O7: the refinable wavelength ----------------------------
@@ -3753,10 +3753,12 @@ INTERMEDIATE_FTOL_DEFAULT = 1e-6
 #:   fit before it, bit for bit.
 #: * *Off by default since WP-2222* (ruled 2026-11-19: users found the fit time
 #:   too high, and TOPAS's 2 % windows give accuracy its users find sufficient).
-#:   ``None`` is the live default recorded here.  The suites that pin numbers
-#:   at the closing stage name ``1e-3`` on their plans, so their numbers did
-#:   not move with the default.
-CLOSING_WINDOW_TOL_DEFAULT = None
+#:   ``"auto"`` is the live default recorded here (#1850, #1854): the fit's
+#:   table settles it, to ``None`` on every fit that frees no magnetic width,
+#:   which is every suite here, and to ``1e-3`` on one that frees one.  The
+#:   suites that pin numbers at the closing stage name ``1e-3`` on their plans,
+#:   so their numbers did not move with the default.
+CLOSING_WINDOW_TOL_DEFAULT = "auto"
 
 
 #: **The one default WP-1001 was chartered to decide, and how it went.**
@@ -3890,6 +3892,14 @@ GAPS: tuple[tuple[str, str], ...] = (
      "stops a red push landing on main today.  Every number in this document "
      "was produced by a green tree, but the enforcement that would keep it "
      "that way arrives with the v1.0 release (WP-1003)."),
+    ("An emission line's own |F|^2 is not yet validated.",
+     "A line whose f' or f'' differs from line 0's by more than 0.5 % of Z "
+     "gets a structure factor of its own (WP-2416).  It is verified against "
+     "the one-line path, central differences and simulated patterns "
+     "(tests/test_line_dispersion.py), and no measured pattern in tests/data "
+     "declares a Kb line.  What would close it: an unfiltered Cu pattern of a "
+     "weighed mixture holding Ni, Co or Fe, whose fractions the composition "
+     "checks."),
     ("The manual background is not yet validated.",
      "Its real-data rows compare it with the measured-blank arm on SRM 640c "
      "(WP-2382), and that arm's level is fitted: the blank's scale (0.84) "

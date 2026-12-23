@@ -92,7 +92,7 @@ def _image_aniso(aniso: AnisoU, rot: np.ndarray, cell) -> AnisoU:
     scale = astar[:, None] * astar[None, :]
     ustar = tensor_from_voigt(aniso.values()) * scale
     rotated = rot @ ustar @ rot.T
-    return AnisoU.from_values(voigt_from_tensor(rotated / scale), vary=False)
+    return AnisoU.from_values(voigt_from_tensor(rotated / scale))
 
 
 def _unique(label: str, taken: set[str]) -> str:
@@ -180,7 +180,7 @@ def restate_phase_in_p1(phase: Phase, *, name: str | None = None,
             if axial is not None:
                 m = axial[k] @ np.asarray(atom.moment.values())
                 update["moment"] = Moment.from_values(
-                    m, atom.moment.ion, g=atom.moment.g, vary=False)
+                    m, atom.moment.ion, g=atom.moment.g)
             atoms.append(atom.model_copy(update=update))
 
     held_cell = phase.cell.model_copy(update={
@@ -203,7 +203,23 @@ def restate_phase_in_p1(phase: Phase, *, name: str | None = None,
 
 def restate_in_p1(structure: Structure, *,
                   species_as_ion: bool = False) -> Structure:
-    """``structure`` with every phase restated by :func:`restate_phase_in_p1`."""
+    """``structure`` with every phase restated by :func:`restate_phase_in_p1`.
+
+    A row of the structure's own ``restraints`` that names an atom, in a term or
+    in ``occupancies``, is refused as a phase's rows are: it names the atom by
+    index, and the P 1 list puts another atom there.  A row on scales or cells
+    alone is kept.  A scale's means the same in P 1.  A cell edge's reads that
+    one edge, which the restatement holds with the rest of the cell: a caller who
+    frees the cell ties the edges the space group tied, or the row pulls one.
+    """
+    rows = [k for k, r in enumerate(structure.restraints)
+            if any(".atoms." in p for p in (*(p for p, _ in r.terms), *r.occupancies))]
+    if rows:
+        raise ValueError(
+            f"linear restraint(s) {', '.join(map(str, rows))} of the structure "
+            f"name atoms of the asymmetric units by index; in a P 1 list that "
+            f"index is another atom. Drop them (structure.restraints) before "
+            f"restating")
     return structure.model_copy(update={"phases": [
         restate_phase_in_p1(p, species_as_ion=species_as_ion)
         for p in structure.phases]})

@@ -170,7 +170,8 @@ visual question is a page in `yue-here/rietx-review`: `docs/wp/TEMPLATE-screensh
   request that may edit wakes the stream (`GuiSession.wake`), or ⌘Z meets a stale head (WP-2393).
 - **There is no merge and no force-apply** (WP-1013). A stale buffer re-reads and
   re-applies, as the server's 409 `STALE_REVISION` says. Applying a loser's document
-  would revert every row it did not touch.
+  would revert every row it did not touch. Typing done while an Apply is on its way is an edit
+  of the new text only where the server reads the sent text as the project now (WP-2378).
 - **Only the server decides validity** (WP-1013). `lib/rxt.ts` has no `error` token, its
   vocabulary pinned to `textdoc._KEYWORDS` and `StageSpec.model_fields` by
   `test_the_highlighter_quotes_the_parsers_words`. Indentation is the parser's dispatch.
@@ -302,6 +303,9 @@ Each was found in a browser, and jsdom cannot see it.
   (the maintainer's ruling (b), 2026-12-17, WP-2378). A press during a step is queued
   (`presses`), a held key's repeat is not (WP-2406). A text field and the Text editor
   keep their own.
+- **A panel notes the edits it sent, and an Apply that lands drops only those still as sent**
+  (WP-2378, `lib/pending.ts`): people type while a request is on its way. What sends an edit
+  or moves the head waits on `busy`, which covers a run's request too.
 - **Every menu's rows reach the palette through `lib/palette.ts:menuCommands`**
   (WP-2378): a panel exports its rows and their verb (`menuRows`/`runMenuRow`), and the
   frame lists a graph's while that graph is up. A new menu joins the same way.
@@ -379,9 +383,9 @@ Each was found in a browser, and jsdom cannot see it.
   A cancelled search returns what it has; its status is read off the token. The screen is
   gated on neither the adopt verdict nor a phase.
 - **Any candidate can be adopted** (the maintainer's ruling, WP-2124). The
-  arm's `picked` is the gate's pick; its `why` is written into the `edit_model` node when
-  another row is adopted. Badges follow the server (`adopt`, `best`). The candidate list enables
-  Adopt on every row, prints `why` under the grade and badges only `picked` (WP-2130).
+  candidate list enables Adopt on every row and prints `why`, its grade and caveats, under the
+  grade; the `edit_model` node carries the same text. No row is badged as a pick, and no route
+  serves one (WP-2007).
 - **What a search covered is said above the list whatever it found** (WP-2130, WP-1042's
   "not reached is loud"): `systems_searched`, `search_complete`, and the run-level
   diagnostics with their `where`.
@@ -429,9 +433,11 @@ Each was found in a browser, and jsdom cannot see it.
 - **The plan resolution is the real verb** (WP-1208): `GET /api/plan/resolve` runs
   `ParameterTable.set_vary` on the table `fit` builds. `lib/fnmatch.ts` matches nothing
   here.
-- **A plan replaces the vary flags, it does not continue them** (WP-1208). A staged
-  Refine drops a hand-freed row no stage names; `Run this stage` keeps it. `set_aside`
-  names that difference.
+- **Run plan is refused while a ticked row is freed by no stage of its plan**
+  (WP-2341, `GuiSession._refuse_unfreed`), before the worker and in the page's words.
+  `set_aside` lists those rows. Refine ticked is `{kind: "fit", ticked: true}`: the rows free
+  now, in `plan_from_flags`' order, named `cycle`; `staged: false` frees them at once. Each
+  button is one Python call, and nothing else decides what a click refines.
 - **A stage's Rwp is its history node's** (WP-1208), matched to a rung by position and by
   the stage's name, `turn_on` and `turn_off` (WP-2208), else absent.
 - **An edited plan keeps the facts of the stages above its first change only**

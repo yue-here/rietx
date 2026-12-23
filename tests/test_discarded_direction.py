@@ -460,7 +460,7 @@ def test_a_pawley_fit_is_the_two_solve_fit_to_the_bit(monkeypatch):
             monkeypatch.setattr(least_squares, "_SHARE_EIGEN", share)
             s, ins = _overlapped_lab6(a=4.160, w=1e-2)
             ref = Refinement(s, ins, history=False)
-            result = ref.fit(pattern, mode="pawley")
+            result = ref.fit(pattern, mode="pawley", plan="mccusker_default")
             runs[share] = (
                 [(p.path, p.value, p.stderr) for p in result.parameters],
                 np.array(ref._model.pawley.stderr, dtype=float),
