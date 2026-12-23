@@ -1268,7 +1268,10 @@ def _number_and_su(text: str) -> tuple[Decimal, Decimal | None] | None:
     if value is None:
         return None
     su = re.search(r"\((\d+)\)$", text.strip())
-    return value, su and Decimal(su[1]).scaleb(value.as_tuple().exponent)
+    try:
+        return value, su and Decimal(su[1]).scaleb(value.as_tuple().exponent)
+    except ArithmeticError:            # an exponent no Decimal holds
+        return None
 
 
 def _states_nothing(token: str) -> bool:
@@ -1282,11 +1285,15 @@ def _hm_settings(token: str) -> set[str]:
     P4(2)/mnm is an older print of P42/mnm.  gemmi's table holds the short
     symbols, so a full one it lacks (``P 21/n 21/m 21/a``) is looked up without
     the axes the short form (``P n m a``) leaves out: a twofold beside a plane,
-    and in a cubic symbol the fourfold too.
+    and in a cubic symbol the fourfold too.  A monoclinic symbol keeps its one
+    twofold (``C 1 21/c 1`` is not ``C 1 c 1``).
     """
     symbol = re.sub(r"\((\d)\)", r"\1", gemmi.cif.as_string(token).strip())
-    short = re.sub(r"(?<= )(?:21?|4[1-3]?(?=/\w -3))/(?=\w)", "", symbol)
-    return set(_named_settings(symbol) or _named_settings(short))
+    known = _named_settings(symbol)
+    if not known and (" -3" in symbol or symbol.count("/") > 1):
+        known = _named_settings(
+            re.sub(r"(?<= )(?:21?|4[1-3]?(?=/\w -3))/(?=\w)", "", symbol))
+    return set(known)
 
 
 def _one_statement(ddlm: str, a: str, b: str) -> str | None:
@@ -1349,7 +1356,8 @@ def _join_split_loops(block) -> None:
                   for t in (old, new))
         if to != of and (len(set(to)) < len(to) or sorted(to) != sorted(of)):
             continue
-        rows = range(len(to)) if to == of else [of.index(key) for key in to]
+        row_of = {key: k for k, key in enumerate(of)}
+        rows = range(len(to)) if to == of else [row_of[key] for key in to]
         tags, values, width = list(other.tags), list(other.values), other.width()
         for tag in tags:
             block.find_values(tag).erase()
@@ -1387,7 +1395,7 @@ def _compare_symbols(block, path: str, spelled: dict[str, str]) -> None:
             f"{path}: {tags[0]} {alt} and {tags[1]} {full} name different space "
             f"groups or settings, and no operators or Hall symbol say which the "
             f"atoms are in, so the file is not read; delete the one that is wrong")
-    if known[1] and (not known[0] or len(known[1]) < len(known[0])):
+    if any(known) and _one_statement("_space_group.name_H-M_alt", alt, full) != alt:
         columns[0][0] = full
         spelled[_HM_TAGS[0].lower()] = spelled.get(_HM_TAGS[1].lower(), _HM_TAGS[1])
 

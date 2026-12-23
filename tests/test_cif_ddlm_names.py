@@ -387,6 +387,34 @@ def test_a_short_symbol_beside_the_full_one_is_one_statement(tmp_path, short, fu
             _read(tmp_path, text.replace("'P n m a'", "'P b c a'"))
 
 
+@pytest.mark.parametrize("alt, legacy, group, codes", [
+    ("R -3 2/m", "R -3 m", "R -3 m:R", []),
+    ("P 2/n 2/n 2/n", "P n n n", "P n n n:1", ["SPACE_GROUP_SETTING_ASSUMED"]),
+    ("C 1 21/c 1", "C 1 2/c 1", "C 1 2/c 1", []),
+])
+def test_a_full_symbol_gemmi_lacks_gives_way_to_the_short_one(
+        tmp_path, alt, legacy, group, codes):
+    """As main reads each: the short symbol's setting, and its open origin said."""
+    a, angles = 5.0, {"R": (55,) * 3, "P": (90,) * 3, "C": (90, 100, 90)}[alt[0]]
+    lengths = (a,) * 3 if alt[0] == "R" else (5.0, 6.0, 7.0)
+    text = ("data_x\n" + "".join(f"_cell_length_{n} {v}\n" for n, v in zip("abc", lengths))
+            + "".join(f"_cell_angle_{n} {v}\n"
+                      for n, v in zip(("alpha", "beta", "gamma"), angles))
+            + f"_space_group.name_H-M_alt '{alt}'\n"
+              f"_symmetry_space_group_name_H-M '{legacy}'\n"
+              "loop_\n_atom_site" + _diamond("").split("loop_\n_atom_site")[1])
+    structure, diagnostics = _read(tmp_path, text)
+    assert structure.phases[0].space_group == group
+    assert [d.code for d in diagnostics] == codes
+
+
+def test_an_exponent_no_decimal_holds_is_refused_as_a_value_error(tmp_path):
+    with pytest.raises(ValueError, match="_cell"):
+        _read(tmp_path, _diamond("").replace(
+            "_cell_length_a 3.567",
+            "_cell_length_a 1e1000001(3)\n_cell.length_a 1.0e1000001(3)"))
+
+
 def test_atom_types_that_differ_do_not_refuse_a_file(tmp_path):
     """Nothing in the reader takes a number from the atom type loop."""
     loops = ("loop_\n_atom_type_symbol\n_atom_type_oxidation_number\nC0+ 0\n"
