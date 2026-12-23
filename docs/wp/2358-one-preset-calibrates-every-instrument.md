@@ -563,6 +563,25 @@ failures then fixed, 352 passed (with the slow `test_acceptance_calibrate.py`), 
 Ruff is clean, and Vale reports no error. The fast and full suites did not run here as a whole, so CI on
 the last push is the first complete answer.
 
+*Second review.* It read `37b547435` and found four things. Three are dealt with and one is declined.
+- **Leave-one-out on a standard could raise.** `fit(leave_one_out=True)` stopped with "the starting structures
+  disagree on phases.0.lor_size" for some sets of wavelengths, such as 0.41, 0.6199 and 0.8 Å, and beside a
+  time-of-flight bank. The certificate's size was written again on some of the refit's copies, one last digit
+  off the others. The copies now drop the certificate's record. The reviewer's probe over 900 refit starts
+  went from 135 refused to none. `JointRefinement` is built from copies nowhere else in `src/`.
+- **A series dropped a size its hook had freed.** A size freed through `constrain` restarted from the
+  certificate at each pattern. It now carries like any other value, also where the fit put it at zero.
+- **`JointRefinement.set_values` on a wavelength keeps the old size.** The factor that shares a size between
+  patterns is set when the object is built, so any shared size is affected, a certificate's or not. The fix
+  would rebuild the table. `docs/docs/reference/data.md` says to build the joint fit again.
+- **Declined: `branch()` after a refined wavelength moves the size in its last digits.** The shift is far below
+  any test the package makes.
+
+The full slow selection passed at `37b547435` on win32, `[dev]`: 1062 passed, 40 skipped, 19 xfailed,
+1 xpassed, 47 minutes. It has not run on the fixes above. A second decision-check agreed with the code name
+`STANDARD_WIDTH_HELD`, though it was not fully blind. It also agreed that a series writes the size for each
+pattern while the size is the certificate's.
+
 *Next.* After the merge, WP-2117 or WP-2012 brings the tie, and this WP closes.
 
 ### 2026-12-23 (2nd session) — built: `instrument_calibrate`, the standards library, and the wavelength
