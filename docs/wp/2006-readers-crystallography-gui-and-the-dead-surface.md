@@ -1,6 +1,6 @@
 # WP-2006 — Readers, crystallography and GUI codes, and the dead surface
 
-Milestone: generality · Status: 🔄 2026-12-23 — PR #2192: the readers' rulings and Yue's four of 2026-12-22 built; the two CIF angle constants and the hkl-grid ceiling carry Yue's date, two constants still wait on him, a site listed twice is judged at 0.005 of a cell edge (his ruling), a CIF with embedded reflections reads very slowly (open task), Ruling 15 remains; PR #2524 closed 15 numbers' rows with tests, removed two, and built the export dialog's `.instprm`; `peaklist._MIN_ROWS` and `LINE_DISPERSION_TOL` are open
+Milestone: generality · Status: 🔄 2026-12-23 — PR #2192: the readers' rulings and Yue's four of 2026-12-22 built; the two CIF angle constants and the hkl-grid ceiling carry Yue's date, two constants still wait on him, a site listed twice is judged at 0.005 of a cell edge (his ruling), a CIF with embedded reflections reads very slowly (open task), Ruling 15 remains; PR #2524 closed 15 numbers' rows with tests, removed two, and built the export dialog's `.instprm`; the magnetic and symmetry-mode tolerances: eight closed with tests, seven wait on Mike; `peaklist._MIN_ROWS` and `LINE_DISPERSION_TOL` are open
 Track: The audits
 Depends on: 2001
 Priority: P3 2026-10-19 — 2001 closed, so nothing blocks it; expected mostly tier 1 (records of what was done to a file); the fast one
@@ -343,6 +343,45 @@ brief is in the 2026-11-21 handover entry).
 reading defaults.
 
 ## Handover log
+
+- **2026-12-23 (2nd session)** — PR: *gap, opened once #2524 has merged*. Eight of the small
+  numbers in the magnetic and symmetry-mode code now each have a test that shows what the number
+  separates, and by how much. Five more were expected to be as safe, and the measurement says
+  otherwise. Each of those five can change what a user is told, in a case that is rare but real,
+  so they stay on the list that waits for a person. The five are Mike's.
+  *Done*: `tests/test_representation_tolerances.py`, with `tests/tolerance_recorder.py`: an object
+  that stands in for a constant and keeps every value it is compared with. Closed at tier 1:
+  `_CLOSURE_LIMIT`, `_RANK_TOL`, `K_FLOAT_TOL`, `MODE_ATOL`, `POSITION_ATOL`, `ISOTROPY_ATOL`.
+  Closed as answer-invariant: `DUAL_AFTER_RESTART`, `_SEEDS`. No value changed. `UNAUDITED_BASELINE`
+  goes from 417 to 409. The docstring of `compatible_cell` said the scale decides nothing about
+  intensities, and it now says what it decides.
+  *Measured* (win32, Python 3.12, `[dev]`), for the five that stay, each pinned by a test:
+  - `isotropy.INTENSITY_RTOL`: 3e-4 off the origin of `P m -3 m`, two S8 families are one powder
+    class at 1e-9 and two at 1e-8. The fit's dark-shell floor is absolute. 1e-4 off the origin
+    they are two at 1e-13 as well, so a smaller number does not repair it.
+  - `isotropy._SPAN_GAP`: nine pairs near a special position of `P 4/m m m` read
+    "unresolved" as shipped, and "proved-not" with either edge moved by ten. No class moves.
+  - `isotropy.DEFAULT_CELL_SCALE`: with no `cell=`, hematite's Fe site has S1(a) and S4(a) in one
+    powder class. On hematite's own cell they are two.
+  - `isotropy.TRANSFER_FLOAT_STACK`: a printed label on a continuous scale. The record already
+    carries the margin, so dropping the label is the rule's own answer.
+  - `scattering.METRIC_TOL`: a wrong monoclinic setting passes unsaid at γ = 90.03° and is refused
+    at 90.1°.
+  `distortion._PROBE_AMPLITUDE` and `_PROBE_SYMPREC` also stay. Their tests exist, and the window
+  narrows as the child grows: 2e-3 Å reads the wrong group on a 40-atom child, against 1e-3 shipped.
+  *Judged* (`generality-review`, two passes): all eight rows hold. The first pass called
+  `INTENSITY_RTOL`, `_SPAN_GAP` and `ISOTROPY_ATOL` weak. The first two went back to `unaudited`, and
+  the third gained tests at its `isotropy` seat. The second pass agrees that the seven stay. Its
+  wording points are taken, and the hematite check was rerun at hematite's own z with the same answer.
+  *Reviewed* (`/code-review medium`): no important findings.
+  *For Mike*, before this merges: [rulings.md](../rulings.md) and
+  [magnetic.md](../milestones/magnetic.md) say the tier of a magnetic or distortion-mode row is
+  Mike's as well as its date. The eight tiers above follow the rows already at tier 1 there with
+  no date, `LINE_ATOL` among them. They have not been put to Mike.
+  *Tests*: the audit-table tests 23 passed and the new file 45 passed (win32, Python 3.12, [dev]); the fast suite is *pending*.
+  Next: open the pull request when #2524 has merged, then put the eight tiers and the seven waiting
+  rows to Mike in one list. `INTENSITY_RTOL` goes first, because its repair is a scale-free floor in
+  `_fit_residual` and that changes printed classes.
 
 - **2026-12-23** — A file too large for the window's upload limit (64 MB) is still refused, and the
   refusal now says how to open it: create the project by the file's path from Python, then open it.
