@@ -14,7 +14,7 @@ phase = phase.model_copy(update={"modulation": rx.Modulation(
 result = rx.Refinement(rx.Structure(phases=[phase]), instrument).fit(data, mode="pawley")
 ```
 
-`rx.Modulation` and `rx.ModulationVector` are {ref}`provisional by declaration <provisional-by-declaration>`.
+`rietx.Modulation` and `rietx.ModulationVector` are {ref}`provisional by declaration <provisional-by-declaration>`.
 
 | name | what it holds |
 |---|---|
@@ -55,7 +55,8 @@ To write the average phase, set its `modulation` to `None` first.
 Two limits apply to every esd of q.
 The fit measures neither.
 
-**The esd holds for the minimum the fit found.**
+### The esd holds for the minimum the fit found
+
 χ² can have several minima along the line, some at the same Rwp, and the esd says nothing about the others.
 On a laboratory pattern of LaTaO<sub>4</sub> at 483 K (Mo Kα, satellites to third order), starts from 0.4540 to 0.4565 all ended at α = 0.45676(18).
 Starts at 0.4570 and 0.4580 ended at 0.45905(19), 13 esd away.
@@ -64,7 +65,8 @@ The published value, from neutron data, is 0.456 (Howieson et al. 2020, [10.1002
 So refit from starts either side of the answer, at least as far as the uncertainty of the value you began with, and compare where they end.
 `Refinement.profile_interval` gives the interval around the one minimum the fit found.
 
-**The satellites take the phase's own peak width.**
+### The satellites take the phase's own peak width
+
 They are drawn with the width law of the main reflections, and no width of their own is built.
 A modulation or a magnetic order that is coherent over a shorter distance than the crystal makes them broader.
 On the neutron pattern of Ca<sub>2</sub>CoN<sub>2</sub> at 5 K (Werhahn et al. 2026, [10.1038/s41467-026-78995-8](https://doi.org/10.1038/s41467-026-78995-8)), the isolated satellites were 1.70 times as wide as the fit drew them, and the main reflections 1.05 times.

@@ -57,6 +57,7 @@ from rietx.schemas.instrument import (
     PeakComponent,
     RoughnessSuortti,
 )
+from rietx.schemas.modulation import Modulation, ModulationVector
 from rietx.schemas.peak_equation import PeakEquation
 from rietx.schemas.structure import AnisoU, StephensStrain
 from tests.api_surface import (
@@ -360,8 +361,13 @@ def _parameter_paths() -> set[str]:
     # exist on no other kind's table (WP-2382)
     manual = plain.model_copy(update={"background": BackgroundManual.from_points(
         [10.0, 30.0, 50.0], [120.0, 100.0, 95.0])})
+    # a modulation, whose λ exist on no other phase's table (WP-2416)
+    modulated = make_lab6()
+    modulated.phases[0].modulation = Modulation(
+        vectors=[ModulationVector(line="(0,0,γ)", lambdas=[Parameter(value=0.31)])],
+        satellite_orders=(1,))
     models = [(make_lab6(), plain), (make_rutile(vary_coords=True), plain),
-              _fully_declared(), _magnetic(), (make_lab6(), bank),
+              _fully_declared(), _magnetic(), (make_lab6(), bank), (modulated, plain),
               (_distortion(), plain), (make_lab6(), manual)]
     paths: set[str] = set()
     for structure, instrument in models:
