@@ -270,7 +270,9 @@ TECHNIQUES: dict[str, tuple[str, str, tuple[tuple[str, str, tuple[str, ...]], ..
                 "(both readers are in `api-io.md`), and "
                 "`rx.Instrument.tof_neutron_bank` builds one by hand. "
                 "`Refinement.fit` refines one bank like a scan; the result "
-                "carries `tof`, not `two_theta`, and `result.axis` says which.",
+                "carries `tof`, not `two_theta`, and `result.axis` says which. "
+                "Several banks are one joint fit, `rx.refine_joint` in "
+                "`api-series.md`.",
                 ("rx.Instrument.tof_neutron_bank", "rx.TOFSource",
                  "rx.ProfileTOF", "rx.IncidentSpectrum"),
             ),
