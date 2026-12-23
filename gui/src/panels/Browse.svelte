@@ -10,6 +10,7 @@
    * the process's cwd, never the whole machine.
    */
   import { ApiError, api } from "../api";
+  import { tip } from "../lib/keys";
 
   let {
     mode = "open",
@@ -80,21 +81,23 @@
        onclick={(event) => event.stopPropagation()}>
     <header>
       <h2>{heading || (mode === "pick" ? "Choose a project directory" : "Open a project")}</h2>
-      <button class="ghost" onclick={onclose}>Close</button>
+      <button class="ghost" onclick={onclose} title={tip("Close", "close")}>Close</button>
     </header>
 
     <div class="nav">
       <button class="ghost" disabled={busy || !parent} onclick={() => go(parent!)}
         title="up one level">↑</button>
       {#each roots as root, i (root)}
-        <button class="ghost" disabled={busy} onclick={() => go(root)}>
+        <button class="ghost" disabled={busy} onclick={() => go(root)}
+          title={i === 0 ? "Go to your home directory" : "Go to the directory rietx was started in"}>
           {i === 0 ? "Home" : "Current directory"}
         </button>
       {/each}
       <input class="textfield mono wide" bind:value={typed}
         onkeydown={(e) => { if (e.key === "Enter") go(typed); }}
-        placeholder="/path/to/a/directory" />
-      <button class="ghost" disabled={busy} onclick={() => go(typed)}>Go</button>
+        placeholder="/path/to/a/directory" title={tip("Type a directory to go to", "enter")} />
+      <button class="ghost" disabled={busy} onclick={() => go(typed)}
+        title={tip("Go to the typed directory", "enter")}>Go</button>
     </div>
 
     {#if error}<p class="bad">{error}</p>{/if}
@@ -109,7 +112,7 @@
               <span class="muted">project</span>
             </button>
           {:else}
-            <button class="pick row" disabled={busy} onclick={() => go(e.path)}>
+            <button class="pick row" disabled={busy} onclick={() => go(e.path)} title={`Open ${e.name}`}>
               {e.name}/
             </button>
           {/if}
@@ -122,7 +125,8 @@
 
     {#if mode === "pick"}
       <div class="pick-here">
-        <button disabled={busy || !path} onclick={() => path && onpick(path)}>
+        <button disabled={busy || !path} onclick={() => path && onpick(path)}
+          title="Choose the directory listed here">
           Use this directory
         </button>
         <span class="muted mono">{path ?? ""}</span>

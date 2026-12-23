@@ -7,6 +7,7 @@
  * to the left. In the bar it is a slot that takes the room left between the
  * console toggle and `Cancel`, and the words are written here once.
  */
+import { tip } from "./keys";
 import { TICKED_STAGE } from "./refine";
 import type { RunState } from "./stream";
 
@@ -17,8 +18,8 @@ export function runWords(run: RunState | null): string {
   if (!run) return "";
   const r = run.run;
   if (run.state === "idle") return r.status ?? "idle";
-  // one stage, and the bar says what it refines, never the stage's name
-  if (r.kind === "stage" && r.name === TICKED_STAGE) return "Refining the ticked parameters";
+  // the bar says what it refines, never a stage's name
+  if (r.name === TICKED_STAGE) return "Refining the ticked parameters";
   let text = r.stage ?? "starting";
   if (r.stage_index) text += ` (${r.stage_index}/${r.n_stages})`;
   if (r.lebail?.pass) {
@@ -36,14 +37,9 @@ export function recomputeWords(done: number, of: number): string {
   return `Recomputing fits (${done}/${of})`;
 }
 
-/** The modifier a shortcut is written with on this platform. */
-export function modifier(platform: string): string {
-  return /Mac|iPhone|iPad/.test(platform) ? "⌘" : "Ctrl+";
-}
-
 /** What the console toggle's click does, as a verb phrase (`gui/STYLE.md`
  *  § Components: a tooltip is a verb phrase, its shortcut on a second line). */
-export function toggleTitle(project: boolean, shown: boolean, mod: string): string {
+export function toggleTitle(project: boolean, shown: boolean): string {
   if (!project) return "No project is open";
-  return `${shown ? "Hide" : "Show"} the console and history\n${mod}J`;
+  return tip(`${shown ? "Hide" : "Show"} the console and history`, "console");
 }

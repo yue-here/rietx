@@ -1,6 +1,6 @@
 # WP-1993 — N-W3: satellites at a real q, to order m, with (h k l m) rows
 
-Milestone: unscheduled · Status: 🔄 2026-12-07 — N-W3a (`satellite_positions`, positions at a real q) merged as PR #1871, under A2 as ruled; N-W3b (the (h k l m) rows) remains
+Milestone: unscheduled · Status: 🔄 2026-12-22 — all tasks done: N-W3a (`satellite_positions`) merged as PR #1871, its set follow-up as PR #2254, N-W3b (`satellite_rows`, the (h k l m) rows) as PR #2300; two refusal follow-ups are ready to build, and closing the WP and issue #678's N-W3 chunk waits on the maintainer
 Track: Data and metadata in, a structure out
 Depends on: — (N-W1 landed as PR #682; 1992 soft, the same package)
 Priority: P3 2026-10-16 — library code with a contributor ready to build it; the k-search (#795, WP-1418) and both future forward models read it
@@ -123,9 +123,10 @@ branch merges clean.
 - [x] Decide A2 with the maintainer and record it here as `Decided YYYY-MM-DD`.
       *(Decided 2026-12-05, in Context; ticked 2026-12-07.)*
 - [x] Satellite positions at a real q (N-W3a).
-- [ ] The (h k l m) rows, dedup, absences and coincidence merge.
-- [ ] Tests: the 1326 fixtures bit-identical at m = ±1; the three de Wolff conditions; the negative control
-- [ ] Skill: none expected while the package stays unexported; say why at handover
+- [x] The (h k l m) rows, dedup, absences and coincidence merge.
+- [x] Tests: the 1326 fixtures bit-identical at m = ±1; the three de Wolff conditions; the negative control
+- [x] Skill: none. `rietx` does not export the call and no fit reads it, so an agent
+      driving a refinement has no field, verb or code to learn from it yet.
 
 ## Acceptance
 
@@ -141,6 +142,119 @@ branch merges clean.
 - Issues #678, #258, #795.
 
 ## Handover log
+
+- **2026-12-22 (2nd entry)** — Fitting an incommensurate structure's cell and repeat vector is
+  now approved work. A full modulated structure is not (docs only, PR #2521).
+  - **Ruled by Yue, 2026-12-22:** "Go with your leans", his answer to a brief on issue #678
+    whose lean was the first step only. The step is N-W4a in the issue's table of 2026-12-17:
+    a profile-only `Phase.modulation`, the cell and the modulation vector refined with esds,
+    Pawley rows at a real q (#1452), and no structural model.
+  - Its stored form holds a list of vectors and refuses more than one by name for now.
+  - Not approved: the waves on `Atom` and what follows them (N-W4b, N-W5, N-W6, N-W10). Mike's
+    correction of 2026-12-22 on #678 says that format still lacks crenel sites, Legendre
+    displacement terms and the stored superspace group. N-W4a stores none of these.
+  - *Next.* N-W4a needs its own WP, cut with its build. No open WP owns it. PR #2333 cuts the
+    forward seam (WP-2380) and the subspace builder (WP-2381), and neither is this step.
+
+- **2026-12-22** — A caller can now give the harmonic orders and the modulation value of a
+  satellite call as a Python set. Before, `harmonics={1, 2}` was refused with a message that
+  asked for a set. PR #2254 is on `main`, and it answers the first follow-up of #1871's review.
+  Entry by a ghostshift runner, docs only, in PR #2468.
+  - *Done* (PR #2254, Michael Gaultois, merged as `38dcdb93e`): `irreps._declared_items` turns
+    a tuple, list, array, set or generator into its items. A scalar, a string or a mapping
+    stays one item, so `main`'s refusals of those still fire. `irreps._declared_lambdas`
+    accepts a set of one λ. It refuses a set of several, because a set has no order to pair
+    its values with `q.free`. `satellite_positions`, `little_group_on_line` and
+    `extended_little_group_on_line` read their arguments through these.
+  - *Checked for this entry* on `main` at `2b8410c57` (Windows 11, Python 3.12, `[dev,jax]`):
+    `satellite_rows` shares the readers and gains the same behaviour. On `P 4/m m m` at
+    (0, 0, 0.3), sets and tuples give the same 97 rows.
+  - *Not built by #2254:* a warning for a float λ on a low-denominator rational. It needs a
+    threshold and so an audit row.
+  - *Why the WP stays open.* Every task is ticked, but two follow-ups have no other owner. The
+    shared readers still write `satellite_positions` into their refusals, and
+    `satellite_rows` renames it through `_as_named`. That wrapper also hides the original
+    exception (`from exc.__cause__`). The Inherited section holds issue #2304 and the
+    scope questions of #2330 and #1452 as well.
+  - *Next.* One small PR: a caller argument for the shared readers, which removes `_as_named`
+    and the lost exception with it. Issue #2304 waits for the first code that reads a parent
+    index for a structure factor. Then the maintainer closes the WP or moves what is left.
+
+- **2026-12-20** — PR #2300 merged (a ghostshift runner, bookkeeping-only PR #2443).
+  N-W3b is on `main`: `satellites.satellite_rows` gives satellite reflections as integer
+  (h k l m) rows with their multiplicities, d-spacings and what the superspace operators
+  allow at each row. Both halves of N-W3 are now on `main`, so every task here is ticked.
+  The package does not export the call, so no user-facing call changed.
+  *Done.* Merged on 2026-12-20 as `3df347175`. No task box changed in this PR: the
+  2026-12-16 entry had ticked them all. Status line dated and set to "tasks done".
+  The WP stays 🔄 and issue #678 stays open: closing both is the maintainer's call.
+  *Measured* (the reviewer, independent of the PR's own tests): an FFT oracle that
+  symmetrises random noise in 4D agreed with the allowed/absent answers over 28 superspace
+  groups, 625 rows each, 0 mismatches; a brute-force enumeration matched counts,
+  multiplicities and d-spacings on I, C and F lattices, 16 of 16; the full suite, fast and
+  slow, on the merged tree: 20 447 passed, 0 failed (macOS arm64, `[dev,jax]`).
+  *Next* (the follow-ups #2300 names, none built here): give the refusals shared with
+  `satellite_positions` a caller argument (#2254 landed 2026-12-22, so this is ready); fix
+  `satellite_reflections`' off-lattice parent index (issue #2304) before any forward model
+  reads it; `_as_named` drops the original exception from the chain, also ready
+  now. Then the maintainer closes the WP, or files these as a follow-up WP.
+
+- **2026-12-16** — N-W3b built: `satellites.satellite_rows(space_group, cell,
+  wavelength, two_theta_range, q=None, lambdas=None, harmonics=(1,))` gives the
+  satellites as integer (h k l m) rows (`SatelliteRows`: `hklm`, `multiplicity`
+  by enumeration, `d`, `members`), so the forward models and the k-search have
+  rows to read. *Done:* one orbit engine (`_row_orbits`) serves positions and
+  rows, and `_position_orbits` is its d column; `space_group` is a
+  `SuperspaceGroup` (orbits under its (3+1)D point group, H over its
+  reciprocal superspace lattice, what its operations allow at each row) or a
+  3D group with a declared `q` (orbits under its Laue group, as
+  `satellite_reflections`; the `*_allowed` fields are `None`);
+  `superspace_allowed(group, hklm)` derives, in integer arithmetic, whether a
+  density, a magnetic structure factor and its part perpendicular to Q may be
+  non-zero, and `kind` labels a row nuclear, magnetic, mixed or absent; no row
+  is dropped for an absence; a `Fraction` λ merges the indices on one Q into
+  one row whose `members` lists them (m = 0 for a main reflection), a float
+  merges nothing; `_satellite_orbits` takes its orders as an argument whose
+  default is `_ORDERS`; the Theory tab has the condition h·v + mδ ∈ ℤ.
+  *Measured* (`tests/test_satellite_rows.py`, 31 tests, macOS arm64, `[dev]`):
+  on the 133 WP-1326 cases d and multiplicity are `satellite_reflections`'s
+  bit for bit and in order; de Wolff's (c/s) L + m = 2n and (6₃/h)
+  3L + m = 6n (Table 3, p. 634) and H + K + m = 4n at H = K for the element
+  (5.13) of W^{P4bm}_{qq1̄} (p. 635) come out of the operators on a grid of
+  4 374 rows, and the catalogued groups holding those elements obey them;
+  the three answers agree with a numerical projector on 9 catalogued groups
+  and the same 9 with {1′|000½}; NbTe₄ P4/mcc(½,½,0.691), Cu Kα₁, 5-140°: 156
+  rows (2 080 Q) at m = ±1 and 356 rows (4 230 Q) to m = ±2, each row's
+  multiplicity and d equal to a brute force over the integer grid, on both
+  entries; P m m m at γ = ½: 32 merged rows against 64 for a float 0.5; the
+  P b c a control is still 41 against 51. Twelve planted faults (R for Rᵀ,
+  M dropped, δ dropped, no merge, glides on the parents, a wrong
+  multiplicity, tr(R) for tr(R) − 1, θ ignored, centrings ignored, the
+  off-lattice index passed through, the main-reflection member dropped, no
+  Friedel merge) each turn 1 to 10 of the 31 red. *Gotchas:* on a centred
+  lattice `satellite_reflections` can name a parent outside the reciprocal
+  lattice: it writes Q = H − k as (H − 2k, +1) whenever 2k is integral,
+  without the centring test (1 061 of 41 709 rows, 18 of the 133 cases, I, F
+  and R lattices). The position, d and multiplicity are right and nothing
+  reads the index for intensity today. `satellite_rows` returns those rows as
+  (H, −1); `satellite_reflections` is unchanged, and the fix belongs with
+  whatever first reads its parents for a structure factor. At a commensurate
+  section the Q of one orbit are equivalent only under the operations the
+  section keeps, so a forward model at one t₀ passes the group it works in;
+  the phase each member carries there is the structure factor's. The refusals
+  shared with `satellite_positions` are renamed by a wrapper so that #2254,
+  which edits those readers, merges clean; give them a caller argument after
+  it lands. Two rows of NbTe₄ at m = ±2 have d one ulp apart on Linux and
+  equal on macOS, and `_order_by_d` keeps such a pair in input order
+  (WP-2315), so a test asserts the order under `_D_TIE_REL`, never bit-strict.
+  *Suite* (Linux x86-64, Python 3.12, `[dev]` venv whose metadata still says
+  1.14.0.dev0, `-n 8 --dist loadgroup`): `-m "not slow"` 18 810 passed, 376
+  skipped, 31 xfailed, 9 failed; the 9 (`test_skill`'s version test and the 8
+  tutorials) fail the same way on `main` at `23130f555` in that venv. This
+  WP's acceptance selection: 365 passed, 17 skipped, 1 xfailed, 0 failed.
+  *Next:* the forward seam, then N-W5 and N-W6 read these rows. A
+  warning for a float λ on a low-denominator rational is a threshold and is
+  not built here.
 
 - **2026-12-07** — PR #1871 merged (a ghostshift runner, close-only PR #2065). N-W3a is
   on `main`: `satellites.satellite_positions` gives the satellite positions of a phase at

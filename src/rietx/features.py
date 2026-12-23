@@ -215,6 +215,7 @@ FEATURES: dict[str, Feature] = {
         "Anomalous scattering f′ and f″ (Source.dispersion)",
         theory=(
             "intensities § Anomalous scattering and the powder average",
+            "intensities § One structure factor per emission line",
         ),
     ),
     "displacement_parameters": Feature(
@@ -232,6 +233,7 @@ FEATURES: dict[str, Feature] = {
         theory=(
             "intensities § Debye-Waller factors and ADP representations",
             "intensities § How large a $B$ can be",
+            "intensities § A split site or one elongated atom",
         ),
     ),
     "atomic_coordinates": Feature(
@@ -575,6 +577,8 @@ FEATURES: dict[str, Feature] = {
         theory=(
             "parameterisation § Distortion-mode amplitudes",
             "representation-analysis § The irrep blocks of a child on mode amplitudes",
+            "representation-analysis § Which modes have no first-order term",
+            "representation-analysis § Domains of a child on mode amplitudes",
         ),
     ),
     "subgroup_enumeration": Feature(

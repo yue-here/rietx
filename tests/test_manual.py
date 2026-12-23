@@ -95,11 +95,18 @@ def built_docs_tree(tmp_path_factory):
     return _build(DOCS_TREE, tmp_path_factory.mktemp("docs-tree") / "html")
 
 
+#: a runaway guard, never a timer (tests/CLAUDE.md § Budgets in tests).  The
+#: whole tree built in 134 s on a 12-core Windows desktop beside another suite
+#: (2026-12-22), and overran the old 300 s guard at load averages of 30 and up,
+#: erroring all 23 tests that read the build (WP-2413)
+BUILD_GUARD_S = 1800
+
+
 def _build(source: Path, out: Path):
     result = subprocess.run(
         [sys.executable, "-m", "sphinx", "-W", "-q", "-E", "-b", "html",
          str(source), str(out)],
-        capture_output=True, text=True, timeout=300,
+        capture_output=True, text=True, timeout=BUILD_GUARD_S,
     )
     return out, result
 
@@ -1985,7 +1992,7 @@ def test_the_api_pages_signatures_carry_their_token_classes(built_docs_tree):
     out, result = built_docs_tree
     assert result.returncode == 0, "manual did not build — see test_manual_builds_warning_free"
     pages = {name: _PRE.sub(r"\1", (out / "reference" / f"{name}.html").read_text(encoding="utf-8"))
-             for name in ("api", "api-techniques", "api-types")}
+             for name in ("api", "api-techniques", "api-types", "api-types-m-z")}
     for name, html in pages.items():
         signatures = html.count('<dt class="sig sig-object py')
         assert signatures > 30, name
@@ -2013,7 +2020,7 @@ def test_the_api_pages_signatures_carry_their_token_classes(built_docs_tree):
         assert fragment in from_cif, fragment
     vary = signature("rx.Parameter.vary")
     assert '<span class="nb">bool</span>' in vary
-    assert '<span class="default_value kc">False</span>' in vary
+    assert '<span class="default_value kc">None</span>' in vary   # WP-2341
     read = signature("rx.read_pattern")
     assert ('<span class="o">**</span><span class="n">options</span><span class="p">:</span>'
             '<span class="w"> </span><span class="n"><span class="nc">Any</span>') in read

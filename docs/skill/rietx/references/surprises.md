@@ -35,7 +35,7 @@ not the symbol.**
 
 **8.11 Take a laboratory tube's wavelength from the `radiation=` preset.** All six
 anodes come from one evaluation (NIST SRD 128). Bearden's values are on another scale, 24-26
-ppm away at Mo and Ag. A specimen with an absorption edge between the Kα lines is
+ppm away at Mo and Ag. An element with an absorption edge at one of the Kα lines is
 refused (Ru at Ag Kα): supply a measured override. `contamination == []` means
 not checked when `contamination_searches == []`. `kbeta=None` is undeclared, not
 "no filter".
@@ -97,9 +97,12 @@ reflection, the split between them is not a measurement.
 included, and nothing warns.** Re-declare the component after
 `load_instrument_profile`.
 
-**8.25 `vary=False` does not keep a parameter fixed.** A plan replaces the vary
-flags, and the model still reads `False` while a stage refines it. Use
-`Refinement.hold(globs)`. Otherwise a plan that frees the cell silently refines a certified one.
+**8.25 `fit(data)` refines the rows set `True`; `fit(data, plan=...)` lets the
+plan choose too.** `False` fixes a row in every fit, under a plan too. With no
+plan, a row at `None` (the default) keeps its value. A named plan may free it,
+and refuses, before any work, a row set `True` that none of its stages frees. A
+model read from another program's file leaves every row at `None`, with the
+file's flags on `model.stated`.
 
 **8.27 An empty `contamination` list does not mean a clean beam.** A Kβ leak
 under about 10 % can go unseen. Read `ContaminationFlag.leak_ratio`, fitted over
@@ -131,3 +134,10 @@ report, `for_pattern(h).diagnostics` its findings. If the last stage broadened
 peaks, its curves cut their tails and Layer 0 lists the cuts as unmatched.
 With a neutron pattern, read [neutron](neutron.md) too.
 (Measured: WP-1312, WP-1344, WP-1341.)
+
+**8.31 A split pair and one elongated atom can fit identically.** Halves ±d/2
+apart and one atom with d²/4 more U along them share second moments, so the
+pattern parts them only at fourth order (Bachmann & Schulz 1984).
+`ref.split_site_tests(data)` predicts each such site's Δχ² for the other
+description. Read `lambda_` and `bound` beside it. A small `lambda_` at a
+`bound` well above thermal motion: report both, never "ordered".

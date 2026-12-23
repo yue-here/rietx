@@ -1,6 +1,6 @@
 # WP-2317 — a large cell fits as fast as its reflections allow: the case, the bar, and the rulings in the way
 
-Milestone: unscheduled · Status: 🔄 2026-12-10 — the measurement items done (PR #2162): one real fit stops 1.1 esd short under the shift test, kept as settled after two amendments and a tighter tolerance were measured, R10's gate stays as ruled, jax cannot compile a large cell; R10 ruled A and landed (PR #1973): a Pawley fit's last stage re-solves once on its answer's overlap groups; R11 (an S esd is reported absent where the cone's floor sets more than half its variance, and marked where it sets less; the half ruled 2026-12-05) built for a single fit, the joint fit open; the cone-crawl fix landed (#1944); R9 ruled C, reducing to A; R0, R2, R3 and R5-R7 ruled, R4 settled by Claude (the in-step floor stays); R6's record field, R10's two loose ends, the shift test's audit rows, R11 in a joint fit and the joint re-solve open, each waiting on an open PR's files
+Milestone: unscheduled · Status: 🔄 2026-12-20 — loose ends (PR #2410): a stage records its shift test's reading (`StageResult.shift_over_esd`), the shift test's audit rows carry the one fit it stops 1.08 esd short and the settlement that kept 0.1, R10's two loose ends kept with their reasons, the series result fields on their own manual page; open: R10 at overlap weight 0 (measure on the user's data, then the maintainer's call), R11 in a joint fit and the joint re-solve (wait on #2018), Mike's #1730 questions on R6; R0-R7 and R9-R11 ruled, R4 settled by Claude
 Track: A large cell
 Depends on: —
 Priority: P2 2026-11-27 — the scoping WP of a track the maintainer opened for a user at the wall (slowdowns on a large cell); 2314, 2315 and 2316 read its case, its bar and its rulings
@@ -824,10 +824,16 @@ what it costs here.
       re-pin after R7's #1881 merges.*
       *Done 2026-11-28 (8th session): re-pinned on R7, the esd capped at
       χ²_red = 1 so a fit far from the data cannot stop; PR #1890.*
-- [ ] R6's record: carry the shift test's own reading
+- [x] R6's record: carry the shift test's own reading
       (`LMOutcome.gauss_newton_shift`) onto `StageResult`, since under the cap
       the reported `max_shift_over_esd` reads smaller than the value the stop
       compared with 0.1 (generality review, 8th session).
+      *Done 2026-12-20 (loose-ends runner): `StageResult.shift_over_esd`, copied
+      from the new `LSQOutcome.shift_over_esd` by all three stage runners (both
+      of `Refinement`'s and the joint one). It is a statistic, not an action, so
+      it joins `_audit.OTHER_RECORD_FIELDS` beside `rwp` and `window_loss`. The
+      name pairs with `shift_over_esd_tol` and the `shift_over_esd` termination
+      (handover, 2026-12-20).*
 - [x] Why the 40-atom `coordinates` stage took 119 LM iterations from the true
       coordinates. *Answered 2026-11-27 by the review: the first probe drew its
       atoms inside a 1/15.6 sub-box, 65 % of nearest neighbours under 1 Å. On
@@ -852,7 +858,14 @@ what it costs here.
       parameters, one re-solve on fresh windows past the window fraction.
       *Done 2026-11-28 in PR #1881 (`wp2317-window-slack`); its four held
       items settled for landing before v1.13.0 (handover, 4th session).*
-- [ ] The joint runner's re-solve (`multi.py`), which R7 left out.
+- [ ] The joint runner's re-solve (`multi.py`, now `joint.py`), which R7 left out.
+      *2026-12-20: waits on #2018 alone (#2131 merged; #2129 changes five lines
+      of `joint.py`). #2018 rewrites the joint runner for
+      time-of-flight banks, so a re-solve built first would be built twice.
+      After it merges, measure first: build only if a real joint fit's
+      `window_loss` passes its tolerance. A form covering time-of-flight
+      windows goes to Mike. Settled by Claude under Rule 5 *Direction* and
+      `/pr-review`'s contributor order, checked blind (handover, 2026-12-20).*
 - [x] The Stephens cone's step on a large Pawley block. On the user's case the
       Stephens fit spends 84 % of its time in `scipy.optimize.nnls`, inside the
       least-distance problem `lm._solve_constrained_step` builds over every
@@ -893,7 +906,7 @@ what it costs here.
       more than the stock run's 0.015 esd, since the next final stage or the
       closing stage compiles at the answer and regroups. Numbers in the
       handover entry.*
-- [ ] R10's two loose ends (generality judge, 2026-12-02):
+- [x] R10's two loose ends (generality judge, 2026-12-02):
       `_pawley_relayout` ignores `PawleyBlock.cross_groups` (pre-existing),
       and nothing reads whether the groups at the final answer match the
       ones the re-solve ran under. Both edit `refine.py`, which waits on
@@ -901,10 +914,33 @@ what it costs here.
       `pawley_regrouped` audit row still say a regrouped solve reached 0.92
       of its Rwp, which did not reproduce on 2026-12-10 (0.078266 → 0.078239;
       handover of that date). Date the number to its tree or replace it.
-- [ ] `SHIFT_OVER_ESD_TOL`'s two audit rows (`_audit.py`, the plan and
+      *Done 2026-12-20 (loose-ends runner), no behaviour change: both stay as
+      they are, and `_pawley_relayout`'s docstring says why. Cross groups carry
+      no restraint row, and the ruling allows one re-solve. The 0.92 is dated
+      in the docstring and the row. Settled by Claude under R10's case and
+      Rule 5 *Direction*, checked blind. The check found that since WP-2062
+      (2026-12-04) the default overlap weight is 0, so own groups carry no
+      restraint row either: the next task.*
+- [ ] R10 at overlap weight 0. Since WP-2062 `PAWLEY_OVERLAP_LAMBDA` is 0, so
+      `build_pawley_restraint` builds no group rows by default and only the
+      off-data ridge binds. R10's re-solve still fires on a group change
+      alone, whose reason (a restraint grouped for peaks no longer drawn) is
+      then gone (blind check and generality judge, 2026-12-20; WP-2062's
+      handover had asked the same). Measure on the current tree, on the
+      user's two fits and the contributor Stephens fits: split
+      `pawley_regrouped`'s count into group moves and edge crossings, and
+      compare the answer with and without a group-only re-solve, in esd.
+      Needs the local data root (absent on the Windows machine). Then bring
+      the call: counting group moves only where the overlap rows are weighted
+      narrows the maintainer's R10 trigger, so it is his.
+- [x] `SHIFT_OVER_ESD_TOL`'s two audit rows (`_audit.py`, the plan and
       `run_stage` seats) still say single fits stay under 0.04 esd. Write the
       2026-12-10 failing case and its settlement into both, as the constant's comment now does,
       once #2129 and #2131 have merged.
+      *Done 2026-12-20 (loose-ends runner) without waiting on #2129, which has
+      conflicted with main since 2026-12-10. The two rows carrying the sentence
+      were the constant's and `PlanSpec:shift_over_esd_tol`'s;
+      `run_stage:shift_over_esd_tol` cites the constant's row and did not change.*
 - [x] R11 as ruled: an S esd on the cone's face that the tangent's floor sets
       is reported absent, with a mark saying it cannot be reported. Detect it
       with one Jacobian at the answer, the floor lowered tenfold, in
@@ -926,6 +962,11 @@ what it costs here.
       floor's number, unmarked (`multi.DIAGNOSTIC_SCOPES` says so). The test
       needs each histogram's σ² at the answer and the combined free paths;
       the ruling's probe saw single fits only.
+      *2026-12-20: waits on #2018 alone, which changes `run_multi_least_squares`
+      and the joint diagnostics wiring, and may bring time-of-flight widths
+      into each pattern's σ². Settled by Claude under `/pr-review`'s
+      contributor order, checked blind; build it if #2018 stalls a week while
+      a joint Stephens user exists (handover, 2026-12-20).*
 - [x] `backend="jax"` on the three bench cases once, under a runaway guard: wall,
       compile time, Rwp.
       *Done 2026-12-10 (measurement runner): none of the three finished a stage
@@ -966,6 +1007,180 @@ what it costs here.
 - `docs/practice.md` § Structure-free fitting, § When a fit stops, § Peak-width limits.
 
 ## Handover log
+
+### 2026-12-22 — PR #2410 merged
+
+PR #2410 merged at 04:30 UTC as `1906885b4`, with the five PRs the entry below names. PR #2018 is
+still open, so the two joint-fit items still wait. *Next:* unchanged. Recorded by a ghostshift
+runner in PR #2491.
+
+### 2026-12-20 — a stage records the number its shift test read; R10's two loose ends kept with their reasons; R10 at overlap weight 0 opened (loose-ends runner; PR #2410)
+
+A fit's stage record now carries the number the last stage's stop actually compared with 0.1 esd.
+The reported convergence figure uses a wider esd, so on a fit with χ²_red over 1 it could read
+smaller than the number that stopped the fit. PR #2410 also carries #1383, #2270, #2421,
+PR #2242 and PR #2232 (2026-12-22), and the result-field page split is as main already had it (#2431). The shift test's two audit rows now give the
+large-cell fit that stops 1.08 esd short, and the settlement that kept 0.1 for it. R10's two loose
+ends change nothing: cross-phase overlap groups carry no restraint, and the ruling allows one
+re-solve. The blind check found that since WP-2062 a phase's own overlap groups carry no restraint
+either, at the default weight of 0. So the re-solve R10 runs on a group change alone may buy
+nothing now. That is measured next, and the call that follows is the maintainer's. The two
+joint-fit items wait on #2018 alone.
+
+**Done.**
+- Claimed by the ghostshift lead (Windows shift 9db21f); branch `wp2317-large-cell-loose-ends`,
+  draft PR #2410. #2129, which the last entry waited on, has conflicted with main since 2026-12-10,
+  so the items that waited on it went ahead. #2131 merged on 2026-12-10.
+- The shift test's audit rows: `SHIFT_OVER_ESD_TOL` and `PlanSpec:shift_over_esd_tol` carry the
+  2026-12-10 eleven-fit numbers and the settlement, with GSAS-II's two caveats (its long run did not
+  converge; its Pawley holds no intensity positivity). The constant's comment in `schemas/plan.py`
+  gained the same caveats. `run_stage:shift_over_esd_tol` cites the constant's row and is unchanged.
+  Value, tier and approval unchanged.
+- R6's record: `StageResult.shift_over_esd`, from the new `LSQOutcome.shift_over_esd`
+  (`LMOutcome.gauss_newton_shift`), written by `Refinement`'s two stage runners and the joint one.
+  `None` under trf, on an intermediate stage and where `shift_over_esd_tol` is `None`. Read off the
+  driver by `getattr`, as `_final_step` does, since a test's stand-in driver lacks the attribute.
+  In `_audit.OTHER_RECORD_FIELDS` beside `rwp` and `window_loss`. Help entry, manual row
+  (`reference/refinement.md`), schema-contract note (0.64), release note `wp2317.new.md`,
+  regenerated skill API index and help-key fixture. Not on the `stage_end` event.
+- R10's loose ends: `_pawley_relayout`'s docstring says why it reads no cross group and does not
+  read the layout again; the 0.92 Rwp ratio is dated in `_run_stage`'s docstring and the
+  `pawley_regrouped` row (0.9997× on the 2026-12-10 tree, whose overlap rows were already off).
+- The manual's `reference/result-fields` page sat 31 characters under the 50 000 cap on main, so
+  the new field put it over. `SeriesResult` and `SeriesEntry` moved to
+  `reference/result-fields-series`, as WP-1419 moved the time-of-flight parameter group;
+  `reference_pages.RESULT_FIELD_PAGES` holds the split.
+- The joint re-solve and R11 in a joint fit: kept open, reasons written in their tasks.
+- Inherited: the 2026-12-13 entry from WP-2314 stays; it is a measurement, still true.
+- `/code-review high --fix`: no finding graded important; nothing changed.
+
+**Measured** (Windows 11, Ryzen 9 3900X, worktree `[dev]` venv, cpython 3.12.16, through
+`serial.py`). Fast selection, `-m "not slow"`:
+- before the merge with main: 1 failed (the stand-in driver above, fixed), 18 898 passed,
+  608 skipped, 31 xfailed;
+- on main merged in (`8d27f39e6`): 2 failed (the page cap, fixed by the split), 18 897 passed,
+  608 skipped, 31 xfailed;
+- on the final tree: 18 899 passed, 608 skipped, 31 xfailed, none failed.
+- One test added (`test_shift_stop.py::test_a_stage_records_the_number_its_shift_test_read`,
+  0.00 s in the junit file); three existing tests gained assertions. No slow or acceptance row
+  reaches the change: it moves no fitted number.
+- `python -m tests.reader_output`: exit 0, unchanged against the merge-base. The new field shows
+  in the generated `api.md` `StageResult` line.
+- CI's lint steps: ruff clean, tutorials formatted, Vale 0 errors (331 warnings, none on a line
+  this branch wrote).
+
+**Generality** (the `generality-review` judge, run on the branch before the page split; its
+sections unedited, the author's answers after them).
+
+*rietx.schemas.plan.PlanSpec:shift_over_esd_tol (default, tier 2)*
+
+**holds**. The case for keeping 0.1 is stronger. The new sentence replaces a claim the 2026-12-10 measurement disproved ("single fits under 0.04 esd") with what was actually measured, and the keep rests on a sibling maintainer ruling. This row still goes to the maintainer whatever my verdict, for two reasons. It sets the threshold of an automatic action (the last stage's stop), which is his trigger area. And it is a least-squares stop, so the search-heuristic exception does not apply.
+
+| Question | Author's answer (where) | What I found | Verdict |
+|---|---|---|---|
+| 1. What it decides | "the last declared stage stops when every free shift of the undamped Gauss-Newton step is under 0.1 esd" (WP task, line 819) | It decides when the default plan's last stage ends. The test is at `optimize/lm.py:705-713`. The caller asked for no particular stop. | clear |
+| 2. Ambiguity kind | `ambiguity=1`; grounds "Rule 5 Arithmetic accuracy" (`_audit.py:9101`) | It is a speed setting. Under Rule 5, an arithmetic setting follows accuracy, so this is kind 1. The row agrees. | agrees |
+| 3. Case against acting | "the eleventh, a large-cell Pawley fit, saves 68 % and stops up to 1.08 esd short on its cell lengths and zero shift on an exact undamped step" (`_audit.py:9091-9094`) | **Who would act otherwise:** a refiner who will quote a Pawley cell of a large cell runs to convergence. rietx does the same where numbers are published: `lab_calibrate`, a carried Pawley series and the guides all declare `None` (`plan.py:218-221`).<br>**What a default user gets:** 1.08 esd on a main-phase cell length, the number a Pawley fit is run for. The termination still reads `shift_over_esd`, which says converged, and nothing marks the walk. It happens on the very fit this WP exists to speed up.<br>**The GSAS-II comparison is quoted without its caveats.** The handover (WP lines 1028-1034) gives two. GSAS-II's 200-cycle reference run did not converge itself. And GSAS-II leaves 46 % of its intensities negative, so part of its 5.7-16.8 esd walk may run along a direction rietx's zero floor closes.<br>**TOPAS was not run.** The blind checker named a TOPAS run as the observation that would flip the pick (WP lines 1046-1048). | real, bounded to one fit of eleven |
+| 4. Case for acting | "GSAS-II in its own program reports convergence 5.7-16.8 of its own esds short on the same fit, and a 0.03 tolerance reaches 0.06 esd at 1.8x the iterations" (`_audit.py:9096-9098`). The handover adds the 2026-11-19 precedent (WP lines 1039-1041). | **Sibling ruling:** the maintainer's 2026-11-19 ruling turning the closing stage off accepted 0.9-2.0 esd on three fits for speed (`_audit.py:9071-9075`). Its principle covers 1.08 esd.<br>**Cost of acting otherwise:** a 1e-9 stop costs the failing fit 3.1× the iterations (196 against 63, whole fit). A 0.03 tolerance costs 1.8×.<br>**Size of the departure:** it lies along one correlated cell-and-zero direction. That direction is nearly flat: moving along it changes χ² by 0.74, at χ²_red 0.49 (WP line 1112).<br>**Other fits:** the ten other fits land within 0.04 esd. | stronger |
+| 5. Tier and source | McCusker 1999 §7; checkCIF alert B; FullProf "Eps 0.2 or lower" (`_audit.py:9079-9083`) | **Checked:** in this repo only, in `docs/practice.md:204-230`. Those rows were checked against the manuals there. I did not check the programs themselves.<br>**The threshold:** McCusker's 0.1 is a test of a reported refinement's final cycle. Nobody tested it as a stop for accuracy. FullProf's 0.2 is the manual's advice for a value the user sets. 0.1 lies inside the 0.1-0.2 range, so the threshold stays at tier 2.<br>**The statistic:** the quantity tested against 0.1 is rietx's own construction (undamped step, esd with χ²_red capped at 1, no Bérar-Lelann factor). The new evidence shows that statistic passing the test while the answer sits 1.08 esd off. That point predates this change and is not tiered separately. | tier 2 holds for the threshold |
+| 6. Families and reference | eleven single fits and two chains, "on development data as shipped" (`_audit.py:9086`) | **What a stopping rule depends on:** problem size and conditioning.<br>**Families:** CPD round robin (cpd-1a, cpd-2, the cpd-1 chain), 11-BM NAC, the CuCr₂O₄ ramp, simulated cases (trigger, three large-cell stand-ins, hkust1), and one lab's two user fits.<br>**Reference:** rietx's own 1e-9 answer. That verifies and validates nothing, which is the right reference for a speed setting under Rule 5. The failing case is named, as the rule asks. All data is development data, and the row says so. | adequate |
+| 7. Record field | — | **The stop itself:** the termination reads `shift_over_esd`, and `StageResult.shift_over_esd_tol` records the setting (an action row, approved 2026-11-27).<br>**From this change:** `StageResult.shift_over_esd` records the number the stop compared.<br>**The gap:** no field can say the stop was short without a 1e-9 run. | recorded |
+
+**What would change the verdict:** a TOPAS run (or GSAS-II with positive intensities) on the same fit landing within about 0.1 esd of the 1e-9 answer at rietx's cost. A second real large-cell Pawley fit stopping 1 esd or more short would also do it, since the failure would then be a class rather than one case.
+
+*rietx.schemas.plan.SHIFT_OVER_ESD_TOL (constant, tier 2)*
+
+**holds**. The case for keeping is stronger, for the same reasons as the default row above. The constant sets the threshold of an automatic action, so it goes to the maintainer whatever this verdict.
+
+| Question | Author's answer (where) | What I found | Verdict |
+|---|---|---|---|
+| 1. What it decides | It supplies the value the plan and `run_stage` defaults take (`plan.py:182-183`) | Same as item 1. | clear |
+| 2. Ambiguity kind | No `ambiguity` field on a constant row | Kind 1 under Rule 5, as in item 1. | n/a |
+| 3. Case against acting | Same sentence (`_audit.py:8977-8984`) | Same as item 1. Here too the row omits both GSAS-II caveats, which the constant's own comment also lacks (`plan.py:208-210`). | real, bounded |
+| 4. Case for acting | Same sentence | Same as item 1. The text matches the constant's comment (`plan.py:202-213`) and the handover numbers. I checked 68 % (1 − 63/196), 1.08, 0.062 and 1.8× (112/63). | stronger |
+| 5. Tier and source | McCusker 1999; checkCIF; FullProf (`_audit.py:8965-8969`) | **Tier:** as item 1.<br>**Where the settlement sits:** the row has no `grounds` and no `approved`. The Claude settlement therefore lives only inside `evidence`, marked "settled by Claude under Rule 5 Arithmetic accuracy". That marking is honest, but the keep decision sits in the evidence field. A `grounds` field would separate the decision from the measurements. This is minor. | tier 2 holds |
+| 6. Families and reference | As item 1 | As item 1. | adequate |
+| 7. Record field | — | As item 1. | recorded |
+
+**What would change the verdict:** as item 1.
+
+*rietx.schemas.results.StageResult.pawley_regrouped (action, tier 3)*
+
+**weak**. The new dated sentence is accurate, and I checked 0.078239/0.078266 ≈ 0.9997. But the row as it now stands misses a mechanism change that strengthens the case against acting.
+
+| Question | Author's answer (where) | What I found | Verdict |
+|---|---|---|---|
+| 1. What it decides | "a positive count compiles the stage again at its answer and solves it once more" (`_audit.py:3946-3947`) | It re-solves the last stage of a Pawley fit when any column changed overlap group or crossed the data's edge. The count is at `refine.py:705-707`. | clear |
+| 2. Ambiguity kind | `ambiguity=1`; "Kind 1 as self-consistency: an answer solved under groups that no longer meet the restraint's own 0.5 FWHM definition" (`_audit.py:3979-3981`) | **Agrees only while the group restraint has rows.**<br>Since WP-2062, `PAWLEY_OVERLAP_LAMBDA = 0.0` (`forward.py:959`, ruled 2026-12-04). `build_pawley_restraint` then builds no group rows: it reads `pb.groups` only when that weight is above 0 (`forward.py:5220`). Every caller passes the default weight (`refine.py:5635, 6395`; `joint.py:4098`).<br>Under the shipped default, the self-consistency argument therefore covers only the off-data flag, which still carries the ridge rows. | agrees for off-data crossings only |
+| 3. Case against acting | "Re-measured 2026-12-10: … the re-solve moves its Rwp by 0.9997x" (`_audit.py:3969-3972`) | **The trigger still reads group changes.** `layout_start` is taken for every final Pawley stage whatever the weight (`refine.py:6398-6399`). `_pawley_relayout` counts group moves (`refine.py:705-707`).<br>**So on defaults the re-solve has no stated reason.** A group-only change triggers a re-solve whose reason (groups that no longer match the restraint) no longer exists. What remains is an unasked recompile at the answer. That duplicates R7's window re-solve without R7's window-loss gate.<br>**The change's own docstring makes this argument.** It says, of cross-phase groups: "never restrained …, so a change in them cannot move the answer a re-solve is for" (`refine.py:688-692`). Under weight 0 the same holds for same-phase groups.<br>**The 0.9997 has a second possible cause.** The dated sentence attributes it to "the first solve gets further". The vanished group rows may also explain it. I could not check whether weight 0 was already on the 2026-12-10 measurement tree (`bf3f21d2d`); that needs git.<br>**Cost not re-measured:** the 1.3-1.7× wall-clock cost and the stand-in's 9-of-10 seeds both date from 2026-12-02.<br>**Sibling row:** `PAWLEY_OVERLAP_FWHM_FRAC`'s row says that since weight 0 the constant "moves no fitted value" (`_audit.py:6224-6226`). It still decides this action's trigger, and the action re-solves. | stronger than the row states |
+| 4. Case for acting | "parity with the other programs, none of which was found solving under a width-based grouping frozen at a stage's start" (`_audit.py:3973-3976`) | **The off-data half stands.** A column whose peak crossed the data's edge was ridge-restrained for a peak no longer drawn there (`PAWLEY_OFF_DATA_LAMBDA = 1`).<br>**The parity argument has lost its object.** It concerned groups that carried a restraint. With no group rows, a stale grouping is nothing to be at parity about.<br>No measurement on the current tree separates the two halves. | holds for off-data only |
+| 5. Tier and source | tier 3, maintainer-approved 2026-12-02. Practice: GSAS-II 1e-4 d tie; TOPAS no automatic rule; RIETAN-FP's regrouping not checked (`_audit.py:3981-3985`) | Taken from the row. I did not re-check `practice.md` § Structure-free fitting. As an action row, this goes to the maintainer. | as approved, premise moved |
+| 6. Families and reference | Six contributor fits, the user's fit, a synthetic stand-in over 10 seeds; 80 stages of two test files (`_audit.py:3949-3964`) | **Unrelated families:** about two. The contributor fits are one family, and the stand-in, simulated from a public structure, is the other.<br>**References:** the stand-in has a known truth, which verifies. The user's fit is compared with TOPAS's Rwp, which is not admissible evidence for an action.<br>**Timing:** all were measured before or around the weight change. | thin, pre-dates weight 0 |
+| 7. Record field | `StageResult.pawley_regrouped`, `None` where nothing re-solved | Recorded. The count does not split group moves from edge crossings, so a reader cannot tell which kind fired. | recorded, unsplit |
+
+**What would change the verdict:** either of two observations.
+- A current-tree measurement splitting the count into group moves and edge crossings. It would show either that group-only re-solves move no reported number beyond what R7's recompile does, in which case the trigger should count group moves only when the overlap weight is above 0; or that they do move numbers, which would earn the group half a new ground.
+- Confirmation that weight 0 was already on the 2026-12-10 tree, with the row's grounds rewritten for it.
+
+This belongs with WP-2317's open task "R10's two loose ends" (WP line 902).
+
+*rietx.schemas.results.StageResult.shift_over_esd (added to OTHER_RECORD_FIELDS)*
+
+**holds**. Only the case for recording the statistic has evidence. I found none that the field reports an action.
+
+| Question | Author's answer (where) | What I found | Verdict |
+|---|---|---|---|
+| 1. What it decides | "It is a statistic, not an action" (WP lines 831-836) | It decides nothing. The value is copied from `LMOutcome.gauss_newton_shift`, the exact number the stop compared (`lm.py:711-713`). The runner sets it to `None` under TRF (`least_squares.py:4952, 5537`). | nothing decided |
+| 2. Ambiguity kind | — | It reports a number, the shape a statistic takes. | n/a |
+| 3. Case against (that it reports an action) | — | none found. The stop is already recorded by `termination` and by the `StageResult.shift_over_esd_tol` action row (`_audit.py:3903-3911`). | none found |
+| 4. Case for a record | "under the cap the reported `max_shift_over_esd` reads smaller than the value the stop compared with 0.1" (WP lines 827-830) | **Rule 4 for a new output:** "The statistic travels with any verdict." The field is that statistic.<br>**Precedent:** the sibling `Statistics.max_shift_over_esd`, and `rwp` and `window_loss`, are already in `OTHER_RECORD_FIELDS` (`_audit.py:575, 580, 585`).<br>**Declared-name rule:** the default `None` is the honest empty state, and the writers are named (`schemas/results.py:1504-1521`; both stage runners in `refine.py` and the one in `joint.py`). | holds |
+| 5. Tier | — | **Tier:** not applicable to an unthresholded field.<br>**`UNAUDITED_BASELINE`:** the name was not added there.<br>**Help entry and contract note:** both present (`help.py`, `docs/contracts/schema.md`). | n/a |
+| 6. Families | — | n/a | n/a |
+| 7. Record field | — | **The field records itself.** Tests: `test_shift_stop.py::test_a_stage_records_the_number_its_shift_test_read` and the TRF `None` check; the joint case is in `test_joint_report.py`.<br>**A minor docstring edge (precision, not generality):** the docstring says the reading is "still over it where the ftol or the budget ended the solve". That has an exception. After a sub-tolerance reading, the turned-curvature branch can `continue` (`lm.py:713-721`). If the evaluation budget then runs out before the next reading, the stage records a sub-tolerance value with termination `max_nfev`. The tests assert the equivalence only on their fixtures. | recorded |
+
+**What would change the verdict:** any code that branches on this field, such as a diagnostic or an action keyed on it. That would move it into `ROWS`.
+
+*Second-trigger claim: no heuristic the table cannot see was added*
+
+**holds.**
+- **Inline literals:** none in `src/` code. The diff's only new literal is `1e-6` in `tests/test_shift_stop.py`.
+- **Branches:** the one new branch, `if solver == "lm" else None` (`least_squares.py:4952, 5537`), states a fact: TRF runs no shift test. It is not a fallback chain.
+- **Corrections and skill rows:** no always-on correction, and no skill change.
+- **New prose in `_pawley_relayout`:** it documents existing behaviour, and the documentation is true: cross-phase groups are not read, and `build_pawley_restraint` takes `groups` and `off_data` alone (`forward.py:5214-5221`). It changes no decision. Its argument applies equally to same-phase groups under the default weight of 0, which is the item-3 finding.
+
+*Author's answers.* The two shift-test rows: value, tier and approval did not change; the evidence
+records the 2026-12-10 settlement, made under Rule 5's speed-against-accuracy delegation, and now
+carries GSAS-II's two caveats, in the constant's comment too. `pawley_regrouped`: weight 0 was on
+the 2026-12-10 tree (`e9676ca53`, 2026-12-04, is an ancestor of `bf3f21d2d`), so the row's dated
+sentence now names the weight and no cause; the new task "R10 at overlap weight 0" carries the
+rest. `shift_over_esd`: the docstring now states the turned-curvature case.
+
+
+**Settled by Claude** (checked blind; the checker's picks matched on each).
+- *R6's record is a new field named `shift_over_esd`.* Grounds: Rule 4 *A new output* (the
+  statistic travels with its verdict); the delegation of 2026-11-22 on result fields; the name is
+  McCusker's shift/esd and pairs with `shift_over_esd_tol` and the termination token, so no naming
+  trigger. Alternatives: a docstring only; also on `stage_end` (nothing reads it there).
+- *R10's cross groups and the second answer's layout stay unread.* Grounds: R10's case (one
+  re-solve) and Rule 5 *Direction*. Alternatives: count cross-group changes (acts on no restraint
+  and widens R10); rebuild the reported groups at the answer; record the second answer's count.
+- *The joint re-solve and R11 in a joint fit wait on #2018.* Grounds: `/pr-review`'s contributor
+  order and the time-of-flight rework; the re-solve is then built only on a measured need.
+  Alternative: build R11's joint test now in `least_squares.py`.
+- *The result-field page splits off the series types.* Grounds: the manual's page contract and
+  WP-1419's split. Alternatives: trim
+  other entries' prose (the next field breaks it again); split off the report types instead
+  (leaves the page near the cap). The visual-design trigger names layout in the manual; the
+  checker read a page split as information architecture, as WP-2132's split was settled.
+
+**Next.**
+1. R10 at overlap weight 0: on the Mac with the local data root, split `pawley_regrouped` into
+   group moves and edge crossings on the user's two fits and the contributor Stephens fits, and
+   compare answers with and without a group-only re-solve, in esd. Then bring the call: narrowing
+   R10's trigger to weighted groups amends the maintainer's ruling.
+2. Once #2018 merges: R11 in a joint fit, then measure whether a joint fit's windows go stale
+   enough to need the re-solve.
+3. The 2026-11-28 Inherited questions from Mike (#1730) on R6 at an active row stay open.
 
 ### 2026-12-10 (2nd session) — the shift test stays as it is for its one failing fit: neither named amendment fixes it, and GSAS-II stops further short on the same fit (Next 1 runner; PR #2162)
 

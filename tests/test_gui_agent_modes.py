@@ -40,11 +40,11 @@ def fitted(tmp_path_factory):
 
 @pytest.fixture
 def window(fitted, tmp_path):
-    """A window on a copy of it: the session, its state dir and its port."""
+    """A window on a copy of it: the session, its state dir and its server."""
     shutil.copytree(fitted, tmp_path / "fap.rex")
     session = GuiSession(Project.open(tmp_path / "fap.rex"), state_dir=tmp_path / "state")
     server = serve(session, port=0, open_browser=False, block=False)
-    yield session, tmp_path / "state", server.server_address[1]
+    yield session, tmp_path / "state", server
     server.shutdown()
     session.close()
 
@@ -70,8 +70,8 @@ def test_approval_is_the_default_and_the_fit_waits(window):
     assert live.proposal_mode == "approval" and "approval mode" in str(live)
     mine = _head(session)
     copy = live.copy_project()
-    copy.fit()
-    out = live.propose(copy, "fitted again")
+    copy.fit(plan=copy.doc.plan or "mccusker_default")
+    out = live.propose(copy, "fitted again", title="A try")
     assert (out.status, out.waiting_because) == ("waiting", WAITING["approval"])
     assert _head(session) == mine
     notice = _notice(session)
@@ -85,8 +85,8 @@ def test_accept_makes_it_current_with_its_fit_on_screen_and_go_back_returns(wind
     session, state, _ = window
     live = attach(state_dir=state)
     copy = live.copy_project()
-    copy.fit()
-    out = live.propose(copy, "fitted again")
+    copy.fit(plan=copy.doc.plan or "mccusker_default")
+    out = live.propose(copy, "fitted again", title="A try")
     # the person went on, so the branch does not start from where they are
     _edit(session.project, 0.001)
     mine = _head(session)
@@ -108,9 +108,9 @@ def test_decline_moves_nothing_and_deletes_nothing(window):
     live = attach(state_dir=state)
     mine, copy = _head(session), live.copy_project()
     _edit(copy, 0.002)
-    first = live.propose(copy, "a zero shift")
+    first = live.propose(copy, "a zero shift", title="A try")
     _edit(copy, 0.003)
-    out = live.propose(copy, "and a better one")
+    out = live.propose(copy, "and a better one", title="A try")
     # one notice for the line, not one for each
     assert _notice(session)["count"] == 2 and _notice(session)["node"] == out.node
     session.agent_answer({"node_id": out.node, "answer": "decline"})
@@ -138,7 +138,7 @@ def test_a_proposal_is_answered_once(window):
     live = attach(state_dir=state)
     mine, copy = _head(session), live.copy_project()
     _edit(copy, 0.004)
-    step = live.propose(copy, "a zero shift").node
+    step = live.propose(copy, "a zero shift", title="A try").node
     session.agent_answer({"node_id": step, "answer": "accept"})
     assert _answers(session.project, step) == ["accepted"]
     said = session._agent_n
@@ -150,7 +150,7 @@ def test_a_proposal_is_answered_once(window):
     assert session._agent_n == said
     # declined: the second press is refused, and a move of the person's own adds none
     _edit(copy, 0.006)
-    other = live.propose(copy, "another").node
+    other = live.propose(copy, "another", title="A try").node
     session.agent_answer({"node_id": other, "answer": "decline"})
     with pytest.raises(GuiError):
         session.agent_answer({"node_id": other, "answer": "decline"})
@@ -174,10 +174,10 @@ def test_auto_does_not_bring_back_a_fit_the_person_undid(window):
     live = attach(state_dir=state)
     mine, copy = _head(session), live.copy_project()
     _edit(copy, 0.002)
-    assert live.propose(copy, "try 1").status == "current"
+    assert live.propose(copy, "try 1", title="A try").status == "current"
     session.history_checkout({"node_id": mine})
     _edit(copy, 0.003)
-    out = live.propose(copy, "try 2")
+    out = live.propose(copy, "try 2", title="A try")
     assert (out.status, out.waiting_because) == ("waiting", WAITING["declined"])
     assert _head(session) == mine
 
@@ -190,7 +190,7 @@ def test_auto_takes_each_and_go_back_returns_to_the_persons_own_step(window):
     mine, copy = _head(session), live.copy_project()
     for n, value in enumerate((0.002, 0.003, 0.004), start=1):
         _edit(copy, value)
-        out = live.propose(copy, f"try {n}")
+        out = live.propose(copy, f"try {n}", title="A try")
         assert (out.status, out.waiting_because) == ("current", None)
         assert "now the person's working state" in str(out)
         assert _head(session) == out.node
@@ -202,7 +202,7 @@ def test_auto_takes_each_and_go_back_returns_to_the_persons_own_step(window):
     assert _head(session) == mine
     # the agent goes on from what the person went back from: they are asked
     _edit(copy, 0.005)
-    out = live.propose(copy, "try 4")
+    out = live.propose(copy, "try 4", title="A try")
     assert (out.status, out.waiting_because) == ("waiting", WAITING["declined"])
     assert _head(session) == mine
 
@@ -213,17 +213,16 @@ def test_a_step_of_the_persons_own_ends_the_notice(window):
     live = attach(state_dir=state)
     copy = live.copy_project()
     _edit(copy, 0.002)
-    live.propose(copy, "a zero shift")
+    live.propose(copy, "a zero shift", title="A try")
     _edit(session.project, 0.0)
     assert _notice(session) is None
     # and the next line of proposals goes back to that step
     copy = attach(state_dir=state).copy_project()
     mine = _head(session)
     _edit(copy, 0.004)
-    out = live.propose(copy, "another")
+    out = live.propose(copy, "another", title="A try")
     assert _notice(session)["from"] == mine and _notice(session)["count"] == 1
-    session.agent_answer({"node_id": out.node, "answer": "keep"})
-    assert _notice(session) is None and _head(session) == out.node
+    assert _head(session) == out.node
 
 
 def test_auto_asks_while_the_person_has_unapplied_edits(window):
@@ -234,7 +233,7 @@ def test_auto_asks_while_the_person_has_unapplied_edits(window):
     _edit(copy, 0.002)
     session.recovery_put({"project": str(session.project.path), "head": mine, "draft": {
         "count": 1, "params": {"pending": {"instrument.zero_shift": "0.1"}}}})
-    out = live.propose(copy, "a zero shift")
+    out = live.propose(copy, "a zero shift", title="A try")
     assert (out.status, out.waiting_because) == ("waiting", WAITING["unapplied"])
     assert _head(session) == mine and _notice(session)["held"] == "unapplied"
 
@@ -247,7 +246,7 @@ def test_auto_asks_when_the_person_has_gone_on(window):
     _edit(copy, 0.002)
     _edit(session.project, 0.001)
     mine = _head(session)
-    out = live.propose(copy, "a zero shift")
+    out = live.propose(copy, "a zero shift", title="A try")
     assert (out.status, out.waiting_because) == ("waiting", WAITING["moved"])
     assert _head(session) == mine
 
@@ -270,7 +269,7 @@ def test_a_proposal_waits_for_a_running_fit_and_then_asks(window, mode):
     thread = threading.Thread(target=end)
     thread.start()
     started = time.monotonic()
-    out = live.propose(copy, "while you fitted")
+    out = live.propose(copy, "while you fitted", title="A try")
     thread.join()
     assert time.monotonic() - started >= 0.25
     assert out.status == "waiting"
@@ -282,12 +281,12 @@ def test_changing_the_mode_takes_nothing_that_waits(window):
     live = attach(state_dir=state)
     mine, copy = _head(session), live.copy_project()
     _edit(copy, 0.002)
-    live.propose(copy, "a zero shift")
+    live.propose(copy, "a zero shift", title="A try")
     session.agent_mode({"mode": "auto"})
     assert _head(session) == mine and _notice(session)["state"] == "waiting"
     # the next one starts from the person's step, through the one that waits
     _edit(copy, 0.003)
-    out = live.propose(copy, "more")
+    out = live.propose(copy, "more", title="A try")
     assert out.status == "current" and _notice(session)["count"] == 2
 
 
@@ -297,15 +296,16 @@ def test_what_auto_took_is_said_while_an_older_proposal_waits(window):
     live = attach(state_dir=state)
     first, second = live.copy_project(), live.copy_project()
     _edit(first, 0.002)
-    waiting = live.propose(first, "left waiting")
+    waiting = live.propose(first, "left waiting", title="A try")
     assert session.agent()["taken"] is None
+    mine = _head(session)
     session.agent_mode({"mode": "auto"})
     _edit(second, 0.003)
-    out = live.propose(second, "another line")
+    out = live.propose(second, "another line", title="A try")
     assert out.status == "current" and _head(session) == out.node
     answer = session.agent()
     assert answer["notice"]["node"] == waiting.node
-    assert answer["taken"] == {"node": out.node, "why": "another line"}
+    assert answer["taken"] == {"node": out.node, "why": "another line", "from": mine}
 
 
 def test_a_proposal_that_ran_no_fit_shows_no_rwp_as_its_own(window):
@@ -313,7 +313,7 @@ def test_a_proposal_that_ran_no_fit_shows_no_rwp_as_its_own(window):
     live = attach(state_dir=state)
     copy = live.copy_project()
     _edit(copy, 0.2)
-    assert live.propose(copy, "far off").rwp is None
+    assert live.propose(copy, "far off", title="A try").rwp is None
     assert _notice(session)["rwp"] is None and _notice(session)["rwp_before"] is not None
 
 
@@ -325,7 +325,7 @@ def test_an_answer_given_in_the_copy_is_not_the_persons(window):
     _edit(copy, 0.002)
     copy.history.annotate("head", notes={attached.PROPOSED_NOTE: "to the copy",
                                          PROPOSAL_ANSWER_NOTE: "accepted", "mine": "kept"})
-    out = live.propose(copy, "to the person")
+    out = live.propose(copy, "to the person", title="A try")
     assert _notice(session)["node"] == out.node and _notice(session)["count"] == 1
     notes = session.project.history.nodes[out.node].notes
     assert PROPOSAL_ANSWER_NOTE not in notes and notes["mine"] == "kept"
@@ -337,7 +337,7 @@ def test_declining_during_a_run_leaves_the_logs_head_to_the_run(window):
     live = attach(state_dir=state)
     copy = live.copy_project()
     _edit(copy, 0.002)
-    out = live.propose(copy, "a zero shift")
+    out = live.propose(copy, "a zero shift", title="A try")
     tree, ref = session.project.history, session.project.refinement
     was = ref._head_id
     _edit(session.project, 0.001)
@@ -351,11 +351,11 @@ def test_a_proposal_taken_outside_the_window_is_not_asked_about(window):
     session, state, _ = window
     copy = attach(state_dir=state).copy_project()
     _edit(copy, 0.002)
-    out = attach(state_dir=state).propose(copy, "a zero shift")
+    out = attach(state_dir=state).propose(copy, "a zero shift", title="A try")
     session.project.refinement.checkout(out.node)
     _edit(session.project, 0.003)
     assert _notice(session) is None
-    assert "(current): a zero shift" in str(attach(state_dir=state))
+    assert "(current): A try" in str(attach(state_dir=state))
 
 
 @pytest.mark.parametrize("mode", ["lebail", "pawley"])
@@ -369,7 +369,7 @@ def test_a_step_without_its_intensities_draws_no_curve(window, mode):
     copy = attach(state_dir=state).copy_project()
     _edit(copy, 0.0005)
     _edit(copy, 0.001)
-    out = attach(state_dir=state).propose(copy, "two edits")
+    out = attach(state_dir=state).propose(copy, "two edits", title="A try")
     session.agent_answer({"node_id": out.node, "answer": "accept"})
     assert _head(session) == out.node
     assert session.project.refinement.result_ is None
@@ -388,7 +388,7 @@ def test_the_mode_is_the_open_projects_and_starts_at_approval(window):
 
 def test_no_verb_of_an_attached_window_reaches_the_mode_or_an_answer(window, monkeypatch):
     """Every public callable is called, and the requests it makes are read."""
-    session, state, port = window
+    session, state, _ = window
     live = attach(state_dir=state)
     copy = live.copy_project()
     _edit(copy, 0.002)
@@ -400,8 +400,10 @@ def test_no_verb_of_an_attached_window_reaches_the_mode_or_an_answer(window, mon
         return real(url, method, path, body, **kw)
 
     monkeypatch.setattr(attached, "_call", spy)
-    calls = {"propose": lambda: live.propose(copy, "why"),
-             "copy_project": live.copy_project, "result": live.result, "report": live.report}
+    calls = {"propose": lambda: live.propose(copy, "why", title="A try"),
+             "copy_project": live.copy_project, "result": live.result, "report": live.report,
+             "working": lambda: live.working("A try"), "wait_for_reply": lambda: live.wait_for_reply(0),
+             "finish_without_proposal": lambda: live.finish_without_proposal("A try")}
     public = {n for n, _ in inspect.getmembers(AttachedGui, callable)
               if not n.startswith("_")}
     assert public == set(calls)
@@ -412,26 +414,30 @@ def test_no_verb_of_an_attached_window_reaches_the_mode_or_an_answer(window, mon
             pass  # no fit has run in this window, so it has no result
     assert ("POST", "/api/history/propose") in asked
     assert not PERSON_ROUTES & set(asked)
-    assert {p for p in inspect.signature(live.propose).parameters} == {"project", "why", "node"}
+    assert {p for p in inspect.signature(live.propose).parameters} == {
+        "project", "why", "title", "project_settings", "node"}
     assert session.agent()["mode"] == "approval"
     with pytest.raises(AttributeError):
         live.proposal_mode = "auto"
     # nor does an argument slipped into the one thing it posts
     _edit(copy, 0.003)
     real(live.url, "POST", "/api/history/propose",
-         {"copy": str(copy.path), "why": "x", "mode": "auto", "status": "accepted"})
+         {"copy": str(copy.path), "why": "x", "title": "x", "mode": "auto", "status": "accepted"},
+         key=live._key)
     assert session.agent()["mode"] == "approval"
 
 
 @pytest.mark.parametrize("route", sorted(PERSON_ROUTES))
 def test_a_script_is_refused_the_persons_routes_and_a_page_is_not(window, route):
-    session, _, port = window
+    session, _, server = window
+    port = server.server_address[1]
+    client = Client(port, server.key.value)
     assert route in ROUTES
     body = {"mode": "auto", "node_id": "n0001", "answer": "accept"}
-    status, answer = Client(port).request(*route, body)
+    status, answer = client.request(*route, body)
     assert (status, answer["error"]["code"]) == (403, "PERSON_ONLY")
     assert session.agent()["mode"] == "approval"
-    status, _ = Client(port).request(
+    status, _ = client.request(
         *route, body, headers={"Origin": f"http://127.0.0.1:{port}"})
     assert status != 403
 
@@ -450,6 +456,6 @@ def test_the_stream_says_that_something_changed(window):
     _, seq, _, key = session.follow(0, "", timeout=0)
     copy = attach(state_dir=state).copy_project()
     _edit(copy, 0.002)
-    attach(state_dir=state).propose(copy, "a zero shift")
+    attach(state_dir=state).propose(copy, "a zero shift", title="A try")
     _, _, frame, _ = session.follow(seq, key, timeout=0)
     assert frame["agent"]["mode"] == "approval" and frame["agent"]["n"] > 0

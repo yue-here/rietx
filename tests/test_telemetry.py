@@ -38,6 +38,7 @@ from rietx import runs
 from rietx._about import (
     RUNS_DIR_ENV,
     RUNS_DIR_NAME,
+    STATE_DIR_ENV,
     STATE_DIR_NAME,
     TELEMETRY_ENV,
 )
@@ -80,7 +81,8 @@ def recording(monkeypatch):
 
 def _fit(pattern, **kw):
     structure, ins = perturbed_models()
-    return rx.Refinement(structure, ins, history=False).fit(pattern, **kw)
+    return rx.Refinement(structure, ins, history=False).fit(
+        pattern, **{"plan": "mccusker_default", **kw})
 
 
 # ----------------------------------------------------------------------
@@ -238,7 +240,7 @@ def test_every_verb_that_records_a_run_can_name_it(tmp_path, monkeypatch,
 
     shot_dir = tmp_path / "shot"
     rx.refine(pattern, structure, ins, telemetry=str(shot_dir),
-              label="the one-shot form")
+              label="the one-shot form", plan="mccusker_default")
     (run,) = runs.discover(shot_dir)
     assert run.label == "the one-shot form"
 
@@ -259,7 +261,7 @@ def test_a_project_forwards_the_label_through_its_kw(tmp_path, pattern,
     path = _write_xye(tmp_path / "synth.xye", pattern)
     project = rx.Project.create(tmp_path / "p.rex", pattern=path,
                                 structure=structure, instrument=ins)
-    project.fit(label="the project's own run")
+    project.fit(label="the project's own run", plan="mccusker_default")
 
     (run,) = runs.discover(project.live_dir)
     assert run.label == "the project's own run"
@@ -280,7 +282,7 @@ def test_a_series_names_the_job_and_the_row_still_prefers_the_member(
     structure, ins = perturbed_models()
     series = rx.SequentialRefinement(structure, ins, history=False)
     series.fit([pattern, pattern], x=[300.0, 400.0], x_label="T",
-               labels=["300C", "400C"], label="the ramp of 2026-09-16")
+               labels=["300C", "400C"], label="the ramp of 2026-09-16", plan="mccusker_default")
 
     (run,) = runs.discover(tmp_path)
     assert run.label == "the ramp of 2026-09-16"
@@ -525,7 +527,7 @@ def test_a_recorder_that_breaks_mid_run_latches_and_says_why(
     recorder._fh = None                      # what a vanished mount looks like
     with warnings.catch_warnings(record=True):
         warnings.simplefilter("always")
-        result = ref.fit(pattern, events=stream)
+        result = ref.fit(pattern, events=stream, plan="mccusker_default")
         recorder.close()
 
     assert result.status == "converged"
@@ -549,7 +551,8 @@ def test_a_series_records_one_run_and_not_one_per_pattern(
     monkeypatch.chdir(tmp_path)
     structure, ins = perturbed_models()
     series = rx.SequentialRefinement(structure, ins, history=False)
-    series.fit([pattern, pattern, pattern], x=[300.0, 400.0, 500.0], x_label="T")
+    series.fit([pattern, pattern, pattern], x=[300.0, 400.0, 500.0], x_label="T",
+        plan="mccusker_default")
 
     found = runs.discover(tmp_path)
     assert len(found) == 1, [str(r.path) for r in found]
@@ -569,7 +572,8 @@ def test_the_status_says_which_pattern_a_series_is_on(
     monkeypatch.chdir(tmp_path)
     structure, ins = perturbed_models()
     series = rx.SequentialRefinement(structure, ins, history=False)
-    series.fit([pattern, pattern, pattern], x=[300.0, 400.0, 500.0], x_label="T")
+    series.fit([pattern, pattern, pattern], x=[300.0, 400.0, 500.0], x_label="T",
+        plan="mccusker_default")
 
     (run,) = runs.discover(tmp_path)
     status = run.status
@@ -579,7 +583,7 @@ def test_the_status_says_which_pattern_a_series_is_on(
               if e.kind == "stage_start"]
     assert status.series_label == starts[-1].data["series_label"]
     # and a single fit claims nothing about a chain it is not in
-    rx.Refinement(*perturbed_models()).fit(pattern)
+    rx.Refinement(*perturbed_models()).fit(pattern, plan="mccusker_default")
     single = [r for r in runs.discover(tmp_path) if r.run_id != run.run_id]
     assert len(single) == 1
     assert single[0].status.series_index is None
@@ -655,7 +659,7 @@ def test_a_series_stays_running_until_the_whole_chain_is_done(
     structure, ins = perturbed_models()
     rx.SequentialRefinement(structure, ins, history=False).fit(
         [pattern, pattern, pattern], x=[300.0, 400.0, 500.0], x_label="T",
-        events=watch)
+        events=watch, plan="mccusker_default")
 
     assert len(seen) == 3
     assert seen[:2] == ["running", "running"], seen
@@ -685,7 +689,7 @@ def test_a_trial_the_package_runs_is_not_a_run(tmp_path, monkeypatch, pattern,
     monkeypatch.chdir(tmp_path)
     structure, ins = perturbed_models()
     ref = rx.Refinement(structure, ins, history=False)
-    ref.fit(pattern)
+    ref.fit(pattern, plan="mccusker_default")
     assert len(runs.discover(tmp_path)) == 1
 
     action = SuggestedAction(
@@ -739,7 +743,8 @@ def test_two_fits_on_one_stream_get_two_clean_runs(tmp_path, monkeypatch,
     stream = EventStream(callback=seen.append)
     for _ in range(2):
         structure, ins = perturbed_models()
-        rx.Refinement(structure, ins, history=False).fit(pattern, events=stream)
+        rx.Refinement(structure, ins, history=False).fit(pattern, events=stream,
+                                                         plan="mccusker_default")
 
     found = runs.discover(tmp_path)
     assert len(found) == 2, [str(r.path) for r in found]
@@ -761,7 +766,7 @@ def test_a_series_with_a_callers_events_still_gets_a_picture(
     structure, ins = perturbed_models()
     rx.SequentialRefinement(structure, ins, history=False).fit(
         [pattern, pattern], x=[300.0, 400.0], x_label="T",
-        events=str(tmp_path / "mine.jsonl"))
+        events=str(tmp_path / "mine.jsonl"), plan="mccusker_default")
     (run,) = runs.discover(tmp_path)
     assert run.has_snapshot is True
 
@@ -938,6 +943,49 @@ def test_the_probe_is_rate_limited_to_the_cadence(tmp_path):
     recorder.close()
 
 
+def test_a_viewer_reading_a_file_does_not_stop_its_writer(tmp_path, monkeypatch):
+    """Windows replaces no file a reader has open, and viewers poll these.
+
+    A GUI polling ``status.json`` made the recorder's rename fail, and the
+    recorder stopped recording the rest of the run. Each writer here meets a
+    reader that lets go after 50 ms, and its file must say the new thing.
+    """
+    import threading
+
+    from rietx.viz import snapshot, theme
+
+    def held_open(path: Path) -> None:
+        reader = open(path, "rb")
+        threading.Timer(0.05, reader.close).start()
+
+    def said(path: Path) -> dict:
+        return json.loads(path.read_text(encoding="utf-8"))
+
+    recorder = runs.RunRecorder(tmp_path / "run", flush_interval=30.0)
+    status = recorder.dir / runs.STATUS_FILE
+    held_open(status)
+    recorder._write_status(now=123.0)
+    assert said(status)["heartbeat"] == 123.0
+
+    runs.request_cancel(recorder.dir, who="a first click")
+    held_open(recorder.dir / runs.CANCEL_FILE)
+    runs.request_cancel(recorder.dir, who="a second click")
+    assert said(recorder.dir / runs.CANCEL_FILE)["who"] == "a second click"
+    recorder.close()
+
+    monkeypatch.setattr(snapshot, "build_snapshot", lambda *a, **k: {"stage": "second"})
+    (tmp_path / runs.SNAPSHOT_FILE).write_text("{}", encoding="utf-8")
+    held_open(tmp_path / runs.SNAPSHOT_FILE)
+    snapshot.write_snapshot(tmp_path, None, None, None, "second")
+    assert said(tmp_path / runs.SNAPSHOT_FILE)["stage"] == "second"
+
+    monkeypatch.setenv(STATE_DIR_ENV, str(tmp_path / "state"))   # a watcher reads it
+    theme.set_theme_choice("light")
+    held_open(theme.state_dir() / "settings.json")
+    theme.set_theme_choice("dark")
+    assert said(theme.state_dir() / "settings.json")["ui"]["theme"] == "dark"
+
+
 def test_a_stale_request_does_not_stop_the_next_fit(tmp_path):
     """Impossible in the run-id layout, reachable the moment anything reuses a
     directory — and there it would cancel instantly, blaming a watcher that had
@@ -977,6 +1025,94 @@ def test_a_series_is_stopped_at_the_chain_and_not_one_pattern(
 
     assert len(result.entries) < 4, "the chain ran on past the stop"
     assert any(d.code == "SEQUENTIAL_CANCELLED" for d in result.diagnostics)
+
+
+@pytest.mark.parametrize("direction", ["forward", "backward", "both"])
+def test_a_series_stopped_between_two_patterns_reads_cancelled(
+        tmp_path, monkeypatch, pattern, recording, direction):
+    """A stop there abandons no fit, so no ``fit_end`` says ``cancelled``.
+
+    The record read ``done`` and ``rietx watch`` showed it. ``both`` is stopped
+    on its way back, where the forward chain is complete.
+    """
+    monkeypatch.chdir(tmp_path)
+    structure, ins = perturbed_models()
+    token = CancelToken()
+    ends = []
+
+    def stop(event):
+        if event["kind"] == "fit_end":
+            data = event["data"]
+            ends.append(data["status"])
+            if (data["series_index"] == 1
+                    and data["series_pass"] == direction.replace("both", "backward")):
+                token.cancel()
+
+    result = rx.SequentialRefinement(structure, ins, history=False).fit(
+        [pattern] * 3, x=[300.0, 400.0, 500.0], x_label="T", plan="profile_only",
+        direction=direction, events=stop, cancel=token)
+
+    assert "cancelled" not in ends, "the stop landed inside a pattern"
+    assert "SEQUENTIAL_CANCELLED" in {d.code for d in result.diagnostics}
+    (run,) = runs.discover(tmp_path)
+    assert (run.status.state, runs.liveness_of(run).state) == ("cancelled", "cancelled")
+    assert run.status.cancelled_by is None
+
+
+def test_a_stopped_series_whose_answer_cannot_be_written_still_reads_cancelled(
+        tmp_path, monkeypatch, pattern, recording):
+    """The stop is said as the run closes, and a latched recorder closes silently.
+
+    So the latch says it, or the record would stand at ``running`` and read as
+    abandoned once the process ended.
+    """
+    from rietx.viz import series_files
+
+    def full(*args, **kwargs):
+        raise OSError("No space left on device")
+
+    monkeypatch.setattr(series_files, "write_result", full)
+    monkeypatch.chdir(tmp_path)
+    structure, ins = perturbed_models()
+    token = CancelToken()
+
+    def stop(event):
+        if event["kind"] == "stage_start" and event["data"]["series_index"] == 1:
+            token.cancel()
+
+    with pytest.warns(RuntimeWarning, match="No space left"):
+        rx.SequentialRefinement(structure, ins, history=False).fit(
+            [pattern] * 3, x=[300.0, 400.0, 500.0], x_label="T",
+            plan="profile_only", events=stop, cancel=token)
+
+    (run,) = runs.discover(tmp_path)
+    assert run.status.state == "cancelled"
+    assert "No space left" in run.status.error
+
+
+def test_a_stop_asked_after_a_series_was_stopped_is_not_who_stopped_it(
+        tmp_path, monkeypatch, pattern, recording):
+    """The run reads ``running`` until its answer is written, so a watcher can
+    still ask. By then the caller's own token has ended the chain."""
+    monkeypatch.chdir(tmp_path)
+    structure, ins = perturbed_models()
+    token = CancelToken()
+
+    def stop(event):
+        if event["kind"] == "stage_start" and event["data"]["series_index"] == 1:
+            token.cancel()
+        elif event["kind"] == "fit_end" and event["data"]["status"] == "cancelled":
+            (run,) = runs.discover(tmp_path)
+            assert runs.liveness_of(run).state == "running"
+            runs.request_cancel(run.path, who="a watcher")
+            time.sleep(1.5 * runs.FLUSH_INTERVAL_SECONDS)  # the next probe is due
+
+    rx.SequentialRefinement(structure, ins, history=False).fit(
+        [pattern] * 3, x=[300.0, 400.0, 500.0], x_label="T",
+        plan="profile_only", events=stop, cancel=token)
+
+    (run,) = runs.discover(tmp_path)
+    assert (run.status.state, run.status.cancelled_by) == ("cancelled", None)
 
 
 def test_recording_does_not_move_the_answer(tmp_path, monkeypatch, pattern,
@@ -1462,3 +1598,47 @@ def test_watch_names_a_process_root_it_is_not_scanning(tmp_path, monkeypatch,
     # and with recording off a fit records nowhere, so nothing is claimed
     runs.set_enabled(False)
     assert _configured_root_elsewhere(here) is None
+
+
+def test_a_reader_probing_as_a_run_opens_does_not_cost_it_its_lock(tmp_path, monkeypatch):
+    """A probe holds a shared lock for microseconds (WP-2391). A recorder that
+    met one gave up the lock, and the live run then read as abandoned."""
+    fcntl = pytest.importorskip("fcntl")
+    real, busy = fcntl.flock, [True]
+
+    def flock(fd, how):
+        if how & fcntl.LOCK_EX and busy:
+            busy.pop()
+            raise BlockingIOError
+        return real(fd, how)
+
+    monkeypatch.setattr(fcntl, "flock", flock)
+    recorder = runs.RunRecorder(tmp_path / "run")
+    assert not busy
+    assert runs.liveness_of(runs.read_run(tmp_path / "run")).state == "running"
+    recorder.close()
+
+
+def test_a_reader_holding_a_file_open_ends_no_recording(tmp_path, monkeypatch):
+    """Windows refuses to replace a file a reader has open (WP-2391). Played
+    here by an ``os.replace`` that refuses twice for each file."""
+    real, refused = os.replace, {}
+
+    def replace(src, dst):
+        refused[str(dst)] = refused.get(str(dst), 0) + 1
+        if refused[str(dst)] <= 2:
+            raise PermissionError(13, "Access is denied", str(dst))
+        return real(src, dst)
+
+    monkeypatch.setattr(os, "replace", replace)
+    recorder = runs.RunRecorder(tmp_path / "run")
+    recorder.close()
+    assert recorder.error is None and refused
+    assert runs.read_run(tmp_path / "run").status is not None
+
+    # one that never lets go is said, in the caller's own exception
+    monkeypatch.setattr(runs.time, "sleep", lambda s: None)
+    refused.clear()
+    monkeypatch.setattr(os, "replace", lambda src, dst: (_ for _ in ()).throw(PermissionError(dst)))
+    with pytest.raises(PermissionError):
+        runs._replace(tmp_path / "a", tmp_path / "b")

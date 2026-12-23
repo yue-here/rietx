@@ -22,11 +22,14 @@
            lostState,
            projectStem, projectTip, shortcut } from "../lib/filemenu";
   import Browse from "./Browse.svelte";
+  import { tip } from "../lib/keys";
 
   let {
     project = null,
     busy = false,
     hasResult = false,
+    unfitted = false,
+    redrawn = false,
     hasSeries = false,
     say = (_line: string) => {},
     onnew = () => {},
@@ -41,6 +44,9 @@
     project?: any;
     busy?: boolean;
     hasResult?: boolean;
+    /** what the drawn curve is where it is not this window's own fit (WP-2406) */
+    unfitted?: boolean;
+    redrawn?: boolean;
     /** a series answer is loaded, so its table can be exported (WP-2243 task 12) */
     hasSeries?: boolean;
     say?: (line: string) => void;
@@ -88,8 +94,8 @@
   const path = $derived<string | null>(project?.path ?? null);
   const name = $derived(path ? projectStem(path) : "");
   const items = $derived(fileMenu({
-    hasProject: !!project, busy, hasResult, hasSeries, nPhases: project?.n_phases ?? 0,
-    mode: project?.doc?.mode ?? "", recent, current: path, mac, windows, scriptable: !!script,
+    hasProject: !!project, busy, hasResult, unfitted, redrawn, hasSeries, nPhases: project?.n_phases ?? 0,
+    method: project?.method ?? "", hasAtoms: project?.has_atoms ?? true, recent, current: path, mac, windows, scriptable: !!script,
     pictures, scratchOf: project?.scratch_of ?? null,
   }));
   const subItems = $derived<Entry[]>(
@@ -314,7 +320,8 @@
       fullprof: `rx.write_fullprof_pcr(ref.structure, "${to}", instrument=ref.instrument, `
         + `write_zero_shift=True, strict=False, diagnostics=notes)`,
       gsas2: `rx.write_gsas2_phase_cif(ref.structure, "${to}"); `
-        + `rx.write_gsas2_instprm(ref.instrument, "${to.replace(/\.cif$/, ".instprm")}")`,
+        + `rx.write_gsas2_instprm(ref.instrument, "${to.replace(/\.cif$/, ".instprm")}", `
+        + `strict=False, diagnostics=notes)`,
       gsas: `rx.write_gsas_exp(ref.structure, "${to}"); `
         + `rx.write_gsas_prm(ref.instrument, "${to.replace(/\.EXP$/, ".prm")}", `
         + `strict=False, diagnostics=notes)`,
@@ -423,7 +430,7 @@
         if (e.key === "Enter") { e.preventDefault(); endRename(true); }
         if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); endRename(false); }
       }}
-      onblur={() => endRename(true)} />
+      onblur={() => endRename(true)} title={tip("Rename the project", "enter")} />
   {/if}
 </span>
 
@@ -477,7 +484,8 @@
           <div class="segmented" role="radiogroup" aria-label="Program">
             {#each PROGRAMS as k (k.kind)}
               <button type="button" role="radio" aria-checked={chosen === k.kind}
-                class:on={chosen === k.kind} onclick={() => pickProgram(k.kind)}>{k.program}</button>
+                class:on={chosen === k.kind} onclick={() => pickProgram(k.kind)}
+                title={`Write files for ${k.program}`}>{k.program}</button>
             {/each}
           </div>
         </div>
@@ -487,7 +495,8 @@
         <span class="pjn">
           <!-- svelte-ignore a11y_autofocus -->
           <input class="textfield" bind:value={dialog.name} autofocus
-            oninput={() => { if (dialog) { dialog.replace = false; dialog.error = ""; } }} />
+            oninput={() => { if (dialog) { dialog.replace = false; dialog.error = ""; } }}
+            title="Name the file" />
           {#if dialog.kind === "copy"}<span class="muted">.rex</span>{/if}
         </span>
       </label>
@@ -495,8 +504,10 @@
         <span class="muted">Where</span>
         <span class="pjn">
           <input class="textfield" bind:value={dialog.where}
-            oninput={() => { if (dialog) { dialog.replace = false; dialog.error = ""; } }} />
-          <button type="button" class="ghost" onclick={() => (browse = "where")}>Browse…</button>
+            oninput={() => { if (dialog) { dialog.replace = false; dialog.error = ""; } }}
+            title="Type the directory to write to" />
+          <button type="button" class="ghost" onclick={() => (browse = "where")}
+            title="Choose the directory from a list">Browse…</button>
         </span>
       </label>
       {#if dialog.foreign && dialog.kind !== "copy" && "also" in dialog.kind}
@@ -530,9 +541,11 @@
       {/if}
       {#if dialog.error}<p class="bad">{dialog.error}</p>{/if}
       <footer>
-        <button type="button" class="ghost" onclick={() => (dialog = null)}>Cancel</button>
+        <button type="button" class="ghost" onclick={() => (dialog = null)}
+          title={tip("Write nothing", "close")}>Cancel</button>
         <button type="submit"
-          disabled={dialog.working || !dialog.name.trim() || dialog.lost === null}>
+          disabled={dialog.working || !dialog.name.trim() || dialog.lost === null}
+          title={tip(dialog.replace ? "Replace the file that is there" : "Write the file", "enter")}>
           {dialog.kind === "copy" ? "Save" : dialog.replace ? "Replace" : "Export"}</button>
       </footer>
     </form>

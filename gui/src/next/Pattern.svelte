@@ -52,7 +52,8 @@
    * mark and the danger mark are DOM marks, so pointing repaints no pane
    * (gui/CLAUDE.md § Plot). The verbs are the workflow panel's (`onpeakedit`).
    */
-  import { untrack } from "svelte";
+  import { PLAN } from "../lib/refine";
+  import { onDestroy, untrack } from "svelte";
 
   import { ApiError } from "../api";
   import { exportFigure, type ExportKind } from "../lib/exports";
@@ -67,13 +68,15 @@
   import {
     formatPosition, UNUSED_REACH_DEG, type GroupCurve, type PeakEdit, type PeakRow,
   } from "../lib/peaks";
-  import type { Curves, Overlay, PatternChart } from "./pattern";
+  import { differsMost } from "./compare";
+  import type { Curves, Drawn, Overlay, PatternChart } from "./pattern";
   import type { Theme } from "../lib/theme";
   import Menu, { type MenuAt, type MenuEntry } from "./Menu.svelte";
   import type { Member } from "./seriespattern";
   import { mergedCurves, togetherInk, type TogetherLine } from "./together";
   import { statusReadout, type StatusReadout } from "./readout";
-  import { CURVE_WORDS } from "./words";
+  import { CURVE_WORDS, UNFITTED, midline } from "./words";
+  import { tip as withKey } from "../lib/keys";
 
   let {
     result,
@@ -92,6 +95,8 @@
     preview = null,
     previewError = "",
     compared = null,
+    live = null,
+    onview = () => {},
     oncurves = () => {},
     howText = "",
     peaks = null,
@@ -112,12 +117,17 @@
     onrefine = null,
     refineDisabled = false,
     onscreen = true,
+    named = null,
   }: {
     result: any;
     /** false while a maximised bottom panel covers the graph, which stays
      *  mounted: its window keys then wait, so Delete never removes a region
      *  or a line nobody can see (WP-2387) */
     onscreen?: boolean;
+    /** what the fit is called where "Last fit" would be untrue, in the title,
+     *  the key and the readout: a watching window's older step, or a model
+     *  edited since its fit */
+    named?: string | null;
     /** bumped when the curves moved: a run landed or the history moved */
     plotKey: number;
     theme?: Theme;
@@ -149,7 +159,11 @@
     oncurves?: (curves: Curves | null) => void;
     /** the History tab's compared node: its number and step, and its curve on its
      *  own channels (WP-2211), or null */
-    compared?: { label: string; tt: Float64Array; y: Float64Array } | null;
+    compared?: ({ label: string } & Drawn) | null;
+    /** the fit running in an agent's copy, at its last stage (WP-2398) */
+    live?: ({ label: string } & Drawn) | null;
+    /** the 2θ range in view, or null while the whole pattern is */
+    onview?: (range: [number, number] | null) => void;
     /** how the last fit ran, in words (`./howran.ts`, WP-2227), said beside its Rwp */
     howText?: string;
     /** the peak list's rows and its group fits (WP-2240), drawn while `peaksActive` */
@@ -181,6 +195,8 @@
     /** the title line for a member of a series: its name, the rest of the
      *  line, and ‹ › stepping the selection (round 12, call 2) */
     nav?: { name: string; sub: string; canPrev: boolean; canNext: boolean;
+      /** one curve with no neighbours, so no ‹ › */
+      alone?: boolean;
             onstep: (delta: number) => void;
             /** several patterns chosen: their observed counts drawn together
              *  in place of the one (the maintainer, 2026-12-16) */
@@ -195,7 +211,8 @@
      *  save the figure as drawn, as the context menu's Save as PNG… does, with
      *  a count so the same request made twice saves twice */
     pictureAt?: { seq: number } | null;
-    /** the empty state's Refine (inventory row 54), the action bar's own verb */
+    /** the empty state's Run plan (inventory row 54): a project not yet fitted
+     *  may have nothing ticked */
     onrefine?: (() => void) | null;
     refineDisabled?: boolean;
   } = $props();
@@ -309,7 +326,7 @@
   /** What the graph shows, in words (`gui/STYLE.md` § Layout: the title says it). */
   const title = $derived.by(() =>
     loadError ? "The pattern could not be drawn"
-    : !held ? "" : held.raw ? "Observed pattern" : "Last fit");
+    : !held ? "" : held.raw ? "Observed pattern" : named ?? CURVE_WORDS.calc);
 
   /** Whether the title line describes the last fit, its Rwp and GoF. */
   const fitShown = $derived(!!held && !(held as Window).raw && !!stats);
@@ -325,16 +342,18 @@
   $effect(() => {
     if (!hasPreview) untrack(() => (shown = "preview"));
   });
-  const SHOWN: { id: "preview" | "last"; label: string; title: string }[] = [
+  const base = $derived(named ?? CURVE_WORDS.calc);
+  const SHOWN = $derived<{ id: "preview" | "last"; label: string; title: string }[]>([
     { id: "preview", label: "Preview", title: "Draw the pattern at the values not yet applied" },
-    { id: "last", label: "Last fit", title: "Draw the last fit, as it was before the edit" },
-  ];
+    { id: "last", label: base, title: `Draw the ${midline(base)}, as ${named === UNFITTED ? "they were" : "it was"} before the edit` },
+  ]);
   /** Whether the graph draws the preview. */
   const previewing = $derived(hasPreview && shown === "preview");
   /** Data only also hides the preview, which has no toggle in `toggles`. */
   const dataOnly = $derived(isDataOnly(toggles, hidden)
     && (!previewing || hidden.includes("preview"))
     && (!compared || hidden.includes("compare"))
+    && (!live || hidden.includes("live"))
     && (!candidate || hidden.includes("candidate")));
   const pct = (x: number | null | undefined) => (x == null ? "" : `${(x * 100).toFixed(2)} %`);
   /** The whole title line as its tooltip, since the title is what gives way
@@ -476,8 +495,8 @@
       // has no view yet to keep: keeping one drew an empty plot (WP-2218)
       const p = untrack(() => (shown === "preview" ? preview : null));
       if (p) chart.setPreview(p.curves, false);
-      const cmp = untrack(() => compared);
-      if (cmp) chart.setCompared(cmp);
+      const [cmp, fitting] = untrack(() => [compared, live]);
+      if (cmp || fitting) chart.setCompared(cmp, fitting);
       if (together.length) chart.setTogether(together);
       const z = untrack(sharedZoom);
       if (z) chart.fig.setX(z[0], z[1]);
@@ -647,6 +666,7 @@
     untrack(() => {
       if (!chart || !applied) return;
       if (applied.kind !== k) {
+        chart.kind = k;
         chart.fig.setResidual(k);
         relayout();
       }
@@ -701,19 +721,34 @@
   // A compared node is a repaint too (WP-2211). A new one arrives drawn, as a
   // curve a later build adds does: a hidden curve is not remembered.
   $effect(() => {
-    const cmp = compared;
-    untrack(() => {
-      if (hidden.includes("compare")) hidden = hidden.filter((id) => id !== "compare");
-      chart?.setCompared(cmp);
-    });
+    void compared?.label;
+    untrack(() => (hidden = hidden.filter((id) => id !== "compare")));
   });
+  $effect(() => {
+    const [cmp, fitting] = [compared, live];
+    untrack(() => chart?.setCompared(cmp, fitting));
+  });
+  // its next stage arrives under the switch as the person left it
+  const fitting = $derived(!!live);
+  $effect(() => {
+    if (fitting) untrack(() => (hidden = hidden.filter((id) => id !== "live")));
+  });
+
+  /** What the person has zoomed to goes with a note to their agent. */
+  $effect(() => {
+    void painted;
+    const x = zoomed ? chart?.fig.panes.main.scales.x : null;
+    const range: [number, number] | null = x ? [x.min, x.max] : null;
+    untrack(() => onview(range));
+  });
+  onDestroy(() => onview(null));
 
   // -- the readout, handed to the frame's status bar ----------------------
 
   $effect(() => {
     const reading = statusReadout(held, hoverAt, {
       // several patterns have no one count at a 2θ: the position alone is read
-      kind, wavelengths, hidden: together.length ? [...drawn, "obs"] : drawn,
+      kind, wavelengths, fit: named, hidden: together.length ? [...drawn, "obs"] : drawn,
       chi2Base: untrack(() => chart?.fig.chi2Base() ?? 0),
     });
     untrack(() => onreadout(reading));
@@ -723,6 +758,14 @@
 
   function showAll() {
     chart?.fig.reset();
+  }
+
+  /** Where the overlaid fit differs most from the last one, or null. */
+  const differs = $derived(differsMost(curves, compared ?? live));
+  function showDiffers() {
+    const ends = spanned();
+    if (!differs || !ends) return;
+    chart?.fig.setX(Math.max(differs[0], ends[0]), Math.min(differs[1], ends[1]));
   }
 
   /** The 2θ the pattern spans, which a pan stays inside. */
@@ -755,7 +798,7 @@
       beforeDataOnly = hidden;
       // the preview and a compared node have no toggle of their own but are
       // no data either
-      hidden = [...dataOnlyHidden(toggles), "preview", "compare", "candidate"];
+      hidden = [...dataOnlyHidden(toggles), "preview", "compare", "live", "candidate"];
     }
   }
 
@@ -1428,7 +1471,7 @@
     const phases = toggles.filter((t) => t.id.startsWith("ticks:")).length;
     let tick = 0;
     for (const t of toggles) {
-      const label = CURVE_WORDS[t.id] ?? t.label;
+      const label = (t.id === "calc" && named) || (CURVE_WORDS[t.id] ?? t.label);
       if (t.id.startsWith("ticks:")) {
         if (!geom) continue;
         const row = geom.ticks.height / Math.max(phases, 1), height = Math.min(row, LEGEND_ROW);
@@ -1440,6 +1483,7 @@
     }
     // the compared node after the curves, so one appearing moves no other label
     if (compared) key.push({ id: "compare", label: compared.label });
+    if (live) key.push({ id: "live", label: live.label });
     // a chosen candidate's lines, by its number in the table (inventory row
     // 38, the prototype's indexing key), after the curves as the compared node is
     if (candidate) key.push({ id: "candidate", label: candidate.label });
@@ -1458,7 +1502,7 @@
     const c = colors;
     if (!c) return "currentColor";
     return ({ obs: c.obs, calc: previewing ? c.last : c.calc, preview: c.calc, bkg: c.bkg,
-              diff: c.diff, compare: c.compare } as any)[id]
+              diff: c.diff, compare: c.compare, live: c.compare } as any)[id]
       ?? "currentColor";
   }
 </script>
@@ -1483,16 +1527,16 @@
              its Rwp is said beside the last fit's, as the prototype's is -->
         <b class="pv">Preview, not refined</b>
         <span class="stat">Rwp <span class="num">{pct(preview?.curves?.header?.rwp)}</span>{#if stats?.rwp != null},
-          last fit <span class="num">{pct(stats.rwp)}</span>{/if}</span>
+          {midline(base)} <span class="num">{pct(stats.rwp)}</span>{/if}</span>
       {:else if nav}
         <!-- a series member: ‹ › step the one selection every view shares,
              then its name and the prototype's line (round 12, call 2) -->
-        <span class="sstep">
+        {#if !nav.alone}<span class="sstep">
           <button class="ib" aria-label="Previous pattern" title="Previous pattern (↑)"
             disabled={!nav.canPrev} onclick={() => nav.onstep(-1)}>‹</button>
           <button class="ib" aria-label="Next pattern" title="Next pattern (↓)"
             disabled={!nav.canNext} onclick={() => nav.onstep(1)}>›</button>
-        </span>
+        </span>{/if}
         {#if nav.together?.length}
           <b>{nav.together.length} patterns</b><span class="stat">observed, {nav.together.map((m) => m.name).join(", ")}</span>
         {:else}
@@ -1515,7 +1559,7 @@
       <button class="ghost" disabled={!zoomed} onclick={showAll}
         title="Show the whole pattern">Show all</button>
       <button class="ib" bind:this={viewButton} aria-label="View" aria-haspopup="menu"
-        aria-expanded={!!viewAt} disabled={!held} onclick={openView}>
+        aria-expanded={!!viewAt} disabled={!held} onclick={openView} title="Choose what the plot shows">
         <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="3.5" cy="8" r="1" /><circle cx="8" cy="8" r="1" /><circle cx="12.5" cy="8" r="1" /></svg>
       </button>
     </div>
@@ -1526,7 +1570,8 @@
       <!-- one line and the action bar's verb (inventory row 54, after VS
            Code's empty views): a series member is no fit to refine -->
       <p class="empty">No pattern to draw.{#if onrefine && !source}
-        <button class="ghost" disabled={refineDisabled || busy} onclick={() => onrefine?.()}>Refine</button>{/if}</p>
+        <button class="ghost" disabled={refineDisabled || busy} onclick={() => onrefine?.()}
+          title="Run the project's plan, which chooses the parameters">{PLAN.word}</button>{/if}</p>
     {:else if loadError}
       <p class="empty bad">{loadError}</p>
     {/if}
@@ -1605,7 +1650,7 @@
         <svg class="sw" viewBox="0 0 16 12" aria-hidden="true" style:color={swatchColor(l.id)}>
           {#if l.id === "obs"}
             <path d="M5 3l6 6M11 3l-6 6" />
-          {:else if l.id === "bkg" || l.id === "compare"}
+          {:else if l.id === "bkg" || l.id === "live"}
             <path d="M0 6h4M6 6h4M12 6h4" />
           {:else if l.id === "candidate"}
             <!-- a line the plot's full height, as the candidate's are drawn -->
@@ -1650,6 +1695,11 @@
                 </span>
               </span>
             {/if}
+            {#if differs}
+              <!-- under the key as well, since it comes with the compared fit -->
+              <span class="vg far"><button class="ghost" onclick={showDiffers}
+                title="Zoom to where the two fits differ most, in esd">Largest difference</button></span>
+            {/if}
           </div>
           {/if}
           <!-- each phase in the left margin, beside its row of ticks (question 3,
@@ -1690,10 +1740,12 @@
         <div class="selbar" style:left="{barLeft}px" bind:clientWidth={barWidth} role="toolbar"
           aria-label={selection.kind === "range" ? "Fitted range" : "Excluded region"}>
           <input class="num" aria-label="From" bind:value={loText} disabled={busy}
-            onchange={typed} onkeydown={(e) => e.key === "Enter" && typed()} />
+            onchange={typed} onkeydown={(e) => e.key === "Enter" && typed()}
+            title={withKey("Move the lower edge", "enter")} />
           <span>–</span>
           <input class="num" aria-label="To" bind:value={hiText} disabled={busy}
-            onchange={typed} onkeydown={(e) => e.key === "Enter" && typed()} />
+            onchange={typed} onkeydown={(e) => e.key === "Enter" && typed()}
+            title={withKey("Move the upper edge", "enter")} />
           <span class="unit">° 2θ</span>
           <span class="muted num">{counted}</span>
           <button class="ib" aria-label={selection.kind === "range" ? "Fit the whole pattern" : "Delete the region"}
@@ -1712,9 +1764,11 @@
           <span class="num">{formatPosition(chosenPeak.two_theta, null).value}</span><span class="unit">° 2θ</span>
           <span class="segmented" role="group" aria-label="In the search">
             <button class:on={chosenPeak.usable} aria-pressed={chosenPeak.usable} disabled={busy}
-              onclick={() => !chosenPeak!.usable && peakEdit({ kind: "use", index: chosenPeak!.index, on: true })}>Used</button>
+              onclick={() => !chosenPeak!.usable && peakEdit({ kind: "use", index: chosenPeak!.index, on: true })}
+              title="Use this line in the search">Used</button>
             <button class:on={!chosenPeak.usable} aria-pressed={!chosenPeak.usable} disabled={busy}
-              onclick={() => chosenPeak!.usable && peakEdit({ kind: "use", index: chosenPeak!.index, on: false })}>Not used</button>
+              onclick={() => chosenPeak!.usable && peakEdit({ kind: "use", index: chosenPeak!.index, on: false })}
+              title="Leave this line out of the search">Not used</button>
           </span>
           <button class="ib" aria-label="Delete the line" title="Delete the line" disabled={busy}
             onclick={() => removePeak(chosenPeak!.index)}>
@@ -1947,7 +2001,7 @@
     display: flex;
     flex-direction: column;
     align-items: stretch;
-    width: 112px;
+    width: 132px;
     padding: 2px 0;
     /* a long list of patterns drawn together scrolls inside the plot */
     overflow-y: auto;
@@ -1992,7 +2046,7 @@
     align-items: center;
     gap: 6px;
     flex: none;
-    max-width: 112px;
+    max-width: 132px;
     height: 20px;
     padding: 0 4px;
     border: 0;
@@ -2044,6 +2098,17 @@
 
   .key .vg .segmented {
     flex-direction: column;
+  }
+
+  /* wider than the key: it reaches left over the plot, so no label moves */
+  .key:has(.far) {
+    overflow: visible;
+  }
+
+  .key .far .ghost {
+    align-self: flex-end;
+    white-space: nowrap;
+    background: var(--panel);
   }
 
   /* the Preview label's slot while no preview is drawn: laid out, unseen */

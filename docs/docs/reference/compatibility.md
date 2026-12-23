@@ -103,7 +103,7 @@ to move are declared rather than left to be inferred:
 
 - The GUI's HTTP routes. The application itself is documented in
   [](../start/gui-quickstart.md), [](gui-guide.md), [](gui-menus.md),
-  [](gui-workflows.md) and [](gui-power.md), and stopped
+  [](gui-workflows.md), [](gui-agent.md) and [](gui-power.md), and stopped
   being a beta feature when those landed; its wire surface did not. A route may
   be added, renamed or split in any release, and the route table in
   [](gui-power.md) describes the one this release serves. Two things about the

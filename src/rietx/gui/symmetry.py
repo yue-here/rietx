@@ -782,6 +782,7 @@ def _probe(candidate: Structure, phase: int, *, atoms, keep: str | None) -> Stru
         if name != keep:
             setattr(block, name, None)
     probe = candidate.model_copy(deep=True)
+    probe.restraints = []    # rows across phases, which one phase cannot hold
     probe.phases = [block]
     return probe
 

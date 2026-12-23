@@ -61,7 +61,7 @@ from .io.recipe import Recipe, RecipeError, read_recipe, write_recipe_tables
 from .joint import JointRefinement, refine_joint
 from .model.geometry import geometry_table
 from .optimize.cancel import CancelToken, RefinementCancelled
-from .project import Project
+from .project import Project, ProjectInUseError
 
 # ``__version__`` is the universal python spelling of "what am I running", and
 # it raised AttributeError here until WP-1110 — the first thing anyone types,
@@ -194,6 +194,7 @@ __all__ = [
     "PlanSpec",
     "PreferredOrientation",
     "Project",
+    "ProjectInUseError",
     "ProjectFormat",
     "ProjectModel",
     "ProjectDoc",

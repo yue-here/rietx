@@ -65,14 +65,14 @@ def test_the_plan_menu_greys_what_the_example_cannot_use(browser, tmp_path_facto
     session = GuiSession(state_dir=tmp_path_factory.mktemp(f"plan-menu-{example}"))
     session.example_open({"name": example})
     httpd = _start(session)
-    client = Client(httpd.server_address[1])
+    client = Client(httpd.server_address[1], httpd.key.value)
     page = browser.new_page(viewport={"width": 1440, "height": 900})
     errors: list[str] = []
     page.on("pageerror", lambda exc: errors.append(str(exc)))
     page.on("dialog", lambda dialog: dialog.dismiss())
     _keep_no_edits(page)
     try:
-        page.goto(f"http://127.0.0.1:{httpd.server_address[1]}/")
+        page.goto(httpd.link)
         page.wait_for_selector("section.model .tabs button")
         page.locator("section.model .tabs [role=tab]").filter(
             has_text=re.compile(r"^Plan")).first.click()
@@ -95,7 +95,8 @@ def test_the_plan_menu_greys_what_the_example_cannot_use(browser, tmp_path_facto
                 break
             page.keyboard.press("Tab")
         assert reached, f"Tab never reached {greyed[0]!r}"
-        why = target.get_attribute("title")
+        # focused by the keyboard, the row's title is on the window's own tooltip
+        why = page.locator(".windowtip .words").inner_text()
         assert why and why.startswith("For a"), why
 
         # a click refuses it with the same words, and the plan stays.  The

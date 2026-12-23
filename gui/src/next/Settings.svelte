@@ -11,6 +11,7 @@
    */
   import { DENSITIES, NUMBER_FORMATS, type Density, type NumberFormat } from "../lib/prefs.svelte";
   import type { ThemeChoice } from "../lib/theme";
+  import { tip } from "../lib/keys";
 
   let {
     choice,
@@ -62,7 +63,8 @@
       <div class="segmented" role="radiogroup" aria-label="Theme">
         {#each THEMES as [value, label] (value)}
           <button class:on={choice === value} role="radio" aria-checked={choice === value}
-            onclick={() => onchoose(value)}>{label}</button>
+            onclick={() => onchoose(value)}
+            title={value === "system" ? "Follow the computer's light or dark setting" : `Use the ${value} theme`}>{label}</button>
         {/each}
       </div>
     </div>
@@ -71,7 +73,8 @@
       <div class="segmented" role="radiogroup" aria-label="Density">
         {#each DENSITIES as [value, label] (value)}
           <button class:on={density === value} role="radio" aria-checked={density === value}
-            onclick={() => ondensity(value)}>{label}</button>
+            onclick={() => ondensity(value)}
+            title={`Set the window's text and rows to ${label.toLowerCase()} size`}>{label}</button>
         {/each}
       </div>
     </div>
@@ -80,13 +83,14 @@
       <div class="segmented" role="radiogroup" aria-label="Numbers">
         {#each NUMBER_FORMATS as [value, label] (value)}
           <button class:on={numbers === value} role="radio" aria-checked={numbers === value}
-            onclick={() => onnumbers(value)}>{label}</button>
+            onclick={() => onnumbers(value)}
+            title={value === "plain" ? "Write every number out in full" : "Write very small and very large numbers with a power of ten"}>{label}</button>
         {/each}
       </div>
     </div>
     <div class="foot">
       <span class="about">rietx <span class="num">{version}</span></span>
-      <button class="ghost" bind:this={done} onclick={onclose}>Done</button>
+      <button class="ghost" bind:this={done} onclick={onclose} title={tip("Close", "close")}>Done</button>
     </div>
   </div>
 </div>

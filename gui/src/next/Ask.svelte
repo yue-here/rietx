@@ -15,6 +15,8 @@
    * it backs out of the form and no further (interaction rule 2). A refusal
    * stays in the form, in the verb's own words, with the typed text kept.
    */
+
+  import { tip } from "../lib/keys";
   let {
     at,
     label,
@@ -87,14 +89,14 @@
       <label>
         <span class="muted">{f.label}</span>
         <input class="textfield" class:mono={f.mono} bind:value={values[f.id]} disabled={sending}
-          autocomplete="off" spellcheck="false" />
+          autocomplete="off" spellcheck="false" title={`Type the ${f.label.toLowerCase()}`} />
       </label>
     {/each}
   </div>
   {#if error}<p class="bad">{error}</p>{/if}
   <div class="foot">
-    <button type="button" class="ghost" onclick={onclose}>Cancel</button>
-    <button type="submit" disabled={sending}>{submit}</button>
+    <button type="button" class="ghost" onclick={onclose} title={tip("Close without saving", "close")}>Cancel</button>
+    <button type="submit" disabled={sending} title={tip(submit, "enter")}>{submit}</button>
   </div>
 </form>
 

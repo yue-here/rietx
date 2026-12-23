@@ -55,6 +55,7 @@ def test_the_window_is_found_and_its_record_is_private(window):
     if os.name != "nt":
         assert stat.S_IMODE(record.stat().st_mode) == 0o600
     assert live.path.name in str(live)
+    assert "Call attach() again for the state now" in str(live)  # it is read once
 
 
 def test_result_and_report_are_the_fit_on_the_screen(window):
@@ -78,11 +79,11 @@ def test_a_proposal_is_a_branch_and_moves_nothing(window, tmp_path):
     assert copy.path != live.path and not (copy.path / "live").exists()
     path = _free_path(copy)
     copy.refinement.set_vary(path, True)
-    copy.fit()
+    copy.fit(plan=copy.doc.plan or "mccusker_default")
     # the person goes on meanwhile, so the ids the copy minted are taken
     ref.set_vary(path, True)
     moved = ref._head_id
-    out = live.propose(copy, "one more width")
+    out = live.propose(copy, "one more width", title="A try")
     assert out.parent == before[0]
     assert out.status == "waiting" and "has not moved" in str(out)
     assert "approval mode" in out.waiting_because
@@ -97,13 +98,13 @@ def test_a_proposal_is_a_branch_and_moves_nothing(window, tmp_path):
     # every step that came says so, the reason is on the one offered
     assert all(tree[k].notes[PROPOSED_FROM_NOTE] == str(copy.path) for k in out.nodes)
     assert [k for k in out.nodes if PROPOSED_NOTE in tree[k].notes] == [out.node]
-    assert out.settings_differ == {}
+    assert out.project_settings == {}
     # the log reloads to the same tree, with the working state where it was
     again = type(tree).load(session.project.path / "history.jsonl")
     assert again.order == tree.order and again.head == moved
-    assert "(waiting): one more width" in str(attach(state_dir=state))
+    assert "(waiting): A try" in str(attach(state_dir=state))
     session.history_checkout({"node_id": out.node})
-    assert "(current): one more width" in str(attach(state_dir=state))
+    assert "(current): A try" in str(attach(state_dir=state))
     assert ref.structure.model_dump_json() != before[3]
 
 
@@ -113,22 +114,22 @@ def test_what_cannot_be_proposed_is_refused_by_name(window, tmp_path, monkeypatc
     n = len(session.project.history)
     copy = live.copy_project(tmp_path / "a")
     with pytest.raises(AttachError, match="already has") as err:
-        live.propose(copy, "nothing")
+        live.propose(copy, "nothing", title="A try")
     assert err.value.code == "NOTHING_NEW"
     other = GuiSession(state_dir=tmp_path / "other")
     other.example_open({"name": "nac"})
     with pytest.raises(AttachError, match="not a copy of the project"):
-        live.propose(other.project, "another pattern")
+        live.propose(other.project, "another pattern", title="A try")
     other.close()
     with pytest.raises(AttachError, match="does not read as a project"):
-        live.propose(tmp_path, "no project")
+        live.propose(tmp_path, "no project", title="A try")
     with pytest.raises(AttachError, match="say why"):
-        live.propose(copy, " ")
+        live.propose(copy, " ", title="A try")
     monkeypatch.setattr(session_mod, "PROPOSE_WAIT", 0.05)
     session._state = "running"
     try:
         with pytest.raises(AttachError) as err:
-            live.propose(copy, "now")
+            live.propose(copy, "now", title="A try")
         assert err.value.code == "RUN_IN_FLIGHT"
         assert "ancel" not in str(err.value)  # an agent must not stop their fit
     finally:
@@ -136,18 +137,26 @@ def test_what_cannot_be_proposed_is_refused_by_name(window, tmp_path, monkeypatc
     assert len(session.project.history) == n
 
 
-def test_settings_the_person_does_not_share_are_said(window, tmp_path):
+def test_a_setting_the_person_does_not_share_is_offered_or_refused(window, tmp_path):
     session, state = window
     live = attach(state_dir=state)
     copy = live.copy_project(tmp_path)
     copy.set_excluded_regions([(30.0, 31.0)])
     # neither the exclusion nor the range of this one fit is in a saved file
-    copy.fit(two_theta_limits=(20.0, 60.0))
-    out = live.propose(copy, "a holder line left out")
-    assert out.settings_differ["excluded_regions"][1] == [[30.0, 31.0]]
-    assert out.settings_differ["two_theta_limits"][1] == [20.0, 60.0]
+    copy.fit(plan="mccusker_default", two_theta_limits=(20.0, 60.0))
+    n = len(session.project.history)
+    with pytest.raises(AttachError, match="project_settings=") as refused:
+        live.propose(copy, "a holder line", title="A try", project_settings=["excluded_regions"])
+    assert refused.value.code == "SETTINGS_DIFFER"
+    assert "two_theta_limits" in str(refused.value)
+    assert len(session.project.history) == n
+    out = live.propose(copy, "a holder line", title="Leave out a holder line",
+                       project_settings=["excluded_regions", "two_theta_limits"])
+    assert out.project_settings["excluded_regions"][1] == [[30.0, 31.0]]
+    assert out.project_settings["two_theta_limits"][1] == [20.0, 60.0]
+    # offered, and not applied until the person accepts
+    assert session.project.doc.two_theta_limits != (20.0, 60.0)
     assert "not comparable" in str(out)
-    assert "excluded_regions" in session.project.history[out.node].label
 
 
 def test_a_copy_taken_while_a_step_is_being_written_opens(window, tmp_path):
@@ -165,8 +174,11 @@ def test_a_copy_taken_while_a_step_is_being_written_opens(window, tmp_path):
 
 def test_no_window_and_several_windows(window, tmp_path):
     _, state = window
-    with pytest.raises(AttachError, match="rietx gui"):
+    with pytest.raises(AttachError, match="rietx gui") as none:
         attach(state_dir=tmp_path)
+    # where it looked, and how to look where a `--state-dir` window records itself
+    assert str(tmp_path / SERVERS_DIR_NAME) in str(none.value)
+    assert "attach(state_dir=" in str(none.value)
     # a record a crash left behind, its address answering nothing
     folder = tmp_path / SERVERS_DIR_NAME
     folder.mkdir()
@@ -196,7 +208,7 @@ def test_a_copy_reopens_by_path(window, tmp_path):
     at = live.copy_project(tmp_path).path
     later = Project.open(at)
     later.refinement.set_vary(_free_path(later), True)
-    out = attach(state_dir=state).propose(str(at), "from a second script")
+    out = attach(state_dir=state).propose(str(at), "from a second script", title="A try")
     assert out.nodes == [out.node]
 
 
@@ -213,12 +225,12 @@ def test_a_copy_that_offers_again_adds_only_what_is_new(window, tmp_path, monkey
     copy = live.copy_project(tmp_path)
     copy.refinement.set_vary(_free_path(copy), True)
     _wait_a_second(monkeypatch)
-    first = live.propose(copy, "one step")
+    first = live.propose(copy, "one step", title="A try")
     with pytest.raises(AttachError) as err:
-        live.propose(copy, "the same step")
+        live.propose(copy, "the same step", title="A try")
     assert err.value.code == "NOTHING_NEW"
     copy.refinement.set_vary(_free_path(copy), True)
-    second = live.propose(copy, "and one more")
+    second = live.propose(copy, "and one more", title="A try")
     assert second.parent == first.node and second.nodes == [second.node]
 
 
@@ -229,7 +241,7 @@ def test_an_edit_claims_no_range_it_was_fitted_under(window, tmp_path):
     copy.refinement.set_vary(_free_path(copy), True)
     was, doc.two_theta_limits = doc.two_theta_limits, (20.0, 60.0)
     try:
-        assert live.propose(copy, "an edit, no fit").settings_differ == {}
+        assert live.propose(copy, "an edit, no fit", title="A try").project_settings == {}
     finally:
         doc.two_theta_limits = was
 
@@ -255,10 +267,10 @@ def test_a_path_names_one_folder_wherever_the_window_was_started(
         attach(tmp_path / "b" / here.name, state_dir=state)
     assert attach(here, state_dir=state).path == here
     # two windows on namesakes: the path chooses, the name cannot
-    both = [{"project": str(here), "url": "http://one/"},
-            {"project": version["project"], "url": "http://two/"}]
+    both = [{"project": str(here), "url": "http://one/", "key": None},
+            {"project": version["project"], "url": "http://two/", "key": None}]
     monkeypatch.setattr(attached, "_servers", lambda _: both)
-    monkeypatch.setattr(attached.AttachedGui, "_read", classmethod(lambda _, url: url))
+    monkeypatch.setattr(attached.AttachedGui, "_read", classmethod(lambda _, url, key: url))
     assert attach(version["project"]) == "http://two/"
     monkeypatch.chdir(tmp_path)  # where the name is no folder
     with pytest.raises(AttachError) as err:
@@ -338,6 +350,35 @@ def test_a_copy_stays_out_of_the_persons_folder(window, tmp_path):
         half.unlink()
 
 
+def test_another_machines_window_is_not_sent_its_key(tmp_path):
+    """A home folder shared by a cluster: that port is somebody else's here (WP-2403)."""
+    asked = []
+
+    class Other(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):  # noqa: N802 - stdlib API
+            asked.append(self.headers.get("Authorization"))
+            self.send_error(404)
+
+        def log_message(self, *args):
+            pass
+
+    server = http.server.HTTPServer(("127.0.0.1", 0), Other)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    folder = tmp_path / SERVERS_DIR_NAME
+    folder.mkdir()
+    try:
+        for host in ("node-a", attached.socket.gethostname()):
+            (folder / "1.json").write_text(json.dumps(
+                {"url": f"http://127.0.0.1:{server.server_address[1]}/", "key": "k", "pid": 1,
+                 "host": host}), encoding="utf-8")
+            with pytest.raises(AttachError, match="no rietx window") as none:
+                attach(state_dir=tmp_path)
+            assert ("node-a" in str(none.value)) == (host == "node-a")
+            assert asked == ([] if host == "node-a" else ["Bearer k"])
+    finally:
+        server.shutdown()
+
+
 def test_another_machines_record_is_left_alone(tmp_path, monkeypatch):
     import rietx.runs as runs
 
@@ -348,7 +389,7 @@ def test_another_machines_record_is_left_alone(tmp_path, monkeypatch):
         (folder / f"{pid}.json").write_text(json.dumps(
             {"url": "http://127.0.0.1:9/", "pid": pid, "host": host}),
             encoding="utf-8")
-    mine = attached.write_record(tmp_path, url="http://127.0.0.1:9/")
+    mine = attached.write_record(tmp_path, url="http://127.0.0.1:9/", key="k")
     assert {f.name for f in folder.iterdir()} == {"1.json", mine.name}
 
 
@@ -374,3 +415,59 @@ def test_a_refining_verb_on_the_window_says_to_copy_first(window):
     with pytest.raises(AttributeError, match="it has result"):
         live.nothing_like_this
     assert copy.copy(live) == live  # a protocol lookup is not answered as a verb
+
+
+def test_a_watching_window_reads_and_never_outranks_the_persons(window, tmp_path):
+    """A `rietx gui --watch` window writes nothing and takes no proposal (WP-2409)."""
+    from rietx.gui.watching import WatchSession
+
+    session, state = window
+    here = session.project.path
+    other = tmp_path / "other" / here.name
+    shutil.copytree(here, other)
+    runs = tmp_path / "runs"
+    runs.mkdir()
+    watchers = [WatchSession(where, state_dir=tmp_path / "state", poll=None)
+                for where in (here, other, runs)]
+    copies, servers, urls = [], [], []
+    try:
+        for i, watcher in enumerate(watchers):
+            servers.append(serve(watcher, port=0, open_browser=False, block=False))
+            # this process's record holds one window, so each is copied out
+            # before the next is served
+            mine = tmp_path / "state" / SERVERS_DIR_NAME / f"{os.getpid()}.json"
+            urls.append(json.loads(mine.read_text(encoding="utf-8"))["url"])
+            copies.append(state / SERVERS_DIR_NAME / f"watch{i}.json")
+            copies[-1].write_text(mine.read_text(encoding="utf-8"), encoding="utf-8")
+        assert [w.version()["watching"] for w in watchers] == ["project", "project", "folder"]
+        assert session.version()["watching"] is None
+        # the person's window outranks a watch window on the same project only:
+        # one on another project is another reading, so the caller names it
+        with pytest.raises(AttachError) as several:
+            attach(state_dir=state)
+        assert several.value.code == "SEVERAL_OPEN"
+        assert str(several.value).count("watching: it writes nothing") == 2
+        assert str(several.value).count("watching a folder of runs") == 1
+        assert attach(here, state_dir=state).url == _recorded_url(state)
+        assert attach(other, state_dir=state).url == urls[1]  # to read it
+        with pytest.raises(AttachError) as folder:
+            attach(runs, state_dir=state)
+        assert folder.value.code == "NO_PROJECT"
+        assert f"{runs.resolve()}  (" in str(folder.value)
+        # a folder with only a watched folder of runs in it says what it holds
+        with pytest.raises(AttachError, match="Watching only:") as none:
+            attach(state_dir=tmp_path / "state")
+        assert none.value.code == "NO_OPEN_GUI"
+    finally:
+        for record in copies:
+            record.unlink()
+        for server in servers:
+            server.shutdown()
+        for watcher in watchers:
+            watcher.close()
+
+
+def _recorded_url(state):
+    """The url the fixture's window recorded."""
+    record = state / SERVERS_DIR_NAME / f"{os.getpid()}.json"
+    return json.loads(record.read_text(encoding="utf-8"))["url"]

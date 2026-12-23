@@ -30,7 +30,7 @@ from sphinxcontrib.bibtex.style.referencing.author_year import AuthorYearReferen
 from rietx import __version__
 from rietx._about import REPO_URL
 from rietx.crystallography.atomic_volume import VOLUME_RATIO_BOUNDS, VOLUME_SCATTER
-from rietx.crystallography.dispersion import NEAR_EDGE_EV
+from rietx.crystallography.dispersion import LINE_SHARE_TOL
 from rietx.crystallography.magnetic.form_factor import (
     S_MAX_BROWN_3D_4D,
     S_MAX_BROWN_ACTINIDE,
@@ -77,19 +77,19 @@ from rietx.model.geometry import (
     VARIANCE_CANCELLATION_FLOOR,
 )
 from rietx.model.microstructure import BOUND_QUANTILE
-from rietx.model.profiles.caglioti import _MIN_GAMMA_G2
 from rietx.model.profiles.box import BOX_GL_ORDER, BOX_SERIES_RATIO
-from rietx.model.profiles.tail import (
-    TAIL_GAUSS_ORDER,
-    TAIL_MEAN_FRACTION,
-    TAIL_SERIES_RATIO,
-    TAIL_TRUNCATION,
-)
+from rietx.model.profiles.caglioti import _MIN_GAMMA_G2
 from rietx.model.profiles.fcj import (
     CLOSING_NODES_PER_FWHM,
     CLOSING_SKIP_EXTENT_FWHM_RATIO,
     NODES_PER_FWHM,
     SKIP_EXTENT_FWHM_RATIO,
+)
+from rietx.model.profiles.tail import (
+    TAIL_GAUSS_ORDER,
+    TAIL_MEAN_FRACTION,
+    TAIL_SERIES_RATIO,
+    TAIL_TRUNCATION,
 )
 from rietx.optimize.least_squares import (
     _FACE_ABSENT_SHARE,
@@ -99,6 +99,7 @@ from rietx.optimize.least_squares import (
 from rietx.optimize.lm import INTERIOR_FRACTION
 from rietx.optimize.qpa import BRINDLEY_MU_R_FENCE
 from rietx.optimize.statistics import (
+    _DATA_SUPPORT_SHELLS,
     EFFECTIVE_OBS_ALPHA,
     HILL_FLACK_Z,
     MAX_SHIFT_CONVERGED,
@@ -119,7 +120,11 @@ from rietx.refine import (
     SIZE_FLAG_SIZE_A,
     STRAIN_FLAG_WIDTH,
 )
-from rietx.report.layer0 import LAYER0_MATCH_TOL_DEG, build_layer0
+from rietx.report.layer0 import (
+    LAYER0_MATCH_TOL_DEG,
+    TOF_REGION_GAP_CHANNELS,
+    build_layer0,
+)
 from rietx.report.layer2 import IMPURITY_SIGMA
 from rietx.report.schemas import (
     MATURITY_MAX_RWP,
@@ -264,6 +269,8 @@ MYST_SUBSTITUTIONS = {
     # (WP-2317 R11, ruled 2026-12-05)
     "FACE_ABSENT_SHARE_PCT": f"{_FACE_ABSENT_SHARE * 100:g}",
     "OBS_PER_PARAMETER_MIN": OBS_PER_PARAMETER_MIN,
+    # the equal-count d shells DataSupport.shells cuts a pattern into (WP-2344)
+    "DATA_SUPPORT_SHELLS": _DATA_SUPPORT_SHELLS,
     "OBS_PER_PARAMETER_PREFERRED": OBS_PER_PARAMETER_PREFERRED,
     "VARIANCE_CANCELLATION_FLOOR": VARIANCE_CANCELLATION_FLOOR,
     # the covariance's pinv cut and the scale-B floor derived from it
@@ -348,7 +355,7 @@ MYST_SUBSTITUTIONS = {
     # A phase under this many esds of scale is held for the stage (WP-1523).
     "PHASE_SUPPORT_SIGMA": f"{PHASE_SUPPORT_SIGMA:g}",
     "MIN_REGION_R2": MIN_REGION_R2,
-    "NEAR_EDGE_EV": NEAR_EDGE_EV,
+    "LINE_SHARE_TOL_PC": f"{100 * LINE_SHARE_TOL:g}",
     # where Y³⁺'s ITC fit hands over to neutral Y (WP-1527).  The package
     # computes it from the two curves, so the chapter quotes it.
     "Y3_HANDOVER_STOL": f"{_itc_handover('Y3+'):.3f}",
@@ -388,6 +395,8 @@ MYST_SUBSTITUTIONS = {
     # refuses it, RIGID_BODY_IMAGE_OVERLAP (WP-1807)
     "RIGID_BODY_OVERLAP_FACTOR": RIGID_BODY_OVERLAP_FACTOR,
     "THRESHOLDS_VERSION": THRESHOLDS_VERSION,
+    # how far apart two lines of a bank may be and share a misfit region (#1978)
+    "TOF_REGION_GAP_CHANNELS": f"{TOF_REGION_GAP_CHANNELS:g}",
     "VALIDITY_RADIUS_FWHM": VALIDITY_RADIUS_FWHM,
     "WINDOW_AREA_TOL": WINDOW_AREA_TOL,
 }

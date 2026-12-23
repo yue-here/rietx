@@ -217,7 +217,8 @@ def write_claim(root: Path, worktree: Path, wp: str, by: str = "session") -> Opt
     # one file and ``os.replace`` that.  Not globbed by ``read_claims``, which
     # takes ``*.json`` only, so a crash between the two lines leaves no claim.
     tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
-    tmp.write_text(json.dumps(payload, indent=1) + "\n", encoding="utf-8")
+    # bytes keep LF on Windows; macOS's python3 is 3.9, without write_text(newline=)
+    tmp.write_bytes((json.dumps(payload, indent=1) + "\n").encode("utf-8"))
     os.replace(tmp, path)
     return path
 
@@ -827,6 +828,55 @@ def glyphs_for(root: Path, holders: list[Holder]) -> dict[str, Optional[str]]:
     return {h.wp: state.wp_file_state(root, h.wp)[1] for h in holders}
 
 
+# The slow suite reaches main only after a merge (``slow-due.yml``, WP-2413),
+# and GitHub mails nobody about a run a workflow started.  So the command every
+# session opens with says when it is red.  The prefix of its job name in
+# ``nightly.yml``; the other jobs of that workflow are not read here.
+SLOW_JOB = "full suite"
+SLOW_RUNS = 6
+
+
+def slow_suite(root: Path) -> Optional[tuple]:
+    """``(conclusion, sha, started, url, cut)`` of main's newest finished slow run.
+
+    A run still going, cancelled or without the job gave no verdict, so the
+    one before it is read.  ``("none", ...)`` where the last ``SLOW_RUNS`` hold
+    no verdict, and ``None`` where gh could not answer.  *cut* lists the newer
+    runs whose slow job was cancelled: GitHub ends a job past its time limit
+    that way, so a merge that hangs a test shows only there.
+    """
+    cut: list[str] = []
+    raw = _gh(root, "run", "list", "--workflow", "nightly.yml", "--branch", "main",
+              "--limit", str(SLOW_RUNS), "--json", "databaseId,headSha,createdAt,url")
+    try:
+        for run in json.loads(raw or ""):
+            jobs = json.loads(_gh(root, "run", "view", str(run["databaseId"]), "--json", "jobs") or "")
+            for job in jobs["jobs"]:
+                if not job["name"].startswith(SLOW_JOB):
+                    continue
+                if job["conclusion"] in ("success", "failure"):
+                    return job["conclusion"], run["headSha"][:9], run["createdAt"], run["url"], cut
+                if job["conclusion"] in ("cancelled", "timed_out"):
+                    cut.append(run["url"])
+    except (ValueError, KeyError, TypeError):
+        return None
+    return "none", "", "", "", cut
+
+
+def describe_slow(found: Optional[tuple]) -> str:
+    if found is None:
+        return "  gh could not say"
+    conclusion, sha, started, url, cut = found
+    newer = (f"\n  ⚠ {len(cut)} newer run(s) cancelled, by hand or at the time limit (a hung test?): {cut[0]}"
+             if cut else "")
+    if conclusion == "none":
+        return f"  ⚠ no verdict in the last {SLOW_RUNS} runs of nightly.yml{newer}"
+    if conclusion == "success":
+        return f"  green at {sha}, started {started}{newer}"
+    return (f"  ⚠ RED at {sha}, started {started}: {url}\n"
+            f"  Read its log. Tell the user, unless an open WP or PR already names the test.{newer}")
+
+
 def _status(root: Path, here: Path, wp: Optional[str] = None) -> int:
     trees = worktree_branches(root)
     main = main_checkout(trees)
@@ -839,10 +889,12 @@ def _status(root: Path, here: Path, wp: Optional[str] = None) -> int:
     # Both network reads first: a ghostshift claim naming a PR is live only
     # while that PR is open, and the local table needs the answer.  Side by
     # side, so the fetch (0.54-0.64 s) hides behind gh's slower list.
-    with ThreadPoolExecutor(1) as pool:
+    with ThreadPoolExecutor(2) as pool:
         fetch = pool.submit(fetch_ghost_claims, root)
+        slow = pool.submit(slow_suite, root)
         prs = open_prs(root)
         fetched = fetch.result()
+        slow_found = slow.result()
     pr_open = pr_open_in(prs)
     now = time.time()
     ghosts = []
@@ -895,6 +947,9 @@ def _status(root: Path, here: Path, wp: Optional[str] = None) -> int:
             print(f"⚠ WP-{c.wp} held by {describe_ghost(c, now)}{own}")
         else:
             print(f"? WP-{c.wp} claimed by {describe_ghost(c, now)}, PR state unknown{own}")
+
+    print("\nSlow suite on main:")
+    print(describe_slow(slow_found))
 
     # The other machines, which this repo can only see through GitHub.  The
     # tree's own PR is told apart by its branch, in full: ``worktree_branches``

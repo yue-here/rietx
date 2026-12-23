@@ -1,6 +1,6 @@
 # WP-1335 — the report costs more than the fit
 
-Milestone: unscheduled · Status: 🔄 2026-11-02 — PR #1346 cut a stage report's cost by a third, bit-identically; no further cut (2026-11-02 rulings entry); a joint fit's `stage_reports=` remains
+Milestone: unscheduled · Status: 🔄 2026-12-23 — PR #1346 cut a stage report's cost by a third, bit-identically; no further cut of the stage reports (2026-11-02 rulings entry); a joint fit's `stage_reports=` is not built (settled 2026-11-23, PR #1364); the strain extraction's growth remains
 Track: A long run is not one fit
 Depends on: —
 Priority: P2 2026-12-08 — was P3 (cost only, no user at the wall): the maintainer met the strain extraction's n_refl² growth on a large cell, where a report reaches minutes and a 4 GB design (WP-2347's Inherited entry)
@@ -121,6 +121,17 @@ every fit of a multi-hundred-pattern batch because it seemed the diligent
 choice.
 
 ### Inherited
+
+- **From WP-2348 (2026-12-09): the strain arm's solve is right first, and its fixture is
+  here.** `_strain_errors` now runs one to four *shared* steps (one Λ and one amplitude
+  for the phase, a two-column solve) before the four per-reflection solves, and every
+  step sits in a halve-or-double trust region. A shared step costs a column build and no
+  dense solve. A faster per-reflection solve (#2104's split by overlap cluster, or any
+  other) is checked against `tests/test_strain_arm_planted.py`: its six rows name h00
+  broadest or abstain, and the two 50° rows (1 146 and 1 154 reflections used, 59-72 s for
+  the arm alone on darwin arm64 under load) are `slow`. Equilibrating the columns before
+  the `rcond` cut was measured there and made the extraction worse (ΔΛ to −617 at 50°
+  with the profile held), so the cut's scaling is not the lever.
 
 - **From WP-2347 (2026-12-08): the strain extraction's solves grow as
   n_refl^2.6, and the report's misfit twin evaluates over windows a third of
@@ -365,6 +376,13 @@ with Rwp bit-identical; a `summary()` + `report()` pair builds one report.
   platform, never as a figure.
 
 ## Handover log
+
+- **2026-12-23** — PR #1364 merged as `a4aae64d5` and changes text only: `JointRefinement.fit`'s
+  docstring, `reference/joint.md` and WP-2028's non-goal now say the report's cost is this WP's
+  open work. Nothing got faster. Entry from the 2026-12-23 merge round, docs only. A joint fit's
+  `stage_reports=` stays unbuilt under the settlement of 2026-11-23, and it reopens when someone
+  asks for a joint fit's stage trajectory. *Next:* the strain extraction's growth with the
+  reflection count (`### Inherited`, 2026-12-08), after PR #2123, which edits the same solve.
 
 - **2026-11-02** (rulings, PR #1349) — The stage reports' cost is not
   cut further. The two cuts left were fewer Gauss-Newton steps in the

@@ -82,6 +82,14 @@ visual question is a page in `yue-here/rietx-review`: `docs/wp/TEMPLATE-screensh
   layer a Tauri host would replace. Its route table plus `RESERVED_ROUTES` (settled
   paths whose behaviour a later WP owes, a 404 naming it) are the complete wire surface,
   held disjoint by test.
+- **One check in front of every route asks for the window's key** (WP-2403,
+  `gui/access.py`). It sits in `_dispatch`, so a new route cannot skip it, and a test
+  walks the table. The key goes in the private record, the printed link and the cookie.
+  `session.set_url`, the writer's claim and every message take the bare address, because a
+  project's folder is read by other people. A browser this process starts is given
+  `link_once`. A test's page opens `httpd.link`, and its client sends `httpd.key.value`.
+  `rietx watch` and `rietx compare` ask for no key (ruled 2026-12-22, WP-2403), so neither
+  passes this one on.
 - **A mutating verb returns 409 while a run is in flight** (WP-1008). The refusal
   outranks body validation. It enforces frozen-per-stage discreteness structurally.
 - **Settings persist on the verb, never on save** (WP-1008), so closing has nothing to
@@ -130,8 +138,13 @@ visual question is a page in `yue-here/rietx-review`: `docs/wp/TEMPLATE-screensh
   client knows a run is refused before offering one. `moved()` reloads the document as
   well as the curves.
 - **Opening another project replaces the session's, with no prompt** (WP-1034): nothing
-  is unsaved, and a run in flight is refused by `project_open`'s 409. There is no
-  read-only way to open a project (root § Project); look through `rietx gui --scratch`.
+  is unsaved, and a run in flight is refused by `project_open`'s 409. A project
+  another program writes is refused with 409 `PROJECT_IN_USE`, and the window offers a
+  copy or a take-over (WP-2397, `_writer.py`). Opening writes nothing.
+- **`rietx gui --watch` writes nothing (`Project.open(read_only=True)`): a route that is not a `GET` is refused unless `watching.LOOKING`
+  lists it** (WP-2391), so a new one is refused until someone decides. A test walks the
+  table. In the page `busy` covers watching; what only reads waits on `running`.
+  A watched series is read from the files it leaves beside its run (`viz/series_files.py`).
   `--state-dir` moves the recent list. `*.rex/` is in `.gitignore` (WP-1204).
 - `strategy.staged.resolve_plan` (preset name + mode → plan) is the one resolver the GUI,
   `fit` and `sequential` share (WP-1008).
@@ -153,10 +166,12 @@ visual question is a page in `yue-here/rietx-review`: `docs/wp/TEMPLATE-screensh
   `test_textdoc` against `model_fields`, so a new schema field reaches renderer, parser and
   `lib/rxt.ts`. An added key is no `FORMAT_VERSION` bump. Comments parse and do not survive
   a re-render; storing one would be a second authority.
-- **The head is the reload signal** (WP-1013); there is no third SSE frame type.
+- **The head is the reload signal** (WP-1013); there is no third SSE frame type. Every
+  request that may edit wakes the stream (`GuiSession.wake`), or ⌘Z meets a stale head (WP-2393).
 - **There is no merge and no force-apply** (WP-1013). A stale buffer re-reads and
   re-applies, as the server's 409 `STALE_REVISION` says. Applying a loser's document
-  would revert every row it did not touch.
+  would revert every row it did not touch. Typing done while an Apply is on its way is an edit
+  of the new text only where the server reads the sent text as the project now (WP-2378).
 - **Only the server decides validity** (WP-1013). `lib/rxt.ts` has no `error` token, its
   vocabulary pinned to `textdoc._KEYWORDS` and `StageSpec.model_fields` by
   `test_the_highlighter_quotes_the_parsers_words`. Indentation is the parser's dispatch.
@@ -230,8 +245,15 @@ Each was found in a browser, and jsdom cannot see it.
   carries it as data otherwise (`lib/model.ts`). `<Help text=…>` is for the
   server's sentence about one row (`held_because`, a refutation); `for` with `title`
   is one row's one-line summary, keeping the entry's manual link (WP-2240).
-- **`lib/help.test.ts` holds an exact per-file count of `title=`**, failing both ways
-  (WP-1203).
+- **`lib/help.test.ts` holds an exact per-file count of `title=` on what is not a control**,
+  failing both ways (WP-1203).
+- **Every control carries a `title`, and `next/Tooltip.svelte` alone draws it** (WP-2410):
+  `lib/tooltip.test.ts` fails on one without. A shortcut is written once, in `lib/keys.ts`,
+  and joined by `tip(words, id)`. The layer blanks the `title` it is showing, so a test
+  reads one before the pointer is on it.
+- **A strip of tabs takes its arrow keys, its one Tab stop and its icons from
+  `lib/tabstrip.ts`**, and a chord asks `holdsMod`, never `metaKey || ctrlKey`, since a
+  Mac's Ctrl belongs to its text fields (WP-2410).
 - **A term is a `<span role="button">`** (WP-1203): focusable, answers Enter and Space,
   hittable (give a flex item a minimum width), named by its children and never by an
   `aria-label`, with `aria-haspopup="dialog"`. The popover takes focus.
@@ -247,7 +269,8 @@ Each was found in a browser, and jsdom cannot see it.
 
 - **The tab strips are data in `next/tabs.ts`** (`GRAPH_TABS`, `MODEL_TABS`,
   `BOTTOM_TABS`) and the workflows in `lib/workflows.ts`, written into the panel corpus so
-  the manual must name each (WP-1017, WP-2378).
+  the manual must name each (WP-1017, WP-2378). A stacked window draws them in
+  `next/Rail.svelte`, so a new tab adds its icon to `lib/icons.ts` (WP-2410).
 - **The side panels' collapsed state is session-local and unpersisted** (WP-2123): a view
   choice, not a setting.
 - **Every opener settles what is drawn over the project in the shell's `opened`**
@@ -260,7 +283,9 @@ Each was found in a browser, and jsdom cannot see it.
   WP-1215, WP-1216): `FRAME_MIN` and `MODEL_MIN_BY_DENSITY` in `lib/resize.ts`. A width
   written in several places (a table's `min-width`, a column's `flex-basis`, the frame's
   floor) is crossed by `lib/resize.test.ts`. A stacking threshold counts the grips inside
-  the row it measures.
+  the row it measures. The stacked frame's height floors follow the same rule
+  (`FRAME_MIN_HEIGHT`, `MODEL_MIN_HEIGHT_BY_DENSITY`; WP-2409), measured at the narrowest
+  stacked width, and under their sum one pane shows (`lib/resize.ts:frameShort`).
 - **A column that must not lose gets a flex basis, not a share** (WP-1034).
 - **Anything meant to ellipsise needs `flex-basis: 0`** (WP-1034).
 - **A statistic outlives the thing it describes** (WP-1034): the run frame is the Rwp's
@@ -275,8 +300,12 @@ Each was found in a browser, and jsdom cannot see it.
   move (`WindowUndo.moved`): ⌘Z checks out the node it left, across a run or a merge too
   (`next/undo.ts:forward`), and past the list walks first parents from the head
   (`next/undo.ts:stepBack`). A move History makes is marked `jump` and not taken back
-  (the maintainer's ruling (b), 2026-12-17, WP-2378). A text field and the Text editor
+  (the maintainer's ruling (b), 2026-12-17, WP-2378). A press during a step is queued
+  (`presses`), a held key's repeat is not (WP-2406). A text field and the Text editor
   keep their own.
+- **A panel notes the edits it sent, and an Apply that lands drops only those still as sent**
+  (WP-2378, `lib/pending.ts`): people type while a request is on its way. What sends an edit
+  or moves the head waits on `busy`, which covers a run's request too.
 - **Every menu's rows reach the palette through `lib/palette.ts:menuCommands`**
   (WP-2378): a panel exports its rows and their verb (`menuRows`/`runMenuRow`), and the
   frame lists a graph's while that graph is up. A new menu joins the same way.
@@ -354,9 +383,9 @@ Each was found in a browser, and jsdom cannot see it.
   A cancelled search returns what it has; its status is read off the token. The screen is
   gated on neither the adopt verdict nor a phase.
 - **Any candidate can be adopted** (the maintainer's ruling, WP-2124). The
-  arm's `picked` is the gate's pick; its `why` is written into the `edit_model` node when
-  another row is adopted. Badges follow the server (`adopt`, `best`). The candidate list enables
-  Adopt on every row, prints `why` under the grade and badges only `picked` (WP-2130).
+  candidate list enables Adopt on every row and prints `why`, its grade and caveats, under the
+  grade; the `edit_model` node carries the same text. No row is badged as a pick, and no route
+  serves one (WP-2007).
 - **What a search covered is said above the list whatever it found** (WP-2130, WP-1042's
   "not reached is loud"): `systems_searched`, `search_complete`, and the run-level
   diagnostics with their `where`.
@@ -404,9 +433,11 @@ Each was found in a browser, and jsdom cannot see it.
 - **The plan resolution is the real verb** (WP-1208): `GET /api/plan/resolve` runs
   `ParameterTable.set_vary` on the table `fit` builds. `lib/fnmatch.ts` matches nothing
   here.
-- **A plan replaces the vary flags, it does not continue them** (WP-1208). A staged
-  Refine drops a hand-freed row no stage names; `Run this stage` keeps it. `set_aside`
-  names that difference.
+- **Run plan is refused while a ticked row is freed by no stage of its plan**
+  (WP-2341, `GuiSession._refuse_unfreed`), before the worker and in the page's words.
+  `set_aside` lists those rows. Refine ticked is `{kind: "fit", ticked: true}`: the rows free
+  now, in `plan_from_flags`' order, named `cycle`; `staged: false` frees them at once. Each
+  button is one Python call, and nothing else decides what a click refines.
 - **A stage's Rwp is its history node's** (WP-1208), matched to a rung by position and by
   the stage's name, `turn_on` and `turn_off` (WP-2208), else absent.
 - **An edited plan keeps the facts of the stages above its first change only**
@@ -566,8 +597,12 @@ Each was found in a browser, and jsdom cannot see it.
   bounds only the misfit inside the gated regions.
 - **The two `unmatched` kinds are opposite diagnoses** (WP-1012): an observed peak with no
   reflection is an impurity; a calculated peak with no intensity is a mispositioned model.
-- A `checkout` clears the result server-side; the panel redraws from the curves route
-  (WP-1012).
+- **A checkout from the window draws the step it lands on, under the session's lock**
+  (WP-2406, `GuiSession.history_checkout`), so no state frame names a head whose curve is
+  not ready. `/api/result`'s `fitted` is false where no fit gave the values: the page names
+  the curve `next/words.ts:UNFITTED`. An export that states esds or an Rwp is refused
+  there and at a fit redrawn from its node, which keeps no covariance (`_need_own_fit`;
+  the reflection table is `_EXPORT_AT_A_STEP`).
 - **An edge holds a lane for its whole span** (WP-1217, `edgeSegments`); only a second
   parent is dashed.
 - **Lanes are half a palette in each place** (WP-1217): `LANE_HUES` in `lib/history.ts`,

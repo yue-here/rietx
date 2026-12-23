@@ -55,6 +55,10 @@ export const STAGE_WORDS = ["free", "max_iter", "ftol", "lebail_cycles", "lebail
  * stage word, since it takes globs rather than a number. */
 export const STAGE_FIX_WORD = "fix";
 
+/** The word a phase header writes its method after, `intensities pawley`
+ * (`textdoc.INTENSITIES_WORD`, pinned from python; WP-2393). */
+export const INTENSITIES_WORD = "intensities";
+
 /** Of those, the ones `StageSpec` types as `int`. `textdoc.STAGE_INT_KEYS`. */
 export const STAGE_INT_WORDS = ["max_iter", "lebail_cycles"];
 
@@ -154,49 +158,11 @@ function classify(word: string, opening: boolean): Token {
   // `excluded` is both a top-level keyword and a peak flag; `opening` has
   // already separated them by the parser's own dispatch (indentation)
   if (FLAGS.includes(word) || PEAK_FLAGS.includes(word)) return "flag";
-  if (PAIRS.includes(word) || STAGE_WORDS.includes(word) || word === STAGE_FIX_WORD) {
+  if (PAIRS.includes(word) || STAGE_WORDS.includes(word) || word === STAGE_FIX_WORD
+    || word === INTENSITIES_WORD) {
     return "annotation";
   }
   return "path";
-}
-
-/** The words that open a line of the plan block (`textdoc.py:_plan_lines`). */
-const PLAN_WORDS = "plan|guard|tolerance|passes|support|closing|shift|stage";
-/** A line of the plan block commented out: the server writes these back while
- *  no plan will run, so the `#` is no comment of the person's (WP-2389). */
-const PLAN_COMMENT = new RegExp(`^#\\s?(${PLAN_WORDS})\\b`);
-const PLAN_LINE = new RegExp(`^(#\\s?)*(${PLAN_WORDS})\\b`);
-
-/** Where the plan block stands in a document's lines, from its first comment
- *  to the blank line after it, or null where it has none.
- *
- *  It is made of whole paragraphs of comments and plan lines, so a blank line
- *  typed inside it does not end it, and a comment among the header's lines that
- *  opens as a plan line does is not it. Where several could be it, the one with
- *  a live plan line is. */
-export function planBlock(lines: readonly string[]): { from: number; to: number } | null {
-  const live = (line: string) => !line.startsWith("#");
-  const blocks: { from: number; to: number; live: boolean }[] = [];
-  let joins = false;
-  for (let from = 0; from < lines.length; from += 1) {
-    if (!lines[from].trim()) continue;
-    let to = from;
-    while (to < lines.length && lines[to].trim()) to += 1;
-    const paragraph = lines.slice(from, to);
-    const plan = paragraph.some((line) => PLAN_LINE.test(line))
-      && paragraph.every((line) => !live(line) || PLAN_LINE.test(line));
-    if (plan) {
-      const last = blocks[blocks.length - 1];
-      if (joins) {
-        last.to = to;
-        last.live ||= paragraph.some(live);
-      } else blocks.push({ from, to, live: paragraph.some(live) });
-    }
-    joins = plan;
-    from = to;
-  }
-  const at = blocks.find((block) => block.live) ?? blocks[0];
-  return at ? { from: at.from, to: at.to } : null;
 }
 
 /** How many lines carry a `#` comment — the count the pane warns about.
@@ -209,8 +175,7 @@ export function planBlock(lines: readonly string[]): { from: number; to: number 
 export function commentLines(text: string): number {
   let n = 0;
   for (const line of text.split("\n")) {
-    const read = PLAN_COMMENT.test(line) ? line.replace(/^#\s?/, "") : line;
-    if (spans(read).some((span) => span.token === "comment")) n += 1;
+    if (spans(line).some((span) => span.token === "comment")) n += 1;
   }
   return n;
 }

@@ -9,11 +9,11 @@ File menu and Settings. The action bar sits under the model and runs a refine.
 
 | Control | Does |
 |---|---|
-| the left toggle | hides or shows the graphs; `⌘1` |
+| the left toggle | hides or shows the graphs; `⌘B` |
 | the workflow menu | `Refinement`, `Peaks and indexing` or `Series`; it reads the one you are in |
 | the project's name | opens the File menu, below; its tooltip names the data file and its point count; `No project` when none is open |
 | the gear | Settings; `⌘,` |
-| the right toggle | hides or shows the model; `⌘2` |
+| the right toggle | hides or shows the model; `⌥⌘B` |
 
 A workflow keeps the window and the project, and changes what the model shows
 and which graphs are offered. Two more workflows are listed with
@@ -57,6 +57,24 @@ Rietveld project, because the files state atoms.
 
 Under `rietx gui --scratch`, `Show in Finder` shows the scratch copy.
 
+### A project somebody else is using
+
+One program writes a project at a time. Opening one that another window or a
+script is writing shows who has it and since when:
+
+| Button | Does |
+|---|---|
+| `Cancel` | leaves the project alone |
+| `Take over` | opens it here; the other window stops saving and says so. Not offered while a fit runs there, or to a script |
+| `Open a working copy` | copies the project to a temporary folder and opens the copy; the project itself does not change |
+| `Go to that window` | shows the window that has it, when it runs on this computer |
+
+A window whose project was taken over keeps showing its fit. An edit or a run
+there brings the choices up again. Its status bar says `Not saving`. Click that
+to take the project back, open a working copy or close it. The same happens when the project's files
+change under an open window, as in a folder another computer syncs. There the
+button is `Open again`, which loads the project as it stands.
+
 The folders come from the folder browser, which lists only your home directory
 and the working directory. A page in a browser cannot open the system's own
 save dialog. None of these items replaces a folder that already exists. An
@@ -72,38 +90,6 @@ the series table a completed series.
 `Close project` shows the start screen, and the next `rietx gui` with no
 project named shows it too. The start screen is the only place the example
 projects are offered.
-
-(an-agents-proposals)=
-### An agent's proposals
-
-Your coding agent can work on a copy of the open project and propose the result.
-Its steps arrive in History as a branch, and the top bar shows a notice with its
-reason, and with both Rwp values where the agent ran a fit. The `Agent` menu says what happens to a proposal.
-
-| Mode | A proposal |
-|---|---|
-| `Agent: Approval` | waits. `Compare` overlays it on the pattern, `Accept` makes it the current step, and `Decline` leaves your fit where it is. |
-| `Agent: Auto` | becomes the current step as it arrives. `Go back` returns to your own step. |
-
-Every project opens in Approval. Only you can change the mode: an agent can read
-it and cannot set it.
-
-In Auto the window still asks you in four cases, and the notice names the one that
-applies. You have edits you have not applied. Your own fit was running. You have
-gone on to another step since the agent took its copy. The proposal builds on one you
-declined or went back from.
-
-One notice stands for several proposals when an agent offers each fit as it
-finishes, and it counts them. `Go back` then returns to the step you were at before the
-first. `⌘Z` goes back one step at a time. The notice ends with your next step, or
-at `×`.
-
-Nothing is deleted. A proposal you decline or go back from stays in History, marked
-`declined`. Where it was fitted over another range or mode than your project's, the
-reason says so and no earlier Rwp is given, because the two do not compare. Your next
-fit uses your project's own settings.
-
-A window opened with `--watch` has no such menu, because it changes nothing.
 
 ### Settings
 
@@ -122,14 +108,19 @@ One row under the model, in the Refinement workflow.
 
 | Control | Does |
 |---|---|
-| `Together` \| `Staged (Standard, profile only)` | what a refine runs: every ticked parameter together until it converges, or the project's plan, named in the brackets |
+| `Run plan: Standard (profile only)` | runs the project's plan, named on the button; the plan chooses the parameters |
+| the arrow beside it | lists the plans; picking one makes it the project's plan and runs nothing |
 | the pending count | how many edits wait, such as `3 pending`, or `invalid edit` with the refusal in its tooltip |
 | `Revert` / `Apply` | drop or apply the pending edits |
-| `Refine` | run the choice; it reads `Apply and refine` while edits wait, and applies them first |
+| `In stages` | on, `Refine ticked` frees the ticked parameters step by step; cleared, it refines them all at once |
+| `Refine ticked` | refines every ticked parameter and nothing else |
 
-`⌘⏎` (`Ctrl+Enter` off a Mac) presses `Refine`, and so does `r`. A refused
-edit runs nothing. `Refine` is disabled with `Add a phase before refining` on a
-project with no phase.
+The solid button is the run that has something to do: `Run plan` while nothing
+is ticked, and `Refine ticked` once anything is. The pale one still works.
+
+`⌘⏎` (`Ctrl+Enter` off a Mac) presses `Refine ticked`, and so does `r`. Both
+buttons apply the pending edits first. A refused edit runs nothing. Both are
+disabled with `Add a phase before refining` on a project with no phase.
 
 The pending edits are the Parameters tab's typed values and flags, the
 Interactive tab's slider values, the Background graph's held terms, an edited
@@ -138,18 +129,45 @@ plan (one edit however many changes), and a changed Text document (one more).
 slider values, then the plan. A refusal brings its tab forward. So a slider
 wins over a typed value on a parameter both touched.
 
-`Together` runs `p.run_stage(rx.Stage("cycle", turn_on=[]))`, one stage over
-exactly what is ticked. `Staged` runs the plan. A plan replaces the vary
-flags, so a parameter you ticked by hand stays free under `Together` and may be
-held again under `Staged`. The Plan tab lists those.
+`Refine ticked` refines exactly what is ticked. With `In stages` on, rietx
+frees the ticked parameters in its own order: scales and background first, then
+positions, the cell, the peak widths and the atoms. History shows each step as
+a stage. Clear `In stages` to refine everything at once, as most refinement
+programs do. It is faster, and it needs starting values near the answer. The
+box is kept with the project.
 
-A long plan name is cut inside its brackets. Point at the button to read the
-whole name and the number of stages. The choice is kept with the project. The
-Text tab shows it too: under `Together` the plan's lines are comments, as
-[The plan, on and off](gui-power.md#the-plan-on-and-off) describes.
+`Run plan` runs the plan's own stages, whatever `In stages` says. Afterwards the
+parameters it freed are ticked, so `Refine ticked` can carry on from there. Where
+you ticked a parameter that no stage of the plan frees, `Run plan` does not
+start. It names the parameter, and you press `Refine ticked`, add it to a stage,
+or clear its tick box. The Plan tab lists those parameters. A cleared box does
+not keep a parameter out of the plan. Hold the parameter for that.
+
+Each button is one Python call, and the Console shows it:
+
+| Button | Call |
+|---|---|
+| `Refine ticked` | `p.fit()` |
+| `Refine ticked`, `In stages` cleared | `p.fit(staged=False)` |
+| `Run plan` | `p.fit(plan=p.doc.plan)` |
+
+`p.fit()` reads the refine flags stored in the model. After `Run plan` some
+parameters are ticked with no flag set, so the Console then writes the ticked
+parameters out in full, as `p.fit(plan=…)`.
+
+The arrow's list is [the plan menu](#the-plan-menu)'s, so you can choose a plan
+from any tab. `Edit this plan…` at its foot opens the Plan tab. Where a plan is
+refused, the Plan tab opens and says why.
+
+A long plan name is cut inside its button. Point at the button to read the
+whole name and the number of stages.
+
+In a narrow window the row folds. `Revert`, `Apply` and the count become one
+button, such as `2 edits`, whose menu holds both. Narrower still, the plan's name
+leaves the button, and the arrow's list ticks it.
 
 While the graphs are hidden, `Rwp` and `GoF` sit in the action bar, so the
-answer stays in sight.
+answer stays in sight. They leave a row too narrow for them.
 
 ### Edits not yet applied
 
@@ -173,10 +191,10 @@ folder moved outside the app, leave it behind.
 
 ### How a Refine ran
 
-A first `Refine` walks the plan in stages. A second `Refine` on a model the last
+A first run walks its stages. A second run on a model the last
 fit converged re-fits it in one stage, every free parameter at once, because
-the plan's early stages exist to bring a model near its answer and this one is
-there already. It runs the plan in stages again when the plan frees a parameter
+the early stages exist to bring a model near its answer and this one is
+there already. It runs in stages again when it frees a parameter
 the converged fit held, and when the one-stage fit is rejected.
 
 The words beside `GoF` on the Pattern graph's title line say which happened:
@@ -204,13 +222,37 @@ the Console adds a comment carrying the plan line `Refinement.summary()`
 prints. The Plan tab draws a one-stage re-fit as its own row after the stages,
 described under [Plan](gui-guide.md#plan).
 
-`Together` is always one stage, and none of these words apply to it.
+This holds for both buttons. With `In stages` cleared, the words are `All at
+once`. While `Refine ticked` runs, the status bar says `Refining the ticked
+parameters`.
+
+### A node you move to
+
+`Make current` in History draws the node it moves to, and so do `⌘Z` and `⇧⌘Z`. A
+node keeps its values and no curve, so the curve is computed again. That took about
+0.1 s on the shipped examples.
+
+At a node that ran a fit you see its fit, titled `Last fit`, with the Rwp and the
+esds it recorded. A node that only edited a value was never fitted. Its curve is
+calculated at the node's values, and the graph calls it `Current values`. Its Rwp
+says how far those values are from the data. Once you apply another edit there, the
+curve on screen is one node behind, and the title gives the number of the node it
+was drawn for.
+
+Some exports wait at either kind of node until you refine from it: the refined
+structure, the phase fractions, the fit report and the result. A node keeps no
+covariance, so the esds of volumes, distances and weight fractions cannot be
+written. It also does not keep which points its Rwp counted. Refining adds a node,
+and values may move slightly.
+
+The reflections, the instrument profile and the files for other programs stay open.
+The profile and the GSAS-II file then hold their values without esds.
 
 ### What the last run did
 
-A refine can finish in a fifth of a second. The button reads `Refining…` and
+A refine can finish in a fifth of a second. The button reads `Refining…`, or `Running:` before the plan's name, and
 the status bar says what is running for at least half a second from the start.
-The result is drawn as soon as it exists, and the next `Refine` need not wait.
+The result is drawn as soon as it exists, and the next run need not wait.
 
 Then the status bar keeps one line until the next run. It survives a reload of
 the page. `⌘Z` past the run, and opening another state in History, take it
@@ -218,11 +260,13 @@ down.
 
 | The line | Means |
 |---|---|
-| `Refined together: Rwp 10.41 → 9.25 %, largest shift 4.2 esd, 3 cycles, 0.20 s` | Rwp before and after, the largest change of a free parameter in units of its esd, the least-squares iterations and the time; point at the line to read which parameter moved most |
-| `Refined together: no value changed. The fit had already converged. Rwp 9.25 %, 0.16 s` | every free parameter has exactly the value it had |
-| `Refined together: no parameter is free, so nothing was refined.` | nothing is ticked, in a Rietveld fit |
+| `Refined ticked: Rwp 10.41 → 9.25 %, largest shift 4.2 esd, 3 cycles, 0.20 s` | Rwp before and after, the largest change of a free parameter in units of its esd, the least-squares iterations and the time; point at the line to read which parameter moved most |
+| `Refined ticked: no value changed. The fit had already converged. Rwp 9.25 %, 0.16 s` | every free parameter has exactly the value it had |
+| `Nothing is ticked, so nothing was refined. Tick parameters, or press Run plan.` | nothing is ticked, in a Rietveld fit |
+| `Refined ticked, all at once: …` | the same, with `In stages` cleared |
+| `Ran plan, 6 stages: …` | the plan ran, with the same numbers |
 | `Stopped after 12.3 s. The model keeps the first 2 stages of 6.` | you stopped the run, and the stages that had finished stand |
-| `Refining together failed after 0.20 s: …` | the run raised an error, and its message follows |
+| `Refine ticked failed after 0.20 s: …` | the run raised an error, and its message follows |
 
 A Le Bail or Pawley run refines intensities that no parameter lists, so its
 line always gives the numbers.
@@ -233,6 +277,7 @@ fitted range, since the one before does not compare with it.
 ## The plan menu
 
 The plan's name at the top of the Plan tab opens the plan menu.
+The arrow beside `Run plan` opens its list of plans.
 `Saved plans` lists the plans you saved, once you have saved one.
 `Built-in plans` lists rietx's presets, the most widely useful first. The
 general-purpose plans come first. The lab plans follow, then the series plan,

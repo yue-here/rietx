@@ -5,9 +5,9 @@ workflow is for, and the handful of things about it that the screen cannot say
 about itself.
 
 The [GUI tutorial](../start/gui-quickstart.md) runs one fit and reads it.
-Read this page beside the app. Most controls carry
-their own explanation. A tooltip says what a button does, with its key on a
-second line. A dotted underline means a definition is one click away, and the
+Read this page beside the app. Every control has a
+tooltip, on a short hover or from the keyboard. It says what the control does,
+with its key on a second line. A dotted underline means a definition is one click away, and the
 popover it opens is generated from the same help corpus as the
 [parameter map](parameters.md) and the [diagnostic codes](diagnostics.md). Each
 tab strip ends in a `?`, which opens a short note on the tab that is up. Its
@@ -21,25 +21,26 @@ A bar along the top, the graphs on the left, the model on the right, a bottom
 panel under both, and a status bar along the foot.
 
 - The top bar holds the two panel toggles, the workflow menu, the project's
-  name with its File menu, the [`Agent` menu](#an-agents-proposals), and Settings.
+  name with its File menu, and Settings.
 - The graphs have their own tab strip: `Pattern`, `Peaks`, `Background` and
   `Structure`. A workflow may show other graphs: the Series workflow shows
   `Pattern`, `Trends` and `Map`.
-- The model shows four tabs in the Refinement workflow, `Parameters`,
-  `Interactive`, `Plan` and `Text`, with the action bar under them. Another
-  workflow replaces them with its steps.
+- The model shows `Parameters`, `Interactive`, `Plan`, `Text` and
+  [`Agent`](gui-agent.md) in the Refinement workflow, over the action bar.
+  Another workflow replaces them with its steps.
 - The bottom panel holds `Console`, `History` and `Report`. It opens hidden.
   The button at the right of its tabs maximises it over the graphs and the
   model, and restores it. `Refine` stays in reach.
-- The status bar's left end is the `Console` button, then the run in flight
-  with `Stop`, or what the last run did. Its right end counts the last fit's
-  findings, and reads values off the plot while the pointer is over one.
+- The status bar starts with `>_`, which opens the bottom panel, then the run in
+  flight with `Stop`, or what the last run did. Its right end
+  counts the last fit's errors and warnings, and reads values off the plot under
+  the pointer.
 
 A filter you typed, an edit you have not applied and a half-typed text buffer
 all survive a look at another tab.
 
-`⌘1` hides or shows the graphs, `⌘2` the model and `⌘J` the bottom panel
-(`Ctrl` off a Mac). One of the graphs and the model always stays, so the toggle
+`⌘B` hides or shows the graphs, `⌥⌘B` the model and `⌘J` the bottom panel.
+One of the graphs and the model always stays, so the toggle
 of the last one showing is disabled. What is hidden or maximised is not kept.
 The width of the model and the height of the bottom panel are kept with the
 project, and double-clicking a sash resets it. The model opens wide enough for
@@ -49,11 +50,14 @@ floor, so in a narrow window the table scrolls sideways. The Peaks and indexing
 workflow opens the model at 952 px for its candidate table. A width you dragged
 wins over both.
 
-Below an 817 px window the graphs and the model cannot both meet their floors,
-382 px of graph and 435 px of model, so they stack. The graphs go on top and
+Below an 852 px window the graphs and the model cannot both meet their floors,
+382 px of graph and 470 px of model, so they stack. The graphs go on top and
 the model below, and the sash then drags up and down. The floors follow
-Settings' density: at Reading the window stacks below 856 px, and at Compact
-below 777 px.
+Settings' density: at Reading the window stacks below 890 px, and at Compact
+below 815 px.
+
+A stacked window has the tabs as icons down its left side, the graphs' first. A
+click on the current icon hides its panel. If short too, it shows one panel.
 
 [The GUI's menus and action bar](gui-menus.md) covers the top bar, its
 File menu and Settings, and the action bar under the model.
@@ -63,9 +67,9 @@ File menu and Settings, and the action bar under the model.
 | Job | Where | How |
 |---|---|---|
 | Open data | the start screen, or the File menu | `New project…` takes a data file and any CIFs; `Open…` opens a `.rex` folder; [the tutorial](../start/gui-quickstart.md#then-your-own-data) walks the dialog |
-| Set up the model | [Parameters](#parameters) | a phase band's `⋯` changes the space group or adds an atom; the instrument band's `⋯` opens `Source and geometry…` |
-| Choose what refines | [Parameters](#parameters) or [Plan](#plan) | tick boxes under `Together`; stages under `Staged` |
-| Refine | the action bar | `Refine`, `⌘⏎` or `r`; [How a Refine ran](gui-menus.md#how-a-refine-ran) says what it did |
+| Set up the model | [Parameters](#parameters) | a phase band's space group and method change on a click; the instrument band's `⋯` opens `Source and geometry…` |
+| Choose what refines | [Parameters](#parameters) or [Plan](#plan) | tick boxes for `Refine ticked`; stages for `Run plan` |
+| Refine | the action bar | `Refine ticked`, `⌘⏎` or `r`; or `Run plan`; [How a Refine ran](gui-menus.md#how-a-refine-ran) says what it did |
 | Read the result | [the Pattern graph](#the-pattern) and [Report](#report) | the title line's Rwp and GoF, the difference curve, then the findings count in the status bar |
 | Undo | anywhere outside a text field | `⌘Z`, described below |
 | Try something and compare | [History](#history) | `Branch from here…`, then `Compare` |
@@ -419,9 +423,10 @@ never move; the rest are separated against whatever else is in that phase.
 ## Parameters
 
 Every parameter the model has, grouped the way a refinement is read. Each phase
-has a band headed by its name, its space group and its crystal system, and a
-count of what is free in it. The instrument follows in a band of its own, and
-the user variables come last. The links under the filter jump to a band.
+has a band with its name, space group and crystal system, and at the right its
+method and a count of what is free. Click the space group or the method to
+change it, or elsewhere to fold the phase. The instrument
+follows in its own band, and the user variables come last. The links under the filter jump to a band.
 
 Inside a phase, single parameters such as `Scale` come first. The groups follow
 in the order a refinement frees them: `Cell`, then `Size and strain`. The atoms
@@ -444,16 +449,15 @@ box per direction its site allows, beside the coordinate that direction moves.
 An anisotropic atom's displacement matrix stands one step in, under its atom.
 The box beside Uᵢⱼ frees or fixes every element the site symmetry allows, and
 a press on Uᵢⱼ folds the matrix away. To refine one element alone, use the
-matrix's own `⋯` or its right-click menu. With `Staged` chosen in the action bar, a group shows the plan stage that
-frees it in place of its box.
+matrix's own `⋯` or its right-click menu.
 
 A row that cannot be freed has no box. It carries a mark naming the reason it is
 held: it is locked by symmetry, tied to another parameter, fixed by the
 intensity mode, or needs a held cell. Press the mark for the reason in the
 package's own words.
 
-The padlock is `hold`. A held parameter stays fixed even when a plan stage's
-glob names it, which `vary=False` alone does not do. An atom with a free site
+The padlock is `hold`, which sets `vary=False`. A fixed parameter stays fixed
+even when a plan stage's glob names it. An atom with a free site
 has a padlock beside its Wyckoff letter, which holds its whole position. A
 plain row shows its padlock in the box's place while it is held.
 
@@ -510,7 +514,7 @@ goes to all of them.
 The filter box (`/`) narrows the tab. Type a word, or a glob such as
 `phases.*.cell.*`; a bare word matches anywhere in a name. The count beside it,
 such as `20 free of 81`, counts what is shown. `⋯` beside it holds `Free all`
-and `Fix all`, each with its count. Each frees or fixes everything the filter
+and `Stop refining all`, each with its count. Each acts on everything the filter
 matches in one `set_vary` call, which is one history node, and so do `f` and
 `x`.
 
@@ -534,12 +538,13 @@ Biso or a profile term. An atom's label and species are edited in its row as a
 number is, and wait for Apply. `Tab` moves from the label to the species. A
 label the phase already has, or a species with no form factor (no scattering
 length in a neutron project), is refused where you typed it. An atom added or
-removed, the geometry or the space group is offered on a menu.
+removed, or the geometry, is offered on a menu.
 
 | Where | Item | Does |
 |---|---|---|
+| a phase band | the space group | a dialog that previews what the change would invalidate; a number, part of a symbol or a crystal system (`cubic`, `mono C`) narrows its list, and so do two filters, by crystal system and by centring |
+| | the method, `Rietveld` or `Pawley` | [Switching a phase](gui-workflows.md#switching-a-phase-between-rietveld-and-pawley) |
 | a phase band's `⋯` | `Rename…` | renames the phase |
-| | `Change space group…` | a dialog that previews what the change would invalidate before it commits; typing a number or part of a symbol narrows its list of every setting, each with its crystal system |
 | | `Add atom…` | a label, a species and x, y, z |
 | | `Replace from CIF…` | replaces the whole structure, every phase, with a CIF's |
 | an atom row's `⋯`, shown while the row is hovered or selected, or its right-click menu, which a Mac also opens with Control held | `Anisotropic ADPs` | switches the atom between Biso and anisotropic displacement parameters. The displacement matrix opens under the atom. A free element shows its value, and an element the site ties names what it equals |
@@ -703,11 +708,12 @@ the built-in ones, and holds `Save as new plan…` and `Plan settings…`
 the end. `Stage settings…` holds the stage's iteration budget, stopping tolerance, Le
 Bail cycles, seeds, restraint weight and peak-window margins.
 
+The arrow beside `Run plan` lists the same plans, from any tab.
 An edit to the plan waits in the action bar as one pending edit. `Apply` stores
-it, `Revert` drops it, and `Refine` stores it before running. A plan replaces
-the vary flags rather than continuing them, so a row you freed by hand that no
-stage names is held. The tab lists those rows as `N you freed by hand, held by
-the plan`.
+it, `Revert` drops it, and `Run plan` stores it before running. A row you
+ticked that no stage frees stops `Run plan` before it starts, and the
+message names the row. The tab lists those rows as `N ticked, freed by no
+stage`. `Refine ticked` refines them.
 
 The counts describe the plan the server holds. After an edit, the stages above
 the first change keep theirs, and every stage from that change down reads `not
@@ -738,8 +744,7 @@ using it belong here:
   applying it anyway would silently revert them.
 - Comments do not survive a re-render, because a document regenerated from the
   project has one authority and storing your comments would make two. The tab
-  warns when you have added some. Under `Together` the plan itself is written
-  as [comments](gui-power.md#the-plan-on-and-off).
+  warns when you have added some.
 
 ## Console
 
@@ -837,10 +842,9 @@ against, and `×` goes back to the details. Only Rwp is coloured for direction:
 a parameter difference has no good direction, and colouring one would be a
 claim. In a narrow window the comparison takes the list's place.
 
-`Make current` throws away the fitted curves, as any checkout does, and the
-graphs redraw at the node's values. The history is append-only, so exploring it
-cannot lose anything: making an old node current deletes nothing, and the newer
-nodes stay in the tree.
+`Make current` draws [the node it moves to](gui-menus.md#a-node-you-move-to). The
+history is append-only, so exploring it cannot lose anything: making an old node
+current deletes nothing, and the newer nodes stay in the tree.
 
 ### When to branch
 
@@ -865,7 +869,7 @@ Branching turns that into an experiment you can run twice:
 ## Report
 
 The `FitReport` rendered, in the bottom panel. The count at the right of the
-status bar, such as `2 findings`, is the last fit's errors and warnings plus
+status bar is the last fit's errors and warnings, each beside its symbol, plus
 what reading the project found, and a click on it opens this tab.
 [](../concepts/report.md) is what the statements mean; five things about this
 tab will otherwise be misread.
@@ -909,8 +913,7 @@ graph. Trends, attribution, texture and strain sit under `Advanced`.
 - `Apply` runs one stage, so it takes the same path as the Plan tab's
   `Run this stage` and records one history node. A note then reads
   `Applied` with the predicted and observed Δχ², and `Undo` puts the project
-  back where it stood. Undo is a checkout, which throws the fitted curves away
-  for the same reason `Make current` does.
+  back where it stood, and draws that fit again as `Make current` does.
 
 (peaks)=
 

@@ -1,6 +1,6 @@
 # WP-2056 — a low-angle asymmetry the CW neutron lines cannot calibrate
 
-Milestone: unscheduled · Status: ✅ 2026-11-09 — point 2 shipped in PR #1493 (`LOW_ANGLE_ASYMMETRY_UNCALIBRATED`); point 1 and the scope ruling moved to #1499
+Milestone: unscheduled · Status: ✅ 2026-11-09 — point 2 shipped in PR #1493 (`LOW_ANGLE_ASYMMETRY_UNCALIBRATED`); point 1 and the scope ruling moved to #1499; #1493's review follow-ups merged in PR #2227 (2026-12-20)
 Track: The specimen is not an angle, and the neutron follow-through
 Depends on: 2054 soft (a Layer-1 asymmetry column that does not need FCJ live)
 
@@ -75,6 +75,7 @@ either's code; nothing is ported.
 - S/L ↔ H/L interchangeability: WP-2012.
 - FPA and the full axial model (Cheary & Coelho 1998): § v2+.
 - Magnetic peak widths: WP-1343.
+- A propagation-vector phase (WP-1326), left out on purpose: a k-vector description has no magnetic site block, so the finding never fires there, and its satellites would read as nuclear-only anchors beside a magnetic-group phase (#1493 round 3, follow-up 3).
 
 ## Tasks
 
@@ -152,6 +153,48 @@ term at P = 0 is bit-identical to today, and the cross-backend matrix covers its
 - Issues #1090, #1089, #1073 (PR), #1106.
 
 ## Handover log
+
+- **2026-12-23** — two more follow-ups to #1493 are on `main`, and no work is owed here. Entry
+  from the 2026-12-23 merge round, docs only.
+  - PR #2477 (`bb1ecf7b5`): `LOW_ANGLE_ASYMMETRY_UNCALIBRATED`'s suggestions say each thing once,
+    and the non-goals say why a phase described by a propagation vector never raises it.
+  - PR #2449 (`2ee79dfb6`): lines of different phases that coincide count as one line for the
+    anchor, as Mike ruled on 2026-12-21. Its description lists the cases where the answer can
+    still turn on 1e-5°. Those are Mike's to rule, and they change when the warning fires and no
+    fitted number.
+
+- **2026-12-21** — Michael's follow-ups to #1493 are on `main`. PR #2227 merged on
+  2026-12-20 as `a46b496b0`, with ten `WP-2056:` commits dated 2026-12-14 and 2026-12-15.
+  The warning's predicted esd no longer prints negative above 90°. Its message no longer denies a line that
+  is partly nuclear. Two nearly coincident lines are both kept. Its two physics claims now cite
+  their sources. This entry records that PR in the closed WP's own history and asks for no work
+  here (ghostshift runner, close-only PR #2448). The one change still owed moved to WP-2324.
+
+  *Done in PR #2227* (from its body and `git log --stat`; one commit per review item): the
+  predicted esd takes its magnitude (round 1, item 4); the message says "nuclear-only" and
+  names each half-magnetic line below the anchor with its magnetic fraction (round 1, item 5);
+  a near-singular block of lines falls back to solving each line alone (round 1, item 6);
+  Finger, Cox & Jephcoat (1994) cited for the cot 2θ shape (round 1, item 7); all nine fits in
+  `tests/test_low_angle_asymmetry.py` draw their PNGs (round 1, item 8); the docstring says
+  `moving` is the answer stage's moving paths (round 2, item 5); Izyumov, Naish & Ozerov (1991)
+  cited for the anti-translation extinction (round 2, item 6). The Ba₂FeSbSe₅ acceptance test
+  now reads "nuclear-only", its shift unchanged at −50.9(2.2) mdeg at 9.38°. Release note
+  `docs/releases/unreleased/wp2056-followups.magnetic-structures.md`.
+
+  *Ruled by Michael on the PR* (2026-12-15; magnetic calls are his): a half-magnetic line
+  neither anchors nor fires the warning, as built. Lines of different phases within the
+  validity radius of each other count as one line, whose magnetic fraction decides. The
+  second is not built yet; Michael said it comes as a follow-up PR.
+
+  *CI repair on the PR, test only.* At a gap of 1e-5° the near-coincident test passed on
+  macOS and failed on Linux, because whether the solve fell back depended on rounding. The
+  test now asserts that no line is lost and that each esd is at least the single-line esd.
+  Michael left one alternative to the maintainer: a conditioning criterion in the solve, which
+  adds a threshold and an audit row. The PR merged without one; the alternative is recorded in
+  WP-2324 with the rest.
+
+  *Next.* None here. The coinciding-lines rule and the conditioning question are in WP-2324's
+  `### Inherited`, beside that WP's own task on this warning's structured fields.
 
 - **2026-12-07** — PR #1493 merged on 2026-12-06 as `8748de49d`, after five review rounds. The
   warning `LOW_ANGLE_ASYMMETRY_UNCALIBRATED` is now on `main`. This entry records the merge and the

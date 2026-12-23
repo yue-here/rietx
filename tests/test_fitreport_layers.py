@@ -633,6 +633,49 @@ def test_veto_helper_is_pure_annotation():
     assert out[0].confidence == 0.9         # and the reasoning is preserved
 
 
+def test_a_zero_suggestion_is_vetoed_beside_a_freed_displacement():
+    """#1405's review: a constant position trend maps to the zero, and on a
+    Bragg-Brentano fit that frees the displacement, taking it would free the
+    zero beside it, the near-degenerate pair every such plan holds apart."""
+    from rietx.strategy.staged import resolve_plan
+
+    displacement = "instrument.geometry.sample_displacement"
+
+    def zero():
+        return rx.SuggestedAction(kind="refine_zero_shift", confidence=0.5,
+                                  rationale="x",
+                                  parameter_paths=["instrument.zero_shift"])
+
+    [free] = apply_strategy_veto([zero()], None, free_paths=[displacement])
+    assert not free.active and displacement in free.vetoed_by
+    # the reason holds for every plan that reaches it, the presets that hold
+    # a calibrated zero included, and names the way to fix a wrong zero
+    # (#2267's review: it once said no Bragg-Brentano plan frees both)
+    assert "near-degenerate" in free.vetoed_by
+    assert "never both" not in free.vetoed_by
+    assert "lab_calibrate" in free.vetoed_by
+    for name in ("lab_sample_refine", "series_sample_refine"):
+        [held] = apply_strategy_veto([zero()], resolve_plan(name, "rietveld"),
+                                     geometry="bragg_brentano")
+        assert held.vetoed_by == free.vetoed_by, name
+    default = resolve_plan("mccusker_default", "rietveld", "bragg_brentano")
+    [planned] = apply_strategy_veto([zero()], default, geometry="bragg_brentano")
+    assert not planned.active and displacement in planned.vetoed_by
+    # a glob reaching the displacement where the table force-fixes it frees
+    # nothing, so the zero stays the suggestion it was
+    glob = rx.RefinementPlan(stages=[rx.Stage("all", ["instrument.geometry.*"])])
+    [capillary] = apply_strategy_veto([zero()], glob, geometry="debye_scherrer")
+    assert capillary.active
+    # a plan that frees the zero keeps the reason it always gave
+    both = rx.RefinementPlan(stages=[rx.Stage("p", ["instrument.zero_shift",
+                                                    displacement])])
+    [named] = apply_strategy_veto([zero()], both, geometry="bragg_brentano")
+    assert named.vetoed_by.startswith("already refined by the staged plan")
+    # the likeliest misuse, a misspelt kind, would leave the glob unread
+    with pytest.raises(ValueError, match="did you mean 'bragg_brentano'"):
+        apply_strategy_veto([zero()], default, geometry="bragg-brentano")
+
+
 def test_veto_reads_a_plan_that_fixes_by_its_last_glob():
     """A stage's ``turn_off`` (WP-2208): what the plan leaves fixed is not refined."""
     plan = rx.RefinementPlan(stages=[
@@ -823,7 +866,8 @@ def test_wrong_cell_abstained_leads_with_reindex(truth):
         [a.kind for a in active])
     assert active[0].confidence <= 0.5, active[0]
     assert set(active[0].alternatives) == {"refine_zero_shift",
-                                           "refine_sample_displacement"}
+                                           "refine_sample_displacement",
+                                           "refine_sample_transparency"}
     assert "have not chosen" in active[0].rationale
     assert "lower bound" in active[0].rationale     # saturated-fit honesty
 
@@ -890,6 +934,14 @@ def test_broad_peak_lobes_cap_impurity_without_reindex():
                     if a.kind == "add_impurity_phase")
     assert impurity.confidence <= IMPURITY_SHIFT_CAP, impurity
     assert impurity.alternatives[0] == "reindex_or_recheck_cell", impurity
+    # the record reads the capped call as numbers: present, none foreign
+    from rietx.report.layer2 import unidentified_phase
+    record = unidentified_phase(unmeasured, report.attribution, ticks=ticks)
+    assert record.present and record.n_foreign == 0, record
+    assert record.n_shift_matched >= 1
+    assert record.strongest_two_theta == impurity.two_theta_range[0]
+    # and on the report itself, where the flank rows count for nothing
+    assert report.unidentified_phase.present is False
 
     _plot_state(structure, perturbed, data, "wp1054_broad_zero_lobes")
 
@@ -930,10 +982,9 @@ def test_texture_crosstalk_cap_is_pinned_directly():
     rather than manufactured: the detection cannot outrank the impurity
     action that likely feeds it, the mechanism is stated in both the action
     and the analysis, and the evidence itself is preserved untouched."""
-    from rietx.report import cap_texture_crosstalk
+    from rietx.report import _stamped, cap_texture_crosstalk
     from rietx.report.layer2 import IMPURITY_SIGMA
     from rietx.report.schemas import (
-        TEXTURE_IMPURITY_MARGIN,
         SuggestedAction,
         TextureAnalysis,
         UnmatchedPeak,
@@ -954,8 +1005,10 @@ def test_texture_crosstalk_cap_is_pinned_directly():
     out = cap_texture_crosstalk(actions, [tex], unmatched)
     po = next(a for a in out if a.kind == "refine_preferred_orientation")
     imp = next(a for a in out if a.kind == "add_impurity_phase")
-    assert po.confidence == pytest.approx(
-        imp.confidence - TEXTURE_IMPURITY_MARGIN)
+    assert po.confidence == imp.confidence == 0.4
+    # the tie is broken by the order they were emitted in, the impurity first
+    assert [a.kind for a in _stamped(out)] == [
+        "add_impurity_phase", "refine_preferred_orientation"]
     assert po.alternatives[0] == "add_impurity_phase"
     assert "manufacture" in po.rationale
     assert tex.caveat and "manufacture" in tex.caveat
@@ -1349,6 +1402,62 @@ def test_position_templates_and_actions_agree_geometry_by_geometry():
                 f"{kind} names an unfreeable {path} on {geometry}")
 
 
+_FLAT_PLATE = ["refine_sample_displacement", "refine_sample_transparency"]
+_OFFSETS = ["refine_capillary_offset_along_beam",
+            "refine_capillary_offset_across_beam"]
+
+
+@pytest.mark.parametrize("kind, radius, rivals", [
+    ("unstated", None, []),
+    ("bragg_brentano", 217.5, _FLAT_PLATE),
+    ("debye_scherrer", 200.0, _OFFSETS),
+    ("debye_scherrer", None, _OFFSETS),
+    ("flat_plate_transmission", None, []),
+])
+def test_wrong_cell_alternatives_belong_to_the_geometry(truth, kind, radius,
+                                                        rivals):
+    """The re-index action and the capped impurity call list the calibration
+    errors a wrong cell could be mistaken for.  Before WP-2004 both named
+    ``refine_sample_displacement`` on every geometry, though the table
+    force-fixes it outside ``bragg_brentano``.
+
+    Read off a whole report, on the abstained branch (a 0.4 % cell error), and
+    through ``suggest_actions``, the other branch's caller.  Each named kind
+    is then freed on a real table.  The capillary with no radius is the one
+    state where it cannot be: the offset is still a possible cause there, and
+    ``CAPILLARY_OFFSET_UNAVAILABLE`` names the field that opens it.
+    """
+    from rietx.params.vector import ParameterTable
+    from rietx.report.layer2 import _POSITION_ACTIONS_BY_GEOMETRY, suggest_actions
+    from rietx.schemas.instrument import Geometry
+
+    structure, ins, data = truth
+    perturbed = structure.model_copy(deep=True)
+    perturbed.phases[0].cell = rx.Cell.cubic(4.1568 * 1.004)
+    ins = ins.model_copy(deep=True)
+    # the axial apertures stay the simulation's, so the cell is the only error
+    ins.geometry = Geometry(kind=kind, goniometer_radius_mm=radius,
+                            axial_sl=ins.geometry.axial_sl,
+                            axial_hl=ins.geometry.axial_hl)
+    expected = ["refine_zero_shift", *rivals]
+
+    report = _report_for(perturbed, ins, data)
+    assert report.abstained_reason
+    mature = suggest_actions(report.attribution, [], report.unmatched, rwp=0.1,
+                             geometry=kind)
+    for actions in (report.suggested_actions, mature):
+        by_kind = {a.kind: a for a in actions}
+        assert by_kind["reindex_or_recheck_cell"].alternatives == expected
+        assert by_kind["add_impurity_phase"].alternatives == [
+            "reindex_or_recheck_cell", *expected]
+
+    paths = dict(_POSITION_ACTIONS_BY_GEOMETRY[kind].values())
+    table = ParameterTable(perturbed, ins)
+    freed = [k for k in expected if table.set_vary([paths[k]], True)]
+    held = _OFFSETS if kind == "debye_scherrer" and radius is None else []
+    assert freed == [k for k in expected if k not in held]
+
+
 def test_exchange_candidate_families_are_pinned():
     """The scan's family list and null table are protocol, not tuning: a
     session that widens them changes what every report can say, so both are
@@ -1460,10 +1569,9 @@ def test_clean_reference_stays_quiet_and_delta_r_calibrates(truth):
     assert row.partner_significance < 5.0    # … nothing riding it (1.6σ)
     assert not any(e.exchangeable for e in ev.exchanges)
     assert "exchangeable" not in report.summary
-    assert "unconstrained" not in report.summary   # softest mode 1.2e-02
     # no clause, no license field: None is the honest empty state (WP-1108)
     assert result.statistics.identifiability_clause is None
-    assert min(m.eigenvalue for m in ev.soft_modes) > 3e-3
+    assert min(m.eigenvalue for m in ev.soft_modes) > 3e-3   # measured 1.2e-02
     # the esd-qualifying trio is quoted together, raw
     assert ev.chi2_reduced == pytest.approx(result.statistics.chi2)
     assert ev.esd_inflation == pytest.approx(result.statistics.esd_inflation)
@@ -1472,14 +1580,43 @@ def test_clean_reference_stays_quiet_and_delta_r_calibrates(truth):
     assert ev.delta_r_intercept == pytest.approx(0.0, abs=0.02)
 
 
+def test_the_soft_mode_listing_accounts_for_what_it_leaves_out():
+    """A soft-mode listing is cut twice: three modes, and loadings above 0.1.
+    What each cut drops can be read off what is kept."""
+    from rietx.optimize.identifiability import (
+        SOFT_MODE_MIN_LOADING,
+        SOFT_MODES_K,
+        soft_modes,
+    )
+
+    rng = np.random.default_rng(5)
+    for n, mix in ((4, 0.9), (12, 0.5), (60, 0.2), (150, 0.0)):
+        jac = rng.standard_normal((400, n))
+        jac[:, 1:] += mix * 5 * jac[:, :1]          # collinear, then diffuse modes
+        paths = [f"p{i}" for i in range(n)]
+        listed = soft_modes(jac, paths)
+        # a column with no leverage adds no mode, so the count is of the others
+        dead = np.column_stack([jac, np.zeros(len(jac))])
+        assert len(soft_modes(dead, [*paths, "dead"], k=n + 1)) == n
+        every = soft_modes(jac, paths, k=n, min_loading=0.0)
+        assert len(listed) == SOFT_MODES_K and len(every) == n
+        eig = [m.eigenvalue for m in every]
+        assert [m.eigenvalue for m in listed] == eig[:SOFT_MODES_K]
+        assert min(eig[SOFT_MODES_K:]) >= listed[-1].eigenvalue
+        for short, whole in zip(listed, every, strict=False):
+            dropped = {p: v for p, v in whole.loadings.items() if p not in short.loadings}
+            assert all(abs(v) < SOFT_MODE_MIN_LOADING for v in dropped.values())
+            assert (1.0 - sum(v * v for v in short.loadings.values())
+                    == pytest.approx(sum(v * v for v in dropped.values()), abs=1e-12))
+
+
 def test_e8_short_window_reports_the_collinear_triangle():
     """The WP-1053 E8 miss, closed at the state that produced it: on 20–56°
     a plan that frees displacement instead of the planted zero converges
     (χ²_red 0.95, Rwp 0.0127) with displacement +0.037 against a truth of 0.
     The report now carries the whole triangle: fitted displacement 119σ from
     null but exchangeable with the held zero (R² = 1.0000), the
-    displacement↔cell soft mode, and the u/v/w combination below comment
-    threshold — the evidence for ``ambiguous`` in a *converged* report."""
+    displacement↔cell soft mode, and the u/v/w combination — the evidence for ``ambiguous`` in a *converged* report."""
     from rietx.strategy.staged import RefinementPlan, Stage
 
     structure, ins, data = _truth(lo=20.0, hi=56.0, seed=23)
@@ -1511,10 +1648,10 @@ def test_e8_short_window_reports_the_collinear_triangle():
                 if {"instrument.geometry.sample_displacement",
                     "phases.0.cell.a"} <= set(m.loadings)]
     assert triangle and triangle[0].eigenvalue < 0.1       # measured 5.8e-02
-    # the u/v/w family combination is below comment level on this window
-    # (measured 6.7e-04 against 1.2e-02 full-range) and earns the sentence
+    # the u/v/w family combination: 6.7e-04 on this window against 1.2e-02 on
+    # the full range, read off the field; the summary has no sentence for it
     assert min(m.eigenvalue for m in ev.soft_modes) < 3e-3
-    assert "unconstrained at" in report.summary
+    assert "unconstrained at" not in report.summary
     # **The identity of the worst pair is platform-robust; its magnitude is
     # not**, and the pre-WP-1110 bar of 0.99 sat inside the spread.  Measured
     # |rho| for u~v: 0.992821 on darwin/arm64, 0.983761 on CI's linux x86-64 —
@@ -1860,3 +1997,49 @@ def test_building_a_report_performs_no_fits(monkeypatch, displaced):
     report = ref.report()
     assert report.identifiability is not None      # it did build the section
     assert report.summary
+
+
+# -- FitReport.unidentified_phase (WP-1942, #349) ---------------------------
+
+
+def _layer0_impurity(report, result):
+    """The add_impurity_phase action layer0_actions gives on the report's own
+    inputs, or None: the surface the record must agree with."""
+    from rietx.report.layer2 import layer0_actions
+
+    ticks = [t for v in result.ticks.values() for t in v]
+    return next((a for a in layer0_actions(report.unmatched, report.attribution,
+                                           ticks=ticks)
+                 if a.kind == "add_impurity_phase"), None)
+
+
+def test_unidentified_phase_agrees_with_layer0_where_the_impurity_fires(truth):
+    structure, ins, data = truth
+    doped = _doped(data)
+    result, model, values = _result_for(structure, ins, doped)
+    report = build_report(result, model=model, values=values, instrument=ins,
+                          structure=structure)
+    record = report.unidentified_phase
+    action = _layer0_impurity(report, result)
+    assert action is not None and record.present
+    assert record.n_foreign >= 1
+    assert record.strongest_two_theta == action.two_theta_range[0]
+    assert abs(record.strongest_two_theta - 29.35) < 0.15
+    assert f"{record.n_foreign} observed peak(s)" in action.rationale
+    assert report.action("add_impurity_phase").two_theta_range[0] == \
+        record.strongest_two_theta
+
+
+def test_unidentified_phase_is_absent_where_the_impurity_does_not_fire(truth):
+    structure, ins, data = truth
+    result, model, values = _result_for(structure, ins, data)
+    report = build_report(result, model=model, values=values, instrument=ins,
+                          structure=structure)
+    assert _layer0_impurity(report, result) is None
+    assert "add_impurity_phase" not in _kinds(report, active_only=False)
+    record = report.unidentified_phase
+    assert record is not None and not record.present
+    assert (record.n_foreign, record.n_shift_matched) == (0, 0)
+    assert record.strongest_two_theta is None
+    # without the model the pass never runs: absent, not "no phase"
+    assert build_report(result).unidentified_phase is None

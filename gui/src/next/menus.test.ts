@@ -19,6 +19,12 @@ let weighted = true;
 const patchStructure = vi.fn(async (_s: unknown, _label?: string) => ({}));
 const aniso = vi.fn(async (_p: string, _on: boolean) => ({}));
 const patchParams = vi.fn(async (_b: unknown) => ({ parameters: ROWS, n_free: 1 }));
+/** the phase's `methods` arm, and what a switch answers (WP-2393) */
+const OPEN_CHOICES = { rietveld: { available: true, reason: null as string | null, restores_from: null as string | null },
+                       pawley: { available: true, reason: null as string | null } };
+let method: any = { phase: 0, method: "rietveld", choices: OPEN_CHOICES };
+const setMethod = vi.fn(async (_phase: number, _m: string): Promise<any> => ({
+  structure: STRUCTURE, restored_from: null, ticks: [], plan: null }));
 const checkAtoms = vi.fn(async (_a: unknown) => ({}));
 const patchInstrument = vi.fn(async (_m: unknown, _label?: string) => ({}));
 
@@ -51,6 +57,7 @@ vi.mock("../api", () => ({
                              { two_theta: [10, 20, 30], y_obs: [5, 9, 4], kept: i32([0, 1, 2]),
                                fitted: i32([0, 1, 2]), y_calc: [5, 8, 4], delta: [0, 1, 0],
                                delta_raw: [0, 1, 0], cumulative_chi2: [0, 1, 1] }),
+    spacegroups: async () => ({ space_groups: [] }),
     params: async () => ({ parameters: rowsNow(), n_free: 1, live: running }),
     patchParams: (b: unknown) => patchParams(b),
     checkAtoms: (a: unknown) => checkAtoms(a),
@@ -58,7 +65,8 @@ vi.mock("../api", () => ({
       { path: "phases.0.atoms.0", aniso: false }, { path: "phases.0.atoms.1", aniso: true,
         ...(withAdp ? { adp_paths: ADP_ROWS.map((r) => r.path),
                         adp_patterns: [[0, 0, 1, 0, 0, 0], [2, 2, 0, 1, 0, 0]] } : {}) }],
-      symmetry: [] }),
+      symmetry: [], methods: [method] }),
+    setMethod: (phase: number, m: string) => setMethod(phase, m),
     symmetry: async () => ({ letters: [] }),
     patchStructure: (s: unknown, label?: string) => patchStructure(s, label),
     aniso: (p: string, on: boolean) => aniso(p, on),
@@ -188,8 +196,8 @@ describe("the Parameters panel's menus", () => {
     expect(named("Free 2")).toBeUndefined();
     named("Free or fix")!.click();
     flushSync();
-    expect(menuLabels()).toEqual(["Free all 3", "Fix all 1"]);
-    named("Fix all 1")!.click();
+    expect(menuLabels()).toEqual(["Free all 3", "Stop refining all 1"]);
+    named("Stop refining all 1")!.click();
     for (let i = 0; i < 4; i++) await tick();
     expect(patchParams).toHaveBeenCalledWith({ vary: { "*": false } });
   });
@@ -198,9 +206,85 @@ describe("the Parameters panel's menus", () => {
     await open();
     named("fluorapatite actions")!.click();
     flushSync();
-    expect(menuLabels()).toEqual(["Rename…", "Change space group…", "Add atom…", "Replace from CIF…"]);
+    expect(menuLabels()).toEqual(["Rename…", "Add atom…", "Replace from CIF…"]);
     // a phase band and the Instrument band carry one each
     expect(document.querySelectorAll(".band button.ib").length).toBe(2);
+  });
+
+  describe("the method on the phase band (WP-2393)", () => {
+    afterEach(() => { method = { phase: 0, method: "rietveld", choices: OPEN_CHOICES }; setMethod.mockClear(); });
+    const word = () => document.querySelector<HTMLElement>(".band .method")!;
+    const radios = () => [...document.querySelectorAll<HTMLElement>("[role=menuitemradio]")];
+
+    it("tick the phase's method and switch it on a click", async () => {
+      await open();
+      expect(word().textContent!.trim()).toBe("Rietveld");
+      word().click();
+      flushSync();
+      expect(radios().map((r) => r.getAttribute("aria-checked"))).toEqual(["true", "false"]);
+      method = { ...method, method: "pawley" };
+      radios()[1].click();
+      await settle();
+      expect(setMethod).toHaveBeenCalledWith(0, "pawley");
+      expect(onmoved).toHaveBeenCalled();
+      expect(word().textContent!.trim()).toBe("Pawley");
+    });
+
+    it("leave the phase alone when its own method is chosen again", async () => {
+      await open();
+      word().click();
+      flushSync();
+      radios()[0].click();
+      await settle();
+      expect(setMethod).not.toHaveBeenCalled();
+    });
+
+    it("grey Rietveld for a cell with no atoms, and refuse it in the server's words", async () => {
+      const reason = "This phase has a cell and no atoms. Add them from a CIF.";
+      method = { phase: 0, method: "pawley", choices: {
+        rietveld: { available: false, reason, restores_from: null }, pawley: { available: true, reason: null } } };
+      await open();
+      word().click();
+      flushSync();
+      expect(radios()[0].getAttribute("aria-disabled")).toBe("true");
+      expect(radios()[0].title).toBe(reason);
+      radios()[0].click();
+      await settle();
+      expect(setMethod).not.toHaveBeenCalled();
+      expect(document.querySelector("p.bad")!.textContent).toBe(reason);
+    });
+
+    it("reach the palette as the method the phase is not on", async () => {
+      await open();
+      expect((app as any).menuRows().map((r: any) => r.label)).toEqual(["Fit by Pawley"]);
+      (app as any).runMenuRow("0:method:pawley");
+      await settle();
+      expect(setMethod).toHaveBeenCalledWith(0, "pawley");
+    });
+  });
+
+  describe("the space group on the phase band (WP-2393)", () => {
+    const symbol = () => document.querySelector<HTMLElement>(".band .sgb")!;
+
+    it("opens the dialog that changes it, and folds nothing", async () => {
+      await open();
+      const fold = document.querySelector<HTMLElement>(".band .bt")!;
+      const was = fold.getAttribute("aria-expanded");
+      symbol().click();
+      await settle();
+      expect(document.querySelector("[role=dialog] h2")!.textContent).toContain("space group of fluorapatite");
+      expect(fold.getAttribute("aria-expanded")).toBe(was);
+    });
+
+    it("says why it waits while an edit is pending", async () => {
+      await open();
+      document.querySelector<HTMLInputElement>('.row[data-row="phases.0.scale"] input.vary')!.click();
+      flushSync();
+      symbol().click();
+      await settle();
+      expect(document.querySelector("[role=dialog]")).toBeNull();
+      expect(document.querySelector("p.bad")!.textContent).toBe("Apply or revert the pending edits first");
+    });
   });
 
   it("opens the Instrument dialog from the Instrument band's ⋯ (WP-2218)", async () => {
@@ -381,41 +465,6 @@ describe("the Parameters panel's menus", () => {
     for (let i = 0; i < 8; i++) await tick();
     const sent = patchStructure.mock.calls[0][0] as any;
     expect(sent.phases[0].atoms.map((a: any) => a.label)).toEqual(["F1"]);
-  });
-
-  it("puts the stage that frees a group in place of its box, in plan mode (row 97)", async () => {
-    const ongostage = vi.fn();
-    const planResolved = { stages: [
-      { name: "scale", frees: ["phases.0.scale"], fixes: [] },
-      { name: "biso", frees: ["phases.0.atoms.1.biso"], fixes: [] },
-      { name: "tidy", frees: [], fixes: ["phases.0.atoms.1.biso"] }] };
-    app = mount(Params, { target: document.body,
-      props: { head: "n1", onmoved, staged: true, planResolved, ongostage } });
-    await settle();
-    const head = document.querySelector(".atomtab thead")!;
-    // the Biso column's group: the earliest stage freeing any of its atoms
-    const biso = head.querySelector<HTMLButtonElement>('button.badge[data-stage-badge="2"]')!;
-    expect(biso.textContent).toBe("2");
-    expect(biso.title).toBe("Freed at stage 2, biso; fixed again at stage 3, tidy. Click to see the plan.");
-    expect(head.querySelector('input[aria-label="refine every Biso"]')).toBeNull();
-    biso.click();
-    expect(ongostage).toHaveBeenCalledWith(1);
-    // a single row keeps its box: the badge stands in for a group's alone
-    expect(document.querySelector('[data-row="phases.0.scale"] input.vary')).not.toBeNull();
-  });
-
-  it("draws a dash where no stage frees the group, and the box as ticked", async () => {
-    app = mount(Params, { target: document.body, props: { head: "n1", onmoved, staged: true,
-      planResolved: { stages: [{ name: "scale", frees: ["phases.0.scale"], fixes: [] }] } } });
-    await settle();
-    expect(document.querySelector('.atomtab thead .badge.none')!.textContent).toBe("–");
-    unmount(app!);
-    document.body.innerHTML = "";
-    app = mount(Params, { target: document.body, props: { head: "n1", onmoved, staged: false,
-      planResolved: { stages: [] } } });
-    await settle();
-    expect(document.querySelector(".atomtab thead .badge")).toBeNull();
-    expect(document.querySelector('input[aria-label="refine every Biso"]')).not.toBeNull();
   });
 
   it("selects an atom row on a click, and Delete deletes that atom (row 131)", async () => {

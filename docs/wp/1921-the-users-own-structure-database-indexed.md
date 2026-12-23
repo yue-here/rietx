@@ -70,6 +70,20 @@ cell 0.2 s. Phase keys at 0.5 % cell tolerance: 149 373 for 136 727
 
 ### Inherited
 
+- **2026-12-20, from the issue triage (#2283): `reduce_cell` returns an unreduced cell,
+  silently, when the input's float64 numbers no longer fix the lattice.** In PR #2325
+  (mustachefeeling, open). Reproduced at `a9c8dc2bb` on macOS arm64: the cell
+  (2504.82, 7962.63, 2757.59 Å, 179.960°, 179.990°, 0.051°) has a NaN gemmi volume and comes
+  back unchanged; a unimodular re-set of (3.9, 12.4, 97.3 Å, 90°, 90°, 90°) with elements up
+  to 763 has a finite volume (120 543.80 Å³ against the lattice's 4705.43) and comes back as
+  a 70 886 Å cell. PR #2325 refuses both shapes with `ValueError` (input volume not finite
+  and positive; returned cell's volume not finite and positive). Its own table leaves 60 of
+  6000 large-element re-sets uncaught, each with a finite volume both ways. Catching those
+  needs a bound on the rounding, the issue's option 3, which is a tier-3 number. The
+  `reduce_cell` half is an indexing call, so it is Mike's (the 2026-12-15 delegation in
+  `docs/rulings.md`). This WP reaches `reduce_cell` through `find(cell=)` (task 1b): read
+  the PR's final diff before that task.
+
 - **2026-12-17, from [2374](2374-the-agent-written-tests-measured.md) (the planted-error
   measurement of the agent-written tests): `_niggli_violation` has three conditions no test
   could be shown to need, and its test lost its independent check (PR #2244).** No open work

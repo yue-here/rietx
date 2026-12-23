@@ -135,6 +135,24 @@ def test_a_lattice_translated_statement_reports_the_structure_it_describes(shift
     np.testing.assert_allclose(y_back, np.asarray(moved.y_calc), rtol=1e-9)
 
 
+def test_the_message_glosses_its_two_terms_once(shifted_statement):
+    # a reading with both translated atoms paired elsewhere: each term's gloss is
+    # written once, however many atoms the message names
+    phase, truth, _, _, (la, o4) = shifted_statement
+    paths = [AMP.format(i) for i in range(len(truth))]
+    reading = D.FittedReading(
+        amplitudes=truth, linear_map=np.eye(len(truth)),
+        shifted={_index(phase, la): (1, 0, 0), _index(phase, o4): (0, 0, -1)},
+        repaired=(_index(phase, la), _index(phase, o4)), largest_pair_distance=0.5)
+    info = RD._lattice_shifted(0, phase, dict(zip(paths, truth)), paths, reading)
+    msg = info.message
+    assert msg.count("child fractions") == 1
+    assert msg.count("units of the child cell's edges") == 1
+    assert msg.count("paired with another image of its species") == 2
+    assert msg.count("to a reference site of its species other than its own") == 1
+    assert f"{la} (1, 0, 0), paired" in msg and f"{o4} (0, 0, -1), paired" in msg
+
+
 def test_an_ordinary_landing_reports_its_parameters_bit_for_bit(shifted_statement):
     phase, truth, _, data, _ = shifted_statement
     _, result = _fit(with_amplitudes(phase, truth), data, AMPS_TOO)

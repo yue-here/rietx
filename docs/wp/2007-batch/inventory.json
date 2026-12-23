@@ -1,38 +1,41 @@
 {
  "counts": {
-  "codes": 50,
+  "codes": 53,
   "codes_by_tier_now": {
-   "unaudited": 45,
-   "3": 3,
-   "1": 2
+   "unaudited": 43,
+   "3": 6,
+   "2": 1,
+   "1": 3
   },
   "codes_by_kind": {
-   "1": 26,
-   "2": 18,
+   "1": 27,
+   "2": 20,
    "3": 6
   },
-  "code_sites": 60,
+  "code_sites": 63,
   "codes_by_proposed_action_tier": {
-   "1": 12,
+   "1": 14,
    "3": 36,
-   "caller": 2
+   "caller": 2,
+   "2": 1
   },
-  "constants": 188,
-  "constants_seen_by_audit_walk": 163,
+  "constants": 195,
+  "constants_seen_by_audit_walk": 169,
   "constants_by_tier_now": {
-   "unaudited": 148,
-   "1": 7,
-   "3": 6,
-   "None": 25,
-   "2": 2
+   "unaudited": 119,
+   "1": 22,
+   "2": 11,
+   "3": 8,
+   "None": 26,
+   "invariant": 9
   },
   "constants_by_role": {
-   "cap": 26,
-   "threshold": 70,
+   "cap": 27,
+   "threshold": 72,
    "tolerance": 22,
    "physics": 8,
-   "enumeration": 9,
-   "arithmetic": 14,
+   "enumeration": 10,
+   "arithmetic": 17,
    "count": 12,
    "budget": 7,
    "numerical floor": 13,
@@ -41,30 +44,35 @@
    "seed": 1
   },
   "constants_by_proposed_tier": {
-   "3": 102,
-   "invariant": 12,
+   "3": 106,
+   "invariant": 16,
    "1": 53,
-   "2": 20,
+   "2": 19,
    "unaudited": 1
   },
   "constants_with_no_reader": 0,
-  "defaults": 32,
+  "defaults": 55,
   "defaults_by_tier_now": {
-   "unaudited": 31,
-   "caller": 1
+   "1": 5,
+   "caller": 20,
+   "unaudited": 19,
+   "3": 1,
+   "2": 4,
+   "invariant": 6
   },
   "defaults_by_proposed_tier": {
-   "caller": 10,
+   "1": 8,
+   "caller": 20,
    "n/a": 2,
    "3": 14,
-   "2": 3,
-   "1": 3
+   "2": 5,
+   "invariant": 6
   },
-  "suggestion_rows": 50,
+  "suggestion_rows": 53,
   "suggestion_rows_by_tier_now": {
-   "unaudited": 47,
-   "3": 1,
-   "1": 2
+   "unaudited": 45,
+   "3": 2,
+   "1": 6
   },
   "action_rows": [
    "rietx.schemas.indexing.PeakList.instrument_undeclared"
@@ -81,7 +89,7 @@
    ],
    "sites": [
     {
-     "where": "src/rietx/indexing/diagnostics.py:1015",
+     "where": "src/rietx/indexing/diagnostics.py:1157",
      "level": "info",
      "function": "extinction_class_diagnostics",
      "guards": [
@@ -113,7 +121,7 @@
    ],
    "sites": [
     {
-     "where": "src/rietx/indexing/diagnostics.py:992",
+     "where": "src/rietx/indexing/diagnostics.py:1134",
      "level": "warning",
      "function": "extinction_class_diagnostics",
      "guards": [
@@ -145,7 +153,7 @@
    ],
    "sites": [
     {
-     "where": "src/rietx/indexing/diagnostics.py:1129",
+     "where": "src/rietx/indexing/diagnostics.py:1272",
      "level": "info",
      "function": "extinction_diagnostics",
      "guards": [
@@ -180,7 +188,7 @@
    ],
    "sites": [
     {
-     "where": "src/rietx/indexing/diagnostics.py:1272",
+     "where": "src/rietx/indexing/diagnostics.py:1419",
      "level": "computed",
      "function": "_prior_diagnostic",
      "guards": [],
@@ -210,7 +218,7 @@
    ],
    "sites": [
     {
-     "where": "src/rietx/indexing/extinction.py:1347",
+     "where": "src/rietx/indexing/extinction.py:1377",
      "level": "error",
      "function": "determine_extinction_symbol",
      "guards": [
@@ -222,7 +230,7 @@
      ]
     },
     {
-     "where": "src/rietx/indexing/extinction.py:1302",
+     "where": "src/rietx/indexing/extinction.py:1331",
      "level": "error",
      "function": "determine_extinction_symbol",
      "guards": [],
@@ -255,7 +263,7 @@
    ],
    "sites": [
     {
-     "where": "src/rietx/indexing/diagnostics.py:1069",
+     "where": "src/rietx/indexing/diagnostics.py:1211",
      "level": "warning",
      "function": "extinction_diagnostics",
      "guards": [
@@ -291,7 +299,7 @@
    ],
    "sites": [
     {
-     "where": "src/rietx/indexing/diagnostics.py:1003",
+     "where": "src/rietx/indexing/diagnostics.py:1145",
      "level": "info",
      "function": "extinction_class_diagnostics",
      "guards": [
@@ -300,7 +308,7 @@
      "constants_in_function": []
     },
     {
-     "where": "src/rietx/indexing/diagnostics.py:1179",
+     "where": "src/rietx/indexing/diagnostics.py:1327",
      "level": "warning",
      "function": "extinction_diagnostics",
      "guards": [
@@ -312,7 +320,7 @@
      ]
     },
     {
-     "where": "src/rietx/indexing/diagnostics.py:1093",
+     "where": "src/rietx/indexing/diagnostics.py:1236",
      "level": "warning",
      "function": "extinction_diagnostics",
      "guards": [
@@ -324,7 +332,7 @@
      ]
     },
     {
-     "where": "src/rietx/indexing/diagnostics.py:1101",
+     "where": "src/rietx/indexing/diagnostics.py:1244",
      "level": "warning",
      "function": "extinction_diagnostics",
      "guards": [
@@ -355,15 +363,15 @@
    "kind_of_row": "code",
    "tier_now": "unaudited",
    "levels": [
-    "computed"
+    "error"
    ],
    "sites": [
     {
-     "where": "src/rietx/indexing/diagnostics.py:896",
-     "level": "computed",
+     "where": "src/rietx/indexing/diagnostics.py:995",
+     "level": "error",
      "function": "index_diagnostics",
      "guards": [
-      "result.best_or_none() is None"
+      "not result.candidates"
      ],
      "constants_in_function": []
     }
@@ -372,15 +380,15 @@
     "rietx/indexing/diagnostics.py"
    ],
    "suggestion_sites": 1,
-   "tests_naming_it": 2,
-   "condition": "Fires whenever `IndexingResult.best_or_none()` returns None: no candidate, or not exactly one candidate graded high without ambiguity partners; warning with candidates, error with none (indexing/diagnostics.py:893-912).",
+   "tests_naming_it": 1,
+   "condition": "Fires when the search lists no candidate (indexing/diagnostics.py, index_diagnostics); error. Since Yue's ruling of 2026-12-22 a list with candidates raises nothing: each row prints its own grade and caveats.",
    "kind": 2,
    "statistic": 1,
-   "threshold": 3,
-   "action": 3,
+   "threshold": "n/a",
+   "action": 1,
    "measured_on": "NIST SRM 660c LaB6 (lab Cu Ka, analyzer); IUCr CPD QPA round-robin qarr lab Cu Ka patterns (one source; corundum SRM 676a, zincite, zircon, brucite, magnetite, fluorite, cpd-1a); APS 11-BM NAC (synchrotron); GSAS-II LabData fluorapatite (lab); hl2 bare position list (unknown phase)",
-   "evidence": "The statistic is arithmetic over the gate's grades (schemas/indexing.py:2245-2263). The threshold is the gate itself: high needs zero caveats and every engine behind the cell (consensus.py:765-769), with INDEX_REFUTING_CAVEATS's split rietx's own (WP-1024, WP-1042). The action withholds the pick and keeps the ranking with every caveat. Unanimity on withholding: yes, none found; on the level: on real data with no measured shift `high` is unreachable by design (shift_allowance_assumed, indexing/CLAUDE.md), so this warning fires on nearly every default run.",
-   "question": "Attention clause 1: a warning that fires on nearly every real-data run tells no fit from another; should the abstention be the record (best_or_none None plus the caveats) and the code fire only where it says something a run can differ on? And is error right for an empty search, which is an answer rather than unreadable values? Separately, best_or_none is reached on default paths: workflow._emit_end's `index_end` event carries its cell (workflow.py:1211), the CLI exit code (cli.py:374) and the GUI's picked row (gui/session.py:2593)."
+   "evidence": "The statistic is a count of zero, so there is no threshold, and the code withholds nothing. Until 2026-12-22 it fired whenever best_or_none() returned None, which was nearly every real-data run.",
+   "question": "Is error the right level for an empty search, which is an answer rather than an unreadable value?"
   },
   {
    "name": "INDEX_BRAVAIS_AMBIGUOUS",
@@ -391,13 +399,16 @@
    ],
    "sites": [
     {
-     "where": "src/rietx/indexing/diagnostics.py:751",
+     "where": "src/rietx/indexing/diagnostics.py:838",
      "level": "warning",
      "function": "candidate_diagnostics",
      "guards": [
       "cand.bravais is not None and (cand.bravais.ambiguous or cand.bravais.methods_disagree)"
      ],
-     "constants_in_function": []
+     "constants_in_function": [
+      "DEFAULT_MIN_VOLUME",
+      "VOLUME_ENVELOPE_SLACK"
+     ]
     }
    ],
    "files": [
@@ -423,7 +434,7 @@
    ],
    "sites": [
     {
-     "where": "src/rietx/indexing/engines.py:2314",
+     "where": "src/rietx/indexing/engines.py:2460",
      "level": "warning",
      "function": "budget_exhausted_diagnostic",
      "guards": [],
@@ -453,7 +464,7 @@
    ],
    "sites": [
     {
-     "where": "src/rietx/indexing/engines.py:2261",
+     "where": "src/rietx/indexing/engines.py:2392",
      "level": "info",
      "function": "candidates_truncated_diagnostic",
      "guards": [],
@@ -483,7 +494,7 @@
    ],
    "sites": [
     {
-     "where": "src/rietx/indexing/diagnostics.py:963",
+     "where": "src/rietx/indexing/diagnostics.py:1105",
      "level": "info",
      "function": "_cell_systematic",
      "guards": [],
@@ -492,11 +503,11 @@
      ]
     },
     {
-     "where": "src/rietx/indexing/diagnostics.py:950",
+     "where": "src/rietx/indexing/diagnostics.py:1093",
      "level": "info",
      "function": "_cell_systematic",
      "guards": [
-      "instrument is None"
+      "instrument is None or instrument.geometry.kind == 'unstated'"
      ],
      "constants_in_function": [
       "BRAGG_BRENTANO_CELL_PPM"
@@ -526,7 +537,7 @@
    ],
    "sites": [
     {
-     "where": "src/rietx/indexing/diagnostics.py:614",
+     "where": "src/rietx/indexing/diagnostics.py:692",
      "level": "error",
      "function": "quality_diagnostics",
      "guards": [
@@ -534,6 +545,7 @@
      ],
      "constants_in_function": [
       "MAX_RELATIVE_SIGMA_Q",
+      "MIN_LINES_PER_DOF",
       "PEAK_MIN_USABLE_LINES"
      ]
     },
@@ -560,7 +572,7 @@
      ]
     },
     {
-     "where": "src/rietx/indexing/trial_error.py:289",
+     "where": "src/rietx/indexing/trial_error.py:308",
      "level": "error",
      "function": "search_trial_error",
      "guards": [
@@ -595,7 +607,7 @@
    ],
    "sites": [
     {
-     "where": "src/rietx/indexing/trial_error.py:567",
+     "where": "src/rietx/indexing/trial_error.py:614",
      "level": "warning",
      "function": "_dominant_zone_probe",
      "guards": [
@@ -632,13 +644,16 @@
    ],
    "sites": [
     {
-     "where": "src/rietx/indexing/diagnostics.py:730",
+     "where": "src/rietx/indexing/diagnostics.py:817",
      "level": "warning",
      "function": "candidate_diagnostics",
      "guards": [
       "cand.ambiguity"
      ],
-     "constants_in_function": []
+     "constants_in_function": [
+      "DEFAULT_MIN_VOLUME",
+      "VOLUME_ENVELOPE_SLACK"
+     ]
     }
    ],
    "files": [
@@ -664,20 +679,23 @@
    ],
    "sites": [
     {
-     "where": "src/rietx/indexing/diagnostics.py:833",
+     "where": "src/rietx/indexing/diagnostics.py:920",
      "level": "warning",
      "function": "candidate_diagnostics",
      "guards": [
-      "lebail is not None and lebail.unmatched_observed"
+      "validation is not None and validation.unmatched_observed"
      ],
-     "constants_in_function": []
+     "constants_in_function": [
+      "DEFAULT_MIN_VOLUME",
+      "VOLUME_ENVELOPE_SLACK"
+     ]
     }
    ],
    "files": [
     "rietx/indexing/diagnostics.py"
    ],
    "suggestion_sites": 1,
-   "tests_naming_it": 0,
+   "tests_naming_it": 1,
    "condition": "Fires on any validated candidate whose Pawley validation leaves at least one observed peak with no calculated reflection nearby (`lebail.unmatched_observed > 0`, indexing/diagnostics.py:833).",
    "kind": 2,
    "statistic": 3,
@@ -696,7 +714,7 @@
    ],
    "sites": [
     {
-     "where": "src/rietx/indexing/engines.py:1329",
+     "where": "src/rietx/indexing/engines.py:1352",
      "level": "info",
      "function": "inlier_retry_diagnostic",
      "guards": [],
@@ -730,7 +748,7 @@
    ],
    "sites": [
     {
-     "where": "src/rietx/indexing/diagnostics.py:881",
+     "where": "src/rietx/indexing/diagnostics.py:980",
      "level": "warning",
      "function": "index_diagnostics",
      "guards": [
@@ -762,7 +780,7 @@
    ],
    "sites": [
     {
-     "where": "src/rietx/indexing/diagnostics.py:914",
+     "where": "src/rietx/indexing/diagnostics.py:1003",
      "level": "warning",
      "function": "index_diagnostics",
      "guards": [
@@ -794,7 +812,7 @@
    ],
    "sites": [
     {
-     "where": "src/rietx/indexing/diagnostics.py:622",
+     "where": "src/rietx/indexing/diagnostics.py:706",
      "level": "warning",
      "function": "quality_diagnostics",
      "guards": [
@@ -803,6 +821,7 @@
      ],
      "constants_in_function": [
       "MAX_RELATIVE_SIGMA_Q",
+      "MIN_LINES_PER_DOF",
       "PEAK_MIN_USABLE_LINES"
      ]
     }
@@ -830,13 +849,16 @@
    ],
    "sites": [
     {
-     "where": "src/rietx/indexing/diagnostics.py:790",
+     "where": "src/rietx/indexing/diagnostics.py:877",
      "level": "computed",
      "function": "candidate_diagnostics",
      "guards": [
       "in_window > 0 or outside > 0"
      ],
-     "constants_in_function": []
+     "constants_in_function": [
+      "DEFAULT_MIN_VOLUME",
+      "VOLUME_ENVELOPE_SLACK"
+     ]
     }
    ],
    "files": [
@@ -902,7 +924,7 @@
    ],
    "sites": [
     {
-     "where": "src/rietx/indexing/engines.py:2218",
+     "where": "src/rietx/indexing/engines.py:2349",
      "level": "warning",
      "function": "incomplete_diagnostic",
      "guards": [],
@@ -915,7 +937,7 @@
     "rietx/indexing/engines.py"
    ],
    "suggestion_sites": 1,
-   "tests_naming_it": 2,
+   "tests_naming_it": 3,
    "condition": "Fires when an engine stopped before exhausting a system: its per-system budget (DEFAULT_BUDGET_SECONDS 30 s), a grid size cap, or the run's ceiling or a cancel (indexing/engines.py:2218).",
    "kind": 1,
    "statistic": 1,
@@ -934,7 +956,7 @@
    ],
    "sites": [
     {
-     "where": "src/rietx/indexing/engines.py:1311",
+     "where": "src/rietx/indexing/engines.py:1334",
      "level": "info",
      "function": "shift_allowance_diagnostic",
      "guards": [],
@@ -947,7 +969,7 @@
     "rietx/indexing/engines.py"
    ],
    "suggestion_sites": 1,
-   "tests_naming_it": 4,
+   "tests_naming_it": 3,
    "condition": "Fires when no shift was measured or declared and the search added an assumed allowance in quadrature to every sigma: the picked list's lower-quartile FWHM where widths were measured, else DEFAULT_UNKNOWN_SHIFT_DEG (0.05 deg) (indexing/engines.py:1311, :1264-1267).",
    "kind": 1,
    "statistic": 3,
@@ -966,7 +988,7 @@
    ],
    "sites": [
     {
-     "where": "src/rietx/indexing/diagnostics.py:655",
+     "where": "src/rietx/indexing/diagnostics.py:741",
      "level": "warning",
      "function": "quality_diagnostics",
      "guards": [
@@ -975,6 +997,7 @@
      ],
      "constants_in_function": [
       "MAX_RELATIVE_SIGMA_Q",
+      "MIN_LINES_PER_DOF",
       "PEAK_MIN_USABLE_LINES"
      ]
     }
@@ -1002,7 +1025,7 @@
    ],
    "sites": [
     {
-     "where": "src/rietx/indexing/engines.py:1362",
+     "where": "src/rietx/indexing/engines.py:1439",
      "level": "info",
      "function": "shift_from_pairs_diagnostic",
      "guards": [],
@@ -1032,7 +1055,7 @@
    ],
    "sites": [
     {
-     "where": "src/rietx/indexing/diagnostics.py:668",
+     "where": "src/rietx/indexing/diagnostics.py:754",
      "level": "warning",
      "function": "quality_diagnostics",
      "guards": [
@@ -1041,6 +1064,7 @@
      ],
      "constants_in_function": [
       "MAX_RELATIVE_SIGMA_Q",
+      "MIN_LINES_PER_DOF",
       "PEAK_MIN_USABLE_LINES"
      ]
     }
@@ -1068,7 +1092,7 @@
    ],
    "sites": [
     {
-     "where": "src/rietx/indexing/engines.py:2279",
+     "where": "src/rietx/indexing/engines.py:2410",
      "level": "info",
      "function": "single_engine_diagnostic",
      "guards": [],
@@ -1098,13 +1122,16 @@
    ],
    "sites": [
     {
-     "where": "src/rietx/indexing/diagnostics.py:814",
+     "where": "src/rietx/indexing/diagnostics.py:901",
      "level": "warning",
      "function": "candidate_diagnostics",
      "guards": [
       "refuting"
      ],
-     "constants_in_function": []
+     "constants_in_function": [
+      "DEFAULT_MIN_VOLUME",
+      "VOLUME_ENVELOPE_SLACK"
+     ]
     }
    ],
    "files": [
@@ -1130,7 +1157,7 @@
    ],
    "sites": [
     {
-     "where": "src/rietx/indexing/diagnostics.py:923",
+     "where": "src/rietx/indexing/diagnostics.py:1013",
      "level": "info",
      "function": "index_diagnostics",
      "guards": [
@@ -1143,7 +1170,7 @@
     "rietx/indexing/diagnostics.py"
    ],
    "suggestion_sites": 1,
-   "tests_naming_it": 1,
+   "tests_naming_it": 3,
    "condition": "Fires when some crystal system is missing from `systems_searched` (indexing/diagnostics.py:923).",
    "kind": 1,
    "statistic": 1,
@@ -1162,9 +1189,9 @@
    ],
    "sites": [
     {
-     "where": "src/rietx/indexing/workflow.py:560",
+     "where": "src/rietx/indexing/workflow.py:574",
      "level": "warning",
-     "function": "validate_by_lebail",
+     "function": "validate_by_pawley",
      "guards": [],
      "constants_in_function": [
       "ABSENT_SIGMA",
@@ -1188,36 +1215,136 @@
    "question": "Should a raised validation fit cap (like `not_validated`) rather than refute, matching its own explanation and WP-2076's 'a raised fit is no evidence'; and should 'diverged', which is a measurement, stay refuting as a separate caveat?"
   },
   {
-   "name": "INDEX_VOLUME_UNPHYSICAL",
+   "name": "INDEX_VOLUME_TOO_LARGE",
    "kind_of_row": "code",
-   "tier_now": "unaudited",
+   "tier_now": 3,
    "levels": [
     "warning"
    ],
    "sites": [
     {
-     "where": "src/rietx/indexing/diagnostics.py:845",
+     "where": "src/rietx/indexing/diagnostics.py:948",
      "level": "warning",
      "function": "candidate_diagnostics",
      "guards": [
-      "'volume_unphysical' in cand.confidence_caveats"
+      "'volume_too_large' in cand.confidence_caveats"
      ],
-     "constants_in_function": []
+     "constants_in_function": [
+      "DEFAULT_MIN_VOLUME",
+      "VOLUME_ENVELOPE_SLACK"
+     ]
     }
    ],
    "files": [
     "rietx/indexing/diagnostics.py"
    ],
    "suggestion_sites": 1,
-   "tests_naming_it": 0,
-   "condition": "Fires on a candidate carrying `volume_unphysical`: volume below DEFAULT_MIN_VOLUME (15 A^3) or above VOLUME_ENVELOPE_SLACK (1.5) times Smith's (1977) envelope for its system (consensus.py:724-727; indexing/diagnostics.py:845).",
+   "tests_naming_it": 1,
+   "condition": "Fires on a candidate carrying `volume_too_large`: its volume is over VOLUME_ENVELOPE_SLACK (1.5) times Smith's (1977) volume estimate from the N-th line for its system (consensus.py:730-731; indexing/diagnostics.py:889). The search ceiling applies the same bound, so it fires only on a cell a declared max_volume let past it.",
    "kind": 2,
    "statistic": 2,
    "threshold": 3,
    "action": 3,
-   "measured_on": "IUCr CPD QPA round-robin qarr lab Cu Ka patterns (one source; corundum SRM 676a, zincite, zircon, brucite, magnetite, fluorite, cpd-1a); GSAS-II LabData fluorapatite (lab) (WP-1045 slack).",
-   "evidence": "The envelope is Smith's (1977) mean-line volume estimate; 15 A^3 and the 1.5 slack are rietx's (WP-1045). **Demotes a candidate:** `volume_unphysical` is refuting, so the cell grades low. Unanimity: yes below 15 A^3 (no lattice); no above the envelope, since Smith's estimate excludes true cells below 0.71 line-completeness by its own calibration and a caller who widened max_volume for a large cell is a named dissenter.",
-   "question": "Should the upper arm (above 1.5 x Smith's envelope) cap rather than refute, keeping refutation for the sub-atomic lower arm?"
+   "measured_on": "Smith's (1977) own calibration, about 40 triclinic patterns; no rietx family measures how often a true cell fires it.",
+   "evidence": "Current tier 3, approved 2026-12-03 (Yue's ruling B on #1999, WP-2249): the caveat caps at medium and refutes nothing. By quality.volume_envelope's reading Smith's estimate is 1.40·p times the true volume, so a true cell passes 1.5 times it whenever fewer than about half its possible lines were picked. The statistic is Smith's cited estimate; the 1.5 is tiered on VOLUME_ENVELOPE_SLACK's row. Replaces the large side of INDEX_VOLUME_UNPHYSICAL's 2026-11-16 judgement, whose question the ruling answered.",
+   "question": ""
+  },
+  {
+   "name": "INDEX_VOLUME_TOO_SMALL",
+   "kind_of_row": "code",
+   "tier_now": 3,
+   "levels": [
+    "warning"
+   ],
+   "sites": [
+    {
+     "where": "src/rietx/indexing/diagnostics.py:933",
+     "level": "warning",
+     "function": "candidate_diagnostics",
+     "guards": [
+      "'volume_too_small' in cand.confidence_caveats"
+     ],
+     "constants_in_function": [
+      "DEFAULT_MIN_VOLUME",
+      "VOLUME_ENVELOPE_SLACK"
+     ]
+    }
+   ],
+   "files": [
+    "rietx/indexing/diagnostics.py"
+   ],
+   "suggestion_sites": 1,
+   "tests_naming_it": 1,
+   "condition": "Fires on a candidate carrying `volume_too_small`: its volume is below engines.DEFAULT_MIN_VOLUME (15 Å³), the fixed floor and never the caller's min_volume (consensus.py:728-729; indexing/diagnostics.py:874). Every engine drops a cell under the spec's min_volume, so it fires only when a caller lowered that.",
+   "kind": 2,
+   "statistic": 1,
+   "threshold": 3,
+   "action": 3,
+   "measured_on": "A synthetic bcc Fe line list (WP-2249), and arithmetic on one-atom metal cells: the primitive cells of fcc Cu and bcc Fe are about 11.8 Å³.",
+   "evidence": "Current tier 3, approved 2026-12-03 (Yue's ruling B on #1999, WP-2249): the caveat caps at medium and refutes nothing, since the one-atom primitive cell of Cu or Fe sits under the floor and is real. The volume is arithmetic; the 15 Å³ is tiered on DEFAULT_MIN_VOLUME's row. Replaces the small side of INDEX_VOLUME_UNPHYSICAL's 2026-11-16 judgement.",
+   "question": "The caveat tests the fixed 15 Å³, so a caller who lowered min_volume to find a small cell has every such cell capped at medium. Testing the caller's min_volume instead would make it fire on no engine's cell, since the engines drop everything under that. Should a lowered floor silence the caveat (WP-2007 § Inherited, 2026-12-03)?"
+  },
+  {
+   "name": "INDEX_WEAK_LINE_RETRY",
+   "kind_of_row": "code",
+   "tier_now": 2,
+   "levels": [
+    "info"
+   ],
+   "sites": [
+    {
+     "where": "src/rietx/indexing/engines.py:1419",
+     "level": "info",
+     "function": "weak_line_retry_diagnostic",
+     "guards": [],
+     "constants_in_function": [
+      "WEAK_LINE_RETRY_FLOOR"
+     ]
+    }
+   ],
+   "files": [
+    "rietx/indexing/engines.py"
+   ],
+   "suggestion_sites": 1,
+   "tests_naming_it": 1,
+   "condition": "Fires when the full list, inlier retry included, ends with no lattice MIN_AGREEMENT (2) engines agree on, the search was not stopped, the caller declared no n_unindexed, and WEAK_LINE_RETRY_FLOOR (5 % of the strongest) sets at least one line aside; the run then searches again on the kept lines (workflow.py:1144-1183; indexing/engines.py:1416).",
+   "kind": 1,
+   "statistic": 1,
+   "threshold": 2,
+   "action": 2,
+   "measured_on": "WP-2078: 19 lists, 23 runs at preset full, among them a molybdenum + trace-oxide fixture, 11-BM LaB6 + cBN and SRM 660c LaB6.",
+   "evidence": "Current tier 2 with no dated approval. The trigger is arithmetic on the corroboration count. The action is the second attempt of Bergmann, Le Bail, Shirley & Zlokazov (2004): removing weak lines is worth a try when the full list gives no clear answer. Yue ruled its shape on 2026-11-13 (a retry, never a floor before every search). Its candidates replace the full list's only on agreement, so they replace a list with no agreed lattice, and the diagnostic says which list they came from. Measured: it fired on the trace-oxide fixture (truth ranked first, medium) and on LaB6 + cBN (no candidate either way), and stayed silent on every run whose truth ranked first. Dissenter considered: McMaille's default run lost its answer under the floor in Bergmann's Table 5, but that was a floor before every search.",
+   "question": "The code row carries tier 2 with no dated approval, and a code row's approval is the maintainer's; under the 2026-12-15 delegation it is Mike's. Approve tier 2 as it stands?"
+  },
+  {
+   "name": "K_SEARCH_PARTNER",
+   "kind_of_row": "code",
+   "tier_now": 1,
+   "levels": [
+    "info"
+   ],
+   "sites": [
+    {
+     "where": "src/rietx/indexing/kvector.py:1562",
+     "level": "info",
+     "function": "kvector_equivalents",
+     "guards": [],
+     "constants_in_function": []
+    }
+   ],
+   "files": [
+    "rietx/indexing/kvector.py"
+   ],
+   "suggestion_sites": 1,
+   "tests_naming_it": 1,
+   "condition": "Fires once per image of a propagation vector k under a near-symmetry of the cell's metric, within the caller's tol, that no star arm, -k or G - k relates to k (indexing/kvector.py:1562, kvector_equivalents).",
+   "kind": 2,
+   "statistic": 1,
+   "threshold": "caller",
+   "action": 1,
+   "measured_on": "Synthetic: a pseudo-tetragonal Pnma cell (5.74 x 7.70 x 5.54 Å, tol 0.08) and its 6.40 Å control, ten planted satellites, seeds 0-2 (tests/test_indexing_kvector.py, V6).",
+   "evidence": "Current tier 1 (WP-1418, the contributor's row). W G Wᵀ against G is arithmetic on the cell alone, and the code lists the partner as one equivalence row without saying which k is right (Mighell & Santoro 1975, one rank over). The tolerance is the caller's argument.",
+   "question": ""
   },
   {
    "name": "LAUE_CLASS_NOT_SEPARABLE",
@@ -1228,7 +1355,7 @@
    ],
    "sites": [
     {
-     "where": "src/rietx/indexing/diagnostics.py:1115",
+     "where": "src/rietx/indexing/diagnostics.py:1258",
      "level": "info",
      "function": "extinction_diagnostics",
      "guards": [
@@ -1263,7 +1390,7 @@
    ],
    "sites": [
     {
-     "where": "src/rietx/indexing/diagnostics.py:214",
+     "where": "src/rietx/indexing/diagnostics.py:212",
      "level": "warning",
      "function": "peak_diagnostics",
      "guards": [
@@ -1298,7 +1425,7 @@
    ],
    "sites": [
     {
-     "where": "src/rietx/indexing/diagnostics.py:177",
+     "where": "src/rietx/indexing/diagnostics.py:181",
      "level": "info",
      "function": "peak_diagnostics",
      "guards": [
@@ -1314,7 +1441,7 @@
     "rietx/indexing/diagnostics.py"
    ],
    "suggestion_sites": 1,
-   "tests_naming_it": 1,
+   "tests_naming_it": 2,
    "condition": "Fires on weak components within PEAK_AXIAL_TAIL_MAX_FWHM (3.5) FWHM of a stronger group-mate on the side axial divergence points (indexing/diagnostics.py:177).",
    "kind": 2,
    "statistic": 3,
@@ -1327,22 +1454,17 @@
   {
    "name": "PEAK_CONTAMINATION_LINE",
    "kind_of_row": "code",
-   "tier_now": "unaudited",
+   "tier_now": 3,
    "levels": [
     "info"
    ],
    "sites": [
     {
-     "where": "src/rietx/indexing/diagnostics.py:204",
+     "where": "src/rietx/indexing/diagnostics.py:273",
      "level": "info",
-     "function": "peak_diagnostics",
-     "guards": [
-      "ghosts"
-     ],
-     "constants_in_function": [
-      "PEAK_MIN_USABLE_LINES",
-      "PEAK_WIDTH_BOUND_FACTORS"
-     ]
+     "function": "contamination_diagnostics",
+     "guards": [],
+     "constants_in_function": []
     }
    ],
    "files": [
@@ -1356,7 +1478,7 @@
    "threshold": 3,
    "action": 3,
    "measured_on": "17 bundled monochromated patterns (20 flags to none after the joint rule, WP-1442); IUCr CPD QPA round-robin qarr lab Cu Ka patterns (one source; corundum SRM 676a, zincite, zircon, brucite, magnetite, fluorite, cpd-1a).",
-   "evidence": "The Kbeta and W Lalpha positions are emission physics; the joint ratio rule and the GHOST_* numbers are rietx's (WP-2002 B13 proposes their tiers here). **Removes a line:** both flags are in PEAK_UNUSABLE_FLAGS, excluded and never subtracted. Unanimity: yes for a confirmed common-ratio leak, none found.",
+   "evidence": "Yue kept the exclusion on 2026-12-22 (tier 3, dated that day in _audit.py), with the domain stated: tested only on copper lab data, detection proven only on simulated leaks. The code names each line, its parent, the ratio and the call that keeps it, on the peak list and on the indexing result.",
    "question": ""
   },
   {
@@ -1368,7 +1490,7 @@
    ],
    "sites": [
     {
-     "where": "src/rietx/indexing/diagnostics.py:247",
+     "where": "src/rietx/indexing/diagnostics.py:311",
      "level": "info",
      "function": "_false_line_diagnostic",
      "guards": [],
@@ -1398,7 +1520,7 @@
    ],
    "sites": [
     {
-     "where": "src/rietx/indexing/diagnostics.py:402",
+     "where": "src/rietx/indexing/diagnostics.py:466",
      "level": "info",
      "function": "_width_diagnostics",
      "guards": [
@@ -1433,7 +1555,7 @@
    ],
    "sites": [
     {
-     "where": "src/rietx/indexing/diagnostics.py:191",
+     "where": "src/rietx/indexing/diagnostics.py:198",
      "level": "info",
      "function": "peak_diagnostics",
      "guards": [
@@ -1468,7 +1590,7 @@
    ],
    "sites": [
     {
-     "where": "src/rietx/indexing/diagnostics.py:97",
+     "where": "src/rietx/indexing/diagnostics.py:99",
      "level": "warning",
      "function": "peak_diagnostics",
      "guards": [
@@ -1503,7 +1625,7 @@
    ],
    "sites": [
     {
-     "where": "src/rietx/indexing/diagnostics.py:131",
+     "where": "src/rietx/indexing/diagnostics.py:133",
      "level": "warning",
      "function": "peak_diagnostics",
      "guards": [
@@ -1538,7 +1660,7 @@
    ],
    "sites": [
     {
-     "where": "src/rietx/indexing/diagnostics.py:350",
+     "where": "src/rietx/indexing/diagnostics.py:414",
      "level": "info",
      "function": "_bound_diagnostics",
      "guards": [
@@ -1573,7 +1695,7 @@
    ],
    "sites": [
     {
-     "where": "src/rietx/indexing/diagnostics.py:319",
+     "where": "src/rietx/indexing/diagnostics.py:383",
      "level": "info",
      "function": "_bound_diagnostics",
      "guards": [
@@ -1608,7 +1730,7 @@
    ],
    "sites": [
     {
-     "where": "src/rietx/indexing/diagnostics.py:637",
+     "where": "src/rietx/indexing/diagnostics.py:723",
      "level": "computed",
      "function": "quality_diagnostics",
      "guards": [
@@ -1616,6 +1738,7 @@
      ],
      "constants_in_function": [
       "MAX_RELATIVE_SIGMA_Q",
+      "MIN_LINES_PER_DOF",
       "PEAK_MIN_USABLE_LINES"
      ]
     }
@@ -1643,7 +1766,7 @@
    ],
    "sites": [
     {
-     "where": "src/rietx/indexing/diagnostics.py:412",
+     "where": "src/rietx/indexing/diagnostics.py:476",
      "level": "info",
      "function": "_width_diagnostics",
      "guards": [
@@ -1678,7 +1801,7 @@
    ],
    "sites": [
     {
-     "where": "src/rietx/indexing/diagnostics.py:109",
+     "where": "src/rietx/indexing/diagnostics.py:111",
      "level": "warning",
      "function": "peak_diagnostics",
      "guards": [
@@ -1713,7 +1836,7 @@
    ],
    "sites": [
     {
-     "where": "src/rietx/indexing/diagnostics.py:120",
+     "where": "src/rietx/indexing/diagnostics.py:122",
      "level": "info",
      "function": "peak_diagnostics",
      "guards": [
@@ -1748,7 +1871,7 @@
    ],
    "sites": [
     {
-     "where": "src/rietx/indexing/diagnostics.py:144",
+     "where": "src/rietx/indexing/diagnostics.py:146",
      "level": "info",
      "function": "peak_diagnostics",
      "guards": [
@@ -1783,7 +1906,7 @@
    ],
    "sites": [
     {
-     "where": "src/rietx/indexing/diagnostics.py:158",
+     "where": "src/rietx/indexing/diagnostics.py:160",
      "level": "info",
      "function": "peak_diagnostics",
      "guards": [
@@ -1818,7 +1941,7 @@
    ],
    "sites": [
     {
-     "where": "src/rietx/indexing/diagnostics.py:483",
+     "where": "src/rietx/indexing/diagnostics.py:547",
      "level": "warning",
      "function": "refinement_width_diagnostics",
      "guards": [],
@@ -1828,7 +1951,7 @@
      ]
     },
     {
-     "where": "src/rietx/indexing/diagnostics.py:389",
+     "where": "src/rietx/indexing/diagnostics.py:453",
      "level": "warning",
      "function": "_width_diagnostics",
      "guards": [
@@ -1844,7 +1967,7 @@
     "rietx/indexing/diagnostics.py"
    ],
    "suggestion_sites": 2,
-   "tests_naming_it": 2,
+   "tests_naming_it": 4,
    "condition": "Fires when the median FWHM of the PEAK_WIDTH_CENSUS_N (12) most prominent lines differs from the instrument law's (indexing path) or the fitted model's (refinement path) by WIDTH_MISMATCH_RATIO (3) or more either way (indexing/diagnostics.py:389, :483).",
    "kind": 3,
    "statistic": 3,
@@ -2023,7 +2146,7 @@
   },
   {
    "name": "rietx.indexing.diagnostics.WIDTH_MISMATCH_RATIO",
-   "where": "src/rietx/indexing/diagnostics.py:68",
+   "where": "src/rietx/indexing/diagnostics.py:70",
    "shape": "scalar",
    "value": "3.0",
    "n_numbers": 1,
@@ -2044,7 +2167,7 @@
   },
   {
    "name": "rietx.indexing.diagnostics.LAB_LINE_TOLERANCE_ANGSTROM",
-   "where": "src/rietx/indexing/diagnostics.py:499",
+   "where": "src/rietx/indexing/diagnostics.py:563",
    "shape": "scalar",
    "value": "0.0005",
    "n_numbers": 1,
@@ -2063,7 +2186,7 @@
   },
   {
    "name": "rietx.indexing.diagnostics.BRAGG_BRENTANO_CELL_PPM",
-   "where": "src/rietx/indexing/diagnostics.py:699",
+   "where": "src/rietx/indexing/diagnostics.py:785",
    "shape": "scalar",
    "value": "85.0",
    "n_numbers": 1,
@@ -2190,7 +2313,7 @@
    "n_numbers": 1,
    "walked_by_audit": true,
    "cites": [],
-   "tier_now": "unaudited",
+   "tier_now": 2,
    "read_by": [
     "indexing.dichotomy._stage_edges"
    ],
@@ -2198,8 +2321,8 @@
    "decides": "The top-level grid step, 0.4 Angstrom in a principal d-spacing, of the dichotomy's staged grid (dichotomy.py:129, _stage_edges at :595).",
    "measured_on": "not measured",
    "proposed": 2,
-   "evidence": "Altomare et al. (2019), International Tables Vol. H ch. 3.4 section 3.4.3.1.5, the DICVOL step the module cites (dichotomy.py:6, :128).",
-   "question": "Is the grid step answer-invariant (the pruning below it is exact), which would make it invariant rather than tier 2 once a test shows it?"
+   "evidence": "Altomare et al. (2019), International Tables Vol. H ch. 3.4 section 3.4.3.1.5, the DICVOL step the module cites (dichotomy.py:6, :128). Tier 2 since the 2026-12-22 ruling; invariant would need a test nobody has written.",
+   "question": ""
   },
   {
    "name": "rietx.indexing.dichotomy.ANGLE_STEP_DEG",
@@ -2209,7 +2332,7 @@
    "n_numbers": 1,
    "walked_by_audit": true,
    "cites": [],
-   "tier_now": "unaudited",
+   "tier_now": 2,
    "read_by": [
     "indexing.dichotomy._stage_edges"
    ],
@@ -2434,7 +2557,7 @@
    "cites": [
     "WP-1519"
    ],
-   "tier_now": "unaudited",
+   "tier_now": "invariant",
    "read_by": [
     "indexing.engines._dedup_groups"
    ],
@@ -2472,41 +2595,45 @@
    "n_numbers": 1,
    "walked_by_audit": true,
    "cites": [],
-   "tier_now": "unaudited",
+   "tier_now": 2,
    "read_by": [
     "indexing.engines.<module or class body>"
    ],
    "role": "threshold",
    "decides": "The longest principal d-spacing a search considers, the upper edge of the box every engine searches (engines.py:103).",
    "measured_on": "bethanechol published peak sets (longest axis 15.9 Å)",
-   "proposed": 3,
-   "evidence": "rietx's own: the comment justifies 25 Å by small-molecule organics and the bethanechol benchmark's 15.9 Å axis, one family. A cell with a longer axis is never found and the result does not say the box excluded it beyond spec_notes.",
-   "question": "Is there an indexing program default for the longest axis in the repo's survey (docs/practice.md has none), and should a run whose envelope exceeds the box say so (engines.py:103)?"
+   "proposed": 2,
+   "evidence": "DICVOL06 AMAX, BMAX and CMAX default to 25 Å and TREOR90 CEM = 25 Å (docs/practice.md § The search domain an indexing program starts from), tier 2 since the 2026-12-22 ruling.",
+   "question": ""
   },
   {
    "name": "rietx.indexing.engines.DEFAULT_MIN_VOLUME",
-   "where": "src/rietx/indexing/engines.py:107",
+   "where": "src/rietx/indexing/engines.py:110",
    "shape": "scalar",
    "value": "15.0",
    "n_numbers": 1,
    "walked_by_audit": true,
-   "cites": [],
+   "cites": [
+    "WP-2249"
+   ],
    "tier_now": "unaudited",
    "read_by": [
     "indexing.consensus.caveats_for",
+    "indexing.diagnostics.candidate_diagnostics",
     "indexing.engines.<module or class body>",
-    "indexing.engines.from_formula"
+    "indexing.engines.from_formula",
+    "schemas.indexing._split_legacy_volume_caveat"
    ],
    "role": "threshold",
    "decides": "The smallest cell volume a search reports; engines drop a fitted cell below 15 Å³ (engines.py:107, trial_error.py:518, svd.py:969).",
    "measured_on": "not measured",
    "proposed": 3,
-   "evidence": "Stated as physics (smaller than one atom's exclusion volume) but the comparison is on the fitted cell in its searched system and centring, so a one-atom primitive metallic cell (about 11.8 Å³ for Cu or Fe, by recall) would be refused in a triclinic or rhombohedral-primitive search while its centred cubic description passes. No test or source in the repo bounds the value.",
-   "question": "Is the floor physics (tier 1) as the comment claims, given that primitive cells of common metals sit below it and are only found through a centred setting (engines.py:107)?"
+   "evidence": "Stated as physics (smaller than one atom's exclusion volume) but the comparison is on the fitted cell in its searched system and centring, so a one-atom primitive metallic cell (about 11.8 Å³ for Cu or Fe, by recall) would be refused in a triclinic or rhombohedral-primitive search while its centred cubic description passes. No test or source in the repo bounds the value. 2026-12-19: Yue's ruling of 2026-12-03 (#1999) rests on one-atom cells under 15 Å³ being real, so the floor is not physics and the tier-1 reading is answered no; the code comment is corrected to match.",
+   "question": "Answered in part by Yue's 2026-12-03 ruling: the floor is not physics. Still open: whether the volume_too_small caveat should test the caller's min_volume (that code's question)."
   },
   {
    "name": "rietx.indexing.engines.DEFAULT_SEARCH_LINES",
-   "where": "src/rietx/indexing/engines.py:140",
+   "where": "src/rietx/indexing/engines.py:143",
    "shape": "scalar",
    "value": "20",
    "n_numbers": 1,
@@ -2515,7 +2642,7 @@
     "Tomiyasu 2014",
     "WP-1039"
    ],
-   "tier_now": "unaudited",
+   "tier_now": 2,
    "read_by": [
     "indexing.engines.<module or class body>"
    ],
@@ -2528,7 +2655,7 @@
   },
   {
    "name": "rietx.indexing.engines.SEARCH_POOL_MULTIPLE",
-   "where": "src/rietx/indexing/engines.py:164",
+   "where": "src/rietx/indexing/engines.py:167",
    "shape": "scalar",
    "value": "2",
    "n_numbers": 1,
@@ -2549,7 +2676,7 @@
   },
   {
    "name": "rietx.indexing.engines.DEFAULT_N_UNINDEXED",
-   "where": "src/rietx/indexing/engines.py:173",
+   "where": "src/rietx/indexing/engines.py:176",
    "shape": "scalar",
    "value": "2",
    "n_numbers": 1,
@@ -2565,12 +2692,12 @@
    "decides": "How many driven lines a cell may leave unindexed and still be accepted on the default first pass, and on a list with no anchor (engines.py:173, SearchSpec.miss_budget).",
    "measured_on": "not measured as a value; the inlier retry's measurements are on synthetic Si",
    "proposed": 3,
-   "evidence": "The comment cites DICVOL06's reported gain from an impurity tolerance but names no DICVOL default count, and Bergmann et al. (2004) record manual runs tolerating 8-10 unindexed lines (docs/practice.md:717). The value 2 is rietx's own, with the failure case stated (more off-lattice lines than the cap complete as no cell, fixed by the inlier retry).",
-   "question": "Does DICVOL06's manual give a default count of impurity lines (dicvol06.inf), which would make the default tier 2 if 2 sits inside the programs' range (engines.py:173)?"
+   "evidence": "rietx's own. DICVOL06's N_IMP is the user's and its input description states no default; TREOR90's NIX = 1 is a stop rule on the lines left unindexed (docs/practice.md § The search domain an indexing program starts from). Two sits outside the one program default read.",
+   "question": ""
   },
   {
    "name": "rietx.indexing.engines.INLIER_FRACTION",
-   "where": "src/rietx/indexing/engines.py:205",
+   "where": "src/rietx/indexing/engines.py:208",
    "shape": "scalar",
    "value": "0.6",
    "n_numbers": 1,
@@ -2593,8 +2720,32 @@
    "question": ""
   },
   {
+   "name": "rietx.indexing.engines.WEAK_LINE_RETRY_FLOOR",
+   "where": "src/rietx/indexing/engines.py:223",
+   "shape": "scalar",
+   "value": "0.05",
+   "n_numbers": 1,
+   "walked_by_audit": true,
+   "cites": [
+    "Shirley & Zlokazov (2004",
+    "WP-2078"
+   ],
+   "tier_now": 2,
+   "read_by": [
+    "indexing.engines.weak_line_floor",
+    "indexing.engines.weak_line_retry_diagnostic",
+    "indexing.workflow._spec_notes"
+   ],
+   "role": "threshold",
+   "decides": "The fraction of the strongest usable line's intensity below which the weak-line retry sets a line aside (engines.py:220, weak_line_floor).",
+   "measured_on": "Bergmann et al. (2004) round robin, set B; WP-2078's trace-oxide fixture, whose truth ranks first at 0.5, 1, 2 and 5 %.",
+   "proposed": 2,
+   "evidence": "Current tier 2. Bergmann, Le Bail, Shirley & Zlokazov (2004, Z. Kristallogr. 219, 783) offered every program the I ≥ 5 % Imax list as a second attempt, and their Table 5 counts 5 better, 1 worse and 10 unchanged: a citation that tested it. It was not tuned on the fixture, whose truth ranks first at every floor tried; 5 % keeps 5 of the host's 6 lines, the least margin of the four.",
+   "question": ""
+  },
+  {
    "name": "rietx.indexing.engines.INLIER_DOF_MARGIN",
-   "where": "src/rietx/indexing/engines.py:211",
+   "where": "src/rietx/indexing/engines.py:229",
    "shape": "scalar",
    "value": "4",
    "n_numbers": 1,
@@ -2613,7 +2764,7 @@
   },
   {
    "name": "rietx.indexing.engines.ANCHOR_LINES",
-   "where": "src/rietx/indexing/engines.py:222",
+   "where": "src/rietx/indexing/engines.py:240",
    "shape": "scalar",
    "value": "5",
    "n_numbers": 1,
@@ -2634,7 +2785,7 @@
   },
   {
    "name": "rietx.indexing.engines.DRIVEN_MIN_LINES",
-   "where": "src/rietx/indexing/engines.py:228",
+   "where": "src/rietx/indexing/engines.py:246",
    "shape": "scalar",
    "value": "6",
    "n_numbers": 1,
@@ -2653,7 +2804,7 @@
   },
   {
    "name": "rietx.indexing.engines.DEFAULT_UNKNOWN_SHIFT_DEG",
-   "where": "src/rietx/indexing/engines.py:266",
+   "where": "src/rietx/indexing/engines.py:284",
    "shape": "scalar",
    "value": "0.05",
    "n_numbers": 1,
@@ -2667,18 +2818,18 @@
     "indexing.engines.effective_shift_allowance",
     "indexing.engines.shift_allowance_diagnostic",
     "indexing.engines.width_allowance",
-    "indexing.workflow.validate_by_lebail"
+    "indexing.workflow.validate_by_pawley"
    ],
    "role": "tolerance",
    "decides": "The systematic 2θ allowance added in quadrature to every line's σ when no shift is measured, the cap on the width-derived allowance (engines.py:266).",
    "measured_on": "qarr corundum (SRM 676a), NIST SRM 660c (where 0.060° manufactured a wrong high cell)",
-   "proposed": 2,
-   "evidence": "The indexing programs' default matching windows bracket it: DICVOL06 0.03° 2θ (dicvol06.inf:139-157), ITO15 TOLG 0.06° (ito15.inf:337-342), TOPAS index_max_th2_error 0.05° (inferred from a summarised manual fetch), docs/practice.md:279-286; a value between two programs' values is inside the range. Every result reports it as INDEX_SHIFT_ALLOWANCE, and shift_allowance_assumed keeps high unreachable on real data.",
-   "question": "The seven programs of generality.md's tier 2 are Rietveld programs; DICVOL06 and ITO15 are indexing programs, which the WP names as tier-2 sources for indexing, and TOPAS's 0.05 degrees is inferred, not read (docs/practice.md:280). Does an indexing program's default count here, or is this tier 3 on the corundum and SRM 660c measurements?"
+   "proposed": 3,
+   "evidence": "rietx's own on corundum and SRM 660c. The earlier tier-2 proposal compared unlike quantities: DICVOL06's 0.03° and ITO15's 0.06° are whole match windows, and this 0.05° enters as a σ that k_sigma = 3 multiplies, so its window is 0.15° or more on a laboratory pattern, over twice the widest program default read.",
+   "question": "Is a match window over twice ITO15's the right default when no shift was measured?"
   },
   {
    "name": "rietx.indexing.engines.WIDTH_ALLOWANCE_FWHM",
-   "where": "src/rietx/indexing/engines.py:290",
+   "where": "src/rietx/indexing/engines.py:308",
    "shape": "scalar",
    "value": "1.0",
    "n_numbers": 1,
@@ -2699,7 +2850,7 @@
   },
   {
    "name": "rietx.indexing.engines.WIDTH_ALLOWANCE_QUANTILE",
-   "where": "src/rietx/indexing/engines.py:293",
+   "where": "src/rietx/indexing/engines.py:311",
    "shape": "scalar",
    "value": "0.25",
    "n_numbers": 1,
@@ -2718,7 +2869,7 @@
   },
   {
    "name": "rietx.indexing.engines.DEFAULT_BUDGET_SECONDS",
-   "where": "src/rietx/indexing/engines.py:296",
+   "where": "src/rietx/indexing/engines.py:314",
    "shape": "scalar",
    "value": "30.0",
    "n_numbers": 1,
@@ -2737,7 +2888,7 @@
   },
   {
    "name": "rietx.indexing.engines.DEFAULT_MAX_CANDIDATES",
-   "where": "src/rietx/indexing/engines.py:316",
+   "where": "src/rietx/indexing/engines.py:334",
    "shape": "scalar",
    "value": "12",
    "n_numbers": 1,
@@ -2760,7 +2911,7 @@
   },
   {
    "name": "rietx.indexing.engines.ENGINE_POOL_MULTIPLE",
-   "where": "src/rietx/indexing/engines.py:331",
+   "where": "src/rietx/indexing/engines.py:349",
    "shape": "scalar",
    "value": "5",
    "n_numbers": 1,
@@ -2781,7 +2932,7 @@
   },
   {
    "name": "rietx.indexing.engines.MIN_AGREEMENT",
-   "where": "src/rietx/indexing/engines.py:337",
+   "where": "src/rietx/indexing/engines.py:355",
    "shape": "scalar",
    "value": "2",
    "n_numbers": 1,
@@ -2804,7 +2955,7 @@
   },
   {
    "name": "rietx.indexing.engines.PROVISIONAL_STREAM_TOP",
-   "where": "src/rietx/indexing/engines.py:820",
+   "where": "src/rietx/indexing/engines.py:843",
    "shape": "scalar",
    "value": "3",
    "n_numbers": 1,
@@ -2823,13 +2974,13 @@
   },
   {
    "name": "rietx.indexing.engines._INDEX_MAX_CONDITION",
-   "where": "src/rietx/indexing/engines.py:887",
+   "where": "src/rietx/indexing/engines.py:910",
    "shape": "scalar",
    "value": "1000000.0",
    "n_numbers": 1,
    "walked_by_audit": true,
    "cites": [],
-   "tier_now": "unaudited",
+   "tier_now": 1,
    "read_by": [
     "indexing.engines.rows_within"
    ],
@@ -2842,13 +2993,13 @@
   },
   {
    "name": "rietx.indexing.engines._INDEX_MIN_DEFECT",
-   "where": "src/rietx/indexing/engines.py:894",
+   "where": "src/rietx/indexing/engines.py:917",
    "shape": "scalar",
    "value": "1e-06",
    "n_numbers": 1,
    "walked_by_audit": true,
    "cites": [],
-   "tier_now": "unaudited",
+   "tier_now": 1,
    "read_by": [
     "indexing.engines.rows_within"
    ],
@@ -2861,13 +3012,13 @@
   },
   {
    "name": "rietx.indexing.engines._INDEX_MARGIN",
-   "where": "src/rietx/indexing/engines.py:898",
+   "where": "src/rietx/indexing/engines.py:921",
    "shape": "scalar",
    "value": "1e-06",
    "n_numbers": 1,
    "walked_by_audit": true,
    "cites": [],
-   "tier_now": "unaudited",
+   "tier_now": 1,
    "read_by": [
     "indexing.engines.rows_within"
    ],
@@ -2880,13 +3031,13 @@
   },
   {
    "name": "rietx.indexing.engines._INDEX_MAX_SHARE",
-   "where": "src/rietx/indexing/engines.py:901",
+   "where": "src/rietx/indexing/engines.py:924",
    "shape": "scalar",
    "value": "0.5",
    "n_numbers": 1,
    "walked_by_audit": true,
    "cites": [],
-   "tier_now": "unaudited",
+   "tier_now": "invariant",
    "read_by": [
     "indexing.engines._rows_in"
    ],
@@ -2899,7 +3050,7 @@
   },
   {
    "name": "rietx.indexing.engines._INDEX_MIN_ROWS",
-   "where": "src/rietx/indexing/engines.py:908",
+   "where": "src/rietx/indexing/engines.py:931",
    "shape": "scalar",
    "value": "15000",
    "n_numbers": 1,
@@ -2907,7 +3058,7 @@
    "cites": [
     "WP-1509"
    ],
-   "tier_now": "unaudited",
+   "tier_now": "invariant",
    "read_by": [
     "indexing.engines.build"
    ],
@@ -2920,7 +3071,7 @@
   },
   {
    "name": "rietx.indexing.engines.DEFAULT_VOLUME_CEILING",
-   "where": "src/rietx/indexing/engines.py:1273",
+   "where": "src/rietx/indexing/engines.py:1296",
    "shape": "scalar",
    "value": "8000.0",
    "n_numbers": 1,
@@ -2939,7 +3090,7 @@
   },
   {
    "name": "rietx.indexing.engines.IDENTITY_CHANGE",
-   "where": "src/rietx/indexing/engines.py:1632",
+   "where": "src/rietx/indexing/engines.py:1709",
    "shape": "tuple",
    "value": "((1, 0, 0), (0, 1, 0), (0, 0, 1))",
    "n_numbers": 9,
@@ -2958,7 +3109,7 @@
   },
   {
    "name": "rietx.indexing.engines.SAME_SOLUTION_RTOL",
-   "where": "src/rietx/indexing/engines.py:1681",
+   "where": "src/rietx/indexing/engines.py:1758",
    "shape": "scalar",
    "value": "0.001",
    "n_numbers": 1,
@@ -2977,7 +3128,7 @@
   },
   {
    "name": "rietx.indexing.engines.QUICK_TOTAL_BUDGET_SECONDS",
-   "where": "src/rietx/indexing/engines.py:2345",
+   "where": "src/rietx/indexing/engines.py:2489",
    "shape": "scalar",
    "value": "120.0",
    "n_numbers": 1,
@@ -2999,7 +3150,7 @@
   },
   {
    "name": "rietx.indexing.engines.VALIDATION_RESERVE_FRACTION",
-   "where": "src/rietx/indexing/engines.py:2385",
+   "where": "src/rietx/indexing/engines.py:2529",
    "shape": "scalar",
    "value": "0.15",
    "n_numbers": 1,
@@ -3023,7 +3174,7 @@
   },
   {
    "name": "rietx.indexing.engines.SEARCH_PRESET_INFO",
-   "where": "src/rietx/indexing/engines.py:2419",
+   "where": "src/rietx/indexing/engines.py:2563",
    "shape": "dict",
    "value": "{'quick': SearchPresetInfo(title='Quick (default)', description=f'All registered engines, all requested systems in SYSTEM_ORDER, with a whole-run ceiling of {QU",
    "n_numbers": 4,
@@ -3042,7 +3193,7 @@
   },
   {
    "name": "rietx.indexing.engines.MEASURED_VALIDATION_SECONDS",
-   "where": "src/rietx/indexing/engines.py:2488",
+   "where": "src/rietx/indexing/engines.py:2632",
    "shape": "tuple",
    "value": "(0.6, 44.0)",
    "n_numbers": 2,
@@ -3051,7 +3202,7 @@
     "WP-1037",
     "WP-2011"
    ],
-   "tier_now": "unaudited",
+   "tier_now": "invariant",
    "read_by": [
     "indexing.engines.estimate_ceiling"
    ],
@@ -3064,7 +3215,7 @@
   },
   {
    "name": "rietx.indexing.engines.MEASURED_TYPICAL_SECONDS",
-   "where": "src/rietx/indexing/engines.py:2499",
+   "where": "src/rietx/indexing/engines.py:2643",
    "shape": "tuple",
    "value": "(4.0, 440.0)",
    "n_numbers": 2,
@@ -3072,7 +3223,7 @@
    "cites": [
     "WP-1042"
    ],
-   "tier_now": "unaudited",
+   "tier_now": "invariant",
    "read_by": [
     "indexing.engines.estimate_ceiling"
    ],
@@ -3085,13 +3236,13 @@
   },
   {
    "name": "rietx.indexing.engines.CEILING_GRANULARITY_SECONDS",
-   "where": "src/rietx/indexing/engines.py:2510",
+   "where": "src/rietx/indexing/engines.py:2654",
    "shape": "scalar",
    "value": "10.0",
    "n_numbers": 1,
    "walked_by_audit": true,
    "cites": [],
-   "tier_now": "unaudited",
+   "tier_now": "invariant",
    "read_by": [
     "indexing.engines.estimate_ceiling"
    ],
@@ -3104,29 +3255,53 @@
   },
   {
    "name": "rietx.indexing.extinction.DECISIVE_DELTA_BIC",
-   "where": "src/rietx/indexing/extinction.py:153",
+   "where": "src/rietx/indexing/extinction.py:158",
    "shape": "scalar",
    "value": "10.0",
    "n_numbers": 1,
    "walked_by_audit": true,
    "cites": [
-    "Kass & Raftery (1995"
+    "Kass & Raftery (1995",
+    "WP-2076"
    ],
-   "tier_now": "unaudited",
+   "tier_now": 2,
    "read_by": [
     "indexing.diagnostics.extinction_diagnostics",
+    "indexing.extinction._decisive_margin",
     "schemas.indexing.best_or_none"
    ],
    "role": "threshold",
    "decides": "The ΔBIC margin by which the top surviving extinction class must beat the next before ExtinctionScreen.best_or_none returns it (schemas/indexing.py:2653-2660).",
    "measured_on": "n/a",
    "proposed": 2,
-   "evidence": "Kass & Raftery (1995) call a difference above 10 very strong evidence, the band the rule itself names as tier 2 (extinction.py:149-153). Note for the best_or_none task: the GUI's extinction route calls screen.best_or_none() (gui/session.py:2803), so this pick margin reaches a default path. The sham probe in the module docstring (corundum SRM 676a, round robin: 40-50 % of sham positions 1-3 FWHM from an allowed line clear 3σ, up to 24.7σ, extinction.py:61-79) measures the absence test's ABSENT_SIGMA (workflow.py:106, outside this slice) on one family only, and the fix it motivated is _model_is_quiet, not a threshold.",
-   "question": "The GUI route reaches this pick margin: is the GUI's 'best' marker the pick verb the rule allows, or a default that must pass the unanimity gate?"
+   "evidence": "Kass & Raftery (1995) call a difference above 10 very strong evidence, the band the rule itself names as tier 2. No default path reaches the pick it gates since 2026-12-22 (WP-2007).",
+   "question": ""
+  },
+  {
+   "name": "rietx.indexing.extinction.SILENT_POSITIONS_UNDECIDED",
+   "where": "src/rietx/indexing/extinction.py:172",
+   "shape": "scalar",
+   "value": "2",
+   "n_numbers": 1,
+   "walked_by_audit": true,
+   "cites": [
+    "Schwarz 1978",
+    "WP-2076"
+   ],
+   "tier_now": 3,
+   "read_by": [
+    "indexing.extinction._decisive_margin"
+   ],
+   "role": "threshold",
+   "decides": "The factor on ln N in the margin max(DECISIVE_DELTA_BIC, factor·ln N + d) by which the leading extinction class must beat the runner-up before ExtinctionScreen.best_or_none names it (extinction.py:172).",
+   "measured_on": "A synthetic Ca/Si/O family (rietx forward model, Cu Bragg-Brentano, 974 rows) and thirteen real patterns, among them PbSO4 (Hill 1992), CuCr2O4 and Si 640c (11-BM), CPD corundum and NAC; all development data.",
+   "proposed": 3,
+   "evidence": "Current tier 3, approved 2026-11-13 (Yue's ruling: 2·ln N + d, strictly exceeded, WP-2076). The statistic is Schwarz's (1978) BIC and d is the mean of the χ²_d that chance gives d silent positions, so only the factor 2 is rietx's. On the synthetic sweep right/none/wrong moved from 858/105/11 at 10 to 634/339/1. On real data PbSO4 and CuCr2O4 moved from wrong to none and Si 640c from right to none. Its stated failure: a synthetic P 2_1/c at 0.995 stays wrong.",
+   "question": ""
   },
   {
    "name": "rietx.indexing.extinction.REFERENCE_NET_RWP_MAX",
-   "where": "src/rietx/indexing/extinction.py:167",
+   "where": "src/rietx/indexing/extinction.py:186",
    "shape": "scalar",
    "value": "0.7071",
    "n_numbers": 1,
@@ -3146,7 +3321,7 @@
   },
   {
    "name": "rietx.indexing.extinction.N_A_CM3_PER_A3",
-   "where": "src/rietx/indexing/extinction.py:173",
+   "where": "src/rietx/indexing/extinction.py:192",
    "shape": "scalar",
    "value": "0.602214076",
    "n_numbers": 1,
@@ -3165,7 +3340,7 @@
   },
   {
    "name": "rietx.indexing.extinction.DENSITY_Z_TOLERANCE",
-   "where": "src/rietx/indexing/extinction.py:186",
+   "where": "src/rietx/indexing/extinction.py:205",
    "shape": "scalar",
    "value": "0.015",
    "n_numbers": 1,
@@ -3189,7 +3364,7 @@
   },
   {
    "name": "rietx.indexing.extinction._ZONES",
-   "where": "src/rietx/indexing/extinction.py:623",
+   "where": "src/rietx/indexing/extinction.py:650",
    "shape": "tuple",
    "value": "(('0kl', 0, ('k', 'l'), (1, 2)), ('h0l', 1, ('h', 'l'), (0, 2)), ('hk0', 2, ('h', 'k'), (0, 1)), ('hhl', -1, ('h', 'l'), (0, 2)), ('h-hl', -2, ('h', 'l'), (0, 2",
    "n_numbers": 33,
@@ -3208,7 +3383,7 @@
   },
   {
    "name": "rietx.indexing.extinction._AXES",
-   "where": "src/rietx/indexing/extinction.py:636",
+   "where": "src/rietx/indexing/extinction.py:663",
    "shape": "tuple",
    "value": "(('h00', 3, ('h',), (0,)), ('0k0', 4, ('k',), (1,)), ('00l', 5, ('l',), (2,)), ('hh0', 6, ('h',), (0,)), ('hhh', 7, ('h',), (0,)))",
    "n_numbers": 10,
@@ -3227,7 +3402,7 @@
   },
   {
    "name": "rietx.indexing.extinction._FORMS2",
-   "where": "src/rietx/indexing/extinction.py:644",
+   "where": "src/rietx/indexing/extinction.py:671",
    "shape": "tuple",
    "value": "(((1, 0), '{0}'), ((0, 1), '{1}'), ((1, 1), '{0}+{1}'), ((1, -1), '{0}-{1}'), ((2, 1), '2{0}+{1}'), ((1, 2), '{0}+2{1}'), ((2, -1), '2{0}-{1}'), ((3, 1), '3{0}+",
    "n_numbers": 16,
@@ -3246,7 +3421,7 @@
   },
   {
    "name": "rietx.indexing.extinction._FORMS1",
-   "where": "src/rietx/indexing/extinction.py:647",
+   "where": "src/rietx/indexing/extinction.py:674",
    "shape": "tuple",
    "value": "(((1,), '{0}'),)",
    "n_numbers": 1,
@@ -3265,13 +3440,13 @@
   },
   {
    "name": "rietx.indexing.extinction._MODULI",
-   "where": "src/rietx/indexing/extinction.py:648",
+   "where": "src/rietx/indexing/extinction.py:675",
    "shape": "tuple",
    "value": "(2, 3, 4, 6)",
    "n_numbers": 4,
    "walked_by_audit": true,
    "cites": [],
-   "tier_now": "unaudited",
+   "tier_now": 1,
    "read_by": [
     "indexing.extinction._fit_condition"
    ],
@@ -3355,7 +3530,7 @@
    "n_numbers": 1,
    "walked_by_audit": true,
    "cites": [],
-   "tier_now": "unaudited",
+   "tier_now": 1,
    "read_by": [
     "indexing.ambiguity.supercell_chance",
     "indexing.extinction.line_index",
@@ -3427,7 +3602,7 @@
    "n_numbers": 1,
    "walked_by_audit": true,
    "cites": [],
-   "tier_now": "unaudited",
+   "tier_now": 1,
    "read_by": [
     "indexing.fom._log_sum_scores"
    ],
@@ -3439,6 +3614,64 @@
    "question": ""
   },
   {
+   "name": "rietx.indexing.kvector._BLOCK",
+   "where": "src/rietx/indexing/kvector.py:125",
+   "shape": "scalar",
+   "value": "2000.0",
+   "n_numbers": 1,
+   "walked_by_audit": true,
+   "cites": [],
+   "tier_now": "invariant",
+   "read_by": [
+    "indexing.kvector._locate"
+   ],
+   "role": "arithmetic",
+   "decides": "The 2θ offset between the window blocks of different k, so one searchsorted locates a peak in every k's windows at once (kvector.py:125).",
+   "measured_on": "n/a",
+   "proposed": "invariant",
+   "evidence": "Current invariant. Any value past the 2θ axis plus _PAD gives the same rows to about 1e-9 deg, and test_the_layout_constants_do_not_change_the_rows runs 5000 beside 2000 and holds every grid row equal.",
+   "question": ""
+  },
+  {
+   "name": "rietx.indexing.kvector._PAD",
+   "where": "src/rietx/indexing/kvector.py:128",
+   "shape": "scalar",
+   "value": "900.0",
+   "n_numbers": 1,
+   "walked_by_audit": true,
+   "cites": [],
+   "tier_now": "invariant",
+   "read_by": [
+    "indexing.kvector._windows"
+   ],
+   "role": "arithmetic",
+   "decides": "Where an unused slot of a padded window row sits, past any 2θ, so no peak locates it (kvector.py:128).",
+   "measured_on": "n/a",
+   "proposed": "invariant",
+   "evidence": "Current invariant. Any value in (180, _BLOCK) gives the same rows, and test_the_layout_constants_do_not_change_the_rows runs 300 beside 900.",
+   "question": ""
+  },
+  {
+   "name": "rietx.indexing.kvector._CHUNK",
+   "where": "src/rietx/indexing/kvector.py:130",
+   "shape": "scalar",
+   "value": "2048",
+   "n_numbers": 1,
+   "walked_by_audit": true,
+   "cites": [],
+   "tier_now": "invariant",
+   "read_by": [
+    "indexing.kvector.kgrid_null",
+    "indexing.kvector.score_kgrid"
+   ],
+   "role": "arithmetic",
+   "decides": "The k rows scored per vectorised block, which bounds working memory (kvector.py:130).",
+   "measured_on": "n/a",
+   "proposed": "invariant",
+   "evidence": "Current invariant. Each row's arithmetic is its own, so the rows equal score_kvector's per k at any block size; the tests set it to 7 and 31. Under a caller's budget the block is also the step at which a cut can stop, and the cut is reported (strata_cut, strata_left).",
+   "question": ""
+  },
+  {
    "name": "rietx.indexing.peakfit._H_WIDTH",
    "where": "src/rietx/indexing/peakfit.py:98",
    "shape": "scalar",
@@ -3446,7 +3679,7 @@
    "n_numbers": 1,
    "walked_by_audit": true,
    "cites": [],
-   "tier_now": "unaudited",
+   "tier_now": 1,
    "read_by": [
     "indexing.peakfit.jacobian"
    ],
@@ -3465,7 +3698,7 @@
    "n_numbers": 1,
    "walked_by_audit": true,
    "cites": [],
-   "tier_now": "unaudited",
+   "tier_now": 1,
    "read_by": [
     "indexing.peakfit._shape_terms"
    ],
@@ -3503,7 +3736,7 @@
    "n_numbers": 1,
    "walked_by_audit": true,
    "cites": [],
-   "tier_now": "unaudited",
+   "tier_now": 1,
    "read_by": [
     "indexing.peakfit.mergeable",
     "indexing.peakfit.unresolved_mates"
@@ -3523,7 +3756,7 @@
    "n_numbers": 2,
    "walked_by_audit": true,
    "cites": [],
-   "tier_now": "unaudited",
+   "tier_now": 1,
    "read_by": [
     "indexing.peaks._shoulder_seeds"
    ],
@@ -3724,7 +3957,7 @@
    "n_numbers": 6,
    "walked_by_audit": true,
    "cites": [],
-   "tier_now": "unaudited",
+   "tier_now": 1,
    "read_by": [
     "indexing.qspace._metric_basis_cached"
    ],
@@ -3786,10 +4019,11 @@
    "tier_now": "unaudited",
    "read_by": [
     "indexing.consensus.caveats_for",
+    "indexing.diagnostics.candidate_diagnostics",
     "indexing.engines.search_volume_ceiling"
    ],
    "role": "tolerance",
-   "decides": "The factor between Smith's mean-line volume estimate and the search ceiling, and the margin past which consensus reports volume_unphysical (quality.py:254).",
+   "decides": "The factor between Smith's mean-line volume estimate and the search ceiling, and the margin past which consensus reports volume_too_large, which caps since 2026-12-03 (quality.py:254).",
    "measured_on": "Smith's own calibration set, as the comment reads it (raw line excludes the truth below p = 0.71)",
    "proposed": 3,
    "evidence": "Smith's envelope is the cited statistic; 1.5 is a free factor above Smith's worst case (1/0.71 ≈ 1.41), so it is tiered on its own (generality.md § The rule, a factor is a threshold of its own). tests/test_indexing_quality.py:455 pins the ceiling as slack × envelope.",
@@ -3797,7 +4031,7 @@
   },
   {
    "name": "rietx.indexing.reduce.CELL_EQUALITY_CHI2",
-   "where": "src/rietx/indexing/reduce.py:95",
+   "where": "src/rietx/indexing/reduce.py:97",
    "shape": "scalar",
    "value": "16.8119",
    "n_numbers": 1,
@@ -3819,7 +4053,7 @@
   },
   {
    "name": "rietx.indexing.reduce.CELL_EQUALITY_RELATIVE",
-   "where": "src/rietx/indexing/reduce.py:99",
+   "where": "src/rietx/indexing/reduce.py:101",
    "shape": "scalar",
    "value": "0.005",
    "n_numbers": 1,
@@ -3840,7 +4074,7 @@
   },
   {
    "name": "rietx.indexing.reduce.NIGGLI_EPS_RELATIVE",
-   "where": "src/rietx/indexing/reduce.py:116",
+   "where": "src/rietx/indexing/reduce.py:118",
    "shape": "scalar",
    "value": "1e-05",
    "n_numbers": 1,
@@ -3850,6 +4084,7 @@
    ],
    "tier_now": "unaudited",
    "read_by": [
+    "crystallography.setting._eps",
     "indexing.reduce.reduce_cell"
    ],
    "role": "tolerance",
@@ -3861,7 +4096,7 @@
   },
   {
    "name": "rietx.indexing.reduce.BRAVAIS_OBLIQUITIES",
-   "where": "src/rietx/indexing/reduce.py:118",
+   "where": "src/rietx/indexing/reduce.py:120",
    "shape": "tuple",
    "value": "(0.5, 1.0, 2.0, 3.0)",
    "n_numbers": 4,
@@ -3881,7 +4116,7 @@
   },
   {
    "name": "rietx.indexing.reduce.BRAVAIS_SYMPREC_SIGMAS",
-   "where": "src/rietx/indexing/reduce.py:123",
+   "where": "src/rietx/indexing/reduce.py:125",
    "shape": "tuple",
    "value": "(1.0, 3.0, 10.0)",
    "n_numbers": 3,
@@ -3900,7 +4135,7 @@
   },
   {
    "name": "rietx.indexing.reduce._SYSTEM_BY_NUMBER",
-   "where": "src/rietx/indexing/reduce.py:127",
+   "where": "src/rietx/indexing/reduce.py:129",
    "shape": "tuple",
    "value": "((2, 'triclinic'), (15, 'monoclinic'), (74, 'orthorhombic'), (142, 'tetragonal'), (167, 'trigonal'), (194, 'hexagonal'), (230, 'cubic'))",
    "n_numbers": 7,
@@ -3919,7 +4154,7 @@
   },
   {
    "name": "rietx.indexing.reduce._SYSTEM_BY_SYM_OPS",
-   "where": "src/rietx/indexing/reduce.py:134",
+   "where": "src/rietx/indexing/reduce.py:136",
    "shape": "dict",
    "value": "{1: 'triclinic', 2: 'monoclinic', 4: 'orthorhombic', 6: 'trigonal', 8: 'tetragonal', 12: 'hexagonal', 24: 'cubic'}",
    "n_numbers": 7,
@@ -3939,7 +4174,7 @@
   },
   {
    "name": "rietx.indexing.reduce._SETTING_STEPS",
-   "where": "src/rietx/indexing/reduce.py:477",
+   "where": "src/rietx/indexing/reduce.py:566",
    "shape": "scalar",
    "value": "200",
    "n_numbers": 1,
@@ -3958,13 +4193,13 @@
   },
   {
    "name": "rietx.indexing.reduce._SETTING_TIE",
-   "where": "src/rietx/indexing/reduce.py:483",
+   "where": "src/rietx/indexing/reduce.py:572",
    "shape": "scalar",
    "value": "1e-12",
    "n_numbers": 1,
    "walked_by_audit": true,
    "cites": [],
-   "tier_now": "unaudited",
+   "tier_now": 1,
    "read_by": [
     "indexing.reduce._gauss_step",
     "indexing.reduce.conventional_setting"
@@ -3978,7 +4213,7 @@
   },
   {
    "name": "rietx.indexing.reduce._FACE_AXES",
-   "where": "src/rietx/indexing/reduce.py:587",
+   "where": "src/rietx/indexing/reduce.py:676",
    "shape": "dict",
    "value": "{'A': (1, 2), 'B': (0, 2)}",
    "n_numbers": 4,
@@ -3998,7 +4233,7 @@
   },
   {
    "name": "rietx.indexing.reduce.CELL_PINV_RCOND",
-   "where": "src/rietx/indexing/reduce.py:630",
+   "where": "src/rietx/indexing/reduce.py:719",
    "shape": "scalar",
    "value": "1e-15",
    "n_numbers": 1,
@@ -4006,7 +4241,7 @@
    "cites": [
     "WP-1930"
    ],
-   "tier_now": "unaudited",
+   "tier_now": 1,
    "read_by": [
     "indexing.reduce._equal_across_boundaries",
     "indexing.reduce._equal_as_given",
@@ -4021,7 +4256,7 @@
   },
   {
    "name": "rietx.indexing.reduce.SELLING_GATE_SIGMAS",
-   "where": "src/rietx/indexing/reduce.py:747",
+   "where": "src/rietx/indexing/reduce.py:836",
    "shape": "expr",
    "value": "1.25 * float(np.sqrt(CELL_EQUALITY_CHI2))",
    "n_numbers": 1,
@@ -4043,7 +4278,7 @@
   },
   {
    "name": "rietx.indexing.reduce.SELLING_GATE_RELATIVE",
-   "where": "src/rietx/indexing/reduce.py:752",
+   "where": "src/rietx/indexing/reduce.py:841",
    "shape": "scalar",
    "value": "0.05",
    "n_numbers": 1,
@@ -4063,7 +4298,7 @@
   },
   {
    "name": "rietx.indexing.reduce._SELLING_DEPTH",
-   "where": "src/rietx/indexing/reduce.py:757",
+   "where": "src/rietx/indexing/reduce.py:846",
    "shape": "tuple",
    "value": "(1, 2)",
    "n_numbers": 2,
@@ -4084,7 +4319,7 @@
   },
   {
    "name": "rietx.indexing.reduce._SELLING_PAIRS",
-   "where": "src/rietx/indexing/reduce.py:761",
+   "where": "src/rietx/indexing/reduce.py:850",
    "shape": "tuple",
    "value": "((1, 2), (0, 2), (0, 1), (0, 3), (1, 3), (2, 3))",
    "n_numbers": 12,
@@ -4107,7 +4342,7 @@
   },
   {
    "name": "rietx.indexing.reduce._SELLING_START",
-   "where": "src/rietx/indexing/reduce.py:764",
+   "where": "src/rietx/indexing/reduce.py:853",
    "shape": "call:np.array",
    "value": "np.array([[1, 0, 0], [0, 1, 0], [0, 0, 1], [-1, -1, -1]], dtype=np.int64)",
    "n_numbers": 12,
@@ -4126,7 +4361,7 @@
   },
   {
    "name": "rietx.indexing.reduce._SELLING_STEPS",
-   "where": "src/rietx/indexing/reduce.py:768",
+   "where": "src/rietx/indexing/reduce.py:857",
    "shape": "scalar",
    "value": "1000",
    "n_numbers": 1,
@@ -4145,7 +4380,7 @@
   },
   {
    "name": "rietx.indexing.reduce._AF_ROW",
-   "where": "src/rietx/indexing/reduce.py:897",
+   "where": "src/rietx/indexing/reduce.py:986",
    "shape": "call:np.array",
    "value": "np.array([0, 1, 2, 1, 0, 0])",
    "n_numbers": 6,
@@ -4164,7 +4399,7 @@
   },
   {
    "name": "rietx.indexing.reduce._AF_COL",
-   "where": "src/rietx/indexing/reduce.py:898",
+   "where": "src/rietx/indexing/reduce.py:987",
    "shape": "call:np.array",
    "value": "np.array([0, 1, 2, 2, 2, 1])",
    "n_numbers": 6,
@@ -4183,7 +4418,7 @@
   },
   {
    "name": "rietx.indexing.reduce._AF_TWO",
-   "where": "src/rietx/indexing/reduce.py:899",
+   "where": "src/rietx/indexing/reduce.py:988",
    "shape": "call:np.array",
    "value": "np.array([1.0, 1.0, 1.0, 2.0, 2.0, 2.0])",
    "n_numbers": 6,
@@ -4272,9 +4507,9 @@
    "role": "cap",
    "decides": "How many Table 1 step (iv) iterations an SVD call takes before giving up (svd.py:201).",
    "measured_on": "WP-1040 corpus: NIST SRM 660c LaB6, APS 11-BM NAC, IUCr CPD QPA round robin (zincite, zircon, corundum), GSAS-II fluorapatite, bethanechol published sets (five unrelated families)",
-   "proposed": 2,
-   "evidence": "Coelho (2003), J. Appl. Cryst. 36, 86-95: N_T1 = 20, the engine's published default; the corpus converges in 3-9 (svd.py:197-200).",
-   "question": ""
+   "proposed": 3,
+   "evidence": "Coelho (2003), J. Appl. Cryst. 36, 86-95: N_T1 = 20, the engine's published default; the corpus converges in 3-9 (svd.py:197-200). The 2026-12-22 generality judge: a printed iteration stop is the row's source and not tier 2. The row stays unaudited.",
+   "question": "Does TOPAS's indexer use 20 by default, or is this a tier-3 row with a synthetic case that reaches the cap?"
   },
   {
    "name": "rietx.indexing.svd.NC_NO_LO",
@@ -4331,9 +4566,9 @@
    "role": "threshold",
    "decides": "The factor the SVD engine's volume ladder grows by per rung (svd.py:208, :866).",
    "measured_on": "WP-1040 corpus: NIST SRM 660c LaB6, APS 11-BM NAC, IUCr CPD QPA round robin (zincite, zircon, corundum), GSAS-II fluorapatite, bethanechol published sets (five unrelated families)",
-   "proposed": 2,
-   "evidence": "Coelho (2003) eq. (3), nu_1 = 1.1, as the module cites it (svd.py:66, :207).",
-   "question": ""
+   "proposed": 3,
+   "evidence": "Coelho (2003) eq. (3), nu_1 = 1.1, as the module cites it (svd.py:66, :207). The 2026-12-22 generality judge: a step schedule in a randomised search is a search heuristic. The row stays unaudited.",
+   "question": "What does the hit rate over seeds do as the ratio moves?"
   },
   {
    "name": "rietx.indexing.svd.CONTROL",
@@ -4543,8 +4778,8 @@
    "decides": "The largest index a trial-and-error base line may be given, which decides which cells the engine can find (trial_error.py:82).",
    "measured_on": "tests/indexing_gallery.py and tests/test_acceptance_indexing.py families: NIST SRM 660c LaB6, APS 11-BM NAC, IUCr CPD QPA round robin (corundum, zincite, zircon), GSAS-II fluorapatite tutorial list, bethanechol published sets",
    "proposed": 3,
-   "evidence": "rietx's own: a cell needing a higher index on a low-angle line is reported by INDEX_DOMINANT_ZONE naming the bound (tests/test_indexing_engines.py:1781-1800). No TREOR or ITO default is cited in the repo.",
-   "question": "Does TREOR90's or N-TREOR09's published base-line index limit match 2, which would make it tier 2?"
+   "evidence": "TREOR90 caps an orthorhombic or monoclinic base-line index at 2 and a cubic, tetragonal or hexagonal one at 4 (docs/practice.md § The search domain an indexing program starts from), tier 2 since the 2026-12-22 ruling. The 2026-12-22 generality judge: 2 is below TREOR90's 4 in cubic, tetragonal and hexagonal, so it is outside the program's range in those three, and INDEX_DOMINANT_ZONE speaks only for systems of at most two free parameters after an empty search. The row stays unaudited.",
+   "question": "Why 2 rather than TREOR90's 4 in cubic, tetragonal and hexagonal, or should it be 4 there?"
   },
   {
    "name": "rietx.indexing.trial_error.DOMINANT_ZONE_PROBE_LADDER",
@@ -4666,8 +4901,30 @@
    "question": "The rule asks for an invariance test: should one be built?"
   },
   {
+   "name": "rietx.indexing.trial_error.MAX_SEEN",
+   "where": "src/rietx/indexing/trial_error.py:152",
+   "shape": "scalar",
+   "value": "4000000",
+   "n_numbers": 1,
+   "walked_by_audit": true,
+   "cites": [
+    "#1376",
+    "WP-2110"
+   ],
+   "tier_now": 3,
+   "read_by": [
+    "indexing.trial_error._search_system"
+   ],
+   "role": "cap",
+   "decides": "How many distinct solution keys one trial_error (system) unit may hold before it stops and is reported incomplete (trial_error.py:151, :462).",
+   "measured_on": "#1376's glutaric acid–isonicotinamide list, where it fires; the acceptance suite (largest finished unit 38 076) and bethanechol set Ab in manual mode (254 344).",
+   "proposed": 3,
+   "evidence": "Current tier 3, approved 2026-11-17 (WP-2110): a memory bound, about 1.7 GB at the cap on #1376's list, about 16 times above the largest finished unit measured. A firing reports INDEX_SEARCH_INCOMPLETE ('outgrew a size cap') and the unit's stats carry the count (seen). It is a search heuristic under the clause ruled on 2026-11-29, after its approval. Like MAX_HARVEST and MAX_GRID_BYTES (§ Inherited, 2026-12-17) its row still owes that clause's benchmark firing rate and its override, and no override exists, since it is a module constant. A unit capped in its first centring never searches the later ones, and the report names the system, not the centrings.",
+   "question": ""
+  },
+  {
    "name": "rietx.indexing.workflow.ABSENT_SIGMA",
-   "where": "src/rietx/indexing/workflow.py:106",
+   "where": "src/rietx/indexing/workflow.py:107",
    "shape": "scalar",
    "value": "3.0",
    "n_numbers": 1,
@@ -4679,7 +4936,7 @@
     "indexing.screen.screen_candidate",
     "indexing.workflow.absent_mask",
     "indexing.workflow.absent_reflections",
-    "indexing.workflow.validate_by_lebail"
+    "indexing.workflow.validate_by_pawley"
    ],
    "role": "threshold",
    "decides": "How many propagated σ a predicted reflection's net intensity must reach to count as present, feeding the absent count, the extinction screen and validation (workflow.py:106).",
@@ -4690,7 +4947,7 @@
   },
   {
    "name": "rietx.indexing.workflow.VALIDATION_METRIC_REL",
-   "where": "src/rietx/indexing/workflow.py:115",
+   "where": "src/rietx/indexing/workflow.py:116",
    "shape": "scalar",
    "value": "0.01",
    "n_numbers": 1,
@@ -4709,7 +4966,7 @@
   },
   {
    "name": "rietx.indexing.workflow.VALIDATION_SLACK_BOUNDS_DEG",
-   "where": "src/rietx/indexing/workflow.py:123",
+   "where": "src/rietx/indexing/workflow.py:124",
    "shape": "tuple",
    "value": "(0.3, 6.0)",
    "n_numbers": 2,
@@ -4729,7 +4986,7 @@
   },
   {
    "name": "rietx.indexing.workflow.ABSENT_WINDOW_FWHM",
-   "where": "src/rietx/indexing/workflow.py:149",
+   "where": "src/rietx/indexing/workflow.py:150",
    "shape": "scalar",
    "value": "0.5",
    "n_numbers": 1,
@@ -4749,7 +5006,7 @@
   },
   {
    "name": "rietx.schemas.indexing.PEAK_POSITION_ESD_MAX_DEG",
-   "where": "src/rietx/schemas/indexing.py:264",
+   "where": "src/rietx/schemas/indexing.py:75",
    "shape": "scalar",
    "value": "180.0",
    "n_numbers": 1,
@@ -4758,7 +5015,7 @@
     "WP-1110",
     "WP-1442"
    ],
-   "tier_now": "unaudited",
+   "tier_now": 1,
    "read_by": [
     "indexing.pick._flags_for"
    ],
@@ -4771,12 +5028,14 @@
   },
   {
    "name": "rietx.schemas.indexing.PEAK_NO_INTENSITY_SIGMA",
-   "where": "src/rietx/schemas/indexing.py:282",
+   "where": "src/rietx/schemas/indexing.py:97",
    "shape": "scalar",
    "value": "1.0",
    "n_numbers": 1,
    "walked_by_audit": true,
-   "cites": [],
+   "cites": [
+    "WP-1909"
+   ],
    "tier_now": "unaudited",
    "read_by": [
     "indexing.diagnostics._bound_diagnostics",
@@ -4791,7 +5050,7 @@
   },
   {
    "name": "rietx.schemas.indexing.PEAK_FDR_Q",
-   "where": "src/rietx/schemas/indexing.py:314",
+   "where": "src/rietx/schemas/indexing.py:129",
    "shape": "scalar",
    "value": "0.01",
    "n_numbers": 1,
@@ -4814,7 +5073,7 @@
   },
   {
    "name": "rietx.schemas.indexing.PEAK_MIN_HEIGHT_SIGMA",
-   "where": "src/rietx/schemas/indexing.py:326",
+   "where": "src/rietx/schemas/indexing.py:141",
    "shape": "scalar",
    "value": "5.0",
    "n_numbers": 1,
@@ -4834,7 +5093,7 @@
   },
   {
    "name": "rietx.schemas.indexing.PEAK_MIN_PROMINENCE_SIGMA",
-   "where": "src/rietx/schemas/indexing.py:331",
+   "where": "src/rietx/schemas/indexing.py:146",
    "shape": "scalar",
    "value": "3.0",
    "n_numbers": 1,
@@ -4853,7 +5112,7 @@
   },
   {
    "name": "rietx.schemas.indexing.PEAK_SHOULDER_MIN_SIGMA",
-   "where": "src/rietx/schemas/indexing.py:341",
+   "where": "src/rietx/schemas/indexing.py:156",
    "shape": "scalar",
    "value": "5.0",
    "n_numbers": 1,
@@ -4872,7 +5131,7 @@
   },
   {
    "name": "rietx.schemas.indexing.PEAK_DETECT_SEPARATION_FWHM_FRAC",
-   "where": "src/rietx/schemas/indexing.py:348",
+   "where": "src/rietx/schemas/indexing.py:163",
    "shape": "scalar",
    "value": "0.25",
    "n_numbers": 1,
@@ -4891,7 +5150,7 @@
   },
   {
    "name": "rietx.schemas.indexing.PEAK_ALIAS_TOL_FWHM_FRAC",
-   "where": "src/rietx/schemas/indexing.py:361",
+   "where": "src/rietx/schemas/indexing.py:176",
    "shape": "scalar",
    "value": "0.3",
    "n_numbers": 1,
@@ -4910,7 +5169,7 @@
   },
   {
    "name": "rietx.schemas.indexing.PEAK_ALIAS_RATIO_RANGE",
-   "where": "src/rietx/schemas/indexing.py:369",
+   "where": "src/rietx/schemas/indexing.py:184",
    "shape": "tuple",
    "value": "(0.25, 4.0)",
    "n_numbers": 2,
@@ -4929,7 +5188,7 @@
   },
   {
    "name": "rietx.schemas.indexing.PEAK_WIDTH_CENSUS_N",
-   "where": "src/rietx/schemas/indexing.py:376",
+   "where": "src/rietx/schemas/indexing.py:191",
    "shape": "scalar",
    "value": "12",
    "n_numbers": 1,
@@ -4952,7 +5211,7 @@
   },
   {
    "name": "rietx.schemas.indexing.PEAK_POSITION_BOUND_FWHM",
-   "where": "src/rietx/schemas/indexing.py:390",
+   "where": "src/rietx/schemas/indexing.py:205",
    "shape": "scalar",
    "value": "0.5",
    "n_numbers": 1,
@@ -4974,7 +5233,7 @@
   },
   {
    "name": "rietx.schemas.indexing.PEAK_WIDTH_BOUND_FACTORS",
-   "where": "src/rietx/schemas/indexing.py:399",
+   "where": "src/rietx/schemas/indexing.py:214",
    "shape": "tuple",
    "value": "(0.0001, 5.0)",
    "n_numbers": 2,
@@ -4995,7 +5254,7 @@
   },
   {
    "name": "rietx.schemas.indexing.PEAK_WINDOW_FWHM_MULT",
-   "where": "src/rietx/schemas/indexing.py:409",
+   "where": "src/rietx/schemas/indexing.py:224",
    "shape": "scalar",
    "value": "4.0",
    "n_numbers": 1,
@@ -5014,7 +5273,7 @@
   },
   {
    "name": "rietx.schemas.indexing.PEAK_WIDTH_SCALE_BOUNDS",
-   "where": "src/rietx/schemas/indexing.py:416",
+   "where": "src/rietx/schemas/indexing.py:231",
    "shape": "tuple",
    "value": "(0.5, 50.0)",
    "n_numbers": 2,
@@ -5033,7 +5292,7 @@
   },
   {
    "name": "rietx.schemas.indexing.PEAK_MAX_RESEED_PASSES",
-   "where": "src/rietx/schemas/indexing.py:422",
+   "where": "src/rietx/schemas/indexing.py:237",
    "shape": "scalar",
    "value": "2",
    "n_numbers": 1,
@@ -5052,7 +5311,7 @@
   },
   {
    "name": "rietx.schemas.indexing.PEAK_KEEP_COMPONENT_MIN_DELTA_BIC",
-   "where": "src/rietx/schemas/indexing.py:428",
+   "where": "src/rietx/schemas/indexing.py:243",
    "shape": "scalar",
    "value": "6.0",
    "n_numbers": 1,
@@ -5060,7 +5319,7 @@
    "cites": [
     "Kass & Raftery (1995"
    ],
-   "tier_now": "unaudited",
+   "tier_now": 2,
    "read_by": [
     "indexing.peakfit._prune_shoulders",
     "indexing.peakfit.reseed_candidate"
@@ -5074,7 +5333,7 @@
   },
   {
    "name": "rietx.schemas.indexing.PEAK_ASYMMETRY_MIN_SIGMA",
-   "where": "src/rietx/schemas/indexing.py:434",
+   "where": "src/rietx/schemas/indexing.py:249",
    "shape": "scalar",
    "value": "4.0",
    "n_numbers": 1,
@@ -5093,7 +5352,7 @@
   },
   {
    "name": "rietx.schemas.indexing.PEAK_MIN_USABLE_LINES",
-   "where": "src/rietx/schemas/indexing.py:455",
+   "where": "src/rietx/schemas/indexing.py:270",
    "shape": "scalar",
    "value": "20",
    "n_numbers": 1,
@@ -5112,12 +5371,12 @@
    "decides": "The usable-line count below which the classical figures of merit are not computed and the fom_panel_reduced caveat caps confidence at medium; it never stops a search.",
    "measured_on": "n/a",
    "proposed": 2,
-   "evidence": "de Wolff (1968) defines M₂₀ on the first twenty lines and Smith (1977) quotes the envelope at N = 20 (schemas/indexing.py:436-455); the engines' defaults in docs/practice.md agree (DICVOL card 2 N = 20, TREOR USE ≤ 20). Smith & Snyder recommend N = 30 for F_N, and scoring F_N at 20 is rietx's choice, said in the comment.",
-   "question": ""
+   "evidence": "de Wolff (1968) defines M₂₀ on the first twenty lines and Smith (1977) quotes the envelope at N = 20 (schemas/indexing.py:436-455); the engines' defaults in docs/practice.md agree (DICVOL card 2 N = 20, TREOR USE ≤ 20). Smith & Snyder recommend N = 30 for F_N, and scoring F_N at 20 is rietx's choice, said in the comment. The 2026-12-22 generality judge: twenty is M20's own definition, and the constant also sets PEAK_LIST_TOO_SHORT, withholds F_N and caps the grade. The row stays unaudited, since a warning's threshold is the maintainer's.",
+   "question": "Should the F_N part and the warning be tiered apart from M20's twenty?"
   },
   {
    "name": "rietx.schemas.indexing.METRIC_DOF",
-   "where": "src/rietx/schemas/indexing.py:466",
+   "where": "src/rietx/schemas/indexing.py:281",
    "shape": "dict",
    "value": "{'cubic': 1, 'tetragonal': 2, 'hexagonal': 2, 'trigonal': 2, 'orthorhombic': 3, 'monoclinic': 4, 'triclinic': 6}",
    "n_numbers": 7,
@@ -5127,6 +5386,7 @@
    ],
    "tier_now": null,
    "read_by": [
+    "indexing.diagnostics._not_covered_text",
     "indexing.engines.estimate_ceiling",
     "indexing.engines.incomplete_diagnostic",
     "indexing.engines.miss_budget",
@@ -5141,7 +5401,7 @@
   },
   {
    "name": "rietx.schemas.indexing.MIN_LINES_PER_DOF",
-   "where": "src/rietx/schemas/indexing.py:476",
+   "where": "src/rietx/schemas/indexing.py:291",
    "shape": "scalar",
    "value": "5.0",
    "n_numbers": 1,
@@ -5149,6 +5409,8 @@
    "cites": [],
    "tier_now": "unaudited",
    "read_by": [
+    "indexing.diagnostics._not_covered_text",
+    "indexing.diagnostics.quality_diagnostics",
     "indexing.quality.assess_peak_list"
    ],
    "role": "threshold",
@@ -5160,7 +5422,7 @@
   },
   {
    "name": "rietx.schemas.indexing.MAX_RELATIVE_SIGMA_Q",
-   "where": "src/rietx/schemas/indexing.py:481",
+   "where": "src/rietx/schemas/indexing.py:296",
    "shape": "scalar",
    "value": "0.001",
    "n_numbers": 1,
@@ -5182,7 +5444,7 @@
   },
   {
    "name": "rietx.schemas.indexing.PAIR_MAX_M",
-   "where": "src/rietx/schemas/indexing.py:505",
+   "where": "src/rietx/schemas/indexing.py:320",
    "shape": "scalar",
    "value": "8",
    "n_numbers": 1,
@@ -5204,7 +5466,7 @@
   },
   {
    "name": "rietx.schemas.indexing.PAIR_WINDOW_DEG",
-   "where": "src/rietx/schemas/indexing.py:511",
+   "where": "src/rietx/schemas/indexing.py:326",
    "shape": "scalar",
    "value": "0.2",
    "n_numbers": 1,
@@ -5212,7 +5474,7 @@
    "cites": [
     "Dong (1999"
    ],
-   "tier_now": "unaudited",
+   "tier_now": 2,
    "read_by": [
     "indexing.pairs.enumerate_pairs",
     "indexing.pairs.estimate_shift_from_pairs"
@@ -5226,7 +5488,7 @@
   },
   {
    "name": "rietx.schemas.indexing.PAIR_CLUSTER_HALF_WIDTH_DEG",
-   "where": "src/rietx/schemas/indexing.py:516",
+   "where": "src/rietx/schemas/indexing.py:331",
    "shape": "scalar",
    "value": "0.01",
    "n_numbers": 1,
@@ -5248,7 +5510,7 @@
   },
   {
    "name": "rietx.schemas.indexing.PAIR_NULL_REPLICATES",
-   "where": "src/rietx/schemas/indexing.py:520",
+   "where": "src/rietx/schemas/indexing.py:335",
    "shape": "scalar",
    "value": "200",
    "n_numbers": 1,
@@ -5268,7 +5530,7 @@
   },
   {
    "name": "rietx.schemas.indexing.PAIR_MIN_Z",
-   "where": "src/rietx/schemas/indexing.py:527",
+   "where": "src/rietx/schemas/indexing.py:342",
    "shape": "scalar",
    "value": "4.0",
    "n_numbers": 1,
@@ -5287,7 +5549,7 @@
   },
   {
    "name": "rietx.schemas.indexing.PAIR_MAX_P",
-   "where": "src/rietx/schemas/indexing.py:537",
+   "where": "src/rietx/schemas/indexing.py:352",
    "shape": "scalar",
    "value": "0.01",
    "n_numbers": 1,
@@ -5306,7 +5568,7 @@
   },
   {
    "name": "rietx.schemas.indexing.PAIR_MIN_CLUSTERED",
-   "where": "src/rietx/schemas/indexing.py:541",
+   "where": "src/rietx/schemas/indexing.py:356",
    "shape": "scalar",
    "value": "3",
    "n_numbers": 1,
@@ -5314,7 +5576,7 @@
    "cites": [
     "Dong (1999"
    ],
-   "tier_now": "unaudited",
+   "tier_now": 2,
    "read_by": [
     "indexing.pairs.estimate_shift_from_pairs"
    ],
@@ -5327,7 +5589,7 @@
   },
   {
    "name": "rietx.schemas.indexing.PAIR_REFUTE_K_FRACTION",
-   "where": "src/rietx/schemas/indexing.py:551",
+   "where": "src/rietx/schemas/indexing.py:366",
    "shape": "scalar",
    "value": "0.6",
    "n_numbers": 1,
@@ -5347,7 +5609,7 @@
   },
   {
    "name": "rietx.schemas.indexing.SHIFT_ALLOWANCE_K_ESD",
-   "where": "src/rietx/schemas/indexing.py:577",
+   "where": "src/rietx/schemas/indexing.py:392",
    "shape": "scalar",
    "value": "3.0",
    "n_numbers": 1,
@@ -5369,7 +5631,7 @@
   },
   {
    "name": "rietx.schemas.indexing.SMITH_VOLUME_C1",
-   "where": "src/rietx/schemas/indexing.py:581",
+   "where": "src/rietx/schemas/indexing.py:396",
    "shape": "tuple",
    "value": "(0.6, 0.0052)",
    "n_numbers": 2,
@@ -5390,7 +5652,7 @@
   },
   {
    "name": "rietx.schemas.indexing.SMITH_VOLUME_C2",
-   "where": "src/rietx/schemas/indexing.py:581",
+   "where": "src/rietx/schemas/indexing.py:396",
    "shape": "tuple",
    "value": "(0.6, 0.0052)",
    "n_numbers": 2,
@@ -5411,7 +5673,7 @@
   },
   {
    "name": "rietx.schemas.indexing.INDEX_MIN_INDEXED_FRACTION",
-   "where": "src/rietx/schemas/indexing.py:625",
+   "where": "src/rietx/schemas/indexing.py:440",
    "shape": "scalar",
    "value": "0.9",
    "n_numbers": 1,
@@ -5431,12 +5693,12 @@
    "decides": "The share of the usable lines' intensity a candidate must index (else the refuting indexed_fraction_low) and of their count (else the capping indexed_lines_low) before it can grade high.",
    "measured_on": "SRM 660c LaB6 with injected weak and strong impurity lines (WP-1969, issue #933)",
    "proposed": 2,
-   "evidence": "McMaille's published scoring tolerates impurities holding under 10-15 % of the total intensity (Le Bail 2004, docs/practice.md § Which lines an indexing search is given), and 0.9 explained sits inside that range; measured, SRM 660c explains 0.93-1.00 with up to six weak impurity lines and 0.73-0.74 with six strong ones (schemas/indexing.py:583-625). The caveat vocabulary INDEX_REFUTING_CAVEATS (schemas/indexing.py:703-706, no row: a frozenset of strings the walk drops) refutes on geometric_ambiguity, fom_panel_disagrees, indexed_fraction_low, volume_unphysical, validation_failed and supercell_refuted, and caps on engines_disagree, fom_panel_reduced, not_validated, predicted_but_absent (capping since 1.12), indexed_lines_low, search_incomplete, shift_allowance_assumed and bravais_ambiguous.",
+   "evidence": "McMaille's published scoring tolerates impurities holding under 10-15 % of the total intensity (Le Bail 2004, docs/practice.md § Which lines an indexing search is given), and 0.9 explained sits inside that range; measured, SRM 660c explains 0.93-1.00 with up to six weak impurity lines and 0.73-0.74 with six strong ones (schemas/indexing.py:583-625). The caveat vocabulary INDEX_REFUTING_CAVEATS (schemas/indexing.py:703-706, no row: a frozenset of strings the walk drops) refutes on geometric_ambiguity, fom_panel_disagrees, indexed_fraction_low, validation_failed and supercell_refuted, and caps on volume_too_small, volume_too_large (both since 2026-12-03), engines_disagree, fom_panel_reduced, not_validated, predicted_but_absent (capping since 1.12), indexed_lines_low, search_incomplete, shift_allowance_assumed and bravais_ambiguous.",
    "question": "Is McMaille's impurity tolerance a published default this gate may rest on (tier 2), or a scoring weight unlike a grade gate (tier 3)? And in the caveat vocabulary, should geometric_ambiguity written for a candidate the ambiguity search never reached (consensus.py:627-632, WP-1986) and fom_panel_disagrees refute, or cap?"
   },
   {
    "name": "rietx.schemas.indexing.PEAK_ASSUMED_ESD_DEG",
-   "where": "src/rietx/schemas/indexing.py:714",
+   "where": "src/rietx/schemas/indexing.py:602",
    "shape": "scalar",
    "value": "0.02",
    "n_numbers": 1,
@@ -5455,7 +5717,7 @@
   },
   {
    "name": "rietx.schemas.indexing.PEAK_AXIAL_TAIL_MAX_FWHM",
-   "where": "src/rietx/schemas/indexing.py:829",
+   "where": "src/rietx/schemas/indexing.py:737",
    "shape": "scalar",
    "value": "3.5",
    "n_numbers": 1,
@@ -5477,7 +5739,7 @@
   },
   {
    "name": "rietx.schemas.indexing.PEAK_REFUTED_SIGMA",
-   "where": "src/rietx/schemas/indexing.py:911",
+   "where": "src/rietx/schemas/indexing.py:821",
    "shape": "scalar",
    "value": "3.0",
    "n_numbers": 1,
@@ -5498,7 +5760,7 @@
   },
   {
    "name": "rietx.schemas.indexing.PEAK_SATELLITE_NEAR_FWHM",
-   "where": "src/rietx/schemas/indexing.py:916",
+   "where": "src/rietx/schemas/indexing.py:826",
    "shape": "scalar",
    "value": "1.5",
    "n_numbers": 1,
@@ -5517,7 +5779,7 @@
   },
   {
    "name": "rietx.schemas.indexing.PEAK_SATELLITE_MAX_RATIO",
-   "where": "src/rietx/schemas/indexing.py:920",
+   "where": "src/rietx/schemas/indexing.py:830",
    "shape": "scalar",
    "value": "0.25",
    "n_numbers": 1,
@@ -5624,7 +5886,7 @@
    "n_numbers": 1,
    "walked_by_audit": true,
    "cites": [],
-   "tier_now": "unaudited",
+   "tier_now": 1,
    "read_by": [
     "solve.cost._low_rank_pinv"
    ],
@@ -5645,7 +5907,8 @@
    "cites": [],
    "tier_now": "unaudited",
    "read_by": [
-    "solve.cost._named"
+    "solve.cost._named",
+    "solve.patterns._reflections"
    ],
    "role": "cap",
    "decides": "How many reflections an ExtractionRefused message names before it counts the rest (solve/cost.py:142, _named at :208).",
@@ -5675,7 +5938,7 @@
   },
   {
    "name": "rietx.solve.tempering.REFRESH_EVERY",
-   "where": "src/rietx/solve/tempering.py:73",
+   "where": "src/rietx/solve/tempering.py:88",
    "shape": "scalar",
    "value": "1000",
    "n_numbers": 1,
@@ -5683,7 +5946,8 @@
    "cites": [],
    "tier_now": 1,
    "read_by": [
-    "solve.tempering.temper"
+    "solve.tempering.temper",
+    "solve.workflow.solve_structure"
    ],
    "role": "numerical floor",
    "decides": "How many sweeps pass between full rebuilds of the running orbit sums in temper() (solve/tempering.py:73).",
@@ -5691,13 +5955,113 @@
    "proposed": 1,
    "evidence": "Current tier 1 (_audit.py:4326): a numerical setting; tests/test_solve_engine.py::test_running_sums_stay_on_a_rebuild holds the drift under 1e-10 J at the cadence.",
    "question": ""
+  },
+  {
+   "name": "rietx.solve.workflow._KIND_ORDER",
+   "where": "src/rietx/solve/workflow.py:115",
+   "shape": "dict",
+   "value": "{'race': 0, 'seed': 1, 'control': 2}",
+   "n_numbers": 3,
+   "walked_by_audit": false,
+   "cites": [],
+   "tier_now": null,
+   "read_by": [
+    "solve.workflow._sort_records"
+   ],
+   "role": "enumeration",
+   "decides": "The order a SolutionResult's unit records take within one space group: race, then seed, then control (solve/workflow.py:106, _sort_records).",
+   "measured_on": "n/a",
+   "proposed": "invariant",
+   "evidence": "Presentation: only _sort_records reads it, and it changes only how records of different kinds interleave. _consensus filters the records by kind before it clusters, and the candidates' order is _answer_order's, so no answer reads it. A dict, so the audit walk does not see it.",
+   "question": ""
   }
  ],
  "defaults": [
   {
+   "name": "rietx.indexing.kvector.kgrid_positions:harmonics",
+   "value": "(1,)",
+   "tier_now": 1,
+   "decides": "harmonics=(1,) scores first-order satellites H ± k only (kvector.py:855).",
+   "proposed": 1,
+   "evidence": "Current tier 1 (WP-1418, the contributor's row): (1,) is the first-order hypothesis H ± k the satellite generator builds; another order is another hypothesis the caller names, never added by the package (issue #795, K1a).",
+   "question": ""
+  },
+  {
+   "name": "rietx.indexing.kvector.kgrid_null:budget",
+   "value": "None",
+   "tier_now": "caller",
+   "decides": "budget=None sets no cap on the grid (kvector.py:1185).",
+   "proposed": "caller",
+   "evidence": "Off by default: a Budget or Deadline is the caller's, read before every block of _CHUNK k, and a cut is reported as strata_cut and strata_left, never as a smaller search called complete.",
+   "question": ""
+  },
+  {
+   "name": "rietx.indexing.kvector.kgrid_null:exclude_in_score",
+   "value": "False",
+   "tier_now": "caller",
+   "decides": "exclude_in_score=False scores the shuffles with score_kgrid's statistic without exclude (kvector.py:1185).",
+   "proposed": "caller",
+   "evidence": "The caller names which statistic the real peaks were scored with; False is the one computed before the switch existed, and True matches score_kgrid(exclude=...).",
+   "question": ""
+  },
+  {
+   "name": "rietx.indexing.kvector.kgrid_null:harmonics",
+   "value": "(1,)",
+   "tier_now": 1,
+   "decides": "harmonics=(1,) scores first-order satellites H ± k only (kvector.py:1185).",
+   "proposed": 1,
+   "evidence": "Current tier 1 (WP-1418, the contributor's row): (1,) is the first-order hypothesis H ± k the satellite generator builds; another order is another hypothesis the caller names, never added by the package (issue #795, K1a).",
+   "question": ""
+  },
+  {
+   "name": "rietx.indexing.kvector.score_kgrid:budget",
+   "value": "None",
+   "tier_now": "caller",
+   "decides": "budget=None sets no cap on the grid (kvector.py:1021).",
+   "proposed": "caller",
+   "evidence": "Off by default: a Budget or Deadline is the caller's, read before every block of _CHUNK k, and a cut is reported as strata_cut and strata_left, never as a smaller search called complete.",
+   "question": ""
+  },
+  {
+   "name": "rietx.indexing.kvector.score_kgrid:exclude",
+   "value": "()",
+   "tier_now": "caller",
+   "decides": "exclude=() takes each pᵢ over the whole band, as before the argument existed (kvector.py:1021).",
+   "proposed": "caller",
+   "evidence": "Off by default and bit-identical to the scoring before the argument: the windows the peaks were sorted off are the caller's, passed by name.",
+   "question": ""
+  },
+  {
+   "name": "rietx.indexing.kvector.score_kgrid:harmonics",
+   "value": "(1,)",
+   "tier_now": 1,
+   "decides": "harmonics=(1,) scores first-order satellites H ± k only (kvector.py:1021).",
+   "proposed": 1,
+   "evidence": "Current tier 1 (WP-1418, the contributor's row): (1,) is the first-order hypothesis H ± k the satellite generator builds; another order is another hypothesis the caller names, never added by the package (issue #795, K1a).",
+   "question": ""
+  },
+  {
+   "name": "rietx.indexing.kvector.score_kvector:exclude",
+   "value": "()",
+   "tier_now": "caller",
+   "decides": "exclude=() takes each pᵢ over the whole band, as before the argument existed (kvector.py:745).",
+   "proposed": "caller",
+   "evidence": "Off by default and bit-identical to the scoring before the argument: the windows the peaks were sorted off are the caller's, passed by name.",
+   "question": ""
+  },
+  {
+   "name": "rietx.indexing.kvector.score_kvector:harmonics",
+   "value": "(1,)",
+   "tier_now": 1,
+   "decides": "harmonics=(1,) scores first-order satellites H ± k only (kvector.py:745).",
+   "proposed": 1,
+   "evidence": "Current tier 1 (WP-1418, the contributor's row): (1,) is the first-order hypothesis H ± k the satellite generator builds; another order is another hypothesis the caller names, never added by the package (issue #795, K1a).",
+   "question": ""
+  },
+  {
    "name": "rietx.indexing.workflow.index_pattern:peaks",
    "value": "None",
-   "tier_now": "unaudited",
+   "tier_now": "caller",
    "decides": "The peak list to index; with None the package picks one from data and instrument (pick_peaks) or raises (workflow.py:866-871).",
    "proposed": "caller",
    "evidence": "The caller's input: supplying a list or a pattern is the caller's act, and the picker's own numbers are tiered at their rows in indexing/pick.py and indexing/peaks.py.",
@@ -5706,7 +6070,7 @@
   {
    "name": "rietx.indexing.workflow.index_pattern:data",
    "value": "None",
-   "tier_now": "unaudited",
+   "tier_now": "caller",
    "decides": "The powder pattern; supplying it turns whole-pattern validation on, and without it every candidate caps at medium with INDEX_NOT_VALIDATED (workflow.py:734-760).",
    "proposed": "caller",
    "evidence": "The caller's input; the package chooses nothing at this seat, and what a missing pattern costs is reported (INDEX_NOT_VALIDATED).",
@@ -5715,7 +6079,7 @@
   {
    "name": "rietx.indexing.workflow.index_pattern:instrument",
    "value": "None",
-   "tier_now": "unaudited",
+   "tier_now": "caller",
    "decides": "The instrument the picker and validation read; required with data when peaks is None (workflow.py:866-871).",
    "proposed": "caller",
    "evidence": "The caller's input; None with no peaks raises rather than assuming a wavelength.",
@@ -5787,10 +6151,19 @@
   {
    "name": "rietx.indexing.workflow.index_pattern:two_theta_limits",
    "value": "None",
-   "tier_now": "unaudited",
+   "tier_now": "caller",
    "decides": "two_theta_limits=None uses the pattern's whole range for picking and validation (workflow.py:744).",
    "proposed": "caller",
    "evidence": "Off by default: None narrows nothing, and a range is the caller's declared act; the package chooses nothing inside it.",
+   "question": ""
+  },
+  {
+   "name": "rietx.indexing.workflow.index_pattern:flag_contamination",
+   "value": "True",
+   "tier_now": 3,
+   "decides": "Whether Kβ and tungsten Lα copies of the strongest lines are left out when index_pattern picks the peaks itself.",
+   "proposed": 3,
+   "evidence": "Yue kept the exclusion on 2026-12-22 (tier 3, dated that day in _audit.py); the numbers behind it are the background.diagnostics.GHOST_* rows.",
    "question": ""
   },
   {
@@ -5805,7 +6178,7 @@
   {
    "name": "rietx.indexing.workflow.index_pattern:temperature",
    "value": "298.0",
-   "tier_now": "unaudited",
+   "tier_now": 2,
    "decides": "The temperature at which Hofmann's (2002) volumes are read when a formula is supplied (workflow.py:745).",
    "proposed": 2,
    "evidence": "Used only once the formula switch is on, so tiered on its own: 298 K is the temperature Hofmann (2002) tabulates his volumes at (Table 2's caption and § 3, crystallography/atomic_volume.py:16-31, TABLE_TEMPERATURE). It moves the reported formula_units only.",
@@ -5814,7 +6187,7 @@
   {
    "name": "rietx.indexing.workflow.index_pattern:events",
    "value": "None",
-   "tier_now": "unaudited",
+   "tier_now": "caller",
    "decides": "events=None streams no progress events (workflow.py:746).",
    "proposed": "caller",
    "evidence": "Off by default; an event sink is the caller's, and the stream (provisional cells, per-system consensus) moves nothing in the returned result.",
@@ -5823,7 +6196,7 @@
   {
    "name": "rietx.indexing.workflow.index_pattern:cancel",
    "value": "None",
-   "tier_now": "unaudited",
+   "tier_now": "caller",
    "decides": "cancel=None runs without a cancel token beyond the preset's deadline (workflow.py:746).",
    "proposed": "caller",
    "evidence": "Off by default; a token is the caller's, and a cancelled run returns a complete result over what it reached.",
@@ -5841,7 +6214,7 @@
   {
    "name": "rietx.indexing.engines.SearchSpec:centrings",
    "value": "None",
-   "tier_now": "unaudited",
+   "tier_now": 1,
    "decides": "centrings=None searches every Bravais centring each system admits (CENTRINGS, engines.py:67).",
    "proposed": 1,
    "evidence": "Physics: CENTRINGS lists the fourteen Bravais lattices in conventional settings (cubic P I F, trigonal P R, tetragonal P I, orthorhombic P C I F, monoclinic P C, hexagonal and triclinic P); a centred filter prunes rather than adds work.",
@@ -5859,10 +6232,10 @@
   {
    "name": "rietx.indexing.engines.SearchSpec:max_d_axis",
    "value": "25.0",
-   "tier_now": "unaudited",
+   "tier_now": 2,
    "decides": "The default 25 Å upper bound on a principal d-spacing (DEFAULT_MAX_D_AXIS).",
-   "proposed": 3,
-   "evidence": "Follows rietx.indexing.engines.DEFAULT_MAX_D_AXIS's proposed tier.",
+   "proposed": 2,
+   "evidence": "Follows DEFAULT_MAX_D_AXIS.",
    "question": ""
   },
   {
@@ -5895,7 +6268,7 @@
   {
    "name": "rietx.indexing.engines.SearchSpec:n_search_lines",
    "value": "20",
-   "tier_now": "unaudited",
+   "tier_now": 2,
    "decides": "The default twenty driven lines (DEFAULT_SEARCH_LINES).",
    "proposed": 2,
    "evidence": "Follows rietx.indexing.engines.DEFAULT_SEARCH_LINES: the indexing engines' published defaults sit at twenty (docs/practice.md:681-713).",
@@ -5924,9 +6297,9 @@
    "value": "None",
    "tier_now": "unaudited",
    "decides": "shift_template=None moves no cell for a shift; a measured shift only sizes windows (engines.py:383).",
-   "proposed": "caller",
-   "evidence": "Off by default: declaring a template (constant, cos θ, sin 2θ) is the caller's act, since the magnitude is knowable from the list and the cause is not (indexing/CLAUDE.md § The search window and the shift). The cost of the off default, a cell biased by roughly the shift, is reported (INDEX_SHIFT_ALLOWANCE, shift_allowance_assumed keeps high unreachable).",
-   "question": ""
+   "proposed": 1,
+   "evidence": "Off by default: declaring a template (constant, cos θ, sin 2θ) is the caller's act, since the magnitude is knowable from the list and the cause is not (indexing/CLAUDE.md § The search window and the shift). The cost of the off default, a cell biased by roughly the shift, is reported (INDEX_SHIFT_ALLOWANCE, shift_allowance_assumed keeps high unreachable). The 2026-12-22 generality judge: None is not off. _adopt_measured_shift (workflow.py) picks a template on the default path when the pair screen measured a shift and its cause reads as nameable, and src/rietx/indexing/CLAUDE.md says only a declared template moves a cell. The row stays unaudited.",
+   "question": "Which is meant: the adoption, or the rulebook's sentence?"
   },
   {
    "name": "rietx.indexing.engines.SearchSpec:budget_seconds",
@@ -5967,7 +6340,7 @@
   {
    "name": "rietx.indexing.engines.SearchSpec:prior_cells",
    "value": "()",
-   "tier_now": "unaudited",
+   "tier_now": "caller",
    "decides": "No analogue prior cells by default (engines.py:408).",
    "proposed": "caller",
    "evidence": "Off by default: a prior is the caller's declared knowledge; it steers and never gates, and the numbers used once it is on (priors.py constants) are tiered at their rows.",
@@ -5976,10 +6349,127 @@
   {
    "name": "rietx.indexing.engines.SearchSpec:prior_spacegroups",
    "value": "()",
-   "tier_now": "unaudited",
+   "tier_now": "caller",
    "decides": "No analogue prior space groups by default (engines.py:409).",
    "proposed": "caller",
    "evidence": "Off by default, as prior_cells; INDEX_PRIOR_USED records what was supplied.",
+   "question": ""
+  },
+  {
+   "name": "rietx.solve.workflow.solve_structure:composition",
+   "value": "None",
+   "tier_now": "caller",
+   "decides": "composition=None declares no composition; exactly one of composition= and units= is required (solve/workflow.py:653).",
+   "proposed": "caller",
+   "evidence": "The caller's input: solve_structure refuses both or neither. Dated grep, 2026-11-24, rechecked 2026-12-19: nothing under src/ calls solve_structure, so no default path reaches this seat.",
+   "question": ""
+  },
+  {
+   "name": "rietx.solve.workflow.solve_structure:units",
+   "value": "None",
+   "tier_now": "caller",
+   "decides": "units=None declares no free sites or rigid fragments; exactly one of composition= and units= is required (solve/workflow.py:653).",
+   "proposed": "caller",
+   "evidence": "The caller's input, used as given. Dated grep, 2026-11-24, rechecked 2026-12-19: nothing under src/ calls solve_structure, so no default path reaches this seat.",
+   "question": ""
+  },
+  {
+   "name": "rietx.solve.workflow.solve_structure:space_groups",
+   "value": "None",
+   "tier_now": "caller",
+   "decides": "space_groups=None searches the phase's own space group, the one the caller's Pawley or Le Bail fit ran in (solve/workflow.py:653).",
+   "proposed": "caller",
+   "evidence": "The group is the caller's, chosen when they fitted the phase; a list names others and the package picks none, and SolutionResult.space_groups_searched records what ran. Dated grep, 2026-11-24, rechecked 2026-12-19: nothing under src/ calls solve_structure, so no default path reaches this seat.",
+   "question": ""
+  },
+  {
+   "name": "rietx.solve.workflow.solve_structure:biso",
+   "value": "None",
+   "tier_now": "caller",
+   "decides": "biso=None is refused with composition= and unread with units=, which carry their own B (solve/workflow.py:653).",
+   "proposed": "caller",
+   "evidence": "The B of every placed free site is the caller's; there is no package value. Dated grep, 2026-11-24, rechecked 2026-12-19: nothing under src/ calls solve_structure, so no default path reaches this seat.",
+   "question": ""
+  },
+  {
+   "name": "rietx.solve.workflow.solve_structure:weights",
+   "value": "None",
+   "tier_now": 2,
+   "decides": "How several patterns' costs are weighted in one structure-solution search; None weights each 1.",
+   "proposed": 2,
+   "evidence": "Entered at tier 2 by its own WP (issue #2085): TOPAS's default sum. This judgement proposes that tier.",
+   "question": ""
+  },
+  {
+   "name": "rietx.solve.workflow.solve_structure:checkpoint",
+   "value": "None",
+   "tier_now": "caller",
+   "decides": "checkpoint=None writes no checkpoint and resumes none (solve/workflow.py:653).",
+   "proposed": "caller",
+   "evidence": "A path is the caller's, and a resume from it is byte-identical to the uninterrupted run (tests/test_solve_entry.py, the resume tests). Dated grep, 2026-11-24, rechecked 2026-12-19: nothing under src/ calls solve_structure, so no default path reaches this seat.",
+   "question": ""
+  },
+  {
+   "name": "rietx.solve.workflow.solve_structure:events",
+   "value": "None",
+   "tier_now": "invariant",
+   "decides": "events=None streams no progress events (solve/workflow.py:653).",
+   "proposed": "invariant",
+   "evidence": "Current invariant: tests/test_answer_invariant_defaults.py asserts that one solve run's every field but its timings, provenance and spec is equal with it on (#562 S2b).",
+   "question": ""
+  },
+  {
+   "name": "rietx.solve.workflow.solve_structure:cancel",
+   "value": "None",
+   "tier_now": "invariant",
+   "decides": "cancel=None runs with no cancel token (solve/workflow.py:653).",
+   "proposed": "invariant",
+   "evidence": "Current invariant: tests/test_answer_invariant_defaults.py asserts that one solve run's every field but its timings, provenance and spec is equal with it on (#562 S2b).",
+   "question": ""
+  },
+  {
+   "name": "rietx.solve.workflow.solve_structure:label",
+   "value": "None",
+   "tier_now": "invariant",
+   "decides": "label=None names the run by default (solve/workflow.py:653).",
+   "proposed": "invariant",
+   "evidence": "Current invariant: tests/test_answer_invariant_defaults.py asserts that one solve run's every field but its timings, provenance and spec is equal with it on (#562 S2b).",
+   "question": ""
+  },
+  {
+   "name": "rietx.solve.workflow.solve_structure:telemetry",
+   "value": "None",
+   "tier_now": "invariant",
+   "decides": "telemetry=None records the run as every fit does (solve/workflow.py:653).",
+   "proposed": "invariant",
+   "evidence": "Current invariant: tests/test_answer_invariant_defaults.py asserts that one solve run's every field but its timings, provenance and spec is equal with it on (#562 S2b).",
+   "question": ""
+  },
+  {
+   "name": "rietx.solve.engines.SolveSpec:heartbeat_sweeps",
+   "value": "None",
+   "tier_now": "invariant",
+   "decides": "heartbeat_sweeps=None sets the solve_step event cadence to the engine's own (solve/engines.py:85).",
+   "proposed": "invariant",
+   "evidence": "An observation written to the stream; current invariant: tests/test_answer_invariant_defaults.py asserts that one solve run's every field but its timings, provenance and spec is equal with it on (#562 S2b).",
+   "question": ""
+  },
+  {
+   "name": "rietx.solve.engines.SolveSpec:checkpoint_every_s",
+   "value": "0.0",
+   "tier_now": "invariant",
+   "decides": "checkpoint_every_s=0.0 writes a checkpoint at every rebuild boundary when checkpoint= is given (solve/engines.py:86).",
+   "proposed": "invariant",
+   "evidence": "Current invariant: test_a_throttled_checkpoint_resumes_to_the_same_answer (tests/test_solve_entry.py) cuts a run at 3600 s, resumes it and asserts every field but the spec equals the uninterrupted run's, beside the resume tests at 0.0.",
+   "question": ""
+  },
+  {
+   "name": "rietx.solve.engines.SolveSpec:total_budget_seconds",
+   "value": "None",
+   "tier_now": "caller",
+   "decides": "total_budget_seconds=None sets no whole-run ceiling; the run ends when its units do (solve/engines.py:87).",
+   "proposed": "caller",
+   "evidence": "Off state: a number is the caller's, and a stop it causes is recorded (status 'budget', partial, units_not_run). Dated grep, 2026-11-24, rechecked 2026-12-19: nothing under src/ calls solve_structure, so no default path reaches this seat.",
    "question": ""
   }
  ],
@@ -6140,9 +6630,24 @@
    "tier_now": "unaudited"
   },
   {
-   "name": "INDEX_VOLUME_UNPHYSICAL.suggestion",
+   "name": "INDEX_VOLUME_TOO_LARGE.suggestion",
    "sites": 1,
-   "tier_now": "unaudited"
+   "tier_now": 1
+  },
+  {
+   "name": "INDEX_VOLUME_TOO_SMALL.suggestion",
+   "sites": 1,
+   "tier_now": 1
+  },
+  {
+   "name": "INDEX_WEAK_LINE_RETRY.suggestion",
+   "sites": 1,
+   "tier_now": 1
+  },
+  {
+   "name": "K_SEARCH_PARTNER.suggestion",
+   "sites": 1,
+   "tier_now": 1
   },
   {
    "name": "LAUE_CLASS_NOT_SEPARABLE.suggestion",
@@ -6162,7 +6667,7 @@
   {
    "name": "PEAK_CONTAMINATION_LINE.suggestion",
    "sites": 1,
-   "tier_now": "unaudited"
+   "tier_now": 3
   },
   {
    "name": "PEAK_EXPECTED_FALSE_LINES.suggestion",
@@ -6239,42 +6744,42 @@
   {
    "name": "rietx.background.diagnostics.GHOST_ESD_MAX_DEG",
    "value": "0.15",
-   "tier_now": "unaudited"
+   "tier_now": 3
   },
   {
    "name": "rietx.background.diagnostics.GHOST_MATCH_K",
    "value": "3.0",
-   "tier_now": "unaudited"
+   "tier_now": 3
   },
   {
    "name": "rietx.background.diagnostics.GHOST_MIN_PARENTS",
    "value": "5",
-   "tier_now": "unaudited"
+   "tier_now": 3
   },
   {
    "name": "rietx.background.diagnostics.GHOST_N_PARENTS",
    "value": "8",
-   "tier_now": "unaudited"
+   "tier_now": 3
   },
   {
    "name": "rietx.background.diagnostics.GHOST_RATIO_RANGE",
    "value": "(0.005, 0.25)",
-   "tier_now": "unaudited"
+   "tier_now": 3
   },
   {
    "name": "rietx.background.diagnostics.GHOST_RATIO_TOL",
    "value": "2.0",
-   "tier_now": "unaudited"
+   "tier_now": 3
   },
   {
    "name": "rietx.background.diagnostics.GHOST_TOL_DEG",
    "value": "0.15",
-   "tier_now": "unaudited"
+   "tier_now": 3
   },
   {
    "name": "rietx.background.diagnostics._ANODE_MATCH_TOL",
    "value": "0.01",
-   "tier_now": "unaudited"
+   "tier_now": 3
   }
  ]
 }

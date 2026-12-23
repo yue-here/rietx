@@ -53,9 +53,15 @@
   export function ruledAbove(blocks: readonly MenuBlock[], i: number): boolean {
     return i > 0 && blocks[i - 1] !== "-";
   }
+  /** Whether a menu keeps a column for ticks. Every row keeps it where one row
+   *  can carry a tick, so the labels share an edge, and where a heading's rows
+   *  hang under it. A menu with neither has nothing to indent for. */
+  export const hasTicks = (list: readonly MenuLine[]): boolean =>
+    list.some((e) => e !== "-" && ("heading" in e || e.checked !== undefined));
   let menus = 0;
-  /** Where the menu opens: `x` is its left edge, or its right edge under `align: "right"`. */
-  export type MenuAt = { x: number; y: number; align?: "left" | "right" };
+  /** Where the menu opens: `x` is its left edge, or its right edge under `align: "right"`.
+   *  `y` is its top edge, or its bottom edge under `up`, for a button at the window's foot. */
+  export type MenuAt = { x: number; y: number; align?: "left" | "right"; up?: boolean };
 </script>
 
 <script lang="ts">
@@ -138,7 +144,7 @@
   /** The top edge: below the point, or above it where the window has no room
    * below, as a desktop's context menu turns (a History row sits at the
    * window's foot, WP-2211). */
-  const top = $derived(at.y + height + 4 > window.innerHeight
+  const top = $derived(at.up || at.y + height + 4 > window.innerHeight
     ? Math.max(4, at.y - height) : at.y);
 
   function choose(item: MenuItem, row?: HTMLElement) {
@@ -190,13 +196,13 @@
 
 <svelte:window onkeydowncapture={keydown} onpointerdowncapture={away} onresize={onclose} />
 
-<div class="rx-menu" role="menu" aria-label={label} bind:this={el} bind:offsetWidth={width}
+<div class="rx-menu" class:bare={!hasTicks(items)} role="menu" aria-label={label} bind:this={el} bind:offsetWidth={width}
   bind:offsetHeight={height} style="left: {left}px; top: {top}px">
   {@render rows(items, false)}
 </div>
 
 {#if subItems && subAt}
-  <div class="rx-menu sub" role="menu" aria-label={subLabel || label} bind:this={subEl} bind:offsetWidth={subWidth} bind:offsetHeight={subHeight}
+  <div class="rx-menu sub" class:bare={!hasTicks(subItems)} role="menu" aria-label={subLabel || label} bind:this={subEl} bind:offsetWidth={subWidth} bind:offsetHeight={subHeight}
     style="left: {subLeft}px; top: {subTop}px">
     {@render rows(subItems, true)}
   </div>
@@ -294,11 +300,19 @@
     cursor: default;
   }
 
-  /* the tick's column is kept on every row, so the labels share one edge */
+  /* the tick's column, on every row so the labels share one edge, or on none */
   .mark {
     flex: none;
     display: inline-flex;
     width: 16px;
+  }
+
+  .bare > .item {
+    padding-left: 10px;
+  }
+
+  .bare .mark {
+    display: none;
   }
 
   .mark svg {

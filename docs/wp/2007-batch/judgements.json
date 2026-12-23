@@ -76,14 +76,14 @@
    "evidence": "Group theory: Laue classes sharing every position and absence differ only in the intensity partition inside overlapped multiplets, which a powder does not expose. Info, and it moves nothing."
   },
   "INDEX_ABSTAINED": {
-   "condition": "Fires whenever `IndexingResult.best_or_none()` returns None: no candidate, or not exactly one candidate graded high without ambiguity partners; warning with candidates, error with none (indexing/diagnostics.py:893-912).",
+   "condition": "Fires when the search lists no candidate (indexing/diagnostics.py, index_diagnostics); error. Since Yue's ruling of 2026-12-22 a list with candidates raises nothing: each row prints its own grade and caveats.",
    "kind": 2,
    "statistic": 1,
-   "threshold": 3,
-   "action": 3,
+   "threshold": "n/a",
+   "action": 1,
    "measured_on": "NIST SRM 660c LaB6 (lab Cu Ka, analyzer); IUCr CPD QPA round-robin qarr lab Cu Ka patterns (one source; corundum SRM 676a, zincite, zircon, brucite, magnetite, fluorite, cpd-1a); APS 11-BM NAC (synchrotron); GSAS-II LabData fluorapatite (lab); hl2 bare position list (unknown phase)",
-   "evidence": "The statistic is arithmetic over the gate's grades (schemas/indexing.py:2245-2263). The threshold is the gate itself: high needs zero caveats and every engine behind the cell (consensus.py:765-769), with INDEX_REFUTING_CAVEATS's split rietx's own (WP-1024, WP-1042). The action withholds the pick and keeps the ranking with every caveat. Unanimity on withholding: yes, none found; on the level: on real data with no measured shift `high` is unreachable by design (shift_allowance_assumed, indexing/CLAUDE.md), so this warning fires on nearly every default run.",
-   "question": "Attention clause 1: a warning that fires on nearly every real-data run tells no fit from another; should the abstention be the record (best_or_none None plus the caveats) and the code fire only where it says something a run can differ on? And is error right for an empty search, which is an answer rather than unreadable values? Separately, best_or_none is reached on default paths: workflow._emit_end's `index_end` event carries its cell (workflow.py:1211), the CLI exit code (cli.py:374) and the GUI's picked row (gui/session.py:2593)."
+   "evidence": "The statistic is a count of zero, so there is no threshold, and the code withholds nothing. Until 2026-12-22 it fired whenever best_or_none() returned None, which was nearly every real-data run.",
+   "question": "Is error the right level for an empty search, which is an answer rather than an unreadable value?"
   },
   "INDEX_MULTIPLE_SOLUTIONS": {
    "condition": "Fires when more than one candidate is graded high (`len(high) > 1`, indexing/diagnostics.py:881).",
@@ -209,16 +209,6 @@
    "measured_on": "WP-1041: 21 validated candidates on six known-cell datasets (NIST SRM 660c LaB6 (lab Cu Ka, analyzer); IUCr CPD QPA round-robin qarr lab Cu Ka patterns (one source; corundum SRM 676a, zincite, zircon, brucite, magnetite, fluorite, cpd-1a); APS 11-BM NAC (synchrotron); GSAS-II LabData fluorapatite (lab)).",
    "evidence": "The count is deliberately not a caveat: WP-1041 measured it at 10-188 on correct cells, its level being the specimen's, and found it comparative only (consensus.py:652-663). The > 0 trigger is rietx's. The act is a per-candidate warning; it moves no grade or rank. Unanimity on the warning level: no, since on WP-1041's numbers it fires on the true cell of every validated dataset, including 11-BM NAC's truth with 188 unmatched against a CaF2 impurity.",
    "question": "A warning that fires on correct cells by WP-1041's own measurement fails attention clause 1; should the count be a record field ranked across candidates (it is already `lebail.unmatched_observed`) with no per-candidate warning?"
-  },
-  "INDEX_VOLUME_UNPHYSICAL": {
-   "condition": "Fires on a candidate carrying `volume_unphysical`: volume below DEFAULT_MIN_VOLUME (15 A^3) or above VOLUME_ENVELOPE_SLACK (1.5) times Smith's (1977) envelope for its system (consensus.py:724-727; indexing/diagnostics.py:845).",
-   "kind": 2,
-   "statistic": 2,
-   "threshold": 3,
-   "action": 3,
-   "measured_on": "IUCr CPD QPA round-robin qarr lab Cu Ka patterns (one source; corundum SRM 676a, zincite, zircon, brucite, magnetite, fluorite, cpd-1a); GSAS-II LabData fluorapatite (lab) (WP-1045 slack).",
-   "evidence": "The envelope is Smith's (1977) mean-line volume estimate; 15 A^3 and the 1.5 slack are rietx's (WP-1045). **Demotes a candidate:** `volume_unphysical` is refuting, so the cell grades low. Unanimity: yes below 15 A^3 (no lattice); no above the envelope, since Smith's estimate excludes true cells below 0.71 line-completeness by its own calibration and a caller who widened max_volume for a large cell is a named dissenter.",
-   "question": "Should the upper arm (above 1.5 x Smith's envelope) cap rather than refute, keeping refutation for the sub-atomic lower arm?"
   },
   "INDEX_BUDGET_EXHAUSTED": {
    "condition": "Fires when the whole-run ceiling's clock, not a user cancel, stopped the run, naming engines not run, systems truncated or not reached, and candidates not validated (indexing/engines.py:2314).",
@@ -432,7 +422,7 @@
    "threshold": 3,
    "action": 3,
    "measured_on": "17 bundled monochromated patterns (20 flags to none after the joint rule, WP-1442); IUCr CPD QPA round-robin qarr lab Cu Ka patterns (one source; corundum SRM 676a, zincite, zircon, brucite, magnetite, fluorite, cpd-1a).",
-   "evidence": "The Kbeta and W Lalpha positions are emission physics; the joint ratio rule and the GHOST_* numbers are rietx's (WP-2002 B13 proposes their tiers here). **Removes a line:** both flags are in PEAK_UNUSABLE_FLAGS, excluded and never subtracted. Unanimity: yes for a confirmed common-ratio leak, none found."
+   "evidence": "Yue kept the exclusion on 2026-12-22 (tier 3, dated that day in _audit.py), with the domain stated: tested only on copper lab data, detection proven only on simulated leaks. The code names each line, its parent, the ratio and the call that keeps it, on the peak list and on the indexing result."
   },
   "PEAK_ASYMMETRY_UNMODELLED": {
    "condition": "Fires on lines whose residual's odd-cubic projection exceeds PEAK_ASYMMETRY_MIN_SIGMA (4) in |t| (indexing/diagnostics.py:214).",
@@ -470,6 +460,44 @@
    "action": 3,
    "measured_on": "Third-party lab data (WP-1028 census); the ProfileTCHZ default on lab data (ratio near 13); #249's refinement.",
    "evidence": "Rank-then-measure on twelve lines is rietx's (WP-1028); the factor 3 is chosen loose on purpose (diagnostics.py:62-67). Broadened specimen or wrong instrument depends on facts outside the pattern, so the code names both readings (third kind). Warning; on the indexing path detection rescales seeds and windows by `width_scale` whatever the ratio. Unanimity on the warning: no, a refiner of a nanocrystalline specimen broadened more than threefold reads it as the finding it is."
+  },
+  "INDEX_VOLUME_TOO_LARGE": {
+   "condition": "Fires on a candidate carrying `volume_too_large`: its volume is over VOLUME_ENVELOPE_SLACK (1.5) times Smith's (1977) volume estimate from the N-th line for its system (consensus.py:730-731; indexing/diagnostics.py:889). The search ceiling applies the same bound, so it fires only on a cell a declared max_volume let past it.",
+   "kind": 2,
+   "statistic": 2,
+   "threshold": 3,
+   "action": 3,
+   "measured_on": "Smith's (1977) own calibration, about 40 triclinic patterns; no rietx family measures how often a true cell fires it.",
+   "evidence": "Current tier 3, approved 2026-12-03 (Yue's ruling B on #1999, WP-2249): the caveat caps at medium and refutes nothing. By quality.volume_envelope's reading Smith's estimate is 1.40·p times the true volume, so a true cell passes 1.5 times it whenever fewer than about half its possible lines were picked. The statistic is Smith's cited estimate; the 1.5 is tiered on VOLUME_ENVELOPE_SLACK's row. Replaces the large side of INDEX_VOLUME_UNPHYSICAL's 2026-11-16 judgement, whose question the ruling answered."
+  },
+  "INDEX_VOLUME_TOO_SMALL": {
+   "condition": "Fires on a candidate carrying `volume_too_small`: its volume is below engines.DEFAULT_MIN_VOLUME (15 Å³), the fixed floor and never the caller's min_volume (consensus.py:728-729; indexing/diagnostics.py:874). Every engine drops a cell under the spec's min_volume, so it fires only when a caller lowered that.",
+   "kind": 2,
+   "statistic": 1,
+   "threshold": 3,
+   "action": 3,
+   "measured_on": "A synthetic bcc Fe line list (WP-2249), and arithmetic on one-atom metal cells: the primitive cells of fcc Cu and bcc Fe are about 11.8 Å³.",
+   "evidence": "Current tier 3, approved 2026-12-03 (Yue's ruling B on #1999, WP-2249): the caveat caps at medium and refutes nothing, since the one-atom primitive cell of Cu or Fe sits under the floor and is real. The volume is arithmetic; the 15 Å³ is tiered on DEFAULT_MIN_VOLUME's row. Replaces the small side of INDEX_VOLUME_UNPHYSICAL's 2026-11-16 judgement.",
+   "question": "The caveat tests the fixed 15 Å³, so a caller who lowered min_volume to find a small cell has every such cell capped at medium. Testing the caller's min_volume instead would make it fire on no engine's cell, since the engines drop everything under that. Should a lowered floor silence the caveat (WP-2007 § Inherited, 2026-12-03)?"
+  },
+  "INDEX_WEAK_LINE_RETRY": {
+   "condition": "Fires when the full list, inlier retry included, ends with no lattice MIN_AGREEMENT (2) engines agree on, the search was not stopped, the caller declared no n_unindexed, and WEAK_LINE_RETRY_FLOOR (5 % of the strongest) sets at least one line aside; the run then searches again on the kept lines (workflow.py:1144-1183; indexing/engines.py:1416).",
+   "kind": 1,
+   "statistic": 1,
+   "threshold": 2,
+   "action": 2,
+   "measured_on": "WP-2078: 19 lists, 23 runs at preset full, among them a molybdenum + trace-oxide fixture, 11-BM LaB6 + cBN and SRM 660c LaB6.",
+   "evidence": "Current tier 2 with no dated approval. The trigger is arithmetic on the corroboration count. The action is the second attempt of Bergmann, Le Bail, Shirley & Zlokazov (2004): removing weak lines is worth a try when the full list gives no clear answer. Yue ruled its shape on 2026-11-13 (a retry, never a floor before every search). Its candidates replace the full list's only on agreement, so they replace a list with no agreed lattice, and the diagnostic says which list they came from. Measured: it fired on the trace-oxide fixture (truth ranked first, medium) and on LaB6 + cBN (no candidate either way), and stayed silent on every run whose truth ranked first. Dissenter considered: McMaille's default run lost its answer under the floor in Bergmann's Table 5, but that was a floor before every search.",
+   "question": "The code row carries tier 2 with no dated approval, and a code row's approval is the maintainer's; under the 2026-12-15 delegation it is Mike's. Approve tier 2 as it stands?"
+  },
+  "K_SEARCH_PARTNER": {
+   "condition": "Fires once per image of a propagation vector k under a near-symmetry of the cell's metric, within the caller's tol, that no star arm, -k or G - k relates to k (indexing/kvector.py:1562, kvector_equivalents).",
+   "kind": 2,
+   "statistic": 1,
+   "threshold": "caller",
+   "action": 1,
+   "measured_on": "Synthetic: a pseudo-tetragonal Pnma cell (5.74 x 7.70 x 5.54 Å, tol 0.08) and its 6.40 Å control, ten planted satellites, seeds 0-2 (tests/test_indexing_kvector.py, V6).",
+   "evidence": "Current tier 1 (WP-1418, the contributor's row). W G Wᵀ against G is arithmetic on the cell alone, and the code lists the partner as one equivalence row without saying which k is right (Mighell & Santoro 1975, one rank over). The tolerance is the caller's argument."
   }
  },
  "constants": {
@@ -516,17 +544,16 @@
    "role": "threshold",
    "decides": "The longest principal d-spacing a search considers, the upper edge of the box every engine searches (engines.py:103).",
    "measured_on": "bethanechol published peak sets (longest axis 15.9 Å)",
-   "proposed": 3,
-   "evidence": "rietx's own: the comment justifies 25 Å by small-molecule organics and the bethanechol benchmark's 15.9 Å axis, one family. A cell with a longer axis is never found and the result does not say the box excluded it beyond spec_notes.",
-   "question": "Is there an indexing program default for the longest axis in the repo's survey (docs/practice.md has none), and should a run whose envelope exceeds the box say so (engines.py:103)?"
+   "proposed": 2,
+   "evidence": "DICVOL06 AMAX, BMAX and CMAX default to 25 Å and TREOR90 CEM = 25 Å (docs/practice.md § The search domain an indexing program starts from), tier 2 since the 2026-12-22 ruling."
   },
   "rietx.indexing.engines.DEFAULT_MIN_VOLUME": {
    "role": "threshold",
    "decides": "The smallest cell volume a search reports; engines drop a fitted cell below 15 Å³ (engines.py:107, trial_error.py:518, svd.py:969).",
    "measured_on": "not measured",
    "proposed": 3,
-   "evidence": "Stated as physics (smaller than one atom's exclusion volume) but the comparison is on the fitted cell in its searched system and centring, so a one-atom primitive metallic cell (about 11.8 Å³ for Cu or Fe, by recall) would be refused in a triclinic or rhombohedral-primitive search while its centred cubic description passes. No test or source in the repo bounds the value.",
-   "question": "Is the floor physics (tier 1) as the comment claims, given that primitive cells of common metals sit below it and are only found through a centred setting (engines.py:107)?"
+   "evidence": "Stated as physics (smaller than one atom's exclusion volume) but the comparison is on the fitted cell in its searched system and centring, so a one-atom primitive metallic cell (about 11.8 Å³ for Cu or Fe, by recall) would be refused in a triclinic or rhombohedral-primitive search while its centred cubic description passes. No test or source in the repo bounds the value. 2026-12-19: Yue's ruling of 2026-12-03 (#1999) rests on one-atom cells under 15 Å³ being real, so the floor is not physics and the tier-1 reading is answered no; the code comment is corrected to match.",
+   "question": "Answered in part by Yue's 2026-12-03 ruling: the floor is not physics. Still open: whether the volume_too_small caveat should test the caller's min_volume (that code's question)."
   },
   "rietx.indexing.engines.DEFAULT_SEARCH_LINES": {
    "role": "count",
@@ -547,8 +574,7 @@
    "decides": "How many driven lines a cell may leave unindexed and still be accepted on the default first pass, and on a list with no anchor (engines.py:173, SearchSpec.miss_budget).",
    "measured_on": "not measured as a value; the inlier retry's measurements are on synthetic Si",
    "proposed": 3,
-   "evidence": "The comment cites DICVOL06's reported gain from an impurity tolerance but names no DICVOL default count, and Bergmann et al. (2004) record manual runs tolerating 8-10 unindexed lines (docs/practice.md:717). The value 2 is rietx's own, with the failure case stated (more off-lattice lines than the cap complete as no cell, fixed by the inlier retry).",
-   "question": "Does DICVOL06's manual give a default count of impurity lines (dicvol06.inf), which would make the default tier 2 if 2 sits inside the programs' range (engines.py:173)?"
+   "evidence": "rietx's own. DICVOL06's N_IMP is the user's and its input description states no default; TREOR90's NIX = 1 is a stop rule on the lines left unindexed (docs/practice.md § The search domain an indexing program starts from). Two sits outside the one program default read."
   },
   "rietx.indexing.engines.INLIER_FRACTION": {
    "role": "threshold",
@@ -582,9 +608,9 @@
    "role": "tolerance",
    "decides": "The systematic 2θ allowance added in quadrature to every line's σ when no shift is measured, the cap on the width-derived allowance (engines.py:266).",
    "measured_on": "qarr corundum (SRM 676a), NIST SRM 660c (where 0.060° manufactured a wrong high cell)",
-   "proposed": 2,
-   "evidence": "The indexing programs' default matching windows bracket it: DICVOL06 0.03° 2θ (dicvol06.inf:139-157), ITO15 TOLG 0.06° (ito15.inf:337-342), TOPAS index_max_th2_error 0.05° (inferred from a summarised manual fetch), docs/practice.md:279-286; a value between two programs' values is inside the range. Every result reports it as INDEX_SHIFT_ALLOWANCE, and shift_allowance_assumed keeps high unreachable on real data.",
-   "question": "The seven programs of generality.md's tier 2 are Rietveld programs; DICVOL06 and ITO15 are indexing programs, which the WP names as tier-2 sources for indexing, and TOPAS's 0.05 degrees is inferred, not read (docs/practice.md:280). Does an indexing program's default count here, or is this tier 3 on the corundum and SRM 660c measurements?"
+   "proposed": 3,
+   "evidence": "rietx's own on corundum and SRM 660c. The earlier tier-2 proposal compared unlike quantities: DICVOL06's 0.03° and ITO15's 0.06° are whole match windows, and this 0.05° enters as a σ that k_sigma = 3 multiplies, so its window is 0.15° or more on a laboratory pattern, over twice the widest program default read.",
+   "question": "Is a match window over twice ITO15's the right default when no shift was measured?"
   },
   "rietx.indexing.engines.WIDTH_ALLOWANCE_FWHM": {
    "role": "tolerance",
@@ -831,7 +857,7 @@
   },
   "rietx.indexing.quality.VOLUME_ENVELOPE_SLACK": {
    "role": "tolerance",
-   "decides": "The factor between Smith's mean-line volume estimate and the search ceiling, and the margin past which consensus reports volume_unphysical (quality.py:254).",
+   "decides": "The factor between Smith's mean-line volume estimate and the search ceiling, and the margin past which consensus reports volume_too_large, which caps since 2026-12-03 (quality.py:254).",
    "measured_on": "Smith's own calibration set, as the comment reads it (raw line excludes the truth below p = 0.71)",
    "proposed": 3,
    "evidence": "Smith's envelope is the cited statistic; 1.5 is a free factor above Smith's worst case (1/0.71 ≈ 1.41), so it is tiered on its own (generality.md § The rule, a factor is a threshold of its own). tests/test_indexing_quality.py:455 pins the ceiling as slack × envelope.",
@@ -959,8 +985,7 @@
    "decides": "The ΔBIC margin by which the top surviving extinction class must beat the next before ExtinctionScreen.best_or_none returns it (schemas/indexing.py:2653-2660).",
    "measured_on": "n/a",
    "proposed": 2,
-   "evidence": "Kass & Raftery (1995) call a difference above 10 very strong evidence, the band the rule itself names as tier 2 (extinction.py:149-153). Note for the best_or_none task: the GUI's extinction route calls screen.best_or_none() (gui/session.py:2803), so this pick margin reaches a default path. The sham probe in the module docstring (corundum SRM 676a, round robin: 40-50 % of sham positions 1-3 FWHM from an allowed line clear 3σ, up to 24.7σ, extinction.py:61-79) measures the absence test's ABSENT_SIGMA (workflow.py:106, outside this slice) on one family only, and the fix it motivated is _model_is_quiet, not a threshold.",
-   "question": "The GUI route reaches this pick margin: is the GUI's 'best' marker the pick verb the rule allows, or a default that must pass the unanimity gate?"
+   "evidence": "Kass & Raftery (1995) call a difference above 10 very strong evidence, the band the rule itself names as tier 2. No default path reaches the pick it gates since 2026-12-22 (WP-2007)."
   },
   "rietx.indexing.extinction.REFERENCE_NET_RWP_MAX": {
    "role": "threshold",
@@ -1218,7 +1243,8 @@
    "decides": "The usable-line count below which the classical figures of merit are not computed and the fom_panel_reduced caveat caps confidence at medium; it never stops a search.",
    "measured_on": "n/a",
    "proposed": 2,
-   "evidence": "de Wolff (1968) defines M₂₀ on the first twenty lines and Smith (1977) quotes the envelope at N = 20 (schemas/indexing.py:436-455); the engines' defaults in docs/practice.md agree (DICVOL card 2 N = 20, TREOR USE ≤ 20). Smith & Snyder recommend N = 30 for F_N, and scoring F_N at 20 is rietx's choice, said in the comment."
+   "evidence": "de Wolff (1968) defines M₂₀ on the first twenty lines and Smith (1977) quotes the envelope at N = 20 (schemas/indexing.py:436-455); the engines' defaults in docs/practice.md agree (DICVOL card 2 N = 20, TREOR USE ≤ 20). Smith & Snyder recommend N = 30 for F_N, and scoring F_N at 20 is rietx's choice, said in the comment. The 2026-12-22 generality judge: twenty is M20's own definition, and the constant also sets PEAK_LIST_TOO_SHORT, withholds F_N and caps the grade. The row stays unaudited, since a warning's threshold is the maintainer's.",
+   "question": "Should the F_N part and the warning be tiered apart from M20's twenty?"
   },
   "rietx.schemas.indexing.METRIC_DOF": {
    "role": "count",
@@ -1326,7 +1352,7 @@
    "decides": "The share of the usable lines' intensity a candidate must index (else the refuting indexed_fraction_low) and of their count (else the capping indexed_lines_low) before it can grade high.",
    "measured_on": "SRM 660c LaB6 with injected weak and strong impurity lines (WP-1969, issue #933)",
    "proposed": 2,
-   "evidence": "McMaille's published scoring tolerates impurities holding under 10-15 % of the total intensity (Le Bail 2004, docs/practice.md § Which lines an indexing search is given), and 0.9 explained sits inside that range; measured, SRM 660c explains 0.93-1.00 with up to six weak impurity lines and 0.73-0.74 with six strong ones (schemas/indexing.py:583-625). The caveat vocabulary INDEX_REFUTING_CAVEATS (schemas/indexing.py:703-706, no row: a frozenset of strings the walk drops) refutes on geometric_ambiguity, fom_panel_disagrees, indexed_fraction_low, volume_unphysical, validation_failed and supercell_refuted, and caps on engines_disagree, fom_panel_reduced, not_validated, predicted_but_absent (capping since 1.12), indexed_lines_low, search_incomplete, shift_allowance_assumed and bravais_ambiguous.",
+   "evidence": "McMaille's published scoring tolerates impurities holding under 10-15 % of the total intensity (Le Bail 2004, docs/practice.md § Which lines an indexing search is given), and 0.9 explained sits inside that range; measured, SRM 660c explains 0.93-1.00 with up to six weak impurity lines and 0.73-0.74 with six strong ones (schemas/indexing.py:583-625). The caveat vocabulary INDEX_REFUTING_CAVEATS (schemas/indexing.py:703-706, no row: a frozenset of strings the walk drops) refutes on geometric_ambiguity, fom_panel_disagrees, indexed_fraction_low, validation_failed and supercell_refuted, and caps on volume_too_small, volume_too_large (both since 2026-12-03), engines_disagree, fom_panel_reduced, not_validated, predicted_but_absent (capping since 1.12), indexed_lines_low, search_incomplete, shift_allowance_assumed and bravais_ambiguous.",
    "question": "Is McMaille's impurity tolerance a published default this gate may rest on (tier 2), or a scoring weight unlike a grade gate (tier 3)? And in the caveat vocabulary, should geometric_ambiguity written for a candidate the ambiguity search never reached (consensus.py:627-632, WP-1986) and fom_panel_disagrees refute, or cap?"
   },
   "rietx.schemas.indexing.PEAK_ASSUMED_ESD_DEG": {
@@ -1407,8 +1433,7 @@
    "decides": "The top-level grid step, 0.4 Angstrom in a principal d-spacing, of the dichotomy's staged grid (dichotomy.py:129, _stage_edges at :595).",
    "measured_on": "not measured",
    "proposed": 2,
-   "evidence": "Altomare et al. (2019), International Tables Vol. H ch. 3.4 section 3.4.3.1.5, the DICVOL step the module cites (dichotomy.py:6, :128).",
-   "question": "Is the grid step answer-invariant (the pruning below it is exact), which would make it invariant rather than tier 2 once a test shows it?"
+   "evidence": "Altomare et al. (2019), International Tables Vol. H ch. 3.4 section 3.4.3.1.5, the DICVOL step the module cites (dichotomy.py:6, :128). Tier 2 since the 2026-12-22 ruling; invariant would need a test nobody has written."
   },
   "rietx.indexing.dichotomy.ANGLE_STEP_DEG": {
    "role": "threshold",
@@ -1626,8 +1651,9 @@
    "role": "cap",
    "decides": "How many Table 1 step (iv) iterations an SVD call takes before giving up (svd.py:201).",
    "measured_on": "WP-1040 corpus: NIST SRM 660c LaB6, APS 11-BM NAC, IUCr CPD QPA round robin (zincite, zircon, corundum), GSAS-II fluorapatite, bethanechol published sets (five unrelated families)",
-   "proposed": 2,
-   "evidence": "Coelho (2003), J. Appl. Cryst. 36, 86-95: N_T1 = 20, the engine's published default; the corpus converges in 3-9 (svd.py:197-200)."
+   "proposed": 3,
+   "evidence": "Coelho (2003), J. Appl. Cryst. 36, 86-95: N_T1 = 20, the engine's published default; the corpus converges in 3-9 (svd.py:197-200). The 2026-12-22 generality judge: a printed iteration stop is the row's source and not tier 2. The row stays unaudited.",
+   "question": "Does TOPAS's indexer use 20 by default, or is this a tier-3 row with a synthetic case that reaches the cap?"
   },
   "rietx.indexing.svd.NC_NO_LO": {
    "role": "threshold",
@@ -1648,8 +1674,9 @@
    "role": "threshold",
    "decides": "The factor the SVD engine's volume ladder grows by per rung (svd.py:208, :866).",
    "measured_on": "WP-1040 corpus: NIST SRM 660c LaB6, APS 11-BM NAC, IUCr CPD QPA round robin (zincite, zircon, corundum), GSAS-II fluorapatite, bethanechol published sets (five unrelated families)",
-   "proposed": 2,
-   "evidence": "Coelho (2003) eq. (3), nu_1 = 1.1, as the module cites it (svd.py:66, :207)."
+   "proposed": 3,
+   "evidence": "Coelho (2003) eq. (3), nu_1 = 1.1, as the module cites it (svd.py:66, :207). The 2026-12-22 generality judge: a step schedule in a randomised search is a search heuristic. The row stays unaudited.",
+   "question": "What does the hit rate over seeds do as the ratio moves?"
   },
   "rietx.indexing.svd.CONTROL": {
    "role": "budget",
@@ -1730,8 +1757,8 @@
    "decides": "The largest index a trial-and-error base line may be given, which decides which cells the engine can find (trial_error.py:82).",
    "measured_on": "tests/indexing_gallery.py and tests/test_acceptance_indexing.py families: NIST SRM 660c LaB6, APS 11-BM NAC, IUCr CPD QPA round robin (corundum, zincite, zircon), GSAS-II fluorapatite tutorial list, bethanechol published sets",
    "proposed": 3,
-   "evidence": "rietx's own: a cell needing a higher index on a low-angle line is reported by INDEX_DOMINANT_ZONE naming the bound (tests/test_indexing_engines.py:1781-1800). No TREOR or ITO default is cited in the repo.",
-   "question": "Does TREOR90's or N-TREOR09's published base-line index limit match 2, which would make it tier 2?"
+   "evidence": "TREOR90 caps an orthorhombic or monoclinic base-line index at 2 and a cubic, tetragonal or hexagonal one at 4 (docs/practice.md § The search domain an indexing program starts from), tier 2 since the 2026-12-22 ruling. The 2026-12-22 generality judge: 2 is below TREOR90's 4 in cubic, tetragonal and hexagonal, so it is outside the program's range in those three, and INDEX_DOMINANT_ZONE speaks only for systems of at most two free parameters after an empty search. The row stays unaudited.",
+   "question": "Why 2 rather than TREOR90's 4 in cubic, tetragonal and hexagonal, or should it be 4 there?"
   },
   "rietx.indexing.trial_error.DOMINANT_ZONE_PROBE_LADDER": {
    "role": "threshold",
@@ -1848,6 +1875,55 @@
    "proposed": 3,
    "evidence": "Derived with no free factor from reduce.BRAVAIS_OBLIQUITIES' loosest entry, 3 degrees (reduce.py:118, Le Page obliquities), so it inherits that tuple's tier; the tuple itself is not walked as a row of its own here and its 3 degrees are rietx's sweep, loose on purpose per the comment.",
    "question": "Is the 3 degree loosest obliquity of the Le Page sweep (reduce.py:118) a published default (Le Page 1982 uses a tolerance of the same order), which would make this tier 2 by derivation?"
+  },
+  "rietx.indexing.engines.WEAK_LINE_RETRY_FLOOR": {
+   "role": "threshold",
+   "decides": "The fraction of the strongest usable line's intensity below which the weak-line retry sets a line aside (engines.py:220, weak_line_floor).",
+   "measured_on": "Bergmann et al. (2004) round robin, set B; WP-2078's trace-oxide fixture, whose truth ranks first at 0.5, 1, 2 and 5 %.",
+   "proposed": 2,
+   "evidence": "Current tier 2. Bergmann, Le Bail, Shirley & Zlokazov (2004, Z. Kristallogr. 219, 783) offered every program the I ≥ 5 % Imax list as a second attempt, and their Table 5 counts 5 better, 1 worse and 10 unchanged: a citation that tested it. It was not tuned on the fixture, whose truth ranks first at every floor tried; 5 % keeps 5 of the host's 6 lines, the least margin of the four."
+  },
+  "rietx.indexing.extinction.SILENT_POSITIONS_UNDECIDED": {
+   "role": "threshold",
+   "decides": "The factor on ln N in the margin max(DECISIVE_DELTA_BIC, factor·ln N + d) by which the leading extinction class must beat the runner-up before ExtinctionScreen.best_or_none names it (extinction.py:172).",
+   "measured_on": "A synthetic Ca/Si/O family (rietx forward model, Cu Bragg-Brentano, 974 rows) and thirteen real patterns, among them PbSO4 (Hill 1992), CuCr2O4 and Si 640c (11-BM), CPD corundum and NAC; all development data.",
+   "proposed": 3,
+   "evidence": "Current tier 3, approved 2026-11-13 (Yue's ruling: 2·ln N + d, strictly exceeded, WP-2076). The statistic is Schwarz's (1978) BIC and d is the mean of the χ²_d that chance gives d silent positions, so only the factor 2 is rietx's. On the synthetic sweep right/none/wrong moved from 858/105/11 at 10 to 634/339/1. On real data PbSO4 and CuCr2O4 moved from wrong to none and Si 640c from right to none. Its stated failure: a synthetic P 2_1/c at 0.995 stays wrong."
+  },
+  "rietx.indexing.kvector._BLOCK": {
+   "role": "arithmetic",
+   "decides": "The 2θ offset between the window blocks of different k, so one searchsorted locates a peak in every k's windows at once (kvector.py:125).",
+   "measured_on": "n/a",
+   "proposed": "invariant",
+   "evidence": "Current invariant. Any value past the 2θ axis plus _PAD gives the same rows to about 1e-9 deg, and test_the_layout_constants_do_not_change_the_rows runs 5000 beside 2000 and holds every grid row equal."
+  },
+  "rietx.indexing.kvector._PAD": {
+   "role": "arithmetic",
+   "decides": "Where an unused slot of a padded window row sits, past any 2θ, so no peak locates it (kvector.py:128).",
+   "measured_on": "n/a",
+   "proposed": "invariant",
+   "evidence": "Current invariant. Any value in (180, _BLOCK) gives the same rows, and test_the_layout_constants_do_not_change_the_rows runs 300 beside 900."
+  },
+  "rietx.indexing.kvector._CHUNK": {
+   "role": "arithmetic",
+   "decides": "The k rows scored per vectorised block, which bounds working memory (kvector.py:130).",
+   "measured_on": "n/a",
+   "proposed": "invariant",
+   "evidence": "Current invariant. Each row's arithmetic is its own, so the rows equal score_kvector's per k at any block size; the tests set it to 7 and 31. Under a caller's budget the block is also the step at which a cut can stop, and the cut is reported (strata_cut, strata_left)."
+  },
+  "rietx.indexing.trial_error.MAX_SEEN": {
+   "role": "cap",
+   "decides": "How many distinct solution keys one trial_error (system) unit may hold before it stops and is reported incomplete (trial_error.py:151, :462).",
+   "measured_on": "#1376's glutaric acid–isonicotinamide list, where it fires; the acceptance suite (largest finished unit 38 076) and bethanechol set Ab in manual mode (254 344).",
+   "proposed": 3,
+   "evidence": "Current tier 3, approved 2026-11-17 (WP-2110): a memory bound, about 1.7 GB at the cap on #1376's list, about 16 times above the largest finished unit measured. A firing reports INDEX_SEARCH_INCOMPLETE ('outgrew a size cap') and the unit's stats carry the count (seen). It is a search heuristic under the clause ruled on 2026-11-29, after its approval. Like MAX_HARVEST and MAX_GRID_BYTES (§ Inherited, 2026-12-17) its row still owes that clause's benchmark firing rate and its override, and no override exists, since it is a module constant. A unit capped in its first centring never searches the later ones, and the report names the system, not the centrings."
+  },
+  "rietx.solve.workflow._KIND_ORDER": {
+   "role": "enumeration",
+   "decides": "The order a SolutionResult's unit records take within one space group: race, then seed, then control (solve/workflow.py:106, _sort_records).",
+   "measured_on": "n/a",
+   "proposed": "invariant",
+   "evidence": "Presentation: only _sort_records reads it, and it changes only how records of different kinds interleave. _consensus filters the records by kind before it clusters, and the candidates' order is _answer_order's, so no answer reads it. A dict, so the audit walk does not see it."
   }
  },
  "defaults": {
@@ -1949,8 +2025,8 @@
   },
   "rietx.indexing.engines.SearchSpec:max_d_axis": {
    "decides": "The default 25 Å upper bound on a principal d-spacing (DEFAULT_MAX_D_AXIS).",
-   "proposed": 3,
-   "evidence": "Follows rietx.indexing.engines.DEFAULT_MAX_D_AXIS's proposed tier."
+   "proposed": 2,
+   "evidence": "Follows DEFAULT_MAX_D_AXIS."
   },
   "rietx.indexing.engines.SearchSpec:min_volume": {
    "decides": "The default 15 Å³ volume floor (DEFAULT_MIN_VOLUME).",
@@ -1985,8 +2061,9 @@
   },
   "rietx.indexing.engines.SearchSpec:shift_template": {
    "decides": "shift_template=None moves no cell for a shift; a measured shift only sizes windows (engines.py:383).",
-   "proposed": "caller",
-   "evidence": "Off by default: declaring a template (constant, cos θ, sin 2θ) is the caller's act, since the magnitude is knowable from the list and the cause is not (indexing/CLAUDE.md § The search window and the shift). The cost of the off default, a cell biased by roughly the shift, is reported (INDEX_SHIFT_ALLOWANCE, shift_allowance_assumed keeps high unreachable)."
+   "proposed": 1,
+   "evidence": "Off by default: declaring a template (constant, cos θ, sin 2θ) is the caller's act, since the magnitude is knowable from the list and the cause is not (indexing/CLAUDE.md § The search window and the shift). The cost of the off default, a cell biased by roughly the shift, is reported (INDEX_SHIFT_ALLOWANCE, shift_allowance_assumed keeps high unreachable). The 2026-12-22 generality judge: None is not off. _adopt_measured_shift (workflow.py) picks a template on the default path when the pair screen measured a shift and its cause reads as nameable, and src/rietx/indexing/CLAUDE.md says only a declared template moves a cell. The row stays unaudited.",
+   "question": "Which is meant: the adoption, or the rulebook's sentence?"
   },
   "rietx.indexing.engines.SearchSpec:budget_seconds": {
    "decides": "The default 30 s per (engine × system) unit (DEFAULT_BUDGET_SECONDS).",
@@ -2018,6 +2095,121 @@
    "decides": "No analogue prior space groups by default (engines.py:409).",
    "proposed": "caller",
    "evidence": "Off by default, as prior_cells; INDEX_PRIOR_USED records what was supplied."
+  },
+  "rietx.indexing.kvector.kgrid_positions:harmonics": {
+   "decides": "harmonics=(1,) scores first-order satellites H ± k only (kvector.py:855).",
+   "proposed": 1,
+   "evidence": "Current tier 1 (WP-1418, the contributor's row): (1,) is the first-order hypothesis H ± k the satellite generator builds; another order is another hypothesis the caller names, never added by the package (issue #795, K1a)."
+  },
+  "rietx.indexing.kvector.kgrid_null:harmonics": {
+   "decides": "harmonics=(1,) scores first-order satellites H ± k only (kvector.py:1185).",
+   "proposed": 1,
+   "evidence": "Current tier 1 (WP-1418, the contributor's row): (1,) is the first-order hypothesis H ± k the satellite generator builds; another order is another hypothesis the caller names, never added by the package (issue #795, K1a)."
+  },
+  "rietx.indexing.kvector.score_kgrid:harmonics": {
+   "decides": "harmonics=(1,) scores first-order satellites H ± k only (kvector.py:1021).",
+   "proposed": 1,
+   "evidence": "Current tier 1 (WP-1418, the contributor's row): (1,) is the first-order hypothesis H ± k the satellite generator builds; another order is another hypothesis the caller names, never added by the package (issue #795, K1a)."
+  },
+  "rietx.indexing.kvector.score_kvector:harmonics": {
+   "decides": "harmonics=(1,) scores first-order satellites H ± k only (kvector.py:745).",
+   "proposed": 1,
+   "evidence": "Current tier 1 (WP-1418, the contributor's row): (1,) is the first-order hypothesis H ± k the satellite generator builds; another order is another hypothesis the caller names, never added by the package (issue #795, K1a)."
+  },
+  "rietx.indexing.kvector.kgrid_null:budget": {
+   "decides": "budget=None sets no cap on the grid (kvector.py:1185).",
+   "proposed": "caller",
+   "evidence": "Off by default: a Budget or Deadline is the caller's, read before every block of _CHUNK k, and a cut is reported as strata_cut and strata_left, never as a smaller search called complete."
+  },
+  "rietx.indexing.kvector.score_kgrid:budget": {
+   "decides": "budget=None sets no cap on the grid (kvector.py:1021).",
+   "proposed": "caller",
+   "evidence": "Off by default: a Budget or Deadline is the caller's, read before every block of _CHUNK k, and a cut is reported as strata_cut and strata_left, never as a smaller search called complete."
+  },
+  "rietx.indexing.kvector.score_kgrid:exclude": {
+   "decides": "exclude=() takes each pᵢ over the whole band, as before the argument existed (kvector.py:1021).",
+   "proposed": "caller",
+   "evidence": "Off by default and bit-identical to the scoring before the argument: the windows the peaks were sorted off are the caller's, passed by name."
+  },
+  "rietx.indexing.kvector.score_kvector:exclude": {
+   "decides": "exclude=() takes each pᵢ over the whole band, as before the argument existed (kvector.py:745).",
+   "proposed": "caller",
+   "evidence": "Off by default and bit-identical to the scoring before the argument: the windows the peaks were sorted off are the caller's, passed by name."
+  },
+  "rietx.indexing.kvector.kgrid_null:exclude_in_score": {
+   "decides": "exclude_in_score=False scores the shuffles with score_kgrid's statistic without exclude (kvector.py:1185).",
+   "proposed": "caller",
+   "evidence": "The caller names which statistic the real peaks were scored with; False is the one computed before the switch existed, and True matches score_kgrid(exclude=...)."
+  },
+  "rietx.solve.workflow.solve_structure:composition": {
+   "decides": "composition=None declares no composition; exactly one of composition= and units= is required (solve/workflow.py:653).",
+   "proposed": "caller",
+   "evidence": "The caller's input: solve_structure refuses both or neither. Dated grep, 2026-11-24, rechecked 2026-12-19: nothing under src/ calls solve_structure, so no default path reaches this seat."
+  },
+  "rietx.solve.workflow.solve_structure:units": {
+   "decides": "units=None declares no free sites or rigid fragments; exactly one of composition= and units= is required (solve/workflow.py:653).",
+   "proposed": "caller",
+   "evidence": "The caller's input, used as given. Dated grep, 2026-11-24, rechecked 2026-12-19: nothing under src/ calls solve_structure, so no default path reaches this seat."
+  },
+  "rietx.solve.workflow.solve_structure:space_groups": {
+   "decides": "space_groups=None searches the phase's own space group, the one the caller's Pawley or Le Bail fit ran in (solve/workflow.py:653).",
+   "proposed": "caller",
+   "evidence": "The group is the caller's, chosen when they fitted the phase; a list names others and the package picks none, and SolutionResult.space_groups_searched records what ran. Dated grep, 2026-11-24, rechecked 2026-12-19: nothing under src/ calls solve_structure, so no default path reaches this seat."
+  },
+  "rietx.solve.workflow.solve_structure:biso": {
+   "decides": "biso=None is refused with composition= and unread with units=, which carry their own B (solve/workflow.py:653).",
+   "proposed": "caller",
+   "evidence": "The B of every placed free site is the caller's; there is no package value. Dated grep, 2026-11-24, rechecked 2026-12-19: nothing under src/ calls solve_structure, so no default path reaches this seat."
+  },
+  "rietx.solve.workflow.solve_structure:checkpoint": {
+   "decides": "checkpoint=None writes no checkpoint and resumes none (solve/workflow.py:653).",
+   "proposed": "caller",
+   "evidence": "A path is the caller's, and a resume from it is byte-identical to the uninterrupted run (tests/test_solve_entry.py, the resume tests). Dated grep, 2026-11-24, rechecked 2026-12-19: nothing under src/ calls solve_structure, so no default path reaches this seat."
+  },
+  "rietx.solve.workflow.solve_structure:events": {
+   "decides": "events=None streams no progress events (solve/workflow.py:653).",
+   "proposed": "invariant",
+   "evidence": "Current invariant: tests/test_answer_invariant_defaults.py asserts that one solve run's every field but its timings, provenance and spec is equal with it on (#562 S2b)."
+  },
+  "rietx.solve.workflow.solve_structure:cancel": {
+   "decides": "cancel=None runs with no cancel token (solve/workflow.py:653).",
+   "proposed": "invariant",
+   "evidence": "Current invariant: tests/test_answer_invariant_defaults.py asserts that one solve run's every field but its timings, provenance and spec is equal with it on (#562 S2b)."
+  },
+  "rietx.solve.workflow.solve_structure:label": {
+   "decides": "label=None names the run by default (solve/workflow.py:653).",
+   "proposed": "invariant",
+   "evidence": "Current invariant: tests/test_answer_invariant_defaults.py asserts that one solve run's every field but its timings, provenance and spec is equal with it on (#562 S2b)."
+  },
+  "rietx.solve.workflow.solve_structure:telemetry": {
+   "decides": "telemetry=None records the run as every fit does (solve/workflow.py:653).",
+   "proposed": "invariant",
+   "evidence": "Current invariant: tests/test_answer_invariant_defaults.py asserts that one solve run's every field but its timings, provenance and spec is equal with it on (#562 S2b)."
+  },
+  "rietx.solve.engines.SolveSpec:heartbeat_sweeps": {
+   "decides": "heartbeat_sweeps=None sets the solve_step event cadence to the engine's own (solve/engines.py:85).",
+   "proposed": "invariant",
+   "evidence": "An observation written to the stream; current invariant: tests/test_answer_invariant_defaults.py asserts that one solve run's every field but its timings, provenance and spec is equal with it on (#562 S2b)."
+  },
+  "rietx.solve.engines.SolveSpec:checkpoint_every_s": {
+   "decides": "checkpoint_every_s=0.0 writes a checkpoint at every rebuild boundary when checkpoint= is given (solve/engines.py:86).",
+   "proposed": "invariant",
+   "evidence": "Current invariant: test_a_throttled_checkpoint_resumes_to_the_same_answer (tests/test_solve_entry.py) cuts a run at 3600 s, resumes it and asserts every field but the spec equals the uninterrupted run's, beside the resume tests at 0.0."
+  },
+  "rietx.solve.engines.SolveSpec:total_budget_seconds": {
+   "decides": "total_budget_seconds=None sets no whole-run ceiling; the run ends when its units do (solve/engines.py:87).",
+   "proposed": "caller",
+   "evidence": "Off state: a number is the caller's, and a stop it causes is recorded (status 'budget', partial, units_not_run). Dated grep, 2026-11-24, rechecked 2026-12-19: nothing under src/ calls solve_structure, so no default path reaches this seat."
+  },
+  "rietx.indexing.workflow.index_pattern:flag_contamination": {
+   "decides": "Whether Kβ and tungsten Lα copies of the strongest lines are left out when index_pattern picks the peaks itself.",
+   "proposed": 3,
+   "evidence": "Yue kept the exclusion on 2026-12-22 (tier 3, dated that day in _audit.py); the numbers behind it are the background.diagnostics.GHOST_* rows."
+  },
+  "rietx.solve.workflow.solve_structure:weights": {
+   "decides": "How several patterns' costs are weighted in one structure-solution search; None weights each 1.",
+   "proposed": 2,
+   "evidence": "Entered at tier 2 by its own WP (issue #2085): TOPAS's default sum. This judgement proposes that tier."
   }
  }
 }

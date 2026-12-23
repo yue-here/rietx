@@ -247,3 +247,31 @@ def test_a_varying_sigma_settles_the_constant_sigma_note(truth, tmp_path):
     structure, instrument = _models()
     result = Refinement(structure, instrument, history=False).fit(flat, plan=PLAN)
     assert "PATTERN_SIGMA_CONSTANT" not in _codes(result.diagnostics)
+
+
+def _ins0_winplotr(data, tmp_path):
+    """The truth as a WinPLOTR ``Ins = 0`` file, with its "σ not right" line."""
+    tt, y = data.tt(), np.round(data.y())
+    step = float(tt[1] - tt[0])
+    body = "".join(" ".join(f"{v:8.0f}" for v in y[i:i + 10]) + "\n"
+                   for i in range(0, y.size, 10))
+    path = tmp_path / "winplotr.dat"
+    path.write_text("! INSTRM_0 file created by WinPLOTR\n"
+                    "! Warning: Sigmas will not be rigourously right\n"
+                    f" {tt[0]:.6f} {step:.6f} {tt[-1]:.6f}\n{body}",
+                    encoding="utf-8")
+    return path
+
+
+def test_an_ins0_file_s_sigma_warning_reaches_the_fit(truth, tmp_path):
+    """WP-2337: the format carries no σ, so the reader returns none and the
+    warning that the Poisson σ is wrong for these values is not settled by a
+    σ nobody measured.  While the reader returned √y the fit read that as a
+    measured σ and dropped the warning."""
+    data = rx.read_pattern(_ins0_winplotr(truth, tmp_path))
+    assert data.sigma is None
+    assert "PATTERN_INTENSITY_SCALED" in _codes(data.diagnostics)
+
+    structure, instrument = _models()
+    result = Refinement(structure, instrument, history=False).fit(data, plan=PLAN)
+    assert _codes(result.diagnostics).count("PATTERN_INTENSITY_SCALED") == 1

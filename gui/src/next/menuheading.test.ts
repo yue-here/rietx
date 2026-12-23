@@ -6,7 +6,7 @@
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import Menu, { menuBlocks, ruledAbove, type MenuLine } from "./Menu.svelte";
+import Menu, { hasTicks, menuBlocks, ruledAbove, type MenuLine } from "./Menu.svelte";
 import menuSource from "./Menu.svelte?raw";
 
 const ITEMS: MenuLine[] = [
@@ -29,6 +29,12 @@ describe("a menu's group heading", () => {
       { heading: "Built-in plans", rows: [{ id: "b", label: "McCusker default" }, { id: "c", label: "Pawley" }] },
       "-", { id: "d", label: "Plan settings…" },
     ]);
+  });
+
+  it("keeps the tick's column where its rows hang, or where a row can be ticked", () => {
+    expect(hasTicks(ITEMS)).toBe(true);
+    expect(hasTicks([{ id: "a", label: "Grid", checked: false }, "-", { id: "b", label: "Copy" }])).toBe(true);
+    expect(hasTicks([{ id: "stop", label: "Stop the other process's fit" }, "-", { id: "b", label: "Copy" }])).toBe(false);
   });
 
   it("is skipped by the keyboard, names its group, and takes no click", () => {

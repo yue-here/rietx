@@ -97,6 +97,13 @@ spglib convention, as PRs against the migration branch once it exists.
 
 ### Inherited
 
+- **2026-12-23, from the merge round: PR #2323 merged as `f77e46d80`.** A CIF with a bare
+  two-origin symbol and no operators now reads in origin choice 1 and warns, as Yue ruled on
+  2026-12-20. Item (4) of the 2026-12-19 entry below is done, and so is that entry's "PR #2323
+  (open)". *Owed by whichever change follows it:* the warning's suggestion says CIF's newer DDLm
+  tag names are not read. PR #2474 (Mike's draft) reads them, so when it lands it drops that
+  wording and its two test cases.
+
 - **2026-12-19, from the issue triage (#2316 and #2322, a question of rule with
   measurements): which setting a bare group label names, on every route.** This WP's
   difference 1 ("settle which library matches the Stokes & Campbell BNS tables") is #2316's
@@ -307,6 +314,42 @@ spglib convention, as PRs against the migration branch once it exists.
 - Issue #426 and the maintainer's reply of 2026-09-23.
 
 ## Handover log
+
+- **2026-12-20** — Yue ruled the origin a CIF route takes (given in a ghostshift close-out
+  session; pointer in [rulings.md](../rulings.md) § Promoted, beside Rule 1). The question: a
+  CIF names a two-origin group by a bare symbol, with no operator loop and no Hall symbol.
+  Today the reader takes origin 2 in silence, where a typed symbol takes origin 1 and warns.
+  Three options were put: (a) the CIF route moves to origin 1 and warns, as Rule 1 says;
+  (b) amend Rule 1 so a CIF's bare symbol takes origin 2 and warns, while a typed one keeps
+  origin 1; (c) refuse a bare two-origin symbol in a CIF with no operators. Yue answered
+  "(a)". Rule 1 covers the CIF route as written, and its text does not change. For this
+  route the 2026-09-30 choice of origin 2 no longer holds.
+  - PR #2323 (Mike's, open) carries the code change. It warns today and keeps origin 2; a
+    review posted on it on 2026-12-20 asks for origin 1. WP-1933's task C-e (one resolver
+    for a bare symbol) follows the same answer.
+  - Still open: items (1) to (3) of the 2026-12-19 proposal, and the other routes #2322
+    lists (a superspace basic group and `standard_setting` at origin 2). The ruling was given
+    for the CIF route, so it is not widened to them (rulings.md, 2026-11-22). Recorded in
+    PR #2428; no code changed.
+
+- **2026-12-20** — one sub-question of #2316 settled (ghostshift runner, decision-funnel
+  batch). Mike asked whether `tests/` may hold, per magnetic space group, a digest of the
+  closed generator set in Campbell et al. 2022's Table S3, so a test can check rietx's
+  magnetic settings against the published ones without the table in the repository. No
+  trigger holds: Mike's areas are the magnetic path's physics, names and audit rows, and
+  test-data policy is not among them.
+  - **Settled by Claude under `tests/data/README.md`'s convention for a public file with no
+    redistribution licence, checked blind: yes, digests in `tests/`.** That convention
+    already commits a sha256 per such file (`tests/local_data.py`), and a digest holds none
+    of the table's content. `tests/` ships in neither the wheel nor the sdist. Two
+    conditions: the table's source is registered in `tests/local_data.py` by URL and sha256,
+    and the script that rebuilds the digests from it is committed, so a mismatch traces to
+    its group. If the supplement carries an open licence, the table itself is committed
+    instead, as with the COD file. The blind checker picked the same, as a lean, and added
+    both conditions. Alternatives weighed: a test against the table fetched at test time,
+    which always skips in CI and so verifies nothing on a push; no such test.
+  - The main question of #2316 and #2322, which origin a bare two-origin symbol names, still
+    waits on the maintainer.
 
 - **2026-11-03** — Yue's direction ruling folded in (Context's first
   paragraph, the Priority line and a new first task, the inventory). The

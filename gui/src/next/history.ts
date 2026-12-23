@@ -11,6 +11,7 @@
  */
 import { edgeSegments, layout, nodeLabel, type Edge, type HistoryNode } from "../lib/history";
 import type { ParamRow } from "../lib/table";
+import type { Turn } from "./agent";
 import { api } from "../api";
 
 export type { HistoryNode };
@@ -19,6 +20,8 @@ export interface HistoryPayload {
   head: string | null;
   n_nodes: number;
   nodes: HistoryNode[];
+  /** the steps folded into the agent panel's rows, oldest first (WP-2398) */
+  turns: Turn[];
 }
 
 /** What the Step column says: "Start" for the root, else what the node did,
@@ -247,6 +250,8 @@ export interface Overlay {
   label: string;
   tt: Float64Array;
   y: Float64Array;
+  /** the observed pattern less `y`, in esd */
+  delta: Float64Array;
 }
 
 /** The server replays the step, so this writes nothing. */
@@ -255,5 +260,6 @@ export async function overlay(node: HistoryNode): Promise<Overlay> {
   const packed = unpack(await api.historyCurves(node.id));
   return { id: node.id, label: nodeName(node),
            tt: Float64Array.from(packed.arrays.two_theta),
-           y: Float64Array.from(packed.arrays.y_calc) };
+           y: Float64Array.from(packed.arrays.y_calc),
+           delta: Float64Array.from(packed.arrays.delta) };
 }

@@ -1,9 +1,8 @@
 # WP-1945 — the peak-chain columns of a Jacobian built in one pass per phase
 
-Milestone: unscheduled · Status: 🔄 2026-12-12 — every task landed, bit-identical (PR #2202); the speed acceptance is not met (fit 1.07× on trigger and 1.06-1.12× on cpd-1a against 1.2×), so what is left is finding the rest of the column cost
+Milestone: unscheduled · Status: ✅ 2026-12-20 — closed at the measured gain: every column bit-identical, the fit 1.06-1.12× faster against the 1.2× this WP set (PRs #1603, #2202, #2417)
 Track: Candidates — named on a use case, not yet on a measurement
 Depends on: 1938 soft (it rewrites `decode` and the FD step that tasks 3-5 batch; task 1 needs nothing)
-Priority: P3 2026-12-12 — cost only, no user at the wall: the batch landed bit-identical at 1.06-1.12× on the fit, short of the 1.2× this WP set; WP-2314's acceptance measurement no longer waits on it
 
 ## Goal
 
@@ -206,96 +205,6 @@ over twelve acceptance fits), so the shares above are re-measured after it
 merges and before task 4. Task 1 touches neither file's hot path and can go
 first.
 
-### Inherited
-
-- **2026-12-17, from [2374](2374-the-agent-written-tests-measured.md) (the planted-error
-  measurement of the agent-written tests): `structure_factors_squared_columns` with an empty
-  `PhaseSites` is reached by no test.** WP-2374 planted small errors, one at a time, in the
-  lines PR #2202 wrote and ran every fast test that executes each line. Each error below
-  changes a result or a message, and no test fails. These are missing tests: no defect was
-  found in the code. The judge's reading of each, and the test that would catch it, are in
-  `2374-measure/rulings/rulings-*.json` under the fault id. Line numbers are those of
-  `4e4e190eb`. Checked on main at `28b7054f2` (2026-12-17): every faulted line is still
-  there and none is caught by a test changed since (how: WP-2374's handover entry of that
-  date).
-  - `structure_factors_squared_columns` (`crystallography/structure_factor.py`, 2202-01 and
-    -02, one change; medium confidence). The early return for `sites.n_asym == 0` can be
-    inverted. No fit reaches it, so through a fit only speed changes. A direct call with an
-    empty `PhaseSites` then raises where it should return zeros. WP-2374 counted it real
-    under its protocol and noted that it reads as equivalent through any fit. Missing: the
-    call the ruling gives, asserting a (2, 1) array of zeros, in
-    `tests/test_batched_columns.py`.
-
-- **2026-12-13, from WP-2314's acceptance measurement (PR #2211): PR #2202's effect,
-  interleaved.** On `bigcell-structural`, main just before PR #2202 (2f563411e) against the
-  merge (60f209a67), three runs each on one Mac: one Jacobian of the 117-column stage
-  18.0-19.0 ms against 15.4-16.3 ms, of the 16-column profile stage 10.4-11.0 ms against
-  8.0-8.7 ms. The fit ran 4.03-4.18 s against 3.86-3.96 s, with identical Rwp. WP-2314's
-  entry of that date has the table.
-- **2026-12-05, from WP-2314 (PR #2040): a batch of one-term columns over one
-  phase's Ω has a scatter that keeps every bit.** `forward.accumulate_columns`
-  takes a (columns, rows) block of coefficients and returns one pattern
-  column per row, each bit-equal to the one-column `accumulate_planes`; the
-  compiled tier runs the columns across the kernel pool. On
-  `bigcell-structural` it cut the site columns' accumulation from 0.32 s to
-  0.10 s of the fit. A one-pass-per-phase batch of peak-chain columns could
-  use it where each column is one term. The four-term columns
-  (`_peak_chain_column`'s intensity, position, width and mixing planes)
-  cannot: the kernel adds a row's terms in turn at each point, so summing
-  four one-term columns regroups the sums. Keeping their bits needs the
-  same pool split over the existing four-term call.
-
-- **2026-12-04, from WP-2314 angles 5-6: each |F|² the cell columns rebuild
-  is now cheaper, with no number moved.** The structure
-  factor builds every site's orbit images in one exponential and f₀ once
-  per species (`structure_factor._site_block`, PR #2000), bit-identical on
-  the numpy path. On `bigcell-structural` one call went from 10.4 ms to
-  8.0 ms in a timed loop on a loaded machine. Under cProfile, which
-  weighs the per-site python overhead the change removed, the 542 calls
-  went from 7.0 s to 1.9 s. The entry below therefore overstates what sharing |F|²
-  across the cell columns would now save: re-profile before sizing that
-  task.
-- **2026-11-28, from WP-2314 angle 2: most of the cell columns' cost is
-  their structure factor.** On `bigcell-structural` (one cProfile run,
-  darwin arm64, loaded machine, shares only) each cell column's
-  `phase_peaks` rebuilt the whole |F|² at its perturbed d: 589 `_total_f2`
-  calls, about 3 s of a 13 s profiled fit, and nearly nine tenths of every
-  `_orbit_terms` call in it. So this WP's cell task gains most where it
-  shares |F|² across the batch's cell columns. WP-2314's angles 5-7 would
-  make each of those calls cheaper instead, with re-pinned goldens.
-- **2026-11-28, from WP-2314 angle 4: the cell columns are now the largest
-  peak-chain cost on a large structural fit.** A coordinate column whose
-  reach crosses atoms (a co-sited tie, a named variable, a distortion-mode
-  amplitude) now takes the analytic `least_squares._site_column`, as Biso
-  and occupancy did after angle 3. On `bigcell-structural` (darwin arm64,
-  one timed run per arm, quiet machine) that took the tied coordinate
-  columns from 3.8 s of 7.3 s of Jacobians to 0.55 s of 3.9 s. The cell
-  columns cost 1.26 s on both arms, about a third of what is left. So this
-  WP's |F|² task is now the cell half alone, and it is the next large cost
-  on that case.
-- **2026-11-28, from WP-2314 angle 3: Biso and occupancy have left the peak
-  chain.** In Rietveld mode a Biso or occupancy column is now analytic, built
-  from the structure-factor cache (`least_squares._site_scalar_column`), when
-  every path it moves is a Biso or occupancy row of one phase. So the "Biso
-  columns batched" half of this WP's open |F|² task has no Biso column left
-  to batch, except one whose tie reaches something else (a cell, a
-  coordinate, a derived row) or a phase carrying a moment. Those still take
-  the peak chain. The cell half of the task is unchanged. Re-scope that task
-  before starting it.
-- **2026-11-27, from WP-2314 (filed under WP-2317): the structural columns'
-  structure factor has an owner now.**
-  - On a 40-atom phase, `_structural_column` rebuilds A once per coordinate
-    column, n_asym `_orbit_terms` per column. Each Biso/occupancy column this
-    WP's FD chain builds pays a whole-phase |F|². WP-2317 probe 1 puts every
-    `_peak_chain_column` (Biso, occupancy, cell and the rest alike) at 16.2 s of
-    a 72 s Jacobian, against 53.5 s for the coordinate columns.
-  - WP-2314 owns the per-evaluation structure-factor cache, an analytic or
-    incremental Biso/occupancy branch, and everything that reassociates. This
-    WP's task "|F|² orbit sums shared across a batch's cell columns, and Biso
-    columns batched" keeps the bit-identical batch inside the one-pass design.
-  - Read WP-2314's Tasks before starting that task: if its cache lands first,
-    the batch may read the cache instead of building its own.
-
 ## Non-goals
 
 - A compiled per-reflection chain. 1121 § Findings 6 declined it: it would
@@ -367,6 +276,74 @@ main's own range.
   physical units.
 
 ## Handover log
+
+### 2026-12-20 (2nd session) — closed at the measured gain (PR #2417)
+
+This WP is closed. A Jacobian builds its width, position-shift and cell columns
+once per phase, every column the same bytes as before, and the fit is 1.06-1.12×
+faster on the two cases it was sized on. That is short of the 1.2× it set itself.
+The close at that gain was settled and checked blind in the entry below. One
+missing test that WP-2374 filed here now exists, so nothing this WP owed is left
+in a closed file. A ghostshift runner did this close-only pass.
+
+*Done.*
+
+- **The premise re-checked.** PR #2202 merged on 2026-12-13. Every task is
+  ticked. The 2026-12-20 settlement below was made by Claude under the decision
+  funnel and checked blind; no trigger sends it to the maintainer, since the
+  1.2× target was this WP's own and the change moves no number a user reads.
+- **The one inherited request built.** WP-2374's note of 2026-12-17 asked for a
+  test of the empty-site branch of `structure_factors_squared_columns`.
+  `test_a_phase_with_no_sites_has_zero_columns` in
+  `tests/test_batched_columns.py` calls it with an empty `PhaseSites` and asserts
+  a (2, 1) array of zeros. Inverting the branch (WP-2374's faults 2202-01 and
+  -02) makes it fail, checked once by hand and undone.
+- **`### Inherited` deleted.** Its other five notes were measurements and routes
+  for the work above, read when it was done: WP-2314's interleaved timing of PR
+  #2202, the one-term `accumulate_columns` scatter, and three notes on the
+  structural columns' |F|² cost. Their substance stays in WP-2314's record and
+  in the Next below. `Priority:` deleted. The narrative moved to
+  `docs/milestones/v1.15.md`.
+
+*Measured.* The new test and its neighbour: 5 passed (`-k "no_sites or
+shared_orbit"`, `.venv` `[dev]`, darwin arm64, python 3.12.10). Fast selection:
+see the PR.
+
+*Settled by Claude* (checked blind, a clear call). The inherited request was
+built here rather than moved to an open WP or filed as a new one. Grounds: it
+costs one ten-line test, and a moved note adds prose to an open WP (ruling of
+2026-11-21, `docs/rulings.md`). The alternatives were moving it to WP-2317,
+filing a WP, or dropping it with a reason.
+
+*Not generalised.* The generality judge's 2026-12-12 note stands unbuilt: a
+per-phase correction added to `phase_peaks` later is admitted to the batch by
+default, and a builder that reduces across the whole array would then mix
+columns silently. No such correction exists. Whoever adds one reads
+`least_squares._batch_admits`, whose docstring lists what is refused today.
+
+*Next,* if a user reports the wait: profile where cpd-1a's column time goes,
+since its batch gains 1.01× there. The candidates are the per-column scatter and
+the derivative bases. If it is the scatter, WP-2314's `accumulate_columns`
+keeps the bits only for one-term columns, so a pool split over the existing
+four-term call is the route.
+
+### 2026-12-20 — settled: close at the measured gain (ghostshift runner, decision-funnel batch)
+
+The open question was whether to close this WP short of its speed target or keep it open to
+find the rest of the column cost. The 2026-12-12 entry left it to the maintainer. No trigger
+sends it there: the 1.2× target was set by the Claude session that filed this WP, and the
+maintainer's 2026-11-27 speed instruction was given for the large-cell track only. No user
+waits on it, and every column is bit-identical, so the answer changes nothing a user sees.
+
+- **Settled by Claude under the decision funnel's step 3 (`docs/rulings.md`), checked
+  blind.** Close at the measured gain, with the shortfall stated in the closing entry. The
+  blind checker picked the same, as a clear call. Grounds: rietx closes a WP below its own
+  speed target with the gap recorded (WP-1121, WP-1404), and the design ethos files no WP for
+  a cost nobody has located. Alternatives weighed: keep the WP open to hunt the remaining
+  column cost; close and file a new WP for it.
+- The closing entry carries the profiling step from the 2026-12-12 entry as its Next, so a
+  later session can reopen the work if a user reports the wait.
+- **Next:** a close-only pass (narrative to the release record, ✅, index).
 
 ### 2026-12-12 — tasks 2-10: width, shift and cell columns built per phase in one pass (PR #2202)
 

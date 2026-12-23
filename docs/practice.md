@@ -198,6 +198,16 @@ centred outside the data. Pawley (1981), read 2026-12-04, says nothing about one
 None of the seven tests whether its answer depends on the path or the start, and none of
 their manuals discusses it.
 
+Outside diffraction, surveyed 2026-12-22 for WP-2341:
+
+| Program | What it does | Checked |
+|---|---|---|
+| ADMB (statistical models) | every parameter carries a phase number, the step at which it is freed; earlier ones stay free. With no number it is freed in phase 1, so unphased is simultaneous | manual: Getting Started Guide § 7.2.1 |
+| Stock Synthesis (fish-stock assessment, on ADMB) | the same, and a negative phase fixes a parameter. Advice is to free the overall scale first. "Bad phasing can lead to the estimation being trapped in a local minimum" | manual: "Guidance on Phases" |
+
+RIETAN-FP's manual calls `NAUTO = 2` "recommended in most cases" (§ on Le Bail input, and
+§17.3.17 for `NAUTO = 1`).
+
 Surveyed 2026-11-19 for WP-2224. The three programs without staging run one solve of whatever
 is free from the current values, so a re-fit in one stage is what their users do.
 
@@ -227,7 +237,7 @@ A test the field applies to the final cycle, separate from what stops a program.
 | IUCr checkCIF, test SHFSU01 | `_refine_ls_shift/su_max` above 0.05 raises alert C, above 0.10 alert B, above 0.20 alert A; a missing value raises a test-not-performed alert | search excerpt of `journals.iucr.org/services/cif/checking/SHFSU_01.html` only; the page itself 403s |
 | RIETAN-FP manual §17.8.3, citing Pecharsky & Zavalij | the IUCr asks \|Δx\|/σ ≤ 0.05 for single-crystal refinements; < 0.1 is satisfactory for powder data | checked (manual) |
 | CIF core dictionary | `_refine_ls.shift_over_su_max`: "the largest ratio of the final least-squares parameter shift to the final standard uncertainty"; `_max_lt` for a ratio too small to measure | checked (manual) |
-| rietx | reports `Statistics.max_shift_over_esd`, writes `_refine_ls_shift/su_max`, and words one report sentence against `MAX_SHIFT_CONVERGED` = 0.1; since 1.13.0 its last declared stage also stops on that test (row above) | checked (source) |
+| rietx | reports `Statistics.max_shift_over_esd`, writes `_refine_ls_shift/su_max`, and quotes `MAX_SHIFT_CONVERGED` = 0.1 without comparing against it in the source (WP-2004, 2026-12-20); since 1.13.0 its last declared stage stops on that test (row above) | checked (source) |
 
 ### How far one iteration may move a parameter
 
@@ -656,6 +666,46 @@ with a voltage among its defaults, and its x-axis chooser makes the sequence num
 fallback. rietx departs in one way: the name is free text rather than one of a fixed set, since
 a series has one coordinate and the person names it.
 
+## What a joint fit shares across patterns
+
+Surveyed 2026-12-19 for WP-2003 (the tier of `SharingMap.is_shared`), one session, by a
+subagent whose pointers were spot-checked. GSAS-II 5.8.4 is read in its source
+(`GSASIIstrIO.py`, `GSASIImath.py` `SetDefaultDData`, `GSASIIddataGUI.py`,
+`GSASIIconstrGUI.py`, `GSASIIstrMath.py`). FullProf rests on its 8.20 manual (the
+multi-pattern PCR: `NPATT`, lines 4n, 14-17, 19, 25-38). TOPAS rests on the Technical
+Reference, version 9 (the same-name rule, `local` and `$`, `for xdds`, the `CS_L` macro).
+MAUD 3.07 is read in its source (the field lists of `Phase`, `Sample`, `DataFileSet` and
+`Instrument`; `SizeStrainPopa`). EasyDiffraction 0.21.1 is read in its source (the experiment
+and structure categories, the joint fit). RIETAN-FP 3.12's manual and BGMN's 2005 manual were
+searched for a joint mode. No program was run.
+
+| Program | One value for every pattern by default | One value per pattern by default | How a user shares or splits | A size across wavelengths |
+|---|---|---|---|---|
+| rietx | everything outside the three per-pattern families: cell, coordinates, occupancies, ADPs, size and strain, extinction (`params.multi.SharingMap.is_shared`, checked (source)) | every `instrument.*` path, every `.scale` and, since 2026-12-22, preferred orientation in both forms, March-Dollase and spherical harmonics (checked (source)) | `Declaration.per_pattern` and `.shared` globs, checked in that order before the default (checked (source)) | one size; the width coefficient scales by λ_h/λ_0 (`SIZE_LAMBDA_POWER`, checked (source)) |
+| GSAS-II | cell, coordinates, occupancies, Uiso and Uij, keyed by phase alone (`GSASIIstrIO.py:1005-1019`, checked (source)) | instrument, wavelength, background, sample displacement and absorption, keyed by histogram; phase fraction, size, microstrain, preferred orientation, extinction, hydrostatic strain Dij, keyed by phase and histogram (HAP), each pair independent, new-link defaults at `GSASIImath.py:6294-6299` (checked (source)) | a constraint ties two values; the Copy menus copy values or flags between histograms and tie nothing (`GSASIIddataGUI.py:1253-1300`, checked (source)) | size in µm, the width built with each histogram's own wavelength (`GSASIIstrMath.py:3238`, checked (source)) |
+| FullProf | the atom block, once per phase (checked (manual)) | for each pattern a phase contributes to: profile, cell (Line 29), preferred orientation and asymmetry, size, strain and scale; zero, wavelength and background per pattern (checked (manual)) | two parameters given the same codeword number refine as one (checked (manual)) | `GausSiz` and `LorSiz` are width coefficients, not scaled by wavelength (inferred from the manual) |
+| TOPAS | nothing: a `str` is written inside each `xdd`, and a parameter is shared only when two places give it the same name (checked (manual)) | every parameter of every `xdd` and `str`, unless named alike (checked (manual)) | the same name shares; `$name` or `local` splits (checked (manual)) | `CS_L` in nm, the width built with the `xdd`'s own `Lam` (checked (manual)) |
+| RIETAN-FP | no joint refinement: one intensity file a job, and several blocks in it are summed (inferred from a search of the manual) | | | |
+| BGMN | no joint refinement in the 2005 manual: a second measurement is only a reference peak accumulated into the device function (inferred from a search of the manual) | | | |
+| MAUD | the phase: cell, atoms, phase scale, size-strain, strain, texture, extinction, seen by every dataset (`Phase.java` field list, checked (source)) | the dataset: its instrument (intensity, 2θ offset, broadening, radiation), background and weight (`DataFileSet.java`, `Instrument.java`, checked (source)) | a parameter tied by `ratio` or `expression`; per-dataset switches turn texture or strain off (checked (source)) | the Popa model's breadth is in d-space, so one size is one size (checked (source)) |
+| EasyDiffraction | the structure: cell and atom sites, linked by id from every experiment (checked (source)) | the experiment: instrument, peak profile, background, preferred orientation, linked scale and weight (checked (source)) | constraint equations over aliased parameters, across experiments (inferred) | the constant-wavelength peak model has no size or strain (checked (source)) |
+
+### Practice adds up to
+
+Every program that fits several patterns at once keeps the instrument per pattern, and so
+does rietx. Every one shares the atoms. The phase scale is per pattern everywhere except
+MAUD, which keeps one phase scale and an intensity per dataset. The programs split on the
+cell and on the specimen terms. GSAS-II, MAUD and EasyDiffraction share the cell; FullProf
+and TOPAS do not. GSAS-II, FullProf and TOPAS keep size, microstrain and preferred
+orientation per pattern by default, and EasyDiffraction preferred orientation. MAUD shares
+them. GSAS-II gives a reason
+only for its per-histogram Dij: the cell can differ slightly between histograms. Its help
+and code give none for size, microstrain and preferred orientation. rietx shares size and
+strain, as MAUD does, and keeps preferred orientation per pattern, as the other four do
+(ruled by Yue 2026-12-22, WP-2003: the same powder sits differently in different holders).
+Both are inside the range of practice. Where it shares a size across wavelengths it shares
+the size and never the width coefficient, as GSAS-II, TOPAS and MAUD do once a user ties it.
+
 ## A pdCIF weight column with bad entries
 
 Surveyed 2026-10-26 for PR #1173, by the lead. The question: a `_pd_proc_ls_weight` column with
@@ -741,6 +791,78 @@ short block read?
 | GSAS-II 5.8.4 | Reads the unnumbered key as the bank's profile when present and the numbered `PRCF1 ` key otherwise (`GSASIIfiles.py:308-342`). NCOF is never read: the first seven slots are split by whitespace and mapped by function type, so a short block reads like a full one. For an unnumbered function-2 set it prints that the coefficients are not valid GSAS-II ones and maps them anyway; a numbered one has no branch, so the bank comes back without profile terms. It refuses neither (checked (source) by reading, not run) |
 | GSAS-I | The Technical Manual (LAUR 86-748, 2004 edition) reads `(COF(I),I=1,NCOF)`, and the first set is the default (p. 223). It describes no short block: function 3 "has 21 coefficients" (p. 148), and only functions 4 and 5 give a count that follows the Laue symmetry (14-27 and 14-21, p. 152). What GSAS-I does with a 14-coefficient function-3 block is not documented (checked (manual) 2026-11-24, WP-2146) |
 | FullProf, TOPAS, RIETAN-FP, BGMN, MAUD | Not checked |
+
+## Several time-of-flight banks in one fit
+
+Surveyed 2026-11-06 for T-5 (issue #193), from manuals, help pages and papers only; no program source was opened.
+The question: how do the established programs weight the banks of one time-of-flight instrument against each
+other, what do they share between banks and what do they keep per bank, and which calibration constants do they free
+beside a shared cell? Every row is "checked (manual)" unless marked.
+
+| Program | Point weight | Weight between histograms | Default |
+|---|---|---|---|
+| GSAS | from the variances of the observed counts and of the fitted incident spectrum | an adjustable factor $f_h$ per powder histogram, "to balance the contributions from each histogram ... so that no contribution can overwhelm the others" (Larson and Von Dreele 2004, p. 166; menu item "Modify powder histogram weighting factors", p. 35) | not printed for a powder histogram; restraint factors "are normally set to unity" (p. 169) |
+| GSAS-II | $1/\sigma^2$ | "Weight factor", "a multiplier on the data point weights; normally 1.0 but could be adjusted ... to provide better balance in a combined data refinement" (GSAS-II help, the powder histogram item) | 1.0 |
+| FullProf | $w_i = 1/\sigma_i^2$ (`Iwg` = 0), or maximum likelihood, or unit weights | $\chi^2_T = \sum_P \omega_P \chi^2_P$, with $\omega_P$ from the optional keyword `W_PAT`, "internally normalised" to $\sum \omega_P = 1$ (Rodriguez-Carvajal 2001, eq. 3.4 and `W_PAT`) | `W_PAT` is optional and its omitted value is not stated; equal $\omega_P$ is the plain sum of the $\chi^2_P$ |
+| TOPAS | the `weighting` expression of each `xdd` | none separate: the minimised function sums $w_m(Y_o - Y_c)^2$ over every point of every `xdd` (Coelho 2015, Technical Reference, eq. 4-3 on p. 26; `weighting` on p. 144); `xdd_sum` is offered to "give the patterns approximately similar weights" (§ 6.1.3, p. 49) | `weighting = 1 / Max(Yobs, 1)`, counting statistics only for raw counts |
+| JANA | not found | not found | not found |
+
+Only GSAS-II states a default for its per-histogram multiplier (1.0); GSAS prints none for a powder histogram,
+FullProf does not state its omitted `W_PAT`, and TOPAS has no separate multiplier. The GSAS-II help gives the
+multiplier for "better balance in a combined data refinement", and TOPAS offers `xdd_sum` for patterns of very
+different intensity. None of the sources read advises reweighting the banks of one time-of-flight instrument. Toby (2006, p. 67) gives the
+reason for $w = 1/\sigma^2$: with purely statistical errors it gives the smallest parameter uncertainties. The
+GSAS-II help adds that using 1 for every dataset "provides optimal statistical weighting, unless there is systematic
+error present" (its reflection-histogram item). Henry et al. (2022, p. 1341) compared three inter-pattern schemes on
+one neutron and two X-ray patterns, found the results "very similar and/or ... within the uncertainty of each
+other", and note that the literature gives no definitive answer; this is a constant-wavelength neutron and X-ray case,
+not several banks of one instrument. Toby (2006, p. 68) calls rescaling the esds by the goodness of fit a "Band-Aid", the same objection that
+applies to down-weighting a pattern with a systematic misfit.
+
+A TOPAS file that keeps the default `1 / Max(Yobs, 1)` on vanadium-normalised banks weights each bank by how it was
+normalised and not by the counts it holds. That is rietx's reading of the default (inferred from the manual's
+wording, not run), and the reason a bank with no esd column is refused in a joint fit (`docs/docs/reference/joint.md`)
+instead of being given $\sqrt{y}$.
+
+### What is shared between banks, and what is kept per bank
+
+Attfield (2004, p. 100) states the split of GSAS's multidataset refinement: "Each dataset is
+fitted with an individual background and peak shape function, but the sample parameters are common to all the
+fits." A time-of-flight bank has a different resolution through the $\cot\theta$ term, so two such data sets "cannot easily be
+summed together" (p. 100), which led to multidataset refinement. For a conventional multi-bank instrument, Huq et
+al. (2011, p. 128) say that, given "significant resolution differences" between banks, the data sets "cannot be
+combined usefully into a single diffraction profile". The split rietx takes (checked against these sources, not
+against a program's file): the structure, the extinction and the sample widths shared; scale, background,
+calibration (DIFC, DIFA, TZERO, DIFB) and instrument profile per bank. How a program treats absorption is not
+settled in the sources read, so rietx computes it from the composition and holds it.
+
+### Which calibration constants are free beside a shared cell
+
+Every source read holds the calibration from a standard by default. The GSAS-II help says the instrument
+parameters are "fitted only to calibration materials" and "not refined when fitting samples". Avdeev et al. (2007,
+p. 711) give the position coefficients A and C as "usually determined using diffraction data for the standard
+material and are kept fixed", and say they may be refined in multi-bank fits to absorb sample displacement. For the
+case where the banks disagree, McCusker et al. (1999, p. 45) advise "allowing all diffractometer constants, except
+that of the highest-angle detectors, to vary simultaneously with the lattice parameters". That is the time-of-flight
+form of the refinable-wavelength rule: with one shared cell, all $N$ DIFC values free is a flat direction and $N-1$ is
+measurable (the Theory tab, "The wavelength–cell degeneracy").
+
+### What published multi-bank refinements share
+
+GEM was designed for "the ability to use all of these detector banks simultaneously" (Day et al. 2004, p. 20),
+and Paddison (2025, p. 3 of the arXiv v1) quotes a GEM example that uses data from banks 1 to 4. Neither states a
+non-unit bank weight. The other multi-bank papers surveyed (WISH, HIPD) were read for the same point and did not
+either, but are not cited here.
+
+References: Larson and Von Dreele (2004), *General Structure Analysis System (GSAS)*, Los Alamos report LAUR 86-748;
+Rodriguez-Carvajal (2001), *An Introduction to the Program FullProf 2000*; Coelho (2015), *TOPAS-Academic Version 6
+Technical Reference*; Toby (2006), [10.1154/1.2179804](https://doi.org/10.1154/1.2179804); McCusker et al. (1999),
+[10.1107/S0021889898009856](https://doi.org/10.1107/S0021889898009856); Attfield (2004),
+[10.6028/jres.109.007](https://doi.org/10.6028/jres.109.007); Avdeev et al. (2007),
+[10.1107/S0021889807030014](https://doi.org/10.1107/S0021889807030014); Henry et al. (2022),
+[10.1107/S1600576722008123](https://doi.org/10.1107/S1600576722008123); Day et al. (2004),
+[10.1080/00323910490970564](https://doi.org/10.1080/00323910490970564); Huq et al. (2011), *Z. Kristallogr.
+Proc.* 1, 127 to 135; Paddison (2025), [10.1107/S1600576725003632](https://doi.org/10.1107/S1600576725003632).
 
 ## A GSAS-II time-of-flight `.instprm`'s width terms
 
@@ -1222,6 +1344,25 @@ lists with one loss. A floor applied to every search before it runs is therefore
 al. 2004 and DICVOL91's advice). rietx drives with the strongest twenty from a low-angle pool
 and scores on every line (WP-1039), which keeps the convention's count and changes its order.
 
+## The search domain an indexing program starts from
+
+Read 2026-12-22 for WP-2007, after the ruling that indexing programs count as established practice
+for indexing ([generality.md](milestones/generality.md#the-rule)). DICVOL06 is the program's own input description, `dicvol.pdf`
+at psi.ch/lns-diffraction/LinuxEN, checked (manual). TREOR90 is its keyword list in the CCP14 mirror
+at cristal.org (`tutorial/crys/program/treor90.htm`), checked (manual).
+
+| Setting | DICVOL06 | TREOR90 | rietx |
+|---|---|---|---|
+| longest cell edge | AMAX, BMAX, CMAX 25 Å (card 3) | CEM 25 Å | `DEFAULT_MAX_D_AXIS` 25 Å, on d(100) |
+| largest volume | VOLMAX 2500 Å³ | VOL 2000 Å³ | the data's envelope, else 8000 Å³ |
+| largest base-line index | none: it searches the cell, not the indices | 2 for orthorhombic and monoclinic (OH1 to OL3, MH1 to ML4), 4 for cubic, tetragonal and hexagonal, each with a cap on the sum | `BASE_INDEX_MAX` 2, every system |
+| lines left unindexed | N_IMP, the user's, with no default stated | NIX 1, among the USE first lines, as its stop rule | `DEFAULT_N_UNINDEXED` 2 |
+| match window | EPS 0.03° 2θ | fixed in sin²θ (D1, D2, SSQTL) | 3σ, with an assumed 0.05° shift inside σ, so 0.15° or more on a laboratory pattern |
+
+The last two rows are not the same choice. rietx's 2 has no program default at 2. Its assumed shift
+enters as a σ and is multiplied by `k_sigma`, so its window is over twice the widest fixed one read
+(ITO15's 0.06°).
+
 ## The doublet ratio and asymmetry a peak picker holds
 
 Surveyed 2026-11-06 for WP-2055, on whether `pick_peaks` should refine the Kα2/Kα1 ratio or
@@ -1315,7 +1456,7 @@ without failing on it.
 | `BRINDLEY_MU_R_FENCE` | the citation; FullProf prints the same classes as text | not asked of the others |
 | `FULLPROF_ORIGIN_CHOICE` (a bare symbol with two origins read as origin 2) | FullProf 8.20's manual, the note after the `.pcr` space-group line: "By default the program uses the setting with the inversion centre at the origin" | GSAS-II reads a bare symbol as origin 2 too; the others not checked |
 | `GSAS2_INSTPRM_CONVENTION_ASSUMED`, `RECIPE_CONVENTION_ASSUMED` (SH/L split evenly into S/L and H/L) | GSAS-II 5.8.4 evaluates exactly that split (`pypowder.for:146` passes SPH/2 for both; its `.prm` exporter does the same) | the others not checked |
-| `GSAS2_INSTPRM_GEOMETRY_ASSUMED` (no Diff-type: one wavelength is Debye-Scherrer, a doublet Bragg-Brentano) | GSAS-II 5.8.4's own rule (`GSASIIfiles.py:418-420`) | the others not checked; a Kα1-only flat-plate instrument is the case it reads wrong |
+| a `.prm`, or a `.instprm` with no Diff-type, read as an unstated geometry (ruled 2026-12-22, WP-2006) | none: GSAS-II 5.8.4 picks by wavelength count, one Debye-Scherrer and a doublet Bragg-Brentano (`GSASIIfiles.py:252-261`, `:418-420`) | the others not checked; a Kα1-only flat-plate instrument is the case it reads wrong |
 | `GSAS_PRM_PROFILE_SET_DEFAULTED` (set 1 of several) | GSAS-II 5.8.4's `.prm` importer reads set 1 only (`GSASIIfiles.py:274-278`) | the others not checked |
 | `PATTERN_X_AXIS_ASSUMED` (an unlabelled x column read as 2θ) | GSAS-II 5.8.4's xye, Rigaku and PANalytical importers, with no label check | FullProf and TOPAS not checked |
 | `RAS_ATTENUATOR_PRESENT` (the attenuator column read as stored, not applied) | GSAS-II 5.8.4's Rigaku importer | the convention is not measured: every obtainable `.ras` holds the column constant |
@@ -2467,6 +2608,33 @@ row but one. It refines a displacement and a transparency in mm, as GSAS-II and 
 four programs refine angular coefficients. Its physical cell and Biso follow TOPAS, FullProf and
 MAUD.
 
+## The key to a local server
+
+Surveyed 2026-12-22 for WP-2403, on what a server bound to 127.0.0.1 asks of the programs and
+browsers that reach it. No Rietveld program serves a page, so the practice is that of notebook
+and editor servers. Each row was read in the source at the commit under Sources.
+
+| Server | The key, and how long it lives | How a browser gets and keeps it | A request without it | Read |
+|---|---|---|---|---|
+| Jupyter Server | 24 random bytes, new at each start unless configured | `?token=` in the printed link, then an `HttpOnly` cookie named after the host and port. The browser it starts is given a private file that redirects, so the token is on no command line. Logs hide the token | a login page with a field to paste the token into | checked (source) |
+| VS Code, `serve-web` | one UUID, kept in a `0600` file and used again at every start | `?tkn=`, then a redirect to the clean address with a cookie: `Lax` for a week in the server, `Strict` for 30 days in the command-line front end. Every page load begins the period again | a bare 403, "Forbidden: missing or invalid connection token" | checked (source) |
+| marimo | 16 random bytes, new at each start | `?access_token=`, then a cookie named after the port. A script sends `Authorization: Bearer`. A request that brings the cookie must come from a page of the same origin, port included | a login page with a password field | checked (source) |
+| TensorBoard | none | | served | README searched, not found |
+
+What rietx does (WP-2403): marimo's 16 bytes, new at each start, and its Bearer header and
+origin check; Jupyter's page to paste the key into; a cookie named after the port, `HttpOnly`
+and `SameSite=Strict`, for 30 days from the last page load. It departs in two places.
+
+- **The browser it starts.** Jupyter's redirect file fails for a browser installed as an Ubuntu
+  snap, which cannot read a hidden folder (Launchpad bug 1959417, checked (manual)). rietx puts a
+  second key in that address, and it works once.
+- **The clean address.** VS Code redirects to it. A browser withholds a `Strict` cookie from a
+  redirect that another site's page started, so rietx answers a page that replaces its own
+  address. `tests/test_gui_access_browser.py` clicks such a link in Chromium (ran).
+
+A cookie belongs to a host and ignores the port (RFC 6265 § 8.5, checked (manual)). So a browser
+shows it to every server on 127.0.0.1, in all three programs and in rietx.
+
 ## How an API meets a caller's mistake
 
 Surveyed 2026-11-22 by the lead, asked whether DESIGN.md should gain a test for how hard the API
@@ -2644,6 +2812,22 @@ Not determined:
 - FullProf's handling of a `Jbt` = 2 phase inside the QPA sum, and whether a mixed-`Jbt` `.pcr` runs cleanly (manual read only).
 - MAUD's weight-fraction computation, PONKCS support and amorphous handling.
 - How TOPAS users derive the calibration constant in the reference's own words (the reference states a constant "has been determined" without describing it).
+
+## Where overlap sets in, by d
+
+Surveyed 2026-12-08 for WP-2344 (issue #2078), by the implementing session alone. A minor decision, so the search was GSAS-II's source, the IUCr core dictionary and recall. The other five programs were not checked.
+
+| Source | What it reports about overlap | How it bins by d |
+|---|---|---|
+| rietx | `DataSupport.n_effective_observations`, Altomare et al. (1995)'s overlap-corrected count, and since WP-2344 the same count by d in `DataSupport.shells`. Pawley's overlap groups join adjacent reflections closer than half their mean FWHM (`model.forward.PAWLEY_OVERLAP_FWHM_FRAC`) | ten shells of equal reflection count, largest d first |
+| GSAS-II 5.8.4 | No per-d report found. The Dysnomia (MEM) export groups adjacent reflections whose spacing is under `overlap` × FWHM, with `overlap` set to 0.2 or 1.0 by the two GUI initialisers (checked (source): `GSASIIpwd.py:5381-5400`, `GSASIIphsGUI.py:2427`, `GSASIIphsGUI2.py:117-118`) | none |
+| EXPO (Altomare et al.) | The program of the paper's authors, which computes M_ind (recall, not checked) | not checked |
+| IUCr core dictionary | The `REFLNS_SHELL` category: "reflections divided into shells bounded by d resolution limits", keyed by `_reflns_shell.d_res_low` (largest d) and `_reflns_shell.d_res_high` (smallest d), with counts such as `number_unique_all` per shell (checked (manual): `cif_core.dic` from COMCIFS/cif_core) | the shell limits are the data's, the count of shells is not fixed |
+| Single-crystal merging tables | Statistics per resolution shell, the shells usually of roughly equal reflection count and about ten to twenty of them (recall, not checked) | equal count |
+
+### Practice adds up to
+
+The powder programs checked report no overlap table by d. The one statistic the literature gives per reflection is Altomare's fraction, and McCusker et al. (1999) §9 names it as the way to correct the observation count. Binning by d follows the single-crystal habit of resolution shells, and the IUCr dictionary names a shell's limits. The shell count is a reading resolution, not a threshold.
 
 ## What a run costs: unasked work, reported time, and a cost that grows
 
@@ -2941,7 +3125,7 @@ Surveyed 2026-12-09 for WP-2358. The question: does any program ship a library o
 | RIETAN-FP | No library. Section 3.11.3 advises Si (SRM 640d) mixed in, or SRM 640 or 660 alone, with its lattice parameters fixed "at a certificated value" while t0 to t3 refine. checked (manual). | An ordinary phase. checked (manual). | Zero and peak shift (3.11.3); line widths for size and strain analysis, kept as `instrument.gpd` (13.4.1, 13.4.2). checked (manual). | The same as any phase. checked (manual). | None stated. checked (manual). | Input and output files only. Inferred. |
 | TOPAS, BGMN, Profex | Not checked: no TOPAS Technical Reference or Profex manual on disk. Recall: no named calibrant library in TOPAS. Recall. | Not checked. | Instrument profile (fundamental parameters or measured). Recall. | A structure block or file. Recall. | Not checked. | Not checked. |
 
-The NIST certificate for SRM 660c (checked, manual, tsapps.nist.gov/srmext/certificates/660c.pdf) states the use as "calibration of diffraction line positions and line shapes". It certifies a = 0.415 682 6 nm, expanded uncertainty (k = 2) 0.000 008 nm, at 22.5 °C. NIST adjusted the refined value to 22.5 °C with the LaB6 thermal expansion of Sirota et al. Recall: SRM 640 (Si) is a line-position standard certified at 22.5 °C. SRM 674b (CeO2 and others) and 676a (Al2O3) are quantitative-analysis standards. SRM 1976 (Al2O3 plate) is an intensity standard.
+The NIST certificate for SRM 660c (checked, manual, tsapps.nist.gov/srmext/certificates/660c.pdf) states the use as "calibration of diffraction line positions and line shapes". It certifies a = 0.415 682 6 nm, expanded uncertainty (k = 2) 0.000 008 nm, at 22.5 °C. NIST adjusted the refined value to 22.5 °C with the LaB6 thermal expansion of Sirota et al. The certificates for SRM 640c to 640g and 660a, read 2026-12-23 (checked, manual, same site, superseded editions under `certificates/archives/`), state one use, line position and line shape, at 22.5 °C. SRM 674b (ZnO, TiO2, Cr2O3 and CeO2) and 676a (Al2O3) are internal standards for quantitative analysis, and their cells are certified at 22.5 °C too (2017 and 2012 revisions). GSAS-II's entry for 676a is 55 ppm below the certified a and 41 ppm below c. NIST fits a size-broadening term of the powder's own when it calibrates its diffractometer on 660c, and keeps it out of the instrument (640e certificate, p. 2). Recall: SRM 1976 (Al2O3 plate) is an intensity standard.
 
 ### Practice adds up to
 
@@ -3117,6 +3301,18 @@ Measured on rietx at `8627f7915`:
   plus `args`, whose placeholders Claude Code substitutes itself. Whether the app's runner
   honours it is not documented. So the two worktree hooks name their script by a path relative
   to the root.
+- *Superseded in part 2026-12-20 (WP-2385):* the two worktree hooks start in different places.
+  The app runs both from the main checkout, through `cmd.exe /d /s /c`, and substitutes
+  `${CLAUDE_PROJECT_DIR}` in an exec form's `command` and `args` (its code, app 19.39161.4.0).
+  Its remove payload carries `worktree_path`, with `cwd` the main checkout. The CLI (2.1.353,
+  measured on Windows) runs `WorktreeCreate` from the project root even after the session's
+  directory has moved, but `WorktreeRemove` in the session's directory: the tree, or a folder
+  inside it once the PowerShell tool has moved there. From that folder a relative script path
+  was not found and the tree stayed. A hook process sitting in the tree, or its Git Bash parent,
+  kept Windows from deleting the tree's folder. So both worktree hooks take the exec form, with
+  `${CLAUDE_PROJECT_DIR}` in `args`: the create hook because the reference promises no start
+  directory, the remove hook because a relative path failed. The remove hook also moves out of
+  the tree before it deletes anything.
 - That subagent made one tool call and used 99 916 tokens over two requests, about 50 000 a
   request. The root file and the design rules are about 22 700 of those, at four bytes a token.
 - The readers' and the GUI's nested rulebooks are 48 932 and 44 900 characters, above the
@@ -3313,6 +3509,139 @@ recall, and none was run. Cursor's pages had moved to Grok Build's site that wee
 - **An agent that is refused is told why.**
 - They differ on how long a choice lasts and on what a first session starts in.
 
+## A second writer
+
+Read 2026-12-20 for WP-2397 by one agent, through a page fetcher, so no wording is quoted. How a
+program treats a file or project somebody else is writing, and a lock left by a crash.
+
+| Program | What it does at a second writer | After a crash |
+|---|---|---|
+| JupyterLab | compares the file at save; offers Cancel, Reload or Overwrite. Its collaboration add-on merges live (checked (source), checked (manual)) | nothing is locked |
+| marimo | one editor per session; a second tab reads, with a Take over button, and both tabs are told (checked (source)) | nothing is locked |
+| VS Code | compares the file at save; offers Compare or Overwrite. Opening a folder again brings its window to the front (checked (source)) | nothing is locked |
+| Word, Excel | an owner file with the user's name; read-only, a copy, or notify (checked (manual)) | the owner file is deleted by hand |
+| LibreOffice | a lock file beside the document; read-only, notify or open anyway (checked (source)) | the same user, host and profile is taken as its own leftover; anyone else's is asked about |
+| Emacs | a lock naming user, host, process and boot, taken at the first change; steal, go on or quit (checked (source)) | a dead process on this host is cleared without asking; another host is always taken as live |
+| Vim | a swap file naming user, host and process; read-only, edit anyway, recover or quit (checked (manual)) | delete is offered only where the process seems dead |
+| SQLite | an OS lock for the length of a transaction; the second writer gets an error, and one that read an older state must start again (checked (manual)) | the next opener rolls the half-done write back; advises against network disks |
+| git | a lock file; the command fails and names the file (checked (source)) | removed by hand |
+| HDF5 | an OS lock, shared to read and exclusive to write; opening fails, for a reader too while a writer has the file, unless the writer opened it for single-writer/multiple-reader access (checked (manual)) | the kernel drops the lock; a flag left in the file is cleared by a tool |
+| GSAS-II | not found; a save replaces the project file, with numbered backups (source, read in part) | nothing is locked |
+| TOPAS | no lock documented; its editor reloads a changed file (manual) | not found |
+| FullProf | not found | not found |
+
+A log cut short by a crash: Redis drops a torn last record with a warning, and refuses to start on
+damage in the middle. SQLite's WAL is read up to its first bad record, and LevelDB skips a torn
+tail, both without a word. RocksDB lets the caller choose between the two. journald keeps the
+damaged file under another name.
+
+On Windows a file that a reader holds open cannot be replaced. The rename fails with "access
+denied", because Python's `open` does not let another process delete or rename the file. With a
+reader polling as fast as it could, 153 of 244 renames tried once failed, and none failed when each
+was tried 20 times 10 ms apart (measured 2026-12-20, Windows 11, Python 3.12). Git for Windows
+retries a failed rename or delete after a short wait (recall). rietx tries again for a fraction of a
+second wherever another process may be reading the file: the claim, the theme setting, and a run's status, snapshot
+and stop request (`_writer._once_closed`; WP-2397). A venv's `python.exe` on Windows is a launcher
+that starts the interpreter as a second process, so a parent's `Popen.pid` is not the
+`os.getpid()` a claim records. Killing the launcher kills the interpreter too (measured the same
+day).
+
+### Practice adds up to
+
+- A file names the holder and an OS lock dies with it. Neither alone is enough.
+- A reader is never refused by an editor. The libraries differ: SQLite and git refuse at the
+  write, and HDF5 refuses at the open, a reader included. None of them warns at the open.
+- Interactive programs offer a way past the lock and name the holder. None clears another
+  computer's lock unasked.
+- Nothing solves a synced folder. The programs that cope compare the file before they write.
+- A torn last record is dropped. Whether damage in the middle is an error varies, and the one that
+  says what it dropped, Redis, makes it one.
+
+rietx follows all five (WP-2397).
+
+## Watching a refinement another process runs
+
+Surveyed 2026-12-19 for WP-2391: a window that shows a live view of work another process does.
+The questions were who may write, when the view stops following, and how the mode is shown.
+
+| Program | Following | Coming back to live | Who may write | Status |
+|---|---|---|---|---|
+| Grafana Explore, live tail | scrolling up or Pause stops the view | Resume | the view never writes | checked (manual) |
+| VS Code Live Share | a guest follows the host on joining; editing, moving the cursor or opening another file stops it | a click on the participant | depends on the session's access | checked (manual) |
+| Figma, observation mode | follows the presenter | leave with "Stop following", at the top of the canvas | both | checked (manual); what a canvas click does was not confirmed |
+| HDF5, single writer and multiple readers | a reader calls `refresh` | — | one writer; readers open with `swmr=True` in mode `r` | checked (manual) |
+| COMSOL | plots while solving; Stop returns the current approximation | — | one process | checked (manual) |
+| `less +F`, `tail --follow`, `kubectl --watch`, `gh run watch` | to the end of the file or the run | `F` again in `less` | the view never writes | recall |
+
+What they agree on. A view follows until the person looks elsewhere, and one control follows again.
+New lines keep arriving in the meantime. One process writes and every other one opens for reading.
+
+No refinement program was found that shows a run another process is doing. The search covered this
+file's entries on TOPAS, GSAS-II and FullProf and no new reading of their manuals.
+
+## Merging and testing at agent volume
+
+Surveyed 2026-12-22 for WP-2413, at the maintainer's request to ask what teams merging
+thousands of agent PRs do about merge gates, test runs and review. Rows marked "page summary"
+were read through a page fetcher or a search engine's summary, so a number is re-read at its
+source before it is quoted as evidence. Rows marked "recall" were not searched this session.
+
+| Source | What it says | Read |
+|---|---|---|
+| Stripe, "Minions" ([InfoQ, 2026-03](https://infoq.com/news/2026/03/stripe-autonomous-coding-agents/)) | Over 1 300 agent PRs a week. A run starts in a pre-warmed devbox, ready in about 10 s. A "blueprint" written in code alternates deterministic steps with agent steps. Each PR runs a selected subset of about 3 million tests. A person reviews every PR | page summary |
+| Spotify, Honk ([part 1](https://engineering.atspotify.com/2025/11/spotifys-background-coding-agent-part-1), [part 3](https://engineering.atspotify.com/2025/12/feedback-loops-background-coding-agents-part-3)) | Over 1 500 merged agent PRs. Verifiers start from what the component contains and run before a PR opens, outside the agent's runtime. An LLM judge runs last, after every other verifier passes. A change tests can check fully merges with no person; review then became the slow step | page summary |
+| OpenAI, "Harness engineering" ([2026-02](https://openai.com/index/harness-engineering/)) | About 3.5 PRs per engineer per day. "Minimal blocking merge gates" and short-lived PRs, because "corrections are cheap, and waiting is expensive". Background agents open small cleanup PRs that are reviewed "in under a minute and automerged" | page summary |
+| Anthropic, harness posts ([2025-11](https://www.anthropic.com/engineering/effective-harnesses-for-long-running-agents), [2026-03](https://www.anthropic.com/engineering/harness-design-long-running-apps)) | Agents grade their own work too kindly, so a separate evaluator checks it. The evaluator is "worth the cost when the task sits beyond what the current model does reliably solo". Steps the newer model no longer needed were removed | page summary |
+| StrongDM, "Software Factory" ([2026-02](https://factory.strongdm.ai/)) | Scenarios kept outside the codebase act as a holdout set, because a stored test "can be lazily rewritten to match the code". No human writes or reviews code | page summary |
+| TianPan, "The merge queue is the new bottleneck" ([2026-07](https://tianpan.co/blog/2026/07/02/the-merge-queue-is-the-new-bottleneck)) | A queue that merges one PR per CI run lands at most one PR per CI duration: two an hour at 30 min. The flaky-test rate sets how often a batching queue breaks | page summary |
+| Google TAP; Memon et al. (2017) ICSE-SEIP | Presubmit runs only the tests that depend on the change. The whole suite runs after submit, in batches, with culprit-finding when a batch fails | recall |
+| Meta; [Machalica et al. (2019)](https://arxiv.org/abs/1810.05286) ICSE-SEIP, "Predictive test selection" | A model trained on past failures picks the tests to run. Testing cost falls "by a factor of two", and "over 99.9% of faulty changes are still reported". After landing, "once every few hours, all tests are exercised on the most recent version of master branch" | read 2026-12-22 |
+| Uber; Ananthanarayanan et al. (2019) EuroSys, "Keeping master green at scale" | SubmitQueue predicts which pending changes will pass and builds them speculatively, so changes merge in parallel and main stays green | recall |
+
+Measured on rietx, 2026-12-17 to 12-22:
+
+- **CI.** 529 PR runs in 3 days: 130 cancelled (25 %), 45 failed. A code PR runs 9 test jobs,
+  about 100 runner-minutes and 20 min of wall time. A PR branch is tested 3 times at the
+  median and 7 at the 90th percentile. Jobs wait a median 0.1 min for a runner. The
+  repository is public, so CI costs time only.
+- **The merge path.** A shift merges one PR at a time. Each merge waits for an update to the
+  latest `main` and a fresh CI run. Before that, `/pr-review` step 9 runs the whole `-m slow`
+  suite on the merged tree, 27-53 min a run on a MacBook Air under shift load (176 min on a
+  4-vCPU GitHub runner). A main that moves under that run voids it.
+- **What the slow gate caught** (WP-2413, shift logs 2026-10-31 to 12-22). About 70 reviewer
+  slow gates are logged, and none caught a defect the change brought in. Their failures were
+  reds already on `main` (about 25), environment (about 13) and timeouts under load (8 or 9).
+  The slow tier does catch such defects elsewhere. Authors' own full runs caught two before
+  their PRs were ready. A reviewer's targeted slow run caught a third, on an outside PR already
+  open (#1108, a slow test's pinned count), with no whole-suite gate. At least four
+  reached `main` from PRs that skipped the slow tier, and the nightly or a later gate found them.
+- **What the nightly caught** (WP-2413, 2026-11-01 to 12-21, every failed job's log). 34 of 59
+  runs were red. Four were slow-tier failures a change brought in. Each was red at the first
+  nightly after its merge, 4-21 h later, and repaired 15-22 h after the merge. Eleven were
+  real failures that nothing before a merge runs, ten of them in the Windows fast suite. The
+  other 19 were rounding on another platform, a slow or lost runner, or a dependency's
+  release. On 7 nights the slow suite gave no verdict.
+- **A moved main.** 928 merges reached `main` from 2026-11-01 to 12-21. `main` moved within
+  40 min of 66 % of them. Not counting moves in planning files alone, which no slow test file
+  names, it moved after 54 %.
+- **Checking agents.** In one shift (2026-12-19, $330), blind decision checks, code reviews
+  and generality judges were 29 % of the agents' spend. Work-package runners were 48 %.
+- **What the checks changed** (WP-2413, counted from WP files and shift logs by two agents; lower
+  bounds). *Blind decision checks*, 2026-11-22 to 12-22: 175 checks over 686 calls changed 80
+  calls (12 %). By kind: 15 % of calls a user sees, 11 % of code and test design, 8 % of docs and
+  process. A check costs 105-240 thousand tokens. *Code reviews before a PR opens*, 263 read
+  (every December one, a third of November's): 92-95 % led to a fix in every kind of change. In
+  34 reviews read closely, a user would have met 30 of 58 faults fixed in numerics, 38 of 48 in
+  other source and GUI code, and 0 of 35 in tests and tooling.
+
+### Practice adds up to
+
+The high-volume teams test each change against what it can affect, and run the whole suite
+after merging. They merge in batches, or speculatively, and treat a flaky test as a defect
+because it breaks the batch. They keep person review where code changes behaviour, and let
+fully checked mechanical changes through. rietx departs on two points. It runs its whole slow
+suite before every code merge, and it merges one PR per CI run.
+
 ## Sources
 
 Line numbers are at the versions above. RIETAN-FP's and FullProf's manuals are cited by
@@ -3432,3 +3761,56 @@ Tests an agent writes for its own code (WP-2374, read 2026-12-16):
 - Read through a page fetcher cut at about 40 000 characters, by three agents: https://arxiv.org/html/2510.20270v1 ; https://metr.org/blog/2025-06-05-recent-reward-hacking ; https://arxiv.org/html/2607.01213v1 ; https://arxiv.org/html/2410.21136v1 ; https://arxiv.org/html/2412.14137v1 ; https://arxiv.org/html/2409.09464 (v3) ; https://arxiv.org/html/2610.11835 ; https://arxiv.org/html/2612.22284 ; https://arxiv.org/html/2611.23334 ; https://arxiv.org/html/2606.20158 ; https://code.claude.com/docs/en/best-practices
 - Abstract only: https://arxiv.org/abs/2610.35297 (its HTML page returned 404)
 - Search excerpts only, none read: arXiv:2607.05031; arXiv:2312.13010; arXiv:2501.12862; arXiv:2402.13521; Knight & Leveson (1986), doi 10.1109/TSE.1986.6312924; Kanewala & Bieman (2014), arXiv:1804.01954; the Claude Opus 4 and Sonnet 4 system card; Beck's newsletter; dev.to/chrisships
+
+Watching a refinement another process runs (WP-2391, read 2026-12-19):
+
+- https://docs.aws.amazon.com/grafana/latest/userguide/v9-explore-logs.html ; https://grafana.com/docs/grafana/v9.4/explore/logs-integration ; https://learn.microsoft.com/en-us/visualstudio/liveshare/use/coedit-follow-focus-visual-studio ; https://help.figma.com/hc/en-us/articles/360040322673 ; https://docs.h5py.org/en/3.9.0/swmr.html ; https://doc.comsol.com/6.4/doc/com.comsol.help.comsol/comsol_ref_solver.36.111.html
+A second writer (WP-2397, read 2026-12-20, through a page fetcher):
+
+- `jupyterlab/jupyterlab` `packages/docregistry/src/context.ts`; https://jupyterlab-realtime-collaboration.readthedocs.io ; `marimo-team/marimo` pull request 9746; `microsoft/vscode` `src/vs/platform/files/common/fileService.ts`, `windowsFinder.ts`, `textFileSaveErrorHandler.ts`, issue 47926
+- Microsoft KB 313472 and the support team's "definitive locked file" post; LibreOffice `svl/source/misc/documentlockfile.cxx`, `lockfilecommon.cxx`, `sfx2/source/doc/docfile.cxx`, `uui/inc/strings.hrc`
+- Emacs `src/filelock.c`, `lisp/userlock.el`; https://vimhelp.org/usr_11.txt.html ; https://sqlite.org/rescode.html , `lockingv3.html`, `wal.html`, `walformat.html`; git `lockfile.c`, `config/core.adoc`; HDF5's file-locking page, support.hdfgroup.org/documentation/hdf5/latest/_file_lock.html
+- GSAS-II `GSASIImiscGUI.py`, `GSASIIscriptable.py` (parts); topas.webspace.durham.ac.uk/tutorial_running_examples; FullProf by two searches and the EdPCR page
+- Redis persistence docs; LevelDB `db/log_reader.cc`; RocksDB wiki, WAL recovery modes; systemd `JOURNAL_FILE_FORMAT` and `journal-file.c` at v245
+
+The key to a local server (WP-2403, read 2026-12-22):
+
+- `jupyter-server/jupyter_server` `db93ba3c9272b81655b5a70b42e29035a68d5fc6`: `auth/identity.py:209-224, 374-384`, `serverapp.py:1141-1177, 1402-1418`, `log.py`
+- `microsoft/vscode` `1c91914aed890a383db08033967cda600038c34a`: `src/vs/server/node/serverConnectionToken.ts:80-105`, `webClientServer.ts:336-357, 505-520`; `cli/src/commands/serve_web.rs:90, 310`
+- `marimo-team/marimo` `d5a6f1db0112de8b2e635cc37ad3fe0aab06f0aa`: `marimo/_server/tokens.py` and the cookie code beside it
+- https://bugs.launchpad.net/snapd/+bug/1972762 and bug 1959417; jupyter_server issue 435; RFC 6265 § 8.5
+
+## Several patterns in one structure-solution search
+
+Surveyed 2026-12-22 for WP-2345: what a direct-space search minimises when it is given several
+patterns, how it weighs them, and what it reports. GSAS-II 5.8.4 is read in its source. FOX
+rests on its documentation and its author's 2011 course slides, and its GPL code was not
+opened. TOPAS rests on the TOPAS 5 Technical Reference and Durham's combined-refinement
+tutorial. FullProf rests on one ILL course presentation. The founding FOX paper
+(Favre-Nicolin & Černý 2002, J. Appl. Cryst. 35, 734) is not held here and was not read. DASH,
+EXPO, MAUD, RIETAN-FP, BGMN and EasyDiffraction were not surveyed for this topic.
+
+| Program | Several patterns in one search | How they are weighed | What a user can change | Read |
+|---|---|---|---|---|
+| FOX | yes: every data object is added to one optimisation, each with its own cost function; the PbSO₄ tutorial gives it an X-ray and a neutron pattern | the costs are added. Its author's slides sum the σ-weighted χ² of the data sets and say of synchrotron with neutron that "statistically, no scale should be applied, but for « global optimisation » algorithms rules may be bent". The FAQ prefers the integrated Rwp as each data set's cost, a normalised quantity | the choice of each data set's cost function; a displayed scale on the antibump cost | [tutorial](https://objcryst-fox.readthedocs.io/en/latest/tutorial-pbso4.html), [FAQ](https://objcryst-fox.readthedocs.io/en/latest/faq.html), [slides](https://cdifx.univ-rennes1.fr/RECIPROCS/sept2011/pdf/RECIPROCS_ANGD2011_FOX_VFN.pdf); checked (manual) |
+| TOPAS | yes: simulated annealing (`Auto_T`) runs on whatever `xdd`s the file holds, and Durham's ZrW₂O₈ tutorial finds its oxygens from X-ray and neutron data together | the refinement's own objective, the weighted residuals of every point at 1/Yobs by default (Technical Reference § 9.11.1.1) | the `weighting` equation of each `xdd`. The tutorial reads each pattern's Rwp beside the total, sees the X-ray one dominate, and offers a factor of 10 on the neutron weights "for roughly equal contributions" | [Technical Reference 5](https://xraysrv.wustl.edu/web/xrd/bruker/man/TOPAS%205%20Technical%20Reference.pdf), [tutorial](https://topas.webspace.durham.ac.uk/?p=262); checked (manual) |
+| GSAS-II | no: the Monte Carlo search takes one reflection set, the `Data source` chosen from the Pawley reflections, one powder or one single-crystal histogram (`GSASIIphsGUI.py:2624-2631`, `:12124-12155`) | not applicable | which reflection set | checked (source) |
+| FullProf (GLOpSAnn) | the course's input file names one intensity file and one radiation | a weighted sum over kinds of cost (intensities, bond valence, distances), the weights typed by the user | each kind's weight | [slides](https://workshops.ill.fr/event/504/attachments/578/2325/GLOpSAnn.pdf); checked (manual) |
+
+What it adds up to. The two programs that search against several patterns add one cost per
+pattern, and neither ships a rule that balances them. A σ-weighted sum is the statistical
+answer and TOPAS's default. Practice then lets the user lean on one pattern, and TOPAS's
+tutorial does it by reading each pattern's own agreement beside the total. FOX's preferred
+normalised cost is the other route, option (b) of issue #2085. rietx takes the σ-weighted sum
+with `weights=` at 1, as its joint refinement does, and reports each pattern's χ² over its own
+floor.
+
+Patterns fitted apart come back on slightly different cells, so a program that takes them
+needs a rule for "the same cell". This survey found none stated by the programs above. The Cambridge Structural
+Database's search does: ConQuest's default tolerance is 1.5 % of the longest axis, "selected
+to allow for typical experimental errors, and for the average difference in cell dimensions
+observed between determinations at room and reduced temperatures"
+([User Guide 2020.1](https://www.ccdc.cam.ac.uk/media/Documentation/C82017ED-FAE4-4D93-BA5A-8D841F1E4314/ConQuest-UserGuide_2020_1.pdf),
+§ 12.2.1; checked (manual)). It gives a reason and no test, and a molecular crystal measured
+warm and cold can pass it. So rietx sets no number: it refuses another space group or another
+order of the axes, and reports the cell each pattern was fitted on.

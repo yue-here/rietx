@@ -10,8 +10,9 @@ import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
 
-import { FRAME_MIN, GRAPHS_MIN_BY_DENSITY, GRIP, MODEL_MIN, MODEL_MIN_BY_DENSITY, SERIES_MIN, SHELL_MIN, axisOf, clampSize, dragged,
-         fitColumns, frameStacks, frameThreshold, modelStacks, modelThreshold, seriesCompact,
+import { FRAME_MIN, FRAME_MIN_HEIGHT, GRAPHS_MIN_BY_DENSITY, GRIP, MODEL_MIN, MODEL_MIN_BY_DENSITY,
+         MODEL_MIN_HEIGHT_BY_DENSITY, SERIES_MIN, SHELL_MIN, axisOf, clampSize, dragged,
+         fitColumns, frameShort, frameShortThreshold, frameStacks, frameThreshold, modelStacks, modelThreshold, seriesCompact,
          shellStacks, shellThreshold } from "./resize";
 
 // --- ported cases: the table below is copied verbatim into
@@ -176,7 +177,7 @@ describe("the window's one-column threshold (WP-2123)", () => {
 describe("the rebuilt frame's one-column threshold (WP-2231)", () => {
   it("is the sum of the two panels' floors", () => {
     expect(frameThreshold()).toBe(FRAME_MIN.graphs + FRAME_MIN.model);
-    expect(frameThreshold()).toBe(817);
+    expect(frameThreshold()).toBe(852);
     expect(frameStacks(frameThreshold() - 1)).toBe(true);
     expect(frameStacks(frameThreshold())).toBe(false);
   });
@@ -186,7 +187,7 @@ describe("the rebuilt frame's one-column threshold (WP-2231)", () => {
     // two places goes stale in one of them (WP-1215)
     const svelte = readFileSync(
       fileURLToPath(new URL("../next/Frame.svelte", import.meta.url)), "utf-8");
-    expect(svelte).toContain("min={stacked ? FRAME_MIN_HEIGHT : modelMin}");
+    expect(svelte).toContain("min={stacked ? modelMinHeight : modelMin}");
     expect(svelte).toContain("const modelMin = $derived(MODEL_MIN_BY_DENSITY[density]);");
     // a width stored under an older or another stop's floor opens at this one
     expect(svelte).toContain("`0 1 ${Math.max(modelWidth, modelMin)}px`");
@@ -214,9 +215,9 @@ describe("the rebuilt frame's one-column threshold (WP-2231)", () => {
     expect(GRAPHS_MIN_BY_DENSITY.default).toBe(FRAME_MIN.graphs);
     expect(GRAPHS_MIN_BY_DENSITY.reading).toBeGreaterThan(FRAME_MIN.graphs);
     expect(GRAPHS_MIN_BY_DENSITY.compact).toBeLessThan(FRAME_MIN.graphs);
-    expect(frameThreshold(GRAPHS_MIN_BY_DENSITY.reading)).toBe(833);
-    expect(frameStacks(825, GRAPHS_MIN_BY_DENSITY.reading)).toBe(true);
-    expect(frameStacks(825)).toBe(false);
+    expect(frameThreshold(GRAPHS_MIN_BY_DENSITY.reading)).toBe(868);
+    expect(frameStacks(858, GRAPHS_MIN_BY_DENSITY.reading)).toBe(true);
+    expect(frameStacks(858)).toBe(false);
     const svelte = readFileSync(
       fileURLToPath(new URL("../next/Frame.svelte", import.meta.url)), "utf-8");
     expect(svelte).toContain("frameStacks(windowWidth, graphsMin, modelMin)");
@@ -224,14 +225,56 @@ describe("the rebuilt frame's one-column threshold (WP-2231)", () => {
     expect(svelte).toContain('setProperty("--frame-min-width", `${graphsMin}px`)');
   });
 
-  // the model's floor is the action bar's right-hand group at the stop's
+  // the model's floor is the action bar at its narrowest at the stop's
   // words (2026-12-17): at 360 px its Refine button left the panel
   it("takes the model's floor of the density in force", () => {
     expect(MODEL_MIN_BY_DENSITY.default).toBe(FRAME_MIN.model);
     expect(MODEL_MIN_BY_DENSITY.reading).toBeGreaterThan(FRAME_MIN.model);
     expect(MODEL_MIN_BY_DENSITY.compact).toBeLessThan(FRAME_MIN.model);
-    expect(frameThreshold(GRAPHS_MIN_BY_DENSITY.reading, MODEL_MIN_BY_DENSITY.reading)).toBe(856);
-    expect(frameStacks(850, GRAPHS_MIN_BY_DENSITY.reading, MODEL_MIN_BY_DENSITY.reading)).toBe(true);
-    expect(frameStacks(780, GRAPHS_MIN_BY_DENSITY.compact, MODEL_MIN_BY_DENSITY.compact)).toBe(false);
+    expect(frameThreshold(GRAPHS_MIN_BY_DENSITY.reading, MODEL_MIN_BY_DENSITY.reading)).toBe(890);
+    expect(frameStacks(882, GRAPHS_MIN_BY_DENSITY.reading, MODEL_MIN_BY_DENSITY.reading)).toBe(true);
+    expect(frameStacks(820, GRAPHS_MIN_BY_DENSITY.compact, MODEL_MIN_BY_DENSITY.compact)).toBe(false);
+  });
+});
+
+describe("the stacked frame's one-pane threshold (WP-2409)", () => {
+  const svelte = () => readFileSync(
+    fileURLToPath(new URL("../next/Frame.svelte", import.meta.url)), "utf-8");
+
+  it("is the sum of the two panes' height floors", () => {
+    expect(frameShortThreshold()).toBe(FRAME_MIN_HEIGHT + MODEL_MIN_HEIGHT_BY_DENSITY.default);
+    expect(frameShortThreshold()).toBe(569);
+    expect(frameShort(frameShortThreshold() - 1)).toBe(true);
+    expect(frameShort(frameShortThreshold())).toBe(false);
+  });
+
+  // the measured case: 800 x 800 leaves 735 px of room, and the Console open
+  // at its default 200 px leaves 535, where the Agent list was 47 px high
+  it("holds one pane at 800 x 800 with the Console open, and both with it shut", () => {
+    expect(frameShort(535)).toBe(true);
+    expect(frameShort(735)).toBe(false);
+  });
+
+  it("shows both while nothing is measurable", () => {
+    expect(frameShort(0)).toBe(false);
+  });
+
+  it("takes the model's floor of the density in force", () => {
+    expect(MODEL_MIN_HEIGHT_BY_DENSITY.reading).toBeGreaterThan(MODEL_MIN_HEIGHT_BY_DENSITY.default);
+    expect(MODEL_MIN_HEIGHT_BY_DENSITY.compact).toBeLessThan(MODEL_MIN_HEIGHT_BY_DENSITY.default);
+    expect(frameShort(570, FRAME_MIN_HEIGHT, MODEL_MIN_HEIGHT_BY_DENSITY.reading)).toBe(true);
+    expect(frameShort(566, FRAME_MIN_HEIGHT, MODEL_MIN_HEIGHT_BY_DENSITY.compact)).toBe(false);
+    const text = svelte();
+    expect(text).toContain("const modelMinHeight = $derived(MODEL_MIN_HEIGHT_BY_DENSITY[density]);");
+    expect(text).toContain("frameShort(room, FRAME_MIN_HEIGHT, modelMinHeight)");
+  });
+
+  // a floor the stylesheet does not hold is not a floor: the model's stacked
+  // minimum and its grip's are the one number above
+  it("is the floor the model's stacked minimum holds", () => {
+    const text = svelte();
+    expect(text).toContain('style:--model-min-h="{modelMinHeight}px"');
+    expect(text).toMatch(/\.app\.stacked > \.model \{[^}]*min-height: var\(--model-min-h\);/);
+    expect(text).toContain("keep={stacked ? FRAME_MIN_HEIGHT : graphsMin}");
   });
 });

@@ -1,23 +1,30 @@
-"""An agent's proposal in the person's window, clicked as a person would (WP-2392).
+"""The Agent tab, clicked as a person would (WP-2392, WP-2398).
 
 What each test would catch: a proposal that lands unseen; a fit that moved
 under an edit just typed; a way back that lands elsewhere; a control that moves
-when a proposal arrives; a watching window with something to accept.
+when a proposal arrives; a curve nobody can tell from the last fit; a note that
+says the agent looks at a range when the person looks at everything.
 
 Skips without playwright, as every browser file does, so CI never runs it.
 """
 
 from __future__ import annotations
 
+import io
 import re
 import shutil
+import threading
+import time
 from pathlib import Path
 
+import numpy as np
 import pytest
+from PIL import Image
 
 from rietx.gui import GuiSession, attach, serve
 from rietx.gui.attached import WAITING
 from rietx.project import Project
+from rietx.viz.theme import TOKENS
 
 pytest.importorskip("playwright")
 
@@ -39,8 +46,8 @@ def window(fitted, tmp_path, browser):  # noqa: F811
     page = browser.new_page(viewport={"width": 1440, "height": 900}, device_scale_factor=2)
     page.errors = []
     page.on("pageerror", lambda exc: page.errors.append(str(exc)))
-    page.goto(f"http://127.0.0.1:{server.server_address[1]}/")
-    page.wait_for_selector(".topbar .mode")
+    page.goto(server.link)
+    page.wait_for_selector(".agent .mode", state="attached")
     page.evaluate("document.fonts.ready")
     _frames(page)
     yield session, tmp_path / "state", page
@@ -50,91 +57,187 @@ def window(fitted, tmp_path, browser):  # noqa: F811
     session.close()
 
 
+def _tab(page):
+    page.get_by_role("tab", name=re.compile("^Agent")).click()
+
+
+def _fit_on_screen(session, page):
+    """Give the window a last fit: a reopened project holds none."""
+    with page.expect_response(lambda r: r.url.endswith("/api/result/curves")):
+        session.run({"kind": "fit"})
+        session._worker.join(120)
+    expect(page.locator("section.graphs .gtitle")).to_contain_text("Rwp")
+
+
 def _choose(page, mode: str) -> None:
-    page.locator(".topbar .mode").click()
+    page.locator(".agent .mode").click()
     page.get_by_role("menuitemradio", name=re.compile(f"^{mode}")).click()
-    expect(page.locator(".topbar .mode")).to_have_text(f"Agent: {mode}")
+    expect(page.locator(".agent .mode")).to_have_text(mode)
 
 
-def _button(page, name: str):
-    return page.locator(".topbar .notice").get_by_role("button", name=name, exact=True)
+def _row(page, title: str):
+    return page.locator(".agent .row", has_text=title)
+
+
+def _button(page, title: str, name: str):
+    return _row(page, title).get_by_role("button", name=name, exact=True)
+
+
+def _say_why(page, verb: str, reason: str = "") -> None:
+    """The small form Decline… and Go back… open."""
+    page.get_by_label("Reason, if any").fill(reason)
+    page.get_by_role("form", name="Say why").get_by_role("button", name=verb, exact=True).click()
 
 
 def _edit(project, value):
     project.refinement.set_values({ZERO: value})
 
 
-def _ends(page) -> dict:
-    """Boxes of what stands at the bar's two ends, which a notice must not move."""
+def _frame(page) -> dict:
+    """Boxes of the bars, the panes and the tabs, which a proposal must not move."""
     return page.evaluate("""() => Object.fromEntries(
-      [...document.querySelectorAll('.topbar > .ib, .topbar > .mbtn, .topbar .fm-name, .main')]
+      [...document.querySelectorAll('.topbar > *, .main, footer .console, .actions, [aria-label=Model] .tab')]
+        .filter((e) => !e.textContent.startsWith('Agent'))  // last, so its count moves nothing
         .map((e, i) => [i + e.className, (({x, y, width, height}) =>
           [x, y, width, height].map(Math.round))(e.getBoundingClientRect())]))""")
 
 
-def test_a_proposal_waits_is_compared_accepted_and_taken_back(window):
+def _violet(page) -> int:
+    """How many pixels of the pattern are the overlaid fit's ink."""
+    shot = page.locator("section.graphs .u-over").first.screenshot()
+    rgb = np.asarray(Image.open(io.BytesIO(shot)).convert("RGB")).astype(int)
+    ink = [int(TOKENS["light"]["--plot-compare"][i:i + 2], 16) for i in (1, 3, 5)]
+    return int((np.abs(rgb - ink).max(axis=2) < 24).sum())
+
+
+def test_a_proposal_is_said_compared_accepted_and_taken_back(window):
     session, state, page = window
+    _fit_on_screen(session, page)
     mine = session.project.refinement._head_id
-    expect(page.locator(".topbar .mode")).to_have_text("Agent: Approval")
-    before = _ends(page)
-    copy = attach(state_dir=state).copy_project()
-    copy.fit()
-    out = attach(state_dir=state).propose(copy, "fitted again from here")
-    notice = page.locator(".topbar .notice")
-    expect(notice).to_contain_text("Agent proposes")
-    expect(notice).to_contain_text("fitted again from here")
-    expect(notice).to_contain_text(f"→ {out.rwp:.2%}".replace("%", " %"))
-    assert _ends(page) == before
-    assert session.project.refinement._head_id == mine
+    before = _frame(page)
+    live = attach(state_dir=state)
+    copy = live.copy_project()
+    _edit(copy, 0.06)
+    out = live.propose(copy, "to see it move", title="A zero shift")
+    # said where the person is, whichever tab is up
+    said = page.locator("footer .offered")
+    expect(said).to_have_text("Agent proposes: A zero shift")
+    expect(page.get_by_role("tab", name=re.compile("^Agent"))).to_have_text("Agent1")
+    assert _frame(page) == before and session.project.refinement._head_id == mine
 
-    _button(page, "Compare").click()
-    expect(_button(page, "Compare")).to_have_attribute("aria-pressed", "true")
-    expect(page.locator("section.graphs")).to_contain_text(out.node)
-
-    _button(page, "Accept").click()
-    expect(notice).to_contain_text("Agent's fit is current")
-    assert session.project.refinement._head_id == out.node
-    assert _ends(page) == before
-    # its fit is on screen: the status bar and the graph have an Rwp to show
-    expect(page.locator("section.graphs")).to_contain_text(f"{out.rwp:.2%}".replace("%", " %"))
-
-    _button(page, "Go back").click()
-    expect(notice).to_have_count(0)
-    assert session.project.refinement._head_id == mine
-    page.locator("footer button.console").click()
-    page.get_by_role("tab", name=re.compile("^History")).click()
-    expect(page.locator("section.bottom").get_by_text("declined", exact=True).first).to_be_visible()
-
-
-def test_decline_leaves_the_fit_and_the_notice_goes(window):
-    session, state, page = window
-    mine = session.project.refinement._head_id
-    copy = attach(state_dir=state).copy_project()
-    _edit(copy, 0.002)
-    attach(state_dir=state).propose(copy, "a zero shift")
-    _button(page, "Decline").click()
-    expect(page.locator(".topbar .notice")).to_have_count(0)
-    assert session.project.refinement._head_id == mine
-    page.reload()
-    page.wait_for_selector(".topbar .mode")
+    said.click()
+    expect(page.locator(".agent")).to_be_visible()
+    expect(said).to_have_count(0)
+    assert _violet(page) == 0
+    compare = _button(page, "A zero shift", "Compare")
+    compare.click()
+    expect(compare).to_have_attribute("aria-pressed", "true")
+    expect(page.locator(".legend")).to_contain_text("Proposed fit")
     _frames(page)
-    expect(page.locator(".topbar .notice")).to_have_count(0)
+    page.get_by_role("button", name="Largest difference").click()
+    _frames(page)
+    assert _violet(page) > 500
+    assert page.locator(".agent .with").inner_text().startswith("Goes with ")
+
+    _button(page, "A zero shift", "Accept").click()
+    expect(_button(page, "A zero shift", "Go back…")).to_be_visible()
+    assert session.project.refinement._head_id == out.node
+    expect(page.locator(".agent .row.here")).to_contain_text("A zero shift")
+    _button(page, "A zero shift", "Go back…").click()
+    _say_why(page, "Go back", "the strong lines moved off")
+    expect(_row(page, "A zero shift")).to_contain_text("declined")
+    assert session.project.refinement._head_id == mine
+    assert [(r.kind, r.text) for r in live.wait_for_reply(0)] == [
+        ("accepted", ""), ("went_back", "the strong lines moved off")]
 
 
-def test_auto_shows_one_notice_for_several_and_undo_steps_through_them(window):
+def test_decline_tells_the_agent_why_and_an_empty_reason_is_allowed(window):
     session, state, page = window
     mine = session.project.refinement._head_id
+    live = attach(state_dir=state)
+    _tab(page)
+    for n, reason in enumerate(("", "the cell should not move")):
+        copy = live.copy_project()
+        _edit(copy, 0.002 + n / 1000)
+        live.propose(copy, "a zero shift", title=f"Try {n}")
+        _button(page, f"Try {n}", "Decline…").click()
+        _say_why(page, "Decline", reason)
+        expect(_row(page, f"Try {n}")).to_contain_text("declined")
+        expect(_button(page, f"Try {n}", "Accept")).to_have_count(0)
+    assert session.project.refinement._head_id == mine
+    assert [r.text for r in live.wait_for_reply(0)] == ["", "the cell should not move"]
+    page.locator(".agent .pick", has_text="Try 1").click()
+    expect(_row(page, "Try 1")).to_contain_text("You said: the cell should not move")
+
+
+def test_two_proposals_wait_and_the_older_one_can_be_answered(window):
+    session, state, page = window
+    live = attach(state_dir=state)
+    _tab(page)
+    nodes = []
+    for n in (1, 2):
+        copy = live.copy_project()
+        _edit(copy, n / 1000)
+        nodes.append(live.propose(copy, "a zero shift", title=f"Try {n}").node)
+    expect(page.get_by_role("tab", name=re.compile("^Agent"))).to_have_text("Agent2")
+    _button(page, "Try 1", "Accept").click()
+    expect(_button(page, "Try 1", "Go back…")).to_be_visible()  # though Try 2 waits
+    assert session.project.refinement._head_id == nodes[0]
+    expect(_button(page, "Try 2", "Accept")).to_be_visible()
+
+
+def test_a_proposal_names_the_settings_and_holds_it_changes(window):
+    session, state, page = window
+    path = next(r.path for r in session.project.refinement.parameters() if r.path.endswith("cell.a"))
+    session.project.refinement.hold(path)
+    live = attach(state_dir=state)
+    copy = live.copy_project()
+    copy.set_excluded_regions([(15.0, 20.0)])
+    copy.refinement.unhold(path)
+    live.propose(copy, "the hump", title="Without the hump", project_settings=["excluded_regions"])
+    _tab(page)
+    row = _row(page, "Without the hump")
+    expect(row).to_contain_text("Excludes 15.0–20.0° 2θ")
+    expect(row).to_contain_text(f"Releases your hold on {path}")
+    _button(page, "Without the hump", "Accept").click()
+    expect(_button(page, "Without the hump", "Go back…")).to_be_visible()
+    assert [tuple(r) for r in session.project.doc.excluded_regions] == [(15.0, 20.0)]
+
+
+def test_a_proposal_by_pawley_agrees_with_the_phases_switch(window):
+    session, state, page = window
+    _fit_on_screen(session, page)
+    live = attach(state_dir=state)
+    copy = live.copy_project()
+    copy.fit(plan=copy.doc.plan or "mccusker_default", mode="pawley")
+    live.propose(copy, "to see what the atoms cost", title="Fit by Pawley", project_settings=["mode"])
+    switch = page.locator(".band .mbtn.method")
+    expect(switch).to_have_text("Rietveld")
+    _tab(page)
+    expect(_row(page, "Fit by Pawley")).to_contain_text("Fits by Pawley")
+    for name, word in (("Accept", "Pawley"), ("Go back…", "Rietveld")):
+        _button(page, "Fit by Pawley", name).click()
+        if name != "Accept":
+            _say_why(page, "Go back")
+        page.get_by_role("tab", name="Parameters").click()
+        expect(switch).to_have_text(word)
+        _tab(page)
+    assert session.project.doc.mode == "rietveld"
+
+
+def test_auto_opens_the_reason_and_undo_steps_through(window):
+    session, state, page = window
+    mine = session.project.refinement._head_id
+    _tab(page)
     _choose(page, "Auto")
     live = attach(state_dir=state)
     assert live.proposal_mode == "auto"
-    copy = live.copy_project()
-    nodes = []
+    page.get_by_role("tab", name="Parameters").click()
+    copy, nodes = live.copy_project(), []
     for n, value in enumerate((0.002, 0.003, 0.004), start=1):
         _edit(copy, value)
-        nodes.append(live.propose(copy, f"try {n}").node)
-        expect(page.locator(".topbar .notice")).to_contain_text(f"try {n}")
-    assert page.locator(".topbar .notice").count() == 1
-    expect(page.locator(".topbar .notice")).to_contain_text("(3 proposals)")
+        nodes.append(live.propose(copy, f"because {n}", title=f"Try {n}").node)
+        expect(page.locator("footer .offered")).to_have_text(f"Agent's fit is current: Try {n}")
     # the panels read the agent's value
     zero = page.locator(f'.params button.ink[data-path="{ZERO}"]')
     expect(zero).to_contain_text("4×10")
@@ -143,12 +246,19 @@ def test_auto_shows_one_notice_for_several_and_undo_steps_through_them(window):
     page.keyboard.press("ControlOrMeta+z")
     expect(zero).to_contain_text("3×10")
     assert session.project.refinement._head_id == nodes[1]
-    expect(page.locator(".topbar .notice")).to_have_count(0)
     page.wait_for_timeout(500)  # a step back still reading the fit drops the next key
     page.keyboard.press("ControlOrMeta+Shift+z")
-    expect(page.locator(".topbar .notice")).to_contain_text("(3 proposals)")
-    _button(page, "Go back").click()
-    expect(page.locator(".topbar .notice")).to_have_count(0)
+    expect(page.locator("footer .offered")).to_contain_text("Try 3")
+    page.locator("footer .offered").click()
+    for n in (1, 2, 3):  # each landed by itself, so its reason shows
+        expect(_row(page, f"Try {n}")).to_contain_text(f"because {n}")
+    # seen, so it is not said again
+    page.get_by_role("tab", name="Parameters").click()
+    expect(page.locator("footer .offered")).to_have_count(0)
+    _tab(page)
+    _button(page, "Try 3", "Go back…").click()
+    _say_why(page, "Go back")
+    expect(page.locator(".agent .row.here")).not_to_contain_text("Try")
     assert session.project.refinement._head_id == mine
 
 
@@ -157,13 +267,13 @@ def test_the_graph_follows_auto_while_an_older_proposal_waits(window):
     live = attach(state_dir=state)
     first, second = live.copy_project(), live.copy_project()
     _edit(first, 0.002)
-    live.propose(first, "left waiting")
-    expect(page.locator(".topbar .notice")).to_contain_text("left waiting")
+    live.propose(first, "left waiting", title="Left waiting")
+    _tab(page)
     _choose(page, "Auto")
     _edit(second, 0.2)
     with page.expect_response(lambda r: r.url.endswith("/api/result/curves")):
-        assert live.propose(second, "far off").status == "current"
-    expect(page.locator(".topbar .notice")).to_contain_text("left waiting")
+        assert live.propose(second, "far off", title="Far off").status == "current"
+    expect(_button(page, "Left waiting", "Accept")).to_be_visible()
     rwp = session.result()["result"]["statistics"]["rwp"]
     expect(page.locator("section.graphs")).to_contain_text(f"{rwp:.2%}".replace("%", " %"))
 
@@ -172,7 +282,9 @@ def test_auto_asks_while_a_typed_edit_is_not_applied(window):
     """The proposal comes the moment the edit is made, inside the half second
     the recovery copy otherwise waits."""
     session, state, page = window
+    _tab(page)
     _choose(page, "Auto")
+    page.get_by_role("tab", name="Parameters").click()
     live = attach(state_dir=state)
     mine, copy = live.head, live.copy_project()
     _edit(copy, 0.002)
@@ -186,22 +298,105 @@ def test_auto_asks_while_a_typed_edit_is_not_applied(window):
                              timeout=400):
         page.keyboard.press("Enter")
     _frames(page)
-    out = live.propose(copy, "a zero shift")
+    out = live.propose(copy, "a zero shift", title="A try")
     assert (out.status, out.waiting_because) == ("waiting", WAITING["unapplied"])
-    expect(page.locator(".topbar .notice")).to_contain_text("You have unapplied edits.")
+    expect(page.locator("footer .offered")).to_have_text("Agent proposes: A try")
     assert session.project.refinement._head_id == mine
     expect(cell).to_contain_text("0.012")
+    _tab(page)
+    expect(_row(page, "A try")).to_contain_text("You have unapplied edits.")
+
+
+def test_a_note_is_sent_read_and_answered_with_a_title(window):
+    session, state, page = window
+    _tab(page)
+    expect(page.locator(".agent .doing")).to_have_text("No agent yet")
+    expect(page.get_by_label("Note to the agent")).to_have_count(0)
+    live = attach(state_dir=state)
+    box = page.get_by_label("Note to the agent")
+    box.click()
+    page.keyboard.type("Is this one phase?")
+    page.keyboard.press("Enter")
+    note = page.locator(".agent .note")
+    expect(note).to_contain_text("sent")
+    expect(box).to_have_value("")
+    assert page.locator(".agent .with").inner_text() == ""
+    got = live.wait_for_reply(1)
+    assert [(r.text, r.two_theta) for r in got] == [("Is this one phase?", None)]
+    expect(note).to_contain_text("read")
+    expect(page.locator(".agent .doing")).to_have_text("Agent has read your note")
+    live.working("Looking for a second phase")
+    expect(page.locator(".agent .now")).to_contain_text("Looking for a second phase")
+    live.finish_without_proposal("One phase accounts for every line")
+    expect(page.locator(".agent .now")).to_have_count(0)
+    expect(_row(page, "One phase accounts")).to_contain_text("no proposal")
+    wait = threading.Thread(target=live.wait_for_reply, args=(3,))
+    wait.start()
+    expect(page.locator(".agent .doing")).to_have_text("Agent is waiting for you")
+    wait.join()
+    # with no event to say so
+    expect(page.locator(".agent .doing")).to_have_text("Agent is not listening", timeout=12000)
+    # a zoom goes with the note, and the notes stay in the order written
+    over = page.locator("section.graphs .u-over").first.bounding_box()
+    y = over["y"] + over["height"] / 2
+    page.mouse.move(over["x"] + over["width"] * 0.3, y)
+    page.mouse.down()
+    page.mouse.move(over["x"] + over["width"] * 0.5, y, steps=8)
+    page.mouse.up()
+    expect(page.locator(".agent .with")).to_contain_text("Goes with ")
+    box.fill("And here?")
+    page.get_by_role("button", name="Send").click()
+    lo, hi = live.wait_for_reply(1)[0].two_theta
+    assert 30 < lo < hi < 100
+    expect(page.locator(".agent .note .words")).to_have_text(["Is this one phase?", "And here?"])
+
+
+def test_the_agents_fit_is_drawn_as_it_goes_and_stop_ends_it(window, monkeypatch):
+    from rietx import RefinementCancelled
+
+    monkeypatch.setenv("RIETX_TELEMETRY", "1")
+    session, state, page = window
+    _fit_on_screen(session, page)
+    _tab(page)
+    live = attach(state_dir=state)
+    copy = live.copy_project()
+    live.working("From a worse start")
+    ended = []
+
+    def work():
+        try:
+            while True:  # one fit is over before a person could press Stop
+                copy.refinement.set_values({ZERO: 0.03, "phases.0.cell.a": 9.39})
+                copy.fit(plan=copy.doc.plan or "mccusker_default")
+        except RefinementCancelled as exc:
+            ended.append(exc)
+
+    fit = threading.Thread(target=work)
+    fit.start()
+    expect(page.locator(".legend")).to_contain_text("Agent's fit", timeout=60000)
+    expect(page.locator(".agent .doing")).to_have_text("Agent is fitting")
+    expect(page.locator(".agent .now .line")).to_contain_text("Rwp")
+    end = time.monotonic() + 60
+    while fit.is_alive() and time.monotonic() < end:
+        stop = page.locator(".agent .now").get_by_role("button", name="Stop", exact=True)
+        if stop.count():
+            stop.click()
+        fit.join(1)
+    assert ended
+    expect(_row(page, "Fit stopped")).to_have_count(1)
+    expect(page.locator(".legend")).not_to_contain_text("Agent's fit")
 
 
 def test_the_words_for_each_reason_are_the_servers_keys():
     source = (Path(__file__).parents[1] / "gui/src/next/agent.ts").read_text(encoding="utf-8")
     block = source.split("HELD_WORDS: Record<string, string> = {")[1].split("};")[0]
-    # approval is the mode itself, which the control beside the notice names
+    # approval is the mode itself, which the control at the tab's head names
     assert set(re.findall(r"^  (\w+):", block, re.M)) == set(WAITING) - {"approval"}
 
 
 def test_a_narrow_window_keeps_the_answers_in_reach(window):
     session, state, page = window
+    _tab(page)
     widths, wide = (1440, 1100, 800, 375), {}
 
     def at(width):
@@ -213,47 +408,174 @@ def test_a_narrow_window_keeps_the_answers_in_reach(window):
         wide[width] = at(width)
     copy = attach(state_dir=state).copy_project()
     _edit(copy, 0.002)
-    attach(state_dir=state).propose(copy, "a zero shift " * 20)
+    attach(state_dir=state).propose(copy, "a zero shift " * 20, title="A zero shift that is as long as a title can be, sixty of")
     for width in widths:
         assert at(width) <= wide[width]
-        for name in ("Accept", "Decline"):
-            box = _button(page, name).bounding_box()
+        for name in ("Compare", "Accept", "Decline…"):
+            box = _button(page, "A zero shift", name).bounding_box()
             assert box and box["x"] >= 0 and box["x"] + box["width"] <= width, (width, name, box)
-    _button(page, "Decline").click()
-    expect(page.locator(".topbar .notice")).to_have_count(0)
+        # said on the bar too, in the window that has no room for it
+        page.get_by_role("tab", name="Parameters").click()
+        box = page.locator("footer .offered").bounding_box()
+        assert box and box["width"] > 40 and box["x"] + box["width"] <= width, (width, box)
+        _tab(page)
 
 
 @pytest.mark.parametrize("density", ["reading", "default", "compact"])
-def test_the_menu_and_the_notice_keep_the_bar_s_baseline(window, density):
+def test_the_tabs_words_keep_one_baseline_in_every_row(window, density):
     """`gui/STYLE.md` § Type: a row's words share one baseline, and an icon is
-    centred on their capitals. Each state of the notice puts other words there."""
+    centred on their capitals."""
     session, state, page = window
     session.settings_patch({"ui": {"density": density}})
     page.reload()
-    page.wait_for_selector(".topbar .mode")
+    page.wait_for_selector(".agent .mode", state="attached")
 
-    def check(*words):
-        page.mouse.move(700, 400)
+    def check(row, *words):
+        page.mouse.move(400, 400)
         _frames(page)
-        texts = _lined_up(page, "header.topbar", words)
+        texts = _lined_up(page, row, words)
         assert set(words) <= {name for name, _, _ in texts}, texts
 
-    check("Approval")
+    live = attach(state_dir=state)
+    copy = live.copy_project()
+    copy.fit(plan=copy.doc.plan or "mccusker_default")
+    live.propose(copy, "fitted again", title="A try")
+    page.wait_for_selector("footer .offered")
+    check("footer.statusbar", "Agent proposes: A try")
+    _tab(page)
+    check(".agent .top", "Approval")
+    check(".agent .acts", "Compare", "Accept", "Decline…")
+    session.agent_note({"text": "Why?"})
+    expect(page.locator(".agent .note")).to_be_visible()
+    check(".agent .note", "You", "Why?", "sent")
+    live.working("Looking")
+    live.finish_without_proposal("Nothing better")
+    expect(_row(page, "Nothing better")).to_be_visible()
+    check(".agent .row[data-row]", "Agent", "Nothing better", "no proposal")
+
+
+#: The list's visible box and the waiting row's Accept button, both on screen.
+LIST_AND_ACCEPT = """() => { const box = (e) => { const r = e.getBoundingClientRect();
+    return {top: r.top, bottom: r.bottom, height: r.height}; };
+  const list = document.querySelector('.agent .list');
+  const row = [...list.querySelectorAll('.row')].find((r) => r.querySelector('.acts'));
+  const accept = [...row.querySelectorAll('.acts button')].find((b) => b.textContent.trim() === 'Accept');
+  return {list: box(list), row: box(row), accept: box(accept)}; }"""
+
+
+def test_a_short_window_keeps_the_waiting_row_in_the_list(window):
+    """At 800 x 800 with the Console open the Agent list was 47 px high, and the
+    waiting row and its Accept button were scrolled out of sight (WP-2409).
+
+    The window is too short for both panes there, so the graphs show and the
+    status bar says the proposal; one click on the model toggle shows the model,
+    and the row's Accept button lies inside the list's visible box. At the
+    narrowest stacked window the model's height floor holds one whole waiting
+    row and the action bar, the floor crossed against the page it was measured on.
+    """
+    session, state, page = window
+    page.set_viewport_size({"width": 800, "height": 800})
+    page.locator("footer.statusbar > button.console").click()
+    _frames(page)
     copy = attach(state_dir=state).copy_project()
-    copy.fit()
-    attach(state_dir=state).propose(copy, "fitted again")
-    page.wait_for_selector(".topbar .notice")
-    check("Agent proposes", "fitted again", "Compare", "Accept", "Decline", "Approval")
-    _button(page, "Accept").click()
-    expect(_button(page, "Go back")).to_be_enabled()
-    check("Agent's fit is current", "Compare", "Go back", "Approval")
-    _choose(page, "Auto")
-    _button(page, "Go back").click()
-    expect(page.locator(".topbar .notice")).to_have_count(0)
-    page.locator(".params input[type=checkbox]").first.click()
-    second = attach(state_dir=state).copy_project(into=state / "second")
-    _edit(second, 0.02)
-    page.wait_for_timeout(900)  # the recovery copy is how auto knows of the edit
-    attach(state_dir=state).propose(second, "another")
-    page.wait_for_selector(".topbar .notice")
-    check("You have unapplied edits.", "Accept", "Decline", "Auto")
+    _edit(copy, 0.002)
+    attach(state_dir=state).propose(copy, "a zero shift", title="A zero shift")
+    expect(page.locator("footer .offered")).to_have_text("Agent proposes: A zero shift")
+    model = page.locator("section.model")
+    assert model.bounding_box() is None
+    page.get_by_role("button", name="Show the model", exact=True).click()
+    _tab(page)
+    expect(_button(page, "A zero shift", "Accept")).to_be_visible()
+    _frames(page)
+    got = page.evaluate(LIST_AND_ACCEPT)
+    assert got["list"]["top"] <= got["accept"]["top"] and got["accept"]["bottom"] <= got["list"]["bottom"], got
+
+    # the narrowest stacked window, with the Console shut: both panes, and the
+    # model at its floor keeps room for the whole row and its action bar
+    page.locator("footer.statusbar > button.console").click()
+    page.set_viewport_size({"width": 382, "height": 800})
+    _frames(page)
+    got = page.evaluate(LIST_AND_ACCEPT)
+    assert got["list"]["height"] >= got["row"]["height"] - 0.5, got
+    assert page.locator("section.graphs").bounding_box() is not None
+    actions, box = page.locator("section.model .actions").bounding_box(), model.bounding_box()
+    assert actions["y"] + actions["height"] <= box["y"] + box["height"] + 0.5, (actions, box)
+    # a row the list opens with partly below its edge is said on the status bar
+    expect(page.locator("footer .offered")).to_have_count(0 if page.evaluate(ANSWERS)["inside"] else 1)
+
+
+#: How wide an element's words are drawn, and how wide its box is.
+INK_AND_ROOM = """(e) => { const r = document.createRange(); r.selectNodeContents(e);
+  return {ink: r.getBoundingClientRect().width, room: e.getBoundingClientRect().width}; }"""
+
+#: Where the waiting row's answers sit against the list's visible box.
+ANSWERS = """() => { const list = document.querySelector('.agent .list');
+  const acts = list.querySelector('[data-answers]');
+  const [l, a] = [list, acts].map((e) => e.getBoundingClientRect());
+  return {list: [l.top, l.bottom], acts: [a.top, a.bottom], inside: l.top <= a.top + 1 && a.bottom <= l.bottom + 1}; }"""
+
+
+@pytest.mark.parametrize("height", [1135, 800])
+def test_a_waiting_row_scrolled_out_of_view_is_said_on_the_status_bar(window, height):
+    """`gui/STYLE.md` § Layout and panels: a waiting proposal whose row the
+    Agent list has scrolled out of view is said on the status bar, in the words
+    said while the tab is off screen (WP-2409). One click brings the row into
+    view, and the words go."""
+    session, state, page = window
+    page.set_viewport_size({"width": 800, "height": height})
+    _tab(page)
+    live = attach(state_dir=state)
+    copy = live.copy_project()
+    _edit(copy, 0.002)
+    live.propose(copy, "a zero shift", title="A zero shift")
+    expect(_button(page, "A zero shift", "Accept")).to_be_attached()
+    for n in range(16):
+        session.agent_note({"text": f"Note {n}, which takes a row of the list"})
+    expect(page.locator(".agent .note")).to_have_count(16)
+    _frames(page)
+    said = page.locator("footer .offered")
+
+    # the list at its end: the row is above the list's top edge
+    page.evaluate("() => { const l = document.querySelector('.agent .list'); l.scrollTop = l.scrollHeight; }")
+    expect(said).to_have_text("Agent proposes: A zero shift")
+    assert not page.evaluate(ANSWERS)["inside"]
+    fit = said.locator("span").evaluate(INK_AND_ROOM)
+    assert fit["ink"] <= fit["room"] + 0.5, fit
+    assert said.get_attribute("title").endswith("Show the proposal")
+
+    # one click brings it into view, its answers whole
+    said.click()
+    expect(said).to_have_count(0)
+    assert page.evaluate(ANSWERS)["inside"]
+
+    # half of its answers cut by the top edge is out of view too
+    page.evaluate("""() => { const l = document.querySelector('.agent .list');
+      const a = l.querySelector('[data-answers]').getBoundingClientRect();
+      l.scrollTop += a.top - l.getBoundingClientRect().top + a.height / 2; }""")
+    expect(said).to_have_text("Agent proposes: A zero shift")
+    # and scrolling it into view by hand takes the words away
+    page.evaluate("() => { document.querySelector('.agent .list').scrollTop = 0; }")
+    expect(said).to_have_count(0)
+    assert page.evaluate(ANSWERS)["inside"]
+
+
+def test_the_head_adds_the_age_of_its_words_after_a_minute(window):
+    """`gui/STYLE.md` § Layout and panels: the Agent tab's head keeps its words
+    and adds their age after a minute without news (WP-2409). The page counts
+    the age from the time the server sends, and a fresh word takes it away."""
+    session, state, page = window
+    _tab(page)
+    doing = page.locator(".agent .doing")
+    live = attach(state_dir=state)
+    live.working("Looking for a second phase")
+    expect(doing).to_have_text("Agent is working")
+    # six and a half minutes of silence; the page's clock may lag five seconds
+    session._desk.since -= 6.5 * 60
+    expect(doing).to_have_text("Agent is working, last heard 6 min ago")
+    for width, height in ((1440, 900), (800, 1135), (800, 800)):
+        page.set_viewport_size({"width": width, "height": height})
+        _frames(page)
+        fit = doing.evaluate(INK_AND_ROOM)
+        assert 0 < fit["ink"] <= fit["room"] + 0.5, (width, height, fit)
+    live.working("Freeing the cell")
+    expect(doing).to_have_text("Agent is working")

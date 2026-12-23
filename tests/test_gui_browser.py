@@ -66,14 +66,14 @@ def gui(tmp_path_factory):
     project = _project(tmp_path_factory.mktemp("gui-browser") / "sample.rex", data)
     session = GuiSession(project, state_dir=tmp_path_factory.mktemp("gui-browser-state"))
     httpd = _start(session)
-    client = Client(httpd.server_address[1])
+    client = Client(httpd.server_address[1], httpd.key.value)
     assert client.post("/api/project", {"excluded_regions": [[13.0, 16.0]]})[0] == 200
     status, run = client.post("/api/run", {"kind": "stage", "stage": {
         "name": "scale", "turn_on": ["phases.*.scale"], "max_iter": 5}})
     assert status == 200, run
     _wait_idle(client)
     try:
-        yield f"http://127.0.0.1:{httpd.server_address[1]}/", client
+        yield httpd.link, client
     finally:
         httpd.shutdown()
 
@@ -221,3 +221,59 @@ def test_the_pattern_exports_as_drawn_and_fetches_svgcanvas_only_then(page):
     page.wait_for_function("navigator.clipboard.readText().then((t) => t.length > 0)")
     head = page.evaluate("navigator.clipboard.readText()").splitlines()[0]  # \r\n on Windows
     assert head.split("\t")[:3] == ["two_theta", "y_obs", "excluded"]
+
+
+#: A colour laid over another, and the other, as relative luminances (WCAG 2.x).
+_LUMINANCE = """
+([over, under]) => {
+  const rgba = (css) => {
+    const c = document.createElement("canvas").getContext("2d");
+    c.fillStyle = "#000"; c.fillStyle = css;               // the browser parses it
+    c.fillRect(0, 0, 1, 1);
+    const d = c.getImageData(0, 0, 1, 1).data;
+    return [d[0], d[1], d[2], d[3] / 255];
+  };
+  const lin = (v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+  const lum = ([r, g, b]) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+  const top = rgba(over), bottom = rgba(under);
+  const laid = bottom.slice(0, 3).map((b, i) => top[i] * top[3] + b * (1 - top[3]));
+  return [lum(laid), lum(bottom)];
+}
+"""
+
+
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_a_drag_shows_its_box_on_either_theme(browser, gui, scheme):
+    """uPlot fills the box black at 7 %, which a dark plot hides (found 2026-12-20).
+
+    The box is held mid-drag and its fill laid over the plot's own background,
+    as a WCAG contrast ratio.  The old fill gave 1.17 on light, which people
+    saw, and 1.02 on dark, which they did not; the new one gives about 1.24 and
+    1.30 (measured 2026-12-20).
+    """
+    url, _ = gui
+    page = browser.new_page(viewport={"width": 1300, "height": 900}, color_scheme=scheme)
+    try:
+        page.goto(url)
+        page.wait_for_function("document.querySelectorAll('.plot canvas').length >= 3")
+        _frames(page)
+        over = page.locator(".plot .u-over").first.bounding_box()
+        y = over["y"] + over["height"] / 2
+        page.mouse.move(over["x"] + over["width"] * 0.3, y)
+        page.mouse.down()
+        page.mouse.move(over["x"] + over["width"] * 0.6, y, steps=5)
+        _frames(page)
+        fill, under = page.evaluate("""() => {
+          const s = [...document.querySelectorAll('.plot .u-select')]
+            .find(e => e.getBoundingClientRect().width > 0);
+          let e = s.parentElement, bg = 'rgba(0, 0, 0, 0)';
+          while (e && /rgba\\(0, 0, 0, 0\\)|transparent/.test(bg)) {
+            bg = getComputedStyle(e).backgroundColor; e = e.parentElement; }
+          return [getComputedStyle(s).backgroundColor, bg];
+        }""")
+        page.mouse.up()
+        laid, bottom = page.evaluate(_LUMINANCE, [fill, under])
+        laid, bottom = max(laid, bottom), min(laid, bottom)
+        assert (laid + 0.05) / (bottom + 0.05) > 1.1, (scheme, fill, under)
+    finally:
+        page.close()

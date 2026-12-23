@@ -50,13 +50,13 @@ def gui(tmp_path_factory):
     project = _project(tmp_path_factory.mktemp("settings") / "sample.rex", data)
     session = GuiSession(project, state_dir=tmp_path_factory.mktemp("settings-state"))
     httpd = _start(session)
-    client = Client(httpd.server_address[1])
+    client = Client(httpd.server_address[1], httpd.key.value)
     status, run = client.post("/api/run", {"kind": "stage", "stage": {
         "name": "scale", "turn_on": ["phases.*.scale"], "max_iter": 5}})
     assert status == 200, run
     _wait_idle(client)
     try:
-        yield f"http://127.0.0.1:{httpd.server_address[1]}/", client
+        yield httpd.link, client
     finally:
         httpd.shutdown()
 
@@ -106,7 +106,13 @@ def test_density_and_numbers_move_the_page_and_are_kept(browser, gui):
     assert (reading["text"], reading["top"], reading["status"]) == ("15px", 40, 32), reading
     _choose(page, "Numbers", "Plain")
     assert page.evaluate(LOOK)["powers"] == 0
-    assert client.get("/api/settings")[1]["ui"] == {"density": "reading", "numbers": "plain"}
+    # each choice is drawn at once and saved behind it
+    kept = lambda: client.get("/api/settings")[1]["ui"]  # noqa: E731
+    for _ in range(100):
+        if kept() == {"density": "reading", "numbers": "plain"}:
+            break
+        page.wait_for_timeout(50)
+    assert kept() == {"density": "reading", "numbers": "plain"}
 
     # a new page starts from what was chosen
     page.close()
@@ -128,7 +134,7 @@ PANELS = """() => {
   const g = box('section.graphs'), m = box('section[aria-label="Model"]');
   return {stacked: !!document.querySelector('.app.stacked'), graphsRight: g.right,
           modelLeft: m.left, modelRight: m.right, strip: document.querySelector(
-            'section.graphs .tabs').scrollWidth, stripBox: g.width,
+            'section.graphs .tabs')?.scrollWidth ?? 0, stripBox: g.width,
           sideways: document.documentElement.scrollWidth > document.documentElement.clientWidth};
 }"""
 
@@ -142,8 +148,8 @@ def test_reading_density_moves_the_frames_floor_with_its_words(browser, gui):
     page.get_by_role("button", name="Settings", exact=True).click()
     _choose(page, "Density", "Reading")
     page.keyboard.press("Escape")
-    # Reading's floors sum to 856 px (lib/resize.ts: graphs 398, model 458)
-    for width, stacks in ((860, False), (850, True)):
+    # Reading's floors sum to 890 px (lib/resize.ts: graphs 398, model 492)
+    for width, stacks in ((894, False), (884, True)):
         page.set_viewport_size({"width": width, "height": 900})
         page.wait_for_timeout(400)
         look = page.evaluate(PANELS)

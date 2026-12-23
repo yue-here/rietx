@@ -7,6 +7,10 @@ not known yet, and `Series`, for many patterns refined one after another. Each
 replaces the model's tabs with its steps, in order, and offers its own graphs.
 The top bar, the bottom panel and the status bar stay as they are.
 
+Between them, it says [how a phase moves between Rietveld and
+Pawley](#switching-a-phase-between-rietveld-and-pawley), which is where a cell
+adopted from indexing goes next.
+
 ## Peaks and indexing
 
 The workflow for a pattern with no structure yet: pick its lines, fit them,
@@ -118,17 +122,36 @@ cell from its partner` says how much more pattern would separate them.
 
 `Screen extinctions` fills the `Space group` table: one row per extinction class,
 its ΔBIC, how many groups were tested, and its groups. A class the data refutes
-stays, muted, and its `refuted` names the reflections that refute it. The class
-the gate picks carries `rietx's pick`. The teaching point is the package's own.
-The extinction symbol is what a powder measures, and a single space group out of
+stays, muted, and its `refuted` names the reflections that refute it. No class is
+marked as an answer. The extinction symbol is what a powder measures, and a single space group out of
 a class is a convention you choose rather than a measurement the table made.
 Choose a class, then a group in it under `Adopt in`.
 
-`Adopt as a Pawley start` turns the candidate into a structure-free scaffold in
-Pawley mode. Every candidate can be adopted. Beside the button is
-`rietx's pick` with its grade, or, for any other row, its grade and caveats,
-which the adoption writes into the history node's label. `Apply` adopts it and
+`Adopt as a Pawley start` turns the candidate into a phase with a cell and no atoms,
+fitted by Pawley. Every candidate can be adopted. Beside the button are the
+candidate's grade and caveats, which the adoption writes into the history node's label. `Apply` adopts it and
 returns to the Refinement workflow.
+
+## Switching a phase between Rietveld and Pawley
+
+In the Refinement window's Parameters tab, each phase's band names its method at
+the right. Click the word and choose `Rietveld` or `Pawley`. Each phase switches on its own, so one phase
+can be Pawley beside a Rietveld one. A switch is one step for `⌘Z`.
+
+| Switch | What happens |
+|---|---|
+| Rietveld to Pawley | The atoms and the scale stay as they are and are held. Their rows draw the held mark. The cell, the widths and the background go on refining |
+| Pawley to Rietveld | The atoms and the scale are free again where they were ticked before. The cell, the widths and the background keep the Pawley fit's values |
+| Pawley to Rietveld, after you adopted a cell | The structure that the adopted cell replaced comes back, with its own cell. A phase you added since stays. The console names the history step the structure came from |
+
+To return to the exact state before a Pawley fit, use `⌘Z` or History instead.
+
+The Plan tab's built-in plan follows the switch, and the one you had returns
+with Rietveld. A plan you edited stays as it is.
+
+`Rietveld` is greyed for a phase with a cell and no atoms when the history holds
+no structure to bring back. Add the atoms with `Replace from CIF…`. Both choices
+are greyed in a Le Bail project, whose mode is set in the [Text](gui-guide.md#text) tab.
 
 ## Series
 

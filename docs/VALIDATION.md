@@ -330,9 +330,9 @@ Quantitative phase analysis and microabsorption.
 
 **Validated by:** `test_sample1_ponkcs_calibrated_on_1e_measures_every_mixture`, dataset `qarr` (development data).
 
-- *Reference value:* the weighed composition is truth; the tolerance is the published participant spread (Madsen 2001 Fig. 2), 6.0 wt % for majors and 2.0 for traces, the all-Rietveld row's bands.  Scarlett & Madsen (2006) Fig. 4 puts TOPAS's hkl phase within about 0.35 wt %; reported, not asserted
+- *Reference value:* the weighed composition is truth; the tolerance is the published participant spread (Madsen 2001 Fig. 2), 6.0 wt % for majors and 2.0 for traces, the all-Rietveld row's bands.  Scarlett & Madsen (2006) Fig. 4 puts TOPAS's hkl phase within about 0.35 wt %; reported, not asserted.  Fluorite against zincite is printed beside TOPAS, KoalaRiet and SR5 (Madsen 2001 Table 1), with no bar
 - *Domain:* the eight sample-1 mixtures (corundum, zincite and fluorite, 1a-1h), one laboratory instrument (Cu Ka doublet, graphite monochromator), one calibration mixture (1e) and one standard (zincite); weight fractions to the participant spread
-- *Mismatch:* ZM 781.6 +- 14.2 (table scale, 62 reflections); bias RMS 0.37 wt %, worst 0.78 (1h fluorite); corundum -0.27 to +0.66, inside 0.35 on four of eight.  The same protocol all-Rietveld: RMS 0.69, worst 1.37
+- *Mismatch:* ZM 781.6 +- 14.2 (table scale, 62 reflections); bias RMS 0.37 wt %, worst 0.78 (1h fluorite); corundum -0.27 to +0.66, inside 0.35 on four of eight.  The same protocol all-Rietveld: RMS 0.69, worst 1.37.  Fluorite/zincite over the weighed ratio 1.014-1.047 on 1d-1h (2026-12-22, Windows x64, numpy), beside TOPAS 0.999 (1e), KoalaRiet 1.004-1.011 and SR5 0.978-0.998
 
 **Validated by:** `test_sample2_brucite_march_dollase`, dataset `qarr` (development data).
 
@@ -484,9 +484,15 @@ Humps and declared extra peaks.
 
 Le Bail and Pawley intensity extraction (modes).
 
-**Verified by:** `test_a_pawley_fit_past_the_bvls_cut_converges_every_stage`, `test_nac_lebail_then_rietveld`
+**Verified by:** `test_srm660c_lebail_pawley_cell_against_the_certificate`, `test_a_pawley_fit_past_the_bvls_cut_converges_every_stage`, `test_nac_lebail_then_rietveld`
 
-**State:** not yet validated.
+**Validated by:** `test_srm660c_lebail_pawley_cell_against_the_certificate`, dataset `srm660c` (development data).
+
+- *Reference value:* NIST's cell recomputed for this dataset's 20.85 C block, 4.156780 A, under the interim +-2e-4 A band (48 ppm).  Systematics-limited, not certificate grade: the certificate's +-8e-5 A (k = 2, 19 ppm) at 22.5 C is not claimed, the remaining offset being the non-FPA profile's, as on the Rietveld row; the 22.5 -> 20.85 C correction is NIST's own and is not yet checked against Sirota et al. (1998).  NIST certified the cell from these same counts, so this compares the extraction with NIST's FPA analysis of one dataset, not with another specimen; lambda is held on the Holzer scale and the zero at 0, so lambda is not calibrated on this pattern.  The two modes are held to each other by the smaller of their two esds
+- *Domain:* one phase (LaB6), one laboratory instrument (Cu Ka doublet, graphite analyser), the Le Bail and Pawley cells at the certification measurement's 20.85 C, the counts NIST certified from; not the certificate's own 22.5 C band
+- *Mismatch:* Pawley a = 4.156882(11) A, +1.02e-4 A = +24.6 ppm, Rwp 7.90 %; Le Bail 4.156885(11) A, +1.05e-4 A = +25.2 ppm, Rwp 7.96 %; both outside the certificate's 19 ppm by about 6 ppm, and 2.4e-6 A apart, 0.21 of either esd.  Zero held at 0.0, displacement -0.0793/-0.0794 mm against the CIF's -0.07877.  [dev] venv, win32 x86-64
+
+**State:** validated on development data.
 
 ### `indexing`
 
@@ -826,6 +832,26 @@ The absolute lab anchor. NIST's own SRM 660c certification measurement, refined 
 
 **Measured:** extinction exactly 0.0 from a 1e-3 seed; Rwp 0.0873248, a 4.1568830; the warm-extend path agrees with the whole plan to 1.6e-7 in Rwp and 1.7e-7 A in a, since the whole plan now runs its closing stage after the extinction stage and the warm-extended stage runs none (WP-2002, #1085); 1.9.0 read Rwp 0.0875138, a 4.1568823, and agreement to 9e-11 and 6e-10 A
 
+#### `test_srm660c_lebail_pawley_cell_against_the_certificate`
+
+`certificate` `own_result` `ceiling` · dataset `srm660c`
+
+**Claims:** the Le Bail and Pawley cells land in the same interim band as the Rietveld anchor, and agree with each other inside either fit's esd
+
+**Referenced to:** NIST's cell recomputed for this dataset's 20.85 C block, 4.156780 A, under the interim +-2e-4 A band (48 ppm).  Systematics-limited, not certificate grade: the certificate's +-8e-5 A (k = 2, 19 ppm) at 22.5 C is not claimed, the remaining offset being the non-FPA profile's, as on the Rietveld row; the 22.5 -> 20.85 C correction is NIST's own and is not yet checked against Sirota et al. (1998).  NIST certified the cell from these same counts, so this compares the extraction with NIST's FPA analysis of one dataset, not with another specimen; lambda is held on the Holzer scale and the zero at 0, so lambda is not calibrated on this pattern.  The two modes are held to each other by the smaller of their two esds
+
+**Measured:** Pawley a = 4.156882(11) A, +1.02e-4 A = +24.6 ppm, Rwp 7.90 %; Le Bail 4.156885(11) A, +1.05e-4 A = +25.2 ppm, Rwp 7.96 %; both outside the certificate's 19 ppm by about 6 ppm, and 2.4e-6 A apart, 0.21 of either esd.  Zero held at 0.0, displacement -0.0793/-0.0794 mm against the CIF's -0.07877.  [dev] venv, win32 x86-64
+
+#### `test_srm660c_wavelength_arms_leave_the_band`
+
+`identity` · dataset `srm660c`
+
+**Claims:** the band can fail: every emission line scaled by 1 +- 1e-4 moves the extracted cell by the same factor, Rwp unchanged, and both arms leave the band the true-lambda arm sits in
+
+**Referenced to:** d = lambda/(2 sin theta) with the zero held: lambda and the cell are one product, so the scaled fit is an exact reparameterisation of the unscaled one.  The bar on the ratio is 1e-9, on Rwp 1e-5 relative, since Le Bail's iterated intensities are path dependent
+
+**Measured:** Pawley +124.6 and -75.4 ppm, the ratio off the scale factor by 4e-14 and Rwp by 1e-12; Le Bail +125.2 and -74.8 ppm, ratio 5e-11, Rwp 4e-7.  [dev] venv, win32 x86-64
+
 ### `tests/test_acceptance_srm676a.py`
 
 A lab corundum cell set beside SRM 676a's certified cell, which was certified for another specimen: the drift is recorded and no accuracy is claimed (WP-2308).  What the suite characterises is the offset's shape, the same on both axes, so a lab d-scale systematic rather than a structural error.
@@ -1002,6 +1028,16 @@ The one cross-code comparison. GSAS-II's converged fluorapatite tutorial, with i
 
 **Measured:** Rwp 0.0786244 at the shipped start, every stage converged, the closing stage included, 329 columns in the final model (one start, macOS arm64).  1.9.0 read 0.0782443 at that start and 329 columns; on 2026-10-12 it read 0.07824432 on all five starts, 343 columns at the profile stage and 0.8 s idle (macOS arm64)
 
+#### `test_the_readers_scale_start_is_answer_invariant`
+
+`own_result` · dataset `fap`
+
+**Claims:** the phase-scale start the GSAS and GSAS-II readers seed (1e-3, the file's own scale being on another code's normalisation) does not move the answer: three orders of magnitude off either way, the protocol lands on the same parameters
+
+**Referenced to:** this package's own fit from the readers' 1e-3 start, on the same channels and plan.  Bar: every parameter within 1e-3 of its own esd, an answer-invariance bar rather than an accuracy one (WP-2006 Ruling 20)
+
+**Measured:** 4e-8 esd at worst from 1e-6 and from 1.0, and Rwp equal to six figures; the default plan and seed_phase_scales' 1.5e-3 start agree as closely (2026-12-12, macOS arm64)
+
 #### `test_the_file_states_a_wider_free_set_than_this_plan`
 
 `cross_code` `identity` · dataset `fap`
@@ -1074,9 +1110,9 @@ Quantitative phase analysis against weighed truth, at tolerances referenced to w
 
 **Claims:** weight fractions on the eight sample-1 mixtures with corundum as a phase of no known structure (PONKCS): extracted by Pawley on 1e, its cell mass calibrated there against zincite, dispersion on
 
-**Referenced to:** the weighed composition is truth; the tolerance is the published participant spread (Madsen 2001 Fig. 2), 6.0 wt % for majors and 2.0 for traces, the all-Rietveld row's bands.  Scarlett & Madsen (2006) Fig. 4 puts TOPAS's hkl phase within about 0.35 wt %; reported, not asserted
+**Referenced to:** the weighed composition is truth; the tolerance is the published participant spread (Madsen 2001 Fig. 2), 6.0 wt % for majors and 2.0 for traces, the all-Rietveld row's bands.  Scarlett & Madsen (2006) Fig. 4 puts TOPAS's hkl phase within about 0.35 wt %; reported, not asserted.  Fluorite against zincite is printed beside TOPAS, KoalaRiet and SR5 (Madsen 2001 Table 1), with no bar
 
-**Measured:** ZM 781.6 +- 14.2 (table scale, 62 reflections); bias RMS 0.37 wt %, worst 0.78 (1h fluorite); corundum -0.27 to +0.66, inside 0.35 on four of eight.  The same protocol all-Rietveld: RMS 0.69, worst 1.37
+**Measured:** ZM 781.6 +- 14.2 (table scale, 62 reflections); bias RMS 0.37 wt %, worst 0.78 (1h fluorite); corundum -0.27 to +0.66, inside 0.35 on four of eight.  The same protocol all-Rietveld: RMS 0.69, worst 1.37.  Fluorite/zincite over the weighed ratio 1.014-1.047 on 1d-1h (2026-12-22, Windows x64, numpy), beside TOPAS 0.999 (1e), KoalaRiet 1.004-1.011 and SR5 0.978-0.998
 
 #### `test_sample1_bias_has_the_dispersion_shape`
 
@@ -1426,6 +1462,18 @@ Anisotropic strain, and the matrix's canonical inadmissibility result — an imp
 
 **Diagnostics:** `STEPHENS_STRAIN_NOT_POSITIVE`
 
+#### `test_an_outside_start_under_lm_moves_onto_the_ray_and_stays_in_the_cone`
+
+`characterisation` · dataset `qarr`
+
+**Claims:** under solver='lm' a caller's start outside the cone is moved onto the isotropic ray in the stage that frees the block, recorded, and the fit ends inside the cone (WP-2018 C12, Q7b)
+
+**Referenced to:** the physics constraint itself, as in the rows above: sigma^2(M) > 0 on all 43 reflections.  The start is the 800 ppm ray with s004 negated, 12 of 43 outside; before the move the LM driver dropped the cone rows at such a start and the fit ended with 19 of 43 outside, the guard diagnostic its only sign
+
+**Measured:** 0 of 43 violations and no STEPHENS_STRAIN_NOT_POSITIVE; the four strain dof recorded as moved, in sample_broadening only
+
+**Diagnostics:** `STEPHENS_STRAIN_NOT_POSITIVE` asserted *absent*
+
 ### `tests/test_acceptance_indexing.py`
 
 The only externally *graded* feature in the package. Bergmann et al. (2004) published both the data and every program's score, so the bar here is what ITO13, DICVOL91, TREOR90 and McMaille actually achieved rather than a tolerance chosen in this repo. The fixture is checked against three statements that paper makes in prose and never tabulates before anything is graded against it. One qualifier belongs on every summary drawn from these rows (WP-1043): the real-data corpus sits at <= 2 free metric parameters in nine of ten datasets (0 orthorhombic, 1 monoclinic, 0 triclinic), so any 'never wrong' claim is a claim about **high-symmetry lattices** until the corpus moves — which is post-v1 by the user's scope call.
@@ -1746,7 +1794,7 @@ The only externally *graded* feature in the package. Bergmann et al. (2004) publ
 
 **Measured:** 17 usable; supports_indexing True with m20/f_n absent for cause; four systems searched to completion; 12 candidates, certified cell first at -18 ppm, caveats exactly [fom_panel_reduced] so the grade holds at medium and best_or_none() still refuses -- the capping caveat is what keeps a 17-line high unreachable
 
-**Diagnostics:** `INDEX_PANEL_REDUCED`, `INDEX_ABSTAINED`, `INDEX_DATA_INSUFFICIENT` asserted *absent*
+**Diagnostics:** `INDEX_PANEL_REDUCED`, `INDEX_DATA_INSUFFICIENT` asserted *absent*
 
 #### `test_a_hexagonal_lab_pattern_recovers_its_lattice`
 
@@ -1778,7 +1826,7 @@ The only externally *graded* feature in the package. Bergmann et al. (2004) publ
 
 **Measured:** zero boxes explored by the dichotomy, premise unchanged; svd AND trial_error both return a = 10.2512 A, +21 ppm (+19 on 1.9.0) from the certified 10.2510, in both the P and the I description of identical axes.  Le Bail chooses: I predicts 0 of 837 absent at Rwp 0.155, P predicts 80 of 1668 at Rwp 0.193.  The panel does NOT -- borda leads with P 4-3 on margins of 0.5 % and 0.01 % against m_rev separating them 961x (1425.5 vs 1.48; 693x on 1.9.0) and m_sym 1926x (399x); pinned until 2026-09-27, when the supercell check inverted it (WP-1449): the P description is an index-2 superlattice of the I cell, and 1 of its 187 added lines no extinction could remove sits on an observed line at p0 = 0.030 (p = 1.0), so P now sits below I with supercell_refuted.  No aggregate of the panel was needed.  Still low / best_or_none() None on engines_disagree.  This row has now turned over TWICE -- 'cannot be indexed' died in WP-1040, 'only svd can' in WP-1041, where trial_error turned out to have reached the cell all along and discarded it: its dedup key was scale-invariant (every cubic candidate hashing to one entry) and carried no centring across the centring loop, so P claimed the metric and I was dropped unscored.  Three recorded no-goes have died on this one dataset.  A recorded no-go inherits the defects of the run that produced it
 
-**Diagnostics:** `INDEX_SEARCH_INCOMPLETE`, `INDEX_ABSTAINED`
+**Diagnostics:** `INDEX_SEARCH_INCOMPLETE`
 
 #### `test_the_formula_window_ranks_the_fluorapatite_cell_where_the_search_does`
 
@@ -1810,7 +1858,7 @@ The only externally *graded* feature in the package. Bergmann et al. (2004) publ
 
 **Measured:** 12 candidates, all low, M20 3.1-4.7, none validated, best_or_none() None; systems_searched reported and search_complete False on two of the four, so the null is not dressed up as an exhausted domain
 
-**Diagnostics:** `INDEX_ABSTAINED`, `INDEX_SEARCH_INCOMPLETE`
+**Diagnostics:** `INDEX_SEARCH_INCOMPLETE`
 
 ### `tests/test_acceptance_wavelength.py`
 
@@ -2428,6 +2476,16 @@ WP-1943: the IUCr CPD Rietveld round robin on PbSO4 (Hill 1992), the **inter-lab
 
 **Measured:** lambda_N 1.91252(5) A
 
+#### `test_the_blocked_joint_solve_lands_on_the_dense_answer`
+
+`own_result` · dataset `pbso4_rr`
+
+**Claims:** the same joint neutron + X-ray fit with its Jacobian forced dense and forced blocked lands every free parameter within 0.01 esd of the other arm, the esds within 1e-3 relative and the same diagnostics, with its smallest equilibrated eigenvalue over 1e6 times the pseudo-inverse cut
+
+**Referenced to:** the dense arm of the same fit (WP-2017 group D): two arithmetic routes of one model, so the bar is a verification of the blocked layout, not of PbSO4
+
+**Measured:** worst 5.0e-8 esd (neutron zero), esds 7e-9 relative, Rwp 2.4e-13 relative, 97 evaluations each; eigenvalue margin 5.0e11
+
 ## The one default this matrix decided
 
 `Source.dispersion` shipped opt-in through v0.6 so that landing it did not
@@ -2495,5 +2553,7 @@ should know about before trusting a number, each with what would close it.
 - **Windows passes, once, and nothing keeps it that way.** Probed on a throwaway branch 2026-07-29: the fast suite is 982 passed / 115 skipped / 0 failed on windows-latest with Python 3.13.  Getting there fixed one real bug — write_qpa_table handed csv.writer output, which already ends \r\n, to write_text, so text mode translated each \n again and every row ended \r\r\n, i.e. corrupt CSV for Windows users and invisible on POSIX — plus every text read/write in the tree now names encoding=utf-8, since the default is cp1252 there and UTF-8 here.  tests/test_portability.py guards both by AST.  But **no scheduled job runs Windows**, so this is a point measurement, not a supported platform, and pyproject claims no OS classifier.
 
 - **CI reports; it does not gate.** Branch protection needs a paid plan or a public repository, so nothing stops a red push landing on main today.  Every number in this document was produced by a green tree, but the enforcement that would keep it that way arrives with the v1.0 release (WP-1003).
+
+- **An emission line's own |F|^2 is not yet validated.** A line whose f' or f'' differs from line 0's by more than 0.5 % of Z gets a structure factor of its own (WP-2416).  It is verified against the one-line path, central differences and simulated patterns (tests/test_line_dispersion.py), and no measured pattern in tests/data declares a Kb line.  What would close it: an unfiltered Cu pattern of a weighed mixture holding Ni, Co or Fe, whose fractions the composition checks.
 
 - **The manual background is not yet validated.** Its real-data rows compare it with the measured-blank arm on SRM 640c (WP-2382), and that arm's level is fitted: the blank's scale (0.84) and three Chebyshev terms.  So they verify the curve against another of this package's backgrounds.  What would close it: a background known without a refinement, such as an empty-container scan at the specimen scan's own monitor count with the specimen's transmission measured, so that its scale is computed rather than fitted.

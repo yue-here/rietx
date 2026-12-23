@@ -38,6 +38,7 @@
   import { levelWord } from "../lib/report";
   import type { Step } from "../lib/workflows";
   import type { Say } from "./console";
+  import { tip } from "../lib/keys";
 
   let {
     step = 0,
@@ -352,19 +353,21 @@
   <div class="field">
     <span class="label">2θ range</span>
     <input class="num" inputmode="decimal" placeholder="default" bind:value={lo}
-      aria-label="Lowest 2θ" {disabled} />
+      aria-label="Lowest 2θ" {disabled} title="Pick no peak below this 2θ" />
     <span class="muted">to</span>
     <input class="num" inputmode="decimal" placeholder="default" bind:value={hi}
-      aria-label="Highest 2θ" {disabled} />
+      aria-label="Highest 2θ" {disabled} title="Pick no peak above this 2θ" />
     <span class="muted">°</span>
   </div>
   <div class="field">
     <span class="label">Shoulders</span>
-    <label class="check"><input type="checkbox" bind:checked={shoulders} {disabled} /> Look for shoulders</label>
+    <label class="check"><input type="checkbox" bind:checked={shoulders} {disabled}
+      title="Also pick a peak that shows only as a shoulder on another" /> Look for shoulders</label>
   </div>
   <div class="field">
     <span class="label">Contamination</span>
-    <label class="check"><input type="checkbox" bind:checked={contamination} {disabled} /> Flag Kβ and tungsten lines</label>
+    <label class="check"><input type="checkbox" bind:checked={contamination} {disabled}
+      title="Mark lines that Kβ or tungsten radiation would explain" /> Flag Kβ and tungsten lines</label>
   </div>
   {#if range === "bad"}<p class="bad">Type both ends of the 2θ range, or neither.</p>{/if}
 {/snippet}
@@ -380,12 +383,12 @@
       {@render options()}
     </div>
     <div class="foot">
-      <button onclick={pick} disabled={disabled || range === "bad"}>
+      <button onclick={pick} disabled={disabled || range === "bad"} title="Find the peaks in the pattern">
         {working ? "Picking peaks…" : "Pick peaks"}</button>
     </div>
   {:else if step > 0 && payload && !rows}
     <div class="body">
-      <p class="empty"><button class="ghost" onclick={() => onstep(0)}>Pick peaks first</button></p>
+      <p class="empty"><button class="ghost" onclick={() => onstep(0)} title="Go back to the Pick peaks step">Pick peaks first</button></p>
     </div>
   {:else if step === 1 && rows}
     <!-- 2. Fit peaks: each overlap group's window fit, drawn in the Peaks
@@ -395,7 +398,8 @@
         <span class="segmented" role="group" aria-label="Groups shown">
           {#each [["look", "To look at", nLook], ["all", "All groups", groupList.length]] as [id, word, n] (id)}
             <button class:on={groupFilter === id} aria-pressed={groupFilter === id}
-              onclick={() => chooseGroups(id as "look" | "all")}>{word}
+              onclick={() => chooseGroups(id as "look" | "all")}
+              title={id === "all" ? "List every group of peaks" : "List only the groups whose fit needs a look"}>{word}
               <span class="count" style:min-width="{String(groupList.length).length}ch">{n}</span></button>
           {/each}
         </span>
@@ -430,7 +434,8 @@
             <!-- each count holds the room of the longest, so a tick that
                  shortens a count moves nothing (principle 4) -->
             <button class:on={filter === id} aria-pressed={filter === id}
-              onclick={() => choose(id as PeakFilter)}>{word}
+              onclick={() => choose(id as PeakFilter)}
+              title={id === "all" ? "List every line" : id === "used" ? "List only the lines the search uses" : "List only the lines left out of the search"}>{word}
               <span class="count" style:min-width="{String(rows.length).length}ch">{n}</span></button>
           {/each}
         </span>
@@ -449,7 +454,8 @@
               onclick={(ev) => { if (!(ev.target as HTMLElement).closest("label")) frame(row); }}>
               <td class="ck"><label><input type="checkbox" checked={row.usable} {disabled}
                 aria-label="Use {formatPosition(row.two_theta, null).value}° in the search"
-                onchange={(ev) => use(row, ev.target as HTMLInputElement)} /></label></td>
+                onchange={(ev) => use(row, ev.target as HTMLInputElement)}
+                title={row.usable ? "Leave this line out of the search" : "Use this line in the search"} /></label></td>
               <td class="r num">{formatPosition(row.two_theta, null).value}<span class="u">°</span></td>
               <td class="r num">{row.d.toFixed(4)}{" "}<span class="u">Å</span></td>
               <td class="r num">{formatIntensity(row.intensity, imax, row.flags)}</td>
@@ -463,7 +469,8 @@
             <td class="ck"></td>
             <td class="r"><input class="num" inputmode="decimal" placeholder="2θ" bind:value={addText}
               aria-label="Add a line at 2θ" {disabled}
-              onkeydown={(e) => e.key === "Enter" && typedAdd()} /><span class="u">°</span></td>
+              onkeydown={(e) => e.key === "Enter" && typedAdd()}
+              title={tip("Type the 2θ of a line to add", "enter")} /><span class="u">°</span></td>
             <td colspan="3"><button class="ghost" {disabled} onclick={typedAdd}
               title="Add a line at this 2θ and fit its group">Add</button>
               {#if addAt != null && !Number.isFinite(addAt)}<span class="bad">Type a number.</span>{/if}</td>
@@ -472,21 +479,22 @@
       </table>
       {#if payload?.diagnostics?.length}
         <details class="notes">
-          <summary>Notes from the picker ({payload.diagnostics.length})</summary>
+          <summary title="Show or hide what the peak picker reported">Notes from the picker ({payload.diagnostics.length})</summary>
           {#each payload.diagnostics as d, i (i)}
             <p class="dg"><span class="lvl" data-level={d.level}>{levelWord(d.level)}</span> {d.message}</p>
           {/each}
         </details>
       {/if}
       <details class="notes" bind:open={settingsOpen}>
-        <summary>Picking settings</summary>
+        <summary title="Show or hide the peak picker's settings">Picking settings</summary>
         {@render options()}
         <div class="field">
           {#if asking}
             <span class="why">Picking again replaces the list, with the {edits}
               line{edits === 1 ? "" : "s"} you added, moved or ruled on.</span>
-            <button class="ghost" onclick={() => (asking = false)}>Cancel</button>
-            <button onclick={pick} disabled={disabled || range === "bad"}>Pick peaks</button>
+            <button class="ghost" onclick={() => (asking = false)} title="Keep the lines as they are">Cancel</button>
+            <button onclick={pick} disabled={disabled || range === "bad"}
+              title="Pick the peaks again. This replaces the lines.">Pick peaks</button>
           {:else}
             <button class="ghost" onclick={pickAgain} disabled={disabled || range === "bad"}
               title="Run the picker again over the whole pattern with these settings">Pick peaks</button>

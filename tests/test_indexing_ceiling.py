@@ -127,6 +127,33 @@ def test_the_ceiling_scales_with_the_spec_not_with_hope():
     assert both.probe_seconds == 1 * 3 * 10.0
 
 
+def test_the_estimate_s_measured_seconds_move_no_answer(cubic_peaks, monkeypatch):
+    """The three timings behind the pre-run estimate are ``invariant`` rows in
+    the audit table (WP-2007): they change what the estimate says, and nothing
+    a search returns."""
+    import rietx.indexing.engines as engines
+
+    peaks, cell = cubic_peaks
+    # a small box round the known cell, since the claim is about who reads three
+    # constants and a wider search only costs time
+    spec = SearchSpec(systems=("cubic",), centrings={"cubic": ("P",)},
+                      max_volume=1.2 * cell[0] ** 3)
+
+    def answer():
+        result = index_pattern(peaks, spec=spec, preset="full")
+        assert result.candidates
+        return [c.model_dump_json() for c in result.candidates], [
+            (d.code, d.message) for d in result.diagnostics]
+
+    before, told = answer(), engines.estimate_ceiling(spec)
+    for name, value in (("MEASURED_TYPICAL_SECONDS", (400.0, 44000.0)),
+                        ("MEASURED_VALIDATION_SECONDS", (60.0, 4400.0)),
+                        ("CEILING_GRANULARITY_SECONDS", 1000.0)):
+        monkeypatch.setattr(engines, name, value)
+    assert engines.estimate_ceiling(spec) != told
+    assert answer() == before
+
+
 def test_an_unmodelled_engine_is_named_not_silently_free():
     est = estimate_ceiling(engines=("dichotomy", "montecarlo_v2"))
     assert est.covers == ("dichotomy",)
@@ -361,12 +388,13 @@ def test_progress_is_one_flat_ladder_on_the_existing_kinds(cubic_peaks):
     ``EVENT_SCHEMA_VERSION`` bump: the ladder adds fields and revises
     ``n_stages``, neither of which is a new kind.  The constant was "3" from
     WP-1322's run header, a record and not a kind, and is "4" since #562 S2b's
-    solve kinds; the indexing ladder never moved it.
+    solve kinds; the indexing ladder never moved it.  WP-2007 moved it to "5"
+    by taking two fields off ``index_end``.
 
     Every engine runs, because the claim is that every engine feeds the ladder.
     One candidate is reported: the ambiguity sweep over a full report runs after
     the ladder, emits nothing on it, and was ~12 s of this test (WP-2019)."""
-    assert EVENT_SCHEMA_VERSION == "4"
+    assert EVENT_SCHEMA_VERSION == "5"
 
     peaks, _cell = cubic_peaks
     events = []

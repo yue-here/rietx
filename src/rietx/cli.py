@@ -5,10 +5,8 @@ things that are genuinely terminal-shaped — watching a running refinement,
 summarising an event log or a batch's runs after the fact, rendering a result file, launching the settings-comparison UI, and asking "what
 is the cell of this pattern I just collected?".
 
-``rietx index`` prints the **candidate list**, never one cell, and carries the
-verdict in its exit status (0 when a cell reached the confidence gate, 1 when the
-result abstains).  The API has no ``.cell`` and the CLI must not invent one — an
-exit code is the one channel a shell pipeline can branch on without parsing.
+``rietx index`` prints the **candidate list**, never one cell.  Its exit status
+is 0 when the search listed any candidate and 1 when it listed none.
 """
 
 from __future__ import annotations
@@ -52,7 +50,7 @@ def main(argv: list[str] | None = None) -> int:
     if not argv or argv[0] in ("-h", "--help"):
         print("usage: rietx <command> [...]\n\n"
               "commands:\n"
-              "  gui [PROJECT.rex] [--scratch] [--port N] [--no-open]\n"
+              "  gui [PROJECT.rex] [--scratch | --watch] [--port N] [--no-open]\n"
               "                                    the refinement GUI (localhost)\n"
               "  watch [dir] [--port N] [--open] [--read-only]\n"
               "                                    list and watch the runs under a directory\n"
@@ -280,10 +278,10 @@ def _index(argv: list[str]) -> int:
     question you ask about a file you just collected.
 
     It prints the **candidate list**, never one cell: the API has no ``.cell`` and
-    the CLI must not invent one.  The exit code carries the verdict so a shell
-    pipeline can branch on it — 0 when ``best_or_none()`` returns a cell, 1 when
-    the result abstains — which is the same statement as the diagnostics, in the
-    one channel a script can read without parsing.
+    the CLI must not invent one.  The exit code says whether the search listed
+    anything: 0 with at least one candidate, 1 with none.  Which candidate to
+    trust is the reader's call, on the grades and reasons printed (Yue,
+    2026-12-22, WP-2007).
     """
     import argparse
 
@@ -291,7 +289,8 @@ def _index(argv: list[str]) -> int:
         prog="rietx index",
         description="Determine the unit cell of an unknown phase from a powder "
                     "pattern. Prints every candidate with its confidence and the "
-                    "reasons it is not higher; exits 1 if no cell reached the gate.")
+                    "reasons it is not higher; exits 0 if it lists any candidate "
+                    "and 1 if it lists none.")
     # from the registry, because this string was already stale once: it named
     # five extensions and no pdCIF suffix while three readers were registered
     from .io.readers import PATTERN_FORMATS
@@ -359,6 +358,14 @@ def _index(argv: list[str]) -> int:
     p.add_argument("--temperature", type=float, default=None,
                    help="the pattern's temperature in K, for --formula's "
                         "volumes (default 298); needs --formula")
+    p.add_argument("--no-flag-contamination", action="store_true",
+                   help="keep lines at the Kβ and tungsten Lα positions of the "
+                        "strongest reflections in the search. By default they "
+                        "are left out when at least five of the eight strongest "
+                        "carry one at a common intensity ratio, and "
+                        "PEAK_CONTAMINATION_LINE lists them. Pass it for a "
+                        "synchrotron or monochromated beam, or when a listed "
+                        "line is real")
     p.add_argument("--no-validate", action="store_true",
                    help="skip the Pawley validation fit (caps every "
                         "candidate at medium)")
@@ -424,6 +431,7 @@ def _index(argv: list[str]) -> int:
     result = index_pattern(data=data, instrument=instrument,
                            spec=spec, preset=args.preset, engines=engine_names,
                            validate=not args.no_validate,
+                           flag_contamination=not args.no_flag_contamination,
                            formula=args.formula, temperature=temperature)
     print(result)
     if args.json:
@@ -432,7 +440,7 @@ def _index(argv: list[str]) -> int:
         Path(args.json).write_text(result.model_dump_json(indent=2),
                                    encoding="utf-8")
         print(f"\nwrote {args.json}")
-    return 0 if result.best_or_none() is not None else 1
+    return 0 if result.candidates else 1
 
 
 def _print_ceiling(spec, engine_names, *, validate: bool) -> None:

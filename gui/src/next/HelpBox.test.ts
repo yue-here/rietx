@@ -32,14 +32,14 @@ describe("the ? box", () => {
     // `help.py`'s anchors are checked against the built manual; these live in
     // TypeScript, so a renamed heading would otherwise leave a dead link
     // a jsdom test's module URL is vite's `/@fs/…`, `/@fs/C:/…` on Windows, so drop that prefix
-    const guide = readFileSync(decodeURIComponent(
-      new URL("../../../docs/docs/reference/gui-guide.md", import.meta.url).pathname)
-      .replace(/^\/@fs(?:\/(?=[A-Za-z]:\/))?/, ""), "utf-8");
-    const ids = new Set([...guide.matchAll(/^#{1,6} (.+)$/gm)].map(([, h]) =>
+    const reference = new URL("../../../docs/docs/reference/gui-guide.md", import.meta.url).pathname;
+    const ids = (page: string) => new Set([...readFileSync(decodeURIComponent(
+      reference.replace("gui-guide", page))
+      .replace(/^\/@fs(?:\/(?=[A-Za-z]:\/))?/, ""), "utf-8").matchAll(/^#{1,6} (.+)$/gm)].map(([, h]) =>
       h.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")));
     for (const entry of [...Object.values(MODEL_HELP), ...Object.values(GRAPH_HELP), HISTORY_HELP, REPORT_HELP,
                          ...Object.values(WORKFLOW_HELP)]) {
-      expect(ids, entry.anchor).toContain(entry.anchor);
+      expect(ids(entry.page ?? "gui-guide"), entry.anchor).toContain(entry.anchor);
     }
   });
 

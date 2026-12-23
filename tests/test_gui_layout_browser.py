@@ -23,7 +23,6 @@ import re
 import pytest
 
 from rietx.gui import GuiSession
-from rietx.gui.textdoc import TICKED_WORD
 from tests.test_gui_server import Client, _project, _start, _wait_idle
 
 playwright = pytest.importorskip("playwright")
@@ -52,7 +51,7 @@ def _serve(tmp_path_factory, name: str):
     project = _project(tmp_path_factory.mktemp(name) / "sample.rex", data)
     session = GuiSession(project, state_dir=tmp_path_factory.mktemp(f"{name}-state"))
     httpd = _start(session)
-    client = Client(httpd.server_address[1])
+    client = Client(httpd.server_address[1], httpd.key.value)
     status, run = client.post("/api/run", {"kind": "stage", "stage": {
         "name": "scale", "turn_on": ["phases.*.scale"], "max_iter": 5}})
     assert status == 200, run
@@ -65,7 +64,7 @@ def gui(tmp_path_factory):
     """A project with one fitted stage, served as ``rietx gui`` serves it."""
     httpd, client = _serve(tmp_path_factory, "layout")
     try:
-        yield f"http://127.0.0.1:{httpd.server_address[1]}/", client
+        yield httpd.link, client
     finally:
         httpd.shutdown()
 
@@ -133,7 +132,7 @@ def _drag(page, track, frac_from: float, frac_to: float, steps: int = 24) -> Non
 #: The rebuilt page's frame (WP-2215): its bars, its two columns and their tab
 #: strips. A pane's own content is not here: a later piece fills it.
 NEXT_LANDMARKS = [
-    "header.topbar", "header.topbar > *", "section.graphs", "section.graphs > .tabs",
+    "header.topbar", "header.topbar > *", "nav.rail", "section.graphs", "section.graphs > .tabs",
     "section.model", "section.model > .tabs", "footer.statusbar", "footer.statusbar > *",
 ]
 
@@ -148,7 +147,7 @@ def _open_next(browser, url: str, width: int, height: int = 900, scale: float = 
     # test left would hold every click behind the offer's backdrop
     _keep_no_edits(page)
     page.goto(url)
-    page.wait_for_selector("section.graphs .tabs button")
+    page.wait_for_selector("[role=tab]")
     page.evaluate("document.fonts.ready")
     _frames(page)
     return page
@@ -181,7 +180,7 @@ def test_no_frame_control_moves_the_rebuilt_layout(browser, gui):
     page = _open_next(browser, url, 1300)
     tabs = page.locator("section .tabs [role=tab]").all_text_contents()
     page.close()
-    assert len(tabs) == 8, tabs
+    assert len(tabs) == 9, tabs
     for name in tabs:
         pressing(name, lambda p, n=name: p.locator("section .tabs [role=tab]", has_text=n).first.click())
 
@@ -311,10 +310,13 @@ def _frame_min() -> dict[str, int]:
     return {"graphs": int(m[1]), "model": int(m[2])}
 
 
-#: The graph strip's min-content width, the floor `.graphs` holds in CSS.
+#: The graph strip's min-content width without its icons, which leave before a
+#: word does: the floor `lib/resize.ts` states and `.graphs` holds in CSS.
 STRIP_MIN = """() => { const s = document.querySelector('section.graphs > .tabs');
-  const w = s.style.width; s.style.width = 'min-content';
-  const m = s.getBoundingClientRect().width; s.style.width = w; return m; }"""
+  const w = s.style.width, icons = s.classList.contains('iconed');
+  s.classList.remove('iconed'); s.style.width = 'min-content';
+  const m = s.getBoundingClientRect().width;
+  s.style.width = w; s.classList.toggle('iconed', icons); return m; }"""
 
 
 def _box(page, sel: str) -> dict:
@@ -327,9 +329,10 @@ def test_a_narrow_window_stacks_the_graphs_over_the_model(browser, gui):
     The maintainer, 2026-12-02: "we'll also have to build the single column mode".
     At 700 px the model was drawn at 319 px, under its 360 px floor, and its
     strip's ``?`` box left the window. Stacked, both panels take the window's
-    width, the grip turns to the model's top edge and follows a real drag, and
-    every tab on both strips takes a real click without moving either panel. The
-    two arrangements keep their own sizes across a resize. The threshold is
+    width but the rail's, the grip turns to the model's top edge and follows a
+    real drag, and every tab in the rail (WP-2410) takes a real click without
+    moving either panel. The two arrangements keep their own sizes across a
+    resize. The threshold is
     the sum of the floors in ``lib/resize.ts``, and the graphs' floor is crossed
     against the strip's measured min-content here, the one place it can be.
     """
@@ -339,16 +342,17 @@ def test_a_narrow_window_stacks_the_graphs_over_the_model(browser, gui):
     assert page.locator(".app.stacked").count() == 1
     graphs, model = _box(page, "section.graphs"), _box(page, "section.model")
     assert graphs["y"] + graphs["height"] <= model["y"] + 1, (graphs, model)
-    assert abs(graphs["width"] - 700) <= 1 and abs(model["width"] - 700) <= 1, (graphs, model)
+    rail = _box(page, "nav.rail")
+    assert page.locator("section > .tabs").count() == 0, "the rail has the tabs"
+    wide = 700 - rail["width"]
+    assert abs(graphs["width"] - wide) <= 1 and abs(model["width"] - wide) <= 1, (graphs, model)
     assert model["height"] >= 200, model
-    assert page.evaluate(STRIP_OVERRUN) == []
     assert page.evaluate("(() => { const a = document.querySelector('.app');"
                          " return a.scrollWidth - a.clientWidth; })()") <= 0
-    assert page.evaluate(STRIP_MIN) <= floor["graphs"]
 
     # the turned grip follows a real drag upward, one pixel for one
     grip = _box(page, "section.model > .grip")
-    assert abs(grip["width"] - 700) <= 1, grip
+    assert abs(grip["width"] - wide) <= 1, grip
     x, y = grip["x"] + grip["width"] / 2, grip["y"] + grip["height"] / 2
     page.mouse.move(x, y)
     page.mouse.down()
@@ -359,19 +363,25 @@ def test_a_narrow_window_stacks_the_graphs_over_the_model(browser, gui):
     tall = _box(page, "section.model")
     assert abs(tall["height"] - (model["height"] + 80)) <= 1, (model, tall)
 
-    # every tab on both strips, and both ? boxes, by real clicks: nothing moves
+    # every tab in the rail, and both ? boxes, by real clicks: nothing moves
     panels = {"graphs": _box(page, "section.graphs"), "model": tall}
-    for strip in ("graphs", "model"):
-        for name in page.locator(f"section.{strip} > .tabs [role=tab]").all_text_contents():
-            tab = page.locator(f"section.{strip} > .tabs").get_by_role("tab", name=name.strip(), exact=True)
-            tab.click()
+    for k, strip in enumerate(("Graphs", "Model")):
+        tabs = page.locator("nav.rail").get_by_role("tablist", name=strip, exact=True)
+        names = [t.get_attribute("aria-label") for t in tabs.get_by_role("tab").all()]
+        assert len(names) >= 4, names
+        for name in names:
+            tab = tabs.get_by_role("tab", name=name, exact=True)
+            if tab.get_attribute("aria-selected") != "true":  # a second click hides its panel
+                tab.click()
             _frames(page)
             assert tab.get_attribute("aria-selected") == "true", (strip, name)
-            for k, sel in (("graphs", "section.graphs"), ("model", "section.model")):
+            for pane, sel in (("graphs", "section.graphs"), ("model", "section.model")):
                 box = _box(page, sel)
-                assert all(abs(box[c] - panels[k][c]) <= 1 for c in box), (strip, name, k, box)
-        page.locator(f"section.{strip} > .tabs button.help").click()
-        assert page.locator(".helpbox[role=dialog]").is_visible(), strip
+                assert all(abs(box[c] - panels[pane][c]) <= 1 for c in box), (strip, name, pane, box)
+        page.locator("nav.rail button.help").nth(k).click()
+        box = _box(page, ".helpbox[role=dialog]")
+        assert box["x"] >= rail["width"] and box["x"] + box["width"] <= 700, (strip, box)
+        assert box["y"] >= 0 and box["y"] + box["height"] <= 900, (strip, box)
         page.keyboard.press("Escape")
         _frames(page)
 
@@ -410,7 +420,9 @@ def test_a_narrow_window_stacks_the_graphs_over_the_model(browser, gui):
     _frames(page)
     assert page.locator(".app.stacked").count() == 0
     assert _box(page, "section.model")["width"] >= floor["model"] - 1
+    assert page.locator("nav.rail").count() == 0
     assert page.evaluate(STRIP_OVERRUN) == []
+    assert page.evaluate(STRIP_MIN) <= floor["graphs"]
     assert not page.errors, page.errors
     page.close()
 
@@ -464,33 +476,208 @@ def test_the_model_at_its_floor_keeps_its_tabs_and_refine_whole(browser, gui, de
         client.post("/api/settings", {"ui": {"density": None}})
 
 
-def test_a_window_under_the_graphs_floor_scrolls_to_the_help_box(browser, gui):
-    """At 360 px the page keeps the graph strip's floor and scrolls sideways (WP-2231).
+def _height_floors() -> dict[str, int]:
+    """The stacked frame's two height floors, default density, as ``lib/resize.ts`` states them."""
+    from pathlib import Path
 
-    The maintainer, 2026-12-02: "minimum window width". The strip clipped at
-    its floor, so its ``?`` box sat past the window's edge and no click reached
-    it. The frame now refuses to lay out narrower than ``FRAME_MIN.graphs``, and
-    a person scrolls to the box and clicks it.
+    text = (Path(__file__).resolve().parents[1] / "gui/src/lib/resize.ts").read_text(encoding="utf-8")
+    graphs = re.search(r"FRAME_MIN_HEIGHT = (\d+);", text)
+    model = re.search(r"MODEL_MIN_HEIGHT_BY_DENSITY = \{\s*reading: \d+, default: (\d+),", text)
+    assert graphs and model, "the height floors moved in lib/resize.ts"
+    return {"graphs": int(graphs[1]), "model": int(model[1])}
+
+
+#: The box of each pane a person can see, or null for one that draws nothing,
+#: and the room the stacked frame leaves them.
+PANES = """() => { const box = (s) => { const e = document.querySelector(s);
+    if (!e || !e.getClientRects().length) return null;
+    const r = e.getBoundingClientRect(); return {y: r.y, height: r.height, bottom: r.bottom}; };
+  const app = document.querySelector('.app');
+  return {graphs: box('section.graphs'), model: box('section.model'),
+          room: app.clientHeight, top: app.getBoundingClientRect().y}; }"""
+
+GRAPHS_TOGGLE = "header.topbar > button.ib >> nth=0"
+MODEL_TOGGLE = "header.topbar > button.ib >> nth=-1"
+CONSOLE = "footer.statusbar > button.console"
+
+
+def test_a_short_stacked_window_shows_one_pane_and_the_toggles_switch(browser, gui):
+    """A stacked window too short for both panes at their floors shows one (WP-2409).
+
+    The maintainer, 2026-12-21: "Go with your leans", on a short window showing
+    one pane, the top bar's graphs and model toggles acting as a switch, the
+    threshold computed from the floors. At 800 x 800 with the Console open the
+    Agent list was 47 px high. The floors are read from ``lib/resize.ts``, and
+    every pane's ink is measured against the room the frame leaves it.
+    """
+    url, _ = gui
+    floor = _height_floors()
+    need = floor["graphs"] + floor["model"]
+    page = _open_next(browser, url, 800, 1135)
+    toggles = {k: _box(page, sel) for k, sel in (("graphs", GRAPHS_TOGGLE), ("model", MODEL_TOGGLE))}
+
+    def panes():
+        _frames(page)
+        p = page.evaluate(PANES)
+        for k in ("graphs", "model"):
+            if p[k]:
+                # ink inside the room: no pane runs under the bottom panel or the status bar
+                assert p[k]["y"] >= p["top"] - 1 and p[k]["bottom"] <= p["top"] + p["room"] + 1, p
+        return p
+
+    def both(where):
+        p = panes()
+        assert p["room"] >= need, (where, p)
+        assert p["graphs"] and p["model"], (where, p)
+        assert p["graphs"]["height"] >= floor["graphs"] - 1, (where, p)
+        assert p["model"]["height"] >= floor["model"] - 1, (where, p)
+        assert page.locator(GRAPHS_TOGGLE).get_attribute("aria-pressed") == "true", where
+        assert page.locator(MODEL_TOGGLE).get_attribute("aria-pressed") == "true", where
+
+    def one(where, shown):
+        hidden = "model" if shown == "graphs" else "graphs"
+        p = panes()
+        assert 0 < p["room"] < need, (where, p)
+        assert p[hidden] is None, (where, p)
+        # the pane shown takes the whole room, which is at least its floor here
+        assert p[shown] and abs(p[shown]["height"] - p["room"]) <= 1, (where, p)
+        assert p[shown]["height"] >= floor[shown] - 1, (where, p)
+        pressed = {"graphs": GRAPHS_TOGGLE, "model": MODEL_TOGGLE}
+        assert page.locator(pressed[shown]).get_attribute("aria-pressed") == "true", where
+        assert page.locator(pressed[hidden]).get_attribute("aria-pressed") == "false", where
+
+    # tall: both panes, as before, with the Console shut and open
+    assert page.locator(".app.stacked").count() == 1
+    both("800 x 1135")
+    page.locator(CONSOLE).click()
+    both("800 x 1135, Console open")
+    page.locator(CONSOLE).click()
+
+    # 800 x 800 leaves 735 px, more than the floors' sum: both
+    page.set_viewport_size({"width": 800, "height": 800})
+    both("800 x 800")
+    # the Console takes 200 px of it: the graphs show, the model a click away
+    page.locator(CONSOLE).click()
+    one("800 x 800, Console open", "graphs")
+    page.locator(MODEL_TOGGLE).click()
+    one("800 x 800, Console open, model asked for", "model")
+    page.locator(GRAPHS_TOGGLE).click()
+    one("800 x 800, Console open, graphs asked for", "graphs")
+    # pressing the shown pane's own toggle hides it, which shows the other
+    page.locator(GRAPHS_TOGGLE).click()
+    one("800 x 800, Console open, graphs hidden", "model")
+    for k, sel in (("graphs", GRAPHS_TOGGLE), ("model", MODEL_TOGGLE)):
+        box = _box(page, sel)
+        assert all(abs(box[c] - toggles[k][c]) <= 1 for c in box), (k, box, toggles[k])
+
+    # a window made tall shows both again, and made short again keeps the pick
+    page.set_viewport_size({"width": 800, "height": 1135})
+    both("800 x 1135 after a pick, Console open")
+    page.set_viewport_size({"width": 800, "height": 800})
+    one("800 x 800 again, Console open", "model")
+    # the Console shut gives the room back, and both show
+    page.locator(CONSOLE).click()
+    both("800 x 800 after a pick")
+    # short with the Console shut too, one pixel under the sum and at it
+    bars = 800 - page.evaluate(PANES)["room"]
+    page.set_viewport_size({"width": 800, "height": bars + need - 1})
+    one("one pixel under the floors' sum", "model")
+    page.set_viewport_size({"width": 800, "height": bars + need})
+    both("at the floors' sum")
+    # side by side, a short window keeps both: the switch is the stacked frame's
+    page.set_viewport_size({"width": 1300, "height": 500})
+    _frames(page)
+    assert page.locator(".app.stacked").count() == 0
+    p = page.evaluate(PANES)
+    assert p["graphs"] and p["model"], p
+    assert not page.errors, page.errors
+    page.close()
+
+
+def test_a_window_under_the_frames_floor_scrolls_to_its_right_edge(browser, gui):
+    """At 360 px the page keeps the graphs' floor beside the rail and scrolls sideways (WP-2231).
+
+    The maintainer, 2026-12-02: "minimum window width". A control at the right
+    edge was clipped there and no click reached it. The frame refuses to lay
+    out narrower than ``FRAME_MIN.graphs``, so a person scrolls to the model's
+    toggle, at the top bar's right, and clicks it.
     """
     url, _ = gui
     floor = _frame_min()
     page = _open_next(browser, url, 360)
     root = page.evaluate("document.getElementById('app').getBoundingClientRect().width")
-    assert abs(root - floor["graphs"]) <= 1, root
-    assert page.evaluate(STRIP_MIN) <= floor["graphs"]
-    help_button = page.locator("section.graphs > .tabs button.help")
-    box = help_button.bounding_box()
+    least = floor["graphs"]
+    assert abs(root - least) <= 1, root
+    button = page.locator(MODEL_TOGGLE)
+    box = button.bounding_box()
     assert box["x"] + box["width"] > 360, box  # past the window's edge at rest
     page.mouse.move(180, 450)
-    page.mouse.wheel(floor["graphs"], 0)
+    page.mouse.wheel(least, 0)
     # a wheel's scroll can animate past a few frames under load: wait on the offset
-    page.wait_for_function("n => scrollX >= n", arg=floor["graphs"] - 360 - 1)
+    page.wait_for_function("n => scrollX >= n", arg=least - 360 - 1)
     _frames(page)
-    box = help_button.bounding_box()
+    box = button.bounding_box()
     assert box["x"] + box["width"] <= 360 + 0.5, box
     page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
-    assert page.locator(".helpbox[role=dialog]").is_visible()
-    page.keyboard.press("Escape")
+    _frames(page)
+    assert page.locator("section.model").count() == 0 or not page.locator("section.model").is_visible()
+    assert not page.errors, page.errors
+    page.close()
+
+
+def _press_revert(page) -> None:
+    """Revert, in the bar or in the menu it folds into on a narrow panel."""
+    wide = page.locator(".actions").get_by_role("button", name="Revert", exact=True)
+    if not wide.count():
+        page.locator(".actions button.edits").click()
+        wide = page.get_by_role("menuitem", name="Revert", exact=True)
+    wide.click()
+
+
+#: Each control outside its own panel or bar, and whether the page scrolls
+#: sideways. One inside a scrolled table is reached by scrolling the table.
+SPILLS = """() => { const out = [];
+  for (const e of document.querySelectorAll('button, input, select, textarea, [role=tab]')) {
+    if (!e.getClientRects().length || !e.checkVisibility({visibilityProperty: true})) continue;
+    let s = e.parentElement, scrolled = false;
+    while (s && !s.matches('section, header.topbar, footer.statusbar, nav.rail, body')) {
+      if (/auto|scroll/.test(getComputedStyle(s).overflowX) && s.scrollWidth > s.clientWidth) scrolled = true;
+      s = s.parentElement; }
+    const r = e.getBoundingClientRect(), h = s.getBoundingClientRect();
+    if (!scrolled && (r.right > Math.min(h.right, innerWidth) + 0.5 || r.left < h.left - 0.5))
+      out.push(`${(e.getAttribute('aria-label') || e.textContent).trim().slice(0, 40)} by ${Math.round(r.right - h.right)}`); }
+  if (document.documentElement.scrollWidth > innerWidth) out.push('the page scrolls sideways');
+  return out; }"""
+
+
+@pytest.mark.parametrize("width", [420, 382])
+def test_every_tab_and_step_fits_the_narrowest_windows(browser, gui, width):
+    """No page scrolls sideways at 420 px (gui-overhaul's row 5) nor at the
+    frame's floor, and no control leaves its panel, with the rail beside them
+    (WP-2410)."""
+    url, _ = gui
+    page = _open_next(browser, url, width)
+    spills = {}
+
+    def look(at):
+        _frames(page)
+        if out := page.evaluate(SPILLS):
+            spills[at] = out
+
+    for workflow in ("Refinement", "Peaks and indexing", "Series"):
+        page.locator("button.mbtn.wf").click()
+        page.get_by_role("menuitemradio", name=workflow, exact=True).click()
+        for tab in page.locator("nav.rail [role=tab]").all():
+            tab.click()
+            look((workflow, tab.get_attribute("aria-label")))
+        for step in page.locator("section.model .steps .step:not(.loop)").all():
+            step.click()
+            look((workflow, step.inner_text()))
+    page.locator(CONSOLE).click()
+    for tab in ("Console", "History", "Report"):
+        page.locator("section.bottom").get_by_role("tab", name=re.compile(f"^{tab}")).click()
+        look(tab)
+    assert not spills, spills
     assert not page.errors, page.errors
     page.close()
 
@@ -709,7 +896,7 @@ def test_the_legend_lies_on_the_plot_and_an_empty_pane_labels_nothing(browser, t
     project = _project(tmp_path_factory.mktemp("prefit") / "sample.rex", data)
     httpd = _start(GuiSession(project, state_dir=tmp_path_factory.mktemp("prefit-state")))
     try:
-        page = _open_window(browser, f"http://127.0.0.1:{httpd.server_address[1]}/")
+        page = _open_window(browser, httpd.link)
         boxes = page.evaluate("""() => {
             const r = (e) => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; };
             return { over: [...document.querySelectorAll('.host .u-over')].map(r),
@@ -807,12 +994,12 @@ def test_a_long_phase_name_is_cut_to_the_margin_and_shown_whole_on_hover_and_foc
     project = _project(tmp_path_factory.mktemp("phases") / "sample.rex", data, structure=structure)
     httpd = _start(GuiSession(project, state_dir=tmp_path_factory.mktemp("phases-state")))
     try:
-        client = Client(httpd.server_address[1])
+        client = Client(httpd.server_address[1], httpd.key.value)
         status, run = client.post("/api/run", {"kind": "stage", "stage": {
             "name": "scale", "turn_on": ["phases.*.scale"], "max_iter": 5}})
         assert status == 200, run
         _wait_idle(client)
-        page = _open_window(browser, f"http://127.0.0.1:{httpd.server_address[1]}/")
+        page = _open_window(browser, httpd.link)
         got = _phase_labels_in_the_margin(page)
         assert got["names"] == LONG_NAMES and got["cut"] == [True] * 3, got
         labels = page.locator(".legend .gut.row")
@@ -898,7 +1085,8 @@ def test_the_hover_readout_takes_the_status_bar_and_gives_it_back(browser, gui):
     page = _open_window(browser, url)
     right = page.locator("footer.statusbar .right")
     rest = right.inner_text().strip()
-    assert rest.endswith(("finding", "findings")), rest
+    assert rest.replace("\n", "").isdigit(), rest
+    assert right.get_by_role("button", name=re.compile(r"\d+ (error|warning)")).count() == 1
     before = page.evaluate(SNAP, WINDOW_LANDMARKS)
     box = page.locator(".plot .host .u-over").first.bounding_box()
     page.mouse.move(box["x"] + box["width"] * 0.4, box["y"] + box["height"] * 0.5)
@@ -916,8 +1104,8 @@ def test_the_hover_readout_takes_the_status_bar_and_gives_it_back(browser, gui):
 
 
 def test_a_pending_edit_moves_nothing_in_the_rebuilt_action_bar(browser, gui):
-    """The first Parameters edit fills the pending slot and renames Refine,
-    both reserved, so nothing moves (WP-2216, today's rule on the new bar)."""
+    """The first Parameters edit fills the pending slot, which is reserved,
+    so nothing moves (WP-2216, today's rule on the new bar)."""
     url, _ = gui
     page = _open_window(browser, url)
     page.locator("section.model .tabs button", has_text="Parameters").first.click()
@@ -931,9 +1119,9 @@ def test_a_pending_edit_moves_nothing_in_the_rebuilt_action_bar(browser, gui):
     page.keyboard.press("Enter")
     _frames(page)
     assert "pending" in page.locator(".actions .pending").text_content()
-    assert "Apply and refine" in page.locator(".actions button.refine").text_content()
+    assert "Apply the edits" in page.locator(".actions button.refine").get_attribute("title")
     moved = _moved(before, page.evaluate(SNAP, WINDOW_LANDMARKS))
-    page.locator(".actions button", has_text="Revert").click()
+    _press_revert(page)
     _frames(page)
     assert not page.errors, page.errors
     page.close()
@@ -969,13 +1157,17 @@ def test_the_structural_menus_and_axis_hints_move_nothing(browser, gui):
         return [i.strip() for i in page.locator(".rx-menu [role^=menuitem]").all_text_contents()]
 
     page.get_by_role("button", name="Free or fix", exact=True).click()
-    assert [i.split()[0] for i in items()] == ["Free", "Fix"], items()
+    assert [i.split()[0] for i in items()] == ["Free", "Stop"], items()
     check("filter menu")
     closes("filter menu")
     page.locator(".band button.ib").first.click()
-    assert items() == ["Rename…", "Change space group…", "Add atom…", "Replace from CIF…"], items()
+    assert items() == ["Rename…", "Add atom…", "Replace from CIF…"], items()
     check("phase menu")
     closes("phase menu")
+    page.locator(".band .mbtn.method").first.click()
+    assert items() == ["Rietveld", "Pawley"], items()
+    check("method menu")
+    closes("method menu")
     page.locator("tr[data-atom]").first.click(button="right")
     assert items() == ["Anisotropic ADPs", "Delete"], items()
     check("atom menu")
@@ -1023,7 +1215,7 @@ def test_an_atoms_name_is_typed_in_its_row_and_its_uij_folds(
     project, since making an atom anisotropic moves the history past the last fit."""
     httpd, client = _serve(tmp_path_factory, "atom-names")
     try:
-        _atom_names(browser, f"http://127.0.0.1:{httpd.server_address[1]}/", client)
+        _atom_names(browser, httpd.link, client)
     finally:
         httpd.shutdown()
 
@@ -1146,7 +1338,7 @@ def test_a_slider_drag_previews_in_the_rebuilt_window_and_moves_nothing(browser,
     failures += [f"end field: {m}" for m in _moved(before, page.evaluate(SNAP, marks))]
 
     redraws = page.evaluate(REDRAWS)
-    page.locator(".actions button", has_text="Revert").click()
+    _press_revert(page)
     page.wait_for_function("document.querySelector('.gtitle b')?.textContent === 'Last fit'")
     assert not page.locator(".legend .gut", has_text="Preview").is_visible()
     assert not page.errors, page.errors
@@ -1200,7 +1392,7 @@ def test_a_clicked_value_opens_on_its_full_value_and_enter_on_it_is_no_edit(brow
     typed.wait_for()
     assert typed.input_value() == "0.0015", typed.input_value()
     page.keyboard.press("Escape")
-    page.locator(".actions button", has_text="Revert").click()
+    _press_revert(page)
     _frames(page)
 
     page.locator("section.model .tabs").get_by_role("tab", name="Parameters", exact=True).click()
@@ -1246,7 +1438,7 @@ def test_the_rebuilt_peaks_and_background_graphs_move_nothing(browser, tmp_path_
     Revert clears the preview. Every press is a real click. A project of its
     own, since the call that frees the background terms is written."""
     httpd, client = _serve(tmp_path_factory, "next-graphs")
-    url = f"http://127.0.0.1:{httpd.server_address[1]}/"
+    url = httpd.link
     try:
         # the fixture's stage freed the scale alone; free the terms, or no band
         status, body = client.patch("/api/params", {"vary": {"instrument.background.*": True}})
@@ -1302,7 +1494,7 @@ def test_the_rebuilt_peaks_and_background_graphs_move_nothing(browser, tmp_path_
         failures += [f"Band ±15: {m}" for m in _moved(before, page.evaluate(SNAP, NEXT_GRAPHS))]
         assert page.evaluate(PAINTED)[0] > 0
 
-        page.locator(".actions button", has_text="Revert").click()
+        _press_revert(page)
         # the preview clears, and the band stays as chosen, at ×5
         page.wait_for_function("!document.querySelector('.bggraph .gtitle b')")
         assert page.get_by_role("group", name="Band", exact=True).get_by_role(
@@ -1330,7 +1522,7 @@ def test_the_rebuilt_peaks_and_background_graphs_move_nothing(browser, tmp_path_
         back = page.evaluate(PAINTED)
         # the main pane's canvas carries the curves: at least half its paint at rest
         assert len(back) == len(rest) and back[0] > rest[0] / 2, (rest, back)
-        page.locator(".actions button", has_text="Revert").click()
+        _press_revert(page)
         assert not page.errors, page.errors
         page.close()
     finally:
@@ -1371,7 +1563,7 @@ def test_a_manual_background_is_edited_on_the_plot_and_moves_nothing(browser, tm
     None of it moves a place in the graph's chrome, and the hold lands on the
     point it was pressed on although adds and deletes renumber its path."""
     httpd, client = _serve(tmp_path_factory, "next-manual-background")
-    url = f"http://127.0.0.1:{httpd.server_address[1]}/"
+    url = httpd.link
     try:
         status, body = client.patch("/api/params", {"vary": {"instrument.background.*": True}})
         assert status == 200, body
@@ -1491,7 +1683,7 @@ def test_the_rebuilt_structure_graph_draws_a_preview_and_moves_nothing(browser, 
     Lattice parameter a slider drawn in the Interactive tab redraws it as
     "Preview, not refined" without writing, until Revert. Every press is real."""
     httpd, client = _serve(tmp_path_factory, "next-structure")
-    url = f"http://127.0.0.1:{httpd.server_address[1]}/"
+    url = httpd.link
     try:
         page = _open_window(browser, url)
         failures = []
@@ -1572,7 +1764,7 @@ def test_the_rebuilt_structure_graph_draws_a_preview_and_moves_nothing(browser, 
         _drag(page, track, value, min(1.0, value + 0.3))
         page.wait_for_function("document.querySelector('.gtitle b.pv')?.textContent === 'Preview, not refined'")
         assert client.get("/api/project")[1]["head"] == head
-        page.locator(".actions button", has_text="Revert").click()
+        _press_revert(page)
         page.wait_for_function(
             "document.querySelector('.gtitle b')?.textContent === 'Structure at the current values'")
         assert not page.errors, page.errors
@@ -1598,7 +1790,7 @@ def test_the_instrument_dialog_applies_what_it_shows_and_moves_nothing(browser, 
     profile replaces the instrument at once. A project of its own, since
     Apply writes."""
     httpd, client = _serve(tmp_path_factory, "next-instrument")
-    url = f"http://127.0.0.1:{httpd.server_address[1]}/"
+    url = httpd.link
     try:
         status, saved = client.post("/api/export/instrument_profile", {})
         assert status == 200, saved
@@ -1691,7 +1883,7 @@ def test_the_background_graph_s_edits_leave_no_stale_hold_or_pending_edit(browse
     every new coefficient free. Every press is a real click. A project of its
     own, since the edits are written."""
     httpd, client = _serve(tmp_path_factory, "next-bg-edits")
-    url = f"http://127.0.0.1:{httpd.server_address[1]}/"
+    url = httpd.link
     try:
         status, body = client.patch("/api/params", {"vary": {"instrument.background.*": True}})
         assert status == 200, body
@@ -1727,10 +1919,6 @@ def test_the_background_graph_s_edits_leave_no_stale_hold_or_pending_edit(browse
         # pending flags on the free terms, c4 among them, by the Parameters
         # panel's Background group box (its terms are drawn on the graph)
         page.locator("section.model .tabs").get_by_role("tab", name="Parameters", exact=True).click()
-        # a group's box shows as ticked; under the staged plan its stage's
-        # badge stands in its place (WP-2378, inventory row 97)
-        page.get_by_role("group", name="Refine").get_by_role(
-            "button", name=TICKED_WORD, exact=True).click()
         page.locator('section.model input[aria-label="refine the background group"]').click()
         page.wait_for_function(
             "document.querySelector('.actions .pending')?.textContent === '4 pending'")
@@ -1740,6 +1928,14 @@ def test_the_background_graph_s_edits_leave_no_stale_hold_or_pending_edit(browse
         # the pending flag on c4 went with c4, and Apply sends the other three
         page.wait_for_function(
             "document.querySelector('.actions .pending')?.textContent === '3 pending'")
+        # the rows answer slowly from here to the next Apply, so that one is
+        # pressed while this one is still landing. It waits its turn: it was
+        # dropped in silence, and the edits stayed pending (WP-2341)
+        page.evaluate("""() => { const f = window.__fetch = window.fetch;
+            window.fetch = async (url, how) => { const r = await f(url, how);
+              if (String(url).includes('/api/params') && (how?.method ?? 'GET') === 'GET')
+                await new Promise((go) => setTimeout(go, 700));
+              return r; }; }""")
         page.locator(".actions").get_by_role("button", name="Apply", exact=True).click()
         page.wait_for_function(
             "(document.querySelector('.actions .pending')?.textContent ?? '') === ''")
@@ -1750,6 +1946,7 @@ def test_the_background_graph_s_edits_leave_no_stale_hold_or_pending_edit(browse
         page.locator(".actions").get_by_role("button", name="Apply", exact=True).click()
         page.wait_for_function(
             "(document.querySelector('.actions .pending')?.textContent ?? '') === ''")
+        page.evaluate("() => { window.fetch = window.__fetch; }")
         page.locator("section.graphs .tabs").get_by_role("tab", name="Background", exact=True).click()
         page.wait_for_selector('input[aria-label="Terms"]:not([disabled])')
 
@@ -1789,7 +1986,7 @@ def next_plan(tmp_path_factory):
     status, body = client.put("/api/plan", {"plan": {"stages": FIVE_STAGES}})
     assert status == 200, body
     try:
-        yield f"http://127.0.0.1:{httpd.server_address[1]}/", client
+        yield httpd.link, client
     finally:
         httpd.shutdown()
 
@@ -1924,7 +2121,7 @@ def test_the_rebuilt_text_tab_applies_a_typed_value_from_the_bar(browser, tmp_pa
     editor applies a second value and starts no run. A project of its own,
     since both applies are written."""
     httpd, client = _serve(tmp_path_factory, "next-text")
-    url = f"http://127.0.0.1:{httpd.server_address[1]}/"
+    url = httpd.link
     try:
         page = _open_window(browser, url)
         runs = []
@@ -1994,7 +2191,7 @@ def _history_window(browser, tmp_path_factory):
         "name": "bkg", "turn_on": ["phases.*.scale", "instrument.background.*"], "max_iter": 5}})
     assert status == 200, run
     _wait_idle(client)
-    url = f"http://127.0.0.1:{httpd.server_address[1]}/"
+    url = httpd.link
     page = _open_window(browser, url)
     page.get_by_role("button", name="Show the console", exact=True).click()
     page.get_by_role("tab", name=re.compile(r"^History")).click()
@@ -2064,7 +2261,7 @@ def _ink_pixels(page, hex_colour: str) -> int:
 
 
 def test_compare_draws_the_node_s_curve_and_moves_nothing(browser, tmp_path_factory):
-    """Compare overlays an earlier node's fit, dashed in its own ink, and names it
+    """Compare overlays an earlier node's fit, in its own ink, and names it
     in the legend; a second press takes it off. Neither press moves a place."""
     from rietx.viz.theme import TOKENS
 
@@ -2270,7 +2467,7 @@ def test_the_pick_step_picks_frames_a_line_and_a_tick_moves_nothing(browser, tmp
     graph is zoomed and Show all is offered.
     """
     httpd, _client = _serve(tmp_path_factory, "next-index")
-    url = f"http://127.0.0.1:{httpd.server_address[1]}/"
+    url = httpd.link
     page = _open_next(browser, url, 1440)
     try:
         page.locator("button.mbtn.wf").click()
@@ -2320,7 +2517,7 @@ def test_an_overrule_note_is_read_off_the_stored_list(browser, tmp_path_factory)
     of its lines; the tick is a real click.
     """
     httpd, client = _serve(tmp_path_factory, "next-overrule")
-    url = f"http://127.0.0.1:{httpd.server_address[1]}/"
+    url = httpd.link
     status, picked = client.post("/api/peaks", {})
     assert status == 200, picked
     status, flagged = client.post("/api/peaks/flag", {"index": 2, "flags": ["duplicate_line"]})
@@ -2385,7 +2582,7 @@ def test_the_peak_lines_on_the_pattern_answer_the_object_grammar(browser, tmp_pa
     right-click opens the line's menu; Option-click removes the line.
     """
     httpd, _client = _serve(tmp_path_factory, "next-gestures")
-    url = f"http://127.0.0.1:{httpd.server_address[1]}/"
+    url = httpd.link
     page = _open_next(browser, url, 1440)
     try:
         page.locator("button.mbtn.wf").click()
@@ -2499,7 +2696,7 @@ def test_the_fit_index_and_judge_steps_run_to_an_adopted_cell(browser, tmp_path_
     window to Refinement.
     """
     httpd, client = _serve(tmp_path_factory, "next-judge")
-    url = f"http://127.0.0.1:{httpd.server_address[1]}/"
+    url = httpd.link
     page = _open_next(browser, url, 1440)
     steps = page.locator("nav.steps button.step")
     try:
@@ -2562,17 +2759,74 @@ def test_the_fit_index_and_judge_steps_run_to_an_adopted_cell(browser, tmp_path_
             "dichotomy", "SVD", "trial and error"]
         page.get_by_role("button", name="Screen extinctions", exact=True).click()
         page.wait_for_selector("table.classes tbody tr", timeout=180_000)
-        assert page.locator("table.classes .mark").count() == 1
+        assert page.locator("table.classes .mark").count() == 0  # no class is picked out
         groups = page.locator(".sgs button")
         assert groups.first.get_attribute("aria-pressed") == "true"
         foot.get_by_role("button", name="Adopt as a Pawley start", exact=True).click()
-        assert client.get("/api/project")[1]["doc"]["mode"] != "pawley"
+        assert client.get("/api/project")[1]["method"] != "pawley"
         assert foot.get_by_role("button", name="Revert", exact=True).count() == 1
         with page.expect_response("**/api/index/adopt"):
             foot.get_by_role("button", name="Apply", exact=True).click()
         page.wait_for_function(
             "document.querySelector('button.mbtn.wf').innerText.includes('Refinement')")
-        assert client.get("/api/project")[1]["doc"]["mode"] == "pawley"
+        # the phase carries it; the whole-fit mode stays (WP-2393)
+        assert client.get("/api/project")[1]["method"] == "pawley"
+        assert not page.errors, page.errors
+    finally:
+        page.close()
+        httpd.shutdown()
+
+
+def test_a_phase_is_switched_to_pawley_and_back_by_clicks(browser, tmp_path_factory):
+    """The switch on a phase band's method word (WP-2393): the scale's box gives
+    way to the held mark and returns, and ⌘Z takes a switch back. The space
+    group beside it opens its dialog, and the rest of the band folds."""
+    httpd, client = _serve(tmp_path_factory, "method")
+    page = _open_window(browser, httpd.link)
+    try:
+        page.locator("section.model .tabs button", has_text="Parameters").first.click()
+        page.wait_for_selector("tr[data-atom]")
+        band = page.locator(".band").first
+        word = band.locator(".method")
+        scale = page.locator('.row[data-row="phases.0.scale"]')
+
+        def choose(label):
+            word.click()
+            with page.expect_response("**/api/structure/method"):
+                page.get_by_role("menuitemradio", name=label, exact=True).click()
+
+        def says(label):
+            band.locator(".method", has_text=label).wait_for()
+
+        says("Rietveld")
+        assert scale.locator("input.vary").is_checked()
+        choose("Pawley")
+        says("Pawley")
+        assert scale.locator("input.vary").count() == 0
+        assert scale.locator(".mark").count() == 1
+        word.click()
+        assert page.locator('[role=menuitemradio][aria-checked="true"]').inner_text().strip() == "Pawley"
+        page.keyboard.press("Escape")
+
+        choose("Rietveld")
+        says("Rietveld")
+        assert scale.locator("input.vary").is_checked()
+        page.keyboard.press("ControlOrMeta+z")
+        says("Pawley")
+        assert client.get("/api/project")[1]["method"] == "pawley"
+
+        fold = band.locator("button.bt")
+        band.locator("button.sgb").click()
+        page.get_by_role("dialog", name=re.compile("^Change the space group")).wait_for()
+        assert fold.get_attribute("aria-expanded") == "true"
+        page.keyboard.press("Escape")
+        # the empty stretch between the two words, and the count beside ⋯
+        left, right = band.locator("button.sgb").bounding_box(), word.bounding_box()
+        page.mouse.click((left["x"] + left["width"] + right["x"]) / 2, right["y"] + right["height"] / 2)
+        assert fold.get_attribute("aria-expanded") == "false"
+        page.mouse.click(*(lambda b: (b["x"] + b["width"] / 2, b["y"] + b["height"] / 2))(
+            band.locator(".nfree").bounding_box()))
+        assert fold.get_attribute("aria-expanded") == "true"
         assert not page.errors, page.errors
     finally:
         page.close()
@@ -2587,14 +2841,19 @@ REPORT_LANDMARKS = WINDOW_LANDMARKS + [
 ]
 
 
+#: The status bar's count of findings, as its button is named (WP-2410).
+FINDINGS = r"No errors or warnings|\d+ errors?(, \d+ warnings?)?|\d+ warnings?"
+
+
 def _report_window(browser, tmp_path_factory):
     """A fitted project's window, its Report tab opened from the status bar's
     count of findings by a real click."""
     httpd, client = _serve(tmp_path_factory, "report")
-    url = f"http://127.0.0.1:{httpd.server_address[1]}/"
+    url = httpd.link
     page = _open_window(browser, url)
     count = page.locator("footer.statusbar button.findings")
-    assert re.fullmatch(r"(No|\d+) findings?", count.inner_text().strip()), count.inner_text()
+    says = count.get_attribute("aria-label")
+    assert re.fullmatch(FINDINGS, says), says
     count.click()
     page.wait_for_selector(".report .summary")
     _frames(page)
@@ -2704,7 +2963,8 @@ SWEEP_STATES = [
 #: project's head (a checkout, an apply) would change every later state's page.
 SWEEP_SKIP = re.compile(
     r"^(Hide the graphs|Show the graphs|Hide the model|Show the model|Hide the console|"
-    r"Show the console|Maximise the panel|No findings|\d+ findings?|Stop|Refine.*|Apply.*|Run.*|Pick.*|"
+    r"Show the console|Maximise the panel|"
+    + FINDINGS + r"|Stop|Refine.*|Apply.*|Run.*|Pick.*|"
     r"Refit.*|Index.*|Check out.*|Restore.*|Branch.*|Adopt.*)$")
 
 #: Every pressable control in a region, visible and enabled, with an index into
@@ -2746,9 +3006,12 @@ def _sweep_open(browser, url: str, steps, width: int = 1440):
             page.locator("section.bottom .tabs [role=tab]").filter(
                 has_text=re.compile(rf"^{name}")).first.click()
         else:
-            section = "section.graphs" if kind == "graph" else "section.model"
-            page.locator(f"{section} .tabs [role=tab]").filter(
-                has_text=re.compile(rf"^{name}")).first.click()
+            # the strip's words, or the rail's icons in a narrow window, where
+            # a click on the picked one would hide its panel (WP-2410)
+            tab = page.get_by_role("tablist", name="Graphs" if kind == "graph" else "Model", exact=True
+                                   ).get_by_role("tab", name=re.compile(rf"^{name}"))
+            if tab.get_attribute("aria-selected") != "true":
+                tab.click()
         _frames(page, 6)
     return page
 
@@ -2762,7 +3025,7 @@ def test_no_control_on_the_rebuilt_page_moves_the_layout(browser, tmp_path_facto
     httpd, client = _serve(tmp_path_factory, f"sweep-{width}")
     head = lambda: client.get("/api/project")[1]["head"]  # noqa: E731
     start = head()
-    url = f"http://127.0.0.1:{httpd.server_address[1]}/"
+    url = httpd.link
     failures, pressed, seen = [], 0, {}
     try:
         for label, steps, root in SWEEP_STATES:

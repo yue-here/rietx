@@ -1,6 +1,6 @@
 # WP-1911 — the foreign writers state what the other program reads: the setting, the scale, the free set
 
-Milestone: unscheduled · Status: 🔄 2026-12-01 — PR #1930 ties the TOPAS and `.pcr` writers' stored flags (#1853); Parts B-D wait on the maintainer's decisions
+Milestone: unscheduled · Status: 🔄 2026-12-22 — PR #2481 gives the `.prm` `ZERO` refusal a way through (#2458); Parts B-D wait on the maintainer's decisions
 Track: Coming from another code
 Depends on: — (#713 soft: the P1 restatement Part D builds on)
 Priority: P3 2026-12-01 — was P2: #1853's silent wrong file is fixed by PR #1930; the rest waits on the maintainer's decisions
@@ -212,6 +212,30 @@ measured constant is committed as program output for an input of ours, with
 a `tests/data/README.md` row.
 
 ### Inherited
+
+- **2026-12-22, from the issue triage (#2458, a message defect): the reader's refusal of a
+  non-zero `ZERO` names no way through, and one of its reasons is false.** `read_gsas_prm` refuses
+  a non-zero `ICONS` `ZERO` and stops there. *Checked against the tree at cd0d18090*:
+  `tests/data/gsas2_bt1_cu311.inst` and `tests/data/mg090.Cu311.inst` both hold 0.04, and with
+  `profile_set=3` both reach the refusal. The message says "no real file in this corpus has a
+  non-zero value", which those two files contradict (the 2026-10-10 entry below already named the
+  first). With `ZERO` edited to 0 and the columns kept, the first file reads, and
+  `instrument.zero_shift.value` then takes the offset in degrees.
+  **Settled by Claude 2026-12-22** under the 2026-11-22 delegation on diagnostic text, checked
+  blind (the picks agreed): reword the refusal, and add no keyword. The keyword would be a new
+  public name for one assignment, and step 4 below (the GSAS-I run) would retire it. The message
+  gives both readings in degrees from the file's own value: 0.04 is 0.0004° as centidegrees, which
+  is how GSAS-II's importer reads the field, or 0.04° if it was written in degrees. It says GSAS's
+  own reading is not measured. Then the way through: set `ZERO` to 0 in the file, keeping the
+  columns, read it, and set or free `instrument.zero_shift` (the reader returns it held). The
+  sibling refusal in `io/recipe.py` (`_read_zero_shift`) already ends this way. The pointer to
+  `io/recipe.py` leaves the user's message.
+  The same change corrects the false sentence in `instrument_profile.py` (the docstrings of
+  `read_gsas_prm` and `write_gsas_prm`, and the writer's own refusal) and in
+  `tests/test_gsas_prm.py::test_nonzero_zero_point_is_refused`. It also settles two manual pages
+  that disagree: `reference/foreign-models.md` states that GSAS writes this field in centidegrees,
+  while `reference/instrument-files.md` says GSAS has not confirmed it. Open PRs #2192, #2129 and
+  #1622 edit `instrument_profile.py` too. *Done 2026-12-22, PR #2481.*
 
 - **2026-12-16, from WP-2375: a Lorentzian width that goes negative is
   written into a `.pcr` and a TOPAS input unchecked, and what either program
@@ -550,6 +574,9 @@ land alone before the transform exists.
       evaluated (a stored-format change, so the maintainer's)
 - [ ] #732 step 4: the GSAS-I `ZERO` unit, once a GSAS-I run can measure it
       (`write_gsas_prm` refuses a non-zero `zero_shift` until then)
+- [x] #2458: the refusal of a non-zero `ZERO` gives both readings and the way through, and the
+      false "no real file" sentence goes (Inherited, 2026-12-22). The test follows the message on
+      `gsas2_bt1_cu311.inst` with `profile_set=3`. *(2026-12-22, PR #2481)*
 - [ ] #732 items 7 and 9: the TOPAS writer's hkl-table output, and a
       March-Dollase preferred orientation, which it names and does not write
 - [ ] Tests: per writer and per fact, an oracle reading the written file the
@@ -596,6 +623,44 @@ land alone before the transform exists.
   keywords (specification only, per ATTRIBUTION.md).
 
 ## Handover log
+
+- **2026-12-22** (ghostshift runner, #2458 only, PR #2481). A GSAS instrument file whose zero
+  offset is not zero is still refused, and the refusal now tells the user what to do. It gives the
+  two offsets the number could mean, a factor of 100 apart. Then it says to set the field to 0 in
+  the file, read it, and state or refine the offset in rietx. The old text also claimed that no
+  real file holds such a value, and two files in this repository do. What GSAS itself means by the
+  number is still not known.
+  - Done:
+    - `_read_icons`' message; the docstrings of `read_gsas_prm`, `_read_icons` and
+      `from_instrument`, and the writer's own refusal; the clause in `src/rietx/io/CLAUDE.md`; the
+      `tests/data/README.md` row; `reference/instrument-files.md` and `reference/foreign-models.md`,
+      which now agree that GSAS has not confirmed centidegrees; a release note.
+    - The test follows the message on both files that hold 0.04 (`gsas2_bt1_cu311.inst`,
+      `mg090.Cu311.inst`) with `profile_set=3`: refused, field set to 0, read, and an offset of
+      0.0004 moves every calculated line by +0.0004°.
+    - The sign: GSAS-II's importer divides the field by 100 (`GSASIIfiles.py:251`) and its
+      `GSASIIlattice.py` adds `Zero` to the calculated 2θ, the way rietx adds `zero_shift`. Both
+      were read from GSAS-II's main branch today. GSAS's own sign is not measured, like its unit.
+  - Siblings, not changed:
+    - `io/recipe.py` (`_read_zero_shift`) already ends with a way through, and its claim that no
+      committed recipe holds a non-zero `Zero` was not rechecked.
+    - `write_fullprof_pcr`'s refusal of a non-zero zero shift says the writer "does not map it" and
+      to set it to 0. `write_zero_shift=True` does map it, and the message does not name it. It is
+      a writer's message with a different fault, so it waits for its own change.
+    - The `IPOLA` refusal in `read_gsas_prm` names no way through either. It is another quantity,
+      and what a non-zero one means is not established, so there is no true way through to name.
+    - `GsasHistogram.zero`, which a `.EXP` gives, is reported in the file's own number, and
+      `reference/foreign-models.md` states no unit for it.
+  - Review: `/code-review` ran at `low`, not the skill's `high`, to save quota on a message change.
+    It returned no result, so it counts as no review. The diff was then read once by its author.
+  - Measured (worktree `[dev]` venv, Windows 11, Python 3.12, merged with main at the PR's
+    merge commit): fast selection 19375 passed, 618
+    skipped, 31 xfailed, 0 failed. One test of one case became one of two cases, so the branch adds
+    one pass and no skip. The base count was not run.
+    The two cases take 0.05 s together. `tests.reader_output` exits 0. Ruff clean, Vale 0 errors, Sphinx `-W` clean. The full
+    selection did not run, since no computed number changes.
+  - Next: the maintainer's decisions on Parts B to D. Step 4 of #732, a GSAS run that measures the
+    `ZERO` unit, would let the reader take the value and retire this refusal.
 
 - **2026-12-01 (2nd session)** (ghostshift runner, #1853 item only, PR
   #1930). A TOPAS or FullProf file written from a structure's stored refine

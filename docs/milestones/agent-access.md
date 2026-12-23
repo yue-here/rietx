@@ -38,15 +38,16 @@ out of it.
 
 | Piece | What it builds | WP |
 |---|---|---|
-| 1 Watch | the GUI as a live viewer of a project an agent is refining, refinement switched off | 2391 |
+| 1 Watch | the GUI as a live viewer of a project an agent is refining, refinement switched off | [2391](../wp/2391-the-gui-as-a-live-viewer.md) |
 | 2 Offer | a script finds the open window, reads its fit, works in a copy and offers the result as a branch | [2390](../wp/2390-an-agent-offers-its-work-to-an-open-window.md) |
-| 3 See and point | the page shows an offer when it lands, with its Rwp, its reason, Compare and Make current; the page tells the server what the person has zoomed and selected, and the agent reads it | 2390 § Follow-ons, A and B |
+| 3 See and point | the page shows an offer when it lands, with its Rwp, its reason, Compare and Make current; the page tells the server what the person has zoomed and selected, and the agent reads it | [2401](../wp/2401-an-attached-agent-reads-what-the-person-is-looking-at.md) (what the person looks at), [2402](../wp/2402-a-proposal-names-the-agent-that-made-it.md) (which agent proposed) |
 | 3a Two modes | approval or auto, set by the person in the window; the notice, Compare and Accept of piece 3 came with it | [2392](../wp/2392-approval-and-auto-modes.md) |
-| 4 Take over | a project knows who is writing it, refuses a second writer, and hands over from agent to person | 2390 § Follow-ons, C |
-| 5 A door with a key | every route asks for a token, one check in front of all of them; `attach` loses its provisional mark only after it | 2390 § Follow-ons, D |
-| 6 The extension | the Claude Desktop extension, for people who do not use Python | 2390 § Follow-ons, E |
+| 3b The panel | one list in the right panel: notes, turns and proposals, the agent's fit drawn live | [2398](../wp/2398-the-agent-panel.md) |
+| 4 Take over | a project knows who is writing it, refuses a second writer, and hands over from agent to person | [2397](../wp/2397-one-writer-per-project.md) |
+| 5 A door with a key | every route of `rietx gui` asks for a key, one check in front of all of them; `attach` loses its provisional mark only after it. `rietx watch` and `rietx compare` ask for none (ruled 2026-12-22: "no key for now"), until people run rietx on shared machines | [2403](../wp/2403-every-gui-route-asks-for-a-key.md) |
+| 6 The extension | the Claude Desktop extension, for people who do not use Python | [2404](../wp/2404-the-claude-desktop-extension.md) |
 
-The command-line verbs accepted on 2026-11-06 are row F there, and wait for someone who needs one.
+The command-line verbs accepted on 2026-11-06 are WP-2405, filed from row F there. They wait for someone who needs one.
 Pieces 3 to 5 may be built in any order. Piece 6 comes last because it uses the others: the
 key, the offer and what the page shows of it.
 
@@ -63,8 +64,8 @@ key, the offer and what the page shows of it.
    Approval is the default: the branch waits and the person's fit does not move. The person
    sets the mode in the window, and the agent never does. Auto adds the same branch and makes it
    current, with the old fit one step away in History. Auto asks instead when the person has
-   edits they have not applied or a fit running, has gone on to another step, or has already
-   left what the proposal builds on. The history only grows, so a proposal left alone stays in
+   edits they have not applied or a fit running, has gone on to another step, has already
+   left what the proposal builds on, or has sent a note or answer the agent has not read. The history only grows, so a proposal left alone stays in
    it.
 4. **The names are `rietx.gui.attach`, `AttachedGui` and `propose`.** Asked "Use attach,
    AttachedGui and propose?" on 2026-12-19, the maintainer answered "Yes, use those". The reason
@@ -112,11 +113,11 @@ What he said, in order:
 | Who made a step | The window marks each step it commits, and a proposal is marked already. The page labels them You and Agent. A step with neither mark gets no label | The mark is a `notes` key, so the stored format does not change and an older rietx still opens the project. It is left out of the comparison that matches a copy's steps to the person's. A test walks every route that commits a step |
 | Turns | One press of Refine, one proposal, or a run of hand edits is one row in History, opened to see its steps. The row carries Rwp before and after and the counts of parameters freed and held, computed by rietx from the steps | A call id is written as a `notes` key at commit, because the steps of one press cannot be recovered from what they carry today. Python computes the grouping, in the history the page already reads |
 | The agent's fit, live | The window draws the calculated curve of a fit running in the agent's copy, dashed, at each stage, with Stop | A prototype comes first. `copy_project()` puts a copy in a folder the window owns, and the window looks there, so no route takes a path. It uses WP-2391's run reader, which first comes out of the watching window's class. A copy fitted over another range draws part of a curve, and the row says so |
-| Notes to the agent | A box in the panel, present while an agent is attached. A note carries what the person has zoomed or selected (WP-2390 row A). Declining a proposal can carry a reason. A call that waits lets an agent sleep until a note or a decision arrives | A reason is a note beside the answer WP-2392 writes, and `Proposal.status` gains no value. A note on a step is an annotation, and a free note lives in the window's memory. One call to the window is capped at 120 s, so the wait repeats |
+| Notes to the agent | A box in the panel, present while an agent is attached. A note carries what the person has zoomed or selected (the range in view; the selection, and a read without a note, are WP-2401). Declining a proposal can carry a reason. A call that waits lets an agent sleep until a note or a decision arrives | A reason is a note beside the answer WP-2392 writes, and `Proposal.status` gains no value. A note on a step is an annotation, and a free note lives in the window's memory. One call to the window is capped at 120 s, so the wait repeats |
 | A released hold | An offer that releases a hold the person set says so in its row | A hold binds a plan. An agent can release one in its copy |
 
-**Rule 1 is still to be enforced, and that comes first.** Two windows on one project lose a
-step today, and so does an agent that fits a project a person then opens. It is WP-2390's row C.
+**Rule 1 is enforced since WP-2397** (PR #2411). A second window, or an agent that fits a
+project a person has open, is refused before any work and told who has it.
 
 **The order, as ruled on 2026-12-19 after the prototype.** The maintainer lifted his hold on
 WP-2391 and WP-2392 ("go on everything") and expects "more testing to work out all of the
@@ -158,7 +159,7 @@ Notes, accepts, declines and a go-back each reached the agent within 0.1 s. He t
 - "The initial proposed fit in dotted gray is quite difficult to view against the data." A
   proposal is drawn in a colour, with its difference curve, and the graph can zoom to where the
   two fits differ most. He added that "the individual peaks view might become more useful in
-  agent mode". The colour is his to choose.
+  agent mode". He chose violet on 2026-12-20.
 - "any autonomous fitting process can be led by the agent. So, for example, switching to poly
   mode, adding excluded zones, adding other phases. These should all be possible." He meant
   Pawley mode. This amends what WP-2390 built. There a proposal carries steps, the mode, the 2θ
@@ -181,7 +182,8 @@ What the trial found beyond his rulings:
 | Console and Report stay in the bottom panel in the prototype | Open, and his to judge |
 
 The two calls the prototype added, `working(title)` and `no_offer(title)`, carry prototype
-names. The names are the maintainer's.
+names. The names are the maintainer's, and he has ruled on them
+(§ What he chose on the built panel).
 
 ### Many patterns
 
@@ -213,6 +215,29 @@ plan. When a series ends he looks first at "parameter trends and maybe scroll th
 to see that they are fitting properly". One reason for the viewer is that people often ask
 Claude for plots after an autonomous refinement. He is unsure whether a series' plots are
 constrained enough for the window to offer directly, as a single fit's are.
+
+### What he chose on the built panel
+
+On 2026-12-20 the maintainer answered the five questions on WP-2398's pictures with "your leans on the agent panel."
+He took each recommendation put to him:
+
+- the proposed fit is violet, and so is any step compared in History;
+- it lies over the last fit;
+- Console and Report stay in the bottom panel;
+- the Approval or Auto menu sits at the head of the Agent tab;
+- the names are `working`, `finish_without_proposal`, `wait_for_reply`, `Reply`, `unread`, `title`
+  and `project_settings`, the last on `propose` and on `Proposal`.
+
+### What he chose on the viewer
+
+On 2026-12-20 he answered the four questions on WP-2391's pictures with "Yes to all", taking each
+lean put to him:
+
+- a series writes each pattern's values and curves beside its run record, at the cost recorded in
+  [WP-2391](../wp/2391-the-gui-as-a-live-viewer.md) § Answered by the maintainer;
+- a series inside a project records its values and no curves;
+- the option is `--watch`, for a project or a folder;
+- the watching window's top bar is tinted and starts with an eye and the word Watching.
 
 ### Settled by Claude
 

@@ -8,11 +8,13 @@ over a dict.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Iterator, Sequence
+from contextlib import contextmanager, nullcontext
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from .. import _writer
 from .._nearmiss import check_choice
 from ..crystallography.twins import (
     carry_action_constraints,
@@ -40,14 +42,22 @@ from ..schemas.migrate import (
 )
 from ..schemas.pattern import PatternData
 from .store import (
+    LogEnd,
     append_record,
     fingerprint,
     read_numbered_records,
     refuse_existing_log,
+    set_aside,
+    torn_file,
     write_records,
 )
 
 HEAD = "head"
+
+#: The ``HistoryNode.notes`` key that says which steps one ``fit`` or
+#: ``run_stage`` call made: the id of the call's first step (WP-2398).  Nothing
+#: else in a step says it.
+CALL_NOTE = "call"
 
 def _utcnow() -> str:
     return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -220,6 +230,71 @@ def _stored_atom_references(pending: Sequence[Any]) -> list[Diagnostic]:
     return out
 
 
+def _stored_moment_ions(pending: Sequence[Any], head: str | None) -> list[Diagnostic]:
+    """Name each moment site a stored structure leaves with a bare ion.
+
+    1.14.0 read a bare ``Moment(ion="Fe")`` as the element's most common ICSD
+    ion and saved it as written.  This release refuses a bare ion (the
+    2026-12-20 ruling), and an old file always opens (Yue's ruling of
+    2026-11-03), so the reader skips that check
+    (:data:`~rietx.schemas.common.STORED_DOCUMENT`) and this says so, once per
+    site, as ``HISTORY_MOMENT_ION_UNSTATED``.  No ion is picked or recorded: the
+    next fit, and every other ``Refinement.edit``, refuses the structure until
+    the ion is stated
+    (:meth:`~rietx.schemas.structure.Structure._refuse_unstated_moment_ions`).
+    The saved fit's numbers stay readable, and the message says which ion
+    1.14.0 fitted the label as, or that it refused the label.  A ``MAGNETIC_ION_ASSUMED`` note
+    1.14.0 stored with a node is quoted when the record holds one, as
+    information only; the record usually holds none, since that note went to
+    the fit's result and not to the history.  A ``warning``, since the next fit
+    refuses.  Said only for a site the **head** holds bare: where only an
+    earlier node does, the head states its ion and the next fit runs, so
+    nothing is owed, and a checkout of that node and a fit from it refuse with
+    the site named.
+    """
+    from ..crystallography.magnetic.form_factor import bare_label_error, stored_bare_ion
+
+    sites: dict[tuple[int, int, str, str], list[str]] = {}
+    said: dict[tuple[int, int], str] = {}
+    for item in pending:
+        if not isinstance(item, HistoryNode):
+            continue
+        for ip, j, label, ion in item.state.structure._unstated_moment_ions():
+            sites.setdefault((ip, j, label, ion), []).append(item.id)
+            for d in item.diagnostics:
+                if (d.code == "MAGNETIC_ION_ASSUMED"
+                        and d.where == [f"phases.{ip}.atoms.{j}.moment.ion"]):
+                    said.setdefault((ip, j), d.message)
+    out: list[Diagnostic] = []
+    for (ip, j, label, ion), nodes in sites.items():
+        if head not in nodes:
+            continue
+        held = (f"node {nodes[0]}" if len(nodes) == 1 else
+                f"{len(nodes)} nodes, {nodes[0]} to {nodes[-1]}")
+        recorded = (f" The ion 1.14.0 used is in the record, for information only: "
+                    f"{said[(ip, j)]}" if (ip, j) in said else "")
+        read_as = stored_bare_ion(ion)
+        used = ("Release 1.14.0 refused that label, so an earlier release saved it."
+                if read_as is None else
+                f"Release 1.14.0 fitted that label as {read_as!r}; a release before "
+                f"it did not read a bare label that way.")
+        out.append(Diagnostic(
+            level="warning", code="HISTORY_MOMENT_ION_UNSTATED",
+            where=[f"phases.{ip}.atoms.{j}.moment.ion"],
+            message=(f"site {label!r} (phases[{ip}].atoms[{j}]) in {held} states its "
+                     f"moment's ion as the bare {ion!r}, which this release refuses "
+                     f"and picks no ion for. The history opens as stored and its "
+                     f"saved numbers stay readable; the next fit, and every other "
+                     f"Refinement.edit, refuses until the ion is stated. {used} "
+                     f"{bare_label_error(ion).args[0]}{recorded}"),
+            suggestion=(f"State the ion on a copy and apply it: "
+                        f"copy = ref.structure.model_copy(deep=True); "
+                        f"copy.phases[{ip}].atoms[{j}].moment.ion = '<ion>'; "
+                        f"ref.edit(structure=copy)."),
+            value=float(len(nodes))))
+    return out
+
+
 def _earlier_tree_skipped(path: str | Path, n_trees: int, loaded_from: int,
                           header: TreeHeader, first: int, last: int,
                           n: int) -> Diagnostic:
@@ -237,6 +312,72 @@ def _earlier_tree_skipped(path: str | Path, n_trees: int, loaded_from: int,
         value=float(n))
 
 
+def _last_line_skipped(path: str | Path, lineno: int, torn: bytes) -> Diagnostic:
+    """The ``HISTORY_LAST_LINE_SKIPPED`` note for a log that ends mid-record."""
+    size = f"{len(torn)} byte" + ("" if len(torn) == 1 else "s")
+    return Diagnostic(
+        level="warning", code="HISTORY_LAST_LINE_SKIPPED",
+        message=(f"{path} ends in half a line (line {lineno}, {size}): a program "
+                 "was stopped while it wrote it, or the file was not copied whole. "
+                 "Every line before it was read. What the half line would have "
+                 "recorded is not in this history."),
+        suggestion=("Check the last step, and run again what is missing after it. "
+                    "The next write moves the half line to "
+                    f"{torn_file(path).name} beside the log, and nothing is deleted."),
+        value=float(len(torn)))
+
+
+def _spans(lines: Iterable[int]) -> str:
+    """``line 4`` or ``lines 4, 7-9``, for a message that names lines."""
+    runs: list[list[int]] = []
+    for n in sorted(lines):
+        if runs and n == runs[-1][1] + 1:
+            runs[-1][1] = n
+        else:
+            runs.append([n, n])
+    text = ", ".join(str(a) if a == b else f"{a}-{b}" for a, b in runs)
+    return ("line " if len(runs) == 1 and runs[0][0] == runs[0][1] else "lines ") + text
+
+
+def _clashing_steps_skipped(path: str | Path,
+                            held: dict[str, list[tuple[int, HistoryNode]]]) -> list[Diagnostic]:
+    """The ``HISTORY_CLASHING_STEP_SKIPPED`` note for ids the log holds twice.
+
+    ``held`` is every node line of the loaded tree by id, in file order.  An
+    earlier line equal to the kept one is not said, since this file holds
+    nothing the load left out and the reader has nothing to do.  ``save``
+    wrote such lines while a loaded clash stood twice in the order; the step
+    lost there is in no line a note could name.
+    """
+    left_out: list[tuple[int, HistoryNode]] = []
+    kept: set[int] = set()
+    for *earlier, (kept_line, kept_node) in held.values():
+        if not earlier:
+            continue
+        # as written, since a NaN a step stores is not equal to itself
+        kept_text = kept_node.model_dump_json()
+        differ = [(line, node) for line, node in earlier
+                  if node.model_dump_json() != kept_text]
+        if differ:
+            left_out.extend(differ)
+            kept.add(kept_line)
+    if not left_out:
+        return []
+    left_out.sort(key=lambda row: row[0])
+    steps = ", ".join(
+        f"{node.id} {node.action.kind}:{node.action.name}".rstrip(":") + f" (line {line})"
+        for line, node in left_out)
+    one = len(kept) == 1
+    return [Diagnostic(
+        level="warning", code="HISTORY_CLASHING_STEP_SKIPPED",
+        message=(f"{path} holds {len(kept)} step number{'' if one else 's'} more than "
+                 f"once. The last line of {'it' if one else 'each'} was loaded. "
+                 f"Left out: {steps}."),
+        suggestion=(f"To read what was left out, copy the file, delete {_spans(kept)} "
+                    "from the copy, and load the copy with RefinementTree.load."),
+        value=float(len(left_out)))]
+
+
 class RefinementTree:
     """A record of every state a refinement passed through, and how.
 
@@ -251,6 +392,14 @@ class RefinementTree:
         self.nodes: dict[str, HistoryNode] = {}
         self.order: list[str] = []
         self.refs: dict[str, str] = {}
+        #: notes every step :meth:`add` commits gets, set by whoever holds the
+        #: tree: an open window marks the person's steps (WP-2398)
+        self._marks: dict[str, str] = {}
+        self._in_call = False
+        self._call: str | None = None
+        #: where this process left the log, so a second writer is met at the
+        #: next append rather than written over (WP-2397)
+        self._end = LogEnd()
 
     # -- construction ---------------------------------------------------
     @classmethod
@@ -283,12 +432,13 @@ class RefinementTree:
         )
         tree = cls(header, path=path)
         if tree.path is not None:
-            append_record(tree.path, HistoryRecord(record="header", header=header))
+            tree._append(HistoryRecord(record="header", header=header))
         return tree
 
     @classmethod
     def load(cls, path: str | Path, *,
-             diagnostics: list[Diagnostic] | None = None) -> "RefinementTree":
+             diagnostics: list[Diagnostic] | None = None,
+             ) -> "RefinementTree":
         """Rebuild a tree from its JSONL log.
 
         ``diagnostics``, when a list is passed, collects what the load
@@ -330,26 +480,49 @@ class RefinementTree:
         committed on the loaded tree lands at the end of the file, inside the
         last tree, so only that choice reloads with the node in it.  Merging
         the trees, as those releases read them, held each restarted id twice.
+
+        A log whose **last** line is half a record opens without it, said once
+        as ``HISTORY_LAST_LINE_SKIPPED`` (WP-2397): a process stopped while it
+        wrote that line.  The load changes nothing on disk.  The next append
+        moves the half line to a file beside the log first.  A malformed line
+        anywhere else still raises.
+
+        A release before WP-2397 let two programs write one log, each numbering
+        its steps by its own count, so an id can stand on two lines.  The later
+        line is loaded, the id stands once in :attr:`order`, where it first
+        came, and the steps left out are said once per log as
+        ``HISTORY_CLASHING_STEP_SKIPPED`` with their lines (WP-2407).  The file
+        cannot say which program a later step, tag or note followed.
         """
+        end = LogEnd()
         header: TreeHeader | None = None
         header_line = 0
         pending: list[HistoryNode | Annotation] = []
+        held: dict[str, list[tuple[int, HistoryNode]]] = {}
         earlier: list[tuple[TreeHeader, int, int, int]] = []
         last_line = 0
-        for lineno, rec in read_numbered_records(path):
+        for lineno, rec in read_numbered_records(path, end=end):
             if rec.record == "header" and rec.header is not None:
                 if header is not None:
                     earlier.append((header, header_line, last_line, sum(
                         isinstance(r, HistoryNode) for r in pending)))
-                    pending = []
+                    pending, held = [], {}
                 header, header_line = rec.header, lineno
             elif rec.record == "node" and rec.node is not None:
                 pending.append(rec.node)
+                held.setdefault(rec.node.id, []).append((lineno, rec.node))
             elif rec.record == "annotation" and rec.annotation is not None:
                 pending.append(rec.annotation)
             last_line = lineno
         if header is None:
             raise ValueError(f"{path}: no header record; not a history log")
+        # before any repair below, which would speak of a step nobody can reach
+        clashing = _clashing_steps_skipped(path, held)
+        left_out = {id(node) for rows in held.values() for _, node in rows[:-1]}
+        pending = [item for item in pending if id(item) not in left_out]
+        # for the repairs: a kept line can come after its child's, and a step's
+        # action is read in its parent's numbering
+        steps = [rows[-1][1] for rows in held.values()]
 
         # a header that never stamped its schema is older than any inheritance;
         # a node carries its own stamp once one exists, since a log outlives
@@ -358,9 +531,7 @@ class RefinementTree:
                    else UNSTAMPED_SCHEMA)
         found: dict[str, list[tuple[str, dict]]] = {}
         if schema_key(written) < newest_declared_since():
-            for item in pending:
-                if not isinstance(item, HistoryNode):
-                    continue
+            for item in steps:
                 at = item.schema_version or written
                 for model, prefix in ((item.state.structure, ""),
                                       (item.state.instrument, "instrument.")):
@@ -368,30 +539,98 @@ class RefinementTree:
                         found.setdefault(c["path"], []).append((item.id, c))
         notes = [_earlier_tree_skipped(path, len(earlier) + 1, header_line, *tree)
                  for tree in earlier]
+        notes.extend(clashing)
         notes.extend(restore_declared_ranges(found, "this history"))
-        notes.extend(_tie_stored_cells(pending))
-        notes.extend(_merge_stored_twins(pending))
-        notes.extend(_stored_atom_references(pending))
-        if diagnostics is not None:
-            diagnostics.extend(notes)
+        notes.extend(_tie_stored_cells(steps))
+        notes.extend(_merge_stored_twins(steps))
+        notes.extend(_stored_atom_references(steps))
 
         tree = cls(header, path=path)
+        tree._end = end
         for item in pending:
             if isinstance(item, HistoryNode):
                 tree.nodes[item.id] = item
-                tree.order.append(item.id)
                 tree.refs[HEAD] = item.id  # committing advanced HEAD, as in add()
             else:
                 tree._apply_annotation(item)
+        # each id once, where it first came, so a parent stands before its child
+        tree.order = list(held)
+        tree.nodes = {i: tree.nodes[i] for i in held}
+        # after the tree, since which node is HEAD decides how it reads
+        notes.extend(_stored_moment_ions(steps, tree.refs.get(HEAD)))
+        if end.torn:
+            notes.append(_last_line_skipped(path, last_line + 1, end.torn))
+        if diagnostics is not None:
+            diagnostics.extend(notes)
         return tree
 
     # -- mutation -------------------------------------------------------
+    @contextmanager
+    def _one_call(self) -> Iterator[None]:
+        """Steps added inside carry one :data:`CALL_NOTE`, the first one's id.
+
+        A call made inside another belongs to the outer one.
+        """
+        if self._in_call:
+            yield
+            return
+        self._in_call, self._call = True, None
+        try:
+            yield
+        finally:
+            self._in_call = False
+    def _append(self, record: HistoryRecord) -> None:
+        """Write one record, before the tree in memory takes it: a step that
+        could not be written is not in the tree either."""
+        if self.path is None:
+            return
+        with self._turn():
+            self._check_writer()
+            append_record(self.path, record, end=self._end)
+
+    @contextmanager
+    def _turn(self) -> Iterator[None]:
+        """Nobody takes the project over between the check inside and the write."""
+        root = None if self.path is None else _writer.project_root_of(self.path)
+        with self._end.lock, nullcontext() if root is None else _writer.turn(root):
+            yield
+
+    def _check_writer(self) -> None:
+        """Raise ``ProjectInUseError`` when another program writes this log.
+
+        Two questions (:mod:`rietx._writer`): does somebody else hold the
+        project, and did anybody write the log since this process read it.
+        """
+        if self.path is None:
+            return
+        root = _writer.project_root_of(self.path)
+        if root is not None:
+            _writer.check(root)
+        self._end.check(self.path)
+
+    def _next_id(self) -> str:
+        """One past the highest number held.
+
+        The count of steps where the numbers run without a gap.  They do not
+        where a release before WP-2407 went on from a log that held one twice.
+        """
+        numbers = (int(i[1:]) for i in self.order if i[1:].isdecimal())
+        return f"n{max(numbers, default=-1) + 1:04d}"
+
     def add(self, *, parents: Sequence[str], action: NodeAction,
             state: RefinementState, metrics: NodeMetrics | None = None,
-            diagnostics: Iterable = (), label: str = "") -> HistoryNode:
+            diagnostics: Iterable = (), label: str = "",
+            notes: dict[str, str] | None = None) -> HistoryNode:
+        """Commit a step.  ``notes`` replaces the marks a new step gets here,
+        for one made elsewhere that brings its own."""
+        if notes is None:
+            notes = dict(self._marks)
+            if self._in_call:
+                self._call = self._call or self._next_id()
+                notes[CALL_NOTE] = self._call
         node = HistoryNode(
             schema_version=SCHEMA_VERSION,
-            id=f"n{len(self.order):04d}",
+            id=self._next_id(),
             parents=list(parents),
             action=action,
             state=state,
@@ -399,12 +638,12 @@ class RefinementTree:
             diagnostics=list(diagnostics),
             label=label,
             created_utc=_utcnow(),
+            notes=dict(notes),
         )
+        self._append(HistoryRecord(record="node", node=node))
         self.nodes[node.id] = node
         self.order.append(node.id)
         self.refs[HEAD] = node.id  # committing advances HEAD, as in git
-        if self.path is not None:
-            append_record(self.path, HistoryRecord(record="node", node=node))
         return node
 
     def annotate(self, node_id: str, *, label: str | None = None,
@@ -413,9 +652,8 @@ class RefinementTree:
                  refs: dict[str, str] | None = None) -> None:
         ann = Annotation(node_id=self.resolve(node_id), label=label,
                          scores=scores or {}, notes=notes or {}, refs=refs or {})
+        self._append(HistoryRecord(record="annotation", annotation=ann))
         self._apply_annotation(ann)
-        if self.path is not None:
-            append_record(self.path, HistoryRecord(record="annotation", annotation=ann))
 
     def _apply_annotation(self, ann: Annotation) -> None:
         self.refs.update(ann.refs)
@@ -434,6 +672,8 @@ class RefinementTree:
         self.annotate(node_id, refs={name: self.resolve(node_id)})
 
     def set_head(self, node_id: str) -> None:
+        if self.resolve(node_id) == self.head:
+            return          # a reload already resumes here, so opening writes nothing
         self.annotate(node_id, refs={HEAD: self.resolve(node_id)})
 
     # -- queries --------------------------------------------------------
@@ -564,6 +804,21 @@ class RefinementTree:
                 out[path] = (x, y)  # type: ignore[assignment]
         return out
 
+    def _fit_behind(self, node_id: str) -> HistoryNode | None:
+        """The fitted node whose values ``node_id`` still holds, itself included.
+
+        A fit's node records its statistics and an edit's records none.  Freeing,
+        holding or tying a parameter leaves every value, so the fit before it
+        still describes the model.  ``None`` where a value moved since, where
+        the model was replaced or merged, and before any fit.
+        """
+        node = self[node_id]
+        while node.metrics.statistics is None:
+            if node.parent is None or node.action.kind in ("edit_model", "merge"):
+                return None
+            node = self[node.parent]
+        return None if node.id != node_id and self.diff(node.id, node_id) else node
+
     @staticmethod
     def _values(node: HistoryNode) -> dict[str, float]:
         from ..params.vector import VAR_PREFIX, ParameterTable
@@ -641,5 +896,13 @@ class RefinementTree:
         return recs
 
     def save(self, path: str | Path) -> None:
-        write_records(path, self.records())
+        if self.path is not None and Path(path) == self.path:
+            with self._turn():
+                self._check_writer()
+                if self._end.torn:      # the rewrite below would drop it
+                    set_aside(self.path, self._end.torn)
+                write_records(path, self.records())
+        else:
+            write_records(path, self.records())
         self.path = Path(path)
+        self._end = LogEnd(size=self.path.stat().st_size)

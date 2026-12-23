@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { modifier, recomputeWords, runWords, toggleTitle } from "./statusbar";
+import { keyText, modifier } from "./keys";
+import { recomputeWords, runWords, toggleTitle } from "./statusbar";
 import type { RunState } from "./stream";
 
 function frame(state: RunState["state"], run: Partial<RunState["run"]>): RunState {
@@ -43,12 +44,12 @@ describe("the run state's words (WP-2207)", () => {
 
 describe("the console toggle's tooltip", () => {
   it("is a verb phrase with the shortcut on its second line", () => {
-    expect(toggleTitle(true, false, "⌘")).toBe("Show the console and history\n⌘J");
-    expect(toggleTitle(true, true, "Ctrl+")).toBe("Hide the console and history\nCtrl+J");
+    expect(toggleTitle(true, false)).toBe(`Show the console and history\n${keyText("console")}`);
+    expect(toggleTitle(true, true)).toBe(`Hide the console and history\n${keyText("console")}`);
   });
 
   it("says why it is disabled without a project", () => {
-    expect(toggleTitle(false, false, "⌘")).toBe("No project is open");
+    expect(toggleTitle(false, false)).toBe("No project is open");
   });
 
   it("writes ⌘ on a Mac and Ctrl elsewhere", () => {

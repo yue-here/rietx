@@ -977,10 +977,74 @@ def test_separate_runs_are_named_three_at_a_time(tmp_path):
                           diagnostics=found)
     assert len(pat.intensity) == 14
     (d,) = found
-    assert d.where == ["10.200-10.300", "10.700-10.700", "11.100-11.100",
-                       "11.500-11.500", "11.800-11.800"]
+    # where names the runs the message names, and the message counts the rest
+    assert d.where == ["10.200-10.300", "10.700-10.700", "11.100-11.100"]
     assert d.message.endswith(
         "at 2θ 10.2-10.3°, 10.7°, 11.1°, and 2 more range(s).")
+
+
+#: A background-subtracted export of a few hundred points: every other point
+#: below zero, so each builder below meets one run (or line) per bad point.
+_LONG_N = 400
+_LONG_TT = [10.0 + 0.02 * i for i in range(_LONG_N)]
+
+
+def _long_cases(tmp_path):
+    """Each reader report whose list scales with the points, on a file that
+    gives it ``_LONG_N // 2`` runs or lines, with how many it counts."""
+    half = _LONG_N // 2
+    odd = range(1, _LONG_N, 2)
+    net = [-5.0 if i % 2 else 40.0 for i in range(_LONG_N)]
+    nan = [float("nan") if i % 2 else 40.0 for i in range(_LONG_N)]
+    zero_sig = [0.0 if i % 2 else 6.0 for i in range(_LONG_N)]
+    # a third of the rows write a σ the rest lack, so two columns win
+    third = range(1, _LONG_N, 3)
+    arity = "".join(f"{t} 40.0{' 6.0' if i in third else ''}\n"
+                    for i, t in enumerate(_LONG_TT))
+    text = "".join(f"{t} {'n/a' if i in odd else '40.0'}\n"
+                   for i, t in enumerate(_LONG_TT))
+    for name, body in (("arity.xy", arity), ("text.xy", text)):
+        (tmp_path / name).write_text(body, encoding="utf-8")
+    from tests.test_readers import write_xy
+    return [
+        ("PATTERN_INTENSITY_NOT_COUNTS",
+         write_xy(tmp_path / "net.xy", _LONG_TT, net), half),
+        ("PATTERN_ROWS_DROPPED",
+         write_xy(tmp_path / "nan.xy", _LONG_TT, nan), half),
+        ("PATTERN_SIGMA_NONPOSITIVE",
+         write_xy(tmp_path / "sig.xy", _LONG_TT, [40.0] * _LONG_N, zero_sig),
+         half),
+        ("PATTERN_ROWS_DROPPED", tmp_path / "arity.xy", len(third)),
+        ("PATTERN_ROWS_DROPPED", tmp_path / "text.xy", half - 1),
+    ]
+
+
+def test_a_long_where_names_what_the_message_names(tmp_path):
+    """WP-2373 (issue #2241): a background-subtracted export gave one
+    ``PATTERN_INTENSITY_NOT_COUNTS`` 12 814 ``where`` spans, a 191 000-character
+    ``at:`` line in every printed result.  Each builder whose list scales with
+    the points names :data:`~rietx.io.formats.base.NAMED_RUNS` runs or lines in
+    ``where``, the ones its message names, and counts the rest in the
+    message; ``value`` still counts every point or row."""
+    from rietx.io.formats.base import NAMED_RUNS
+
+    for code, path, n in _long_cases(tmp_path):
+        found = []
+        rx.read_pattern(path, diagnostics=found)
+        (d,) = [d for d in found if d.code == code]
+        assert d.value == float(n), (path.name, d.value)
+        assert len(d.where) == NAMED_RUNS, (path.name, d.where)
+        assert f"and {n - NAMED_RUNS} more" in d.message, (path.name, d.message)
+        # the named entries are the message's own, first to last
+        if d.where[0].startswith("line "):
+            assert all(f"{w}:" in d.message for w in d.where), d.message
+        else:
+            spans = [tuple(float(v) for v in w.split("-")) for w in d.where]
+            shown = ", ".join(f"{lo:g}-{hi:g}°" if lo != hi else f"{lo:g}°"
+                              for lo, hi in spans)
+            assert f"at 2θ {shown}, and" in d.message, (d.where, d.message)
+        # what prints is the same size whatever the file's length
+        assert len(str(d)) < 900, (path.name, len(str(d)))
 
 
 def test_a_descending_scan_drops_its_nan_row_before_it_is_reversed(tmp_path):

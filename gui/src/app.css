@@ -596,3 +596,11 @@ kbd {
 .cm-editor.cm-focused {
   outline: none;
 }
+
+/* The box a drag draws over a chart.  uPlot's own stylesheet fills it with
+   black at 7 %, which cannot be seen on the dark theme.  This is the fill the
+   live viewer and the comparison page give it (`watch.css`, `compare.css`).
+   Two classes, so it wins over uPlot's one whichever sheet loads last. */
+.uplot .u-select {
+  background: color-mix(in srgb, var(--fg) 10%, transparent);
+}

@@ -44,7 +44,10 @@ def _blank(lo=10.0, hi=90.0, step=0.05) -> PatternData:
 
 
 def test_a_bare_number_is_still_a_wavelength():
-    """The pre-0.6 spelling keeps working, and it means ``vary=False``.
+    """The pre-0.6 spelling keeps working, and it leaves λ to the plan.
+
+    A bare number carries no refine setting, so it reads ``vary=None``
+    (WP-2341).
 
     ``wavelength`` was a plain float through v1.1, so every construction site
     and every persisted instrument spells it as a number.  Accepting one makes
@@ -53,7 +56,7 @@ def test_a_bare_number_is_still_a_wavelength():
     line = EmissionLine(wavelength=1.5406)
     assert isinstance(line.wavelength, Parameter)
     assert line.wavelength.value == 1.5406
-    assert line.wavelength.vary is False
+    assert line.wavelength.vary is None
     assert NeutronSource(wavelength=2.078).primary_wavelength == 2.078
     # and a Parameter is accepted as itself
     free = EmissionLine(wavelength=Parameter(value=1.0, min=0.5, vary=True))
@@ -108,7 +111,8 @@ def test_one_histogram_refuses_a_free_wavelength_beside_a_free_cell():
     a construction-time check would pass stage 1 and miss stage 5.
     """
     ins = Instrument.debye_scherrer(wavelength=1.5406)
-    table = ParameterTable(make_lab6(), ins)      # fixture's cell is free
+    table = ParameterTable(make_lab6(), ins)
+    table.set_vary(["phases.*.cell.*"], True)     # the cell refines
     assert table.set_vary([WL], True) == [WL] or True
     table.entries[table._paths[WL]].vary = True   # a declared claim, not a glob
     table._rebuild()
@@ -149,17 +153,18 @@ def test_a_glob_skips_it_while_the_cell_is_free_but_not_when_held():
     """
     ins = Instrument.debye_scherrer(wavelength=1.5406)
 
-    # A ``*`` glob frees the CELL as well, so λ is skipped whatever the cell
-    # started as — and that is the self-consistent answer rather than a
-    # limitation.  An earlier version of this test asserted that ``*`` on a
-    # held cell frees λ, which only held because the skip set was computed
-    # before the loop had freed the cell; it was the order-dependence, tested.
-    for structure in (make_lab6(), _held_cell()):
-        table = ParameterTable(structure, ins)
-        hits = table.set_vary(["*"], True)
-        assert "phases.0.cell.a" in hits, "the broad glob stopped working"
-        assert WL not in hits
-        assert WL not in table.free_paths
+    # A ``*`` glob frees a cell left to the plan as well, so λ is skipped —
+    # the self-consistent answer rather than a limitation.  A cell the model
+    # fixes (``vary=False``, WP-2341) no glob frees, so there ``*`` frees λ.
+    table = ParameterTable(make_lab6(), ins)
+    hits = table.set_vary(["*"], True)
+    assert "phases.0.cell.a" in hits, "the broad glob stopped working"
+    assert WL not in hits
+    assert WL not in table.free_paths
+    table = ParameterTable(_held_cell(), ins)
+    hits = table.set_vary(["*"], True)
+    assert "phases.0.cell.a" not in hits
+    assert WL in hits
 
     # The skip is about the cell, not about globbing: a λ glob that leaves the
     # cell alone frees λ when the cell is held and declines it when it is free.
@@ -168,6 +173,7 @@ def test_a_glob_skips_it_while_the_cell_is_free_but_not_when_held():
     assert WL in held.free_paths
 
     free_cell = ParameterTable(make_lab6(), ins)
+    free_cell.set_vary(["phases.*.cell.*"], True)
     assert WL not in free_cell.set_vary([WL], True)
 
     # not statically locked in either case — that is what made it undoable
@@ -674,12 +680,13 @@ def test_the_glob_skip_does_not_depend_on_how_the_caller_batched_it():
     """
     ins = Instrument.debye_scherrer(wavelength=1.5406)
 
-    one = ParameterTable(_held_cell(), ins)
+    # a cell left to the plan, which the cell glob frees
+    one = ParameterTable(make_lab6(), ins)
     hits = one.set_vary(["phases.*.cell.*", WL], True)
     assert "phases.0.cell.a" in hits
     assert WL not in hits, "λ was freed beside a cell freed in the same call"
 
-    two = ParameterTable(_held_cell(), ins)
+    two = ParameterTable(make_lab6(), ins)
     two.set_vary(["phases.*.cell.*"], True)
     assert WL not in two.set_vary([WL], True)
 

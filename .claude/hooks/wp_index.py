@@ -464,7 +464,8 @@ def _merge_driver(base: str, ours: str, theirs: str) -> int:
         print(f"wp_index: {exc}; resolve the markers by rerunning {COMMAND}",
               file=sys.stderr)
         return 1
-    Path(ours).write_text(merged, encoding="utf-8", newline="\n")
+    # bytes keep LF on Windows; macOS's python3 is 3.9, without write_text(newline=)
+    Path(ours).write_bytes(merged.encode("utf-8"))
     return 0
 
 
@@ -486,7 +487,8 @@ def main(argv: Optional[list[str]] = None) -> int:
             return 1
         return 0
     if current != text:
-        path.write_text(text, encoding="utf-8", newline="\n")
+        # bytes keep LF on Windows; macOS's python3 is 3.9, without write_text(newline=)
+        path.write_bytes(text.encode("utf-8"))
         print(f"wrote {INDEX}")
     else:
         print(f"{INDEX} unchanged")

@@ -293,6 +293,55 @@ now ``None``, "not judged": ``VerificationOutcome.accepted`` and
 ``BodyMisfitRow.fires`` become ``bool | None``.  No threshold moved, and
 no number on a pair of converged, ordered fits changed.
 
+1.16 → 1.17 (WP-2004): the calibration errors listed as ``alternatives`` of
+``reindex_or_recheck_cell`` and of a capped ``add_impurity_phase`` are keyed
+by geometry, as the position actions are.  Both named
+``refine_sample_displacement`` on every geometry, a parameter
+``ParameterTable`` force-fixes outside ``bragg_brentano``.  Now
+``bragg_brentano`` also lists ``refine_sample_transparency``,
+``debye_scherrer`` lists the two capillary offsets, and
+``flat_plate_transmission`` and ``unstated`` list ``refine_zero_shift``
+alone.  On a capillary with no ``goniometer_radius_mm`` the rationale of a
+``refine_capillary_offset_*`` action says the offset is held until the
+radius is set.  The bump also carries PR #2248's two sample-broadening
+``alternatives`` on ``increase_background_flexibility``, which no version
+recorded.  No threshold moved.
+
+1.17 → 1.18 (WP-2004): the summary, and ``identifiability_clause`` with it,
+has no sentence about a soft mode.  ``SOFT_MODE_NOTABLE_EIGENVALUE`` is
+removed; ``soft_modes`` carries the three softest modes as before.  A
+``refine_preferred_orientation`` beside an ``add_impurity_phase`` is capped at
+that action's confidence, where it was capped 0.05 below, and is still listed
+after it; ``TEXTURE_IMPURITY_MARGIN`` is removed.
+``BACKGROUND_ABSORPTION_NOTABLE``, a second name for
+``BACKGROUND_ABSORPTION_GUARD``, is removed.
+
+1.19 → 1.20 (#1075, the magnetic path's ruling of 2026-11-25):
+``MAGNETIC_WIDTH_MOVED_MOMENT`` is removed with its threshold
+``MAGNETIC_WIDTH_MOMENT_SHIFT_SIGMA``, and
+``STAGE_FREES_MAGNETIC_WIDTH_WITH_MOMENT``, which read the plan and had no
+threshold, is removed with it.  In the linear regime the shift the first
+code measured, in the held fit's esds, is ρ/√(1−ρ²) times the width's own
+value/esd, so the bar measured how strongly the width correlates with the
+moment, not whether the width is real.  Both rungs stay on the result,
+with no verdict: ``RefinementResult.magnetic_width_rungs`` (schema
+0.63 → 0.64).  A consumer counting either code sees it vanish, and
+``MAGNETIC_WIDTH_UNMEASURED`` no longer changes its wording when the
+moment moved.  No other threshold moved.
+
+1.20 → 1.21 (WP-2348, issue #2105): ``StrainAnalysis.anisotropy`` becomes
+``float | None``, default ``None``.  A fitted width of zero along a quotable
+direction now leaves the ratio and both hkl fields ``None``, where it used
+to quote the 10⁶ cap beside a pair.  ``StrainAnalysis`` gains
+``instrument_y_included``: where the phase's own widths reach zero and the
+instrument's Y is positive, the arm reads the whole tanθ width, Y included,
+so its ``r2``, ``anisotropy`` and ``detected`` move on such a phase.  It
+also gains ``instrument_y_refined``: whether that Y was refined on this
+pattern, and so holds the specimen's strain, or held at the value the fit
+was given.  The extraction's steps now sit in a trust region, after a step
+shared by the phase, which moves the arm's numbers on every phase.  No
+threshold moved.
+
 1.14 → 1.15 (WP-2081, the maintainer's ruling of 2026-11-16): 1.9's
 ``SEQUENTIAL_WIDTH_GROWTH`` is removed with its three thresholds, so a
 series raises no finding about a width that grew.  The width trajectory
@@ -304,3 +353,16 @@ also carries WP-2003's earlier removal of ``SEQUENTIAL_DISCONTINUITY`` with
 ``DISCONTINUITY_FACTOR``, ``DISCONTINUITY_SIGMA`` and
 ``MIN_POINTS_FOR_DISCONTINUITY``, which no version recorded; its statistic
 is ``SeriesResult.steps``.
+
+1.18 → 1.19 (#1978, the maintainer's ruling of 2026-12-04): Layer 0 runs on
+a time-of-flight bank in µs.  ``FitReport`` gains ``tof_regions``
+(``TOFRegion``) and ``tof_unmatched`` (``TOFUnmatchedPeak``), and
+``FlankEvidence`` gains ``peak_tof`` and ``peak_fwhm_us``, on 1.11 → 1.12's
+precedent.  A bank's residual peak is matched to a reflection within
+``VALIDITY_RADIUS_FWHM`` times that reflection's FWHM, the satellite arm's
+radius; ``match_tol_deg`` is refused there.  Lines more than
+``TOF_REGION_GAP_CHANNELS`` (20) apart go to separate regions, the channel
+half of the scan's rule.
+``StageReport.n_unmatched_obs`` and ``n_unmatched_calc``, always 0 on a bank
+before, now count its rows, and ``abstained_reason`` says that Layer 1 and
+Layer 2 did not run.  Nothing moved on a scan.

@@ -32,8 +32,10 @@
    *
    * Structural edits live in two menus (the maintainer's ruling of
    * 2026-11-11, WP-2214 rows 121-131): a phase band's ⋯ holds Rename…,
-   * Change space group…, Add atom… and Replace from CIF…, and an atom row's
-   * context menu holds Anisotropic ADPs and Delete. An atom's label and
+   * Add atom… and Replace from CIF…, and an atom row's
+   * context menu holds Anisotropic ADPs and Delete. A phase's space group and
+   * its method are changed on the band, by the word that states each (the
+   * maintainer, 2026-12-20, WP-2393). An atom's label and
    * species are typed in its row, as its numbers are, and wait for Apply
    * with them (WP-2388).
    * Each acts at once, one history node through today's verb (interaction
@@ -48,6 +50,8 @@
    * number sits in slots sized from the last fit, never from what is typed.
    */
   import { structureScript, type Say } from "./console";
+  import { methodNotes, methodRows, methodWord, type Method,
+           type PhaseMethod } from "../lib/method";
   import { ApiError, api } from "../api";
   import Help from "../Help.svelte";
   import HeldMark from "../HeldMark.svelte";
@@ -61,7 +65,7 @@
   import { buildTree, MATRIX, phaseTitle, triState, type AtomRow, type Group, type Line,
            type Section } from "../lib/paramtree";
   import type { AtomNames, ParamsDraft, VariableSpec } from "../lib/recovery";
-  import { asGlob, editState, matches, normalize, selection,
+  import { asGlob, editState, matches, panelRows, selection,
            validateEdit, varyEdit, varyOf, type ParamRow } from "../lib/table";
   import Ask, { type AskField } from "./Ask.svelte";
   import Instrument from "./Instrument.svelte";
@@ -71,26 +75,29 @@
   // the typeset symbol, named apart from the symmetry editor above
   import SymbolText from "../SpaceGroup.svelte";
   import { shortTitle, unitText } from "./words";
+  import { put, unsent, unsentFields } from "../lib/pending";
   import { formulaExamples, formulaName, hintValue, insertName, isFormula, nameList, namedPaths, renamePath,
            tieFormula, tieSources, variableFor, variableNameProblem, type Candidate,
            type NameContext, type ResolveContext } from "./formula";
+  import { tip } from "../lib/keys";
 
   let {
     head = null,
     busy = false,
+    busyWhy = "A run is in flight",
     corpus = null,
     anodes = [],
     say = () => {},
     onpending = (_touched: number, _invalid: string) => {},
+    onticked = (_n: number | null) => {},
     onholds = (_holds: ReadonlyMap<string, boolean>) => {},
     onmoved = () => {},
-    staged = false,
-    planResolved = null,
-    ongostage = (_index: number) => {},
     onatomwidth = (_extra: { drawn: number; fitted: number } | null, _head: string | null) => {},
   }: {
     head?: string | null;
     busy?: boolean;
+    /** why an edit waits while `busy` */
+    busyWhy?: string;
     corpus?: HelpCorpus | null;
     /** `GET /api/capabilities`'s anodes, for the Instrument dialog */
     anodes?: readonly Anode[];
@@ -98,18 +105,14 @@
     /** the pending edits, reported to the shell's action bar (WP-2123): how
      *  many, and the first invalid one's reason or "" */
     onpending?: (touched: number, invalid: string) => void;
+    /** how many parameters are ticked, a pending tick among them, so the action
+     *  bar fills the run that has something to do; null until the table loads */
+    onticked?: (n: number | null) => void;
     /** the pending holds and releases, path or glob → held, reported so the
      *  Background graph's term chips share them (WP-2218) */
     onholds?: (holds: ReadonlyMap<string, boolean>) => void;
     /** a structural edit landed: the head moved under the shell */
     onmoved?: () => void;
-    /** Refine runs the staged plan: each group's box gives way to the badge
-     *  of the stage that frees it (WP-2214 row 97, the prototype) */
-    staged?: boolean;
-    /** `GET /api/plan/resolve`'s answer for the plan the project holds */
-    planResolved?: any;
-    /** a stage badge was pressed: show that stage (0-based) in the Plan tab */
-    ongostage?: (index: number) => void;
     /** a load landed and drew the atom tables: the px the widest needs beyond
      *  its box, which may be negative, and the head it was drawn at; null when
      *  the panel is hidden or holds no atom table. The shell opens the panel
@@ -129,6 +132,8 @@
   let structureAt = $state<string | null>(null);
   let sites = $state<any[]>([]);
   let symmetry = $state<any[]>([]);
+  /** each phase's method and what it can be switched to (WP-2393) */
+  let methods = $state<PhaseMethod[]>([]);
   let letters = $state<any[]>([]);
   let query = $state("");
   let error = $state("");
@@ -161,6 +166,14 @@
   /** Make equal (the popover, several values): each follower and the path it
    *  follows, sent as `tie_equal` groups */
   let equalEdits = $state(new Map<string, string>());
+  /** Every pending edit, by kind. A setter replaces its map and never writes
+   *  into one, so what this returns stays as it was read. */
+  const pendingMaps = () => ({ edits, vary: varyEdits, hold: holdEdits, limits: limitEdits,
+    restraints: restraintEdits, positions: positionEdits, names: nameEdits, ties: tieEdits,
+    vars: varEdits, equal: equalEdits });
+  const noEdits = untrack(pendingMaps);
+  /** the edits an Apply on its way carries (`lib/pending.ts`), else null */
+  let sent = $state.raw<ReturnType<typeof pendingMaps> | null>(null);
   /** the functions a formula may call, from `GET /api/params` */
   let functions = $state<string[]>([]);
   /** the formula editor's name list: the highlighted entry, whether Escape
@@ -250,43 +263,6 @@
    *  variable exists: under the bands, never while a filter is typed */
   const varsBandShown = $derived(rows.length > 0 && tree.length > 0
     && !tree.some((s) => s.kind === "variables") && !query.trim());
-
-  /** Per path, the stage of the plan the project holds that first frees it,
-   *  and the later one that fixes it again: the server's answer
-   *  (`GET /api/plan/resolve`'s `frees` and `fixes`), never the client's
-   *  matcher (gui/CLAUDE.md, the plan resolution is the real verb). */
-  const freedAt = $derived.by(() => {
-    const out = new Map<string, { at: number; fixedAt: number | null }>();
-    const steps: any[] = planResolved?.stages ?? [];
-    steps.forEach((step, i) => {
-      for (const path of step.frees ?? []) if (!out.has(path)) out.set(path, { at: i, fixedAt: null });
-    });
-    for (const [path, entry] of out) {
-      const j = steps.findIndex((step, k) => k > entry.at && (step.fixes ?? []).includes(path));
-      if (j >= 0) entry.fixedAt = j;
-    }
-    return out;
-  });
-
-  /** The badge a group's box gives way to in plan mode: the earliest stage
-   *  freeing any of its members, or `none` when no stage frees one. Null
-   *  while the plan's answer has not come, so the slot stays empty. */
-  function stageBadge(members: readonly ParamRow[]):
-      { index: number; title: string } | "none" | null {
-    if (!planResolved) return null;
-    const steps: any[] = planResolved.stages ?? [];
-    let best: { at: number; fixedAt: number | null } | null = null;
-    for (const m of members) {
-      const f = freedAt.get(m.path);
-      if (f && (!best || f.at < best.at)) best = f;
-    }
-    if (!best) return "none";
-    const name = (i: number) => steps[i]?.name ?? "";
-    const fixed = best.fixedAt === null ? ""
-      : `; fixed again at stage ${best.fixedAt + 1}, ${name(best.fixedAt)}`;
-    return { index: best.at,
-             title: `Freed at stage ${best.at + 1}, ${name(best.at)}${fixed}. Click to see the plan.` };
-  }
 
   /** the slots each column's numbers share, from the last fit's values */
   const slots = $derived.by(() => {
@@ -426,6 +402,10 @@
   });
 
   $effect(() => {
+    onticked(served.length ? rows.filter((r) => varyOf(r, varyEdits) && !isHeld(r)).length : null);
+  });
+
+  $effect(() => {
     onholds(holdEdits);
   });
 
@@ -467,7 +447,7 @@
     const at = head;
     try {
       const [p, s] = await Promise.all([api.params(), api.structure()]);
-      served = normalize(p.parameters);
+      served = panelRows(p.parameters);
       nFree = p.n_free;
       live = !!p.live;
       functions = p.functions ?? [];
@@ -480,6 +460,7 @@
       structureAt = at;
       sites = s.sites ?? [];
       symmetry = s.symmetry ?? [];
+      methods = s.methods ?? [];
       error = "";
       const n = s.structure?.phases?.length ?? 0;
       // the Wyckoff letters are their own route (WP-1035: a miss costs
@@ -523,12 +504,28 @@
     tieValues = new Map();
   }
 
+  /** The Apply carrying `went` landed: what it took is no longer pending, and
+   *  an edit made since it was sent stays. */
+  function settle(went: ReturnType<typeof pendingMaps>) {
+    edits = unsent(edits, went.edits);
+    varyEdits = unsent(varyEdits, went.vary);
+    holdEdits = unsent(holdEdits, went.hold);
+    limitEdits = unsent(limitEdits, went.limits);
+    restraintEdits = unsent(restraintEdits, went.restraints);
+    positionEdits = unsentFields(positionEdits, went.positions);
+    nameEdits = unsentFields(nameEdits, went.names, Object.is);
+    tieEdits = unsent(tieEdits, went.ties);
+    varEdits = unsent(varEdits, went.vars);
+    equalEdits = unsent(equalEdits, went.equal);
+    tieValues = new Map([...tieValues].filter(([path]) => tieEdits.has(path)));
+  }
+
   /** One `PATCH /api/params`: the route's answer when it landed, null when it
    *  was refused, which is drawn as `refusal`. */
   async function patch(body: Record<string, unknown>): Promise<any | null> {
     try {
       const payload = await api.patchParams(body);
-      served = normalize(payload.parameters);
+      served = panelRows(payload.parameters);
       nFree = payload.n_free;
       functions = payload.functions ?? functions;
       refusal = "";
@@ -543,11 +540,21 @@
     }
   }
 
+  /** A cleared box in Python: `False` stops the row refining, then `None`
+   *  leaves it to the plan. The rows are named, since a glob would release
+   *  the padlocked ones the page passed over. */
+  function sayCleared(paths: string[]) {
+    if (!paths.length) return;
+    say("call", `ref.set_vary(${py(paths)}, False)`);
+    say("call", `ref.set_vary(${py(paths)}, None)`);
+  }
+
   async function bulkVary(vary: boolean) {
     // echoed once it lands: the console is what ran, and the script repeats it
     const landed = await patch({ vary: { [glob]: vary } });
     if (!landed) return;
-    say("call", `ref.set_vary(${JSON.stringify(glob)}, ${vary ? "True" : "False"})`);
+    if (vary) say("call", `ref.set_vary(${JSON.stringify(glob)}, True)`);
+    else sayCleared(landed.changed?.vary?.[glob] ?? []);
     for (const line of warned(landed)) say("output", line);
   }
 
@@ -558,6 +565,9 @@
     if (!touched) return true;
     if (invalid.length) return false;
     const { values } = valueState;
+    // everything below reads `went`: an edit made from here on is not in this
+    // request, so it is neither echoed nor dropped
+    const went = pendingMaps();
     const body: Record<string, unknown> = { values, vary: Object.fromEntries(varyEdits) };
     if (holdEdits.size) body.hold = Object.fromEntries(holdEdits);
     if (limitEdits.size) body.limits = Object.fromEntries(limitEdits);
@@ -574,8 +584,15 @@
     if (tieEdits.size) body.ties = Object.fromEntries(tieEdits);
     if (equalEdits.size) body.equal = equalGroups();
     // a refused patch ran nothing, so nothing is echoed and every edit stays
+    sent = went;
     const landed = await patch(body);
-    if (!landed) return false;
+    // `patch` brought the rows; the names and the restraints are the
+    // structure's, which stands as it was until the read below
+    sent = landed ? { ...noEdits, names: went.names, restraints: went.restraints } : null;
+    if (!landed) {
+      dropMoot();
+      return false;
+    }
     // landed, so echoed, in the order the route ran them
     // (`session._apply_param_arms`): limits and restraints, the releases,
     // values, positions, the vary flags, the holds. The script repeats this
@@ -583,7 +600,7 @@
     // declared before all of it and removed after; a tie is released before
     // the values and set after the positions.
     const declared: Record<string, unknown> = landed.changed?.variables ?? {};
-    for (const [name, spec] of varEdits) {
+    for (const [name, spec] of went.vars) {
       const done = declared[name] as true | { calls: string[] } | null | undefined;
       if (!spec || !done) continue;
       // a declared variable's new limits are a removal and a declaration,
@@ -592,15 +609,15 @@
       else say("call", `ref.add_variable(${JSON.stringify(name)}, ${py(spec.value)}${
         spec.min != null ? `, min=${py(spec.min)}` : ""}${spec.max != null ? `, max=${py(spec.max)}` : ""})`);
     }
-    if (limitEdits.size || restraintEdits.size) {
-      const onInstrument = [...limitEdits.keys()].some((p) => p.startsWith("instrument."));
-      const onStructure = restraintEdits.size > 0
-        || [...limitEdits.keys()].some((p) => !p.startsWith("instrument."));
+    if (went.limits.size || went.restraints.size) {
+      const onInstrument = [...went.limits.keys()].some((p) => p.startsWith("instrument."));
+      const onStructure = went.restraints.size > 0
+        || [...went.limits.keys()].some((p) => !p.startsWith("instrument."));
       const args = [onStructure ? "structure=…" : "", onInstrument ? "instrument=…" : ""]
         .filter(Boolean).join(", ");
       say("call", `ref.edit(${args})  # limits and restraints`, null);
     }
-    for (const [path, flag] of holdEdits) {
+    for (const [path, flag] of went.hold) {
       if (!flag) say("call", `ref.unhold(${JSON.stringify(path)})`);
     }
     const tied: Record<string, any> = landed.changed?.ties ?? {};
@@ -623,26 +640,28 @@
       if (group.untied.length) say("call", `ref.untie(${py(group.untied)})`);
       say("call", `ref.tie_equal(${py(group.followers)}, source=${JSON.stringify(group.source)})`);
     }
-    for (const [path, flag] of varyEdits) {
-      say("call", `ref.set_vary(${JSON.stringify(path)}, ${flag ? "True" : "False"})`);
+    for (const [path, flag] of went.vary) {
+      if (flag) say("call", `ref.set_vary(${JSON.stringify(path)}, True)`);
+      else sayCleared([path]);
     }
-    for (const [path, flag] of holdEdits) {
+    for (const [path, flag] of went.hold) {
       if (flag) say("call", `ref.hold(${JSON.stringify(path)})`);
     }
     for (const name of Object.keys(declared).filter((n) => declared[n] === null)) {
       say("call", `ref.remove_variable(${JSON.stringify(name)})`);
     }
-    const renamed = [...nameEdits].flatMap(([atom, fields]) => {
+    const renamed = [...went.names].flatMap(([atom, fields]) => {
       const [, phase, , j] = atom.split(".");
       return Object.entries(fields).map(([field, text]) =>
         `structure.phases[${phase}].atoms[${j}].${field} = ${JSON.stringify(text)}`);
     });
     // what the verbs warned, under the calls (WP-2303)
     const warnings = warned(landed);
-    clearPending();
+    settle(went);
     // a limit, a restraint and a position change the structure as well as the
     // rows, so the whole panel re-reads
     await load();
+    sent = null;
     if (renamed.length) {
       // the last node of the Apply, and a whole-model edit as the menus' are:
       // the script repeats it with the structure as it now stands
@@ -652,6 +671,15 @@
     }
     for (const line of warnings) say("output", line);
     return true;
+  }
+
+  /** An Apply was refused, so an untie or a removal made while it was on its
+   *  way (`willTie`, `removeVariable`) may name a tie or a variable that never
+   *  came to be, and would get the next Apply refused. */
+  function dropMoot() {
+    tieEdits = new Map([...tieEdits].filter(([path, text]) => text !== null || byPath.get(path)?.tie?.user));
+    varEdits = new Map([...varEdits].filter(([name, spec]) => spec !== null
+      || served.some((r) => r.path === `vars.${name}`)));
   }
 
   export function revert() {
@@ -692,18 +720,26 @@
     return dropped;
   }
 
+  /** An Apply on its way carries an edit of this path, such as a value typed
+   *  for a variable it removes. */
+  function inFlight(key: string): boolean {
+    return !!sent && [sent.edits, sent.vary, sent.hold, sent.limits, sent.restraints, sent.ties,
+                      sent.equal].some((m: ReadonlyMap<string, unknown>) => m.has(key));
+  }
+
   /** Drop the pending edits on paths the loaded rows no longer have: the
    *  reload's question, asked also of a restored draft. Before the first
    *  load the rows are empty and say nothing about any path. */
   function dropUnknown() {
     if (!rows.length) return;
     const known = rows.map((r) => r.path);
-    dropPending((key) => !known.some((path) => fnmatch(path, key)));
+    dropPending((key) => !inFlight(key) && !known.some((path) => fnmatch(path, key)));
     // a declaration the head already has, or a removal of one it no longer
     // has, would get every Apply refused the same way
     const stored = new Set(served.map((r) => r.path));
     // (an entry carrying limits for a stored one is its limits changing)
-    const stale = [...varEdits].filter(([name, spec]) =>
+    // (nor one an Apply on its way carries: it has landed, and `settle` drops it)
+    const stale = [...varEdits].filter(([name, spec]) => !sent?.vars.has(name) &&
       stored.has(`vars.${name}`) === (spec !== null) && !(spec && "min" in spec))
       .map(([name]) => name);
     if (stale.length) {
@@ -768,10 +804,7 @@
    *  "Hold at last fit" chips (WP-2218). One pending set, so the action bar
    *  counts it once, Apply sends it once, and the recovery copy carries it. */
   export function setHold(path: string, held: boolean, serverHeld: boolean) {
-    const next = new Map(holdEdits);
-    if (held === serverHeld) next.delete(path);
-    else next.set(path, held);
-    holdEdits = next;
+    holdEdits = put(holdEdits, path, held, held === serverHeld, sent?.hold);
   }
 
   /** The phases' names, and the two dialogs the palette opens (WP-2214 row
@@ -814,6 +847,7 @@
     | { kind: "filter"; at: MenuAt; anchor: HTMLElement }
     | { kind: "instrument"; at: MenuAt; anchor: HTMLElement }
     | { kind: "phase"; phase: number; at: MenuAt; anchor: HTMLElement }
+    | { kind: "method"; phase: number; at: MenuAt; anchor: HTMLElement }
     | { kind: "atom"; phase: number; atom: number; at: MenuAt; anchor: HTMLElement | null }
     | { kind: "adp"; phase: number; atom: number; path: string; at: MenuAt;
         anchor: HTMLElement | null };
@@ -826,7 +860,7 @@
   let cifInput: HTMLInputElement | undefined = $state();
 
   /** Why a structural edit waits, or "" when it can go. */
-  const structuralWait = $derived(busy ? "A run is in flight"
+  const structuralWait = $derived(busy ? busyWhy
     : touched ? "Apply or revert the pending edits first" : "");
 
   function below(el: HTMLElement, alignRight = false): MenuAt {
@@ -838,6 +872,12 @@
    *  ignores that click, so this is the one toggle. */
   function toggleMenu(next: Open) {
     menu = menu && menu.anchor === next.anchor ? null : next;
+  }
+
+  /** The space group on a band, clicked: its dialog, or why it waits. */
+  function openSpaceGroup(phase: number) {
+    refusal = structuralWait;
+    changeSpaceGroup(phase);
   }
 
   function phaseOf(section: Section): number {
@@ -902,7 +942,7 @@
       const why = `One set_vary on ${glob}, one history node`;
       return [
         { id: "free", label: bulkLabel("Free", bulk.toFree), disabled: busy || !bulk.toFree, title: why },
-        { id: "fix", label: bulkLabel("Fix", bulk.toFix), disabled: busy || !bulk.toFix, title: why },
+        { id: "fix", label: bulkLabel("Stop refining", bulk.toFix), disabled: busy || !bulk.toFix, title: why },
       ];
     }
     if (m.kind === "instrument") {
@@ -911,13 +951,13 @@
     if (m.kind === "phase") {
       return [
         { id: "rename", label: "Rename…", ...gate },
-        { id: "spacegroup", label: "Change space group…", ...gate },
         { id: "add", label: "Add atom…", ...gate },
         "-",
         { id: "cif", label: "Replace from CIF…", disabled: !!wait,
           title: wait || "Replace the whole structure, every phase, with a CIF's" },
       ];
     }
+    if (m.kind === "method") return methodRows(methods[m.phase], wait);
     if (m.kind === "adp") {
       // one row per free element, ticked while it refines; a menu of
       // checkboxes stays open while you tick (`gui/STYLE.md` § Components)
@@ -971,8 +1011,6 @@
                   `renamed phase ${phase}`,
                   `structure.phases[${phase}].name = ${JSON.stringify(v.name.trim())}  # ref.edit(structure=…)`,
                   v.name.trim() ? "" : "A phase needs a name.") };
-      } else if (id === "spacegroup") {
-        sgFor = phase;
       } else if (id === "add") {
         ask = { at, label: "Add an atom", submit: "Add",
                 fields: [{ id: "label", label: "Label", value: "", mono: true },
@@ -984,6 +1022,10 @@
       } else if (id === "cif") {
         cifInput?.click();
       }
+      return;
+    }
+    if (m.kind === "method") {
+      void switchMethod(m.phase, id.slice("method:".length) as Method);
       return;
     }
     const { phase, atom } = m;
@@ -1073,6 +1115,43 @@
     } catch (exc) {
       refusal = (exc as Error).message;
     }
+  }
+
+  /** Fit one phase by Rietveld or by Pawley, in one step that ⌘Z takes back.
+   *  A choice the phase cannot take is refused in the words its row gives. */
+  async function switchMethod(phase: number, method: Method) {
+    const now = methods[phase], choice = now?.choices[method];
+    if (!choice || (now.method === method && !choice.restores_from)) return;
+    if (!choice.available) {
+      refusal = choice.reason ?? "";
+      return;
+    }
+    try {
+      const answer = await api.setMethod(phase, method);
+      const value = method === "pawley" ? "pawley" : "structure";
+      say("call", answer.restored_from
+        ? `ref.edit(structure=ref.history[${JSON.stringify(answer.restored_from)}].state.structure)`
+        : `structure.phases[${phase}].intensities = ${JSON.stringify(value)}  # ref.edit(structure=…)`,
+        structureScript(answer.structure));
+      for (const line of methodNotes(answer)) say("output", line);
+      refusal = "";
+      await landed();
+    } catch (exc) {
+      refusal = (exc as Error).message;
+    }
+  }
+
+  /** The switch as palette rows: for each phase, the method it is not on. */
+  export function menuRows(): MenuEntry[] {
+    return methods.flatMap((m, i) => methodRows(m, structuralWait)
+      .filter((r) => !r.checked).map((r) => ({
+        id: `${i}:${r.id}`, disabled: r.disabled || r.dimmed, title: r.title,
+        label: methods.length === 1 ? `Fit by ${r.label}`
+          : `Fit ${structure?.phases?.[i]?.name ?? `phase ${i}`} by ${r.label}` })));
+  }
+  export function runMenuRow(id: string) {
+    const [phase, , method] = id.split(":");
+    void switchMethod(Number(phase), method as Method);
   }
 
   /** Replace from CIF…: the whole structure, in one node (today's verb). */
@@ -1229,17 +1308,13 @@
   function setVary(targets: ParamRow[], flag: boolean) {
     let next = varyEdits;
     for (const row of targets) {
-      if (row.refinable || row.vary) next = varyEdit(next, row, flag);
+      if (row.refinable || row.vary) next = varyEdit(next, row, flag, sent?.vary);
     }
     varyEdits = next;
   }
 
   function toggleHold(glob: string, current: boolean, serverHeld: boolean) {
-    const next = new Map(holdEdits);
-    const want = !current;
-    if (want === serverHeld) next.delete(glob);
-    else next.set(glob, want);
-    holdEdits = next;
+    holdEdits = put(holdEdits, glob, !current, !current === serverHeld, sent?.hold);
   }
 
   function atomGlob(atom: AtomRow): string {
@@ -1395,7 +1470,8 @@
   function withName(key: string, text: string): Map<string, AtomNames> {
     const [, atom, phase, j, field] = NAME.exec(key)!;
     const fields: AtomNames = { ...(nameEdits.get(atom) ?? {}) };
-    if (text === structure?.phases?.[+phase]?.atoms?.[+j]?.[field]) delete fields[field as NameField];
+    if (text === structure?.phases?.[+phase]?.atoms?.[+j]?.[field]
+        && !(field in (sent?.names.get(atom) ?? {}))) delete fields[field as NameField];
     else fields[field as NameField] = text;
     const next = new Map(nameEdits);
     if (Object.keys(fields).length) next.set(atom, fields);
@@ -1515,7 +1591,7 @@
       const given = new Map(tieValues);
       dropEqual(editor.keys);
       for (const key of editor.keys) {
-        if (byPath.get(key)?.tie?.user) ties.set(key, null);
+        if (willTie(key)) ties.set(key, null);
         else if (ties.get(key)) ties.delete(key);
         given.delete(key);
       }
@@ -1536,21 +1612,25 @@
       const m = COORD.exec(key);
       if (m) {
         const fields = { ...(nextPositions.get(m[1]) ?? {}) };
-        if (same) delete fields[m[2]];
+        if (same && !(m[2] in (sent?.positions.get(m[1]) ?? {}))) delete fields[m[2]];
         else fields[m[2]] = text;
         nextPositions = new Map(nextPositions);
         if (Object.keys(fields).length) nextPositions.set(m[1], fields);
         else nextPositions.delete(m[1]);
       } else {
-        nextEdits = new Map(nextEdits);
-        if (same) nextEdits.delete(key);
-        else nextEdits.set(key, own);
+        nextEdits = put(nextEdits, key, own, same, sent?.edits);
       }
     }
     edits = nextEdits;
     positionEdits = nextPositions;
     if (editor.keys.length > 1) say("comment", `# ${editor.keys.length} values set to ${text}`);
     return true;
+  }
+
+  /** Whether the person's tie on `key` is there to release: the project's, or
+   *  one an Apply on its way is making. */
+  function willTie(key: string): boolean {
+    return !!byPath.get(key)?.tie?.user || !!sent?.ties.get(key) || !!sent?.equal.has(key);
   }
 
   /** A typed formula, or a number typed over a tie: the tie side of
@@ -1568,16 +1648,17 @@
     dropEqual([key]);
     const ties = new Map(tieEdits);
     const values = new Map(tieValues);
-    const stored = byPath.get(key)?.tie?.user ?? false;
+    const stored = byPath.get(key)?.tie;
     values.delete(key);
     if (isFormula(text)) {
-      if (stored && text === tieFormula(byPath.get(key)!.tie!, names)) ties.delete(key);
+      if (stored?.user && text === tieFormula(stored, names)
+          && !sent?.ties.has(key) && !sent?.equal.has(key)) ties.delete(key);
       else ties.set(key, text);
       const next = new Map(edits);
       next.delete(key);
       edits = next;
     } else {
-      if (stored) ties.set(key, null);
+      if (willTie(key)) ties.set(key, null);
       else ties.delete(key);
       if (text !== "") edits = new Map(edits).set(key, text);
     }
@@ -1755,7 +1836,7 @@
   function untieRow(path: string) {
     dropEqual([path]);
     const ties = new Map(tieEdits);
-    if (byPath.get(path)?.tie?.user) ties.set(path, null);
+    if (willTie(path)) ties.set(path, null);
     else ties.delete(path);
     tieEdits = ties;
     const values = new Map(tieValues);
@@ -1793,7 +1874,8 @@
   function removeVariable(path: string) {
     const name = path.slice(5);
     const next = new Map(varEdits);
-    const stored = served.some((r) => r.path === path);
+    // or declared by an Apply on its way
+    const stored = served.some((r) => r.path === path) || !!sent?.vars.get(name);
     if (stored) next.set(name, null);
     else next.delete(name);
     varEdits = next;
@@ -2021,10 +2103,8 @@
     const pair: Limits = side === 0 ? [value, current[1]] : [current[0], value];
     const stored: Limits = [Number.isFinite(editRow.lo) ? editRow.lo : null,
                             Number.isFinite(editRow.hi) ? editRow.hi : null];
-    const next = new Map(limitEdits);
-    if (pair[0] === stored[0] && pair[1] === stored[1]) next.delete(editRow.path);
-    else next.set(editRow.path, pair);
-    limitEdits = next;
+    limitEdits = put(limitEdits, editRow.path, pair,
+                     pair[0] === stored[0] && pair[1] === stored[1], sent?.limits);
     editor!.error = pair[0] !== null && pair[1] !== null && pair[0] > pair[1]
       ? "The lower limit is above the upper one." : "";
   }
@@ -2057,16 +2137,11 @@
     editor.error = "";
     const name = editRow.path.slice(5);
     const stored = served.find((r) => r.path === editRow!.path);
-    const next = new Map(varEdits);
-    if (!stored) {
-      next.set(name, { ...varEdits.get(name)!, min: pair[0], max: pair[1] });
-    } else if (pair[0] === (Number.isFinite(stored.lo) ? stored.lo : null)
-               && pair[1] === (Number.isFinite(stored.hi) ? stored.hi : null)) {
-      next.delete(name);
-    } else {
-      next.set(name, { value: stored.value, min: pair[0], max: pair[1] });
-    }
-    varEdits = next;
+    varEdits = !stored
+      ? new Map(varEdits).set(name, { ...varEdits.get(name)!, min: pair[0], max: pair[1] })
+      : put(varEdits, name, { value: stored.value, min: pair[0], max: pair[1] },
+            pair[0] === (Number.isFinite(stored.lo) ? stored.lo : null)
+            && pair[1] === (Number.isFinite(stored.hi) ? stored.hi : null), sent?.vars);
   }
 
   /** The `variables` arm as Apply sends it. A declared variable whose limits
@@ -2090,12 +2165,9 @@
 
   function setRestraint(path: string, next: Restraint) {
     const stored = restraintsOf.get(path) ?? null;
-    const map = new Map(restraintEdits);
     const same = (next === null && stored === null) || (next && stored
       && next.target === stored.target && next.sigma === stored.sigma);
-    if (same) map.delete(path);
-    else map.set(path, next);
-    restraintEdits = map;
+    restraintEdits = put(restraintEdits, path, next, !!same, sent?.restraints);
   }
 
   function toggleRestrain(row: ParamRow, on: boolean) {
@@ -2155,7 +2227,7 @@
       class:picked={picked.has(row.path)} class:open={editor?.keys.includes(row.path)}
       class:cue-lo={cue === "lo"} class:cue-hi={cue === "hi"} class:ref={refs.has(row.path)}
       data-path={row.path}
-      title={shown.bad || (cue ? (cue === "lo" ? "at or near its lower limit" : "at or near its upper limit") : null)}
+      title={shown.bad || (cue ? (cue === "lo" ? "At or near its lower limit" : "At or near its upper limit") : "Edit this value")}
       onmousedown={(e) => valueDown(e, row, column)}
       onclick={(e) => valueClick(e, row, column)}
       >{@render number(shown.parts, slots.get(column), shown.edited)}</button>
@@ -2169,21 +2241,26 @@
   {#if row.held || holdEdits.has(row.path)}
     <button class="lock" class:on={isHeld(row)} aria-pressed={isHeld(row)}
       disabled={busy}
-      onclick={() => toggleHold(row.path, isHeld(row), row.held)}
+      onclick={() => toggleHold(row.path, isHeld(row), row.held)} title={isHeld(row) ? "Let a plan free this parameter" : "Keep this parameter fixed, whatever a plan frees"}
       ><Padlock on={isHeld(row)} /><span class="sr">{isHeld(row) ? "release" : "hold"}</span></button>
   {:else if row.refinable || row.vary}
     <input type="checkbox" class="vary" checked={varyOf(row, varyEdits)} disabled={busy}
       aria-label="refine"
       onmousedown={(e) => boxDown(e, row, column)}
-      onclick={(e) => boxClick(e, row, column)} />
+      onclick={(e) => boxClick(e, row, column)}
+      title={varyOf(row, varyEdits) ? "Stop refining this parameter" : "Refine this parameter"} />
   {:else}
     <!-- no checkbox: a control that errors on click is worse than an absent
          one, and the mark says which reason holds it (WP-1214) -->
-    <span class="mark muted">
-      <Help text={row.held_because} title="This row is held"
-        label="why this row is held"><HeldMark {row} /></Help>
-    </span>
+    {@render heldMark(row)}
   {/if}
+{/snippet}
+
+{#snippet heldMark(row: ParamRow)}
+  <span class="mark muted">
+    <Help text={row.held_because} title="This row is held"
+      label="why this row is held"><HeldMark {row} /></Help>
+  </span>
 {/snippet}
 
 {#snippet followedBy(path: string)}
@@ -2199,16 +2276,19 @@
     <div class="addvar">
       <input id="new-var-name" class="vi mono" aria-label="variable name" placeholder="name"
         autocomplete="off" spellcheck="false" bind:value={addVar.name}
-        onkeydown={(e) => { if (e.key === "Enter") confirmAddVariable(); else if (e.key === "Escape") addVar = null; }} />
+        onkeydown={(e) => { if (e.key === "Enter") confirmAddVariable(); else if (e.key === "Escape") addVar = null; }}
+        title="Name the variable, for use in formulas" />
       <input class="vi mono" aria-label="variable value" placeholder="value" bind:value={addVar.value}
-        onkeydown={(e) => { if (e.key === "Enter") confirmAddVariable(); else if (e.key === "Escape") addVar = null; }} />
-      <button class="ghost" onclick={confirmAddVariable}>Add</button>
-      <button class="ghost" onclick={() => (addVar = null)}>Cancel</button>
+        onkeydown={(e) => { if (e.key === "Enter") confirmAddVariable(); else if (e.key === "Escape") addVar = null; }}
+        title={tip("Set its starting value", "enter")} />
+      <button class="ghost" onclick={confirmAddVariable} title={tip("Add the variable", "enter")}>Add</button>
+      <button class="ghost" onclick={() => (addVar = null)} title={tip("Add nothing", "close")}>Cancel</button>
       {#if addVar.error}<span class="bad">{addVar.error}</span>{/if}
     </div>
   {:else}
     <div class="addvar">
-      <button class="link" disabled={busy} onclick={openAddVariable}>Add user variable</button>
+      <button class="link" disabled={busy} onclick={openAddVariable}
+        title="Add a variable of your own that parameters can follow">Add user variable</button>
     </div>
   {/if}
 {/snippet}
@@ -2217,19 +2297,8 @@
   <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="3.5" cy="8" r="1" /><circle cx="8" cy="8" r="1" /><circle cx="12.5" cy="8" r="1" /></svg>
 {/snippet}
 
-{#snippet badge(members: readonly ParamRow[], label: string)}
-  {@const b = stageBadge(members)}
-  {#if b === "none"}
-    <!-- why is an explanation, so it opens as a held row's reason does,
-         never as a tooltip (WP-1203) -->
-    <span class="badge none" data-stage-badge="none"><Help
-      text="No stage of the plan frees {label}, so it stays fixed while the plan runs."
-      title="No stage frees this" label="why no stage frees {label}">–</Help></span>
-  {:else if b}
-    <button class="badge" data-stage-badge={b.index + 1} title={b.title}
-      aria-label="stage {b.index + 1} frees {label}"
-      onclick={() => ongostage(b.index)}>{b.index + 1}</button>
-  {/if}
+{#snippet down()}
+  <svg class="caret" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" /></svg>
 {/snippet}
 
 {#snippet rowLine(l: Line, top: boolean, sci = true)}
@@ -2250,18 +2319,17 @@
   {@const state = groupState(g.members)}
   <div class="head" data-group={g.key}>
     <button class="pick ht" aria-expanded={g.lines.length || g.fold ? isOpen(g.key) : undefined}
-      onclick={() => toggleOpen(g.key)}>
+      onclick={() => toggleOpen(g.key)} title={isOpen(g.key) ? "Fold this group" : "Unfold this group"}>
       <span class="chev" class:down={isOpen(g.key)} aria-hidden="true">›</span>{g.title}
     </button>
     <span class="slot">
-      {#if g.members.length && staged}
-        {@render badge(g.members.filter((m) => !isHeld(m)), `the ${g.title.toLowerCase()} group`)}
-      {:else if g.members.length}
+      {#if g.members.length}
         <input type="checkbox" class="vary" checked={state === true} disabled={busy}
           aria-label="refine the {g.title.toLowerCase()} group"
           use:indeterminate={state}
           onclick={(e) => setVary(g.members.filter((m) => !isHeld(m)),
-                                  (e.currentTarget as HTMLInputElement).checked)} />
+                                  (e.currentTarget as HTMLInputElement).checked)}
+                                  title={state === true ? "Stop refining the whole group" : "Refine the whole group"} />
       {/if}
     </span>
     <span class="muted hs">{g.summary ?? (g.members.length ? freeIn(g.members) : "")}</span>
@@ -2269,7 +2337,8 @@
   {#if isOpen(g.key)}
     {#each g.lines as l (l.key)}{@render rowLine(l, false)}{/each}
     {#if g.fold}
-      <button class="pick fold" aria-expanded={unfolded.has(g.key)} onclick={() => toggleFold(g.key)}>
+      <button class="pick fold" aria-expanded={unfolded.has(g.key)} onclick={() => toggleFold(g.key)}
+        title={unfolded.has(g.key) ? "Fold these rows" : "Unfold these rows"}>
         <span class="chev" class:down={unfolded.has(g.key)} aria-hidden="true">›</span>{g.fold.text}
       </button>
       {#if unfolded.has(g.key)}
@@ -2289,23 +2358,26 @@
     <span class="ink name fixed" data-path={key}>{typed ?? atom[field]}</span>
   {:else}
     <button class="ink name" class:edited={typed !== undefined} class:bad={bad !== ""}
-      class:open={editor?.keys.includes(key)} data-path={key} title={bad || null}
+      class:open={editor?.keys.includes(key)} data-path={key} title={bad || `Change the ${field}`}
       onclick={(e) => { picked = new Set(); openEditor(e.currentTarget, [key]); }}
       >{typed ?? atom[field]}</button>
   {/if}
 {/snippet}
 
 {#snippet cellBox(atom: AtomRow, dof: ParamRow | null, column: string)}
-  {#if dof && !atomHeld(atom)}
+  {#if dof?.mode_fixed && !atomHeld(atom)}
+    {@render heldMark(dof)}
+  {:else if dof && !atomHeld(atom)}
     <input type="checkbox" class="vary" checked={varyOf(dof, varyEdits)} disabled={busy}
       aria-label="refine {atom.label} position"
       onmousedown={(e) => boxDown(e, dof, column)}
-      onclick={(e) => boxClick(e, dof, column)} />
+      onclick={(e) => boxClick(e, dof, column)}
+      title={varyOf(dof, varyEdits) ? "Stop refining this position" : "Refine this position"} />
   {/if}
 {/snippet}
 
 {#snippet atomTable(item: { key: string; phase: number; atoms: AtomRow[] })}
-  {@const allDofs = item.atoms.filter((a) => !atomHeld(a)).flatMap((a) => a.dofs)}
+  {@const allDofs = item.atoms.filter((a) => !atomHeld(a)).flatMap((a) => a.dofs).filter((d) => !d.mode_fixed)}
   {@const occs = item.atoms.map((a) => a.occ).filter((r): r is ParamRow => !!r && (r.refinable || r.vary))}
   {@const bisos = item.atoms.map((a) => a.biso).filter((r): r is ParamRow => !!r && (r.refinable || r.vary))}
   {@const posState = triState(allDofs.map((d) => varyOf(d, varyEdits)))}
@@ -2324,10 +2396,11 @@
           <th></th>
           <th class="lk"></th>
           <th colspan="3"><span class="thc">
-            <span class="slot">{#if allDofs.length && staged}{@render badge(allDofs, "every position")}{:else if allDofs.length}<input type="checkbox" class="vary"
+            <span class="slot">{#if allDofs.length}<input type="checkbox" class="vary"
               checked={posState === true} use:indeterminate={posState} disabled={busy}
               aria-label="refine every position"
-              onclick={(e) => setVary(allDofs, (e.currentTarget as HTMLInputElement).checked)} />{/if}</span>Position
+              onclick={(e) => setVary(allDofs, (e.currentTarget as HTMLInputElement).checked)}
+              title={posState === true ? "Stop refining every position" : "Refine every position"} />{/if}</span>Position
           </span></th>
           <th></th>
           <th></th>
@@ -2341,16 +2414,18 @@
             <th class="axis"><span class="thc"><span class="slot"></span>{axis}</span></th>
           {/each}
           <th><span class="thc">
-            <span class="slot">{#if occs.length && staged}{@render badge(occs, "every occupancy")}{:else if occs.length}<input type="checkbox" class="vary"
+            <span class="slot">{#if occs.length}<input type="checkbox" class="vary"
               checked={occState === true} use:indeterminate={occState} disabled={busy}
               aria-label="refine every occupancy"
-              onclick={(e) => setVary(occs, (e.currentTarget as HTMLInputElement).checked)} />{/if}</span>Occ
+              onclick={(e) => setVary(occs, (e.currentTarget as HTMLInputElement).checked)}
+              title={occState === true ? "Stop refining every occupancy" : "Refine every occupancy"} />{/if}</span>Occ
           </span></th>
           <th><span class="thc">
-            <span class="slot">{#if bisos.length && staged}{@render badge(bisos, "every Biso")}{:else if bisos.length}<input type="checkbox" class="vary"
+            <span class="slot">{#if bisos.length}<input type="checkbox" class="vary"
               checked={bisoState === true} use:indeterminate={bisoState} disabled={busy}
               aria-label="refine every Biso"
-              onclick={(e) => setVary(bisos, (e.currentTarget as HTMLInputElement).checked)} />{/if}</span>Biso Å²
+              onclick={(e) => setVary(bisos, (e.currentTarget as HTMLInputElement).checked)}
+              title={bisoState === true ? "Stop refining every Biso" : "Refine every Biso"} />{/if}</span>Biso Å²
           </span></th>
         </tr>
       </thead>
@@ -2409,10 +2484,7 @@
             <!-- an anisotropic atom's U^ij is a child of its atom (the
                  maintainer, 2026-12-19): its head is a group's head, once
                  indented, with the chevron in the gutter, the box that
-                 frees every element the site allows, and the free count. The
-                 box stays in plan mode, where a group's gives way to its
-                 stage's badge, since it stands in for the atom's Biso box,
-                 which stays (WP-2388). The matrix opens beside it (WP-2214
+                 frees every element the site allows, and the free count. The matrix opens beside it (WP-2214
                  row 130), its rows and columns under x, y and z. The upper
                  triangle only, since U is symmetric by definition. Each
                  element is named, a free one carries its number and a tied
@@ -2429,12 +2501,14 @@
                     onclick={(e) => toggleMenu({ kind: "adp", phase: item.phase, atom: atom.index,
                       path: atom.path, at: below(e.currentTarget), anchor: e.currentTarget })}
                     >{@render dots()}</button><button class="pick ut" aria-expanded={shown}
-                    aria-label="{atom.label} Uij" onclick={() => toggleOpen(foldKey)}><span class="chev"
+                    aria-label="{atom.label} Uij" onclick={() => toggleOpen(foldKey)}
+                    title={shown ? "Fold the six Uij" : "Show the six Uij"}><span class="chev"
                     class:down={shown} aria-hidden="true">›</span><span>U<sub>ij</sub></span></button>{/if}</td>
                 <td colspan="3">{#if r === 0}<span class="cv">{#if tensor.length}<input type="checkbox" class="vary"
                   checked={tensorState === true} use:indeterminate={tensorState} disabled={busy}
                   aria-label="refine {atom.label}'s whole Uij"
-                  onclick={(e) => setVary(tensor, (e.currentTarget as HTMLInputElement).checked)} />{/if}<span
+                  onclick={(e) => setVary(tensor, (e.currentTarget as HTMLInputElement).checked)}
+                  title={tensorState === true ? "Stop refining all of this Uij" : "Refine all of this Uij"} />{/if}<span
                   class="muted">{freeIn(adp.dofs)}</span></span>{/if}</td>
                 {#if shown}
                   {#each line as at, j (j)}
@@ -2472,7 +2546,8 @@
   <header>
     <div class="qrow">
       <input id="param-filter" placeholder="Filter, for example biso or Ca1"
-        bind:value={query} disabled={!rows.length} />
+        bind:value={query} disabled={!rows.length}
+        title={tip("Show only the parameters whose name matches", "filter")} />
       <span class="muted count">{nFree} free of {rows.length}</span>
       <button class="ib" aria-label="Free or fix" aria-haspopup="menu"
         aria-expanded={menu?.kind === "filter"} disabled={!rows.length}
@@ -2483,12 +2558,12 @@
     <!-- a link per band, as the prototype's: a jump asks to move the view -->
     <nav class="jump" aria-label="Go to">
       {#each tree as section (section.key)}
-        <button class="link" onclick={() => jumpTo(section.key)}>{section.title}</button>
+        <button class="link" onclick={() => jumpTo(section.key)} title={`Go to ${section.title}`}>{section.title}</button>
       {/each}
       <!-- the empty User variables band has a heading, so it has a link too
            (the maintainer, round 3, 2026-12-18) -->
       {#if varsBandShown}
-        <button class="link" onclick={() => jumpTo("vars")}>User variables</button>
+        <button class="link" onclick={() => jumpTo("vars")} title="Go to User variables">User variables</button>
       {/if}
     </nav>
   </header>
@@ -2498,7 +2573,7 @@
   <div class="scroller" bind:this={scroller} onscroll={scrolled} style:--inkw="{inkWidth + 1}ch">
     {#if structure && !(structure.phases ?? []).length && rows.length}
       <p class="muted pad">No phase yet. <button class="link" disabled={!!structuralWait}
-        onclick={() => cifInput?.click()}>Add one from a CIF…</button></p>
+        onclick={() => cifInput?.click()} title="Read a phase from a CIF">Add one from a CIF…</button></p>
     {/if}
     {#if loading && !rows.length}
       <p class="muted pad">Loading the table…</p>
@@ -2510,19 +2585,38 @@
       {#each tree as section, si (section.key)}
         <span class="anc" data-anchor={section.key}></span>
         <div class="band" class:first={si === 0} data-section={section.key}>
-          <button class="pick bt" aria-expanded={isOpen(section.key)} onclick={() => toggleOpen(section.key)}>
-            <span class="chev" class:down={isOpen(section.key)} aria-hidden="true">›</span>
-            <!-- one run of text, so the name, the symbol and the system share a
-                 baseline (the maintainer, 2026-12-02); flex items of their own,
-                 each was centred on its own box and the symbol sat 3 px high -->
-            <span class="run"><span class="title">{section.title}</span>{#if section.spaceGroup}<SymbolText
-              symbol={section.spaceGroup} />{/if}{#if section.system}<span class="muted">{section.system}</span>{/if}</span>
-          </button>
+          <!-- on one baseline (the maintainer, 2026-12-02) -->
+          <div class="lead">
+            <button class="pick bt" aria-expanded={isOpen(section.key)} onclick={() => toggleOpen(section.key)}
+              title="{isOpen(section.key) ? "Fold" : "Unfold"} {section.title}">
+              <span class="chev" class:down={isOpen(section.key)} aria-hidden="true">›</span>
+              <span class="title">{section.title}</span>
+            </button>
+            {#if section.kind === "phase" && section.spaceGroup}
+              <button class="mbtn sgb" aria-haspopup="dialog" aria-expanded={sgFor === phaseOf(section)}
+                aria-label="{section.title} space group, {section.spaceGroup}"
+                title={structuralWait || "Change the space group"}
+                onclick={() => openSpaceGroup(phaseOf(section))}>
+                <span class="run"><SymbolText symbol={section.spaceGroup} />{#if section.system}<span
+                  class="muted">{section.system}</span>{/if}</span>{@render down()}</button>
+            {/if}
+          </div>
+          <span class="sp"></span>
+          {#if section.kind === "phase" && methodWord(methods[phaseOf(section)])}
+            {@const phase = phaseOf(section)}
+            <button class="mbtn method" aria-haspopup="menu"
+              aria-expanded={menu?.kind === "method" && menu.phase === phase}
+              aria-label="{section.title} method, {methodWord(methods[phase])}"
+              title="Fit this phase by Rietveld or Pawley"
+              onclick={(e) => toggleMenu({ kind: "method", phase,
+                at: below(e.currentTarget, true), anchor: e.currentTarget })}>
+              {methodWord(methods[phase])}{@render down()}</button>
+          {/if}
           <span class="muted nfree">{freeCount(section)} free</span>
           {#if section.kind === "phase"}
             <button class="ib" aria-label="{section.title} actions" aria-haspopup="menu"
               aria-expanded={menu?.kind === "phase" && menu.phase === phaseOf(section)}
-              title="Rename, change the space group, add an atom"
+              title="Rename, add an atom, replace from a CIF"
               onclick={(e) => toggleMenu({ kind: "phase", phase: phaseOf(section),
                 at: below(e.currentTarget, true), anchor: e.currentTarget })}>{@render dots()}</button>
           {:else if section.kind === "instrument"}
@@ -2557,6 +2651,7 @@
 
 {#if menu}
   <Menu at={menu.at} label={menu.kind === "filter" ? "Free or fix" : menu.kind === "phase" ? "Phase"
+    : menu.kind === "method" ? "Method"
     : menu.kind === "instrument" ? "Instrument" : "Atom"}
     anchor={menu.anchor} items={menuItems} onchoose={chooseMenu} onclose={() => (menu = null)} />
 {/if}
@@ -2578,7 +2673,7 @@
 {/if}
 
 <input type="file" accept=".cif" class="filepick" bind:this={cifInput} onchange={replaceFromCif}
-  tabindex="-1" aria-hidden="true" />
+  tabindex="-1" aria-hidden="true" title="Replace the phase with one from a CIF" />
 
 {#if editor}
   <input class="editor" class:mono={!nameOpen} class:fx={formulaOn} bind:this={editorInput} bind:value={editorText}
@@ -2589,7 +2684,8 @@
     style:height="{editor.height}px"
     onkeydown={editorKey} onblur={editorBlur} oninput={editorInputEvent}
     onkeyup={editorMoved} onclick={editorMoved} autocomplete="off" spellcheck="false"
-    aria-label={nameOpen ? NAME.exec(editor.keys[0])![4] : "value"} />
+    aria-label={nameOpen ? NAME.exec(editor.keys[0])![4] : "value"}
+    title={tip("Type a value, or = and a formula", "enter")} />
   <!-- an atom's name has no settings, so its popover holds a refusal alone -->
   {#if !nameOpen || editor.error}
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
@@ -2616,7 +2712,8 @@
             onclick={toggleFormula}>=</button>
           {#if userTied}
             <span class="grow"></span>
-            <button class="ghost" onclick={() => untieRow(editRow!.path)}>Untie</button>
+            <button class="ghost" onclick={() => untieRow(editRow!.path)}
+              title="Remove the formula and keep the value">Untie</button>
           {/if}
         </div>
       {/if}
@@ -2648,17 +2745,20 @@
           <div class="pp">
             <span class="pl">Limits</span>
             <input class="vi mono" aria-label="lower limit" placeholder="none" value={pair[0] ?? ""}
-              onchange={(e) => setVariableLimit(0, (e.currentTarget as HTMLInputElement).value)} />
+              onchange={(e) => setVariableLimit(0, (e.currentTarget as HTMLInputElement).value)}
+              title="Never let the value go below this" />
             <span class="muted">to</span>
             <input class="vi mono" aria-label="upper limit" placeholder="none" value={pair[1] ?? ""}
-              onchange={(e) => setVariableLimit(1, (e.currentTarget as HTMLInputElement).value)} />
+              onchange={(e) => setVariableLimit(1, (e.currentTarget as HTMLInputElement).value)}
+              title="Never let the value go above this" />
           </div>
           {@render followedBy(editRow.path)}
         {/if}
         <div class="pp">
           <span class="pl muted">User variable</span>
           <span class="grow"></span>
-          <button class="ghost" onclick={() => removeVariable(editRow!.path)}>Delete variable</button>
+          <button class="ghost" onclick={() => removeVariable(editRow!.path)}
+            title="Delete the variable. What followed it keeps its value.">Delete variable</button>
         </div>
       {:else if formulaOn}
         <!-- the formula's rule in short sentences, with examples built from
@@ -2675,23 +2775,27 @@
         <div class="pp">
           <span class="pl">Limits</span>
           <input class="vi mono" aria-label="lower limit" placeholder="none" value={pair[0] ?? ""}
-            onchange={(e) => setLimit(0, (e.currentTarget as HTMLInputElement).value)} />
+            onchange={(e) => setLimit(0, (e.currentTarget as HTMLInputElement).value)}
+            title="Never let the value go below this" />
           <span class="muted">to</span>
           <input class="vi mono" aria-label="upper limit" placeholder="none" value={pair[1] ?? ""}
-            onchange={(e) => setLimit(1, (e.currentTarget as HTMLInputElement).value)} />
+            onchange={(e) => setLimit(1, (e.currentTarget as HTMLInputElement).value)}
+            title="Never let the value go above this" />
           <span class="unit muted">{unitOf(editRow)}</span>
         </div>
         <div class="pp">
           <label class="pl"><input type="checkbox" class="vary" checked={restraint !== null}
-            onchange={(e) => toggleRestrain(editRow!, (e.currentTarget as HTMLInputElement).checked)}
+            onchange={(e) => toggleRestrain(editRow!, (e.currentTarget as HTMLInputElement).checked)} title={restraint === null ? "Pull the value towards a target as it refines" : "Remove the restraint"}
             />Restrain</label>
           <input class="vi mono" aria-label="restraint target" disabled={restraint === null}
             value={restraint?.target ?? ""}
-            onchange={(e) => editRestraint(editRow!, "target", (e.currentTarget as HTMLInputElement).value)} />
+            onchange={(e) => editRestraint(editRow!, "target", (e.currentTarget as HTMLInputElement).value)}
+            title="Set the value the restraint pulls towards" />
           <span class="muted">±</span>
           <input class="vi mono" aria-label="restraint sigma" disabled={restraint === null}
             value={restraint?.sigma ?? ""}
-            onchange={(e) => editRestraint(editRow!, "sigma", (e.currentTarget as HTMLInputElement).value)} />
+            onchange={(e) => editRestraint(editRow!, "sigma", (e.currentTarget as HTMLInputElement).value)}
+            title="Set how far from the target the value may sit. Smaller pulls harder." />
         </div>
         {@render followedBy(editRow.path)}
       {:else}
@@ -2701,9 +2805,9 @@
     {/if}
     {#if editor.error}<div class="pp bad" role="alert"><span>{editor.error}
       {#if editor.offer?.kind === "create"}{@const name = editor.offer.name}<button class="link"
-        onclick={() => createOffered(name)}>Create {name}</button>{/if}
+        onclick={() => createOffered(name)} title={`Add ${name} to your variables`}>Create {name}</button>{/if}
       {#if editor.offer?.kind === "make"}{@const path = editor.offer.path}<button class="link"
-        onclick={() => makeOffered(path)}>Make {formulaName(path, names)} a user variable</button>{/if}
+        onclick={() => makeOffered(path)} title="Give this parameter a name a formula can use">Make {formulaName(path, names)} a user variable</button>{/if}
     </span></div>{/if}
   </div>
   {/if}
@@ -2803,11 +2907,17 @@
     margin-top: 0;
   }
 
+  .lead {
+    display: flex;
+    align-items: baseline;
+    min-width: 0;
+  }
+
   .bt {
     display: flex;
     align-items: center;
     gap: 8px;
-    flex: 1 1 auto;
+    flex: 0 1 auto;
     min-width: 0;
     min-height: 42px;
     padding-left: 8px;
@@ -2819,27 +2929,62 @@
     color: var(--fg);
   }
 
-  .bt .run {
-    min-width: 0;
+  /* the whole band folds the section: the fold button's box covers it, and
+     the band's other buttons stand on top */
+  .bt::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
+
+  .band button:not(.bt) {
+    position: relative;
+    z-index: 1;
+  }
+
+  .band .mbtn {
+    flex: none;
+    white-space: nowrap;
+  }
+
+  .band .mbtn .caret {
+    flex: none;
+    width: 12px;
+    height: 12px;
+    fill: none;
+    stroke: var(--muted);
+    stroke-width: 1.4;
   }
 
   /* the space group and the crystal system after the name, at the words' size,
-     one step of space after the word before (WP-2246 § Rulings) */
-  .bt :global(.sg) {
-    margin-left: var(--s3);
-    font-size: var(--text);
+     one step of space between them (WP-2246 § Rulings) */
+  /* short of room, the crystal system gives way first and the name after it,
+     each cut with an ellipsis: they were drawn one over the other (WP-2410) */
+  .band .sgb {
+    flex: 0 1000 auto;
+    min-width: 9ch;
   }
 
-  .bt .muted {
+  .sgb .run,
+  .bt .title {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .sgb .muted {
     margin-left: var(--s3);
-    font-size: var(--text);
-    font-weight: 400;
     color: color-mix(in srgb, var(--fg) 82%, var(--muted));
   }
 
   .nfree {
     white-space: nowrap;
     color: color-mix(in srgb, var(--fg) 82%, var(--muted));
+  }
+
+  .band .sp {
+    flex: 1 1 0;
   }
 
   .ibslot {

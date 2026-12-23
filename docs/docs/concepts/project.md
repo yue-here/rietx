@@ -49,9 +49,15 @@ They are settings, so they live in `project.json`, and a history node does not r
 An interval whose start is above its end is refused, not reordered.
 Outside a project, set `PatternData.excluded_regions` on the pattern instead.
 
-## Opening a project changes it
+## One writer at a time
 
-`Project.open` resumes at the last history node and appends a line to the history saying so.
-No way to open a project is read-only.
-To look at one without changing it, run `rietx gui my_sample.rex --scratch`, which works on a copy in a temporary directory.
+Opening a project writes nothing, so any number of programs can read one.
+Only one can write it, because each step of the history is numbered from the one before.
+A window holds its project for as long as it is open, and a script holds one while it fits.
+Everyone else reads, or works in a copy: `rietx gui my_sample.rex --scratch` opens one in a temporary directory.
+[Who may write](../reference/project.md#who-may-write) gives what a second writer is told.
+
+`Project.open(path, read_only=True)` refuses `save`, `fit` and `run_stage`, also through its `refinement`, so a script that only looks cannot write by mistake.
+`rietx gui my_sample.rex --watch` is a window that only looks.
+
 To share a project, copy the whole directory.

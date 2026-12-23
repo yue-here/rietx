@@ -66,7 +66,10 @@ inherits `rcond`'s tier, the 2 is tiered on its own evidence).
    tested it, or the same choice made *by default* in an established Rietveld
    program. The programs are the seven rietx-bench runs: GSAS-II, FullProf, TOPAS,
    RIETAN-FP, BGMN, MAUD and EasyDiffraction (widened from the first three on
-   2026-10-21). A row resting on a program default names the programs it checked and what
+   2026-10-21). For indexing alone, DICVOL, ITO, TREOR and McMaille count too, where the
+   program makes the same choice and its manual or source has been read (ruled 2026-12-22,
+   WP-2007). A number that is part of a score there and a pass mark here is not the same
+   choice. A row resting on a program default names the programs it checked and what
    each does by default. The programs disagree, and a program that does otherwise by
    default (a dissenter) does not move a statistic, threshold or default off tier 2.
    Where they differ, rietx chooses by its design rules from inside the range of existing
@@ -846,9 +849,16 @@ reverse it knowing what it would be giving up.
   2026-11-03), so B1's rows cover them as well. The batch had proposed a tier-3 hand row
   for that hold, before the alignment landed. `MultiHistogramRefinement.fit:weights`
   (`None`, read as 1.0 for every histogram) takes a hand row at tier 1: under unit weights the joint χ² is the sum of the
-  histograms' own. `SharingMap.is_shared`'s default is not settled here. Its tier needs a
-  survey of what each program shares across histograms by default, and
-  `docs/practice.md` has none.
+  histograms' own. `SharingMap.is_shared`'s default was not settled here. Its tier needed a
+  survey of what each program shares across histograms by default. Settled by Claude
+  2026-12-20 under this record's tier-2 clause, on that survey (`docs/practice.md` § What a
+  joint fit shares across patterns) and a blind check that picked the same: a hand row at
+  tier 2, ambiguity 3. Every part of the split has a program that makes it by default.
+  MAUD shares the specimen terms as rietx does, and four programs keep the scale per pattern. GSAS-II, FullProf and TOPAS keep size, microstrain and preferred
+  orientation per pattern, and FullProf and TOPAS the cell. Preferred orientation across two
+  mounts was brought to the maintainer separately (WP-2003's handover of 2026-12-20).
+  **Ruled by Yue 2026-12-22:** it is per pattern by default, since the same powder sits
+  differently in different holders (WP-2003's handover of that day).
 - **Three items from the same pass, answered 2026-11-22.** They waited on the maintainer
   from 2026-11-21.
 

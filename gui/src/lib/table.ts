@@ -14,6 +14,8 @@
  * sent as N globs and would bury the history log under N nodes.
  */
 
+import { put } from "./pending";
+
 export interface TieSpec {
   sources?: string[];
   coefficients?: number[];
@@ -86,6 +88,14 @@ export function normalize(rows: readonly any[]): ParamRow[] {
   }));
 }
 
+/** The rows as a panel of refine boxes draws them: one the method holds is not
+ * free, whatever its stored tick says. A switch to Pawley keeps the ticks of
+ * the atoms and the scale for the switch back (WP-2393), and drawn as they are
+ * stored they read as parameters the next run refines. */
+export function panelRows(rows: readonly any[]): ParamRow[] {
+  return normalize(rows).map((row) => (row.mode_fixed && row.vary ? { ...row, vary: false } : row));
+}
+
 /** Which reason holds this row, as a class name — or "" if free.
  *
  * Read off the row's own flags in `ParameterRow.held_because`'s order, and kept
@@ -149,11 +159,9 @@ export function varyOf(row: ParamRow, edits: ReadonlyMap<string, boolean>): bool
  * box clicked twice has nothing to apply — `set_vary` would record a node
  * saying nothing. */
 export function varyEdit(edits: ReadonlyMap<string, boolean>, row: ParamRow,
-                         checked: boolean): Map<string, boolean> {
-  const next = new Map(edits);
-  if (checked === row.vary) next.delete(row.path);
-  else next.set(row.path, checked);
-  return next;
+                         checked: boolean,
+                         sent?: ReadonlyMap<string, boolean>): Map<string, boolean> {
+  return put(edits, row.path, checked, checked === row.vary, sent);
 }
 
 /**

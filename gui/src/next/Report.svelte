@@ -36,6 +36,8 @@
   let {
     head = null,
     busy = false,
+    applying = false,
+    watching = false,
     shown = true,
     chi2 = null,
     diagnostics = [],
@@ -48,6 +50,11 @@
   }: {
     head?: string | null;
     busy?: boolean;
+    /** the window's edits are on their way: a step taken now would move what
+     *  they, or the run after them, start from (WP-2378) */
+    applying?: boolean;
+    /** another process refines: `busy` for good, and every finished step reads */
+    watching?: boolean;
     /** whether the tab is up: the report is read only then */
     shown?: boolean;
     /** the last result's χ², for the observed Δχ² of an applied action */
@@ -99,15 +106,21 @@
       ? applied.chi2_before - chi2 : null);
 
   $effect(() => {
-    const at = head, up = shown, running = busy;
+    const at = head, up = shown, running = busy && !watching;
     // idle only: Layers 1-2 read the compiled model a stage would be
     // rewriting, so mid-run the route 409s and the tab keeps what it has
     if (!up || running || at === readAt) return;
+    // a watched fit moves the head every stage, faster than a report is made:
+    // one read at a time, then the newest
+    if (watching && loading) return;
     void load(at);
   });
 
+  let loading = $state(false);
+
   async function load(at: string | null) {
     readAt = at;
+    loading = true;
     const mine = ++loadSeq;
     try {
       const payload = await api.report();
@@ -127,6 +140,8 @@
       } else {
         loadError = (exc as Error).message;
       }
+    } finally {
+      loading = false;
     }
   }
 
@@ -187,7 +202,7 @@
     {#each read as d, i (`${i}:${d.code}`)}
       {@const under = underNote(d)}
       <details class="fitdiag readdiag" open={d.full === true}>
-        <summary>
+        <summary title="Show or hide the details">
           <span class={diagnosticTone(d.level)}>{d.level}</span>
           <span><Help for="diagnostics:{d.code}">{d.code}</Help></span>
           {#if under}<span class="muted">{under}</span>{/if}
@@ -200,9 +215,8 @@
   </div>{/if}
 
   {#if !report}
-    <!-- a checkout (Undo among them) clears the fit server-side, so the
-         empty state says how to get one back (today's panel's sentence) -->
-    <p class="muted line1">{empty ? "No fit to report on. After a checkout, refine again to get one."
+    <!-- before any fit, or after an edit was applied -->
+    <p class="muted line1">{empty ? "No fit to report on. Refine to get one."
       : loadError ? "" : "Loading the report…"}</p>
   {:else}
     {@const hl = h!}
@@ -238,7 +252,7 @@
       {#each fitDiagnostics as d, i (`${i}:${d.code}`)}
         {@const under = underNote(d)}
         <details class="fitdiag" open={d.full === true}>
-          <summary>
+          <summary title="Show or hide the details">
             <span class={diagnosticTone(d.level)}>{d.level}</span>
             <span><Help for="diagnostics:{d.code}">{d.code}</Help></span>
             {#if under}<span class="muted">{under}</span>{/if}
@@ -269,8 +283,8 @@
           {#if tt}
             <button class="link mono" title="Frame where this was measured" onclick={() => frame(tt[0], tt[1])}>{tt[0].toFixed(2)}°</button>
           {/if}
-          {#if arm?.can_apply}
-            <button class="ghost" disabled={busy} title={arm.api_call ?? ""}
+          {#if arm?.can_apply && !watching}
+            <button class="ghost" disabled={busy} title={`Apply this change${arm.api_call ? `\n${arm.api_call}` : ""}`}
               onclick={() => apply(row.action.kind, row.action.parameter_paths, arm.api_call ?? "")}>Apply</button>
           {/if}
         </div>
@@ -324,7 +338,7 @@
     <!-- Layer 1's per-region coefficients: reading them needs to know what a
          gate is, so they sit behind a disclosure (row 171) -->
     <details class="advanced" bind:open={advanced}>
-      <summary>Advanced</summary>
+      <summary title="Show or hide the detailed evidence">Advanced</summary>
       {#if report.trends?.length}
         <h3>Trends</h3>
         {#each report.trends as trend (trend.observable)}
@@ -372,7 +386,7 @@
     <span>Applied {applied.kind}</span>
     <span class="muted">Δχ² predicted <span class="mono tabular">{applied.predicted === null ? "—" : applied.predicted.toPrecision(4)}</span>,
       observed <span class="mono tabular">{observed === null ? "running…" : observed.toPrecision(4)}</span></span>
-    <button class="ghost" disabled={busy} onclick={undo}
+    <button class="ghost" disabled={busy || applying} onclick={undo}
       title="Go back to where the project stood before the action">Undo</button>
     <button class="ib" aria-label="Dismiss" title="Dismiss" onclick={() => (applied = null)}>
       <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" /></svg>

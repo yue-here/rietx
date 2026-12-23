@@ -31,7 +31,7 @@
   import type { HelpCorpus } from "../lib/help";
   import { resolve as helpEntry } from "../lib/help";
   import {
-    type Stage, Undo, dropIndex, moveStage, newStageName, planDiffers, resolvedPrefix, slideOffset,
+    type Stage, Undo, asStored, dropIndex, moveStage, newStageName, planDiffers, resolvedPrefix, slideOffset,
   } from "../lib/plan";
   import type { PlanDraft } from "../lib/recovery";
   import { STAGE_INT_WORDS, STAGE_NULLABLE_WORDS, STAGE_WORDS } from "../lib/rxt";
@@ -41,11 +41,13 @@
     type PickOption, type PlanRow, type PresetRow, freeBy, globName, matchesQuery, namedIn, pct, pickOptions,
     presetItems, presetRefusal, withGlob,
   } from "./plan";
+  import { tip } from "../lib/keys";
 
   let {
     mode = "rietveld",
     head = null,
     busy = false,
+    busyWhy = "A run is in flight",
     noPhasesReason = null,
     corpus = null,
     phaseNames = [],
@@ -54,12 +56,13 @@
     onpending = (_edited: boolean) => {},
     onsaved = () => {},
     onedit = () => {},
-    onresolved = (_resolved: any) => {},
     onname = (_name: string) => {},
   }: {
     mode?: string;
     head?: string | null;
     busy?: boolean;
+    /** why an edit waits while `busy` */
+    busyWhy?: string;
     /** why a run is refused right now (the shell's sentence, WP-1207), or null */
     noPhasesReason?: string | null;
     corpus?: HelpCorpus | null;
@@ -75,7 +78,6 @@
     onedit?: () => void;
     /** `GET /api/plan/resolve`'s answer for the plan the project holds, each
      *  time it is read: the Parameters panel's stage badges read it */
-    onresolved?: (resolved: any) => void;
     /** the name of the plan the project holds, for the action bar's choice */
     onname?: (name: string) => void;
   } = $props();
@@ -268,26 +270,20 @@
     load();
   });
 
-  $effect(() => {
-    onresolved(resolved);
-  });
-
   /** The Text tab applied another plan, which moves no head: read it again. */
   export function reread() {
     void load();
   }
 
-  /** A stage badge in the Parameters panel was pressed: select that stage
-   *  and bring it into view (the badge asks to jump, so the scroll may move). */
-  export async function show(index: number) {
-    if (index < 0 || index >= stages.length) return;
-    selected = index;
-    await tick();
-    list?.querySelector(`.stg[data-stage="${index}"]`)?.scrollIntoView({ block: "nearest" });
-  }
+  /** The plan on screen as the last request left it. An edit since then differs. */
+  let asSent = "";
 
-  async function put(body: Record<string, unknown>): Promise<boolean> {
+  /** Store a plan, and bring the stored one up on screen: with `picked`, as one
+   *  undo step. A plan edited while the request was on its way stays on screen
+   *  instead, pending over the stored one. False when the server refused it. */
+  async function put(body: Record<string, unknown>, picked = false): Promise<boolean> {
     ++generation;
+    asSent = JSON.stringify(snapshot());
     let payload: any;
     try {
       payload = await api.putPlan(body);
@@ -299,8 +295,22 @@
     }
     saved = payload.plan.stages;
     savedGuard = payload.plan.correlation_guard;
-    stages = structuredClone(payload.plan.stages);
-    guard = payload.plan.correlation_guard;
+    const before = snapshot();
+    if (JSON.stringify(before) === asSent) {
+      stages = structuredClone(payload.plan.stages);
+      guard = payload.plan.correlation_guard;
+      asSent = JSON.stringify(snapshot());
+      if (picked) {
+        history.record(before);
+        typing = "";
+        undoTick += 1;
+        onedit();
+      }
+    } else if (body.plan) {
+      const fill = asStored((body.plan as { stages: Stage[] }).stages, payload.plan.stages);
+      stages = fill(before.stages);
+      history.rewrite((held) => ({ ...held, stages: fill(held.stages) }));
+    }
     extra = otherFields(payload.plan);
     preset = payload.preset;
     error = "";
@@ -325,17 +335,14 @@
   }
 
   /** Load a saved plan into the project, as a preset pick does: one undo step. */
-  async function pickSaved(name: string) {
-    const before = snapshot();
-    if (await put({ saved: name })) {
-      const plan = { ...extra, stages: $state.snapshot(stages), correlation_guard: guard };
-      say("call", `p.doc.plan = rx.PlanSpec(stages=[${stages.length}], correlation_guard=${guard})  # ${JSON.stringify(name)}`,
+  async function pickSaved(name: string): Promise<boolean> {
+    const held = await put({ saved: name }, true);
+    if (held) {
+      const plan = { ...extra, stages: $state.snapshot(saved), correlation_guard: savedGuard };
+      say("call", `p.doc.plan = rx.PlanSpec(stages=[${saved.length}], correlation_guard=${savedGuard})  # ${JSON.stringify(name)}`,
           `p.doc.plan = rx.PlanSpec.model_validate_json(${JSON.stringify(JSON.stringify(plan))})`);
-      history.record(before);
-      typing = "";
-      undoTick += 1;
-      onedit();
     }
+    return held;
   }
 
   /** Save as new plan…: the name form, beside the menu that opened it. */
@@ -371,16 +378,13 @@
     }
   }
 
-  async function pick(name: string) {
-    const before = snapshot();
-    if (await put({ preset: name })) {
-      say("call", `p.doc.plan = rx.PlanSpec.from_plan(resolve_plan(${JSON.stringify(name)}, p.doc.mode))`,
-          `p.doc.plan = rx.PlanSpec.from_plan(rx.strategy.staged.resolve_plan(${JSON.stringify(name)}, p.doc.mode))`);
-      history.record(before);
-      typing = "";
-      undoTick += 1;
-      onedit();
+  async function pick(name: string): Promise<boolean> {
+    const held = await put({ preset: name }, true);
+    if (held) {
+      say("call", `p.doc.plan = rx.PlanSpec.from_plan(resolve_plan(${JSON.stringify(name)}, ${JSON.stringify(mode)}))`,
+          `p.doc.plan = rx.PlanSpec.from_plan(rx.strategy.staged.resolve_plan(${JSON.stringify(name)}, ${JSON.stringify(mode)}))`);
     }
+    return held;
   }
 
   /** The action bar's Apply: store the plan on screen. True when there was
@@ -601,23 +605,50 @@
     menu = { kind: "stage", index, at, anchor: null };
   }
 
-  const runWhy = $derived(busy ? "A run is in flight" : noPhasesReason ?? "");
+  const runWhy = $derived(busy ? busyWhy : noPhasesReason ?? "");
+
+  /** The plans to choose from: this tab's menu and the action bar's both list them. */
+  const planRows = $derived.by<MenuLine[]>(() => {
+    const mine: MenuLine[] = savedPlans.map((p) => ({
+      id: `saved:${p.name}`, label: p.name, radio: true,
+      checked: !edited && named?.name === p.name, disabled: busy,
+      title: `A plan you saved, with ${p.plan.stages.length} stage${p.plan.stages.length === 1 ? "" : "s"}`,
+    }));
+    // two groups, each under its heading (the maintainer, 2026-12-18); "Saved plans" only
+    // while a saved plan exists
+    return [
+      ...(mine.length ? [{ heading: "Saved plans" }, ...mine] : []),
+      { heading: "Built-in plans" },
+      ...presetItems(presets, { mode, busy, current: edited ? null : preset, held: preset }),
+    ];
+  });
+
+  export function planChoices(): MenuLine[] {
+    return planRows;
+  }
+
+  /** Ask again what the project can use, as each opening of a plan menu does. */
+  export function rereadChoices() {
+    void refreshPresets();
+  }
+
+  /** Hold the plan a row of `planChoices` names. False where it was refused,
+   *  with the reason on this tab. */
+  export async function choosePlan(id: string): Promise<boolean> {
+    if (id.startsWith("saved:")) return pickSaved(id.slice("saved:".length));
+    const name = id.slice("preset:".length);
+    // a greyed plan is refused with the reason its hover gave
+    const why = presetRefusal(presets, name, preset);
+    if (why) error = why;
+    return why ? false : pick(name);
+  }
 
   const menuItems = $derived.by<MenuLine[]>(() => {
     const m = menu;
     if (!m) return [];
     if (m.kind === "plan") {
-      const mine: MenuLine[] = savedPlans.map((p) => ({
-        id: `saved:${p.name}`, label: p.name, radio: true,
-        checked: !edited && named?.name === p.name, disabled: busy,
-        title: `A plan you saved, with ${p.plan.stages.length} stage${p.plan.stages.length === 1 ? "" : "s"}`,
-      }));
-      // two groups, each under its heading (the maintainer, 2026-12-18); "Saved plans" only
-      // while a saved plan exists
       return [
-        ...(mine.length ? [{ heading: "Saved plans" }, ...mine] : []),
-        { heading: "Built-in plans" },
-        ...presetItems(presets, { mode, busy, current: edited ? null : preset, held: preset }),
+        ...planRows,
         "-",
         { id: "save-as", label: "Save as new plan…", disabled: !!savedRefused,
           title: savedRefused ?? "Keep the plan on screen under a name, for every project" },
@@ -643,14 +674,7 @@
     if (!m) return;
     menu = null;
     if (m.kind === "plan") {
-      if (id.startsWith("preset:")) {
-        const name = id.slice("preset:".length);
-        // a greyed plan is refused with the reason its hover gave
-        const why = presetRefusal(presets, name, preset);
-        if (why) error = why;
-        else void pick(name);
-      }
-      else if (id.startsWith("saved:")) void pickSaved(id.slice("saved:".length));
+      if (id.startsWith("preset:") || id.startsWith("saved:")) void choosePlan(id);
       else if (id === "save-as") naming = { at: m.at };
       else if (id === "delete-saved") void deleteSaved();
       else if (id === "revert") revert();
@@ -896,7 +920,7 @@
             <span class="badge">{index + 1}</span>
             <input class="sn" value={stage.name} disabled={busy} aria-label="Name of stage {index + 1}"
               oninput={(event) => rename(index, (event.currentTarget as HTMLInputElement).value)}
-              onfocus={() => (selected = index)} onblur={() => (typing = "")} />
+              onfocus={() => (selected = index)} onblur={() => (typing = "")} title="Rename the stage" />
             {#if step}
               <button class="facts" aria-expanded={open.has(index)}
                 title={open.has(index) ? "Hide what this stage frees" : "Show what this stage frees"}
@@ -1026,9 +1050,9 @@
     {#if setAside.length}
       <div class="aside">
         <button class="facts" aria-expanded={asideOpen} onclick={() => (asideOpen = !asideOpen)}
-          title="The staged plan starts from a table where nothing is free, so it holds these. Run this stage keeps them free.">
+          title="No stage of this plan frees these. Run plan does not start while a parameter you ticked is among them. Refine ticked refines them.">
           {@render chev(asideOpen)}
-          <span class="muted">{current ? `${setAside.length} you freed by hand, held by the plan` : "Freed by hand: not applied"}</span>
+          <span class="muted">{current ? `${setAside.length} ticked, freed by no stage` : "Ticked, freed by no stage: not applied"}</span>
         </button>
         {#if asideOpen && current}
           <ul class="mono">{#each setAside as path (path)}<li>{path}</li>{/each}</ul>
@@ -1055,12 +1079,13 @@
     style="left: {p.left}px; top: {p.top}px">
     <div class="segmented" role="radiogroup" aria-label="Free or fix">
       <button role="radio" aria-checked={p.side === "free"} class:on={p.side === "free"}
-        onclick={() => (picker && (picker.side = "free"))}>Free</button>
+        onclick={() => (picker && (picker.side = "free"))} title="Choose what this stage frees">Free</button>
       <button role="radio" aria-checked={p.side === "fix"} class:on={p.side === "fix"}
-        onclick={() => (picker && (picker.side = "fix"))}>Fix</button>
+        onclick={() => (picker && (picker.side = "fix"))} title="Choose what this stage fixes">Fix</button>
     </div>
     <input class="q" placeholder="Search, for example biso or cell" aria-label="Search parameters"
-      bind:value={picker.query} onkeydown={pickFirst} />
+      bind:value={picker.query} onkeydown={pickFirst}
+      title={tip("Type to list matching parameters. The first is added.", "enter")} />
     <div class="opts">
       {#each options.typed as option (option.glob)}
         {@const n = noteFor(option)}
@@ -1103,20 +1128,22 @@
       {#if s.index === null}
         <label for="plan-guard">Correlation guard</label>
         <input id="plan-guard" class="textfield mono" type="number" step="0.01" min="0" max="1"
-          bind:value={settings.values.correlation_guard} />
+          bind:value={settings.values.correlation_guard}
+          title="Warn when two parameters are correlated more than this" />
       {:else}
         {#each FIELDS as key (key)}
           <label for="stage-{key}"><Help for="stage_fields:{key}">{titleOf(key)}</Help></label>
           <input id="stage-{key}" class="textfield mono" type="number" step={STAGE_INT_WORDS.includes(key) ? 1 : "any"}
             min={key === "max_iter" ? 1 : undefined} placeholder={STAGE_NULLABLE_WORDS.includes(key) ? "default" : undefined}
-            bind:value={settings.values[key]} />
+            bind:value={settings.values[key]} title="Set this for the stage" />
         {/each}
       {/if}
     </div>
     {#if s.error}<p class="bad">{s.error}</p>{/if}
     <div class="foot">
-      <button type="button" class="ghost" onclick={() => (settings = null)}>Cancel</button>
-      <button type="submit">Done</button>
+      <button type="button" class="ghost" onclick={() => (settings = null)}
+        title={tip("Close without changing anything", "close")}>Cancel</button>
+      <button type="submit" title={tip("Keep these settings", "enter")}>Done</button>
     </div>
   </form>
 {/if}

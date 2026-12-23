@@ -86,7 +86,7 @@ def test_a_phase_below_the_reflection_floor_costs_no_solve(monkeypatch):
     shapes = _counting_lstsq(monkeypatch)
     (row,) = strain_mod.analyse_strain(model, values)
     assert shapes == []
-    assert row.r2 == 0.0
+    assert row.r2 is None              # nothing was read (WP-2348)
     assert not row.detected
     # the count it records is the one the four-step path recorded
     assert row.n_reflections_used == _live_count(model, values, old_weight) < 6
@@ -97,7 +97,12 @@ def test_a_phase_above_the_floor_still_takes_every_gauss_newton_step(monkeypatch
     shapes = _counting_lstsq(monkeypatch)
     strain_mod.analyse_strain(model, values)
     solves = [s for s in shapes if s[0] == len(model.tt)]
-    assert len(solves) == strain_mod._GAUSS_NEWTON_ITERATIONS
+    # the shared steps solve two columns, one amplitude and one Λ for the
+    # phase, before the per-reflection steps (WP-2348)
+    shared = [s for s in solves if s[1] == 2]
+    assert 1 <= len(shared) <= strain_mod._GAUSS_NEWTON_ITERATIONS
+    assert solves[:len(shared)] == shared
+    assert len(solves) - len(shared) == strain_mod._GAUSS_NEWTON_ITERATIONS
 
 
 def test_the_guard_changes_no_answer_above_the_floor():
@@ -331,25 +336,47 @@ def test_correlation_findings_match_the_loop_in_content_and_order():
             == [[(f.code, f.paths, f.value, str(f)) for f in side] for side in want]
 
 
-#: a runaway ceiling, never a timer (``tests/CLAUDE.md`` § Budgets in tests).
-#: The row's two calls, serial, darwin/arm64, three other suites running
-#: (2026-12-09): 0.05-0.07 s over five runs after WP-2356, and 3.7-3.9 s
-#: over two runs before it (WP-2356's handover entry has both)
-CORRELATION_LISTING_CEILING_SECONDS = 1.0
+def _lines_run(call) -> tuple[int, object]:
+    """How many Python lines ``call`` runs, and what it returned.  A loop
+    over pairs shows here at any speed, where a clock reads the machine."""
+    n = 0
+
+    def trace(frame, event, arg):
+        nonlocal n
+        n += event == "line"
+        return trace
+
+    before = sys.gettrace()
+    sys.settrace(trace)
+    try:
+        out = call()
+    finally:
+        sys.settrace(before)
+    return n, out
 
 
 def test_the_correlation_listings_run_in_array_time_at_joint_fit_size():
     """A joint fit lists the pairs of thousands of free paths every stage,
-    and the per-pair Python work was O(p² log p) (WP-2347, A6)."""
-    import time
+    and the per-pair Python work was O(p² log p) (WP-2347, A6).
 
+    Counted, not timed: a 1.0 s ceiling read 1.03 and 2.03 s on two nightlies'
+    macOS runner (WP-2413).  Both listings run the same few hundred lines at
+    any size, so fewer lines than free paths is the bound; the loop they
+    replaced runs one or more per pair, 4.5 million here.
+    """
     n = 3000
     corr = _planted_correlation(n)
     free = [f"p{i}" for i in range(n)]
-    start = time.perf_counter()
-    top = identifiability.top_correlations(corr, free)
-    high, _ = _correlation_findings(corr, free, 0.95)
-    elapsed = time.perf_counter() - start
+    lines_top, top = _lines_run(lambda: identifiability.top_correlations(corr, free))
+    lines_high, (high, _) = _lines_run(
+        lambda: _correlation_findings(corr, free, 0.95))
     assert len(top) == identifiability.TOP_CORRELATIONS_K
     assert len(high) == 8
-    assert elapsed < CORRELATION_LISTING_CEILING_SECONDS
+    assert lines_top < n and lines_high < n
+
+    # the counter does see a loop over pairs
+    m = 60
+    small = _planted_correlation(m)
+    lines_loop, _ = _lines_run(
+        lambda: _top_correlations_sorted(small, free[:m], 5))
+    assert lines_loop > m * (m - 1) // 2
