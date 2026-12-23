@@ -1,6 +1,6 @@
 # WP-2006 — Readers, crystallography and GUI codes, and the dead surface
 
-Milestone: generality · Status: 🔄 2026-12-23 — PR #2192: the readers' rulings and Yue's four of 2026-12-22 built; the two CIF angle constants and the hkl-grid ceiling carry Yue's date, two constants still wait on him, a site listed twice is judged at 0.005 of a cell edge (his ruling), a CIF with embedded reflections reads very slowly (open task), Ruling 15 remains; PR #2524 closed 15 numbers' rows with tests, removed two, and built the export dialog's `.instprm`; `peaklist._MIN_ROWS` and `LINE_DISPERSION_TOL` are open
+Milestone: generality · Status: 🔄 2026-12-23 — PR #2192: the readers' rulings and Yue's four of 2026-12-22 built; the two CIF angle constants and the hkl-grid ceiling carry Yue's date, two constants still wait on him, a site listed twice is judged at 0.005 of a cell edge (his ruling), a CIF with embedded reflections reads very slowly (open task), Ruling 15 remains; PR #2524 closed 15 numbers' rows with tests, removed two, and built the export dialog's `.instprm`; the magnetic and symmetry-mode tolerances: seven closed with tests, eight stay unaudited, ruled by Mike (PR #2554); `peaklist._MIN_ROWS` and `LINE_DISPERSION_TOL` are open
 Track: The audits
 Depends on: 2001
 Priority: P3 2026-10-19 — 2001 closed, so nothing blocks it; expected mostly tier 1 (records of what was done to a file); the fast one
@@ -45,6 +45,12 @@ fails `test_manual_api.py`'s partition until documented as removed, and the comp
 promise stages every break).
 
 ### Inherited
+
+- **2026-12-23, from WP-2416: `LINE_DISPERSION_TOL` and its refusal are gone.** An emission line
+  whose f′ or f″ differs from line 0's by more than 0.5 % of Z has a structure factor of its own
+  (`LINE_SHARE_TOL`). § Rulings 16 has nothing left to approve for the old number. The merge of
+  `main` into PR #2535 dropped the old row and PR #2524's two tests of the refusal.
+  PR #2524's removal of `NEAR_EDGE_EV` stands.
 
 - **2026-12-02, from WP-2238: the "Held for Yue" test in § Rulings is partly answered.** On
   2026-11-28 (issue #1836) Yue gave Mike the call on magnetic readers: "for magnetic readers,
@@ -208,7 +214,8 @@ Pruned 2026-11-17 (part 2's session; the handover entry says why each other entr
 - [ ] `fullprof._USER_B_ATOL_FM`: its named test needs a FullProf 8.20 run.
 - [ ] `peaklist._MIN_ROWS`: say so when a `.pks` or `.udi` opens as a scan, then its tier
       (2026-12-23: `MAX_UPLOAD_BYTES` and `dif._MIN_ROWS` hold at tier 3).
-- [ ] Yue: `LINE_DISPERSION_TOL` kept, or replaced by one |F|² per line.
+- [x] `LINE_DISPERSION_TOL` is replaced by one |F|² per line past 0.5 % of Z (settled by Claude
+      2026-12-23 in WP-2416 § The calls, PR #2535).
 
 ## Acceptance
 
@@ -303,7 +310,8 @@ generality judge calls it `holds`; any other verdict sends it to the maintainer.
     everything"): the fractional bar is 0.005 of a cell edge on each coordinate.
     **2026-12-22, checked blind:** `NEAR_EDGE_EV` is removed,
     since nothing under `src` used it. `LINE_DISPERSION_TOL` has its census, the judge called it
-    weak again (a Cu Kβ line, handover entry of the day), and it waits on Yue.
+    weak again (a Cu Kβ line, handover entry of the day). WP-2416 removed it with the refusal
+    (2026-12-23).
 17. Keep at tier 3 under the rare-feature clause, each naming its one family:
     `GSAS_BANK_COMMENTED`, `RECIPE_BACKGROUND_PEAK_DEGENERATE`,
     `RECIPE_ENGINE_DEFAULT_DECLINED`, `RECIPE_PLAN_STAGED`, `TOPAS_PHASE_TERM_READ`. **Ruled by Yue 2026-11-22:** tier 3 approved for the five, dated 2026-11-22 ("All as recommended").
@@ -343,6 +351,51 @@ brief is in the 2026-11-21 handover entry).
 reading defaults.
 
 ## Handover log
+
+- **2026-12-23 (2nd session)** — PR #2554. Seven of the small
+  numbers in the magnetic and symmetry-mode code now each have a test that shows what the number
+  separates, and by how much. Six more were expected to be as safe, and the measurement says
+  otherwise. Each of those six can change what a user is told, in a case that is rare but real,
+  so they stay on the list of numbers with no tier. Mike ruled on all of them the same day.
+  *Done*: `tests/test_representation_tolerances.py`, with `tests/tolerance_recorder.py`: an object
+  that stands in for a constant and keeps every value it is compared with. Closed at tier 1:
+  `_CLOSURE_LIMIT`, `_RANK_TOL`, `K_FLOAT_TOL`, `MODE_ATOL`, `POSITION_ATOL`.
+  Closed as answer-invariant: `DUAL_AFTER_RESTART`, `_SEEDS`. No value changed. `UNAUDITED_BASELINE`
+  loses seven names. The docstring of `compatible_cell` said the scale decides nothing about
+  intensities, and it now says what it decides.
+  *Measured* (win32, Python 3.12, `[dev]`), for the six that stay, each pinned by a test:
+  - `order_parameter.ISOTROPY_ATOL`: the leak a certificate reads as proof is 1.9e-6 and 7.9e-6 at
+    (d, d, d) of `P m -3 m` for d = 0.007 and 0.01. With the cut at 1e-5, eighteen pairs read
+    "unresolved" and not "proved-not". No class moves. Mike found it, and it reproduces here.
+  - `isotropy.INTENSITY_RTOL`: 3e-4 off the origin of `P m -3 m`, two S8 families are one powder
+    class at 1e-9 and two at 1e-8. The fit's dark-shell floor is absolute. 1e-4 off the origin
+    they are two at 1e-13 as well, so a smaller number does not repair it.
+  - `isotropy._SPAN_GAP`: nine pairs near a special position of `P 4/m m m` read
+    "unresolved" as shipped, and "proved-not" with either edge moved by ten. No class moves.
+  - `isotropy.DEFAULT_CELL_SCALE`: with no `cell=`, hematite's Fe site has S1(a) and S4(a) in one
+    powder class. On hematite's own cell they are two.
+  - `isotropy.TRANSFER_FLOAT_STACK`: a printed label on a continuous scale. The record already
+    carries the margin, so dropping the label is the rule's own answer.
+  - `scattering.METRIC_TOL`: a wrong monoclinic setting passes unsaid at γ = 90.03° and is refused
+    at 90.1°.
+  `distortion._PROBE_AMPLITUDE` and `_PROBE_SYMPREC` also stay. Their tests exist, and the window
+  narrows as the child grows: 2e-3 Å reads the wrong group on a 40-atom child, against 1e-3 shipped.
+  *Judged* (`generality-review`, two passes, before Mike's answer): all eight rows hold, `ISOTROPY_ATOL`
+  among them, which Mike's cubic site refutes. The first pass called
+  `INTENSITY_RTOL`, `_SPAN_GAP` and `ISOTROPY_ATOL` weak. The first two went back to `unaudited`, and
+  the third gained tests at its `isotropy` seat. The second pass agrees that the seven stay. Its
+  wording points are taken, and the hematite check was rerun at hematite's own z with the same answer.
+  *Reviewed* (`/code-review medium`): no important findings.
+  *Ruled by Mike*, 2026-12-23, [on #1075](https://github.com/yue-here/rietx/issues/1075#issuecomment-7984006339):
+  the seven tiers stand, with a correction to the evidence of four, all made. `ISOTROPY_ATOL` stays
+  `unaudited` beside the seven others. A constant of its own in `isotropy._certify` would let its
+  algebraic uses take tier 1. The largest closure Mike met, 384, is also what this machine gives.
+  *Replayed* on `main` at `95fc17323`, from a branch cut on a commit that never landed.
+  *Tests* (win32, Python 3.12, `[dev]`): the new file with its slow arms and the audit-table tests
+  give 69 passed. `tests.reader_output` exits 0.
+  A local merge of this branch, PR #2535 and PR #2553 gave 20403 passed, 625 skipped and 31 xfailed on the fast suite (win32, Python 3.12, `[dev]`).
+  Next, when Mike wants it: a scale-free floor in `_fit_residual` for `INTENSITY_RTOL`, which changes
+  printed classes, and a separate constant in `_certify`.
 
 - **2026-12-23** — A file too large for the window's upload limit (64 MB) is still refused, and the
   refusal now says how to open it: create the project by the file's path from Python, then open it.

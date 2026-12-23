@@ -833,8 +833,9 @@ def plot_result(result: RefinementResult, *, path: str | Path | None = None,
     ``two_theta_limits`` is a window on the pattern, not a crop of a whole-range
     figure: the intensity scale, the residual offset and the tick rows are all
     built from what the window contains, so a zoom is a figure of its own data.
-    It is in 2θ whatever ``x_axis`` is, because it selects channels rather than
-    describing the drawing.  The name says *limits* because it requests a window;
+    It is in the pattern's own abscissa unit, degrees 2θ on a scan and µs on a
+    time-of-flight bank, whatever ``x_axis`` is, because it selects channels
+    rather than describing the drawing.  The name says *limits* because it requests a window;
     a field named ``two_theta_range`` describes the span something covers
     (``DataRef.two_theta_range``).
 
@@ -898,7 +899,19 @@ def plot_result(result: RefinementResult, *, path: str | Path | None = None,
     if two_theta_limits is not None:
         keep = (tt >= two_theta_limits[0]) & (tt <= two_theta_limits[1])
         if not keep.any():
-            raise ValueError(f"two_theta_limits {two_theta_limits} contains no points")
+            bank = ""
+            if axis == "tof" and tt.size and (max(two_theta_limits) < tt.min()
+                                              or min(two_theta_limits) > tt.max()):
+                # the keyword says 2θ and a bank's channels are flight times:
+                # name the unit and the range the next call can choose from.
+                # A window between two channels, or written high to low over
+                # the bank, is in the right unit already
+                bank = (f". On a time-of-flight bank the limits are flight "
+                        f"times in µs, and this result's channels run from "
+                        f"{float(tt.min()):g} to {float(tt.max()):g} µs. Pass "
+                        f"two_theta_limits in µs inside that range")
+            raise ValueError(
+                f"two_theta_limits {two_theta_limits} contains no points{bank}")
         tt, y_obs, y_calc = tt[keep], y_obs[keep], y_calc[keep]
         sigma = sigma[keep]
         y_bkg = y_bkg[keep] if y_bkg.size == keep.size else y_bkg[:0]
@@ -1450,7 +1463,15 @@ def plot_for_vlm(result: RefinementResult, report=None, *,
     sigma = result.sig()
     delta = y_obs - y_calc
 
-    regions = sorted(report.regions, key=lambda r: -r.chi2_share)[:n_regions]
+    # the list the report filled, in the abscissa plotted: a bank's regions and
+    # unmatched peaks are in ``tof_*``, in µs (#1978)
+    if result.axis == "tof":
+        regions = [(r.tof_lo, r.tof_hi, r) for r in report.tof_regions]
+        unmatched = [(u.tof, u.kind) for u in report.tof_unmatched]
+    else:
+        regions = [(r.two_theta_lo, r.two_theta_hi, r) for r in report.regions]
+        unmatched = [(u.two_theta, u.kind) for u in report.unmatched]
+    regions = sorted(regions, key=lambda t: -t[2].chi2_share)[:n_regions]
     n_cols = max(len(regions), 1)
     fig = plt.figure(figsize=(3.2 * max(n_cols, 3), 8.5), dpi=dpi, FigureClass=_figure_class())
     gs = fig.add_gridspec(3, n_cols, height_ratios=[2.2, 1.0, 1.6], hspace=0.45)
@@ -1459,15 +1480,14 @@ def plot_for_vlm(result: RefinementResult, report=None, *,
     ax = fig.add_subplot(gs[0, :])
     ax.plot(tt, y_obs, ".", ms=1.6, color="#1f5fa8", label="observed")
     ax.plot(tt, y_calc, "-", lw=0.9, color="#c23b22", label="calculated")
-    for i, region in enumerate(regions):
-        ax.axvspan(region.two_theta_lo, region.two_theta_hi, color="#f2c14e",
-                   alpha=0.45, lw=0)
-        ax.annotate(f"R{i + 1}", ((region.two_theta_lo + region.two_theta_hi) / 2,
+    for i, (lo, hi, _region) in enumerate(regions):
+        ax.axvspan(lo, hi, color="#f2c14e", alpha=0.45, lw=0)
+        ax.annotate(f"R{i + 1}", ((lo + hi) / 2,
                                   ax.get_ylim()[1] * 0.95),
                     ha="center", fontsize=9, fontweight="bold", color="#8a6d00")
-    for u in report.unmatched:
-        if u.kind == "unmatched_obs":
-            ax.axvline(u.two_theta, color="#7a1fa8", lw=0.8, ls=":", alpha=0.8)
+    for at, kind in unmatched:
+        if kind == "unmatched_obs":
+            ax.axvline(at, color="#7a1fa8", lw=0.8, ls=":", alpha=0.8)
     s = result.statistics
     ax.set_title(f"{result.mode}: Rwp={s.rwp:.4f}, GoF={s.gof:.2f}; "
                  f"shaded = worst regions, dotted = unmatched observed peaks",
@@ -1489,17 +1509,18 @@ def plot_for_vlm(result: RefinementResult, report=None, *,
                  "a correct model stays inside)", fontsize=9)
 
     # -- panels 3..: worst regions zoomed
-    for i, region in enumerate(regions):
+    for i, (r_lo, r_hi, region) in enumerate(regions):
         axr = fig.add_subplot(gs[2, i])
-        pad = 0.1 * (region.two_theta_hi - region.two_theta_lo)
-        lo, hi = region.two_theta_lo - pad, region.two_theta_hi + pad
+        pad = 0.1 * (r_hi - r_lo)
+        lo, hi = r_lo - pad, r_hi + pad
         m = (tt >= lo) & (tt <= hi)
         axr.plot(tt[m], y_obs[m], ".", ms=2.5, color="#1f5fa8")
         axr.plot(tt[m], y_calc[m], "-", lw=1.1, color="#c23b22")
         span = float(y_obs[m].max() - y_obs[m].min()) if np.any(m) else 1.0
         axr.plot(tt[m], delta[m] - 0.15 * span, "-", lw=0.8, color="#4a4a4a")
-        axr.set_title(f"R{i + 1}: {region.two_theta_lo:.2f}-"
-                      f"{region.two_theta_hi:.2f}°\n"
+        ends = (f"{r_lo:.0f}-{r_hi:.0f} " + chr(956) + "s"
+                if result.axis == "tof" else f"{r_lo:.2f}-{r_hi:.2f}°")
+        axr.set_title(f"R{i + 1}: {ends}\n"
                       f"local Rwp={region.local_rwp:.3f}, "
                       f"{region.chi2_share:.0%} of χ², "
                       f"max|Δ/σ|={region.max_abs_delta_over_sigma:.0f}",

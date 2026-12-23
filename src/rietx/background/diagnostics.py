@@ -45,8 +45,8 @@ from ..schemas.common import Base
 from ..schemas.pattern import POISSON_FLOOR_COUNTS, PatternData, require_two_theta
 from .models import chebyshev_design_matrix
 
-#: Kβ1,3 wavelengths (Å) per anode, for contamination checks only — Kβ is never
-#: a modelled emission line (see ``schemas.instrument._RADIATIONS``).  Same
+#: Kβ1,3 wavelengths (Å) per anode, for contamination checks only — no preset
+#: models Kβ as an emission line (see ``schemas.instrument._RADIATIONS``).  Same
 #: source and column as the Kα table it is keyed against: the NIST X-ray
 #: Transition Energies Database (SRD 128) direct-experimental KM3.  For the 3d
 #: metals that column reports the KM2,3 *blend*, which is what a check wants;
