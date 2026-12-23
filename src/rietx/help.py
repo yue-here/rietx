@@ -4808,26 +4808,28 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         ),
     ),
     "LEBAIL_OFF_DATA_RIDGED": HelpEntry(
-        title="Le Bail intensities taken from the restraint",
+        title="Peaks centred past the end of the data",
         description=(
             "Some reflections have no emission line centred inside the fitted data. Only "
-            "their tails reach the data. The Le Bail partition does not set their "
-            "intensities. Each is fitted to its tail by least squares, with the restraint "
-            "towards zero that a Pawley fit uses. The value is not a measurement. A tail "
-            "trades against the background. Do not export or use these intensities. "
-            "Widen the fitted range if you need them."
+            "their tails reach the data. Each tail is drawn, and its intensity is fitted by "
+            "least squares with a weak pull towards zero. The peak's position is fixed for "
+            "each stage, so the tail is not used for the cell or the zero shift. The "
+            "intensity is not a measurement, so do not export or use it. The message says "
+            "where each peak is and where its tail stops. Widen the fitted range to "
+            "measure the peak, or end the range where the tail stops to leave it out."
         ),
     ),
     "PAWLEY_OFF_DATA_RIDGED": HelpEntry(
-        title="Pawley intensities taken from the restraint",
+        title="Peaks centred past the end of the data",
         description=(
-            "Some reflections have no emission line centred inside the fitted data. They "
-            "stay in the list so that a stage can move them onto the data. A restraint "
-            "pulls their intensities towards zero, so the value and its esd come from "
-            "the restraint and not from the data, except that under an instrument tail "
-            "a line's tail can carry part of its area onto the data, which then share "
-            "in its value. Do not export or use these "
-            "intensities. Widen the fitted range if you need them."
+            "Some reflections have no emission line centred inside the fitted data. Only "
+            "their tails can reach the data. Each tail is drawn, and a restraint pulls its "
+            "intensity towards zero. Where no tail reaches the data, the value and its esd "
+            "are the restraint's. The peak's position is fixed for each stage, so the tail "
+            "is not used for the cell or the zero shift. The intensity is not a "
+            "measurement, so do not export or use it. The message says where each peak is "
+            "and where its tail stops. Widen the fitted range to measure the peak, or end "
+            "the range where the tail stops to leave it out."
         ),
     ),
     "PAWLEY_OVERLAP_UNRESOLVED": HelpEntry(

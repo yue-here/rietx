@@ -168,7 +168,7 @@ Pawley fit, a neighbour's free intensity can absorb an unmodelled tail and drag 
 
 | Program | Its in-range tail | Le Bail or Pawley handling | Warning or guidance |
 |---|---|---|---|
-| rietx | the reflection's own window at the stage's fraction, which can hold no channel (WP-2228; a 1e-3 edge window was built and dropped, ruled 2026-11-29) | Pawley ridges an off-data intensity toward zero (`PAWLEY_OFF_DATA_RIDGED`, WP-1459); since WP-2228 option B, Le Bail takes Pawley's ridged answer for it, at a ridge as wide as the pattern's strongest on-data line (over every phase), and holds it out of the partition (`LEBAIL_OFF_DATA_RIDGED`) | the two diagnostics name the reflections |
+| rietx | the reflection's own window at the stage's fraction, which can hold no channel (WP-2228; a 1e-3 edge window was built and dropped, ruled 2026-11-29) | Pawley ridges an off-data intensity toward zero (`PAWLEY_OFF_DATA_RIDGED`, WP-1459); since WP-2228 Le Bail takes Pawley's ridged answer for it and holds it out of the partition (`LEBAIL_OFF_DATA_RIDGED`). In both modes the ridge is as wide as the pattern's strongest on-data line, and the peak's position is frozen for each stage, so the tail gives the cell nothing | the two diagnostics name each peak, where it is, and where the range could end to leave it out |
 | GSAS-II 5.8.4 | not modelled: the reflection is not generated (`GSASIIstrIO.py:3177`) | the Pawley upper limit is clipped to the Pawley dmin (`GSASIIstrIO.py:3019-3025`) | the Pawley help page advises against reflections beyond the limits (checked (source), checked (manual)) |
 | TOPAS (TR v5) | an ordinary peak, generated within `extra_X_right` | a free intensity like any other (inferred, not run); p.111 warns that low-d-edge Pawley intensities can be badly wrong | none found (checked (manual)) |
 | FullProf | an ordinary peak, generated within 3 × `Wdt` × FWHM | none in the fit; `Dum = 3` leaves reflections near a limit out of R_Bragg and the hkl files | the manual warns a small `Wdt` leaves "discontinuities in the edges" (checked (manual)) |
@@ -201,9 +201,13 @@ damps, restrains or bounds it inside the Le Bail iteration.
   overlap rows' precedent, not an edge rule. Sivia & David (1994) put a Bayesian prior on
   Pawley intensities; not held in the library, not read.
 
-So option B is rietx's own as well: the Pawley least-squares step with WP-1459's ridge, for
-the reflections the partition cannot own (`forward._off_data_step`). A competent TOPAS or
-FullProf user leaves such an intensity free, and a GSAS-II or RIETAN-FP user has none.
+So both halves of rietx's answer are its own: the Pawley least-squares step with WP-1459's
+ridge, for the reflections the partition cannot own (`forward._off_data_step`), and the
+position frozen for the stage (`forward.OffDataPositions`, 2026-12-23). A competent TOPAS or
+FullProf user leaves such an intensity free and lets its position follow the cell. A GSAS-II
+or RIETAN-FP user has no such peak. No surveyed program freezes the position, cuts the data
+there, or says where a cut would leave the peak out. The wrong number a following position
+causes is in WP-2228's entry of 2026-12-23: a Pawley cell 42 of its own esd off.
 
 ## Staging and what a stage holds
 

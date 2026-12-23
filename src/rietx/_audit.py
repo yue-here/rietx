@@ -2233,19 +2233,25 @@ ROWS: tuple[Row, ...] = (
         responds=("raise lebail_cycles on the stage until StageResult.lebail_settled reads True, "
                   "and read the intensities and widths as unsettled until then"),
         scope=("all",)),
-    Row("LEBAIL_OFF_DATA_RIDGED", "code", tier=1, ambiguity=1,
+    Row("LEBAIL_OFF_DATA_RIDGED", "code", tier=3, ambiguity=3,
         evidence=("arithmetic: a Le Bail reflection with no emission line centred inside the "
                   "fitted data meets the data through a tail at most, so its intensity is a "
                   "least-squares fit of that tail with a ridge toward zero, "
                   "Pawley's off-data ridge at the pattern's width "
-                  "(model.forward._off_data_step, WP-2228); fires exactly when such "
+                  "(model.forward._off_data_step, WP-2228); its place is the stage's "
+                  "(forward.OffDataPositions, as for the Pawley twin, whose row carries that "
+                  "action's evidence); fires exactly when such "
                   "reflections exist; the ridge's constants (PAWLEY_OFF_DATA_LAMBDA, "
                   "PAWLEY_OFF_DATA_SCALE_FLOOR, tier 3, extended to this step under the "
-                  "maintainer's ruling of 2026-11-29) carry the step's tier and approval, as "
-                  "they do for the Pawley twin; they shape the value and decide nothing here"),
+                  "maintainer's ruling of 2026-11-29) shape the value and decide nothing here"),
+        grounds=("The step is the maintainer's option B (2026-11-29); the frozen place is "
+                 "settled by Claude under his words of 2026-12-23, as on the "
+                 "PAWLEY_OFF_DATA_RIDGED row, which names the dissent"),
+        approved="2026-12-23",
         response="info",
-        responds=("leave the named intensities out of any export or extraction, and widen "
-                  "the fitted range where they are needed")),
+        responds=("leave the named intensities out of any export or extraction; widen the "
+                  "fitted range to measure the peak, or end the range at the angle the "
+                  "message gives to leave it out")),
     Row("LOW_ANGLE_ASYMMETRY_UNCALIBRATED", "code", tier=3, ambiguity=3,
         evidence=("geometry and arithmetic, reported only (WP-2056): fires exactly when a "
                   "magnetic-only line the data sees (MAGNETIC_WIDTH_PURITY's cut, seen at "
@@ -2842,15 +2848,38 @@ ROWS: tuple[Row, ...] = (
         response="info",
         responds=("nothing: the points of weight 0 are excluded, every other point keeps "
                   "its sigma")),
-    Row("PAWLEY_OFF_DATA_RIDGED", "code", tier=1, ambiguity=1,
-        evidence=("arithmetic: a Pawley reflection with no emission line centred inside the "
-                  "fitted data has no data column, so only the ridge sets its intensity, "
-                  "except where an instrument tail carries part of its area onto the data "
-                  "(WP-2351): such a line has a data column and is ridged by choice, not by "
-                  "arithmetic, and the data then share in its value; "
-                  "fires exactly when such reflections exist; the ridge's floor "
-                  "(model.forward.PAWLEY_OFF_DATA_SCALE_FLOOR, tier 3) shapes the ridge and "
-                  "decides nothing here")),
+    Row("PAWLEY_OFF_DATA_RIDGED", "code", tier=3, ambiguity=3,
+        evidence=("arithmetic: fires exactly when a Pawley reflection has no emission line "
+                  "centred inside the fitted data; the ridge's constants are their own rows.  "
+                  "The code also records an action, in both structure-free modes: where the "
+                  "peak is drawn is frozen at each stage's compile, so its tail gives the "
+                  "cell, the zero shift and the specimen offsets nothing (WP-2228, "
+                  "2026-12-23).  Seven real round-robin mixtures, 94 range ends at 45 deg or "
+                  "above, 500 Pawley cells: against main 4 better by over 1 esd and none "
+                  "worse, though three are further off in ppm (brucite c of cpd-2 goes from +1686 "
+                  "to -4136); 512 Le Bail cells, 102 better and 9 worse, 34 over 3 esd "
+                  "against 81.  The mixtures are one laboratory's, referenced to rietx's own "
+                  "full-range cell, so they verify and do not validate.  Synthetic fluorite cut 0.15 deg below its strongest line, Pawley: +3728 ppm (42 "
+                  "esd) to +57 ppm (0.24 esd), and over 80 noise draws error over esd is 0.81 "
+                  "root mean square against 35.  Cost: cut 0.05 deg below that line the esd is "
+                  "six times larger, +56(238) ppm where a following position reads +16(41).  "
+                  "Ends below 45 deg: 35 better and 35 worse of 312, 34 of the 35 worse in a "
+                  "phase with three lines or fewer on the data; no design is safe there.  "
+                  "Data status: development data"),
+        grounds=("The maintainer, 2026-12-23: your call, but 'we shouldn't be using these kind "
+                 "of tails to determine cells', and 'the real judgment should be whether to "
+                 "use the data at all or to cut it'.  Settled by Claude under those words; a "
+                 "blind decision-check picked the same design.  The peak has to be drawn "
+                 "somewhere; freezing its place declines to read a cell from its tail, and "
+                 "use or cut stays the caller's.  Dissent: a TOPAS or "
+                 "FullProf user lets the position follow the cell, and GSAS-II and RIETAN-FP "
+                 "leave the peak out (docs/practice.md).  The message gives the caller both "
+                 "ways out and recommends neither"),
+        approved="2026-12-23",
+        response="info",
+        responds=("leave the named intensities out of any export or extraction; widen the "
+                  "fitted range to measure the peak, or end the range at the angle the "
+                  "message gives to leave it out")),
     Row("PAWLEY_OVERLAP_UNRESOLVED", "code"),
     Row("PEAK_ASYMMETRY_UNMODELLED", "code"),
     Row("PEAK_AXIAL_TAIL", "code"),
@@ -7203,8 +7232,8 @@ ROWS: tuple[Row, ...] = (
                   "PAWLEY_OVERLAP_LAMBDA to 0 it binds only where a caller weights the rows, "
                   "which that test does")),
     Row("rietx.model.forward.PAWLEY_OFF_DATA_SCALE_FLOOR", "constant", tier=3, value=1.0,
-        evidence=("WP-1459 (outside PR #453): the off-data ridge is as wide as the phase's "
-                  "largest on-data intensity; the floor of 1 has no stated source and binds "
+        evidence=("WP-1459 (outside PR #453): the off-data ridge is as wide as the pattern's "
+                  "largest on-data intensity (the phase's until WP-2228); the floor of 1 has no stated source and binds "
                   "only where that intensity is under 1 or absent; inline in "
                   "build_pawley_restraint until the B14 lift.  WP-2011 probe 9 (2026-10-28): "
                   "with each pattern and its sigma divided by the maximum count, the ridge's "
@@ -7240,7 +7269,7 @@ ROWS: tuple[Row, ...] = (
         grounds=("On index_pattern's default path since WP-2011, where a validation fit "
                  "carries off-data reflections (four of probe 9's nine true cells, two of "
                  "its four wrong cells): acts only on reflections outside the data, "
-                 "whose intensity nothing constrains, and binding on a pattern scaled to a "
+                 "whose intensity a tail constrains at most, and binding on a pattern scaled to a "
                  "maximum of 1 moved none of the validation's readings; kept at 1.0 (WP-2011 "
                  "ruling 3, 2026-10-28).  Since WP-2062 moved every structure-free site to "
                  "Pawley it also reaches every fit a GUI Adopt or typed cell opens, every "
@@ -7327,12 +7356,16 @@ ROWS: tuple[Row, ...] = (
                   "strongest line ridges it 24-500 esd low, with or without a tail, where the "
                   "same line with no ridge stays within 1.2 esd; a line whose phase keeps its "
                   "strongest line on the data stays within 1.3 esd.  Filed to WP-2228.  "
-                  "The Le Bail off-data step (WP-2228) reads this weight too, over the "
-                  "pattern's largest on-data intensity where the Pawley rows take the "
-                  "phase's.  On that failing case, cut 0.15 deg below fluorite (2 2 0), "
+                  "Since WP-2228 the ridge's width is the pattern's largest on-data "
+                  "intensity, in Pawley and in the Le Bail off-data step alike, and the "
+                  "peak's position is the stage's: on that failing case Pawley's cell is then "
+                  "0.24 esd (57 ppm) off.  With the position following the cell, on that case, cut 0.15 deg below fluorite (2 2 0), "
                   "fluorite's Le Bail cell is 28 esd (2458 ppm) off at the phase's width, "
                   "1.3 esd at the pattern's, 1.3 esd at weight 0 and 1.6 esd with no step; "
-                  "Pawley's is 42 esd (3787 ppm) off, and 1.6 esd at the pattern's width.  "
+                  "Pawley's is 42 esd off, and 1.6 esd at the pattern's width.  With it held, that "
+                  "case and patterns 2 and 4 of WP-1459's series give the same cell to 0.01 esd at "
+                  "0, 0.1, 1 and 10 in both modes (2026-12-23), so the weight only sets the "
+                  "intensity.  "
                   "Weight 0 fails on Gaussian peaks: over 34 range ends of a synthetic FAP "
                   "pattern an off-data Le Bail intensity reached 1.4e10 and ten cells moved "
                   "1.5-2.7 esd, where weight 1 keeps every one within 1.0.  Over 21 more "
@@ -7343,12 +7376,13 @@ ROWS: tuple[Row, ...] = (
                  "result (PAWLEY_OFF_DATA_RIDGED, LEBAIL_OFF_DATA_RIDGED); no surveyed program has one, and GSAS-II's "
                  "help says not to refine reflections outside the limits, so the ridge is "
                  "rietx's way of keeping the 0.5 deg margin of the reflection list finite.  "
-                 "1 keeps a runaway under a thousand medians (709 measured) and moves no cell by a "
+                 "1 kept a runaway under a thousand medians at the phase's width (709 measured); "
+                 "the wider width lets such an intensity grow (2.1e3 to 2.0e4 and 6.7e3 to 8.2e4 "
+                 "counts in two cases).  It moves no cell by a "
                  "measurable amount while each phase keeps its strongest line on the data.  "
-                 "Where it does not, Pawley's width is too narrow (the failing case); widening "
-                 "it is a question for the maintainer (WP-2228, 2026-12-22).  The Le Bail "
-                 "step's use of 1, at the pattern's width, is settled by Claude under his "
-                 "delegation of 2026-12-12 for Le Bail calls, checked blind 2026-12-22.  "
+                 "Where it does not, the phase's width was too narrow (the failing case); "
+                 "both modes take the pattern's, settled by Claude under the maintainer's "
+                 "words of 2026-12-23 (WP-2228 section Context), checked blind.  "
                  "Split from the overlap weight in WP-2062 so the overlap "
                  "rows could go to 0 (ruled 2026-12-04)"),
         approved="2026-12-04", approved_by="checked"),
@@ -12073,10 +12107,18 @@ ROWS: tuple[Row, ...] = (
                   'interval of points at or below 0 degrees, which is the geometric fact that no '
                   "reflection lies there; the exclusion is the caller's to make "
                   '(readers.py:268-273)')),
-    Row("LEBAIL_OFF_DATA_RIDGED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
-        evidence="arithmetic: the one input that measures them, a wider fitted range"),
-    Row("PAWLEY_OFF_DATA_RIDGED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
-        evidence="arithmetic: the one input that measures them, a wider fitted range"),
+    Row("LEBAIL_OFF_DATA_RIDGED.suggestion", "suggestion", tier=3, ambiguity=3, value=1,
+        evidence=("arithmetic: a wider fitted range is the one input that measures the peak; "
+                  "the other end given is the half-width holding 98 % of the peak's area, the "
+                  "peak window's fraction (WINDOW_AREA_TOL, tier 3), so no new number"),
+        grounds=("Whether to use the data or cut it is the caller's (the maintainer, "
+                 "2026-12-23, WP-2228), so both ends are given and neither is recommended.  "
+                 "Dissent: the blind decision-check would have left the angle out"),
+        approved="2026-12-23", approved_by="checked"),
+    Row("PAWLEY_OFF_DATA_RIDGED.suggestion", "suggestion", tier=3, ambiguity=3, value=1,
+        evidence="as LEBAIL_OFF_DATA_RIDGED.suggestion: one builder writes both",
+        grounds="as LEBAIL_OFF_DATA_RIDGED.suggestion",
+        approved="2026-12-23", approved_by="checked"),
     Row("PAWLEY_OVERLAP_UNRESOLVED.suggestion", "suggestion", value=1),
     Row("PEAK_ASYMMETRY_UNMODELLED.suggestion", "suggestion", value=1),
     Row("PEAK_AXIAL_TAIL.suggestion", "suggestion", value=1),
@@ -12921,7 +12963,6 @@ RESPONSE_BASELINE: tuple[str, ...] = (
     "PATTERN_SIGMA_CONSTANT",
     "PATTERN_X_AXIS_ASSUMED",
     "PATTERN_X_AXIS_IMPLAUSIBLE",
-    "PAWLEY_OFF_DATA_RIDGED",
     "PAWLEY_OVERLAP_UNRESOLVED",
     "PEAK_ASYMMETRY_UNMODELLED",
     "PEAK_AXIAL_TAIL",

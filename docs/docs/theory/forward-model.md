@@ -170,6 +170,38 @@ A reflection whose window holds no channel lands at zero. On the ramp the cell i
 then within 0.3 esd of the truth. The result names these reflections in one
 `LEBAIL_OFF_DATA_RIDGED` diagnostic per phase (WP-2228).
 
+(off-data-place)=
+**Where such a peak is drawn.** A free intensity and a free position are nearly
+the same thing to a tail that never reaches its maximum. A cell that follows
+such a tail can go far wrong with an esd that hides it. So Le Bail and Pawley
+fits both freeze the place of an off-data reflection $k$ when a stage starts, at
+that stage's starting values $\boldsymbol\theta_0$:
+
+```{math}
+:label: fm-off-data-place
+
+2\theta_{k\ell}(\boldsymbol\theta) \;=\; 2\theta_{k\ell}(\boldsymbol\theta_0),
+\qquad d_k(\boldsymbol\theta) = d_k(\boldsymbol\theta_0)
+\qquad \text{for every emission line } \ell .
+```
+
+{source}`rietx.model.forward.OffDataPositions`
+
+Within a stage the tail has no derivative with respect to the cell, the wavelength,
+the zero shift or a specimen offset, so it adds nothing to their values or esds. The
+next stage's start brings the place up to date. The profile parameters still
+read the tail's shape. On a synthetic mixture ending 0.15° below fluorite's
+strongest line, a Pawley fit whose tail follows the cell puts fluorite 3728 ppm
+from the truth, 42 of its own esd. With the place frozen it is 57 ppm off, within
+0.3 esd.
+
+The end of the data is the first or last fitted channel, so an excluded region that
+reaches an end moves it. A peak centred in an excluded region inside the range
+is not past an end, and it follows the cell. In a Rietveld phase the structure
+ties the tail's height to the other peaks, and nothing is frozen. No program
+surveyed freezes such a peak: TOPAS and FullProf let it follow the cell, and
+GSAS-II and RIETAN-FP leave it out.
+
 ### Pawley mode
 
 The per-$hkl$ intensities sit inside the least-squares problem
@@ -226,7 +258,7 @@ r_{gk} \;=\; \frac{\sqrt{\lambda_g}}{s_g}
 {source}`rietx.model.forward.CompiledModel.build_pawley_restraint`
 
 where $\bar I_g$ is the group's mean intensity when the stage starts, $s_p$ the
-phase's largest on-data intensity of equation {eq}`fm-pawley-ridge`, and
+phase's largest on-data intensity then, and
 $\rho$ = {{ PAWLEY_GROUP_SCALE_FLOOR_REL }}. The rows sum to zero, so they
 leave the group's sum to the data and weigh only its split, whose esd is then of
 order $s_g/\sqrt{\lambda_g}$. The floor $\rho\, s_p$ is relative to the phase, never a number of counts.
@@ -250,21 +282,21 @@ gets one more row in the same block, a ridge toward zero,
 ```{math}
 :label: fm-pawley-ridge
 
-r_k \;=\; \frac{\sqrt{\lambda_r}}{s_p}\, I_k,
-\qquad s_p = \max_{j\,\text{on the data}} I_j ,
+r_k \;=\; \frac{\sqrt{\lambda_r}}{s}\, I_k,
+\qquad s = \max_{j\,\text{on the data}} I_j ,
 ```
 
 {source}`rietx.model.forward.CompiledModel.build_pawley_restraint`
 
-where $s_p$ is the phase's largest on-data intensity when the stage starts
-and $\lambda_r$ = {{ PAWLEY_OFF_DATA_LAMBDA }}.
-An intensity the data do not determine then stays within $s_p$, with an esd of
+where $s$ is the pattern's largest on-data intensity when the stage starts,
+over every phase fitted this way, and $\lambda_r$ = {{ PAWLEY_OFF_DATA_LAMBDA }}.
+The peak's place is the stage's, as equation {eq}`fm-off-data-place` says.
+An intensity the data do not determine then stays within $s$, with an esd of
 that order. One the data do reach has a column far more precise than a prior
 that wide. Without the ridge, a synthetic series refined one such intensity to
 $10^{12}$, and TRF's step test, which is relative to $\lVert x\rVert$, ended
-warm refits early (WP-1459). The result names the ridged reflections, one
-`PAWLEY_OFF_DATA_RIDGED` diagnostic per phase, because their intensities are
-the ridge's and not the data's.
+warm refits early (WP-1459). The result names these reflections in one
+`PAWLEY_OFF_DATA_RIDGED` diagnostic per phase.
 
 ### A Pawley phase beside Rietveld phases
 
