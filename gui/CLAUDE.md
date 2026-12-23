@@ -82,6 +82,14 @@ visual question is a page in `yue-here/rietx-review`: `docs/wp/TEMPLATE-screensh
   layer a Tauri host would replace. Its route table plus `RESERVED_ROUTES` (settled
   paths whose behaviour a later WP owes, a 404 naming it) are the complete wire surface,
   held disjoint by test.
+- **One check in front of every route asks for the window's key** (WP-2403,
+  `gui/access.py`). It sits in `_dispatch`, so a new route cannot skip it, and a test
+  walks the table. The key goes in the private record, the printed link and the cookie.
+  `session.set_url`, the writer's claim and every message take the bare address, because a
+  project's folder is read by other people. A browser this process starts is given
+  `link_once`. A test's page opens `httpd.link`, and its client sends `httpd.key.value`.
+  `rietx watch` and `rietx compare` ask for no key (ruled 2026-12-22, WP-2403), so neither
+  passes this one on.
 - **A mutating verb returns 409 while a run is in flight** (WP-1008). The refusal
   outranks body validation. It enforces frozen-per-stage discreteness structurally.
 - **Settings persist on the verb, never on save** (WP-1008), so closing has nothing to
@@ -291,7 +299,8 @@ Each was found in a browser, and jsdom cannot see it.
   move (`WindowUndo.moved`): ⌘Z checks out the node it left, across a run or a merge too
   (`next/undo.ts:forward`), and past the list walks first parents from the head
   (`next/undo.ts:stepBack`). A move History makes is marked `jump` and not taken back
-  (the maintainer's ruling (b), 2026-12-17, WP-2378). A text field and the Text editor
+  (the maintainer's ruling (b), 2026-12-17, WP-2378). A press during a step is queued
+  (`presses`), a held key's repeat is not (WP-2406). A text field and the Text editor
   keep their own.
 - **Every menu's rows reach the palette through `lib/palette.ts:menuCommands`**
   (WP-2378): a panel exports its rows and their verb (`menuRows`/`runMenuRow`), and the
@@ -370,9 +379,9 @@ Each was found in a browser, and jsdom cannot see it.
   A cancelled search returns what it has; its status is read off the token. The screen is
   gated on neither the adopt verdict nor a phase.
 - **Any candidate can be adopted** (the maintainer's ruling, WP-2124). The
-  arm's `picked` is the gate's pick; its `why` is written into the `edit_model` node when
-  another row is adopted. Badges follow the server (`adopt`, `best`). The candidate list enables
-  Adopt on every row, prints `why` under the grade and badges only `picked` (WP-2130).
+  candidate list enables Adopt on every row and prints `why`, its grade and caveats, under the
+  grade; the `edit_model` node carries the same text. No row is badged as a pick, and no route
+  serves one (WP-2007).
 - **What a search covered is said above the list whatever it found** (WP-2130, WP-1042's
   "not reached is loud"): `systems_searched`, `search_complete`, and the run-level
   diagnostics with their `where`.
@@ -584,8 +593,12 @@ Each was found in a browser, and jsdom cannot see it.
   bounds only the misfit inside the gated regions.
 - **The two `unmatched` kinds are opposite diagnoses** (WP-1012): an observed peak with no
   reflection is an impurity; a calculated peak with no intensity is a mispositioned model.
-- A `checkout` clears the result server-side; the panel redraws from the curves route
-  (WP-1012).
+- **A checkout from the window draws the step it lands on, under the session's lock**
+  (WP-2406, `GuiSession.history_checkout`), so no state frame names a head whose curve is
+  not ready. `/api/result`'s `fitted` is false where no fit gave the values: the page names
+  the curve `next/words.ts:UNFITTED`. An export that states esds or an Rwp is refused
+  there and at a fit redrawn from its node, which keeps no covariance (`_need_own_fit`;
+  the reflection table is `_EXPORT_AT_A_STEP`).
 - **An edge holds a lane for its whole span** (WP-1217, `edgeSegments`); only a second
   parent is dashed.
 - **Lanes are half a palette in each place** (WP-1217): `LANE_HUES` in `lib/history.ts`,

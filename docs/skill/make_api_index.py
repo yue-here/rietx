@@ -116,17 +116,17 @@ SECTIONS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     ),
     (
         "Refinement",
-        "`rx.Refinement` is the stateful entry point and `rx.refine` the "
-        "one-shot function form. Plans are named in `rx.PLAN_INFO` or built as "
+        "`rx.Refinement` is stateful, `rx.refine` one-shot. "
+        "Plans are named in `rx.PLAN_INFO` or built as "
         "a `rx.RefinementPlan` of `rx.Stage`s; `ref.parameters()` lists every "
-        "entry, fixed, locked and tied included, and the editing verbs "
-        "auto-commit a history node each. **`fit(data)` refines the rows whose "
-        "`vary` is `True`** and refuses when there are none: "
+        "entry, and each editing verb "
+        "commits a history node. **`fit(data)` refines the rows whose "
+        "`vary` is `True`** and refuses when none is: "
         "`ref.use_preset`, `ref.set_vary`; `False` fixes a row in every fit "
         "(§8.25). `plan=` lets a plan choose (§7 `HOLD_BLOCKED_PLAN`). Before "
         "any fit, `ref.evaluate(data)`, `ref.reflection_table(data)` and "
-        "`ref.background(data)` read the model at its values and write "
-        "nothing; a stage takes `max_iter` ≥ 1.",
+        "`ref.background(data)` only read the model; "
+        "a stage takes `max_iter` ≥ 1.",
         ("rx.Refinement", "rx.Refinement.fit", "rx.Refinement.report",
          "rx.Refinement.summary", "rx.Refinement.suggest",
          "rx.Refinement.predict", "rx.Refinement.evaluate",
@@ -515,8 +515,9 @@ TECHNIQUES: dict[str, tuple[str, str, tuple[tuple[str, str, tuple[str, ...]], ..
                 "amplitudes always fit better. Classes inside the tie width "
                 "abstain together rather than name a winner, listed fewest "
                 "moment parameters first, and a class with no "
-                "supported moment cannot win. A non-neutron pattern is refused "
-                "by name; everything else, \"nothing to solve\" included, is "
+                "supported moment cannot win. A non-neutron pattern, and a "
+                "`plan=` that fits no moment in some class, are refused by "
+                "name; everything else, \"nothing to solve\" included, is "
                 "reported. Read `MagneticSolution.verdict` before `.best`, and "
                 "`references/magnetic.md` for what each reading must not be "
                 "taken to mean. Provisional: the criterion may still move.",

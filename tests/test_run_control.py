@@ -133,7 +133,7 @@ def test_a_new_kind_is_what_the_version_is_for():
     assert {"index_start", "index_end"} <= kinds
     assert {"solve_start", "solve_step", "solve_end"} <= kinds
     assert "run" not in kinds
-    assert EVENT_SCHEMA_VERSION == "4"
+    assert EVENT_SCHEMA_VERSION == "5"
 
 
 def test_readers_validate_the_envelope_not_the_payload(tmp_path):

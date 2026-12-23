@@ -262,13 +262,13 @@ def test_every_route_that_writes_is_refused_and_the_rest_write_nothing(
     shown = []  # the folder shown in the file manager, which no test opens
     monkeypatch.setattr("rietx.gui.session.subprocess.Popen",
                         lambda command, **k: shown.append(command))
-    monkeypatch.setattr("rietx.watch._launch_gui", lambda p: {"url": "http://x/"})
+    monkeypatch.setattr("rietx.watch._launch_gui", lambda p, **_: {"url": "http://x/"})
     before = _bytes(root)
     session = WatchSession(root, state_dir=tmp_path / "state", poll=None)
     httpd = build_server(session, port=0)
     threading.Thread(target=httpd.serve_forever, kwargs={"poll_interval": 0.02},
                      daemon=True).start()
-    client = Client(httpd.server_address[1])
+    client = Client(httpd.server_address[1], httpd.key.value)
     assert LOOKING <= set(ROUTES)
     node = session.history()["nodes"][1]["id"]
     asked = {"/api/history/diff": f"?a={node}&b=head", "/api/fs": f"?path={Path.cwd()}",

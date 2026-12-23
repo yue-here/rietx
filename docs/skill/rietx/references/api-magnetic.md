@@ -9,7 +9,7 @@ this; everything in `rx.` is `import rietx as rx`.*
 
 ## Determining a magnetic structure
 
-`rx.solve_magnetic(ref, data, sites=[...], ion=...)` takes a converged **neutron** fit and proposes a propagation vector, candidate models per k, one trial refinement per class the powder cannot separate, and a ranked list with a stated criterion: ΔBIC against a nuclear reference, which charges each extra amplitude, and never Rwp, since more amplitudes always fit better. Classes inside the tie width abstain together rather than name a winner, listed fewest moment parameters first, and a class with no supported moment cannot win. A non-neutron pattern is refused by name; everything else, "nothing to solve" included, is reported. Read `MagneticSolution.verdict` before `.best`, and `references/magnetic.md` for what each reading must not be taken to mean. Provisional: the criterion may still move.
+`rx.solve_magnetic(ref, data, sites=[...], ion=...)` takes a converged **neutron** fit and proposes a propagation vector, candidate models per k, one trial refinement per class the powder cannot separate, and a ranked list with a stated criterion: ΔBIC against a nuclear reference, which charges each extra amplitude, and never Rwp, since more amplitudes always fit better. Classes inside the tie width abstain together rather than name a winner, listed fewest moment parameters first, and a class with no supported moment cannot win. A non-neutron pattern, and a `plan=` that fits no moment in some class, are refused by name; everything else, "nothing to solve" included, is reported. Read `MagneticSolution.verdict` before `.best`, and `references/magnetic.md` for what each reading must not be taken to mean. Provisional: the criterion may still move.
 
 - `rx.solve_magnetic(refinement, data, *, phase: int = 0, sites: Sequence[str] | None = None, species: Sequence[str] | None = None, ion: str | dict[str, str] | None = None, g: float | dict[str, float] | None = None, k=None, top_k: int = 3, d_min: float = 1.5, magnitude: float = 2.0, plan: RefinementPlan | None = None, nuclear_group: str = 'parent', generator=None, tie_width: float = 6.0, k_trials: int = 2, k_tie_width: float = 10.0, cif_dir=None, tie_to_parent: bool = False) -> MagneticSolution` — Determine a magnetic structure from a converged nuclear fit, or abstain.
 - `rx.MagneticSolution` — The ranked list, the criterion, and the verdict or the abstention.
@@ -19,7 +19,7 @@ this; everything in `rx.` is `import rietx as rx`.*
 - `rx.MomentMinimum` — One place the moment stage's starts stopped (issue #1424).
   Fields: `starts: tuple[str, ...]`, `chi2: float`, `moduli: tuple[tuple[str, float], ...]`, `esds: tuple[tuple[str, float | None], ...]`, `start_chi2: tuple[float, ...]`
 - `rx.MomentRow` — One site's refined moment inside one trial.
-  Fields: `label: str`, `ion: str`, `magnitude: float`, `esd: float | None`, `crystalaxis: tuple[float, float, float]`, `supported: bool`, `unmeasured_directions: tuple[str, ...] = ()`, `paired_with: tuple[str, ...] = ()`, `paired_magnitude: float | None = None`, `paired_magnitude_esd: float | None = None`
+  Fields: `label: str`, `ion: str`, `magnitude: float`, `esd: float | None`, `crystalaxis: tuple[float, float, float]`, `supported: bool | None`, `unmeasured_directions: tuple[str, ...] = ()`, `paired_with: tuple[str, ...] = ()`, `paired_magnitude: float | None = None`, `paired_magnitude_esd: float | None = None`
 
 ## Displacive mode amplitudes
 
@@ -54,7 +54,7 @@ A fit of a phase carrying `Phase.distortion_modes` returns `RefinementResult.dis
 
 - `rietx.crystallography.magnetic.isotropy.distortion_candidates(parent, k, sites=None) -> tuple[DistortionCandidate, ...]` — Every displacive candidate of `parent` at `k`, with its child and modes in Å.
 - `rietx.crystallography.magnetic.isotropy.DistortionCandidate` — One displacive candidate of a parent: its child, (P, p) and its modes in Å.
-  Fields: `candidate: MagneticCandidate`, `child: object`, `transform: tuple[np.ndarray, np.ndarray] | None`, `basis: object`, `sites: tuple[str, ...]`, `refusal: DistortionRefusal | None = None`
+  Fields: `candidate: MagneticCandidate`, `child: object`, `transform: tuple[np.ndarray, np.ndarray] | None`, `basis: object`, `sites: tuple[str, ...]`, `refusal: DistortionRefusal | None = None`, `parent_cell_reading: object = None`
 
 ## The cell of a child, through its parent's
 

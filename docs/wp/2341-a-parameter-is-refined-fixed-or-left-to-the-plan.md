@@ -544,6 +544,13 @@ None open. The three entries were folded on 2026-12-21: see that day's handover 
   Apply does. The model panel's floor went from 435 to 470 px: it had been measured before In
   stages joined the row. So the two panels stack below 852 px of window, not 817. A stacked window under about 470 px takes
   two rows, since the narrowest row is wider than the panel.
+- **2026-12-23, recorded in the audit table.** WP-2064's check asks a default whose value moved for
+  an approval of the new value. Nine rows here had one and did not say so. The five widths and the
+  polarisation moved only in `vary`, `False` to `None`, which is rule 1 of the design Yue approved
+  on 2026-12-07. The three `plan` defaults moved to `None`. He was told on 2026-12-22 that the merge
+  "changes a default for everyone: a fit, project fit or series that names no plan will refine only
+  what is set to refine", and that it "replaces the series default you kept in November". He
+  approved the merge on 2026-12-23.
 - **2026-12-22, Yue**, on four open calls, each put to him with a lean, verbatim: "Go with your
   leans." (1) An empty box in the GUI is undecided: Refine ticked leaves the parameter alone, and
   Run plan may refine it. Its tooltip says "Stop refining", since "Fix" was untrue. (2) The order

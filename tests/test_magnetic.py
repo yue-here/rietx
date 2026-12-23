@@ -1786,7 +1786,7 @@ def test_a_determinable_direction_is_not_held():
     assert report.magnetic[0].unmeasured_directions == ["azimuth"]
 
 
-def _rhombohedral(moment, space_group="R -3 m:R") -> Phase:
+def _rhombohedral(moment, space_group="R -3 m:R", *, vary=True) -> Phase:
     """One Mn at the origin under the identity magnetic group (n = 3), on
     rhombohedral axes (a = 4 Å, α = 70°) — uniaxial about [111] — or, for
     the controls, on the same metric's tetragonal and orthorhombic cousins."""
@@ -1796,7 +1796,7 @@ def _rhombohedral(moment, space_group="R -3 m:R") -> Phase:
     return Phase(
         name="rh", space_group=space_group, cell=cells[space_group],
         atoms=[atom("M", "Mn", (0.0, 0.0, 0.0), biso=0.3,
-                    moment=Moment.from_values(moment, "Mn2+", vary=True))],
+                    moment=Moment.from_values(moment, "Mn2+", vary=vary))],
         magnetic_symmetry=MagneticSymmetry(operations=["x,y,z,+1"]))
 
 

@@ -23,6 +23,8 @@ import threading
 import time
 from http.client import HTTPConnection
 from pathlib import Path
+from types import SimpleNamespace
+from urllib.parse import quote
 
 import numpy as np
 import pytest
@@ -30,7 +32,7 @@ import pytest
 import rietx as rx
 from rietx.gui import ROUTES, UPLOAD_ROUTES, GuiSession, build_server
 from rietx.gui.imports import UPLOAD_DIR_PREFIX
-from rietx.gui.session import RESERVED_ROUTES, GuiError
+from rietx.gui.session import EXPORT_DEFAULTS, RESERVED_ROUTES, GuiError
 from rietx.history.events import read_events
 from rietx.schemas.plan import CLOSING_WINDOW_TOL
 from tests.test_project import _write_xye
@@ -121,16 +123,20 @@ def _start(session: GuiSession):
 
 
 class Client:
-    """A tiny HTTP client: returns ``(status, payload)`` and keeps no state."""
+    """A tiny HTTP client: returns ``(status, payload)`` and keeps no state.
 
-    def __init__(self, port: int) -> None:
+    It carries the window's key as a script does.
+    """
+
+    def __init__(self, port: int, key: str) -> None:
         self.port = port
+        self.head = {"Host": f"127.0.0.1:{port}", "Authorization": f"Bearer {key}"}
 
     def request(self, method: str, path: str, body: dict | None = None,
                 headers: dict | None = None) -> tuple[int, dict]:
         conn = HTTPConnection("127.0.0.1", self.port, timeout=60)
         payload = None if body is None else json.dumps(body).encode()
-        head = {"Host": f"127.0.0.1:{self.port}"}
+        head = dict(self.head)
         if payload is not None:
             head["Content-Type"] = "application/json"
         head.update(headers or {})
@@ -165,7 +171,7 @@ class Client:
         from urllib.parse import urlencode
 
         conn = HTTPConnection("127.0.0.1", self.port, timeout=60)
-        head = {"Host": f"127.0.0.1:{self.port}",
+        head = {**self.head,
                 "Content-Type": "application/octet-stream",
                 "Content-Length": str(len(data or b"") if declared is None
                                       else declared)}
@@ -193,7 +199,7 @@ def blank(state_dir):
     session = GuiSession(state_dir=state_dir)
     httpd = _start(session)
     try:
-        yield session, Client(httpd.server_address[1])
+        yield session, Client(httpd.server_address[1], httpd.key.value)
     finally:
         session.close()
         httpd.shutdown()
@@ -216,7 +222,7 @@ def fitted(tmp_path_factory, pattern_file, state_dir):
     project = _project(tmp_path_factory.mktemp("gui-fit") / "sample.rex", pattern_file)
     session = GuiSession(project, state_dir=state_dir)
     httpd = _start(session)
-    client = Client(httpd.server_address[1])
+    client = Client(httpd.server_address[1], httpd.key.value)
     was = runs.set_enabled(True)
 
     status, run = client.post("/api/run", {"kind": "fit"})
@@ -280,7 +286,7 @@ def app_settings(tmp_path):
     session = GuiSession(state_dir=tmp_path / "state")
     httpd = _start(session)
     try:
-        yield session, Client(httpd.server_address[1])
+        yield session, Client(httpd.server_address[1], httpd.key.value)
     finally:
         session.close()
         httpd.shutdown()
@@ -506,7 +512,7 @@ def test_a_moved_project_stays_on_the_recent_list_until_removed(tmp_path, patter
 
     httpd = _start(other)
     try:
-        status, payload = Client(httpd.server_address[1]).post(
+        status, payload = Client(httpd.server_address[1], httpd.key.value).post(
             "/api/recent/remove", {"path": str(moved)})
     finally:
         httpd.shutdown()
@@ -1182,6 +1188,106 @@ def test_uploads_refuse_a_filename_that_is_a_path_and_a_body_that_is_a_claim(bla
     status, payload = client.upload("cif", token=pat["upload"])
     assert status == 400 and "staged as a pattern" in payload["error"]["message"]
     assert client.upload("cif", token="deadbeef")[0] == 404
+
+
+def test_the_upload_cap_is_the_byte_after_it_and_far_from_any_committed_file(blank):
+    """``MAX_UPLOAD_BYTES`` from both sides.  One byte over is refused off the
+    declared length alone, naming both numbers, so the person reads how far
+    over the file is.  The cap itself is accepted, and the largest pattern or
+    structure in the repository is a tenth of it."""
+    from rietx.gui.imports import MAX_UPLOAD_BYTES, UploadStore, UploadTooLarge
+
+    _, client = blank
+    over = MAX_UPLOAD_BYTES + 1
+    # four bytes are sent under the claim, so an answer means no body was read
+    status, payload = client.upload("pattern", b"1 2\n", declared=over,
+                                    filename="huge.xy")
+    assert status == 413 and payload["error"]["code"] == "UPLOAD_TOO_LARGE"
+    assert str(over) in payload["error"]["message"]
+    assert str(MAX_UPLOAD_BYTES) in payload["error"]["message"]
+
+    store = UploadStore()
+    try:
+        full = bytes(MAX_UPLOAD_BYTES)
+        assert store.stage("pattern", "full.xy", full).size == MAX_UPLOAD_BYTES
+        with pytest.raises(UploadTooLarge, match=f"{over} bytes"):
+            store.stage("pattern", "over.xy", full + b"0")
+    finally:
+        store.close()
+
+    package = Path(rx.__file__).parent / "data"
+    sizes = {p.name: p.stat().st_size for root in (DATA, package)
+             for p in root.rglob("*") if p.is_file()}
+    largest = max(sizes, key=sizes.get)
+    assert sizes[largest] < MAX_UPLOAD_BYTES / 10, largest
+
+
+def test_a_file_over_the_upload_cap_opens_by_the_way_its_refusal_names(
+        blank, tmp_path, monkeypatch):
+    """The refusal says to create the project by path from Python and open it in
+    the window.  Both steps work on the file the upload refused."""
+    from rietx.gui import imports, server
+
+    source = DATA / "11BM_NAC.fxye"
+    for module in (imports, server):
+        monkeypatch.setattr(module, "MAX_UPLOAD_BYTES", 1_000_000)
+    _, client = blank
+    status, payload = client.upload("pattern", source.read_bytes(),
+                                    filename=source.name)
+    message = payload["error"]["message"]
+    assert status == 413 and "rietx.Project.create(" in message and "Open…" in message
+
+    root = tmp_path / "big.rex"
+    rx.Project.create(root, pattern=source,
+                      instrument=rx.Instrument.debye_scherrer(0.4139))
+    status, payload = client.post("/api/project/open", {"path": str(root)})
+    assert status == 200, payload
+
+
+def test_the_preview_curves_size_reaches_no_project(blank, tmp_path, monkeypatch):
+    """``PREVIEW_POINTS`` thins the curve a wizard step draws and nothing else:
+    the project committed from the same upload is the same at any of them."""
+    from rietx.gui import imports
+
+    session, client = blank
+    raw = (DATA / "11BM_NAC.fxye").read_bytes()
+    made = {}
+    for points in (100, imports.PREVIEW_POINTS, 5000):
+        monkeypatch.setattr(imports, "PREVIEW_POINTS", points)
+        shown = client.upload("pattern", raw, filename="nac.fxye")[1]
+        assert points / 2 < shown["curve"]["n_returned"] <= 2 * points
+        status, payload = client.post("/api/project/new", {
+            "pattern": {"upload": shown["upload"]}, "structure": None,
+            "path": str(tmp_path / f"p{points}" / "nac.rex"),
+            "instrument": {"preset": "debye_scherrer", "wavelength": 0.4139}})
+        assert status == 200, payload
+        project = session.project
+        made[points] = (project.data_ref.model_dump_json(),
+                        (project.path / project.data_ref.filename).read_bytes(),
+                        project.refinement.structure.model_dump_json(),
+                        project.refinement.instrument.model_dump_json(),
+                        {k: v for k, v in shown.items()
+                         if k not in ("upload", "curve", "suggested_project")})
+    assert made[100] == made[900] == made[5000]
+
+
+def test_a_preview_keeps_the_strongest_peak_of_a_long_scan(tmp_path):
+    """One point in 40 000 carries the peak, and the thinned curve still has it."""
+    from rietx.gui.imports import UploadStore, preview_pattern
+
+    y = 100.0 + np.arange(40_000) % 7
+    y[23_457] = 9e5
+    text = "\n".join(f"{5 + 0.003 * i:.3f} {v:.0f}" for i, v in enumerate(y))
+    store = UploadStore()
+    try:
+        shown = preview_pattern(store.stage("pattern", "long.xy", text.encode()))
+    finally:
+        store.close()
+    curve = shown["curve"]
+    assert shown["n_points"] == 40_000 and curve["n_returned"] < 2000
+    top = int(np.argmax(curve["intensity"]))
+    assert curve["intensity"][top] == 9e5
+    assert curve["two_theta"][top] == pytest.approx(5 + 0.003 * 23_457)
 
 
 def test_an_instrument_profile_uploads_frozen_and_patches_in(blank, tmp_path,
@@ -1899,6 +2005,102 @@ def test_an_orbit_collision_blocks_only_when_the_occupancies_say_it_is_one(
     assert out["blocked"] is False
     assert [n["kind"] for n in out["notes"] if n["kind"].startswith("orbit")] \
         == ["orbit_collision_shared"]
+
+
+def _committed_structures():
+    """Every CIF in the repository that reads as a structure."""
+    import warnings
+
+    from rietx.crystallography.cif import structure_from_cif
+
+    package = Path(rx.__file__).parent / "data"
+    for path in sorted([*DATA.rglob("*.cif"), *package.rglob("*.cif")]):
+        try:
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                yield path.name, structure_from_cif(path)
+        except ValueError:
+            continue           # a pattern-only CIF, or one refused on purpose
+
+
+def test_how_close_two_orbits_come_before_they_are_one_site():
+    """``ORBIT_COLLISION_TOL`` sits in a gap.  Two spellings of one site differ
+    by the rounding of two printed coordinates (1e-4 at four decimals), and the
+    closest pair of *different* sites in any committed structure is 0.028 of a
+    cell edge apart, so ten times the tolerance would call the same pairs."""
+    from rietx.gui.symmetry import ORBIT_COLLISION_TOL, _orbits, orbit_collisions
+    from rietx.schemas.structure import Atom
+
+    base = perturbed_models()[0]
+    for apart, found in ((5e-4, [(0, 1)]), (2e-3, [])):
+        phase = base.phases[0].model_copy(deep=True)
+        phase.space_group = "P 1"
+        phase.atoms = [Atom(label=n, species="B", x={"value": 0.2 + d},
+                            y={"value": 0.1}, z={"value": 0.3})
+                       for n, d in (("X1", 0.0), ("X2", apart))]
+        structure = rx.Structure(phases=[phase])
+        assert [members for members, _ in orbit_collisions(structure, 0)] == found
+
+    nearest = []
+    for _name, structure in _committed_structures():
+        for i in range(len(structure.phases)):
+            orbits = _orbits(structure, i)
+            for k, one in enumerate(orbits):
+                for other in orbits[k + 1:]:
+                    d = one[:, None, :] - other[None, :, :]
+                    d = np.abs(((d + 0.5) % 1.0) - 0.5).max(axis=-1).min()
+                    if d > 0.0:       # exactly 0 is a mixed site, listed twice
+                        nearest.append(float(d))
+    assert len(nearest) > 100
+    assert min(nearest) > 10 * ORBIT_COLLISION_TOL
+
+
+def test_how_far_off_its_site_a_typed_position_may_sit():
+    """``POSITION_TOL`` from both sides, on a site free along one axis, and
+    every coordinate a committed CIF carries is where its site allows."""
+    from rietx.gui.symmetry import position_values
+
+    structure = perturbed_models()[0]            # B on 6f, (x, 1/2, 1/2)
+    x = structure.phases[0].atoms[1].x.value
+    near = position_values(structure, "phases.0.atoms.1", [x + 0.01, 0.5 + 5e-7, 0.5])
+    assert list(near["values"].values()) == pytest.approx([0.01], abs=1e-12)
+    with pytest.raises(ValueError, match="cannot reach"):
+        position_values(structure, "phases.0.atoms.1", [x + 0.01, 0.5 + 2e-6, 0.5])
+    # a site with nothing free: the same bar
+    assert position_values(structure, "phases.0.atoms.0", [5e-7, 0.0, 0.0])["values"] == {}
+    with pytest.raises(ValueError, match="fully fixed"):
+        position_values(structure, "phases.0.atoms.0", [2e-6, 0.0, 0.0])
+
+    seen = 0
+    for name, structure in _committed_structures():
+        for i, phase in enumerate(structure.phases):
+            for j, atom in enumerate(phase.atoms):
+                xyz = [atom.x.value, atom.y.value, atom.z.value]
+                out = position_values(structure, f"phases.{i}.atoms.{j}", xyz)
+                assert out == {"values": {}, "nearest": xyz}, (name, atom.label)
+                seen += 1
+    assert seen > 100
+
+
+def test_the_letter_caches_size_changes_no_letter(monkeypatch):
+    """``LETTER_CACHE`` saves searches and answers nothing: structures asked for
+    in turn get the same letters with one entry kept as with the default."""
+    from functools import lru_cache
+
+    from rietx.gui import symmetry
+
+    structures = [s for _, s in _committed_structures() if len(s.phases[0].atoms) < 9][:4]
+    assert len(structures) == 4
+    asked = structures * 2
+    symmetry._letters_for.cache_clear()
+    default = [symmetry.site_letters(s, 0) for s in asked]
+    assert symmetry._letters_for.cache_info().hits >= 4
+    kept = symmetry._letters_for.cache_info().misses
+    one = lru_cache(maxsize=1)(symmetry._letters_for.__wrapped__)
+    monkeypatch.setattr(symmetry, "_letters_for", one)
+    assert [symmetry.site_letters(s, 0) for s in asked] == default
+    assert one.cache_info().misses > kept     # the small cache did search again
+    assert any("wyckoff" in row for rows in default for row in rows)
 
 
 def test_an_operation_list_phase_resolves_its_list_on_every_symmetry_route(
@@ -2808,7 +3010,7 @@ def test_every_response_is_json_a_browser_can_parse(fitted):
                  "/api/capabilities"):
         conn = HTTPConnection("127.0.0.1", client.port, timeout=60)
         try:
-            conn.request("GET", path, headers={"Host": f"127.0.0.1:{client.port}"})
+            conn.request("GET", path, headers=client.head)
             payload = strict(conn.getresponse().read())
         finally:
             conn.close()
@@ -3036,9 +3238,9 @@ def test_a_cursor_held_across_an_open_reads_the_new_projects_events(
     assert [e["seq"] for e in events] == seqs and nxt == seqs[-1]
 
 
-def _first_sse_event(port: int, path: str, headers: dict) -> dict:
-    conn = HTTPConnection("127.0.0.1", port, timeout=10)
-    conn.request("GET", path, headers={"Host": f"127.0.0.1:{port}", **headers})
+def _first_sse_event(client: Client, path: str, headers: dict) -> dict:
+    conn = HTTPConnection("127.0.0.1", client.port, timeout=10)
+    conn.request("GET", path, headers={**client.head, **headers})
     response = conn.getresponse()
     name = ""
     try:
@@ -3070,13 +3272,12 @@ def test_a_reconnecting_stream_resumes_at_its_last_event_id(blank, tmp_path,
     _wait_idle(client)
     n = client.get("/api/events?poll=1&since=0")[1]["next"]
     assert n >= 2
-    port = client.port
-    got = _first_sse_event(port, "/api/events?since=0", {"Last-Event-ID": str(n - 1)})
+    got = _first_sse_event(client, "/api/events?since=0", {"Last-Event-ID": str(n - 1)})
     assert got["seq"] == n
     # an id this process never numbered is another server's, so the URL stands
-    got = _first_sse_event(port, "/api/events?since=0", {"Last-Event-ID": str(n + 50)})
+    got = _first_sse_event(client, "/api/events?since=0", {"Last-Event-ID": str(n + 50)})
     assert got["seq"] == 1
-    assert _first_sse_event(port, "/api/events?since=0", {})["seq"] == 1
+    assert _first_sse_event(client, "/api/events?since=0", {})["seq"] == 1
 
 
 def test_the_watcher_finds_a_gui_project_run_and_tails_it(fitted):
@@ -3188,7 +3389,7 @@ def _packed(client: Client, path: str):
 
     conn = HTTPConnection("127.0.0.1", client.port, timeout=60)
     try:
-        conn.request("GET", path, headers={"Host": f"127.0.0.1:{client.port}"})
+        conn.request("GET", path, headers=client.head)
         response = conn.getresponse()
         body = response.read()
     finally:
@@ -3421,8 +3622,6 @@ def test_a_failed_pattern_does_not_shift_the_members_after_it(series, monkeypatc
     not, so the routes find a member through its entry's ``SeriesEntry.index``
     (#1396). Simulated by dropping member 1's entry, result and tree, which is
     what a failure leaves: position 1 is then member 2."""
-    from types import SimpleNamespace
-
     session, client, _ = series
     entry = session._series_run
     runner, result = entry["runner"], entry["result"]
@@ -3742,7 +3941,7 @@ def test_two_text_writers_race_and_the_second_is_refused_whole(
 
 def test_checkout_moves_the_working_state_and_branch_names_the_fork(
         blank, tmp_path, pattern_file):
-    """Its own project, because a checkout discards the result — see below."""
+    """Its own project, because a checkout replaces the result."""
     session, client = blank
     project = _open(session, tmp_path / "checkout.rex", pattern_file)
     for turn_on in (["phases.*.scale", "instrument.background.*"],
@@ -3752,21 +3951,37 @@ def test_checkout_moves_the_working_state_and_branch_names_the_fork(
         _wait_idle(client)
     head_before = project.refinement._head_id
     root = project.history.root.id
-    assert client.get("/api/result")[0] == 200
+    assert client.get("/api/result")[1]["result"]["redrawn"] is False
 
     status, payload = client.post("/api/history/checkout", {"node_id": root})
     assert status == 200 and payload["head"] == root
     assert project.refinement._head_id == root
-    # …and the fitted curves went with it: they described the values a checkout
-    # just replaced, so a GUI must re-run before it can export or report again
-    assert client.get("/api/result")[1]["error"]["code"] == "NO_RESULT"
-    assert client.get("/api/report")[0] == 409
+    # …with its own curve in place of the fit's, calculated at its values and
+    # called no fit
+    result = client.get("/api/result")[1]["result"]
+    assert (result["node_id"], result["fitted"]) == (root, False)
+    assert client.get("/api/report")[0] == 200
+    # nor is a script handed it as a fit's result, which would say "converged"
+    with pytest.raises(GuiError, match="never fitted"):
+        session.result_whole({})
+    status, refused = client.get(f"/api/report?project={quote(str(project.path))}")
+    assert (status, refused["error"]["code"]) == (409, "NO_RESULT")
 
     status, payload = client.post("/api/history/branch",
                                   {"node_id": head_before, "name": "best-so-far"})
     assert status == 200
     assert payload["head"] == head_before and payload["name"] == "best-so-far"
     assert project.history.refs["best-so-far"] == head_before
+    # a fitted step comes back as its fit: the Rwp and the esds it recorded, and
+    # the curve its own model gives
+    result = client.get("/api/result")[1]["result"]
+    recorded = project.history[head_before].metrics.statistics.rwp
+    assert (result["fitted"], result["statistics"]["rwp"]) == (True, recorded)
+    assert result["redrawn"]
+    assert any(r["esd"] for r in payload["parameters"])
+    drawn = _packed(client, "/api/result/curves").arrays["y_calc"]
+    own = _packed(client, f"/api/history/curves?node={head_before}").arrays["y_calc"]
+    np.testing.assert_array_equal(drawn, own)
     tagged = [n for n in client.get("/api/history")[1]["nodes"]
               if "best-so-far" in n["tags"]]
     assert [n["id"] for n in tagged] == [head_before]
@@ -3778,6 +3993,76 @@ def test_checkout_moves_the_working_state_and_branch_names_the_fork(
     assert project.history[head_before].notes == {
         "why": "lowest Rwp", "made_by": "person", "call": head_before}
     assert client.post("/api/history/checkout", {"node_id": "n9999"})[0] == 404
+
+
+#: What each export needs at a step drawn from the history (WP-2406): the words
+#: of its refusal, or ``None`` where the file holds nothing the step lacks.
+EXPORTS_OF_A_STEP = {
+    "cif": "keeps no covariance", "qpa": "keeps no covariance",
+    "result_json": "keeps no covariance", "html": "which points its Rwp counted",
+    "reflections": None, "instrument_profile": None, "script": None,
+    "topas": None, "fullprof": None, "gsas2": None, "gsas": None,
+    "series_table": None,
+}
+
+
+@pytest.fixture(scope="module")
+def exports_at(tmp_path_factory, pattern_file):
+    """Each export's answer at a fit, at that fit drawn again from its step, and
+    at a step that only edited a value: ``(status, error or text)`` by kind."""
+    session = GuiSession(state_dir=tmp_path_factory.mktemp("exports-state"))
+    project = _open(session, tmp_path_factory.mktemp("exports") / "exports.rex", pattern_file)
+    # the series export's own gate, which the drawn curve plays no part in
+    session._need_series_answer = lambda: SimpleNamespace(
+        write_csv=lambda path: Path(path).write_text("a series\n", encoding="utf-8"))
+
+    def write() -> dict:
+        out = {}
+        for kind in EXPORT_DEFAULTS:
+            try:
+                done = session.export(kind, {"script": "pass\n"})
+                out[kind] = (200, Path(done["path"]).read_text(encoding="utf-8"))
+            except GuiError as exc:
+                out[kind] = (exc.status, exc.message)
+        return out
+
+    session.run({"kind": "stage", "stage": {
+        "name": "s", "turn_on": ["phases.*.scale", "phases.*.cell.*", "instrument.background.*"]}})
+    while session.run_state()["state"] != "idle":
+        time.sleep(0.02)
+    fit = project.refinement._head_id
+    at = {"fit": write()}
+    cell = project.refinement.structure.phases[0].cell.a.value
+    session.params_patch({"values": {"phases.0.cell.a": cell * 1.0003}})
+    edit = project.refinement._head_id
+    session.history_checkout({"node_id": edit})
+    at["edited"] = write()
+    session.history_checkout({"node_id": fit})
+    at["redrawn"] = write()
+    yield at
+    session.close()
+
+
+def test_every_export_says_what_it_needs_of_a_step():
+    assert set(EXPORTS_OF_A_STEP) == set(EXPORT_DEFAULTS)
+
+
+@pytest.mark.parametrize("kind", sorted(EXPORTS_OF_A_STEP))
+def test_a_step_drawn_from_the_history_writes_only_what_it_can_support(exports_at, kind):
+    """A fit writes every file.  Its step drawn again refuses the ones that state
+    esds or an Rwp it cannot vouch for, and a step no fit gave refuses the same."""
+    assert exports_at["fit"][kind][0] == 200, exports_at["fit"][kind]
+    status, said = exports_at["redrawn"][kind]
+    unfitted, why = exports_at["edited"][kind]
+    lacks = EXPORTS_OF_A_STEP[kind]
+    if lacks is None:
+        assert (status, unfitted) == (200, 200), (said, why)
+        if kind == "reflections":
+            assert said == exports_at["fit"][kind][1]
+        return
+    assert (status, unfitted) == (409, 409)
+    assert lacks in said and "Refine from it" in said
+    assert "never fitted" in why
 
 
 def test_exports_land_in_the_project_and_cannot_escape_it(fitted, tmp_path):
@@ -4067,7 +4352,7 @@ def test_sse_delivers_events_then_the_terminal_state(blocked):
     session, client, started, release, _ = blocked
     conn = HTTPConnection("127.0.0.1", client.port, timeout=30)
     conn.request("GET", "/api/events?since=0",
-                 headers={"Host": f"127.0.0.1:{client.port}"})
+                 headers=client.head)
     response = conn.getresponse()
     assert response.status == 200
     assert response.headers["Content-Type"].startswith("text/event-stream")
@@ -4164,6 +4449,31 @@ def test_the_run_record_says_what_the_run_did_to_the_model(blank, tmp_path,
     assert client.get("/api/run/state")[1]["run"]["status"] is None
 
 
+def test_no_frame_names_a_step_before_its_curve_is_drawn(fitted, monkeypatch):
+    """A panel reads the model again when the state frame names a new head, so
+    one read while the curve is computed would show a step with no fit (WP-2406)."""
+    session, client = fitted[:2]
+    ref = session.project.refinement
+    stood, there = ref._head_id, session.project.history.root.id
+    recompute, begun = type(ref)._recompute_answer, threading.Event()
+
+    def slow(self, data):
+        begun.set()
+        time.sleep(0.4)
+        recompute(self, data)
+
+    monkeypatch.setattr(type(ref), "_recompute_answer", slow)
+    move = threading.Thread(target=client.post, args=("/api/history/checkout", {"node_id": there}))
+    move.start()
+    try:
+        assert begun.wait(30)
+        assert session.run_state()["head"] == there and ref.result_ is not None
+    finally:
+        move.join()
+        monkeypatch.undo()
+        client.post("/api/history/checkout", {"node_id": stood})
+
+
 def test_the_run_record_sees_a_moved_atom_and_a_refined_intensity(
         blank, tmp_path, pattern_file):
     """A position's DOF reads zero before and after every run, so a run that
@@ -4203,7 +4513,7 @@ def test_shutdown_stops_the_server(state_dir):
     thread = threading.Thread(target=httpd.serve_forever,
                               kwargs={"poll_interval": 0.02}, daemon=True)
     thread.start()
-    client = Client(httpd.server_address[1])
+    client = Client(httpd.server_address[1], httpd.key.value)
     assert client.post("/api/shutdown")[1]["stopping"] is True
     thread.join(timeout=10)
     assert not thread.is_alive()
@@ -4268,7 +4578,7 @@ def series(tmp_path_factory, series_files, state_dir):
                        series_files[0])
     session = GuiSession(project, state_dir=state_dir)
     httpd = _start(session)
-    client = Client(httpd.server_address[1])
+    client = Client(httpd.server_address[1], httpd.key.value)
     was = runs.set_enabled(True)
 
     tokens = []
@@ -5552,7 +5862,7 @@ def examples(tmp_path):
     session = GuiSession(state_dir=tmp_path / "state")
     httpd = _start(session)
     try:
-        yield session, Client(httpd.server_address[1])
+        yield session, Client(httpd.server_address[1], httpd.key.value)
     finally:
         session.close()
         httpd.shutdown()
@@ -5696,7 +6006,7 @@ def fs_tree(tmp_path, monkeypatch):
     session = GuiSession(state_dir=tmp_path / "state")
     httpd = _start(session)
     try:
-        yield Client(httpd.server_address[1]), home, cwd, outside
+        yield Client(httpd.server_address[1], httpd.key.value), home, cwd, outside
     finally:
         session.close()
         httpd.shutdown()
@@ -6792,8 +7102,6 @@ def test_the_name_check_commits_nothing_and_refuses_what_it_cannot_read(
 
 def test_a_rename_reaches_the_records_that_name_atoms_by_label():
     """A rigid body lists its members by label, in five places (WP-2388)."""
-    from types import SimpleNamespace
-
     from rietx.crystallography.bodies import body_from_atoms
     from rietx.gui.session import _named_structure
     from rietx.schemas.structure import BodyTorsion
@@ -6825,8 +7133,6 @@ def test_a_rename_reaches_the_records_that_name_atoms_by_label():
 def test_a_species_is_looked_up_for_the_projects_own_radiation(text, xray, neutron):
     """The fit reads neutron scattering lengths on a neutron source, so the name
     check does too (WP-2388)."""
-    from types import SimpleNamespace
-
     from rietx.gui.session import GuiError, _named_structure
 
     structure, _ = perturbed_models()

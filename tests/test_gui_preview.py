@@ -433,6 +433,7 @@ def test_one_round_trip_through_the_real_server(fap, tmp_path):
             conn = HTTPConnection("127.0.0.1", port, timeout=60)
             conn.request("POST", "/api/preview", body=json.dumps(body).encode(),
                          headers={"Host": f"127.0.0.1:{port}",
+                                  "Authorization": f"Bearer {httpd.key.value}",
                                   "Content-Type": "application/json"})
             response = conn.getresponse()
             out = (response.status, response.getheader("Content-Type"), response.read())

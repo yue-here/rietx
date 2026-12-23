@@ -19,13 +19,15 @@ the package, so installing it never needs node.
 ```console
 $ pip install rietx
 $ rietx gui
-rietx gui — http://127.0.0.1:8731/
+rietx gui — http://127.0.0.1:8731/?key=Zt5Rr0mCq3yKx8uWn1VbLg
   no project — open or create one in the app
   Ctrl-C to stop
 ```
 
-A browser opens on that address. `--no-open` suppresses that, `--port` moves it,
+A browser opens the window. `--no-open` suppresses that, `--port` moves it,
 and `rietx gui my_sample.rex` starts with a project already open.
+The end of the printed link is the window's key, new at each start. Another
+browser needs that link the first time ({ref}`gui-key`).
 `rietx gui --help` lists every option.
 
 Everything you do writes to the project as you do it. There is no unsaved state

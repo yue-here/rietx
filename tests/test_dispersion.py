@@ -22,7 +22,7 @@ import math
 import numpy as np
 import pytest
 
-from rietx.crystallography.dispersion import dispersion
+from rietx.crystallography.dispersion import OUT_OF_BAND_ESCAPE, dispersion
 from rietx.crystallography.lattice import d_spacings
 from rietx.crystallography.scattering import f0
 from rietx.crystallography.structure_factor import (
@@ -483,9 +483,9 @@ def test_near_edge_flags_the_xanes_region():
     from rietx.crystallography.dispersion import edges, near_edge
 
     zn_k = edges("Zn")[0]
-    assert near_edge("Zn", _HC_EV_ANGSTROM / (zn_k + 30.0)) == pytest.approx(zn_k)
-    assert near_edge("Zn", _HC_EV_ANGSTROM / (zn_k + 500.0)) is None
-    assert near_edge("Zn", CU_KA1_LAMBDA) is None
+    assert near_edge("Zn", _HC_EV_ANGSTROM / (zn_k + 30.0), 50.0) == pytest.approx(zn_k)
+    assert near_edge("Zn", _HC_EV_ANGSTROM / (zn_k + 500.0), 50.0) is None
+    assert near_edge("Zn", CU_KA1_LAMBDA, 50.0) is None
 
 
 def test_ions_resolve_to_the_element():
@@ -513,6 +513,90 @@ def test_out_of_band_wavelength_is_refused():
         dispersion("Fe", 6.0)      # 2.07 keV, below the 3 keV floor
     with pytest.raises(ValueError, match="outside the tabulated"):
         dispersion("Fe", 0.1)      # 124 keV, above the 70 keV ceiling
+
+
+def test_the_out_of_band_refusal_names_the_way_out():
+    """The refusal says ``dispersion = None`` and what it costs (WP-1532).
+
+    Issue #661: an agent at 74 keV found the escape only in the
+    ``Dispersion`` docstring.  The cost stated is the true one: out of band
+    no ``DISPERSION_NEGLECTED`` sizes the neglect (WP-1532 review), so the
+    message must not promise one.  The fit check below pins that silence
+    against a positive arm in band; when WP-1925 makes it speak, this test
+    fails and the message changes with it.
+    """
+    import rietx as rx
+    from rietx.refine import _dispersion_diagnostics
+
+    with pytest.raises(ValueError) as caught:
+        dispersion("Si", 0.1665)   # 74.5 keV, a PDF beamline
+    assert str(caught.value).endswith(OUT_OF_BAND_ESCAPE)
+    assert "`instrument.source.dispersion = None`" in OUT_OF_BAND_ESCAPE
+    assert "no DISPERSION_NEGLECTED then sizes the neglect" in OUT_OF_BAND_ESCAPE
+    assert "then reports DISPERSION_NEGLECTED" not in OUT_OF_BAND_ESCAPE
+
+    tungsten = rx.Structure(phases=[rx.Phase(
+        name="W", space_group="I m -3 m", cell=rx.Cell(
+            a=rx.Parameter(value=3.1652), b=rx.Parameter(value=3.1652),
+            c=rx.Parameter(value=3.1652), alpha=rx.Parameter(value=90.0),
+            beta=rx.Parameter(value=90.0), gamma=rx.Parameter(value=90.0)),
+        atoms=[rx.Atom(label="W1", species="W", x=rx.Parameter(value=0.0),
+                       y=rx.Parameter(value=0.0), z=rx.Parameter(value=0.0),
+                       biso=rx.Parameter(value=0.2))])])
+    codes = {}
+    for lam in (0.20, 0.1665):     # 62 keV in band, 74.5 keV out of band
+        ins = rx.Instrument.debye_scherrer(wavelength=lam)
+        ins.source.dispersion = None
+        codes[lam] = [d.code for d in _dispersion_diagnostics(tungsten, ins)]
+    assert codes == {0.20: ["DISPERSION_NEGLECTED"], 0.1665: []}
+
+
+def test_the_fullprof_pair_check_drops_the_way_out():
+    """A ``.pcr``'s stated pair is checked, not computed, so the advice goes.
+
+    ``_dispersion_disagreement`` feeds the reader's refusal and the writer's;
+    the writer refuses ``dispersion = None`` itself, so the escape there would
+    send the caller into the next refusal (WP-1532 review).
+    """
+    from rietx.io.projects.fullprof import _dispersion_disagreement
+
+    why = _dispersion_disagreement("Si", 0.0, 0.0, 0.1665)
+    assert "outside the tabulated" in why
+    assert "dispersion = None" not in why
+
+
+def test_the_fullprof_writer_does_not_advise_what_it_refuses():
+    """Above the band a strict write omits the table's way out, which it refuses.
+
+    The controls: ``dispersion = None`` is refused by the same strict call, and
+    is taken by a ``strict=False`` one, whose refusal therefore keeps the
+    advice (WP-1532).
+    """
+    import rietx as rx
+    from rietx.io.projects import fullprof
+
+    def p(value):
+        return rx.Parameter(value=value)
+
+    silicon = rx.Structure(phases=[rx.Phase(
+        name="Si", space_group="F d -3 m:2", cell=rx.Cell(
+            a=p(5.431), b=p(5.431), c=p(5.431),
+            alpha=p(90.0), beta=p(90.0), gamma=p(90.0)),
+        atoms=[rx.Atom(label="Si1", species="Si", x=p(0.125), y=p(0.125),
+                       z=p(0.125), biso=p(0.5))])])
+    ins = rx.Instrument.debye_scherrer(wavelength=0.1665)     # 74.5 keV
+    with pytest.raises(ValueError, match="outside the tabulated") as caught:
+        fullprof.from_structure(silicon, instrument=ins)
+    assert "dispersion = None" not in str(caught.value)
+    assert "overrides" not in str(caught.value)
+    with pytest.raises(ValueError, match="dispersion = None"):
+        fullprof.from_structure(silicon, instrument=ins, strict=False,
+                                diagnostics=[])
+    ins.source.dispersion = None
+    with pytest.raises(ValueError, match="cannot be exported"):
+        fullprof.from_structure(silicon, instrument=ins)
+    assert "Si1" in fullprof.from_structure(silicon, instrument=ins, strict=False,
+                                            diagnostics=[])
 
 
 def test_unknown_element_is_refused():
@@ -664,7 +748,7 @@ def test_resolve_serves_the_doublet_at_every_anode():
 
 
 def test_the_doublet_assumption_has_real_exceptions_off_cu():
-    """A census over Z = 3-98 × the six anodes: 7 of 576 combinations refuse.
+    """A census over Z = 3-98 × the six anodes: 8 of 576 combinations refuse.
 
     Cr and Fe Kα refuse nothing — their lines are 9 and 13 eV apart, so no edge
     can fit between them.  The exceptions concentrate at Mo and Ag, whose
@@ -695,6 +779,62 @@ def test_the_doublet_assumption_has_real_exceptions_off_cu():
     assert refused["AgKa"] == ["Ru", "Pu"]
 
 
+def test_what_sharing_one_structure_factor_over_the_doublet_costs():
+    """``LINE_DISPERSION_TOL`` against the error it bounds, over Z = 3-98 × the
+    six anodes.  The edge-interval check refuses four pairs by itself; the
+    tolerance refuses four more, the anode's own energy just under an edge.
+    Every pair it lets through keeps a lone atom's Kα1 + Kα2 intensity within
+    2.4 % at every angle (Kα2 a third of it, computed on Kα1's f′ and f″).
+    The ones it refuses run from the same size (Eu at Co) to 7.3 % (Ho at Cu)."""
+    import gemmi
+
+    from rietx.crystallography.dispersion import LINE_DISPERSION_TOL, resolve
+    from rietx.crystallography.scattering import f0
+
+    drifts, costs, at_an_edge = {}, {}, set()
+    for name, lines in _anodes().items():
+        for z in range(3, 99):
+            el = gemmi.Element(z).name
+            try:
+                (p1, q1), (p2, q2) = (dispersion(el, lam) for lam in lines[:2])
+            except ValueError:
+                at_an_edge.add((el, name))
+                continue
+            f = f0(el, np.linspace(0.0, 1.0 / lines[0], 60))
+            true = (f + p2) ** 2 + q2 ** 2
+            shared = (f + p1) ** 2 + q1 ** 2
+            costs[el, name] = float((np.abs(true - shared) / 3.0 / shared).max())
+            drifts[el, name] = max(abs(p2 - p1), abs(q2 - q1)) / z
+            if drifts[el, name] > LINE_DISPERSION_TOL:
+                with pytest.raises(ValueError, match="cannot serve both.  Refine"):
+                    resolve([el], lines)
+            else:
+                resolve([el], lines)
+    assert at_an_edge == {("At", "MoKa"), ("Eu", "CuKa"), ("Ru", "AgKa"), ("Pu", "AgKa")}
+    refused = {k for k, d in drifts.items() if d > LINE_DISPERSION_TOL}
+    assert refused == {("Ho", "CuKa"), ("Rn", "MoKa"), ("Np", "MoKa"), ("Eu", "CoKa")}
+    assert max(c for k, c in costs.items() if k not in refused) < 0.024
+    assert max(costs[k] for k in refused) == costs["Ho", "CuKa"] > 0.07
+
+
+def test_a_kbeta_line_is_refused_for_elements_with_no_edge_near():
+    """``LINE_DISPERSION_TOL``'s failing case. The bar is on f″ and f″ falls
+    smoothly between edges, so Cu Kβ, 860 eV away, is past 1 % of Z for Ca,
+    whose |f|² moves 0.4 %. The refusal names an edge only for the elements
+    that have one between the lines."""
+    from rietx.crystallography.dispersion import resolve
+    from rietx.crystallography.scattering import f0
+
+    ka, kb = 1.5405929, 1.39222
+    with pytest.raises(ValueError, match="cannot serve both") as refusal:
+        resolve(["Ca"], (ka, kb))
+    assert "edge" not in str(refusal.value)
+    f = f0("Ca", np.linspace(0.0, 1.0 / ka, 60))
+    (p1, q1), (p2, q2) = dispersion("Ca", ka), dispersion("Ca", kb)
+    true = (f + p2) ** 2 + q2 ** 2
+    assert (np.abs((f + p1) ** 2 + q1 ** 2 - true) / true).max() < 0.005
+
+
 def test_the_neglected_dispersion_message_is_anode_dependent():
     """Choosing the anode *is* choosing the size of the correction being
     skipped: Co Kα sits 180 eV below the Fe K edge, where f′ = −3.3 e, and the
@@ -709,7 +849,7 @@ def test_the_neglected_dispersion_message_is_anode_dependent():
     # 180 eV out is well beyond the 50 eV XANES window, so the table is fine
     # here — the correction is merely large, which is a different thing
     from rietx.crystallography.dispersion import near_edge
-    assert near_edge("Fe", _KA_DOUBLETS["CoKa"][0]) is None
+    assert near_edge("Fe", _KA_DOUBLETS["CoKa"][0], 50.0) is None
 
     hematite = rx.Structure(phases=[rx.Phase(
         name="Fe2O3", space_group="R -3 c", cell=rx.Cell(

@@ -1164,6 +1164,13 @@ def _measured_curvature(residual: Callable[[np.ndarray], np.ndarray],
     return 0.5 * diff / h**2
 
 
+def _zero_columns(A) -> np.ndarray:
+    """Which columns of J are exactly zero, read off A = JᵀJ's diagonal: A_ii
+    is ‖J_i‖², or the curvature :func:`minimize` holds for the column, and a
+    column holding one is live."""
+    return _diagonal(A) == 0.0
+
+
 def _solve_step(A: np.ndarray, b: np.ndarray, lam: float, x: np.ndarray,
                 lo: np.ndarray, hi: np.ndarray, *, n_rows: int,
                 scale: np.ndarray | None = None,
@@ -1193,6 +1200,18 @@ def _solve_step(A: np.ndarray, b: np.ndarray, lam: float, x: np.ndarray,
     the step there is zero, BVLS solving the remaining rank-deficient system
     to minimum norm.  The cut binds only near λ = 0: a damped system has every
     eigenvalue at or above λ.
+
+    **A column of exact zeros is taken out first and steps exactly zero**
+    (:func:`_zero_columns`, WP-2412).  The residual does not depend on that
+    parameter here, so its row, its column and its gradient are zero and the
+    minimum-norm step along it is zero.  Left in, that holds only to the
+    eigenvectors' rounding: one kept at the cut, its eigenvalue about 2e-12 of
+    the largest, carried 1e-6 of such a parameter, and the bounded solve moved
+    it by 0.25, onto its bound.  MINPACK gives it the same zero (Moré 1978):
+    its pivoted QR orders the column last and sets every component past the
+    rank to zero.  GSAS-II drops a parameter whose diagonal is zero from the
+    solve too (``docs/practice.md``).  The parameter stays free, and moves
+    from the first iteration at which the residual depends on it.
 
     **Above** :data:`BVLS_MAX_COLUMNS` the step is projected conjugate
     gradients (:func:`.bccg.projected_cg`, WP-1953) on the same scaled model
@@ -1236,6 +1255,17 @@ def _solve_step(A: np.ndarray, b: np.ndarray, lam: float, x: np.ndarray,
     the bound the solve chose.
     """
     n = len(b)
+    zero = _zero_columns(A)
+    if np.any(zero):
+        step, side = np.zeros(n), np.zeros(n, dtype=np.int8)
+        live = np.flatnonzero(~zero)
+        if live.size:
+            A_live = (A[live][:, live].tocsr() if sparse.issparse(A)
+                      else A[np.ix_(live, live)])
+            step[live], side[live] = _solve_step(
+                A_live, b[live], lam, x[live], lo[live], hi[live], n_rows=n_rows,
+                scale=None if scale is None else scale[live], check=check)
+        return step, side
     if sparse.issparse(A) and n <= BVLS_MAX_COLUMNS:
         A = A.toarray()
     d = np.sqrt(np.maximum(_diagonal(A), 0.0)) if scale is None else scale
@@ -1315,6 +1345,13 @@ def _solve_constrained_step(A: np.ndarray, b: np.ndarray, lam: float, x: np.ndar
     kept when it satisfies the problem's optimality conditions
     (:data:`_POLISH_FEASIBLE`), and the least-distance point otherwise.
 
+    **A column of exact zeros** (:func:`_zero_columns`, WP-2412) steps exactly
+    zero where no row reaches it, as in :func:`_solve_step`.  Where a row does,
+    the row is what the parameter matters to: a live parameter pressed on a
+    face they share can go further if this one moves.  So it moves as far as
+    the rows ask and no further, its own axis kept apart from every
+    eigenvector of the rest (:func:`_eigh_apart`).
+
     Returns the step and which bound each variable was solved onto, as
     :func:`_solve_step` does: −1 for an active lower box row, +1 for an
     active upper one.  The caller lands those variables exactly on the bound.
@@ -1348,6 +1385,7 @@ def _solve_constrained_step(A: np.ndarray, b: np.ndarray, lam: float, x: np.ndar
     inv_d = 1.0 / d
     g = b * inv_d
     lb, ub = (lo - x) * d, (hi - x) * d
+    zero = _zero_columns(A)
     # each row's step may lower its slack to the row's floor and no further
     # (an interior row may land where the box-only step ``box_step`` goes past
     # its face by its slack, :meth:`LinearInequality.floor`)
@@ -1357,7 +1395,7 @@ def _solve_constrained_step(A: np.ndarray, b: np.ndarray, lam: float, x: np.ndar
     if n > BVLS_MAX_COLUMNS and box_side is not None:
         try:
             s, side = _block_step(A, lam, inv_d, g, lb, ub, inequalities, h_rows,
-                                  box_side, n_rows=n_rows, poll=poll)
+                                  box_side, n_rows=n_rows, poll=poll, zero=zero)
             return s * inv_d, side
         except (_BlockUnsettled, _NoConstrainedStep):
             pass                            # the dense route below decides
@@ -1367,23 +1405,48 @@ def _solve_constrained_step(A: np.ndarray, b: np.ndarray, lam: float, x: np.ndar
     H[np.diag_indices(n)] += lam
     T = np.vstack([iq.T for iq in inequalities]) * inv_d
     s, side = _least_squares_inequalities(H, g, lb, ub, T, h_rows, n_rows=n_rows,
-                                          poll=poll)
+                                          poll=poll, zero=zero)
+    if np.any(zero):
+        # exactly zero but for the rounding of the solves above
+        untouched = zero & ~np.any(T != 0.0, axis=0)
+        s[untouched], side[untouched] = 0.0, 0
     return s * inv_d, side
+
+
+def _eigh_apart(H: np.ndarray, zero: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """H's eigendecomposition, with each axis in ``zero`` an eigenvector of its
+    own, its eigenvalue the diagonal entry (λ, or 0).
+
+    H has no off-diagonal entry on such an axis, so the decomposition is
+    exact.  :func:`.lapack.eigh` on the whole of H returns it only to
+    rounding, and an axis of eigenvalue 0 then mixes with a direction near the
+    cut.  The eigenvalues are ascending only where ``zero`` is empty."""
+    if not np.any(zero):
+        return lapack.eigh(H)
+    n = len(zero)
+    live, apart = np.flatnonzero(~zero), np.flatnonzero(zero)
+    w, V = np.diag(H).copy(), np.zeros((n, n))
+    if live.size:
+        w[live], V[np.ix_(live, live)] = lapack.eigh(H[np.ix_(live, live)])
+    V[apart, apart] = 1.0
+    return w, V
 
 
 def _least_squares_inequalities(H: np.ndarray, g: np.ndarray, lb: np.ndarray,
                                 ub: np.ndarray, T: np.ndarray, h_rows: np.ndarray, *,
-                                n_rows: int, poll: Callable[[], None]
+                                n_rows: int, poll: Callable[[], None],
+                                zero: np.ndarray
                                 ) -> tuple[np.ndarray, np.ndarray]:
     """``min ½sᵀHs − gᵀs`` over ``lb ≤ s ≤ ub`` and ``T·s ≥ h_rows``, in the
     equilibrated variable, by :func:`_solve_constrained_step`'s dense route
-    (Lawson & Hanson 1974, ch. 23).  Returns s and the bound each variable is
-    held on."""
+    (Lawson & Hanson 1974, ch. 23).  ``zero`` marks the columns of exact zeros
+    (:func:`_zero_columns`).  Returns s and the bound each variable is held
+    on."""
     n = len(g)
     eps = float(np.finfo(np.float64).eps)
-    w, V = lapack.eigh(H)
+    w, V = _eigh_apart(H, zero)
     poll()
-    w_max = float(w[-1]) if n else 0.0
+    w_max = float(np.max(w)) if n else 0.0
     side = np.zeros(n, dtype=np.int8)
     if w_max <= 0.0:
         return np.zeros(n), side
@@ -1457,7 +1520,8 @@ def _exact_factor(H, free: np.ndarray):
 def _block_step(A, lam: float, inv_d: np.ndarray, g: np.ndarray, lb: np.ndarray,
                 ub: np.ndarray, inequalities: list[LinearInequality],
                 h_rows: np.ndarray, box_side: np.ndarray, *, n_rows: int,
-                poll: Callable[[], None]) -> tuple[np.ndarray, np.ndarray]:
+                poll: Callable[[], None], zero: np.ndarray
+                ) -> tuple[np.ndarray, np.ndarray]:
     """:func:`_solve_constrained_step`'s problem with the columns no row
     touches eliminated (WP-2315, Angle 3).  Returns s and ``side`` in the
     equilibrated variable, or raises :class:`_BlockUnsettled`.
@@ -1499,6 +1563,11 @@ def _block_step(A, lam: float, inv_d: np.ndarray, g: np.ndarray, lb: np.ndarray,
     steps came out bit-identical, since the final pass's arithmetic depends
     on its active set alone.
 
+    A column of exact zeros (``zero``, :func:`_zero_columns`) that no row
+    reaches is in neither P nor R and its s is 0: left in R it makes the free
+    block singular at λ = 0, and every such step fell to the dense route
+    (WP-2412).
+
     A free block that is not numerically positive definite, an empty P or R,
     a re-check agreeing past a rounding, a re-check returning to a guess
     already tried, or passes that do not settle raise,
@@ -1509,7 +1578,7 @@ def _block_step(A, lam: float, inv_d: np.ndarray, g: np.ndarray, lb: np.ndarray,
     support = np.zeros(n, dtype=bool)
     for iq in inequalities:
         support |= iq._support
-    P, R = np.flatnonzero(support), np.flatnonzero(~support)
+    P, R = np.flatnonzero(support), np.flatnonzero(~support & ~zero)
     if not P.size or not R.size:
         raise _BlockUnsettled("no column to eliminate")
     if sparse.issparse(A):
@@ -1547,7 +1616,7 @@ def _block_step(A, lam: float, inv_d: np.ndarray, g: np.ndarray, lb: np.ndarray,
             S, g_t = H_PP, g_P - H_RP.T @ s_R
         poll()
         s_P, side_P = _least_squares_inequalities(
-            S, g_t, lb[P], ub[P], T_P, h_rows, n_rows=n_rows, poll=poll)
+            S, g_t, lb[P], ub[P], T_P, h_rows, n_rows=n_rows, poll=poll, zero=zero[P])
         if np.any(free):
             s_R[free] = y - X @ s_P
         # R's optimality at the chosen s_P, read exactly: every free variable
@@ -1595,7 +1664,7 @@ def _block_step(A, lam: float, inv_d: np.ndarray, g: np.ndarray, lb: np.ndarray,
             else:
                 side_check = flipped
         if optimal or same:
-            s = np.empty(n)
+            s = np.zeros(n)
             s[P], s[R] = s_P, s_R
             side = np.zeros(n, dtype=np.int8)
             side[P], side[R] = side_P, side_R

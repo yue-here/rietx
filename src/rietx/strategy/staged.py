@@ -165,11 +165,17 @@ class Stage:
     #: then moved χ² by at most 1.8e-13 relative and every value by at most
     #: 2.3e-6 esd.
     seed: float = 0.0
-    #: microstrain (ppm of ΔM/M) to put a freed but still all-zero Stephens
-    #: block on before solving.  ``seed`` cannot serve: the S_HKL DOFs are
-    #: unbounded below, and their pathology at zero is the *exploding*
-    #: gradient of √Σ.  0 = no seed.  ``ParameterTable.seed_stephens``;
-    #: recorded in ``StageResult.seeded``, every DOF of the block at its seed.
+    #: microstrain (ppm of ΔM/M) to put a freed Stephens block on before
+    #: solving, with two jobs.  It starts a block that is still all-zero:
+    #: ``seed`` cannot serve, the S_HKL DOFs are unbounded below, and their
+    #: pathology at zero is the *exploding* gradient of √Σ
+    #: (``ParameterTable.seed_stephens``).  And under the default LM driver it
+    #: is where a block that starts the stage outside its positivity cone is
+    #: moved, LM holding the cone only from a start inside it, at
+    #: :data:`STRAIN_SEED_PPM` where this is 0
+    #: (``ParameterTable.move_stephens_onto_ray``; the old values go in
+    #: ``StageResult.strain_start_moved``).  0 = no seed for an all-zero block.
+    #: Recorded in ``StageResult.seeded``, every DOF of the block at its seed.
     strain_seed: float = 0.0
     #: c_w of McCusker eq (7), S = S_y + c_w·S_G: how heavily this stage weights
     #: the geometric 'observations' (every soft restraint the phases declare)
@@ -262,13 +268,17 @@ class Stage:
 #: default is above its floor, so it starts where it is (issue #499).
 #:
 #: The one 0.3 starts both models' strength, and the two are recorded apart
-#: (WP-2002, the sixth round's Q3, ruled (c)).  Suortti's start does not change
-#: the answer (``tests/test_seed_invariance.py``, five patterns, three families).
-#: Pitschke's does: from c = 0 CPD zincite lands in the model's turned-over
-#: regime, which ``ROUGHNESS_OUTSIDE_REGIME`` flags, and from 0.3 it reaches the
-#: switched-off branch inside the valid range.  No program supplies a Pitschke
-#: start, so 0.3 stays, at tier 3.  A per-model value would need a per-path seed
-#: or a second stage, and an inert stage re-solves everything already freed.
+#: (WP-2002, the sixth round's Q3, ruled (c)).  Neither model's answer depends
+#: on whether its strength starts at 0.3 or at 0 (``tests/test_seed_invariance.py``,
+#: five patterns, three families).  Pitschke's did until WP-2412: at c = 0 the
+#: column of ``tau`` is exactly zero and rounding moved it, to its 0.3 bound on
+#: CPD corundum.  The ruling's own measurement had CPD zincite land in the
+#: model's turned-over regime, which ``ROUGHNESS_OUTSIDE_REGIME`` flags; no run
+#: since has reproduced it.  Of the starts measured since, only ``tau`` at 0.3
+#: reaches either.  No program
+#: supplies a Pitschke start, so 0.3 stays, at tier 3.  A per-model value would
+#: need a per-path seed or a second stage, and an inert stage re-solves
+#: everything already freed.
 ROUGHNESS_SEED = 0.3
 _ROUGHNESS_STAGE = (
     Stage("roughness", ["instrument.geometry.surface_roughness.*"],
@@ -277,7 +287,9 @@ _ROUGHNESS_STAGE = (
 
 #: The microstrain, in ppm of ΔM/M, that ``lab_sample_refine`` puts an all-zero
 #: Stephens block at before solving (``Stage.strain_seed``): the width's square
-#: root has unbounded slope at zero, so some start is forced.  1000 ppm is
+#: root has unbounded slope at zero, so some start is forced.  It is also where
+#: a stage that names no ``strain_seed`` moves a block that starts it outside
+#: its positivity cone under LM.  1000 ppm is
 #: GSAS-II's isotropic microstrain default, on the isotropic ray.  WP-1467
 #: compared it with a start at the ``lor_strain`` the phase carried, folded onto
 #: the ray: equal on brucite under LM (χ² 7.8943 against 7.8939), and on one

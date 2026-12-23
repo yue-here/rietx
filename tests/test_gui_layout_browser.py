@@ -51,7 +51,7 @@ def _serve(tmp_path_factory, name: str):
     project = _project(tmp_path_factory.mktemp(name) / "sample.rex", data)
     session = GuiSession(project, state_dir=tmp_path_factory.mktemp(f"{name}-state"))
     httpd = _start(session)
-    client = Client(httpd.server_address[1])
+    client = Client(httpd.server_address[1], httpd.key.value)
     status, run = client.post("/api/run", {"kind": "stage", "stage": {
         "name": "scale", "turn_on": ["phases.*.scale"], "max_iter": 5}})
     assert status == 200, run
@@ -64,7 +64,7 @@ def gui(tmp_path_factory):
     """A project with one fitted stage, served as ``rietx gui`` serves it."""
     httpd, client = _serve(tmp_path_factory, "layout")
     try:
-        yield f"http://127.0.0.1:{httpd.server_address[1]}/", client
+        yield httpd.link, client
     finally:
         httpd.shutdown()
 
@@ -896,7 +896,7 @@ def test_the_legend_lies_on_the_plot_and_an_empty_pane_labels_nothing(browser, t
     project = _project(tmp_path_factory.mktemp("prefit") / "sample.rex", data)
     httpd = _start(GuiSession(project, state_dir=tmp_path_factory.mktemp("prefit-state")))
     try:
-        page = _open_window(browser, f"http://127.0.0.1:{httpd.server_address[1]}/")
+        page = _open_window(browser, httpd.link)
         boxes = page.evaluate("""() => {
             const r = (e) => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; };
             return { over: [...document.querySelectorAll('.host .u-over')].map(r),
@@ -994,12 +994,12 @@ def test_a_long_phase_name_is_cut_to_the_margin_and_shown_whole_on_hover_and_foc
     project = _project(tmp_path_factory.mktemp("phases") / "sample.rex", data, structure=structure)
     httpd = _start(GuiSession(project, state_dir=tmp_path_factory.mktemp("phases-state")))
     try:
-        client = Client(httpd.server_address[1])
+        client = Client(httpd.server_address[1], httpd.key.value)
         status, run = client.post("/api/run", {"kind": "stage", "stage": {
             "name": "scale", "turn_on": ["phases.*.scale"], "max_iter": 5}})
         assert status == 200, run
         _wait_idle(client)
-        page = _open_window(browser, f"http://127.0.0.1:{httpd.server_address[1]}/")
+        page = _open_window(browser, httpd.link)
         got = _phase_labels_in_the_margin(page)
         assert got["names"] == LONG_NAMES and got["cut"] == [True] * 3, got
         labels = page.locator(".legend .gut.row")
@@ -1215,7 +1215,7 @@ def test_an_atoms_name_is_typed_in_its_row_and_its_uij_folds(
     project, since making an atom anisotropic moves the history past the last fit."""
     httpd, client = _serve(tmp_path_factory, "atom-names")
     try:
-        _atom_names(browser, f"http://127.0.0.1:{httpd.server_address[1]}/", client)
+        _atom_names(browser, httpd.link, client)
     finally:
         httpd.shutdown()
 
@@ -1438,7 +1438,7 @@ def test_the_rebuilt_peaks_and_background_graphs_move_nothing(browser, tmp_path_
     Revert clears the preview. Every press is a real click. A project of its
     own, since the call that frees the background terms is written."""
     httpd, client = _serve(tmp_path_factory, "next-graphs")
-    url = f"http://127.0.0.1:{httpd.server_address[1]}/"
+    url = httpd.link
     try:
         # the fixture's stage freed the scale alone; free the terms, or no band
         status, body = client.patch("/api/params", {"vary": {"instrument.background.*": True}})
@@ -1563,7 +1563,7 @@ def test_a_manual_background_is_edited_on_the_plot_and_moves_nothing(browser, tm
     None of it moves a place in the graph's chrome, and the hold lands on the
     point it was pressed on although adds and deletes renumber its path."""
     httpd, client = _serve(tmp_path_factory, "next-manual-background")
-    url = f"http://127.0.0.1:{httpd.server_address[1]}/"
+    url = httpd.link
     try:
         status, body = client.patch("/api/params", {"vary": {"instrument.background.*": True}})
         assert status == 200, body
@@ -1683,7 +1683,7 @@ def test_the_rebuilt_structure_graph_draws_a_preview_and_moves_nothing(browser, 
     Lattice parameter a slider drawn in the Interactive tab redraws it as
     "Preview, not refined" without writing, until Revert. Every press is real."""
     httpd, client = _serve(tmp_path_factory, "next-structure")
-    url = f"http://127.0.0.1:{httpd.server_address[1]}/"
+    url = httpd.link
     try:
         page = _open_window(browser, url)
         failures = []
@@ -1790,7 +1790,7 @@ def test_the_instrument_dialog_applies_what_it_shows_and_moves_nothing(browser, 
     profile replaces the instrument at once. A project of its own, since
     Apply writes."""
     httpd, client = _serve(tmp_path_factory, "next-instrument")
-    url = f"http://127.0.0.1:{httpd.server_address[1]}/"
+    url = httpd.link
     try:
         status, saved = client.post("/api/export/instrument_profile", {})
         assert status == 200, saved
@@ -1883,7 +1883,7 @@ def test_the_background_graph_s_edits_leave_no_stale_hold_or_pending_edit(browse
     every new coefficient free. Every press is a real click. A project of its
     own, since the edits are written."""
     httpd, client = _serve(tmp_path_factory, "next-bg-edits")
-    url = f"http://127.0.0.1:{httpd.server_address[1]}/"
+    url = httpd.link
     try:
         status, body = client.patch("/api/params", {"vary": {"instrument.background.*": True}})
         assert status == 200, body
@@ -1986,7 +1986,7 @@ def next_plan(tmp_path_factory):
     status, body = client.put("/api/plan", {"plan": {"stages": FIVE_STAGES}})
     assert status == 200, body
     try:
-        yield f"http://127.0.0.1:{httpd.server_address[1]}/", client
+        yield httpd.link, client
     finally:
         httpd.shutdown()
 
@@ -2121,7 +2121,7 @@ def test_the_rebuilt_text_tab_applies_a_typed_value_from_the_bar(browser, tmp_pa
     editor applies a second value and starts no run. A project of its own,
     since both applies are written."""
     httpd, client = _serve(tmp_path_factory, "next-text")
-    url = f"http://127.0.0.1:{httpd.server_address[1]}/"
+    url = httpd.link
     try:
         page = _open_window(browser, url)
         runs = []
@@ -2191,7 +2191,7 @@ def _history_window(browser, tmp_path_factory):
         "name": "bkg", "turn_on": ["phases.*.scale", "instrument.background.*"], "max_iter": 5}})
     assert status == 200, run
     _wait_idle(client)
-    url = f"http://127.0.0.1:{httpd.server_address[1]}/"
+    url = httpd.link
     page = _open_window(browser, url)
     page.get_by_role("button", name="Show the console", exact=True).click()
     page.get_by_role("tab", name=re.compile(r"^History")).click()
@@ -2467,7 +2467,7 @@ def test_the_pick_step_picks_frames_a_line_and_a_tick_moves_nothing(browser, tmp
     graph is zoomed and Show all is offered.
     """
     httpd, _client = _serve(tmp_path_factory, "next-index")
-    url = f"http://127.0.0.1:{httpd.server_address[1]}/"
+    url = httpd.link
     page = _open_next(browser, url, 1440)
     try:
         page.locator("button.mbtn.wf").click()
@@ -2517,7 +2517,7 @@ def test_an_overrule_note_is_read_off_the_stored_list(browser, tmp_path_factory)
     of its lines; the tick is a real click.
     """
     httpd, client = _serve(tmp_path_factory, "next-overrule")
-    url = f"http://127.0.0.1:{httpd.server_address[1]}/"
+    url = httpd.link
     status, picked = client.post("/api/peaks", {})
     assert status == 200, picked
     status, flagged = client.post("/api/peaks/flag", {"index": 2, "flags": ["duplicate_line"]})
@@ -2582,7 +2582,7 @@ def test_the_peak_lines_on_the_pattern_answer_the_object_grammar(browser, tmp_pa
     right-click opens the line's menu; Option-click removes the line.
     """
     httpd, _client = _serve(tmp_path_factory, "next-gestures")
-    url = f"http://127.0.0.1:{httpd.server_address[1]}/"
+    url = httpd.link
     page = _open_next(browser, url, 1440)
     try:
         page.locator("button.mbtn.wf").click()
@@ -2696,7 +2696,7 @@ def test_the_fit_index_and_judge_steps_run_to_an_adopted_cell(browser, tmp_path_
     window to Refinement.
     """
     httpd, client = _serve(tmp_path_factory, "next-judge")
-    url = f"http://127.0.0.1:{httpd.server_address[1]}/"
+    url = httpd.link
     page = _open_next(browser, url, 1440)
     steps = page.locator("nav.steps button.step")
     try:
@@ -2759,7 +2759,7 @@ def test_the_fit_index_and_judge_steps_run_to_an_adopted_cell(browser, tmp_path_
             "dichotomy", "SVD", "trial and error"]
         page.get_by_role("button", name="Screen extinctions", exact=True).click()
         page.wait_for_selector("table.classes tbody tr", timeout=180_000)
-        assert page.locator("table.classes .mark").count() == 1
+        assert page.locator("table.classes .mark").count() == 0  # no class is picked out
         groups = page.locator(".sgs button")
         assert groups.first.get_attribute("aria-pressed") == "true"
         foot.get_by_role("button", name="Adopt as a Pawley start", exact=True).click()
@@ -2782,7 +2782,7 @@ def test_a_phase_is_switched_to_pawley_and_back_by_clicks(browser, tmp_path_fact
     way to the held mark and returns, and ⌘Z takes a switch back. The space
     group beside it opens its dialog, and the rest of the band folds."""
     httpd, client = _serve(tmp_path_factory, "method")
-    page = _open_window(browser, f"http://127.0.0.1:{httpd.server_address[1]}/")
+    page = _open_window(browser, httpd.link)
     try:
         page.locator("section.model .tabs button", has_text="Parameters").first.click()
         page.wait_for_selector("tr[data-atom]")
@@ -2849,7 +2849,7 @@ def _report_window(browser, tmp_path_factory):
     """A fitted project's window, its Report tab opened from the status bar's
     count of findings by a real click."""
     httpd, client = _serve(tmp_path_factory, "report")
-    url = f"http://127.0.0.1:{httpd.server_address[1]}/"
+    url = httpd.link
     page = _open_window(browser, url)
     count = page.locator("footer.statusbar button.findings")
     says = count.get_attribute("aria-label")
@@ -3025,7 +3025,7 @@ def test_no_control_on_the_rebuilt_page_moves_the_layout(browser, tmp_path_facto
     httpd, client = _serve(tmp_path_factory, f"sweep-{width}")
     head = lambda: client.get("/api/project")[1]["head"]  # noqa: E731
     start = head()
-    url = f"http://127.0.0.1:{httpd.server_address[1]}/"
+    url = httpd.link
     failures, pressed, seen = [], 0, {}
     try:
         for label, steps, root in SWEEP_STATES:

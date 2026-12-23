@@ -52,7 +52,7 @@ def gui(tmp_path_factory, files):
     session = GuiSession(project, state_dir=tmp_path_factory.mktemp("series-state"))
     httpd = _start(session)
     try:
-        yield f"http://127.0.0.1:{httpd.server_address[1]}/", session
+        yield httpd.link, session
     finally:
         session.close()
         httpd.shutdown()
@@ -549,7 +549,7 @@ def map_gui(tmp_path_factory, files):
     session = GuiSession(project, state_dir=tmp_path_factory.mktemp("map-state"))
     httpd = _start(session)
     try:
-        yield f"http://127.0.0.1:{httpd.server_address[1]}/", session
+        yield httpd.link, session
     finally:
         session.close()
         httpd.shutdown()
@@ -685,7 +685,7 @@ def test_a_file_of_several_scans_lists_them_and_adds_the_ticked(browser, tmp_pat
                          state_dir=tmp_path / "state")
     httpd = _start(session)
     try:
-        page = _open_next(browser, f"http://127.0.0.1:{httpd.server_address[1]}/", 1440)
+        page = _open_next(browser, httpd.link, 1440)
         page.locator("button.mbtn.wf").click()
         page.get_by_role("menuitemradio", name="Series", exact=True).click()
         page.wait_for_selector(".wfsteps .empty")
@@ -803,7 +803,7 @@ def axis_gui(tmp_path_factory, files):
     session = GuiSession(project, state_dir=tmp_path_factory.mktemp("axis-state"))
     httpd = _start(session)
     try:
-        yield f"http://127.0.0.1:{httpd.server_address[1]}/", session
+        yield httpd.link, session
     finally:
         session.close()
         httpd.shutdown()
@@ -867,7 +867,7 @@ def carry_gui(tmp_path_factory, files):
     session = GuiSession(project, state_dir=tmp_path_factory.mktemp("carry-state"))
     httpd = _start(session)
     try:
-        yield f"http://127.0.0.1:{httpd.server_address[1]}/", session
+        yield httpd.link, session
     finally:
         session.close()
         httpd.shutdown()
@@ -912,7 +912,7 @@ def test_a_run_waits_for_the_last_edit_and_a_long_list_follows(browser, tmp_path
              for i in range(n)]
     session = GuiSession(_project(tmp_path / "long.rex", paths[0]), state_dir=tmp_path / "state")
     httpd = _start(session)
-    page = _open_next(browser, f"http://127.0.0.1:{httpd.server_address[1]}/", 1440)
+    page = _open_next(browser, httpd.link, 1440)
     try:
         page.locator("button.mbtn.wf").click()
         page.get_by_role("menuitemradio", name="Series", exact=True).click()
@@ -980,8 +980,8 @@ def saved_gui(tmp_path_factory, files):
     first = GuiSession(_project(root, files[0]), state_dir=state)
     httpd = _start(first)
     try:
-        _stage(Client(httpd.server_address[1]), files)
-        _run(Client(httpd.server_address[1]))
+        _stage(Client(httpd.server_address[1], httpd.key.value), files)
+        _run(Client(httpd.server_address[1], httpd.key.value))
     finally:
         first.close()
         httpd.shutdown()
@@ -990,7 +990,7 @@ def saved_gui(tmp_path_factory, files):
     session = GuiSession(rx.Project.open(root), state_dir=state)
     httpd = _start(session)
     try:
-        yield f"http://127.0.0.1:{httpd.server_address[1]}/", session
+        yield httpd.link, session
     finally:
         series_mod.MAP_REPLAY_SECONDS = was
         session.close()
@@ -1048,8 +1048,8 @@ def refused_gui(tmp_path_factory, files):
     first = GuiSession(_project(root, files[0]), state_dir=state)
     httpd = _start(first)
     try:
-        _stage(Client(httpd.server_address[1]), files)
-        _run(Client(httpd.server_address[1]))
+        _stage(Client(httpd.server_address[1], httpd.key.value), files)
+        _run(Client(httpd.server_address[1], httpd.key.value))
     finally:
         first.close()
         httpd.shutdown()
@@ -1057,7 +1057,7 @@ def refused_gui(tmp_path_factory, files):
     session = GuiSession(rx.Project.open(root), state_dir=state)
     httpd = _start(session)
     try:
-        yield f"http://127.0.0.1:{httpd.server_address[1]}/", session
+        yield httpd.link, session
     finally:
         session.close()
         httpd.shutdown()

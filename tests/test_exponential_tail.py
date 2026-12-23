@@ -1010,7 +1010,7 @@ def test_the_observation_interval_is_two_tailed_fwhm():
     entries = _reflection_peaks(model, v)
     assert len(entries) >= 4
     pos0 = np.asarray(lines[0][0])
-    for lo, hi, peaks in entries:
+    for lo, hi, peaks, _d in entries:
         k = int(np.argmin(np.abs(pos0 - peaks[0][0])))
         edges = []
         for (pos, w1, w2, _i), m in zip(lines, tails, strict=True):

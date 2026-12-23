@@ -73,7 +73,7 @@ def opened(tmp_path, browser):
         page.on("response", lambda r: refused.append((r.status, r.request.method, r.url))
                 if r.status == 403 or r.status >= 500 else None)
         page.on("pageerror", lambda e: refused.append(("script", str(e))))
-        page.goto(f"http://127.0.0.1:{httpd.server_address[1]}/")
+        page.goto(httpd.link)
         closing.append((page, session, httpd))
         return page
 
