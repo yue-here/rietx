@@ -306,7 +306,7 @@ class ParameterRow(Base):
             return ("held by this refinement: declared with hold(), so no "
                     "stage's turn_on frees it until unhold()")
         if self.needs_held_cell:
-            return ("a free wavelength beside a free cell needs a phase whose "
-                    "whole cell you fixed in this pattern: "
+            return ("a free wavelength beside a free cell needs a phase's whole "
+                    "cell held by you (vary=False) in this pattern: "
                     "d = lambda/(2 sin theta) fixes only the product")
         return ""
