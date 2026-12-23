@@ -27,7 +27,7 @@ def test_events_written_and_readable(tmp_path, synthetic_pattern):
     structure, ins = perturbed_models()
     log = tmp_path / "events.jsonl"
     ref = rx.Refinement(structure, ins, history=False)
-    ref.fit(synthetic_pattern, events=log)
+    ref.fit(synthetic_pattern, events=log, plan="mccusker_default")
 
     events = read_events(log)
     kinds = [e.kind for e in events]
@@ -68,7 +68,7 @@ def test_eval_events_carry_the_trajectory_fields(synthetic_pattern):
     structure, ins = perturbed_models()
     seen: list[dict] = []
     ref = rx.Refinement(structure, ins, history=False, solver="trf")
-    ref.fit(synthetic_pattern, events=seen.append)
+    ref.fit(synthetic_pattern, events=seen.append, plan="mccusker_default")
 
     free_paths: dict[str, list[str]] = {}
     evals: dict[str, list[dict]] = {}
@@ -107,7 +107,7 @@ def test_events_callback_no_file(synthetic_pattern):
     structure, ins = perturbed_models()
     seen = []
     ref = rx.Refinement(structure, ins, history=False)
-    ref.fit(synthetic_pattern, events=seen.append)
+    ref.fit(synthetic_pattern, events=seen.append, plan="mccusker_default")
     assert any(e["kind"] == "eval" for e in seen)
     assert seen[-1]["kind"] == "fit_end"
     assert seen[-1]["data"]["rwp"] < 0.2
@@ -388,7 +388,7 @@ def test_a_joint_fit_refuses_a_preview(synthetic_pattern):
 @pytest.fixture(scope="module")
 def page_result():
     structure, ins = perturbed_models()
-    return rx.Refinement(structure, ins, history=False).fit(synthesize())
+    return rx.Refinement(structure, ins, history=False).fit(synthesize(), plan="mccusker_default")
 
 
 def page_parts(html: str):
@@ -542,7 +542,7 @@ def test_plot_result_default_is_one_panel_with_the_raw_difference(
         synthetic_pattern):
     structure, ins = perturbed_models()
     ref = rx.Refinement(structure, ins, history=False)
-    result = ref.fit(synthetic_pattern)
+    result = ref.fit(synthetic_pattern, plan="mccusker_default")
 
     OUT.mkdir(exist_ok=True)
     fig = result.plot(path=str(OUT / "viz_raw_default.png"))
@@ -586,7 +586,7 @@ def test_the_residual_sits_between_the_data_and_the_tick_rows(
     """
     structure, ins = perturbed_models()
     ref = rx.Refinement(structure, ins, history=False)
-    result = ref.fit(synthetic_pattern)
+    result = ref.fit(synthetic_pattern, plan="mccusker_default")
     OUT.mkdir(exist_ok=True)
 
     from rietx.viz.plots import PALETTES
@@ -618,7 +618,7 @@ def test_nonlinear_intensity_moves_the_difference_to_its_own_panel(
     """
     structure, ins = perturbed_models()
     ref = rx.Refinement(structure, ins, history=False)
-    result = ref.fit(synthetic_pattern)
+    result = ref.fit(synthetic_pattern, plan="mccusker_default")
     OUT.mkdir(exist_ok=True)
     top = float(np.max(result.y_obs))
 
@@ -670,7 +670,7 @@ def test_q_and_d_axes_are_the_same_pattern_in_another_coordinate(
     """
     structure, ins = perturbed_models()
     ref = rx.Refinement(structure, ins, history=False)
-    result = ref.fit(synthetic_pattern)
+    result = ref.fit(synthetic_pattern, plan="mccusker_default")
     lam = ins.source.lines[0].wavelength.value
     OUT.mkdir(exist_ok=True)
 
@@ -720,7 +720,7 @@ def test_curve_names_are_a_block_bottom_aligned_with_their_data(
     """
     structure, ins = perturbed_models()
     ref = rx.Refinement(structure, ins, history=False)
-    result = ref.fit(synthetic_pattern)
+    result = ref.fit(synthetic_pattern, plan="mccusker_default")
     OUT.mkdir(exist_ok=True)
 
     ax = result.plot(path=str(OUT / "viz_labels_block.png")).get_axes()[0]
@@ -748,7 +748,7 @@ def test_a_zoom_is_a_figure_of_its_own_data(synthetic_pattern):
     """
     structure, ins = perturbed_models()
     ref = rx.Refinement(structure, ins, history=False)
-    result = ref.fit(synthetic_pattern)
+    result = ref.fit(synthetic_pattern, plan="mccusker_default")
 
     tt = np.asarray(result.two_theta)
     y = np.asarray(result.y_obs)
@@ -776,7 +776,7 @@ def test_one_phase_tick_row_is_neutral_and_two_are_not(synthetic_pattern):
     """
     structure, ins = perturbed_models()
     ref = rx.Refinement(structure, ins, history=False)
-    result = ref.fit(synthetic_pattern)
+    result = ref.fit(synthetic_pattern, plan="mccusker_default")
     assert len(result.ticks) == 1
 
     from rietx.viz.plots import PALETTES
@@ -804,7 +804,7 @@ def test_plot_style_dark_flips_the_ground_and_leaves_light_alone(synthetic_patte
     matters is that the ground flips and the series colours change with it."""
     structure, ins = perturbed_models()
     ref = rx.Refinement(structure, ins, history=False)
-    result = ref.fit(synthetic_pattern)
+    result = ref.fit(synthetic_pattern, plan="mccusker_default")
 
     OUT.mkdir(exist_ok=True)
     light = result.plot(path=str(OUT / "viz_style_light.png"), weighted=True)
@@ -838,7 +838,7 @@ def test_live_session_and_watch_server(tmp_path, synthetic_pattern):
     structure, ins = perturbed_models()
     live = tmp_path / "live"
     ref = rx.Refinement(structure, ins, history=False)
-    ref.fit(synthetic_pattern, events=LiveSession(live))
+    ref.fit(synthetic_pattern, events=LiveSession(live), plan="mccusker_default")
 
     assert not (live / "fit.html").exists()
     assert (live / "events.jsonl").exists()
@@ -889,7 +889,7 @@ def test_a_live_session_records_without_plotly(tmp_path, synthetic_pattern,
     structure, ins = perturbed_models()
     live = tmp_path / "live"
     rx.Refinement(structure, ins, history=False).fit(
-        synthetic_pattern, events=LiveSession(live))
+        synthetic_pattern, events=LiveSession(live), plan="mccusker_default")
 
     assert json.loads((live / "snapshot.json").read_text(encoding="utf-8"))
     assert not (live / "fit.html").exists()
@@ -901,7 +901,7 @@ def test_cli_help_and_html(tmp_path, synthetic_pattern):
 
     structure, ins = perturbed_models()
     ref = rx.Refinement(structure, ins, history=False)
-    result = ref.fit(synthetic_pattern)
+    result = ref.fit(synthetic_pattern, plan="mccusker_default")
     src = tmp_path / "result.json"
     src.write_text(result.model_dump_json(), encoding="utf-8")
     out = tmp_path / "out.html"

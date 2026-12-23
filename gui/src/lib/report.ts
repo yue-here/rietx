@@ -268,9 +268,10 @@ export function orderDiagnostics(list: readonly FitDiagnostic[] | null | undefin
 
 /**
  * What reading the project repaired or assumed, error first (WP-1522): the
- * pattern reader's list, then the history reader's, both off the project
- * document (`data_diagnostics`, `history_diagnostics`).  `Project` holds them
- * in memory only, so the document is their one carrier, and a repair such as
+ * pattern reader's list, the CIF's and the instrument file's, then the history
+ * reader's, all off the project document (`data_diagnostics`,
+ * `file_diagnostics`, `history_diagnostics`).  The first and last `Project`
+ * holds in memory only, so the document is their one carrier, and a repair such as
  * a declared range restored to an old log changes how the next fit moves.
  * The server stamps each with `full` and `warning_under` from the filter the
  * result's rows go through, so a panel folds them as it folds a fit's.
@@ -285,6 +286,7 @@ export function readDiagnostics(project: any,
                                 ): FitDiagnostic[] {
   const said = new Set((fit ?? []).map(noteKey));
   return orderDiagnostics([...(project?.data_diagnostics ?? []),
+                           ...(project?.file_diagnostics ?? []),
                            ...(project?.history_diagnostics ?? [])]
     .filter((d: FitDiagnostic) => !said.has(noteKey(d))));
 }

@@ -67,6 +67,7 @@ from ..crystallography.neutron import b_coh
 from ..crystallography.scattering import normalize_species
 from ..help import help_registry as _help_registry
 from ..history.events import EventStream
+from ..history.tree import INSTRUMENT_FILE_NOTE, STRUCTURE_FILE_NOTE, FilesRead, model_read_from
 from ..io.readers import read_pattern
 from ..optimize.cancel import CancelToken, RefinementCancelled
 from ..optimize.least_squares import DEFAULT_SOLVER
@@ -85,7 +86,7 @@ from ..schemas.instrument import Instrument
 from ..schemas.plan import PlanSpec, StageSpec
 from ..schemas.results import require_two_theta_grid
 from ..schemas.structure import Structure, label_segment_fault
-from ..strategy.refit import REFIT_MODES, WARM_REFIT_STAGE, _collapse
+from ..strategy.refit import WARM_REFIT_STAGE, _all_at_once, _collapse, check_staged
 from ..strategy.staged import (
     CLOSING_STAGE_NAME,
     PLAN_INFO,
@@ -130,6 +131,7 @@ from .imports import (
     read_upload,
     scan_facts,
     scrub,
+    scrubbed,
     unknown_species,
 )
 from .runreader import RunReader
@@ -713,7 +715,8 @@ class GuiSession:
                 "model or a typed cell — or null for a pattern-only project, "
                 "whose phase you find by indexing it",
                 where=["structure"])
-        structure = _as_structure(body.get("structure"), self.uploads)
+        files = ModelFiles()
+        structure = _as_structure(body.get("structure"), self.uploads, files=files)
         if _is_typed_cell(body.get("structure")) and body.get("mode") in (
                 None, "rietveld"):
             raise GuiError(
@@ -724,7 +727,7 @@ class GuiSession:
         instrument = _as_instrument(_with_file_optics(
             body.get("instrument"), lambda: read_pattern(
                 pattern, **(body.get("reader_options") or {})).metadata),
-            self.uploads)
+            self.uploads, files)
         kw: dict[str, Any] = {}
         for key in ("mode", "two_theta_limits", "excluded_regions",
                     "reader_options", "ui"):
@@ -744,9 +747,10 @@ class GuiSession:
                 _as_plan_argument(body["plan"]),
                 method_mod.plan_mode(structure, mode), instrument.geometry.kind))
         try:
-            project = Project.create(path, pattern=pattern, structure=structure,
-                                     instrument=instrument, backend=self.backend,
-                                     solver=self.solver, **kw)
+            with model_read_from(files.read):
+                project = Project.create(path, pattern=pattern, structure=structure,
+                                         instrument=instrument, backend=self.backend,
+                                         solver=self.solver, **kw)
         except (FileExistsError, FileNotFoundError, ValueError, KeyError) as exc:
             raise GuiError(str(exc), code="PROJECT_ERROR") from None
         self._adopt(project, self._hold(Path(project.path)))
@@ -884,6 +888,8 @@ class GuiSession:
             # them being the panel's.
             "data_diagnostics": _viewed(p.data_diagnostics),
             "history_diagnostics": _viewed(p.history_diagnostics),
+            # and the CIF's and the instrument file's, off the step that read each
+            "file_diagnostics": _viewed(p.refinement.history._file_diagnostics()),
             # `rietx gui --scratch`'s source, so the File menu can say that
             # Show in Finder shows the copy and not the project named on the
             # command line (WP-2378); null for a project opened as itself
@@ -1574,6 +1580,10 @@ class GuiSession:
         rows = []
         for row in p.parameters():  # answered for the document's mode
             item = row.model_dump(mode="json")
+            # the wire's ``vary`` is the checkbox the client draws: whether the
+            # row is free now.  The refine setting itself (WP-2341) reads off
+            # ``held`` for a fixed row, and the tick writes it (``params_patch``)
+            item["vary"] = item.pop("free")
             item["refinable"] = row.refinable
             item["held_because"] = row.held_because
             rows.append(item)
@@ -1943,6 +1953,9 @@ class GuiSession:
         mode = p.doc.mode
         rows = {row.path: row for row in p.parameters()}
         table = p.refinement._prepare_table(restore=False)
+        # an "auto" closing window is settled from this table, as a fit settles
+        # it from its own (#1854)
+        plan = plan._settled_for(table.would_free(plan._stage_globs()))
 
         stages: list[dict] = []
         for stage in plan.stages:
@@ -2020,14 +2033,14 @@ class GuiSession:
         # the rows the closing stage's fix takes back from its frees: a tied,
         # locked or held row its literals name was never free to keep fixed
         closing_entry = None if closing is None else {
-            "name": closing.name, "window_area_tol": plan.closing_window_tol,
+            "name": closing.name, "window_area_tol": plan._settled_closing_tol,
             "fixes": [path for path in closing.turn_off
                       if rows[path].refinable
                       and any(fnmatchcase(path, g) for g in closing.turn_on)],
             "rwp": rwps[-1]}
         reached = {path for entry in stages for path in entry["frees"]}
         set_aside = [row.path for row in rows.values()
-                     if row.vary and row.refinable and row.path not in reached]
+                     if row.free and row.refinable and row.path not in reached]
         # what a person could free and no stage does (WP-2231, the Plan tab's
         # "Never freed" row): the refinable rows outside every stage's frees.
         # A stage's ``held`` paths are absent from both sides: most are not
@@ -2316,7 +2329,7 @@ class GuiSession:
         phase = int(body.get("phase", 0) or 0)
         symbol = str(_need(body, "space_group"))
         try:
-            free = [row.path for row in p.parameters() if row.vary]
+            free = [row.path for row in p.parameters() if row.free]
         except ValueError:
             free = []           # the head cannot build a table; that is a state
             # this verb exists to escape, not one it may refuse to answer in
@@ -2435,8 +2448,9 @@ class GuiSession:
         # ``Refinement.edit`` reads its restraints from; so their indices are
         # checked there, after the carry, and a removed restrained atom's
         # restraint is dropped as the python verb drops it (WP-2140)
+        files = ModelFiles()
         structure = _as_structure(_need(body, "structure"), self.uploads,
-                                  context=EDIT_CANDIDATE)
+                                  context=EDIT_CANDIDATE, files=files)
         if typed and p.doc.mode == "rietveld":
             structure = method_mod.marked(structure, "pawley")
         refused = (None if p.doc.mode == "rietveld"
@@ -2444,7 +2458,8 @@ class GuiSession:
         if refused:
             raise GuiError(refused, where=["mode"])
         node = self._edit(structure=structure,
-                          label=body.get("label") or "structure edited")
+                          label=body.get("label") or "structure edited",
+                          read=files.read)
         self._plan_follows(p, was)
         return {"node_id": node, **self.structure()}
 
@@ -2459,7 +2474,8 @@ class GuiSession:
 
         * the ticks a staged Pawley run took off, from the last step where the
           phase was fitted from its structure, as a ``set_vary`` node when any
-          is missing;
+          is missing.  They return to the plan's free set, as the Rietveld fit
+          left them, and no row's refine setting changes (WP-2341);
         * the structure an Adopt replaced, when this phase is a cell with no
           atoms: every phase of the last step whose phases all have atoms, with
           their own cells.  Phases added since follow them.  The instrument and
@@ -2526,9 +2542,11 @@ class GuiSession:
             rows = {row.path: row for row in r.parameters(mode="rietveld")}
             lost = [path for path in ticked if path in rows
                     and rows[path].refinable and not rows[path].held
-                    and not rows[path].vary]
+                    and not rows[path].free]
             try:
-                return sorted(r.set_vary(lost, True)) if lost else []
+                # the plan's free state, which the Pawley run changed; the
+                # rows' refine settings are the caller's and stay (WP-2341)
+                return r._free_again(lost) if lost else []
             except ValueError as exc:  # pragma: no cover - rows filtered above
                 raise GuiError(str(exc), where=lost) from None
 
@@ -2608,8 +2626,13 @@ class GuiSession:
         """
         self._require_idle()
         p = self._need_project()
+        files = ModelFiles()
         instrument = _as_instrument(_with_file_optics(
-            _need(body, "instrument"), lambda: p.data.metadata), self.uploads)
+            _need(body, "instrument"), lambda: p.data.metadata), self.uploads, files)
+        if not files.read and "preset" in body["instrument"]:
+            # a preset replaces the whole instrument, so an earlier file's
+            # notes are about nothing in it
+            files.add(INSTRUMENT_FILE_NOTE, "", [])
         label = body.get("label") or "instrument edited"
         arms = _register_arms(p.refinement, instrument)
         #: what the two ``set_vary`` calls changed, on the last run of ``apply``
@@ -2617,7 +2640,7 @@ class GuiSession:
 
         def apply(ref) -> str | None:
             if arms is None:  # no table: the edit's own refusal says why
-                return _edit_on(ref, instrument=instrument, label=label)
+                return _edit_on(ref, instrument=instrument, label=label, read=files.read)
             release, free, fix, _, tableless, hold, _ = arms
             changed["freed"], changed["fixed"] = [], []
             try:
@@ -2625,7 +2648,7 @@ class GuiSession:
                 # old model with none it waits for the edit (finding 5)
                 if release and not tableless:
                     ref.unhold(release)
-                node = _edit_on(ref, instrument=instrument, label=label)
+                node = _edit_on(ref, instrument=instrument, label=label, read=files.read)
                 if release and tableless:
                     ref.unhold(release)
                     node = ref._head_id
@@ -2741,7 +2764,8 @@ class GuiSession:
         return {"node_id": node, "changed": True, **self.structure()}
 
     def _edit(self, *, structure: Structure | None = None,
-              instrument: Instrument | None = None, label: str = "") -> str | None:
+              instrument: Instrument | None = None, label: str = "",
+              read: FilesRead | None = None) -> str | None:
         """The one funnel every whole-model edit goes through.
 
         The gate that used to live here is now in ``Refinement.edit`` itself
@@ -2755,7 +2779,7 @@ class GuiSession:
         """
         self._require_idle()
         return _edit_on(self._need_project().refinement, structure=structure,
-                        instrument=instrument, label=label)
+                        instrument=instrument, label=label, read=read)
 
     # ------------------------------------------------------------------
     # run control
@@ -2808,7 +2832,23 @@ class GuiSession:
             if refused:
                 raise GuiError(refused, where=["kind"], code=(
                     "NO_ATOMS" if p.doc.mode == "rietveld" else "METHOD_UNAVAILABLE"))
+            # a project saved by 1.14.0 can hold a bare moment ion; it opens,
+            # and every fit of it refuses
+            try:
+                p.refinement.structure._refuse_unstated_moment_ions()
+            except ValueError as exc:
+                raise GuiError(str(exc), code="MODEL_REFUSED", where=["kind"]) from None
         summarize = _summarize_refinement
+        ticked = None
+        if kind == "fit" and body.get("ticked"):
+            # Refine ticked (WP-2341): every ticked row, in the order a fit from
+            # flags frees them.  With none ticked it is one evaluation, which
+            # says so.
+            self._require_idle()
+            ticked = p.refinement._plan_from_free(p.doc.mode)
+            by_settings = _same_as_settings(p, ticked)
+            if ticked is None:
+                kind, body = "stage", {"stage": {"name": TICKED_RUN, "turn_on": []}}
         if kind == "stage":
             stage_spec = _validate(StageSpec, _need(body, "stage"), "stage")
             stage = stage_spec.to_stage()
@@ -2916,6 +2956,7 @@ class GuiSession:
             at = _walk_start(setup)
             member = setup.members[at]
             plan = self._effective_plan(body.get("plan"))
+            self._refuse_unfreed(p, plan, series=True)
             data = series_mod.read_members(
                 series_mod.SeriesSetup(members=[member]),
                 p.doc.excluded_regions, self._series_read)[0]
@@ -2976,6 +3017,7 @@ class GuiSession:
                     "all compare a pattern with its neighbours.",
                     code="NO_SERIES", status=409, where=["patterns"])
             plan = self._effective_plan(body.get("plan"))
+            self._refuse_unfreed(p, plan, series=True)
             data = series_mod.read_members(setup, p.doc.excluded_regions,
                                            self._series_read)
             limits = (tuple(p.doc.two_theta_limits)
@@ -3027,7 +3069,8 @@ class GuiSession:
                     result = runner.fit(
                         data, x=setup.x, x_label=setup.axis_label,
                         labels=setup.labels, mode=p.doc.mode, plan=plan,
-                        refit=setup.refit, direction=setup.direction,
+                        staged=series_mod.STAGED_OF[setup.refit],
+                        direction=setup.direction,
                         declare=declare,
                         two_theta_limits=limits, events=stream, cancel=token,
                         on_result=landed,
@@ -3083,21 +3126,22 @@ class GuiSession:
             label = "series"
             n_stages = len(setup.members)
         else:
-            plan = self._effective_plan(body.get("plan"))
+            plan = ticked or self._effective_plan(body.get("plan"))
+            if ticked is None:
+                self._refuse_unfreed(p, plan)
             # the library's default unless the caller names one: the page
             # says how a Refine ran (WP-2227) and takes the default, a
             # one-stage re-fit of a converged model (WP-2224, with Yue)
-            refit = {}
-            if "refit" in body:
-                if body["refit"] not in REFIT_MODES:
-                    raise GuiError(f"refit must be one of {list(REFIT_MODES)}, "
-                                   f"not {body['refit']!r}", where=["refit"])
-                refit = {"refit": body["refit"]}
+            staged = body.get("staged")
+            try:
+                check_staged(staged, plan)
+            except ValueError as exc:
+                raise GuiError(str(exc), where=["staged"]) from None
 
             def call(stream, token):
                 tree = p.refinement.history
                 before = 0 if tree is None else len(tree.order)
-                result = p.fit(plan=plan, events=stream, cancel=token, **refit)
+                result = p.fit(plan=plan, events=stream, cancel=token, staged=staged)
                 self._how = (result, _how_ran(p.refinement, before))
                 return result
 
@@ -3106,8 +3150,9 @@ class GuiSession:
                 return {**_summarize_refinement(result, token),
                         "how": how[1] if how is not None and how[0] is result else None}
 
-            label = ""
-            n_stages = len(plan.run_stages())   # the closing stage counts
+            label = TICKED_RUN if ticked else ""
+            # the closing stage counts
+            n_stages = len((_all_at_once(plan) if staged is False else plan).run_stages())
 
         if kind in ("fit", "stage"):
             # first, since the line below reads models a run in flight writes
@@ -3153,7 +3198,15 @@ class GuiSession:
                 name=f"{_about.SERVER_TOKEN}-gui-run", daemon=True)
             self._worker.start()
             self._cond.notify_all()
-        return self.state_frame()
+        frame = self.state_frame()
+        if ticked is not None:
+            # the Console's script repeats the run from the plan it ran, whose
+            # order the page cannot work out (a variable goes with what it moves)
+            frame["plan"] = PlanSpec.from_plan(ticked).model_dump(mode="json")
+            # and whether a bare ``p.fit()`` is this run: it reads the refine
+            # settings, where a tick is what is free now, which a plan writes too
+            frame["by_settings"] = by_settings
+        return frame
 
     def _with_moves(self, summarize, p: Project):
         """``summarize``, plus what the run did to the model (WP-2389).
@@ -3208,7 +3261,7 @@ class GuiSession:
                     and np.array_equal(last[2], x))
             out["moves"] = {
                 "rwp_before": last[0] if same else None,
-                "n_free": sum(row.vary and not row.mode_fixed for row in rows),
+                "n_free": sum(row.free and not row.mode_fixed for row in rows),
                 "n_moved": len(moved),
                 "intensities": any(m in ("lebail", "pawley")
                                    for m in phase_modes(ref.structure, p.doc.mode)),
@@ -5098,7 +5151,12 @@ class GuiSession:
         from . import preview
 
         self._require_idle(writes=False)
-        return preview.evaluate(self._need_project(), body)
+        try:
+            return preview.evaluate(self._need_project(), body)
+        except ValueError as exc:
+            # a model the compile refuses (a stored bare moment ion) is an
+            # answer for the person, not an internal error
+            raise GuiError(str(exc), code="MODEL_REFUSED") from None
 
     def background(self, hold: list[str] | None = None) -> Packed:
         """The background curve and the band it may move in, writing nothing
@@ -5112,6 +5170,8 @@ class GuiSession:
             return background.answer(self._need_project(), hold)
         except background.UnknownHold as exc:
             raise GuiError(str(exc), where=exc.missing) from exc
+        except ValueError as exc:
+            raise GuiError(str(exc), code="MODEL_REFUSED") from None
 
     def report(self, plan: str | None = None) -> dict:
         """The three-layer :class:`FitReport` for the last fit, plus what applies.
@@ -6362,6 +6422,30 @@ class GuiSession:
                     code=("PROJECT_IN_USE" if d["reason"] == "in_use"
                           else "PROJECT_CHANGED"), status=409, details=[d])
 
+    def _refuse_unfreed(self, p: Project, plan, *, series: bool = False) -> None:
+        """Refuse a plan that leaves a ticked row out, in the page's words.
+
+        The library refuses it too (WP-2341, D1), with python's way out.  A
+        series runs a plan and has no Refine ticked to offer.
+        """
+        self._require_idle()
+        try:
+            missing = p.refinement._unfreed_settings(plan, p.doc.mode)
+        except ValueError as exc:
+            raise GuiError(str(exc), where=["plan"]) from None
+        if missing:
+            shown = ", ".join(missing[:3])
+            more = f" and {len(missing) - 3} more" if len(missing) > 3 else ""
+            one = len(missing) == 1
+            raise GuiError(
+                f"No stage of the plan frees {shown}{more}, which "
+                f"{'is' if one else 'are'} ticked. "
+                + (f"Add {'it' if one else 'them'} to a stage" if series else
+                   "Press Refine ticked to refine every ticked parameter, add "
+                   f"{'it' if one else 'them'} to a stage")
+                + f", or untick {'it' if one else 'them'}.",
+                code="PLAN_LEAVES_TICKED", where=missing)
+
     def _effective_plan(self, override: Any = None):
         """The plan a run would use: an override, the document's, or the default."""
         p = self._need_project()
@@ -6375,6 +6459,10 @@ class GuiSession:
 # ----------------------------------------------------------------------
 # helpers
 # ----------------------------------------------------------------------
+#: a Refine ticked run's name, which the page reads (``gui/src/lib/refine.ts``)
+TICKED_RUN = "cycle"
+
+
 def curve_arrays(tt_all, y_all, keep, res, *, weighted: bool,
                  header: dict | None = None) -> Packed:
     """:func:`rietx.viz.packed.curve_arrays`, whose refusal is a 409 here.
@@ -6516,6 +6604,20 @@ def _summarize_refinement(result, _token) -> dict:
     return out
 
 
+def _same_as_settings(p: Project, ticked) -> bool:
+    """Whether ``p.fit()`` would run ``ticked``, the plan of the free rows.
+
+    It would not where a plan's run left rows free that nobody set, or where a
+    scale or the background is neither ticked nor fixed, which ``fit`` refuses.
+    """
+    if ticked is None:
+        return False
+    try:
+        return p.refinement._plan_from_flags(p.doc.mode) == ticked
+    except ValueError:
+        return False
+
+
 def _how_ran(ref, before: int) -> dict:
     """How the fit that just returned ran: in one stage or in stages, and why
     (WP-2227, the maintainer's rulings of 2026-11-22).
@@ -6529,7 +6631,7 @@ def _how_ran(ref, before: int) -> dict:
     whether the discarded one-stage fit diverged, read off its last node of
     the ones this fit added past ``before``: a result's status is its last
     stage's, and ``WARM_REFIT_REJECTED`` says "diverged" off that one) or
-    ``None``, a first fit's plan.
+    ``None``, a first fit's plan.  ``"asked"`` is a run with In stages cleared.
     """
     from ..help import help_key_for
 
@@ -6537,6 +6639,8 @@ def _how_ran(ref, before: int) -> dict:
     out: dict = {"ran": "stages", "reason": None, "plan_line": ref._plan_line()}
     if how == "single":
         out.update(ran="one_stage", reason="converged")
+    elif how == "asked":
+        out.update(ran="one_stage", reason="asked")
     elif how == "fallback":
         tree = ref.history
         discarded = ([] if tree is None else
@@ -7080,9 +7184,10 @@ def _register_arms(refinement, instrument: Instrument
     path the new table has and the old one lacked, or redefined, is *built*:
     its parameter starts with the edit.
 
-    - ``release``: every path in the hold register that the edit removes or
-      builds, read off the register and not off the rows, so a hold left on
-      a path an earlier edit removed is found too.
+    - ``release``: empty since the refine setting replaced the hold register
+      (WP-2341). A fixed row's setting rides on the model it is in, so an
+      edit that removes or rebuilds the row takes the fix with it. Kept in
+      the tuple until part C redoes the window.
     - ``free``: every built path whose new model says ``vary``. Once a stage
       has declared the free set, a path outside it is built fixed whatever
       its ``vary`` says, and the client that built ``Parameter(value=0.0,
@@ -7097,12 +7202,10 @@ def _register_arms(refinement, instrument: Instrument
       extra component and a peak equation keep their identity across a
       renumbering (:func:`_entry_renames`). ``renamed`` maps each renumbered
       entry's old path to its new one, so a client moves its pending edits
-      with it. Its old path is *ended* and its new one *built*, as above, and
-      ``hold`` lists the new paths of the entries the register held, held
-      again after the edit. A held entry stays out of ``free`` and ``fix``,
-      since a hold outranks a vary flag. On an old model with no table the
-      edit carries the holds itself, and the release reads them in the new
-      numbering.
+      with it. Its old path is *ended* and its new one *built*, as above.
+      ``hold`` is empty since the refine setting replaced the hold register
+      (WP-2341): an entry's fix is its own ``Parameter.vary``, so it moves
+      with the entry. Kept in the tuple until part C redoes the window.
 
     Instrument paths only. A structure edit carries its holds through a
     renumbering of atoms (``Refinement.edit``, #1264), which a comparison by
@@ -7121,28 +7224,25 @@ def _register_arms(refinement, instrument: Instrument
         old = {e.path for e in ParameterTable(refinement.structure,
                                               refinement.instrument).entries}
     except ValueError:
-        # the release runs after the edit, which has carried each hold to its
-        # entry's new path and dropped one on a removed entry, so it reads the
-        # holds in that numbering
-        moved, _ = _entry_renames(refinement, instrument, refinement._user_holds)
-        held = {moved.get(h, h) for h in refinement._user_holds} - {None}
-        release = sorted(h for h in held if h.startswith("instrument.")
-                         and (h not in new
-                              or (rebased and h.startswith("instrument.background."))))
-        return release, [], [], release, True, [], {}
-    renames, unsure = _entry_renames(refinement, instrument, old)
+        # a fixed row's setting rides on the model it is in (WP-2341), so an
+        # edit that removes or rebuilds the row takes the fix with it, and no
+        # register is left to release
+        return [], [], [], [], True, [], {}
+    renames, _ = _entry_renames(refinement, instrument, old)
     redefined: set[str] = {p for p in renames if p in new}
     if rebased:
         redefined |= {p for p in old if p.startswith("instrument.background.")}
     renamed = {p: q for p, q in renames.items() if q is not None}
     ended = (old - new.keys()) | redefined
     built = {p for p in new if p not in old or p in redefined}
-    # a hold on an entry the rule cannot tell is left for the edit to refuse
-    release = sorted((refinement._user_holds & (ended | built)) - unsure)
-    hold = sorted(renamed[p] for p in refinement._user_holds if p in renamed)
-    free = sorted(p for p in built if new[p].vary and p not in hold)
+    # the refine settings ride on the models (WP-2341): a removed row's goes
+    # with it, a renumbered entry carries its own, and a built row takes its
+    # new model's, so nothing is released or held again
+    release: list[str] = []
+    hold: list[str] = []
+    free = sorted(p for p in built if new[p].vary)
     declared = set(refinement._free_paths)
-    fix = sorted(p for p in built if not new[p].vary and p in declared and p not in hold)
+    fix = sorted(p for p in built if not new[p].vary and p in declared)
     return release, free, fix, sorted(ended), False, hold, renamed
 
 
@@ -7206,11 +7306,13 @@ def _warned(apply: Callable[[], Any]) -> tuple[Any, list[str]]:
 
 
 def _edit_on(refinement, *, structure: Structure | None = None,
-             instrument: Instrument | None = None, label: str = "") -> str | None:
+             instrument: Instrument | None = None, label: str = "",
+             read: FilesRead | None = None) -> str | None:
     """``Refinement.edit`` with its refusal addressed (see ``GuiSession._edit``)."""
     try:
-        return refinement.edit(structure=structure, instrument=instrument,
-                               label=label)
+        with model_read_from(read or {}):
+            return refinement.edit(structure=structure, instrument=instrument,
+                                   label=label)
     except ValueError as exc:
         match = _LEADING_PATH.search(str(exc))
         raise GuiError(str(exc), code="MODEL_REFUSED",
@@ -7310,7 +7412,7 @@ def _redeclare_variable(ref, name: str, value: float, lo: float, hi: float) -> l
     ``add_variable`` in one Apply.  ``remove_variable`` refuses while a tie
     reads the variable and drops a tie onto it, so every such tie is
     released first and declared again after, in the form it was stored in;
-    the variable keeps its free flag and unit.  The value is ``value``, the
+    the variable keeps its refine setting and unit.  The value is ``value``, the
     one the Apply leaves it at.  Every step is a history node, so the record
     says what happened.  Returns the calls, for the console.
     """
@@ -7330,12 +7432,13 @@ def _redeclare_variable(ref, name: str, value: float, lo: float, hi: float) -> l
     ref.add_variable(name, value, vary=prm.vary, min=lo, max=hi, unit=prm.unit)
     bounds = "".join(f", {k}={v!r}" for k, v in (("min", lo), ("max", hi))
                      if math.isfinite(v))
-    calls.append(f'ref.add_variable("{name}", {value!r}'
-                 f'{", vary=True" if prm.vary else ""}{bounds})')
+    # the declaration carries the variable's refine setting, which
+    # ``set_vary`` writes (WP-2341), so a fixed one says ``vary=False``
+    setting = "" if prm.vary is None else f", vary={prm.vary}"
+    calls.append(f'ref.add_variable("{name}", {value!r}{setting}{bounds})')
     if vary != next(r.vary for r in ref.parameters() if r.path == path):
-        # ``set_vary`` does not write the declaration, so the flag can differ
-        # either way: freed after it was declared (the removal took it out of
-        # the free set), or fixed after a ``vary=True`` declaration
+        # a guard: the setting is the declaration's own, so the two agree
+        # unless a rule the table holds read it otherwise
         ref.set_vary(path, vary)
         calls.append(f'ref.set_vary("{path}", {vary})')
     for target, spec in ([(path, own)] if own is not None else []) + sorted(readers.items()):
@@ -7485,7 +7588,18 @@ def _apply_param_arms(ref, values: dict, vary: dict, hold: dict, limits: dict,
     with _arm("vary"):
         for glob, flag in vary.items():
             try:
-                changed["vary"][glob] = ref.set_vary(glob, bool(flag))
+                # a tick refines the row; a cleared box stops it refining and
+                # leaves it to the plan (WP-2341, interim until the window
+                # draws the three settings). ``set_vary(…, None)`` alone would
+                # leave free, and so ticked, a row the last plan freed
+                if flag:
+                    changed["vary"][glob] = ref.set_vary(glob, True)
+                else:
+                    ref._before_write()
+                    changed["vary"][glob], said = ref._write_vary(
+                        [glob], None, release=True)
+                    for message in said:
+                        warnings.warn(message, UserWarning, stacklevel=2)
             except ValueError as exc:
                 # ``set_vary`` could not refuse anything until WP-1435 gave a
                 # caller's hold precedence over a named path, so this branch
@@ -7879,13 +7993,32 @@ def _typed_cell_structure(payload: dict) -> Structure:
                            name=name or "phase")
 
 
-def _as_structure(payload, uploads=None, context=None) -> Structure:
+class ModelFiles:
+    """The structure and instrument files one request read, for the step it makes."""
+
+    def __init__(self) -> None:
+        self.read: FilesRead = {}
+
+    def add(self, note: str, name: str, said: list, phases: int = 0) -> None:
+        """Take one file's reader's list; ``phases`` is how many stand before its own."""
+        names, rows = self.read.get(note, ("", []))
+        if phases:
+            said = [d.model_copy(update={"where": [
+                re.sub(r"^phases\.(\d+)", lambda m: f"phases.{int(m[1]) + phases}", w)
+                for w in d.where]}) for d in said]
+        self.read[note] = (f"{names}, {name}" if names else name, rows + said)
+
+
+def _as_structure(payload, uploads=None, context=None,
+                  files: ModelFiles | None = None) -> Structure:
     """A :class:`Structure` from ``None``, an inline dict, a typed cell, a CIF,
     an upload, or a list of those.
 
     The list is the sixth form (WP-2131): the New project dialog lists several
     phases, each a CIF or a typed cell, and their phases are concatenated in
     the order given.  An empty list is the pattern-only project, as ``None``.
+    A member's own ``restraints`` are refused rather than dropped: their phase
+    indices count within the member, and the join does not re-key them.
 
     Every route into the model passes through here, which is where the species
     check belongs: a structure carrying a scattering species no form-factor table
@@ -7915,15 +8048,31 @@ def _as_structure(payload, uploads=None, context=None) -> Structure:
         # the joined list, so a refused atom's path carries its phase index in
         # the project rather than in its own file
         phases: list = []
-        for item in payload:
+        for i, item in enumerate(payload):
             if _is_typed_cell(item) and not str(item.get("name") or "").strip():
                 # two unnamed cells would both be "phase"; a number from the
                 # joined list keeps them apart, in the CIF reader's phase_N form
                 item = {**item, "name": f"phase_{len(phases) + 1}"}
-            phases.extend(_structure_form(item, uploads).phases)
+            member = _structure_form(item, uploads, files=files,
+                                     before=len(phases))
+            if member.restraints:
+                # the join keeps phases only, and a row's phase indices are
+                # its member's, so carrying it means re-keying it: until then
+                # a silent drop becomes a refusal (#1653 item 3)
+                names = ", ".join(repr(p.name) for p in member.phases)
+                raise GuiError(
+                    f"structure member {i} ({names}) carries "
+                    f"{len(member.restraints)} structure-level restraint(s), "
+                    "which joining a list of structures cannot carry yet: "
+                    "their phase indices count within the member, not the "
+                    "joined structure. Send the member without them, or send "
+                    "the joined structure as one inline structure whose "
+                    "restraints count phases in the joined list.",
+                    where=[f"structure.{i}.restraints"])
+            phases.extend(member.phases)
         structure = Structure(phases=phases)
     else:
-        structure = _structure_form(payload, uploads, context)
+        structure = _structure_form(payload, uploads, context, files)
     unknown = unknown_species(structure)
     if unknown:
         named = ", ".join(f"{u['label']} ({u['species']})" for u in unknown)
@@ -7937,7 +8086,8 @@ def _as_structure(payload, uploads=None, context=None) -> Structure:
     return structure
 
 
-def _structure_form(payload, uploads=None, context=None) -> Structure:
+def _structure_form(payload, uploads=None, context=None,
+                    files: ModelFiles | None = None, before: int = 0) -> Structure:
     """One non-list ``structure`` form read as a :class:`Structure`, unchecked.
 
     :func:`_as_structure` is the boundary and runs the species check; this is
@@ -7964,12 +8114,17 @@ def _structure_form(payload, uploads=None, context=None) -> Structure:
             path = str(staged.path)
         else:
             path = _need(payload, "cif")
+        notes: list = []
         try:
             # aniso is opt-in on purpose: reading a file must not silently change
             # what a plan frees (CLAUDE.md, anisotropic ADPs)
             structure = structure_from_cif(
                 path, aniso=bool(payload.get("aniso", False)),
-                phase_name=payload.get("phase_name"))
+                phase_name=payload.get("phase_name"), diagnostics=notes)
+            if files is not None:
+                files.add(STRUCTURE_FILE_NOTE,
+                          Path(path).name if staged is None else staged.filename,
+                          notes if staged is None else scrubbed(notes, staged), before)
         except (OSError, ValueError, RuntimeError) as exc:
             name = path if staged is None else staged.filename
             message = str(exc) if staged is None else scrub(str(exc), staged)
@@ -7998,7 +8153,8 @@ def _with_file_optics(spec: Any, metadata: Callable[[], dict | None]) -> Any:
     return {**spec, "kbeta": kbeta_from_metadata(found)}
 
 
-def _as_instrument(payload, uploads=None) -> Instrument:
+def _as_instrument(payload, uploads=None,
+                   files: ModelFiles | None = None) -> Instrument:
     """An :class:`Instrument` from an inline dict, a preset spec, or an upload.
 
     The preset form is what the import wizard sends: a geometry and an anode
@@ -8018,7 +8174,11 @@ def _as_instrument(payload, uploads=None) -> Instrument:
                            where=["instrument.upload"])
         try:
             staged = uploads.get(str(payload["upload"]), "instrument")
-            return load_instrument_profile(staged.path)
+            notes: list = []
+            instrument = load_instrument_profile(staged.path, diagnostics=notes)
+            if files is not None:
+                files.add(INSTRUMENT_FILE_NOTE, staged.filename, scrubbed(notes, staged))
+            return instrument
         except UploadRefused as exc:
             raise GuiError(str(exc), code=exc.code, status=exc.status,
                            where=["instrument.upload"]) from None

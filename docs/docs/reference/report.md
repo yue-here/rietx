@@ -16,7 +16,7 @@ Layer 2 then marks each suggestion the plan already covers.
 The session also passes its free parameters, so a suggestion to free one that is already free is marked too.
 
 `rx.build_report(result)` builds a report from a `RefinementResult` alone.
-Without the model it fills Layer 0 and the sections it reads from the result: `background`, `identifiability`, `restraints`, `geometry` and `microstructure`.
+Without the model it fills Layer 0 (on a time-of-flight bank it does not, see [below](#on-a-time-of-flight-bank)) and the sections it reads from the result: `background`, `identifiability`, `restraints`, `geometry` and `microstructure`.
 `FitReport.layer1_available` then stays false.
 
 Three keywords set Layer 0, through either call:
@@ -24,7 +24,7 @@ Three keywords set Layer 0, through either call:
 | Keyword | Default | Sets |
 |---|---|---|
 | `top_n` | 15 | how many misfit regions the report keeps, worst first |
-| `match_tol_deg` | {{ LAYER0_MATCH_TOL_DEG }} | how near a calculated position, in degrees 2θ, a residual peak must sit to count as matched |
+| `match_tol_deg` | {{ LAYER0_MATCH_TOL_DEG }} | how near a calculated position, in degrees 2θ, a residual peak must sit to count as matched; refused on a time-of-flight bank, whose radius is its own |
 | `min_peak_sigma` | {{ LAYER0_PEAK_SIGMA }} | how many esds a residual peak must stand from the calculated curve to be listed |
 
 Every report stamps `FitReport.thresholds_version`, the version of the gate thresholds it was built under ({{ THRESHOLDS_VERSION }} at this release).
@@ -40,9 +40,10 @@ On the 11-BM NAC walkthrough, `examples/nac_11bm.py`, the Pawley report is 43 kB
 |---|---|---|
 | `FitReport.thresholds_version` | the version of the gate thresholds | always |
 | `FitReport.rwp`, `FitReport.gof` | the result's Rwp and goodness of fit | always |
-| `FitReport.regions`, `FitReport.n_regions_total` | the misfit clustered into 2θ regions, and how many regions there were before the cut | always |
-| `FitReport.unmatched` | residual peaks no calculated reflection explains, and calculated reflections with too little intensity under them | always |
-| `FitReport.cumulative_chi2_breakpoints` | where the running χ² jumps | always |
+| `FitReport.regions`, `FitReport.n_regions_total` | the misfit clustered into 2θ regions, and how many regions there were before the cut | always; `regions` is empty on a time-of-flight bank |
+| `FitReport.unmatched` | residual peaks no calculated reflection explains, and calculated reflections with too little intensity under them | always; empty on a time-of-flight bank |
+| `FitReport.tof_regions`, `FitReport.tof_unmatched` | the same two lists on a time-of-flight bank, in µs ([On a time-of-flight bank](#on-a-time-of-flight-bank)) | empty on a scan, and on a bank report built without the compiled model |
+| `FitReport.cumulative_chi2_breakpoints` | where the running χ² jumps | always; empty on a time-of-flight bank |
 | `FitReport.summary` | the report as prose, one sentence a line | always |
 | `FitReport.background` | a `BackgroundEvidence` ([Report evidence](report-evidence.md#background)) | `None` when the result carries no background curve |
 | `FitReport.identifiability` | an `IdentifiabilityEvidence` ([Report evidence](report-evidence.md#esds-and-identifiability)) | `None` only for a result with no channels |
@@ -58,6 +59,7 @@ On the 11-BM NAC walkthrough, `examples/nac_11bm.py`, the Pawley report is 43 kB
 | `FitReport.trends` | one `TrendAnalysis` per observable | when Layer 1 is available |
 | `FitReport.abstained_reason`, `FitReport.abstained_kind` | why Layer 1 abstained, and which kind of abstention | when the global gate refused |
 | `FitReport.suggested_actions` | the `SuggestedAction` list, highest confidence first | with the model |
+| `FitReport.unidentified_phase` | an `UnidentifiedPhase`, the impurity evidence behind `add_impurity_phase` as numbers | with the model |
 
 `FitReport.action(kind)` returns the first suggestion of that kind and raises `KeyError` when there is none.
 `FitReport.for_stage` puts the report into the shape of one stage's rung ([Reports at every stage](#reports-at-every-stage)).
@@ -127,6 +129,33 @@ When any entry sits on a flank, the summary's line for the unmatched peaks says 
 | `FlankEvidence.offset_fwhm` | (residual − apex) / that width, negative below | where on the flank; compare it across entries |
 | `FlankEvidence.valley_over_sigma` | the deepest dip of the observed curve on the way, in esds | how close the data come to resolving the two |
 | `FlankEvidence.lines_as_strong`, `FlankEvidence.lines_with_lobe` | calculated peaks at least as prominent, and how many carry an `on_flank` entry on the same side | a shape misfit marks most of them; a foreign line marks one |
+
+### On a time-of-flight bank
+
+On a bank `FitReport.regions` and `FitReport.unmatched` stay empty, because their positions are named in degrees.
+Layer 0 runs in the bank's own abscissa instead, into `FitReport.tof_regions` (`TOFRegion`) and `FitReport.tof_unmatched` (`TOFUnmatchedPeak`).
+It finds residual peaks, walks the flanks and writes the summary by the method it uses on a scan.
+A residual peak counts as matched when a reflection of the model lies near it, whether or not that reflection has calculated intensity, as on a scan.
+Near means within {{ VALIDITY_RADIUS_FWHM }} times the reflection's drawn FWHM, measured from the top of its drawn profile, or half a channel where that is wider.
+It is the radius the satellite search matches within: a bank's widths grow with the flight time, so no fixed window in µs fits it.
+Lines and residual peaks no more than {{ TOF_REGION_GAP_CHANNELS }} channels apart share one region, and a region reaches half that past its outer ones.
+An excluded range of two or more channels counts towards that distance.
+A region can be narrower than one line on a fine grid, and the line's flanks then lie outside it.
+The off-region numbers of `BackgroundEvidence` then hold both those flanks and the misfit between the lines, so on a bank they are not evidence about the background alone, and the summary's sentence says so.
+`FitReport.n_regions_total` counts the bank's regions, and `FitReport.cumulative_chi2_breakpoints` stays empty.
+
+The radius is read off the compiled model, so `Refinement.report()` fills both lists, and `build_report(result)` without `model=` and `values=` leaves them empty.
+An empty list then means "not computed", not "nothing unmatched", and `FitReport.abstained_reason` tells the two apart.
+It is set on every bank report: it names `Refinement.report()` as the call to make when the lists were not filled, and says only that Layer 1 and Layer 2 did not run when they were.
+
+| Field | Is |
+|---|---|
+| `TOFRegion.tof_lo`, `TOFRegion.tof_hi` | the region's ends, in µs |
+| `TOFRegion.local_rwp`, `TOFRegion.chi2_share`, `TOFRegion.max_abs_delta_over_sigma`, `TOFRegion.n_reflections` | as on `Region` |
+| `TOFUnmatchedPeak.tof` | its flight time, in µs |
+| `TOFUnmatchedPeak.height_over_sigma`, `TOFUnmatchedPeak.kind` | as on `UnmatchedPeak` |
+| `TOFUnmatchedPeak.match_tol_us` | the radius it was judged by, in µs; `None` where the model has no reflection |
+| `TOFUnmatchedPeak.flank` | a `FlankEvidence` whose drawn peak is in `FlankEvidence.peak_tof` and `FlankEvidence.peak_fwhm_us`, in µs |
 
 ### Cumulative χ² and the summary
 
@@ -327,10 +356,12 @@ It runs whether or not the phase declares a `Phase.microstrain` block.
 |---|---|---|
 | `StrainAnalysis.phase_index` | which phase | |
 | `StrainAnalysis.detected` | true when `r2`, `anisotropy` and the reflection count all clear the thresholds in `rietx.report.schemas` | the widths are directional, and a Stephens block is the model for them |
-| `StrainAnalysis.anisotropy` | the fitted ratio of the broadest to the narrowest strain width | reads as "widths along (0 0 l) are 3.4 times those along (h k 0)"; its ceiling, 10⁶, means the fit wants zero strain along the narrowest direction, so the ratio is unbounded rather than measured |
-| `StrainAnalysis.broadest_hkl`, `StrainAnalysis.narrowest_hkl` | the two directions | `None` when fewer than two reflections carry enough leverage to contrast; a satellite informs the fit and is never named |
+| `StrainAnalysis.anisotropy` | the fitted ratio of the broadest to the narrowest strain width | reads as "widths along (0 0 l) are 3.4 times those along (h k 0)"; `None` when no two reflections contrast, or when a width reached zero along a quotable direction, where a ratio has no value |
+| `StrainAnalysis.broadest_hkl`, `StrainAnalysis.narrowest_hkl` | the two directions | `None` wherever `anisotropy` is; a satellite informs the fit and is never named |
+| `StrainAnalysis.instrument_y_included` | whether the widths read include `instrument.profile.y` | true when the phase's own widths reached zero along a quotable direction and Y is positive, so the phase alone gave no ratio. `instrument_y_refined` says what the ratio then means. `None` when fewer than two quotable directions were read |
+| `StrainAnalysis.instrument_y_refined` | whether a stage of this refinement refined that Y | true: Y holds the specimen's strain, as when a plan frees Y and not `lor_strain`, together with any instrumental tan θ width. False: Y is the value the fit was given; one held from a standard is instrument width alone, so a ratio read with it is a lower bound on the specimen's. `None` when the report was built without the fit's record |
 | `StrainAnalysis.r2` | the share of the width variation the block explains, against an isotropic-strain baseline | answers "how much of the width variation is directional", not "how much of it is strain"; a specimen uniformly too broad scores near zero, and belongs to `instrument.profile.y` and the phase's `lor_strain` |
-| `StrainAnalysis.n_reflections_used` | reflections with leverage on the widths | |
+| `StrainAnalysis.n_reflections_used` | reflections with leverage on the widths | under the floor (six, or one more than `n_patterns`) nothing is read, and `r2` and `gram_condition` are `None` |
 | `StrainAnalysis.n_patterns` | the number of independent Stephens coefficients in the phase's Laue class | what a declared block would refine |
 | `StrainAnalysis.gram_condition` | the conditioning of those patterns over the sampled reflections | |
 | `StrainAnalysis.separable` | whether the patterns are individually resolved | false leaves the ratio and the directions standing while the per-pattern breakdown does not, so refine the block and read the fit, and do not quote coefficients |
@@ -339,6 +370,11 @@ It runs whether or not the phase declares a `Phase.microstrain` block.
 Refining a `Phase.microstrain` block does not turn it false.
 The block makes the model and the analysis agree, because the anisotropy is still there and is now modelled.
 Suppressing the matching suggestion once the parameters are free is the job of Layer 2's veto.
+
+`StrainAnalysis.instrument_y_refined` follows every stage, so it stays true when a later stage fixes Y or holds it beside a free `lor_strain`.
+It turns false when `set_values` writes another Y.
+In a joint fit each pattern's report answers for that pattern's own Y.
+The record belongs to the `Refinement` object: a Y refined on the same specimen elsewhere and carried in reads false, although it holds strain.
 
 ### Satellites and moments
 
@@ -398,6 +434,15 @@ A capillary with no `goniometer_radius_mm` holds both offsets, and the rationale
 When Layer 1 abstains, the model-free suggestions still stand: an impurity phase for strong unmatched peaks, `reindex_or_recheck_cell` for widespread validity failures, `collect_better_data` on a `resolution_limited` abstention, and the texture and background suggestions.
 An impurity is suggested only for an unmatched observed peak above {{ IMPURITY_SIGMA }} esds.
 
+`FitReport.unidentified_phase` gives the counts that suggestion states, read from the same computation, so a program need not parse its rationale.
+
+| Field | Is | Reads as |
+|---|---|---|
+| `UnidentifiedPhase.present` | whether `add_impurity_phase` was suggested | some strong unmatched observed peak lies outside every region with a significant position shift |
+| `UnidentifiedPhase.n_foreign` | how many of those peaks the position-error evidence does not account for | the count the impurity call rests on |
+| `UnidentifiedPhase.n_shift_matched` | how many it does: near a calculated position, or paired with a missing calculated line | `present` with `n_foreign` at 0 is the capped call, where a wrong cell or zero error is the likelier reading |
+| `UnidentifiedPhase.strongest_two_theta` | the strongest counted peak, in degrees, foreign ones first; `None` when nothing counted | where the suggestion points |
+
 ## Reports at every stage
 
 A plan's final report is often its least informative one.
@@ -437,6 +482,7 @@ On the NAC Le Bail plan the five rungs are 2.5 kB to 2.6 kB each, against 38 kB 
 | `StageReport.n_actions_vetoed` | suggestions the veto marked inactive | what the plan already covers |
 | `StageReport.n_unmatched_obs`, `StageReport.n_unmatched_calc` | the two Layer 0 counts | a phase arriving or leaving shows here first |
 | `StageReport.lebail_gap_ratio` | `LeBailGap.ratio` at that rung, or `None` | the intensity triage, carried forward |
+| `StageReport.lebail_gap_settled` | `LeBailGap.settled` at that rung, or `None` | `False`: that ratio's partition stopped at its cap |
 | `StageReport.off_region_chi2_reduced` | `BackgroundEvidence.off_region_chi2_reduced` at that rung, or `None` | the sign of a background too stiff |
 | `StageReport.worst_absorption`, `StageReport.worst_absorption_path` | the background-absorption headline, or `None` | the sign of a background too flexible |
 

@@ -686,24 +686,6 @@ def test_enabling_dispersion_moves_the_pattern_the_expected_way():
     assert 0.80 < float(np.sum(y_on) / np.sum(y_off)) < 0.90
 
 
-def test_line_guard_refuses_when_an_edge_falls_between_the_lines():
-    """Ni's K edge (8.333 keV) sits between Cu Kα and Kβ — that is why Ni is
-    the Cu Kβ filter — so one |F|² cannot serve both lines."""
-    from rietx.crystallography.dispersion import resolve
-
-    with pytest.raises(ValueError, match="an absorption edge lies between them"):
-        resolve(["Ni"], (1.5405929, 1.39222))
-
-
-def test_line_guard_passes_the_ka_doublet():
-    """20 eV apart: nothing moves, which is what lets |F|² be shared."""
-    from rietx.crystallography.dispersion import resolve
-
-    for el in ("Zn", "Fe", "Ca", "La", "Zr", "O"):
-        got = resolve([el], (1.5405929, 1.5444274))
-        assert got[el] == complex(*dispersion(el, 1.5405929))
-
-
 # ----------------------------------------------------------------------
 # the anode table meets the dispersion table (WP-0507)
 # ----------------------------------------------------------------------
@@ -734,105 +716,18 @@ def test_every_anode_is_inside_the_tabulated_band():
     assert energies["AgKa1"] == pytest.approx(22.163e3, rel=1e-3)
 
 
-def test_resolve_serves_the_doublet_at_every_anode():
-    """One |F|² per source requires f′/f″ to be common to both lines.  The
-    doublet gap grows with the anode — 20 eV at Cu, 173 eV at Ag — so this is a
-    weaker assumption off Cu and has to be measured, not inherited."""
-    from rietx.crystallography.dispersion import resolve
+def test_common_elements_share_the_doublet_at_every_anode():
+    """The doublet gap grows with the anode, 20 eV at Cu and 173 eV at Ag, so
+    sharing one |F|² across it is a weaker assumption off Cu.  The census of
+    the elements it fails for is ``tests/test_line_dispersion.py``'s."""
+    from rietx.crystallography.dispersion import resolve_lines
 
-    common = ("O", "Na", "Mg", "Al", "Si", "P", "Ca", "Fe", "Zn", "Zr", "La", "B")
+    common = ("O", "Na", "Mg", "Al", "Si", "P", "Ca", "Fe", "Zn", "Zr", "Ba", "B")
     for name, lines in _anodes().items():
-        got = resolve(list(common), lines)
+        first, second = resolve_lines(list(common), lines)
+        assert second is first, name
         for el in common:
-            assert got[el] == complex(*dispersion(el, lines[0])), f"{el} at {name}"
-
-
-def test_the_doublet_assumption_has_real_exceptions_off_cu():
-    """A census over Z = 3-98 × the six anodes: 8 of 576 combinations refuse.
-
-    Cr and Fe Kα refuse nothing — their lines are 9 and 13 eV apart, so no edge
-    can fit between them.  The exceptions concentrate at Mo and Ag, whose
-    doublets span 105 and 173 eV, and one of them is a specimen someone will
-    actually mount: **Ru at Ag Kα** (K edge 22.14 keV, between the lines).
-    The refusal is the correct answer, not a limitation to route around — the
-    fix is separate patterns or a measured override.
-    """
-    import gemmi
-
-    from rietx.crystallography.dispersion import resolve
-
-    refused = {}
-    for name, lines in _anodes().items():
-        bad = []
-        for z in range(3, 99):
-            el = gemmi.Element(z).name
-            try:
-                resolve([el], lines)
-            except ValueError:
-                bad.append(el)
-        refused[name] = bad
-    assert refused["CrKa"] == []
-    assert refused["FeKa"] == []
-    assert refused["CoKa"] == ["Eu"]
-    assert refused["CuKa"] == ["Eu", "Ho"]
-    assert refused["MoKa"] == ["At", "Rn", "Np"]
-    assert refused["AgKa"] == ["Ru", "Pu"]
-
-
-def test_what_sharing_one_structure_factor_over_the_doublet_costs():
-    """``LINE_DISPERSION_TOL`` against the error it bounds, over Z = 3-98 × the
-    six anodes.  The edge-interval check refuses four pairs by itself; the
-    tolerance refuses four more, the anode's own energy just under an edge.
-    Every pair it lets through keeps a lone atom's Kα1 + Kα2 intensity within
-    2.4 % at every angle (Kα2 a third of it, computed on Kα1's f′ and f″).
-    The ones it refuses run from the same size (Eu at Co) to 7.3 % (Ho at Cu)."""
-    import gemmi
-
-    from rietx.crystallography.dispersion import LINE_DISPERSION_TOL, resolve
-    from rietx.crystallography.scattering import f0
-
-    drifts, costs, at_an_edge = {}, {}, set()
-    for name, lines in _anodes().items():
-        for z in range(3, 99):
-            el = gemmi.Element(z).name
-            try:
-                (p1, q1), (p2, q2) = (dispersion(el, lam) for lam in lines[:2])
-            except ValueError:
-                at_an_edge.add((el, name))
-                continue
-            f = f0(el, np.linspace(0.0, 1.0 / lines[0], 60))
-            true = (f + p2) ** 2 + q2 ** 2
-            shared = (f + p1) ** 2 + q1 ** 2
-            costs[el, name] = float((np.abs(true - shared) / 3.0 / shared).max())
-            drifts[el, name] = max(abs(p2 - p1), abs(q2 - q1)) / z
-            if drifts[el, name] > LINE_DISPERSION_TOL:
-                with pytest.raises(ValueError, match="cannot serve both.  Refine"):
-                    resolve([el], lines)
-            else:
-                resolve([el], lines)
-    assert at_an_edge == {("At", "MoKa"), ("Eu", "CuKa"), ("Ru", "AgKa"), ("Pu", "AgKa")}
-    refused = {k for k, d in drifts.items() if d > LINE_DISPERSION_TOL}
-    assert refused == {("Ho", "CuKa"), ("Rn", "MoKa"), ("Np", "MoKa"), ("Eu", "CoKa")}
-    assert max(c for k, c in costs.items() if k not in refused) < 0.024
-    assert max(costs[k] for k in refused) == costs["Ho", "CuKa"] > 0.07
-
-
-def test_a_kbeta_line_is_refused_for_elements_with_no_edge_near():
-    """``LINE_DISPERSION_TOL``'s failing case. The bar is on f″ and f″ falls
-    smoothly between edges, so Cu Kβ, 860 eV away, is past 1 % of Z for Ca,
-    whose |f|² moves 0.4 %. The refusal names an edge only for the elements
-    that have one between the lines."""
-    from rietx.crystallography.dispersion import resolve
-    from rietx.crystallography.scattering import f0
-
-    ka, kb = 1.5405929, 1.39222
-    with pytest.raises(ValueError, match="cannot serve both") as refusal:
-        resolve(["Ca"], (ka, kb))
-    assert "edge" not in str(refusal.value)
-    f = f0("Ca", np.linspace(0.0, 1.0 / ka, 60))
-    (p1, q1), (p2, q2) = dispersion("Ca", ka), dispersion("Ca", kb)
-    true = (f + p2) ** 2 + q2 ** 2
-    assert (np.abs((f + p1) ** 2 + q1 ** 2 - true) / true).max() < 0.005
+            assert first[el] == complex(*dispersion(el, lines[0])), f"{el} at {name}"
 
 
 def test_the_neglected_dispersion_message_is_anode_dependent():
@@ -890,15 +785,15 @@ def test_override_supplies_a_value_the_table_cannot():
 
     at_edge = _HC_EV_ANGSTROM / edges("Zn")[0]
     with pytest.raises(ValueError, match="contains an absorption edge"):
-        resolve(["Zn"], (at_edge,))
-    got = resolve(["Zn"], (at_edge,), {"Zn": (-7.4, 0.6)})
+        resolve(["Zn"], at_edge)
+    got = resolve(["Zn"], at_edge, {"Zn": (-7.4, 0.6)})
     assert got["Zn"] == complex(-7.4, 0.6)
 
 
 def test_override_is_keyed_by_element_but_applies_to_the_ion():
     from rietx.crystallography.dispersion import resolve
 
-    got = resolve(["Zn2+", "O2-"], (1.5405929,), {"Zn": (-3.1, 0.52)})
+    got = resolve(["Zn2+", "O2-"], 1.5405929, {"Zn": (-3.1, 0.52)})
     assert got["Zn2+"] == complex(-3.1, 0.52)
     assert got["O2-"].real == pytest.approx(0.0494, abs=1e-3)
 
