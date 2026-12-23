@@ -1182,7 +1182,9 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "hkl axis. At r = 1 there is no correction. Whether a value above or below "
             "1 means platy or needle-like crystallites flips between reflection and "
             "transmission geometry, so read r against the mount and not from the number "
-            "alone. The March factor divides by r, so r = 0 is a pole. The default lower "
+            "alone. In a joint fit it is per pattern, because each pattern has its own "
+            "mount, unless Declaration.shared names it. The March factor divides by r, "
+            "so r = 0 is a pole. The default lower "
             "bound of 1e-6 keeps r off it, and there is no default upper bound."
         ),
         unit=None, default="1.0",
@@ -1219,7 +1221,9 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "One coefficient `C_l^n` of the spherical-harmonics preferred-orientation "
             "correction, named `c<l>_<n>` after GSAS-II's C(l,n). With every "
             "coefficient at 0 there is no correction. The Laue class decides which "
-            "coefficients exist. The texture index J = 1 + Σ C²/(2l+1) summarises their "
+            "coefficients exist. In a joint fit they are per pattern, because each "
+            "pattern has its own mount, unless Declaration.shared names them. "
+            "The texture index J = 1 + Σ C²/(2l+1) summarises their "
             "size, and J = 1 is a random powder. A Bragg-Brentano coefficient is "
             "GSAS-II's multiplied by `P_l(0)`, because rietx measures the sample angle "
             "from the plate normal. In -3m1 the metric makes hkl and `khl` coincide "
@@ -2282,6 +2286,67 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "baseline fixed only knowing it is the grid's end, not a choice. The "
             "alternatives are a strength of your own, a co-refined background, or a "
             "measured blank."
+        ),
+    ),
+    "BANK_LEAVE_ONE_OUT": HelpEntry(
+        title="Leave-one-out shift",
+        description=(
+            "You asked for `leave_one_out=True`: each pattern was dropped in turn "
+            "and the rest refitted from the joint answer. The message gives each "
+            "shared parameter's shift in units of its joint esd. A shift of "
+            "several esds names the pattern the joint answer compromises with. "
+            "Each refit is capped, and one that stops short of converging reads "
+            "no shift (no value). `cancel` stops it."
+        ),
+    ),
+    "BANK_MISFIT_ABOVE_OTHERS": HelpEntry(
+        title="One bank's misfit stands above the others",
+        description=(
+            "One pattern's reduced χ² is well above the other banks' median: its "
+            "misfit is systematic. It pulls the shared scale, ADPs and occupancies "
+            "by its share of the Bragg weight, printed with its share of the excess "
+            "χ², and each shared column by its Fisher share (BANK_WEIGHT_SHARES). "
+            "A sharper or better-counted bank "
+            "shows a larger reduced χ² legitimately, so this says where to look, "
+            "not that the bank is wrong. Crop its window, free its profile or "
+            "background, add a missing phase or term (an impurity, a "
+            "sample-environment line, a magnetic phase), or drop it. A smaller "
+            "weight still biases the answer. Measured on ISIS (WISH, POLARIS, HRPD) and LANSCE NPDF banks fitted "
+            "by rietx; on J-PARC SuperHRPD's published fits it fires on the 172° "
+            "bank with no known truth. Untested beyond these."
+        ),
+    ),
+    "BANK_REFERENCE_NOT_HIGHEST_ANGLE": HelpEntry(
+        title="Low-angle reference",
+        description=(
+            "The DIFC held to fix the cell's scale is not the highest-angle bank's, "
+            "which is free. A sample-position error moves a backscattering bank "
+            "least, so the cell now carries the held bank's position error. Hold "
+            "the highest-angle bank's DIFC and free the others'."
+        ),
+    ),
+    "BANK_SIGMA_SUSPECT": HelpEntry(
+        title="Bank esds suspect",
+        description=(
+            "Away from the reflections, the bank's channel-to-channel scatter is "
+            "not the esd column it was read with. A joint fit weights each point "
+            "by 1/σ², so if the scatter is counting noise this bank carries the "
+            "wrong share of the weight against the others. The message prints the "
+            "lag-2 and lag-3 readings: a reading that grows with lag is unmodelled "
+            "signal between the reflections, not σ, so model the extra lines first. "
+            "Otherwise check how σ was propagated through reduction before you "
+            "quote the joint esds. Measured on ISIS (HRPD, WISH, POLARIS), SNS "
+            "(POWGEN) and LANSCE (NPDF) banks fitted by rietx; J-PARC SuperHRPD "
+            "and POLARIS read on the authors' published fits."
+        ),
+    ),
+    "BANK_WEIGHT_SHARES": HelpEntry(
+        title="Bank weight shares",
+        description=(
+            "Per pattern: the share of points, of χ², of Bragg weight (the pull on "
+            "scale, displacement parameters and occupancies) and, for each shared "
+            "parameter, of its Fisher information. A bank's χ² share follows its "
+            "point count, not what it measures."
         ),
     ),
     "BISO_NEGATIVE": HelpEntry(
@@ -4687,12 +4752,12 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "The pdCIF dictionary defines a `_pd_proc_ls_weight` of zero as a data point "
             "not used for refinement, and a GSAS-II `.gpx` histogram's zero weight "
-            "takes a point out of every sum. The reader turned each run of such points "
-            "into an excluded region, so the fit leaves out exactly the points the "
-            "file's author left out, and every other point keeps σ = 1/√w. The code's value is the "
-            "number of points excluded. Their σ is the Poisson value, a placeholder the "
-            "fit never reads; remove a region from `excluded_regions` only if you mean "
-            "to fit those points."
+            "takes a point out of every sum. FullProf and GSAS-II give a count of zero or "
+            "below in a FullProf `Ins = 0` file no weight. The reader turned each run of such points "
+            "into an excluded region, so the fit leaves out exactly those points, and "
+            "every other point keeps its weight. The code's value is the number of points "
+            "excluded. Their σ is the Poisson value, a placeholder the fit never reads; "
+            "remove a region from `excluded_regions` only if you mean to fit those points."
         ),
     ),
     "PAWLEY_OFF_DATA_RIDGED": HelpEntry(
@@ -5567,7 +5632,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "A size-broadening coefficient scales with wavelength. A joint fit over "
             "several wavelengths therefore shares the crystallite size and gives each "
             "pattern its own coefficient. The shared value is the coefficient at the "
-            "first pattern's wavelength. Nothing is wrong. Read the crystallite size, "
+            "first pattern's wavelength, or K/L in inverse angstroms when a "
+            "time-of-flight bank is listed. Nothing is wrong. Read the crystallite size, "
             "which is one number for the specimen, instead of the raw coefficient."
         ),
     ),
@@ -6993,7 +7059,10 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         description=(
             "How many independent observations the pattern holds: the reflections "
             "measured, the count corrected for overlap, and each per structural "
-            "parameter (`optimize.statistics`). It gates nothing. `None` for a joint "
+            "parameter (`optimize.statistics`). Its `shells` split both counts by d. "
+            "Where a shell's overlap-corrected count falls behind its count, its "
+            "reflections share their intensity with stronger neighbours. It gates "
+            "nothing. `None` for a joint "
             "fit, and for a result recorded before the field."
         ),
     ),

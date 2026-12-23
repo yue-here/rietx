@@ -39,6 +39,7 @@ vi.mock("./pattern", async (original) => ({
 }));
 
 import Pattern from "./Pattern.svelte";
+import { UNFITTED, midline } from "./words";
 
 const RESULT = { statistics: { rwp: 0.0928, gof: 1.66 }, maturity: { immature: false } };
 let app: ReturnType<typeof mount> | null = null;
@@ -113,6 +114,13 @@ describe("the Pattern graph's title line", () => {
     flushSync();
     expect(setPreview).toHaveBeenLastCalledWith(curves);
     expect(titleText()).toBe("Preview, not refined Rwp 30.01 %, last fit 9.28 %");
+  });
+
+  it("calls the curve under a preview no fit's where none gave it (WP-2406)", async () => {
+    await draw({ named: UNFITTED, preview: { curves: { header: { rwp: 0.3001 }, arrays: {} }, sentAt: 0 } });
+    expect(titleText()).toBe(`Preview, not refined Rwp 30.01 %, ${midline(UNFITTED)} 9.28 %`);
+    const shown = [...document.querySelectorAll<HTMLButtonElement>(".legend .segmented button")];
+    expect(shown.map((b) => b.textContent)).toEqual(["Preview", UNFITTED]);
   });
 
   it("says how the last fit ran beside its Rwp, and not over a preview", async () => {

@@ -1,9 +1,8 @@
 # WP-2321 — a structure-free phase beside a structural one, and its weight fraction
 
-Milestone: unscheduled · Status: 🔄 2026-12-20 — PONKCS landed (#1969); task 8's help entries done (#2396); acceptance 2's TOPAS clause open, its fluorite excess traced to fluorite's Biso (#2012), the Biso hold settled as no change (2026-12-19); the Biso rise shown to come from fluorite's measured intensities, not the protocol, the structure model, texture or the position terms, its cause still open; Yue ruled the TOPAS clause a report with no pass bar (2026-12-22), and the report is the last task; the GUI display moved to WP-2393
+Milestone: unscheduled · Status: ✅ 2026-12-22 — PONKCS landed (#1969); the TOPAS clause is a printed report with no pass bar (ruled 2026-12-22), and why fluorite's Biso rises in the mixtures is not known; the GUI display moved to WP-2393
 Track: Candidates — named on a use case, not yet on a measurement
 Depends on: 2108 (shipped: declared peaks with formula centres, the route the first task measures); 2062 soft (which structure-free method rietx runs where it chooses one)
-Priority: P3 2026-11-30 — declared peaks cover the case WP-2108 measured, and no user has reported reaching their limits
 
 ## Goal
 
@@ -134,17 +133,6 @@ else with them.
 `Phase` or a per-phase map on `fit`. Either changes the stored format: `project.json`
 and each history node hold one mode today. That is a stored-format change and a name
 on the main surface, so the third task is a brief, and no code precedes the ruling.
-
-### Inherited
-
-- From WP-2393 (2026-12-19): the window's control for a phase's method, which WP-2243 left to
-  task 8 here on 2026-12-16, is WP-2393's, with the text document's line for it. Task 8 keeps the
-  theory equation, the help entries and the audit rows.
-- From WP-2317 (2026-12-03, R10): a Pawley fit's last stage now re-solves once when its
-  solve changed which reflections overlap. The gate reads `mode == "pawley"`, so a Pawley
-  phase beside Rietveld ones still ends a width-reshaping stage under its start's groups,
-  although its equal-split restraint is the same. Widening the gate is WP-2317's open task
-  "R10's reach"; a test of a Pawley phase beside a Rietveld one there would cover it.
 
 ## Non-goals
 
@@ -339,7 +327,7 @@ keyed by index, which a reordered phase silently breaks).
   left wrong or incomplete now describe them (handover entry). The
   `MICROABSORPTION_SKIPPED` audit row's evidence stays with WP-2073, whose
   `### Inherited` already holds it.*
-- [ ] **Report the spread, then close.** Ruled by Yue 2026-12-22 ("go on all", on option (b)
+- [x] **Report the spread, then close.** Ruled by Yue 2026-12-22 ("go on all", on option (b)
   of the third 2026-12-20 entry's brief): the TOPAS clause is reported with no pass bar.
   The acceptance run prints rietx's fluorite-to-zincite ratio beside TOPAS's, KoalaRiet's
   and SR5's, as a spread.
@@ -388,6 +376,34 @@ keyed by index, which a reordered phase silently breaks).
   structure-free default), WP-0304 (Hill-Howard QPA).
 
 ## Handover log
+
+- **2026-12-22** — The acceptance test now prints how fluorite compares with zincite in
+  rietx and in three published programs, on the five mixtures where every phase is 13 wt %
+  or more. rietx reads the highest of the four, at 1.4 to 4.7 % over the weighed ratio. The
+  manual's validation page carries the same table. Nothing passes or fails on it, as Yue
+  ruled, and this WP closes.
+
+  *Done*: `PUBLISHED_FL_ZN` and `_fl_zn_report` in `tests/test_acceptance_qpa_roundrobin.py`,
+  printed by the PONKCS test (`pytest -s`); the matrix row and `docs/VALIDATION.md`; a table
+  in `switching/validation.md`.
+
+  *Measured* (Windows x64, `[dev]` venv, Python 3.12, numpy; PONKCS arm, dispersion on).
+  **CPD sample 1 is development data.**
+
+  | Program | 1d | 1e | 1f | 1g | 1h |
+  |---|---|---|---|---|---|
+  | rietx | 1.016 | 1.021 | 1.047 | 1.014 | 1.026 |
+  | TOPAS | | 0.9986 | | | |
+  | KoalaRiet | 1.004 | 1.010 | 1.004 | 1.005 | 1.011 |
+  | SR5 | 0.978-0.998 over the five | | | | |
+
+  The published values are `2321-probe/RESULTS.md`'s, which names the table each comes from.
+  The papers were not opened again. The third 2026-12-20 entry's brief gave rietx's range on
+  1d-1h as 1.016-1.030. That range leaves 1f out: the all-Rietveld table has it at 1.048, and
+  it is 1.047 here. The ruling asks for no bar, so the wider range does not touch it.
+
+  *Closed with a question open.* Why fluorite's Biso rises in the mixtures is not known, and
+  the last entries place it in the measured intensities. No rietx change is waiting on it.
 
 - **2026-12-20 (third session; ghostshift runner; PR #2420, measurement only)** —
   Fluorite's measured intensities differ between its pure pattern and the
