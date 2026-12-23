@@ -153,7 +153,7 @@ PR #2328): that PR carries Closes #1618.
 
 ## Handover log
 
-- **2026-12-23** — a ghostshift lead, PR #NNNN. An axis whose unit is written `usec` or
+- **2026-12-23** — a ghostshift lead, PR #2568. An axis whose unit is written `usec` or
   `microsec` is now refused under a name that is no flight time, as `us` already was. Before,
   values within 180 were read as 2θ in degrees, with a warning, or silently under a 2θ name.
   *Settled by Claude* under Yue's delegation of the same day (a clear-cut time-of-flight
