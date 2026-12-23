@@ -23,10 +23,12 @@ export interface NoteLine {
 
 const SYMBOL: Record<string, string> = { alpha: "α", beta: "β", gamma: "γ" };
 
-/** The thing a dot-path names: `b`, `β`, or an atom by its label. */
-function thing(path: string, structure: any): string {
+/** The thing a dot-path names: `b`, `β`, an atom by its label, or an
+ *  instrument parameter by its help entry's title. */
+function thing(path: string, structure: any, corpus: HelpCorpus | null): string {
   const atom = /^phases\.(\d+)\.atoms\.(\d+)/.exec(path);
   if (atom) return structure?.phases?.[+atom[1]]?.atoms?.[+atom[2]]?.label ?? "";
+  if (path.startsWith("instrument.")) return resolve(corpus, `parameters:${path}`)?.title ?? "";
   const cell = /\.cell\.(\w+)$/.exec(path);
   return cell ? SYMBOL[cell[1]] ?? cell[1] : "";
 }
@@ -51,7 +53,7 @@ function lines(notes: ReadNote[], corpus: HelpCorpus | null,
     const more = all.length - most;
     const said = more > 0 ? `${all.slice(0, most).join(", ")} and ${more} more` : all.join(", ");
     // an acronym keeps its capitals
-    const rest = /^[A-Z][a-z]/.test(title) ? title[0].toLowerCase() + title.slice(1) : title;
+    const rest = /^[A-Z](?![A-Z])/.test(title) ? title[0].toLowerCase() + title.slice(1) : title;
     return { code, level, text: `${said}: ${rest}` };
   });
 }
@@ -59,7 +61,7 @@ function lines(notes: ReadNote[], corpus: HelpCorpus | null,
 /** One file's lines. `structure` is the one the notes' paths index. */
 export function shortNotes(notes: readonly ReadNote[] | null | undefined,
                            corpus: HelpCorpus | null, structure: any = null): NoteLine[] {
-  return lines([...(notes ?? [])], corpus, (n) => (n.where ?? []).map((w) => thing(w, structure)), 6);
+  return lines([...(notes ?? [])], corpus, (n) => (n.where ?? []).map((w) => thing(w, structure, corpus)), 6);
 }
 
 /** Many files' lines: one per code, naming the files it came from. */

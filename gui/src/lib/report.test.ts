@@ -200,6 +200,18 @@ describe("what reading the project repaired (WP-1522)", () => {
       ["X", "PATTERN_SCAN_REVERSED", "DECLARED_RANGE_RESTORED", "PATTERN_SIGMA_CONSTANT"]);
   });
 
+  it("lists the CIF's and the instrument file's between the two (WP-1933)", () => {
+    const project = {
+      data_diagnostics: [d("warning", "PATTERN_SCAN_REVERSED")],
+      file_diagnostics: [d("info", "CIF_SPECIES_NORMALISED"), d("warning", "CIF_CELL_FILLED_FROM_SYMMETRY")],
+      history_diagnostics: [d("warning", "DECLARED_RANGE_RESTORED")],
+    };
+    expect(readDiagnostics(project).map((x) => x.code)).toEqual(
+      ["PATTERN_SCAN_REVERSED", "CIF_CELL_FILLED_FROM_SYMMETRY", "DECLARED_RANGE_RESTORED",
+       "CIF_SPECIES_NORMALISED"]);
+    expect(findingCounts(readDiagnostics(project))).toEqual({ errors: 0, warnings: 3 });
+  });
+
   it("leaves out a reader's note the fit carried into its own list", () => {
     const scaled = { level: "warning", code: "PATTERN_INTENSITY_SCALED", message: "rescaled", where: [] };
     const project = { data_diagnostics: [scaled, d("warning", "PATTERN_SCAN_REVERSED")],
