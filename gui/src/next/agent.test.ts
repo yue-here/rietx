@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { ageText, changes, changeText, doingText, feed, HEARD_AGE_AFTER, HELD_WORDS, liveText, noticeText,
-         outOfView, rowsText, turnTitle, type Doing, type Live, type Note, type Row, type Turn } from "./agent";
+import { ageText, changes, changeText, doingText, feed, HEARD_AGE_AFTER, HELD_WORDS, isLeft, liveText,
+         movedOnText, noticeText, outOfView, rowsText, stateText, turnTitle, type Doing, type Live, type Note, type Row, type Turn } from "./agent";
 import { differsMost } from "./compare";
 
 const turn = (over: Partial<Turn> = {}): Turn => ({
@@ -99,6 +99,22 @@ describe("the agent panel's one list (WP-2398)", () => {
     expect(outOfView({ top: 180, bottom: 210 }, room)).toBe(true);
     expect(outOfView({ top: 90, bottom: 120 }, room)).toBe(true);
     expect(outOfView({ top: 300, bottom: 330 }, room)).toBe(true);
+  });
+
+  it("keeps an answered proposal open to a changed mind (WP-2417)", () => {
+    const offer = (over: Partial<Turn>) => turn({ kind: "proposal", nodes: ["b"], tip: "b", current: false, ...over });
+    expect(stateText(offer({ answer: "declined" }), "a", false)).toBe("declined");
+    // accepted, then stepped back from by any route: never "declined"
+    expect(stateText(offer({ answer: "accepted" }), "a", false)).toBe("you left it");
+    expect(stateText(offer({ answer: "accepted", current: true }), "c", false)).toBe("accepted");
+    expect(stateText(offer({ answer: "accepted", current: true }), "b", false)).toBe("current");
+    expect(stateText(offer({}), "a", true)).toBe("waiting");
+    expect([offer({ answer: "declined" }), offer({ answer: "accepted" }), offer({ answer: "accepted", current: true }),
+            offer({}), turn({ current: false })].map(isLeft)).toEqual([true, true, false, false, false]);
+    // a → b is the offer, a → c the person's own work since
+    const nodes = new Map([["a", []], ["b", ["a"]], ["c", ["a"]]].map(([id, parents]) => [id, { id, parents }])) as any;
+    expect(movedOnText(offer({}), "a", nodes)).toBe("");
+    expect(movedOnText(offer({}), "c", nodes)).toMatch(/Your later steps stay in History/);
   });
 
   it("says each reason in one sentence, and the notice by its title", () => {

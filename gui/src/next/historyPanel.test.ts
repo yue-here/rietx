@@ -58,17 +58,21 @@ async function settle() {
 const text = (el: Element | null) => (el?.textContent ?? "").replace(/\s+/g, " ").trim();
 
 function open(props: Record<string, unknown> = {}) {
-  const calls = { count: 0, compared: undefined as any, restored: null as any, moved: 0, said: [] as string[],
+  const calls = { compared: undefined as any, restored: null as any, moved: 0, said: [] as string[],
                   movedArgs: [] as unknown[] };
   app = mount(History, { target: document.body, props: {
     head: "n0004", say: (_kind: string, l: string) => calls.said.push(l),
-    oncount: (n: number) => (calls.count = n),
     oncompare: (c: any) => (calls.compared = c),
     onrestore: (p: any) => (calls.restored = p),
     onmoved: (...args: unknown[]) => { calls.moved += 1; calls.movedArgs = args; },
     ...props,
   } });
   return calls;
+}
+
+async function asTable() {
+  [...document.querySelectorAll<HTMLButtonElement>(".hview button")].find((b) => text(b) === "Table")!.click();
+  await settle();
 }
 
 afterEach(() => {
@@ -83,9 +87,9 @@ afterEach(() => {
 
 describe("the History tab", () => {
   it("draws the graph by default, oldest first, the fork in a second lane", async () => {
-    const calls = open();
+    open();
     await settle();
-    expect(calls.count).toBe(5);
+    expect(text(document.querySelector(".many"))).toBe("5 steps");
     const rows = [...document.querySelectorAll(".grow")];
     expect(rows.map((r) => r.getAttribute("data-node"))).toEqual(
       ["n0000", "n0001", "n0002", "n0003", "n0004"]);
@@ -102,8 +106,9 @@ describe("the History tab", () => {
   });
 
   it("lists the numbers in the table view, the api call as each row's tooltip", async () => {
-    open({ view: "table" });
+    open();
     await settle();
+    await asTable();
     const head = [...document.querySelectorAll("th")].map((th) => text(th));
     expect(head.slice(0, 6)).toEqual(["Node", "Step", "Rwp", "GoF", "Free", "When"]);
     const rows = [...document.querySelectorAll("tbody tr")];
@@ -182,29 +187,39 @@ describe("the History tab", () => {
     expect(current.getAttribute("title")).toContain('ref.checkout("n0002")');
   });
 
-  it("shows the current node's details at the right until a row is clicked", async () => {
-    open();
+  it("opens a row's details under it, and closes them on a second click", async () => {
+    const calls = open();
     await settle();
-    const pane = () => document.querySelector('aside[aria-label="Node details"]')!;
-    expect(text(pane().querySelector(".dth"))).toBe("stage_n0004current");
-    expect(text(pane().querySelector(".facts"))).toMatch(/^Node\s*n0004/);
-    expect(text(pane())).toContain('ref.run_stage("n0004")');
-    expect(text(pane())).toContain("KindstageFree4Rwp10.00 %GoF1.25Made2026-11-22 10:04:05 UTC");
-    expect(text(pane())).toContain("No diagnostics");
-    expect(document.querySelector('[data-node="n0004"]')!.classList.contains("sel")).toBe(true);
-    // a click on the row picks it; a click on one of its buttons does not
+    const pane = () => document.querySelector('section[aria-label="Node details"]');
+    expect(pane()).toBeNull();
     const row = document.querySelector('[data-node="n0003"]') as HTMLElement;
     row.click();
     await settle();
-    expect(text(pane().querySelector(".dth"))).toBe("stage_n0003");
-    expect(text(pane().querySelector(".facts"))).toMatch(/^Node\s*n0003\s*Kind\s*stage/);
+    expect(row.contains(pane())).toBe(true);
     expect(row.classList.contains("sel")).toBe(true);
-    expect(document.querySelector('[data-node="n0004"]')!.classList.contains("sel")).toBe(false);
-    const other = document.querySelector('[data-node="n0002"]')!;
-    [...other.querySelectorAll("button")].find((b) => b.textContent === "Compare")!.click();
+    expect(text(pane()!.querySelector(".facts"))).toMatch(/^Node\s*n0003\s*Kind\s*stage/);
+    expect(text(pane())).toContain("KindstageFree4Rwp10.00 %GoF1.25Made2026-11-22 10:04:05 UTC");
+    expect(text(pane())).toContain('ref.run_stage("n0003")');
+    expect(text(pane())).toContain("No diagnostics");
+    // the details are read and copied from, so a click in them closes nothing,
+    // and neither does one on another row's button
+    (pane()!.querySelector(".call") as HTMLElement).click();
+    [...document.querySelectorAll('[data-node="n0002"] button')].find((b) => b.textContent === "Compare")!
+      .dispatchEvent(new MouseEvent("click", { bubbles: true }));
     await settle();
-    expect(text(pane().querySelector(".dth"))).toBe("stage_n0003");
-    expect(text(pane().querySelector(".facts"))).toMatch(/^Node\s*n0003\s*Kind\s*stage/);
+    expect(row.contains(pane())).toBe(true);
+    // the verb a right-click hides is in the open here
+    [...pane()!.querySelectorAll("button")].find((b) => text(b) === "Make current")!.click();
+    await settle();
+    expect(checkout).toHaveBeenCalledWith("n0003");
+    expect(calls.moved).toBe(1);
+    row.click();
+    await settle();
+    expect(pane()).toBeNull();
+    // the current step has nothing to be made or compared with
+    (document.querySelector('[data-node="n0004"]') as HTMLElement).click();
+    await settle();
+    expect(pane()!.querySelectorAll("button").length).toBe(0);
   });
 
   it("names a node's diagnostics and its note in the details", async () => {
@@ -213,12 +228,13 @@ describe("the History tab", () => {
                  diagnostics: [{ level: "warning", code: "FLOOR_HIT", message: "biso rests on its floor",
                                  where: ["phases.0.atoms.1.biso"] }] } as any;
     try {
-      open({ view: "table" });
+      open();
       await settle();
+      await asTable();
       (document.querySelector('[data-node="n0002"]') as HTMLElement).click();
       await settle();
-      const pane = document.querySelector('aside[aria-label="Node details"]')!;
-      expect(text(pane)).toContain("Note: size and strain freed");
+      const pane = document.querySelector('section[aria-label="Node details"]')!;
+      expect(text(pane)).toContain("size and strain freed");
       expect(text(pane.querySelector(".dg"))).toBe("FLOOR_HIT biso rests on its floor phases.0.atoms.1.biso");
       expect(pane.querySelector(".code")!.getAttribute("data-level")).toBe("warning");
     } finally {
@@ -235,7 +251,6 @@ describe("the History tab", () => {
     (document.querySelector('[role="menu"] [role^="menuitem"]') as HTMLElement).click();
     await settle();
     expect(diff).toHaveBeenCalledWith("n0002", "n0004");
-    expect(document.querySelector('aside[aria-label="Node details"]')).toBeNull();
     const pane = document.querySelector('aside[aria-label="Compare values"]')!;
     expect(text(pane.querySelector(".dvm"))).toBe("Rwp10.00 % → 10.00 %Free4 → 4Values that differ2");
     const heads = [...pane.querySelectorAll("th")].map((th) => text(th));
@@ -259,12 +274,11 @@ describe("the History tab", () => {
     await settle();
     expect(diff).toHaveBeenLastCalledWith("n0002", "n0003");
     expect(text(pane.querySelector("thead"))).toContain("n0003");
-    // × goes back to the details; the diff wrote nothing, so nothing was echoed
+    // × goes back to the list, its row open; the diff wrote nothing, so nothing was echoed
     (pane.querySelector('button[aria-label="Close"]') as HTMLElement).click();
     await settle();
     expect(document.querySelector('aside[aria-label="Compare values"]')).toBeNull();
-    expect(text(document.querySelector('aside[aria-label="Node details"]')!.querySelector(".dth"))).toBe("stage_n0002");
-    expect(text(document.querySelector('aside[aria-label="Node details"]')!.querySelector(".facts"))).toMatch(/^Node\s*n0002\s*Kind\s*stage/);
+    expect(row.querySelector('section[aria-label="Node details"]')).not.toBeNull();
     expect(calls.said).toEqual([]);
   });
 
@@ -307,8 +321,6 @@ describe("the History tab", () => {
     await settle();
     expect(annotate).toHaveBeenCalled();
     expect(document.querySelector('aside[aria-label="Compare values"]')).toBeNull();
-    expect(text(document.querySelector('aside[aria-label="Node details"]')!.querySelector(".dth"))).toBe("stage_n0002current");
-    expect(text(document.querySelector('aside[aria-label="Node details"]')!.querySelector(".facts"))).toMatch(/^Node\s*n0002/);
     expect(diff).not.toHaveBeenCalledWith("n0002", "n0002");
   });
 

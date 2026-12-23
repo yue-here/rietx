@@ -36,7 +36,7 @@
   import Ask, { type AskField } from "./Ask.svelte";
   import Menu, { type MenuAt, type MenuEntry } from "./Menu.svelte";
   import {
-    DIFF_W, answerText, diffMetrics, freeText, gofText, lanes, nodeFacts, NARROW_W, paneSpot, restoreCount, restorePlan, ROW_PX,
+    DIFF_W, answerText, diffMetrics, freeText, gofText, lanes, nodeFacts, NARROW_W, noteText, paneSpot, restoreCount, restorePlan, ROW_PX,
     nodeName, overlay, rwpText, stepName, WIDE_W, whenText, type HistoryNode, type HistoryPayload, type Overlay, type RestorePlan,
   } from "./history";
   import {
@@ -419,6 +419,7 @@
 
 {#snippet details(n: HistoryNode)}
   <section class="dt" aria-label="Node details">
+    {#if noteText(n) !== n.label}<p class="whole">{noteText(n)}</p>{/if}
     {#if n.label}<p class="whole">{n.label}</p>{/if}
     <div class="facts"><Facts facts={nodeFacts(n)} /></div>
     <p class="mono call">{n.api_call}</p>
@@ -510,7 +511,7 @@
             title={node.api_call} tabindex="0" data-node={node.id} onclick={(e) => pick(e, node)}
             oncontextmenu={(e) => openMenu(e, node)} onkeydown={(e) => rowKey(e, node)}>
             <td>{node.id}</td>
-            <td class="what">{@render step(node)}{#if node.label && node.id !== picked}<span class="note-text">{node.label}</span>{/if}</td>
+            <td class="what">{@render step(node)}{#if noteText(node) && node.id !== picked}<span class="note-text">{noteText(node)}</span>{/if}</td>
             <td class="num mono">{rwpText(node.rwp)}</td>
             {#if wide}<td class="num mono">{gofText(node.gof)}</td>
             <td class="num mono">{freeText(node.n_free)}</td>
@@ -544,7 +545,7 @@
           <span class="what">{@render step(node)}</span>
           <span class="num mono">{rwpText(node.rwp)}</span>
           {#if node.kind !== "root" || watch}<span class="acts">{@render actions(node)}</span>{/if}
-          {#if node.id === picked}{@render details(node)}{:else if node.label}<span class="note-text">{node.label}</span>{/if}
+          {#if node.id === picked}{@render details(node)}{:else if noteText(node)}<span class="note-text">{noteText(node)}</span>{/if}
         </div>
       {/each}
     </div>
@@ -796,11 +797,13 @@
     align-items: baseline;
     min-height: var(--row);
     box-sizing: border-box;
-    padding: 4px 8px 4px 0;
+    padding: 1px 8px 1px 0;
   }
 
+  /* as tall as a button, so a row without any has its words where the rest do */
   .grow > .id {
     grid-column: 2;
+    line-height: calc(var(--row) - 2px);
   }
 
   .grow > .num {
@@ -811,6 +814,7 @@
   .grow > .note-text,
   .grow > .dt {
     grid-column: 3 / -1;
+    margin-bottom: 4px;
   }
 
   /* too narrow for a step's name beside its numbers and its buttons: the

@@ -25,10 +25,10 @@ panel under both, and a status bar along the foot.
 - The graphs have their own tab strip: `Pattern`, `Peaks`, `Background` and
   `Structure`. A workflow may show other graphs: the Series workflow shows
   `Pattern`, `Trends` and `Map`.
-- The model shows `Parameters`, `Interactive`, `Plan`, `Text` and
-  [`Agent`](gui-agent.md) in the Refinement workflow, over the action bar.
+- The model shows `Parameters`, `Interactive`, `Plan`, `Text`,
+  [`Agent`](gui-agent.md) and `History` in the Refinement workflow, over the action bar.
   Another workflow replaces them with its steps.
-- The bottom panel holds `Console`, `History` and `Report`. It opens hidden.
+- The bottom panel holds `Console` and `Report`. It opens hidden.
   The button at the right of its tabs maximises it over the graphs and the
   model, and restores it. `Refine` stays in reach.
 - The status bar starts with `>_`, which opens the bottom panel, then the run in
@@ -72,7 +72,7 @@ File menu and Settings, and the action bar under the model.
 | Refine | the action bar | `Refine ticked`, `⌘⏎` or `r`; or `Run plan`; [How a Refine ran](gui-menus.md#how-a-refine-ran) says what it did |
 | Read the result | [the Pattern graph](#the-pattern) and [Report](#report) | the title line's Rwp and GoF, the difference curve, then the findings count in the status bar |
 | Undo | anywhere outside a text field | `⌘Z`, described below |
-| Try something and compare | [History](#history) | `Branch from here…`, then `Compare` |
+| Try something and compare | [History](#history) | click a step, `Make current`, then refine; `Compare` draws any other over it |
 | Export | the File menu | `Export`, described in [The File menu](gui-menus.md#the-file-menu) |
 
 ### Undo
@@ -763,12 +763,12 @@ the page loaded.
 ## History
 
 Every state the refinement has passed through, one row a node, newest at the
-bottom. The tab's label counts the nodes. What this tab changes is what you are
+bottom. The line at the top counts the steps. What this tab changes is what you are
 free to try.
 
 ### Graph and Table
 
-`Graph` and `Table`, at the right of the tab strip, are two views of the same
+`Graph` and `Table`, at the top right, are two views of the same
 nodes. `Graph` opens first.
 
 `Graph` draws the tree as lanes beside the rows. A lane is where the tree
@@ -776,20 +776,21 @@ divided: an edge runs down its lane, and a branch leaves it with a rounded
 corner. Each row gives the node, its step and its Rwp.
 
 `Table` lists the same rows with their numbers: `Node`, `Step`, `Rwp`, `GoF`,
-`Free` and `When`.
+`Free` and `When`. A narrow panel leaves out the last three, which the row's
+details also give.
 
 A step reads `Start` for the root, the stage's name for a fit, or what an edit
-did, such as `free 3 paths` or `set 2 values`. A node's name and note follow it.
-The current node is marked `current`.
+did, such as `free 3 paths` or `set 2 values`. A node's name follows it, and its
+note runs underneath. The current node is marked `current`.
 
 ```{image} ../screenshots/history-graph-light.webp
 :class: only-light
-:alt: The History tab's Graph view, with two lanes and the selected node's details
+:alt: The History tab's Graph view, with two lanes
 ```
 
 ```{image} ../screenshots/history-graph-dark.webp
 :class: only-dark
-:alt: The History tab's Graph view, with two lanes and the selected node's details
+:alt: The History tab's Graph view, with two lanes
 ```
 
 ```{image} ../screenshots/history-table-light.webp
@@ -806,10 +807,11 @@ In the pictures the plan was run, then run again from the `disp` node.
 
 ### Compare, Restore and the details
 
-Click a row to read its details at the right: the call that made it, its
-status, iterations, free count, Rwp and GoF, when it was made, its note and its
-diagnostics. After a Le Bail run that alternated, the details say which pass of
-the alternation the node belongs to and whether the fit kept it.
+Click a row to open its details under it: its whole note, its status, iterations,
+free count, Rwp and GoF, when it was made, the call that made it and its diagnostics.
+`Make current` and `Compare values…` are there too. Click again to close it. After a
+Le Bail run that alternated, the details say which pass of the alternation the node
+belongs to and whether the fit kept it.
 
 Two buttons sit on every row but the root:
 
@@ -838,7 +840,7 @@ the free count of both nodes, then one row per differing parameter: `Parameter`,
 the two values, `Δ` and `Δ %`. Each side is printed at its own family's number
 of decimal places, and the percentage is taken against the first value. A
 filter box narrows the rows, a menu at the top chooses the node compared
-against, and `×` goes back to the details. Only Rwp is coloured for direction:
+against, and `×` goes back to the list. Only Rwp is coloured for direction:
 a parameter difference has no good direction, and colouring one would be a
 claim. In a narrow window the comparison takes the list's place.
 

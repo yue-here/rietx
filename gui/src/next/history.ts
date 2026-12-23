@@ -248,6 +248,13 @@ export function paneSpot(tab: number): "beside" | "over" {
   return tab === 0 || tab >= NARROW_W + DIFF_W ? "beside" : "over";
 }
 
+/** The words under a closed row: the person's note, or an agent's title for
+ *  its offer, as in the Agent tab. The reason it gave shows in the opened row. */
+export function noteText(node: HistoryNode): string {
+  const { proposed, proposed_title: title } = node.notes ?? {};
+  return title && node.label === proposed ? title : node.label;
+}
+
 /** What became of an agent's offer, in the words both tabs use, or "" for a
  *  step that is none or that the person stands on or past. The log keeps
  *  `accepted` for one that was made current, whatever came after, so "you left
