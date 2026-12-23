@@ -1,0 +1,70 @@
+
+## 1 fix one parameter, then fit()
+  fit(): Rwp=0.1404 converged n=14
+     asked  ['bkg', 'cell', 'profile.w', 'scale']
+     MISSING []
+     EXTRA   ['profile.u', 'profile.v', 'profile.x', 'profile.y', 'zero_shift']
+     codes  ['CAPILLARY_OFFSET_UNAVAILABLE']
+  warn: Set OLD_ERROR_HANDLING to false and catch the errors directly.
+
+## 2 flag a few, then fit()
+  fit(): Rwp=0.1404 converged n=14
+     asked  ['bkg', 'cell', 'scale']
+     MISSING []
+     EXTRA   ['profile.u', 'profile.v', 'profile.w', 'profile.x', 'profile.y', 'zero_shift']
+     codes  ['CAPILLARY_OFFSET_UNAVAILABLE']
+  warn: Set OLD_ERROR_HANDLING to false and catch the errors directly.
+
+## 3 GSAS-II/FullProf idiom: flag, fit, flag more, fit
+  1 scale+bkg: Rwp=0.1404 converged n=14
+     asked  ['bkg', 'scale']
+     MISSING []
+     EXTRA   ['cell', 'profile.u', 'profile.v', 'profile.w', 'profile.x', 'profile.y', 'zero_shift']
+     codes  ['CAPILLARY_OFFSET_UNAVAILABLE']
+  2 +cell: Rwp=0.1404 converged n=14
+     asked  ['bkg', 'cell', 'scale']
+     MISSING []
+     EXTRA   ['profile.u', 'profile.v', 'profile.w', 'profile.x', 'profile.y', 'zero_shift']
+     codes  ['CAPILLARY_OFFSET_UNAVAILABLE']
+  3 +biso: Rwp=0.1404 converged n=14
+     asked  ['biso', 'bkg', 'cell', 'scale']
+     MISSING ['biso']
+     EXTRA   ['profile.u', 'profile.v', 'profile.w', 'profile.x', 'profile.y', 'zero_shift']
+     codes  ['CAPILLARY_OFFSET_UNAVAILABLE']
+  warn: Set OLD_ERROR_HANDLING to false and catch the errors directly.
+
+## 4 clear all, flag a few, fit()
+  fit(): Rwp=0.1404 converged n=14
+     asked  ['bkg', 'cell', 'scale']
+     MISSING []
+     EXTRA   ['profile.u', 'profile.v', 'profile.w', 'profile.x', 'profile.y', 'zero_shift']
+     codes  ['CAPILLARY_OFFSET_UNAVAILABLE']
+  warn: Set OLD_ERROR_HANDLING to false and catch the errors directly.
+
+## 5 clear all, flag a few + biso, fit()
+  fit(): Rwp=0.1404 converged n=14
+     asked  ['biso', 'bkg', 'cell', 'profile.w', 'scale']
+     MISSING ['biso']
+     EXTRA   ['profile.u', 'profile.v', 'profile.x', 'profile.y', 'zero_shift']
+     codes  ['CAPILLARY_OFFSET_UNAVAILABLE']
+  warn: Set OLD_ERROR_HANDLING to false and catch the errors directly.
+
+## 6 flag a few, run_stage with an empty stage
+  run_stage([]): Rwp=0.7992 converged n=8
+     asked  ['bkg', 'cell', 'scale']
+     MISSING []
+     EXTRA   []
+     codes  ['CAPILLARY_OFFSET_UNAVAILABLE']
+  warn: Set OLD_ERROR_HANDLING to false and catch the errors directly.
+
+## 7 fit(), switch the cell off, fit()
+  refit, cell off: Rwp=0.1404 converged n=14
+     asked  ['bkg', 'profile.w', 'scale', 'zero_shift']
+     MISSING []
+     EXTRA   ['cell', 'profile.u', 'profile.v', 'profile.x', 'profile.y']
+     codes  ['CAPILLARY_OFFSET_UNAVAILABLE']
+  warn: Set OLD_ERROR_HANDLING to false and catch the errors directly.
+
+## 8 flag a few, fit(plan=None)
+  RAISED AttributeError 'NoneType' object has no attribute 'stages'
+  warn: Set OLD_ERROR_HANDLING to false and catch the errors directly.

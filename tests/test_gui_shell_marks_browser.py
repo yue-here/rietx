@@ -44,6 +44,9 @@ def served(tmp_path_factory):
     plan = client.get("/api/plan")[1]["plan"]
     status, _ = client.post("/api/plans/saved", {"name": "My plan", "plan": plan})
     assert status == 200
+    # an unfitted project ticks nothing (WP-2341), and the band is a ticked background's
+    status, _ = client.patch("/api/params", {"vary": {"instrument.background.*": True}})
+    assert status == 200
     with sync_playwright() as p:
         try:
             browser = p.chromium.launch(executable_path=_chromium() or None)

@@ -145,7 +145,8 @@ class AnodeCapability(Base):
     #: monochromator has removed Kα2, so there is one line rather than two
     kalpha1_only: bool
     #: Kβ1,3 for the contamination check, or ``None`` when untabulated.  Not a
-    #: modelled emission line — one |F|² cannot serve Kβ and Kα together.
+    #: modelled emission line: a beam that carries Kβ declares it as an
+    #: ``EmissionLine`` of its own.
     kbeta: float | None
 
 
