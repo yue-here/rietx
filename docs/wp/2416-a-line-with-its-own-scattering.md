@@ -130,6 +130,28 @@ Cromer & Liberman (1970, 1981); Kissel & Pratt (1990). Line wavelengths: NIST SR
 
 ## Handover log
 
+- **2026-12-23, third session** — both open questions are settled, and the work is on current
+  `main`. Kα1 and Kα2 keep sharing a structure factor where they scatter alike, since the shift is
+  far below what a phase fraction is used for. A Biso that only a split line separates from the
+  scale stays free, and the fit warns. A ghostshift runner.
+
+  *Done.* The side branch `wp2416-split-line-guard` is in. `main` is merged at `95fc17323`.
+  PR #2524's refusal text, its `LINE_DISPERSION_TOL` row and the two tests of that refusal are
+  gone, because their subject is. `NEAR_EDGE_EV` went with PR #2524. The out-of-band message keeps
+  PR #1596's wording in the `.pcr` writer. The settlements are in § The calls, and WP-2006's task
+  on `LINE_DISPERSION_TOL` is closed.
+
+  *Generality*, the judge's reading of 2026-12-23, condensed. `StageResult.scale_b_held`
+  **holds**: both gaps are closed. It notes that the row omits what a free Biso costs (fractions at
+  ±60 to ±1100 wt %), which § The calls states. `LINE_SHARE_TOL` **holds**. No committed test
+  reproduces the 0.075 wt %, and those mixtures are Cu Kα alone. It sends the row to the maintainer,
+  since the constant also sets the `.pcr` refusal and a warning. The deleted
+  `LINE_DISPERSION_TOL` **holds**, and so does `Source:harmonics`. Its three wording corrections are
+  made: the 0.2 wt % case in the comment and on the Theory page, and the harmonics row's ground.
+
+  Next: a measured Cu pattern with its Kβ line in, of a weighed mixture holding Ni, Co or Fe, would
+  validate this. The slow suite has not been dispatched on this branch; the shift lead starts it.
+
 - **2026-12-23, second session** — a Biso that a short range cannot measure is no longer held when
   the source has a split line, and the release note now says so. A ghostshift runner, on the side
   branch `wp2416-split-line-guard`.

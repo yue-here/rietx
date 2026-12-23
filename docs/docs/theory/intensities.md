@@ -377,7 +377,8 @@ more sums and no second pass over the atoms. The two lines of a Kα doublet are
 so close that $f'$ and $f''$ hardly move, and rietx gives such a line the
 primary's $|F|^2$. The cut-off is a difference of {{ LINE_SHARE_TOL_PC }} % of
 $Z$ in $f'$ or $f''$, for any element of the phase. Sharing below it moves a phase
-scale by at most 0.4 %, which is at most 0.1 wt % of a phase fraction, and a
+scale by at most 0.4 %, which is at most 0.1 wt % of a phase fraction (0.2 where two
+phases move in opposite directions), and a
 $B_\mathrm{iso}$ by at most 0.04 Å². The round robin on PbSO₄ {cite}`hill1992`
 found the $B_\mathrm{iso}$ of its X-ray refinements to scatter by at least
 0.3 Å². The

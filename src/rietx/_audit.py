@@ -10491,9 +10491,9 @@ ROWS: tuple[Row, ...] = (
                   "DISPERSION_NEGLECTED says so"
                   "; seven programs, 2026-10-21 (docs/practice.md): all seven apply f', f'' by default, BGMN through the .ano table its default LAMBDA names")),
     Row("rietx.schemas.instrument.Source:harmonics", "default", tier=1, ambiguity=1, value=(),
-        evidence=("physics/arithmetic: an X-ray Source refuses a declared harmonic "
-                  "(harmonics_supported False; a plain EmissionLine carries a lambda/n line, "
-                  "WP-2416), so empty is the only legal value; off is exact")),
+        evidence=("arithmetic: an X-ray Source refuses a declared harmonic (harmonics_supported "
+                  "False, a scope choice until a case needs one; a plain EmissionLine carries a "
+                  "lambda/n line, WP-2416), so empty is the only legal value; off is exact")),
     Row("rietx.refine.Refinement.fit:mode", "default", tier=2, ambiguity=1, value="rietveld",
         evidence=("GSAS-II 5.8.4 GSASIIphsGUI.py:9404: a phase-histogram's 'LeBail' defaults False,"
                   " i.e. Rietveld (checked)"

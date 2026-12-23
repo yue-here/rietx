@@ -48,9 +48,9 @@ promise stages every break).
 
 - **2026-12-23, from WP-2416: `LINE_DISPERSION_TOL` and its refusal are gone.** An emission line
   whose f′ or f″ differs from line 0's by more than 0.5 % of Z has a structure factor of its own
-  (`LINE_SHARE_TOL`). § Rulings 16 has nothing left to approve for the old number. PR #2524
-  edits the refusal's text and that row: whichever merges second keeps WP-2416's
-  `dispersion.py` and drops the old row. PR #2524's removal of `NEAR_EDGE_EV` stands.
+  (`LINE_SHARE_TOL`). § Rulings 16 has nothing left to approve for the old number. The merge of
+  `main` into PR #2535 dropped the old row and PR #2524's two tests of the refusal.
+  PR #2524's removal of `NEAR_EDGE_EV` stands.
 
 - **2026-12-02, from WP-2238: the "Held for Yue" test in § Rulings is partly answered.** On
   2026-11-28 (issue #1836) Yue gave Mike the call on magnetic readers: "for magnetic readers,
@@ -214,7 +214,8 @@ Pruned 2026-11-17 (part 2's session; the handover entry says why each other entr
 - [ ] `fullprof._USER_B_ATOL_FM`: its named test needs a FullProf 8.20 run.
 - [ ] `peaklist._MIN_ROWS`: say so when a `.pks` or `.udi` opens as a scan, then its tier
       (2026-12-23: `MAX_UPLOAD_BYTES` and `dif._MIN_ROWS` hold at tier 3).
-- [ ] Yue: `LINE_DISPERSION_TOL` kept, or replaced by one |F|² per line.
+- [x] `LINE_DISPERSION_TOL` is replaced by one |F|² per line past 0.5 % of Z (settled by Claude
+      2026-12-23 in WP-2416 § The calls, PR #2535).
 
 ## Acceptance
 
@@ -309,7 +310,8 @@ generality judge calls it `holds`; any other verdict sends it to the maintainer.
     everything"): the fractional bar is 0.005 of a cell edge on each coordinate.
     **2026-12-22, checked blind:** `NEAR_EDGE_EV` is removed,
     since nothing under `src` used it. `LINE_DISPERSION_TOL` has its census, the judge called it
-    weak again (a Cu Kβ line, handover entry of the day), and it waits on Yue.
+    weak again (a Cu Kβ line, handover entry of the day). WP-2416 removed it with the refusal
+    (2026-12-23).
 17. Keep at tier 3 under the rare-feature clause, each naming its one family:
     `GSAS_BANK_COMMENTED`, `RECIPE_BACKGROUND_PEAK_DEGENERATE`,
     `RECIPE_ENGINE_DEFAULT_DECLINED`, `RECIPE_PLAN_STAGED`, `TOPAS_PHASE_TERM_READ`. **Ruled by Yue 2026-11-22:** tier 3 approved for the five, dated 2026-11-22 ("All as recommended").
