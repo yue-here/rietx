@@ -9265,12 +9265,7 @@ ROWS: tuple[Row, ...] = (
                   "(tests/test_tof_staged_window.py::test_the_answer_is_the_answer_tolerances). "
                   "Measured before the closing stage existed, which adds one 1e-4 solve to both "
                   "arms; not measured on a real gamma != 0 bank (none obtainable), a multi-bank "
-                  "fit or a chained series: one synthetic family, untested beyond it.  "
-                  "Second use (#2531), which the ruling below does not cover: it ends a bank's "
-                  "reflection list at short d in every stage, where a list held to 1e-4 grew up "
-                  "to 200x on held banks' instrument files; on one synthetic cubic bank, gamma1 "
-                  "= 3.6 to 120 us/A, a line planted 1.1 to 14 margins past the data, scale, "
-                  "cell and Biso stay within 0.15 esd of a list held to 1e-3"),
+                  "fit or a chained series: one synthetic family, untested beyond it"),
         grounds=("Cost only, as INTERMEDIATE_FTOL: the reported numbers are never a coarse "
                  "stage's, since the last declared stage and the closing stage run at "
                  "TOF_WINDOW_AREA_TOL; every final parameter stayed within 0.006 esd of the "

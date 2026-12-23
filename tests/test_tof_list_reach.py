@@ -152,15 +152,56 @@ def test_a_calibration_that_turns_over_brings_no_line_back():
     assert (1, 0, 0) not in listed(model)
 
 
-def test_a_tail_longer_than_the_flight_time_keeps_the_short_end_margin():
-    """9.2 decay lengths outlast the first channel, so every line down to d = 0
-    reaches it.  No list holds them; that end keeps the margin."""
-    prof = dict(alpha1=0.08866, beta0=0.002, sig1=4.0)
-    data = pattern(3000.0, 9000.0)
-    assert ftof.TAIL_EFOLDS / prof["beta0"] > 3000.0
-    model, _ = compiled(cubic(), bank(prof), data)
-    d = model.phases[0].reflections.d
-    assert d.min() >= model.d_range[0] * (1.0 - 1e-3)
+def test_a_decay_as_long_as_the_flight_time_still_ends_the_list():
+    """9.2 decay lengths outlast the first channel, so a fixed fraction of each
+    line's own area would list every line down to d = 0.  Each line counts for
+    its d⁴ share instead, and the list ends."""
+    slow = dict(alpha1=0.08866, beta0=0.002, sig1=4.0)
+    assert ftof.TAIL_EFOLDS / slow["beta0"] > 3000.0
+    model, _ = compiled(cubic(), bank(slow), pattern(3000.0, 9000.0))
+    d, d_lo = model.phases[0].reflections.d, model.d_range[0]
+    assert 0.1 * d_lo < d.min() < 0.9 * d_lo
+    assert len(d) > len(margin_list(model))
+
+
+# ------------------------------ what a line from outside does not take part in
+
+def test_a_line_past_the_margin_does_not_bound_the_width_laws():
+    """The σ²(d) ≥ 0 and γ(d) ≥ 0 rows are the fitted range's.  A row at a far
+    line held a bank's sig1 and sig2 six esds off their true values."""
+    from rietx.optimize.least_squares import tof_gamma_inequalities, tof_sigma_sq_inequalities
+
+    s, inst = cubic(), bank(WIDE)
+    table = ParameterTable(s, inst)
+    table.set_vary(["instrument.source.profile_tof.sig*",
+                    "instrument.source.profile_tof.gam*"], True)
+    model = compile_tof_model(s, inst, pattern(6000.0, T100 / 1.0095),
+                              moving_paths=set(table.moving_paths))
+    assert model.past_margin[0].any()
+    inside = np.unique(np.round(model.phases[0].reflections.d[~model.past_margin[0]], 9))
+    for rows in (tof_sigma_sq_inequalities, tof_gamma_inequalities):
+        (row,) = rows(model, table, table.x0())
+        assert len(row.T) == len(inside) + 2                  # and the range's ends
+
+
+def test_a_width_law_that_turns_negative_mid_stage_keeps_the_far_line_finite():
+    model, v = compiled(cubic(), bank(WIDE), pattern(6000.0, T100 / 1.0095))
+    v = dict(v)
+    p = "instrument.source.profile_tof."
+    v[p + "gam1"], v[p + "gam2"], v[p + "sig2"] = 10.0, -3.0, -30.0
+    k = listed(model).index((1, 0, 0))
+    _pos, _a, _b, sigma, gamma, _i = model.phase_peaks(0, v)[0]
+    assert sigma[k] == gamma[k] == 0.0
+    assert np.isfinite(model.evaluate(v)).all()
+
+
+def test_a_phase_with_no_line_in_range_stays_unseen():
+    """Both neighbours of an empty window reach it.  The phase still has no line
+    in the fitted range, so it is held as before and draws nothing."""
+    model, v = compiled(cubic(), bank(WIDE), pattern(T110 + 300.0, T100 - 300.0))
+    assert model.past_margin[0].all() and {(1, 0, 0), (1, 1, 0)} <= set(listed(model))
+    assert model.phase_line_counts().tolist() == [0]
+    assert not np.any(model.phase_component(0, v))
 
 
 # ------------------------------------------------------------------- the fit
