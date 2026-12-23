@@ -63,7 +63,7 @@ def gui(tmp_path_factory):
     """A project with one fitted stage, served as ``rietx gui`` serves it."""
     httpd, client = _serve(tmp_path_factory, "fonts")
     try:
-        yield f"http://127.0.0.1:{httpd.server_address[1]}/", client
+        yield httpd.link, client
     finally:
         httpd.shutdown()
 
