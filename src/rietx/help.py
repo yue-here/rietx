@@ -1138,11 +1138,12 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "the moment's own stage is done. The moment keeps refining beside it (issue "
             "#609) and enters that stage at the value step 1 left it rather than cold. Both lower the "
             "calculated peak height, so freed together from a cold start they trade "
-            "against each other, and `STAGE_FREES_MAGNETIC_WIDTH_WITH_MOMENT` says so. "
-            "Read `MAGNETIC_WIDTH_MOVED_MOMENT` before dropping the term. A width whose "
-            "esd exceeds its value can still be correlated with the moment. If "
-            "releasing it moved the moment by more than the moment's own error bar, "
-            "holding it at zero biases the moment and does not simplify the model. The "
+            "against each other. A width whose esd exceeds its value can still be "
+            "correlated with the moment. A plan that fits the moment with the widths "
+            "held and then with them free has fitted it twice, and "
+            "`RefinementResult.magnetic_width_rungs` holds both fits. Compare the "
+            "lowest magnetic line's shape under each; if the shape does not decide, "
+            "quote both moments, with the difference as a systematic. The "
             "width is identifiable only where the magnetic-to-nuclear intensity ratio "
             "differs across reflections. A k ≠ 0 structure with magnetic-only "
             "satellites measures it. A k = 0 collinear structure usually cannot, and "
@@ -4274,16 +4275,6 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "choose between the two by hand."
         ),
     ),
-    "MAGNETIC_WIDTH_MOVED_MOMENT": HelpEntry(
-        title="Magnetic broadening changed the refined moment",
-        description=(
-            "Freeing the magnetic broadening moved the refined moment by more than its "
-            "esd. The width is therefore correlated with the moment, even if its own esd "
-            "looks large. Holding it at zero puts the moment back where it was, with the "
-            "bias the width removes. Quote the moment from the stage that freed the "
-            "width. Give the width as an upper bound and not as a coherence length."
-        ),
-    ),
     "MAGNETIC_WIDTH_UNMEASURED": HelpEntry(
         title="Magnetic broadening not measured",
         description=(
@@ -4291,8 +4282,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "quote, or with no error estimate. Such a term can be separated only where "
             "the ratio of magnetic to nuclear intensity changes from one reflection to "
             "the next, for example in satellites with no nuclear counterpart. Elsewhere "
-            "it is not a coherence length. A correlated width can still move the moment, "
-            "so check whether releasing it changed the moment before you drop it."
+            "it is not a coherence length. A correlated width can still move the moment: "
+            "`RefinementResult.magnetic_width_rungs` holds the moment with the widths "
+            "held and with them free, when the plan fitted both."
         ),
     ),
     "MAGNETIC_WIDTH_UNMODELLED": HelpEntry(
@@ -5789,16 +5781,6 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "by other names, so widen the globs or scope the stage to one pattern."
         ),
     ),
-    "STAGE_FREES_MAGNETIC_WIDTH_WITH_MOMENT": HelpEntry(
-        title="Magnetic width and moment freed together",
-        description=(
-            "A stage frees the magnetic broadening in the same stage that first frees "
-            "the moment. Both lower the height of the calculated magnetic peak, so from "
-            "a cold start they trade against each other. Neither refined number measures "
-            "its own quantity. Refine the moment with the widths at zero, then free the "
-            "widths beside the converged moment, then free both together."
-        ),
-    ),
     "STAGE_MAX_ITER": HelpEntry(
         title="A stage stopped on its iteration limit",
         description=(
@@ -6911,18 +6893,20 @@ SEARCH_FIELD_HELP: dict[str, HelpEntry] = {
 
 #: The result types whose fields :data:`RESULT_FIELD_HELP` describes, named as
 #: data so ``tests/test_help.py`` can resolve each to its class and cross the
-#: arm against its ``model_fields``.  These four are the types whose fields
+#: arm against its ``model_fields``.  The first four are the types whose fields
 #: record what a fit *did*: ``StageResult``, ``SeriesEntry`` and
 #: ``RefinementResult`` are the action-record types the generality record's
 #: § Acceptance names, and ``SeriesResult`` is where WP-2003's demoted step
 #: statistic lands.  ``UnmatchedPeak`` and ``FlankEvidence`` are the report's
 #: rows WP-1977 put evidence on in place of a suggestion, the seat the
 #: generality record's § Demotion names for a statistic with its meaning.
+#: ``StrainAnalysis`` is here because its ratio means two things, and two of
+#: its fields say which (WP-2348).
 #: Names rather than classes, because this module imports nothing but the
 #: standard library at its top.
 RESULT_FIELD_TYPES: tuple[str, ...] = (
     "RefinementResult", "StageResult", "SeriesEntry", "SeriesResult",
-    "UnmatchedPeak", "TOFUnmatchedPeak", "FlankEvidence")
+    "UnmatchedPeak", "TOFUnmatchedPeak", "FlankEvidence", "StrainAnalysis")
 
 #: One entry per field of every type in :data:`RESULT_FIELD_TYPES`, keyed
 #: ``"<Type>.<field>"`` (WP-2037).  A number in a result field costs nothing
@@ -7227,6 +7211,28 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "fields (geometry, cell volumes and this one alike)."
         ),
         anchor="reference/parameter-table.html#what-the-fit-reports-about-the-blocks",
+    ),
+    "RefinementResult.magnetic_width_rungs": HelpEntry(
+        title="A moment with the magnetic widths held and free",
+        description=(
+            "One row per moment of a plan that refined it with every magnetic width "
+            "held at the value it had, then freed a width in a later stage; moments tied "
+            "to move together share a row. It holds the names of the first stage with "
+            "the widths held and the last with one free, |m| and its esd from each, "
+            "Δ|m| in μ_B, the widths with their esds, and any other path free after the "
+            "held stage and not in it. A variable that drives only magnetic widths is "
+            "left out of that list; one that drives a width and something else is in it. "
+            "The row carries no verdict. In the linear regime the "
+            "shift, in the held fit's esds, is ρ/√(1−ρ²) times the width's own "
+            "value/esd, so it measures how strongly the width correlates with the "
+            "moment, not whether the width is real. Settle the low-angle asymmetry, "
+            "then compare the lowest magnetic line's shape with the widths held and "
+            "free; if the shape does not decide, quote both moments, with the "
+            "difference as a systematic. The field is `None` when the plan never "
+            "fitted the moment with the widths held, as when its only stages with the "
+            "moment free also free a width. Also `None` on a joint fit's result and on "
+            "`run_stage`'s."
+        ),
     ),
     "RefinementResult.cell_volumes": HelpEntry(
         title="Cell volumes",
@@ -8329,6 +8335,106 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         title="Drawn peak width",
         description="`peak_fwhm_deg` on a time-of-flight bank's row, where that is `None`.",
         unit="µs",
+    ),
+    # ---------------------------------------------------------- StrainAnalysis
+    "StrainAnalysis.phase_index": HelpEntry(
+        title="Phase",
+        description=(
+            "Which phase the row reads, as its index in the structure's list."
+        ),
+    ),
+    "StrainAnalysis.n_reflections_used": HelpEntry(
+        title="Reflections used",
+        description=(
+            "Reflections with leverage on the widths. Under six, or under one more than "
+            "`n_patterns`, nothing is read."
+        ),
+    ),
+    "StrainAnalysis.r2": HelpEntry(
+        title="Directional share",
+        description=(
+            "The share of the width variation the Stephens patterns explain beyond an "
+            "isotropic strain. A specimen broadened equally in every direction scores near "
+            "zero. `None` where too few reflections had leverage to read."
+        ),
+    ),
+    "StrainAnalysis.anisotropy": HelpEntry(
+        title="Broadest over narrowest",
+        description=(
+            "The fitted ratio of the broadest strain width to the narrowest. Where the "
+            "widths include a Y held from a standard it is a lower bound "
+            "(`instrument_y_refined`). `None` where no two reflections contrast, or where a "
+            "width reached zero, so a ratio has no value."
+        ),
+        anchor="reference/report.html#directional-strain",
+    ),
+    "StrainAnalysis.broadest_hkl": HelpEntry(
+        title="Broadest direction",
+        description=(
+            "The hkl of the broadest strain width, among reflections with enough leverage "
+            "to be named. `None` wherever `anisotropy` is."
+        ),
+    ),
+    "StrainAnalysis.narrowest_hkl": HelpEntry(
+        title="Narrowest direction",
+        description=(
+            "The hkl of the narrowest strain width, named as `broadest_hkl` is. `None` "
+            "wherever `anisotropy` is."
+        ),
+    ),
+    "StrainAnalysis.n_patterns": HelpEntry(
+        title="Stephens coefficients",
+        description=(
+            "The number of independent Stephens coefficients the phase's Laue class allows."
+        ),
+    ),
+    "StrainAnalysis.gram_condition": HelpEntry(
+        title="Pattern conditioning",
+        description=(
+            "The condition number of those coefficients' patterns over the reflections "
+            "read. Large means the patterns resemble one another. `None` where too few "
+            "reflections had leverage to read."
+        ),
+    ),
+    "StrainAnalysis.separable": HelpEntry(
+        title="Patterns resolved",
+        description=(
+            "Whether the reflections tell the individual coefficients apart. False leaves "
+            "the ratio and the directions standing, and the single coefficients not worth "
+            "quoting."
+        ),
+    ),
+    "StrainAnalysis.detected": HelpEntry(
+        title="Widths are directional",
+        description=(
+            "Whether `r2`, `anisotropy` and the reflection count all clear their "
+            "thresholds. It describes the specimen, so refining a Stephens block does not "
+            "turn it False."
+        ),
+        anchor="reference/report.html#directional-strain",
+    ),
+    "StrainAnalysis.instrument_y_included": HelpEntry(
+        title="Read with Y",
+        description=(
+            "Whether the widths read include the instrument's Lorentzian tanθ width, "
+            "`instrument.profile.y`. True where the phase's own strain width reached zero "
+            "along a direction and Y is positive, so the phase alone gave no ratio. What the "
+            "ratio then means depends on where Y came from: read `instrument_y_refined`. "
+            "`None` where fewer than two directions could be named."
+        ),
+        anchor="reference/report.html#directional-strain",
+    ),
+    "StrainAnalysis.instrument_y_refined": HelpEntry(
+        title="Y refined here",
+        description=(
+            "Whether a stage of this refinement refined the instrument's Y. True: Y holds "
+            "the specimen's strain, with any instrumental tanθ width the pattern has. "
+            "False: Y is the value the fit was given. A Y held from a standard is "
+            "instrument width alone, so a ratio read with it is a lower bound on the "
+            "specimen's. A Y an earlier refinement of the same specimen left also reads "
+            "False, and holds strain. `None`: the report was built without the record."
+        ),
+        anchor="reference/report.html#directional-strain",
     ),
 }
 

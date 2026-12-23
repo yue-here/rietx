@@ -269,6 +269,7 @@ RECORD_SCHEMAS: tuple[str, ...] = (
     "rietx.schemas.results.RefinementResult",
     "rietx.schemas.results.Statistics",
     "rietx.report.schemas.DistortionBlockTests",
+    "rietx.report.schemas.StrainAnalysis",
     "rietx.schemas.indexing.IndexingResult",
     "rietx.schemas.indexing.PeakList",
     "rietx.solve.solution.SolutionResult",
@@ -495,6 +496,17 @@ OTHER_RECORD_FIELDS: frozenset[str] = frozenset({
     "rietx.report.schemas.DistortionBlockTests.restarted_result",
     "rietx.report.schemas.DistortionBlockTests.tests",
     "rietx.report.schemas.DistortionBlockTests.untested",
+    "rietx.report.schemas.StrainAnalysis.anisotropy",
+    "rietx.report.schemas.StrainAnalysis.broadest_hkl",
+    "rietx.report.schemas.StrainAnalysis.detected",
+    "rietx.report.schemas.StrainAnalysis.gram_condition",
+    "rietx.report.schemas.StrainAnalysis.instrument_y_refined",
+    "rietx.report.schemas.StrainAnalysis.n_patterns",
+    "rietx.report.schemas.StrainAnalysis.n_reflections_used",
+    "rietx.report.schemas.StrainAnalysis.narrowest_hkl",
+    "rietx.report.schemas.StrainAnalysis.phase_index",
+    "rietx.report.schemas.StrainAnalysis.r2",
+    "rietx.report.schemas.StrainAnalysis.separable",
     "rietx.schemas.indexing.IndexingResult.candidates",
     "rietx.schemas.indexing.IndexingResult.diagnostics",
     "rietx.schemas.indexing.IndexingResult.engine_stats",
@@ -545,6 +557,7 @@ OTHER_RECORD_FIELDS: frozenset[str] = frozenset({
     "rietx.schemas.results.RefinementResult.data_support",
     "rietx.schemas.results.RefinementResult.diagnostics",
     "rietx.schemas.results.RefinementResult.distortion_totals",
+    "rietx.schemas.results.RefinementResult.magnetic_width_rungs",
     "rietx.schemas.results.RefinementResult.geometry",
     "rietx.schemas.results.RefinementResult.patterns",
     "rietx.schemas.results.RefinementResult.identifiability",
@@ -2311,7 +2324,6 @@ ROWS: tuple[Row, ...] = (
                  "Kass-Raftery band is cited, the N/f² count it is applied to is rietx's own, "
                  "so the row stays tier 3 (B12, ruled 2026-10-19)."),
         approved="2026-10-19"),
-    Row("MAGNETIC_WIDTH_MOVED_MOMENT", "code"),
     Row("MAGNETIC_WIDTH_UNMEASURED", "code"),
     Row("MAGNETIC_WIDTH_UNMODELLED", "code"),
     Row("MICROABSORPTION_SKIPPED", "code", tier=1, ambiguity=1,
@@ -3614,7 +3626,6 @@ ROWS: tuple[Row, ...] = (
                   "drops a scoped glob, a declined row and a glob matching nowhere "
                   "(joint.py:2539-2584); raised only in the joint fit; states and gates nothing, "
                   "since one pattern can be the intent (issue #265, WP-1414)")),
-    Row("STAGE_FREES_MAGNETIC_WIDTH_WITH_MOMENT", "code"),
     Row("STAGE_MAX_ITER", "code", tier=1, ambiguity=1,
         evidence=("arithmetic: fires exactly when a stage's solver stopped at its iteration "
                   "cap before its convergence test passed; the cap is the stage's max_iter, "
@@ -4003,7 +4014,7 @@ ROWS: tuple[Row, ...] = (
         response="info",
         responds=("nothing: compare the pattern with the file's own columns only after "
                   "multiplying them by the factors the message names")),
-    # action: 24
+    # action: 25
     Row("rietx.schemas.results.StageResult.termination", "action", tier=3, ambiguity=1,
         evidence=("WP-1334: reports the slow-descent stop (termination 'slow_descent', status "
                   "converged, ruled 2026-11-03, with STAGE_SLOW_DESCENT naming it) beside the "
@@ -4746,6 +4757,27 @@ ROWS: tuple[Row, ...] = (
                   "as does a per-pattern scale a free column ties to that phase's scale in "
                   "such a pattern (a constant ParametricEquation's vars., #1103 follow-up; a "
                   "polynomial link leaves it unmeasured, its narrow value being the start value)")),
+    Row("rietx.report.schemas.StrainAnalysis.instrument_y_included", "action", tier=3,
+        ambiguity=1,
+        evidence=("WP-2348 (#2105): Y and lor_strain are one tan(theta) column "
+                  "(caglioti.lorentzian_fwhm adds them), and mccusker_default frees Y and never "
+                  "lor_strain, so the specimen's strain sits in Y and the phase's own width "
+                  "reaches zero along some direction, where a ratio has no value. The arm then "
+                  "reads the width with Y added. On a planted Pnma anisotropy of ratio 2.0, "
+                  "profile free, that names (2 0 0) broadest at 20, 30 and 50 deg with ratios "
+                  "2.22, 2.72 and 2.39, where the phase alone gave the old 1e6 cap. It fires on "
+                  "a held Y too, and one held from a standard is instrument width alone, so the "
+                  "ratio is a lower bound: brucite strained along c alone, true ratio "
+                  "unbounded, reads 5.6 = (0.229 + Y)/Y at Y 0.05 "
+                  "(tests/test_strain_arm_planted.py). instrument_y_refined beside it says "
+                  "which case it is, read off what the stages moved: CPD brucite's Y, 0.142, "
+                  "is held in its last stages and was refined in an earlier one, so it reads "
+                  "True. It changes no fitted value and no suggestion"),
+        grounds=("A competent refiner would want no reading from a Y held from a standard; the "
+                 "alternative was to abstain there, which leaves every calibrated fit with a "
+                 "zero-width direction unread. Option (c): keep the reading and record whether Y "
+                 "was refined in the fit or held (ruled by the maintainer 2026-12-22)."),
+        approved="2026-12-22"),
     Row("rietx.schemas.indexing.PeakList.instrument_undeclared", "action", tier=1, ambiguity=1,
         evidence=("reads the declaration: the picker checks the instrument only where "
                   "indexing.diagnostics.lab_source finds a laboratory tube in the declared "
@@ -9482,7 +9514,6 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.report.schemas.LEBAIL_GAP_CYCLES", "constant", value=5),
     Row("rietx.report.schemas.LEBAIL_GAP_NOTABLE", "constant", value=1.5),
     Row("rietx.report.schemas.MAGNETIC_WIDTH_MIN_REFLECTIONS", "constant", value=2),
-    Row("rietx.report.schemas.MAGNETIC_WIDTH_MOMENT_SHIFT_SIGMA", "constant", value=1.0),
     Row("rietx.report.schemas.MAGNETIC_WIDTH_PURITY", "constant", value=0.05),
     Row("rietx.report.schemas.MAGNETIC_WIDTH_SIGMA", "constant", value=3.0),
     Row("rietx.report.schemas.MAGNETIC_WIDTH_TAIL_FWHM", "constant", value=2.0),
@@ -11958,7 +11989,6 @@ ROWS: tuple[Row, ...] = (
         evidence="arithmetic: names the species spelling that states the charge"),
     Row("MAGNETIC_SUBGROUP_PREFERRED.suggestion", "suggestion", tier=1, ambiguity=2, value=1,
         evidence="arithmetic: defers the pick to the caller, as Rule 1's second kind asks"),
-    Row("MAGNETIC_WIDTH_MOVED_MOMENT.suggestion", "suggestion", value=1),
     Row("MAGNETIC_WIDTH_UNMEASURED.suggestion", "suggestion", value=2),
     Row("MAGNETIC_WIDTH_UNMODELLED.suggestion", "suggestion", value=1),
     Row("MICROABSORPTION_SKIPPED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
@@ -12327,7 +12357,6 @@ ROWS: tuple[Row, ...] = (
         evidence=("arithmetic: names how to list the pattern's rows and the two ways to "
                   "change the plan, a glob that reaches them or a stage scoped to one "
                   "pattern, and picks neither (joint.py:2579-2582)")),
-    Row("STAGE_FREES_MAGNETIC_WIDTH_WITH_MOMENT.suggestion", "suggestion", value=1),
     Row("STAGE_MAX_ITER.suggestion", "suggestion", value=1),
     Row("STAGE_NOT_FINITE.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("arithmetic: names the two levers that change what a stage reaches, its "
@@ -12526,8 +12555,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "LEBAIL_ALTERNATION_STOPPED.suggestion",
     "LOW_ANGLE_UNMODELLED",
     "LOW_ANGLE_UNMODELLED.suggestion",
-    "MAGNETIC_WIDTH_MOVED_MOMENT",
-    "MAGNETIC_WIDTH_MOVED_MOMENT.suggestion",
     "MAGNETIC_WIDTH_UNMEASURED",
     "MAGNETIC_WIDTH_UNMEASURED.suggestion",
     "MAGNETIC_WIDTH_UNMODELLED",
@@ -12591,8 +12618,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "SPACE_GROUP_SETTING_ASSUMED",
     "SPECIES_FALLBACK_NEUTRAL",
     "SPECIES_FALLBACK_NEUTRAL.suggestion",
-    "STAGE_FREES_MAGNETIC_WIDTH_WITH_MOMENT",
-    "STAGE_FREES_MAGNETIC_WIDTH_WITH_MOMENT.suggestion",
     "STAGE_MAX_ITER.suggestion",
     "STAGE_PATH_NOT_FREE.suggestion",
     "STEPHENS_STRAIN_NOT_POSITIVE.suggestion",
@@ -12778,7 +12803,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.report.schemas.LEBAIL_GAP_CYCLES",
     "rietx.report.schemas.LEBAIL_GAP_NOTABLE",
     "rietx.report.schemas.MAGNETIC_WIDTH_MIN_REFLECTIONS",
-    "rietx.report.schemas.MAGNETIC_WIDTH_MOMENT_SHIFT_SIGMA",
     "rietx.report.schemas.MAGNETIC_WIDTH_PURITY",
     "rietx.report.schemas.MAGNETIC_WIDTH_SIGMA",
     "rietx.report.schemas.MAGNETIC_WIDTH_TAIL_FWHM",
@@ -12953,7 +12977,6 @@ RESPONSE_BASELINE: tuple[str, ...] = (
     "LEBAIL_ALTERNATION_STOPPED",
     "LOW_ANGLE_UNMODELLED",
     "MAGNETIC_SUBGROUP_PREFERRED",
-    "MAGNETIC_WIDTH_MOVED_MOMENT",
     "MAGNETIC_WIDTH_UNMEASURED",
     "MAGNETIC_WIDTH_UNMODELLED",
     "MICROABSORPTION_SKIPPED",
@@ -13005,7 +13028,6 @@ RESPONSE_BASELINE: tuple[str, ...] = (
     "SOLVE_B_TIED_PER_PARENT_SITE",
     "SPACE_GROUP_SETTING_ASSUMED",
     "SPECIES_FALLBACK_NEUTRAL",
-    "STAGE_FREES_MAGNETIC_WIDTH_WITH_MOMENT",
     "STAGE_MAX_ITER",
     "STAGE_PATH_UNKNOWN",
     "STEPHENS_STRAIN_NOT_POSITIVE",
