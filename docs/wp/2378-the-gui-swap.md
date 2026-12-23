@@ -129,41 +129,14 @@ No flag, threshold or automatic action. The inventory walk is a test.
 
 ### Inherited
 
-- **From WP-2414 (2026-12-22), five tests that fail on the Windows desktop, on unchanged `main`.**
-  A sixth, in `test_gui_undo_browser.py`, was a race in the test and is fixed (handover of
-  2026-12-22). None of these five shares its cause. Two more
-  polled another process and are fixed too (PR #2482).
-  Five browser tests fail every time, run alone (Chromium headless shell 1260, playwright 1.66.1, which CI does not install):
-  - `test_gui_in_use_browser.py::test_take_over_and_take_back` at both sizes and
-    `::test_a_fit_in_a_script_offers_no_take_over` expect the words for a writer known to be alive.
-    Windows says it cannot tell (WP-2397), so the tests need Windows' words. Seen on 2026-12-22: the
-    dialog is headed "LaB6 is in use", where the tests expect "LaB6 is open in another window" and
-    "A script is refining LaB6". It says "This computer cannot tell whether it is still open there."
-    For the script it offers Take over, which the test says must be absent.
-  - `test_gui_bottom_panel_browser.py::test_words_controls_and_icons_line_up_in_every_bar[compact]` and
-    `test_gui_agent_browser.py::test_the_tabs_words_keep_one_baseline_in_every_row[compact]` measure
-    how a row lines up, a visual call. The words' baselines pass in both. An icon's centre is what
-    is out, against the 0.75 px allowed: by up to 1 px in the top bar (icon centres 16 and 16.25
-    against 15.25 for the words) and by 1 px beside Approval (82.25 against 81.25).
 - **A click that moves the head, in the same interval as ⌘Z's (2026-12-22, read in the code, not tried).**
   History's Make current, the Report tab's Undo and the agent panel's buttons wait on `busy`,
   which is false until the server answers a run's request (14 to 84 ms here). A click in that
   interval would move the run's start. If one can be made to land there, counting the request on
   its way as `busy` closes all of them at once.
-- **From WP-2385 (2026-12-18), the browser tests on a Windows desktop.** Inventory row 104
-  ("This project's plan" in the menu) timed out in 2 of 4 serial runs of the `[plan]` section
-  there, and passed alone otherwise. Three of WP-2385's Windows findings sit in today's page,
-  which this swap deletes: the run button widening 8 px (`panels/ActionBar.svelte`), the ⌘⏎
-  label, and the 2 px title-row jump (`App.svelte`'s `.gtitle`). A layout test moved to the
-  new page should be run once on Windows, where Segoe UI and Consolas are wider than the Mac's
-  fonts (WP-2385 § Found by the browser tests).
-- **The maintainer ruled on 2026-12-18 that all six of WP-2385's Windows findings wait for this
-  WP.** This session reconciles them with the swap before anyone rules on them. The other three
-  are the rebuilt page's chart inking its noisy band lighter, `rietx watch`'s run list
-  clipping its heading by 1 px, and the closing save on pagehide that headless Chromium never
-  delivers. Each one's measurement and proposed fix is in WP-2385 § Found by the browser tests.
-  WP-2385's fast run of 2026-12-19, on main after the swap, failed only those last three: the
-  15 layout rows passed, so the swap removed the first three as expected.
+- **Where the browser tests run, proposed 2026-12-23 and not built.** No CI job installs a
+  browser, so all 27 files skip there. The proposal and its cost are in the handover entry of
+  2026-12-23. The maintainer's word starts it.
 
 ## Non-goals
 
@@ -696,6 +669,9 @@ The walk's gaps, each a row of WP-2214's inventory that `/next` does not reach. 
       The test now waits for the server's answer to the run's request (`_run_answered`), as do
       the Console and Refine tests that waited the same way. ⌘Z is refused from the press on
       Refine, where it used to check out the step before under a run on its way.
+- [x] **The browser tests on a Windows desktop** (from § Inherited, 2026-12-23): WP-2414's five,
+      WP-2385's six and the ones that failed now and then. Four defects of the pages are fixed,
+      and the tests wait for what they read.
 
 ## Acceptance
 
