@@ -1679,7 +1679,10 @@ def _proximal_block_step(A, lam: float, inv_d: np.ndarray, g: np.ndarray,
     which returns the exact step where the block does factor.  Where it does
     not, because two reflections coincide, the model has a whole line of
     minimisers and the iteration's own point is one of them.  ΔᵀAΔ, which the
-    shift test reads, is the same at all of them.
+    shift test reads, is the same at all of them.  ``side`` is not: a member
+    on its floor has its partner's gradient, zero while the partner is free,
+    so a rounding decides whether it reads as held.  Only a position whose
+    members are all held is a reading of the data.
 
     The dense route settles those directions with a small curvature of its
     own (:data:`_NULL_CURVATURE`), and it costs an eigendecomposition and an

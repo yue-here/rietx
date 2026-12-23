@@ -778,8 +778,16 @@ def test_a_started_constrained_solve_reads_the_same_shift(as_sparse, pair):
 @pytest.mark.parametrize("pair", [0.0, 1e-6])
 def test_the_proximal_schedule_moves_cost_alone(monkeypatch, shifts, passes, pair):
     """The answer is certified on the unshifted model, so another schedule or
-    cap (1 leaves the step to the dense route) reaches the same active set,
-    model value and ΔᵀAΔ."""
+    cap (1 leaves the step to the dense route) reaches the same model value,
+    ΔᵀAΔ and answer.
+
+    Two coincident reflections (``pair`` 0) are one column twice, so the
+    answer is their sum.  A member held on its floor feels its partner's
+    gradient, which is zero while the partner is free: held or free there is a
+    rounding, and Windows and a Mac nudged by 1e-14 read it both ways.  What
+    the data decide is which positions are held whole (gradient 1e-2 and up)
+    and each position's sum, compared here in its esd.  Apart by 1e-6 the
+    minimiser is one point, and the active set is compared itself."""
     A, b, lam, x, lo, hi, rows, side, m = _pawley_crossing_problem(
         3 if pair == 0.0 else 1, as_sparse=True, lam=0.0, pair=pair, level=(0.5, 1.0))
 
@@ -787,13 +795,24 @@ def test_the_proximal_schedule_moves_cost_alone(monkeypatch, shifts, passes, pai
         step, on = lm._solve_constrained_step(A, b, lam, x, lo, hi, [rows], n_rows=m,
                                               box_side=side)
         q = float(step @ (A @ step))
-        return on, 0.5 * q - float(b @ step), q
+        return step, on, 0.5 * q - float(b @ step), q
 
-    on, model, q = solve()
+    step, on, model, q = solve()
     monkeypatch.setattr(lm, "_PROXIMAL_SHIFTS", shifts)
     monkeypatch.setattr(lm, "_PROXIMAL_PASSES", passes)
-    other_on, other_model, other_q = solve()
-    assert np.array_equal(other_on, on)
+    other, other_on, other_model, other_q = solve()
+    if pair == 0.0:
+        whole = (on[4::2] != 0) & (on[5::2] != 0)
+        assert np.array_equal((other_on[4::2] != 0) & (other_on[5::2] != 0), whole)
+        assert np.count_nonzero(whole) > 5
+        # the same problem with one column a position; the data's σ is 10
+        one = np.r_[0:4, 4 + 2 * np.flatnonzero(~whole)]
+        esd = 10.0 * np.sqrt(np.diag(np.linalg.inv(A.toarray()[np.ix_(one, one)])))
+        moved = other - step
+        moved[4::2] += moved[5::2]
+        assert float(np.max(np.abs(moved[one]) / esd)) < 1e-6
+    else:
+        assert np.array_equal(other_on, on)
     assert other_model == pytest.approx(model, rel=1e-9)
     assert other_q == pytest.approx(q, rel=1e-6)
 
