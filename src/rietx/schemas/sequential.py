@@ -707,7 +707,8 @@ class SeriesCodeCount(Base):
     code: str
     #: one ``where`` path of it, read into the series numbering
     #: (:attr:`SeriesResult.phase_names`); ``None`` where the code named no
-    #: path, so a row about the whole fit is never keyed on an empty string
+    #: path, so a row about the whole fit is never keyed on an empty string,
+    #: and where it named a position in its own pattern (a 2θ span, a file line)
     path: str | None = None
     #: the patterns it fired on at this path, each pattern counted once
     count: int

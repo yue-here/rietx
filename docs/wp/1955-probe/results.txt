@@ -1,0 +1,57 @@
+
+LaB6 protocol, cell held
+  A     furthest 0.016 esd instrument.profile.u, chi2 excess 2.0e-06, within 0.05 esd 12/12, evaluations 82, gradient left 0.041 (at most 0.042) joint esd
+  B     furthest 0.068 esd instrument.profile.x, chi2 excess 4.4e-04, within 0.05 esd 11/12, evaluations 169, gradient left 0.204 (at most 6.803) joint esd
+  C3    furthest 0.035 esd instrument.profile.x, chi2 excess 9.6e-07, within 0.05 esd 12/12, evaluations 60, gradient left 0.817 (at most 0.819) joint esd
+  C30   furthest 0.034 esd instrument.profile.x, chi2 excess 9.7e-07, within 0.05 esd 12/12, evaluations 61, gradient left 0.817 (at most 0.819) joint esd
+  C300  furthest 0.034 esd instrument.profile.x, chi2 excess 9.7e-07, within 0.05 esd 12/12, evaluations 60, gradient left 0.817 (at most 0.818) joint esd
+  D3    furthest 0.035 esd instrument.profile.x, chi2 excess 8.6e-07, within 0.05 esd 12/12, evaluations 60, gradient left 0.032 (at most 0.034) joint esd
+  D30   furthest 0.034 esd instrument.profile.x, chi2 excess -3.1e-07, within 0.05 esd 12/12, evaluations 61, gradient left 0.032 (at most 0.035) joint esd
+
+LaB6 pitschke, cell held
+  A     furthest 0.131 esd phases.0.atoms.0.biso, chi2 excess 5.2e-05, within 0.05 esd 6/12, evaluations 86, gradient left 0.164 (at most 0.287) joint esd
+  B     furthest 0.215 esd phases.0.atoms.0.biso, chi2 excess 1.4e-04, within 0.05 esd 0/12, evaluations 172, gradient left 0.270 (at most 0.669) joint esd
+  C3    furthest 0.001 esd instrument.profile.x, chi2 excess 1.9e-08, within 0.05 esd 12/12, evaluations 70, gradient left 0.772 (at most 0.774) joint esd
+  C30   furthest 0.008 esd instrument.profile.x, chi2 excess 2.8e-07, within 0.05 esd 12/12, evaluations 70, gradient left 0.772 (at most 0.774) joint esd
+  C300  furthest 0.043 esd instrument.profile.x, chi2 excess 3.0e-06, within 0.05 esd 12/12, evaluations 68, gradient left 0.772 (at most 0.775) joint esd
+  D3    furthest 0.009 esd instrument.profile.y, chi2 excess 2.1e-07, within 0.05 esd 12/12, evaluations 70, gradient left 0.003 (at most 0.012) joint esd
+  D30   furthest 0.001 esd instrument.profile.x, chi2 excess -1.2e-06, within 0.05 esd 12/12, evaluations 70, gradient left 0.002 (at most 0.004) joint esd
+
+LaB6 protocol, cell free
+  A     furthest 0.000 esd instrument.geometry.sample_displacement, chi2 excess 4.7e-12, within 0.05 esd 12/12, evaluations 69, gradient left 0.028 (at most 0.029) joint esd
+  B     furthest 0.003 esd instrument.profile.w, chi2 excess 1.8e-07, within 0.05 esd 12/12, evaluations 67, gradient left 0.033 (at most 0.036) joint esd
+  C3    furthest 0.003 esd instrument.profile.w, chi2 excess 1.8e-07, within 0.05 esd 12/12, evaluations 67, gradient left 0.031 (at most 0.034) joint esd
+  C30   furthest 0.003 esd instrument.profile.w, chi2 excess 1.9e-07, within 0.05 esd 12/12, evaluations 66, gradient left 0.032 (at most 0.036) joint esd
+  C300  furthest 0.003 esd instrument.profile.w, chi2 excess 1.9e-07, within 0.05 esd 12/12, evaluations 65, gradient left 0.033 (at most 0.036) joint esd
+  D3    furthest 0.003 esd instrument.profile.w, chi2 excess 1.2e-07, within 0.05 esd 12/12, evaluations 67, gradient left 0.032 (at most 0.039) joint esd
+  D30   furthest 0.003 esd instrument.profile.w, chi2 excess -5.6e-07, within 0.05 esd 12/12, evaluations 66, gradient left 0.032 (at most 0.034) joint esd
+
+LaB6 pitschke, cell free
+  A     furthest 0.028 esd instrument.profile.w, chi2 excess 1.7e-06, within 0.05 esd 12/12, evaluations 80, gradient left 0.051 (at most 0.052) joint esd
+  B     furthest 0.000 esd instrument.geometry.axial_sl, chi2 excess 1.1e-09, within 0.05 esd 12/12, evaluations 76, gradient left 0.002 (at most 0.006) joint esd
+  C3    furthest 0.042 esd instrument.profile.y, chi2 excess 2.0e-06, within 0.05 esd 12/12, evaluations 76, gradient left 0.002 (at most 0.056) joint esd
+  C30   furthest 0.000 esd instrument.geometry.axial_sl, chi2 excess 7.1e-10, within 0.05 esd 12/12, evaluations 76, gradient left 0.002 (at most 0.007) joint esd
+  C300  furthest 0.000 esd instrument.geometry.axial_sl, chi2 excess 6.7e-11, within 0.05 esd 12/12, evaluations 75, gradient left 0.003 (at most 0.006) joint esd
+  D3    furthest 0.009 esd instrument.profile.x, chi2 excess 6.9e-08, within 0.05 esd 12/12, evaluations 76, gradient left 0.002 (at most 0.013) joint esd
+  D30   furthest 0.001 esd phases.0.cell.a, chi2 excess -7.2e-07, within 0.05 esd 12/12, evaluations 76, gradient left 0.002 (at most 0.007) joint esd
+jump 2.0 % A     first 44 second 88 any 95 of 100, evaluations 457
+jump 2.0 % B     first 33 second 77 any 94 of 100, evaluations 389
+jump 2.0 % C3    first 24 second 73 any 92 of 100, evaluations 378
+jump 2.0 % C30   first 29 second 77 any 95 of 100, evaluations 361
+jump 2.0 % C300  first 25 second 75 any 93 of 100, evaluations 385
+jump 2.0 % D3    first 29 second 79 any 92 of 100, evaluations 355
+jump 2.0 % D30   first 25 second 80 any 93 of 100, evaluations 365
+jump 2.25 % A     first 33 second 62 any 79 of 100, evaluations 418
+jump 2.25 % B     first 15 second 47 any 73 of 100, evaluations 388
+jump 2.25 % C3    first 12 second 47 any 74 of 100, evaluations 368
+jump 2.25 % C30   first 18 second 45 any 72 of 100, evaluations 359
+jump 2.25 % C300  first 13 second 41 any 74 of 100, evaluations 391
+jump 2.25 % D3    first 20 second 49 any 74 of 100, evaluations 360
+jump 2.25 % D30   first 11 second 47 any 73 of 100, evaluations 362
+jump 2.5 % A     first 14 second 24 any 36 of 100, evaluations 280
+jump 2.5 % B     first 8 second 19 any 31 of 100, evaluations 226
+jump 2.5 % C3    first 19 second 31 any 44 of 100, evaluations 197
+jump 2.5 % C30   first 6 second 16 any 32 of 100, evaluations 221
+jump 2.5 % C300  first 7 second 20 any 36 of 100, evaluations 239
+jump 2.5 % D3    first 11 second 24 any 36 of 100, evaluations 219
+jump 2.5 % D30   first 4 second 15 any 33 of 100, evaluations 229

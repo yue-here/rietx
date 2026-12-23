@@ -1,9 +1,8 @@
 # WP-2344 — the d below which reflections stop being separable, reported beside an extraction
 
-Milestone: unscheduled · Status: 🔄 2026-12-22 — every task landed in PR #2116, its names ruled; closes when it merges
+Milestone: unscheduled · Status: ✅ 2026-12-23 — a fit's observation count is split by d into ten shells (PR #2116)
 Track: Render what the fit already knows
 Depends on: — (1997 soft: the `SolveCost` it would also report on)
-Priority: P3 2026-12-08 — a report over quantities the fit already computes; today a user works the d out by hand from the profile widths
 
 ## Goal
 
@@ -43,8 +42,6 @@ him with the threshold's source.
 **Not a cutoff.** A default d_min for the solve comes only if a measurement
 shows the solve degrades when low-d data are kept (the issue's own fence).
 
-### Inherited
-
 ## Non-goals
 
 - A d_min default or any data cut.
@@ -80,6 +77,10 @@ The issue's three acceptance arms pass as tests.
 - WP-1071 (the observation count), WP-1997 (the solve cost).
 
 ## Handover log
+
+- **2026-12-23** — Closed. PR #2116 merged as `b8232a77a`. PR #2123's branch carries this
+  entry, since that PR was the next of ours to land. Nothing is open. A per-phase table and a
+  column from the geometric overlap groups wait for a case that needs them.
 
 - **2026-12-22 (2nd session)** — The overlap-corrected count of a Le Bail or Pawley fit was
   decided by rounding wherever two reflections share one position with equal intensity. Such a
