@@ -2224,7 +2224,12 @@ ROWS: tuple[Row, ...] = (
                   "except where a phase's intensities are extracted (Le Bail, Pawley) "
                   "and the members' magnetic fractions span more than one class of "
                   "line: the group then has no known share, neither anchors nor is "
-                  "magnetic, and fires when it is the lowest line; "
+                  "magnetic, and fires when it is the lowest line, unless one "
+                  "phase of the group is in Pawley mode and every Rietveld member's "
+                  "phase has a seen line of its own, nuclear-only or magnetic-only "
+                  "as the member needs, which fixes the split (refits of simulated "
+                  "patterns, 8 noise seeds each: a second magnetic line of its own "
+                  "reproduces the Pawley intensity in 8, a nuclear line alone in 0); "
                   "quotes each such line's position shift by linear least squares on its "
                   "own position derivative and profile with the counting-noise esd, and a one-term "
                   "cot 2theta shape through them; no threshold on any number. Ba2FeSbSe5 "
@@ -2242,8 +2247,11 @@ ROWS: tuple[Row, ...] = (
                  "finding decides nothing. Rare feature, two families; re-tiered with "
                  "MAGNETIC_WIDTH_PURITY, MIN_COEF_SIGNIFICANCE, VALIDITY_RADIUS_FWHM and "
                  "MAGNETIC_WIDTH_TAIL_FWHM, on which the firing rests (Yue's review of "
-                 "#1493, round 3, item 5). Ruled by Mike on PR #1493 under #1075."),
-        approved="2026-12-04", response="warning",
+                 "#1493, round 3, item 5). Ruled by Mike on PR #1493 under #1075; the "
+                 "grouping and the unknown share (more than one class of line) ruled "
+                 "under #2449 (issuecomment-7981802851), and the one-Pawley-phase "
+                 "exception on #2547, both 2026-12-23."),
+        approved="2026-12-23", response="warning",
         responds=("before quoting the moment, compare the lowest line's drawn and observed "
                   "FWHM, eta and position under the asymmetry used; where they disagree, "
                   "quote the listed shift as a systematic on the moment")),

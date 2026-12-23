@@ -1384,7 +1384,56 @@ def _derivative(line: dict) -> np.ndarray:
     return line["dy"]
 
 
-def _merged_line(members: list[dict]) -> dict:
+def _classes(frac: float) -> set[str]:
+    """What a line of magnetic fraction ``frac`` carries, by
+    :data:`~.schemas.MAGNETIC_WIDTH_PURITY`'s cut: ``"nuclear"``,
+    ``"magnetic"`` or, for a half-magnetic line, both."""
+    out = set()
+    if frac < 1.0 - MAGNETIC_WIDTH_PURITY:
+        out.add("nuclear")
+    if frac > MAGNETIC_WIDTH_PURITY:
+        out.add("magnetic")
+    return out
+
+
+def _own_lines(groups: list[list[dict]], sigma: np.ndarray) -> dict[int, set]:
+    """For each phase, the classes of the lines it has to itself: a seen group
+    whose members are all of that phase, nuclear-only or magnetic-only by
+    :data:`~.schemas.MAGNETIC_WIDTH_PURITY`'s cut.  A half-magnetic line
+    counts for neither, since it fixes neither the scale nor the moment
+    alone."""
+    own: dict[int, set] = {}
+    for members in groups:
+        phases = {m["phase"] for m in members}
+        if len(phases) != 1 or all(m["empty"] for m in members):
+            continue
+        line = _merged_line(members)
+        kinds = _classes(line["frac"])
+        if len(kinds) == 1 and _line_t(line, sigma) >= MIN_COEF_SIGNIFICANCE:
+            own.setdefault(phases.pop(), set()).update(kinds)
+    return own
+
+
+def _split_is_fixed(members: list[dict], own: dict[int, set]) -> bool:
+    """Whether the data fix how the members of a group share its intensity
+    although one of them is extracted: exactly one phase of the group is in
+    Pawley mode, and every other member's phase is a Rietveld phase with a line
+    of its own (:func:`_own_lines`) of each class the member brings here.  The
+    Rietveld members are then set by their structure and what their own lines
+    measure, and the Pawley phase takes the rest.  A nuclear line of its own
+    fixes a phase's scale and not its moment, so a member drawing magnetic
+    intensity needs a magnetic-only line of its own.  Le Bail is never fixed:
+    it has no esd and every phase of the fit is extracted."""
+    extracted = [m for m in members if m["indeterminate"]]
+    if len({m["phase"] for m in extracted}) != 1:
+        return False
+    if not all(m.get("pawley") for m in extracted):
+        return False
+    return all(_classes(m["frac"]) <= own.get(m["phase"], set())
+               for m in members if not m["indeterminate"])
+
+
+def _merged_line(members: list[dict], own: dict[int, set] | None = None) -> dict:
     """Lines of different phases the data cannot tell apart, as one line.
 
     Its drawn profile is the members' sum; its position and FWHM are their
@@ -1412,6 +1461,11 @@ def _merged_line(members: list[dict]) -> dict:
     split nothing determines: ``frac`` is ``nan`` and ``unknown`` is true.
     Members that are all nuclear-only, all magnetic-only or all half-magnetic
     have a known class however the split falls.
+
+    The share is also known where the split itself is fixed
+    (:func:`_split_is_fixed`, which needs ``own``, :func:`_own_lines` of the
+    whole pattern): one Pawley phase beside Rietveld phases that each have
+    lines of their own.  ``frac`` is then the drawn-intensity average.
     """
     if len(members) == 1:
         return members[0]
@@ -1425,7 +1479,8 @@ def _merged_line(members: list[dict]) -> dict:
                                       weights=[m["inten"] for m in fixed])))
     classes = {0 if f <= MAGNETIC_WIDTH_PURITY
                else 2 if f >= 1.0 - MAGNETIC_WIDTH_PURITY else 1 for f in reach}
-    unknown = any(m["indeterminate"] for m in members) and len(classes) > 1
+    unknown = (any(m["indeterminate"] for m in members) and len(classes) > 1
+               and not _split_is_fixed(members, own or {}))
     w = np.array([m["inten"] for m in drawn])
     i0 = min(m["i0"] for m in drawn)
     y = np.zeros(max(m["i0"] + len(m["y"]) for m in drawn) - i0)
@@ -1465,7 +1520,8 @@ def _phase_lines(model, values, ip: int, sigma: np.ndarray) -> list[dict]:
     line, with its structural magnetic fraction and its width at the model's
     own peak shape: the line it coincides with in another phase is not
     determined by the data, and :func:`_merged_line` must know it is there.
-    ``indeterminate`` marks every line of such a phase.
+    ``indeterminate`` marks every line of such a phase, and ``pawley`` those
+    of a Pawley one.
     """
     cp = model.phases[ip]
     sl = values["instrument.geometry.axial_sl"]
@@ -1490,6 +1546,7 @@ def _phase_lines(model, values, ip: int, sigma: np.ndarray) -> list[dict]:
     frac = (_magnetic_fraction(model, values, ip)[2]
             if cp.magnetic is not None else np.zeros(n_refl))
     indeterminate = cp.mode != "rietveld"
+    pawley = cp.mode == "pawley"
     eps = np.finfo(np.float64).eps
     window = cp.win[0, :, 1] > cp.win[0, :, 0]
     live = [int(k) for k in np.argsort(pos)
@@ -1509,7 +1566,7 @@ def _phase_lines(model, values, ip: int, sigma: np.ndarray) -> list[dict]:
             return _line_profile(model, values, cp, comps, g, sl, hl, shift=h)[1]
         # above double precision's round-off of the sum the fraction divides by
         lines.append({"phase": ip, "empty": False, "unknown": False,
-                      "indeterminate": indeterminate,
+                      "indeterminate": indeterminate, "pawley": pawley,
                       "mag": (ip,) if f > eps else (),
                       "pos": centre, "fwhm": w, "frac": f,
                       "inten": float(np.sum(inten[g])), "i0": i0, "y": y,
@@ -1523,7 +1580,7 @@ def _phase_lines(model, values, ip: int, sigma: np.ndarray) -> list[dict]:
         for g in _one_line_groups(pos, plain, spare):
             f = float(np.mean(frac[g]))
             lines.append({"phase": ip, "empty": True, "unknown": False,
-                          "indeterminate": True,
+                          "indeterminate": True, "pawley": pawley,
                           "mag": (ip,) if f > eps else (),
                           "pos": float(np.mean(pos[g])),
                           "fwhm": float(np.mean(plain[g])), "frac": f,
@@ -1626,14 +1683,15 @@ def _line_shifts(model, values, r: np.ndarray, sigma: np.ndarray):
                     key=lambda ln: ln["pos"])
     lo_data, hi_data = float(model.tt[0]), float(model.tt[-1])
     lines = []
-    for g in _coinciding_groups([ln["pos"] for ln in pooled],
-                                [ln["fwhm"] for ln in pooled],
-                                [ln["phase"] for ln in pooled],
-                                [_line_t(ln, sigma) for ln in pooled]):
-        members = [pooled[k] for k in g]
+    groups = [[pooled[k] for k in g] for g in _coinciding_groups(
+        [ln["pos"] for ln in pooled], [ln["fwhm"] for ln in pooled],
+        [ln["phase"] for ln in pooled],
+        [_line_t(ln, sigma) for ln in pooled])]
+    own = _own_lines(groups, sigma)
+    for members in groups:
         if all(m["empty"] for m in members):
             continue
-        line = _merged_line(members)
+        line = _merged_line(members, own)
         reach = MAGNETIC_WIDTH_TAIL_FWHM * line["fwhm"]
         if line["pos"] - reach < lo_data or line["pos"] + reach > hi_data:
             continue
@@ -1719,7 +1777,9 @@ def low_angle_asymmetry_findings(model, values, y_calc=None, *,
     extracted (Le Bail or Pawley), a line whose members' magnetic fractions
     span more than one class of line (nuclear-only, half-magnetic,
     magnetic-only) has **no known share**, since the fit puts their intensity
-    where the data and its partition leave it:
+    where the data and its partition leave it, unless the split is fixed
+    (:func:`_split_is_fixed`: one Pawley phase beside Rietveld phases that
+    each have lines of their own):
     the line is neither called magnetic nor taken as the nuclear-only
     anchor, the message says that the share is not known, and when it is the
     lowest line of all the finding still comes.  The message gives each
@@ -1861,8 +1921,9 @@ def low_angle_asymmetry_findings(model, values, y_calc=None, *,
         message += (
             f" Lines of phases {joined} meet at {ln[1]:.2f} deg, too close to "
             f"tell apart: {name(ln)}. Where a phase's intensities are "
-            f"extracted (Le Bail or Pawley) how their intensity is shared is "
-            f"not known, so the line's magnetic share is not known: it is "
+            f"extracted (Le Bail or Pawley), the data here do not fix how "
+            f"their intensity is shared, so the line's magnetic share is not "
+            f"known: it is "
             f"neither called magnetic nor taken as a nuclear-only line. Its "
             f"best-fit rigid position shift is "
             f"{1e3 * ln[4]:+.1f}({1e3 * ln[5]:.1f}) mdeg{sign}.")

@@ -982,7 +982,7 @@ def test_a_line_with_no_known_share_neither_anchors_nor_is_called_magnetic(mode,
         assert "cannot be counted as one" in d.message, d.message
         assert "Lines of phases 0 and 1 meet at 8.88 deg" in d.message
         assert "(negative: observed at lower angle)" in d.message
-        assert "how their intensity is shared is not known" in d.message
+        assert "the data here do not fix how their intensity is shared" in d.message
         assert "neither called magnetic nor taken as a nuclear-only line" in d.message
         assert "magnetic-only line" not in d.message
         assert "The first nuclear-only line, at 17.80 deg" in d.message
@@ -1097,3 +1097,116 @@ def test_the_message_of_a_line_with_no_share_in_the_cases_the_ruling_names(monke
     assert "meet at 10.00 deg" in d.message and "is not known" in d.message
     assert d.message.count("(negative: observed at lower angle)") == 1
     assert d.value == pytest.approx(-0.03)
+
+
+def _line_member(phase, frac, mode="rietveld"):
+    return {**_member(phase, frac, indeterminate=mode != "rietveld"),
+            "pawley": mode == "pawley"}
+
+
+@pytest.mark.parametrize("swap", [False, True])
+def test_one_pawley_phase_beside_rietveld_phases_with_their_own_lines(swap):
+    """The share is known when one phase of the group is in Pawley mode and
+    each Rietveld phase has a line of its own of the class it brings: the
+    structure and the fit of those lines set the Rietveld part, and the
+    Pawley phase takes the rest.  Two Pawley phases, Le Bail, and a Rietveld
+    member with no own line of its class leave it unknown, in either order of
+    the members."""
+    def share(members, own):
+        return M._merged_line(members[::-1] if swap else members, own)
+
+    nuc_r, mag_p = _line_member(0, 0.0), _line_member(1, 1.0, "pawley")
+    line = share([nuc_r, mag_p], {0: {"nuclear"}})
+    assert not line["unknown"] and line["frac"] == pytest.approx(0.5)
+    # two Pawley phases: nothing fixes the split
+    both = [_line_member(0, 0.0, "pawley"), _line_member(1, 1.0, "pawley")]
+    assert share(both, {0: {"nuclear"}, 1: {"magnetic"}})["unknown"]
+    # Le Bail extracts every phase and has no esd
+    lebail = [_line_member(0, 0.0), _line_member(1, 1.0, "lebail")]
+    assert share(lebail, {0: {"nuclear"}})["unknown"]
+    # no line of its own, or only one of the other class
+    assert share([nuc_r, mag_p], {})["unknown"]
+    assert share([nuc_r, mag_p], {0: {"magnetic"}})["unknown"]
+    mag_r, nuc_p = _line_member(0, 1.0), _line_member(1, 0.0, "pawley")
+    assert share([mag_r, nuc_p], {0: {"nuclear"}})["unknown"]
+    assert not share([mag_r, nuc_p], {0: {"magnetic"}})["unknown"]
+    # a half-magnetic member brings both, so needs both
+    half = [_line_member(0, 0.5), nuc_p]
+    assert share(half, {0: {"magnetic"}})["unknown"]
+    assert not share(half, {0: {"nuclear", "magnetic"}})["unknown"]
+    # every Rietveld phase of the group needs its own
+    three = [nuc_r, _line_member(2, 0.0), mag_p]
+    assert share(three, {0: {"nuclear"}})["unknown"]
+    assert not share(three, {0: {"nuclear"}, 2: {"nuclear"}})["unknown"]
+
+
+def test_own_lines_are_seen_lines_of_one_phase_of_one_class():
+    sigma = np.ones(5)
+    seen, faint = _line_member(0, 1.0), _line_member(0, 0.0)
+    seen["y"], faint["y"] = np.full(5, 10.0), np.full(5, 0.1)
+    half = _line_member(1, 0.5)
+    half["y"] = np.full(5, 10.0)
+    shared = [seen, _line_member(2, 0.0)]
+    assert M._own_lines([[seen], [faint], [half]], sigma) == {0: {"magnetic"}}
+    assert M._own_lines([shared], sigma) == {}
+
+
+def _shared_and_own(own_magnetic: bool, mode: str, order: str):
+    """A magnetic Rietveld CrSBr child beside a P4/mmm phase whose (0 0 1)
+    sits on the child's magnetic (0 0 1); the data keep the windows round that
+    line and the child's nuclear (0 1 2), and its magnetic (0 1 3) too when
+    ``own_magnetic``.  The finding's lines, on Poisson counts, nothing
+    fitted beyond the background."""
+    t = G.TWO_THETA
+    windows = [(5.0, 12.0), (33.0, 38.0)] + ([(39.6, 41.2)] if own_magnetic else [])
+    tt = t[np.any([(t >= a) & (t <= b) for a, b in windows], axis=0)]
+    child = G.child_phase()
+    other = _impurity(0.0, 0.0094, "other")
+    if mode == "pawley":
+        other = other.model_copy(update={"intensities": "pawley"})
+    phases = [child, other] if order == "rietveld_first" else [other, child]
+
+    def data(y):
+        return rx.PatternData(two_theta=tt.tolist(), intensity=y.tolist(),
+                              sigma=np.sqrt(np.maximum(y, 1.0)).tolist())
+
+    from rietx.model.forward import compile_model
+    from rietx.params.vector import ParameterTable
+    st, ins = rx.Structure(phases=[child, _impurity(0.0, 0.0094, "other")]
+                           if order == "rietveld_first" else
+                           [_impurity(0.0, 0.0094, "other"), child]), G.instrument()
+    table = ParameterTable(st, ins)
+    table.set_vary(["*"], False)
+    mean = np.asarray(compile_model(st, ins, data(np.ones(len(tt))),
+                                    moving_paths=set(table.moving_paths))
+                      .evaluate(table.decode(table.x0())), dtype=float)
+    counts = np.random.default_rng(SEED).poisson(mean).astype(float)
+    ref = rx.Refinement(rx.Structure(phases=phases), G.instrument())
+    fit_mode = "lebail" if mode == "lebail" else "rietveld"
+    res = ref.fit(data(counts), mode=fit_mode, plan=rx.RefinementPlan(stages=[
+        rx.Stage(fit_mode, ["instrument.background.c*"])]))
+    model, values = ref._model, ref._answer["values"]
+    r = np.asarray(model.y_obs) - np.asarray(model.evaluate(values))
+    lines = _line_shifts(model, values, r, np.asarray(model.sigma, dtype=float))
+    (first,) = [ln for ln in lines if abs(ln[1] - _MAGNETIC_001) < 0.05]
+    return first, _findings(res)
+
+
+@pytest.mark.parametrize("order", ["rietveld_first", "pawley_first"])
+def test_a_nuclear_line_of_its_own_does_not_fix_a_magnetic_share(order):
+    """Measured with free scale and moment: a Rietveld phase whose only seen
+    magnetic line is shared with a Pawley phase lets the fit put the line on
+    either, although its nuclear lines are its own (0 of 8 noise seeds
+    reproduce the split, 8 of 8 with a second magnetic line of its own)."""
+    first, found = _shared_and_own(False, "pawley", order)
+    assert math.isnan(first[3]), first
+    (d,) = found
+    assert "do not fix how their intensity is shared" in d.message
+    first, found = _shared_and_own(True, "pawley", order)
+    assert first[3] > 0.5 and not math.isnan(first[3]), first
+    assert not any("is not known" in d.message for d in found)
+
+
+def test_le_bail_leaves_a_shared_share_unknown_beside_an_own_line():
+    first, _ = _shared_and_own(True, "lebail", "rietveld_first")
+    assert math.isnan(first[3]), first
