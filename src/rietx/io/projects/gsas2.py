@@ -1638,7 +1638,7 @@ def _pseudo_columns(equation: Gsas2SequentialEquation, payload: dict) -> list[st
                 f"the equation {equation.text!r} reads {label!r} from the pseudo-variable "
                 f"{column!r}, which GSAS-II computes as {text!r}"
                 + (f" ({', '.join(f'{k} is {v!r}' for k, v in reads.items())})" if reads else "")
-                + f"; give {label!r} those values.")
+                + f"; give {label!r} the computed values.")
     return lines
 
 

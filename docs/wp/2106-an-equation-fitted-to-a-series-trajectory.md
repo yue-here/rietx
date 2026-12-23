@@ -135,6 +135,9 @@ its code. Any reader takes the stored format from a file's contents.
   change along a series; a point that stopped at the iteration limit is fitted; an unsupported
   moment on `magnetic.<site>` has no esd and is left out. The milestone section moved from
   v1.13's record, which was cut without this, to v1.15's.
+  *Measured again.* The twenty seeds on this tree (Linux x86-64), since `main`'s fits have moved
+  since November: the largest gap between the two lines is 0.068 of their combined esds (it was
+  0.045), and the pages that quote it follow.
   *Left:* `x^n` with `n` free has the limit 0 for its derivative at x = 0, which the grammar
   returns as NaN; that is `params/expression.py`, for the joint fit as well.
 

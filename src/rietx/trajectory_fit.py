@@ -114,7 +114,12 @@ def fit_trajectory(series: SeriesResult, path: str, expression: str,
 
     traj = read.resolve_trajectory(path)
     if not traj.value:
-        hint = None if read.is_derived_path(path) else did_you_mean(path, read.paths())
+        # a near miss is a slip in one part of the path, never another quantity
+        # (a held ``biso`` was answered with ``cell.b``)
+        parent, _, leaf = path.rpartition(".")
+        near = [p for p in read.paths() if p.rpartition(".")[0] == parent
+                or p.rpartition(".")[2] == leaf]
+        hint = None if read.is_derived_path(path) else did_you_mean(path, near)
         raise ValueError(_unservable(read, path) + (f"; {hint}" if hint else ""))
     points: list[tuple[int, float, float]] = []
     skipped: list[TrajectorySkip] = []
@@ -204,11 +209,20 @@ def fit_trajectory(series: SeriesResult, path: str, expression: str,
 
     from scipy.optimize import least_squares
 
+    from .optimize.statistics import (
+        column_norms,
+        covariance_from_factors,
+        discarded_directions,
+        normal_factors,
+    )
+
     # No gradient stop: scipy compares an absolute number, so a fit in Pa stopped
     # on its start where the same fit in GPa moved 10 esds.  The other two are
     # relative, χ² by nature and the step once each variable is in units of its
     # own esd at the start, where a large offset cannot hide a small slope.
-    norms = np.linalg.norm(jacobian(x0), axis=0)
+    # *(Chosen: WP-2106, 2026-12-23 — both stops at 1e-12, far under an esd,
+    # since a step of this fit costs microseconds.)*
+    norms = column_norms(jacobian(x0))
     if not np.all(norms > 0.0):
         flat = varied[int(np.flatnonzero(~(norms > 0.0))[0])]
         raise ValueError(
@@ -232,12 +246,6 @@ def fit_trajectory(series: SeriesResult, path: str, expression: str,
     chi2 = float(resid @ resid)
     dof = len(points) - len(varied)
     reduced = chi2 / dof if dof > 0 else None
-
-    from .optimize.statistics import (
-        covariance_from_factors,
-        discarded_directions,
-        normal_factors,
-    )
 
     # A residual whose χ²/ν is exactly 1, so the factor `normal_factors`
     # applies is 1 and its K is the unscaled inverse of the equilibrated

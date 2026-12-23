@@ -3,11 +3,11 @@
 This page gives `rietx.fit_trajectory`, which fits an equation to one parameter's trajectory after a series: what it takes, which chain it reads, the points it leaves out and the result it returns. A declaration refined across the patterns at once is on [Parametric refinement](parametric.md).
 
 `rietx.fit_trajectory(series, path, expression, variables)` fits an equation to one parameter's trajectory, weighted by its esds, and returns a `TrajectoryFit`.
-It is GSAS-II's fit to the sequential table: the equation is fitted after the series, to the points the series kept ([the equation guide](../guides/equation.md#fit-the-equation-to-the-series-trajectory)).
+It is the kind of fit GSAS-II makes to its sequential table: the equation is fitted after the series, to the points the series kept ([the equation guide](../guides/equation.md#fit-the-equation-to-the-series-trajectory)).
 
 `expression` is text in the [expression grammar](expressions.md) for the value of `path` at each pattern.
 Its free names are the keys of `variables`, each an `rx.Parameter` whose `value` is the start, `vary` whether it is fitted and `min` and `max` its bounds, and the coordinates.
-`coordinates=` takes the `rx.CoordinateTable` that `refine_joint` takes, one row per pattern of the series in the order passed. A table of another length is refused, unless it is longer and the chain was cancelled.
+`coordinates=` takes the `rx.CoordinateTable` that `refine_joint` takes, one row per pattern of the series in the order passed. A table of another length is refused, unless it is longer and the chain was cancelled, where the rows of the patterns never reached are not read.
 Without it the series axis, `SeriesResult.x`, is the one coordinate, and the expression calls it `x`.
 `path` is any name `SeriesResult.resolve_trajectory` takes, `qpa.<phase>` included.
 A step path (`SeriesResult.relative_paths`) is refused, since its values are displacements from where each fit began, and so is an angle path (`SeriesResult.angle_paths` and `SeriesResult.dihedral_paths`), whose values wrap at a turn.

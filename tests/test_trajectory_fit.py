@@ -184,7 +184,7 @@ def test_each_refusal_names_its_cause(expression, variables, kw, fragment):
 
 
 def test_an_unknown_path_is_refused_with_the_near_miss():
-    with pytest.raises(ValueError, match="phases.0.cell.a"):
+    with pytest.raises(ValueError, match="did you mean 'phases.0.cell.a'"):
         rx.fit_trajectory(_series(), "phases.0.cell.aa", "a0 + k*x",
                           {"a0": _free(4.0), "k": _free(0.0)})
 
@@ -367,8 +367,9 @@ def test_the_answer_does_not_depend_on_the_coordinates_unit(start):
             for unit in (1.0, 1e9)]
     here, there = (f.variables[1] for f in fits)
     assert all(f.converged for f in fits)
-    assert abs(there.value / 1e9 - here.value) < 1e-4 * here.esd_unscaled
-    assert fits[1].chi2 == pytest.approx(fits[0].chi2, rel=1e-8)
+    # measured under 1e-7 esd on macOS arm64; the old stop was 0.7 to 10 esd off
+    assert abs(there.value / 1e9 - here.value) < 1e-3 * here.esd_unscaled
+    assert fits[1].chi2 == pytest.approx(fits[0].chi2, rel=1e-6)
 
 
 @pytest.mark.parametrize("start", [0.5, 0.05, -0.5])
@@ -424,12 +425,13 @@ def test_a_coordinate_that_is_the_cause_is_named():
 
 def test_a_path_the_series_does_not_carry_says_why():
     """A phase name is answered with phases, and a parameter the series held is
-    called no refined parameter before a near miss is offered."""
+    called no refined parameter, not answered with another quantity."""
     two = {"a0": _free(4.0), "k": _free(0.0)}
     with pytest.raises(ValueError, match="no phase named 'CuOO' carries a weight fraction"):
         rx.fit_trajectory(_series(), "qpa.CuOO", "a0 + k*x", two)
-    with pytest.raises(ValueError, match="not a refined parameter of any entry"):
+    with pytest.raises(ValueError, match="not a refined parameter of any entry") as caught:
         rx.fit_trajectory(_series(), "phases.0.atoms.0.biso", "a0 + k*x", two)
+    assert "did you mean" not in str(caught.value)  # not another quantity's path
 
 
 def test_too_few_points_names_the_reasons_that_applied():

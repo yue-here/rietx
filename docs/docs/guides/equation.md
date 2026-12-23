@@ -160,7 +160,7 @@ They lie 0.11 and 0.04 of the declared line's esds from its values.
 Each variable carries two esds, and rietx does not choose between them: the printout's parenthesis is the scaled one and the unscaled one follows it.
 `esd` is scaled by χ²/ν, as every esd rietx refines is, so it widens when the points scatter more than their esds say.
 `esd_unscaled` trusts each pattern's esd as it stands, and here it is the declared line's esd to two figures.
-With seven points χ²/ν has five degrees of freedom, so the scaled esd moves with the noise: over twenty noise seeds of this ramp it ran from 0.35 to 1.30 times the declared line's, while the unscaled one stayed within 1.1 % of it, and the two lines never differed by more than 0.05 of their combined esds.
+With seven points χ²/ν has five degrees of freedom, so the scaled esd moves with the noise: over twenty noise seeds of this ramp it ran from 0.35 to 1.28 times the declared line's, while the unscaled one stayed within 1 % of it, and the two lines never differed by more than 0.07 of their combined esds.
 
 The result says which chain it read, because a chain's values depend on the direction it walked.
 A series run with `direction="both"` takes `chain="forward"` or `chain="backward"`, since the gap between the two is the path dependence the series measures.
