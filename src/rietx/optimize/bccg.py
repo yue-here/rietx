@@ -404,7 +404,7 @@ def projected_cg(H, g: np.ndarray, lo: np.ndarray, hi: np.ndarray, *,
     in place of the Cauchy point, and releases or fixes from there.  Such a
     start can lie above the model's value at 0, so its answer is taken only
     where the walk ended at the box's minimiser; otherwise the solve runs
-    again from the Cauchy point.
+    again from the Cauchy point, with a budget of its own.
 
     Returns the step and which bound each variable was fixed on (−1 lower,
     +1 upper, 0 neither), the convention :func:`.lm._solve_step` lands

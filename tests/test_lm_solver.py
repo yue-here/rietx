@@ -750,6 +750,28 @@ def test_coincident_reflections_do_not_need_the_dense_route(monkeypatch, seed, a
     assert shifts[0] == pytest.approx(shifts[1], rel=1e-3)
 
 
+@pytest.mark.parametrize("as_sparse", [False, True])
+@pytest.mark.parametrize("pair", [0.0, 1e-6, None])
+def test_a_started_constrained_solve_reads_the_same_shift(as_sparse, pair):
+    """The start guesses the constrained solve's bounds too, on a sparse A.  A
+    guess that holds one of two coincident reflections may split them
+    differently, and the shift test's reading must not see it.  A dense A,
+    read per parameter, ignores the start."""
+    A, b, lam, x, lo, hi, rows, side, m = _pawley_crossing_problem(
+        3, as_sparse=as_sparse, lam=0.0, pair=pair, level=(0.5, 1.0))
+    kw = dict(n_rows=m, scale=None, check=None)
+    cold, cold_side, crossed = lm._trial_step(A, b, lam, x, lo, hi, [rows], **kw)
+    assert crossed
+    start = cold_side.copy()
+    start[4::2] = np.where(start[4::2] == 0, -1, start[4::2])
+    warm, _, _ = lm._trial_step(A, b, lam, x, lo, hi, [rows], start=start, **kw)
+    if not as_sparse:
+        assert np.array_equal(warm, cold)
+    # sparse at any size the driver reads this way: √(ΔᵀAΔ)
+    assert lm._max_shift_over_esd(A, warm, 1.0e3, n_dof=700) == pytest.approx(
+        lm._max_shift_over_esd(A, cold, 1.0e3, n_dof=700), rel=1e-6)
+
+
 @pytest.mark.parametrize("shifts, passes", [
     (tuple(10.0 ** -(k / 2) for k in range(2, 17)), 40), (lm._PROXIMAL_SHIFTS[:6], 40),
     (lm._PROXIMAL_SHIFTS, 200), (lm._PROXIMAL_SHIFTS, 1)])

@@ -287,7 +287,8 @@ _SHIFT_CHI2_CAP = 1.0
 #: crosses it.
 BVLS_MAX_COLUMNS = 128
 #: passes :func:`_block_step` may take re-guessing the active set of the
-#: columns no row reaches before the dense route takes the step.  A pass that
+#: columns no row reaches before :func:`_proximal_block_step` takes the step,
+#: and each pass of that route's too, the dense route coming last.  A pass that
 #: takes the flipped guess costs one sparse factorisation of the free block
 #: (about 0.05-0.08 s at 1 655 columns), one handed to the projected CG 4-12
 #: more, the dense route an eigensolve and ``nnls`` over every column
@@ -916,17 +917,18 @@ def _trial_step(A, b: np.ndarray, lam: float, x: np.ndarray, lo: np.ndarray,
     crossed.  An :attr:`~LinearInequality.interior` row the step goes past
     its floor but not its face shortens the step without being named: the
     count built on these labels says a row held the answer (WP-2317).
-    ``start`` is :func:`_solve_step`'s, and the first guess of the
-    constrained solve too, whose bounds the last undamped solve ended on."""
+    ``start`` is :func:`_solve_step`'s, and on a sparse A the constrained
+    solve's first guess too."""
     step, side = _solve_step(A, b, lam, x, lo, hi, n_rows=n_rows,
                              scale=scale, check=check, start=start)
     crossed = [iq.label for iq in ineqs if iq.crossed(x, step, face=True)]
     if crossed or any(iq.crossed(x, step) for iq in ineqs if iq.interior):
+        guess = side if start is None or not sparse.issparse(A) else start
         try:
             step, side = _solve_constrained_step(A, b, lam, x, lo, hi, ineqs,
                                                  n_rows=n_rows, scale=scale,
                                                  check=check,
-                                                 box_side=side if start is None else start,
+                                                 box_side=guess,
                                                  box_step=step)
         except _NoConstrainedStep:
             # nnls ran out of iterations: shorten the box-only step to the
@@ -1479,8 +1481,8 @@ def _least_squares_inequalities(H: np.ndarray, g: np.ndarray, lb: np.ndarray,
 
 
 class _BlockUnsettled(RuntimeError):
-    """:func:`_block_step` did not reach a step it can certify, and the dense
-    route takes the step."""
+    """:func:`_block_step` or :func:`_proximal_block_step` did not reach a step
+    it can certify, and the next route takes it, the dense one last."""
 
 
 def _exact_factor(H, free: np.ndarray):
@@ -1667,7 +1669,8 @@ def _proximal_block_step(A, lam: float, inv_d: np.ndarray, g: np.ndarray,
     optimality conditions by ``shift·(s − s_k)`` exactly, so the term leaves
     nothing behind once the passes stop moving: the iteration ends where that
     miss is under :data:`.bccg._PCG_TOL` of the gradient, the box step's own
-    stop.  The shift falls through :data:`_PROXIMAL_SHIFTS`, each pass
+    stop.  A pass's own signs are certified as :func:`_block_step`'s are, to
+    :data:`_POLISH_STATIONARY` where one fails by a rounding.  The shift falls through :data:`_PROXIMAL_SHIFTS`, each pass
     starting from the last one's active set.  A pass that does not settle
     goes back one shift, about the newer point.
 
