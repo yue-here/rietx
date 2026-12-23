@@ -1,6 +1,6 @@
 # WP-2008 — The skill slimmed to the API, the feedback surface and sourced traps
 
-Milestone: generality · Status: 🔄 2026-12-20 — batch.md's verdict rows cut (PR #2419); kind (d) in judging and history waits on PRs #2116, #2268 and #1596
+Milestone: generality · Status: 🔄 2026-12-20 — batch.md's verdict rows cut (PR #2419); kind (d) in judging waits on PRs #2116 and #2268, and in history on nothing since #1596 merged
 Track: The prose
 Depends on: 2001, 2002, 2003, 2004 (2005, 2006, 2007 soft: those three move few skill rows)
 Priority: P3 2026-10-18 — down a rung from P2: nothing here can start until the audits have ruled; lifts when 2002–2004 close
@@ -105,6 +105,12 @@ is cut; a row the agent is thought to need, whatever the table says, is a contes
 and goes through the harness.
 
 ### Inherited
+
+- **2026-12-23, from the merge round: `references/diagnostics-reading.md` is 49 bytes over its
+  budget on `main`** (22 149 B against 22 100 B, `tests/skill_caps.py`). WP-2337's row and PR
+  #2328's each fitted alone, and merged together they pass it. The lint step fails only a pull
+  request that grows the file, so the next one to add a row there fails and has to cut first.
+  PRs #2534, #2513, #2499 and #2103 edit the file today. A cut of 50 B or more here clears it.
 
 - **From WP-2062 (2026-11-30): Yue ruled that the skill gives directions, without the
   supporting evidence, and asked whether it can be trimmed further in general.** Verbatim: "Can't

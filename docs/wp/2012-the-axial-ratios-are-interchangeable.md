@@ -228,6 +228,12 @@ choosing a fix.
 
 ## Handover log
 
+- **2026-12-23** — PR #1422 merged as `a4e13be0b`, docs only here. A GSAS-II recipe that flags
+  `SH/L` now frees S/L alone and holds H/L at the half the recipe states, so an imported
+  calibration refines one axial ratio where 1.14.0 refined two. The release note is
+  `1422.numbers-that-move.md`. The WP stays 🔄 for its one open task, the ruling on #1910.
+  Building it replaces this hold with the tie S/L = H/L.
+
 - **2026-12-13 (review round 3 of PR #1422; the WP reopened)** — The entries below say the
   WP closed on 2026-11-05. It did not stay closed: the 2026-11-30 merge from `main` added the
   task that builds the maintainer's ruling on #1910, so the WP is 🔄 again. This PR's recipe
