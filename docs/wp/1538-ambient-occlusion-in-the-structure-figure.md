@@ -207,7 +207,8 @@ bound on what sticks add. The multishadow number is the WP's to measure.
   mode and barely touches ellipsoid mode, tagged with this WP's
   measurement (2026-11-17: superseded in part by the measurement, which
   found ellipsoid mode's atoms losing about 0.6 of what ball mode's do, the
-  sticks shading them, so the clause says that).
+  sticks shading them. 2026-12-23: the clause gives the cost and the trap in
+  a block instead, the 0.6 not holding for molecular crystals).
 
 ## Acceptance
 
@@ -230,6 +231,27 @@ bit for bit. The before-and-after pairs are committed and looked at.
   Comput. Graph.* 12, 1237-1244. Not yet read.
 
 ## Handover log
+
+### 2026-12-23 — a review pass before the maintainer's: five fixes and a fifth look question
+
+The two renderers still agree, on more scenes than before, and no wrong shading was found. The
+text around the option claimed more than it had measured, and the viewer said nothing when a GPU
+refused the depth maps. Both are fixed. The new question is what occlusion does to a block of cells.
+
+- **Fixed:** the viewer says in the console when it draws without the maps, and ticking the box
+  again asks again (before, only a new scene did); the `.pov` refusal names `RIETX_RADIOSITY`, where it
+  named POV-Ray's shadows; the GUI guide has the box, which the task above had ticked without it;
+  the docstring, the manual and the skill no longer quote 3-25 % and "0.6 of that", which hold for
+  one cell of an inorganic phase (acridine's ratio is 1.57, COD 4003235's 2.81), nor "several times"
+  for a cost of tens of times; a release note.
+- **Tests:** a picture's darkening against shares ray cast without maps, in three views, which fails
+  for a point, a normal or a map row left in the wrong frame and for ten times the bias, none of
+  which CI saw before; the `.pov` message; the box and the refusal in vitest; the refusal in the browser.
+- **Measured** (arm64 Mac, wheel loaded): 16 of the 21 phases again, the COD refusing the other five
+  files, each share equal to `results.txt`. Browser parity 0.8 levels on a 557 × 718 canvas, and
+  1.0 against 12.3 where the occlusion shows. The bias in ellipsoid mode and the block numbers are in
+  `1538-screenshots/README.md`, questions 1 and 5.
+- **Next:** the maintainer's five answers.
 
 ### 2026-11-17 — built in both renderers; the look choices wait on the maintainer
 

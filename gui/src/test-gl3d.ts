@@ -31,6 +31,8 @@ export const exports: Array<{ view: View; options: ExportOptions }> = [];
  *  with a dead context that draws nothing (its sad face, in Chrome). */
 export const lifecycle = { created: 0, disposed: 0, onDeadCanvas: 0 };
 const dead = new WeakSet<HTMLCanvasElement>();
+/** Set `refuse` to stand for a GPU with no room for the occlusion maps. */
+export const occlusionMaps = { refuse: false };
 
 export function createRenderer(canvas: HTMLCanvasElement): Renderer | null {
   lifecycle.created += 1;
@@ -48,6 +50,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer | null {
     setAmbientOcclusion(on: boolean) {
       ambientOcclusion = on;
     },
+    occlusionFailed: () => ambientOcclusion && occlusionMaps.refuse,
     draw(view: View, background: number[]) {
       if (scene) frames.push({ scene, view, background, depthCue, ambientOcclusion });
     },

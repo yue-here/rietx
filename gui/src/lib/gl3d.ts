@@ -344,6 +344,9 @@ export interface Renderer {
    *  it (WP-1538); off by default.  The depth maps are built once a scene,
    *  at the first frame that needs them, so a rotation reuses them */
   setAmbientOcclusion(on: boolean): void;
+  /** whether the last frame went without the ambient occlusion it was asked
+   *  for, the GPU having refused the depth maps; ticking it again retries */
+  occlusionFailed(): boolean;
   /** draw one frame at the canvas's size, on `background` (0..1 RGB) */
   draw(view: View, background: number[]): void;
   /** render once more, offscreen and larger, to a PNG, with the size it came
@@ -935,8 +938,10 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer | null {
     },
     setAmbientOcclusion(on: boolean) {
       ambientOcclusion = on;
+      mapsFailed = null;
       if (!on && !lost) releaseMaps();
     },
+    occlusionFailed: () => ambientOcclusion && scene !== null && mapsFailed === scene,
     draw,
     exportPng,
     dispose() {

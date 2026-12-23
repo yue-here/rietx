@@ -439,6 +439,50 @@ def test_the_python_renderer_draws_the_viewers_picture(request, case):
         assert near < 0.5 * far, (near, far)
 
 
+def test_refused_occlusion_maps_are_said_and_asked_for_again(page):
+    """WP-1538: a GPU with no room for the 64 MB of depth maps leaves the
+    picture as it was and says so, and ticking the box again asks again.  The
+    refusal is planted: ``texStorage3D`` allocates nothing and ``getError``
+    answers ``OUT_OF_MEMORY``."""
+    canvas = page.locator(CANVAS)
+
+    def tick(on: bool) -> bytes:
+        pop = _drawing(page)
+        pop.get_by_label("Ambient occlusion").set_checked(on)
+        pop.get_by_role("button", name="Done", exact=True).click()
+        page.mouse.move(0, 0)
+        _settle(page)
+        return canvas.screenshot()
+
+    canvas.evaluate("""c => {
+        const gl = c.getContext("webgl2");
+        let refused = false;
+        gl.texStorage3D = () => { refused = true; };
+        gl.getError = () => {
+            if (refused) { refused = false; return gl.OUT_OF_MEMORY; }
+            return WebGL2RenderingContext.prototype.getError.call(gl);
+        };
+    }""")
+    plain = canvas.screenshot()
+    refused = tick(True)
+    assert refused == plain
+    page.get_by_role("button", name="Show the console", exact=True).click()
+    said = page.get_by_text("drawn without ambient occlusion")
+    said.first.wait_for()
+    assert said.count() == 1
+    page.get_by_role("button", name="Hide the console", exact=True).click()
+    _settle(page)
+    canvas.evaluate("""c => {
+        const gl = c.getContext("webgl2");
+        delete gl.texStorage3D;
+        delete gl.getError;
+    }""")
+    tick(False)
+    shaded = tick(True)
+    a, b = (np.asarray(imread(io.BytesIO(x)), dtype=float)[..., :3] for x in (plain, shaded))
+    assert (a - b).mean() > 0.002                          # the retry drew it
+
+
 def test_the_png_is_rendered_again_at_3000_pixels(page, tmp_path):
     path = tmp_path / "structure.png"
     _save_png(page).save_as(path)

@@ -31,7 +31,7 @@ vi.mock("../api", async (original) => ({
   },
 }));
 
-import { frames } from "../test-gl3d";
+import { frames, occlusionMaps } from "../test-gl3d";
 import { structureReadout, structureValues } from "./structure";
 import Structure from "./Structure.svelte";
 
@@ -51,6 +51,7 @@ afterEach(() => {
   calls.length = 0;
   refuse = null;
   broken = null;
+  occlusionMaps.refuse = false;
   document.body.innerHTML = "";
 });
 
@@ -165,6 +166,45 @@ describe("the Structure graph", () => {
     expect(after.lines).toEqual(before.lines);
     box.click();
     await settle(() => frames.at(-1)!.scene.atoms.length === before.atoms.length);
+  });
+
+  /** The drawing choices open, and the ambient occlusion box in them. */
+  async function occlusionBox(): Promise<HTMLInputElement> {
+    await settle(() => !!document.querySelector(".key") && frames.length > 0);
+    // as the View menu's row runs it
+    (app as unknown as { runMenuRow: (id: string) => void }).runMenuRow("drawing");
+    flushSync();
+    return [...document.querySelectorAll("label")]
+      .find((l) => l.textContent!.trim() === "Ambient occlusion")!.querySelector("input")!;
+  }
+
+  it("draws with ambient occlusion while its box is ticked, and starts without (WP-1538)", async () => {
+    show({});
+    const box = await occlusionBox();
+    expect(box.checked).toBe(false);
+    expect(frames.at(-1)!.ambientOcclusion).toBe(false);
+    box.click();
+    await settle(() => frames.at(-1)!.ambientOcclusion);
+    box.click();
+    await settle(() => !frames.at(-1)!.ambientOcclusion);
+  });
+
+  it("says once a tick when the GPU has no room for the occlusion maps (WP-1538)", async () => {
+    const said: string[] = [];
+    show({ say: (_kind: string, text: string) => said.push(text) });
+    const box = await occlusionBox();
+    occlusionMaps.refuse = true;
+    const drawn = frames.length;
+    box.click();
+    await settle(() => frames.length > drawn);
+    window.dispatchEvent(new Event("resize"));
+    expect(said.filter((s) => s.includes("without ambient occlusion"))).toHaveLength(1);
+    box.click();
+    await settle(() => !frames.at(-1)!.ambientOcclusion);
+    expect(said).toHaveLength(1);
+    box.click();
+    await settle(() => frames.at(-1)!.ambientOcclusion);
+    expect(said).toHaveLength(2);
   });
 });
 

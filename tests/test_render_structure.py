@@ -1643,6 +1643,56 @@ def test_a_stick_casts_occlusion_on_an_atom_above_it():
     assert np.allclose(with_stick[over], without[over], atol=0.01)
 
 
+def _traced_share(points, normals, at: int, centres, radii) -> np.ndarray:
+    """The unoccluded share by ray casting: each direction's ray from a point
+    against every other sphere, with no map, texel or bias."""
+    d = raster.occlusion_directions()
+    w = np.maximum(normals @ d.T, 0.0)
+    lit = np.ones(w.shape, dtype=bool)
+    for j, (c, r) in enumerate(zip(centres, radii)):
+        if j != at:
+            rel = np.asarray(c) - points
+            along = rel @ d.T
+            miss = (rel * rel).sum(axis=1)[:, None] - along**2
+            lit &= ~((along > 0.0) & (miss < r * r))
+    return (w * lit).sum(axis=1) / w.sum(axis=1)
+
+
+@pytest.mark.parametrize("eye", [(0.0, 0.0, 1.0), (0.3, -1.0, 0.45), (-0.8, 0.2, -0.5)],
+                         ids=["down-c", "oblique", "from-behind"])
+def test_the_shading_stays_on_the_side_that_faces_the_neighbour_in_any_view(eye):
+    """The picture's darkening against shares ray cast in the structure's
+    frame, for three spheres with no symmetry between them.  A point or normal
+    left in the view's frame, a map read upside down or a bias of ten times
+    the shipped one darkens the wrong side or too little of the right one, and
+    without this row only the browser test, which CI skips, saw any of them."""
+    centres = [(-0.6, 0.1, -0.2), (0.5, 0.5, 0.1), (0.1, -0.5, 0.75)]
+    radii = [0.65, 0.5, 0.45]
+    scene = _balls(*(_ball(k, c, r) for k, (c, r) in enumerate(zip(centres, radii))))
+    R = np.asarray(sc.look_from(eye, (0.0, 1.0, 0.0))).reshape(3, 3)
+    size, reach = 160, 1.6
+    frame = raster.Frame(size, size, -reach, reach, size / (2 * reach), 1.0)
+    maps = raster.occlusion_maps(scene)
+    plain = raster.draw(scene, R, frame, supersample=1)[..., :3].astype(float)
+    lit = raster.draw(scene, R, frame, supersample=1, occlusion=maps)[..., :3].astype(float)
+    ids = raster.id_plane(raster.pack_ids(raster.scene_arrays(scene), R), frame).ids
+    drops, expected = [], []
+    for k, (c, r) in enumerate(zip(centres, radii)):
+        iy, ix = np.nonzero(ids == k)
+        at = R @ np.asarray(c)
+        x = frame.x0 + (ix + 0.5) / frame.ppa - at[0]
+        y = frame.y0 - (iy + 0.5) / frame.ppa - at[1]
+        n = np.stack([x, y, np.sqrt(np.maximum(r * r - x * x - y * y, 0.0))], axis=1) / r @ R
+        share = _traced_share(n * r + c, n, k, centres, radii)
+        expected.append(0.6 * sc.LOOK["ambient"] * 255 * (1.0 - share))
+        drops.append((plain - lit)[iy, ix, 0])
+    drops, expected = np.concatenate(drops), np.concatenate(expected)
+    shaded = (drops > 2.0) | (expected > 2.0)
+    assert shaded.sum() > 500 and expected.max() > 8.0    # there is something to misplace
+    off = np.abs(drops - expected)[shaded].mean() / expected[shaded].mean()
+    assert off < 0.06, off                # 0.037-0.048 on the three views
+
+
 def test_occlusion_scales_the_ambient_term_and_leaves_the_key_light():
     """D3: ``base·(ambient·A + diffuse·d) + specular``; A = 1 is the plain
     shade to the bit and A = 0 removes ambient light alone."""
@@ -1675,8 +1725,6 @@ def test_ambient_occlusion_darkens_both_modes_and_is_off_by_default(nac):
         assert (drop >= -1).all()                    # it only darkens
         darkening[mode] = float(drop.mean())
     assert darkening["ball"] > 3.0 and darkening["ellipsoid"] > 1.0, darkening
-
-
 
 
 # ----------------------------------------------------------------------
@@ -1971,6 +2019,16 @@ def test_ambient_occlusion_is_refused_with_an_svg_and_names_the_png(nac, tmp_pat
     assert not path.exists()
     render_structure(nac, size=64, path=path, ambient_occlusion=False)
     assert path.exists()
+
+
+def test_the_pov_refusal_of_occlusion_names_the_switch_that_draws_it(nac, tmp_path):
+    """POV-Ray's cast shadows are not ambient occlusion.  The scene draws it
+    through ``RIETX_RADIOSITY``, which the file is written with off."""
+    with pytest.raises(ValueError, match="RIETX_RADIOSITY"):
+        render_structure(nac, path=tmp_path / "nac.pov", ambient_occlusion=True)
+    path = tmp_path / "plain.pov"
+    render_structure(nac, path=path, size=64)
+    assert "#declare RIETX_RADIOSITY = off;" in path.read_text()
 
 
 def test_the_png_only_refusal_names_every_switch_it_refuses(nac, tmp_path):
