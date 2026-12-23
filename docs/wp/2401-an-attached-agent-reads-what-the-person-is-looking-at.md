@@ -157,6 +157,11 @@ The trial row is met as milestone session 3 states it.
   *Done.* § What the person sees, and how they withhold it. Main was merged in first
   (`0fea9f3af`). The pictures are on a [review page](https://github.com/yue-here/rietx-review/blob/9188382edb32f4461b64b4ac334cb61dd098e79d/2401/README.md), which asks one question.
 
+  *A fault found on the way, also on main.* With an agent attached to a series, coming back from
+  the Map to the Pattern graph raised a page error. A graph just rebuilt has no axis ends, and the
+  note box printed them. `Pattern.svelte` now reports no range until it has one.
+  `test_a_first_fit_starts_the_series_and_the_map_shares_its_zoom` failed before the fix.
+
   *Measured* (`[dev]` venv plus playwright, macOS arm64, Python 3.12): GATES
 
   *Gotchas.* The page reports nothing until it has read the settings, or a window opened with the
