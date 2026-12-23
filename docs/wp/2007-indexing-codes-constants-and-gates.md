@@ -1,6 +1,6 @@
 # WP-2007 — Indexing: its codes, constants and gates
 
-Milestone: generality · Status: 🔄 2026-12-23 — claimed by @yue-here (ghostshift runner): 104 more names cleared and 121 left; Mike's nine answers of 2026-12-23 are ruled and not built
+Milestone: generality · Status: 🔄 2026-12-23 — claimed by @yue-here (ghostshift runner): 104 more names cleared and 121 left (PR #2560); Mike's nine answers of 2026-12-23 are ruled and not built
 Track: The audits
 Depends on: 2001
 Priority: P3 2026-10-19 — 2001 closed, so nothing blocks it; provisional by declaration, so a verdict here already carries a caveat; several sessions
@@ -316,7 +316,7 @@ three help entries now match the messages they explain.
   characters, over its cap of 50 000. The text is shortened.
 - On the merged tree, eleven touched test files, the audit table's among them: 575 passed, 1 failed,
   1 skipped. The failure was the same cap, 109 over after a first trim. After the second trim,
-  `tests/test_manual.py` alone: MANUAL_COUNTS.
+  `tests/test_manual.py` and `tests/test_docs_consistency.py`: 125 passed, 1 skipped.
 - The whole fast suite was not run again on the merged tree, on the shift lead's word. The lead's next
   stack run covers it, and the slow suite is the lead's to start.
 - `python -m tests.reader_output` exits 0. The added tests cost 27.6 s over 11 functions.
