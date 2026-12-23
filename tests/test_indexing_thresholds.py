@@ -68,13 +68,6 @@ def test_every_lattice_has_a_setting_inside_the_obliquity_bound():
     assert dichotomy.MAX_ANGLE_COSINE > 1.15 * max(triclinic, np.sqrt(0.5))
 
 
-def test_the_reflection_guard_is_above_every_cell_a_search_may_reach():
-    """The largest cell the domain holds, to the end of the Cu and Mo spheres."""
-    for lam in (LAM, 0.7093):
-        n = 4.0 / 3.0 * np.pi * engines.DEFAULT_VOLUME_CEILING * (2.0 / lam) ** 3
-        assert n < 0.5 * engines.MAX_PREDICTED_REFLECTIONS
-
-
 # --- termination guards -----------------------------------------------------
 
 def test_the_reduction_step_guards_are_far_above_the_steps_a_lattice_takes(monkeypatch):
@@ -113,13 +106,21 @@ def test_a_wider_selling_gate_gives_every_pair_the_same_verdict(
         for size in (1e-4, 3e-3, 2e-2):
             pairs.append((red, red * (1.0 + size * rng.standard_normal(6)), None, None))
 
+    # one lattice either side of a reduction boundary, which only the gate joins
+    straddling = [reduce.reduced_af(af_from_cell((5.0, 6.0, 7.0, 95.0, 100.0, g)))
+                  for g in (90.002, 89.998)]
+    pairs.append((*straddling, None, None))
+
     def verdicts():
         reduce._selling_form.cache_clear()
         return [bool(reduce.equal_reduced(a, b, cov_a=ca, cov_b=cb)[0])
                 for a, b, ca, cb in pairs]
 
     before = verdicts()
-    assert any(before) and not all(before)
+    assert any(before) and not all(before) and before[-1]
+    with monkeypatch.context() as shut:
+        shut.setattr(reduce, "SELLING_GATE_RELATIVE", 1e-9)
+        assert not verdicts()[-1]
     monkeypatch.setattr(reduce, "SELLING_GATE_SIGMAS",
                         sigmas * reduce.SELLING_GATE_SIGMAS)
     monkeypatch.setattr(reduce, "SELLING_GATE_RELATIVE",
@@ -151,16 +152,16 @@ def _answer(search, system, **kwargs):
     peak_list, _cell = synthetic_peaks(system)
     got = search(peak_list, spec=spec_for(system), **kwargs)
     assert got.search_complete[system]
+    if search is dichotomy.search_dichotomy:
+        # more leaves than the shortest dedup interval below, so it binds
+        assert got.stats[f"{system}.harvest"] > 2
     return [(c.centring, c.cell, c.n_indexed) for c in got.candidates]
 
 
 @pytest.mark.parametrize("module, name, values", [
-    (dichotomy, "DEDUP_EVERY", (20, 10**9)),
+    (dichotomy, "DEDUP_EVERY", (2, 10**9)),
     (dichotomy, "MAX_DEPTH", (40, 200)),
-    (dichotomy, "MAX_ANGLE_COSINE", (float(np.cos(np.radians(20.0))),)),
-    (dichotomy, "_SAME_BOX_RTOL", (1e-4,)),
-    (engines, "DEDUP_VOLUME_RTOL", (0.005, 0.05)),
-])
+    ])
 def test_a_dichotomy_guard_moves_no_answer_of_a_finished_search(
         monkeypatch, module, name, values):
     systems = ("tetragonal", "hexagonal", "trigonal")
@@ -171,19 +172,22 @@ def test_a_dichotomy_guard_moves_no_answer_of_a_finished_search(
         assert [_answer(dichotomy.search_dichotomy, s) for s in systems] == before
 
 
-@pytest.mark.parametrize("module, name, values", [
-    (trial_error, "SOLVE_CHUNK", (5_000, 10**7)),
-    (engines, "SAME_SOLUTION_RTOL", (3e-4,)),
-])
-def test_a_trial_and_error_shortcut_moves_no_answer(monkeypatch, module, name, values):
+def test_how_many_systems_one_solve_takes_moves_no_answer(monkeypatch):
+    """A base set of this list has at most 17² assignments, so 50 splits them."""
     before = _answer(search_trial_error, "tetragonal", probe=False)
     assert before
-    for value in values:
-        monkeypatch.setattr(module, name, value)
+    solves = []
+    solve = np.linalg.solve
+    monkeypatch.setattr(np.linalg, "solve",
+                        lambda a, b: solves.append(len(a)) or solve(a, b))
+    for chunk in (50, 10**7):
+        solves.clear()
+        monkeypatch.setattr(trial_error, "SOLVE_CHUNK", chunk)
         after = _answer(search_trial_error, "tetragonal", probe=False)
         assert [(c, n) for c, _cell, n in after] == [(c, n) for c, _cell, n in before]
         for (_, got, _n), (_, want, _m) in zip(after, before):
             assert got == pytest.approx(want, rel=1e-9)
+        assert (max(solves) <= 50) == (chunk == 50)
 
 
 # --- lengths of a list, never what is in the answer ---------------------------

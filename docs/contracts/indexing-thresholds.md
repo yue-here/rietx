@@ -250,8 +250,9 @@ are 0.070-0.142 degrees from every lattice line.  Two carry it on SRM 1976a and
 one on #916's flat synthetic silicon (0.095 degrees off its line).
 
 Also 1.13 (WP-2007): two codes are withdrawn and one is narrowed; no threshold,
-grade or rank moves. ``INDEX_IMPURITY_LINES`` fired on every correct cell
-measured, so its count is read from ``PawleyValidation.unmatched_observed``.
+grade or rank moves. ``INDEX_IMPURITY_LINES`` fired on most correct cells
+of real patterns (10-188 lines, 0 on SRM 660c), so its count is read from
+``PawleyValidation.unmatched_observed``.
 ``INDEX_CELL_SYSTEMATIC_UNQUANTIFIED`` fired on every Bragg-Brentano run, and
 quoted one pattern's 85 ppm as every cell's error.
 ``PEAK_POSITION_PRECISION`` now fires on an assumed σ only, at ``info``; a

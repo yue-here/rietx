@@ -1233,10 +1233,11 @@ ROWS: tuple[Row, ...] = (
                   "group; lists them all and picks none")),
     Row("EXTINCTION_PRIOR_APPLIED", "code", tier=1, ambiguity=1,
         evidence=("fires exactly when the caller declared a prior (ExtinctionPrior, no "
-                  "default), and says what it removed, nothing included. The level rises to a "
-                  "warning when the class the data lead with was emptied or the density "
-                  "contradicts the declared Z by DENSITY_Z_TOLERANCE, whose own row carries "
-                  "that number; the filter moves no delta BIC")),
+                  "default) and a class was screened, and says what it removed, nothing "
+                  "included. The level rises to a warning when the class the data lead with "
+                  "was emptied, or when the declared density contradicts the declared Z or "
+                  "gives no whole Z, by DENSITY_Z_TOLERANCE, whose own row carries that "
+                  "number; the filter moves no delta BIC")),
     Row("EXTINCTION_SCREEN_FAILED", "code", tier=1, ambiguity=1,
         evidence=("a statement about the run: fires exactly when the prefit or reference fit "
                   "raised, or the lattice group predicts no reflection in the range; no class "
@@ -2102,10 +2103,11 @@ ROWS: tuple[Row, ...] = (
         evidence=("counts the candidates graded high and fires above one; lists them all and "
                   "picks none. The grade is the caveats', each with its own row")),
     Row("INDEX_NOT_VALIDATED", "code", tier=1, ambiguity=1,
-        evidence=("a statement about the run: fires exactly when no whole-pattern fit ran: no "
-                  "pattern or no instrument, validate=False, or a list refused before the "
-                  "search. Until WP-2007 the text said no pattern was supplied, whichever it "
-                  "was")),
+        evidence=("a statement about the run: fires exactly when result.validated is False: "
+                  "no pattern or no instrument, validate=False, or a list refused before the "
+                  "search. A run cut short before its first fit reads validated and is "
+                  "INDEX_BUDGET_EXHAUSTED's to report. Until WP-2007 the text said no pattern "
+                  "was supplied, whichever it was")),
     Row("INDEX_PANEL_REDUCED", "code"),
     Row("INDEX_PREDICTED_BUT_ABSENT", "code", tier=3, ambiguity=2,
         evidence=("warning; fires when a candidate's line screen counts a non-zero number of "
@@ -2893,9 +2895,11 @@ ROWS: tuple[Row, ...] = (
     Row("PEAK_KALPHA2_ALIAS", "code"),
     Row("PEAK_KALPHA2_RESIDUAL", "code"),
     Row("PEAK_LIST_TOO_SHORT", "code", tier=2, ambiguity=1,
-        evidence=("fires exactly when the list has fewer than PEAK_MIN_USABLE_LINES usable "
-                  "lines, the twenty de Wolff (1968) defines M20 on (that constant's row); "
-                  "states the count and moves nothing, the search included")),
+        evidence=("de Wolff (1968), J. Appl. Cryst. 1, 108, defines M20 on the first twenty "
+                  "lines, and DICVOL and TREOR search twenty by default (docs/practice.md, "
+                  "The search domain an indexing program starts from). Fires exactly under "
+                  "twenty usable lines, states the count and moves nothing, the search "
+                  "included")),
     Row("PEAK_NOT_SEPARABLE", "code"),
     Row("PEAK_NO_INTENSITY", "code", tier=1, ambiguity=1,
         response="info",
@@ -5985,15 +5989,13 @@ ROWS: tuple[Row, ...] = (
                   "partner")),
     Row("rietx.indexing.ambiguity.MAX_AMBIGUITY_INDEX", "constant", value=4),
     Row("rietx.indexing.ambiguity.MAX_DISCRIMINATING", "constant", tier="invariant", value=6,
-        evidence=("a cap on a list of where to look, nearest the range first; at 1, 6 and 40 "
-                  "the partners are the same (tests/test_indexing_thresholds.py)")),
+        evidence=("a cap on two lists of where to look: a partner's tie-breaking lines, "
+                  "nearest the range first, and the absent lines a supercell check names, "
+                  "lowest angle first. At 1, 6 and 40 the partners are the same "
+                  "(tests/test_indexing_thresholds.py); a check's verdict reads its counts, "
+                  "n_extra and n_seen, never the list")),
     Row("rietx.indexing.ambiguity.SUPERCELL_CHANCE_ALPHA", "constant", value=0.01),
-    Row("rietx.indexing.ambiguity.UNCANCELLABLE_METRIC_RTOL", "constant", tier=2, value=0.052335956242943835,
-        evidence=("sin(3 deg), the loosest of BRAVAIS_OBLIQUITIES with no factor added: the "
-                  "obliquity up to which a lattice symmetry counts is 3 deg by default in "
-                  "cctbx (iotbx.lattice_symmetry --delta) and 2 deg in DIALS "
-                  "(lattice_symmetry_max_delta), both read 2026-12-23, both Le Page's (1982) "
-                  "delta (docs/practice.md, The search domain an indexing program starts from)")),
+    Row("rietx.indexing.ambiguity.UNCANCELLABLE_METRIC_RTOL", "constant", value=0.052335956242943835),
     Row("rietx.indexing.ambiguity._DERIVATIVE_VOLUME_RTOL", "constant", tier="invariant", value=0.01,
         evidence=("skips a pair before _same_reduced_metric decides it on 0.5 % per "
                   "component; ten times the band pairs the same candidates over 108 parent "
@@ -6021,10 +6023,11 @@ ROWS: tuple[Row, ...] = (
                   "section 3.4.3.1.5, which describes the program); indexing programs count "
                   "for indexing (generality.md, 2026-12-22)")),
     Row("rietx.indexing.dichotomy.DEDUP_EVERY", "constant", tier="invariant", value=2000,
-        evidence=("bounds memory between two dedup passes; a pass every 20 leaves and none at "
-                  "all give the same cells (tests/test_indexing_thresholds.py). Twenty "
-                  "synthetic lattices, cubic to orthorhombic, with noise and lost lines, "
-                  "answer alike too wherever the search finished")),
+        evidence=("bounds memory between systems: a harvest above it is deduplicated once "
+                  "more, by the same rule the end of the search applies. At 2, which every "
+                  "list of the test passes, and at 1e9 the cells are the same "
+                  "(tests/test_indexing_thresholds.py). Monoclinic and triclinic are not "
+                  "tested")),
     Row("rietx.indexing.dichotomy.MAX_ANGLE_COSINE", "constant", tier=1, value=0.8660254037844387,
         evidence=("geometry: every lattice has a setting whose reciprocal angles have |cos| "
                   "at most 1/sqrt(2) (monoclinic C at worst; 0.5 for P), and 0.75 bounds 400 "
@@ -6032,11 +6035,14 @@ ROWS: tuple[Row, ...] = (
                   "(tests/test_indexing_thresholds.py)")),
     Row("rietx.indexing.dichotomy.MAX_ASSIGN_PASSES", "constant", value=4),
     Row("rietx.indexing.dichotomy.MAX_DEPTH", "constant", tier=1, value=60,
-        evidence=("a termination guard: the test that ends a box is its Q width, and 60 "
-                  "halvings is 1e-18 of the domain. At 40 and at 200 the cells are the same "
+        evidence=("a termination guard: the test that ends a box is its Q width, and a box "
+                  "that reaches the depth is refined as a leaf and not dropped. The free "
+                  "parameters share it, so 60 is 30 halvings each in tetragonal and 10 in "
+                  "triclinic. At 40 and at 200 the cells are the same "
                   "(tests/test_indexing_thresholds.py). Twenty synthetic lattices, cubic to "
-                  "orthorhombic, with noise and lost lines, answer alike too wherever the "
-                  "search finished")),
+                  "orthorhombic, answer alike too wherever the search finished "
+                  "(docs/wp/2007-batch/guard_sweep.py). Monoclinic and triclinic are not "
+                  "tested")),
     Row("rietx.indexing.dichotomy.MAX_GRID_BYTES", "constant", tier=3,
         evidence="an overflow ends the grid as MAX_GRID_CELLS' does, reported as "
                  "INDEX_SEARCH_INCOMPLETE 'outgrew a size cap'; finished units replay to "
@@ -6062,12 +6068,7 @@ ROWS: tuple[Row, ...] = (
         approved="2026-10-31",
         value=20000),
     Row("rietx.indexing.dichotomy.MAX_TRIAL_HKL", "constant", value=200000),
-    Row("rietx.indexing.dichotomy._SAME_BOX_RTOL", "constant", tier=1, value=0.001,
-        evidence=("a shortcut in front of the refinement: a second box refining from a metric "
-                  "already refined is skipped. Its exact limit is zero, and a tenth of it "
-                  "gives the same cells (tests/test_indexing_thresholds.py). Twenty synthetic "
-                  "lattices, cubic to orthorhombic, with noise and lost lines, answer alike "
-                  "too wherever the search finished")),
+    Row("rietx.indexing.dichotomy._SAME_BOX_RTOL", "constant", value=0.001),
     Row("rietx.indexing.engines.ANCHOR_LINES", "constant", value=5),
     Row("rietx.indexing.engines.CEILING_GRANULARITY_SECONDS", "constant", tier="invariant", value=10.0,
         evidence=("Read only by estimate_ceiling; it states the worst case and moves no "
@@ -6080,11 +6081,7 @@ ROWS: tuple[Row, ...] = (
                   "(test_the_stacked_dedup_groups_exactly_as_one_pair_at_a_time) asserts the "
                   "stacked pass builds the plain pass's groups with a match in the first "
                   "stack, the second, none, and the cache")),
-    Row("rietx.indexing.engines.DEDUP_VOLUME_RTOL", "constant", tier="invariant", value=0.01,
-        evidence=("skips the chi-squared equality test for a pair whose volumes already part "
-                  "them; at half of it and at five times it the cells are the same "
-                  "(tests/test_indexing_thresholds.py), and on 20 dichotomy and 16 "
-                  "trial-and-error lattices")),
+    Row("rietx.indexing.engines.DEDUP_VOLUME_RTOL", "constant", value=0.01),
     Row("rietx.indexing.engines.DEFAULT_BUDGET_SECONDS", "constant", value=30.0),
     Row("rietx.indexing.engines.DEFAULT_MAX_CANDIDATES", "constant", value=12),
     Row("rietx.indexing.engines.DEFAULT_MAX_D_AXIS", "constant", tier=2, value=25.0,
@@ -6134,12 +6131,7 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.indexing.engines.ENGINE_POOL_MULTIPLE", "constant", value=5),
     Row("rietx.indexing.engines.INLIER_DOF_MARGIN", "constant", value=4),
     Row("rietx.indexing.engines.INLIER_FRACTION", "constant", value=0.6),
-    Row("rietx.indexing.engines.MAX_PREDICTED_REFLECTIONS", "constant", tier=1, value=2000000,
-        evidence=("arithmetic: a crash guard at 48 MB of hkl. A cell at "
-                  "DEFAULT_VOLUME_CEILING has 7.3e4 reciprocal points in the whole Cu sphere "
-                  "and 7.5e5 in the Mo one, under half of it "
-                  "(tests/test_indexing_thresholds.py); a refused cell is dropped, never "
-                  "truncated")),
+    Row("rietx.indexing.engines.MAX_PREDICTED_REFLECTIONS", "constant", value=2000000),
     Row("rietx.indexing.engines.MEASURED_TYPICAL_SECONDS", "constant", tier="invariant", value=(4.0, 440.0),
         evidence=("Read only by estimate_ceiling, a pre-run estimate; it moves no search, "
                   "rank or grade. tests/test_indexing_ceiling.py "
@@ -6152,25 +6144,21 @@ ROWS: tuple[Row, ...] = (
                   "it changed and compares the results. The range was timed on Le Bail "
                   "validation fits, and Pawley ones have taken longer")),
     Row("rietx.indexing.engines.MIN_AGREEMENT", "constant", tier=3, value=2,
-        evidence=("agreement needs two engines, and three run by default. A candidate one "
-                  "engine found is graded low, stays in the list and says so (found_by, "
-                  "engines_disagree). In Mike's runs, dropping the floor where the clock cut "
-                  "the search let in many more wrong cells than true ones"),
-        grounds=("A label and not a refusal: the candidate keeps its place and its evidence. "
-                 "Ruled by Mike on #1059, answer 6, 2026-12-23. Provisional: looked at again "
-                 "once #2476's record of what the engines never entered is on main."),
+        evidence=("agreement needs two engines, and three run by default. It grades a "
+                  "candidate one engine found low (found_by and engines_disagree say so), "
+                  "ranks it below every agreed one, and sets off both retries when nothing "
+                  "agrees. In Mike's runs on #1059, dropping the floor where the clock cut "
+                  "the search let in more wrong cells than true ones"),
+        grounds=("Ruled by Mike on #1059, answer 6, 2026-12-23. A cell under the floor keeps "
+                 "its evidence, and only the reported cap can cut it. Provisional: looked at "
+                 "again once #2476's record of what the engines never entered is on main."),
         approved="2026-12-23"),
     Row("rietx.indexing.engines.PROVISIONAL_STREAM_TOP", "constant", tier="invariant", value=3,
         evidence=("a cap on what a unit_end event shows; its one reader is "
                   "provisional_payload, and the unit hands on the same candidates at 1 and at "
                   "3 (tests/test_indexing_thresholds.py)")),
     Row("rietx.indexing.engines.QUICK_TOTAL_BUDGET_SECONDS", "constant", value=120.0),
-    Row("rietx.indexing.engines.SAME_SOLUTION_RTOL", "constant", tier=1, value=0.001,
-        evidence=("a shortcut in front of the refinement: a solved metric already refined is "
-                  "skipped. Its exact limit is zero, and a third of it gives the same cells "
-                  "(tests/test_indexing_thresholds.py), and on 16 synthetic lattices, cubic "
-                  "to trigonal. Three times it moves the tail of three lists, so it is a "
-                  "ceiling and not a free choice")),
+    Row("rietx.indexing.engines.SAME_SOLUTION_RTOL", "constant", value=0.001),
     Row("rietx.indexing.engines.SEARCH_POOL_MULTIPLE", "constant", value=2),
     Row("rietx.indexing.engines.VALIDATION_RESERVE_FRACTION", "constant", tier=3, value=0.15,
         evidence=("WP-2011, quick on the final tree, cheapest-first validation, Pawley, one run "
@@ -6367,9 +6355,10 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.indexing.peaks.MIN_GROUP_POINTS", "constant", value=8),
     Row("rietx.indexing.peaks.TRIAL_GAP_STEPS", "constant", tier="invariant", value=3.0,
         evidence=("a misread step adds its own width over a FWHM to a look-elsewhere count of "
-                  "hundreds: at 1.5, 3 and 30 the count agrees to 1 % over a 90 deg range "
-                  "with three exclusions (tests/test_indexing_thresholds.py), and the bar's z "
-                  "moves with the logarithm of the count")),
+                  "hundreds: at 1.5, 3 and 30 the count agrees to 1 % over a 90 deg range of "
+                  "uniform step with three exclusions (tests/test_indexing_thresholds.py), "
+                  "and the bar's z moves with the logarithm of the count. A variable-step "
+                  "scan is not tested")),
     Row("rietx.indexing.peaks._LN2_8", "constant", tier=1, value=5.545177444479562,
         evidence="Arithmetic: FWHM² = 8 ln 2 σ² for a Gaussian"),
     Row("rietx.indexing.priors.CLASSIFY_ATOL_DEG", "constant", value=0.25),
@@ -6423,8 +6412,9 @@ ROWS: tuple[Row, ...] = (
         value=1e-05),
     Row("rietx.indexing.reduce.SELLING_GATE_RELATIVE", "constant", tier="invariant", value=0.05,
         evidence=("the same selector without covariances, ten times the rule it stands before "
-                  "(CELL_EQUALITY_RELATIVE); twice the gate gives 180 jittered pairs, joined "
-                  "and distinct, the same verdict (tests/test_indexing_thresholds.py)")),
+                  "(CELL_EQUALITY_RELATIVE); twice the gate gives 181 pairs, joined and "
+                  "distinct, the same verdict, and one of them straddles a reduction boundary "
+                  "and is lost with the gate shut (tests/test_indexing_thresholds.py)")),
     Row("rietx.indexing.reduce.SELLING_GATE_SIGMAS", "constant", tier="invariant", value=5.125289625962615,
         evidence=("selects which descriptions of b the chi-squared test is asked of, and "
                   "decides none: a pair passing chi-squared has every linear function of its "
@@ -6461,10 +6451,8 @@ ROWS: tuple[Row, ...] = (
         evidence=("Coelho (2003) section 3 draws its test lattices from 90 to 130 deg; in "
                   "monoclinic that lies between DICVOL06's BEMAX, 125 deg (card 3), and "
                   "GSAS-II's draw, to 140 deg (GSASIIindex.py rancell) (docs/practice.md, The "
-                  "search domain an indexing program starts from). In triclinic, three of the "
-                  "four vectors of a Selling-reduced basis meet at 90 deg or more pairwise, "
-                  "so no lattice is lost; GSAS-II draws those angles acute too, the dissent. "
-                  "A start only: no angle a fit reaches is refused")),
+                  "search domain an indexing program starts from). A start only: no angle a "
+                  "fit reaches is refused")),
     Row("rietx.indexing.svd.ANGLE_LO", "constant", tier=2, value=90.0,
         evidence=("Coelho (2003) section 3 draws its test lattices from 90 to 130 deg; "
                   "GSAS-II draws a random monoclinic beta from 90 deg (GSASIIindex.py "
@@ -6532,9 +6520,9 @@ ROWS: tuple[Row, ...] = (
         approved="2026-11-17",
         value=4000000),
     Row("rietx.indexing.trial_error.SOLVE_CHUNK", "constant", tier="invariant", value=200000,
-        evidence=("how many 3x3 to 6x6 systems one numpy call solves; at 5 000 and 1e7 the "
-                  "cells are the same (tests/test_indexing_thresholds.py), and on 16 "
-                  "synthetic lattices, cubic to trigonal")),
+        evidence=("how many small linear systems one numpy call solves, each on its own; at "
+                  "50, which splits every base set of the test's list, and at 1e7 the cells "
+                  "are the same (tests/test_indexing_thresholds.py)")),
     Row("rietx.indexing.workflow.ABSENT_SIGMA", "constant", value=3.0),
     Row("rietx.indexing.workflow.ABSENT_WINDOW_FWHM", "constant", value=0.5),
     Row("rietx.indexing.workflow.VALIDATION_METRIC_REL", "constant", value=0.01),
@@ -11667,8 +11655,8 @@ ROWS: tuple[Row, ...] = (
                   "printed conditions leave an absence out; moves nothing")),
     Row("EXTINCTION_FORBIDDEN_INTENSITY.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("names two readings besides the class itself (an impurity line, a hump) and "
-                  "where the result records the first; others exist, such as multiple "
-                  "diffraction. Picks none, and drops no class")),
+                  "the field that records the first (pawley.unmatched_observed_two_theta); "
+                  "others exist, such as multiple diffraction. Picks none, and drops no class")),
     Row("EXTINCTION_GROUPS_NOT_SEPARABLE.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("physics: one extinction symbol's groups share every position and absence, "
                   "so only facts outside the pattern or a structure solution separate them; "
@@ -11841,9 +11829,11 @@ ROWS: tuple[Row, ...] = (
                   "it names the standard that tells them apart. Until WP-2007 it told the "
                   "caller to correct the instrument")),
     Row("INDEX_SHIFT_FROM_PAIRS.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
-        evidence=("physics: harmonic pairs give a shift's size and cannot tell a constant "
-                  "from a cos theta one over a short range (Dong et al. 1999; "
-                  "indexing/pairs.py), so range or reference positions help; picks no cause")),
+        evidence=("physics: harmonic pairs give a shift's size and cannot choose between a "
+                  "constant and a cos theta one (Dong et al. 1999; indexing/pairs.py: "
+                  "corundum gave ten clustered pairs for each); reference positions measure "
+                  "the shift line by line, so it names them and picks no cause. Until WP-2007 "
+                  "it named a wider range, which corundum's 5-150 deg did not need more of")),
     Row("INDEX_SHIFT_MODEL_AMBIGUOUS.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("physics: cos theta and sin 2theta separate from a constant only at high "
                   "angle; gives the measured disagreement to carry until then and picks no "
@@ -12546,6 +12536,7 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.indexing.ambiguity.AMBIGUITY_DISCREPANCY_SLACK",
     "rietx.indexing.ambiguity.MAX_AMBIGUITY_INDEX",
     "rietx.indexing.ambiguity.SUPERCELL_CHANCE_ALPHA",
+    "rietx.indexing.ambiguity.UNCANCELLABLE_METRIC_RTOL",
     "rietx.indexing.consensus.CONSENSUS_CHECK_TOP",
     "rietx.indexing.diagnostics.WIDTH_MISMATCH_RATIO",
     "rietx.indexing.dichotomy.ACCEPT_SPACING_FRAC",
@@ -12553,14 +12544,18 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.indexing.dichotomy.MAX_ASSIGN_PASSES",
     "rietx.indexing.dichotomy.MAX_GRID_CELLS",
     "rietx.indexing.dichotomy.MAX_TRIAL_HKL",
+    "rietx.indexing.dichotomy._SAME_BOX_RTOL",
     "rietx.indexing.engines.ANCHOR_LINES",
+    "rietx.indexing.engines.DEDUP_VOLUME_RTOL",
     "rietx.indexing.engines.DEFAULT_BUDGET_SECONDS",
     "rietx.indexing.engines.DEFAULT_MAX_CANDIDATES",
     "rietx.indexing.engines.DEFAULT_UNKNOWN_SHIFT_DEG",
     "rietx.indexing.engines.ENGINE_POOL_MULTIPLE",
     "rietx.indexing.engines.INLIER_DOF_MARGIN",
     "rietx.indexing.engines.INLIER_FRACTION",
+    "rietx.indexing.engines.MAX_PREDICTED_REFLECTIONS",
     "rietx.indexing.engines.QUICK_TOTAL_BUDGET_SECONDS",
+    "rietx.indexing.engines.SAME_SOLUTION_RTOL",
     "rietx.indexing.engines.SEARCH_POOL_MULTIPLE",
     "rietx.indexing.engines.SearchSpec:budget_seconds",
     "rietx.indexing.engines.SearchSpec:k_sigma",

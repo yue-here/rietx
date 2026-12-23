@@ -1449,7 +1449,8 @@ def shift_from_pairs_diagnostic(shift) -> Diagnostic:
                  f"replicates, p = {p.p_value:.3f})." + named),
         where=[f"allowance = {shift.allowance_deg:.4f}° 2θ (measured)",
                f"best template = {shift.best}"],
-        suggestion="Extend the 2θ range if the cause matters.")
+        suggestion=("If the cause matters, pass reference positions from an "
+                    "internal standard or a known cell to assess_peak_list."))
 
 
 def refine_with_shift(fit, spec: SearchSpec, system: str, q_all: np.ndarray,

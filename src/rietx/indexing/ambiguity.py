@@ -465,8 +465,9 @@ def _same_reduced_metric(red_a: np.ndarray, red_b: np.ndarray) -> bool:
 SUPERCELL_CHANCE_ALPHA = 0.01
 #: Metric deviation up to which a lattice symmetry still counts when deciding
 #: which reflections an extinction could cancel (:func:`lattice_point_group`):
-#: the sine of the Bravais screen's loosest obliquity, 3°, so every symmetry that
-#: screen could report is counted.  Loose on purpose.  A pseudo-symmetric
+#: the sine of the Bravais screen's loosest obliquity, 3°.  Loose on purpose, but
+#: tighter than that screen: a two-fold at obliquity δ moves an element by about
+#: 2 sin δ, so a symmetry counts here up to about 1.5° (WP-2007).  A pseudo-symmetric
 #: lattice's near-special reflections are set aside with the special ones, since
 #: a space group of the higher symmetry could extinguish them too.
 UNCANCELLABLE_METRIC_RTOL = float(np.sin(np.radians(max(BRAVAIS_OBLIQUITIES))))

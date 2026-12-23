@@ -23,10 +23,10 @@
   "constants": 194,
   "constants_seen_by_audit_walk": 168,
   "constants_by_tier_now": {
-   "unaudited": 80,
-   "invariant": 21,
-   "2": 28,
-   "1": 30,
+   "unaudited": 85,
+   "invariant": 20,
+   "1": 27,
+   "2": 27,
    "3": 9,
    "None": 26
   },
@@ -90,7 +90,7 @@
    ],
    "sites": [
     {
-     "where": "src/rietx/indexing/diagnostics.py:1082",
+     "where": "src/rietx/indexing/diagnostics.py:1084",
      "level": "info",
      "function": "extinction_class_diagnostics",
      "guards": [
@@ -123,7 +123,7 @@
    ],
    "sites": [
     {
-     "where": "src/rietx/indexing/diagnostics.py:1059",
+     "where": "src/rietx/indexing/diagnostics.py:1061",
      "level": "warning",
      "function": "extinction_class_diagnostics",
      "guards": [
@@ -156,7 +156,7 @@
    ],
    "sites": [
     {
-     "where": "src/rietx/indexing/diagnostics.py:1197",
+     "where": "src/rietx/indexing/diagnostics.py:1199",
      "level": "info",
      "function": "extinction_diagnostics",
      "guards": [
@@ -192,7 +192,7 @@
    ],
    "sites": [
     {
-     "where": "src/rietx/indexing/diagnostics.py:1344",
+     "where": "src/rietx/indexing/diagnostics.py:1346",
      "level": "computed",
      "function": "_prior_diagnostic",
      "guards": [],
@@ -269,7 +269,7 @@
    ],
    "sites": [
     {
-     "where": "src/rietx/indexing/diagnostics.py:1136",
+     "where": "src/rietx/indexing/diagnostics.py:1138",
      "level": "warning",
      "function": "extinction_diagnostics",
      "guards": [
@@ -306,7 +306,7 @@
    ],
    "sites": [
     {
-     "where": "src/rietx/indexing/diagnostics.py:1070",
+     "where": "src/rietx/indexing/diagnostics.py:1072",
      "level": "info",
      "function": "extinction_class_diagnostics",
      "guards": [
@@ -315,7 +315,7 @@
      "constants_in_function": []
     },
     {
-     "where": "src/rietx/indexing/diagnostics.py:1252",
+     "where": "src/rietx/indexing/diagnostics.py:1254",
      "level": "warning",
      "function": "extinction_diagnostics",
      "guards": [
@@ -327,7 +327,7 @@
      ]
     },
     {
-     "where": "src/rietx/indexing/diagnostics.py:1161",
+     "where": "src/rietx/indexing/diagnostics.py:1163",
      "level": "warning",
      "function": "extinction_diagnostics",
      "guards": [
@@ -339,7 +339,7 @@
      ]
     },
     {
-     "where": "src/rietx/indexing/diagnostics.py:1169",
+     "where": "src/rietx/indexing/diagnostics.py:1171",
      "level": "warning",
      "function": "extinction_diagnostics",
      "guards": [
@@ -375,7 +375,7 @@
    ],
    "sites": [
     {
-     "where": "src/rietx/indexing/diagnostics.py:967",
+     "where": "src/rietx/indexing/diagnostics.py:969",
      "level": "error",
      "function": "index_diagnostics",
      "guards": [
@@ -444,7 +444,7 @@
    ],
    "sites": [
     {
-     "where": "src/rietx/indexing/engines.py:2514",
+     "where": "src/rietx/indexing/engines.py:2515",
      "level": "warning",
      "function": "budget_exhausted_diagnostic",
      "guards": [],
@@ -475,7 +475,7 @@
    ],
    "sites": [
     {
-     "where": "src/rietx/indexing/engines.py:2446",
+     "where": "src/rietx/indexing/engines.py:2447",
      "level": "info",
      "function": "candidates_truncated_diagnostic",
      "guards": [],
@@ -529,7 +529,7 @@
      ]
     },
     {
-     "where": "src/rietx/indexing/svd.py:668",
+     "where": "src/rietx/indexing/svd.py:670",
      "level": "error",
      "function": "search_svd",
      "guards": [
@@ -685,7 +685,7 @@
    ],
    "sites": [
     {
-     "where": "src/rietx/indexing/diagnostics.py:952",
+     "where": "src/rietx/indexing/diagnostics.py:954",
      "level": "warning",
      "function": "index_diagnostics",
      "guards": [
@@ -718,7 +718,7 @@
    ],
    "sites": [
     {
-     "where": "src/rietx/indexing/diagnostics.py:975",
+     "where": "src/rietx/indexing/diagnostics.py:977",
      "level": "warning",
      "function": "index_diagnostics",
      "guards": [
@@ -865,7 +865,7 @@
    ],
    "sites": [
     {
-     "where": "src/rietx/indexing/engines.py:2371",
+     "where": "src/rietx/indexing/engines.py:2372",
      "level": "warning",
      "function": "incomplete_diagnostic",
      "guards": [],
@@ -1036,7 +1036,7 @@
    ],
    "sites": [
     {
-     "where": "src/rietx/indexing/engines.py:2464",
+     "where": "src/rietx/indexing/engines.py:2465",
      "level": "info",
      "function": "single_engine_diagnostic",
      "guards": [],
@@ -1067,7 +1067,7 @@
    ],
    "sites": [
     {
-     "where": "src/rietx/indexing/diagnostics.py:886",
+     "where": "src/rietx/indexing/diagnostics.py:888",
      "level": "warning",
      "function": "candidate_diagnostics",
      "guards": [
@@ -1103,7 +1103,7 @@
    ],
    "sites": [
     {
-     "where": "src/rietx/indexing/diagnostics.py:986",
+     "where": "src/rietx/indexing/diagnostics.py:988",
      "level": "info",
      "function": "index_diagnostics",
      "guards": [
@@ -1171,7 +1171,7 @@
    ],
    "sites": [
     {
-     "where": "src/rietx/indexing/diagnostics.py:920",
+     "where": "src/rietx/indexing/diagnostics.py:922",
      "level": "warning",
      "function": "candidate_diagnostics",
      "guards": [
@@ -1207,7 +1207,7 @@
    ],
    "sites": [
     {
-     "where": "src/rietx/indexing/diagnostics.py:905",
+     "where": "src/rietx/indexing/diagnostics.py:907",
      "level": "warning",
      "function": "candidate_diagnostics",
      "guards": [
@@ -1307,7 +1307,7 @@
    ],
    "sites": [
     {
-     "where": "src/rietx/indexing/diagnostics.py:1183",
+     "where": "src/rietx/indexing/diagnostics.py:1185",
      "level": "info",
      "function": "extinction_diagnostics",
      "guards": [
@@ -2079,13 +2079,15 @@
   },
   {
    "name": "rietx.indexing.ambiguity.UNCANCELLABLE_METRIC_RTOL",
-   "where": "src/rietx/indexing/ambiguity.py:472",
+   "where": "src/rietx/indexing/ambiguity.py:473",
    "shape": "call:float",
    "value": "float(np.sin(np.radians(max(BRAVAIS_OBLIQUITIES))))",
    "n_numbers": 0,
    "walked_by_audit": true,
-   "cites": [],
-   "tier_now": 2,
+   "cites": [
+    "WP-2007"
+   ],
+   "tier_now": "unaudited",
    "read_by": [
     "indexing.ambiguity.lattice_point_group",
     "indexing.ambiguity.uncancellable"
@@ -2096,7 +2098,7 @@
    "proposed": 3,
    "evidence": "Derived with no free factor from reduce.BRAVAIS_OBLIQUITIES' loosest entry, 3 degrees (reduce.py:118, Le Page obliquities), so it inherits that tuple's tier; the tuple itself is not walked as a row of its own here and its 3 degrees are rietx's sweep, loose on purpose per the comment.",
    "question": "Is the 3 degree loosest obliquity of the Le Page sweep (reduce.py:118) a published default (Le Page 1982 uses a tolerance of the same order), which would make this tier 2 by derivation?",
-   "settles": ""
+   "settles": "Mike's: a comparison in the obliquity's own terms. The number is sin 3 deg, and a two-fold at obliquity d moves an element by 2 sin d, so it admits 1.5 deg and not the 3 deg its comment meant."
   },
   {
    "name": "rietx.indexing.consensus.CONSENSUS_CHECK_TOP",
@@ -2468,7 +2470,7 @@
    "cites": [
     "WP-1020"
    ],
-   "tier_now": 1,
+   "tier_now": "unaudited",
    "read_by": [
     "indexing.dichotomy._box_key"
    ],
@@ -2478,7 +2480,7 @@
    "proposed": 3,
    "evidence": "rietx's own pre-filter; tests/test_indexing_engines.py:813-840 holds that cells 20 tolerances apart hash apart and 0.1 apart hash together. A skipped leaf is skipped, not merged, so two cells within 0.1 % that a synchrotron chi-squared would separate are not both refined.",
    "question": "Is 1e-3 safely coarser than nothing the dedup would keep apart, given CELL_EQUALITY_CHI2 can separate cells far closer than this on synchrotron data?",
-   "settles": ""
+   "settles": "Mike's approval at tier 3, after a monoclinic list and the corundum pattern. It can hide a neighbouring start while the search reads complete; a tenth of it moved none of 20 synthetic lists (2026-12-23)."
   },
   {
    "name": "rietx.indexing.engines.MAX_PREDICTED_REFLECTIONS",
@@ -2488,7 +2490,7 @@
    "n_numbers": 1,
    "walked_by_audit": true,
    "cites": [],
-   "tier_now": 1,
+   "tier_now": "unaudited",
    "read_by": [
     "gui.session.index_ticks",
     "indexing.engines.reflection_ceiling_ok"
@@ -2499,7 +2501,7 @@
    "proposed": 1,
    "evidence": "A crash guard (the module docstring's 1.6 PiB case): two million triples is ~48 MB, and the comment says no legitimate cell in a bounded search reaches it. tests/test_indexing_engines.py:374 shows a runaway cell exceeds it; no test shows that every cell inside the default box (max_d_axis 25 Å) at the shortest bundled wavelength stays below it.",
    "question": "Should a test pin that the largest default-box cell at 11-BM NAC's 0.414 Å and its 2θ range predicts fewer than MAX_PREDICTED_REFLECTIONS, so the guard is shown never to refuse a reachable cell (engines.py:82)?",
-   "settles": ""
+   "settles": "A report when it refuses a cell. It counts the index box and not the sphere, so an oblique 20 A cell over a whole Mo sphere passes 2 million."
   },
   {
    "name": "rietx.indexing.engines.DEDUP_VOLUME_RTOL",
@@ -2509,7 +2511,7 @@
    "n_numbers": 1,
    "walked_by_audit": true,
    "cites": [],
-   "tier_now": "invariant",
+   "tier_now": "unaudited",
    "read_by": [
     "indexing.engines._dedup_admits",
     "indexing.engines._dedup_groups"
@@ -2520,7 +2522,7 @@
    "proposed": "invariant",
    "evidence": "A gate on comparisons whose answer is already known, measured to change no group: tests/test_indexing_engines.py:1369 (test_the_fast_dedup_groups_exactly_as_the_plain_pass) builds cousins inside the gate and twins the χ² merges across 0.6 % of volume and asserts every group, its order and members equal the plain pass.",
    "question": "The invariance rests on the χ² never merging two lattices more than 1 % apart in volume; is that bounded for a candidate with a very large cov_af, or should the test add one (engines.py:88)?",
-   "settles": ""
+   "settles": "A test with a candidate whose covariance is large, since its volume can differ by more than 1 % and still pass the equality test. On precise synthetic lists it moved none of 36 (2026-12-23)."
   },
   {
    "name": "rietx.indexing.engines.DEDUP_STACK_FIRST",
@@ -3091,7 +3093,7 @@
   },
   {
    "name": "rietx.indexing.engines.IDENTITY_CHANGE",
-   "where": "src/rietx/indexing/engines.py:1713",
+   "where": "src/rietx/indexing/engines.py:1714",
    "shape": "tuple",
    "value": "((1, 0, 0), (0, 1, 0), (0, 0, 1))",
    "n_numbers": 9,
@@ -3111,13 +3113,13 @@
   },
   {
    "name": "rietx.indexing.engines.SAME_SOLUTION_RTOL",
-   "where": "src/rietx/indexing/engines.py:1762",
+   "where": "src/rietx/indexing/engines.py:1763",
    "shape": "scalar",
    "value": "0.001",
    "n_numbers": 1,
    "walked_by_audit": true,
    "cites": [],
-   "tier_now": 1,
+   "tier_now": "unaudited",
    "read_by": [
     "indexing.engines.solution_key"
    ],
@@ -3127,11 +3129,11 @@
    "proposed": 3,
    "evidence": "Not shown invariant: indexing/CLAUDE.md § More rules records that solution_key's quantised key, claimed before scoring, lost a cubic-I truth and fired INDEX_DOMINANT_ZONE for two years (WP-1041). No test names the value.",
    "question": "Should an invariance or sweep test bound the 1e-3 grid against the corpus, since a dedup key claimed before scoring can fail with a wrong answer (engines.py:1681)?",
-   "settles": ""
+   "settles": "Mike's approval at tier 3, after a monoclinic list and the corundum pattern. A third of it moved none of 16 synthetic lists, and three times it moved three (2026-12-23)."
   },
   {
    "name": "rietx.indexing.engines.QUICK_TOTAL_BUDGET_SECONDS",
-   "where": "src/rietx/indexing/engines.py:2543",
+   "where": "src/rietx/indexing/engines.py:2544",
    "shape": "scalar",
    "value": "120.0",
    "n_numbers": 1,
@@ -3154,7 +3156,7 @@
   },
   {
    "name": "rietx.indexing.engines.VALIDATION_RESERVE_FRACTION",
-   "where": "src/rietx/indexing/engines.py:2583",
+   "where": "src/rietx/indexing/engines.py:2584",
    "shape": "scalar",
    "value": "0.15",
    "n_numbers": 1,
@@ -3179,7 +3181,7 @@
   },
   {
    "name": "rietx.indexing.engines.SEARCH_PRESET_INFO",
-   "where": "src/rietx/indexing/engines.py:2617",
+   "where": "src/rietx/indexing/engines.py:2618",
    "shape": "dict",
    "value": "{'quick': SearchPresetInfo(title='Quick (default)', description=f'All registered engines, all requested systems in SYSTEM_ORDER, with a whole-run ceiling of {QU",
    "n_numbers": 4,
@@ -3199,7 +3201,7 @@
   },
   {
    "name": "rietx.indexing.engines.MEASURED_VALIDATION_SECONDS",
-   "where": "src/rietx/indexing/engines.py:2686",
+   "where": "src/rietx/indexing/engines.py:2687",
    "shape": "tuple",
    "value": "(0.6, 44.0)",
    "n_numbers": 2,
@@ -3222,7 +3224,7 @@
   },
   {
    "name": "rietx.indexing.engines.MEASURED_TYPICAL_SECONDS",
-   "where": "src/rietx/indexing/engines.py:2697",
+   "where": "src/rietx/indexing/engines.py:2698",
    "shape": "tuple",
    "value": "(4.0, 440.0)",
    "n_numbers": 2,
@@ -3244,7 +3246,7 @@
   },
   {
    "name": "rietx.indexing.engines.CEILING_GRANULARITY_SECONDS",
-   "where": "src/rietx/indexing/engines.py:2708",
+   "where": "src/rietx/indexing/engines.py:2709",
    "shape": "scalar",
    "value": "10.0",
    "n_numbers": 1,
@@ -4563,12 +4565,14 @@
   },
   {
    "name": "rietx.indexing.svd.MAX_ITERATIONS",
-   "where": "src/rietx/indexing/svd.py:201",
+   "where": "src/rietx/indexing/svd.py:203",
    "shape": "scalar",
    "value": "20",
    "n_numbers": 1,
    "walked_by_audit": true,
-   "cites": [],
+   "cites": [
+    "WP-2007"
+   ],
    "tier_now": "unaudited",
    "read_by": [
     "indexing.svd.svd_iterate"
@@ -4579,11 +4583,11 @@
    "proposed": 3,
    "evidence": "Coelho (2003), J. Appl. Cryst. 36, 86-95: N_T1 = 20, the engine's published default; the corpus converges in 3-9 (svd.py:197-200). The 2026-12-22 generality judge: a printed iteration stop is the row's source and not tier 2. The row stays unaudited.",
    "question": "Does TOPAS's indexer use 20 by default, or is this a tier-3 row with a synthetic case that reaches the cap?",
-   "settles": "A synthetic case that reaches the cap. Coelho (2003) prints 20 as the maximum, which the judge took as the row's source and not as tier 2."
+   "settles": "A row for the cap on cases with known cells: how often it binds, what it saves, one synthetic case that reaches it, and a count at each firing (generality.md, A search heuristic closes on a benchmark). Then the judge can hold it at tier 3. It binds on 7 to 51 % of the calls in four finished synthetic searches; 10 and 40 each moved two of the four lists (2026-12-23). Coelho (2003) prints 20."
   },
   {
    "name": "rietx.indexing.svd.NC_NO_LO",
-   "where": "src/rietx/indexing/svd.py:206",
+   "where": "src/rietx/indexing/svd.py:208",
    "shape": "tuple",
    "value": "(1.0 / 3.0, 4.0)",
    "n_numbers": 3,
@@ -4604,7 +4608,7 @@
   },
   {
    "name": "rietx.indexing.svd.NC_NO_HI",
-   "where": "src/rietx/indexing/svd.py:206",
+   "where": "src/rietx/indexing/svd.py:208",
    "shape": "tuple",
    "value": "(1.0 / 3.0, 4.0)",
    "n_numbers": 3,
@@ -4625,7 +4629,7 @@
   },
   {
    "name": "rietx.indexing.svd.VOLUME_LADDER_RATIO",
-   "where": "src/rietx/indexing/svd.py:208",
+   "where": "src/rietx/indexing/svd.py:210",
    "shape": "scalar",
    "value": "1.1",
    "n_numbers": 1,
@@ -4645,7 +4649,7 @@
   },
   {
    "name": "rietx.indexing.svd.CONTROL",
-   "where": "src/rietx/indexing/svd.py:213",
+   "where": "src/rietx/indexing/svd.py:215",
    "shape": "dict",
    "value": "{'cubic': (1, 1), 'hexagonal': (10, 2), 'trigonal': (10, 2), 'tetragonal': (10, 2), 'orthorhombic': (200, 2), 'monoclinic': (200, 2), 'triclinic': (200, 3)}",
    "n_numbers": 14,
@@ -4665,7 +4669,7 @@
   },
   {
    "name": "rietx.indexing.svd.WEIGHT_EXPONENT",
-   "where": "src/rietx/indexing/svd.py:237",
+   "where": "src/rietx/indexing/svd.py:239",
    "shape": "scalar",
    "value": "4.0",
    "n_numbers": 1,
@@ -4686,7 +4690,7 @@
   },
   {
    "name": "rietx.indexing.svd.TRIM_RETRY",
-   "where": "src/rietx/indexing/svd.py:242",
+   "where": "src/rietx/indexing/svd.py:244",
    "shape": "scalar",
    "value": "1",
    "n_numbers": 1,
@@ -4702,11 +4706,11 @@
    "proposed": 3,
    "evidence": "rietx's own: it rescues qarr corundum (0 to 3293 convergences in 4000 starts) and costs zircon, zincite and bethanechol F, so it runs only after silence (svd.py:86-97).",
    "question": "",
-   "settles": "A row for the retry on cases with known cells: how often it binds, what it saves, one synthetic case that reaches it, and a count at each firing (generality.md, A search heuristic closes on a benchmark). Then the judge can hold it at tier 3."
+   "settles": "A row for the retry on cases with known cells: how often it binds, what it saves, one synthetic case that reaches it, and a count at each firing (generality.md, A search heuristic closes on a benchmark). Then the judge can hold it at tier 3. 2 moved no finished list of 16 (2026-12-23)."
   },
   {
    "name": "rietx.indexing.svd.MAX_BOX_INDEX",
-   "where": "src/rietx/indexing/svd.py:247",
+   "where": "src/rietx/indexing/svd.py:249",
    "shape": "scalar",
    "value": "40",
    "n_numbers": 1,
@@ -4726,7 +4730,7 @@
   },
   {
    "name": "rietx.indexing.svd.KAPPA_PROBES",
-   "where": "src/rietx/indexing/svd.py:251",
+   "where": "src/rietx/indexing/svd.py:253",
    "shape": "tuple",
    "value": "(24, 500.0)",
    "n_numbers": 2,
@@ -4742,11 +4746,11 @@
    "proposed": 3,
    "evidence": "rietx's own: the comment says 24 moves the window's endpoints by under one per cent, without naming the data; the window held the truth on all nine corpus datasets.",
    "question": "",
-   "settles": "A row for the volume window it places on cases with known cells: how often it binds, what it saves, one synthetic case that reaches it, and a count at each firing (generality.md, A search heuristic closes on a benchmark). Then the judge can hold it at tier 3."
+   "settles": "A row for the volume window it places on cases with known cells: how often it binds, what it saves, one synthetic case that reaches it, and a count at each firing (generality.md, A search heuristic closes on a benchmark). Then the judge can hold it at tier 3. 12 and 96 moved 5 and 4 of 20 synthetic lists, never the first cell (2026-12-23)."
   },
   {
    "name": "rietx.indexing.svd.KAPPA_VOLUME",
-   "where": "src/rietx/indexing/svd.py:251",
+   "where": "src/rietx/indexing/svd.py:253",
    "shape": "tuple",
    "value": "(24, 500.0)",
    "n_numbers": 2,
@@ -4762,11 +4766,11 @@
    "proposed": 3,
    "evidence": "rietx's own; kappa = N_c/V is volume-independent only to first order, and no test shows the window unmoved by the reference volume.",
    "question": "Is it answer-invariant if a test shows the window does not move between reference volumes?",
-   "settles": "A row for the volume window it places on cases with known cells: how often it binds, what it saves, one synthetic case that reaches it, and a count at each firing (generality.md, A search heuristic closes on a benchmark). Then the judge can hold it at tier 3."
+   "settles": "A row for the volume window it places on cases with known cells: how often it binds, what it saves, one synthetic case that reaches it, and a count at each firing (generality.md, A search heuristic closes on a benchmark). Then the judge can hold it at tier 3. 250 and 1000 moved 12 and 11 of 20 synthetic lists, never the first cell (2026-12-23)."
   },
   {
    "name": "rietx.indexing.svd.ANGLE_LO",
-   "where": "src/rietx/indexing/svd.py:254",
+   "where": "src/rietx/indexing/svd.py:256",
    "shape": "tuple",
    "value": "(90.0, 130.0)",
    "n_numbers": 2,
@@ -4786,7 +4790,7 @@
   },
   {
    "name": "rietx.indexing.svd.ANGLE_HI",
-   "where": "src/rietx/indexing/svd.py:254",
+   "where": "src/rietx/indexing/svd.py:256",
    "shape": "tuple",
    "value": "(90.0, 130.0)",
    "n_numbers": 2,
@@ -4806,7 +4810,7 @@
   },
   {
    "name": "rietx.indexing.svd.IMPURITY_CUT_DEG",
-   "where": "src/rietx/indexing/svd.py:260",
+   "where": "src/rietx/indexing/svd.py:262",
    "shape": "scalar",
    "value": "0.05",
    "n_numbers": 1,
@@ -4826,7 +4830,7 @@
   },
   {
    "name": "rietx.indexing.svd.ZERO_ERROR_LIMIT_DEG",
-   "where": "src/rietx/indexing/svd.py:271",
+   "where": "src/rietx/indexing/svd.py:273",
    "shape": "scalar",
    "value": "0.1",
    "n_numbers": 1,
@@ -4842,7 +4846,7 @@
    "proposed": 3,
    "evidence": "rietx's own: twice the 0.05 degrees Coelho (2003) says the strategy tolerates, and measured not to bind on SRM 660c (+0.033) or corundum (-0.067).",
    "question": "",
-   "settles": "A row for the clip on cases with known cells: how often it binds, what it saves, one synthetic case that reaches it, and a count at each firing (generality.md, A search heuristic closes on a benchmark). Then the judge can hold it at tier 3. Coelho (2003) section 2.3 calls a zero error above 0.1 deg too large and states no limit."
+   "settles": "A row for the clip on cases with known cells: how often it binds, what it saves, one synthetic case that reaches it, and a count at each firing (generality.md, A search heuristic closes on a benchmark). Then the judge can hold it at tier 3. Coelho (2003) section 2.3 calls a zero error above 0.1 deg too large and states no limit. 0.05 and 0.2 moved 9 and 6 of 20 synthetic lists, never the first cell (2026-12-23)."
   },
   {
    "name": "rietx.indexing.trial_error.BASE_INDEX_MAX",

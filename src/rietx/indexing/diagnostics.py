@@ -881,12 +881,14 @@ def candidate_diagnostics(cand) -> list[Diagnostic]:
         # below the lowest-ranked parent that refutes it, which is the last
         check = refuting[-1]
         chance = check.p0 * check.n_extra
+        relation = (f"is an index-{check.index} superlattice of" if check.index
+                    else "predicts more lines than")
         others = (f" {len(refuting) - 1} other candidate(s) refute it the same "
                   "way." if len(refuting) > 1 else "")
         out.append(Diagnostic(
             level="warning", code="INDEX_SUPERCELL_REFUTED",
-            message=(f"This lattice is an index-{check.index} superlattice of "
-                     f"the {check.parent_system} {check.parent_centring} "
+            message=(f"This lattice {relation} the "
+                     f"{check.parent_system} {check.parent_centring} "
                      f"candidate {_cell_str(check.parent_cell)} and ranks "
                      f"below it. Of the {check.n_extra} extra line(s) it "
                      f"predicts that no extinction could remove, "
@@ -977,8 +979,8 @@ def index_diagnostics(result) -> list[Diagnostic]:
             message=("No whole-pattern fit ran, so no candidate was tested "
                      "against the whole profile."),
             where=[f"{len(result.candidates)} candidate(s), none fitted"],
-            suggestion=("Pass data= and instrument= to index_pattern, and leave "
-                        "validate on.")))
+            suggestion=("To test the cells, index_pattern needs data=, "
+                        "instrument= and validate left on.")))
 
     missing = [s for s in SYSTEM_ORDER if s not in result.systems_searched]
     if missing:
@@ -1062,9 +1064,9 @@ def extinction_class_diagnostics(cand) -> list[Diagnostic]:
                      "position(s) this class could be tested at carry intensity "
                      "its own Pawley fit cannot account for."),
             where=where + [pairs],
-            suggestion=("Check those 2θ positions against IndexingResult's "
-                        "unmatched_observed for an impurity line before you "
-                        "drop the class. Declare an excess about a degree wide "
+            suggestion=("Check those 2θ positions against the candidate's "
+                        "pawley.unmatched_observed_two_theta for an impurity "
+                        "line before you drop the class. Declare an excess about a degree wide "
                         "as a HumpComponent in a Pawley pre-fit.")))
     if cand.n_absent and cand.n_testable == 0:
         out.append(Diagnostic(

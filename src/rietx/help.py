@@ -3978,8 +3978,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "The size of a systematic 2θ shift was measured from pairs of harmonic "
             "reflections in the peak list, with no reference positions. That size set "
             "the search window. The pair method fixes the amplitude but cannot name the "
-            "cause, because a zero-point shift and a specimen displacement look alike "
-            "over a short range. A wider 2θ range separates them."
+            "cause, because a zero-point shift and a specimen displacement agree on the "
+            "pairs about equally well. Reference positions, from an internal standard "
+            "or a known cell, can tell them apart."
         ),
     ),
     "INDEX_SHIFT_MODEL_AMBIGUOUS": HelpEntry(
@@ -4909,9 +4910,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "PEAK_LIST_TOO_SHORT": HelpEntry(
         title="Too few usable lines to index",
         description=(
-            "The list has fewer usable lines than an indexing search needs. The "
-            "classical figures of merit are also undefined below that count, which caps "
-            "confidence rather than refuting any cell. Widen the 2θ range or count "
+            "The list has fewer usable lines than the classical figures of merit are "
+            "defined on. It can still be searched. Those figures are left out of the "
+            "ranking, which caps confidence and refutes no cell. Widen the 2θ range or count "
             "for longer."
         ),
         anchor="reference/peaks.html#enough-lines-and-precise-enough",
