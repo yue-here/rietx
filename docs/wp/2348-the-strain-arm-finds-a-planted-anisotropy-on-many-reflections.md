@@ -1,9 +1,8 @@
 # WP-2348 — the strain arm finds a planted anisotropy on many reflections
 
-Milestone: unscheduled · Status: 🔄 2026-12-22 — PR #2123 carries Yue's ruling on the Y fallback; the trust-region constants still need audit rows
+Milestone: unscheduled · Status: ✅ 2026-12-23 — the arm names a planted direction or no pair at every range measured, and its step limits are audited (PRs #2123 and #PRNUM)
 Track: What fires, and what stays silent
 Depends on: —
-Priority: P2 2026-12-08 — a silent wrong verdict: a planted directional strain reads as none, or with its direction reversed, on a path a subset of fits run (a low-symmetry phase past about a thousand reflections)
 
 ## Goal
 
@@ -116,8 +115,6 @@ of a thousand reflections or more.
 solve right here first. A faster solve there is checked against this WP's
 fixture.
 
-### Inherited
-
 ## Non-goals
 
 - The solve's cost (WP-1335, #2104), beyond what equilibrating it changes.
@@ -174,6 +171,89 @@ range the issue measured.
 - `report/strain.py` (the arm), WP-1335 (its cost), WP-2004 (the 10⁶ cap).
 
 ## Handover log
+
+- **2026-12-23 (2nd entry)** — The fixed limits inside the directional-strain reading are now
+  named, measured and recorded, and this file closes. Each limit is needed: without them the
+  reading finds the planted direction in 3 of 48 simulated runs, and with them in 28. The other
+  20 runs name no direction, and none names a wrong one. That is mostly one structure's success:
+  26 of 28 runs on LaMnO₃, 2 of 12 on fluorapatite, none of 8 on acridine. No limit is a number
+  another program uses, and the record says so. No reading moved.
+
+  *Done.* The inline literals in `report/strain.py` are `_STEP_BROADEN_FWHM` (1.0),
+  `_STEP_NARROW_FWHM` (0.5), `_STEP_AMPLITUDE` (0.5) and `_SHARED_STEPS_MAX` (4, which had
+  borrowed `_GAUSS_NEWTON_ITERATIONS`). Each has a tier-3 row in `rietx._audit`. The help entries
+  of `StrainAnalysis.anisotropy` and `.detected` say that no ratio does not mean an isotropic
+  specimen, and `.anisotropy`'s names the three structures the limits were measured on.
+  `docs/practice.md` § How far one iteration may move a parameter gained TOPAS's width limits,
+  read from its Technical Reference. Three fast tests reach each limit.
+
+  *Measured* (`[dev]` venv, Windows 11, Python 3.12.16; `docs/wp/2348-probe/step_limits.py`).
+  ΔΛ, weights and report rows are bit-identical to main's on 15 fits: LaMnO₃ at 20°, 30° and
+  50°, fluorapatite, YBa₂Cu₃O₇ and acridine, each with the profile free and held, the brucite
+  injection, and CPD brucite and corundum. Of 48 planted runs, the planted axis was named in:
+
+  | limit | tighter | live | looser | none |
+  |---|---|---|---|---|
+  | broaden, 1 FWHM | 26 at 0.5, and 4 wrong | 28 | 28 at 2 | 29 |
+  | narrow, 0.5 FWHM | 34 at 0.25, and 1 reversed | 28 | 21 at 0.75 | 16 |
+  | amplitude, 0.5 | 18 at 0.25 | 28 | 33 at 0.75 | 17, and 1 wrong |
+  | shared steps, 4 | 27 at 1, 28 at 2 | 28 | 28 at 8 | — |
+
+  At 50° (one seed) narrow 0.25 and amplitude 0.75 also read a higher r² than the live values.
+
+  *Gates.* GATES
+
+  *Gotchas.* The reading on an overlapped pattern does not settle with more per-reflection
+  steps, so `_GAUSS_NEWTON_ITERATIONS` cannot take the tier-1 route WP-2004 planned (its
+  `### Inherited`). From a fit 10 to 30 times too broad the arm named a reversed pair, with
+  `detected` False. The shared steps stop once the width step is free, even where the amplitude
+  is still clipped; `/code-review` raised it, and it is unchanged from PR #2123.
+
+  *Review.* `/code-review high --fix` made 8 findings. Seven were taken: comments, a direct test
+  of `_bounded`, each limit lifted alone, and the TOPAS sentence. The eighth is the last gotcha.
+
+  *Settled by Claude*, checked blind, both picks agreed.
+  1. The values stay, under Rule 2 (development data). The alternative is narrow 0.25 or
+     amplitude 0.75, which scored better on these runs and would then have been chosen by them.
+     The check called it a lean. It found that the rows called all three values inherited. Only
+     the amplitude's was, and the width limits were new on 2026-12-09, so their rows now say so.
+  2. The help sentences, under `generality.md` § The rule, "Where three families do not exist",
+     over no text or the counts themselves. The check had two sentences corrected: overlap was
+     never isolated as the cause, and all three structures are named.
+
+  *Generality.* The judge read the rows twice. The first reading held `_SHARED_STEPS_MAX` and
+  sent the other three back over a misread TOPAS limit. The second, on the corrected rows,
+  is below. Its missing clauses were then added, and the two premise corrections above came
+  after it.
+
+  (Excerpt: each row's repeated "no threshold" line and restated counts are left out.)
+
+  > **All four rows are `holds`. None of the four constants sets the threshold of a warning or an automatic action.** I re-added every count from `s1`-`s4`, `h0`, `h2` and `h4`, and read the 50° values from `f1`, `f2`, `g1` and `g2`. No number in the rows is wrong. I ran nothing.
+  >
+  > `_STEP_AMPLITUDE` (0.5, tier 3): **`holds`.** The case for a limit is stronger. The case for 0.5 over 0.75 is only "not tuned on these runs", and the row now says so.
+  > - **Wrong statements:** none.
+  > - **Left out, worth a clause:** at 50° with the profile free, `detected` is False at 0.5 and True at 0.75 (`g1.log`). That is the plainest cost of keeping 0.5, and "a higher r2" does not show it.
+  > - **Weak evidence, not wrong:** corundum is a thin silent control. It names no pair because a width reached zero, which also silences patterns that do have a planted axis.
+  > - **Would change the verdict:** a run at 0.5 that names a wrong axis, or an independent dataset with a known direction where 0.5 is silent and 0.75 is right.
+  >
+  > `_STEP_BROADEN_FWHM` (1.0, tier 3): **`holds`.** Tier 3 is the right tier.
+  > - **Wrong statements:** none.
+  > - **Left out, worth a clause:** the 50° runs give only the result for 0.5. A limit of 2 was mixed there. "On the 48 runs" would be exact.
+  > - **Would change the verdict:** a pattern where the limit of 1 names a wrong axis and a looser one does not.
+  >
+  > `_STEP_NARROW_FWHM` (0.5, tier 3): **`holds`.** This limit has the strongest evidence of the three. It is also the value with the strongest competitor, 0.25, and the row now says so and says why it was not taken.
+  > - **Wrong statements:** none.
+  > - **Left out, worth a clause:** at 50° with the profile free, `detected` is True at 0.25 and False at 0.5 (`g1.log`).
+  > - **For whoever revisits this:** 0.25 beat 0.5 on the 48 runs and on both 50° patterns, with one reversed pair against it. If a dataset not used here becomes available, test this value first.
+  > - **Would change the verdict:** 0.25 naming the axis more often on data outside these runs, with no reversed pair.
+  >
+  > `_SHARED_STEPS_MAX` (4, tier 3): **`holds`, unchanged.** The code repeats a shared step only when the width step was held, never for the amplitude alone.
+  > - **Small imprecision:** "two on the planted 50 deg pattern" is the profile-held case. The free case needed one.
+  > - **Would change the verdict:** as before, an ordinary converged fit that reaches 4 shared steps and reads differently at 8.
+
+  *Next*: nothing here. WP-1335 makes the solve cheaper against this WP's fixture. WP-2004 holds
+  the arm's remaining untiered numbers, and a dataset not used here would test narrow 0.25 first.
+  The shift lead starts the branch's slow suite (`nightly.yml`, `scope=branch`) after syncing it.
 
 - **2026-12-23** — Merged with main again, after PR #2312 and the 23 pull requests of #2561.
   Every conflict was two additions side by side, or a line one side had removed. The

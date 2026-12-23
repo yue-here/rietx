@@ -74,7 +74,8 @@ open under the same track; neither tiers a gate.
   22. The rest named none, and none named a wrong axis. On one of the easier patterns (LaMnO₃ to
   20°, profile held) sixteen steps lost the axis in 5 of 8 noise seeds where four lost none. So the value is rietx's own (tier 3), and four is no worse than the others
   tried. WP-2348 tiered the extraction's step limits and left this row and
-  `_QUOTABLE_WEIGHT_FRAC` here. The extraction also holds inline numbers the table cannot
+  `_QUOTABLE_WEIGHT_FRAC` here. If a dataset with a known strain direction arrives, test
+  `_STEP_NARROW_FWHM` = 0.25 first: it beat 0.5 on these runs, 34 against 28. The extraction also holds inline numbers the table cannot
   see: `rcond=1e-6` in the per-reflection solve (WP-1335 replaces that solve),
   the 1e-6 step of its width derivative, `min_weight_frac` = 1e-6, and the quarter of the
   median that floors a weight in `_read`.
