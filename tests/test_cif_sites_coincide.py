@@ -271,11 +271,13 @@ def test_a_copys_moment_is_judged_under_the_closest_operation(tmp_path, m2, one_
     mirror, so the two disagree, and the exact one says what the copy is."""
     path = tmp_path / "mirror.mcif"
     path.write_text(_MIRROR.format(m2=m2), encoding="utf-8")
+    ions = {"Mn1": "Mn2+"}
     if one_orbit:
-        assert [a.label for a in structure_from_cif(path).phases[0].atoms] == ["Mn1"]
+        read = structure_from_cif(path, moment_ions=ions)
+        assert [a.label for a in read.phases[0].atoms] == ["Mn1"]
     else:
         with pytest.raises(magcif.MagCifError, match="two moments"):
-            structure_from_cif(path)
+            structure_from_cif(path, moment_ions=ions)
 
 
 _ROCKSALT_LABELLED = _ROCKSALT.replace("O1 O 0.5", "O1 O1 0.5")
