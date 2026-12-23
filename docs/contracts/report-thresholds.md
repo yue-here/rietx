@@ -308,8 +308,10 @@ radius is set.  The bump also carries PR #2248's two sample-broadening
 recorded.  No threshold moved.
 
 1.17 → 1.19 (WP-2004; 1.18 is taken by PR #2555): ``LeBailGap.ratio`` is
-measured on a partition that has settled, by a Le Bail stage's own stop and
-cap, where it ran five cycles from a flat start.  On patterns with heavy
+measured on a partition whose Rwp has settled, where it ran five cycles from
+a flat start.  ``LEBAIL_GAP_TOL`` (new, 0.001) is the share of the ratio the
+partition may predict it has still to gain, and the ratio was then within 0.5 %
+of its settled value on every partition traced.  The cap is a Le Bail stage's.  On patterns with heavy
 overlap it reads higher: 1.17 to 1.93 on a simulated 294-reflection pattern
 with one occupancy 15 % off.  ``LeBailGap.settled`` and
 ``StageReport.lebail_gap_settled`` are new and read ``False`` where a partition

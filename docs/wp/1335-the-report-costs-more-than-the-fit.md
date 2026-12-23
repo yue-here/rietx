@@ -122,9 +122,14 @@ choice.
 
 ### Inherited
 
-- **From WP-2004 (2026-12-23): the Le Bail gap now runs to a settled partition, and a cheaper
-  Newton step would pay for it.** The gap costs 0.03-2 s on the standards, 3-7 s at 1 106
-  reflections, where the rest of the report costs 43-63 s, and up to 131 s at 2 920 (Windows, loaded).
+- **From WP-2004 (2026-12-23): the Le Bail gap now runs until its ratio settles, and a cheaper
+  Newton step would pay for it.** The gap costs 0.03-5 s on the standards, 7-16 s at 1 100
+  reflections and 66-73 s at 2 900, where the rest of the report costs about 123 s (Windows, loaded).
+  - *The stop.* It ends once the solve predicts under 0.1 % of the ratio still to gain, three
+    iterations running (`report.schemas.LEBAIL_GAP_TOL`, `model.forward.LEBAIL_MISFIT_STREAK`). A
+    Le Bail stage's own stop took 187-250 s at 2 900 reflections for a ratio at most 0.44 % away.
+    A tighter setting buys little: at 0.02 % the ratio still stops up to 0.39 % low, because the
+    prediction itself reads low there.
   - *Where it goes.* On fluorapatite about 65 % of the solve is the sparse product that builds the
     Hessian, in `model/forward._newton_partition`. A dense BLAS product, timed in a scratch copy,
     takes fluorapatite from 1.9 to 0.8 s and gives the same ratio to 8 decimals. It is slower

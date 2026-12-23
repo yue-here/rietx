@@ -206,6 +206,15 @@ COLLECT_DATA_CONFIDENCE = 0.5
 #: put its own floor above a converged least-squares fit), which is why the
 #: notable test is on the ratio, never on rwp_lebail alone.
 LEBAIL_GAP_NOTABLE = 1.5
+#: the share of the ratio that the gap's partition may predict it has still to
+#: gain when it stops (``misfit_tol`` of
+#: :meth:`~rietx.model.forward.CompiledModel.lebail_update`).  The ratio is
+#: printed to two decimals and read against ``LEBAIL_GAP_NOTABLE``, so it is
+#: wanted to 0.5 %, half a unit of the second decimal at 1.  The prediction can
+#: read low, so it is asked for a fifth of that.  *(Chosen: WP-2004, 2026-12-23
+#: — over 504 partitions of up to 4 003 reflections, run on to their settled
+#: value, the ratio stopped at most 0.44 % off; at 0.002 it stopped 0.53 % off.)*
+LEBAIL_GAP_TOL = 1e-3
 
 #: Resolution-limited abstention flavour (WP-1057) — classification of an
 #: abstention *already decided* by the maturity gate; nothing here moves any
@@ -688,9 +697,11 @@ class LeBailGap(Base):
     inventory item of DESIGN.md § Outputs).
 
     **Convention.**  ``rwp_lebail`` is measured by running
-    :meth:`~rietx.model.forward.CompiledModel.lebail_update` until the
-    intensities settle, by the stop and cap a Le Bail stage uses
-    (``Stage.lebail_tol``, ``Stage.lebail_cycles``), with θ frozen at the
+    :meth:`~rietx.model.forward.CompiledModel.lebail_update` until this Rwp
+    settles: it predicts a further fall under ``LEBAIL_GAP_TOL`` of itself, and
+    ``ratio`` was then at most 0.44 % off its settled value on the 504
+    partitions traced (2026-12-23).  The cap is a Le Bail
+    stage's (``Stage.lebail_cycles``), and θ is frozen at the
     converged values — background, cell, zero, profile all held; only the
     per-hkl intensities move, seeded flat.
     No refinement runs, so this is the cheapest description the *positions
@@ -720,8 +731,8 @@ class LeBailGap(Base):
     ratio: float
     #: the cycles the partition ran, a Newton iteration counting as one
     n_cycles: int
-    #: did the partition meet its tolerance under its cap?  ``False`` means
-    #: ``ratio`` is not its settled value.  ``None`` where a fixed count was
+    #: did the partition meet its stop under its cap?  ``False`` means
+    #: ``ratio`` may be far below its settled value.  ``None`` where a fixed count was
     #: asked, and on a report written before the partition had a stop.
     #: Writer: :func:`rietx.report.layer0.lebail_gap`.
     settled: bool | None = None

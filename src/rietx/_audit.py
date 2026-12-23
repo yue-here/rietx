@@ -6930,6 +6930,22 @@ ROWS: tuple[Row, ...] = (
         evidence=("numerical floor: keeps a partitioned intensity positive so the next cycle's "
                   "share of the point is defined; ten orders under one count, and the partition's "
                   "value since before WP-1542 named it")),
+    Row("rietx.model.forward.LEBAIL_MISFIT_STREAK", "constant", tier=3, value=3,
+        evidence=("a numerical setting, read only where a caller asks for misfit_tol, which is "
+                  "the report's Le Bail gap: the Newton decrement predicts the Rwp still to "
+                  "gain, and it can dip while reflections are still leaving the floor. Over 504 traced partitions "
+                  "at misfit_tol 1e-3 two such dips came while the ratio was over 0.5 % short, "
+                  "each one iteration long. Stopping on one iteration ends up to 1.7 % off the "
+                  "settled ratio, on two 0.47 %, on three 0.44 %, on ten 0.39 %, so two would do "
+                  "and the third is a spare. An iteration costs 0.1-0.4 s at 2 900-4 000 "
+                  "reflections. tests/test_lebail_cycles.py::"
+                  "test_a_settled_misfit_stops_the_partition_after_a_streak checks the counting; "
+                  "no test holds a real dip (2026-12-23, Windows)"),
+        grounds=("Arithmetic accuracy (DESIGN-RULES Rule 5): it guards LEBAIL_GAP_TOL's bound "
+                 "against a prediction that reads low for one iteration. No dissenter found, "
+                 "since more iterations only cost time. Settled by Claude (generality judge: "
+                 "holds, 2026-12-23)."),
+        approved="2026-12-23", approved_by="checked"),
     Row("rietx.model.forward.LEBAIL_NEWTON_DECREMENT", "constant", tier="invariant",
         value=2e-9,
         evidence=("answer-invariant: the Newton decrement at which a Le Bail partition stops, "
@@ -9166,6 +9182,31 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.report.schemas.EXCHANGE_PARTNER_MIN_SIGNIFICANCE", "constant", value=5.0),
     Row("rietx.report.schemas.IMPURITY_SHIFT_CAP", "constant", value=0.3),
     Row("rietx.report.schemas.LEBAIL_GAP_NOTABLE", "constant", value=1.5),
+    Row("rietx.report.schemas.LEBAIL_GAP_TOL", "constant", tier=3, value=1e-3,
+        evidence=("a numerical setting: the relative fall in Rwp the gap's partition may predict "
+                  "it has still to come when it stops. Its use sets it: LeBailGap.ratio prints to "
+                  "two decimals (one in the summary) and is read against LEBAIL_GAP_NOTABLE, so "
+                  "0.5 %, half a unit of the second decimal at 1 and 0.0075 at 1.5, is what it is "
+                  "wanted to. The prediction is not a bound and can read low, so it is asked for "
+                  "a fifth of that. Against the same solve carried on to rounding, over 504 "
+                  "partitions (final fits and stage rungs: 8 standards, 11 round-robin fits, "
+                  "issue #740, BT-1 LaMnO3, simulated cells of 42 to 4 003 reflections, true "
+                  "structure and planted error), the ratio stops at most 0.44 % low and 0.02 % high, at most "
+                  "0.035 % off on the measured patterns; at 0.002 it stopped 0.53 % low. 186 of "
+                  "them chose the value, and the rest, up to 4 003 reflections, are at most "
+                  "0.42 % off. All are development data, and the reference is the solve's own "
+                  "fixed point, so this verifies and validates nothing. At 2 900 reflections "
+                  "it takes 26-39 % of the time of Stage.lebail_tol's stop (66 of 250 s, 73 of "
+                  "187 s; loaded Windows PC, "
+                  "2026-12-23). tests/test_fitreport_layers.py::"
+                  "test_the_gap_stops_within_its_bound_where_peaks_crowd"),
+        grounds=("Arithmetic accuracy (DESIGN-RULES Rule 5): the ratio is held as accurately as "
+                 "it is read, and the report spends no wait past that. It moves no threshold, no "
+                 "fit and no intensity. A ratio within 0.5 % of 1.5 can fall on the other side of "
+                 "it (one simulated fit of 46, 1.50004). Dissent: a refiner who "
+                 "wants the intensities settled runs a Le Bail fit, whose stop is unchanged. "
+                 "Settled by Claude (generality judge: holds, 2026-12-23)."),
+        approved="2026-12-23", approved_by="checked"),
     Row("rietx.report.schemas.MAGNETIC_WIDTH_MIN_REFLECTIONS", "constant", value=2),
     Row("rietx.report.schemas.MAGNETIC_WIDTH_MOMENT_SHIFT_SIGMA", "constant", value=1.0),
     Row("rietx.report.schemas.MAGNETIC_WIDTH_PURITY", "constant", value=0.05),
@@ -10424,9 +10465,8 @@ ROWS: tuple[Row, ...] = (
                   "same number stopped partitions short of the fixed point, by up to 0.91 sigma "
                   "on LaMnO3, and FAP failed bar 1 at 1.23; "
                   "tests/test_lebail_cycles.py, WP-2316, 2026-11-29, macOS arm64; the report's "
-                  "Le Bail gap stops here too (WP-2004), its ratio within 1e-4 of the fixed "
-                  "point's on one simulated 294-reflection pattern: tests/test_fitreport_layers.py::"
-                  "test_the_lebail_gap_is_the_settled_partitions"),
+                  "Le Bail gap reads an Rwp and no intensity, and stops earlier on "
+                  "report.schemas.LEBAIL_GAP_TOL in 344 of 504 partitions (WP-2004)"),
         grounds=("B11 (ruled 2026-10-19): repeat until the intensities stop changing, with a cap.  "
                  "The method, a Newton solve of the partition's fixed point, is the maintainer's "
                  "ruling of 2026-11-29 (WP-2316 angle 5), the date below; he approved 1e-7 "

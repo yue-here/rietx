@@ -1,6 +1,6 @@
 # WP-2004 — The FitReport reasons for the caller: its gates, actions and thresholds
 
-Milestone: generality · Status: 🔄 2026-12-23 — the Le Bail gap reads a settled partition (PR #2563); every unaudited report constant has a proposed tier (`2004-batch/rows.json`), and the batch to the maintainer is next
+Milestone: generality · Status: 🔄 2026-12-23 — the Le Bail gap stops once its ratio has settled (PR #2563); every unaudited report constant has a proposed tier (`2004-batch/rows.json`), and the batch to the maintainer is next
 Track: The audits
 Depends on: 2002, 2003
 Priority: P2 2026-12-20 — the inventory is in `2004-batch/`; the tiering and the batch to the maintainer are next, and the version bump waits on this WP's own demotions
@@ -303,6 +303,63 @@ split) and the version bump's diff.
   J. Appl. Cryst. 32, 36–50; Kass & Raftery (1995); Schwarz (1978).
 
 ## Handover log
+
+### 2026-12-23 (later) — the Le Bail gap stops once its ratio has settled (ghostshift runner, PR #2563)
+
+The entry below ran the comparison until every free peak height had settled. That took 187-250 s on
+a pattern of 2 900 reflections, longer than the rest of the report (123 s). The report prints one
+ratio from it, to two decimals at most. It now stops once that ratio has settled, in 26-39 % of the
+time, and the ratio was within 0.5 % of the settled value on every pattern traced.
+
+**Done.**
+- `CompiledModel.lebail_update(misfit_tol=...)` stops a partition on its Rwp. Only the report's gap
+  asks for it, so no Le Bail fit moves.
+- `report.schemas.LEBAIL_GAP_TOL` = 0.001 and `model.forward.LEBAIL_MISFIT_STREAK` = 3, each with an
+  audit row. The cap and `settled=False` at the cap are unchanged.
+
+**The rule.** The solve already computes how much its next full step would lower χ² (the Newton
+decrement). Half of that over χ² is the relative fall in Rwp still to come. The partition stops when
+this is under 0.1 % for three iterations running. A small step is never read as convergence: on the
+2 903-reflection pattern the ratio stayed 75-78 % low for 45 iterations of tiny steps, and the
+prediction stayed at 50-59 % throughout.
+
+**Measured** (2026-12-23, Windows, Python 3.12, `[dev]`, a loaded PC). 504 partitions, from final fits
+and from the report at each stage, were run on until the solve could move no further:
+
+| Pattern | Reflections | Settled ratio | Stopped, off by | Time to a stage's stop → now |
+|---|---|---|---|---|
+| Standards and round robin, 251 states | 18-329 | – | at most 0.035 % | 105 → 99 s in all |
+| simulated, true structure | 294 | 1.045 | 0.000 % | 0.5 → 0.5 s |
+| simulated, one occupancy 15 % off | 294 | 1.928 | −0.016 % | 0.5 → 0.4 s |
+| simulated, true structure | 1 091 | 1.145 | −0.044 % | 25 → 15 s |
+| simulated, one occupancy 15 % off | 1 091 | 6.037 | −0.074 % | 23 → 16 s |
+| simulated, true structure | 2 904 | 1.361 | −0.44 % | 250 → 66 s |
+| simulated, one occupancy 15 % off | 2 903 | 10.60 | −0.33 % | 187 → 73 s |
+| simulated, true structure | 4 003 | 1.508 | −0.42 % | 316 → 105 s |
+| simulated, one occupancy 15 % off | 4 003 | 13.23 | −0.38 % | 274 → 133 s |
+
+- *What a tighter setting buys.* At 0.02 % and three iterations the worst case is still 0.39 % low.
+- *One iteration is not enough.* It stopped the 4 003-reflection pattern 1.7 % low.
+- *A rigorous bound* on the distance left (the dual of the same convex problem) reads 12 to over
+  1 000 times too large at 294 reflections, so it would save nothing.
+- *The 1.5 sentence.* One simulated fit of 46 sits at 1.50004 and stops just under 1.5.
+- **A true structure can cross 1.5.** The 4 003-reflection one settles at 1.51, which corrects the
+  entry below ("no fit with its true structure crosses 1.5"). The likely cause is that free heights
+  outnumber the 3 500 points and fit noise. `LEBAIL_GAP_NOTABLE` is in the batch to the
+  maintainer, and this belongs beside it.
+
+**Settled by Claude 2026-12-23**, under DESIGN-RULES Rule 5 *Arithmetic accuracy*: the stop, over the
+alternatives above and over leaving a Le Bail stage's own.
+
+**Generality** (the judge's verdicts). `LEBAIL_GAP_TOL`: **holds**. `LEBAIL_MISFIT_STREAK`: **holds**,
+though two iterations would do. The changed evidence of `StageSpec:lebail_tol`: **holds**. It asked
+for a two-sided error, for the choice and check patterns to be told apart, and for no claim of a
+bound. *Author:* all done.
+
+**Tests** (Windows, `[dev]`). One fast test and two slow rows added. Nine touched files, fast: 528
+passed, 1 skipped, and one red on a statistic not set as mathematics in the theory page; fixed, and
+the manual, audit and docs files re-run at 148 passed, 1 skipped. Slow report and Le Bail rows: 16
+passed. The whole suite was not run on this change.
 
 ### 2026-12-23 — the Le Bail gap reads a settled partition (ghostshift runner, PR #2563)
 
