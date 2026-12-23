@@ -1,6 +1,6 @@
 # WP-2411 — a series' graphs get the width they need, watched or not
 
-Milestone: gui-overhaul · Status: 🔄
+Milestone: gui-overhaul · Status: 🔄 2026-12-23 — measured and surveyed; the split waits on the maintainer (PR #2552)
 Depends on: 2410 soft (the tab strips, whose icons take part of the graphs' width)
 Priority: P3 2026-12-21 — a drag fixes it for one window, and no number is at stake
 
@@ -95,7 +95,7 @@ dragged, which wins as it does now.
   view's table, and that is now measured. Map needs 668 px and gets 443 in a 1228 px window, while the
   run table uses 516 of its 785 px during a run. Three smaller faults are in the graphs' own drawing,
   and no division cures them. The reported key over a title could not be made to happen again. Nothing
-  in the window has changed. PR #PRNUM, docs only.
+  in the window has changed. PR #2552, docs only.
 
   *Done:* tasks 1 and 2, and the pictures of task 3. The numbers are in § Context, the survey is in
   `docs/practice.md`.
