@@ -1118,7 +1118,8 @@ def _unsupported_suggestion(lone: bool, shared: bool) -> str:
                  "profile interval on |Σ occ·m| on each of its moduli's rows "
                  "(RefinedParameter.interval), which also stays at m ≥ 0. "
                  "A profile of one modulus is no limit on the position's "
-                 "moment. Where a row carries no interval, its note says why.")
+                 "moment. A row with no interval has none to quote: none was computed "
+                 "for it.")
     return text
 
 

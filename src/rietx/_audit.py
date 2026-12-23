@@ -2312,8 +2312,9 @@ ROWS: tuple[Row, ...] = (
         responds=("quote no value ± esd for the named moduli; read each moment as "
                   "unsupported. As a limit, quote Refinement.profile_interval's upper end "
                   "for a lone modulus, and for a shared position the upper end of the "
-                  "interval on |sum occ*m| that each of its moduli's rows carries "
-                  "(RefinedParameter.interval), never a profile of one modulus"),
+                  "interval on |sum occ*m| that each of its moduli's rows carries where "
+                  "one was computed (RefinedParameter.interval), never a profile of "
+                  "one modulus"),
         evidence=("physics: the magnetic intensity goes as m^2, so the modulus column vanishes "
                   "at m = 0 and the esd's linearisation fails near it (Hamilton 1965); #1075 "
                   "measured value +- 1.96 esd covering a zero moment 0.745 at nominal 0.95, "
@@ -2329,7 +2330,8 @@ ROWS: tuple[Row, ...] = (
                   "past COSITED_SUPPORT_DELTA_CHI2 (its own row; the cut was measured on "
                   "synthetic Fe3+/Cr3+ pairs on a P 1 cell and four MAGNDATA k = 0 "
                   "entries read by rietx, and misses a real 0.5 mu_B moment in 15 of 100 "
-                  "synthetic fits of one family, see that row). That reading is kind 2, "
+                  "synthetic fits of one family over 8-130 deg and in all 171 with only "
+                  "the satellites below 35 deg, see that row). That reading is kind 2, "
                   "not 1: the usual per-parameter Student t test on value/esd would keep the "
                   "esd ratio (Hamilton 1965, sec. 4, which prefers the refit where R is "
                   "non-quadratic, Ex. 3); a refit test reads the rise of chi2 with the moment "
@@ -8451,7 +8453,7 @@ ROWS: tuple[Row, ...] = (
                   "moments 3 of 400. Every one of those figures is for a true moment of zero. "
                   "A real moment missed: on one family only, a synthetic Fe3+/Ru5+ pair at "
                   "k = (0 0 1/2) with a true 0.5 mu_B, 85 of 100 fits were supported over "
-                  "8-130 deg 2theta (15 of 100 missed), and none when only the satellites "
+                  "8-130 deg 2theta (15 of 100 missed), and 0 of 171 when only the satellites "
                   "below 35 deg were in range, the zero-sum null being met by large opposed "
                   "moduli; not measured on any other pair, cell or wavelength. Not applied to a single site, where the esd ratio read "
                   "truth 0 as supported on 21 of 2000 fits (2026-12-10): a follow-up"),
@@ -8459,7 +8461,9 @@ ROWS: tuple[Row, ...] = (
                  "(report.magnetic.position_supported). Dissent named: Self & Liang's "
                  "section 4 reads a mixed null by its largest component, chi-squared with "
                  "the position's DOFs. Ruled by Mike on PR #1725, 2026-12-10 (card 3 of "
-                 "the review), on the measurements above."),
+                 "the review), on the zero-moment measurements above; the figures for a real "
+                 "moment were added in round 6 of #1725 (2026-12-22) and are not part of "
+                 "that ruling."),
         approved="2026-12-10", approved_by="maintainer"),
     Row("rietx.report.schemas.CONTENTS_MIN_INTENSITY_SHARE", "constant", value=0.5),
     Row("rietx.report.schemas.CONTENTS_MIN_REGIONS", "constant", value=4),
