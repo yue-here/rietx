@@ -1,8 +1,8 @@
 # WP-2401 — an attached agent reads what the person is looking at
 
 Milestone: agent-access · Status: 🔄 2026-12-23 — claimed by @yue-here (ghostshift)
-Depends on: WP-2398, on draft PR #2413 (the agent panel)
-Priority: P3 2026-12-20 — was P2, a piece the milestone was opened for (its session 3); down a rung while WP-2398, which owns the same files, is unmerged
+Depends on: WP-2398 ✅ (the agent panel, PR #2413)
+Priority: P3 2026-12-20 — was P2, a piece the milestone was opened for (its session 3); down a rung while WP-2398, which owns the same files, was unmerged
 
 ## Goal
 
@@ -22,18 +22,13 @@ point", names this work.
 spoke of. One asked the server for `/api/state`, which does not exist. WP-2390 § The facts: what
 the person has zoomed or selected is in the page alone.
 
-**What WP-2398 builds, and what it leaves.** WP-2398 (the agent panel, draft PR #2413, claimed by
-another shift on 2026-12-20) gives a note from the person a `two_theta` field: the 2θ range in
-view when the note was sent, or `None` at full zoom (`attached.py`'s note class on that branch).
-That covers a range the person sends with words. It leaves two things, which are this WP:
+**What WP-2398 built, and what it leaves** (checked on `87bb88cb1`). A note from the person
+carries `Reply.two_theta`: the 2θ range in view when it was sent, or `None` at full zoom. That
+covers a range the person sends with words, in the window's own box. Two things are left:
 
-- **The selection.** A note carries no row: a selected reflection, peak, phase, atom or
-  parameter. Session 3 says "range or row".
+- **The selection.** A note carries no row: a selected peak, atom, parameter or point.
 - **A read without a note.** `print(live)` and `AttachedGui` say nothing of the current view. An
   agent the person asked in a terminal, beside the window, cannot see what they are looking at.
-
-Check both against WP-2398 as merged before starting. That PR may have grown since this was
-written.
 
 **The seams** (read on `ac75008a5`): `src/rietx/gui/attached.py` (`AttachedGui`, its `__str__`),
 `src/rietx/gui/session.py` (`GuiSession`), the route table in `src/rietx/gui/server.py`, and the
@@ -62,7 +57,7 @@ debounce time, that number is new judgement and is recorded as such.
 
 ## Tasks
 
-- [ ] Re-read WP-2398 as merged. Strike from this file whatever it built.
+- [x] Re-read WP-2398 as merged. Strike from this file whatever it built.
 - [ ] The page tells the server the 2θ range in view and the current selection. The server keeps
       the last report in memory.
 - [ ] `AttachedGui` returns it, and `print(live)` says it in one line.
