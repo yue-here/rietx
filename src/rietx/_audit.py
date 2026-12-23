@@ -5193,9 +5193,9 @@ ROWS: tuple[Row, ...] = (
                   "test_representation_tolerances.py::test_the_default_cell_decides_a_class_where"
                   "_no_cell_is_given: for hematite's Fe site at k = 0 and d_min 1.5 A, S1(a) and "
                   "S4(a) are one powder class on the 5 A stand-in cell (15 shells) and two on a 6"
-                  " A one (23 shells). On hematite's own cell (5.036, 13.749 A, z = 0.35534; 37 "
-                  "shells) they are two, so the stand-in gives the wrong answer there. Seven "
-                  "other sets keep their classes from 3 to 10 A (measured apart)")),
+                  " A one (23 shells). On hematite's own cell (5.036, 13.749 A; 37 shells) they "
+                  "are two, so the stand-in gives the wrong answer there. Seven other sets keep "
+                  "their classes from 3 to 10 A (measured apart)")),
     Row("rietx.crystallography.magnetic.isotropy.DUAL_AFTER_RESTART", "constant", tier="invariant", value=1,
         evidence=("answer-invariant for the verdict: a certificate that passes its gate and a "
                   "restart that reproduces the draw exclude each other, so which is tried first "
@@ -5238,9 +5238,9 @@ ROWS: tuple[Row, ...] = (
                   "size, and _dark_shells as the fit calls it is an absolute floor, a share of "
                   "max(1, the stack's largest). tests/test_representation_tolerances.py::test_nea"
                   "r_a_special_position_the_intensity_cut_decides_a_class: 3e-4 off the origin of"
-                  " P m -3 m two S8 families are one class at 1e-9 and two at 1e-8. 1e-4 off it "
-                  "they are two at 1e-13, 1e-9 and 1e-8 alike (measured apart), so a smaller "
-                  "number is not the repair")),
+                  " P m -3 m two S8 families are one class at 1e-9 and two at 1e-8, with only "
+                  "that floor moved. 1e-4 off it they are two at 1e-13, 1e-9 and 1e-8 alike "
+                  "(measured apart), so a smaller number did not repair that case")),
     Row("rietx.crystallography.magnetic.isotropy.AMPLITUDE_RANK_FLOOR", "constant", tier=3,
         value=1e-07,
         evidence=("a relative singular-value floor that decides a rank: solve_magnetic's ΔBIC k, "
@@ -5326,20 +5326,21 @@ ROWS: tuple[Row, ...] = (
                   "same children at Gamma, R, X and M, no false DISTORTION_CHILD_LARGER); "
                   "tests/test_distortion_candidates.py::test_a_tolerance_at_the_probe_scale_finds_extra_operations its positive arm")),
     Row("rietx.crystallography.magnetic.isotropy._SPAN_GAP", "constant", value=(1e-12, 1e-06),
-        evidence=("waits on the magnetic path's owner: its lower edge decides whether a pair "
-                  "reads unresolved or proved-not. The guard only withholds a certificate, and no"
-                  " class moved with either edge. Lower edge: tests/test_representation_tolerance"
-                  "s.py::test_the_span_guard_decides_a_status_at_its_lower_edge has a real "
-                  "singular value at 3.7e-12, where nine pairs read unresolved at 1e-12 and "
-                  "proved-not at 1e-11; 1e-2 off the position the six of them compared read "
-                  "proved-not at the shipped edge (measured apart). Upper edge: it follows from "
-                  "ISOTROPY_ATOL, since a direction kept at r carries a leak of about 1e-15/r and"
-                  " a leak over 1e-8 reads as proof, so r must stay above 1e-7; tests/test_repres"
-                  "entation_tolerances.py::test_the_span_guard_moves_no_class_until_it_is_gone "
-                  "holds every verdict at 1e-7 and 1e-4, and with no gap the class splits on a "
-                  "direction the draws reproduce. tests/test_magnetic_isotropy.py::test_a_stack_w"
-                  "ith_no_gap_at_the_rank_cut_gives_no_subspace_certificate holds a synthetic "
-                  "value and a near-special family set inside it to None")),
+        evidence=("waits on the magnetic path's owner: each edge decides whether a pair reads "
+                  "unresolved or proved-not. The guard only withholds a certificate, and no class"
+                  " moved with either edge. tests/test_representation_tolerances.py::test_the_spa"
+                  "n_guard_decides_a_status_at_each_edge: off a special position of P 4/m m m "
+                  "nine pairs read unresolved as shipped, and proved-not with the lower edge at "
+                  "1e-11 (3e-4 off, a real singular value at 3.7e-12) or the upper at 1e-7 "
+                  "(1.1e-4 off); 1e-2 off, the same nine read proved-not as shipped (measured "
+                  "apart). The upper edge follows from ISOTROPY_ATOL, since a direction kept at r"
+                  " carries a leak of about 1e-15/r and a leak over 1e-8 reads as proof, so r "
+                  "must stay above 1e-7; tests/test_representation_tolerances.py::test_the_span_g"
+                  "uard_moves_no_class_until_it_is_gone holds every verdict 3e-3 off at 1e-7 and "
+                  "1e-4, and with no gap the class splits on a direction the draws reproduce. tes"
+                  "ts/test_magnetic_isotropy.py::test_a_stack_with_no_gap_at_the_rank_cut_gives_n"
+                  "o_subspace_certificate holds a synthetic value and a near-special family set "
+                  "inside it to None")),
     Row("rietx.crystallography.magnetic.moments.MOMENT_DIRECTION_SUPPORT", "constant", tier=3, value=1e-06,
         evidence=("a direction's response to the MOMENT_PROBE_ANGLE_RAD turn relative to the "
                   "modulus's is ~1e-15 on the synthetic cubic collinear structure and ~1 on "
@@ -5502,7 +5503,8 @@ ROWS: tuple[Row, ...] = (
                   " 3.8e-2. A mode amplitude (A) and a strain are the user's own and can be any "
                   "size: under 1e-8 they are set to zero, and a CIF coordinate printed to five "
                   "places fixes a position to about 5e-5 A. A candidate whose parent cell drifted"
-                  " by more than 1e-8 of itself is refused (tests/test_displacive_candidate.py)")),
+                  " by more than 1e-8 of itself is refused (tests/test_displacive_candidate.py::t"
+                  "est_a_parent_whose_cell_moved_since_the_candidate_was_built_is_refused)")),
     Row("rietx.crystallography.representation.distortion._RESIDUAL_TOL", "constant", tier=1, value=1e-06,
         evidence=("numerical round-off bound in A: a paired displacement field the child's own "
                   "modes reach leaves a residual of 4e-16 to 6e-15 A (WO3 P2_1/n, LaMnO3 Pnma, the "
@@ -5602,10 +5604,11 @@ ROWS: tuple[Row, ...] = (
                   "cate_reads_as_proof_sits_in_a_gap: in isotropy._certify and _canonical_basis "
                   "every value is under 1e-9 or over 1e-2, on and near a special position; the "
                   "nearest are a leak of 1.4e-10, the noise of a direction kept at 4.6e-6, and "
-                  "0.12 (0.072 on 14 sets measured apart). tests/test_representation_tolerances.p"
-                  "y::test_which_conjugate_irrep_is_dropped_does_not_move_with_the_tolerance: the"
-                  " same candidates at 1e-12 and 1e-3 on four groups with a complex pair; "
-                  "np.allclose adds its own relative 1e-5 there")),
+                  "0.12 (0.072 on 14 sets measured apart). That noise is about 1e-15 over the "
+                  "smallest direction kept, so _SPAN_GAP's upper edge bounds it at 1e-9. tests/te"
+                  "st_representation_tolerances.py::test_which_conjugate_irrep_is_dropped_does_no"
+                  "t_move_with_the_tolerance: the same candidates at 1e-12 and 1e-3 on four "
+                  "groups with a complex pair; np.allclose adds its own relative 1e-5 there")),
     Row("rietx.crystallography.representation.subgroups.MAX_INDEX", "constant", tier=1, value=4,
         evidence=("theory: every maximal subgroup of a space group not isomorphic to it has index 2, 3 "
                   "or 4 (Wondratschek 2011, ITA A1 Lemma 1.2.8.2.2), so index <= 4 is the complete "
