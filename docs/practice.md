@@ -244,9 +244,15 @@ A test the field applies to the final cycle, separate from what stops a program.
 TOPAS limits the move of each parameter type in one iteration, to "stabilize refinement"
 (Technical Reference v9 § 2.18 and Table 2-1, read 2026-11-19). A cell length may move between
 0.995·Val − 0.05 and 1.005·Val + 0.05 Å, and a Beq by ±10 Å². Part of its reach from a far start
-rests on these limits. rietx, GSAS-II and FullProf take the damped Gauss-Newton step with no
-limit per type (checked (source) for rietx and GSAS-II, (manual) for FullProf's relaxation
-factors, which scale a shift rather than bound it).
+rests on these limits. A peak's own width (`pv_fwhm`, `h1`, `h2`, `spv_h1`, `spv_h2`) may move
+between 1e-6 and 2·Val + 20 calculation steps. A width of many more than 20 steps at most about
+doubles, and one of 10 steps may reach 40. The floor is the only lower limit. A z-matrix distance
+moves between 0.5·Val and 2·Val, and `scale` has only its floor of 1e-11 (Table 2-1, re-read
+2026-12-23). rietx's report also bounds each step of its own per-reflection width extraction, at
+double and half the width and a 50 % change of intensity (`report/strain.py`, WP-2348). The
+values are rietx's own. rietx's fit, GSAS-II and FullProf take the damped
+Gauss-Newton step with no limit per type (checked (source) for rietx and GSAS-II, (manual) for
+FullProf's relaxation factors, which scale a shift rather than bound it).
 
 ## A site's multiplicity during a fit
 

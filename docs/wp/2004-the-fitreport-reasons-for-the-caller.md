@@ -66,6 +66,20 @@ open under the same track; neither tiers a gate.
 
 ### Inherited
 
+- **From WP-2348 (2026-12-23): `strain._GAUSS_NEWTON_ITERATIONS` fails the tier-1 route
+  `2004-batch/rows.json` gives it.** That route asks for a test that the error of four steps
+  stays under a stated bar. On overlapped patterns the reading does not settle with more
+  steps. On 48 simulated runs with a planted axis (LaMnO₃, fluorapatite, acridine;
+  `docs/wp/2348-probe/step_limits.py`), 3, 4, 6, 8 and 16 steps named it in 24, 28, 29, 28 and
+  22. The rest named none, and none named a wrong axis. On one of the easier patterns (LaMnO₃ to
+  20°, profile held) sixteen steps lost the axis in 5 of 8 noise seeds where four lost none. So the value is rietx's own (tier 3), and four is no worse than the others
+  tried. WP-2348 tiered the extraction's step limits and left this row and
+  `_QUOTABLE_WEIGHT_FRAC` here. If a dataset with a known strain direction arrives, test
+  `_STEP_NARROW_FWHM` = 0.25 first: it beat 0.5 on these runs, 34 against 28. The extraction also holds inline numbers the table cannot
+  see: `rcond=1e-6` in the per-reflection solve (WP-1335 replaces that solve),
+  the 1e-6 step of its width derivative, `min_weight_frac` = 1e-6, and the quarter of the
+  median that floors a weight in `_read`.
+
 - **2026-12-22, from the issue triage (#2456, a bug): the wrong-cell suggestion prints a fitted
   offset as a lower bound, and it is not one.** `reindex_or_recheck_cell` (`layer2.py`,
   `reindex_action`) counts the misfitting regions that fail `outside_validity_radius` and prints
