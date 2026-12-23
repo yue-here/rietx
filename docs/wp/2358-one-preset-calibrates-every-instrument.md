@@ -1,9 +1,9 @@
 # WP-2358 — One preset calibrates every instrument on a calibrant, and refines λ where a monochromator sets it
 
-Milestone: unscheduled · Status: 🔄 2026-12-22 — survey and design measurements landed (PR #2146); the LaB6 gate is settled; R3 and R4 are re-asked once PR #2464 merges, the build after them and WP-2012's tie
+Milestone: unscheduled · Status: 🔄 2026-12-23 — every design question is ruled (R3, R4, a standard's own width); the build is next, its axial-ratio part after WP-2012's tie
 Track: The specimen is not an angle, and the neutron follow-through
 Depends on: 2148 soft (an internal standard mixed into the sample)
-Priority: P2 2026-12-09 — a silent wrong answer on a path few fits run: `lab_calibrate` on a synchrotron standard converges, never refines λ, and no code says so; every later cell inherits the λ error by the same fraction; a hand-written plan is the workaround and no page describes it. R3 and R4 wait on the maintainer, after measurements this WP makes first
+Priority: P2 2026-12-09 — a silent wrong answer on a path few fits run: `lab_calibrate` on a synchrotron standard converges, never refines λ, and no code says so; every later cell inherits the λ error by the same fraction; a hand-written plan is the workaround and no page describes it. R3 and R4 were ruled 2026-12-23, so the build is free to start
 
 ## Goal
 
@@ -113,7 +113,7 @@ families below before the preset is written.
 3. *The standard's own broadening.* `lab_calibrate` gives every width to the
    instrument, which is right for a line-profile standard (SRM 660 series).
    The acceptance plan frees Si's own `lor_size` and `lor_strain`, because
-   SRM 640c is a line-position standard with real broadening. *Corrected
+   SRM 640c has real broadening of its own. *Corrected
    2026-12-09:* the SRM 660 series is not free of broadening. 660c's
    certificate gives a domain size of about 0.8 µm (information value). On
    the lab 660c pattern, holding that size during calibration lowers the
@@ -157,9 +157,10 @@ own (2026-12-09). Its findings:
   line-profile flag, or a temperature correction. rietx's entry carries
   the certificate's stated uses because they decide whether the standard's
   own broadening refines (design point 3). That is a departure, and its
-  reason. The uses are more than two kinds: SRM 640 certifies line
-  positions, SRM 660 line positions and shapes, and SRM 674b and 676a
-  intensities for quantitative analysis.
+  reason. *Corrected 2026-12-23 from the certificates:* NIST states one use
+  for the 640 and the 660 series, line position and line shape. SRM 674b and
+  676a are internal standards for quantitative analysis whose cells are
+  certified too. So the stated use does not decide design point 3.
 
 Points the design turns on:
 - The minimum a user's own calibrant needs. A cell and a space group suffice
@@ -229,28 +230,22 @@ belongs to WP-2324, and no neutron acceptance is in scope here.
     and says what the certificate certifies it for.
   - A user can bring their own calibrant and enter their own cell.
   - A structure-free fit on a calibrant uses Pawley (DESIGN-RULES Rule 5).
-- **R3, how the preset knows λ is a constant (open).** `Source` does not
-  record whether λ came from an anode table or a monochromator. A field on
-  `Source` is a stored-format change. A rule read off the lines misfiles a
-  lab Kα1 instrument behind a Johansson monochromator. Bring the choice with
-  the measurements. The lead proposal, shown to the maintainer 2026-12-09:
-  the user already types the radiation once, in the instrument constructor.
-  A synchrotron user types a wavelength
-  (`Instrument.debye_scherrer(wavelength=0.412359)`); a lab user names an
-  anode (`Instrument.bragg_brentano(radiation="CuKa")`). The constructor
-  knows which it was given and writes it into the new `Source` field. The
-  preset reads that field when the fit resolves it, and adds or omits the λ
-  stage. `resolve_plan` takes only the plan and the mode today and has
-  about a dozen callers (`refine`, `sequential`, `joint`, `project`,
-  `report`, the GUI's session and text document, indexing's extinction
-  screen). Either each one passes the instrument, or the choice moves later,
-  to where the fit compiles against the instrument. Name the seam in R3. A user who builds a `Source` by hand sets the
-  field or is refused by name.
-- **R4, the calibrant names (open).** The library's call, the user's own
-  calibrant (the maintainer's working name: "custom calibrant"), and whether
-  `lab_sample_refine` takes a new name are names on the main user
-  surface. Bring them together, after the calibrant survey, with each
-  entry's fields.
+- **R3, a tube's name fixes λ (ruled 2026-12-23, Yue: "Go with your leans").** An instrument
+  created from an anode's name (`radiation="CuKa"`) has its λ fixed (`vary=False`). A typed
+  wavelength stays undecided, so the preset refines it. Neither a new `Source` field nor an
+  instrument argument to `resolve_plan` is added. A hand plan frees a tube's λ after one
+  `set_vary` call. `debye_scherrer` accepts an anode's name too, for a lab capillary.
+- **R4, the names (ruled 2026-12-23, the same answer).** `rx.Structure.from_standard("SRM 640c")`
+  returns the certified standard with its cell fixed. `lab_sample_refine` is renamed
+  `sample_refine`. The old name raises naming the new one, by the ruling of 2026-11-23 on renames
+  (`docs/rulings.md` § Names and stored files). `lab_calibrate` keeps its own ruling: it warns.
+- **A standard brings its own width (ruled 2026-12-23, the same answer).** An entry carries the
+  crystallite size and strain its certificate states, held fixed during the calibration, so the
+  instrument does not absorb them. What a certificate does not state stays zero and the entry
+  says so. The width is set where λ is known, when the calibration starts, and the result
+  records it.
+- **Which cell pins λ beside a free cell (ruled 2026-12-23, the same answer, on PR #1575).** Only
+  one the caller fixed. An undecided cell does not, and λ then stays put. WP-2148 builds it.
 - **The axial ratios (design point 2).** Settled by Claude 2026-12-09 under the
   maintainer's 2026-11-30 ruling on #1910 (WP-2012): S/L = H/L tied where no slit
   height is declared, a declared one held. The build waits on WP-2012's tie channel.
@@ -283,11 +278,13 @@ belongs to WP-2324, and no neutron acceptance is in scope here.
       against each reference in this file's handover. Done 2026-12-09 (2nd session).
 - [x] Bring R3 (how λ is known to be a constant) and R4 (the names) with
       those numbers and the survey. Briefed 2026-12-09 (2nd session); rulings pending.
-- [ ] The calibrant library: entries for the NIST SRMs a user is likeliest to
+- [ ] The two anode constructors fix λ, and `debye_scherrer` takes an anode's name (R3).
+- [ ] The standards library, `rx.Structure.from_standard` (R4): entries for the NIST SRMs a user is likeliest to
       hold (the 640, 660, 674 and 676 series), each with its certified cell,
       temperature, uncertainty, certificate and certified uses (line
       position, line shape, quantitative intensity). Each builds a phase with
-      the cell held. The data file states its status where it ships.
+      the cell held, and with the certificate's size and strain fixed (ruled 2026-12-23).
+      The data file states its status where it ships.
 - [ ] A user's own calibrant: a cell and a space group, atoms optional. Without
       atoms the calibration runs Pawley. A malformed one is refused before any
       work, naming the field (Rule 4).
@@ -301,7 +298,7 @@ belongs to WP-2324, and no neutron acceptance is in scope here.
       the preset on both synchrotron families.
 - [ ] `lab_calibrate` deprecated: the name runs `instrument_calibrate` and
       warns once; `test_api_choices.py` and the manual's plans page follow.
-      Whether `lab_sample_refine` is renamed rides with R4.
+      `lab_sample_refine` becomes `sample_refine`; the old name raises naming the new one (R4).
 - [ ] The fit records whether it freed or held λ, and why. `_audit` row,
       `help.py` entry if a code is added; the text is reader output for the
       maintainer before merge.
@@ -353,6 +350,238 @@ npm --prefix gui test   # the GUI mentions the plan
   calibration frees).
 
 ## Handover log
+
+### 2026-12-23 — R3's two checks and the certificates; R3 and R4 in one brief
+
+Still nothing built. Fixing a tube's wavelength where the instrument is created works on `main`,
+and it needs no new stored field. NIST's certificates corrected two things in the 2026-12-09
+table: its silicon standards are certified for line shape as well as position, and the alumina
+cell copied from GSAS-II is 55 ppm short. Yue answered the three questions below the same day (§ Rulings). PR #2564,
+docs only. It contains PR #2521's commits until that merges.
+
+**Measured** (`main` at `9b436537f`, which has PR #2464; win32/x86-64, worktree venv; the
+acceptance files' models, dispersion off, the cell held at `vary=False`). The hand plan is
+`lab_calibrate` with λ added to its zero stage. λ is in ppm from the declared value, with its
+esd. Scripts and per-fit JSON are scratch, `~/.cache/ghostshift/rietx/wp-2358/`.
+
+*Check 1, can a hand plan still free an anode's λ when the constructor fixes it?* Only after one
+call. The pattern is NIST's SRM 660c on Cu Kα (`nist_srm660c_100a.cif`), its block's cell held.
+
+| λ's setting | λ (ppm) | Rwp | what the fit says |
+|---|---|---|---|
+| undecided, as today | +11.8(3.3) | 0.0860 | `WAVELENGTH_CALIBRATION` |
+| fixed, as proposed | 0, held | 0.0868 | `HOLD_BLOCKED_PLAN` (info), naming λ |
+| fixed, then `set_vary(λ, None)` or `True` | +11.8(3.3), identical | 0.0860 | `WAVELENGTH_CALIBRATION` |
+
+The fixed row reproduces the plan without λ exactly. So wrongly freeing λ costs 12 ppm on this lab
+pattern, and the fit reports it.
+
+*Check 2, can a loaded profile be recalibrated?* Yes, after one call. Each fresh calibration was
+saved, loaded, and its λ set 100 ppm wrong.
+
+| 11-BM scan | fresh | loaded, run as it is | loaded, after `set_vary("instrument.*", None)` |
+|---|---|---|---|
+| LaB6 660a | −9.99(1.30), Rwp 0.081 | +100 held, Rwp 0.404 | −9.99(1.30), Rwp 0.081 |
+| Si 640c | +18.68(5.81), Rwp 0.081 | +100 held, Rwp 0.265 | +18.68(5.81), Rwp 0.081 |
+
+- Without the call the fit ends `converged`. Its one message is at info level, and the message's
+  list is cut off before it reaches λ.
+- Freeing λ alone also finds the value, with the esd 3.6 to 4.4 times too small, because zero and
+  the widths stay fixed.
+- The same call on a saved Cu Kα profile frees Cu Kα1 too (+11.8(3.3) ppm again). The setting
+  cannot tell a physical constant from a saved calibration once it is cleared.
+
+*How much already leans on freeing an anode's λ.* With the two anode constructors patched to fix
+λ, 3 of 3762 tests fail in the 53 files that touch a wavelength,
+a joint fit or the refine setting. All three free Cu Kα's λ on purpose, to check a printed line or
+a derivative, and all three pass unpatched. No example, guide or shipped plan does it.
+
+*The rule read off the lines exists already.* `gui/imports.py` `_by_wavelength` matches a typed λ
+to an anode's Kα1, Kα2 or weighted mean within 500 ppm. It reads 1.5406, 1.5418, 0.7093, 0.7107
+and 0.5594 Å as tubes, and every 11-BM and neutron λ in `tests/data` as none. The 2026-12-09
+objection to that rule, a Kα average typed as one line, is therefore already met.
+
+**The certificates**, read 2026-12-23 from `tsapps.nist.gov/srmext/certificates/<n>.pdf`
+(superseded editions under `certificates/archives/`). All are at 22.5 °C and k = 2, except 640c
+and 660a, whose 95 % intervals leave out systematic error. The length scale is Cu Kα throughout
+(λ = 1.5405929 Å where a certificate prints it, which is rietx's value). This table replaces the
+2026-12-09 one.
+
+| entry, issue date | certified cell (Å) | uncertainty | NIST's stated use | its own broadening (information values) |
+|---|---|---|---|---|
+| 640c, 2000-09-13 | 5.4311946(92) | 2 ppm | line position and shape | 1.4 µm; strain 0.0086(6)° tan θ |
+| 640d, 2010-05-26 | 5.43123(8) | 15 ppm | line position and shape | 0.6 µm; no strain |
+| 640e, 2015-10-29 | 5.431179(80) | 15 ppm | line position and shape | 0.4 µm; no strain |
+| 640f, 2019-02-26 | 5.431144(80) | 15 ppm | line position and shape | 0.4 µm; no strain |
+| 640g, 2024-02-27, on sale | 5.431109(80) | 15 ppm | line position and profile breadth | not read |
+| 660a, 2000-09-13 | 4.1569162(97) | 2 ppm | line position and shape | 2.0 µm; no strain |
+| 660c, 2015-10-29 (read 2026-12-09) | 4.156826(80) | 19 ppm | line position and shape | 0.8 µm; no strain |
+| 674b, 2017-11-15, CeO2 | 5.41153(30) | 55 ppm | internal standard for quantitative analysis | median crystallite 32 nm by mass |
+| 674b, ZnO | a 3.24987(30), c 5.20674(30) | 92, 58 ppm | same | 16 nm |
+| 674b, TiO2 | a 4.59395(30), c 2.95891(30) | 65, 101 ppm | same | 4 nm; strain 1.7 × 10⁻⁴ |
+| 674b, Cr2O3 | a 4.95859(30), c 13.59651(30) | 61, 22 ppm | same | 122 nm; strain 1.0 × 10⁻⁴ |
+| 676a, 2015-11-04 | a 4.759355(80), c 12.99231(15) | 17, 12 ppm | internal standard for quantitative analysis | not given |
+
+- Parentheses hold the certificate's own interval, not an esd.
+- *Not checked:* 660 (a scanned image this machine could not render) and 660b (NIST's page is
+  missing). Their 2026-12-09 cells stay GSAS-II's.
+- The cells of 674b and 676a are certified, since 2017 and 2012. GSAS-II's table is 55 ppm low
+  on 676a's a, 41 ppm low on its c and 22 ppm high on CeO2.
+- 674b is four powders sold as one set, so its name alone picks no cell.
+
+**The cell that may calibrate a wavelength (PR #1575).** R3's options agree with the rule the
+lead recommends there. Both read one setting: `False` means somebody decided, and `None` means
+nobody did. A standard's cell pins λ beside a free cell only when it is `False`, and R3 option 1
+holds an anode's λ by the same value. So whatever hands over a certified cell must write
+`vary=False` on its lengths and never leave them undecided. `Refinement.hold` writes the same
+value on `main`. In a calibration on the standard alone no other cell is free, so an undecided
+cell typed by the user still calibrates λ, and the record should name that cell and its value.
+
+**Settled by Claude, blind-checked 2026-12-23.** A fresh reader given the evidence without these
+picks chose the same option in all five, each time as a clear call. It added three details. An
+entry's docs quote NIST's stated use, and say that 674b and 676a are fine powders whose own width
+would enter the instrument. An entry stores its certificate's issue date and temperature. SRM 660
+and 660b stay out of the library until their certificates are read, and the error says so.
+1. No field on `Source` says where λ came from, and `resolve_plan` does not take the instrument.
+   Settled by Claude under DESIGN-RULES Rule 5 (*Convention*): the refine setting already stores
+   the fact and travels with the model. Alternative: the 2026-12-09 field, a stored-format change.
+2. No entry carries a use class, and the preset does not switch on one. Settled by Claude under
+   the certificates: NIST gives the 640 and 660 series one stated use, so the "position only"
+   class was a wrong recollection. Alternative: a class of our own.
+3. Every library cell comes from its certificate, with its uncertainty, never from another
+   program's table. Settled by Claude under Rule 2 (the reference is the measurement).
+4. `"SRM 674b"` alone is refused, listing its four powders. An entry names one, as
+   `"SRM 674b CeO2"`. Settled by Claude under Rule 1 (an input that leaves a choice open).
+5. A user's own calibrant is an ordinary `Structure` with its cell fixed, so it needs no second
+   name. Settled by Claude under Rule 5 (*Convention*): since PR #2464 a `Structure` carries its
+   fixed cell into any plan. Alternative: a `Calibrant` class.
+
+**The brief: R3 and R4**
+
+Three questions. The first decides how the preset behaves. The second is two names. The third
+decides what a calibration does with the standard's own peak width.
+
+**Source.** This work package's open rulings R3 and R4, written by your Claude session on
+2026-12-09 and reserved for you there. The numbers are from today.
+
+**Question 1. When an instrument is created from a tube's name, should its wavelength be fixed?**
+
+*Decision.* Whether `Instrument.bragg_brentano(radiation="CuKa")` marks its wavelength as fixed.
+It comes to you because it changes a default for every user, and because your limit for this work
+was that no other plan changes behaviour.
+
+*Why it matters.* The one calibration preset must refine λ at a synchrotron and leave it alone on
+a lab tube. A tube's λ is a property of the copper atom. A synchrotron's is set by a crystal
+angle, and nobody knows it exactly until a standard is measured. On our 11-BM silicon scan,
+leaving λ alone puts an error of about 19 ppm into every cell refined later (12 to 59 ppm,
+depending on how the low-angle peak asymmetry is modelled). Freeing it on NIST's own copper-tube
+scan moved it 12 ppm, though the tube's line had not moved. Importance: moderate.
+
+*Aim.* Your aim for this work: a correct calibration in few calls, with the radiation stated once.
+
+*Options.*
+1. **The tube's name fixes λ; a typed wavelength stays undecided.** The preset lists λ, and the
+   fixed setting stops it on a tube. For the user, `bragg_brentano(radiation="CuKa")` holds λ and
+   `debye_scherrer(wavelength=0.4124)` refines it. A person's own plan that frees λ on a tube
+   would be stopped too, with a message, until they call `set_vary` on λ. After that the answer
+   is identical (measured). `debye_scherrer` would also accept a tube's name, as the other two
+   X-ray constructors do. Without that, a lab capillary user who types 1.5406 gets λ refined, and
+   the fit says so. No stored change. Easy to undo.
+2. **The preset decides from the number.** A wavelength within 0.05 % of a tube's line counts as
+   a tube. This catches the typed 1.5406 and leaves every hand plan alone. It costs a tolerance
+   and a condition stored inside the plan. It holds λ, wrongly, at a beamline tuned to a tube's
+   wavelength. How often that happens was not measured.
+3. **Do nothing.** The preset never refines λ, and a synchrotron user writes a plan by hand.
+
+*Practice.* GSAS-II gives a Kα doublet no wavelength flag at all, and gives a single wavelength a
+flag that starts off (its source, read 2026-12-09). FullProf and TOPAS leave λ to the user (their
+manuals). None refines λ unasked. rietx already locks the second line of a doublet as a physical
+constant, and already fixes a whole calibration when it is loaded, by your ruling of 2026-12-06.
+
+*Recommendation.* Option 1, a lean. The crux is whether the package may fix something the user
+did not. The user did state it, by naming the tube, so the wavelength is known. Option 2 loses
+because it guesses from a number what the user has already said. If you want hand plans on lab
+tubes untouched, option 2 is the pick.
+
+**Question 2. What are the two names?**
+
+*Decision.* The call that hands you a standard, and whether the matching plan for samples is
+renamed. Names on the main user surface are yours.
+
+*Why it matters.* An agent types these on every calibration, and a name it cannot guess costs a
+search. Importance: minor. A rename stays cheap while the users are few.
+
+*Options for the call.* Each returns an ordinary structure with its certified cell fixed. An
+unknown name is refused with the list of known ones.
+- `rx.Structure.calibrant("SRM 640c")`, beside `Structure.from_cif`.
+- `rx.Structure.standard("SRM 640c")`. The IUCr powder dictionary says "standard" and never
+  "calibrant" (searched). It can be misread as "the usual structure".
+- `rx.Calibrant.named("SRM 640c")`, the 2026-12-09 pick. Its reasons were a use class and a held
+  cell, and today's findings remove both.
+
+*Options for the sample plan.* Keep `lab_sample_refine`, or rename it `sample_refine`.
+
+*Practice.* pyFAI and GSAS-II both say "calibrant". No program checked has a sample plan of this
+kind.
+
+*Recommendation.* `rx.Structure.calibrant`, a lean: it is your own word, it follows
+`Structure.from_cif`, and it adds no class. The IUCr's word loses only on the misreading. Whether
+agents misread it was not tested; a small blind test could flip this. Rename to `sample_refine`,
+a lean: you dropped "lab" from the calibration plan's name because it reads as LaB6 and is wrong
+at a synchrotron, and both hold here. The cost is about 30 files that mention it.
+
+**Question 3. Should the standard bring its own peak width?**
+
+*Decision.* Whether a library entry carries the crystallite size and strain NIST states for it,
+held fixed during calibration. It comes to you because it sets what the new preset does by
+default, and practice is split.
+
+*Why it matters.* No standard is perfectly sharp. NIST puts LaB6 660c at about 0.8 µm. Calibrate
+on it today and the instrument absorbs that width, so a sample whose size is 1000 Å reads about
+14 % too large (measured 2026-12-09, WP-2232). The effect grows with resolution. At 0.41 Å the
+0.4 µm of silicon 640e or 640f broadens a peak by about 0.005°, twice the whole Lorentzian width
+we fitted at 11-BM. The fit cannot warn you, because it is equally good either way. Importance:
+moderate for sizes and strains, and none for cells.
+
+*Aim.* A saved calibration that describes the instrument alone, for people who measure size and
+strain.
+
+*Options.*
+1. **The entry carries NIST's stated size and strain, fixed.** The instrument gets only the rest.
+   The user sees both numbers on the structure and can set them to zero. NIST calls them
+   information values, so they are approximate.
+2. **The instrument takes everything**, as `lab_calibrate` does today. Do nothing.
+
+*Practice.* Split. When NIST calibrates its own diffractometer on LaB6 660c it fits the powder's
+size as a separate term and keeps it out of the instrument (SRM 640e certificate, p. 2). 11-BM's
+files and FullProf's manual give every width to the instrument. TOPAS was not checked.
+
+*Recommendation.* Option 1, a lean. The crux is whether an approximate stated size beats assuming
+none. Assuming none is the one value NIST's measurement rules out. A user's own calibrant states
+no size, so it behaves as today. What would flip it: a sample of known size reading worse with
+NIST's numbers than without.
+
+**What the blind check changed in the three questions.** It sends all three to Yue too.
+- *Question 1.* The same pick. A tube's wavelength typed as a number (1.5406 for a lab capillary)
+  stays undecided and is refined, so the preset's help says so and shows the refined value.
+- *Question 2.* `rx.Structure.from_standard("SRM 640c")`, a form this entry did not list. "Standard"
+  is the IUCr dictionaries' word, and "calibrant" appears in none of them, which DESIGN-RULES Rule 5
+  (*Conflicts*) decides on. It follows `Structure.from_cif`, and it cannot be misread as a structure
+  in its standard setting. The lead takes this pick over `calibrant`. `sample_refine` stands: its
+  sibling `series_sample_refine`, which Yue named on 2026-12-05, has no "lab" either.
+- *Question 3.* The same pick, with a condition on the build. The size coefficient is stored in
+  degrees and goes as K·λ/L, so `from_standard` alone cannot fill it. The width is set when the
+  calibration starts, where the wavelength is known. If that proves heavy, the entry states the size
+  and the caller sets it.
+
+**Yue's answer, 2026-12-23: "Go with your leans".** It covers question 1 (option 1), question 2
+(`from_standard` and `sample_refine`) and question 3 (option 1), and the rule on PR #1575, whose
+answer was posted there the same day. § Rulings holds each.
+
+**Next.** (1) The build, in the Tasks' order, starting with the constructors. (2) Its axial-ratio
+part waits on WP-2012's tie.
+It also tells a user who calibrates from a loaded profile to clear its settings first, since
+check 2 shows such a run changing nothing and ending `converged`.
 
 ### 2026-12-22 — the LaB6 gate settled; R3 and R4 wait for PR #2464
 
