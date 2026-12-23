@@ -2080,11 +2080,11 @@ def test_a_high_rwp_is_recorded_and_climbs_no_rung(thermal_patterns, tmp_path):
     assert "specimen or the model changed" in reseed.suggestion
 
 
-# -- the GoF step (WP-2080, option B) ----------------------------------------
+# -- the GoF record (WP-2080) ------------------------------------------------
 
 def _dictate_gof(runner, gofs):
     """Force each rung's reported GoF, ``gofs`` mapping a label to one value
-    per rung (the last repeats), leaving the fits real: whether the step fires
+    per rung (the last repeats), leaving the fits real: what the ladder does
     is then a deterministic assertion, as :func:`_dictate`'s Rwp is."""
     real = runner._fit_one
     seen: dict[str, int] = {}
@@ -2129,7 +2129,7 @@ def test_a_high_warm_gof_is_recorded_and_the_pattern_is_not_retried(
 
 
 @pytest.mark.parametrize("gof, kw", [
-    (1.25, {}),
+    (3.0, {}),
     (2.0, {"reseed": False}),
     (2.0, {"refit": "stages"}),
 ])
@@ -2142,6 +2142,32 @@ def test_the_warm_gof_ratio_is_recorded_whatever_the_ladder_does(
     first = "warm_staged" if kw.get("refit") == "stages" else "warm"
     assert series[1].rungs_tried == [first]
     assert series[1].warm_gof_over_seed == pytest.approx(gof)
+
+
+def test_a_first_rung_cut_by_the_bound_still_sets_the_ratio(thermal_patterns):
+    """Under a caller's ``first_rung_factor`` the ratio is the first returned
+    rung's even when the bound cut it short, so a high one there can be an
+    early stop rather than a wrong basin; the ladder climbs that rung anyway,
+    and ``rungs_tried`` shows it.  p004's warm stage is cut at a dictated GoF
+    of 3.0 and the staged rung it climbs to reads 1.0: the record keeps 3.0
+    (the help entry's clause; review of #1473)."""
+    def run(**kw):
+        structure, ins = _start_models()
+        runner = _dictate(
+            SequentialRefinement(structure, ins), dict(_SAMPLED),
+            {"p004": [{"warm_refit": "max_iter", "closing": "converged"}, {}]})
+        runner = _dictate_gof(runner, {"p003": [1.0], "p004": [3.0, 1.0]})
+        return runner.fit(thermal_patterns[:5], plan=_CHEAP_WIDE, **kw)
+
+    cut = run(first_rung_factor=_FACTOR)[4]
+    assert cut.rungs_tried == ["warm", "warm_staged"]
+    assert cut.rung == "warm_staged"
+    assert cut.statistics.gof == pytest.approx(1.0)
+    assert cut.warm_gof_over_seed == pytest.approx(3.0)
+    # unbounded, the same rung is kept: the ratio is the same number
+    kept = run()[4]
+    assert kept.rungs_tried == ["warm"]
+    assert kept.warm_gof_over_seed == pytest.approx(3.0)
 
 
 def test_the_gof_step_is_gone():
