@@ -403,7 +403,8 @@ def test_pbso4_oxygens_from_xray_and_neutron_in_every_seed():
     for scan, build, limits in ((1, _xray, XRAY_LIMITS), (0, _neutron, NEUTRON_LIMITS)):
         data = rx.read_pattern(GPX, scan=scan)
         ref = rx.Refinement(_single_crystal_structure(), build(data), history=False)
-        res = ref.fit(data, mode="pawley", two_theta_limits=limits, telemetry=False)
+        res = ref.fit(data, mode="pawley", two_theta_limits=limits, telemetry=False,
+                      plan="mccusker_default")
         assert res.status == "converged"
         costs.append(SolveCost.from_pawley(ref, data))
         instruments.append(ref.fitted_instrument)
