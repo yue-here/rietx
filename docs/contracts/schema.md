@@ -1236,6 +1236,12 @@ means the gain the candidate's bounds let it reach, so a saved number does
 not compare with 1.14.0's.  An older build refuses a document carrying
 either new key.
 
+Also in 0.64 (WP-2344): ``DataSupport.shells``, the measured reflections cut
+into equal-count shells of d, each a ``DataSupportShell`` carrying its d limits
+(``d_res_low``, ``d_res_high``), its reflection count and its share of the
+Altomare count.  Additive and defaulted to ``None``, the 0.25 → 0.26 rule; an
+older build refuses a result carrying the key.
+
 Also in 0.64 (WP-2317, R6's record): ``StageResult.shift_over_esd``, the
 largest shift over its esd in the last undamped step the shift test read,
 the number it compared with ``shift_over_esd_tol``.  Additive and defaulted

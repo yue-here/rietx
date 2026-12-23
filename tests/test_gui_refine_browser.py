@@ -54,7 +54,7 @@ def served(tmp_path_factory):
     httpd, client = _serve(tmp_path_factory, "refine", phases=1, region=False,
                            fit={"kind": "fit"})
     try:
-        yield f"http://127.0.0.1:{httpd.server_address[1]}/", client
+        yield httpd.link, client
     finally:
         httpd.shutdown()
 
