@@ -269,8 +269,8 @@ open under the same track; neither tiers a gate.
       `refine_sample_displacement` among their alternatives on every geometry, a parameter
       force-fixed outside Bragg-Brentano (found by the inventory, 2026-12-20). Key them by
       geometry as `_POSITION_ACTIONS_BY_GEOMETRY` is, once Mike's PR #2248 (same file) lands.
-- [ ] The batch summary's half of task 8: `diagnostics_summary` counts a refused word as
-      "set by levels=" and says nothing of the refusal. The new public field is
+- [x] The batch summary's half of task 8: `diagnostics_summary` counted a refused word as
+      "set by levels=" and said nothing of the refusal. The new public field is
       `DiagnosticsSummary.refused: dict[str, str]`, code to refused word (Yue, 2026-12-22,
       "go on all", on option (a) of the 2026-12-20 entry's question).
 - [ ] #2456: `reindex_or_recheck_cell` prints no fitted offset; the "lower bound" claim goes from
@@ -300,6 +300,22 @@ split) and the version bump's diff.
   J. Appl. Cryst. 32, 36–50; Kass & Raftery (1995); Schwarz (1978).
 
 ## Handover log
+
+### 2026-12-22 (later) — a batch names the word it refused
+
+A script that sums diagnostics over many fits, and tries to quiet one that a fit raised as an
+error, is now told that the word was refused. The printed header says "1 allow refused: an error
+stays an error", as a single fit's summary does. Before, the header counted that code as one the
+caller had set.
+
+**Done.** `DiagnosticsSummary.refused` (`report/batch.py`), code to the refused word, filled from
+`DiagnosticRow.refused`; `results._refused_text`, the one clause both headers print. Two tests
+added and two extended; the manual's field table; a release note.
+
+**Settled by Claude 2026-12-22**, under DESIGN-RULES Rule 5 *Convention* (the row's own meaning):
+a code raised as an error in one fit and as a warning in another is counted as set and named as
+refused, since the map did both. Alternative: count it as refused alone, which hides that some rows
+moved. The header counts codes, as "N code(s) set by levels=" does; `summary()` counts rows.
 
 ### 2026-12-22 — a wrong cell's alternatives belong to the geometry measured (ghostshift runner, PR #2455)
 

@@ -24,15 +24,16 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping, Sequence
-from typing import Any, get_args
+from typing import Any
 
 import numpy as np
 
+from ..background import contamination_flags_from_peaks
+from ..background.diagnostics import GHOST_N_PARENTS
 from ..model.profiles.fcj import fcj_live
 from ..schemas.common import Diagnostic
 from ..schemas.indexing import (
     _MODE_NAMES,
-    INDEX_REFUTING_CAVEATS,
     MAX_RELATIVE_SIGMA_Q,
     METRIC_DOF,
     MIN_LINES_PER_DOF,
@@ -42,7 +43,6 @@ from ..schemas.indexing import (
     PEAK_WIDTH_BOUND_FACTORS,
     PEAK_WIDTH_CENSUS_N,
     DataQualityReport,
-    IndexCaveat,
     ObservedPeak,
     PeakList,
 )
@@ -188,8 +188,8 @@ def peak_diagnostics(peaks: PeakList, detection: Detection | None = None,
                         if n_out else "")),
             where=[f"{p.two_theta:.4f}°" for p in tails],
             suggestion=("Check each group's fit, then exclude the flagged "
-                        "components with use_for_indexing=False on a "
-                        "well-aligned Bragg-Brentano pattern. On SRM 660c, "
+                        "components on a well-aligned Bragg-Brentano pattern: "
+                        "append \"excluded\" to each one's flags. On SRM 660c, "
                         "five such components carried 125 ppm of cell "
                         "bias.")))
 
@@ -205,16 +205,7 @@ def peak_diagnostics(peaks: PeakList, detection: Detection | None = None,
                         "gives you a reason to believe a genuine reflection "
                         "hides under the doublet.")))
 
-    ghosts = [p for p in peaks.peaks
-              if {"ghost_kbeta", "ghost_tungsten"} & set(p.flags)]
-    if ghosts:
-        out.append(Diagnostic(
-            level="info", code="PEAK_CONTAMINATION_LINE",
-            message=(f"{len(ghosts)} line(s) sit at the Kβ or W Lα position of "
-                     "a strong reflection and are excluded from usable()."),
-            where=[f"{p.two_theta:.4f}°" for p in ghosts],
-            suggestion=("Install a monochromator or filter on the "
-                        "diffractometer to remove the line at source.")))
+    out.extend(contamination_diagnostics(peaks))
 
     asym = [p for p in peaks.peaks if "asymmetry_unmodelled" in p.flags]
     if asym:
@@ -232,6 +223,75 @@ def peak_diagnostics(peaks: PeakList, detection: Detection | None = None,
     elif detection is not None:
         out.extend(_width_diagnostics(detection))
     return out
+
+
+#: The flag each ghost search writes, the search's key, and the line's name.
+_GHOST_FLAGS = (("ghost_kbeta", "kbeta", "Kβ"),
+                ("ghost_tungsten", "tungsten_la", "W Lα"))
+
+
+def contamination_diagnostics(peaks: PeakList) -> list[Diagnostic]:
+    """``PEAK_CONTAMINATION_LINE``: which lines were left out of indexing as
+    Kβ or W Lα copies, on what evidence, and the call that keeps them.
+
+    Read off the list alone, so :func:`~rietx.index_pattern` puts it on its
+    result as the picker puts it on the list (WP-2007).  The flags say which
+    lines went.  The evidence (each line's parent and ratio, the shared ratio
+    and how many strong reflections agree on it) is the ghost screen asked
+    again of the same list, since the flag does not carry it.  A line a person
+    marked by hand, or whose parent an edit has moved, has no match there and
+    is named by its position alone.
+    """
+    marked = {flag: [k for k, p in enumerate(peaks.peaks) if flag in p.flags]
+              for flag, _, _ in _GHOST_FLAGS}
+    if not any(marked.values()):
+        return []
+    tt = np.array([p.two_theta for p in peaks.peaks])
+    found = contamination_flags_from_peaks(
+        tt, np.array([p.intensity for p in peaks.peaks]),
+        np.array([p.two_theta_esd for p in peaks.peaks]), peaks.wavelength,
+        tt_range=(peaks.two_theta_min, peaks.two_theta_max))
+    said, where = [], []
+    for flag, kind, name in _GHOST_FLAGS:
+        if not marked[flag]:
+            continue
+        match = {int(np.argmin(np.abs(tt - f.two_theta))): f
+                 for f in found if f.kind == kind}
+        part = f"{len(marked[flag])} at {name} positions"
+        lead = next((match[k] for k in marked[flag] if k in match), None)
+        if lead is not None:
+            part += (f" ({lead.n_parents} of the {lead.n_parents_searched} "
+                     "strongest reflections searched carry one, at about "
+                     f"{lead.leak_ratio:.2g} of their own intensity)")
+        said.append(part)
+        for k in marked[flag]:
+            f = match.get(k)
+            where.append(_at(peaks.peaks[k], f"{name} copy" if f is None else
+                             f"{name} copy of {f.parent_two_theta:.4f}°, "
+                             f"{f.intensity_ratio:.2g} of its intensity"))
+    # a line can copy one reflection at Kβ and another at W Lα: two entries in
+    # ``where``, one line gone
+    n = len({k for ks in marked.values() for k in ks})
+    return [Diagnostic(
+        level="info", code="PEAK_CONTAMINATION_LINE",
+        message=(f"{n} line(s) are left out of indexing as copies of stronger "
+                 f"reflections at another wavelength in the beam: "
+                 f"{'; '.join(said)}. Copies are looked for under the "
+                 f"{GHOST_N_PARENTS} strongest reflections only, so a weaker "
+                 "reflection's copy, if there is one, is still used."),
+        where=where,
+        suggestion=("A laboratory tube with a filter, or with nothing, can leak "
+                    "these lines, and leaving them out is then right. A "
+                    "monochromated beam, a synchrotron's included, cannot: "
+                    "declare instrument.source.kbeta = 'monochromator' and pick "
+                    "the peaks again, since a list already picked keeps its "
+                    "flags. To keep a listed line you believe is real, call "
+                    "index_pattern(data=data, instrument=instrument, "
+                    "flag_contamination=False), or pick_peaks(data, instrument, "
+                    "flag_contamination=False) for the list alone. Either costs "
+                    "one more search, and the two rankings can be compared. To "
+                    "leave out a line this did not list, append \"excluded\" to "
+                    "its flags in the peak list and index that list."))]
 
 
 def _false_line_diagnostic(peaks: PeakList, det: Detection) -> Diagnostic:
@@ -729,7 +789,7 @@ BRAGG_BRENTANO_CELL_PPM = 85.0
 
 #: Where a per-candidate statement belongs.  Statements about **one** candidate go
 #: on that candidate (``CellCandidate.diagnostics``); statements about the
-#: **result** — that it abstained, what it did not search, that nothing validated
+#: **result** — that it found nothing, what it did not search, that nothing validated
 #: it — go on the result.  Not duplicated: ``INDEX_ABSTAINED`` names the top
 #: candidates' caveats, which is the pointer from one level to the other, and
 #: duplicating the text would let the two copies disagree.
@@ -902,15 +962,8 @@ def candidate_diagnostics(cand) -> list[Diagnostic]:
     return out
 
 
-def _refuting_caveat_names() -> str:
-    """The refuting caveats, read off :data:`INDEX_REFUTING_CAVEATS` in the
-    vocabulary's own order, so the text cannot name a set the gate no longer
-    uses."""
-    return ", ".join(c for c in get_args(IndexCaveat) if c in INDEX_REFUTING_CAVEATS)
-
-
 def index_diagnostics(result, instrument=None) -> list[Diagnostic]:
-    """Result-level ``INDEX_*`` messages: abstention, coverage, validation.
+    """Result-level ``INDEX_*`` messages: an empty list, coverage, validation.
 
     Separate from :func:`candidate_diagnostics` on the rule stated at
     :data:`_PER_CANDIDATE_CODES`, and separate from the engines' own diagnostics
@@ -930,7 +983,7 @@ def index_diagnostics(result, instrument=None) -> list[Diagnostic]:
         out.append(Diagnostic(
             level="warning", code="INDEX_MULTIPLE_SOLUTIONS",
             message=(f"{len(high)} candidate lattices each satisfy the whole "
-                     "confidence gate, so best_or_none() returns None."),
+                     "confidence gate."),
             where=[f"{c.system} {c.centring}, V = {c.volume:.1f} Å³"
                    for c in high],
             suggestion=("Compare their figure-of-merit panels, and their "
@@ -939,24 +992,14 @@ def index_diagnostics(result, instrument=None) -> list[Diagnostic]:
                         "and extend the 2θ range to reach a high-angle "
                         "reflection that separates them.")))
 
-    if result.best_or_none() is None:
-        top = result.candidates[0] if result.candidates else None
-        caveats = ", ".join(top.confidence_caveats) if top else "no candidates"
+    # Only the empty list: each listed candidate prints its own grade and its
+    # caveats, and no default path picks one (WP-2007, ruled 2026-12-22).
+    if not result.candidates:
         out.append(Diagnostic(
-            level="warning" if result.candidates else "error",
-            code="INDEX_ABSTAINED",
-            message=(("No cell reached the confidence gate. The best candidate "
-                      f"({top.system} {top.centring}, V = {top.volume:.1f} Å³) "
-                      f"has {top.confidence} confidence because of: {caveats}.")
-                     if top else
-                     "No candidate cell was found in the systems searched."),
+            level="error", code="INDEX_ABSTAINED",
+            message="No candidate cell was found in the systems searched.",
             where=[f"searched: {', '.join(result.systems_searched) or 'nothing'}"],
-            suggestion=(("Read each candidate's confidence_caveats and act on "
-                         "the refuting ones first "
-                         f"({_refuting_caveat_names()}). The others cap "
-                         "confidence, and better data closes most of them.")
-                        if top else
-                        "Read search_complete before you treat the absence as "
+            suggestion=("Read search_complete before you treat the absence as "
                         "evidence.")))
 
     if not result.validated:
