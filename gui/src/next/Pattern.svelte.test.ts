@@ -191,12 +191,12 @@ describe("‹ › while zoomed (row 49)", () => {
 });
 
 describe("the empty state (row 54)", () => {
-  it("offers Refine in its one line", async () => {
+  it("offers Run plan in its one line", async () => {
     fetchCurves = async () => { throw new ApiError(409, { error: { code: "NO_RESULT", message: "none" } }); };
     const onrefine = vi.fn();
     await draw({ onrefine });
     const refine = [...document.querySelectorAll<HTMLButtonElement>(".empty button")]
-      .find((b) => b.textContent === "Refine")!;
+      .find((b) => b.textContent === "Run plan")!;
     expect(refine.disabled).toBe(false);
     refine.click();
     expect(onrefine).toHaveBeenCalledTimes(1);

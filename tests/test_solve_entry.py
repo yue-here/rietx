@@ -159,7 +159,8 @@ class Nac:
 
         data, st, ins = build_nac_inputs()
         ref = rx.Refinement(st, ins, history=False)
-        res = ref.fit(data, mode="pawley", two_theta_limits=NAC_LIMITS, telemetry=False)
+        res = ref.fit(data, mode="pawley", two_theta_limits=NAC_LIMITS, telemetry=False,
+                      plan="mccusker_default")
         assert res.status == "converged"
         self.cost = SolveCost.from_pawley(ref, data)
         self.phase = ref.fitted_structure.phases[0]

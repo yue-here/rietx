@@ -107,7 +107,7 @@ def test_the_slots_map_by_position():
     got = {k: getattr(inst.profile, k).value for k in "uvwxy"}
     assert got == pytest.approx(dict(u=0.034, v=-0.002, w=0.033, x=0.0015, y=0.008),
                                 rel=0, abs=1e-15)
-    assert not any(getattr(inst.profile, k).vary for k in "uvwxy")
+    assert all(getattr(inst.profile, k).vary is False for k in "uvwxy")
     # the names are user labels: renaming the pairs moves nothing
     assert topas.tchz_widths(call.values) == pytest.approx(got, abs=1e-15)
 
@@ -122,7 +122,7 @@ def test_names_are_labels_and_flags_are_read(tmp_path):
     inst = topas.to_instrument(model, ref.fitted_instrument)
     assert inst.profile.u.value == pytest.approx(0.034)
     assert inst.profile.x.value == pytest.approx(0.0015)
-    assert not inst.profile.u.vary     # a calibration reads frozen
+    assert inst.profile.u.vary is False     # a calibration reads fixed
 
 
 def test_a_slot_may_name_a_declared_parameter(tmp_path):

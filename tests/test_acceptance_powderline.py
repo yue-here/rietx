@@ -159,7 +159,10 @@ def test_drx_cells_land_inside_the_two_engines_envelope(drx):
 
 def test_drx_agrees_with_topas_far_more_closely_than_the_engines_agree(drx):
     """The finding, not just the gate: this package is on TOPAS's side of it."""
-    _, ref, _ = drx
+    _, ref, result = drx
+    # the cell rows the fit moved; a model's ``vary`` is the caller's
+    # setting, left to the plan here, never what the fit freed (WP-2341)
+    moved = {p.path for p in result.parameters}
     worst_to_topas = 0.0
     worst_engine_gap = 0.0
     for name in ("DRX_33", "Li4MgWO6_SG12"):
@@ -167,12 +170,13 @@ def test_drx_agrees_with_topas_far_more_closely_than_the_engines_agree(drx):
                          f"output/{name}_unit_cell_report.csv")
         t = _cell_report(DATA / "example_DRX_33" /
                          f"output/topas/{name}_unit_cell_report.csv")
-        phase = next(p for p in ref.fitted_structure.phases if p.name == name)
+        index, phase = next((i, p) for i, p in enumerate(ref.fitted_structure.phases)
+                            if p.name == name)
         mine = dict(zip(("cell_a", "cell_b", "cell_c",
                          "cell_alpha", "cell_beta", "cell_gamma"),
                         phase.cell.lengths_angles()))
         for key, value in mine.items():
-            if not getattr(phase.cell, key.split("_")[1]).vary:
+            if f"phases.{index}.cell.{key.split('_')[1]}" not in moved:
                 continue
             worst_to_topas = max(worst_to_topas,
                                  abs(1e6 * (value - t[key]) / t[key]))

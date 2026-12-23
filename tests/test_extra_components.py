@@ -812,7 +812,7 @@ def test_the_structural_plan_can_free_a_declared_peak_and_nothing_else():
     assert "instrument.extra_components.*" in globs
 
     # declared: the glob frees exactly the three
-    _s, _i, _d, table, _m = _state(peaks=(_peak(vary=False),), free=())
+    _s, _i, _d, table, _m = _state(peaks=(_peak(vary=None),), free=())
     before = set(table.free_paths)
     table.set_vary(["instrument.extra_components.*"], True)
     assert set(table.free_paths) - before == set(PEAK_PATHS)
@@ -901,7 +901,7 @@ def fit_hump_case(*, with_peak: bool):
     data, structure, ins, truth = synthetic_hump_case()
     if with_peak:
         ins.extra_components = [_peak(position=13.0, height=30.0, fwhm=5.0,
-                                      vary=False)]
+                                      vary=None)]
     plan = PLAN_PRESETS["mccusker_structural"]()
     return rx.refine(data, structure, ins, plan=plan), truth
 

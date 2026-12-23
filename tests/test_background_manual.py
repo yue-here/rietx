@@ -205,12 +205,15 @@ def test_the_schema_refuses_what_draws_no_curve():
                          curve="pchip")
 
 
-def test_from_points_sorts_and_refines_every_height():
-    """A new point starts refined (the maintainer's ruling of 2026-12-17)."""
+def test_from_points_sorts_and_leaves_every_height_undecided():
+    """A new point is the plan's, or the caller's to set (WP-2341 D8, ruled
+    2026-12-22); the window ticks the ones a person places."""
     bkg = BackgroundManual.from_points([50.0, 10.0, 30.0], [5.0, 3.0, 4.0])
     assert bkg.two_theta == [10.0, 30.0, 50.0]
     assert [h.value for h in bkg.heights] == [3.0, 4.0, 5.0]
-    assert all(h.vary for h in bkg.heights)
+    assert all(h.vary is None for h in bkg.heights)
+    refined = BackgroundManual.from_points([10.0, 30.0], [3.0, 4.0], vary=True)
+    assert all(h.vary is True for h in refined.heights)
     assert bkg.curve == "cubic"
     again = rx.Instrument.model_validate_json(
         _instrument(bkg).model_dump_json())
@@ -372,7 +375,8 @@ def test_the_fullprof_file_carries_the_points_and_their_codes(tmp_path, curve):
     ins = rx.Instrument.debye_scherrer(wavelength=0.7)
     ins.source.polarization.value = 0.5
     ins.background = BackgroundManual.from_points(xs, hs, curve=curve)
-    ins.background.heights[2].vary = False
+    for k, height in enumerate(ins.background.heights):
+        height.vary = k != 2
     path = tmp_path / "manual.pcr"
     diagnostics: list = []
     write_fullprof_pcr(rx.Structure(phases=[_phase(SHARP)]), path, instrument=ins,
@@ -432,6 +436,25 @@ def test_a_height_no_stage_freed_is_not_reported_as_held():
     s.phases[0].scale.value = 1.1 * k
     ref = rx.Refinement(s, _instrument(BackgroundManual.from_points(xs, hs)),
                         history=False)
+    # a placed point is set to refine, which a plan freeing no height refuses
+    # (WP-2341, D1); left to the plan, the heights are what this test asks about
+    ref.set_vary("instrument.background.h*", None)
     plan = rx.RefinementPlan(stages=[rx.Stage("scale", ["phases.*.scale"])])
     res = ref.fit(data, plan=plan, telemetry=False)
     assert not _codes(res, "BACKGROUND_POINTS_HELD")
+
+
+def test_a_fit_from_the_flags_asks_about_points_nobody_decided():
+    """Held points put the scale 6 % low, so silence is not an answer (D8)."""
+    data, k = _simulate(BROAD)
+    xs, hs = _clicked(np.asarray(data.intensity))
+    s = rx.Structure(phases=[_phase(BROAD, start=True)])
+    s.phases[0].scale.value = 1.1 * k
+    ref = rx.Refinement(s, _instrument(BackgroundManual.from_points(xs, hs)),
+                        history=False)
+    ref.set_vary(["phases.0.scale", "phases.*.atoms.*.biso"], True)
+    with pytest.raises(ValueError, match=r"instrument\.background\.\*"):
+        ref.fit(data, telemetry=False)
+    ref.set_vary("instrument.background.*", True)
+    ref.fit(data, telemetry=False)
+    assert ref.structure.phases[0].scale.value == pytest.approx(k, rel=0.02)
