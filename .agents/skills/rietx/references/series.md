@@ -3,7 +3,7 @@
 Load it for an in-situ ramp or a parametric sweep, or for several patterns in one
 joint fit.
 
-*A reference file of the `rietx` skill. The body it belongs to is [`SKILL.md`](../SKILL.md); section numbers are the ones the body cites.*
+*A reference file of the `rietx` skill. The body it belongs to is [`SKILL.md`](../SKILL.md); section numbers are the ones the body cites. The signatures are in [`api-series.md`](api-series.md).*
 
 An in-situ ramp or a parametric sweep is
 `rx.SequentialRefinement` / `rx.refine_sequential`: N separate refinements,

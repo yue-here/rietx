@@ -160,6 +160,11 @@ f′ and f″ are constants of the element and the wavelength, looked up once wh
 An override key is a bare element symbol, because f′ and f″ are core-level effects.
 Near an absorption edge the table is wrong in principle, since f″ there depends on the compound.
 A wavelength inside an absorption-edge interval of the table raises, and an override lifts that refusal for its element.
+Each emission line takes f′ and f″ at its own wavelength.
+Two lines that differ by less than 0.5 % of Z, as most Kα doublets do, share one structure factor ([One structure factor per emission line](#int-per-line)).
+A Kβ line declared with `source.lines.append(rx.EmissionLine(...))` therefore scatters with its own.
+An override is one pair for every emission line, so beside a Kβ line it also holds that element's f′ and f″ equal on both.
+`RefinementResult.radiation.dispersion` records the pairs a fit used.
 `dispersion=None` declines the correction, reproduces the numbers of versions before 1.0 exactly, and reports [`DISPERSION_NEGLECTED`](diagnostics-corrections.md#dispersion_neglected).
 
 ## Neutron source
@@ -404,7 +409,7 @@ Three declarations are refused.
 
 - An `order` of 1. n = 1 is the fundamental, and a second copy of line 0 is degenerate with the phase scales.
 - A repeated order. Two lines at one wavelength with two weights for one physical component are a flat direction.
-- Any harmonic on an X-ray source. One f′ + if″ is shared across every emission line of a phase. That is exact only while f is real, and λ against λ/2 is a 100 % change in wavelength, usually with absorption edges between. On an X-ray source, declare the λ/n component as a plain `EmissionLine` with `dispersion=None`, where f = f₀ serves both lines. The refusal's message says so.
+- Any harmonic on an X-ray source. Declare the λ/n component as a plain `EmissionLine`, which takes its own f′ and f″. The refusal's message says so.
 
 Whether a monochromator passes a harmonic at all is arithmetic on its reflection.
 Cu(311) doubles to the allowed (622), so the second order passes.

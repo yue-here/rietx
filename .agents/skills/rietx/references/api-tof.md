@@ -9,7 +9,7 @@ this; everything in `rx.` is `import rietx as rx`.*
 
 ## The bank
 
-`rx.read_pattern` puts a declared flight time on `pattern.tof` in µs. The calibration is never in the data file: `rx.read_gsas_tof_iparm` returns one frozen `Instrument` per bank and `rx.read_gsas2_instprm` one from a `Type: PNT` file (both readers are in `api-io.md`), and `rx.Instrument.tof_neutron_bank` builds one by hand. `Refinement.fit` refines one bank like a scan; the result carries `tof`, not `two_theta`, and `result.axis` says which.
+`rx.read_pattern` puts a declared flight time on `pattern.tof` in µs. The calibration is never in the data file: `rx.read_gsas_tof_iparm` returns one frozen `Instrument` per bank and `rx.read_gsas2_instprm` one from a `Type: PNT` file (both readers are in `api-io.md`), and `rx.Instrument.tof_neutron_bank` builds one by hand. `Refinement.fit` refines one bank like a scan; the result carries `tof`, not `two_theta`, and `result.axis` says which. Several banks are one joint fit, `rx.refine_joint` in `api-series.md`.
 
 - `rx.Instrument.tof_neutron_bank(difc: float, *, two_theta_bank_deg: float, difa: float = 0.0, tzero: float = 0.0, difb: float = 0.0, l1_m: float | None = None, l2_m: float | None = None, capillary_radius_mm: float | None = None, mu_r: float | None = None, profile: ProfileTOF | None = None) -> Instrument` — One detector bank of a neutron time-of-flight diffractometer.
 - `rx.TOFSource` — Neutron **time-of-flight** bank: a white beam, a fixed detector angle.

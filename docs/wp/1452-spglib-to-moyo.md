@@ -97,6 +97,13 @@ spglib convention, as PRs against the migration branch once it exists.
 
 ### Inherited
 
+- **2026-12-23, from the merge round: PR #2323 merged as `f77e46d80`.** A CIF with a bare
+  two-origin symbol and no operators now reads in origin choice 1 and warns, as Yue ruled on
+  2026-12-20. Item (4) of the 2026-12-19 entry below is done, and so is that entry's "PR #2323
+  (open)". *Owed by whichever change follows it:* the warning's suggestion says CIF's newer DDLm
+  tag names are not read. PR #2474 (Mike's draft) reads them, so when it lands it drops that
+  wording and its two test cases.
+
 - **2026-12-19, from the issue triage (#2316 and #2322, a question of rule with
   measurements): which setting a bare group label names, on every route.** This WP's
   difference 1 ("settle which library matches the Stokes & Campbell BNS tables") is #2316's

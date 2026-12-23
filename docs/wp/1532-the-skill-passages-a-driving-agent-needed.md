@@ -109,6 +109,13 @@ pruned. The body sits at 16 981 of its 17 000 B budget, so no row went there;
 
 ## Handover log
 
+- **2026-12-23** — merged. PR #1596 is on `main` as `ab590e576`, and the WP is closed. Docs only,
+  from the 2026-12-23 merge round. Issue #661 stays open for its row 5, two starts that end in
+  two basins, which has no place in the skill. *Follow-up, wording:* the refusal of an
+  element outside the dispersion table's energy band ends "(no DISPERSION_NEGLECTED then sizes
+  the neglect: it reads this same table, WP-1925)", which a fresh reader could not parse. PR #1664
+  rewords that refusal, so the fix belongs there.
+
 - **2026-12-22** — the FullProf writer (PR #1596). `from_structure` quoted the band
   refusal with its way out, `dispersion = None` or an override, and a strict write
   refuses both. It drops the way out now, as the reader's pair check does; a

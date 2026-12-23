@@ -452,9 +452,11 @@ class SoftMode(Base):
     correlation ρ it equals 1 − |ρ| (Prince's "worthwhile at |ρ| > 0.95" is
     eigenvalue < 0.05), and 0 is exact degeneracy.  ``loadings`` are the
     components of the unit eigenvector with |v| ≥ 0.1, keyed by path, sign
-    canonicalised so the largest component is positive.  The softest modes
-    are carried whatever their eigenvalues — the number is the evidence; the
-    report decides where comment starts.
+    canonicalised so the largest component is positive; 1 − Σ loading² is the
+    share the listing leaves out.  The three softest modes are carried
+    whatever their eigenvalues, softest first, so every mode left out is
+    stiffer than the last one here.  Near 0 the named parameters trade freely,
+    and their separate esds are not independent.
     """
 
     eigenvalue: float
@@ -599,6 +601,12 @@ class PhaseQuantity(Base):
     names it.  So is a phase fitted by Pawley (WP-2321), whose scale is fixed
     and whose Z·M·V no structure gives.
 
+    ``element_counts`` is the cell's composition at the refined occupancies:
+    atoms per unit cell (occupancy × site multiplicity, summed by element
+    symbol), the counts ``cell_mass`` was weighed from.  It is the refined
+    model's composition, never a declared or nominal one.  ``None`` on a row
+    no QPA pass wrote (an older document).
+
     **Mole fractions** (WP-1340), on two bases that each say which in their
     name.  ``mole_fraction`` is per **unit cell**, from S·V renormalised over
     the measured phases, so it needs no formula unit and is reported wherever
@@ -659,6 +667,10 @@ class PhaseQuantity(Base):
     cell_mass: float                                # Z·M, g/mol per unit cell
     cell_volume: float                              # V, Å³
     zmv: float                                       # cell_mass · V
+    #: atoms per unit cell by element symbol at the refined occupancies;
+    #: written by ``optimize.qpa.compute_qpa`` from the Z·M·V pass, None on a
+    #: row it did not write
+    element_counts: dict[str, float] | None = None
     #: how a phase holding extracted intensities got its cell mass (PONKCS,
     #: WP-2321): the calibration's own record, copied from
     #: ``ExtractedIntensities.calibration`` by ``optimize.qpa.compute_qpa``.
@@ -802,6 +814,14 @@ class QuantitativePhaseAnalysis(Base):
     content; a specimen known to hold the unmeasured phase has no absolute
     fractions from this range.  Empty when every phase was seen.
     ``unmeasured_held`` says which of them a stage held with a line now in range.
+
+    ``weight_fraction_covariance`` is the full correlated covariance of the
+    uncorrected fractions, a square matrix in ``phases`` order whose diagonal
+    is each ``weight_fraction_stderr`` squared; its rows sum to zero because
+    the fractions sum to one.  An unmeasured phase's row and column hold
+    ``None``, never zero.  The whole matrix is ``None`` whenever the esds are:
+    no scale esds, a scale the data could not see, or the lone phase seen
+    beside unmeasured ones (100 % by definition).
     """
 
     phases: list[PhaseQuantity]
@@ -814,6 +834,10 @@ class QuantitativePhaseAnalysis(Base):
     #: none.  The two read differently to a caller: widening the range helps
     #: only the second (#1103).
     unmeasured_held: list[str] = Field(default_factory=list)
+    #: Cov(W) in ``phases`` order, of the uncorrected Hill-Howard fractions;
+    #: written by ``optimize.qpa.compute_qpa`` through ``weight_fractions``,
+    #: None wherever ``weight_fraction_stderr`` is None
+    weight_fraction_covariance: list[list[float | None]] | None = None
     #: the subset of ``unmeasured_phases`` left out because the phase is fitted
     #: by Pawley (``Phase.intensities``, WP-2321): its intensities are refined
     #: per reflection, so it has no Z·M·V from a structure, and the other
@@ -912,19 +936,24 @@ class PhaseTexture(Base):
 
 
 class RestraintRow(Base):
-    """One soft restraint's computed-vs-target deviation (WP-0406).
+    """One soft restraint's computed-vs-target deviation.
+
+    WP-0406.
 
     ``deviation_over_sigma`` is the headline: a restraint fighting the data
     shows up as |deviation/σ| ≫ 1 (and, past a threshold, a ``RESTRAINT_TENSION``
     diagnostic).  ``atoms`` (bond/angle) or ``path`` (value) names the target;
-    exactly one is set.  A planarity restraint gives one row per atom: its
+    exactly one is set.  A ``linear`` row (WP-1942) is a structure-level
+    ``LinearRestraint``: ``path`` is ``restraints.<index>``, its place in
+    ``Structure.restraints``, ``phase_index`` is ``None`` and ``computed`` is
+    Σ c·p.  A planarity restraint gives one row per atom: its
     signed distance to the plane (target 0), ``atoms`` listing that atom first
     and then the rest of the plane in restraint order.
     """
 
     phase_index: int | None = None
     kind: Literal["bond", "angle", "value", "tether", "anti_bump", "planarity",
-                  "torsion"]
+                  "torsion", "linear"]
     atoms: list[int] | None = None                  # bond (2) / angle (3) / torsion (4) indices
     path: str | None = None                         # value-restraint dot-path
     computed: float                                 # Å (bond), deg (angle), or value
@@ -2070,9 +2099,9 @@ class StageResult(Base):
 
 class Radiation(Base):
     """The radiation a pattern was fitted with, as the compiled model held it
-    at the answer (WP-2042).
+    at the answer.
 
-    Recorded so a figure of the result can name its source the way a figure
+    WP-2042.  Recorded so a figure of the result can name its source the way a figure
     of the pattern does: ``result.plot()`` labels its 2θ axis ``2θ (degrees),
     Cu Kα, λ = 1.54059 Å`` through the rule ``PatternData.plot()`` uses.  The
     record is the source's facts and never the label, so the rule stays one
@@ -2089,6 +2118,17 @@ class Radiation(Base):
     #: Each emission line's wavelength in Å, in line order, primary first;
     #: empty on a time-of-flight bank, whose white beam has no line.
     wavelengths: list[float]
+    #: The f′ and f″ (electrons) each phase was computed with, in phase order:
+    #: one entry per emission line, in line order, holding species → ``(f′,
+    #: f″)`` (WP-2416).  A line whose f′ or f″ lies close to line 0's shares line
+    #: 0's |F|², and then carries line 0's pairs here
+    #: (``crystallography.dispersion.LINE_SHARE_TOL``); a line whose pairs
+    #: differ had a structure factor of its own.  A phase's entry is
+    #: empty where no dispersion entered: a neutron source,
+    #: ``Source.dispersion = None``, and every phase whose intensities are not
+    #: computed from atoms.  ``None`` is "not recorded", a result written
+    #: before the field.
+    dispersion: list[list[dict[str, tuple[float, float]]]] | None = None
 
 
 class PatternResult(Base):

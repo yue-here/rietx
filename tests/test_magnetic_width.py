@@ -1037,7 +1037,9 @@ def _rungs_of(phases, data, *stages, setup=None):
     res = ref.fit(
         data, telemetry=False, plan=rx.RefinementPlan(stages=[
             rx.Stage("scale", ["phases.*.scale", "instrument.background.c*"]),
-            *stages]))
+            *stages],
+            # the rows name the declared stages: no closing stage after them (#1854)
+            closing_window_tol=None))
     return res, {r.path: r for r in res.magnetic_width_rungs or []}
 
 
