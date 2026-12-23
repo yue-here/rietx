@@ -7851,8 +7851,20 @@ ROWS: tuple[Row, ...] = (
                  "option 2 (ruled 2026-10-19)."),
         approved="2026-10-19"),
     Row("rietx.optimize.identifiability.EXCHANGE_MIN_LOADING", "constant", value=0.05),
-    Row("rietx.optimize.identifiability.SOFT_MODES_K", "constant", value=3),
-    Row("rietx.optimize.identifiability.SOFT_MODE_MIN_LOADING", "constant", value=0.1),
+    Row("rietx.optimize.identifiability.SOFT_MODES_K", "constant", tier=1, value=3,
+        evidence=("cap on what a report lists (generality.md § The rule, tier 1): "
+                  "Identifiability.soft_modes keeps the three smallest eigenvalues of the unit-column "
+                  "normal matrix, softest first, whatever their size, so every mode left out is "
+                  "stiffer than the last one listed; the count outside is the free parameters with a "
+                  "nonzero column less three; tests/test_fitreport_layers.py::test_the_soft_mode_list "
+                  "ing_accounts_for_what_it_leaves_out asserts both. Nothing in src/ decides on a "
+                  "mode since the summary sentence went (WP-2004)")),
+    Row("rietx.optimize.identifiability.SOFT_MODE_MIN_LOADING", "constant", tier=1, value=0.1,
+        evidence=("display floor on what a report lists (generality.md § The rule, tier 1): a mode is "
+                  "a unit eigenvector, so the listed loadings state what the floor drops, 1 - sum of "
+                  "loading squared; tests/test_fitreport_layers.py::test_the_soft_mode_listing_accoun "
+                  "ts_for_what_it_leaves_out holds that sum to the full vector's. Nothing in src/ "
+                  "decides on a loading (WP-2004)")),
     Row("rietx.optimize.identifiability.TOP_CORRELATIONS_K", "constant", value=5),
     Row("rietx.optimize.least_squares._CHAIN_RANK_RTOL", "constant", tier="invariant",
         value=1e-10,
@@ -9179,7 +9191,6 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.report.schemas.SEPARABILITY_MIN_SS_RATIO", "constant", value=2.0),
     Row("rietx.report.schemas.SHIFT_PAIR_WINDOW_DEG", "constant", value=1.0),
     Row("rietx.report.schemas.SHIFT_TICK_PROXIMITY_FWHM", "constant", value=1.0),
-    Row("rietx.report.schemas.SOFT_MODE_NOTABLE_EIGENVALUE", "constant", value=0.003),
     Row("rietx.report.schemas.STRAIN_MAX_GRAM_CONDITION", "constant", value=1000.0),
     Row("rietx.report.schemas.STRAIN_MIN_ANISOTROPY", "constant", value=1.3),
     Row("rietx.report.schemas.STRAIN_MIN_R2", "constant", value=0.5),
@@ -12379,8 +12390,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.io.projects.fullprof._OCCUPANCY_RTOL",
     "rietx.io.projects.fullprof._USER_B_ATOL_FM",
     "rietx.optimize.identifiability.EXCHANGE_MIN_LOADING",
-    "rietx.optimize.identifiability.SOFT_MODES_K",
-    "rietx.optimize.identifiability.SOFT_MODE_MIN_LOADING",
     "rietx.optimize.identifiability.TOP_CORRELATIONS_K",
     "rietx.refine.AIR_SCATTER_UNDECLARED_FRACTION",
     "rietx.refine.AIR_SCATTER_UNDECLARED_SCORE",
@@ -12445,7 +12454,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.report.schemas.SEPARABILITY_MIN_SS_RATIO",
     "rietx.report.schemas.SHIFT_PAIR_WINDOW_DEG",
     "rietx.report.schemas.SHIFT_TICK_PROXIMITY_FWHM",
-    "rietx.report.schemas.SOFT_MODE_NOTABLE_EIGENVALUE",
     "rietx.report.schemas.STRAIN_MAX_GRAM_CONDITION",
     "rietx.report.schemas.STRAIN_MIN_ANISOTROPY",
     "rietx.report.schemas.STRAIN_MIN_R2",

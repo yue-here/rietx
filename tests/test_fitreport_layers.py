@@ -1561,10 +1561,9 @@ def test_clean_reference_stays_quiet_and_delta_r_calibrates(truth):
     assert row.partner_significance < 5.0    # … nothing riding it (1.6σ)
     assert not any(e.exchangeable for e in ev.exchanges)
     assert "exchangeable" not in report.summary
-    assert "unconstrained" not in report.summary   # softest mode 1.2e-02
     # no clause, no license field: None is the honest empty state (WP-1108)
     assert result.statistics.identifiability_clause is None
-    assert min(m.eigenvalue for m in ev.soft_modes) > 3e-3
+    assert min(m.eigenvalue for m in ev.soft_modes) > 3e-3   # measured 1.2e-02
     # the esd-qualifying trio is quoted together, raw
     assert ev.chi2_reduced == pytest.approx(result.statistics.chi2)
     assert ev.esd_inflation == pytest.approx(result.statistics.esd_inflation)
@@ -1573,14 +1572,40 @@ def test_clean_reference_stays_quiet_and_delta_r_calibrates(truth):
     assert ev.delta_r_intercept == pytest.approx(0.0, abs=0.02)
 
 
+def test_the_soft_mode_listing_accounts_for_what_it_leaves_out():
+    """A soft-mode listing is cut twice: three modes, and loadings above 0.1.
+    What each cut drops can be read off what is kept."""
+    from rietx.optimize.identifiability import (
+        SOFT_MODE_MIN_LOADING,
+        SOFT_MODES_K,
+        soft_modes,
+    )
+
+    rng = np.random.default_rng(5)
+    for n, mix in ((4, 0.9), (12, 0.5), (60, 0.2), (150, 0.0)):
+        jac = rng.standard_normal((400, n))
+        jac[:, 1:] += mix * 5 * jac[:, :1]          # collinear, then diffuse modes
+        paths = [f"p{i}" for i in range(n)]
+        listed = soft_modes(jac, paths)
+        every = soft_modes(jac, paths, k=n, min_loading=0.0)
+        assert len(listed) == SOFT_MODES_K and len(every) == n
+        eig = [m.eigenvalue for m in every]
+        assert [m.eigenvalue for m in listed] == eig[:SOFT_MODES_K]
+        assert min(eig[SOFT_MODES_K:]) >= listed[-1].eigenvalue
+        for short, whole in zip(listed, every, strict=False):
+            dropped = {p: v for p, v in whole.loadings.items() if p not in short.loadings}
+            assert all(abs(v) < SOFT_MODE_MIN_LOADING for v in dropped.values())
+            assert (1.0 - sum(v * v for v in short.loadings.values())
+                    == pytest.approx(sum(v * v for v in dropped.values()), abs=1e-12))
+
+
 def test_e8_short_window_reports_the_collinear_triangle():
     """The WP-1053 E8 miss, closed at the state that produced it: on 20–56°
     a plan that frees displacement instead of the planted zero converges
     (χ²_red 0.95, Rwp 0.0127) with displacement +0.037 against a truth of 0.
     The report now carries the whole triangle: fitted displacement 119σ from
     null but exchangeable with the held zero (R² = 1.0000), the
-    displacement↔cell soft mode, and the u/v/w combination below comment
-    threshold — the evidence for ``ambiguous`` in a *converged* report."""
+    displacement↔cell soft mode, and the u/v/w combination — the evidence for ``ambiguous`` in a *converged* report."""
     from rietx.strategy.staged import RefinementPlan, Stage
 
     structure, ins, data = _truth(lo=20.0, hi=56.0, seed=23)
@@ -1612,10 +1637,10 @@ def test_e8_short_window_reports_the_collinear_triangle():
                 if {"instrument.geometry.sample_displacement",
                     "phases.0.cell.a"} <= set(m.loadings)]
     assert triangle and triangle[0].eigenvalue < 0.1       # measured 5.8e-02
-    # the u/v/w family combination is below comment level on this window
-    # (measured 6.7e-04 against 1.2e-02 full-range) and earns the sentence
+    # the u/v/w family combination: 6.7e-04 on this window against 1.2e-02 on
+    # the full range, read off the field; the summary has no sentence for it
     assert min(m.eigenvalue for m in ev.soft_modes) < 3e-3
-    assert "unconstrained at" in report.summary
+    assert "unconstrained at" not in report.summary
     # **The identity of the worst pair is platform-robust; its magnitude is
     # not**, and the pre-WP-1110 bar of 0.99 sat inside the spread.  Measured
     # |rho| for u~v: 0.992821 on darwin/arm64, 0.983761 on CI's linux x86-64 —

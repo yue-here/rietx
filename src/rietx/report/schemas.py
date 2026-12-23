@@ -275,7 +275,7 @@ CONTENTS_MIN_SIGN_MINORITY = 0.25
 OFF_REGION_CHI2_RED_HIGH = 1.5
 OFF_REGION_DW_LOW = 1.0
 
-#: Identifiability section (WP-1056) — all three measured on the LaB₆
+#: Identifiability section (WP-1056) — both measured on the LaB₆
 #: fixtures (tests/test_fitreport_layers.py, 2026-08-12; the spike table is
 #: in the WP handover).
 #:
@@ -312,17 +312,6 @@ EXCHANGE_PARTNER_MIN_SIGNIFICANCE = 5.0
 #: :class:`RivalComparison` — the package states the reading rule and never
 #: applies it (WP-1063's no-``decisive`` fence).
 RIVAL_DECISIVE_MIN_CHI2_RATIO = 1.10
-#: A soft mode earns a summary sentence only below this eigenvalue of the
-#: unit-column Gram (for a pair, 1 − |ρ|).  Prince's |ρ| > 0.95 (eigenvalue
-#: 0.05) is the citable "worthwhile" line, but it cannot be the *comment*
-#: threshold: the TCHZ u/v/w family is collinear on every finite window —
-#: measured, the clean full-range control's softest mode is the u/v/w
-#: combination at 1.21e-02 (its worst *pair* only 0.9465 — Watkin's point
-#: that the combination is worse than any pair shows), against 6.68e-04 for
-#: the same mode on a 20-56° window.  The threshold sits between those two;
-#: the carrier keeps the softest modes whatever their eigenvalues, so
-#: nothing below comment level is lost.
-SOFT_MODE_NOTABLE_EIGENVALUE = 3e-3
 
 #: a fit worse than this is "immature": Layer 1 abstains from parameter-level
 #: statements entirely
