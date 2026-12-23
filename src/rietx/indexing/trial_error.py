@@ -317,6 +317,7 @@ def search_trial_error(peaks: PeakList, *, spec: SearchSpec | None = None,
     incomplete: list[str] = []
     capped: list[str] = []
     stopped: list[str] = []
+    unentered: dict[str, list[str]] = {}
     for system in systems:
         # not started ⇒ not claimed — the same rule as ``search_dichotomy``,
         # and what keeps "not reached" distinct from "truncated" (WP-1037)
@@ -340,6 +341,13 @@ def search_trial_error(peaks: PeakList, *, spec: SearchSpec | None = None,
         for key, value in stats.items():
             result.stats[f"{system}.{key}"] = value
         if not complete:
+            # the centrings the unit never entered (#1586's ``reached`` keys
+            # at 0.0): a cell with one of them cannot be among its candidates,
+            # which ``INDEX_SEARCH_INCOMPLETE`` names (#2242's follow-up)
+            left = [key[len("reached."):] for key, value in stats.items()
+                    if key.startswith("reached.") and value == 0.0]
+            if left:
+                unentered[system] = left
             # the token (the run's ceiling or the caller) outranks the
             # unit's own clock, and a unit neither stopped hit a size cap,
             # where more time changes nothing (``incomplete_diagnostic``)
@@ -372,7 +380,7 @@ def search_trial_error(peaks: PeakList, *, spec: SearchSpec | None = None,
     if incomplete or capped or stopped:
         result.diagnostics.append(
             incomplete_diagnostic("trial_error", incomplete, spec.budget_seconds,
-                                  capped, stopped))
+                                  capped, stopped, unentered=unentered))
     if probe and not result.candidates \
             and not (cancel is not None and bool(cancel)):
         # the probe explains a silence, so a cancelled run — whose silence the
