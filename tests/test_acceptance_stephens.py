@@ -331,7 +331,7 @@ def test_brucite_improvement_is_justified_but_leaves_the_physical_cone(
 def test_the_refined_surface_is_the_module_sum_and_shows_the_cone(brucite_aniso_trf):
     """WP-1318's bar on a refined block: the surface along every fitted
     reflection is ``sigma2_m``'s own value over M², and the figure of this
-    out-of-cone block draws its region beside the guard's finding."""
+    out-of-cone block draws its region."""
     import matplotlib.pyplot as plt
 
     from rietx.crystallography.lattice import d_spacings
@@ -350,12 +350,11 @@ def test_the_refined_surface_is_the_module_sum_and_shows_the_cone(brucite_aniso_
     assert np.allclose(surface, sigma2 * d_spacings(hkl, *cell) ** 4, rtol=1e-10,
                        atol=1e-10 * np.abs(sigma2).max() * d_spacings(hkl, *cell).max() ** 4)
 
-    fig = plot_strain_surface(ref.fitted_structure, result.diagnostics,
+    assert [d for d in result.diagnostics if d.code == "STEPHENS_STRAIN_NOT_POSITIVE"]
+    fig = plot_strain_surface(ref.fitted_structure,
                               path=str(OUT / "stephens_brucite_aniso_surface.png"))
     text = " ".join(" ".join(t.get_text() for t in fig.texts).split())
     assert "σ²(M) < 0 over" in text
-    fired = [d for d in result.diagnostics if d.code == "STEPHENS_STRAIN_NOT_POSITIVE"]
-    assert " ".join(fired[-1].message.split()) in text
     plt.close(fig)
 
 

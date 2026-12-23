@@ -455,16 +455,14 @@ $S = \varepsilon^2\,[M^2]$, is a sphere of radius $\varepsilon$.
 A direction where $\varepsilon^2 < 0$ is outside the physical cone. The
 figure draws it at $\sqrt{|\varepsilon^2|}$ in red rather than clipping it to
 zero, because a clipped region reads as a narrow direction rather than an
-impossible one. The text under the figure gives the region's share of the
-sphere and its largest radius, since a small region can be hidden or face away.
-A region too narrow for the sampled directions is searched for and drawn as
-well. Pass the fit's `RefinementResult.diagnostics` and the guard's
-`STEPHENS_STRAIN_NOT_POSITIVE` finding is printed there too, with the name of
-any other code the fit reported for the block. The two
-can disagree. The guard tests the fitted reflections, and the figure
-the sphere. A block the default LM driver held on the cone at every
+impossible one. One line under the figure gives the region's share of the
+sphere, since a small region can be hidden or face away. A region too narrow for
+the sampled directions is searched for and drawn as well. The fit's findings
+stay in `RefinementResult.diagnostics`, and `STEPHENS_STRAIN_NOT_POSITIVE` can
+disagree with the figure. That guard tests the fitted reflections, and the
+figure the sphere. A block the default LM driver held on the cone at every
 reflection can still dip below zero between them, where the pattern measured
-nothing, and the figure then says that the guard reported nothing.
+nothing.
 
 No confidence band is drawn: a band needs the coefficients' covariance propagated
 direction by direction, and a diagonal shortcut is wrong in both directions. So
@@ -477,10 +475,10 @@ are not quotable. It does not measure anything about the specimen.
 
 ```{image} ../figures/strain-surface-light.png
 :class: only-light
-:alt: The refined Stephens strain surface of brucite under the TRF driver, drawn over reciprocal-space directions with the a*, b* and c* axes, the region outside the physical cone in red, and the guard's finding printed beneath
+:alt: The refined Stephens strain surface of brucite under the TRF driver, drawn over reciprocal-space directions with the a*, b* and c* axes, the region outside the physical cone in red, and its share of directions printed beneath
 ```
 
 ```{image} ../figures/strain-surface-dark.png
 :class: only-dark
-:alt: The refined Stephens strain surface of brucite under the TRF driver, drawn over reciprocal-space directions with the a*, b* and c* axes, the region outside the physical cone in red, and the guard's finding printed beneath
+:alt: The refined Stephens strain surface of brucite under the TRF driver, drawn over reciprocal-space directions with the a*, b* and c* axes, the region outside the physical cone in red, and its share of directions printed beneath
 ```

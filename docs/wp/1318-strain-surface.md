@@ -150,6 +150,13 @@ The shipping PR comments on issue #197 saying its strain half landed —
     `test_strain_surface.py` is 25 test functions, 51 items (from 10 and 18).
   - *Next:* #1624's band is what would put that sentence on the figure itself.
 
+- **2026-12-23** — review of PR #1620, round 5. The maintainer had ruled on the figure
+  on 2026-12-07: the matplotlib drawing stays for now, a better renderer is later work, and
+  the text under it is one line. `plot_strain_surface` now takes no `diagnostics`; the line
+  gives the red region's share of directions and nothing else, and `phase=` beside a bare
+  `Phase` is refused. The committed pair is redrawn. Entries below that describe the longer
+  note, or the argument, describe earlier heads of the PR.
+
 - **2026-12-20** — Mike's PR #2260 merged on 2026-12-20 as `971c9934b`, after review.
   It pays the prose half of the 2026-11-17 `### Inherited` finding from WP-1946. Three
   texts said the default LM solver holds the strain cone (σ²(M) ≥ 0) without saying

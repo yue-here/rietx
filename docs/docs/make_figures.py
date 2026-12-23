@@ -485,12 +485,11 @@ def strain_surface() -> None:
     from tests.test_acceptance_stephens import _fit, _plan, _with_block
 
     print("strain-surface")
-    ref, result = _fit("brucite", _with_block(brucite_phase(textured=True)),
-                       _plan(texture=True, stephens=True), "brucite_aniso",
-                       solver="trf")
+    ref, _ = _fit("brucite", _with_block(brucite_phase(textured=True)),
+                  _plan(texture=True, stephens=True), "brucite_aniso",
+                  solver="trf")
     for style in STYLES:
-        _save(rx.viz.plot_strain_surface(ref.fitted_structure, result.diagnostics,
-                                         style=style),
+        _save(rx.viz.plot_strain_surface(ref.fitted_structure, style=style),
               "strain-surface", style)
 
 

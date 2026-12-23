@@ -5,7 +5,7 @@ reads the module's one sum (:func:`~rietx.crystallography.stephens.sigma2_m`)
 at the hkl along a unit direction with M = 1 Å⁻².  So the bar is identity, not
 tolerance-shopping: along any reflection h the surface equals
 ``sigma2_m(h)·d⁴``, an isotropic block is a sphere of radius ε, and a block
-outside the physical cone draws its region and the guard's own finding.  The
+outside the physical cone draws its region and says so in one line.  The
 refined-block half of the bar runs on the brucite acceptance fit, in
 ``tests/test_acceptance_stephens.py``, where that fit already lives.
 """
@@ -34,7 +34,6 @@ from tests.test_stephens import (
     _L4_ROW,
     CELLS,
     _brucite_coef,
-    _compiled,
     _strain_from_coef,
     brucite,
 )
@@ -124,8 +123,7 @@ def test_an_isotropic_figure_has_no_unphysical_region_and_no_note():
 
     phase = brucite(_strain_from_coef(_brucite_coef(600.0), vary=False))
     OUT.mkdir(exist_ok=True)
-    fig = plot_strain_surface(phase, [], phase=0,
-                              path=str(OUT / "strain_surface_isotropic.png"))
+    fig = plot_strain_surface(phase, path=str(OUT / "strain_surface_isotropic.png"))
     assert _text(fig) == ""
     assert _bad_faces(fig, "light") == 0
     plt.close(fig)
@@ -142,44 +140,33 @@ def test_an_isotropic_figure_has_no_unphysical_region_and_no_note():
 @pytest.fixture(scope="module")
 def outside_the_cone():
     """The guard test's block: the l⁴ pattern driven far negative, so 00l is
-    outside the cone, with the guard's own diagnostics for it."""
-    from rietx.refine import _guard_diagnostics
-    from rietx.strategy.staged import GuardReport, check_stephens_positive
-
+    outside the cone."""
     coef = _brucite_coef(600.0)
     coef[_L4_ROW] = -50.0 * abs(coef[_L4_ROW])
-    model, table = _compiled(_strain_from_coef(coef, vary=False))
-    diags = _guard_diagnostics(GuardReport(
-        nonpositive_strain=check_stephens_positive(table, model)))
-    assert [d.code for d in diags] == ["STEPHENS_STRAIN_NOT_POSITIVE"]
-    return brucite(_strain_from_coef(coef, vary=False)), diags
+    return brucite(_strain_from_coef(coef, vary=False))
 
 
 @pytest.mark.xdist_group("strain-surface")
 @pytest.mark.parametrize("style", ["light", "dark"])
-def test_a_block_outside_the_cone_draws_its_region_and_the_finding(
+def test_a_block_outside_the_cone_draws_its_region_and_says_so_in_one_line(
         outside_the_cone, style):
     import matplotlib.pyplot as plt
 
     from rietx.viz import plot_strain_surface
-
-    phase, diags = outside_the_cone
-    OUT.mkdir(exist_ok=True)
-    fig = plot_strain_surface(phase, diags, phase=0, style=style,
-                              path=str(OUT / f"strain_surface_outside_{style}.png"))
-    text = _text(fig)
-    assert "σ²(M) < 0 over" in text
-    # the finding's own words, not a paraphrase: the diagnostic's message
-    # wrapped, so compare with the whitespace folded
-    assert " ".join(diags[0].message.split()) in " ".join(text.split())
-
-    # every facet the geometry calls unphysical is drawn in the --bad colour,
-    # and no other is
     from rietx.viz.strain import _surface
 
+    phase = outside_the_cone
+    OUT.mkdir(exist_ok=True)
+    fig = plot_strain_surface(phase, style=style,
+                              path=str(OUT / f"strain_surface_outside_{style}.png"))
     s = np.array(phase.microstrain.values())
     cell = phase.cell.lengths_angles()
     surface = _surface(s, cell, 4000)
+    assert _text(fig) == (f"σ²(M) < 0 over {100.0 * surface['bad_share']:.3g} % of "
+                          "directions (red): outside the physical cone.")
+
+    # every facet the geometry calls unphysical is drawn in the --bad colour,
+    # and no other is
     assert 0 < _bad_faces(fig, style) == int(surface["face_bad"].sum())
     plt.close(fig)
 
@@ -193,40 +180,6 @@ def test_a_block_outside_the_cone_draws_its_region_and_the_finding(
     unit = tops / np.linalg.norm(tops, axis=1)[:, None]
     top = tops[np.argmax(unit @ c_star)]
     assert np.linalg.norm(top) == pytest.approx(np.sqrt(-sigma2_c), rel=1e-3)
-
-
-@pytest.mark.xdist_group("strain-surface")
-def test_a_silent_guard_is_said_to_be_silent(outside_the_cone):
-    """Passed diagnostics with no finding for this block: the note says the
-    guard reported nothing, and claims nothing about where the region lies."""
-    import matplotlib.pyplot as plt
-
-    from rietx.viz import plot_strain_surface
-
-    phase, _ = outside_the_cone
-    fig = plot_strain_surface(phase, [], phase=0)
-    assert "reported nothing for phases.0.microstrain" in _text(fig)
-    assert "between" not in _text(fig)
-    plt.close(fig)
-    # no diagnostics at all: the figure claims nothing about the guard
-    fig = plot_strain_surface(phase)
-    assert "reported nothing" not in _text(fig)
-    plt.close(fig)
-
-
-@pytest.mark.xdist_group("strain-surface")
-def test_another_phases_finding_is_not_quoted(outside_the_cone):
-    import matplotlib.pyplot as plt
-
-    from rietx.viz import plot_strain_surface
-
-    phase, diags = outside_the_cone
-    fig = plot_strain_surface(Structure(phases=[phase, phase]), diags, phase=1)
-    # the finding names phases.0; phase 1 is the same block, still drawn red,
-    # and the guard is then said to be silent about it
-    assert "STEPHENS_STRAIN_NOT_POSITIVE:" not in _text(fig)
-    assert "reported nothing for phases.1.microstrain" in _text(fig)
-    plt.close(fig)
 
 
 def test_a_phase_without_a_drawable_block_is_refused():
@@ -329,56 +282,21 @@ def test_a_phase_index_the_structure_has_not_is_refused(phase):
         plot_strain_surface(two, phase=phase)
 
 
-@pytest.mark.xdist_group("strain-surface")
-def test_a_bare_phase_beside_diagnostics_must_say_which_it_is(outside_the_cone):
-    """The findings are keyed by index and a Phase does not carry one.  Taken as
-    0, phase 0's finding was printed under another phase's clean surface."""
-    import matplotlib.pyplot as plt
-
+def test_a_phase_index_beside_a_bare_phase_is_refused():
+    """A Phase is already the one to draw, so an index could only be ignored."""
     from rietx.viz import plot_strain_surface
 
-    _, diags = outside_the_cone
-    with pytest.raises(ValueError, match="phase=<index>"):
-        plot_strain_surface(_cubic(1e6, 1e6), diags)
-    fig = plot_strain_surface(_cubic(1e6, 1e6), diags, phase=1)
-    assert _text(fig) == ""
-    plt.close(fig)
+    with pytest.raises(ValueError, match="drop phase="):
+        plot_strain_surface(_cubic(1e6, 1e6), phase=1)
 
 
-def test_every_code_the_fit_reported_for_the_block_is_named():
-    """An LM answer on the cone's face carries no guard finding and may carry
-    no esd either; "the guard reported nothing" alone reads as a clean block."""
-    import matplotlib.pyplot as plt
-
-    from rietx.schemas.results import Diagnostic
+def test_the_diagnostics_are_not_an_argument():
+    """The likeliest wrong call passes the fit's findings beside the structure;
+    the figure takes none, and says so before drawing."""
     from rietx.viz import plot_strain_surface
 
-    def said(code, where):
-        return Diagnostic(level="warning", code=code, message="m", where=where)
-
-    diags = [said("STEPHENS_ESD_UNAVAILABLE", ["phases.1.microstrain.dof.0"]),
-             said("STEPHENS_ESD_UNAVAILABLE", ["phases.1.microstrain.dof.1"]),
-             said("BOUND_HIT", ["phases.10.microstrain.dof.0"]),
-             said("FLOOR_HIT", ["phases.1.lor_size"])]
-    fig = plot_strain_surface(_cubic(1e6, 1e6), diags, phase=1)
-    assert _text(fig) == "The fit also reported STEPHENS_ESD_UNAVAILABLE for this block."
-    plt.close(fig)
-
-
-def test_a_cone_the_solver_held_is_named_from_its_own_finding():
-    """``CONSTRAINT_ACTIVE`` carries no ``where``; built by its own builder, so
-    a change of its wording fails here."""
-    from types import SimpleNamespace
-
-    from rietx.refine import _constraint_diagnostics
-    from rietx.viz.strain import _findings
-
-    diags = _constraint_diagnostics("s", SimpleNamespace(
-        n_constraint_truncations=4,
-        truncated_by={"phases.1.microstrain": 3, "instrument.profile (x)": 1}))
-    assert [d.code for d in diags] == ["CONSTRAINT_ACTIVE"]
-    assert _findings(diags, 1) == ([], ["CONSTRAINT_ACTIVE"])
-    assert _findings(diags, 0) == _findings(diags, 11) == ([], [])
+    with pytest.raises(TypeError, match="positional argument"):
+        plot_strain_surface(_cubic(1e6, 1e6), [])
 
 
 def test_a_coarse_drawing_says_the_same_about_the_region():
@@ -390,7 +308,6 @@ def test_a_coarse_drawing_says_the_same_about_the_region():
     s, cell = np.array(phase.microstrain.values()), phase.cell.lengths_angles()
     coarse, fine = _surface(s, cell, 20), _surface(s, cell, 4000)
     assert coarse["bad_share"] == fine["bad_share"] == pytest.approx(0.073, abs=0.002)
-    assert coarse["bad_radius"] == fine["bad_radius"]
     assert coarse["bad"].sum() >= 8
 
 
@@ -448,12 +365,10 @@ def test_a_region_the_sampling_steps_over_is_drawn(n):
     surface = _surface(np.array(phase.microstrain.values()), cell, n)
     assert not surface["bad"][:n].any()
     assert surface["radius"][n:] == pytest.approx([depth] * 8, rel=1e-6)
-    assert surface["bad_radius"] == pytest.approx(depth, rel=1e-6)
 
     fig = plot_strain_surface(phase, n_directions=n)
     assert _bad_faces(fig, "light") > 0
-    text = " ".join(_text(fig).split())
-    assert "σ²(M) < 0 over about 0.025 % or less of directions" in text and f"at most {depth:.2f} ppm" in text
+    assert _text(fig).startswith("σ²(M) < 0 over < 0.025 % of directions (red)")
     plt.close(fig)
 
 
@@ -469,16 +384,18 @@ def test_a_block_on_the_cone_face_gains_no_region():
 
 @pytest.mark.xdist_group("strain-surface")
 @pytest.mark.parametrize("font_size", [11.0, 16.0])
-def test_the_whole_note_is_on_the_page(outside_the_cone, font_size):
-    """``path=`` saves with a tight box and hid this: a caller's own
-    ``savefig`` lost the last lines of the guard's message."""
+def test_the_line_under_the_figure_is_one_line_and_on_the_page(outside_the_cone,
+                                                              font_size):
+    """``path=`` saves with a tight box, which would hide a line that a
+    caller's own ``savefig`` cuts off."""
     import matplotlib.pyplot as plt
 
     from rietx.viz import plot_strain_surface
 
-    phase, diags = outside_the_cone
-    fig = plot_strain_surface(phase, diags, phase=0, font_size=font_size)
-    box = fig.texts[0].get_window_extent()
+    fig = plot_strain_surface(outside_the_cone, font_size=font_size)
+    (line,) = fig.texts
+    assert "\n" not in line.get_text()
+    box = line.get_window_extent()
     assert box.y0 >= 0.0 and box.x0 >= 0.0 and box.x1 <= fig.bbox.width
     plt.close(fig)
 
@@ -542,7 +459,7 @@ def test_the_result_and_the_refinement_are_refused_by_name():
 
     phase = _cubic(1e6, 1e6)
     structure = Structure(phases=[phase])
-    with pytest.raises(TypeError, match="RefinementResult.diagnostics"):
-        plot_strain_surface(structure, RefinementResult.model_construct())
+    with pytest.raises(TypeError, match="fitted_structure"):
+        plot_strain_surface(RefinementResult.model_construct())
     with pytest.raises(TypeError, match="fitted_structure"):
         plot_strain_surface(Refinement(structure, Instrument.bragg_brentano()))

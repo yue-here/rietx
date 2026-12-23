@@ -23,11 +23,12 @@ Four rules decide what is drawn.
   the sphere rather than to σ²(M) over the reflections, so rounding at the
   cone's face is not drawn as a region.  A region the sampled directions step
   over is found by descent from the lowest of them and drawn too.
-* **The fit's findings go beside the picture.**  The guard tests the fitted
-  reflections and this tests the sphere, so the two can differ: a fit the
-  default LM driver held on the cone can still dip between measured directions.
-  The text under the figure quotes the guard's finding, or says the guard
-  reported nothing about this block, and names any other code that did.
+* **One line goes under the figure, and only for a red region.**  It gives
+  the region's share of the sphere, since a small region can be hidden or face
+  away.  The fit's findings stay in ``RefinementResult.diagnostics``.  The
+  guard tests the fitted reflections and this tests the sphere, so the two can
+  differ: a fit the default LM driver held on the cone can still dip between
+  measured directions.
 * **A block that has no surface is refused**: none declared, all zero, not
   finite, or outside what the phase's symmetry allows.  A fit refuses the last
   one too, and it is what a published set typed in without its equivalent
@@ -44,14 +45,10 @@ result does not carry, and a diagonal shortcut is wrong in both directions
 from __future__ import annotations
 
 import operator
-import textwrap
 
 import numpy as np
 
 from .plots import BASE, _figure_class, _handed_back, _palette, _pyplot, _style_context
-
-#: The code whose findings the figure quotes.
-_GUARD_CODE = "STEPHENS_STRAIN_NOT_POSITIVE"
 
 #: The directions drawn by default, and the fewest the negative region is
 #: searched and measured on, so a coarser drawing says the same about it.
@@ -60,63 +57,32 @@ _GUARD_CODE = "STEPHENS_STRAIN_NOT_POSITIVE"
 _N_DIRECTIONS = 4000
 
 
-def _phase_of(structure, diagnostics, phase: int | None):
-    """The phase to draw and its index in the fit, refusing what names neither.
-
-    A ``Phase`` does not know its own index, and the findings are keyed by it.
-    So a bare ``Phase`` beside ``diagnostics`` needs ``phase=``: assumed to be
-    0, it would quote phase 0's findings under another phase's surface.
-    """
-    from ..schemas.results import Diagnostic
+def _phase_of(structure, phase: int | None):
+    """The phase to draw, refusing what names none."""
     from ..schemas.structure import Phase, Structure
 
     if not isinstance(structure, Phase | Structure):
         raise TypeError("structure= is a Structure or a Phase, not a "
                         f"{type(structure).__name__}; after a fit it is "
                         "Refinement.fitted_structure")
-    if diagnostics is not None and not (
-            isinstance(diagnostics, list | tuple)
-            and all(isinstance(d, Diagnostic) for d in diagnostics)):
-        raise TypeError("diagnostics= is the list RefinementResult.diagnostics, not a "
-                        f"{type(diagnostics).__name__}")
-    if phase is not None:
-        try:
-            if isinstance(phase, bool):
-                raise TypeError
-            phase = operator.index(phase)
-        except TypeError:
-            raise ValueError(f"phase= is the phase's index in the structure, counted "
-                             f"from 0, not {phase!r}") from None
-        if phase < 0:
-            raise ValueError(f"phase= counts from 0, not {phase}: the findings of a fit "
-                             "are keyed by that index")
     if isinstance(structure, Phase):
-        if phase is None and diagnostics is not None:
-            raise ValueError(
-                "a Phase does not carry its index in the fit, so the diagnostics cannot "
-                "be matched to it: pass phase=<index>, or the whole Structure")
-        return structure, phase or 0
-    index = phase or 0
-    if index >= len(structure.phases):
+        if phase is not None:
+            raise ValueError("phase= chooses a phase of a Structure, and a Phase "
+                             "is already one: drop phase=")
+        return structure
+    if phase is None:
+        phase = 0
+    try:
+        if isinstance(phase, bool):
+            raise TypeError
+        index = operator.index(phase)
+    except TypeError:
+        raise ValueError(f"phase= is the phase's index in the structure, counted "
+                         f"from 0, not {phase!r}") from None
+    if not 0 <= index < len(structure.phases):
         names = ", ".join(f"{i}: {p.name!r}" for i, p in enumerate(structure.phases))
         raise ValueError(f"phase={index} is out of range; the structure has {names}")
-    return structure.phases[index], index
-
-
-def _findings(diagnostics, phase: int) -> tuple[list[str], list[str]]:
-    """The guard's messages about this phase's block among ``diagnostics``,
-    and every other code about the block.
-
-    A finding is about the block when its ``where`` reaches it.
-    ``CONSTRAINT_ACTIVE``, the one a default LM fit held on the cone gives,
-    has no ``where`` and names the block in its message.
-    """
-    block = f"phases.{phase}.microstrain"
-    about = [d for d in diagnostics or []
-             if (any(w == block or w.startswith(block + ".") for w in d.where)
-                 if d.where else f"{block}: " in d.message)]
-    return ([d.message for d in about if d.code == _GUARD_CODE],
-            list(dict.fromkeys(d.code for d in about if d.code != _GUARD_CODE)))
+    return structure.phases[index]
 
 
 def _coefficients(ph) -> np.ndarray:
@@ -161,8 +127,8 @@ def _hull(u: np.ndarray) -> np.ndarray:
 
 
 def _lowest(s: np.ndarray, cell, u: np.ndarray, sigma2: np.ndarray,
-            floor: float) -> tuple[np.ndarray, np.ndarray]:
-    """The minima of σ²/M² below ``floor``: directions (n, 3) and values.
+            floor: float) -> np.ndarray:
+    """The directions (n, 3) of the minima of σ²/M² below ``floor``.
 
     A region narrower than the sampling can sit between directions that are
     all physical.  σ²/M² is smooth, so its minimum there is downhill from a
@@ -210,7 +176,7 @@ def _lowest(s: np.ndarray, cell, u: np.ndarray, sigma2: np.ndarray,
             break
         if all(float(v[i] @ v[e]) < np.cos(0.5 * spacing) for e in ends):
             ends.append(int(i))
-    return v[ends], value[ends]
+    return v[ends]
 
 
 def _surface(s: np.ndarray, cell, n_directions: int) -> dict:
@@ -219,10 +185,9 @@ def _surface(s: np.ndarray, cell, n_directions: int) -> dict:
     ``radius`` and ``bad`` are per direction, ``verts`` (faces, 3, 3),
     ``face_bad`` and ``face_r`` per triangle.  A triangle touching a direction
     below zero is unphysical, so the region is never drawn smaller than it is.
-    ``bad_share`` of the sphere and ``bad_radius``, its largest √|σ²|/M, are
-    read on at least ``_N_DIRECTIONS`` directions however few are drawn, and a
-    region the drawn ones step over gains a vertex at its minimum.
-    ``n_measured`` is the count the share is of.
+    ``bad_share`` of the sphere is read on at least ``_N_DIRECTIONS`` directions
+    however few are drawn, and a region the drawn ones step over gains a vertex
+    at its minimum.  ``n_measured`` is the count the share is of.
 
     "Below zero" is the guard's relative tolerance, ``STEPHENS_CONE_TOL`` times
     the largest magnitude, applied to σ²/M².  The guard also floors that
@@ -236,7 +201,7 @@ def _surface(s: np.ndarray, cell, n_directions: int) -> dict:
     dense = sphere_points(max(n_directions, _N_DIRECTIONS))
     measured = directional_sigma2(s, cell, dense)
     floor = -STEPHENS_CONE_TOL * float(np.max(np.abs(measured)))
-    ends, depth = _lowest(s, cell, dense, measured, floor)
+    ends = _lowest(s, cell, dense, measured, floor)
 
     u = sphere_points(n_directions)
     if len(ends):
@@ -253,7 +218,6 @@ def _surface(s: np.ndarray, cell, n_directions: int) -> dict:
     faces[inward] = faces[inward][:, ::-1]
     return {"radius": radius, "bad": bad,
             "bad_share": float((measured < floor).mean()), "n_measured": len(dense),
-            "bad_radius": float(np.sqrt(-depth.min())) if len(depth) else 0.0,
             "verts": (u * radius[:, None])[faces],
             "face_bad": bad[faces].any(axis=1),
             "face_r": radius[faces].mean(axis=1)}
@@ -273,7 +237,7 @@ def _over_the_surface(ax, verts: np.ndarray, point: np.ndarray) -> bool:
     return bool(((side >= 0.0).all(axis=0) | (side <= 0.0).all(axis=0)).any())
 
 
-def plot_strain_surface(structure, diagnostics=None, *, phase: int | None = None,
+def plot_strain_surface(structure, *, phase: int | None = None,
                         path: str | None = None, style: str = "light",
                         n_directions: int = _N_DIRECTIONS, elev: float = 22.0,
                         azim: float = -58.0, font_size: float = BASE,
@@ -282,20 +246,17 @@ def plot_strain_surface(structure, diagnostics=None, *, phase: int | None = None
 
     ``structure`` is a ``Structure``, ``phase`` the index of the phase to draw
     (the first when not given), or a single ``Phase``; after a fit pass
-    ``Refinement.fitted_structure``.  ``diagnostics``, that fit's
-    ``RefinementResult.diagnostics``, puts the guard's
-    ``STEPHENS_STRAIN_NOT_POSITIVE`` finding for ``phases.<phase>.microstrain``
-    under the figure, or says the guard stayed silent where the surface goes
-    below zero, and names any other code the fit reported for the block.  A
-    ``Phase`` passed with ``diagnostics`` needs ``phase``, its index in that fit.
+    ``Refinement.fitted_structure``.
 
     The distance from the origin along a reciprocal-space direction is the FWHM
     of the ΔM/M distribution there, in ppm, and the colour repeats it.  M is
     1/d², so ΔM/M is 2Δd/d and the Δd/d strain is half the number drawn.  Facets
     where σ²(M) is below zero are drawn at √|σ²| in the ``--bad`` colour, never
-    clipped, and the text gives their share and largest radius, since a small
-    region can be hidden or face away (``elev``, ``azim``).  No esd is drawn: a
-    red region says the coefficients are not quotable.  The reciprocal axes a*,
+    clipped, and one line under the figure gives their share of the sphere, since
+    a small region can be hidden or face away (``elev``, ``azim``).  The fit's
+    findings about the block are in ``RefinementResult.diagnostics``, not on the
+    figure.  No esd is drawn: a red region says the coefficients are not
+    quotable.  The reciprocal axes a*,
     b*, c* are drawn from the origin, dotted over the surface where an axis ends
     in front of it or behind it.
 
@@ -308,7 +269,7 @@ def plot_strain_surface(structure, diagnostics=None, *, phase: int | None = None
     from ..crystallography.stephens import S_NAMES, reciprocal_frame
 
     hue = _palette(style)
-    ph, phase = _phase_of(structure, diagnostics, phase)
+    ph = _phase_of(structure, phase)
     try:
         n_directions = operator.index(n_directions)
     except TypeError:
@@ -345,44 +306,39 @@ def plot_strain_surface(structure, diagnostics=None, *, phase: int | None = None
         from matplotlib.colors import to_rgba
         colours[face_bad] = to_rgba(bad_colour)
 
-    lines = []
+    note = None
     if bad.any():
         # a region found between the measured directions has no share of them
-        share, largest = surface["bad_share"], surface["bad_radius"]
+        share = surface["bad_share"]
         over = (f"{100.0 * share:.3g} %" if share
-                else f"about {100.0 / surface['n_measured']:.2g} % or less")
-        lines.append(f"σ²(M) < 0 over {over} of directions: outside the physical "
-                     "cone, drawn red at √|σ²(M)|, at most "
-                     f"{largest:.{0 if largest >= 100.0 else 2}f} ppm.")
-    findings, others = _findings(diagnostics, phase)
-    lines += [f"{_GUARD_CODE}: {m}" for m in findings]
-    if diagnostics is not None and bad.any() and not findings:
-        lines.append(f"{_GUARD_CODE} reported nothing for "
-                     f"phases.{phase}.microstrain; it tests only the "
-                     "fitted reflections.")
-    if others:
-        lines.append(f"The fit also reported {', '.join(others)} for this block.")
+                else f"< {100.0 / surface['n_measured']:.2g} %")
+        note = (f"σ²(M) < 0 over {over} of directions (red): "
+                "outside the physical cone.")
 
     with _style_context(plt, style, font_size):
         width, height = 6.4, 6.2
         fig = plt.figure(figsize=(width, height), dpi=dpi, FigureClass=_figure_class())
-        # the note is measured first and the page grown to hold it, so a caller's
-        # own ``savefig`` keeps every line; the drawing keeps its size in inches
-        note_top, below = 0.8, 0.0
-        if lines:
-            wrap = max(20, int(74 * BASE / font_size))
-            note = fig.text(0.02, 0.0, "\n".join(textwrap.fill(line, width=wrap)
-                                                 for line in lines),
-                            ha="left", va="top", fontsize=font_size)
-            below = max(0.0, note.get_window_extent().height / fig.dpi + 0.1 - note_top)
-            height += below
-            fig.set_size_inches(width, height)
-            note.set_y((note_top + below) / height)
-
         def place(x, y, w, h):
-            """Axes in inches from the drawing's lower left corner, which stands
-            ``below`` inches up a page of the current size."""
-            return x / width, (y + below) / height, w / width, h / height
+            """Axes in inches from the page's lower left corner."""
+            return x / width, y / height, w / width, h / height
+
+        # the line under the figure is never wrapped: the page widens to hold it
+        needed = 0.0
+        if note is not None:
+            footnote = fig.text(0.02, 0.8 / height, note, ha="left", va="top",
+                            fontsize=font_size)
+            needed = footnote.get_window_extent().x1 / fig.dpi + 0.1
+
+        def widen(to):
+            """Widen the page to ``to`` inches; the drawing keeps its size."""
+            nonlocal width
+            if note is not None:
+                footnote.set_x(footnote.get_position()[0] * width / to)
+            width = to
+            fig.set_size_inches(width, height)
+
+        if needed > width:
+            widen(needed)
 
         ax = fig.add_axes(place(0.0, 0.74, 5.38, 5.33), projection="3d")
         ax.add_collection3d(Poly3DCollection(
@@ -414,14 +370,11 @@ def plot_strain_surface(structure, diagnostics=None, *, phase: int | None = None
             cax = fig.add_axes(place(5.50, 1.86, 0.19, 3.22))
             bar = fig.colorbar(ScalarMappable(norm=norm, cmap=cmap), cax=cax)
             bar.set_label("FWHM of ΔM/M = 2Δd/d (ppm)")
-            # the page is as wide as the ticks and the label come out, for the
-            # note's reason
+            # the page is as wide as the ticks and the label come out, so a
+            # caller's own ``savefig`` keeps them
             needed = cax.get_tightbbox().x1 / fig.dpi + 0.1
             if needed > width:
-                if lines:
-                    note.set_x(note.get_position()[0] * width / needed)
-                width = needed
-                fig.set_size_inches(width, height)
+                widen(needed)
                 ax.set_position(place(0.0, 0.74, 5.38, 5.33))
                 cax.set_position(place(5.50, 1.86, 0.19, 3.22))
 
