@@ -125,6 +125,28 @@ MAGNDATA magCIF entries serve the round-trip and span tests with no pattern.
 
 ### Inherited
 
+- **2026-12-23, from the issue triage (#2485, a bug): `solve_magnetic` drops every phase but the
+  magnetic one, so a real moment can come back as "nothing to solve".** Both the reference fit and
+  every trial are built as one-phase structures (`strategy/magnetic.py:2729`, `:2781` and `:2800`).
+  A nuclear fit with a second phase, a sample can or an impurity, then leaves that phase's peaks
+  as misfit. The moment's esd grows and ΔBIC collapses, and no diagnostic says a phase was left out.
+  *Reproduced at `a46df2922`* (Windows, `[dev]`) with the issue's script, a synthetic perovskite
+  with a 0.3 μ_B moment. Alone, the pattern solves. With aluminium in both the pattern and the
+  model, the fit handed in has GoF 3.00, the solve's own nuclear reference has GoF 10.49, the
+  verdict is "nothing to solve", and the true class reads 0.299(41) μ_B at ΔBIC −2.5. PR #2487,
+  merged since the report, uses this example and does not change it.
+  The reporter's 240 synthetic patterns, not re-run here, found no wrong class reported as solved.
+  With the fitted impurity kept in every trial and in the reference, all 192 patterns with a
+  moment solved on the true class.
+  **Direction:** keep the other fitted phases in the reference and in every trial. Mike's to
+  decide (magnetic path, #1075): whether their parameters are held at the nuclear fit's values or
+  refined with the scale. #2467 above touches the same reference fit, so one session does both.
+
+- **2026-12-23, from the issue triage: #2542 (a proposal) is in PR #2546 (Mike's, open).** Each
+  rival class would carry two numbers against the leading one: how far the calculated patterns
+  differ in the channels left out of the fit, and in the channels fitted. No threshold and no
+  change of rank. It is the magnetic half of #2488, whose general half is WP-2075's.
+
 - **2026-12-22, from the issue triage (#2467, a bug): `solve_magnetic` never checks that `data` is
   the pattern the nuclear fit saw.** M-9's verb. The solve takes its mask of magnetic channels from
   `refinement.result_` and fits every class to `data`. *Reproduced at cd0d18090* (Windows, `[dev]`)
