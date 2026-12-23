@@ -122,7 +122,6 @@ For one atom stated off its position that is the repair.
 A part-occupied split pair that a fit left within 5e-4 of the position loses content instead (issue #1088), so on such a site the message says so and the suggestion gives the occupancy that keeps it.
 A split site, further than that from every special position, is left as stated.
 The occupancy test sums over every atom sharing the position, so Fe 0.5 and Mn 0.5 on one site merge together.
-A hold or user tie on a coordinate degree of freedom (`…dof.k`) follows its direction when the site's symmetry changes, or is dropped and named in the message where the position fixes that direction.
 Two sites of one species on one orbit, to within 0.005 of a cell edge on every axis, with occupancies that sum to more than 1 and identical properties are one site listed twice, and the second is dropped, [`CIF_SITE_LISTED_TWICE`](diagnostics-structures.md#cif_site_listed_twice).
 A pair that differs in any property is refused.
 
@@ -218,13 +217,13 @@ A file whose space group cannot be resolved at all, from an ordinary tag or a pa
 ### What a magCIF read refuses
 
 A file using the pre-2016 draft magnetic tags (`_magnetic_atom_site_*`, `_magnetic_cell_*`, `_magnetic_space_group_symop_operation_*`) is refused by name.
-The magnetic dictionary defines none of them under any name or alias, and reading the file as an ordinary CIF would find no atom sites or drop its moments.
+The magnetic dictionary defines none of them, and reading the file as an ordinary CIF would find no atom sites or drop its moments.
 
 A modulated structure is refused by name, because reading only its amplitude at k = 0 would return a collinear structure for a modulated one.
 That covers a moment, displacement, occupancy or rotation stated as Fourier amplitudes or a special function, a cell or site wave vector, a superspace group, and a moment row flagged as modulated.
 A file that names a magnetic superspace group (`_space_group_magn.ssg_name`, `.ssg_number` or the `_space_group_magn_ssg_transforms` loop) and states no modulation is refused too, naming each item.
-Its operator loops describe a commensurate structure while those items say it is a section of a modulated one, and reading it as commensurate would drop that statement without a word.
-These items are matched in any case, as CIF data names are case-insensitive.
+Its operator loops describe a commensurate structure, and reading it as one would drop without a word the statement that it is a section of a modulated one.
+These items are matched in any case.
 
 A structure stated in a cell that is not its parent's, or a k ≠ 0 stated in the parent cell, is refused by name.
 The model builds a magnetic phase in the parent cell, one moment per nuclear site, and the refusal says which of these cases the file is:
@@ -236,13 +235,12 @@ The model builds a magnetic phase in the parent cell, one moment per nuclear sit
 
 The test is the child transform's determinant and the parent k.
 Every component of k is reduced modulo 1 first, so an all-integer k such as (1, 1, 1) is Γ and reads as k = 0.
-The parent's symbol, child transform and every k are kept in `MagneticSymmetry.parent` as the file writes them, with no k reduced, so an integer k in a centred parent stays the zone-boundary vector it is.
-A file stating several k keeps them all, in its order.
+The parent's symbol, child transform and every k are kept in `MagneticSymmetry.parent` as the file writes them, in its order and with no k reduced, so an integer k in a centred parent stays the zone-boundary vector it is.
 The record is not written back yet.
 A `_parent_space_group.transform_Pp_abc` that is not the identity records which setting the symbol was tabulated in, as every non-standard-setting MAGNDATA entry does, and is not a reason to refuse.
 Two moment rows for one site label are refused too, since that is a supercell stated in the parent cell.
 
-Both refusals name what would be needed.
+Both refusals name what is needed.
 `rietx.crystallography.magnetic.supercell.magnetic_supercell` builds a supercell phase from its parent instead.
 
 Also refused: moments with no magnetic operator loop, a moment row whose label is not an `_atom_site_label`, and a moment row that states no form.
@@ -298,7 +296,7 @@ Without `moment_ions=`, the site's type symbol is the ion, and a bare one is ref
 The refusal names the site and lists the ions the table carries for the element, each with its share of that element's reports in one census of the ICSD {cite}`ding2020`, and the neutral spelling.
 The shares say how often each ion is reported, not which one your site is: MAGNDATA's bare `Mn` is Mn³⁺ in some files and Mn²⁺ in others.
 State the ion with `moment_ions={"Mn1": "Mn3+"}`, or `"Mn0"` for the neutral atom.
-The X-ray scattering factor of a bare symbol is the neutral atom's, as before.
+The X-ray scattering factor of a bare symbol is the neutral atom's.
 
 `moment_g=` states the Landé g a 4f or 5f moment needs.
 A magCIF has no item for g any more than for the ion.
@@ -373,33 +371,32 @@ The parent k is not written, so a supercell phase goes out as k = 0 in its own c
 ### Writing a distorted structure with no moments
 
 A displacive child, from `displacive_statement` or from `magnetic_supercell(..., nuclear_group="magnetic")` with a displacive candidate, is written as the nuclear structure it is.
-So is any phase whose atoms carry no moment and whose magnetic group only adds time reversal to its space group.
+So is any phase with no moments whose magnetic group only adds time reversal to its space group.
 The file has the child's cell, sites and operation loop, and no magnetic loops.
 
 With `nuclear_group="parent"`, the default, the phase's space group is the parent's and only its magnetic group names the child.
 Its file keeps the magnetic loops, since without them the child's group would be lost.
 
 The parent goes out as `_parent_space_group.name_H-M_alt` and `_parent_space_group.child_transform_Pp_abc`, which the magnetic dictionary also allows for a non-magnetic structure.
-The time-reversal group, k and the distortion-mode amplitudes are left out, and the JSON keeps all three.
-The atoms go out where the amplitudes put them.
+The time-reversal group, k and the distortion-mode amplitudes stay in the JSON alone, and the atoms go out where the amplitudes put them.
 
 Reading such a file has two outcomes.
 
 - Where the child's group has no tabulated type in the file's axes, the cell comes back stated through its parent, as `Phase.parent_cell`.
   The parent's cell and the strains are computed from the printed cell, the operations and the transform.
-  A strain comes back held.
-  It reads as zero where the cell fitted without it agrees with every printed value to its uncertainty, or to half a unit of its last digit where none is printed.
+  A strain comes back held, and reads as zero where the cell fitted without it agrees with every printed value to its uncertainty, or to half a unit of its last digit where none is printed.
   Trailing zeros count there: `7.8` beside `5.4371625` is read as `7.8000000`.
   Where either of two strains could be zero but not both, the file does not say which, and both come back as fitted.
   Without both parent items the file is refused, naming the one missing.
 - Where the group has a tabulated type, the phase comes back with its own six cell parameters, and [`CIF_PARENT_NOT_KEPT`](diagnostics-structures.md#cif_parent_not_kept) names the parent it was read without.
 
-A file whose operations are not operations of the parent it names, on any axes that parent's type is tabulated on, is refused where the child's group has no tabulated type, since the parent is what gives the cell its constraints.
-Where the group has a tabulated type nothing built uses the parent, so the file is read without it and [`CIF_PARENT_CONTRADICTED`](diagnostics-structures.md#cif_parent_contradicted) (a warning) quotes the symbol, the transform and the child's group.
-Any of the three may be the wrong one, so check the space group against the source before using the structure.
-The same holds for a file that gives its parent under both spellings of the tag (`_parent_space_group.name_H-M_alt` and `.name_H-M`) with different symbols, and the warning then names the symbol the operations fit where they fit only one.
-Two symbols differ only if both can be read and name different settings: one that cannot be read, such as `P 21/n 21/m 21/a`, is named as unread and is no difference.
-A magnetic file with two different parent symbols is refused as before, and `Structure.to_cif` refuses to write a parent the phase's operations contradict.
+A file can name a parent that its operations fit on none of the axes tabulated for it.
+It is refused where the child's group has no tabulated type, since the parent then sets the cell's constraints.
+Elsewhere it is read without the parent, and [`CIF_PARENT_CONTRADICTED`](diagnostics-structures.md#cif_parent_contradicted) (a warning) quotes the symbol, the transform and the child's group.
+Any of the three may be wrong, so check the space group against the source.
+The same holds where the two spellings of the parent tag name different settings, and the warning names the symbol the operations fit if they fit only one.
+A symbol that cannot be read, such as `P 21/n 21/m 21/a`, is named as unread and is no difference.
+`Structure.to_cif` refuses to write a parent the phase's operations contradict.
 
 ## Magnetic phases in a TOPAS input file
 
