@@ -46,11 +46,15 @@ Refined together on this standard, they came back as S/L 0.01542(87) and H/L 0.0
 The exchanged pair gives the same pattern, so nothing in the data chose this order, and no finding names the pair.
 H/L is the receiving slit's height over the goniometer radius, 3 mm over 200 mm here, so take it from the instrument's dimensions.
 
+### Where the plan ties the two ratios
+
 Where you do not know the slit's height, leave H/L at 0.
 A slit of no height passes no signal, so rietx reads 0 as "not declared", and `lab_calibrate` then ties H/L to S/L and refines one number.
 GSAS-II's single `SH/L` is the same model.
 On this standard the tied pair came back as 0.020223(99) each, half the sum of the 0.025 and 0.015 that made the data.
-`StageResult.tied` records the tie, and `Refinement.untie` removes it.
+`StageResult.tied` records the tie. It stays for later fits until `Refinement.untie` removes it.
+The `lines_axial` stage of `lab_calibrate` and `lab_bragg_brentano` asks for the tie with `Stage.tie_axial="auto"`, and a stage of your own can ask the same way.
+It makes no tie where you fixed, held or tied either ratio, or set H/L to refine or to a tighter bound than S/L.
 The fitted instrument carries the tied value in H/L, and a new fit from that instrument reads it as a height you set.
 Put H/L back to 0 to tie the pair again.
 

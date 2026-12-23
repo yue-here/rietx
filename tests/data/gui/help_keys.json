@@ -641,6 +641,7 @@
   "result_fields:StageResult.status",
   "result_fields:StageResult.strain_start_moved",
   "result_fields:StageResult.termination",
+  "result_fields:StageResult.tied",
   "result_fields:StageResult.unknown_paths",
   "result_fields:StageResult.unreached_patterns",
   "result_fields:StageResult.width_twins_held",
@@ -688,6 +689,7 @@
   "stage_fields:restraint_weight_scale",
   "stage_fields:seed",
   "stage_fields:strain_seed",
+  "stage_fields:tie_axial",
   "stage_fields:turn_off",
   "stage_fields:turn_on",
   "stage_fields:window_slack_deg"

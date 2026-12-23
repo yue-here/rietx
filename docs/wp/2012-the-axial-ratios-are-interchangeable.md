@@ -302,6 +302,15 @@ choosing a fix.
     to leave the verb alone, which would make it and `fit(plan=…)` two different models.
   - `tie_axial` takes no unconditional value. WP-2117 adds one if its recipe needs it.
 
+  *Gates* (Windows x86-64, worktree venv `[dev]`). Fast selection: 21289 passed, 632 skipped,
+  36 xfailed, 5 failed. Two failures are the GUI dist, which main rebuilds after the merge.
+  The other three were this branch's (a stale help-key fixture and one manual page over its
+  length cap). They are fixed and pass on their own. Vitest: 1290 passed; svelte-check is
+  clean. Slow rows of the eight files that use a lab preset or fluorapatite: 45 passed, 1
+  xfailed, 1 xpassed. The full suite did not run here. The shift lead starts the branch's slow
+  run after the branch sync. The 18 added tests (34 cases) cost
+  9.1 s in all, the dearest 1.8 s. `tests.reader_output` exits 0.
+
   *For the maintainer.* The name `tie_axial`, and its place in the stored plan, the history
   node and the `.rxt` stage line, are new public vocabulary with no standard term. The merge
   waits for the answer.
