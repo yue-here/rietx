@@ -60,7 +60,8 @@ The anode names are `AgKa`, `CoKa`, `CrKa`, `CuKa`, `FeKa` and `MoKa`, and each 
 `Capabilities.anodes` lists them for the version you run.
 
 An anode name fixes the wavelength (`vary=False`), because an emission line is a property of the element.
-A wavelength typed as a number stays undecided, even one that equals a tube's line, so a plan that lists λ refines it.
+A wavelength typed as a number stays undecided, so a plan of your own that lists λ refines it.
+`instrument_calibrate` leaves the wavelength alone where the source's lines equal an anode's tabulated lines exactly, however the instrument was made.
 On a laboratory capillary, name the anode: `Instrument.debye_scherrer(radiation="CuKa1")`.
 
 `Instrument.debye_scherrer` applies no capillary absorption until you give a capillary radius or µR.
@@ -138,7 +139,8 @@ else:
     raise AssertionError("a free λ beside a free cell was accepted")
 ```
 
-An instrument built from an anode name has a fixed λ, and a plan that lists it reports `HOLD_BLOCKED_PLAN`.
+An instrument built from an anode name has a fixed λ, and a plan of your own that lists it reports `HOLD_BLOCKED_PLAN`.
+`instrument_calibrate` passes over a tube's λ without that finding, and `StageResult.blocked_by_hold` lists it.
 To refine it anyway, free it first with `Refinement.set_vary("instrument.source.lines.0.wavelength", None)`.
 
 Patterns of one specimen fitted together share one cell, and that breaks the degeneracy too.

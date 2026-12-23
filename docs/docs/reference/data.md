@@ -302,11 +302,19 @@ On silicon or LaB₆ a kelvin moves the cell by a few parts per million.
 A standard also brings its own peak width, so that a calibration does not give that width to the instrument.
 `from_standard` fixes `lor_strain` at the strain the certificate states.
 It fixes `lor_size` too, once the structure meets an instrument in `Refinement` or `JointRefinement`, because a size in degrees needs a wavelength.
-A copy written to JSON before that point loses the size.
-NIST gives these as information values, without an uncertainty for the size.
-For SRM 674b it gives a distribution of sizes, and the width used is the Lorentzian of the same area and height.
+On a time-of-flight bank the size is written in 1/Å instead.
+Every fit then names the two widths in the finding `STANDARD_WIDTH_HELD`.
+NIST gives them as information values, without an uncertainty for the size.
+
+A copy written to JSON before the structure meets an instrument loses the size, and the call warns.
+Give the refinement a new instrument with `Refinement.edit`, and the size is written again for its wavelength, unless you have set or freed it.
+A project reopened from disk keeps the size as it was written: it no longer follows a new wavelength, and `STANDARD_WIDTH_HELD` no longer names it.
+
 SRM 640g and 676a state neither size nor strain, and both are left to the plan.
-`own_width=False` leaves them to the plan for any standard.
+So are the four oxides of SRM 674b, because that certificate contradicts itself.
+It gives rutile a median crystallite size of 3.6 nm, which would make each line about 1° wide at Cu Kα.
+The same certificate lists separate intensities for two rutile lines 0.8° apart.
+`own_width=False` leaves the widths to the plan for any standard.
 
 For a standard of your own, build a `Structure` and fix its cell with `vary=False`.
 

@@ -146,9 +146,7 @@ assert [rx.format_su(p.value, p.stderr) for p in widths] == [
     "0.00399(17)", "-0.00293(25)", "0.002957(83)", "0.01483(37)", "0.02018(88)"]
 # The page: each lies within one esd of the instrument that made the data.
 assert all(abs(p.value - true) < p.stderr for p, true in zip(widths, SETUPS["first"]))
-# The tube's wavelength is fixed by its anode's name, so the plan passed over it.
-assert [d.code for d in calibrated.diagnostics] == ["HIGH_CORRELATION", "HOLD_BLOCKED_PLAN"]
-assert calibrated.diagnostics[1].where == [LAM]
+assert [d.code for d in calibrated.diagnostics] == ["HIGH_CORRELATION"]
 # The page: H/L is where the script set it, because the plan never frees it.
 assert calibration.instrument.geometry.axial_hl.value == AXIAL_HL
 zero = calibrated.parameter("instrument.zero_shift")

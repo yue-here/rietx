@@ -893,10 +893,12 @@ class RefinementPlan:
 
         **The wavelength refines beside the zero where a monochromator set
         it.**  It stays where the instrument fixes it, as an anode's name
-        does (``HOLD_BLOCKED_PLAN``).  It also stays where the standard's cell
-        is not fixed (``WAVELENGTH_HELD``,
-        :func:`~rietx.strategy.calibration.settle_wavelength`).  A refined one
-        is reported as ``WAVELENGTH_CALIBRATION``.
+        does.  It also stays where a phase's cell is not fixed, and in a joint
+        fit unless its own ``vary`` is ``True`` (``WAVELENGTH_HELD``).  A
+        refined one is reported as ``WAVELENGTH_CALIBRATION``.  A copy of this
+        plan with another ``max_iter`` or tolerance decides the same way; one
+        whose stages free something else is your own plan and runs as given
+        (:func:`~rietx.strategy.calibration.settle_wavelength`).
 
         **H/L stays at its declared value**, the receiving slit's height over
         the goniometer radius (WP-2012, the maintainer's ruling of
@@ -1406,9 +1408,9 @@ PLAN_INFO: dict[str, PlanInfo] = {
             "shift, the specimen displacement and the instrument's peak widths "
             "on a standard whose certified cell you fixed, as "
             "`Structure.from_standard` does. With a typed wavelength it "
-            "refines that too, against the fixed cell. A tube's wavelength, and "
-            "one beside a cell you left unfixed, stays put, and the result says "
-            "so. Of the two axial ratios only S/L refines. Set H/L to the "
+            "refines that too, against the fixed cell. A tube's wavelength "
+            "stays put. So does one beside a cell you left unfixed, and the "
+            "result says so. Of the two axial ratios only S/L refines. Set H/L to the "
             "receiving slit's height over the goniometer radius first, because "
             "swapping the two ratios leaves the pattern unchanged. It ends with "
             "the closing stage, because every later fit inherits the "

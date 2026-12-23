@@ -167,7 +167,6 @@ calibrated
 #
 # - S/L refined to its floor of zero. The synthetic instrument has no axial divergence.
 # - The zero shift and the specimen displacement still move together, even with the cell held. On real data, read the displacement's esd before quoting it.
-# - The plan passed over the wavelength. Naming the anode fixes it at the tube's emission line, so there is nothing to do.
 #
 # Now compare the refined terms with the instrument that made the data.
 

@@ -8,6 +8,7 @@ Over angle, each sample term follows the same shape as an instrument term, so a 
 A standard with little broadening of its own, such as NIST SRM 660c LaB₆, measures the instrument's half.
 Its certificate gives a domain size of about 0.8 µm.
 `rx.Structure.from_standard("SRM 660c")` builds the standard with its certified cell fixed, and holds the width of that size apart from the instrument's ([Certified standards](../reference/data.md#certified-standards)).
+The result names that width in the finding [`STANDARD_WIDTH_HELD`](../reference/diagnostics-refinement.md#standard_width_held).
 A standard you build by hand carries no width of its own, so `instrument_calibrate` counts its broadening as the instrument's.
 A Lorentzian size read against that profile then comes out too large, by about 4 % at 300 Å and 14 % at 1000 Å.
 [The instrument ⊕ sample width split](../theory/profiles.md#the-instrument--sample-width-split) gives the equations.
@@ -65,17 +66,11 @@ Read the calibration's diagnostics:
 warning[HIGH_CORRELATION]: Correlated pair: instrument.zero_shift ~ instrument.geometry.sample_displacement (ρ=+0.993). Flagged in stages: zero_disp, profile_w, profile, lines_axial, biso, closing.
   at: instrument.zero_shift, instrument.geometry.sample_displacement
   help: Fix one of the two at a known value, or free them in separate stages.
-info[HOLD_BLOCKED_PLAN]: 1 held parameter was matched by the turn_on glob of stages 'closing', 'zero_disp' and stayed fixed: instrument.source.lines.0.wavelength.
-  at: instrument.source.lines.0.wavelength
-  help: If you meant the plan to refine them, call unhold() on one held with hold(), or set the vary of one the model fixes (vary=False) to None or True.
 ```
 
 The zero shift and the specimen displacement still correlate with the cell held.
 The zero shift refined to 0.01976(61)° against 0.02° in the instrument that made the data, and the displacement to −0.0006(14) mm against zero.
 The profile keeps the zero shift and drops the displacement, and the sample fit refines a displacement of its own.
-
-The second finding needs no action on an X-ray tube.
-Naming the anode, as `radiation="CuKa"` does, fixes the wavelength at the emission line, which is a physical constant.
 
 Do not save a calibration that reports [`RESOLUTION_NOT_POSITIVE`](../reference/diagnostics-refinement.md#resolution_not_positive).
 It says U, V and W give a negative Gaussian width somewhere in the fitted range.
@@ -163,6 +158,11 @@ XND, which models the asymmetry another way, finds +41 ppm on the same scan with
 So treat a wavelength from one scan as good to a few tens of ppm, and compare it with the beamline's own history.
 
 If the standard's cell is not fixed, the wavelength stays where you put it, and the result carries the warning [`WAVELENGTH_HELD`](../reference/diagnostics-refinement.md#wavelength_held).
+The same holds for a standard mixed into a sample, whose cell is open, so calibrate on the standard alone.
+A joint fit refines only the wavelengths you set to refine with `vary=True`.
+
+You can change a stage's iteration limit or tolerance and the plan still makes this decision.
+A plan whose stages free other parameters is your own, and it refines every wavelength it lists that you left open.
 
 Save `beam.instrument` with `save_instrument_profile`, as above.
 `load_instrument_profile` returns the calibrated wavelength fixed.
