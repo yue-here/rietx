@@ -423,6 +423,18 @@ def test_a_coordinate_that_is_the_cause_is_named():
         rx.fit_trajectory(_series(x=[300.0, float("nan"), *TEMPS[2:]]), PATH, "a0 + b*x", start)
 
 
+def test_a_message_counts_patterns_as_passed_after_one_failed():
+    """Pattern 0 has no entry, so the entry at position 0 is pattern 1: every
+    message names the row of the coordinate table to look at."""
+    series = _series(x=[300.0, 0.0, *TEMPS[2:]])
+    del series.entries[0]
+    start = {"a0": _free(4.0), "b": _free(1.0)}
+    for expression in ("a0 + b/x", "a0 + x^b"):
+        with pytest.raises(ValueError, match=r"at pattern 1 \('p1'\), where x = 0"), \
+                np.errstate(all="ignore"):
+            rx.fit_trajectory(series, PATH, expression, start)
+
+
 def test_a_path_the_series_does_not_carry_says_why():
     """A phase name is answered with phases, and a parameter the series held is
     called no refined parameter, not answered with another quantity."""

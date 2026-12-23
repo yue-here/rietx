@@ -178,7 +178,7 @@ def fit_trajectory(series: SeriesResult, path: str, expression: str,
         entry = read.entries[positions[row]]
         coords = ", ".join(f"{n} = {bindings[n][row]:g}" for n in expr.names if n in columns)
         values = ", ".join(f"{n} = {t:g}" for n, t in zip(varied, theta, strict=True))
-        return (f"at pattern {positions[row]} ({entry.label!r}), "
+        return (f"at pattern {entry.index} ({entry.label!r}), "
                 + (f"where {coords}, " if coords else "") + f"with {values}")
 
     def residual(theta: np.ndarray) -> np.ndarray:
