@@ -285,6 +285,16 @@ def _graph(page, name: str) -> None:
     _frames(page)
 
 
+#: The Plan tab's stages, by the box each is named in.
+STAGE_NAMES = "section[aria-label=plan] input[aria-label^='Name of stage']"
+
+
+def _plan(page) -> None:
+    """The Plan tab with its stages read: its last group is drawn before they are."""
+    _model(page, "Plan")
+    _see(page.locator(STAGE_NAMES))
+
+
 def _model(page, name: str) -> None:
     page.locator("section.model .tabs [role=tab]").filter(
         has_text=re.compile(rf"^{re.escape(name)}")).first.click()
@@ -1452,8 +1462,7 @@ def plan_probes(state):
     url, client = state
 
     def enter(p):
-        _model(p, "Plan")
-        _see(p.locator("section[aria-label=plan] li.stage, section[aria-label=plan] .stg"))
+        _plan(p)
 
     def r104(p):
         # Save as new plan…, kept in the state directory (the maintainer's
@@ -1564,7 +1573,7 @@ def plan_probes(state):
 
     def r117(p):
         enter(p)
-        names = lambda: p.locator("section[aria-label=plan] input[aria-label^='Name of stage']").count()  # noqa: E731
+        names = p.locator(STAGE_NAMES).count
         n = names()
         _btn(p, "+ Stage").click()
         _frames(p)
@@ -1944,12 +1953,12 @@ def _undo_everything(p):
         return p.locator(".actions .pending").inner_text().strip()
 
     def stages():
-        return p.locator("section[aria-label=plan] input[aria-label^='Name of stage']").count()
+        return p.locator(STAGE_NAMES).count()
 
     try:
         _edit_a_value(p)
         assert pending(), "the value edit is not pending"
-        _model(p, "Plan")
+        _plan(p)
         n = stages()
         _btn(p, "+ Stage").click()
         _frames(p)
