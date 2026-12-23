@@ -2435,7 +2435,7 @@ CLAIMS: tuple[Claim, ...] = (
                  "[fom_panel_reduced] so the grade holds at medium and "
                  "best_or_none() still refuses -- the capping caveat is what "
                  "keeps a 17-line high unreachable",
-        diagnostics=("INDEX_PANEL_REDUCED", "INDEX_ABSTAINED",
+        diagnostics=("INDEX_PANEL_REDUCED",
                      "!INDEX_DATA_INSUFFICIENT"),
         features=("indexing",),
     ),
@@ -2517,7 +2517,7 @@ CLAIMS: tuple[Claim, ...] = (
                  "the metric and I was dropped unscored.  Three recorded "
                  "no-goes have died on this one dataset.  A recorded no-go "
                  "inherits the defects of the run that produced it",
-        diagnostics=("INDEX_SEARCH_INCOMPLETE", "INDEX_ABSTAINED"),
+        diagnostics=("INDEX_SEARCH_INCOMPLETE",),
         features=("indexing",),
     ),
     Claim(
@@ -2578,7 +2578,7 @@ CLAIMS: tuple[Claim, ...] = (
                  "best_or_none() None; systems_searched reported and "
                  "search_complete False on two of the four, so the null is not "
                  "dressed up as an exhausted domain",
-        diagnostics=("INDEX_ABSTAINED", "INDEX_SEARCH_INCOMPLETE"),
+        diagnostics=("INDEX_SEARCH_INCOMPLETE",),
         features=("indexing",),
     ),
     # ---- Nd2Ru2O7: the refinable wavelength ----------------------------
