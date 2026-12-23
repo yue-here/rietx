@@ -6422,7 +6422,12 @@ class Refinement:
         with _refined_state():
             ref = cls(node.state.structure, node.state.instrument,
                       backend=backend, solver=solver, history=tree)
-        return ref.checkout(node_id)
+        ref = ref.checkout(node_id)
+        # refined state is not judged as a caller's statement, but the reach
+        # below 1 Å is checked at the first fit with data that go there, as for
+        # a new ``Refinement`` (a reopened project would fit unchecked)
+        ref._magnetic_statement = _magnetic_statement([ref.structure])
+        return ref
 
     def merge(self, other: str, *, prefer: str = "theirs",
               label: str = "") -> str:
@@ -7736,6 +7741,9 @@ class Refinement:
         pending = [r.model_copy(deep=True) for r in self._pending_reflections]
         head = self._head_id
         before = 0 if tree is None else len(tree.order)
+        # the discarded pass drains the reach warning; the staged one is the
+        # result the caller gets, and carries it too
+        reach = list(self._reach_findings)
         try:
             result = self._fit_plan(data, mode=mode, plan=_collapse(plan),
                                     events=stream, cancel=cancel,
@@ -7752,6 +7760,7 @@ class Refinement:
                 if tree is not None and head is not None:
                     tree.set_head(head)
                     self._head_id = head
+                self._reach_findings = reach
                 result = self._fit_plan(data, mode=mode, plan=plan,
                                         events=stream, cancel=cancel,
                                         telemetry=False, **kw)

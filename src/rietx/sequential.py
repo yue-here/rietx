@@ -1689,9 +1689,8 @@ class SequentialRefinement:
                 patterns, names, xs, order, mode, base_plan, ladder,
                 two_theta_limits, reseed, reseed_factor, prepare, constrain,
                 on_result, stream, cancel, direction, x_label,
-                first_rung_factor, verify_steps, recorder, on_error)
-            if reach_warning is not None:
-                series.diagnostics.append(reach_warning)
+                first_rung_factor, verify_steps, recorder, on_error,
+                reach_warning)
             return series
         except BaseException:
             if recorder is not None:
@@ -1704,7 +1703,8 @@ class SequentialRefinement:
     def _run(self, patterns, names, xs, order, mode, base_plan, ladder,
              two_theta_limits, reseed, reseed_factor, prepare, constrain,
              on_result, stream, cancel, direction, x_label, first_rung_factor,
-             verify_steps, recorder, on_error: str = "raise"):
+             verify_steps, recorder, on_error: str = "raise",
+             reach_warning=None):
         """The chain, split out of :meth:`fit` so the recorder has one exit.
 
         Exactly :meth:`fit`'s body from the first ``_chain`` call onwards, moved
@@ -1759,6 +1759,9 @@ class SequentialRefinement:
             diagnostics.append(_cancelled_diagnostic(len(entries), len(patterns)))
             if record is not None:
                 record.stopped()    # no event says a stop between two patterns
+        if reach_warning is not None:
+            # on the series before its record is written, which is inside this run
+            diagnostics.append(reach_warning)
         series = SeriesResult(
             mode=mode, entries=entries, x_label=x_label,
             direction=direction,  # type: ignore[arg-type]

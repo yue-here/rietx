@@ -869,6 +869,79 @@ def test_a_bad_joint_weight_is_refused_before_the_reach_check(spy, weights):
     assert spy == [None]
 
 
+# ------------------------- the capped warning reaches every result it belongs to
+
+
+def _capped(diagnostics) -> list:
+    return [d for d in diagnostics if d.code == "MAGNETIC_P1_CHECK_CAPPED"]
+
+
+@pytest.fixture
+def low_cap(monkeypatch):
+    """The cap raised to 0.8 Å so data to 0.53 Å are capped and the fits stay small."""
+    monkeypatch.setattr(validate, "P1_CHECK_DMIN_CAP", 0.8)
+    monkeypatch.setattr(scattering, "lattice_allows_orbit", _below(0.7))
+
+
+_SCALE_ONLY = rx.RefinementPlan(stages=[rx.Stage("s", turn_on=["phases.*.scale"])])
+
+
+def test_a_rejected_warm_refit_keeps_the_capped_warning(low_cap, monkeypatch):
+    """A second ``fit`` whose one-stage refit is rejected runs the staged plan
+    again; the discarded fit had taken the warning with it, and the result
+    returned had none (review of #2103, item 5)."""
+    refine_mod = sys.modules["rietx.refine"]
+    # the answers ``_rejected`` is asked for, in order: the first fit notes its
+    # key (accepted), then the second fit's one-stage refit (rejected)
+    answers = iter([False, True])
+    monkeypatch.setattr(refine_mod, "_rejected", lambda result: next(answers, False))
+    ref = _bct_refinement()
+    first = ref.fit(_pattern(140.0), plan=_SCALE_ONLY, telemetry=False)
+    assert len(_capped(first.diagnostics)) == 1
+    second = ref.fit(_pattern(140.0), plan=_SCALE_ONLY, telemetry=False)
+    assert any(d.code == "WARM_REFIT_REJECTED" for d in second.diagnostics)
+    assert len(_capped(second.diagnostics)) == 1
+
+
+def test_a_series_record_carries_the_capped_warning(low_cap, tmp_path, monkeypatch):
+    """The record is written inside the run, so the warning has to be on the
+    series before then: ``series_result.json`` and ``summary.txt`` say what the
+    returned result says."""
+    monkeypatch.setenv("RIETX_TELEMETRY", "1")
+    series = rx.SequentialRefinement(
+        rx.Structure(phases=[primitive_in_body_centred()]),
+        rx.Instrument.constant_wavelength_neutron(1.0))
+    result = series.fit([_pattern(140.0), _pattern(140.0)], plan=_SCALE_ONLY,
+                        telemetry=tmp_path)
+    assert len(_capped(result.diagnostics)) == 1
+    (record,) = tmp_path.rglob("series_result.json")
+    assert "MAGNETIC_P1_CHECK_CAPPED" in record.read_text(encoding="utf-8")
+    (summary,) = tmp_path.rglob("summary.txt")
+    assert "MAGNETIC_P1_CHECK_CAPPED" in summary.read_text(encoding="utf-8")
+
+
+def test_a_reopened_project_checks_and_warns_as_a_new_refinement_does(low_cap, tmp_path):
+    """``Project.open`` builds its refinement from the history head, which is
+    not judged as a caller's statement; the data's reach below 1 Å still has to
+    be, or a reopened project fits unchecked and in silence."""
+    from rietx.project import Project
+
+    tt = np.linspace(10.0, 140.0, 600)
+    xy = tmp_path / "p.xy"
+    xy.write_text("".join(f"{t:.4f} {100.0 + t:.4f}\n" for t in tt), encoding="utf-8")
+    structure = rx.Structure(phases=[primitive_in_body_centred()])
+    instrument = rx.Instrument.constant_wavelength_neutron(1.0)
+    Project.create(tmp_path / "proj", pattern=xy, structure=structure,
+                   instrument=instrument)
+    stage = rx.Stage("s", turn_on=["phases.*.scale"])
+    fresh = rx.Refinement(structure, instrument).run_stage(
+        _pattern(140.0), stage, telemetry=False)
+    assert len(_capped(fresh.diagnostics)) == 1
+    opened = Project.open(tmp_path / "proj")
+    result = opened.refinement.run_stage(opened.data, stage, telemetry=False)
+    assert len(_capped(result.diagnostics)) == 1
+
+
 @pytest.mark.parametrize(("name", "values"), [
     ("P1_CHECK_DMIN", (0.7, 1.5)),
     ("P1_CHECK_REL_TOL", (1e-6, 1e-11)),
