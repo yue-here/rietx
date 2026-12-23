@@ -486,3 +486,17 @@ def test_an_axis_ending_over_the_surface_is_drawn_across_it():
 
     assert dotted(elev=0.0, azim=0.0) == [":", "-", "-"]
     assert dotted(elev=90.0, azim=-90.0) == ["-", "-", ":"]
+
+
+def test_the_result_and_the_refinement_are_refused_by_name():
+    """The likeliest wrong first call hands over the object one step up."""
+    from rietx import Instrument, Refinement
+    from rietx.schemas.results import RefinementResult
+    from rietx.viz import plot_strain_surface
+
+    phase = _cubic(1e6, 1e6)
+    structure = Structure(phases=[phase])
+    with pytest.raises(TypeError, match="RefinementResult.diagnostics"):
+        plot_strain_surface(structure, RefinementResult.model_construct())
+    with pytest.raises(TypeError, match="fitted_structure"):
+        plot_strain_surface(Refinement(structure, Instrument.bragg_brentano()))

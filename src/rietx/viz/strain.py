@@ -61,8 +61,18 @@ def _phase_of(structure, diagnostics, phase: int | None):
     So a bare ``Phase`` beside ``diagnostics`` needs ``phase=``: assumed to be
     0, it would quote phase 0's findings under another phase's surface.
     """
-    from ..schemas.structure import Phase
+    from ..schemas.results import Diagnostic
+    from ..schemas.structure import Phase, Structure
 
+    if not isinstance(structure, Phase | Structure):
+        raise TypeError("structure= is a Structure or a Phase, not a "
+                        f"{type(structure).__name__}; after a fit it is "
+                        "Refinement.fitted_structure")
+    if diagnostics is not None and not (
+            isinstance(diagnostics, list | tuple)
+            and all(isinstance(d, Diagnostic) for d in diagnostics)):
+        raise TypeError("diagnostics= is the list RefinementResult.diagnostics, not a "
+                        f"{type(diagnostics).__name__}")
     if phase is not None:
         try:
             if isinstance(phase, bool):
@@ -139,7 +149,12 @@ def _stepped_over(s: np.ndarray, cell, u: np.ndarray, sigma2: np.ndarray,
     all physical.  σ²/M² is smooth, so its minimum there is downhill from a
     sampled direction no lower than its neighbours on the hull.  Each such
     direction that is itself physical is walked down by a pattern search, and
-    the ends that went below ``floor`` are returned, one per place.
+    the ends that went below ``floor`` are returned, one per place: two ends
+    closer than half the sampling's spacing are one region.
+
+    *(Chosen: WP-1318, 2026-12-23 — eight trial directions and that half
+    spacing.  They found all eight ⟨111⟩ lobes of a cubic block negative over
+    0.003 % of the sphere from 50 to 20000 directions, at the analytic depth.)*
     """
     from ..crystallography.stephens import directional_sigma2
 
