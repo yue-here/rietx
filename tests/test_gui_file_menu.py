@@ -600,6 +600,21 @@ def test_the_export_dialog_names_settings_in_words(example, change, tmp_path):
         session.close()
 
 
+def test_a_project_with_no_stated_geometry_exports_to_gsas2(served):
+    """The dialog refused such a project. Yue ruled on 2026-12-17 that a person
+    still exports, "just without those settings", and the list names it."""
+    session, client, root = served
+    session.project.refinement.instrument.geometry = rx.Geometry()
+    status, payload = client.post("/api/export/gsas2", {
+        "directory": str(root / "data"), "filename": "bare.cif"})
+    assert status == 200, payload
+    assert (root / "data" / "bare.instprm").is_file()
+    payload = client.post("/api/export/gsas2", {"preview": True})[1]
+    lines = [ln for ln in _lost_lines(payload) if ln.startswith("Geometry")]
+    assert len(lines) == 1 and len(lines[0]) <= _LOST_LINE_MAX
+    assert "GSAS-II reads" in lines[0]
+
+
 def test_the_export_dialogs_manual_links_name_headings():
     """The dialog's "Details in the manual" link lands on that program's part
     of the manual (WP-2378): each anchor is the slug of a heading on the page

@@ -55,3 +55,15 @@ line for issue #193 above landed after 1.6 shipped in 1.13.0, so that key is
 new in 1.7 too. Also in 1.7, unreleased beside it: ``intensities`` may be
 ``"extracted"``, with the held table in ``extracted_intensities`` (PONKCS),
 in the same ``history.jsonl`` state.
+
+``1.8`` (#1854), the first change after 1.14.0 shipped 1.7: the persisted
+plan's ``closing_window_tol`` may be ``"auto"``, its new default, which the
+fit's parameter table settles when a fit runs (1e-3 where it frees a magnetic
+width, else no closing stage); an older build's ``PlanSpec`` refuses the
+string.  Minor, as 1.2 was for ``intermediate_ftol``.  The same holds of the
+plan in ``history.jsonl``'s ``TreeHeader``, which 1.14 and earlier cannot open
+once it carries ``"auto"``, and of the ``.rxt`` document's ``closing`` line.
+Yue's ruling of 2026-12-08, "Accept both": a project 1.13 or 1.14 wrote keeps
+the ``null`` it stored, ``Project.open`` rewrites nothing and reads no
+``null`` as ``"auto"``, so such a ``magnetic_width`` project opens with the
+``None`` it was saved with.

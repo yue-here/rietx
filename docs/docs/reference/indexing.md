@@ -39,12 +39,14 @@ print(result)
 | `validate` | `True` | run the Pawley validation when `data` and `instrument` are both given |
 | `check_top` | `None` | how many of the top candidates get the expensive checks; `None` is three |
 | `two_theta_limits` | `None` | the range the validation fits run over |
+| `flag_contamination` | `True` | leaves [Kβ and tungsten lines](peaks.md#kbeta-and-tungsten-lines) out of the search |
 | `formula` | `None` | a chemical formula each candidate's implied Z is checked against ([A volume window from the formula](#a-volume-window-from-the-formula)) |
 | `temperature` | `298.0` | the measurement temperature in K, for the formula's volume |
 | `events` | `None` | an event stream, as `Refinement.fit` takes one |
 | `cancel` | `None` | a `CancelToken`; a cancelled search returns what it has rather than raising |
 
 `index_pattern` raises `ValueError` when it gets neither a peak list nor a `data` and `instrument` pair, for a preset it does not know, for a formula Hofmann's table cannot read (before any peak is picked), for an engine name the registry does not hold, and for a time-of-flight pattern.
+It also refuses `flag_contamination=False` beside `peaks`, which carries its own flags.
 
 A list that cannot be searched in any crystal system is not an error.
 The answer comes back with no candidates, an empty `IndexingResult.engines_run`, and [`INDEX_DATA_INSUFFICIENT`](diagnostics-indexing.md#index_data_insufficient) from the quality report, before any budget is spent.
@@ -286,7 +288,8 @@ It has no `cell` and no `best`: the only route to one cell is `IndexingResult.be
 
 `IndexingResult.best_or_none` returns a candidate only when exactly one is `high` and it has no ambiguity partners.
 Everything else returns `None`: nothing found, two cells that both explain the pattern, a search with no validation, an assumed tolerance.
-[`INDEX_ABSTAINED`](diagnostics-indexing.md#index_abstained) then names the top candidate's caveats, and [`INDEX_MULTIPLE_SOLUTIONS`](diagnostics-indexing.md#index_multiple_solutions) fires when more than one candidate is `high`.
+No printout makes this pick for you: each candidate prints its grade and caveats.
+[`INDEX_ABSTAINED`](diagnostics-indexing.md#index_abstained) fires on an empty list, `INDEX_MULTIPLE_SOLUTIONS` on more than one `high`.
 
 `IndexingResult.diagnostics` says things about the run, such as a truncated budget or systems not covered, while a statement about one cell lives on that candidate, in `CellCandidate.diagnostics` and `CellCandidate.confidence_caveats`.
 
@@ -545,17 +548,16 @@ The volume caveats raise [`INDEX_VOLUME_TOO_SMALL`](diagnostics-indexing.md#inde
 `not_validated` has two causes, and they are not the same news.
 Either no pattern was supplied, so no candidate could be validated, and `IndexingResult.validated` is false with [`INDEX_NOT_VALIDATED`](diagnostics-indexing.md#index_not_validated) on the run.
 Or a pattern was supplied and this candidate's fit did not run, because it was outside the checked set or the ceiling expired partway down it, which `INDEX_BUDGET_EXHAUSTED` counts.
-So `IndexingResult.validated` true does not mean any one candidate was validated: on the bundled fluorapatite pattern a default run (the same day and build) reports it true while none of its twelve candidates carries a fit.
+So `IndexingResult.validated` true does not mean any one candidate was validated: on the bundled fluorapatite pattern a default run reports it true while none of its twelve candidates carries a fit.
 
 `shift_allowance_assumed` is why `high` is out of reach on real data with no measured shift: a cell found inside a widened window has absorbed the shift.
 Reference positions handed to `assess_peak_list`, a shift the pair screen measured, or a declared `SearchSpecSpec.shift_allowance_deg` clears it.
 
 Never take `candidates[0]` because it is ranked first.
-The ranking orders the hypotheses and the gate judges them, which are different questions.
-The order leads with corroboration and moves a supercell by its checks, which is closer to the gate's reading than a panel ranking alone, and still not it.
+The order leads with corroboration and moves a supercell by its checks.
 
 On the default corundum run above, the certified trigonal R lattice comes back first, found by two of the three engines, with a converged Pawley fit.
 It grades `low`, so `best_or_none` returns `None`.
 `PawleyValidation.predicted_but_absent` counts the c-glide's reflections, the shape a space-group extinction takes when read against a lattice group that does not know about it; none of them is a line no space group could extinguish, so the caveat is silent, and the extinction screen ([The extinction symbol](extinction.md)) is what names the glide.
 `geometric_ambiguity` is there on every candidate because the ceiling stopped the run before the ambiguity walk, and `fom_panel_disagrees` because the panel's members split.
-None of the caveats says the cell is wrong; they say what has not been established, which is the difference between this answer and a confident one.
+None of the caveats says the cell is wrong; they say what has not been established.

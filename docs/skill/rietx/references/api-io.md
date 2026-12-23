@@ -17,7 +17,7 @@ this; everything in `rx.` is `import rietx as rx`.*
 - `rx.write_gsas_prm(instrument: Instrument, path: str | Path, *, header: str = '', diagnostics: list[Diagnostic] | None = None, strict: bool = True)` — Write `instrument` to `path` as a GSAS-I `.prm`.
 - `rx.read_gsas_tof_iparm(path: str | Path, *, diagnostics: list[Diagnostic] | None = None) -> dict[int, Instrument]` — Read a GSAS-I TOF instrument-parameter file: `{bank number: Instrument}`.
 - `rx.read_gsas2_instprm(path: str | Path, *, bank: int | None = None, diagnostics: list[Diagnostic] | None = None) -> Instrument` — Read a GSAS-II `.instprm` file as a **frozen** `Instrument`.
-- `rx.write_gsas2_instprm(instrument: Instrument, path: str | Path, *, diagnostics: list[Diagnostic] | None = None)` — Write `instrument` to `path` as a GSAS-II `.instprm`.
+- `rx.write_gsas2_instprm(instrument: Instrument, path: str | Path, *, diagnostics: list[Diagnostic] | None = None, strict: bool = True)` — Write `instrument` to `path` as a GSAS-II `.instprm`.
 
 ## Other programs' projects
 

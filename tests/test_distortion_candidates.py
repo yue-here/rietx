@@ -465,6 +465,78 @@ def test_a_tolerance_at_the_probe_scale_finds_extra_operations(at_gamma, monkeyp
     assert sorted(_number(c) for c in cands if c.refusal is None) == [38, 99, 160]
 
 
+def _isotropy(basis):
+    """What the mode probe decides, per component: its isotropy group and ``primary``."""
+    return [(c.k, c.irrep, c.isotropy_group, c.primary) for c in basis.components]
+
+
+@pytest.mark.parametrize("probe", [
+    {"_PROBE_SYMPREC": 1e-6}, {"_PROBE_SYMPREC": 2e-3},
+    {"_PROBE_AMPLITUDE": 0.02}, {"_PROBE_AMPLITUDE": 0.5},
+], ids=["symprec-1e-6", "symprec-2e-3", "amplitude-0.02", "amplitude-0.5"])
+def test_the_mode_probe_tolerance_and_scale_decide_no_isotropy_group(
+        at_r, at_gamma, at_x_and_m, monkeypatch, probe):
+    """A tolerance 1000× tighter or 2× looser, a probe 2.5× smaller or 10× larger: the same groups.
+
+    A bound on ``distortion._PROBE_SYMPREC`` and ``_PROBE_AMPLITUDE`` for these
+    children of one perovskite, 5 or 10 atoms a primitive cell: every component
+    of their bases keeps its isotropy group and its ``primary`` flag.  The
+    window is narrow on one side: at 3e-3 Å, or at 0.01 Å, an R-point component
+    reads a supergroup (the next test).  It is no bound for a larger child (the
+    test after that).
+    """
+    for name, value in probe.items():
+        monkeypatch.setattr(D, name, value)
+    for parent, _k, _sites, cands in _every_call(at_r, at_gamma, at_x_and_m):
+        for c in cands:
+            if c.refusal is None:
+                assert _isotropy(D.distortion_basis(parent, c.child, c.transform)) == \
+                    _isotropy(c.basis), c.label
+
+
+@pytest.mark.parametrize("probe", [
+    {"_PROBE_SYMPREC": 3e-3}, {"_PROBE_AMPLITUDE": 0.01},
+], ids=["symprec-3e-3", "amplitude-0.01"])
+def test_a_mode_probe_tolerance_near_its_scale_reads_a_supergroup(at_r, monkeypatch, probe):
+    """The positive arm: the S6 (a,b) child's own S6 component reads I4/mmm, not Fmmm.
+
+    Over the sweep of these children (amplitude 0.01-0.2 Å, tolerance
+    1e-4-1e-2 Å) every group held up to a tolerance of 5 % of the probe
+    amplitude, and this child was among the first to move, from 6 %.
+    """
+    parent, cands = at_r
+    child = next(c for c in cands if c.label == "S6(a,b)")
+    assert ("S6", "Fmmm (69)") in [(c.irrep, c.isotropy_group) for c in child.basis.components]
+    for name, value in probe.items():
+        monkeypatch.setattr(D, name, value)
+    moved = D.distortion_basis(parent, child.child, child.transform)
+    assert ("S6", "I4/mmm (139)") in [(c.irrep, c.isotropy_group) for c in moved.components]
+
+
+def test_the_mode_probe_window_narrows_as_the_child_grows(monkeypatch):
+    """A 2×2×2 child (40 atoms): right at the shipped probe, a supergroup at 2e-3 Å.
+
+    A mode is normalised over the primitive cell, so the probe moves each atom
+    by about 1/√N of its amplitude while spglib's tolerance stays per atom.
+    The tolerance the small children bear is already too loose here.
+    """
+    parent = _perovskite(3.9)
+    child = rx.Phase(name="2x2x2", space_group="P m m m", cell=rx.Cell.cubic(7.8),
+                     atoms=[_atom("Mn", "Mn", 0, 0, 0)])  # a basis reads the group and cell only
+    transform = (np.diag([2.0, 2.0, 2.0]), np.zeros(3))
+    half = ("1/2", "1/2", "1/2")
+
+    def groups(symprec):
+        monkeypatch.setattr(D, "_PROBE_SYMPREC", symprec)
+        return [(c.k, c.irrep, c.isotropy_group)
+                for c in D.distortion_basis(parent, child, transform).components]
+
+    shipped = groups(D._PROBE_SYMPREC)
+    assert (half, "S6", "Fmmm (69)") in shipped
+    assert groups(1e-6) == shipped
+    assert (half, "S6", "I4/mmm (139)") in groups(2e-3)
+
+
 @pytest.mark.parametrize("seed", [1, 2026, *UNLUCKY_SEEDS, UNLUCKY_SEED_AT_M])
 def test_the_probe_seed_decides_no_child(at_r, at_gamma, at_x_and_m, monkeypatch, seed):
     """Other seeds, three whose first draw is unlucky: the same children, P, p, atoms at Γ, R, X, M."""

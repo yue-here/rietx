@@ -1,4 +1,4 @@
-"""How rietx's three local servers close a connection.
+"""How rietx's three local servers take a connection and close it.
 
 ``rietx gui``, ``rietx watch`` and ``rietx compare`` each answer some requests
 before reading the body: a path with no route, a page on another site, an upload
@@ -10,10 +10,14 @@ WinError 10053, on Windows).
 
 A client may also leave before its answer is written, as a closed tab does.
 That is no fault of the server's, and it is passed over.
+
+A page asks for many files at once, and :class:`LocalServer` lets them wait to be
+taken up.
 """
 
 from __future__ import annotations
 
+import http.server
 import socket
 import time
 
@@ -26,6 +30,19 @@ LINGER_TOTAL = 30.0
 #: three on Windows.  ``ConnectionError`` itself would also take a refusal met
 #: by a request the server makes.
 CLIENT_LEFT = (BrokenPipeError, ConnectionAbortedError, ConnectionResetError)
+
+
+class LocalServer(http.server.ThreadingHTTPServer):
+    """``ThreadingHTTPServer`` with room for a page's connections to wait.
+
+    socketserver lets 5 wait.  A page of the GUI opens more, one for each file and
+    request, and a busy process takes them up late.  Windows then refuses the
+    rest, so the page came up without its stylesheet, or stayed blank without its
+    script (WP-2378).  128 is Werkzeug's queue for the same job
+    (``werkzeug.serving.LISTEN_QUEUE``).
+    """
+
+    request_queue_size = 128
 
 
 class LingeringClose:

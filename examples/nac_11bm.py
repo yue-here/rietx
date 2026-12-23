@@ -44,7 +44,7 @@ def run() -> tuple[rx.PatternData, rx.Refinement, rx.RefinementResult, rx.Refine
     # node, so `ref.history` ends up holding both refinements and the model
     # edit between them.  Pass history="nac.jsonl" to persist it.
     ref = rx.Refinement(structure, instrument)
-    pawley = ref.fit(data, mode="pawley", two_theta_limits=limits)
+    pawley = ref.fit(data, mode="pawley", plan="pawley_default", two_theta_limits=limits)
     ref.history.tag(pawley.node_id, "pawley")
     a_pw = ref.fitted_structure.phases[0].cell.a.value
     print(f"\nPawley:   status={pawley.status}  Rwp={pawley.statistics.rwp:.4f}  "

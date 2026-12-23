@@ -34,7 +34,7 @@
   import HelpPopover, { provideHelp } from "../HelpPopover.svelte";
   import { projectStem, type Picture } from "../lib/filemenu";
   import type { HelpCorpus } from "../lib/help";
-  import { REFINE_KEY, TICKED, TICKED_CALL, TICKED_STAGE, refineChoice, type RefineChoice } from "../lib/refine";
+  import { PLAN, STAGES_KEY, TICKED, TICKED_STAGE, inStages, planCall, tickedCall, tickedRun, type RefineChoice } from "../lib/refine";
   import { RecoveryWriter, combine, readDraft, restoredText, type Draft } from "../lib/recovery";
   import { FALLBACK_FWHM_DEG, type PreviewAnswer, type RangeContext } from "../lib/interactive";
   import { planMode } from "../lib/method";
@@ -62,7 +62,7 @@
   import { noticeText, type Agent } from "./agent";
   import AgentPanel from "./AgentPanel.svelte";
   import Console from "./Console.svelte";
-  import { eventLine, makeLine, pushLine, serverScript, sessionScript, sharedSay, stageScript, type Line,
+  import { eventLine, makeLine, pushLine, planScript, serverScript, sessionScript, sharedSay, stageScript, type Line,
            type LineKind } from "./console";
   import type { Overlay as StepOverlay } from "./history";
   import HelpBox from "./HelpBox.svelte";
@@ -128,19 +128,13 @@
   let readoutDrops = $state.raw<ReadonlySet<string>>(new Set());
   let readoutEl: HTMLSpanElement | undefined = $state();
   let readoutRoom = $state(0);
-  /** The action bar's Refine choice, kept with the project (`ui.refine`), and
-   *  the one the Text tab's typed plan block states, which the bar shows first:
-   *  the two never disagree (WP-2389). */
-  let refineKept = $state<RefineChoice>("staged");
-  let refineTyped = $state<RefineChoice | null>(null);
-  const refineMode = $derived(refineTyped ?? refineKept);
+  /** The action bar's In stages box, kept with the project (`ui.in_stages`). */
+  const stagesOn = $derived(inStages(project));
   let planName = $state("");
-  /** The Plan tab's resolve answer for the stored plan, for the stage badges. */
-  let planResolved = $state.raw<any>(null);
   let pendingTouched = $state(0);
   let pendingInvalid = $state("");
   let paramsPanel = $state<any>(null);
-  let refining = false;
+  let refining = $state(false);
   /** The Interactive tab's pending slider values and the preview they drew
    *  (WP-2128, mounted here by WP-2218). The action bar counts both panels'
    *  edits as one set, as today's page does. */
@@ -179,6 +173,8 @@
    *  Text document apart (`lib/recovery.ts:keptParts`). */
   const counted = $derived(pendingTouched + sliderTouched + (planEdited ? 1 : 0));
   const touched = $derived(counted + (textEdited ? 1 : 0));
+  /** how many parameters are ticked; null until the table loads */
+  let ticked = $state<number | null>(null);
   /** Why Apply and Refine are refused: the Parameters panel's reason first. */
   const invalid = $derived(pendingInvalid || textWhy);
   /** The curves the Pattern graph last fetched: the sliders' ranges are
@@ -379,9 +375,24 @@
   function expectOpen(): () => void {
     measureOpen = true;
     measuring = undefined;
+    awaited = true;
     return () => {
       if (measuring === undefined) measureOpen = false;
+      arrive();
     };
+  }
+
+  /** An open is on its way, and the next project's newest run frame, kept until
+   *  `opened` publishes the project. Handed on at once, the frame's head made
+   *  the panels load the next project, which `opened` then started over: the
+   *  tables drew, went back to "Loading the table…" and drew again (WP-2378). */
+  let awaited = false;
+  let keptFrame: (() => void) | null = null;
+  function arrive() {
+    awaited = false;
+    const take = keptFrame;
+    keptFrame = null;
+    take?.();
   }
 
   function takeTable(need: number, fitted: number) {
@@ -429,7 +440,6 @@
   function readLayout(doc: any) {
     const ui = doc?.doc?.ui ?? {};
     const w = ui[UI_MODEL_WIDTH], h = ui[UI_BOTTOM_HEIGHT];
-    refineKept = refineChoice(doc);
     aimAt(doc);
     // no kept width: the workflow's own opening width, as `chooseWorkflow` gives
     modelWidth = sized ? w : opening(wf);
@@ -441,6 +451,13 @@
 
   let wfAt = $state<MenuAt | null>(null);
   let wfButton: HTMLButtonElement | undefined = $state();
+  /** the list of plans over the action bar's Run plan (WP-2341) */
+  let planAt = $state<{ at: MenuAt; anchor: HTMLElement } | null>(null);
+  const EDIT_PLAN = "edit";
+  async function choosePlan(id: string) {
+    // a refusal brings the tab that says why forward, as Apply's does
+    if (id === EDIT_PLAN || !(await planPanel.choosePlan(id))) modelTab = "plan";
+  }
   let settingsOpen = $state(false);
   let paletteOpen = $state(false);
   let keysOpen = $state(false);
@@ -453,7 +470,12 @@
    *  good; what only reads a finished step waits on `running`, or on nothing. */
   const watch = $derived<Watch | null>(run?.watch ?? project?.watch ?? null);
   const watching = $derived(!!watch);
-  const busy = $derived(running || watching);
+  /** The same, for what reads the run itself: its words, and its end. */
+  const underway = $derived(running || watching);
+  /** A run's request is on its way: the server has no run yet, and an edit or a
+   *  checkout sent now would move what the run starts from. */
+  let asking = $state(false);
+  const busy = $derived(underway || asking);
   /** The window follows a folder of runs, so it has no project: no model, no
    *  history and no report, only what the newest run recorded. */
   const record = $derived(!!project?.record);
@@ -490,7 +512,8 @@
   });
   /** A re-fit's one stage is said in the title line's words, never by the
    *  stage's internal name (WP-2227, the maintainer's consent of 2026-11-22). */
-  const runNow = $derived(project && busy ? howWords(run?.run?.how, corpus) || runWords(run) : "");
+  const runNow = $derived(!project || !underway ? ""
+    : (run?.run?.name !== TICKED_STAGE && howWords(run?.run?.how, corpus)) || runWords(run));
   /** The words of a run that ended within `MIN_RUN_MS` of its start, held for
    *  the rest of it so they can be read. The result and the next run wait for
    *  nothing (WP-2389). */
@@ -504,11 +527,9 @@
    *  answers is reported by the stream first, and the answer, which says
    *  `running`, must not be drawn over that. */
   let ended = 0;
-  /** A run's request is on its way: the server has no run yet, so `busy` is
-   *  still false, and a checkout sent now would move the head the run starts from. */
-  let asking = false;
   async function starting<T extends RunState>(name: string, ask: () => Promise<T>): Promise<T> {
     const at = ended;
+    notRun = "";
     heldText = runWords({ state: "running", run: { kind: "stage", name, stage: null } } as RunState);
     hold();
     asking = true;
@@ -529,10 +550,20 @@
     holdTimer = setTimeout(() => (holding = false), MIN_RUN_MS);
   }
   const runText = $derived(watch ? watchWords(watch, run) : runNow || (project && holding ? heldText : ""));
-  const refineRuns = $derived((busy && ["fit", "stage"].includes(run?.run?.kind ?? ""))
-    || (holding && !busy));
+  /** Why the last Refine did not start, or "": the line of the run before it
+   *  would read as its answer (WP-2341). */
+  let notRun = $state("");
+  // a run started elsewhere (an agent, another window) answers it too
+  $effect(() => {
+    if (underway) notRun = "";
+  });
+  const refineRuns = $derived<RefineChoice | null>(
+    (underway && ["fit", "stage"].includes(run?.run?.kind ?? "")) || (holding && !underway)
+      ? run?.run?.name === TICKED_STAGE ? "ticked" : run?.run?.kind === "fit" ? "plan" : null
+      : null);
   /** What the last run did, until the next one. */
-  const last = $derived(project && !watching ? lastRun(run) : null);
+  const last = $derived(!project || watching ? null
+    : notRun ? { text: notRun, detail: "", failed: true } : lastRun(run));
   /** The Map's count while it has a saved series' fits recomputed (WP-2376;
    *  Yue 2026-12-17: "Status bar is the right place."), or null. A run in
    *  flight outranks it. */
@@ -743,13 +774,16 @@
     undoTick += 1;
   }
 
-  /** The pending edits that just applied are history nodes now: their steps
-   *  leave the window's history, and what is left is the new baseline. */
-  function settleUndo() {
-    for (const [owner, panel] of [["params", paramsPanel], ["interactive", interactivePanel]] as const) {
-      const draft = panel?.draft() ?? null;
-      if (!draft) undoHistory.reset(owner, null);
-    }
+  /** A panel's pending edits just applied and are history nodes now: their
+   *  steps leave the window's history. What the panel still holds was edited
+   *  while they were on their way, and is one step. The stream may not have
+   *  reported the Apply's node yet, so then the document is asked for it. */
+  async function settleUndo(owner: "params" | "interactive") {
+    const panel = owner === "params" ? paramsPanel : interactivePanel;
+    let node: string | null = null;
+    if (panel?.draft()) node = await api.project().then((doc: any) => doc.head, () => null);
+    undoHistory.applied(owner, panel?.draft() ?? null, performance.now(),
+                        node === headWas?.head ? null : node);
     undoTick += 1;
   }
 
@@ -764,7 +798,7 @@
   const headTo = new Set<string>();
   let jumpTo: string | null = null;
   $effect(() => {
-    const at = head, path = project?.path ?? null, running = busy;
+    const at = head, path = project?.path ?? null, running = underway;
     untrack(() => {
       if (!at || !path) {
         headWas = null;
@@ -816,7 +850,7 @@
   let stepping = false;
   let presses: boolean[] = [];
   /** An Apply in flight (`applyPending`). */
-  let applying = false;
+  let applying = $state(false);
 
   /** Check `node` out as ⌘Z's or ⇧⌘Z's step: the Console shows the call,
    *  and the head's move is this step's, never a new one. */
@@ -972,15 +1006,27 @@
    * events before the route answers; a refused run takes it back, so neither
    * the Console nor the script holds a call that never ran.
    */
-  async function startRun(body: any, text: string, script?: string) {
+  async function startRun(body: any, text: string, script?: string | null) {
     const line = write({ ...makeLine("call", text, script), run: true });
     try {
-      await starting(body.stage?.name ?? "", () => api.run(body));
+      const ran: any = await starting(body.stage?.name ?? "", () => api.run(body));
+      if (body.ticked) {
+        const stages = body.staged !== false;
+        runs(line, ran?.by_settings ? tickedCall(stages) : planScript(ran?.plan, stages),
+             tickedCall(stages, !!ran?.by_settings));
+      }
     } catch (error) {
       lines = lines.filter((l) => l !== line);
       calls = calls.filter((l) => l !== line);
       throw error;
     }
+  }
+
+  /** Give a written call the runnable form only the route's answer names. */
+  function runs(line: Line, script: string, text = line.text) {
+    const ran = { ...line, script, text };
+    lines = lines.map((l) => (l === line ? ran : l));
+    calls = calls.map((l) => (l === line ? ran : l));
   }
 
   /**
@@ -997,11 +1043,7 @@
     try {
       const payload: any = await starting("", () => api.applyAction(kind, paths));
       const stage = payload?.applied?.stage;
-      if (stage) {
-        const ran = { ...line, script: stageScript(stage) };
-        lines = lines.map((l) => (l === line ? ran : l));
-        calls = calls.map((l) => (l === line ? ran : l));
-      }
+      if (stage) runs(line, stageScript(stage));
       return payload;
     } catch (error) {
       lines = lines.filter((l) => l !== line);
@@ -1013,7 +1055,7 @@
   // the applied toast follows the head and the run while the Report tab is
   // unmounted too (`followApplied`)
   $effect(() => {
-    const next = followApplied(applied, head, busy);
+    const next = followApplied(applied, head, underway);
     if (next !== applied) applied = next;
   });
 
@@ -1224,14 +1266,23 @@
    *  tab and workflow choices, the refine choice, the Console. */
   async function opened(doc: any) {
     aimAt(doc);
-    // after the edits are kept, so a pending value is saved for the project
-    // it was typed in before its panel goes
-    await leaveEdits();
-    // the next project's fit is read before anything is published, so the
-    // keyed graphs mount on it in the same flush and fetch their curves once
-    const fit = await readResult();
+    awaited = true; // New project comes straight here, with no `expectOpen`
+    let fit: any;
+    try {
+      // after the edits are kept, so a pending value is saved for the project
+      // it was typed in before its panel goes
+      await leaveEdits();
+      // the next project's fit is read before anything is published, so the
+      // keyed graphs mount on it in the same flush and fetch their curves once
+      fit = await readResult();
+    } catch (error) {
+      arrive();
+      throw error;
+    }
     // the script is this project's session: another project's calls are not
     calls = [];
+    // nor is why its last Refine did not start
+    notRun = "";
     // the peak list is the project's (`peaks.json`): another project's rows,
     // their chosen line and a frame request are not this one's
     peaksPayload = null;
@@ -1275,6 +1326,7 @@
     undoTick += 1;
     result = fit;
     plotKey += 1;
+    arrive();
     openError = "";
     newOpen = false;
     const free = await freeCount();
@@ -1405,47 +1457,6 @@
     }
   }
 
-  /** The action bar's Refine choice was pressed. It is kept with the project,
-   *  which a run in flight refuses, so `keepRefine` runs again when one ends.
-   *  The Text tab then shows the plan block on or off to match. */
-  async function chooseRefine(choice: RefineChoice) {
-    if (choice === refineMode) return;
-    refineKept = choice;
-    refineTyped = null;
-    await keepRefine();
-  }
-
-  /** One save at a time, and the last choice wins: a second press while the
-   *  first is being kept would otherwise compare with the older document, save
-   *  nothing, and leave the project on the first. */
-  let keeping = false;
-  /** A choice was pressed during a run, so the text still shows the older one. */
-  let refineOwed = false;
-  async function keepRefine() {
-    if (busy) refineOwed = true;
-    if (!project || busy || keeping) return;
-    keeping = true;
-    refineOwed = false;
-    try {
-      let choice: RefineChoice;
-      do {
-        choice = refineKept;
-        if (refineChoice(project) !== choice) await saveUi({ [REFINE_KEY]: choice });
-        await textPanel?.replan();
-      } while (project && !busy && refineKept !== choice);
-      if (refineKept !== choice) refineOwed = true;
-    } finally {
-      keeping = false;
-    }
-  }
-
-  /** The Text tab applied a plan block: the bar and the Plan tab follow it. */
-  function planApplied(choice: RefineChoice | null) {
-    if (choice) refineKept = choice;
-    refineTyped = null;
-    planPanel?.reread();
-  }
-
   /** A structural edit landed (a menu on a phase or an atom): the head moved,
    *  so the document (`n_phases`) and the curves are read again, as today's
    *  `App.svelte:moved` does. */
@@ -1462,35 +1473,37 @@
    *  the edit, so a refused apply brings that tab, and the model panel,
    *  forward. The result is not refetched: a `set_values` keeps the last fit
    *  (today's `App.svelte:moved` says why). */
+  let applyRun: Promise<boolean> = Promise.resolve(true);
   async function applyPending(): Promise<boolean> {
     // a second Apply or ⌘⏎ while one is in flight would find each panel
-    // mid-apply, read that as a refusal and pull its tab forward
-    if (applying) return false;
+    // mid-apply, read that as a refusal and pull its tab forward. It waits, then
+    // applies what is still pending: a press dropped there did nothing and said
+    // nothing (WP-2378)
+    while (applying) if (!(await applyRun)) return false;
+    if (!touched) return true;
+    if (busy || invalid) return false;
     applying = true;
-    try {
-      return await applyAll();
-    } finally {
-      applying = false;
-      settleUndo();
+    applyRun = applyAll().finally(() => (applying = false));
+    return applyRun;
+  }
+
+  /** The Parameters edits, then the slider values, so a slider wins a path
+   *  both panels touched; each panel's apply is its own node. */
+  async function applyValues(): Promise<boolean> {
+    for (const owner of ["params", "interactive"] as const) {
+      const panel = owner === "params" ? paramsPanel : interactivePanel;
+      if (!(await panel?.apply())) {
+        modelTab = owner;
+        openModel();
+        return false;
+      }
+      await settleUndo(owner);
     }
+    return true;
   }
 
   async function applyAll(): Promise<boolean> {
-    if (!(await applyText())) return false;
-    const ok = !!(await paramsPanel?.apply());
-    if (!ok) {
-      modelTab = "params";
-      openModel();
-      return false;
-    }
-    // the slider values second, so a slider wins a path both panels touched;
-    // each panel's apply is its own node, as on today's page
-    const slid = !!(await interactivePanel?.apply());
-    if (!slid) {
-      modelTab = "interactive";
-      openModel();
-      return false;
-    }
+    if (!(await applyText()) || !(await applyValues())) return false;
     // the plan last: it moves no head, and a refused plan is drawn in its tab
     const planned = planPanel ? !!(await planPanel.save()) : true;
     if (!planned) {
@@ -1525,13 +1538,6 @@
     planPanel?.revert();
   }
 
-  /** A Parameters group's stage badge was pressed: the Plan tab, at that
-   *  stage. Switching the tab is the click's request (principle 4). */
-  function showStage(index: number) {
-    modelTab = "plan";
-    planPanel?.show(index);
-  }
-
   /** The Plan tab stored a plan: the document is read again, so the action
    *  bar's stage count names the plan the project now holds. */
   async function planSaved() {
@@ -1542,6 +1548,14 @@
     }
   }
 
+  /** Whether another project was asked for while a run waited for its edits to
+   *  apply. The run would go to that project, so it is dropped, and said. */
+  function leftFor(path: string): boolean {
+    if (!awaited && project?.path === path) return false;
+    say("refusal", "not run: another project was opened before the edits had applied");
+    return true;
+  }
+
   /** The Plan tab's Run this stage and the `.` key: the stage as it stands on
    *  screen, from where the model stands. The Text, Parameters and slider
    *  edits waiting in the bar are applied first, as Refine applies them; the plan's
@@ -1549,44 +1563,35 @@
   async function runStage(stage: any, echo: string) {
     if (refining || busy || noPhases || invalid || !project) return;
     refining = true;
+    const path = project.path;
     try {
+      while (applying) if (!(await applyRun)) return;
       if (!(await applyText())) return;
-      if (pendingTouched + sliderTouched) {
-        if (!(await paramsPanel?.apply())) {
-          modelTab = "params";
-          openModel();
-          return;
-        }
-        if (!(await interactivePanel?.apply())) {
-          modelTab = "interactive";
-          openModel();
-          return;
-        }
-      }
+      if (pendingTouched + sliderTouched && !(await applyValues())) return;
+      if (leftFor(path)) return;
       await startRun({ kind: "stage", stage }, echo, stageScript(stage));
     } catch (error) {
       say("refusal", `refused: ${(error as Error).message}`);
     } finally {
       refining = false;
-      settleUndo();
     }
   }
 
-  /** The action bar's primary: apply the pending edits, then refine. One
-   *  choice is one stage on what is ticked; Staged is the project's plan. The bar's
-   *  choice is read after the edits apply, since the Text tab's may change it. */
-  async function refine(choice?: RefineChoice) {
+  /** The action bar's two runs: apply the pending edits, then refine what is
+   *  ticked, or run the project's plan. */
+  async function refine(choice: RefineChoice = "ticked") {
     if (refining || busy || noPhases || invalid || !project) return;
     refining = true;
+    const path = project.path;
     try {
-      if (touched && !(await applyPending())) return;
-      if ((choice ?? refineMode) === "staged") {
-        await startRun({ kind: "fit" }, "p.fit()");
-      } else {
-        await startRun({ kind: "stage", stage: { name: TICKED_STAGE, turn_on: [] } },
-                       TICKED_CALL);
+      if (touched) {
+        if (!(await applyPending())) return;
+        if (leftFor(path)) return;
       }
+      if (choice === "plan") await startRun({ kind: "fit" }, planCall(project));
+      else await startRun(tickedRun(stagesOn), tickedCall(stagesOn), null);
     } catch (error) {
+      notRun = `Not refined. ${(error as Error).message}`;
       say("refusal", `refused: ${(error as Error).message}`);
     } finally {
       refining = false;
@@ -1609,10 +1614,13 @@
     // a write still on the timer lands first, for the project it was made in
     await recoveryWriter.flush();
     const refused = expectOpen();
+    const answered = inUse;
     try {
       // opened() writes the session's first entry, the open among it
       const doc = await api.openProject(path, how);
-      inUse = null;
+      // the stream may have said since that the project is lost again: that
+      // question is a new one, and this answer is not its
+      if (inUse === answered) inUse = null;
       await opened(doc);
       return "";
     } catch (error) {
@@ -1996,8 +2004,8 @@
       echo: "ref.report()", key: tabKeyText(3, true), disabled: !project, run: toggleReport },
     { id: "stop", label: "Stop the run", echo: "token.cancel()", key: keyText("stop"),
       disabled: !running, run: watching ? askStop : stop },
-    { id: "refine", label: touched ? "Apply the edits and refine" : "Refine",
-      echo: "ref.fit(data, plan=…)", key: keyText("refine"),
+    { id: "refine", label: touched ? "Apply the edits and refine ticked" : TICKED.word,
+      echo: tickedCall(stagesOn), key: keyText("refine"),
       disabled: !project || busy || noPhases || !!invalid, run: () => refine() },
     { id: "apply", label: "Apply the edits", echo: "ref.set_values(…)",
       disabled: !touched || busy || !!invalid, run: () => applyPending() },
@@ -2015,7 +2023,7 @@
     { id: "free", label: "Free the filtered parameters", echo: "ref.set_vary(glob, True)", key: keyText("free"),
       disabled: !project || busy || wf !== "refine" || !paramsPanel?.bulkable(true),
       run: () => bulkFromKey(true) },
-    { id: "fix", label: "Fix the filtered parameters", echo: "ref.set_vary(glob, False)", key: keyText("fix"),
+    { id: "fix", label: "Stop refining the filtered parameters", echo: "ref.set_vary(glob, None)", key: keyText("fix"),
       disabled: !project || busy || wf !== "refine" || !paramsPanel?.bulkable(false),
       run: () => bulkFromKey(false) },
     // every edit in the window, the plan's and the peaks' among them (rows 117, 236)
@@ -2023,8 +2031,8 @@
       run: () => undoWindow(true) },
     { id: "redo", label: "Redo", echo: "", key: keyText("redo"),
       disabled: !canRedo, run: () => undoWindow(false) },
-    { id: "ticked", label: TICKED.command, echo: TICKED_CALL,
-      disabled: !project || busy || noPhases || !!invalid, run: () => refine("ticked") },
+    { id: "plan", label: planName ? `${PLAN.word}: ${planName}` : PLAN.word, echo: planCall(project),
+      disabled: !project || busy || noPhases || !!invalid, run: () => refine("plan") },
     { id: "history", label: showBottom && bottomTab === "history" ? "Hide the history" : "Show the history",
       echo: "", key: tabKeyText(2, true), disabled: !project, run: toggleHistory },
     ...graphTabs.map((t): Command => ({
@@ -2227,7 +2235,11 @@
         candidatesPanel?.event(event);
         seriesPanel?.event(event);
       },
-      (frame: RunState) => {
+      function onFrame(frame: RunState) {
+        if (awaited && run && frame.project !== run.project) {
+          keptFrame = () => onFrame(frame);
+          return;
+        }
         run = frame;
         if (frame.watch) return void catchUp();
         // a run just ended, keyed on its outcome rather than on having seen a
@@ -2244,8 +2256,6 @@
           void loadResult();
           void api.project().then((doc) => {
             project = doc;
-            // a choice made while the run was in flight, which refused to keep it
-            if (refineOwed || refineChoice(doc) !== refineKept) return keepRefine();
           }).catch(() => {});
         }
         seen = key;
@@ -2375,7 +2385,7 @@
               candidate={wf === "index" ? candidateLines : null}
               candidateHover={wf === "index" ? candidateHover : null}
               named={seriesShown ? null : drawnAs}
-              onscreen={graphsUp} {pictureAt} onrefine={() => refine()} refineDisabled={!project || busy || noPhases || !!invalid}
+              onscreen={graphsUp} {pictureAt} onrefine={() => refine("plan")} refineDisabled={!project || busy || noPhases || !!invalid}
               bind:selectedPeak bind:hoveredPeak {frameAt}
               onpeakedit={(e) => indexingPanel?.edit(e) ?? Promise.resolve(false)}
               onpeakundo={() => {
@@ -2541,9 +2551,9 @@
         {#if !record}
         <div class="pane" class:gone={!!wfSteps || modelTab !== "params"}>
           <Params bind:this={paramsPanel} head={readAt} {busy} {busyWhy} {corpus} {say} onmoved={structureMoved}
-            staged={refineMode === "staged"} {planResolved} ongostage={showStage}
             anodes={capabilities?.anodes ?? []}
             onpending={(n, why) => { pendingTouched = n; pendingInvalid = why; }}
+            onticked={(n) => (ticked = n)}
             onholds={(h) => (pendingHolds = h)} onatomwidth={atomWidth} />
         </div>
         <!-- mounted while hidden too: its slider values are pending edits -->
@@ -2563,7 +2573,7 @@
             onedit={() => undoEdited("plan")}
             noPhasesReason={blocked} {corpus} {phaseNames} {say} onrun={runStage}
             onpending={(edited) => (planEdited = edited)} onsaved={planSaved}
-            onresolved={(r) => (planResolved = r)} onname={(name) => (planName = name)} />
+            onname={(name) => (planName = name)} />
         </div>
         <!-- mounted while hidden too: an edited buffer is a pending edit -->
         <div class="pane" class:gone={!!wfSteps || modelTab !== "text"}>
@@ -2571,7 +2581,7 @@
             active={!wfSteps && showModel && modelTab === "text"}
             name={project?.path ? projectStem(project.path) : "project"}
             onmoved={structureMoved} onapply={applyFromText}
-            onplan={(choice) => (refineTyped = choice)} onplanned={planApplied}
+            onplanned={() => planPanel?.reread()}
             onpreview={(answer, why) => {
               textPreview = answer; textPreviewError = why;
               if (answer || why) previewFrom = "text";
@@ -2582,7 +2592,7 @@
         {#if !watching}
         <!-- mounted while hidden too: it follows the agent's fit for the graphs -->
         <div class="pane" class:gone={!!wfSteps || modelTab !== "agent"}>
-          <AgentPanel bind:this={agentPanel} stamp={run?.agent?.n ?? 0} {head} {busy} {say} active={agentUp}
+          <AgentPanel bind:this={agentPanel} stamp={run?.agent?.n ?? 0} {head} {busy} applying={applying || refining} {say} active={agentUp}
             compared={compared?.id ?? null} range={viewed}
             oncompare={(c) => { compared = c; if (c) showCompared(); }} onlive={(c) => (agentFit = c)}
             onagent={(a) => (agentSaid = a)} onout={(out) => (agentOut = out)} onmoved={() => void structureMoved()} />
@@ -2590,9 +2600,14 @@
         {/if}
         {/key}
         {#if !wfSteps && !watching}
-          <ActionBar mode={refineMode} onmode={chooseRefine} {planName} refining={refineRuns} {touched} {invalid}
+          <ActionBar inStages={stagesOn} onstages={(on) => saveUi({ [STAGES_KEY]: on })} {planName} call={planCall(project)} refining={refineRuns} {ticked} {touched} {invalid}
             {busy} {blocked} stats={barStats} stages={project?.doc?.plan?.stages?.length ?? null} onapply={() => applyPending()}
-            onrevert={revertPending} onrefine={() => refine()} />
+            onrevert={revertPending} onrefine={refine} planMenu={!!planAt}
+            onplanmenu={(at, anchor) => {
+              if (planAt) return (planAt = null);
+              planPanel?.rereadChoices();
+              planAt = { at, anchor };
+            }} />
         {/if}
       </section>
   </div>
@@ -2655,7 +2670,7 @@
         <!-- keyed on the project: two projects' heads can share an id, and
              History re-reads only when its head changes -->
         {#key opens}
-          <History stamp={run?.agent?.n ?? 0} {head} {busy} {watch} onshow={(id) => void showStep(id)} {say} view={historyView} compared={compared?.id ?? null}
+          <History stamp={run?.agent?.n ?? 0} {head} {busy} applying={applying || refining} {watch} onshow={(id) => void showStep(id)} {say} view={historyView} compared={compared?.id ?? null}
             oncount={(n) => (historyCount = n)} oncompare={(c) => { compared = c; if (c) maxed = false; }}
             onrestore={(plan) => paramsPanel?.loadRestore(plan)} onmoved={historyMoved} />
         {/key}
@@ -2664,7 +2679,7 @@
         <!-- keyed on the project, as History is: a head id names a node of
              one project only -->
         {#key opens}
-          <Report head={readAt} {busy} {watching} {say} bind:applied shown={bottomTab === "report"}
+          <Report head={readAt} {busy} applying={applying || refining} {watching} {say} bind:applied shown={bottomTab === "report"}
             chi2={result?.statistics?.chi2 ?? null} diagnostics={result?.diagnostics ?? []}
             read={readDiags} onapply={applySuggestion} onframe={frameWindow} onmoved={structureMoved} />
         {/key}
@@ -2717,6 +2732,12 @@
   <Menu at={wfAt} label="Workflows" anchor={wfButton}
     items={WORKFLOWS.map((w) => ({ id: w.id, label: menuLabel(w), checked: w.id === wf, radio: true }))}
     onchoose={chooseWorkflow} onclose={() => (wfAt = null)} />
+{/if}
+
+{#if planAt && !busy}
+  <Menu at={planAt.at} label="Plan" anchor={planAt.anchor} onclose={() => (planAt = null)}
+    items={[...(planPanel?.planChoices() ?? []), "-", { id: EDIT_PLAN, label: "Edit this plan…", title: "Show its stages in the Plan tab" }]}
+    onchoose={(id) => void choosePlan(id)} />
 {/if}
 
 {#if stopAt && running}

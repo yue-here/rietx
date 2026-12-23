@@ -35,12 +35,19 @@ pytestmark = pytest.mark.xdist_group("gui-background")
 @pytest.fixture(scope="module")
 def fap(tmp_path_factory):
     project = build_example("fap", tmp_path_factory.mktemp("background-fap"))
-    project.fit()
+    project.fit(plan=project.doc.plan or 'mccusker_default')
     return project
 
 
 def _unfitted(tmp_path_factory, name="fap"):
-    return build_example(name, tmp_path_factory.mktemp(f"background-{name}"))
+    project = build_example(name, tmp_path_factory.mktemp(f"background-{name}"))
+    # The GSAS reader wrote the file's background flags onto the model until
+    # WP-2341 left a reader's flags to the plan (task B2 brings them back).
+    # These tests ask about a free background before any fit, so the model
+    # sets the terms to refine, as the file did.
+    for term in project.refinement.instrument.background.coefficients:
+        term.vary = True
+    return project
 
 
 def _independent(project) -> np.ndarray:
@@ -94,7 +101,7 @@ def test_a_pawley_band_counts_the_intensity_block():
     pattern, _, _ = _synth_overlapped()
     s, ins = _overlapped_lab6(a=4.160, w=1e-2)
     ref = rx.Refinement(s, ins, history=False)
-    result = ref.fit(pattern, mode="pawley")
+    result = ref.fit(pattern, mode="pawley", plan="mccusker_default")
     model, table = ref._model, ref._probe_table("pawley")
     table.set_vary(["instrument.background.*"], True)
     _esd, facts = background.band_esd(model, table)
@@ -156,7 +163,7 @@ def test_a_stiffer_p_spline_narrows_the_band(tmp_path_factory):
     for lam in (1e-2, 1e4):
         instrument = r.instrument.model_copy(deep=True)
         instrument.background = BackgroundPSpline.for_range(
-            float(tt[0]), float(tt[-1]), lambda_smooth=lam)
+            float(tt[0]), float(tt[-1]), lambda_smooth=lam, vary=True)
         r.edit(instrument=instrument)
         answer = background.answer(project)
         assert answer.header["kind"] == "pspline"
@@ -198,7 +205,8 @@ def test_the_hold_arm_holds_and_releases(tmp_path_factory, tmp_path):
     assert out["changed"]["hold"] == {path: [path]}
     row = next(r for r in out["parameters"] if r["path"] == path)
     assert row["held"] and not row["vary"]
-    assert project.refinement.history[project.refinement._head_id].action.kind == "set_hold"
+    # a hold is ``set_vary(path, False)`` (WP-2341)
+    assert project.refinement.history[project.refinement._head_id].action.kind == "set_vary"
     # release and free in one call: the release runs before the vary flag
     out = session.params_patch({"hold": {path: False}, "vary": {path: True}})
     row = next(r for r in out["parameters"] if r["path"] == path)
@@ -302,8 +310,8 @@ def test_releasing_a_pending_hold_reuses_the_unheld_answer(tmp_path_factory, tmp
 
 
 def _coefficients(project) -> dict[str, tuple[bool, bool]]:
-    """Each background coefficient's (vary, held), as the parameter rows say."""
-    return {r.path: (r.vary, r.held) for r in project.parameters()
+    """Each background coefficient's (free, held), as the parameter rows say."""
+    return {r.path: (r.free, r.held) for r in project.parameters()
             if r.path.startswith("instrument.background.c")}
 
 
@@ -333,14 +341,17 @@ def test_a_type_switch_releases_the_holds_it_redefines(tmp_path_factory, tmp_pat
     _declared(project)
     project.refinement.hold("instrument.background.c2")
     ins = session.instrument()["instrument"]
-    spline = BackgroundPSpline.for_range(20.0, 120.0).model_dump(mode="json")
+    # built free, as the page builds a new background's terms (WP-2341: a
+    # helper's terms are left to the plan unless the builder says so)
+    spline = BackgroundPSpline.for_range(20.0, 120.0, vary=True).model_dump(mode="json")
     answer = session.instrument_patch({"instrument": {**ins, "background": spline}})
     assert project.refinement.snapshot().holds == []
     rows = _coefficients(project)
     assert len(rows) == len(spline["coefficients"])
     assert all(vary and not held for vary, held in rows.values()), rows
-    assert answer["released"] == ["instrument.background.c2"]
-    assert answer["freed"] == sorted(rows)
+    # the fix rode on the Chebyshev's c2 and went with it, and the spline's
+    # terms are set to refine on the model, so no register verb changed a row
+    assert answer["released"] == [] and answer["freed"] == []
     assert answer["ended"] == [f"instrument.background.c{k}" for k in range(6)]
 
 
@@ -356,38 +367,37 @@ def test_a_cut_releases_the_holds_it_removes_and_an_extension_frees(tmp_path_fac
     project.refinement.hold(["instrument.background.c1", "instrument.background.c5"])
     ins = session.instrument()["instrument"]
     cut = session.instrument_patch({"instrument": _with_terms(ins, 4)})
-    assert cut["released"] == ["instrument.background.c5"]
-    assert cut["freed"] == []
+    # c5's fix went with c5 (WP-2341): nothing is left to release
+    assert cut["released"] == [] and cut["freed"] == []
     assert cut["ended"] == ["instrument.background.c4", "instrument.background.c5"]
-    assert project.refinement.snapshot().holds == ["instrument.background.c1"]
+    assert _coefficients(project)["instrument.background.c1"] == (False, True)
     more = session.instrument_patch({"instrument": _with_terms(
         session.instrument()["instrument"], 7)})
     assert more["released"] == [] and more["ended"] == []
-    assert more["freed"] == [f"instrument.background.c{k}" for k in (4, 5, 6)]
+    # the added terms are built set to refine, so they are free with no verb
+    assert more["freed"] == []
     rows = _coefficients(project)
     assert [rows[f"instrument.background.c{k}"] for k in (1, 4, 5, 6)] == [
         (False, True), (True, False), (True, False), (True, False)]
 
 
-def test_an_extension_releases_a_hold_no_row_shows(tmp_path_factory, tmp_path):
-    """WP-2229 case 2: a hold left on a path the model lacks, as a cut made
-    before WP-2218's fix left one, is in the register and in no row. An
-    extension that rebuilds the path releases it, so the new ``c5`` is free."""
+def test_an_extension_builds_a_term_free_where_a_removed_one_was_fixed(
+        tmp_path_factory, tmp_path):
+    """WP-2229 case 2, which the refine setting closes (WP-2341): the fix on
+    ``c5`` rides on ``c5``, so the package's own edit that cuts the term takes
+    the fix with it and leaves no hold on a path the model lacks.  An extension
+    that rebuilds the path builds it free."""
     project = _unfitted(tmp_path_factory)
     session = GuiSession(project, state_dir=tmp_path)
     _declared(project)
     project.refinement.hold("instrument.background.c5")
     ins = session.instrument()["instrument"]
-    # the package's own edit keeps the hold, for a checkout to restore
-    with pytest.warns(UserWarning, match="hold nothing here"):
-        project.refinement.edit(instrument=type(project.refinement.instrument)
-                                .model_validate(_with_terms(ins, 4)))
-    assert project.refinement.snapshot().holds == ["instrument.background.c5"]
+    project.refinement.edit(instrument=type(project.refinement.instrument)
+                            .model_validate(_with_terms(ins, 4)))
     assert "instrument.background.c5" not in _coefficients(project)
     answer = session.instrument_patch({"instrument": _with_terms(
         session.instrument()["instrument"], 6)})
-    assert answer["released"] == ["instrument.background.c5"]
-    assert project.refinement.snapshot().holds == []
+    assert answer["released"] == []
     assert _coefficients(project)["instrument.background.c5"] == (True, False)
 
 
@@ -398,14 +408,15 @@ def test_an_emission_line_removed_takes_its_hold_with_it(tmp_path_factory, tmp_p
     does not inherit it."""
     project = _unfitted(tmp_path_factory)
     session = GuiSession(project, state_dir=tmp_path)
-    project.refinement.hold("instrument.source.lines.1.weight")
+    # the two-line source as the page read it before the hold: the fix rides
+    # on the model (WP-2341), so the dict read after it would state it again
     ins = session.instrument()["instrument"]
+    project.refinement.hold("instrument.source.lines.1.weight")
     single = {**ins, "source": {**ins["source"], "lines": ins["source"]["lines"][:1]}}
     answer = session.instrument_patch({"instrument": single})
-    assert answer["released"] == ["instrument.source.lines.1.weight"]
+    assert answer["released"] == []
     assert answer["ended"] == ["instrument.source.lines.1.wavelength",
                                "instrument.source.lines.1.weight"]
-    assert project.refinement.snapshot().holds == []
     session.instrument_patch({"instrument": ins})
     held = {r.path for r in project.parameters() if r.held}
     assert "instrument.source.lines.1.weight" not in held
@@ -431,10 +442,15 @@ def test_the_answer_names_what_set_vary_changed(tmp_path_factory, tmp_path, monk
 
     monkeypatch.setattr(Refinement, "set_vary", partly)
     answer = session.instrument_patch({"instrument": _with_terms(ins, 8)})
-    assert answer["freed"] == ["instrument.background.c6"]
+    # both new terms are set to refine on the model, so the verb changes
+    # neither and the answer names none (WP-2341)
+    assert answer["freed"] == []
     rows = _coefficients(project)
     assert rows["instrument.background.c6"] == (True, False)
-    assert rows["instrument.background.c7"][0] is False
+    # c7's model sets it to refine, which frees it whatever the register verb
+    # returned (WP-2341, clause 3); the answer still names only what the verb
+    # changed
+    assert rows["instrument.background.c7"][0] is True
 
 
 def test_an_old_model_with_no_table_is_tidied_from_the_registers(tmp_path_factory, tmp_path):
@@ -454,12 +470,14 @@ def test_an_old_model_with_no_table_is_tidied_from_the_registers(tmp_path_factor
     project.refinement.instrument.geometry.capillary_offset_along_beam.vary = True
     single = {**ins, "source": {**ins["source"], "lines": ins["source"]["lines"][:1]}}
     answer = session.instrument_patch({"instrument": single})
-    assert answer["released"] == ["instrument.source.lines.1.weight"]
+    # the fix went with the line (WP-2341), so nothing is released
+    assert answer["released"] == []
     # the release ran after the edit, and the console's echo says so
     assert answer["release_after"] is True
-    assert answer["ended"] == ["instrument.source.lines.1.weight"]
+    # with no old table, only the hold register could name an ended path,
+    # and the fix now rides on the model (WP-2341)
+    assert answer["ended"] == []
     assert answer["freed"] == [] and answer["fixed"] == []
-    assert project.refinement.snapshot().holds == []
 
 
 def test_a_refused_register_verb_leaves_everything_as_it_was(tmp_path_factory, tmp_path,
@@ -480,11 +498,15 @@ def test_a_refused_register_verb_leaves_everything_as_it_was(tmp_path_factory, t
         raise ValueError("refused for the test")
 
     monkeypatch.setattr(Refinement, "set_vary", refuse)
+    # a P-spline whose terms the model leaves to the plan, under a declared
+    # free set that names none of them: the verb fixes them, and refuses
     spline = BackgroundPSpline.for_range(20.0, 120.0).model_dump(mode="json")
+    project.refinement._free_paths = sorted(
+        {*project.refinement._free_paths, "instrument.background.c0"})
     with pytest.raises(GuiError, match="refused for the test"):
         session.instrument_patch({"instrument": {**ins, "background": spline}})
     assert project.refinement._head_id == head
-    assert project.refinement.snapshot().holds == ["instrument.background.c2"]
+    assert _coefficients(project)["instrument.background.c2"] == (False, True)
     assert project.refinement.instrument.background.kind == "chebyshev"
 
 
@@ -501,7 +523,7 @@ def test_an_edit_that_changes_no_path_asks_nothing_of_the_registers(tmp_path_fac
         **ins["zero_shift"], "value": 0.01}}})
     assert (answer["released"], answer["freed"], answer["fixed"], answer["ended"]) == (
         [], [], [], [])
-    assert project.refinement.snapshot().holds == ["instrument.background.c2"]
+    assert _coefficients(project)["instrument.background.c2"] == (False, True)
     assert len(project.refinement.history.nodes) == nodes + 1
 
 
@@ -518,10 +540,11 @@ def test_a_spline_over_other_breakpoints_is_redefined(tmp_path_factory, tmp_path
     other = BackgroundPSpline.for_range(30.0, 110.0, knot_step_deg=10.0).model_dump(mode="json")
     answer = session.instrument_patch({"instrument": {
         **session.instrument()["instrument"], "background": other}})
-    assert answer["released"] == ["instrument.background.c2"]
+    # the fix rode on the old c2 and went with it (WP-2341)
+    assert answer["released"] == []
     assert answer["ended"] == sorted(
         f"instrument.background.c{k}" for k in range(len(spline["coefficients"])))
-    assert project.refinement.snapshot().holds == []
+    assert not any(held for _, held in _coefficients(project).values())
 
 
 def test_a_built_path_the_model_fixes_leaves_the_free_register(tmp_path_factory, tmp_path):
@@ -539,10 +562,17 @@ def test_a_built_path_the_model_fixes_leaves_the_free_register(tmp_path_factory,
                                    ins["background"]["coefficients"]
                                    + [{"value": 0.0, "vary": False}] * 2}}
     answer = session.instrument_patch({"instrument": fixed})
-    assert answer["freed"] == []
-    assert answer["fixed"] == ["instrument.background.c4", "instrument.background.c5"]
+    # the model fixes the two by their setting (WP-2341), so no verb changes them
+    assert answer["freed"] == [] and answer["fixed"] == []
     rows = _coefficients(project)
     assert [rows[f"instrument.background.c{k}"][0] for k in range(6)] == [True] * 4 + [False] * 2
+
+
+def _fixed(project, prefix: str) -> list[str]:
+    """The rows the caller fixed under ``prefix``, read off the models (WP-2341):
+    a fix is the entry's own setting, so it moves with the entry."""
+    return sorted(r.path for r in project.parameters()
+                  if r.vary is False and r.path.startswith(prefix))
 
 
 def _manual(session, project, tt: list[float] | None = None) -> dict:
@@ -554,7 +584,8 @@ def _manual(session, project, tt: list[float] | None = None) -> dict:
     points = tt or [float(channels[i]) for i in idx]
     heights = [float(np.interp(t, channels, curve)) for t in points]
     ins = session.instrument()["instrument"]
-    bg = BackgroundManual.from_points(points, heights).model_dump(mode="json")
+    # the window ticks a point a person places (WP-2341 D8)
+    bg = BackgroundManual.from_points(points, heights, vary=True).model_dump(mode="json")
     assert answer.header["manual_seed"]["two_theta"][0] == channels[0]
     return session.instrument_patch({"instrument": {**ins, "background": bg}})
 
@@ -566,7 +597,10 @@ def test_a_manual_background_serves_its_points_and_curve(tmp_path_factory, tmp_p
     project = _unfitted(tmp_path_factory)
     session = GuiSession(project, state_dir=tmp_path)
     switched = _manual(session, project)
-    assert switched["freed"] == [f"instrument.background.h{k}" for k in range(5)]
+    # a placed point is set to refine on the model (WP-2341), so no verb frees it
+    assert switched["freed"] == []
+    assert all(r.vary is True for r in project.parameters()
+               if r.path.startswith("instrument.background.h"))
     project.refinement.hold("instrument.background.h2")
     header = background.answer(project).header
     assert header["kind"] == "manual" and header["curve"] == "cubic"
@@ -623,9 +657,10 @@ def test_every_background_kind_is_served():
 def test_a_point_added_or_deleted_carries_the_holds_of_the_points_it_renumbers(
         tmp_path_factory, tmp_path):
     """A height's path is its point's place in 2θ order, so a point added
-    before a held one renumbers it. The verb holds the point and never the
-    path: the hold moves to the point's new path, the answer names the move
-    for the client's pending edits, and a delete moves it back (WP-2382)."""
+    before a held one renumbers it. The fix is the point's own setting, so it
+    moves to the point's new path with the point (WP-2341), the answer names
+    the move for the client's pending edits, and a delete moves it back
+    (WP-2382)."""
     project = _unfitted(tmp_path_factory)
     session = GuiSession(project, state_dir=tmp_path)
     _manual(session, project)
@@ -635,10 +670,9 @@ def test_a_point_added_or_deleted_carries_the_holds_of_the_points_it_renumbers(
     ins["background"]["two_theta"].insert(1, 30.0)
     ins["background"]["heights"].insert(1, {"value": 100.0, "vary": True})
     added = session.instrument_patch({"instrument": ins})
-    assert project.refinement.snapshot().holds == ["instrument.background.h3"]
+    assert _fixed(project, "instrument.background.") == ["instrument.background.h3"]
     assert project.refinement.instrument.background.two_theta[3] == held_at
-    assert added["held"] == ["instrument.background.h3"]
-    assert added["released"] == ["instrument.background.h2"]
+    assert added["held"] == [] and added["released"] == []
     assert added["renamed"] == {f"instrument.background.h{k}": f"instrument.background.h{k + 1}"
                                 for k in range(1, 5)}
     assert added["ended"] == [f"instrument.background.h{k}" for k in range(1, 5)]
@@ -649,7 +683,7 @@ def test_a_point_added_or_deleted_carries_the_holds_of_the_points_it_renumbers(
     ins = session.instrument()["instrument"]
     del ins["background"]["two_theta"][1], ins["background"]["heights"][1]
     deleted = session.instrument_patch({"instrument": ins})
-    assert project.refinement.snapshot().holds == ["instrument.background.h2"]
+    assert _fixed(project, "instrument.background.") == ["instrument.background.h2"]
     assert deleted["renamed"] == {f"instrument.background.h{k}": f"instrument.background.h{k - 1}"
                                   for k in range(2, 6)}
 
@@ -667,7 +701,7 @@ def test_a_moved_point_keeps_every_path_and_hold(tmp_path_factory, tmp_path):
     ins["background"]["heights"][2]["value"] *= 1.1
     moved = session.instrument_patch({"instrument": ins})
     assert (moved["released"], moved["held"], moved["renamed"], moved["ended"]) == ([], [], {}, [])
-    assert project.refinement.snapshot().holds == ["instrument.background.h2"]
+    assert _fixed(project, "instrument.background.") == ["instrument.background.h2"]
     ins = session.instrument()["instrument"]
     ins["background"]["curve"] = "linear"
     linear = session.instrument_patch({"instrument": ins})
@@ -677,9 +711,8 @@ def test_a_moved_point_keeps_every_path_and_hold(tmp_path_factory, tmp_path):
 
 def test_a_point_added_on_an_old_model_with_no_table_keeps_its_hold(tmp_path_factory,
                                                                     tmp_path):
-    """With no old table the release runs after the edit, which has already
-    carried the hold to the point's new path, so the release reads the holds in
-    that numbering rather than unholding a path the edit moved (WP-2382's code
+    """With no old table the edit still lands, and the fix rides on its point
+    to the point's new path (WP-2341), so nothing is released (WP-2382's code
     review)."""
     project = _unfitted(tmp_path_factory)
     session = GuiSession(project, state_dir=tmp_path)
@@ -692,18 +725,19 @@ def test_a_point_added_on_an_old_model_with_no_table_keeps_its_hold(tmp_path_fac
     project.refinement.instrument.geometry.capillary_offset_along_beam.vary = True
     answer = session.instrument_patch({"instrument": ins})
     assert answer["release_after"] is True and answer["released"] == []
-    assert project.refinement.snapshot().holds == ["instrument.background.h3"]
+    assert _fixed(project, "instrument.background.") == ["instrument.background.h3"]
 
 
-def test_a_held_point_the_edit_cannot_tell_refuses_it_in_the_gui_too(tmp_path_factory,
+def test_a_tied_point_the_edit_cannot_tell_refuses_it_in_the_gui_too(tmp_path_factory,
                                                                      tmp_path):
-    """One request that deletes a held point and adds another elsewhere: the
-    route leaves that hold for the edit, which refuses rather than drop it, so
-    the hold stays and nothing is recorded (docs/rulings.md, 2026-12-05)."""
+    """One request that deletes a tied point and adds another elsewhere: the
+    edit cannot say which point the tie now names, so it refuses, the tie
+    stays and nothing is recorded.  A fix needs no refusal: it rides on its
+    point (WP-2341)."""
     project = _unfitted(tmp_path_factory)
     session = GuiSession(project, state_dir=tmp_path)
     _manual(session, project)
-    project.refinement.hold("instrument.background.h1")
+    project.refinement.tie("instrument.background.h1", "instrument.background.h0")
     ins = session.instrument()["instrument"]
     tt = ins["background"]["two_theta"]
     del tt[1], ins["background"]["heights"][1]
@@ -712,13 +746,14 @@ def test_a_held_point_the_edit_cannot_tell_refuses_it_in_the_gui_too(tmp_path_fa
     head = project.refinement._head_id
     with pytest.raises(GuiError, match="one change per edit"):
         session.instrument_patch({"instrument": ins})
-    assert project.refinement.snapshot().holds == ["instrument.background.h1"]
+    assert list(project.refinement._ties) == ["instrument.background.h1"]
     assert project.refinement._head_id == head
 
 
 def test_an_extra_component_deleted_carries_the_holds_after_it(tmp_path_factory, tmp_path):
     """The extra components name their entries by place too: deleting the first
-    of three moves the second's and third's holds to their new paths, and the
+    of three moves the second's and third's fixes to their new paths with
+    their entries (WP-2341), and the
     answer names the moves, so a pending edit on the second follows it (WP-2382's
     code review)."""
     from rietx.schemas.common import Parameter
@@ -737,7 +772,7 @@ def test_an_extra_component_deleted_carries_the_holds_after_it(tmp_path_factory,
     ins = session.instrument()["instrument"]
     del ins["extra_components"][0]
     answer = session.instrument_patch({"instrument": ins})
-    assert project.refinement.snapshot().holds == [
+    assert _fixed(project, "instrument.extra_components.") == [
         "instrument.extra_components.0.height", "instrument.extra_components.1.height"]
     assert answer["renamed"]["instrument.extra_components.1.height"] == (
         "instrument.extra_components.0.height")
