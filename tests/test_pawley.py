@@ -903,7 +903,7 @@ def test_lebail_cell_is_right_with_a_reflection_past_the_range_end():
              "c": s0.phases[0].cell.c.value * (1 + 3e-3 * 2 / 9)}
     ref = Refinement(Structure.from_cif(str(FAP_CIF)), _fap_instrument(False),
                      history=False)
-    result = ref.fit(fap_series(3)[2], mode="lebail")
+    result = ref.fit(fap_series(3)[2], mode="lebail", plan="mccusker_default")
     assert result.status == "converged"
     rows = {p.path: p for p in result.parameters}
     for axis, true in truth.items():
@@ -983,7 +983,7 @@ def test_lebail_cell_survives_a_cut_below_a_phases_strongest_line():
     1.3 esd, and the partition alone 1.6 (macOS arm64, 2026-12-22)."""
     truth, data = _cut_below_fluorite_220()
     ref = Refinement(*truth(), history=False)
-    result = ref.fit(data, mode="lebail")
+    result = ref.fit(data, mode="lebail", plan="mccusker_default")
     assert result.status == "converged"
     cp = ref._model.phases[2]
     hkl = [tuple(h) for h in cp.reflections.hkl.tolist()]
@@ -1135,7 +1135,7 @@ def test_lebail_off_data_code_is_silent_when_every_reflection_is_on_the_data():
     cut = PatternData(two_theta=tt[keep].tolist(),
                       intensity=np.asarray(p.intensity)[keep].tolist())
     ref = Refinement(Structure.from_cif(str(FAP_CIF)), _fap_instrument(False))
-    result = ref.fit(cut, mode="lebail")
+    result = ref.fit(cut, mode="lebail", plan="mccusker_default")
     assert result.status == "converged"
     assert ref._model._lebail_off_data() is None
     assert not [dg for dg in result.diagnostics if dg.code == "LEBAIL_OFF_DATA_RIDGED"]
