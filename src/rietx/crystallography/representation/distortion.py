@@ -341,6 +341,16 @@ def _centrings(rot: np.ndarray, tran: np.ndarray) -> np.ndarray:
     return tran[np.all(rot == np.eye(3, dtype=np.int64), axis=(1, 2))]
 
 
+def _keeps_lattice(rc: np.ndarray, centrings: np.ndarray) -> bool:
+    """Whether the rotation ``rc`` maps the lattice of ``centrings`` onto itself.
+
+    ``rc`` is in the fractions of the cell the centrings are stated in, and the
+    lattice is that cell's integer vectors plus the centrings, (0, 0, 0) among
+    them.  A rotation keeps volume, so into itself is onto itself.
+    """
+    return all(_is_lattice(rc @ g, centrings) for g in (*np.eye(3), *centrings))
+
+
 def _orth(columns: np.ndarray) -> np.ndarray:
     """Orthonormal basis (Euclidean) of the span of ``columns``."""
     if columns.size == 0:
@@ -1455,7 +1465,10 @@ def _stabiliser_order(field: np.ndarray, actions) -> int:
     The order of the field's stabiliser in the parent group's action on the
     child cell, which the seed checks against the child group's order so that
     a seeded field keeps exactly H and no higher symmetry (Perez-Mato,
-    Orobengoa & Aroyo 2010, *Acta Cryst.* A**66**, 558).
+    Orobengoa & Aroyo 2010, *Acta Cryst.* A**66**, 558).  The fields are
+    compared at the child cell's atoms, which decides g·u = u only when g·u
+    repeats on the child lattice too: pass actions that keep that lattice
+    (:func:`_keeps_lattice`).
     """
     scale = max(float(np.abs(field).max()), 1e-300)
     return sum(1 for a in actions if float(np.abs(_act(a, field) - field).max())
@@ -1816,10 +1829,17 @@ def displacive_statement(parent, child=None, transform=None, *, candidate=None,
     seeded: dict[str, float] = {}
     if seed > 0.0 and lead and not np.any(amps[broken]):
         n_h = len(rot_h)
+        # Only operations that keep the child lattice, its centrings included, are
+        # counted.  Any other can match at the child cell's atoms and differ in the
+        # next cell.  None that fixes the field is lost to the check: the field
+        # would then also repeat on the moved lattice, so a parent translation
+        # outside the child lattice fixes it, and that translation is counted.
+        centrings = _centrings(rot_h, tran_h)
+        kept = [a for a in actions if _keeps_lattice(a[0], centrings)]
         for direction in _generic_seed(len(lead)):
             trial = amps.copy()
             trial[lead] = seed * direction
-            if _stabiliser_order(np.tensordot(trial, fields, axes=1), actions) == n_h:
+            if _stabiliser_order(np.tensordot(trial, fields, axes=1), kept) == n_h:
                 amps = trial
                 seeded = {f"phases.0.distortion_modes.modes.{i}.amplitude": float(amps[i])
                           for i in lead}
@@ -2076,7 +2096,7 @@ def amplitude_action(phase) -> AmplitudeAction:
     seen: dict[tuple, tuple[np.ndarray, np.ndarray]] = {}
     for r, t in zip(rot_g, tran_g):
         rc = inv @ r.astype(np.float64) @ big
-        if float(np.abs(rc - np.rint(rc)).max()) > _POSITION_TOL:
+        if not _keeps_lattice(rc, np.zeros((1, 3))):  # the cell edges' lattice, no centring
             continue  # changes the child lattice
         rc = np.rint(rc)
         for lost in lost_all:
