@@ -1373,21 +1373,45 @@ class MagneticSymmetry(Base):
         database's own metadata attached, which is the input a user who has a
         *number* rather than a magCIF actually has.  Anything else is passed
         through to normal validation.
+
+        The operators are in spglib's default database setting.  ``setting``
+        is the identity transform where that is the published reference
+        setting, and ``None`` for the 218 groups served in origin choice 1
+        where the published tables have choice 2.  Nine orthorhombic groups,
+        served with two axes exchanged against the published setting, are
+        **refused** by number: a moment typed on the crystal axes is a
+        different structure in the two, and a number does not say which is
+        meant.  The text names both and the operator list that states each
+        (``crystallography.magnetic.operators._number_with_two_settings``).
+        ``magnetic_group`` there names both classes and ``database_settings``
+        lists the settings on offer.
         """
         if isinstance(value, (int, str)) and not isinstance(value, bool):
-            from ..crystallography.magnetic.operators import magnetic_group
+            from ..crystallography.magnetic.operators import (
+                _number_with_two_settings,
+                _transform_to_reference_setting,
+                magnetic_group,
+            )
 
             group = magnetic_group(value)
+            # nine groups come out of the database with two axes exchanged
+            # against the published setting, and a number does not say which
+            # of the two a moment was typed in: refused, naming both
+            if (refusal := _number_with_two_settings(group, value)) is not None:
+                raise ValueError(refusal)
             ops, cent = group.xyz_strings()
             # ``setting`` is magCIF's transform_BNS_Pp_abc, current -> BNS
-            # standard, and a number resolves to the database's BNS standard
-            # setting (``hall_number=0``), so it is the identity.  The
+            # reference, and a number resolves to the database's default
+            # setting (``hall_number=0``).  That is the reference setting for
+            # most groups, so the transform is the identity; where it is not,
+            # no transform was computed and none is stated (``None``).  The
             # database's own prose (``group.setting``) is not a transform and
             # was written into that tag verbatim until #610.
             return {
                 "operations": list(ops), "centerings": list(cent),
                 "bns_number": group.bns_number, "og_number": group.og_number,
-                "uni_number": group.uni_number, "setting": "a,b,c;0,0,0",
+                "uni_number": group.uni_number,
+                "setting": _transform_to_reference_setting(group.uni_number),
             }
         return value
 
