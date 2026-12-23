@@ -10384,10 +10384,10 @@ class Refinement:
         if mode is not None:
             raise ValueError(
                 "reflection_table(mode=...) with no range would need the pattern "
-                "to evaluate on: ref.reflection_table(data, mode=...). A range "
-                "is listed with ref.reflection_table(mode=..., "
-                "two_theta_limits=(low, high)). With no argument the rows are "
-                "the last fit's, under its own mode.")
+                "to evaluate on: ref.reflection_table(data, mode=...). Without "
+                "a pattern, ref.reflection_table(two_theta_limits=(low, high)) "
+                "lists what the atoms give. With no argument the rows are the "
+                "last fit's, under its own mode.")
         if self._model is None or self.result_ is None:
             raise RuntimeError(
                 "reflection_table() with no argument lists the last fit's "
@@ -10446,8 +10446,10 @@ class Refinement:
         # compile_model refuses a range under ten points, hence sixteen
         grid = PatternData(two_theta=np.linspace(lo, hi, 16).tolist(),
                            intensity=[0.0] * 16)
+        # nothing moves, as in the pattern form's empty stage: a free magnetic
+        # width would otherwise split its rows into nuclear and magnetic
         model = _compile_for(trial.structure, trial.instrument, grid, mode=mode,
-                             moving_paths=set(table.moving_paths))
+                             moving_paths=set())
         rows = reflection_table(model, table.decode(table.x0()), trial.structure)
         return _with_relative_intensity(
             [r for r in rows if lo <= r.two_theta <= hi], trial.structure)

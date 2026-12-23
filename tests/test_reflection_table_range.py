@@ -16,6 +16,7 @@ import numpy as np
 import pytest
 
 import rietx as rx
+from rietx.schemas.instrument import Dispersion
 from rietx.schemas.peak_equation import PeakEquation
 from rietx.schemas.structure import lebail_scaffold
 
@@ -90,6 +91,23 @@ def test_a_range_reads_the_current_values_and_the_declared_ties():
     lo, hi = 20.0, 60.0
     rows = ref.reflection_table(two_theta_limits=(lo, hi))
     data = _inside(ref.reflection_table(_pattern(lo, hi)), lo, hi)
+    np.testing.assert_allclose([r.intensity for r in rows],
+                               [r.intensity for r in data], rtol=1e-12)
+
+
+def test_a_free_magnetic_width_does_not_split_a_ranges_rows():
+    """A width the next fit may refine splits a compiled model's rows into
+    nuclear and magnetic; the pattern form frees nothing, and nor does a range."""
+    from tests.test_magnetic_width import _mnf2
+
+    ref = _ref(rx.Structure(phases=[_mnf2()]),
+               rx.Instrument.constant_wavelength_neutron(2.4))
+    ref.set_vary("phases.0.magnetic_lor_size", True)
+    lo, hi = 15.0, 90.0
+    rows = ref.reflection_table(two_theta_limits=(lo, hi))
+    data = _inside(ref.reflection_table(_pattern(lo, hi)), lo, hi)
+    assert {r.component for r in rows} == {"total"}
+    assert [_key(r) for r in rows] == [_key(r) for r in data]
     np.testing.assert_allclose([r.intensity for r in rows],
                                [r.intensity for r in data], rtol=1e-12)
 
@@ -339,6 +357,8 @@ def test_a_range_agrees_with_a_direct_sum_over_every_hkl_and_atom_image(
         atom.species = gemmi.Element(atom.species.rstrip("0123456789+-")).name
     instrument = (rx.Instrument.debye_scherrer(CU, polarization=0.5) if xray
                   else rx.Instrument.constant_wavelength_neutron(CU))
+    if xray:      # the direct sum adds f' and f'', so the instrument declares them
+        instrument.source.dispersion = Dispersion()
     lo, hi = 8.0, 75.0
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
