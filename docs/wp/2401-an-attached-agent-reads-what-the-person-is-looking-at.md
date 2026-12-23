@@ -1,6 +1,6 @@
 # WP-2401 — an attached agent reads what the person is looking at
 
-Milestone: agent-access · Status: ⬜
+Milestone: agent-access · Status: 🔄 2026-12-23 — claimed by @yue-here (ghostshift)
 Depends on: WP-2398, on draft PR #2413 (the agent panel)
 Priority: P3 2026-12-20 — was P2, a piece the milestone was opened for (its session 3); down a rung while WP-2398, which owns the same files, is unmerged
 
