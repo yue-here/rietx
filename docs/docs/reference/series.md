@@ -497,6 +497,7 @@ A per-pattern diagnostic can only say "this pattern", so in a run of 68 it canno
 One `BOUND_HIT` is a pattern that hit a bound, while a `BOUND_HIT` in most patterns is a bound that is wrong.
 `SeriesResult.code_counts` counts each pair of code and parameter over the entries, one `SeriesCodeCount` each, largest count first.
 `SeriesCodeCount.code` and `SeriesCodeCount.path` name the pair, and `path` is `None` for a code that named no parameter.
+A code that names a position in its own pattern, a 2θ span or a line of the file, also has `path` `None`: the positions usually differ from file to file, so they stay on each entry's diagnostic. `rietx.sequential.PLACED_IN_ITS_PATTERN` lists those codes.
 `SeriesCodeCount.count` is the patterns it fired on, `SeriesCodeCount.n_patterns` the patterns in the series, and `SeriesCodeCount.level` the worst level among them.
 The summary prints the three largest in its trajectory block, and the entries still carry every occurrence.
 No count is called persistent, and no diagnostic fires on one.

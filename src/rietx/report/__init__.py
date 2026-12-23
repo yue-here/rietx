@@ -379,7 +379,8 @@ def build_report(result: RefinementResult, *, model=None, values=None,
                  structure=None, instrument=None, held: list[str] | None = None,
                  top_n: int = 15, match_tol_deg: float = LAYER0_MATCH_TOL_DEG,
                  min_peak_sigma: float = 5.0,
-                 covariance: tuple | None = None) -> FitReport:
+                 covariance: tuple | None = None,
+                 instrument_y_refined: bool | None = None) -> FitReport:
     """Build the report, going as deep as the inputs allow.
 
     Parameters
@@ -417,6 +418,10 @@ def build_report(result: RefinementResult, *, model=None, values=None,
         powder-degenerate moment pair whose moduli lie on a discarded
         direction still folds into its quadrature sum when the data determine
         that sum (WP-2230); without it such a pair is left unfolded.
+    instrument_y_refined:
+        Whether the ``instrument.profile.y`` in ``values`` was refined on this
+        pattern, copied to each :class:`~rietx.report.schemas.StrainAnalysis`.
+        ``Refinement.report()`` reads it off the stages that ran.
 
     ``model`` without ``structure`` and ``instrument`` is refused, except for a
     Pawley model, whose intensity block is the solve's and is read as it is.
@@ -570,7 +575,8 @@ def build_report(result: RefinementResult, *, model=None, values=None,
     # March-Dollase block the schema would refuse beside it
     harmonic = frozenset(ip for ip, cp in enumerate(model.phases)
                          if cp.tex_basis is not None)
-    report.strain = analyse_strain(model, values)
+    report.strain = analyse_strain(model, values,
+                                   instrument_y_refined=instrument_y_refined)
     # The satellite arm (WP-1326) is computed here, on the same terms and for
     # the same reason as texture and strain: intensity the model puts nowhere
     # is a *cause* of an immature fit, so the arm must still speak when the

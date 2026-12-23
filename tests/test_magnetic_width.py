@@ -54,10 +54,7 @@ from rietx.model.forward import MAGNETIC_SIZING_FLOOR, compile_model
 from rietx.params.multi import SIZE_LAMBDA_POWER
 from rietx.params.vector import ParameterTable
 from rietx.report.magnetic import _classified_reflections, magnetic_width_findings
-from rietx.report.schemas import (
-    MAGNETIC_WIDTH_MOMENT_SHIFT_SIGMA,
-    MAGNETIC_WIDTH_SIGMA,
-)
+from rietx.report.schemas import MAGNETIC_WIDTH_SIGMA
 from rietx.schemas.common import Parameter
 from rietx.schemas.structure import Moment, Phase
 from rietx.strategy.staged import (
@@ -574,40 +571,65 @@ def test_an_intensity_model_never_seeds_a_width_it_force_fixes(mode):
     assert not any("magnetic_lor" in p.path for p in res.parameters)
 
 
-@pytest.mark.parametrize("mode", ["lebail", "pawley"])
-def test_the_ordering_check_is_silent_where_the_mode_frees_neither(mode):
-    """Round 2, item 2: outside Rietveld the moment (an ``.atoms.`` path) and
-    the widths are both force-fixed, so a stage naming both frees neither and
-    the confound cannot happen — yet the check asked ``set_vary``'s matcher
-    alone, one filter short of what the stage runner frees."""
-    ph = _mnf2()
-    ph.scale.value = 0.02
+@pytest.mark.parametrize("pawley", [0, 1])
+def test_a_width_tied_across_a_pawley_phase_refines_on_the_other(pawley):
+    """Issue #2512: one magnetic width shared by a Rietveld phase and a phase
+    refined by Pawley.  The Pawley phase draws no magnetic component, so its
+    half of the tie reaches no row, and the tie is legal: the fit raised,
+    advising a recompile that ``fit`` had already done.  The width and its esd
+    are the ones the Rietveld phase gives alone."""
+    def phases(size, moment):
+        out = [_mnf2(size=size, moment=(0.0, 0.0, moment)) for _ in range(2)]
+        for axis, value in (("a", 5.6), ("b", 5.6), ("c", 3.9)):
+            getattr(out[1].cell, axis).value = value
+        for ph, name in zip(out, "AB", strict=True):
+            ph.name, ph.scale.value = name, 0.02
+        return out
+
     ins = rx.Instrument.constant_wavelength_neutron(LAMBDA_CW)
     ins.profile.u.value, ins.profile.w.value = 0.05, 0.03
-    data = _neutron_data(ph, ins)
-    ref = rx.Refinement(rx.Structure(phases=[_mnf2()]), ins.model_copy(deep=True))
-    res = ref.fit(data, mode=mode, plan=rx.RefinementPlan(stages=[rx.Stage(
-        "everything", ["instrument.profile.w", "phases.*.atoms.*.moment.dof*",
-                       "phases.*.magnetic_lor_size"])]))
-    freed = {p.path for p in res.parameters}
-    assert not any("magnetic_lor" in p or ".moment." in p for p in freed)
-    assert not any(d.code == "STAGE_FREES_MAGNETIC_WIDTH_WITH_MOMENT"
-                   for d in res.diagnostics)
-    # the control: the same stage list, read for a Rietveld fit, is the confound
-    from rietx.refine import _stage_order_diagnostics
-    table = ParameterTable(rx.Structure(phases=[_mnf2()]), ins)
+    tt = np.arange(8.0, 140.0, 0.1)
+    blank = rx.PatternData(two_theta=tt.tolist(),
+                           intensity=np.zeros_like(tt).tolist())
+    y = np.asarray(rx.Refinement(rx.Structure(phases=phases(0.22, 4.6)),
+                                 ins.model_copy(deep=True)).predict(blank)) + 5.0
+    y = y + np.random.default_rng(7).normal(size=y.size) * np.sqrt(y)
+    data = rx.PatternData(two_theta=tt.tolist(), intensity=y.tolist())
+    live = f"phases.{1 - pawley}.magnetic_lor_size"
+
+    def fit(tied):
+        start = phases(0.0, 4.0)
+        start[pawley].intensities = "pawley"
+        ref = rx.Refinement(rx.Structure(phases=start), ins.model_copy(deep=True))
+        if tied:
+            ref.tie_equal(["phases.*.magnetic_lor_size"])
+        res = ref.fit(data, telemetry=False, plan=rx.RefinementPlan(stages=[
+            rx.Stage("scale", ["phases.*.scale", "instrument.background.c*"]),
+            rx.Stage("moment", ["phases.*.atoms.*.moment.dof*"]),
+            rx.Stage("widths", ["phases.*.magnetic_lor_size" if tied else live])]))
+        return {p.path: p for p in res.parameters}[live]
+
+    tied, alone = fit(True), fit(False)
+    assert abs(alone.value - 0.22) < 4 * alone.stderr
+    assert tied.value == pytest.approx(alone.value, abs=1e-3 * alone.stderr)
+    assert tied.stderr == pytest.approx(alone.stderr, rel=1e-6)
+
+
+def test_a_width_free_on_a_pawley_phase_alone_is_still_refused():
+    """The refusal's other arm: with nothing else on the column, the width of a
+    phase that draws no magnetic component is a zero column, and the message
+    does not advise a recompile, which could not help."""
+    from rietx.optimize.least_squares import _check_magnetic_width_compiled
+
+    ins = rx.Instrument.constant_wavelength_neutron(LAMBDA_CW)
+    structure = rx.Structure(phases=[_mnf2()])
+    table = ParameterTable(structure, ins)
     table.set_vary(["*"], False)
-    plan = rx.RefinementPlan(stages=[rx.Stage(
-        "everything", ["phases.*.atoms.*.moment.dof*",
-                       "phases.*.magnetic_lor_size"])])
-    assert [d.code for d in _stage_order_diagnostics(plan, table, "rietveld")] == [
-        "STAGE_FREES_MAGNETIC_WIDTH_WITH_MOMENT"]
-    assert _stage_order_diagnostics(plan, table, mode) == []
-    # and ``mode`` has no default: a caller that leaves it out would read a
-    # Le Bail plan as Rietveld and bring the false report back silently
-    import inspect
-    param = inspect.signature(_stage_order_diagnostics).parameters["mode"]
-    assert param.default is inspect.Parameter.empty
+    table.set_vary(["phases.0.magnetic_lor_size"], True)
+    model = compile_model(structure, ins, _neutron_data(_mnf2(), ins), mode="pawley",
+                          moving_paths=set(table.moving_paths))
+    with pytest.raises(ValueError, match="intensities are extracted"):
+        _check_magnetic_width_compiled(model, table)
 
 
 # ================================================ the staging rule
@@ -675,111 +697,6 @@ def test_the_preset_refines_the_moment_in_its_width_stage_and_says_so():
     assert _HOLD_CLAIM.search("step 2 will hold the moment at its start")
     assert not _HOLD_CLAIM.search(PARAMETER_HELP["phases.*.magnetic_lor_size"].description)
     assert "cumulative" in PLAN_INFO["magnetic_width"].description
-
-
-def test_a_plan_that_frees_the_width_beside_a_cold_moment_is_reported():
-    """`STAGE_FREES_MAGNETIC_WIDTH_WITH_MOMENT`, and it arrives **before the
-    first stage runs** — the confound is made by the stage list, so a report
-    after the answer it spoiled would be too late."""
-    from rietx.refine import _stage_order_diagnostics
-
-    st = rx.Structure(phases=[_mnf2()])
-    ins = rx.Instrument.constant_wavelength_neutron(LAMBDA_CW)
-    table = ParameterTable(st, ins)
-    table.set_vary(["*"], False)      # as ``fit`` prepares it: nothing free yet
-    bad = rx.RefinementPlan(stages=[rx.Stage(
-        "everything", ["phases.*.atoms.*.moment.dof*",
-                       "phases.*.magnetic_lor_size", "phases.*.scale"])])
-    got = _stage_order_diagnostics(bad, table, "rietveld")
-    assert [d.code for d in got] == ["STAGE_FREES_MAGNETIC_WIDTH_WITH_MOMENT"]
-    assert "phases.0.magnetic_lor_size" in got[0].where
-    assert "magnetic_width" in got[0].suggestion
-    assert not _HOLD_CLAIM.search(got[0].suggestion)       # issue #609
-    # the preset itself is silent, and so is a width freed after the moment
-    assert not _stage_order_diagnostics(PLAN_PRESETS["magnetic_width"](), table,
-                                    "rietveld")
-
-
-def test_a_held_moment_is_not_counted_as_freed_by_the_ordering_check():
-    """The check asks the table which rows a stage frees, and a **held** row
-    is one ``set_vary`` never frees (WP-1435).  A restated filter at the call
-    site left the hold out and reported a stage that freed no moment at all
-    (review item 2) — so the answer here is ``set_vary``'s own, compared
-    against what the stage runner then actually frees."""
-    from rietx.refine import _stage_order_diagnostics
-
-    st = rx.Structure(phases=[_mnf2()])
-    ins = rx.Instrument.constant_wavelength_neutron(LAMBDA_CW)
-    table = ParameterTable(st, ins)
-    table.set_vary(["*"], False)
-    moments = [e.path for e in table.entries if ".moment.dof" in e.path]
-    assert moments and table.set_held(moments, True)
-    stage = rx.Stage("everything", ["phases.*.atoms.*.moment.dof*",
-                                    "phases.*.magnetic_lor_size"])
-    assert _stage_order_diagnostics(
-        rx.RefinementPlan(stages=[stage]), table, "rietveld") == []
-    # the dry run is the stage runner's answer, row for row
-    assert table.would_free(stage.turn_on) == ["phases.0.magnetic_lor_size"]
-    assert table.set_vary(stage.turn_on, True) == ["phases.0.magnetic_lor_size"]
-
-
-def test_a_moment_already_free_is_not_a_first_freeing():
-    """``run_stage`` restores the working state's free set, and a moment that
-    set carries has had its own stage.  Seeded from nothing, the check read
-    step 3 of its own prescribed order as a cold start (review item 3); seeded
-    from ``table.free_paths`` it stays silent there and still fires where the
-    moment really is cold."""
-    from rietx.refine import _stage_order_diagnostics
-
-    st = rx.Structure(phases=[_mnf2()])
-    ins = rx.Instrument.constant_wavelength_neutron(LAMBDA_CW)
-    table = ParameterTable(st, ins)
-    step3 = rx.RefinementPlan(stages=[PLAN_PRESETS["magnetic_width"]().stages[2]])
-    table.set_vary(["*"], False)
-    cold = _stage_order_diagnostics(step3, table, "rietveld")
-    assert [d.code for d in cold] == ["STAGE_FREES_MAGNETIC_WIDTH_WITH_MOMENT"]
-    table.set_vary(["phases.*.atoms.*.moment.dof*"], True)
-    assert _stage_order_diagnostics(step3, table, "rietveld") == []
-
-
-def test_a_warm_refit_of_a_measured_width_is_not_a_cold_start():
-    """A converged fit refit in one stage that frees the moment and the width
-    together is the order's own third step, and the width it starts from is not
-    zero.  The plan alone could not tell (``fit`` hands the check a table with
-    everything held), and the warning described a cold start to a caller whose
-    model had converged.  The same plan on a model whose width is still zero is
-    the cold start, and is still reported."""
-    from rietx.refine import _stage_order_diagnostics
-
-    both = rx.RefinementPlan(stages=[rx.Stage(
-        "both", ["phases.*.atoms.*.moment.dof*", "phases.*.magnetic_lor_size",
-                 "phases.*.scale"])])
-    ins = rx.Instrument.constant_wavelength_neutron(LAMBDA_CW)
-
-    def table_for(width: float):
-        phase = _mnf2()
-        phase.magnetic_lor_size.value = width
-        table = ParameterTable(rx.Structure(phases=[phase]), ins)
-        table.set_vary(["*"], False)
-        return table
-
-    assert [d.code for d in _stage_order_diagnostics(
-        both, table_for(0.0), "rietveld")] == [
-            "STAGE_FREES_MAGNETIC_WIDTH_WITH_MOMENT"]
-    assert _stage_order_diagnostics(both, table_for(0.3), "rietveld") == []
-
-
-def test_the_ordering_check_is_silent_on_a_plan_with_no_magnetic_width():
-    from rietx.refine import _stage_order_diagnostics
-
-    st = rx.Structure(phases=[_mnf2()])
-    ins = rx.Instrument.constant_wavelength_neutron(LAMBDA_CW)
-    table = ParameterTable(st, ins)
-    for name in PLAN_PRESETS:
-        if name in ("pawley_default",):
-            continue
-        assert not _stage_order_diagnostics(PLAN_PRESETS[name](), table,
-                                            "rietveld"), name
 
 
 # ================================================ the diagnostic's classifier
@@ -1061,194 +978,490 @@ def test_a_planted_magnetic_width_and_moment_are_recovered():
     assert "MAGNETIC_WIDTH_UNMODELLED" in {d.code for d in res0.diagnostics}
 
 
-def test_run_stage_reports_the_order_before_it_solves():
-    """The manual single-stage entry point is where a caller drives the order
-    by hand, so it is where the confound is easiest to walk into."""
-    ph = _mnf2()
-    ph.scale.value = 0.02
-    ins = rx.Instrument.constant_wavelength_neutron(LAMBDA_CW)
-    ins.profile.u.value, ins.profile.w.value = 0.05, 0.03
-    tt = np.arange(8.0, 140.0, 0.1)
+# ======================= both rungs of the width preset, with no verdict
+
+#: the two codes the maintainer's ruling on #1075 (2026-11-25) removed
+_REMOVED_WIDTH_CODES = ("MAGNETIC_WIDTH_MOVED_MOMENT",
+                        "STAGE_FREES_MAGNETIC_WIDTH_WITH_MOMENT")
+
+
+def _width_preset_pattern(size, ins, seed=1343):
+    """The round trip's MnF₂ pattern at ``size``, with Poisson-like noise."""
+    tt = np.arange(8.0, 140.0, 0.05)
     blank = rx.PatternData(two_theta=tt.tolist(),
                            intensity=np.zeros_like(tt).tolist())
-    y = np.asarray(rx.Refinement(rx.Structure(phases=[ph]),
-                                 ins.model_copy(deep=True)).predict(blank))
-    data = rx.PatternData(two_theta=tt.tolist(),
-                          intensity=(y + 1.0).tolist())
-    ref = rx.Refinement(rx.Structure(phases=[_mnf2()]),
-                        ins.model_copy(deep=True))
-    ref.structure.phases[0].scale.value = 0.02
-    # the moment left to the plan, so this stage is the one that first frees it
-    ref.set_vary("phases.*.atoms.*.moment.dof*", None)
-    res = ref.run_stage(data, rx.Stage(
-        "everything", ["phases.*.atoms.*.moment.dof*",
-                       "phases.*.magnetic_lor_size", "phases.*.scale"]))
-    assert "STAGE_FREES_MAGNETIC_WIDTH_WITH_MOMENT" in {
-        d.code for d in res.diagnostics}
-
-
-def test_a_moment_set_to_refine_joins_at_the_stage_and_is_a_cold_start():
-    """A moment set ``True`` is free in every fit, so ``run_stage``'s table has
-    it free before any stage has freed it.  Read as the working state's, that
-    counted it as already freed, and a stage freeing the width beside it, the
-    cold start itself, went unreported (WP-2341).  It joins at this stage; once
-    a stage has refined it, a later one is a warm refit and stays silent."""
-    from rietx.refine import _stage_order_diagnostics
-
-    st = rx.Structure(phases=[_mnf2()])
-    ins = rx.Instrument.constant_wavelength_neutron(LAMBDA_CW)
-    table = ParameterTable(st, ins)
-    table.set_vary(["*"], False)
-    moments = [e.path for e in table.entries if ".moment.dof" in e.path]
-    assert moments and table.set_vary(moments, True)  # the setting's own freeing
-    width = rx.RefinementPlan(stages=[rx.Stage(
-        "width", ["phases.*.magnetic_lor_size", "phases.*.scale"])])
-    cold = _stage_order_diagnostics(width, table, "rietveld", plan_free=[])
-    assert [d.code for d in cold] == ["STAGE_FREES_MAGNETIC_WIDTH_WITH_MOMENT"]
-    assert _stage_order_diagnostics(width, table, "rietveld",
-                                    plan_free=moments) == []
-
-    # and through the verb, which passes the working state's free set
-    ph = _mnf2()
+    ph = _mnf2(size=size)
     ph.scale.value = 0.02
-    ins.profile.u.value, ins.profile.w.value = 0.05, 0.03
-    tt = np.arange(8.0, 140.0, 0.1)
-    blank = rx.PatternData(two_theta=tt.tolist(),
-                           intensity=np.zeros_like(tt).tolist())
     y = np.asarray(rx.Refinement(rx.Structure(phases=[ph]),
                                  ins.model_copy(deep=True)).predict(blank))
-    data = rx.PatternData(two_theta=tt.tolist(), intensity=(y + 1.0).tolist())
-    ref = rx.Refinement(rx.Structure(phases=[_mnf2()]), ins.model_copy(deep=True))
-    ref.structure.phases[0].scale.value = 0.02
-    ref.set_vary("phases.*.atoms.*.moment.dof*", True)
-    first = ref.run_stage(data, width.stages[0])
-    assert "STAGE_FREES_MAGNETIC_WIDTH_WITH_MOMENT" in {
-        d.code for d in first.diagnostics}
-    # the width back at zero, so only the moment's own stage can silence it
-    ref.set_values({"phases.0.magnetic_lor_size": 0.0})
-    again = ref.run_stage(data, width.stages[0])
-    assert "STAGE_FREES_MAGNETIC_WIDTH_WITH_MOMENT" not in {
-        d.code for d in again.diagnostics}
+    rng = np.random.default_rng(seed)
+    return rx.PatternData(two_theta=tt.tolist(), intensity=(
+        y + rng.normal(0.0, np.sqrt(np.maximum(y, 1.0)))).tolist())
 
 
-# ================================ the moment the released width moved
+def test_the_preset_run_records_both_rungs_and_raises_neither_width_code():
+    """#1075, ruled 2026-11-25: the shift between the rungs is a correlation,
+    not a verdict on the width, so neither code is raised and both rungs are
+    kept in ``RefinementResult.magnetic_width_rungs``.
 
-def _shifted(off, released, widths):
-    from rietx.refine import _moved_moment_diagnostics
-
-    return _moved_moment_diagnostics("moment_and_width", off, released, widths)
-
-
-def test_run_stage_over_the_preset_order_warns_on_none_of_its_steps():
-    """Yue's reproduction of review item 3, end to end: the three preset
-    stages driven by hand through ``run_stage`` are the prescribed order, so
-    none of them may carry the ordering warning."""
-    ph = _mnf2()
-    ph.scale.value = 0.02
-    ins = rx.Instrument.constant_wavelength_neutron(LAMBDA_CW)
-    ins.profile.u.value, ins.profile.w.value = 0.05, 0.03
-    tt = np.arange(8.0, 140.0, 0.1)
-    blank = rx.PatternData(two_theta=tt.tolist(),
-                           intensity=np.zeros_like(tt).tolist())
-    y = np.asarray(rx.Refinement(rx.Structure(phases=[ph]),
-                                 ins.model_copy(deep=True)).predict(blank))
-    data = rx.PatternData(two_theta=tt.tolist(), intensity=(y + 1.0).tolist())
-    ref = rx.Refinement(rx.Structure(phases=[_mnf2()]),
-                        ins.model_copy(deep=True))
-    ref.structure.phases[0].scale.value = 0.02
-    for stage in PLAN_PRESETS["magnetic_width"]().stages:
-        res = ref.run_stage(data, stage)
-        assert "STAGE_FREES_MAGNETIC_WIDTH_WITH_MOMENT" not in {
-            d.code for d in res.diagnostics}, stage.name
-
-
-def test_the_moved_moment_bar_reads_the_tighter_of_the_two_esds():
-    """The denominator is the tighter of the two esds, pinned.
-
-    A constructed case where the two readings disagree: the moment goes
-    2.000 ± 0.100 (widths held) → 2.140 ± 0.150 (widths free), a shift of
-    0.14.  Against the *released* esd that is 0.93, under a 1.0 bar; against
-    the off-state esd, the number that would have been quoted, it is 1.40.
-    The rule is the tighter of the two, so this fires, and the arithmetic is
-    pinned so the denominator cannot be changed without this failing.
-    """
-    p = "phases.0.atoms.0.moment.dof0"
-    got = _shifted({p: (2.000, 0.100)}, {p: (2.140, 0.150)},
-                   {"phases.0.magnetic_lor_strain": (0.30, 0.25)})
-    assert [d.code for d in got] == ["MAGNETIC_WIDTH_MOVED_MOMENT"]
-    assert got[0].value == pytest.approx(0.14 / 0.100, abs=1e-9)
-    assert got[0].value > MAGNETIC_WIDTH_MOMENT_SHIFT_SIGMA
-    assert 0.14 / 0.150 < MAGNETIC_WIDTH_MOMENT_SHIFT_SIGMA   # the other choice
-    assert "1.40x the tighter" in got[0].message
-    assert "2.14" in got[0].message
-    assert "0.3" in got[0].message
-    # a shift inside the tighter bar says nothing
-    assert not _shifted({p: (2.000, 0.100)}, {p: (2.05, 0.150)},
-                        {"phases.0.magnetic_lor_strain": (0.30, 0.25)})
-    # and neither does a fit that measured no esd at all
-    assert not _shifted({p: (2.000, None)}, {p: (2.5, None)},
-                        {"phases.0.magnetic_lor_size": (0.3, None)})
-
-
-def test_the_support_row_withholds_its_licence_when_the_moment_moved():
-    """`MAGNETIC_WIDTH_UNMEASURED` can be right and misleading at the same
-    time, so its wording changes when ``MAGNETIC_WIDTH_MOVED_MOMENT`` fired."""
-    model, _t, v = _state(_mnf2(size=0.05),
-                          moving=["phases.0.magnetic_lor_size"])
-    path = "phases.0.magnetic_lor_size"
-    plain = next(d for d in magnetic_width_findings(
-        model, v, esds={path: 0.05}, free=[path])
-        if d.code == "MAGNETIC_WIDTH_UNMEASURED")
-    guarded = next(d for d in magnetic_width_findings(
-        model, v, esds={path: 0.05}, free=[path], moved=[path])
-        if d.code == "MAGNETIC_WIDTH_UNMEASURED")
-    assert "Hold" in plain.suggestion and "at zero" in plain.suggestion
-    assert "not licence to drop the term" in guarded.message
-    assert "MAGNETIC_WIDTH_MOVED_MOMENT" in guarded.message
-    assert "Keep" in guarded.suggestion and "free" in guarded.suggestion
-    assert "at zero" not in guarded.suggestion
-    # the ratio itself is the same measurement either way
-    assert plain.value == guarded.value
-
-
-def test_the_preset_run_fires_the_moved_moment_code_and_the_control_does_not():
-    """End to end through ``fit``, on the two synthetic patterns of the
-    round-trip test: the planted broadening moves the moment when the widths
-    are released, and the pattern with none does not."""
-    truth_size = 0.22
+    The broad pattern is the one ``MAGNETIC_WIDTH_MOVED_MOMENT`` fired on;
+    the flat one is the pattern it stayed silent on.  The field is written on
+    both alike, since it carries no verdict.  The numbers are rietx's own; what
+    is pinned is that each row is the two fits the plan ran: the first stage
+    that moved the moment with every magnetic width held, and the last one
+    that had a width free, whose values are the answer's."""
     ins = rx.Instrument.constant_wavelength_neutron(LAMBDA_CW)
     ins.profile.u.value, ins.profile.w.value = 0.05, 0.03
     ins.background = rx.BackgroundChebyshev.with_terms(2)
     ins.background.coefficients[0].value = 20.0
+    moment = "phases.0.atoms.0.moment.dof0"
+    widths = {"phases.0.magnetic_lor_size", "phases.0.magnetic_lor_strain"}
+    for size in (0.22, 0.0):
+        start = _mnf2()
+        start.scale.value = 0.02
+        res = rx.Refinement(rx.Structure(phases=[start]),
+                            ins.model_copy(deep=True)).fit(
+            _width_preset_pattern(size, ins),
+            plan=PLAN_PRESETS["magnetic_width"]())
+        codes = {d.code for d in res.diagnostics}
+        assert not codes & set(_REMOVED_WIDTH_CODES), sorted(codes)
+        rows = res.magnetic_width_rungs
+        assert rows is not None and [r.path for r in rows] == [moment], size
+        row = rows[0]
+        names = [s.name for s in res.stages]
+        assert row.held_stage == "moment"
+        assert row.free_stage in names
+        assert names.index(row.free_stage) > names.index(row.held_stage)
+        assert row.delta_moment == pytest.approx(
+            row.free_moment - row.held_moment, abs=1e-12)
+        assert set(row.widths) == widths and set(row.width_esds) == widths
+        assert row.freed_between == []      # the preset frees nothing else
+        assert row.held_esd is not None and row.free_esd is not None
+        if row.free_stage == names[-1]:
+            # the released rung is the answer: its numbers are the result's
+            out = {p.path: p for p in res.parameters}
+            assert row.free_moment == pytest.approx(abs(out[moment].value),
+                                                    rel=1e-12)
+            for q in widths:
+                assert row.widths[q] == pytest.approx(out[q].value, rel=1e-12)
+        print(f"size {size}: |m| {row.held_moment:.4f} +- {row.held_esd:.4f} "
+              f"({row.held_stage}) -> {row.free_moment:.4f} +- "
+              f"{row.free_esd:.4f} ({row.free_stage}); widths {row.widths}")
+        # stored and read back
+        again = type(res).model_validate_json(res.model_dump_json())
+        assert again.magnetic_width_rungs == rows
+
+
+def test_a_plan_with_no_held_rung_records_none_and_says_nothing():
+    """The field is ``None`` when the plan never fitted the moment with the
+    widths held: one stage freeing both, the case
+    ``STAGE_FREES_MAGNETIC_WIDTH_WITH_MOMENT`` used to name.  ``run_stage``,
+    the hand-driven entry point, raises nothing either."""
+    ph = _mnf2()
+    ph.scale.value = 0.02
+    ins = rx.Instrument.constant_wavelength_neutron(LAMBDA_CW)
+    ins.profile.u.value, ins.profile.w.value = 0.05, 0.03
+    data = _neutron_data(ph, ins)
+    both = rx.Stage("everything", ["phases.*.atoms.*.moment.dof*",
+                                   "phases.*.magnetic_lor_size",
+                                   "phases.*.scale"])
+    start = _mnf2()
+    start.scale.value = 0.02
+    res = rx.Refinement(rx.Structure(phases=[start]),
+                        ins.model_copy(deep=True)).fit(
+        data, plan=rx.RefinementPlan(stages=[both]))
+    assert res.magnetic_width_rungs is None
+    assert not {d.code for d in res.diagnostics} & set(_REMOVED_WIDTH_CODES)
+    start = _mnf2()
+    start.scale.value = 0.02
+    staged = rx.Refinement(rx.Structure(phases=[start]),
+                           ins.model_copy(deep=True)).run_stage(data, both)
+    assert not {d.code for d in staged.diagnostics} & set(_REMOVED_WIDTH_CODES)
+
+
+_WIDTHS = ["phases.*.magnetic_lor_size", "phases.*.magnetic_lor_strain"]
+
+
+def _rung_instrument():
+    ins = rx.Instrument.constant_wavelength_neutron(LAMBDA_CW)
+    ins.profile.u.value, ins.profile.w.value = 0.05, 0.03
+    ins.background = rx.BackgroundChebyshev.with_terms(2)
+    ins.background.coefficients[0].value = 20.0
+    return ins
+
+
+def _rungs_of(phases, data, *stages, setup=None):
+    ref = rx.Refinement(rx.Structure(phases=phases), _rung_instrument(),
+                        history=False)
+    if setup is not None:
+        setup(ref)
+    res = ref.fit(
+        data, telemetry=False, plan=rx.RefinementPlan(stages=[
+            rx.Stage("scale", ["phases.*.scale", "instrument.background.c*"]),
+            *stages],
+            # the rows name the declared stages: no closing stage after them (#1854)
+            closing_window_tol=None))
+    return res, {r.path: r for r in res.magnetic_width_rungs or []}
+
+
+def _two_magnetic_phases(size, moments):
+    """Two MnF₂-like phases of different cells, so each has its own moment."""
+    out = []
+    for name, m, lengths in zip("AB", moments,
+                                (None, dict(a=5.6, b=5.6, c=3.9)), strict=True):
+        ph = _mnf2(size=size, moment=(0.0, 0.0, m))
+        ph.name, ph.scale.value = name, 0.02
+        for axis, value in (lengths or {}).items():
+            getattr(ph.cell, axis).value = value
+        out.append(ph)
+    return out
+
+
+def test_each_moment_is_recorded_from_the_stages_that_refined_it():
+    """Two moments freed in turn are held rungs of two stages.  The second one's
+    row quoted its start value (2.0, no esd) from the first one's stage, and a
+    moment no stage freed had a row saying it was fitted twice."""
+    ins = _rung_instrument()
+    truth = rx.Structure(phases=_two_magnetic_phases(0.22, (4.6, 3.8)))
+    tt = np.arange(8.0, 140.0, 0.05)
+    y = np.asarray(rx.Refinement(truth, ins).predict(rx.PatternData(
+        two_theta=tt.tolist(), intensity=np.zeros_like(tt).tolist())))
+    noise = np.random.default_rng(7).normal(0.0, np.sqrt(np.maximum(y, 1.0)))
+    data = rx.PatternData(two_theta=tt.tolist(), intensity=(y + noise).tolist())
+    first = rx.Stage("first", ["phases.0.atoms.*.moment.dof*"])
+    second = rx.Stage("second", ["phases.1.atoms.*.moment.dof*"])
+    widths = rx.Stage("widths", _WIDTHS)
+    a, b = (f"phases.{k}.atoms.0.moment.dof0" for k in (0, 1))
+    _res, rows = _rungs_of(_two_magnetic_phases(0.0, (3.0, 2.0)), data,
+                           first, second, widths)
+    assert set(rows) == {a, b}
+    assert (rows[a].held_stage, rows[b].held_stage) == ("first", "second")
+    assert rows[b].held_esd is not None and rows[b].held_moment != 2.0
+    # what else was freed since each moment's own held fit
+    assert rows[a].freed_between == [b] and rows[b].freed_between == []
+    # b left to the plan, whose stages never free it
+    _res, rows = _rungs_of(_two_magnetic_phases(0.0, (3.0, 2.0)), data,
+                           first, widths, setup=lambda ref: ref.set_vary(b, None))
+    assert set(rows) == {a}
+
+
+def test_the_free_rung_is_the_last_stage_with_a_width_free():
+    """A stage after the width's own refines with the width still free, so it is
+    the free rung, and its number is the answer's.  The row stopped at the stage
+    that named the width, and left out what was freed after it."""
+    start = _mnf2()
+    start.scale.value = 0.02
+    res, rows = _rungs_of([start], _width_preset_pattern(0.22, _rung_instrument()),
+                          rx.Stage("moment", ["phases.*.atoms.*.moment.dof*"]),
+                          rx.Stage("widths", _WIDTHS),
+                          rx.Stage("biso", ["phases.*.atoms.*.biso"]))
+    path = "phases.0.atoms.0.moment.dof0"
+    row, out = rows[path], {p.path: p for p in res.parameters}
+    assert (row.held_stage, row.free_stage) == ("moment", "biso")
+    assert row.free_moment == pytest.approx(abs(out[path].value), rel=1e-12)
+    assert row.freed_between == ["phases.0.atoms.0.biso", "phases.0.atoms.1.biso"]
+
+
+def test_a_moment_first_refined_with_a_width_free_has_no_held_rung():
+    """Widths freed before the moment stay free in the moment's stage, which
+    names only the moment.  That stage was recorded as the one with the widths
+    held; the plan has none, so the field is ``None``."""
+    start = _mnf2()
+    start.scale.value = 0.02
+    moment = ["phases.*.atoms.*.moment.dof*"]
+    res, _rows = _rungs_of([start], _width_preset_pattern(0.22, _rung_instrument()),
+                           rx.Stage("widths", _WIDTHS), rx.Stage("moment", moment),
+                           rx.Stage("both", moment + _WIDTHS))
+    assert res.magnetic_width_rungs is None
+    # nor has one that held them only after its last fit with them free
+    start = _mnf2()
+    start.scale.value = 0.02
+    res, _rows = _rungs_of([start], _width_preset_pattern(0.22, _rung_instrument()),
+                           rx.Stage("both", moment + _WIDTHS),
+                           rx.Stage("held", moment, turn_off=_WIDTHS))
+    assert res.magnetic_width_rungs is None
+
+
+_MOMENT = ["phases.*.atoms.*.moment.dof*"]
+_BISO = ["phases.*.atoms.*.biso"]
+_SIZE_PATH = "phases.0.magnetic_lor_size"
+_STRAIN_PATH = "phases.0.magnetic_lor_strain"
+_MODULUS = "phases.0.atoms.0.moment.dof0"
+
+
+def _broad_mnf2(*stages, setup=None):
+    """The 0.22° pattern, refined from zero widths under ``stages``."""
+    start = _mnf2()
+    start.scale.value = 0.02
+    return _rungs_of([start], _width_preset_pattern(0.22, _rung_instrument()),
+                     *stages, setup=setup)
+
+
+def _drive(*paths, start=0.05):
+    """A setup that ties every path in ``paths`` to one variable, ``vars.w``."""
+    def setup(ref):
+        ref.add_variable("w", start, min=0.0)
+        for path in paths:
+            ref.tie(path, "vars.w")
+    return setup
+
+
+def test_a_width_a_variable_drives_is_not_a_held_width():
+    """A width tied to ``vars.w`` is no column of its own and still refines, so
+    a stage freeing the moment with ``vars.w`` held no width.  The row said it
+    did, and gave that stage's 4.61 as the moment with the widths held, where
+    holding them gives 3.33."""
+    res, _rows = _broad_mnf2(rx.Stage("moment", [*_MOMENT, "vars.w"]),
+                             rx.Stage("strain", [_STRAIN_PATH]),
+                             setup=_drive(_SIZE_PATH))
+    assert res.magnetic_width_rungs is None
+
+
+def test_a_width_freed_through_its_variable_is_the_free_rung():
+    """The moment first, the size width's variable next: the plan fitted the
+    moment both ways, and the field was ``None``.  The variable drives nothing
+    but the width, so ``freed_between`` leaves it out with the width."""
+    _res, rows = _broad_mnf2(rx.Stage("moment", _MOMENT),
+                             rx.Stage("widths", ["vars.w"]),
+                             setup=_drive(_SIZE_PATH))
+    row = rows[_MODULUS]
+    assert (row.held_stage, row.free_stage) == ("moment", "widths")
+    assert row.held_moment < 4.0 < row.free_moment
+    assert set(row.widths) == {_SIZE_PATH}
+    assert row.widths[_SIZE_PATH] == pytest.approx(0.22, abs=0.05)
+    assert row.width_esds[_SIZE_PATH] is not None
+    assert row.freed_between == []
+
+
+@pytest.mark.parametrize("source", ["vars.w", _SIZE_PATH])
+def test_a_column_that_moves_a_width_and_something_else_is_listed(source):
+    """One column drives the size width and the instrument's Lorentzian width.
+    The second broadens the nuclear lines too, so it could have moved the moment
+    by itself: the column stays in ``freed_between``, whether it is a variable
+    or the width with the other tied to it."""
+    other = "instrument.profile.x"
+    setup = (_drive(_SIZE_PATH, other) if source == "vars.w"
+             else lambda ref: ref.tie(other, _SIZE_PATH))
+    _res, rows = _broad_mnf2(rx.Stage("moment", _MOMENT),
+                             rx.Stage("widths", [source]), setup=setup)
+    row = rows[_MODULUS]
+    assert set(row.widths) == {_SIZE_PATH}
+    assert row.freed_between == [source]
+
+
+def test_a_moment_a_variable_drives_has_its_row():
+    """A moment tied to ``vars.m`` is no column either; the plan holds and then
+    frees the widths under it, and the field was ``None``."""
+    def setup(ref):
+        ref.add_variable("m", 4.0)
+        ref.tie(_MODULUS, "vars.m")
+
+    _res, rows = _broad_mnf2(rx.Stage("moment", ["vars.m"]),
+                             rx.Stage("widths", _WIDTHS), setup=setup)
+    row = rows[_MODULUS]
+    assert (row.held_stage, row.free_stage) == ("moment", "widths")
+    assert row.held_esd is not None and row.free_esd is not None
+    assert row.held_moment < 4.0 < row.free_moment
+    assert row.freed_between == []
+
+
+def _two_phase_pattern(size_b=0.22):
+    """The two phases at 4.6 and 3.8 μ_B, the first's size width 0.22° and the
+    second's ``size_b``, with Poisson-like noise."""
     tt = np.arange(8.0, 140.0, 0.05)
     blank = rx.PatternData(two_theta=tt.tolist(),
                            intensity=np.zeros_like(tt).tolist())
-    rng = np.random.default_rng(1343)
+    phases = _two_magnetic_phases(0.22, (4.6, 3.8))
+    phases[1].magnetic_lor_size.value = size_b
+    y = np.asarray(rx.Refinement(rx.Structure(phases=phases),
+                                 _rung_instrument()).predict(blank))
+    y = y + np.random.default_rng(7).normal(0.0, np.sqrt(np.maximum(y, 1.0)))
+    return rx.PatternData(two_theta=tt.tolist(), intensity=y.tolist())
 
-    def pattern(size):
-        ph = _mnf2(size=size)
-        ph.scale.value = 0.02
-        y = np.asarray(rx.Refinement(rx.Structure(phases=[ph]),
-                                     ins.model_copy(deep=True)).predict(blank))
-        return rx.PatternData(
-            two_theta=tt.tolist(),
-            intensity=(y + rng.normal(0.0,
-                                      np.sqrt(np.maximum(y, 1.0)))).tolist())
 
-    broad, flat = pattern(truth_size), pattern(0.0)
-    for data, expected in ((broad, True), (flat, False)):
-        start = _mnf2()
-        start.scale.value = 0.02
-        ref = rx.Refinement(rx.Structure(phases=[start]),
-                            ins.model_copy(deep=True))
-        res = ref.fit(data, plan=PLAN_PRESETS["magnetic_width"]())
-        codes = {d.code for d in res.diagnostics}
-        assert ("MAGNETIC_WIDTH_MOVED_MOMENT" in codes) is expected, sorted(codes)
-        if expected:
-            row = next(d for d in res.diagnostics
-                       if d.code == "MAGNETIC_WIDTH_MOVED_MOMENT")
-            assert row.value > MAGNETIC_WIDTH_MOMENT_SHIFT_SIGMA
-            assert any("magnetic_lor" in q for q in row.where)
+def _tie_moduli(ties):
+    """A setup that ties each phase's modulus to ``ties[phase]``."""
+    def setup(ref):
+        ref.add_variable("a", 4.0)
+        ref.add_variable("b", 0.3)
+        for k, terms in ties.items():
+            ref.tie(f"phases.{k}.atoms.0.moment.dof0", terms)
+    return setup
+
+
+@pytest.mark.parametrize("ties, stage, expected", [
+    # one column, two moments: one measurement, so one row
+    ({0: {"vars.a": 1.0}, 1: {"vars.a": 0.8}}, ["vars.a"], {0}),
+    # the free modulus is the row even where its follower comes first
+    ({0: {"phases.1.atoms.0.moment.dof0": 1.2}},
+     ["phases.1.atoms.0.moment.dof0"], {1}),
+    # two columns, two moments: a sum and a difference are two measurements
+    ({0: {"vars.a": 1.0, "vars.b": 1.0}, 1: {"vars.a": 1.0, "vars.b": -1.0}},
+     ["vars.a", "vars.b"], {0, 1}),
+])
+def test_moments_on_one_column_share_a_row(ties, stage, expected):
+    """One row per column that drives a moment, so a follower does not repeat
+    its source's measurement; moments the same columns drive differently are
+    measured separately and keep a row each."""
+    _res, rows = _rungs_of(_two_magnetic_phases(0.0, (4.0, 3.5)),
+                           _two_phase_pattern(), rx.Stage("moment", stage),
+                           rx.Stage("widths", _WIDTHS), setup=_tie_moduli(ties))
+    assert set(rows) == {f"phases.{k}.atoms.0.moment.dof0" for k in expected}
+    assert all(r.freed_between == [] for r in rows.values())
+
+
+def test_moments_that_parted_between_the_two_fits_keep_a_row_each():
+    """m₀ = a and m₁ = a + b move together in both quoted stages, and b moves m₁
+    alone in the stage between them.  Compared at the two ends only, m₁ was taken
+    for a follower and lost its row."""
+    _res, rows = _rungs_of(
+        _two_magnetic_phases(0.0, (4.0, 3.5)), _two_phase_pattern(),
+        rx.Stage("a", ["vars.a"]), rx.Stage("b", ["vars.b"]),
+        rx.Stage("widths", _WIDTHS, turn_off=["vars.b"]),
+        setup=_tie_moduli({0: {"vars.a": 1.0}, 1: {"vars.a": 1.0, "vars.b": 1.0}}))
+    a, b = (f"phases.{k}.atoms.0.moment.dof0" for k in (0, 1))
+    assert set(rows) == {a, b}
+    assert rows[b].delta_moment != pytest.approx(rows[a].delta_moment, abs=0.05)
+    assert rows[a].freed_between == rows[b].freed_between == ["vars.b"]
+
+
+@pytest.mark.parametrize("path", [_MODULUS, _SIZE_PATH])
+def test_the_row_carries_the_esd_the_result_reports(path):
+    """A moment or a width tied to a sum of two variables: no term is measured
+    by itself and the sum is (WP-2230), so the result has its esd.  The row said
+    the stage measured none."""
+    def setup(ref):
+        ref.add_variable("a", 2.0 if path == _MODULUS else 0.05)
+        ref.add_variable("b", 2.0 if path == _MODULUS else 0.05)
+        ref.tie(path, {"vars.a": 1.0, "vars.b": 1.0})
+
+    stages = ((["vars.*"], _WIDTHS) if path == _MODULUS else (_MOMENT, ["vars.*"]))
+    res, rows = _broad_mnf2(rx.Stage("moment", stages[0]),
+                            rx.Stage("widths", stages[1]), setup=setup)
+    row, out = rows[_MODULUS], {p.path: p for p in res.parameters}
+    assert out[path].stderr is not None
+    got = row.free_esd if path == _MODULUS else row.width_esds[path]
+    assert got == pytest.approx(out[path].stderr, rel=1e-9)
+    assert row.held_esd is not None
+
+
+def test_a_variable_that_drives_nothing_is_not_listed():
+    """``freed_between`` is what else could have moved the moment, and the
+    forward model never reads a variable."""
+    _res, rows = _broad_mnf2(rx.Stage("moment", _MOMENT),
+                             rx.Stage("spare", ["vars.w"]),
+                             rx.Stage("widths", _WIDTHS), setup=_drive())
+    assert rows[_MODULUS].freed_between == []
+
+
+def test_freed_between_reads_what_each_stage_left_free():
+    """``freed_between`` is what was free in a stage after the held one and not
+    in the held one.  Read off everything freed by then, it missed a path
+    refined, fixed in the held stage and freed again; taking only the held
+    stage's own set from that would list a path fixed ever since."""
+    biso = ["phases.0.atoms.0.biso", "phases.0.atoms.1.biso"]
+    first = rx.Stage("biso", _BISO)
+    held = rx.Stage("moment", _MOMENT, turn_off=_BISO)
+    # refined, fixed in the held stage, free again beside the widths
+    _res, rows = _broad_mnf2(first, held, rx.Stage("widths", _WIDTHS + _BISO))
+    assert rows[_MODULUS].held_stage == "moment"
+    assert rows[_MODULUS].freed_between == biso
+    # refined before the held stage and fixed ever since: both fits share it
+    _res, rows = _broad_mnf2(first, held, rx.Stage("widths", _WIDTHS))
+    assert rows[_MODULUS].freed_between == []
+    # freed after the held stage and fixed again before the free one: it moved
+    _res, rows = _broad_mnf2(rx.Stage("moment", _MOMENT), first,
+                             rx.Stage("widths", _WIDTHS, turn_off=_BISO))
+    assert rows[_MODULUS].freed_between == biso
+
+
+def test_an_unmeasured_width_is_named_when_a_variable_drives_it():
+    """The strain width the 0.22° pattern does not measure is named under the
+    preset's stages; tied to ``vars.w``, it refined the same way in silence."""
+    for setup, stage in ((None, [_STRAIN_PATH]),
+                         (_drive(_STRAIN_PATH, start=0.01), ["vars.w"])):
+        res, _rows = _broad_mnf2(rx.Stage("moment", _MOMENT),
+                                 rx.Stage("size", [_SIZE_PATH]),
+                                 rx.Stage("strain", stage), setup=setup)
+        named = [d.where for d in res.diagnostics
+                 if d.code == "MAGNETIC_WIDTH_UNMEASURED"]
+        assert named == [[_STRAIN_PATH]], stage
+    # one width shared by two phases is one measurement, named once
+    res, _rows = _rungs_of(
+        _two_magnetic_phases(0.0, (4.0, 3.5)), _two_phase_pattern(),
+        rx.Stage("moment", _MOMENT), rx.Stage("widths", _WIDTHS),
+        setup=lambda ref: ref.tie_equal(["phases.*.magnetic_lor_strain"]))
+    named = [d.where for d in res.diagnostics
+             if d.code == "MAGNETIC_WIDTH_UNMEASURED"]
+    assert named == [[_STRAIN_PATH]]
+
+
+def test_a_width_tied_with_an_offset_answers_for_itself():
+    """size₁ = size₀ − 0.219 has size₀'s esd and not its value, so size₀ is
+    measured and size₁ is not.  Read as a follower, size₁ went unnamed."""
+    size_b = "phases.1.magnetic_lor_size"
+    res, _rows = _rungs_of(
+        _two_magnetic_phases(0.0, (4.0, 3.5)), _two_phase_pattern(size_b=0.001),
+        rx.Stage("moment", _MOMENT), rx.Stage("widths", [_SIZE_PATH]),
+        setup=lambda ref: (ref.set_values({_SIZE_PATH: 0.22}),
+                           ref.tie(size_b, _SIZE_PATH, offset=-0.219)))
+    out = {p.path: p for p in res.parameters}
+    assert out[size_b].value < 3.0 * out[size_b].stderr
+    named = [d.where for d in res.diagnostics
+             if d.code == "MAGNETIC_WIDTH_UNMEASURED"]
+    assert named == [[size_b]]
+
+
+def test_the_removed_width_codes_are_named_nowhere_a_reader_looks():
+    """No code, help entry, audit row, skill row or manual page names either
+    removed code.  ``docs/wp``, ``docs/releases``, ``docs/milestones`` and
+    ``docs/contracts`` are records of what was, and keep their names."""
+    import shutil
+    import subprocess
+
+    root = Path(__file__).resolve().parents[1]
+    if shutil.which("git") is None or not (root / ".git").exists():
+        pytest.skip("not a git checkout")
+    hits = subprocess.run(
+        ["git", "grep", "-l", "-w", "-e", _REMOVED_WIDTH_CODES[0],
+         "-e", _REMOVED_WIDTH_CODES[1], "-e", "MAGNETIC_WIDTH_MOMENT_SHIFT_SIGMA",
+         "--", "src", "docs", ".claude", ".agents", ":!docs/wp",
+         ":!docs/releases", ":!docs/milestones", ":!docs/contracts"],
+        cwd=root, capture_output=True, text=True, check=False).stdout.split()
+    assert hits == []
+    from rietx.help import DIAGNOSTIC_HELP
+
+    for code in _REMOVED_WIDTH_CODES:
+        assert code not in DIAGNOSTIC_HELP
+
+
+def test_no_text_tells_the_reader_which_rung_to_quote():
+    """The ruling: "No text should say 'quote the released moment' or 'hold the
+    width'."  The field's help carries the stage code's one sentence."""
+    from rietx.help import DIAGNOSTIC_HELP, RESULT_FIELD_HELP, explain
+
+    entry = explain("RefinementResult.magnetic_width_rungs")
+    assert entry is not None
+    assert "None when the plan never fitted the moment with the widths held" in (
+        entry.description.replace("`", ""))
+    bad = re.compile(r"quote the released moment|quote \|m\| from the stage that "
+                     r"freed|quote the moment from the stage that freed"
+                     r"|hold the width", re.IGNORECASE)
+    texts = [e.description for e in DIAGNOSTIC_HELP.values()]
+    texts += [e.description for e in RESULT_FIELD_HELP.values()]
+    texts += [e.description for e in PARAMETER_HELP.values()]
+    texts += [PLAN_INFO["magnetic_width"].description,
+              PLAN_INFO["magnetic_width"].when_to_use]
+    assert not [t for t in texts if bad.search(t)]
+    model, _t, v = _state(_mnf2(size=0.05),
+                          moving=["phases.0.magnetic_lor_size"])
+    path = "phases.0.magnetic_lor_size"
+    row = next(d for d in magnetic_width_findings(
+        model, v, esds={path: 0.05}, free=[path])
+        if d.code == "MAGNETIC_WIDTH_UNMEASURED")
+    assert not bad.search(row.suggestion) and not bad.search(row.message)
+    assert "Hold" not in row.suggestion
+    assert "magnetic_width_rungs" in row.suggestion
 
 
 # ============================ the readers of phase_peaks beyond the draw
