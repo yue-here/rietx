@@ -3827,16 +3827,6 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "`max_candidates` to see further down the ranking."
         ),
     ),
-    "INDEX_CELL_SYSTEMATIC_UNQUANTIFIED": HelpEntry(
-        title="Cell accuracy is worse than its esd",
-        description=(
-            "The esd on an indexed cell comes from the line positions alone. It measures "
-            "precision, not accuracy. Instrument geometry adds a systematic error, such "
-            "as the goniometer radius of a Bragg-Brentano diffractometer, that the data "
-            "cannot identify and no esd reports. Quote the cell to a coarser level than "
-            "its esd, or calibrate against a certified standard."
-        ),
-    ),
     "INDEX_DATA_INSUFFICIENT": HelpEntry(
         title="Data cannot support an indexing search",
         description=(
@@ -3869,16 +3859,6 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "listed."
         ),
     ),
-    "INDEX_IMPURITY_LINES": HelpEntry(
-        title="Observed peaks have no matching reflection",
-        description=(
-            "After the whole-pattern fit of this cell, some observed peaks sit "
-            "where it predicts no reflection. A handful of such lines points to a second "
-            "phase. Many of them point to a wrong cell. This package does not index "
-            "multi-phase patterns, so subtract the solved phase before you index the "
-            "remainder."
-        ),
-    ),
     "INDEX_INLIER_RETRY": HelpEntry(
         title="The search was run again, accepting a cell that leaves lines unindexed",
         description=(
@@ -3908,7 +3888,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "INDEX_NOT_VALIDATED": HelpEntry(
         title="Candidates were not checked against the pattern",
         description=(
-            "No pattern was supplied, so no candidate was tested against the whole "
+            "No whole-pattern fit ran, so no candidate was tested against the whole "
             "profile. The figure-of-merit panel sees only the strongest lines. It is "
             "blind to impurity peaks and to reflections a cell predicts where the "
             "pattern has none. Every candidate is capped below high confidence. Pass the "
@@ -4945,12 +4925,12 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         ),
     ),
     "PEAK_POSITION_PRECISION": HelpEntry(
-        title="Position precision relative to the line spacing",
+        title="Every position's σ was assumed",
         description=(
-            "States the measured position precision against what an indexing search "
-            "needs. A cell search matches within an assumed systematic allowance rather "
-            "than within σ, so this is context for reading a search result, not a "
-            "refusal."
+            "The list came as positions without a pattern, so σ(2θ) is the assumed one "
+            "and every esd the search reports rests on it. Pick the peaks from the "
+            "pattern to measure σ. A cell search matches within a systematic allowance "
+            "wider than this σ, so nothing is refused for it."
         ),
         anchor="reference/peaks.html#enough-lines-and-precise-enough",
     ),

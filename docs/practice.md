@@ -1349,7 +1349,7 @@ at cristal.org (`tutorial/crys/program/treor90.htm`), checked (manual).
 | lines left unindexed | N_IMP, the user's, with no default stated | NIX 1, among the USE first lines, as its stop rule | `DEFAULT_N_UNINDEXED` 2 |
 | match window | EPS 0.03° 2θ | fixed in sin²θ (D1, D2, SSQTL) | 3σ, with an assumed 0.05° shift inside σ, so 0.15° or more on a laboratory pattern |
 
-The last row is not the same choice. rietx's assumed shift enters as a σ and is multiplied by
+The match window is not the same choice. rietx's assumed shift enters as a σ and is multiplied by
 `k_sigma`, so its window is over twice the widest fixed one in this table (ITO15's 0.06°).
 
 Three more programs, read 2026-12-23 for WP-2007. McMaille is its manual
@@ -1370,7 +1370,8 @@ Technical Reference, checked (manual). GSAS-II and TOPAS both build on Coelho (2
 | systems | all | the user ticks them | the user lists space groups | all seven |
 
 DICVOL06's β limits are 90° and 125° (card 3). TREOR90 leaves its own to the user (`MONO`).
-McMaille's columns put rietx's assumed-shift window of 0.15° or more inside the range the programs span.
+McMaille's 0.30° is the width of a column inside a score, where a line half covered earns half credit.
+It is not a pass mark, so it puts no program beside rietx's assumed-shift window of 0.15° or more.
 
 ## The doublet ratio and asymmetry a peak picker holds
 

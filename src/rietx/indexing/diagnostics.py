@@ -33,8 +33,6 @@ from ..background.diagnostics import GHOST_N_PARENTS
 from ..model.profiles.fcj import fcj_live
 from ..schemas.common import Diagnostic
 from ..schemas.indexing import (
-    _MODE_NAMES,
-    MAX_RELATIVE_SIGMA_Q,
     METRIC_DOF,
     MIN_LINES_PER_DOF,
     PEAK_MIN_USABLE_LINES,
@@ -718,22 +716,17 @@ def quality_diagnostics(report: DataQualityReport, peaks: PeakList,
                         "figure is absent, or add lines to restore the full "
                         "panel.")))
 
-    if np.isfinite(report.relative_sigma_q_median):
-        level = ("warning" if report.relative_sigma_q_median
-                 > 0.3 * MAX_RELATIVE_SIGMA_Q else "info")
+    if report.source == "positions" and np.isfinite(report.relative_sigma_q_median):
+        # an assumed σ only: a fitted list's precision is DataQualityReport's own
+        # fields, and a message on every list tells no list from another (WP-2007)
         out.append(Diagnostic(
-            level=level, code="PEAK_POSITION_PRECISION",
-            message=(f"The median σ(2θ) is {report.sigma_two_theta_median:.4f}° "
-                     f"and the worst is {report.sigma_two_theta_worst:.4f}°. "
-                     f"The median σ(Q)/Q is {report.relative_sigma_q_median:.2e} "
-                     f"and σ(Q) is {report.sigma_over_spacing:.3f} of the mean "
-                     "line spacing."
-                     + (" All σ values were assumed."
-                        if report.source == "positions" else "")),
+            level="info", code="PEAK_POSITION_PRECISION",
+            message=(f"All σ values were assumed: the median σ(2θ) is "
+                     f"{report.sigma_two_theta_median:.4f}°, and the median "
+                     f"σ(Q)/Q is {report.relative_sigma_q_median:.2e}."),
             where=where_range,
             suggestion=("Re-pick from the pattern with rietx.pick_peaks to "
-                        "replace the assumed σ with a fitted one."
-                        if report.source == "positions" else None)))
+                        "replace the assumed σ with a fitted one.")))
 
     shift = report.shift
     if shift is not None and shift.source == "measured" and shift.best:
@@ -749,8 +742,9 @@ def quality_diagnostics(report: DataQualityReport, peaks: PeakList,
                          f"{shift.separability_ratio:.1f}× more unexplained."),
                 where=where_range,
                 suggestion=(f"Carry the {shift.best} template into the "
-                            "candidate refinement and correct the matching "
-                            "instrument parameter.")))
+                            "candidate refinement. Check it on a standard "
+                            "before you correct the instrument, since a "
+                            "displaced specimen shifts lines too.")))
         else:
             out.append(Diagnostic(
                 level="warning", code="INDEX_SHIFT_MODEL_AMBIGUOUS",
@@ -783,9 +777,8 @@ def quality_diagnostics(report: DataQualityReport, peaks: PeakList,
 #: candidates' caveats, which is the pointer from one level to the other, and
 #: duplicating the text would let the two copies disagree.
 _PER_CANDIDATE_CODES = ("INDEX_GEOMETRIC_AMBIGUITY", "INDEX_BRAVAIS_AMBIGUOUS",
-                        "INDEX_PREDICTED_BUT_ABSENT", "INDEX_IMPURITY_LINES",
-                        "INDEX_VOLUME_TOO_SMALL", "INDEX_VOLUME_TOO_LARGE",
-                        "INDEX_SUPERCELL_REFUTED")
+                        "INDEX_PREDICTED_BUT_ABSENT", "INDEX_VOLUME_TOO_SMALL",
+                        "INDEX_VOLUME_TOO_LARGE", "INDEX_SUPERCELL_REFUTED")
 
 
 def candidate_diagnostics(cand) -> list[Diagnostic]:
@@ -902,23 +895,10 @@ def candidate_diagnostics(cand) -> list[Diagnostic]:
                      f"{check.p_value:.2g})." + others),
             where=where + ([f"first missing extra at {check.absent_two_theta[0]:.3f}°"]
                            if check.absent_two_theta else []),
-            suggestion=("Read the smaller cell as the lattice. If the "
+            suggestion=("The smaller cell explains the same lines. If the "
                         "chemistry suggests a superstructure, look at the "
                         "pattern at absent_two_theta before you discard "
                         "this cell.")))
-
-    if validation is not None and validation.unmatched_observed:
-        tt = validation.unmatched_observed_two_theta
-        out.append(Diagnostic(
-            level="warning", code="INDEX_IMPURITY_LINES",
-            message=(f"{validation.unmatched_observed} observed peak(s) have no "
-                     "calculated reflection nearby after a whole-pattern "
-                     f"{_MODE_NAMES[validation.mode]} "
-                     "fit of this cell."),
-            where=where + ([f"strongest region near {tt[0]:.3f}°" ] if tt else []),
-            suggestion=("If a handful of lines remain, subtract the solved "
-                        "phase and index the remainder. If most of the "
-                        "pattern is unmatched, treat the cell as wrong.")))
 
     if "volume_too_small" in cand.confidence_caveats:
         from .engines import DEFAULT_MIN_VOLUME
@@ -951,7 +931,7 @@ def candidate_diagnostics(cand) -> list[Diagnostic]:
     return out
 
 
-def index_diagnostics(result, instrument=None) -> list[Diagnostic]:
+def index_diagnostics(result) -> list[Diagnostic]:
     """Result-level ``INDEX_*`` messages: an empty list, coverage, validation.
 
     Separate from :func:`candidate_diagnostics` on the rule stated at
@@ -994,10 +974,11 @@ def index_diagnostics(result, instrument=None) -> list[Diagnostic]:
     if not result.validated:
         out.append(Diagnostic(
             level="warning", code="INDEX_NOT_VALIDATED",
-            message=("No pattern was supplied, so no candidate was tested "
+            message=("No whole-pattern fit ran, so no candidate was tested "
                      "against the whole profile."),
-            where=[f"{len(result.candidates)} candidate(s) from a peak list only"],
-            suggestion="Pass data= and instrument= to index_pattern."))
+            where=[f"{len(result.candidates)} candidate(s), none fitted"],
+            suggestion=("Pass data= and instrument= to index_pattern, and leave "
+                        "validate on.")))
 
     missing = [s for s in SYSTEM_ORDER if s not in result.systems_searched]
     if missing:
@@ -1006,9 +987,6 @@ def index_diagnostics(result, instrument=None) -> list[Diagnostic]:
             level="info", code="INDEX_SYSTEMS_NOT_COVERED",
             message=message, where=missing, suggestion=suggestion))
 
-    systematic = _cell_systematic(instrument, bool(result.candidates))
-    if systematic is not None:
-        out.append(systematic)
     return out
 
 
@@ -1060,53 +1038,6 @@ def _not_covered_text(missing: list[str], quality) -> tuple[str, str]:
                      + f", and the list has {quality.n_usable}. "
                      + _ADD_LINES + " to add lines.")
     return message, " ".join(parts)
-
-
-def _cell_systematic(instrument, have_candidates: bool) -> Diagnostic | None:
-    """``INDEX_CELL_SYSTEMATIC_UNQUANTIFIED`` — the cell's esd is not its accuracy.
-
-    **The trigger the plan named is unreachable, and the reachable one is
-    stronger.**  WP-1024 asked for this to fire "on Bragg-Brentano data when no
-    radius was supplied"; ``Geometry._bb_needs_radius`` *raises* on exactly that,
-    so no such instrument exists.  The real gap is that a **declared** radius is
-    not identifiable from the data either, because specimen displacement takes up
-    a change in it: the displaced position is Δ2θ = −2s·cosθ/R, a function of s/R
-    alone (McCusker et al. 1999, *J. Appl. Cryst.* 32, 36, § 5).  So the
-    systematic is present whatever the caller declared, and the message names it
-    without a size.  It quoted ±85 ppm until WP-2007: that was one laboratory
-    pattern (tag ``guillemot-study``, Rwp moving 0.029 points over 180-320 mm),
-    and no other instrument's error is that number.
-    """
-    if not have_candidates:
-        return None
-    if instrument is None or instrument.geometry.kind == "unstated":
-        # WP-2015: an instrument stating no geometry knows no more about the
-        # systematic error than no instrument does, so one variant serves both
-        missing, act = (("No instrument was supplied", "Pass instrument= to "
-                         "index_pattern") if instrument is None else
-                        ("The instrument states no geometry",
-                         "Set instrument.geometry.kind"))
-        return Diagnostic(
-            level="info", code="INDEX_CELL_SYSTEMATIC_UNQUANTIFIED",
-            message=(f"{missing}, so the geometry that sets the cell's "
-                     "systematic error is unknown. The reported cell_esd is a "
-                     "precision from the line positions and says nothing "
-                     "about accuracy."),
-            where=["geometry unknown"],
-            suggestion=f"{act}.")
-    if instrument.geometry.kind != "bragg_brentano":
-        return None
-    return Diagnostic(
-        level="info", code="INDEX_CELL_SYSTEMATIC_UNQUANTIFIED",
-        message=("A Bragg-Brentano cell carries a systematic error that its "
-                 "esd does not report. The data cannot measure the goniometer "
-                 "radius, because specimen displacement absorbs a change in "
-                 "it."),
-        where=[f"R = {instrument.geometry.goniometer_radius_mm:g} mm (declared, "
-               "not measured by the fit)"],
-        suggestion=("Calibrate against a certified standard (lab_calibrate "
-                    "with the certified cell held fixed) before you quote the "
-                    "cell to its esd."))
 
 
 # ----------------------------------------------------------------------
@@ -1258,10 +1189,10 @@ def extinction_diagnostics(screen, fit_errors=None) -> list[Diagnostic]:
                      "multiplets, which a powder pattern does not expose"),
             where=[f"{laue}: {', '.join(groups)}"
                    for laue, groups in top.laue_classes.items()],
-            suggestion=("carry one structure solution per Laue class, not one "
-                        "per group: the members of one Laue class differ only "
-                        "in elements a solution can try cheaply, the Laue "
-                        "classes in which intensities are equivalent")))
+            suggestion=("carry at least one structure solution per Laue class: "
+                        "the classes differ in which intensities are "
+                        "equivalent, so one solution cannot stand for "
+                        "another class")))
     if len(top.space_groups) > 1:
         out.append(Diagnostic(
             level="info", code="EXTINCTION_GROUPS_NOT_SEPARABLE",

@@ -1341,7 +1341,7 @@ def shift_allowance_diagnostic(allowance_deg: float) -> Diagnostic:
                  f"from {sized} was added in quadrature to every line's "
                  "fitted σ."),
         where=[f"σ_sys = {allowance_deg:.3f}° 2θ (assumed)"],
-        suggestion=("Refine the winning cell with a shift template "
+        suggestion=("Refine a candidate with a shift template "
                     "(refine_candidate(..., shift_template=...), or "
                     "shift_template in the SearchSpec) and quote that cell. "
                     "Pass reference positions to assess_peak_list if you have "

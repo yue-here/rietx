@@ -106,11 +106,6 @@ short_indexing
 # Some caveats refute a cell and hold it at `low`.
 # This candidate has none of those.
 #
-# The row also raises [`INDEX_IMPURITY_LINES`](https://rietx.org/docs/stable/reference/diagnostics-indexing.html#index-impurity-lines) for one region near 25.54°.
-# That region is the low-angle tail of the strongest line, at 26.22°.
-# The pattern holds one phase.
-# The Pawley fit draws that line's profile only from about 25.6° upward, so the tail below 25.6° stays in the residual.
-#
 # [`best_or_none()`](https://rietx.org/docs/stable/reference/indexing.html#the-result-object) returns `None`.
 
 # %%
