@@ -3261,9 +3261,11 @@ class JointRefinement:
                         freed = [p for p in freed if p not in gone]
                 # the single runner's refusal (``_run_stage``, WP-1805): a body
                 # turn free in two directions of three, in any pattern's table
+                elsewhere = set().union(*(tab.columns_moving_elsewhere()
+                                          for tab in self.mtable.tables))
                 for tab in self.mtable.tables:
                     tab.refuse_partial_turns(joint=True)
-                    tab.refuse_free_internals(joint=True)
+                    tab.refuse_free_internals(joint=True, elsewhere=elsewhere)
                 seeded: dict[str, float] = {}
                 # the single-pattern runner's lift (``_run_stage``,
                 # WP-1955): an FCJ aperture this stage frees on zero starts

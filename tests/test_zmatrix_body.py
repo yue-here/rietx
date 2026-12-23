@@ -585,11 +585,70 @@ def test_a_variable_that_also_moves_something_is_not_inert():
     lines = [*BRANCHED, ("X", 0, 1.0, 1, 90.0, 2, 30.0)]
     ref = _tied_to_a_variable(lines, (8,))
     ref.tie(f"{B0}.zmatrix.7.r", "vars.L")
-    _fit_the_variable(ref)
-    for dummies_lines in (lines, [*lines, ("H", 0, 1.0, 8, 109.5, 1, 60.0)]):
+    _save_fit_png(_fit_the_variable(ref), "zmatrix_inert_tied_to_live")
+    for n, dummies_lines in enumerate(
+            (lines, [*lines, ("H", 0, 1.0, 8, 109.5, 1, 60.0)])):
         ref = _tied_to_a_variable(dummies_lines, (8,))
         ref.tie("phases.0.atoms.0.biso", expression="2 * L")
+        _save_fit_png(_fit_the_variable(ref), f"zmatrix_inert_read_{n}")
+
+
+def test_a_column_that_moves_nothing_is_refused_whatever_shares_its_internals():
+    """Judged per column: two bodies' dead lengths on one variable, and a
+    dead variable beside a live one on the same internal."""
+    lines = [*BRANCHED, ("X", 0, 1.0, 1, 90.0, 2, 30.0)]
+    ref = Refinement(_two_bodies(lines, (8,)), INS, history=False)
+    ref.add_variable("L", 1.0, vary=True)
+    for b in (0, 1):
+        ref.tie(f"phases.0.rigid_bodies.{b}.zmatrix.8.r", "vars.L")
+    with pytest.raises(ValueError, match=r"^RIGID_BODY_INERT_INTERNAL: .* hold it "
+                       r"\(Refinement\.hold\('vars\.L'\)\)$"):
         _fit_the_variable(ref)
+
+    ref = Refinement(zbody_structure(lines, dummies=(8,)), INS, history=False)
+    ref.add_variable("L", 0.5, vary=True)
+    ref.add_variable("M", 0.5, vary=True)
+    ref.tie(f"{B0}.zmatrix.8.r", {"vars.L": 1.0, "vars.M": 1.0})
+    ref.tie(f"{B0}.zmatrix.7.r", "vars.M")
+    with pytest.raises(ValueError, match=r"^RIGID_BODY_INERT_INTERNAL: .* vars\.L, which drives "
+                       r"it, moves nothing.* hold it \(Refinement\.hold\('vars\.L'\)\)$"):
+        ref.fit(synthesize(ref.structure), plan=RefinementPlan(stages=[
+            Stage("LM", ["vars.L", "vars.M"], max_iter=2)]))
+
+
+def test_a_joint_fit_judges_a_variable_over_every_pattern():
+    """The variable also drives a background row only pattern 1 has, so
+    pattern 0's table alone sees a dead column."""
+    from rietx.joint import JointRefinement
+
+    lines = [*BRANCHED, ("X", 0, 1.0, 1, 90.0, 2, 30.0), ("H", 0, 1.0, 8, 109.5, 1, 60.0)]
+    s = zbody_structure(lines, dummies=(8,))
+    joint = JointRefinement(s, [INS, INS.model_copy(deep=True)])
+    joint.add_variable("L", 1.0, vary=True)
+    joint.tie(f"{B0}.zmatrix.8.r", "vars.L")
+    data = [synthesize(s), synthesize(s, seed=4)]
+    plan = RefinementPlan(stages=[Stage("L", ["vars.L"], max_iter=2)])
+    with pytest.raises(ValueError, match=r"^RIGID_BODY_INERT_INTERNAL: .*JointRefinement\.hold"):
+        joint.fit(data, plan=plan)
+    joint.tie("pattern.1.instrument.background.c0", "vars.L", scale=50.0)
+    joint.fit(data, plan=plan)
+
+
+def _two_bodies(lines, dummies) -> Structure:
+    phase = zbody_structure(lines, dummies=dummies).phases[0].model_dump()
+    other = zbody_structure(lines, dummies=dummies,
+                            origin=(0.8, 0.1, 0.75)).phases[0].model_dump()
+    body = other["rigid_bodies"][0]
+    for atom in other["atoms"]:
+        atom["label"] += "b"
+    body["name"] = "zb2"
+    body["atoms"] = [a + "b" for a in body["atoms"]]
+    for line in body["zmatrix"]:
+        if line["atom"]:
+            line["atom"] += "b"
+    phase["atoms"] += other["atoms"]
+    phase["rigid_bodies"].append(body)
+    return Structure(phases=[Phase.model_validate(phase)])
 
 
 def _tied_to_a_variable(lines, dummies):
@@ -600,8 +659,8 @@ def _tied_to_a_variable(lines, dummies):
 
 
 def _fit_the_variable(ref):
-    ref.fit(synthesize(ref.structure),
-            plan=RefinementPlan(stages=[Stage("L", ["vars.L"], max_iter=2)]))
+    return ref.fit(synthesize(ref.structure),
+                   plan=RefinementPlan(stages=[Stage("L", ["vars.L"], max_iter=2)]))
 
 
 def test_a_site_body_may_not_move_an_atom_on_its_site():
