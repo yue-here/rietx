@@ -157,6 +157,8 @@ def test_the_two_site_winner_measures_the_sum_and_difference(monkeypatch):
     for t in others:
         assert any(f"class {t.class_index}:" in c and "stopped at" in c
                    for c in solution.caveats)
+    assert ("over them the moduli span Mn1 0.70 to 3.50, Mn2 0.70 to 3.50 μ_B"
+            in tie.message)
     # the printed solution says so, and marks the one |m| its table shows
     printed = str(solution)
     assert tie.message in printed
@@ -365,50 +367,34 @@ def test_two_sites_apart_in_biso_are_no_tie(b_mn2):
 
 
 @pytest.mark.slow
-def test_two_stops_of_one_assignment_are_not_announced_as_two():
-    """0.7 / 0.5 μ_B at equal Biso, seed 1: the starts stop at three places, two
-    of them (0.500, 0.710) and (0.513, 0.700), 4.2 and 3.1 combined esds apart
-    on the two sites, where a tilt the pattern barely sees adds to |m| and is in
-    no esd.  The pattern accepts the moduli in between, so there are two
-    assignments, not three."""
-    solution, (tie,) = _two_site_solve(0.7, 0.5, seed=1)
+@pytest.mark.parametrize("m1,m2,seed", [(0.7, 0.5, 1), (3.5, 3.45, 6)])
+def test_every_place_is_listed_and_none_is_called_an_assignment(m1, m2, seed):
+    """Whether two close places are one assignment is not claimed (the review
+    of #2231).  0.7 / 0.5 μ_B, seed 1: three places, two of them on one side of
+    the swap, 4.2 and 3.1 combined esds apart on the two sites.  3.5 / 3.45,
+    seed 6: a true swap 0.05 μ_B wide, which a refit halfway between the places
+    accepts and so called one assignment."""
+    solution, (tie,) = _two_site_solve(m1, m2, seed=seed)
 
-    # the record still holds what the esds say
-    assert solution.best.n_minima == 3, solution.best.minima
-    assert tie.message.startswith("class 0: 2 assignments"), tie.message
-    assert tie.message.count(" μ_B (from ") == 2
-    assert "1 more stop of a listed assignment is left out" in tie.message
-
-
-@pytest.mark.slow
-def test_a_swap_of_nearly_equal_moments_is_still_a_tie():
-    """1.0 / 0.9 μ_B: the two moduli differ by a tenth, and the pattern rejects
-    0.95 / 0.95 between the swap and the truth."""
-    _solution, (tie,) = _two_site_solve(1.0, 0.9)
-
-    assert tie.message.startswith("class 0: 2 assignments"), tie.message
-    assert "|m(Mn1) + m(Mn2)| = 1.9" in tie.message
-
-
-def _rejects(_labels):
-    """A halfway fit far above either stop."""
-    return 2000.0, "converged"
-
-
-def _accepts(_labels):
-    """A halfway fit no worse than the lowest stop."""
-    return 1000.0, "converged"
+    n = solution.best.n_minima
+    assert n >= 2 and tie.message.startswith(f"class 0: {n} places"), tie.message
+    assert tie.message.count(" μ_B (from ") == n
+    assert "assignment" not in tie.message.split("nor whether")[0]
+    # the planted moduli are in the printed range or a combined esd from it
+    for site, true in (("Mn1", m1), ("Mn2", m2)):
+        low, high = (float(x) for x in re.search(
+            rf"span .*?{site} ([0-9.]+) to ([0-9.]+)", tie.message).groups())
+        assert low - 0.02 <= true <= high + 0.02, (site, tie.message)
 
 
 def _tie(*places, esd=0.01, owners=("Mn1", "Mn2", "Mn3"), width=6.0,
          cell=(5.74, 7.70, 5.54, 90.0, 90.0, 90.0), status="converged",
-         degenerate=(), halfway=_rejects, inflation=2.0, reference_count=100.0,
+         degenerate=(), inflation=2.0, reference_count=100.0,
          **kw):
     """``_minima_tie`` at N_eff = 250 (N = 1000, f = 2) on constructed places,
     each ``(start, chi2, {label: moment})`` with a moment a component along
     **a** or three components.  ``esd`` is every site's, a mapping by label, or
-    a function of the modulus.  ``halfway`` answers for the fit between two
-    stops, given the labels it pins; by default the pattern rejects it."""
+    a function of the modulus."""
     from types import SimpleNamespace as NS
 
     from rietx.crystallography.magnetic.operators import moment_magnitude
@@ -432,7 +418,7 @@ def _tie(*places, esd=0.01, owners=("Mn1", "Mn2", "Mn3"), width=6.0,
         stops[name] = (NS(phases=[phase]), status)
     return _minima_tie(_ClassStops(
         tuple(minima), stops, owners, 1000, reference_count, inflation,
-        lambda _low, _high, labels: halfway(labels), degenerate, **kw), width)
+        degenerate, **kw), width)
 
 
 _TRUTH, _SWAP = {"Mn1": 3.5, "Mn2": 0.7}, {"Mn1": 0.7, "Mn2": 3.5}
@@ -454,6 +440,8 @@ def test_minima_within_the_tie_width_are_reported_as_a_set():
     assert found.code == "MOMENT_MINIMA_TIED" and found.level == "warning"
     assert found.value == pytest.approx(0.5)
     assert found.where == _WHERE[:2]
+    assert ("over them the moduli span Mn1 0.70 to 3.50, Mn2 0.70 to 3.50 μ_B"
+            in found.message)
     assert "Mn1 3.50, Mn2 0.70 μ_B (from 'flat', the lowest)" in found.message
     assert ("Mn1 0.70, Mn2 3.50 μ_B (from 'Mn1 only, then released', "
             "ΔBIC 0.50 above the lowest)") in found.message
@@ -494,140 +482,63 @@ def test_the_gap_is_read_at_the_class_s_own_count_and_the_message_says_so():
             "gave no esds") in found.message
 
 
-@pytest.mark.parametrize("mn2,esd", [((0.701, 0.714), 0.001),
-                                     ((0.700, 0.707), None)])
-def test_two_stops_the_pattern_joins_are_one_assignment(mn2, esd):
-    """Two stops of one assignment whose moduli differ on both sites by their
-    esds, or carry none, were announced as two (the review of #2231).  They are
-    one unless the pattern rejects the moduli between them."""
-    places = (("flat", 1000.0, {"Mn1": 3.500, "Mn2": mn2[0]}),
-              ("b", 1000.1, {"Mn1": 3.494 if esd else 3.507, "Mn2": mn2[1]}))
-    assert _tie(*places, esd=esd, halfway=_accepts) is None
-    # the rise is read above the *higher* stop, at the same width and count
-    for rise, tied in ((6.0, False), (6.01, True)):
-        chi2 = 1000.1 * math.exp(rise / 250.0)
-        found = _tie(*places, esd=esd, halfway=lambda _x: (chi2, "converged"))
-        assert (found is not None) == tied, rise
+@pytest.mark.parametrize("mn1,mn2,esd,spans", [
+    ((3.500, 3.494), (0.701, 0.714), 0.001,
+     "Mn1 3.49 to 3.50, Mn2 0.70 to 0.71 μ_B"),
+    ((3.500, 3.507), (0.700, 0.707), None,
+     "Mn1 3.50 to 3.51, Mn2 0.70 to 0.71 μ_B"),
+    ((3.500, 3.450), (3.450, 3.500), 0.006,
+     "Mn1 3.45 to 3.50, Mn2 3.45 to 3.50 μ_B")])
+def test_two_close_places_are_a_narrow_range_not_an_undetermined_modulus(
+        mn1, mn2, esd, spans):
+    """Two stops 0.01 μ_B apart on both sites said that the pattern does not
+    determine the moduli (the review of #2231).  The row says how far apart the
+    places are, and not that they are two assignments: a swap of two nearly
+    equal moments is as narrow, and no fit tells the two cases apart."""
+    found = _tie(("flat", 1000.0, {"Mn1": mn1[0], "Mn2": mn2[0]}),
+                 ("b", 1000.1, {"Mn1": mn1[1], "Mn2": mn2[1]}), esd=esd)
+    assert found.message.startswith("class 0: 2 places where the starts stopped")
+    assert f"over them the moduli span {spans}" in found.message
+    assert "does not determine" not in found.message
+    assert "2 assignments" not in found.message
+    # the range is the places', and is never said to hold the true moduli
+    assert "The true moduli can lie outside the range" in found.message
 
 
-def test_the_halfway_fit_runs_only_where_a_tie_is_about_to_be_reported():
-    """Each costs a fit: none for one place, a gap past the width, or stops
-    that differ on one site only."""
-    asked = []
-
-    def halfway(labels):
-        asked.append(sorted(labels))
-        return 2000.0, "converged"
-
-    assert _tie(("flat", 1000.0, _TRUTH), halfway=halfway) is None
-    assert _tie(("flat", 1000.0, _TRUTH), ("b", 1100.0, _SWAP),
-                halfway=halfway) is None
-    assert _tie(("flat", 1000.0, _TRUTH), ("b", 1000.1, {"Mn1": 3.5, "Mn2": 0.8}),
-                halfway=halfway) is None
-    assert asked == []
-    # only the moduli that differ are pinned
-    assert _tie(("flat", 1000.0, _TRUTH | {"Mn3": 2.0}),
-                ("b", 1000.1, _SWAP | {"Mn3": 2.0}), halfway=halfway)
-    assert asked == [["Mn1", "Mn2"]]
+def test_places_that_agree_by_their_esds_are_not_reported():
+    assert _tie(("flat", 1000.0, {"Mn1": 3.500, "Mn2": 0.701}),
+                ("b", 1000.1, {"Mn1": 3.494, "Mn2": 0.714}), esd=0.002) is None
 
 
-def test_a_halfway_fit_that_does_not_converge_joins_nothing():
-    """A failed refit is no evidence that two stops are one: they stay apart,
-    whatever χ² it stopped at, and the message says the check did not run."""
-    places = (("flat", 1000.0, {"Mn1": 3.500, "Mn2": 0.701}),
-              ("b", 1000.1, {"Mn1": 3.494, "Mn2": 0.714}))
-
-    def raises(_labels):
-        raise ValueError("no such fit")
-
-    for halfway, why in ((lambda _x: (1000.0, "max_iter"), "(max_iter)"),
-                         (raises, "(ValueError: no such fit)")):
-        found = _tie(*places, esd=0.001, halfway=halfway)
-        assert found.message.startswith("class 0: 2 assignments")
-        assert ("The fit with the moduli halfway between two places did not "
-                f"converge for 'flat' and 'b' {why}") in found.message
-        assert "without that check" in found.message
-    assert "without that check" not in _tie(("flat", 1000.0, _TRUTH),
-                                            ("b", 1000.1, _SWAP)).message
-
-
-def test_every_assignment_is_listed_and_the_lowest_first():
+def test_every_place_is_listed_and_the_lowest_first():
     """Any two that differ on two sites raise the warning, whichever is lowest,
-    and the lowest, whose moments the solution prints, is always on the list."""
-    # a second stop beside a real swap, on either side of it: two assignments,
-    # and ``value`` is the swap's gap, not the split's
+    and then every place within the width is listed and in the range, the
+    lowest, whose moments the solution prints, first."""
+    # a second stop beside a real swap, on either side of it
     for split in ({"Mn1": 3.5, "Mn2": 0.75}, {"Mn1": 0.75, "Mn2": 3.5}):
-        found = _tie(("flat", 1000.0, _TRUTH),
-                     *sorted([("b", 1000.0 + (0.1 if split["Mn1"] > 1 else 2.0),
-                               split), ("swap", 1001.0, _SWAP)],
-                             key=lambda p: p[1]),
-                     halfway=lambda x: (1000.0 if len(x) == 1 else 2000.0,
-                                        "converged"))
-        assert found.message.startswith("class 0: 2 assignments"), found.message
-        assert found.value == pytest.approx(250.0 * math.log(1.001))
-        assert "'b'" not in found.message
-        assert "1 more stop of a listed assignment is left out" in found.message
+        found = _tie(("flat", 1000.0, _TRUTH), ("b", 1000.1, split),
+                     ("swap", 1001.0, _SWAP))
+        assert found.message.startswith("class 0: 3 places"), found.message
+        assert found.value == pytest.approx(250.0 * math.log(1.0001))
+        assert "Mn1 0.70 to 3.50, Mn2 0.70 to 3.50 μ_B" in found.message
+    # a place outside the width is not in the range
+    found = _tie(("flat", 1000.0, _TRUTH), ("swap", 1001.0, _SWAP),
+                 ("far", 1100.0, {"Mn1": 0.1, "Mn2": 5.0}))
+    assert "Mn1 0.70 to 3.50, Mn2 0.70 to 3.50 μ_B" in found.message
+    assert "'far'" not in found.message
     # A and B differ on two sites and C from each on one
     a, b, c = ({"Mn1": 3.5, "Mn2": 0.7}, {"Mn1": 3.0, "Mn2": 1.2},
                {"Mn1": 3.0, "Mn2": 0.7})
     for order in ("abc", "bca", "cab"):
         found = _tie(*((name, 1000.0 + 0.1 * k, dict(a=a, b=b, c=c)[name])
                        for k, name in enumerate(order)))
-        assert found.message.startswith("class 0: 3 assignments")
+        assert found.message.startswith("class 0: 3 places")
+        assert "Mn1 3.00 to 3.50, Mn2 0.70 to 1.20 μ_B" in found.message
         listed = re.findall(r"from '(\w)'", found.message)
         assert listed == list(order)
         assert f"from '{order[0]}', the lowest)" in found.message
     # two that differ on one site only are one open modulus, and stay unreported
     assert _tie(("a", 1000.0, a), ("c", 1000.1, c)) is None
-
-
-def test_the_halfway_fit_pins_the_differing_moduli_along_the_lower_stop(
-        monkeypatch):
-    """``_halfway_fit`` states the lower stop's model with the named moduli
-    halfway and along that stop's own directions (two mirror domains' middle
-    would cancel), holds them, and leaves the rest free."""
-    from rietx.strategy import magnetic as solve
-    from tests import test_magnetic_solve as T
-
-    ops, cent = T.candidate_named(
-        "P n m a", T.MN_SITE, (0, 0, 0), T.A_TYPE_BNS).group.xyz_strings()
-    group = MagneticSymmetry(operations=list(ops), centerings=list(cent))
-
-    def stop(m1, m2):
-        return rx.Structure(phases=[T.two_site(
-            m1=Moment.from_values(m1, "Mn3+"),
-            m2=Moment.from_values(m2, "Mn3+"), magnetic=group)])
-
-    seen = {}
-
-    def fit(structure, instrument, data, plan, ties, limits, hold):
-        seen.update(structure=structure, ties=ties, hold=hold)
-        return None, SimpleNamespace(status="converged", statistics=None)
-
-    monkeypatch.setattr(solve, "_fit", fit)
-    monkeypatch.setattr(solve, "_chi2_absolute", lambda _s: 123.0)
-
-    def run(low, high, labels, **kw):
-        assert solve._halfway_fit(low, high, labels, instrument=None, data=None,
-                                  plan=None, **kw) == (123.0, "converged")
-        return [a.moment.values() for a in seen["structure"].phases[0].atoms
-                if a.moment is not None]
-
-    # opposite signs: the vectors' middle would be (0.5, 0, 0)
-    m1, m2 = run(stop((3.0, 0, 0), (0, 0, 1.0)), stop((-2.0, 0, 0), (0, 0, 1.0)),
-                 {"Mn1"}, hold=("phases.*.cell.*",))
-    assert m1 == pytest.approx((2.5, 0.0, 0.0)) and m2 == pytest.approx((0, 0, 1.0))
-    assert seen["hold"] == ("phases.*.cell.*", "phases.0.atoms.0.moment.dof0")
-    # a moment the lower stop removed has no direction there, and takes the other's
-    m1, m2 = run(stop((3.5, 0, 0), (0.0, 0, 0)), stop((0.5, 0, 0), (0, 3.0, 0)),
-                 {"Mn1", "Mn2"})
-    assert m1 == pytest.approx((2.0, 0, 0)) and m2 == pytest.approx((0, 1.5, 0))
-    # an atom tied to another is held through its source, and both are moved
-    path = "phases.0.atoms.{}.moment.dof0".format
-    m1, m2 = run(stop((3.0, 0, 0), (-3.0, 0, 0)), stop((1.0, 0, 0), (-1.0, 0, 0)),
-                 {"Mn2"}, ties=[(path(1), path(0), 1.0, 0.0)])
-    assert m1 == pytest.approx((2.0, 0, 0)) and m2 == pytest.approx((-2.0, 0, 0))
-    assert seen["hold"] == (path(0),)
 
 
 def test_a_degenerate_pair_is_quoted_no_sum_or_difference():
@@ -654,7 +565,7 @@ def test_a_swap_is_reported_where_a_site_has_no_esd():
                 esd={"Mn1": 0.01, "Mn2": None}) is None
     for esd in (None, {"Mn1": 0.01, "Mn2": None}):
         found = _tie(("flat", 1000.0, _TRUTH), ("b", 1000.0, _SWAP), esd=esd)
-        assert found.message.startswith("class 0: 2 assignments")
+        assert found.message.startswith("class 0: 2 places")
         # with no esd there is nothing to judge agreement by
         assert "|m(" not in found.message
     # two sizes 0.0002 apart either side of a rounding edge are one size, and
@@ -668,7 +579,7 @@ def test_a_swap_is_reported_where_a_site_has_no_esd():
     found = _tie(("flat", 1000.0, {"Mn1": 3.5, "Mn2": 0.0}),
                  ("b", 1000.0, {"Mn1": 0.0, "Mn2": 3.5}),
                  esd=lambda m: 0.01 if m else None)
-    assert found.message.startswith("class 0: 2 assignments")
+    assert found.message.startswith("class 0: 2 places")
     assert "|m(Mn1) + m(Mn2)| = 3.50" in found.message
 
 
@@ -679,13 +590,13 @@ def test_the_sum_and_difference_are_quoted_only_where_every_assignment_has_them(
     found = _tie(("flat", 1000.0, _TRUTH),
                  ("b", 1000.2, {"Mn1": 2.524, "Mn2": 2.524}))
     assert "|m(" not in found.message
-    assert "does not determine the moduli of Mn1, Mn2: quote every" in found.message
+    assert "Mn1 2.52 to 3.50, Mn2 0.70 to 2.52 μ_B" in found.message
     # two components that swap apart from each other: three assignments of
     # different sizes, one sum and one difference (3, 0, 0) ± (1, 0, 2)
     found = _tie(("a", 1000.0, {"Mn1": (3.0, 0, 2.0), "Mn2": (1.0, 0, 0)}),
                  ("b", 1000.1, {"Mn1": (1.0, 0, 2.0), "Mn2": (3.0, 0, 0)}),
                  ("c", 1000.2, {"Mn1": (1.0, 0, 0), "Mn2": (3.0, 0, 2.0)}))
-    assert found.message.startswith("class 0: 3 assignments")
+    assert found.message.startswith("class 0: 3 places")
     assert "| = 4.47 and " in found.message and "| = 2.83 μ_B" in found.message
     # sizes that agree only within wide esds are given as the range they span,
     # and never with an instruction to quote them: they carry no esd
@@ -699,7 +610,7 @@ def test_the_sum_and_difference_are_quoted_only_where_every_assignment_has_them(
                  ("b", 1000.1, {"Mn1": (1.0, 0, 2.0), "Mn2": (3.0, 0, 0)}))
     # the list is what the starts reached, never said to be complete: the
     # fourth, (3, 0, 0) with (1, 0, 2), fits as well and is not on it
-    assert "other assignments may fit as well" in found.message
+    assert "Only places a start reached are known" in found.message
     # on oblique axes the components are not lengths: (3, 0, 0) and (0, 1, 0)
     # at γ = 120° give √7 and √13, not √10 twice
     found = _tie(("a", 1000.0, {"Mn1": (3.0, 0, 0), "Mn2": (0, 1.0, 0)}),
@@ -721,7 +632,8 @@ def test_a_tie_names_only_the_sites_that_differ():
                  ("swap", 1000.1, {"Mn1": 0.7, "Mn2": 2.0, "Mn3": 3.5}))
     assert found.where == _WHERE[:3]
     assert "|m(" not in found.message
-    assert "does not determine the moduli of Mn1, Mn2, Mn3" in found.message
+    assert ("Mn1 0.70 to 3.50, Mn2 0.70 to 2.00, Mn3 2.00 to 3.50 μ_B"
+            in found.message)
 
 
 def test_a_tie_counts_parent_sites_not_the_atoms_k_splits_them_into():
@@ -743,6 +655,7 @@ def test_a_tie_counts_parent_sites_not_the_atoms_k_splits_them_into():
                  ("swap", 1000.1, child(0.7, 3.5) | {"Mn1_2": -1.0}),
                  owners=("Mn1", "Mn2"))
     assert "Mn1_1 3.50, Mn2 0.70" in found.message
+    assert "span Mn1_1 0.70 to 3.50, Mn2 0.70 to 3.50 μ_B" in found.message
     found = _tie(("flat", 1000.0, child(3.5, 0.7) | {"Mn1_2": -1.0}),
                  ("swap", 1000.1, child(0.7, 3.5) | {"Mn1_2": -2.0}),
                  owners=("Mn1", "Mn2"))
@@ -833,7 +746,7 @@ def test_a_preferred_subgroup_s_refit_is_judged(monkeypatch):
     preferred, tie = diagnostics
     assert preferred.code == "MAGNETIC_SUBGROUP_PREFERRED"
     assert tie.code == "MOMENT_MINIMA_TIED"
-    assert tie.message.startswith("class 4: 2 assignments"), tie.message
+    assert tie.message.startswith("class 4: 2 places"), tie.message
     assert "the refit MAGNETIC_SUBGROUP_PREFERRED compares" in tie.message
     assert "The trial's moments" not in tie.message
 
