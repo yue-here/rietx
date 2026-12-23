@@ -1061,10 +1061,14 @@ it holds only within 1e-8 of the point.
   starts (widths ×1.3 and ×0.77, scale ×1.1 and ×0.9, Biso +0.2 in the first), none does.
 - *That test cannot see the worst cases.* A frozen fit does not move. Brucite with March-Dollase
   texture stops `exhausted_fp64`, and refitting it moves nothing at all.
-- *Refitted with tight settings* (shift test at 0.001), 19 of 139 move by more than 0.1 esd, the
-  largest by 0.43. Most are the shift test's own 0.1 esd showing in one parameter. The 0.43 is
-  the PowderLine LaB₆ recipe, whose cost still falls by 27 joint esd² along a valley between the
-  background polynomial and a broad hump. Scale and widths move under 0.05 esd there.
+- *Refitted with tight settings* (shift test at 0.001), 19 of 139 move by more than 0.1 esd, and
+  12 of the 19 end on the floor. Most move by 0.1-0.2 esd. The larger ones are:
+  - two acridine rigid-bond fits on the floor, 0.90 and 0.49 esd in W, which is no larger than its
+    own esd there (0.29 and 0.17 joint esd²). They stop on the shift test, not on a stall;
+  - the PowderLine LaB₆ recipe, 0.43 esd in a background term, whose cost still falls by 27 joint
+    esd² along a valley between the background polynomial and a broad hump. Scale and widths move
+    under 0.05 esd there;
+  - the Cr₂WO₆ magnetic fits, 0.35 and 0.25 esd in one atom coordinate, off the floor.
 - *Against the relative tangent* (option A), which finds a lower cost, the four fits are:
 
 | fit | main's stop | cost above, joint esd² | `axial_sl`, esd | other parameters |
@@ -1088,7 +1092,8 @@ it holds only within 1e-8 of the point.
   `_strain_tangent`'s rule on a second √. At 1e-3 it cures every stall above. Of 48 acceptance
   fits compared, two move by more than 0.1 esd (the two brucite fits, both to a lower cost).
   Worse by more than 0.01 joint esd²: cpd-1e and a PONKCS fit by under 0.03 (0.06 esd at most),
-  and the LaB₆ valley by 0.07. It needs four things. The fraction is a new
+  and the LaB₆ valley by 0.07. It does not
+  help the two acridine bond fits (W moves 0.05 esd). It needs four things. The fraction is a new
   chosen number with an audit row (1e-4 leaves cpd-1d stalled; 1e-3 and 1e-2 work). The esds of
   `gauss_size` and `gauss_strain` on the floor change by 10 to 2000 times, because no
   derivative exists there and either number is a convention, so R11's mark has to cover them. The
@@ -1109,7 +1114,8 @@ step is rejected. GSAS-II and RIETAN-FP say so to the user; MINPACK and SciPy ca
 **Overlap.** PR #2539 edits the constrained step in `optimize/lm.py`; A edits the columns in
 `optimize/least_squares.py`. #2532 and #1843 touch neither.
 
-**Not run.** The full suite, since no `src/` line changed for this item. `test_acceptance_sequential`,
+**Not run.** The fast and full suites: the machine's suite lock was held, and no `src/` line
+changed for this item (CI runs the fast one when the PR leaves draft). `test_acceptance_sequential`,
 joint fits, the jax and torch columns, and any data outside the acceptance set. The survey's nudged
 starts cover the first two fits of each dataset.
 
