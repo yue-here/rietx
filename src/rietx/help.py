@@ -3801,7 +3801,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "The search found more distinct lattices than the list reports, so "
             "lower-ranked cells are left out. The limit exists because each reported "
             "candidate costs a validation fit. An engine that returned a full pool may also "
-            "have held more. The omitted cells were never judged and rejected. Raise "
+            "have held more. The limit keeps cells found by two engines before cells found "
+            "by one, so the message names each engine and crystal system whose own first "
+            "cell is left out. The omitted cells were never judged and rejected. Raise "
             "`max_candidates` to see further down the ranking."
         ),
     ),
