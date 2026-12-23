@@ -328,6 +328,7 @@
   "diagnostics:STAGE_PATH_UNKNOWN",
   "diagnostics:STAGE_SLOW_DESCENT",
   "diagnostics:STAGE_WINDOWS_STALE",
+  "diagnostics:STANDARD_WIDTH_HELD",
   "diagnostics:STEPHENS_ESD_FACE_DEPENDENT",
   "diagnostics:STEPHENS_ESD_UNAVAILABLE",
   "diagnostics:STEPHENS_STRAIN_NOT_POSITIVE",
