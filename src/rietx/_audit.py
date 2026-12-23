@@ -2695,11 +2695,20 @@ ROWS: tuple[Row, ...] = (
                   'degrees (probe, 2026-11-17)'),
         grounds=('The 0 degrees bound is the direct beam, physics; the code acts on nothing and '
                  'states the number with what to do next.')),
-    Row("PATTERN_ZERO_WEIGHT_EXCLUDED", "code", tier=1, ambiguity=1,
-        evidence=("info; a record of an act the file's own value asks for: the pdCIF "
-                  "dictionary defines _pd_proc_ls_weight = 0 as 'a data point not used for "
-                  "refinement', and a point of weight 0 adds nothing to sum(w r^2), so "
-                  "excluding it is arithmetic; fires exactly when points were excluded"),
+    Row("PATTERN_ZERO_WEIGHT_EXCLUDED", "code", tier=2, ambiguity=1,
+        evidence=("info; fires exactly when a reader excluded points of no weight, and a "
+                  "point of weight 0 adds nothing to sum(w r^2). Two of its sites read the "
+                  "file's own zero weight: the pdCIF dictionary defines _pd_proc_ls_weight = 0 "
+                  "as 'a data point not used for refinement', and a GSAS-II .gpx histogram "
+                  "stores w = 0. The third, a FullProf Ins = 0 count of zero or below, takes "
+                  "the default of both programs checked: FullProf 8.20 fits it at variance 1e6 "
+                  "('Intensity fixed to 1.0 and variance to 1E6', measured WP-2309) and "
+                  "GSAS-II 5.8.4 sets w = 0 (imports/G2pwd_FP.py:117-123, checked 2026-12-09)"),
+        grounds=("Tier 2 for the Ins = 0 site, established practice; the other two are the "
+                 "file's own word. Leaving zeros out biases a mean of a few counts up (a true "
+                 "1.0 fits as 1.30) and keeping them at sigma = 1 biases it down (0.74), so "
+                 "neither is right there and practice decides (WP-2337 § Rulings 2)."),
+        approved="2026-12-22",
         response="info",
         responds=("nothing: the points of weight 0 are excluded, every other point keeps "
                   "its sigma")),
