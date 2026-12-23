@@ -132,7 +132,7 @@ disagree.
     Four things of the stage are taken from the step: its windows, its restraint weight, its χ² and
     its serial-correlation factor. The χ² is needed because a stage solved on the windows its start
     gave it. Which columns the stage held is not stored, so both readings are tried.
-  - **Measured on** 382 fitted steps of the suite's own fits (22 test files, each step compared
+  - **Measured on** 382 fitted steps of the suite's own fits (16 test files, each step compared
     with the esds its own fit had just reported): mixtures of three and four phases, Pawley,
     Le Bail, magnetic, time of flight, Stephens strain, restraints, phases held for want of
     signal. No derived esd that was kept is more than 1 % off.
@@ -146,8 +146,11 @@ disagree.
     Of 250 earlier Rietveld and Pawley steps, 235 have every esd back. The other 15 lost some to
     columns 1.0 to 13 % off, nearly all in the intermediate width stages of the round-robin mixtures, which stop
     before they converge. The bar is not a gap in these numbers: a few columns sit just past it. The
-    two last steps lost size and strain readings, and kept their weight fractions. Between two
-    scales the correlation moves by at most 0.004 on the round-robin mixture 1a. A Le Bail stage
+    two last steps lost size and strain readings, and kept their weight fractions. A covariance
+    between two scales is not checked by the bar. On 61 steps an entry of the scale or fraction
+    covariance moved by more than 1 % of itself, and where it is close to zero by many times. Read
+    as a correlation it moved by at most 0.004 on the round-robin mixture 1a, the one fit measured
+    that way. A Le Bail stage
     divides the intensities again after its last solve, so its esds differ by one common factor.
     A step on a bound and a cancelled fit are tests. On a copy of the lab project all twelve
     fitted steps have both fractions' esds. For three of them they were also read from the exported
@@ -170,8 +173,11 @@ disagree.
   - **Settled by Claude, not blind-checked:** (1) the bar of 1 %, the lead's "about 1 %". Under the
     IUCr's rule of 19 an error under 2.6 % moves a quoted esd by less than half a unit in its last
     digit, so 2 % would serve too. The `generality-review` judge called the first grounds weak
-    and asked for a test on the derived esds, which the four-phase round-robin fit now carries. (2) An agreeing column shows the recorded esd and not the recomputed one, so one
-    quantity has one esd everywhere. (3) The menu offers a file before its esds are known, and the
+    and asked for tier 3, or tier 1 with a test on the derived esds. The row stays at tier 1 and the
+    four-phase round-robin fit now carries that test. Magnetic and Le Bail steps rest on the survey
+    alone, and the judge has not read the answer. It also asked that a report name the parameters
+    whose esds were withheld. That is not built: the esd reads `None` there. (2) An agreeing column
+    shows the recorded esd and not the recomputed one, so one quantity has one esd everywhere. (3) The menu offers a file before its esds are known, and the
     export refuses in words where they did not come back.
   - **Next:** #1475's tasks. Once it merges, `Identifiability.correlation` can be filled at a step
     from the same matrix.
