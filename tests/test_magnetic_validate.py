@@ -27,6 +27,7 @@ import numpy as np
 import pytest
 
 import rietx as rx
+from rietx._about import REPO_URL
 from rietx.crystallography.magnetic import scattering, validate
 from rietx.crystallography.magnetic.operators import MagneticOperator
 from rietx.crystallography.magnetic.validate import validate_magnetic_phase
@@ -438,6 +439,20 @@ def test_an_element_without_a_neutron_length_does_not_stop_the_read(tmp_path):
     assert "was not run" in d.message and "(Sears 1992)" in d.message
 
 
+def test_a_label_the_model_cannot_read_is_still_the_models_refusal():
+    """Only an element with no tabulated length is skipped; a label that reads as
+    no species at all stays the forward model's own refusal, a ``ValueError``
+    naming the atom, which ``refuse_if_invalid`` passes over as before (a bare
+    ``KeyError`` from the length check would stop construction and the writers)."""
+    phase = split_fluorine(0.05, (0.5, 0.5))
+    atoms = [a.model_copy(update={"species": "F_a"}) if a.label == "F1" else a
+             for a in phase.atoms]
+    phase = phase.model_copy(update={"atoms": atoms})
+    with pytest.raises(ValueError, match="atom 1"):
+        validate_magnetic_phase(phase)
+    validate.refuse_if_invalid(phase, "the test")
+
+
 def test_the_overlap_test_still_runs_where_the_comparison_cannot():
     """The overlap needs no scattering length, so a phase with an untabulated
     element still gets it: the skip notice and the overlap, not a raise."""
@@ -560,7 +575,7 @@ def test_a_fit_of_a_phase_in_error_is_refused(m1_planted):
     assert "Do not fit or export this phase until the cause is found" in message
     assert "restate_in_p1() gives the every-atom list to compare by hand" in message
     assert "instead" not in message
-    assert message.rstrip().endswith("https://github.com/yue-here/rietx/issues.")
+    assert message.rstrip().endswith(f"{REPO_URL}/issues.")
 
 
 def test_the_issue_address_is_the_projects_own(m1_planted, monkeypatch):
@@ -865,6 +880,18 @@ def test_a_mistyped_series_argument_is_refused_before_the_reach_check(spy, bad):
     with pytest.raises(ValueError):
         series.fit([_pattern(140.0), _pattern(140.0)], **bad)
     assert spy == [None]
+
+
+def test_a_repeated_phase_name_is_refused_before_the_reach_check(spy):
+    """The series' own refusal of a repeated phase name comes before the check
+    that costs minutes below 1 Å."""
+    twice = rx.Structure(phases=[primitive_in_body_centred(), primitive_in_body_centred()])
+    series = rx.SequentialRefinement(twice,
+                                     rx.Instrument.constant_wavelength_neutron(1.0))
+    built = len(spy)
+    with pytest.raises(ValueError, match="more than once|twice|same name|repeat"):
+        series.fit([_pattern(140.0), _pattern(140.0)])
+    assert len(spy) == built
 
 
 @pytest.mark.parametrize("weights", [[0.0], [-1.0], [1.0, 2.0]])

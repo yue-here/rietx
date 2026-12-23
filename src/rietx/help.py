@@ -4265,7 +4265,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "comparison was not run. Nothing was found wrong: the phase reads, "
             "writes and fits as it would have, and the test for atoms counted "
             "twice was run. The message names the element. To have the "
-            "comparison, state the site as an element or isotope the table holds."
+            "comparison, run it on a copy of the phase with a tabulated element "
+            "on that site and keep the phase as it is."
         ),
     ),
     "MAGNETIC_SITES_OVERLAP": HelpEntry(

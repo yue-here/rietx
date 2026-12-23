@@ -1648,7 +1648,9 @@ class SequentialRefinement:
         warm_plan = _unseeded(base_plan) if staged else _collapse(base_plan)
         ladder = _ladder(base_plan, warm_plan, staged=staged)
         # last of the refusals: the check costs seconds to minutes below 1 Å,
-        # and a word the fit would refuse anyway must not pay for it
+        # and a word the fit would refuse anyway must not pay for it (the
+        # repeated name is refused again at the start of the run, harmlessly)
+        _refuse_duplicate_names(self.structure, "the series' structure")
         reach_warning = None
         if self._magnetic_statement:
             self._magnetic_checked_to, reach_warning = _judge_magnetic_reach(

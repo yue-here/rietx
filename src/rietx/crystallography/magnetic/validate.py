@@ -442,7 +442,10 @@ def _untabulated_species(phase) -> list[str]:
 
     out: list[str] = []
     for atom in phase.atoms:
-        key = normalize_species(atom.species)
+        try:
+            key = normalize_species(atom.species)
+        except KeyError:
+            continue        # reads as no species at all: the forward model's refusal
         try:
             b_coh(key)
         except KeyError:
@@ -462,8 +465,9 @@ def _skipped(phase, species: list[str], prefix: str) -> Diagnostic:
             f"the overlap test was run."),
         where=[prefix],
         suggestion=(
-            "Nothing was found wrong. To have the comparison, restate the "
-            "phase with a tabulated isotope or element for that site."),
+            "Nothing was found wrong. The comparison needs a length for every "
+            "atom: to have it, run it on a copy of the phase with a tabulated "
+            "element on that site, and keep the phase as it is."),
         value=None)
 
 
