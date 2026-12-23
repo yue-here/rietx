@@ -474,9 +474,8 @@ It needs its own change: stop on convergence, or a count that meets a stated bar
 - `CONTENTS_*` (4) and `LEBAIL_GAP_NOTABLE`: demote after an agent round, since an episode's expected
   answer rests on their sentences. The exchange clause's three and `RESOLUTION_LIMITED_*` (3) with
   `COLLECT_DATA_CONFIDENCE` state a stopping rule, so they need the round too.
-- `MISFIT_ALPHA`, `MISFIT_BIC`, `RIGID_BODY_MISFIT` and its suggestion: demote once #2523 lands. The
-  row already carries p, ΔBIC and the deviations. Its docstring must then say which way a refit short
-  of its optimum biases both numbers, which `fires=None` says today.
+- `MISFIT_ALPHA`, `MISFIT_BIC`, `RIGID_BODY_MISFIT` and its suggestion: removed 2026-12-23 on the
+  branch `wp2018-rigid-body-misfit-field` (WP-2018's log), which follows #2523.
 - `SUGGEST_*` (3): tiered in open PR #2492. `STRAIN_*` (4), `_QUOTABLE_WEIGHT_FRAC` and
   `_GAUSS_NEWTON_ITERATIONS`: open PR #2123 rewrites that fit.
 - `SOFT_MODE_MIN_LOADING`: `RefinementResult.for_pattern` keeps or drops a mode by its listed loadings,

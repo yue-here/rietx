@@ -323,6 +323,17 @@ def test_build_lists_what_the_floor_keeps_out_and_says_when_bic_admits_it():
     assert "converged" not in res.summary and "1 candidate(s) below it" in res.summary
 
 
+def test_build_answers_where_the_residual_is_exactly_zero():
+    """Noise-free data at its answer leave χ² = 0, so no ΔBIC is defined
+    (WP-2018).  The candidate below the floor carries ``None`` and is not
+    counted as one ΔBIC admits."""
+    jac = np.eye(20)[:, :2]
+    res = _build(jac, np.zeros(20), [0], [("still", 1, {})])
+    assert [(pc.path, pc.delta_bic) for pc in res.below_floor] == [("still", None)]
+    assert res.best_or_none() is None and res.summary.startswith("nothing clears")
+    assert "below it" not in res.summary
+
+
 def test_build_absorbed_candidate_never_wins():
     """A candidate the free block can imitate is non-separable, whatever its
     apparent gain — the 1/(1−R²) blow-up must not buy it the top slot."""

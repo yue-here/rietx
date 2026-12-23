@@ -9998,12 +9998,14 @@ class Refinement:
         return split_site_tests(self, data, sites=sites)
 
     def check_rigid_bodies(self, data: PatternData, **kw):
-        """Test each rigid body against the data (``RIGID_BODY_MISFIT``).
+        """Compare each rigid body with its atoms released, on ``data``.
 
         Refits every body as the body and as restrained free atoms, from this
-        fitted state and under this refinement's declarations, and warns where
-        the data reject the template's shape.  Needs a prior :meth:`fit`; not
-        run inside it.  Keywords and the test:
+        fitted state and under this refinement's declarations.  Each row holds
+        Hamilton's ``p_value``, ``delta_bic`` and the ``deviations`` of the
+        released bonds and angles from the template: a small p-value with a
+        positive ΔBIC is a reason to check the template against its source.
+        Needs a prior :meth:`fit`; not run inside it.  Keywords and the test:
         :func:`rietx.report.body_misfit.rigid_body_misfit`.
         """
         from .report.body_misfit import rigid_body_misfit

@@ -5495,17 +5495,6 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "finding, naming the atoms that sit out of its plane, worst first."
         ),
     ),
-    "RIGID_BODY_MISFIT": HelpEntry(
-        title="Data reject a rigid body's shape",
-        description=(
-            "Releasing the body into free atoms, held near the template by restraints, "
-            "fits the data significantly better than the body does. Two independent "
-            "tests agree. The body still converged with sensible errors, so the wrong "
-            "shape went unnoticed. The likeliest cause is the template, such as a wrong "
-            "bond length or atom assignment. Correct the template before you quote the "
-            "body's geometry."
-        ),
-    ),
     "RIGID_BODY_UNSUPPORTED": HelpEntry(
         title="A rigid body motion is not measured",
         description=(

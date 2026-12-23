@@ -3504,7 +3504,6 @@ ROWS: tuple[Row, ...] = (
                   "instrument term"),
         scope=("qpa", "structure", "magnetic")),
     Row("RESTRAINT_TENSION", "code"),
-    Row("RIGID_BODY_MISFIT", "code"),
     Row("RIGID_BODY_UNSUPPORTED", "code", tier=1, ambiguity=1,
         evidence=("arithmetic: a free rigid-body rotation or shift whose Jacobian column is "
                   "zero has no information in the data; fires exactly then (refine.py "
@@ -9640,8 +9639,6 @@ ROWS: tuple[Row, ...] = (
                  "Kept a constant of its own by the maintainer's ruling (2026-11-03), so that a "
                  "change to the FCJ quadrature floor cannot move the report."),
         approved="2026-11-03"),
-    Row("rietx.report.body_misfit.MISFIT_ALPHA", "constant", value=0.001),
-    Row("rietx.report.body_misfit.MISFIT_BIC", "constant", value=10.0),
     Row("rietx.report.distortion.EVEN_EXPONENT", "constant", tier=1, value=4,
         evidence=("symmetry: along a mode with no part invariant under the structure's own "
                   "group the pattern has no first-order term, so dy ~ A^2 and lambda ~ A^4 "
@@ -12922,7 +12919,6 @@ ROWS: tuple[Row, ...] = (
     Row("RESTRAINT_PAIRS_STALE.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence="arithmetic: names the two remedies (the builder that makes the missing rows, or a lower species-pair minimum for a real contact) and picks neither"),
     Row("RESTRAINT_TENSION.suggestion", "suggestion", value=1),
-    Row("RIGID_BODY_MISFIT.suggestion", "suggestion", value=1),
     Row("RIGID_BODY_UNSUPPORTED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=("arithmetic: a zero column carries no information, so holding it loses "
                   "none")),
@@ -13207,8 +13203,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "RESOLUTION_UNCONSTRAINED.suggestion",
     "RESTRAINT_TENSION",
     "RESTRAINT_TENSION.suggestion",
-    "RIGID_BODY_MISFIT",
-    "RIGID_BODY_MISFIT.suggestion",
     "ROUGHNESS_ABSORPTION",
     "ROUGHNESS_ABSORPTION.suggestion",
     "ROUGHNESS_OUTSIDE_REGIME",
@@ -13350,8 +13344,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.refine.STRAIN_FLAG_WIDTH",
     "rietx.refine._CENTROID_SITES_NAMED",
     "rietx.refine._dedup_high_correlations.suggestion",
-    "rietx.report.body_misfit.MISFIT_ALPHA",
-    "rietx.report.body_misfit.MISFIT_BIC",
     "rietx.report.layer0.LAYER0_MATCH_TOL_DEG",
     "rietx.report.layer2.BACKGROUND_INCREASE_CAP",
     "rietx.report.layer2.IMPURITY_SIGMA",
@@ -13575,7 +13567,6 @@ RESPONSE_BASELINE: tuple[str, ...] = (
     "RECIPE_SCHEMA_UNTESTED",
     "RESOLUTION_NOT_POSITIVE",
     "RESTRAINT_TENSION",
-    "RIGID_BODY_MISFIT",
     "RIGID_BODY_UNSUPPORTED",
     "ROUGHNESS_ABSORPTION",
     "ROUGHNESS_OUTSIDE_REGIME",

@@ -1357,3 +1357,7 @@ defaulted to ``None``: ``StrainAnalysis.instrument_y_included``, whether the
 widths read include the instrument's Y, and
 ``StrainAnalysis.instrument_y_refined``, whether that Y was refined on this
 pattern.
+
+Also in 0.64 (WP-2018): ``CandidateGroup.delta_bic`` may be ``None``, where the
+predicted χ² is not positive, and was 0 there.  ``ParameterCandidate.delta_bic``
+and ``CandidateGroup.delta_bic_raw_n``, already optional, are ``None`` there too.
