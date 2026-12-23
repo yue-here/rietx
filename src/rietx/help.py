@@ -1863,7 +1863,7 @@ PEAK_FLAG_HELP: dict[str, HelpEntry] = {
             "on those patterns, not a property of the two flags: in a synthetic sweep "
             "the rule also flagged 16 of 112 real weak lines 0.6-1.0 FWHM below a strong "
             "one (S/L = 0.03). The flag reports it and the line stays usable; exclude it "
-            "with `use_for_indexing=False` if you judge it a tail. Detection judges it on "
+            "by appending `excluded` to its `flags` if you judge it a tail. Detection judges it on "
             "a list it picked; a position you named is never flagged."
         ),
         anchor="theory/profiles.html#finger-cox-jephcoat-axial-divergence",
@@ -3787,13 +3787,12 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         ),
     ),
     "INDEX_ABSTAINED": HelpEntry(
-        title="No cell reached the confidence gate",
+        title="No candidate cell was found",
         description=(
-            "No candidate passed every check needed to name it, or no cell was found in "
-            "the systems searched. The best candidates are listed with the reasons they "
-            "fell short, so you can see what was considered. The abstention is the "
-            "result, and no cell is implied by the ranking. Most reasons are closed by "
-            "better data, and a different search seldom helps."
+            "The search listed no cell in the systems it covered. That is evidence only "
+            "where the search finished: `search_complete` says so for each system. A "
+            "search cut short by its budget, a volume or axis limit below the true cell, "
+            "or too few lines gives the same empty list."
         ),
     ),
     "INDEX_BRAVAIS_AMBIGUOUS": HelpEntry(
@@ -4890,11 +4889,17 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "Several strong reflections carry a line at their Kβ or tungsten position at "
             "one common ratio, so the beam is leaking that line and those lines were "
-            "excluded. The peak list carries the flag and not the size of the leak. For "
-            "that, run `background.diagnose(data, wavelength=...)` and read "
-            "`ContaminationFlag.leak_ratio`: an unfiltered tube sits near 0.14, and a "
-            "filter or monochromator only cuts it. They are excluded and never stripped, "
-            "because stripping redistributes the counting noise."
+            "left out of indexing. The message gives the ratio and how many reflections "
+            "agree on it, and `where` names each line and the reflection it copies. An "
+            "unfiltered tube sits near 0.14 and a filter only cuts it, so a ratio well "
+            "above that suggests real reflections. The wavelength alone decides that a "
+            "tube was used, so a synchrotron tuned near Cu Kα is searched too: declare "
+            "`source.kbeta = \"monochromator\"` for any monochromated beam, then pick the "
+            "peaks again. "
+            "`flag_contamination=False` on `index_pattern`, `pick_peaks` or `fit_peaks` "
+            "keeps every line. The lines are excluded and never stripped, because "
+            "stripping redistributes the counting noise. Only the eight strongest "
+            "reflections are searched for copies."
         ),
         anchor="theory/peak-positions.html#wavelength-scales",
     ),
