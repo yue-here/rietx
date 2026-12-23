@@ -12,7 +12,8 @@ works there with the whole Python API, and offers what it found::
     live.view                      # the 2theta range and the row they are looking at
     live.report()                  # the FitReport of the fit on the person's screen
     p = live.copy_project()        # a Project of your own, at the same step
-    p.refinement.set_vary("phases.*.profile.lor_size", True)
+    p.refinement.use_preset("mccusker_default")      # what a standard fit refines
+    p.refinement.set_vary("phases.*.profile.lor_size", True)      # and one more
     p.fit()
     live.propose(p, "the 2theta tails fit only with it", title="Free the Lorentzian size")
     for reply in live.wait_for_reply():      # a note, or their answer to the proposal

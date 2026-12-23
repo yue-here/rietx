@@ -43,7 +43,6 @@ from ..schemas.pattern import PatternData
 from ..schemas.sequential import SeriesResult, _pattern_name, _rejected
 from ..sequential import (
     DIRECTIONS,
-    REFIT_MODES,
     RUNGS,
     unique_labels,
 )
@@ -62,6 +61,12 @@ CARRY_HELP = (
     "fractions, so this is a control for a parameter that provably must not "
     "chain, not a knob to tune."
 )
+
+#: What a later pattern runs, as ``series.json`` and the page's menu say it,
+#: and the call's ``staged=`` for each.  The stored words are older than the
+#: argument (WP-2341), and a saved series keeps them.
+STAGED_OF: dict[str, bool | None] = {"single": None, "stages": True}
+REFIT_MODES = tuple(STAGED_OF)
 
 #: The setting defaults, in one place so the GET before any PUT and the run agree.
 #: They are WP-0505's measured results and are deliberately not re-litigated in
@@ -325,8 +330,9 @@ def check_settings(carry: Any, refit: Any, direction: Any,
                    held: Any = ()) -> None:
     """Refuse a setting the chain would refuse, in the same words.
 
-    ``REFIT_MODES``/``DIRECTIONS`` are :mod:`rietx.sequential`'s own tuples, so
-    a menu offering a value the validator rejects is not expressible.  The
+    ``DIRECTIONS`` is :mod:`rietx.sequential`'s own tuple and :data:`STAGED_OF`
+    maps every word the menu offers, so a menu offering a value the call
+    rejects is not expressible.  The
     held globs go through :class:`~rietx.schemas.declaration.Declaration`'s
     own validator, so a scoped glob is refused here in the call's words.
     """

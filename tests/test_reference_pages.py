@@ -182,10 +182,10 @@ def test_a_result_type_with_no_lead_raises(monkeypatch):
 
 @pytest.mark.parametrize("pages", [
     {"result-fields.md": ("RefinementResult", "StageResult", "UnmatchedPeak",
-                          "FlankEvidence"),
+                          "TOFUnmatchedPeak", "FlankEvidence"),
      "result-fields-series.md": ("SeriesResult",)},
     {"result-fields.md": ("RefinementResult", "StageResult", "UnmatchedPeak",
-                          "FlankEvidence", "SeriesEntry"),
+                          "TOFUnmatchedPeak", "FlankEvidence", "SeriesEntry"),
      "result-fields-series.md": ("SeriesEntry", "SeriesResult")},
 ], ids=["a type on no page", "a type on two pages"])
 def test_a_result_type_not_on_exactly_one_page_raises(monkeypatch, pages):
@@ -204,6 +204,9 @@ def test_every_preset_has_a_ladder_with_every_stage_and_glob():
 
     text = reference_pages.plan_ladder()
     sections = re.split(r"^## ", text, flags=re.M)[1:]
+    # the family order (WP-2341, A6) closes the page after the presets
+    assert sections[-1].startswith("Family order")
+    sections = sections[:-1]
     heading = [s.splitlines()[0].strip('`') for s in sections]
     assert heading == list(PLAN_PRESETS)
     for name, section in zip(heading, sections):

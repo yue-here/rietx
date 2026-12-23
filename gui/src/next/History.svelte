@@ -48,6 +48,7 @@
     head,
     stamp = 0,
     busy = false,
+    applying = false,
     compared = null,
     say,
     oncompare,
@@ -61,6 +62,9 @@
     /** rises when an agent's proposal adds steps, or is answered */
     stamp?: number;
     busy?: boolean;
+    /** the window's edits are on their way: a step taken now would move what
+     *  they, or the run after them, start from (WP-2378) */
+    applying?: boolean;
     /** the node whose fit is overlaid on the pattern */
     compared?: string | null;
     say: (kind: LineKind, text: string, script?: string | null) => void;
@@ -334,10 +338,10 @@
         title: isHead ? "This is the current state"
           : `Show which values differ from the current state\np.history.diff(${call(node.id)}, ${call(current ?? "")})` },
       "-",
-      { id: "current", label: "Make current", disabled: busy || isHead,
+      { id: "current", label: "Make current", disabled: busy || applying || isHead,
         title: isHead ? "This is the current state"
           : `Make this the working state now\nref.checkout(${call(node.id)})` },
-      { id: "branch", label: "Branch from here…", disabled: busy,
+      { id: "branch", label: "Branch from here…", disabled: busy || applying,
         title: `Make this current and name it: the next run starts a branch here\nref.checkout(${call(node.id)})` },
       "-",
       { id: "name", label: "Name…", disabled: busy,
@@ -427,7 +431,7 @@
     {/each}
     {#if n.id !== current}
       <p class="more">
-        {#if !watch}<button class="ghost" disabled={busy} onclick={() => makeCurrent(n.id)}
+        {#if !watch}<button class="ghost" disabled={busy || applying} onclick={() => makeCurrent(n.id)}
           title={`Make this the working state now\nref.checkout(${call(n.id)})`}>Make current</button>{/if}
         <button class="ghost" onclick={() => openDiff(n)}
           title="Show which values differ from the current state">Compare values…</button>
@@ -552,7 +556,7 @@
   <div class="hnote" role="status">
     <span>{note}</span>
     {#if offer}
-      <button class="ghost" disabled={busy} onclick={() => offer && makeCurrent(offer)}
+      <button class="ghost" disabled={busy || applying} onclick={() => offer && makeCurrent(offer)}
         title={`Make this the working state now\nref.checkout(${call(offer)})`}>Make current</button>
     {/if}
     <button class="ib words" aria-label="Dismiss" onclick={() => (note = "")} title="Dismiss this message">×</button>

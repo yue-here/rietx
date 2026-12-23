@@ -482,7 +482,7 @@ describe("the palette and the keys", () => {
       "Workflow: Series",
       // every command (WP-2214 row 242): the first GUI's that had no home yet,
       // each tab, the File menu's rows and the shown graph's menus
-      "Refine together", "Run indexing", "Show the history", "Show the Text tab",
+      "Refine ticked", "Run plan: this project's plan", "Run indexing", "Show the history", "Show the Text tab",
       "Show the Parameters tab", "Show the Pattern graph", "Edit the instrument…",
       "File: Open…", "File: Save a copy…", "File: Close project",
       "Pattern graph: Show only the data", "Pattern graph: Copy image"]));

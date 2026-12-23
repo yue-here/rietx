@@ -1,4 +1,4 @@
-"""The re-fit of a converged model: one stage in place of the plan (WP-2224).
+"""One stage in place of the plan: a converged model's re-fit, and ``staged=False``.
 
 A staged plan gets a cold model into the right basin, and each stage
 recompiles the peak windows a solve holds frozen.  A model a fit of the same
@@ -7,6 +7,13 @@ answer, so re-walking the stages buys nothing there.  Two callers take that
 step: a series' warm pattern (WP-0505, since v0.5) and a second
 :meth:`~rietx.refine.Refinement.fit` on a converged model (WP-2224).  Both
 collapse the plan here, so the two cannot drift apart.
+
+``staged=`` is the caller's say over it (WP-2341), on every fit alike:
+
+- ``None``, the default, runs the plan in stages, and a re-fit of a converged
+  model in one;
+- ``True`` runs the stages on a re-fit too;
+- ``False`` frees everything in one solve, on a first fit too.
 """
 
 from __future__ import annotations
@@ -15,17 +22,42 @@ from dataclasses import replace
 
 from .staged import RefinementPlan, Stage
 
-#: What ``refit=`` accepts, on :meth:`~rietx.refine.Refinement.fit` and on
-#: :meth:`~rietx.sequential.SequentialRefinement.fit` alike, as data rather than
-#: as literals inside either.  A caller that has to *offer* the choices (the
-#: GUI's series panel, WP-1016) needs the same list this validates against, and
-#: a menu that could disagree with the validator would be a second authority —
-#: the ``capabilities()`` rule at a smaller scale.
-REFIT_MODES = ("single", "stages")
-
 #: The one stage a re-fit runs, by name.  The GUI's status bar reads a run
 #: starting it as a one-stage re-fit (WP-2227), so the name is spelled once.
 WARM_REFIT_STAGE = "warm_refit"
+
+#: The one stage a ``staged=False`` fit runs, by name.
+ALL_AT_ONCE_STAGE = "all_at_once"
+
+#: ``refit=`` was the argument until WP-2341, and chose for a re-fit alone.
+RETIRED_FIT_KEYWORDS = {"refit": "it is staged= now. Pass staged=True for "
+                                 "refit='stages'; refit='single' is the default"}
+
+
+def check_staged(staged: object, plan: object = None) -> None:
+    """Refuse a ``staged=`` that is not one of its three values, or that ``plan`` cannot take.
+
+    ``plan`` is the resolved plan.  One with a stage that fixes
+    (``Stage.turn_off``) has no one-stage form: one stage frees then fixes, and
+    cannot replay a fix that a later stage undid (WP-2208).
+    """
+    if staged is not None and not isinstance(staged, bool):
+        raise ValueError(
+            f"staged takes True, False or None, not {staged!r}: True frees the "
+            "parameters in stages, False frees them all at once, and None (the "
+            "default) uses stages except to repeat a converged fit")
+    fixing = [s.name for s in getattr(plan, "stages", ()) if s.turn_off]
+    if staged is False and fixing:
+        raise ValueError(
+            f"staged=False frees everything at once, and stage {fixing[0]!r} of this "
+            "plan fixes parameters part way (turn_off). Leave staged out to run "
+            "the stages, or drop the turn_off")
+
+
+def _all_at_once(plan: RefinementPlan) -> RefinementPlan:
+    """``plan`` as ``staged=False`` runs it: :func:`_collapse` under its own name."""
+    one = _collapse(plan)
+    return replace(one, stages=[replace(one.stages[0], name=ALL_AT_ONCE_STAGE)])
 
 
 def _collapse(plan: RefinementPlan) -> RefinementPlan:
@@ -36,7 +68,7 @@ def _collapse(plan: RefinementPlan) -> RefinementPlan:
     :meth:`~rietx.sequential.SequentialRefinement.fit` and
     :meth:`~rietx.refine.Refinement.fit` refit such a plan stage by stage.
 
-    The default ``refit="single"`` strategy: with a converged neighbour as the
+    What a re-fit runs by default: with a converged neighbour as the
     starting point the staged turn-on order has already done its job of keeping
     early stages well conditioned, so re-walking it per pattern is mostly
     overhead.  Measured on the round-robin sample-1 series: 904 iterations

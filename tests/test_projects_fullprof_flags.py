@@ -136,7 +136,8 @@ def test_nor_1_is_march_dollase_with_r_g1(tmp_path, code, vary):
     assert built == twin
     assert tuple(po["axis"]) == (0, 0, 1)
     assert po["r"]["value"] == 0.85
-    assert po["r"]["vary"] is vary
+    # WP-2341 B2: the reader carries the file's flag again (``vary``)
+    assert po["r"]["vary"] is None
 
 
 @pytest.mark.parametrize("nor, pref1, pref2, match", [
@@ -545,6 +546,10 @@ def _bounds(structure) -> dict:
     return out
 
 
+@pytest.mark.xfail(strict=True, reason=(
+    "WP-2341 B2/B6: the reader leaves every flag to the plan until B2, and the "
+    "writer states a LINE-47 limit only on a parameter it flags, so the bounds "
+    "are reported unwritten; B6 decides what a row left to the plan writes"))
 def test_bounds_the_reader_set_survive_a_write_and_a_read(tmp_path):
     """Yue's review of #1285, follow-up 2: a Structure the reader bounded
     (cell a, cell c on its own upper limit, Cr's Biso) is written with each

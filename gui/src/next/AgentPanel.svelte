@@ -25,6 +25,7 @@
     stamp,
     head,
     busy = false,
+    applying = false,
     active = false,
     compared = null,
     range = null,
@@ -39,6 +40,9 @@
     stamp: number;
     head: string | null;
     busy?: boolean;
+    /** the window's edits are on their way: a step taken now would move what
+     *  they, or the run after them, start from (WP-2378) */
+    applying?: boolean;
     /** the tab is on screen */
     active?: boolean;
     compared?: string | null;
@@ -390,7 +394,7 @@
               <span class="acts" data-answers={waiting.has(t.tip) ? t.tip : undefined}>
                 <button class="ghost" aria-pressed={compared === t.tip} disabled={busy && compared !== t.tip}
                   title="Overlay the proposed fit on the pattern" onclick={() => compare(t)}>Compare</button>
-                <button class="ghost" disabled={busy || acting} onclick={() => answer(t, "accept")}
+                <button class="ghost" disabled={busy || applying || acting} onclick={() => answer(t, "accept")}
                   title={`Make it the current step\nref.checkout("${t.tip}")`}>Accept</button>
                 {#if waiting.has(t.tip)}
                 <button class="ghost" disabled={acting} onclick={(e) => askWhy(e, t, "decline")}
@@ -401,7 +405,7 @@
               <span class="acts">
                 <button class="ghost" aria-pressed={compared === other(t)} disabled={busy && compared !== other(t)}
                   title="Overlay your own fit on the pattern" onclick={() => compare(t)}>Compare</button>
-                <button class="ghost" disabled={busy || acting} onclick={(e) => askWhy(e, t, "go_back")}
+                <button class="ghost" disabled={busy || applying || acting} onclick={(e) => askWhy(e, t, "go_back")}
                   title={`Return to your own step. The agent's stays in History\nref.checkout("${agent.taken.from}")`}>Go back…</button>
               </span>
             {/if}
