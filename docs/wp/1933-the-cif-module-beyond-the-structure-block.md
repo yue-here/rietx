@@ -172,6 +172,17 @@ and alert lists are in 1319's Context.
 
 ### Inherited
 
+- **2026-12-23, on PR #2474 (Mike's, open), which fixes the entry below: a file that states one item
+  under both its names, with values that really differ, is refused, and the error names both.**
+  *Settled by Claude, and not ruled by Yue,* who had said that day "resolve anything you're sure of,
+  and bring any real decisions to me as full briefs". *Grounds:* the dictionary lists the old name as
+  an alias, so the file states one item twice, and CIF does not allow that. rietx has nothing to pick
+  on, and a wrong cell or group converges with no sign of it. *The alternative:* read the old name,
+  as today, and warn. *Why Yue may want it back:* `docs/rulings.md` (2026-12-22) keeps for him the
+  refusal of a non-magnetic file that `main` reads today, and this is one. None of the 2771 CIFs
+  Mike holds uses the new names for these items. *Asked of Mike in the review:* two statements that
+  mean the same thing are not refused. Examples are operations in another order, `x+1/2` against
+  `1/2+x`, letter case, and a `:1` suffix.
 - **2026-12-19, from the issue triage (#2324): the reader drops every tag gemmi's small-structure builder reads when the file spells it in DDLm, and the symmetry rows give a converged wrong structure.** `structure_from_cif` builds the cell, the sites and the group with `gemmi.make_small_structure_from_block`, which on gemmi 0.7.5 reads the DDL1 names only. The core dictionary (3.3.0, vendored in `tests/data/cif_dictionaries/cif_core.dic`) defines the dotted names and lists the DDL1 ones as their aliases. Dotted names in a CIF 1.1 file are not CIF 2.0, so this WP's non-goal does not fence them (#2240's body files the dotted cell "with CIF 2.0 and C-e"; this entry corrects that to C-e). Checked against the tree at `8b088c85d` on gemmi 0.7.5, with origin-1 diamond (`_space_group_name_H-M_alt 'F d -3 m'`, C at 0,0,0); every row of the issue's table reproduces, and three siblings were found:
   - an origin-1 operator loop under `_space_group_symop.operation_xyz` → `F d -3 m:2`, 16 C a cell where the file means 8, no diagnostic (the DDL1 tag gives `F d -3 m:1`, 8 C);
   - `_space_group.name_Hall 'F 4d 2 3 -1d'` → `F d -3 m:2`, 16 C, no diagnostic (the DDL1 tag gives `:1`);
