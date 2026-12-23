@@ -2830,7 +2830,8 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
             if fallback:
                 way_out = "" if tie_to_parent else (
                     f"Passing nuclear_group={used!r} yourself states the same "
-                    f"child and also unties it. ")
+                    f"child and also unties it: its cell and Biso then "
+                    f"refine. ")
                 caveats.append(
                     f"class {index}: the parent's own group cannot state "
                     f"this class in the magnetic cell (for example a k that "
@@ -2880,9 +2881,9 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
                                "nuclear_group='magnetic' for these "
                                "classes; passing nuclear_group='magnetic' "
                                "yourself ranks the identical child untied, "
-                               "and at a k the parent's group can state it "
-                               "also lowers the nuclear group of those "
-                               "classes."))))
+                               "so its cell and Biso refine. At a k the "
+                               "parent's group can state, that also lowers "
+                               "the nuclear group of those classes."))))
         return child_structure, extra
 
     fits_moment: dict[tuple, bool] = {}
