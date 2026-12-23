@@ -162,8 +162,10 @@ approval. Candidates, from what rietx already has:
   the Rietveld case, where the structure fixes the missing intensity. #1843 fits the Le Bail
   intensity of an off-data line that is already listed, and #2532 changes a stage's movement slack.
   Neither lists more lines. PR #1577 measured the same constant for WP-2017 group P on SRM 660c,
-  FAP, cpd-1a and NAC, found at most 0.19σ and 0.06 esd, and asks the maintainer which bar decides
-  (its question 35). The neutron patterns below are the new evidence for that question.
+  FAP, cpd-1a and NAC. It found at most 0.19σ and 0.06 esd, and settled its question 35: the
+  answer's move decides, against a bar of 0.1 plain esd, with the σ beside it. By that bar 0.5°
+  passes on its four families. It fails here on seven of the 16 settled refits below, and on the
+  Ba₂FeSbSe₅ ramp.
 
   *How often* (macOS arm64, `[dev]`, compiled tier on). The end states of the 183 Rietveld fits that
   the constant-wavelength acceptance tests (indexing's left out) and four real-data series and
@@ -206,8 +208,13 @@ approval. Candidates, from what rietx already has:
 
   *A width-aware margin, tried in a scratch copy.* A line is listed when its own window, the one the
   compile already sizes, reaches the data. The margin never falls below 0.5°. On the same fits the
-  largest missing tail falls from 5.0σ to 0.12σ. The list grows by a median 7 % (at most 58 %) and
-  the window points by 0.9 % (at most 23 %). `bench_refinement.py`, three interleaved rounds:
+  largest missing tail falls from 5.0σ to 0.16σ (LaMnO₃). The list grows by a median 1.8 % (at most
+  21 %) and the window points by 0.9 % (at most 23 %). At the 1e-3 closing windows it grows far
+  more, 1772 to 3068 lines on `bigcell`. The first trial took the last angle whose window reaches
+  the data. tan θ diverges at 180°, so it listed FAP to 180° (437 lines) where the reach that is
+  contiguous from the data end needs 340. The numbers here are the contiguous reach's. The timings
+  are the first trial's, whose lists are never shorter, over three interleaved rounds of
+  `bench_refinement.py`:
 
   | Case | 0.5° | Width-aware |
   |---|---|---|
@@ -222,8 +229,11 @@ approval. Candidates, from what rietx already has:
   iron's Biso held and corundum at 69.2 wt %, with and without the closing stage.
 
   *Why Rietveld only.* In a structure-free fit each added line is a free intensity on a sliver of
-  data. FAP's Le Bail cell moved 3.0 esd (a) away from its Pawley cell when the wider list applied
-  there too. That half belongs to #1843's rule.
+  data. On FAP the contiguous list moves the Le Bail cell by 0.5 esd and leaves the Pawley cell
+  where it was. The first trial's list to 180° moved the Le Bail cell by 3.0 esd. That half belongs
+  to #1843's rule. **The compile's mode does not say which kind a fit is.** `SolveCost.from_pawley`
+  compiles in Rietveld mode and then frees every intensity, so it must ask for the 0.5° list by
+  name.
 
   *Practice.* `docs/practice.md` § Reflections past the fitted range has it. FullProf's margin above
   the range scales with the width (3 × `Wdt` × FWHM). TOPAS's is a fixed 0.5° the user can set.
@@ -233,23 +243,63 @@ approval. Candidates, from what rietx already has:
   *Kind, and recommendation.* An arithmetic setting under Rule 5 (*Arithmetic accuracy*), and Rule
   1's first kind for a Rietveld phase: the structure fixes the line and its tail, so the data are
   not asked. A competent refiner could object only in a structure-free fit. Build the width-aware
-  list for Rietveld phases, floor 0.5°, leaving structure-free lists alone.
+  list for Rietveld phases, floor 0.5°, the reach contiguous from the data end, leaving
+  structure-free lists and the solve cost alone.
 
-  *What it would move.* 118 of 182 of these fits change a digit. In the acceptance suites and
-  thirteen neighbouring files 11 of 554 tests fail, every one passing on main: the two strict xfails
-  of `test_reflection_margin_meets_the_bar` now pass; two rows of
-  `test_each_stage_moves_its_peaks_inside_its_slack_or_refits` read lines off the range; one neutron
-  width pin moves by 8e-6; two roughness-seed rows of `test_seed_invariance.py` miss their bar
-  (0.015 esd against 0.01, and 0.46 against 0.1 on corundum, not traced); the runaway of
-  `test_the_hostile_pairs_runaway_reports_its_stale_windows` no longer runs away; and three FAP rows
-  of `test_solve_cost.py` break an identity (not traced).
+  *What it would move.* 117 of 182 of these fits change a digit. In the acceptance suites and
+  thirteen neighbouring files 8 of 555 tests fail, every one passing on main. The two strict xfails
+  of `test_reflection_margin_meets_the_bar` now pass. One neutron width pin moves by 8e-6. The
+  runaway of `test_the_hostile_pairs_runaway_reports_its_stale_windows` no longer runs away. The
+  other four are traced here, with a fifth that the first trial failed.
+
+  *The three FAP rows of `test_texture_floor_and_value_against_a_cost_rebuilt_at_r`.* The quantity
+  is `chi2_floor`, the χ² left with every intensity free. It must not depend on the March-Dollase r,
+  and it reads 241154.03, 241130.87 and 241071.38 for the three starting textures against 241071.06
+  rebuilt at r = 0.6. At 0.5° all read 242801.71. The added lines enter the solve with columns down
+  to 3e-7 of the largest. `lstsq` cuts directions on the unscaled matrix, so r decides how many it
+  keeps (rank 227 or 231). A plain 20° margin fails the same way (241653.12 against 241459.84). With
+  the columns scaled to unit norm and a cut of 1e-8 the floor is 239813.3116 at every r. So it is
+  the solve cost's own weakness, which a longer list exposes.
+
+  *`test_the_roughness_seed_does_not_change_the_answer` (FAP).* The two starts' scales, 0.00129856
+  and 0.00130117, differ by 0.013 of an esd against a bar of 0.01. On main they differ by 0.006. A
+  plain 20° margin gives the same digits as the contiguous reach. Both starts stop just short of one
+  minimum. With the last stage at `ftol` 1e-13 they agree to 8e-5 esd.
+
+  *`test_the_pitschke_start_picks_between_two_answers_on_corundum`.* The first trial failed it by
+  0.46 esd and the contiguous reach passes it, but rounding decides. Over 12 changes of the starting
+  w by 1e-14 it fails 0 times at 0.5°, 4 times with the contiguous reach and 12 times at 20°. In a
+  failing run the shipped start stalls after about 106 evaluations with roughness off and reports
+  `converged`. Its scale is 0.0027134, against 0.0027208 for the same model from c = 0. A tighter
+  `ftol` does not free it. Refitted without the roughness block, both ends reach one minimum within
+  0.003 esd. It is a solver stall, near WP-2412's subject, and its cause was not traced further.
+
+  *Do two starts freeze different lists?* Not in these rows. Both starts compile the same list at
+  every stage, and the 20° margin, whose list does not depend on the widths, fails both. Starts that
+  differ in width do. Six fits were started at 0.7 and 1.4 times their widths. After one stage the
+  lists differ on five (LaMnO₃ 285 and 296 lines). After a second they agree on four. Sample 4 keeps
+  201 and 206, and FAP 341 and 340. In both the two starts end at widths 4 to 12 esd apart, and at
+  0.5° too. The gap between the two starts after two stages, the largest over scale, Biso, cell,
+  coordinates and `profile.x`, in plain esd:
+
+  | Fit | 0.5° | Contiguous reach | 20° |
+  |---|---|---|---|
+  | LaMnO₃ | 0.013 | 0.021 | 0.024 |
+  | PbSO₄ neutron | 0.054 | 0.032 | 0.032 |
+  | Ba₆Co₆ClO₁₆ | 0.056 | 0.057 | 0.057 |
+  | FAP | 0.78 | 0.78 | 0.78 |
+  | corundum | 1.06 | 1.05 | 1.05 |
+  | CPD sample 4 | 2.64 | 2.65 | 2.64 |
+
+  A staged plan already recompiles at each stage, so no other way of sizing the list is needed.
+  Sizing it from the closing stage's windows would lengthen it and would not repair either row.
 
   *Task, waiting on the maintainer.* It changes a default for every Rietveld fit and reopens his
-  ruling of 2026-10-22 (keep 0.5° until WP-2017's second pass), so it goes to him with #1577's
-  question 35. If yes: after #1843, #2532 and #1577 merge, since all three edit `forward.py` or this
-  constant's audit row, build it in `compile_model`, trace the `test_solve_cost.py` rows, add the
-  ceria case as a test and re-pin in one change. Scripts and tables:
-  `~/.cache/ghostshift/rietx/issue-2531/` (scratch).
+  ruling of 2026-10-22 (keep 0.5° until WP-2017's second pass). If yes: after #1843, #2532 and #1577
+  merge, since all three edit `forward.py` or this constant's audit row, build it in
+  `compile_model`, keep the solve cost on the 0.5° list, tighten the FAP seed row's last stage,
+  settle the corundum stall, add the ceria case as a test and re-pin in one change. Scripts and
+  tables: `~/.cache/ghostshift/rietx/issue-2531/` (scratch).
 
 ## Non-goals
 
