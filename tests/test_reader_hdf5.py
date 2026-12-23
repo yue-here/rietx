@@ -624,7 +624,7 @@ def test_a_declared_flight_time_axis_is_read_with_the_basis_unknown(tmp_path):
     ("counts/(us)", "density"), ("counts per (microsecond)", "density"),
     ("counts microsecond^-1", "density"), ("counts µs⁻¹", "density"),
     ("counts.us**-1", "density"), ("counts/㎲", "density"),
-    ("Counts per microAmp.hour", "counts")])
+    ("Counts per channel", "counts")])
 def test_a_stated_signal_unit_sets_the_basis(units, basis, tmp_path):
     """The signal's ``@units`` is read as ``xy``'s y unit is
     (``base.basis_from_unit``): a count per µs is a density, any other count
