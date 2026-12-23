@@ -305,6 +305,33 @@ def test_a_sparse_h_is_preconditioned_to_the_dense_minimiser():
     assert _model(H.toarray(), g, y) < 0.0
 
 
+@pytest.mark.parametrize("wrong", [0, 3, None])
+def test_a_start_reaches_the_cold_answer(wrong):
+    """WP-2315: ``start`` guesses the active set, so it moves the walk and not
+    the answer, from the right set, from one three variables off and from
+    every variable held."""
+    H, g, lo, hi = _banded_box_qp()
+    y_cold, side_cold = bccg.projected_cg(H, g, lo, hi)
+    start = np.full(len(g), -1, dtype=np.int8) if wrong is None else side_cold.copy()
+    if wrong:
+        flip = np.random.default_rng(0).choice(len(g), wrong, replace=False)
+        start[flip] = np.where(start[flip] == 0, -1, 0)
+    y, side = bccg.projected_cg(H, g, lo, hi, start=start)
+    assert np.array_equal(side, side_cold)
+    np.testing.assert_allclose(y, y_cold, rtol=0.0,
+                               atol=1e-9 * float(np.max(np.abs(y_cold))))
+
+
+def test_a_start_that_does_not_settle_is_the_cold_solve_bit_for_bit():
+    """A start can lie above the model's value at 0, so a walk from it that
+    the budget cuts short is dropped, never returned as a step."""
+    H, g, lo, hi = _banded_box_qp()
+    cold = bccg.projected_cg(H, g, lo, hi, budget=3)
+    warm = bccg.projected_cg(H, g, lo, hi, budget=3,
+                             start=np.full(len(g), -1, dtype=np.int8))
+    assert all(np.array_equal(p, q) for p, q in zip(cold, warm))
+
+
 def test_a_failed_factorisation_falls_back_to_plain_cg(monkeypatch):
     """A factor that cannot be built leaves the CG unpreconditioned, and the
     solve still reaches the same minimiser."""

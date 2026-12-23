@@ -3548,6 +3548,28 @@ CLAIMS: tuple[Claim, ...] = (
     ),
     Claim(
         "test_acceptance_pbso4_round_robin",
+        "test_the_anisotropic_betas_against_table9",
+        "pbso4_rr", ("characterisation",),
+        "the neutron fit with every atom anisotropic puts 18 of Hill's 22 "
+        "beta_ij inside the range six participants reported, the four others "
+        "named in the test; with the physical axial model all 22 are inside",
+        reference="Hill (1992) Table 9 p. 604: the range over six anisotropic "
+                  "neutron refinements, each beta_ij = 2 pi^2 a*_i a*_j U_ij "
+                  "(the exponent of Miyake et al. 1978, whose values are the "
+                  "table's single-crystal column).  The participants' protocols "
+                  "varied, so the comparison is a characterisation.  Five "
+                  "ranges span both signs and test little beyond the size.  "
+                  "The single-crystal values were measured on another crystal, "
+                  "so under Rule 2 they validate nothing about this specimen: "
+                  "printed beside each row, never asserted",
+        measured="no axial term: Rwp 3.23 %, GoF 1.67, Pb b11, S b11, S b22 and "
+                 "O3 b13 above the range by 0.00015, 0.00004, 0.00036 and "
+                 "0.00009 (0.04-0.4 esd); axial: Rwp 2.24 %, GoF 1.16, nearest "
+                 "end Pb b13 at 0.00004 (0.2 esd)",
+        diagnostics=("!ADP_NOT_POSITIVE_DEFINITE",),
+    ),
+    Claim(
+        "test_acceptance_pbso4_round_robin",
         "test_the_joint_fit_finds_the_wavelength_hill_back_calculated",
         "pbso4_rr", ("characterisation",),
         "a joint neutron + X-ray fit with the X-ray wavelength held and the "
@@ -4032,7 +4054,9 @@ SUITE_INTROS: dict[str, str] = {
         "mean.  Two of Hill's qualitative findings ride on top: a physical "
         "axial model raises the neutron cell toward the X-ray cell, and a "
         "joint fit measures the neutron wavelength above the nominal 1.909 A, "
-        "where Hill's cells put it.  No esd is compared with the spread: "
+        "where Hill's cells put it.  The neutron arm is repeated with every "
+        "atom anisotropic, its 22 beta_ij read against the range of the six "
+        "participants who did the same (Table 9, WP-2325).  No esd is compared with the spread: "
         "Hill's spread is one dataset refined many ways, not replicate "
         "measurements."
     ),

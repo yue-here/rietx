@@ -13,7 +13,7 @@ import numpy as np
 import pytest
 from scipy.optimize import least_squares as scipy_lsq
 
-from rietx.optimize import lm
+from rietx.optimize import bccg, lm
 
 
 # ----------------------------------------------------------------------
@@ -456,9 +456,8 @@ def test_a_step_that_crosses_no_row_is_the_box_step_bit_for_bit(monkeypatch):
     for blocks in ([], [far]):
         steps, trials = [], []
 
-        def spy(A, b, lam, x, lo_, hi_, *, n_rows, scale=None, check=None):
-            step, side = real(A, b, lam, x, lo_, hi_, n_rows=n_rows, scale=scale,
-                              check=check)
+        def spy(A, b, lam, x, lo_, hi_, **kwargs):
+            step, side = real(A, b, lam, x, lo_, hi_, **kwargs)
             landed = np.where(side < 0, lo_, np.where(side > 0, hi_,
                                                       np.clip(x + step, lo_, hi_)))
             steps.append(landed)
@@ -680,12 +679,14 @@ def test_the_block_step_is_the_dense_step_to_rounding(monkeypatch, seed, lam, as
 
 @pytest.mark.parametrize("as_sparse", [False, True])
 @pytest.mark.parametrize("seed, pair", [(1, 1e-4), (2, 1e-4), (0, 1e-6), (1, 1e-6)])
-def test_a_nearly_singular_block_step_is_the_dense_step_or_none(seed, pair, as_sparse):
+def test_a_nearly_singular_block_step_is_optimal_and_the_dense_step_to_1e7(seed, pair, as_sparse):
     """At λ = 0 on nearly coincident peaks the re-check's CG stops at its
     tolerance, and it agreed with guesses whose face solution left the box by
     1e2-1e5 or held intensities whose gradient pointed into it.  The block
-    route certifies only what is a rounding, so the step is the dense
-    route's to rounding whichever route took it."""
+    route certifies only what is a rounding, so the step meets the model's
+    optimality conditions whichever route took it.  The dense route's own
+    answer misses them by up to 3e-7 at a separation of 1e-6, the curvature it
+    gives a flat direction, so the two steps are compared at that size."""
     A, b, lam, x, lo, hi, rows, side, m = _pawley_crossing_problem(
         seed, as_sparse=as_sparse, lam=0.0, pair=pair, level=(0.5, 1.0))
     dense, dense_side = lm._solve_constrained_step(A, b, lam, x, lo, hi, [rows],
@@ -694,8 +695,232 @@ def test_a_nearly_singular_block_step_is_the_dense_step_or_none(seed, pair, as_s
                                                    n_rows=m, box_side=side)
     assert np.array_equal(block_side, dense_side)
     np.testing.assert_allclose(block, dense, rtol=0.0,
-                               atol=1e-9 * float(np.max(np.abs(dense))))
+                               atol=1e-7 * float(np.max(np.abs(dense))))
+    assert _intensity_kkt(A, b, block, block_side) < 1e-12
     assert float(np.min(x[4:] + block[4:])) > -1e-9
+
+
+def _intensity_kkt(A, b, step, side):
+    """The largest breach of the optimality conditions over the columns no row
+    reaches, in the equilibrated variable: a free one's gradient is zero and
+    one held on its zero floor pushes outward."""
+    d = np.sqrt(A.diagonal())
+    grad, held = ((A @ step - b) / d)[4:], side[4:]
+    return max(float(np.max(np.abs(grad[held == 0]))),
+               float(np.max(-grad[held < 0], initial=0.0)))
+
+
+@pytest.mark.parametrize("as_sparse", [False, True])
+@pytest.mark.parametrize("seed", [3, 4, 5])
+def test_coincident_reflections_do_not_need_the_dense_route(monkeypatch, seed, as_sparse):
+    """WP-2315: two reflections at one position make the intensity block
+    singular at λ = 0, which is where the shift test solves.  The proximal
+    passes take that step, and the dense route, minutes a fit on a large cell,
+    does not run.  The model has a line of minimisers there, so the two steps
+    may split a pair differently, but the model value and ΔᵀAΔ, the shift
+    test's reading, are one number for all of them.  A dense A's reading is
+    per parameter, and it agrees too: a flat direction carries no esd, and no
+    pass steps along it."""
+    A, b, lam, x, lo, hi, rows, side, m = _pawley_crossing_problem(
+        seed, as_sparse=as_sparse, lam=0.0, pair=0.0, level=(0.5, 1.0))
+    dense, _ = lm._solve_constrained_step(A, b, lam, x, lo, hi, [rows], n_rows=m)
+    solved = []
+    real = lm._least_squares_inequalities
+
+    def lsi(H, g, *a, **k):
+        solved.append(len(g))
+        return real(H, g, *a, **k)
+
+    monkeypatch.setattr(lm, "_least_squares_inequalities", lsi)
+    step, step_side = lm._solve_constrained_step(A, b, lam, x, lo, hi, [rows],
+                                                 n_rows=m, box_side=side)
+    assert solved and max(solved) == 4, "the dense route ran"
+    # the stop: the miss is under bccg._PCG_TOL of the gradient's norm
+    scale = float(np.linalg.norm(b / np.sqrt(A.diagonal())))
+    assert _intensity_kkt(A, b, step, step_side) < 1e-10 * scale
+    assert float(np.min(rows.slack(x + step))) > -1e-9
+    assert float(np.min(x[4:] + step[4:])) > -1e-9
+
+    def model(s):
+        return 0.5 * float(s @ (A @ s)) - float(b @ s)
+
+    assert model(step) <= model(dense) + 1e-12 * abs(model(dense))
+    assert float(step @ (A @ step)) == pytest.approx(float(dense @ (A @ dense)), rel=1e-6)
+    shifts = [lm._max_shift_over_esd(A, s, 1.0e3, n_dof=700) for s in (step, dense)]
+    assert shifts[0] == pytest.approx(shifts[1], rel=1e-3)
+
+
+@pytest.mark.parametrize("as_sparse", [False, True])
+@pytest.mark.parametrize("pair", [0.0, 1e-6, None])
+def test_a_started_constrained_solve_reads_the_same_shift(as_sparse, pair):
+    """The start guesses the constrained solve's bounds too, on a sparse A.  A
+    guess that holds one of two coincident reflections may split them
+    differently, and the shift test's reading must not see it.  A dense A,
+    read per parameter, ignores the start."""
+    A, b, lam, x, lo, hi, rows, side, m = _pawley_crossing_problem(
+        3, as_sparse=as_sparse, lam=0.0, pair=pair, level=(0.5, 1.0))
+    kw = dict(n_rows=m, scale=None, check=None)
+    cold, cold_side, crossed = lm._trial_step(A, b, lam, x, lo, hi, [rows], **kw)
+    assert crossed
+    start = cold_side.copy()
+    start[4::2] = np.where(start[4::2] == 0, -1, start[4::2])
+    warm, _, _ = lm._trial_step(A, b, lam, x, lo, hi, [rows], start=start, **kw)
+    if not as_sparse:
+        assert np.array_equal(warm, cold)
+    # sparse at any size the driver reads this way: √(ΔᵀAΔ)
+    assert lm._max_shift_over_esd(A, warm, 1.0e3, n_dof=700) == pytest.approx(
+        lm._max_shift_over_esd(A, cold, 1.0e3, n_dof=700), rel=1e-6)
+
+
+@pytest.mark.parametrize("shifts, passes", [
+    (tuple(10.0 ** -(k / 2) for k in range(2, 17)), 40), (lm._PROXIMAL_SHIFTS[:6], 40),
+    (lm._PROXIMAL_SHIFTS, 200), (lm._PROXIMAL_SHIFTS, 1)])
+@pytest.mark.parametrize("pair", [0.0, 1e-6])
+def test_the_proximal_schedule_moves_cost_alone(monkeypatch, shifts, passes, pair):
+    """The answer is certified on the unshifted model, so another schedule or
+    cap (1 leaves the step to the dense route) reaches the same model value,
+    ΔᵀAΔ and answer.
+
+    Two coincident reflections (``pair`` 0) are one column twice, so the
+    answer is their sum.  A member held on its floor feels its partner's
+    gradient, which is zero while the partner is free: held or free there is a
+    rounding, and Windows and a Mac nudged by 1e-14 read it both ways.  What
+    the data decide is which positions are held whole (gradient 1e-2 and up)
+    and each position's sum, compared here in its esd.  Apart by 1e-6 the
+    minimiser is one point, and the active set is compared itself."""
+    A, b, lam, x, lo, hi, rows, side, m = _pawley_crossing_problem(
+        3 if pair == 0.0 else 1, as_sparse=True, lam=0.0, pair=pair, level=(0.5, 1.0))
+
+    def solve():
+        step, on = lm._solve_constrained_step(A, b, lam, x, lo, hi, [rows], n_rows=m,
+                                              box_side=side)
+        q = float(step @ (A @ step))
+        return step, on, 0.5 * q - float(b @ step), q
+
+    step, on, model, q = solve()
+    monkeypatch.setattr(lm, "_PROXIMAL_SHIFTS", shifts)
+    monkeypatch.setattr(lm, "_PROXIMAL_PASSES", passes)
+    other, other_on, other_model, other_q = solve()
+    if pair == 0.0:
+        whole = (on[4::2] != 0) & (on[5::2] != 0)
+        assert np.array_equal((other_on[4::2] != 0) & (other_on[5::2] != 0), whole)
+        assert np.count_nonzero(whole) > 5
+        # the same problem with one column a position; the data's σ is 10
+        one = np.r_[0:4, 4 + 2 * np.flatnonzero(~whole)]
+        esd = 10.0 * np.sqrt(np.diag(np.linalg.inv(A.toarray()[np.ix_(one, one)])))
+        moved = other - step
+        moved[4::2] += moved[5::2]
+        assert float(np.max(np.abs(moved[one]) / esd)) < 1e-6
+    else:
+        assert np.array_equal(other_on, on)
+    assert other_model == pytest.approx(model, rel=1e-9)
+    assert other_q == pytest.approx(q, rel=1e-6)
+
+
+@pytest.mark.parametrize("as_sparse", [False, True])
+def test_a_zero_column_beside_coincident_reflections(monkeypatch, as_sparse):
+    """WP-2412's column of exact zeros meets WP-2315's proximal passes: the
+    passes settle, that intensity takes no step from any of them, and the
+    undamped box solve still starts from the bounds it was given."""
+    from scipy import sparse
+
+    A, b, lam, x, lo, hi, rows, side, m = _pawley_crossing_problem(
+        3, as_sparse=False, lam=0.0, pair=0.0, level=(0.5, 1.0))
+    gone = 4 + 2 * int(np.flatnonzero((x[4::2] > 0.0) & (x[5::2] > 0.0))[0])
+    A[gone], A[:, gone], b[gone] = 0.0, 0.0, 0.0
+    if as_sparse:
+        A = sparse.csr_matrix(A)
+    starts, real = [], bccg.projected_cg
+
+    def cg(*a, start=None, **k):
+        starts.append(start)
+        return real(*a, start=start, **k)
+
+    box, side = lm._solve_step(A, b, lam, x, lo, hi, n_rows=m)
+    monkeypatch.setattr(bccg, "projected_cg", cg)
+    again, _ = lm._solve_step(A, b, lam, x, lo, hi, n_rows=m, start=side)
+    expected = np.delete(side, gone) if as_sparse else None
+    assert len(starts) == 1 and np.array_equal(starts[0], expected)
+    assert again[gone] == 0.0
+
+    passes, block = [], lm._block_step
+
+    def spy(A, lam, *a, **k):
+        passes.append(lam)
+        return block(A, lam, *a, **k)
+
+    monkeypatch.setattr(lm, "_block_step", spy)
+    solved, lsi = [], lm._least_squares_inequalities
+    monkeypatch.setattr(lm, "_least_squares_inequalities",
+                        lambda H, *a, **k: solved.append(len(H)) or lsi(H, *a, **k))
+    step, on = lm._solve_constrained_step(A, b, lam, x, lo, hi, [rows], n_rows=m,
+                                          box_side=side)
+    assert max(passes) > 0.0 and max(solved) == 4, "the proximal route takes the step"
+    assert step[gone] == 0.0 and on[gone] == 0
+    dense, _ = lm._solve_constrained_step(A, b, lam, x, lo, hi, [rows], n_rows=m)
+    assert float(step @ (A @ step)) == pytest.approx(float(dense @ (A @ dense)), rel=1e-6)
+    assert float(b @ step) == pytest.approx(float(b @ dense), rel=1e-6)
+
+
+def test_the_undamped_solve_starts_from_the_last_ones_bounds(monkeypatch):
+    """WP-2315: past the first iteration the shift test's undamped solve is
+    read and never taken, and it starts from the bounds the last one ended on.
+    λ = 0, whose undamped solve is the trial step itself, starts cold, so
+    every point the fit visits is bit-identical without the start."""
+    from scipy import sparse
+
+    n = lm.BVLS_MAX_COLUMNS + 30
+    rng = np.random.default_rng(0)
+    t = np.linspace(0.0, 1.0, 1200)
+    centres = np.sort(rng.uniform(0.02, 0.98, n - 1))
+    truth = np.where(rng.random(n - 1) < 0.4, 0.0, rng.uniform(0.2, 1.0, n - 1))
+
+    def peaks(width):
+        return np.exp(-((t[:, None] - centres[None, :]) / width) ** 2)
+
+    y = peaks(0.004) @ truth + 0.02 * rng.standard_normal(len(t))
+
+    def residual(p):
+        return peaks(p[0]) @ p[1:] - y
+
+    def jacobian(p):
+        G = peaks(p[0])
+        u = (t[:, None] - centres[None, :]) ** 2 * 2.0 / p[0] ** 3
+        return np.column_stack([(G * u) @ p[1:], G])
+
+    def normal(J, r):
+        return sparse.csr_matrix(J.T @ J), -(J.T @ r)
+
+    real = lm._solve_step
+    starts = []
+
+    def fit(warm):
+        visited = []
+
+        def spy(A, b, lam, *a, start=None, **k):
+            if warm:
+                starts.append((lam, start is not None))
+            return real(A, b, lam, *a, start=start if warm else None, **k)
+
+        monkeypatch.setattr(lm, "_solve_step", spy)
+        lo = np.concatenate([[1e-4], np.zeros(n - 1)])
+        out = lm.minimize(residual, jacobian, np.concatenate([[0.0045], np.full(n - 1, 0.5)]),
+                          lo=lo, hi=np.full(n, np.inf), normal_equations=normal,
+                          shift_tol=1e-3,
+                          on_trial=lambda x, *rest: visited.append(x.copy()))
+        return out, visited
+
+    out, visited = fit(True)
+    cold, cold_visited = fit(False)
+    assert any(warm for _, warm in starts), "no solve was given a start"
+    # an undamped solve followed by another is the step the fit took
+    taken = [i for i in range(len(starts) - 1) if starts[i][0] == starts[i + 1][0] == 0.0]
+    assert len(taken) >= 2 and not any(starts[i][1] for i in taken)
+    assert not any(warm for lam, warm in starts if lam > 0.0)
+    assert out.termination == "shift_over_esd" and np.any(out.x[1:] == 0.0)
+    assert len(visited) == len(cold_visited)
+    assert all(np.array_equal(p, q) for p, q in zip(visited, cold_visited))
+    assert out.gauss_newton_shift == pytest.approx(cold.gauss_newton_shift, rel=1e-6)
 
 
 @pytest.mark.parametrize("as_sparse", [False, True])
@@ -741,24 +966,31 @@ def test_a_failed_guess_is_followed_by_its_flipped_signs(monkeypatch, seed, lam,
 def test_a_guess_the_recheck_returns_to_is_not_solved_again(monkeypatch, seed, pair):
     """A pass is a function of its guess alone, so a guess the projected CG
     returns to would repeat its passes to the cap.  On these nearly
-    coincident pairs at λ = 0 the re-check returns to one, and the dense
-    route takes the step at once, bit for bit."""
+    coincident pairs at λ = 0 the re-check returns to one, and the proximal
+    passes take the step, no problem in the rows' columns solved twice."""
     A, b, lam, x, lo, hi, rows, side, m = _pawley_crossing_problem(
         seed, as_sparse=True, lam=0.0, pair=pair, level=(0.5, 1.0))
-    dense = lm._solve_constrained_step(A, b, lam, x, lo, hi, [rows], n_rows=m)
-    seen = []
+    dense, dense_side = lm._solve_constrained_step(A, b, lam, x, lo, hi, [rows],
+                                                   n_rows=m)
+    seen, dense_calls = [], []
     real = lm._least_squares_inequalities
 
     def lsi(H, g, *a, **k):
         if len(g) == 4:                 # a block pass, not the dense route
             seen.append(np.asarray(H).tobytes() + g.tobytes())
+        else:
+            dense_calls.append(1)
         return real(H, g, *a, **k)
 
     monkeypatch.setattr(lm, "_least_squares_inequalities", lsi)
-    block = lm._solve_constrained_step(A, b, lam, x, lo, hi, [rows], n_rows=m,
-                                       box_side=side)
+    block, block_side = lm._solve_constrained_step(A, b, lam, x, lo, hi, [rows],
+                                                   n_rows=m, box_side=side)
     assert seen and len(seen) == len(set(seen)), "a guess was solved twice"
-    assert all(np.array_equal(p, q) for p, q in zip(dense, block))
+    assert not dense_calls
+    assert np.array_equal(block_side, dense_side)
+    assert _intensity_kkt(A, b, block, block_side) < 1e-12
+    np.testing.assert_allclose(block, dense, rtol=0.0,
+                               atol=1e-7 * float(np.max(np.abs(dense))))
 
 
 @pytest.mark.parametrize("as_sparse", [False, True])
