@@ -292,9 +292,11 @@ and the carried Pawley chain within 0.1 esd of its closing-stage answer.
   `test_lebail_alternation.py::test_the_state_the_loop_keeps_is_the_state_a_hand_loop_would_continue_from`
   starts 2 % off on purpose and wanders. It ran past an hour here without ending. Its first fit alone,
   started on both trees together on a loaded machine, ended on main in 688 s (pass 1 of 2 kept, Rwp 90.6 %
-  then 115.7 %). On this branch it was still running past 1840 s. The branch holds up to seven off-data
-  peaks there and its cell takes another path (4.184 and 3.883 Å at the runs main spent at 4.625 and
-  3.952 Å). Whether the time is that path or a dearer partition is unmeasured.
+  then 115.7 %). On this branch it ended in 1907 s (pass 3 of 4 kept,
+  Rwp 171.0, 138.5, 120.8, then 150.6 %). Neither answer is a fit. The branch took twice the passes, and
+  477 s a pass against 344 s. It holds up to seven off-data peaks there and its cell takes another path.
+  Whether a pass is dearer for the path or for the held peaks is unmeasured, and the row's own assertion,
+  that a second fit continues from the kept pass, has not been reached on this branch.
   `python -m tests.reader_output`: no change. Trial merge with
   `rehearsal/s1-final-trial` (b97a654ad): no conflict. No pinned number moved in what has run.
 
