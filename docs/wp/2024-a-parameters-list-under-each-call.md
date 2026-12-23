@@ -129,7 +129,7 @@ WP-2025 and WP-2026 then write the rest without deciding anything.
   so no `RETIRED` entry is owed. WP-2025's Priority line and `### Inherited` say so too. The trimmed sentences are WP-2025's to restore, with room now.
 - [x] The Refinement section's 18 calls written (71 parameters), their entries out of the baseline;
   help.py-owned arguments linked or generated, never restated
-- [ ] Tests (above) green; the manual builds `-W`; looked at in chromium, both themes, 390 px
+- [x] Tests (above) green; the manual builds `-W`; looked at in chromium, both themes, 390 px (the look: review of #1622, 2026-12-23, `reference/api.html` at 390 and 1280 px)
 - [x] Skill: none expected, and why (the index stays signature-only); re-check at close —
   none: `make_api_index.py --check` passes, the skill's `api.md` reads signatures and first lines
   only, and its budget (`tests/skill_caps.py`) is untouched
