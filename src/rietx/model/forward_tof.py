@@ -536,6 +536,14 @@ class CompiledTOFModel:
     # ------------------------------------------------------------------
     # the axis: honest names, and refusals where an angle was expected
     # ------------------------------------------------------------------
+    def _row_index(self, cp, values=None):
+        """:meth:`rietx.model.forward.CompiledModel._row_index` for a bank.
+
+        The reflection list's own: :func:`compile_tof_model` refuses a
+        modulated phase, so no row here moves with a λ (WP-2420).
+        """
+        return cp.reflections.index
+
     @property
     def grid(self) -> np.ndarray:
         """The fit abscissa as measured — µs here, degrees on the CW model."""

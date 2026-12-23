@@ -1501,6 +1501,8 @@ PARAMETER_FAMILY_ORDER: tuple[ParameterFamily, ...] = (
                      "phases.*.cell.alpha", "phases.*.cell.beta",
                      "phases.*.cell.gamma"),
                     3, _PRESETS),
+    ParameterFamily("modulation vector",
+                    ("phases.*.modulation.vectors.*.lambdas.*",), 3, _PRESETS),
     ParameterFamily("Caglioti W", ("instrument.profile.w",), 4, _PRESETS),
     ParameterFamily("peak width and shape",
                     ("instrument.profile.u", "instrument.profile.v",
