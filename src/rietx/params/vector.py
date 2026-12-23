@@ -5406,6 +5406,16 @@ class ParameterTable:
             hi.append(e_hi)
         return np.asarray(lo), np.asarray(hi)
 
+    def free_bounds(self) -> dict[str, tuple[float, float]]:
+        """:meth:`bounds` by path and in physical units, whatever
+        :meth:`apply_value_scale` did to the free columns."""
+        lo, hi = self.bounds()
+        out = {}
+        for path, a, b in zip(self.free_paths, lo, hi, strict=True):
+            s = self._value_scale.get(path, 1.0)
+            out[path] = (float(a * s), float(b * s))
+        return out
+
     def decode(self, theta: np.ndarray) -> dict[str, float]:
         """Free vector → full physical value dict, via C·θ + d."""
         p_free = np.asarray(theta, dtype=np.float64)

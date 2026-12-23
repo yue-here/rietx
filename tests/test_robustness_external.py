@@ -699,9 +699,11 @@ def test_a_collapse_below_rwp_08_is_caught_and_a_high_rwp_good_fit_is_not(tmp_pa
     # a "collapsed" calc: just the (best constant) background, Rwp well under 0.8
     out = _far_from_data_diagnostics(model, flat, flat, _S)
     assert [d.code for d in out] == ["MODEL_FAR_FROM_DATA"]
-    # and the real fit's own answer is not flagged
+    # and the real fit's own answer, noise and all, is not flagged
+    fitted = np.asarray(result.y_calc, dtype=float)
+    assert np.sum(((y - fitted) / sig) ** 2) > 0.5 * len(y)
     assert not _far_from_data_diagnostics(
-        model, y, flat, SimpleNamespace(rwp=0.9, n_free_parameters=3))
+        model, fitted, flat, SimpleNamespace(rwp=0.9, n_free_parameters=3))
 
 
 @pytest.mark.parametrize("n_terms", [1, 4])
@@ -733,6 +735,107 @@ def test_a_correct_phase_over_a_held_background_is_not_a_collapse(tmp_path, n_te
     ins_off.background.coefficients[0].value = 5250.0
     collapsed = Refinement(off, ins_off).run_stage(data, scale)
     assert "MODEL_FAR_FROM_DATA" in {d.code for d in collapsed.diagnostics}
+
+
+@pytest.mark.parametrize("kind", ["chebyshev", "manual", "fixed_scale"])
+def test_a_correct_phase_over_a_bounded_background_is_not_a_collapse(tmp_path, kind):
+    # The same nesting for a limit the caller declared: the fit cannot pass it, so
+    # the background-only refit may not either.  Refitted freely, it beat a scale
+    # recovered within its esd over a background capped 5 % low.
+    from rietx import Refinement
+    from rietx.schemas.instrument import (
+        BackgroundChebyshev,
+        BackgroundFixedPlusChebyshev,
+        BackgroundManual,
+    )
+    from rietx.strategy.staged import Stage
+
+    start, ins, pattern = _nacl_pattern(tmp_path)
+    tt = np.asarray(pattern.two_theta)
+    y = np.random.default_rng(1577).poisson(
+        3e-5 * np.asarray(pattern.intensity) + 5000.0).astype(float)
+    data = PatternData(two_theta=tt.tolist(), intensity=y.tolist())
+
+    def background(value, lo, hi):
+        level = Parameter(value=value, min=lo, max=hi)
+        if kind == "chebyshev":
+            return BackgroundChebyshev(coefficients=[level])
+        if kind == "manual":
+            at = [25.0, 40.0, 55.0, 74.99]
+            return BackgroundManual(two_theta=at, heights=[
+                level.model_copy(deep=True) for _ in at])
+        return BackgroundFixedPlusChebyshev(
+            fixed_two_theta=tt.tolist(), fixed_intensity=np.full_like(tt, 5000.0).tolist(),
+            chebyshev=BackgroundChebyshev(coefficients=[
+                Parameter(value=0.0, min=-1.0, max=1.0)]),
+            scale=Parameter(value=value / 5000.0, min=lo / 5000.0, max=hi / 5000.0))
+
+    stage = Stage(name="scale", turn_on=["phases.*.scale", "instrument.background.*"],
+                  max_iter=50)
+    ins.background = background(4700.0, 0.0, 4750.0)
+    result = Refinement(start, ins).run_stage(data, stage)
+    codes = {d.code for d in result.diagnostics}
+    assert "BOUND_HIT" in codes                     # the limit is what the fit met
+    row = result.parameter("phases.0.scale")
+    assert abs(row.value - 20.0 * 3e-5) < 3.0 * row.stderr
+    assert "MODEL_FAR_FROM_DATA" not in codes
+
+    # a bounded background still leaves a collapse visible (cell 3 % off, scale to zero)
+    off, ins_off, _ = _nacl_pattern(tmp_path, cell_error=0.03)
+    ins_off.background = background(5300.0, 5250.0, 6000.0)
+    collapsed = Refinement(off, ins_off).run_stage(data, stage)
+    assert "MODEL_FAR_FROM_DATA" in {d.code for d in collapsed.diagnostics}
+
+
+@pytest.mark.parametrize("kind", ["pspline", "pspline_held", "hump", "bounded"])
+def test_a_fit_with_no_phase_in_it_is_its_own_background_only_fit(tmp_path, kind):
+    # With every scale held at zero the fit *is* the background-only fit, so the two
+    # chi-squared must agree.  A penalty, a hump, a held coefficient or a limit left
+    # out of the refit moves its chi-squared and shows here, where the verdict on a
+    # collapse would not change.
+    from rietx import Refinement
+    from rietx.schemas.instrument import (
+        BackgroundChebyshev,
+        BackgroundPSpline,
+        HumpComponent,
+    )
+    from rietx.strategy.staged import Stage
+    from tests.reach_harness import far_from_data_spy
+
+    start, ins, pattern = _nacl_pattern(tmp_path)
+    start.phases[0].scale.value = 0.0
+    tt = np.asarray(pattern.two_theta)
+    hump = 300.0 * np.exp(-4 * np.log(2) * ((tt - 45.0) / 12.0) ** 2)
+    y = np.random.default_rng(5).poisson(200.0 * (1 + 0.2 * np.cos(tt / 3)) + hump)
+    data = PatternData(two_theta=tt.tolist(), intensity=y.astype(float).tolist())
+    if kind.startswith("pspline"):
+        ins.background = BackgroundPSpline.for_range(25, 75, knot_step_deg=1.0,
+                                                     lambda_smooth=100.0)
+        ins.background.coefficients[20].value = 350.0
+    elif kind == "hump":
+        ins.background = BackgroundChebyshev.with_terms(3)
+        ins.extra_components = [HumpComponent(
+            position=Parameter(value=44.0, min=35.0, max=55.0),
+            height=Parameter(value=200.0, min=0.0),
+            fwhm=Parameter(value=10.0, min=3.0, max=30.0))]
+    else:
+        ins.background = BackgroundChebyshev(coefficients=[
+            Parameter(value=200.0, min=0.0, max=230.0), Parameter(value=0.0)])
+    records: list[dict] = []
+    ref = Refinement(start, ins)
+    held = "instrument.background.c20"
+    if kind == "pspline_held":
+        ref.hold(held)
+    with far_from_data_spy(records):
+        result = ref.run_stage(data, Stage(
+            name="background", turn_on=["instrument.background.*",
+                                        "instrument.extra_components.*"], max_iter=100))
+    # the arm acts: the coefficient is held, the limit binds
+    assert (held in {p.path for p in result.parameters}) == (kind == "pspline")
+    assert ("BOUND_HIT" in {d.code for d in result.diagnostics}) == (kind == "bounded")
+    test = records[-1]
+    assert test["chi2_bkg"] == pytest.approx(test["chi2_full"], rel=1e-6)
+    assert "MODEL_FAR_FROM_DATA" in {d.code for d in result.diagnostics}
 
 
 def test_a_fit_with_no_degrees_of_freedom_left_is_not_called_a_collapse():

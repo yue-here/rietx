@@ -13195,7 +13195,7 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
     # solver and false of the answer (WP-1028 §§(c),(d)).
     diagnostics = (diagnostics
                    + _far_from_data_diagnostics(model, y_calc, y_bkg, stats,
-                                              values, set(table.free_paths))
+                                              values, table.free_bounds())
                    + _max_iter_diagnostics(stage_results)
                    + _lebail_cap_diagnostics(stage_results)
                    + _slow_descent_diagnostics(stage_results))
@@ -14334,7 +14334,7 @@ MODEL_FAR_FROM_DATA_ALPHA = 0.05
 
 
 def _background_only_chi2(model: CompiledModel, values: dict | None,
-                          y_bkg, free_paths=None) -> tuple[float, int]:
+                          y_bkg, free_bounds=None) -> tuple[float, int]:
     """χ² (Σ((y_obs − fit)/σ)², unreduced) of the best fit of the data by the
     **background alone** — the declared linear background refitted from
     scratch, the P-spline penalty rows, the fixed part and the declared humps
@@ -14342,10 +14342,12 @@ def _background_only_chi2(model: CompiledModel, values: dict | None,
     the number of coefficients that fit spent.  Linear least squares: the
     background is linear in its coefficients (``CompiledModel.bkg_design``).
 
-    With ``values`` and ``free_paths``, a coefficient the fit held stays at its
-    value here too.  Refitting it would give the background-only model a
-    freedom the fit did not have, so the two would not be nested and a correct
-    phase over a held background a few per cent off would read as a collapse."""
+    With ``values`` and ``free_bounds`` (each free path's lower and upper
+    limit), a coefficient the fit held stays at its value here too, and a free
+    one stays inside its limits.  Refitting either past what the fit was
+    allowed would give the background-only model a freedom the fit did not
+    have, so the two would not be nested and a correct phase over a background
+    held or bounded a few per cent off would read as a collapse."""
     import numpy as np
 
     y_obs = np.asarray(model.y_obs, dtype=np.float64)
@@ -14365,32 +14367,38 @@ def _background_only_chi2(model: CompiledModel, values: dict | None,
     pen = (None if model.bkg_penalty is None
            else np.asarray(model.bkg_penalty, dtype=np.float64))
     pen_target = None if pen is None else np.zeros(pen.shape[0])
-    if values is not None and free_paths is not None and n_bkg:
-        free = np.array([p in free_paths for p in model.bkg_paths])
+    lo = hi = None
+    if values is not None and free_bounds is not None and n_bkg:
+        limits = [free_bounds.get(p, (0.0, 0.0)) for p in model.bkg_paths]
+        lo, hi = np.array(limits, dtype=np.float64).T
+        free = lo < hi
         if not free.all():
             extra = extra + coeffs[~free] @ design[~free]
             design = design[free]
             if pen is not None:
                 pen_target = -(pen[:, ~free] @ coeffs[~free])
                 pen = pen[:, free]
+            lo, hi = lo[free], hi[free]
             n_bkg = design.shape[0]
     target = (y_obs - extra) / sig
     if n_bkg == 0:
         return float(target @ target), 0
     a = design.T / sig[:, None]
+    rows, rhs = a, target
     if pen is not None:
-        sol = lapack.lstsq(np.vstack([a, pen]),
-                           np.concatenate([target, pen_target]),
-                           rcond=None)[0]
-    else:
-        sol = lapack.lstsq(a, target, rcond=None)[0]
+        rows, rhs = np.vstack([a, pen]), np.concatenate([target, pen_target])
+    sol = lapack.lstsq(rows, rhs, rcond=None)[0]
+    if lo is not None and (np.any(sol < lo) or np.any(sol > hi)):
+        from scipy.optimize import lsq_linear
+
+        sol = lsq_linear(rows, rhs, bounds=(lo, hi), method="bvls").x
     r = target - a @ sol
     return float(r @ r), n_bkg
 
 
 def _far_from_data_diagnostics(model: CompiledModel, y_calc, y_bkg,
                                stats, values: dict | None = None,
-                               free_paths=None) -> list[Diagnostic]:
+                               free_bounds=None) -> list[Diagnostic]:
     """``MODEL_FAR_FROM_DATA``: the answer is not a refinement of this model.
 
     The defect this exists for is a *silent* one — the refinement does not
@@ -14450,11 +14458,11 @@ def _far_from_data_diagnostics(model: CompiledModel, y_calc, y_bkg,
     chi2_full = float(resid @ resid)
     if chi2_full <= 0.0:       # an exact fit is the opposite of a collapse
         return []
-    chi2_bkg, n_bkg = _background_only_chi2(model, values, y_bkg, free_paths)
+    chi2_bkg, n_bkg = _background_only_chi2(model, values, y_bkg, free_bounds)
     n = int(len(resid))
     n_free = int(stats.n_free_parameters)
-    if free_paths is not None:
-        n_bkg_free = sum(1 for p in model.bkg_paths if p in free_paths)
+    if free_bounds is not None:
+        n_bkg_free = sum(1 for p in model.bkg_paths if p in free_bounds)
     else:
         n_bkg_free = n_bkg
     n_added = max(n_free - n_bkg_free, 1)
