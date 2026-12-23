@@ -1041,7 +1041,7 @@ seeds 101-200, `mccusker_default`, how many of 100 draws reach the cell (Rwp < 0
 - A series with a jump at its fifth pattern, restarts included: 98, 83 and 39 at 2, 2.25 and 2.5 %,
   against 95, 79 and 36 on main.
 - NAC, SRM 660c and fluorapatite are bit-identical to main under their own plans, and NAC and
-  SRM 660c under the default plan too.
+  SRM 660c under the default plan too. So are the ten bench cases below and an unseeded Le Bail one.
 - Le Bail and Pawley, 30 draws each (seeds 101-130), reached at 2 and 2.25 %. Le Bail: main 22
   and 18, uniform 2 and 0, the restart 22 and 18. Pawley: main 28 and 23, uniform 28 and 24, the
   restart 28 and 23. So R7 helps Le Bail's reach, and the restart is Rietveld's alone.
