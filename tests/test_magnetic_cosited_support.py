@@ -781,18 +781,16 @@ def test_the_zero_moment_refit_pins_the_position_at_zero(weak_fe_cr):
 
 
 def test_the_profile_base_returns_to_the_fit_at_its_own_moment(axis_fe_cr):
-    """T6: at |M| = the fit's own, the position profile's reparametrised
-    refit lands back on the fit's χ² (within 5 % of the cut), so the interval
-    is measured about the fit and not about another model.
+    """T6: at the fit's own values, the position profile's reparametrised
+    model is the model that was fitted (the same χ², evaluated without a
+    refit), so the interval is measured about the fit and not about another
+    model.
 
-    The bar is 5 % of the cut, not 1 %.  A fit stops slightly above its
-    minimum by an amount that depends on the platform's rounding: on Windows 11
-    the refit lands 0.084 below the fit (2475.487 against 2475.572), 1.7 % of
-    the cut of 4.94 (the bar leaves three times that), and the same on one BLAS thread and with the compiled
-    kernels off (Yue's round 6 of #1725).  Refitting the fit from its own
-    answer first does not close such a gap: each refit gains 0.002 to 0.005
-    here, and a refit under the stage's own tolerance stops where the stage did.
-    A model other than the fit's differs by a good fraction of the cut."""
+    A refit from there may only go down, and by less than one cut.  It does go
+    down here: the moment stage stops above its minimum in a flat valley of
+    the free angles (0.29 in χ² on Linux x86-64), which the interval's
+    ``fit_is_minimum`` and the row's note report.  Before #2511 gave a
+    formula-set moment its Jacobian column the refit could not move."""
     from rietx.crystallography.magnetic.moments import _coefficients
     from rietx.strategy.cosited_support import _groups, _profile_base, _settle
     from rietx.strategy.fraction_profile import data_chi2
@@ -809,11 +807,13 @@ def test_the_profile_base_returns_to_the_fit_at_its_own_moment(axis_fe_cr):
     trial.set_vary(["vars.rxPosM"], False)
     trial.set_values(starts[0])
     null = ref._position_nulls[1][g.dof0]
-    chi2, _r, _n, error = _settle(trial, simulate(_ortho_mixed(1.2, 0.8)), "t6",
-                                  None, 0.0)
+    data = simulate(_ortho_mixed(1.2, 0.8))
+    fit = data_chi2(ref.result_.statistics)
+    start = data_chi2(trial._evaluated(data, None, None).result_.statistics)
+    assert start == pytest.approx(fit, rel=1e-9)
+    chi2, _r, _n, error = _settle(trial, data, "t6", None, 0.0)
     assert error is None
-    gap = abs(chi2 - data_chi2(ref.result_.statistics))
-    assert gap <= 0.05 * null.cut * null.scale, (gap, null.cut * null.scale)
+    assert fit - null.cut * null.scale < chi2 <= start + 1e-6 * fit
 
 
 def test_an_unsupported_position_carries_its_interval_not_its_moduli(null_fe_cr):
