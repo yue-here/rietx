@@ -1056,6 +1056,41 @@ measured number.
 
 ## Handover log
 
+### 2026-12-23 (repair, ghostshift runner) — a series keeps a hold when a site merges
+
+A coordinate held in a series' `constrain=` hook refined on any pattern whose start had merged that
+site onto a special position. Nothing said so. PR #2464 brought it in, and no release has it. On
+PbSO4 the held z of one oxygen moved from 0.8126 to 0.8086. It now stays bit for bit where it was
+put. PR #2566.
+
+- **Cause.** A hook names a site's directions as the series' own structure numbers them. Where the
+  start of a pattern renumbers a site, `sequential._constrain_in_declared_numbering` lent the hook
+  the declared x, y, z and U^ij and put the pattern's own back afterwards, as whole `Parameter`
+  objects. A hold is now written on those objects, so the put-back discarded it. A hook's
+  `vary=True` was lost the same way.
+- **Second defect in the same lines.** The lent objects were the series' own. The hook's hold was
+  therefore written into the declared structure and stayed on for every later pattern. A coordinate
+  value it wrote went there too, which is older than #2464.
+- **Fix.** The hook is lent copies carrying the pattern's own settings. Whatever setting or bound it
+  changed is carried onto the pattern's site. A `True` the merged position cannot take is cleared and
+  said, as a merge does.
+- **The masked test.** `test_a_series_hook_names_dofs_as_the_series_own_structure_numbers_them` read
+  the last rung tried. The toy fit is rejected, the ladder went on to a cold rung, and that rung
+  found the hold in the contaminated structure. It now reads the first rung. PR #1577 fails on this
+  test in both fast 4/4 jobs. Its head (`05ab7c16b`) merged with this branch passes the file.
+- **Siblings read.** `_carry_into`, `_reanchor_carried`, `_keep_held_values` and the moment floor
+  write values only. Holds on the cell, profile, background, Biso and coordinates were bit-identical
+  over a three-pattern chain. `refine.py`'s merge, edit, checkout and write-back keep the setting on
+  the parameter. A joint fit copies each structure once, before any verb, and its leave-one-out
+  copies clear the settings on purpose.
+- **Settled by Claude under design rule 5 (*Convention*: a mistake does not pass in silence).** A
+  coordinate or U^ij *value* a hook writes on a renumbered site is still not kept, and the site's
+  finding now says so. The alternative was to apply the hook's step to the pattern's own coordinate.
+  A tie on a direction the position fixes would then push the atom off that position each pattern.
+- **Left alone.** A cold rung starts a held coordinate from the declared model, not from the last
+  accepted pattern. `_keep_held_values` documents that (WP-2081), and it is older than this WP.
+- **Next.** Nothing for this repair. The WP's own next step is the entry below's.
+
 ### 2026-12-23 — an example opens on a built-in plan, and the branch is merged over main
 
 An example project now opens as a new one does, on the plan Standard (profile only). It used to
