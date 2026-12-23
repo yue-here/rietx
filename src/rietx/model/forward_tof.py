@@ -269,7 +269,7 @@ def _require(cond: bool, message: str) -> None:
         raise ValueError(message)
 
 
-def _channel_factors(width, itype: int, coefficients, tof) -> list:
+def _channel_factors(spectrum, width) -> list:
     """``[I_i(T), W(T)]`` on the channels, each only where it is owed: the one
     authority for what multiplies a Bragg sum channel by channel.
 
@@ -278,7 +278,7 @@ def _channel_factors(width, itype: int, coefficients, tof) -> list:
     transform (root CLAUDE.md), and it is the frozen numpy array compiled from
     the pattern's abscissa.
     """
-    out = [] if itype == 0 else [incident_spectrum(itype, coefficients, tof)]
+    out = [] if spectrum is None else [spectrum]
     if width is not None:
         out.append(get_backend().asarray(width, dtype=np.float64))
     return out
@@ -1198,8 +1198,7 @@ class CompiledTOFModel:
 
     def _channel_factors(self, values: dict[str, float]) -> list:
         """The factors :meth:`phase_component` multiplies by, in its order."""
-        return _channel_factors(self.channel_width_factor(), self.spectrum_itype,
-                                [values[p] for p in self.spectrum_paths], self.tof)
+        return _channel_factors(self.incident_spectrum(values), self.channel_width_factor())
 
     def derivative_bases(self, values, intensities=None, *,
                          axial_derivs: bool = True,
@@ -1647,9 +1646,11 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
     flat_windows: list[tuple[np.ndarray, np.ndarray]] = []
     # W(T)·I_i(T) at the stored coefficients, which a Pawley stage holds: what
     # turns a height in counts into an intensity
+    itype = int(src.incident_spectrum.itype)
     factors = _channel_factors(
-        channel_width, int(src.incident_spectrum.itype),
-        [c.value for c in src.incident_spectrum.coefficients], tof)
+        None if itype == 0 else incident_spectrum(
+            itype, [c.value for c in src.incident_spectrum.coefficients], tof),
+        channel_width)
     factor = np.asarray(math.prod(factors), dtype=np.float64) if factors else None
     for ip, phase in enumerate(structure.phases):
         cell = phase.cell.lengths_angles()
