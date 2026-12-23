@@ -2721,7 +2721,7 @@ ROWS: tuple[Row, ...] = (
                   "(0.02-3 FWHM), both ends, spectrum flat, rising and falling 100x, two "
                   "widths, height 0.05-5x the other lines, one and two stages.  Noise-free, "
                   "every line in the list comes back within 1 esd.  With counting noise, 1440 "
-                  "cells, a third with Gaussian peaks: 5 of 964 reported lines over 3 esd, "
+                  "listed cells, 540 with Gaussian peaks: 5 of 964 reported lines over 3 esd, "
                   "worst 3.3; 20 cells hold a line over 10x the tallest channel (up to 2400x) "
                   "and the code names every one.  Synthetic only"),
         grounds=("An intensity its data do not fix is unmeasured, so it is None rather than a "
