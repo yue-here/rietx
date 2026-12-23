@@ -160,7 +160,7 @@ def test_a_preview_rides_accepted_evals_to_the_callback_alone(
     log = tmp_path / "e.jsonl"
     stream = EventStream(path=log, callback=seen.append, preview=True)
     ref = rx.Refinement(structure, ins, history=False, solver=solver)
-    ref.fit(synthetic_pattern, events=stream)
+    ref.fit(synthetic_pattern, events=stream, plan="mccusker_default")
     stream.close()
 
     evals = [e for e in seen if e["kind"] == "eval"]
@@ -206,7 +206,7 @@ def test_a_preview_in_the_extraction_modes(synthetic_pattern, mode):
     structure, ins = perturbed_models()
     seen: list[dict] = []
     ref = rx.Refinement(structure, ins, history=False)
-    ref.fit(synthetic_pattern, mode=mode,
+    ref.fit(synthetic_pattern, mode=mode, plan="mccusker_default",
             events=EventStream(callback=seen.append, preview=True))
     evals = [e for e in seen if e["kind"] == "eval"]
     assert evals and all(("preview" in e) == e["data"]["accepted"]
@@ -344,7 +344,7 @@ def test_without_the_option_no_event_carries_a_preview(synthetic_pattern):
     stream = EventStream(callback=seen.append)
     assert stream.preview is False
     rx.Refinement(structure, ins, history=False).fit(
-        synthetic_pattern, events=stream)
+        synthetic_pattern, events=stream, plan="mccusker_default")
     assert seen and all("preview" not in e for e in seen)
 
 
@@ -364,7 +364,7 @@ def test_a_series_hands_each_pattern_its_preview(synthetic_pattern):
     second = synthetic_pattern.model_copy(update={
         "intensity": list(np.asarray(synthetic_pattern.intensity) * 1.2)})
     series = rx.SequentialRefinement(structure, ins, history=False)
-    series.fit([synthetic_pattern, second], x=[1.0, 2.0],
+    series.fit([synthetic_pattern, second], x=[1.0, 2.0], plan="mccusker_default",
                events=EventStream(callback=seen.append, preview=True))
     previewed = [e for e in seen if "preview" in e]
     assert {e["data"]["series_index"] for e in previewed} == {0, 1}
@@ -378,6 +378,7 @@ def test_a_joint_fit_refuses_a_preview(synthetic_pattern):
                        match=r"preview=True\) is not supported on a joint fit"):
         rx.refine_joint([synthetic_pattern, synthetic_pattern], structure,
                         [ins, ins.model_copy(deep=True)],
+                        plan="mccusker_default",
                         events=EventStream(callback=lambda e: None,
                                            preview=True))
 
