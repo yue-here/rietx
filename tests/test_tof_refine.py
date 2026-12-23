@@ -912,9 +912,9 @@ def test_a_mismatched_pair_is_refused_at_fit_both_ways():
     cw = rx.Instrument.constant_wavelength_neutron(wavelength=1.5401)
 
     with pytest.raises(ValueError, match="tof_neutron_bank"):
-        rx.Refinement(silicon(), cw, history=False).fit(tof_data)
+        rx.Refinement(silicon(), cw, history=False).fit(tof_data, plan="mccusker_default")
     with pytest.raises(ValueError, match="2θ in degrees"):
-        rx.Refinement(silicon(), bank(), history=False).fit(cw_data)
+        rx.Refinement(silicon(), bank(), history=False).fit(cw_data, plan="mccusker_default")
     # both matched pairs construct and compile — the arm that makes the control
     # able to fail rather than a bar chosen to pass
     assert rx.Refinement(silicon(), bank(), history=False)
@@ -1478,7 +1478,8 @@ def test_a_propagation_vector_is_refused_on_a_bank():
     with pytest.raises(ValueError, match=r"phases\.0 declares propagation_vector"):
         compile_tof_model(structure, bank(), _blank_bank())
     with pytest.raises(ValueError, match=r"propagation_vector = None"):
-        rx.Refinement(structure, bank(), history=False).fit(_synthetic_pattern())
+        rx.Refinement(structure, bank(), history=False).fit(_synthetic_pattern(),
+                                                            plan="mccusker_default")
     structure.phases[0].propagation_vector = None
     compile_tof_model(structure, bank(), _blank_bank())
 

@@ -104,7 +104,7 @@ The model has five tabs:
 | `Text` | the whole project as one editable text document |
 | `Agent` | your coding agent's work on this project, and your notes to it |
 
-Under the model is the action bar, with `Refine`. Under everything is the
+Under the model is the action bar, with `Run plan` and `Refine ticked`. Under everything is the
 status bar. The button at its left end, `>_`, opens the bottom panel.
 That panel has three tabs: `Console`, the log of what ran; `History`, every
 state the refinement has passed through; and `Report`, what the package says
@@ -119,9 +119,11 @@ of icons at the left. Each icon's tooltip names its tab.
 
 ## Run the fit
 
-Press `Refine` in the action bar, or `⌘⏎` (`Ctrl+Enter` off a Mac), or the `r`
-key. With `Staged` chosen beside it, a refine runs the project's plan, whose
-name stands in the brackets.
+Press `Run plan` in the action bar, the solid button while nothing is ticked. The plan chooses which parameters refine,
+and in what order. Its name stands on the button.
+
+The other button, `Refine ticked`, refines the parameters you have ticked and
+nothing else. `⌘⏎` (`Ctrl+Enter` off a Mac) and the `r` key press it.
 
 While it runs, the status bar names the stage and counts them off, and `Stop`
 appears beside it. The Console prints each stage as it starts and finishes,
@@ -191,7 +193,7 @@ statements mean.
 
 ## Refine again
 
-Press `Refine` a second time. The model has converged, so the package re-fits
+Press `Run plan` a second time. The model has converged, so the package re-fits
 it in one stage instead of walking the plan again, and the title line says
 `One stage: the model had converged`. A Refine after you free something the
 last fit held runs the plan in stages again, and the title line names what was

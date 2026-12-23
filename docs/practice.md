@@ -198,6 +198,16 @@ centred outside the data. Pawley (1981), read 2026-12-04, says nothing about one
 None of the seven tests whether its answer depends on the path or the start, and none of
 their manuals discusses it.
 
+Outside diffraction, surveyed 2026-12-22 for WP-2341:
+
+| Program | What it does | Checked |
+|---|---|---|
+| ADMB (statistical models) | every parameter carries a phase number, the step at which it is freed; earlier ones stay free. With no number it is freed in phase 1, so unphased is simultaneous | manual: Getting Started Guide § 7.2.1 |
+| Stock Synthesis (fish-stock assessment, on ADMB) | the same, and a negative phase fixes a parameter. Advice is to free the overall scale first. "Bad phasing can lead to the estimation being trapped in a local minimum" | manual: "Guidance on Phases" |
+
+RIETAN-FP's manual calls `NAUTO = 2` "recommended in most cases" (§ on Le Bail input, and
+§17.3.17 for `NAUTO = 1`).
+
 Surveyed 2026-11-19 for WP-2224. The three programs without staging run one solve of whatever
 is free from the current values, so a re-fit in one stage is what their users do.
 
