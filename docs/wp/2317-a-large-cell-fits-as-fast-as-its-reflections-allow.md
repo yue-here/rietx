@@ -1089,7 +1089,16 @@ are in, and the restart's approval is recorded as pending.
 A joint fit keeps 0.3° on every stage, so it never lost these fits, and it still has
 no re-solve (the open item above).
 
-**Gates.** GATES_HERE
+**Gates** (darwin/arm64, worktree `[dev]` venv, cpython 3.12, compiled tier on).
+- Fast selection, on main `87bb88cb1` merged in: 19 650 passed, 592 skipped, 31 xfailed, 0 failed.
+- 58 related files with their slow rows, before that merge (main moved by a GUI change alone):
+  3 491 passed, 2 skipped, 16 xfailed, 0 failed. They include the Le Bail alternation, cell runaway,
+  sequential, NAC, SRM 660c, fluorapatite, Stephens, extinction and large-cell rows. The full slow
+  suite was not run.
+- CI's lint steps clean, Vale at 0 errors. `tests.reader_output`: unchanged.
+- `/code-review high --fix` found five things. Four are fixed: a restart could begin from the wrong
+  rigid-body pose, two cases repeated a solve for nothing, and one test needed its older assertion
+  back. The fifth, a Le Bail restart that ended worse, led to call 4 above.
 
 **Next.** The maintainer's merge. Then as the 2026-12-20 entry.
 
