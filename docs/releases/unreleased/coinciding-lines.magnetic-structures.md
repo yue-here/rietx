@@ -6,9 +6,9 @@
   merged with it. The group as a whole is then tested for being seen, instead of each
   member alone. In a Le Bail or Pawley fit, where the fit puts the intensity of
   coinciding lines where the data leave it, a group of a magnetic and a nuclear line has
-  no known magnetic share, except where one phase of the group is in Pawley mode and each
-  Rietveld phase of it has a line of its own elsewhere (nuclear-only for the nuclear
-  intensity it brings, magnetic-only for the magnetic), which fixes the split: the message says so, the line is not called magnetic and is not
+  no known magnetic share: the message says so, the line is not called magnetic and is not
   taken as the nuclear-only anchor, and when it is the lowest line the finding still
-  comes. A line right at the edge of the radius can still change group with a very small
+  comes. The share is known after all where one phase of the group is in Pawley mode and
+  each Rietveld phase of it has a seen line of its own elsewhere, nuclear-only for the
+  nuclear intensity it brings and magnetic-only for the magnetic. A line right at the edge of the radius can still change group with a very small
   shift. No fitted value moves.

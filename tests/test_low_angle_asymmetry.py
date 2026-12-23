@@ -1147,18 +1147,22 @@ def test_own_lines_are_seen_lines_of_one_phase_of_one_class():
     half = _line_member(1, 0.5)
     half["y"] = np.full(5, 10.0)
     shared = [seen, _line_member(2, 0.0)]
-    assert M._own_lines([[seen], [faint], [half]], sigma) == {0: {"magnetic"}}
-    assert M._own_lines([shared], sigma) == {}
+    assert M._own_lines([[seen], [faint], [half]], sigma, 0.0, 90.0) == {
+        0: {"magnetic"}}
+    assert M._own_lines([shared], sigma, 0.0, 90.0) == {}
+    # its window leaves the data: read by its tail, so not a line of its own
+    assert M._own_lines([[seen]], sigma, 0.0, 9.1) == {}
 
 
-def _shared_and_own(own_magnetic: bool, mode: str, order: str):
+def _shared_and_own(own_magnetic: bool, mode: str, order: str,
+                    end: float = 41.2):
     """A magnetic Rietveld CrSBr child beside a P4/mmm phase whose (0 0 1)
     sits on the child's magnetic (0 0 1); the data keep the windows round that
     line and the child's nuclear (0 1 2), and its magnetic (0 1 3) too when
     ``own_magnetic``.  The finding's lines, on Poisson counts, nothing
     fitted beyond the background."""
     t = G.TWO_THETA
-    windows = [(5.0, 12.0), (33.0, 38.0)] + ([(39.6, 41.2)] if own_magnetic else [])
+    windows = [(5.0, 12.0), (33.0, 38.0)] + ([(39.6, end)] if own_magnetic else [])
     tt = t[np.any([(t >= a) & (t <= b) for a, b in windows], axis=0)]
     child = G.child_phase()
     other = _impurity(0.0, 0.0094, "other")
@@ -1205,6 +1209,13 @@ def test_a_nuclear_line_of_its_own_does_not_fix_a_magnetic_share(order):
     first, found = _shared_and_own(True, "pawley", order)
     assert first[3] > 0.5 and not math.isnan(first[3]), first
     assert not any("is not known" in d.message for d in found)
+
+
+def test_an_own_line_centred_off_the_data_does_not_fix_the_share():
+    """The child's (0 1 3) is at 40.62 deg: data ending at 40.5 deg hold its
+    tail alone."""
+    first, _ = _shared_and_own(True, "pawley", "rietveld_first", end=40.5)
+    assert math.isnan(first[3]), first
 
 
 def test_le_bail_leaves_a_shared_share_unknown_beside_an_own_line():

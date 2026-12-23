@@ -1396,12 +1396,21 @@ def _classes(frac: float) -> set[str]:
     return out
 
 
-def _own_lines(groups: list[list[dict]], sigma: np.ndarray) -> dict[int, set]:
+def _in_range(line: dict, lo: float, hi: float) -> bool:
+    """Whether the line's ± :data:`~.schemas.MAGNETIC_WIDTH_TAIL_FWHM` · FWHM
+    window lies inside the fitted range ``lo``-``hi``; a line centred off the
+    data is read by its tail alone."""
+    reach = MAGNETIC_WIDTH_TAIL_FWHM * line["fwhm"]
+    return line["pos"] - reach >= lo and line["pos"] + reach <= hi
+
+
+def _own_lines(groups: list[list[dict]], sigma: np.ndarray, lo: float,
+               hi: float) -> dict[int, set]:
     """For each phase, the classes of the lines it has to itself: a seen group
     whose members are all of that phase, nuclear-only or magnetic-only by
     :data:`~.schemas.MAGNETIC_WIDTH_PURITY`'s cut.  A half-magnetic line
     counts for neither, since it fixes neither the scale nor the moment
-    alone."""
+    alone, and so does a line whose window leaves the fitted range ``lo``-``hi``."""
     own: dict[int, set] = {}
     for members in groups:
         phases = {m["phase"] for m in members}
@@ -1409,7 +1418,8 @@ def _own_lines(groups: list[list[dict]], sigma: np.ndarray) -> dict[int, set]:
             continue
         line = _merged_line(members)
         kinds = _classes(line["frac"])
-        if len(kinds) == 1 and _line_t(line, sigma) >= MIN_COEF_SIGNIFICANCE:
+        if (len(kinds) == 1 and _in_range(line, lo, hi)
+                and _line_t(line, sigma) >= MIN_COEF_SIGNIFICANCE):
             own.setdefault(phases.pop(), set()).update(kinds)
     return own
 
@@ -1687,13 +1697,12 @@ def _line_shifts(model, values, r: np.ndarray, sigma: np.ndarray):
         [ln["pos"] for ln in pooled], [ln["fwhm"] for ln in pooled],
         [ln["phase"] for ln in pooled],
         [_line_t(ln, sigma) for ln in pooled])]
-    own = _own_lines(groups, sigma)
+    own = _own_lines(groups, sigma, lo_data, hi_data)
     for members in groups:
         if all(m["empty"] for m in members):
             continue
         line = _merged_line(members, own)
-        reach = MAGNETIC_WIDTH_TAIL_FWHM * line["fwhm"]
-        if line["pos"] - reach < lo_data or line["pos"] + reach > hi_data:
+        if not _in_range(line, lo_data, hi_data):
             continue
         if _line_t(line, sigma) < MIN_COEF_SIGNIFICANCE:
             continue
