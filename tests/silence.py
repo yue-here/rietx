@@ -479,27 +479,29 @@ def _multiplicity_kept(y_returned: float) -> list:
         Structure(phases=[_toy(y_returned, occ=0.5)]), split)
 
 
-def _renumbered(y: float, *, hold: bool) -> list:
-    """O5 (Pnma 8d) set to ``y`` with y and z held, as ``set_values`` writes it."""
+def _renumbered(y: float, *, carry: bool) -> list:
+    """O5 (Pnma 8d) set to ``y`` with z free, as a stage that freed it leaves
+    the plan's free set, as ``set_values`` writes it.  A fix rides on the
+    coordinate itself (WP-2341), so the plan's free path is what renumbers."""
     import rietx as rx
     from tests.test_site_twins_merged import INSTRUMENT, _o5
     structure = _pbso4()
     j = _o5(structure.phases[0])
     site = f"phases.0.atoms.{j}"
     ref = rx.Refinement(structure, INSTRUMENT, history=False)
-    if hold:
-        ref.hold([f"{site}.dof.1", f"{site}.dof.2"])
+    if carry:
+        ref._free_paths = [f"{site}.dof.2"]
     ref.set_values({f"{site}.dof.1": y - structure.phases[0].atoms[j].y.value})
     return ref._twin_findings
 
 
 def _dofs_renumbered_fires():
-    return _renumbered(0.25004, hold=True)
+    return _renumbered(0.25004, carry=True)
 
 
 def _dofs_renumbered_silent():
     # no constraint to carry, and a move that renumbers nothing
-    return _renumbered(0.25004, hold=False) + _renumbered(0.3, hold=True)
+    return _renumbered(0.25004, carry=False) + _renumbered(0.3, carry=True)
 
 
 def _screen_diagnostics(status: str, net: float | None) -> list:
@@ -932,7 +934,7 @@ def _failed_series(fails) -> list:
         return orig_fit(self, data, *args, **kwargs)
 
     with mock.patch.object(refine_mod.Refinement, "fit", patched_fit):
-        return _series().fit(patterns, on_error="carry").diagnostics
+        return _series().fit(patterns, on_error="carry", plan="mccusker_default").diagnostics
 
 
 def _pattern_failed_fires() -> list:
@@ -1187,8 +1189,11 @@ def _flat_rotation_fit(truth: tuple, *moment: str) -> list:
     flat-rotation guard has run."""
     from tests.test_magnetic import _fit, _rh_stages, _rhombohedral
 
-    _, result = _fit(_rhombohedral(truth), _rhombohedral((3.0, 0.2, 0.2)),
-                     stages=_rh_stages(*moment))
+    start = _rhombohedral((3.0, 0.2, 0.2))
+    # left to the plan (WP-2341), so the stage's own list of angles is what frees
+    for name in ("crystalaxis_x", "crystalaxis_y", "crystalaxis_z"):
+        getattr(start.atoms[0].moment, name).vary = None
+    _, result = _fit(_rhombohedral(truth), start, stages=_rh_stages(*moment))
     return result.diagnostics
 
 

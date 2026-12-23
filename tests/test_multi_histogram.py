@@ -410,7 +410,7 @@ def test_a_joint_fit_refuses_lebail():
     ref = JointRefinement(structure, instruments)
     dummy = PatternData(two_theta=[1.0, 2.0], intensity=[1.0, 1.0])
     with pytest.raises(NotImplementedError):
-        ref.fit([dummy, dummy], mode="lebail")
+        ref.fit([dummy, dummy], mode="lebail", plan="mccusker_default")
 
 
 # --- WP-1131: a size is a specimen property, a size *coefficient* is not ----

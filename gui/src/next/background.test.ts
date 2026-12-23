@@ -97,8 +97,8 @@ describe("the rebuilt Background graph's controls (WP-2218)", () => {
     expect(termsEcho(6, 8)).toBe(
       "instrument.background.coefficients += [Parameter(value=0.0, vary=True) for _ in range(2)]");
     expect(kindEcho("pspline", 5.0012345678, 130)).toBe(
-      "instrument.background = BackgroundPSpline.for_range(5.0012345678, 130.0)");
-    expect(kindEcho("chebyshev", 5, 130)).toBe(`instrument.background = BackgroundChebyshev.with_terms(${DEFAULT_TERMS})`);
+      "instrument.background = BackgroundPSpline.for_range(5.0012345678, 130.0, vary=True)");
+    expect(kindEcho("chebyshev", 5, 130)).toBe(`instrument.background = BackgroundChebyshev.with_terms(${DEFAULT_TERMS}, vary=True)`);
   });
 });
 
@@ -117,7 +117,7 @@ describe("the manual background's points (WP-2382)", () => {
       heights: [{ value: 5, vary: true }, { value: 4, vary: true }, { value: 3, vary: true }] });
     expect(() => switchKind(manual([1, 2]), "manual", 10, 60)).toThrow();
     expect(kindEcho("manual", 10, 60, seed)).toBe(
-      "instrument.background = BackgroundManual.from_points([10.0, 35.0, 60.0], [5.0, 4.0, 3.0])");
+      "instrument.background = BackgroundManual.from_points([10.0, 35.0, 60.0], [5.0, 4.0, 3.0], vary=True)");
     // from_points sorts, and so does this
     expect(manualBackground([3, 1], [30, 10], "linear").two_theta).toEqual([1, 3]);
   });

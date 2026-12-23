@@ -119,7 +119,7 @@ def test_take_over_and_take_back(start, rex, size):
     one_row(lost)
     a.keyboard.press("Escape")
     expect(a.locator("section.graphs")).to_be_visible()      # its fit is still there to read
-    button(a, "Refine").click()                     # refused, and said where it was asked
+    button(a, "Refine ticked").click()                     # refused, and said where it was asked
     expect(lost).to_contain_text("Another window took over LaB6")
     a.keyboard.press("Escape")
     expect(lost).to_have_count(0)
@@ -135,6 +135,38 @@ def test_take_over_and_take_back(start, rex, size):
     button(b, "Close project").click()
     b.locator(".start").wait_for()
     assert ids(rex) == ["n0000", "n0001", "n0002"]
+
+
+def test_a_project_lost_again_before_take_over_answers_is_said(start, rex):
+    """The answer came late and closed the newer question, so the window said
+    "Not saving" and nothing else."""
+    first, a = start()
+    a.locator("section.graphs").wait_for()
+    second, _ = start()
+    take = {"path": str(rex), "take_over": True}
+    second("POST", "api/project/open", take)
+    lost = a.get_by_role("dialog")
+    expect(lost).to_contain_text("Another window took over LaB6")
+    a.evaluate("""() => {
+      const real = window.fetch, held = new Promise((go) => { window.letGo = go; });
+      window.fetch = async (url, how) => {
+        const answer = await real(url, how);
+        if (String(url).endsWith("/api/project/open")) { window.answered = true; await held; }
+        return answer;
+      };
+    }""")
+    button(a, "Take over").click()
+    a.wait_for_function("window.answered")
+    expect(lost).to_have_count(0)                  # the stream has said it is ours
+    second("POST", "api/project/open", take)
+    expect(lost).to_contain_text("Another window took over LaB6")
+    a.evaluate("window.letGo()")
+    a.wait_for_timeout(1000)                       # time for the late answer to act
+    expect(lost).to_contain_text("Another window took over LaB6", timeout=1000)
+    button(a, "Take over").click()
+    expect(lost).to_have_count(0)
+    expect(button(a, "Not saving")).to_have_count(0)
+    assert first.set(0.01)["head"] == "n0001"
 
 
 def test_a_working_copy_leaves_the_project_to_its_window(start, rex):
