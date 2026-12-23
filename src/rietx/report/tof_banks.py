@@ -278,19 +278,34 @@ def _bank_angle(mtable, h: int) -> float:
 
 
 def _difc_free(mtable, h: int) -> bool:
-    free = set(mtable.free_paths)
-    return (f"pattern.{h}.instrument.source.difc" in free
-            or "instrument.source.difc" in free)
+    """Whether bank ``h``'s DIFC can move: a free column, or a row tied to one."""
+    moving = set(mtable.moving_paths)
+    return (f"pattern.{h}.instrument.source.difc" in moving
+            or "instrument.source.difc" in moving)
 
 
 def reference_bank(models, mtable) -> int | None:
-    """The bank whose DIFC pins the scale: the highest-angle bank holding it."""
+    """The bank whose DIFC pins the scale: the highest-angle bank holding it.
+
+    A sample-position error moves a reflection's flight time by
+    dt/t = dL/L + cot θ·dθ (a path-length and an angle error): the cot θ term
+    is smallest at backscattering, so the highest-angle bank carries the least
+    of it and is the best reference (McCusker et al. 1999, p. 45).  A bank
+    "holds" its DIFC when nothing moves it: not a free column and not a row
+    tied to one (:attr:`MultiParameterTable.moving_paths`).
+    """
     held = [h for h, m in enumerate(models) if _is_bank(m) and not _difc_free(mtable, h)]
     return max(held, key=lambda h: _bank_angle(mtable, h)) if held else None
 
 
 def reference_not_highest(models, mtable) -> list[Diagnostic]:
-    """``BANK_REFERENCE_NOT_HIGHEST_ANGLE``: a lower-angle bank pins the scale."""
+    """``BANK_REFERENCE_NOT_HIGHEST_ANGLE``: a lower-angle bank pins the scale.
+
+    dt/t = dL/L + cot θ·dθ, so a sample-position error moves the
+    backscattering bank least; the cell then carries the position error of
+    the bank whose DIFC is held, and a lower-angle reference carries more of
+    it than the highest-angle bank would.
+    """
     banks = [h for h, m in enumerate(models) if _is_bank(m)]
     if len(banks) < 2 or not any(_difc_free(mtable, h) for h in banks):
         return []

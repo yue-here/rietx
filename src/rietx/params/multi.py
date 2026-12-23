@@ -152,15 +152,18 @@ def _moves_d_scale(tail: str) -> bool:
     return parts[2] == "parent_cell" or (parts[2] == "cell" and _is_cell_length(tail))
 
 
-def _metric_free(free: set[str], h: int, k: int) -> bool:
-    """Whether a free column moves phase ``k``'s d scale in pattern ``h``.
+def _metric_free(moving: set[str], h: int, k: int) -> bool:
+    """Whether a path that can move changes phase ``k``'s d scale in pattern ``h``.
 
-    A shared column arrives bare and moves it in every pattern; a
-    per-pattern one arrives as ``pattern.{h}.…`` and moves it in that one only.
+    ``moving`` is the table's :attr:`MultiParameterTable.moving_paths`, the
+    free rows and the rows tied to them: a cell length moved only through a
+    tie (to a variable, say) moves the scale as a free one does.  A shared
+    path arrives bare and moves it in every pattern; a per-pattern one
+    arrives as ``pattern.{h}.…`` and moves it in that one only.
     """
     prefixes = _metric_paths(k)
     scoped = f"pattern.{h}."
-    for p in free:
+    for p in moving:
         if p.startswith("pattern.") and not p.startswith(scoped):
             continue
         tail = _unscoped(p)
@@ -176,19 +179,37 @@ def _metric_held(table: ParameterTable, k: int) -> bool:
     tie to anything but the phase's own cell (a cubic b ← a stays inside it),
     or a derived block's output (a parent cell, a formula), leaves the scale to
     something else, which this function does not chase and so does not count.
+    A row that can move (:attr:`ParameterTable.moving_paths`, so a row moved
+    through a tie as well as a free one) is not held.
     """
     own = f"phases.{k}.cell."
     derived = {p for block in table.derived for p in block.outputs}
+    moving = set(table.moving_paths)
     rows = [e for e in table.entries
             if e.path.startswith(own) and _is_cell_length(e.path)]
     if not rows:
         return False
     for e in rows:
-        if e.vary or e.path in derived:
+        if e.path in moving or e.path in derived:
             return False
         if e.tie is not None and not all(src.startswith(own) for src, _ in e.tie.terms):
             return False
     return True
+
+
+def _driving_columns(mtable: "MultiParameterTable", h: int, k: int) -> list[str]:
+    """The free columns of pattern ``h``'s table that move phase ``k``'s d scale,
+    named as :attr:`MultiParameterTable.free_paths` names them.
+
+    A cell length moved through a tie has no column of its own: the column is
+    the one it follows, which may move another phase's cell as well.
+    """
+    prefixes = _metric_paths(k)
+    out = []
+    for col, reached in mtable.tables[h].column_reach().items():
+        if any(q.startswith(prefixes) and _moves_d_scale(q) for q in reached):
+            out.append(col if mtable.sharing.is_shared(col) else f"pattern.{h}.{col}")
+    return out
 
 
 def _present(mtable: "MultiParameterTable", free: set[str], h: int, k: int) -> bool:
@@ -204,7 +225,8 @@ def _present(mtable: "MultiParameterTable", free: set[str], h: int, k: int) -> b
 
 def check_calibration_freedom(mtable: "MultiParameterTable",
                               combined_paths: list[str], *,
-                              cell_shared: bool = True) -> None:
+                              cell_shared: bool = True,
+                              moving: set[str] | None = None) -> None:
     """Refuse a bank DIFC free when nothing in the fit holds its d scale (T-5b).
 
     The time-of-flight form of :func:`~rietx.params.vector.check_wavelength_freedom`.
@@ -238,17 +260,25 @@ def check_calibration_freedom(mtable: "MultiParameterTable",
     fit.  DIFA and DIFB break the flat direction only through the curvature of
     the calibration, which is the near-flat direction this rule exists to keep
     out of an answer, so only DIFC is counted; TZERO is an offset and no scale,
-    and every bank may free one.  A phase whose cell is set by a tie or a
-    derived block is neither a pin nor a link here.
+    and every bank may free one.  A phase whose cell is set by a derived block
+    is neither a pin nor a link here.  One whose cell follows a tie is a link
+    through the free column it follows, and two phases whose cells follow one
+    column are one cell column.
+
+    ``moving`` is the set of paths the fit can move, scoped as
+    ``combined_paths`` is (:attr:`MultiParameterTable.moving_paths`): the free
+    columns and the rows tied to them.  A DIFC or a cell length that moves only
+    through a tie is as free here as one a column names, and read as held it
+    would pin a scale that is moving.  It defaults to ``combined_paths``.
     """
     kinds = [ins.source.kind for ins in mtable.instruments]
     banks = [h for h, k in enumerate(kinds) if k == "neutron_tof"]
     if not banks:
         return
-    free = set(combined_paths)
+    free = set(combined_paths) if moving is None else set(moving)
     # what ``_metric_free`` counts below: a free cell length, or a free parent
     # cell, which moves a subgroup phase's d scale as its own cell would
-    if not any(_moves_d_scale(_unscoped(p)) for p in combined_paths):
+    if not any(_moves_d_scale(_unscoped(p)) for p in free):
         return
     difc_shared = mtable.sharing.is_shared(DIFC_PATH)
 
@@ -280,6 +310,9 @@ def check_calibration_freedom(mtable: "MultiParameterTable",
         return ("cell", k) if cell_shared else ("cell", h, k)
 
     free_cells: set[tuple] = set()
+    # phases whose d scales one free column moves together (a cell tied to
+    # another phase's, or both to one variable) are one cell column
+    driven: dict[str, list[tuple]] = {}
     for h, kind in enumerate(kinds):
         bank_h = kind == "neutron_tof"
         if bank_h and not difc_free(h):
@@ -290,8 +323,14 @@ def check_calibration_freedom(mtable: "MultiParameterTable",
             if _metric_free(free, h, k):
                 free_cells.add(cell_col(h, k))
                 union(cell_col(h, k), difc_col(h) if bank_h else pinned)
+                for col in _driving_columns(mtable, h, k):
+                    driven.setdefault(col, []).append(cell_col(h, k))
             elif bank_h and _metric_held(mtable.tables[h], k):
                 union(difc_col(h), pinned)
+
+    for nodes in driven.values():
+        for node in nodes[1:]:
+            union(nodes[0], node)
 
     root_pinned = find(pinned)
     flat = [h for h in free_banks if find(difc_col(h)) != root_pinned
@@ -2704,7 +2743,8 @@ class MultiParameterTable:
             [p for p in combined_paths if _is_wavelength(_unscoped(p))],
             n_wavelengths, len(self.tables), cell_shared=cell_shared)
         # its time-of-flight form, where a bank's DIFC is the d-scale (T-5b)
-        check_calibration_freedom(self, combined_paths, cell_shared=cell_shared)
+        check_calibration_freedom(self, combined_paths, cell_shared=cell_shared,
+                                  moving=set(self._moving_scoped()))
 
         self.shared_paths = shared_order
         self.per_hist_paths = per_hist_paths
@@ -2732,10 +2772,40 @@ class MultiParameterTable:
             self._lo[idx] = np.maximum(self._lo[idx], loh)
             self._hi[idx] = np.minimum(self._hi[idx], hih)
 
+    def _moving_scoped(self) -> list[str]:
+        """Every path any pattern's table can move, named as :meth:`row_path` names a row.
+
+        A tied row is per pattern when its source is (:func:`row_shared`), so
+        ``b`` of a cell whose ``a`` is declared per pattern comes out as
+        ``pattern.h.…`` although no glob names it; a bare name reads as moving
+        in every pattern.
+        """
+        out: dict[str, None] = {}
+        for h, table in enumerate(self.tables):
+            moving = set(table.moving_paths)
+            for e in table.entries:
+                if e.path in moving:
+                    out[self.row_path(h, e)] = None
+        return list(out)
+
     # -- optimiser interface -------------------------------------------
     @property
     def free_paths(self) -> list[str]:
         return list(self._combined_paths)
+
+    @property
+    def moving_paths(self) -> list[str]:
+        """Every path the joint fit can move: the free columns and the rows tied to them.
+
+        :attr:`free_paths` names the columns of θ; this names what changes
+        when θ does, the way :attr:`ParameterTable.moving_paths` does for one
+        pattern, spelled as :meth:`row_path` spells a row (a shared row bare, a
+        per-pattern one, a tied row with a per-pattern source included, as
+        ``pattern.{h}.…``).  A check that asks whether a DIFC, a cell length
+        or a scale is held must ask this: a row moved only through a tie is not
+        in ``free_paths`` and is not held.
+        """
+        return self._moving_scoped()
 
     def x0(self) -> np.ndarray:
         return self._x0.copy()
