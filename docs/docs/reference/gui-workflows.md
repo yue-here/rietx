@@ -122,16 +122,14 @@ cell from its partner` says how much more pattern would separate them.
 
 `Screen extinctions` fills the `Space group` table: one row per extinction class,
 its ΔBIC, how many groups were tested, and its groups. A class the data refutes
-stays, muted, and its `refuted` names the reflections that refute it. The class
-the gate picks carries `rietx's pick`. The teaching point is the package's own.
-The extinction symbol is what a powder measures, and a single space group out of
+stays, muted, and its `refuted` names the reflections that refute it. No class is
+marked as an answer. The extinction symbol is what a powder measures, and a single space group out of
 a class is a convention you choose rather than a measurement the table made.
 Choose a class, then a group in it under `Adopt in`.
 
 `Adopt as a Pawley start` turns the candidate into a phase with a cell and no atoms,
-fitted by Pawley. Every candidate can be adopted. Beside the button is
-`rietx's pick` with its grade, or, for any other row, its grade and caveats,
-which the adoption writes into the history node's label. `Apply` adopts it and
+fitted by Pawley. Every candidate can be adopted. Beside the button are the
+candidate's grade and caveats, which the adoption writes into the history node's label. `Apply` adopts it and
 returns to the Refinement workflow.
 
 ## Switching a phase between Rietveld and Pawley

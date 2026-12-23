@@ -432,7 +432,7 @@ def main() -> None:
         return
     inv = build()
     (HERE / "inventory.json").write_text(json.dumps(inv, indent=1, ensure_ascii=False) + "\n",
-                                         encoding="utf-8")
+                                         encoding="utf-8", newline="\n")
     print(json.dumps(inv["counts"], indent=1))
 
 

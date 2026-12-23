@@ -1,9 +1,9 @@
 # WP-1913 — what the benchmark agents wrote by hand: a mixed site, a special-position retry loop, and `.esd`
 
-Milestone: unscheduled · Status: 🔄 2026-11-18 — part 4's every-site refusal and part 5 landed (PR #1675); part 4's construction half and part 3's verb name wait on the maintainer
+Milestone: unscheduled · Status: 🔄 2026-12-22 — #2484 landed (PR #2494), after part 4's every-site refusal and part 5; part 4's construction half and part 3's verb name wait on the maintainer
 Track: Data and metadata in, a structure out
 Depends on: —
-Priority: P2 2026-12-22 — was P3: #2484, a tie refused after a Pawley fit, is a raise that fires wrongly and can start now; for the rest, a workaround covers each: the by-hand ties are documented, the refusal names its fix, and `.esd` gets a field-list pointer
+Priority: P3 2026-12-22 — was P2 for #2484, which PR #2494 closes; a workaround covers the rest: the by-hand ties are documented and the refusal names its fix
 
 ## Goal
 
@@ -88,6 +88,15 @@ roughness and Stephens only. The 2026-11-16 decisions walk put a probe seed
 for the axial term on Yue's consent list, taking the plan's own seed constant
 once PR #1372 (WP-1955's aperture lift) settles it.
 
+**#2484, a tie refused after a Pawley fit** (mustachefeeling, folded from
+`### Inherited` 2026-12-22). `Refinement._tie_entry` asked whether the target
+was fixed by `self._mode`, the last fit's mode, and the tie is for the next
+fit. So a Biso tie for a Rietveld fit was refused once Pawley or Le Bail had
+run on the same object. WP-1070 wrote the refusal as a design bullet, with no
+measurement. `set_vary`, `set_values` and `hold` accept the path in that state.
+A phase with `Phase.intensities="pawley"` (WP-2321) was refused before any fit
+had run, because its mode is its own.
+
 ### Inherited
 
 **2026-12-20, from WP-2398.** An Opus agent refined the fluorapatite example in a trial of the
@@ -100,32 +109,6 @@ and nobody has traced them in the code yet.
   `run_stage(Stage(tag, []))`, with no message.
 - `compare_freed` could not be called on a reopened project, on `live.result()` or on
   `ref.branch()`, because each lacks the run in memory.
-
-**2026-12-22, from the issue triage: #2484, `tie_equal` refuses after a Pawley fit.**
-mustachefeeling fitted a 25-site structure over a Pawley profile and could not tie its Biso for
-the Rietveld fit that follows. The workaround was a new `Refinement` built from the fitted models.
-It reproduces at `d3ee6cddd` with the issue's script.
-
-- *The cause.* `Refinement._tie_entry` asks whether the target is fixed by `self._mode`, which
-  is the last fit's mode. The tie is for the next fit, and its mode is not known yet. `tie` and a
-  tie onto a named variable refuse in the same way, and so does any of them after a Le Bail fit.
-- *The refusal protects nothing measured.* The same tie declared before the Pawley fit is accepted
-  and survives it, and the Rietveld fit then ends with both Biso at 0.985358. With the refusal
-  lifted in scratch, a tie declared after the Pawley fit ends at the same 0.985358. A second
-  Pawley fit with the tie in place leaves Biso alone (Rwp 0.056623 both times).
-- *The sibling verbs already accept.* `set_vary`, `set_values` and `hold` take the same path in
-  the same state. `set_vary`'s docstring says such a path "can be freed here but [is] dropped
-  again when a stage runs".
-- *Options.* (a) Drop the refusal, so a tie follows `set_vary`; `parameters()` still reports the
-  row as `mode_fixed`. (b) Keep it and name the way round in the message. Lean (a), under
-  DESIGN-RULES Rule 5, *Convention*. WP-1070 wrote the refusal as a design bullet with no
-  measurement, and `test_params_surface.py::test_a_tie_refuses_a_mode_fixed_target` pins it, so (a)
-  replaces that test with the order-independence above. The per-phase case
-  (`Phase.intensities="pawley"`, WP-2321) reads the same line. Decide it in the same change.
-- *Not WP-2341's.* Neither PR #2129 nor PR #2464 changes this check. #2464 rewrites the skill
-  rule the issue quotes (the held profile becomes `set_vary(..., False)`), and the refusal
-  stays in its way.
-- Re-rated P2: a refusal that fires wrongly and costs a workaround. This item waits on nobody.
 
 ## Non-goals
 
@@ -157,6 +140,8 @@ It reproduces at `d3ee6cddd` with the issue's script.
 - [x] Part 5: `esd` → `stderr` in the attribute pointer, with a test that
       the message names the field. *Both ways, through `_nearmiss.SYNONYMS`,
       so every schema hint and path hint shares it (2026-11-18).*
+- [x] #2484: a tie on a path the last fit's mode fixes is accepted, and gives
+      the numbers of a tie declared before that fit. *Landed 2026-12-22.*
 - [ ] `help.py` and Manual Part 1 for every new public name (the api-surface
       partition fails until each is documented).
 - [ ] Tests (unit; no acceptance dataset needed).
@@ -188,6 +173,51 @@ set it replaces, to the same numbers. `.esd` on a `RefinedParameter` names
   tiny column is live).
 
 ## Handover log
+
+- **2026-12-22** — PR #2494. A person who fits a profile by Pawley or Le Bail
+  can now tie atom parameters on the same `Refinement` and go on to the Rietveld
+  fit. Before, the tie was refused and the way round was a new `Refinement`
+  built from the fitted models (issue #2484). The answer does not depend on
+  which side of the structure-free fit the tie is declared. The rest of this WP
+  has not moved: both open parts wait on the maintainer.
+
+  *Done.* `Refinement._tie_entry` no longer reads the last fit's mode, so `tie`,
+  `tie_equal`, a tie onto a variable and `expression=` accept the path. Settled
+  by Claude under DESIGN-RULES Rule 5, *Convention*: `set_vary`, `set_values`
+  and `hold` already accepted it. The alternative kept the refusal and named
+  the way round.
+
+  *Siblings.* A phase with `Phase.intensities="pawley"` was refused before any
+  fit had run; the same edit lifts it, and with it a tie in a series'
+  `constrain=` on such a phase. A whole-pattern Pawley or Le Bail series never
+  met the refusal, since each pattern's `Refinement` is new. `untie` never read
+  the mode. `JointRefinement.tie` never did either, and a test now pins it.
+  Left as they are, because each answers about the fit in hand: `qpa`,
+  `geometry` and `split_site_tests`, which need a Rietveld fit;
+  `suggest`; and the refusal in `joint.py` of an equation on a parameter that
+  `fit(mode="pawley")` fixes, which reads the mode of the fit being asked for.
+
+  *Measured* (macOS arm64, `[dev]`, no jax or torch). Both orders give equal
+  values, esds, parameter counts and Rwp, for four ways to declare the tie after
+  each of Pawley and Le Bail. The issue's toy gives Rwp 0.0570174726330372 for
+  the Rietveld fit in both orders. Fast suite with main merged in: 19 426 passed, 590 skipped, 31 xfailed at `c34afa30f`.
+  The full suite did not run, since no fit that ran before changes. Five
+  deliberate breaks of the code failed each of the 14 new tests at least once.
+  `tests.reader_output`: unchanged.
+  The added tests cost 11.7 s in that run, 7.7 s of it the eight order cases.
+
+  *Gotchas.* One case still moves a tied atom value in a Pawley fit: a variable
+  that drives a lattice parameter and a Biso. The fit refines the variable
+  through the lattice parameter, the Biso follows, and `result.parameters`
+  lists it with an esd. That was already so for a tie declared before the fit,
+  and the manual now says it. The review found three slips, all fixed: a test
+  drew into a folder it had not made, this file's #2484 paragraph had landed
+  inside another sentence, and the skill still said the tie is refused.
+
+  *Next.* The maintainer's two answers, in this order: whether
+  `rx.Refinement(...)` itself refuses a free coordinate on a fully fixed site
+  (the 2026-11-18 entry), then the mixed-site verb's name (part 3). Then triage
+  the three WP-2398 observations under `### Inherited`, which wait on nobody.
 
 - **2026-12-13** — PR #1924 (Mike), which carries the seed ask of the
   2026-11-30 entry below, merged into `main` as

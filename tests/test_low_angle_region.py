@@ -236,7 +236,7 @@ def _dummy(scale: Parameter) -> rx.Phase:
     from rietx.schemas.structure import Atom, Cell
 
     return rx.Phase(
-        name="dummy", space_group="P m -3 m", cell=Cell.cubic(30.0, vary=False),
+        name="dummy", space_group="P m -3 m", cell=Cell.cubic(30.0),
         atoms=[Atom(label="C", species="C", x=Parameter(value=0.0),
                     y=Parameter(value=0.0), z=Parameter(value=0.0))],
         scale=scale)

@@ -99,6 +99,22 @@ def test_tie_equal_ties_each_pattern_to_its_own_source(pair):
     assert _rows(ref)["pattern.0.phases.0.atoms.1.biso"].tie is None
 
 
+def test_a_tie_after_a_joint_pawley_fit_is_accepted_and_held_through_the_next(pair):
+    """#2484's joint case: the tie is judged by the table, never the last
+    fit's mode, and a joint Pawley fit neither moves nor reports the pair."""
+    paths = ["phases.0.atoms.0.biso", "phases.0.atoms.1.biso"]
+    ref = _ref()
+    ref.fit(pair, mode="pawley", plan=_cheap_joint_plan(), telemetry=False)
+    assert ref.tie_equal(paths) == paths[1:]
+    start = [_rows(ref)[p].value for p in paths]
+    result = ref.fit(pair, mode="pawley", plan=_plan(), telemetry=False)
+    assert [_rows(ref)[p].value for p in paths] == start
+    assert not set(paths) & {p.path for p in result.parameters}
+    fitted = ref.fit(pair, plan=_plan(), telemetry=False)
+    got = {p.path: p.value for p in fitted.parameters}
+    assert got[paths[0]] == got[paths[1]] != start[0]
+
+
 @pytest.mark.parametrize(("target", "source", "fragment"), [
     ("phases.0.atoms.1.biso", "pattern.1.phases.0.atoms.0.biso", "one pattern's row"),
     ("pattern.0.phases.0.atoms.1.biso", "pattern.1.phases.0.atoms.0.biso", "different patterns"),
@@ -281,7 +297,7 @@ def test_unhold_takes_back_a_bare_hold_of_rows_per_pattern():
     ref.hold("instrument.zero_shift")
     assert ref.unhold("instrument.zero_shift") == [
         "pattern.0.instrument.zero_shift", "pattern.1.instrument.zero_shift"]
-    assert ref.mtable.user_holds == set()
+    assert not ref.mtable.rows_with_setting(False)
 
 
 def _said(record) -> list[str]:
@@ -361,30 +377,27 @@ def test_a_refused_formula_leaves_no_table_holding_it():
 ])
 def test_a_held_row_tied_onto_a_variable_stays_put_and_the_block_is_said(
         pair, source, expression, value):
-    """The adp glob reaches the held row; the variable under it must stay
-    fixed, and the block is recorded as any held row's is."""
+    """Holding the row fixes the variable it reads, which is what the stage
+    names when its glob reaches the row."""
     ref = _ref()
     ref.add_variable("B", 0.5, min=0.0)
-    if expression is None:
-        ref.tie("phases.0.atoms.1.biso", source)
-        ref.hold("phases.0.atoms.1.biso")
-    else:
-        ref.hold("phases.0.atoms.1.biso")
-        ref.tie("phases.0.atoms.1.biso", expression=expression)
+    ref.tie("phases.0.atoms.1.biso", source, expression=expression)
+    assert ref.hold("phases.0.atoms.1.biso") == ["vars.B"]
     result = ref.fit(pair, plan=_plan(), telemetry=False)
     adp = next(s for s in result.stages if s.name == "adp")
     assert not any("vars.B" in s.freed for s in result.stages)
-    assert adp.blocked_by_hold == ["phases.0.atoms.1.biso"]
+    assert adp.blocked_by_hold == ["vars.B"]
     (said,) = [d for d in result.diagnostics if d.code == "HOLD_BLOCKED_PLAN"]
-    assert "phases.0.atoms.1.biso" in said.where
-    row = _rows(ref)["phases.0.atoms.1.biso"]
-    assert row.held is True
-    assert row.value == pytest.approx(value, abs=1e-12)
+    assert said.where == ["vars.B"]
+    rows = _rows(ref)
+    assert rows["vars.B"].held is True
+    assert rows["phases.0.atoms.1.biso"].value == pytest.approx(value, abs=1e-12)
+    assert ref.unhold("phases.0.atoms.1.biso") == ["vars.B"]
 
 
-def test_a_held_tied_row_follows_its_variable_freed_another_way(pair):
-    """The documented limit: a glob naming the variable frees it, and the
-    held row follows; no block is claimed for a row that moved."""
+def test_a_held_tied_row_stays_put_when_a_stage_names_its_variable(pair):
+    """The hold used to be on the row alone, so a glob naming the variable
+    moved a row the caller had held (WP-2341)."""
     ref = _ref()
     ref.add_variable("B", 0.5, min=0.0)
     ref.tie("phases.0.atoms.1.biso", "vars.B")
@@ -394,8 +407,64 @@ def test_a_held_tied_row_follows_its_variable_freed_another_way(pair):
                                         max_iter=8)])
     result = ref.fit(pair, plan=plan, telemetry=False)
     adp = next(s for s in result.stages if s.name == "adp")
-    assert "vars.B" in adp.freed
-    assert adp.blocked_by_hold == []
+    assert "vars.B" not in adp.freed
+    assert adp.blocked_by_hold == ["vars.B"]
+    assert _rows(ref)["phases.0.atoms.1.biso"].value == pytest.approx(0.5, abs=1e-12)
+
+
+def _with_equation(basis: str) -> JointRefinement:
+    shape = ({"basis": "polynomial", "terms": [[], ["T"]]} if basis == "polynomial"
+             else {"basis": "expression", "expression": "b_0 + 0 * T"})
+    return _ref(
+        coordinates=CoordinateTable(columns={"T": [300.0, 600.0]}, units={"T": "K"}),
+        variables=(None if basis == "polynomial"
+                   else {"b_0": rx.Parameter(value=0.5, min=0.0)}),
+        declare=rx.Declaration(parametric=[ParametricEquation(
+            name="b", target="phases.0.atoms.0.biso", **shape)]))
+
+
+@pytest.mark.parametrize("basis", ["polynomial", "expression"])
+@pytest.mark.parametrize("name", ["phases.0.atoms.0.biso",
+                                  "pattern.1.phases.0.atoms.0.biso"])
+def test_a_hold_on_a_row_an_equation_drives_stops_it(pair, basis, name):
+    """``hold`` returned the row as held and the fit moved it, since the
+    coefficients that carry it stayed free (WP-2341)."""
+    ref = _with_equation(basis)
+    before = {n: r.value for n, r in _rows(ref).items() if "atoms.0.biso" in n}
+    held = ref.hold(name)
+    assert held and all(p.startswith("vars.b_") for p in held)
+    result = ref.fit(pair, plan=_plan(), telemetry=False)
+    adp = next(s for s in result.stages if s.name == "adp")
+    assert adp.blocked_by_hold == held
+    after = {n: r.value for n, r in _rows(ref).items() if "atoms.0.biso" in n}
+    assert after == before
+
+
+def test_a_stage_reaching_a_row_names_the_held_coefficient_under_it(pair):
+    """Holding ``b_0`` kept it fixed and no stage said so.  A stage that
+    reaches neither the row nor the coefficient still reports nothing."""
+    ref = _with_equation("polynomial")
+    ref.hold("vars.b_0")
+    result = ref.fit(pair, plan=_plan(), telemetry=False)
+    adp = next(s for s in result.stages if s.name == "adp")
+    assert "vars.b_1" in adp.freed
+    assert adp.blocked_by_hold == ["vars.b_0"]
+    assert all(s.blocked_by_hold == [] for s in result.stages if s.name != "adp")
+    (said,) = [d for d in result.diagnostics if d.code == "HOLD_BLOCKED_PLAN"]
+    assert said.where == ["vars.b_0"]
+
+
+@pytest.mark.parametrize("joint", [True, False])
+def test_hold_of_a_row_that_follows_another_is_refused_naming_it(joint):
+    """Cubic ``b`` follows ``a``: a hold on ``b`` stopped nothing.  The joint
+    verb said it was held and the single one returned ``[]``."""
+    ref = _ref()
+    if not joint:
+        structures, instruments = perturbed_inputs()
+        ref = rx.Refinement(structures, instruments[0])
+    with pytest.raises(ValueError, match="hold 'phases.0.cell.a' instead"):
+        ref.hold("phases.0.cell.b")
+    assert "phases.0.cell.a" in ref.hold("phases.0.cell.*")
 
 
 def test_a_formula_on_a_tied_rows_source_is_refused_naming_the_follower():
@@ -554,11 +623,12 @@ def test_a_scoped_name_of_a_row_tied_onto_per_pattern_sources_is_that_patterns_r
     nothing and ``set_values`` called it 'one column every pattern shares'."""
     ref = _per_pattern_a()
     assert "pattern.1.phases.0.cell.b" in _rows(ref)
-    assert ref.hold("pattern.1.phases.0.cell.b") == ["pattern.1.phases.0.cell.b"]
-    assert _rows(ref)["pattern.1.phases.0.cell.b"].held is True
-    assert _rows(ref)["pattern.0.phases.0.cell.b"].held is False
-    assert ref.hold("pattern.0.phases.0.cell.b") == ["pattern.0.phases.0.cell.b"]
-    assert ref.unhold("pattern.1.phases.0.cell.b") == ["pattern.1.phases.0.cell.b"]
+    with pytest.raises(ValueError, match="hold 'pattern.1.phases.0.cell.a' instead"):
+        ref.hold("pattern.1.phases.0.cell.b")
+    assert ref.hold("pattern.1.phases.0.cell.a") == ["pattern.1.phases.0.cell.a"]
+    assert _rows(ref)["pattern.1.phases.0.cell.a"].held is True
+    assert _rows(ref)["pattern.0.phases.0.cell.a"].held is False
+    assert ref.unhold("pattern.1.phases.0.cell.a") == ["pattern.1.phases.0.cell.a"]
     with pytest.raises(ValueError, match="affine tie") as err:
         ref.set_values({"pattern.1.phases.0.cell.b": 4.0})
     assert "shares" not in str(err.value)

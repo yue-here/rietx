@@ -27,16 +27,14 @@ links. An entry given in a session and recorded nowhere else is marked (recorded
 ## Triggers
 
 A call in one of these areas goes to the person named, even when the answer looks clear.
-An area becomes a trigger after two of his reversals in it, or when he says so. Claude's
-log of the reversals is kept outside the repo; the trigger each one makes is written here.
+An area becomes a trigger after two of his reversals in it, or when he says so.
 
 - **2026-11-16, Yue.** Thresholded verdicts over fit metrics or residuals. This covers an
   automatic action, warning, retry or summary line that fires on a tuned threshold. On his
   third reversal in the area (WP-2003, WP-1944, WP-2080) he asked "would it not be more in
   keeping to notify the caller?" Expect a field, and the caller decides. A tally that no
   single pattern shows, such as a bound hit in 42 of 68 patterns, keeps its summary line (his
-  ruling of 2026-11-03). Demoting such a verdict to a field is not brought: Claude's plan,
-  WP-2238 part 1. Source: [WP-2080](wp/2080-a-warm-fit-in-a-wrong-basin.md),
+  ruling of 2026-11-03). Demoting such a verdict to a field is not brought. Source: [WP-2080](wp/2080-a-warm-fit-in-a-wrong-basin.md),
   [WP-2238](wp/2238-the-decision-funnel.md).
 - **2026-11-06, Yue.** Visual design questions: colour, type, density, boxes, chips,
   affordances and layout, in the GUI, the manual and rietx.org. In the GUI rebuild he reviews
@@ -138,9 +136,12 @@ Claude, and listed under **Settled for you**.
   first guideline is that an agent asks whether a parameter is physically meaningful. Source:
   [WP-2008](wp/2008-the-skill-read-against-the-table.md).
 - **2026-12-10, Yue.** An agent stops "once the fit is good enough to answer the question the
-  experiment was designed to ask". Neutron guidance goes to its own skill file, because many
-  people never use neutron data. So does series work: "the core refinement concepts are in the
+  experiment was designed to ask". Neutron guidance goes to its own skill file. So does series work: "the core refinement concepts are in the
   main skill", and an agent opens the other files for advanced work. Source: [WP-2008](wp/2008-the-skill-read-against-the-table.md).
+
+- **2026-12-22, Yue.** No print, exit status or GUI badge picks one cell or extinction
+  class: "remove it". A caller may still ask with `best_or_none()`. Source:
+  [WP-2007](wp/2007-indexing-codes-constants-and-gates.md).
 
 ### Defaults and bounds
 
@@ -160,18 +161,14 @@ Claude, and listed under **Settled for you**.
   from physics is. Source: [WP-2002](wp/2002-the-single-fit-actions.md).
 - **2026-12-07, Yue.** A Rietveld plan that refines the profile refines each phase's scale
   with it: "By intent, it's not really possible to refine the profile in rietveld properly
-  without including the scale." Given on `profile_only`, which froze the scale in Rietveld
-  mode. Source: [WP-2320](wp/2320-broadened-peaks-standing-in-for-a-flat-background-read-as-seen.md).
+  without including the scale." Source: [WP-2320](wp/2320-broadened-peaks-standing-in-for-a-flat-background-read-as-seen.md).
 
 - **2026-12-05, Yue.** A parameter a person or an agent fixed is never freed later by the
   package: "if something is fixed by a user, a human or a machine, they wouldn't expect it to
   be later freed". On 2026-12-07 he scoped it for files: a plan replaces flags that came from
-  a file ("Imported only"), and a fix set in rietx holds through any plan. Source:
-  [WP-2341](wp/2341-a-parameter-is-refined-fixed-or-left-to-the-plan.md).
-- **2026-12-07, Yue.** The package does not guess where an extra parameter joins a plan: "if
-  people want different parameters in a plan, they should make a new plan rather than us
-  assuming for them where freeing that parameter goes". A request the plan cannot honour is
-  refused, naming the fix. Source:
+  a file ("Imported only"), and a fix set in rietx holds through any plan. On 2026-12-06 he
+  had applied it to a loaded calibration: "Clearly, we should hold them on load. Otherwise,
+  why would we even do a calibration?" Source:
   [WP-2341](wp/2341-a-parameter-is-refined-fixed-or-left-to-the-plan.md).
 
 ### Names and stored files
@@ -197,8 +194,6 @@ Claude, and listed under **Settled for you**.
   `null` it stored, and opening it rewrites nothing. No archive of `.rex` projects exists, so
   the [compatibility chapter](docs/reference/compatibility.md) has not tightened. Source:
   [WP-1343](wp/1343-the-moment-pays-for-the-width.md).
-- **2026-12-08, Yue.** Three malformed shapes of a PSI HRPT file stay refused, as no real
-  file of any shape is known: "Go with your lean". Source: [WP-2353](wp/2353-a-gsas-esd-value-out-of-its-columns-is-refused.md).
 
 ### Data and privacy
 
@@ -213,6 +208,9 @@ Claude, and listed under **Settled for you**.
 
 ### Process
 
+- **2026-12-22, Yue.** "the agent should use its judgement, including reading/searching when
+  needed, to resolve questions like this", thinking through the experiment. Source:
+  [WP-2003](wp/2003-the-chain-actions.md).
 - **2026-12-22, Yue.** Blind checks and code reviews stay as they are: "I lean to a".
   Recount their yield at a model update ([WP-2413](wp/2413-the-merge-path-at-agent-volume.md)).
   A blind pick that differs is settled "by reason" (2026-12-04, step 3,
@@ -240,7 +238,7 @@ Claude, and listed under **Settled for you**.
 These files carry his rulings and are the authority.
 
 - The audit's tiers and evidence: [generality.md § The rule](milestones/generality.md#the-rule)
-  (numerical settings, rare features, the seven programs, the `caller` class, solver
+  (numerical settings, rare features, the seven programs, the indexing programs, the `caller` class, solver
   constants, family relatedness).
 - The GUI: `gui/STYLE.md`, each rule tagged with his ruling and date, and
   [gui-overhaul.md § The rebuild](milestones/gui-overhaul.md#the-rebuild) (autosave, caveats
@@ -251,8 +249,8 @@ These files carry his rulings and are the authority.
   for expert users on rietx's own terms, never TOPAS parity).
 - Agent access: [agent-access.md](milestones/agent-access.md#the-rules).
 - Outside PRs: [/pr-review](../.claude/skills/pr-review/SKILL.md) (a contributor's WP
-  bookkeeping, reviews posted without the batch, titles the reviewer fixes, his
-  priority order in triage).
+  bookkeeping, unbatched reviews, titles the reviewer fixes, triage
+  order, the slow suite after merging).
 - The magnetic and distortion-mode paths: Mike's rulings, marked "Ruled by Mike" on issue
   #1075 and in each WP.
 
@@ -276,6 +274,8 @@ Rulings that are now design rules or CLAUDE.md rules. The rule's text is the aut
 - 2026-11-27: a convention found wrong is changed everywhere in one change. Rule 5,
   *Convention*.
 - 2026-10-18: every heuristic has a row in `rietx._audit`. Root CLAUDE.md § Invariants.
+- 2026-12-07: the package does not guess where a parameter set to refine joins a plan, and
+  refuses a request the plan cannot honour (WP-2341). Root CLAUDE.md, *The refine setting*.
 - 2026-11-01: a value that is not a measurement is the caller's. Root CLAUDE.md § Invariants.
 - 2026-11-03: neither an Rwp fence nor a first-rung budget acts by default in a series. Root
   CLAUDE.md § Data flow.

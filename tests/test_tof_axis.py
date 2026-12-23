@@ -206,20 +206,21 @@ def test_a_bare_number_is_a_held_profile_coefficient():
     seed table as a plain float far more often than as a refinement
     declaration, and ``ProfileTOF(alpha1=0.45)`` reading as a validation
     error where ``TOFSource(difc=5123.45)`` beside it did not would be a
-    papercut every caller hits.  Held, like
-    every calibration read from a file: it was refined against a standard.
+    papercut every caller hits.  A bare number carries no refine setting,
+    so it is left to the plan (WP-2341); the calibration loaders fix what they
+    read.
     """
     coerced = ProfileTOF(alpha1=0.45)
-    assert coerced.alpha1 == rx.Parameter(value=0.45, vary=False, unit="A/us")
+    assert coerced.alpha1 == rx.Parameter(value=0.45, vary=None, unit="A/us")
     assert coerced == ProfileTOF(
-        alpha1=rx.Parameter(value=0.45, vary=False, unit="A/us"))
+        alpha1=rx.Parameter(value=0.45, vary=None, unit="A/us"))
 
     # every field, and the unit is the field's own default rather than a
     # second table: a coerced coefficient and a defaulted one describe
     # themselves the same way
     for name in ProfileTOF.model_fields:
         one = getattr(ProfileTOF(**{name: 1.25}), name)
-        assert (one.value, one.vary) == (1.25, False)
+        assert (one.value, one.vary) == (1.25, None)
         assert one.unit == getattr(ProfileTOF(), name).unit
 
     # a Parameter passed in inherits what it left out, unit included -- the
@@ -228,7 +229,7 @@ def test_a_bare_number_is_a_held_profile_coefficient():
     bare = ProfileTOF(alpha1=rx.Parameter(value=0.45))
     assert bare.alpha1.unit == "A/us" and bare == coerced
     assert TOFSource(difc=5123.45, two_theta_bank_deg=61.2).difc == rx.Parameter(
-        value=5123.45, vary=False, unit="us/A", min=1.0)
+        value=5123.45, vary=None, unit="us/A", min=1.0)
 
     # …and the coercion is for numbers only: a bool is not a coefficient and
     # a string is still refused
@@ -1271,8 +1272,9 @@ def test_fit_refuses_a_crossed_pair_either_way(tof_pattern, cw_models):
     flight time against a constant-wavelength instrument, and a 2θ scan
     against a bank — each by name, before a run begins."""
     structure, instrument = cw_models
-    for call in (lambda: rx.Refinement(structure, instrument).fit(tof_pattern),
-                 lambda: rx.refine(tof_pattern, structure, instrument)):
+    for call in (lambda: rx.Refinement(structure, instrument).fit(tof_pattern,
+                                                                  plan="mccusker_default"),
+                 lambda: rx.refine(tof_pattern, structure, instrument, plan="mccusker_default")):
         with pytest.raises(ValueError) as exc:
             call()
         message = str(exc.value)
@@ -1284,19 +1286,24 @@ def test_fit_refuses_a_crossed_pair_either_way(tof_pattern, cw_models):
                        intensity=[10.0] * 200)
     with pytest.raises(ValueError, match=r"^Refinement\.fit\(\): this "
                        r"instrument's source is a neutron_tof bank"):
-        rx.Refinement(structure, bank, history=False).fit(scan)
+        rx.Refinement(structure, bank, history=False).fit(scan, plan="mccusker_default")
 
 
 def test_the_multi_histogram_entry_names_which_histogram(tof_pattern, cw_models):
     """A joint fit is where a TOF bank most plausibly arrives beside CW ones,
-    so the refusal names which pattern of how many."""
+    so the refusal of a *crossed* pair names which pattern of how many.
+    Since T-5 a matched bank is admitted there, so the message is the
+    matched-pair door's (``require_matched_axis``), not the 2θ-only one."""
     structure, instrument = cw_models
     cw = PatternData(two_theta=[10.0 + 0.02 * i for i in range(200)],
                      intensity=[10.0] * 200)
     with pytest.raises(ValueError) as exc:
         rx.JointRefinement(structure, [instrument, instrument]).fit(
-            [cw, tof_pattern])
-    _assert_authored(exc, "JointRefinement.fit(), pattern 1 of 2")
+            [cw, tof_pattern], plan="mccusker_default")
+    message = str(exc.value)
+    assert message.startswith("JointRefinement.fit(), pattern 1 of 2")
+    assert "time of flight in microseconds" in message
+    assert "tof_neutron_bank" in message
 
 
 def test_the_sequential_entry_names_which_pattern(tof_pattern, cw_models):
@@ -1304,7 +1311,7 @@ def test_the_sequential_entry_names_which_pattern(tof_pattern, cw_models):
     cw = PatternData(two_theta=[10.0 + 0.02 * i for i in range(200)],
                      intensity=[10.0] * 200)
     with pytest.raises(ValueError) as exc:
-        rx.refine_sequential([cw, tof_pattern], structure, instrument)
+        rx.refine_sequential([cw, tof_pattern], structure, instrument, plan="mccusker_default")
     _assert_authored(exc, "refine_sequential(), pattern 1 of 2")
 
 
@@ -1505,13 +1512,12 @@ def test_the_instrument_writers_refuse_a_bank_by_name(tmp_path, cw_models):
     assert not list(tmp_path.iterdir())
 
 
-def test_a_bank_constructs_a_refinement_and_the_joint_entry_still_refuses(
-        cw_models):
-    """A single ``Refinement`` over a bank is a legitimate object now — its
-    table registers the bank's calibration, and the pattern is checked at
-    ``fit`` — and an edit that swaps a bank in is the same.  The joint
-    constructor still reads a wavelength per pattern and has no flight-time
-    arm, so it refuses a bank by name, saying which instrument."""
+def test_a_bank_constructs_a_refinement_and_a_joint_one(cw_models):
+    """A single ``Refinement`` over a bank is a legitimate object — its table
+    registers the bank's calibration, and the pattern is checked at ``fit`` —
+    and an edit that swaps a bank in is the same.  Since T-5 the joint
+    constructor is too: it registers the bank's own rows beside the
+    constant-wavelength pattern's, and the pair is checked at ``fit``."""
     structure, instrument = cw_models
     bank = rx.Instrument.tof_neutron_bank(difc=5123.45, two_theta_bank_deg=61.2)
     ref = rx.Refinement(structure, bank, history=False)
@@ -1519,12 +1525,9 @@ def test_a_bank_constructs_a_refinement_and_the_joint_entry_still_refuses(
     edited = rx.Refinement(structure, instrument, history=False)
     edited.edit(instrument=bank)
     assert edited.instrument.source.kind == "neutron_tof"
-    with pytest.raises(ValueError) as exc:
-        rx.JointRefinement(structure, [instrument, bank])
-    message = str(exc.value)
-    assert message.startswith("JointRefinement(), instrument 1 of 2"), message
-    assert "neutron_tof bank" in message
-    assert "issue #193" in message
+    joint = rx.JointRefinement(structure, [instrument, bank])
+    assert "instrument.source.difc" in {e.path for e in joint.mtable.tables[1].entries}
+    assert "instrument.source.difc" not in {e.path for e in joint.mtable.tables[0].entries}
 
 
 def test_require_two_theta_passes_a_constant_wavelength_pattern(cw_models):

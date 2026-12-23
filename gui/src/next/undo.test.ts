@@ -81,6 +81,38 @@ describe("the window's undo", () => {
     expect(u.undo(yes)).toEqual([{ owner: "params", state: null }]);
   });
 
+  it("makes one step of the edits an Apply left, above the Apply's own node (WP-2378)", () => {
+    for (const nodeFirst of [true, false]) {
+      const u = new WindowUndo();
+      u.observe("params", null, 0);
+      u.observe("params", { edits: { a: "1" } }, 10);
+      u.observe("params", { edits: { a: "1", b: "2" } }, 5000);   // typed while it was on its way
+      if (nodeFirst) u.moved("n0", "n1");
+      u.applied("params", { edits: { b: "2" } }, 5100, nodeFirst ? null : "n1");
+      u.observe("params", { edits: { b: "2" } }, 5101);
+      if (!nodeFirst) u.moved("n0", "n1");
+      expect(u.undo(yes)).toEqual([{ owner: "params", state: null }]);
+      expect(u.undo(yes)).toEqual([{ owner: HEAD, state: { before: "n0", after: "n1" } }]);
+      expect(u.undo(yes)).toBeNull();
+    }
+    // only the Apply's own node goes under: the next move is a step above it
+    const later = new WindowUndo();
+    later.observe("params", null, 0);
+    later.applied("params", { edits: { b: "2" } }, 10, "n2");
+    later.moved("n0", "n1");                                  // its first node of two
+    later.moved("n1", "n2");
+    later.moved("n2", "n3");
+    expect(later.undo(yes)).toEqual([{ owner: HEAD, state: { before: "n2", after: "n3" } }]);
+    expect(later.undo(yes)).toEqual([{ owner: "params", state: null }]);
+    expect(later.undo(yes)).toEqual([{ owner: HEAD, state: { before: "n1", after: "n2" } }]);
+    // an Apply that left nothing leaves no step
+    const u = new WindowUndo();
+    u.observe("params", null, 0);
+    u.observe("params", { edits: { a: "1" } }, 10);
+    u.applied("params", null, 20);
+    expect(u.undo(yes)).toBeNull();
+  });
+
   it("records no step when a restored state comes back short, and keeps redo", () => {
     const u = new WindowUndo();
     u.observe("params", null, 0);

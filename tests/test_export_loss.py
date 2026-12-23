@@ -13,7 +13,7 @@ import pytest
 import rietx as rx
 from rietx.io.instrument_profile import write_gsas_prm
 from rietx.io.projects import write_fullprof_pcr, write_topas_inp
-from rietx.io.projects.export_loss import CODE, CODE_READ_BACK
+from rietx.io.projects.export_loss import CODE, CODE_READ_BACK, collecting
 from rietx.io.projects.fullprof import from_structure, read_fullprof_pcr
 from tests.test_projects_fullprof import _cubic, _xray
 
@@ -30,7 +30,7 @@ def _pattern():
 
 # --- the likeliest misuse ---------------------------------------------------
 
-@pytest.mark.parametrize("write", ["fullprof", "topas", "gsas_prm"])
+@pytest.mark.parametrize("write", ["fullprof", "topas", "gsas_prm", "gsas2_instprm"])
 def test_strict_false_without_a_diagnostics_list_is_refused_before_writing(
         tmp_path, write):
     """A file that silently lacks a setting reads as a faithful export, so
@@ -43,8 +43,10 @@ def test_strict_false_without_a_diagnostics_list_is_refused_before_writing(
         elif write == "topas":
             write_topas_inp(_cubic("Mn"), target, instrument=_xray(1.54),
                             pattern=_pattern(), strict=False)
-        else:
+        elif write == "gsas_prm":
             write_gsas_prm(_xray(1.54), target, strict=False)
+        else:
+            rx.write_gsas2_instprm(_xray(1.54), target, strict=False)
     assert not target.exists()
 
 
@@ -213,6 +215,49 @@ def test_gsas_states_the_zero_shift_in_centidegrees_and_says_so(tmp_path):
     # GSAS-II reads columns 21-30 of the payload over 100 (GSASIIfiles.py)
     assert float(icons[12:][20:30]) / 100.0 == pytest.approx(0.012)
     assert math.isfinite(float(icons[12:][20:30]))
+
+
+@pytest.mark.parametrize("wavelengths, picked", [(1, "Debye-Scherrer"),
+                                                 (2, "Bragg-Brentano")])
+def test_gsas2_leaves_an_unstated_geometry_out_and_names_it(
+        tmp_path, wavelengths, picked):
+    """``Diff-type`` is the item GSAS-II fills in from the wavelength count
+    when a file has none (``GSASIIfiles.py``, 5.8.4), so the note says which it
+    will pick. The rest of the file is the one a stated geometry gives."""
+    inst = _xray(1.54)
+    if wavelengths == 2:
+        inst.source.lines.append(rx.EmissionLine(
+            wavelength=1.544, weight=rx.Parameter(value=0.5, min=0.0, max=2.0)))
+    inst.geometry = rx.Geometry()
+    assert inst.geometry.kind == "unstated"
+    path = tmp_path / "a.instprm"
+    with pytest.raises(ValueError, match="Set instrument.geometry.kind first"):
+        rx.write_gsas2_instprm(inst, path)
+    assert not path.exists()
+
+    d = []
+    with collecting() as losses:
+        rx.write_gsas2_instprm(inst, path, diagnostics=d, strict=False)
+    [note] = _changed(d)
+    assert note.where == ["instrument.geometry.kind"] and picked in note.message
+    assert [(x.setting, x.instead) for x in losses if x.setting == "Geometry"] == [
+        ("Geometry", f"GSAS-II reads {picked}")]
+    text = path.read_text(encoding="utf-8")
+    assert "Diff-type" not in text
+    assert rx.read_gsas2_instprm(path).geometry.kind == "unstated"
+
+    inst.geometry = rx.Geometry(kind="debye_scherrer")
+    rx.write_gsas2_instprm(inst, path)
+    assert [ln for ln in path.read_text(encoding="utf-8").splitlines()
+            if not ln.startswith("Diff-type")] == text.splitlines()
+
+
+def test_gsas2_still_refuses_a_transmission_plate_under_strict_false(tmp_path):
+    """Its geometry is stated, and either ``Diff-type`` would contradict it."""
+    inst = rx.Instrument.flat_plate_transmission()
+    with pytest.raises(ValueError, match="Diff-type"):
+        rx.write_gsas2_instprm(inst, tmp_path / "a.instprm", diagnostics=[],
+                               strict=False)
 
 
 def test_an_anisotropic_site_is_written_as_its_equivalent_biso():

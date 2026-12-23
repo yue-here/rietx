@@ -31,7 +31,8 @@ pytestmark = pytest.mark.xdist_group("gui-watching")
 
 #: Four patterns off one file.
 RAMP = ("rx.refine_sequential([data] * 4, p.refinement.structure, p.refinement.instrument,"
-        " x=[300, 320, 340, 360], x_label='Temperature (K)', label='ramp', telemetry={where!r},"
+        " plan='mccusker_default', x=[300, 320, 340, 360], x_label='Temperature (K)', label='ramp',"
+        " telemetry={where!r},"
         " events={events})")
 
 
@@ -110,6 +111,20 @@ def test_a_stopped_series_is_running_until_its_answer_is_written(
     assert "SEQUENTIAL_CANCELLED" in {d["code"] for d in result["diagnostics"]}
 
 
+def test_a_series_stopped_between_two_patterns_is_called_stopped(
+        agent, window, tmp_path):  # noqa: F811
+    """No fit is cancelled there, and the window reads the record's word alone."""
+    runs = tmp_path / "runs"
+    runs.mkdir()
+    session = window(runs)
+    agent.do("t = rx.CancelToken()")
+    agent.do(RAMP.format(where=str(runs), events="lambda e: e['kind'] == 'fit_end' "
+                         "and t.cancel(), cancel=t"))
+    frame = _look(session)
+    assert (frame["state"], frame["watch"]["run"]["state"]) == ("idle", "cancelled")
+    assert frame["watch"]["run"]["landed"] == 1
+
+
 def test_a_series_that_died_keeps_what_landed(agent, window, tmp_path):  # noqa: F811
     runs = tmp_path / "runs"
     runs.mkdir()
@@ -143,9 +158,10 @@ def test_a_run_with_no_view_shows_its_title_its_state_and_its_last_curve(
     runs = tmp_path / "runs"
     runs.mkdir()
     agent.do("r = " + {
-        "fit": "rx.Refinement(p.refinement.structure, p.refinement.instrument).fit(data,",
+        "fit": "rx.Refinement(p.refinement.structure, p.refinement.instrument).fit("
+               "data, plan='mccusker_default',",
         "joint": "rx.JointRefinement(p.refinement.structure, [p.refinement.instrument] * 2)"
-                 ".fit([data, data],"}[kind] + f" label='one of a batch', telemetry={str(runs)!r})")
+                 ".fit([data, data], plan='mccusker_default',"}[kind] + f" label='one of a batch', telemetry={str(runs)!r})")
     session = window(runs)
     run = _look(session)["watch"]["run"]
     assert (run["kind"], run["label"], run["state"]) == ("fit", "one of a batch", "done")
@@ -194,7 +210,8 @@ def test_a_series_record_that_cannot_be_written_stops_no_series(
     """The files are telemetry: none with it off, and a full disk ends them alone."""
     data = rx.read_pattern(pattern_file)
     structure, instrument = perturbed_models()
-    fit = dict(patterns=[data] * 2, structure=structure, instrument=instrument)
+    fit = dict(patterns=[data] * 2, structure=structure, instrument=instrument,
+               plan="mccusker_default")
     monkeypatch.setenv("RIETX_TELEMETRY", "1")
     monkeypatch.chdir(tmp_path)
     rx.refine_sequential(**fit, telemetry=False)
@@ -217,7 +234,8 @@ def test_a_series_files_are_sized_and_removed_with_their_run(
     monkeypatch.setenv("RIETX_TELEMETRY", "1")
     data = rx.read_pattern(pattern_file)
     structure, instrument = perturbed_models()
-    rx.refine_sequential([data] * 2, structure, instrument, telemetry=tmp_path)
+    rx.refine_sequential([data] * 2, structure, instrument, telemetry=tmp_path,
+        plan="mccusker_default")
     (folder,) = (f for f in tmp_path.iterdir() if f.is_dir())
     files = list(folder.iterdir())
     assert {"series.json", "series.jsonl", "series-0001.bin", "series_result.json"} <= {
@@ -242,7 +260,8 @@ def test_two_threads_looking_at_once_each_read_a_line_once(
     monkeypatch.setenv("RIETX_TELEMETRY", "1")
     data = rx.read_pattern(pattern_file)
     structure, instrument = perturbed_models()
-    rx.refine_sequential([data] * 2, structure, instrument, telemetry=tmp_path / "runs")
+    rx.refine_sequential([data] * 2, structure, instrument, telemetry=tmp_path / "runs",
+        plan="mccusker_default")
     (done,) = (f for f in (tmp_path / "runs").iterdir() if f.is_dir())
     first, second = (done / series_files.ENTRIES_FILE).read_bytes().splitlines(keepends=True)
     folder = tmp_path / "watched"

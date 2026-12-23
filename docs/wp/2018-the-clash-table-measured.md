@@ -1,6 +1,6 @@
 # WP-2018 — The clash table: actions that read or move the same parameter, measured both ways
 
-Milestone: generality · Status: 🔄 2026-12-22 — the corundum seed row restated after a red nightly (PR #2459); follow-ups #2264 (`b6db23ca5`) and #2273 (`c371c4774`) merged: owed groups (4) text and one test, (5) the March-Dollase floor and the ΔBIC half of (6) (Q14) are on `main`; groups (1), (2), (3) and the Q6 half of (6) are open PRs #2268-#2271; C35 and the ramp halves of C3 and C18 wait on WP-2003's series harness
+Milestone: generality · Status: 🔄 2026-12-22 — the corundum seed row restated after a red nightly (PR #2459); follow-ups #2264 (`b6db23ca5`) and #2273 (`c371c4774`) merged: owed groups (4) text and one test, (5) the March-Dollase floor and the ΔBIC half of (6) (Q14) are on `main`; of PRs #2268-#2271, which carry groups (1), (2), (3) and the Q6 half of (6), #2270 and #2271 are merged and #2268 and #2269 open; C35 and the ramp halves of C3 and C18 wait on WP-2003's series harness
 Track: The audits
 Depends on: —
 Priority: P3 2026-10-20 — split from WP-2002 by the maintainer; 38 candidate pairs found and none measured, and one past clash (WP-1320) changed a design
@@ -32,6 +32,33 @@ went; Le Bail and Pawley now refine the emission lines; the package's own trials
 measuring, and drop a pair one of these changes dissolved, saying why.
 
 ### Inherited
+
+- **2026-12-23, from the issue triage (#2507, found reviewing this WP's open PR #2268): a bound that
+  holds the answer beside an active inequality row is not reported.** Three species share a site
+  with occupancies tied to sum to one, and the data hold only one. The free species that ends on 0
+  reads `at_bound=True` with `FLOOR_HIT` when Co is the tied one, and `at_bound=False` with no
+  finding when Ni is. *Reproduced at `a46df2922`* (Windows, `[dev]`) with both of the issue's
+  scripts. The site case shows it in three of four seeds. On 3000 random bounded least-squares
+  problems with inequality rows, a limit held the minimum in 1361. `active_mask` missed 119 of
+  those, each exactly on its limit, and reported none that did not hold.
+  *Cause.* `lm.minimize` reads a bound's multiplier as the sign of the gradient on that column
+  (`optimize/lm.py:874`). An inequality row on its face adds its own share to that gradient and
+  can turn the sign.
+  *Options.*
+  - (a) The reporter's: a value exactly on a limit, with a row on its face at the same column, is
+    flagged whatever the gradient says. It amends a written rule, that the bound test asks whether
+    the limit carried load and never whether the value is near one (WP-1434, root CLAUDE.md), so
+    it is Yue's call.
+  - (b) Solve the bounds' and the rows' multipliers together, and read the bound's own. It keeps
+    the rule. The reporter found it recovers the missed bounds. The split is not unique where more
+    limits meet than there are columns.
+  - (c) `at_bound=None`, meaning not measured, wherever a row on its face touches a column on its
+    limit. It keeps the rule and stops the false "no", and it raises no finding.
+  - (d) Nothing.
+
+  *Lean, not settled:* (b), with (c) where the split is not unique. Under (a) or (b)
+  `profile_interval` must take the side from the finding's limit, since the sign of the residual
+  cosine can point the other way. PR #2268 edits `bound_findings`, so this follows it.
 
 - **From WP-2002 (2026-10-21, 5th session, PR #1085).** The closing stage meets every per-stage action, measured by WP-2002's test lanes. `AIR_SCATTER_UNDECLARED` scores lower under it only because its fixture is drawn at the 2 % windows (redrawn at 1e-3, every claim holds). The stopped-early `BOUND_HIT` case and the interval's short-of-minimum case no longer occur, since the closing stage carries the fit to its minimum. `HOLD_BLOCKED_PLAN`, `STAGE_PATH_UNKNOWN` and `HIGH_CORRELATION` name the closing stage. A per-stage finding repeated on the same paths is now reported once, the latest (`refine._run_plan`). Under TRF the closing stage stops CPD brucite where one S_HKL esd collapses (t = -268), LM unaffected.
 - **From WP-2002 (2026-10-21, PR #1085).** C20 measured: the Suortti roughness seed, 0.3 against 0, leaves Biso, the scale and b within 2.7e-3 of an esd on five lab patterns from three laboratories (`tests/test_seed_invariance.py`), but Pitschke's c under the same literal is not invariant (zincite lands in the turned-over regime from 0). C18 measured in part: the absent-phase hold flips between `intermediate_ftol` 1e-6 and 1e-9 on cpd-1a with zircon declared, under LM (`docs/wp/2002-batch/waiting.md` § B7). Polish both orderings to a fixed point from one common start: LaB6's polish fixed points are not unique.
@@ -472,6 +499,8 @@ outside the regime from both starts, and both agree); both corundum answers conv
 *Superseded in part, 2026-12-22.* From c = 0 corundum does not always reach the ceiling.
 Rounding picks between that answer and the off one, and zincite's turned-over answer exists
 too, reached from τ = 0.3. The handover entry of that date has the mechanism and the counts.
+Since WP-2412 (the same day) the start at 0 reaches the off answer on corundum too, so C20's seed
+is no longer load-bearing there.
 
 **C21, extinction and roughness free together** (`extinction_roughness.py`; macOS arm64,
 `[dev]`). The same five protocols (no closing stage) with neither correction, primary
@@ -1006,6 +1035,25 @@ Every pair in `2002-batch/clashes.md` has a measured row or a stated reason it w
 
 ## Handover log
 
+- **2026-12-22 (PR #2271 merged, docs only)** — A fit no longer calls a moment's azimuth fixed
+  by symmetry where the powder average simply cannot see it. The Q6 half of group (6) is on
+  `main` (`bc30dd5f6`, reviewed at `0df0c55ac`, all seven earlier findings fixed).
+  - *Ran on the merged tree `dfa15b62f`.* CI green. The slow tests of 31 files covering
+    magnetism, distortion modes and joint fits, on Windows: exit 0. `ruff`, `audit_delta` (0 new
+    at `unaudited`) and `reader_output` clean.
+  - *Follow-ups, on the PR for Mike:* `reference/magnetic.md` still says a passing angle "is named
+    by `MOMENT_ANGLE_STATIONARY`"; a second free column on a fired angle, and an untied angle that
+    also moves another site, stay as they are.
+  - *#2312 is not merged.* Its review (2026-12-22) found that `magnetic_width_rungs` reads
+    `free_paths`, so a width driven by a variable counts as held, and that `freed_between` misses a
+    path refined, fixed and freed again. It takes #2271 and #2495 first.
+- **2026-12-22 (later)** (Yue's answers, docs only) — Yue approved three of Mike's PRs ("go on
+  all"): #2269's audit row for the moved Stephens start, dated 2026-12-22; #2271's stored field
+  `MomentAngleTest.flat_rotation`; and #2312's removal of `MAGNETIC_WIDTH_MOVED_MOMENT` and
+  `STAGE_FREES_MAGNETIC_WIDTH_WITH_MOMENT`, both shipped in 1.14.0. The approvals cover those
+  choices, and each PR still takes its review and gate. The question whether the distortion-mode
+  block test charges ΔBIC for held columns (Q14's third path) was posted to Mike on #1075 the
+  same day.
 - **2026-12-22** (decision funnel, PR #2468, a ghostshift runner, docs only) — Where a caller's impossible
   anisotropic-strain start is moved to is settled as PR #2269 builds it: the stage's own
   `strain_seed`, and `STRAIN_SEED_PPM` (1000 ppm) where the stage names none. The PR still waits
