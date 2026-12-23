@@ -2685,6 +2685,32 @@ Measured on rietx at `f9adf0e57` with the NAC example (11-BM, `cod_1000236.cif`)
 - A typo in a plan name, a solver, a reader option or a literal parameter path raises at the call
   and names the valid choices or the nearest path.
 
+## The keywords a library's figure functions share
+
+Surveyed 2026-12-23 for WP-2419, by one agent. The question was what a set of plotting functions
+in one Python package should have in common. The sources are plotting libraries. How the seven
+programs' own scripting interfaces draw a figure was not checked.
+
+| Source | The caller's own axes | Page size | Its own text on the figure | Returns | Read |
+|---|---|---|---|---|---|
+| seaborn, axes-level (`scatterplot`, `heatmap`) | `ax=None`, which means the current axes. They "don't modify anything beyond the axes that they are drawn into" | the caller's figure | `heatmap(annot=None)`: `True` writes each cell's value | the axes | checked (source), [`matrix.py`](https://github.com/mwaskom/seaborn/blob/c1cb287835852406691aed60ea0c62710f2c6b18/seaborn/matrix.py) and [the overview](https://seaborn.pydata.org/tutorial/function_overview.html) |
+| seaborn, figure-level (`relplot`) | none: "Cannot be part of a larger matplotlib figure" | `height=5`, `aspect=1`, of each panel | not checked | a `FacetGrid` | checked (source), `relational.py` and the same overview |
+| Carroll, Aizenman & Caswell, *yourplotlib* (a 2019 talk) | keyword-only `ax=None`, then the current axes | a style sheet | not covered | the artists added | page summary, [the page](https://colcarroll.github.io/yourplotlib/) |
+| scikit-learn display objects | `.plot(ax=None)` on an object holding the computed data. A plot of several panels takes a list of axes, or splits one | the caller's figure | not covered | the display, with `ax_` and `figure_` | page summary, [the developers' guide](https://scikit-learn.org/stable/developers/plotting.html) |
+| pandas `Series.hist` | `ax=None`: "If not passed, uses gca()" | `figsize=None` | none seen | not checked | checked (source), `pandas/plotting/_core.py` |
+| pymatgen `get_plot` (a calculated powder pattern) | `ax=None`: a new figure | fixed, 16 × 10 | `annotate_peaks="compact"`; `None` drops the hkl labels | the axes | checked (source), [`core.py`](https://github.com/materialsproject/pymatgen/blob/349ab92fdd819c52a5f55a5226ab8dd958fe07af/src/pymatgen/analysis/diffraction/core.py) |
+
+Resolution: matplotlib 3.11.2 draws and saves at 100 dots per inch unless told (checked (source),
+`rcParamsDefault`). The notes for authors of the IUCr journals ask at least 600 for a bitmap, and
+a figure width under 8.8 cm for one column (from a search summary; the notes were not read).
+
+**What it adds up to.** One axis divides the functions: whether the figure belongs to the caller
+or to the function. A function of the first sort takes `ax=` as a keyword and touches nothing
+else. One of the second sort takes a page size and no axes. What `ax=None` means is not settled:
+seaborn, *yourplotlib* and pandas take the current axes, and pymatgen makes a figure. A
+switch for the library's own text is common, under a name of the library's choosing. No source
+read here states one default resolution for a package.
+
 ## Naming an atom
 
 Surveyed 2026-11-16 for WP-2140's first task, one agent, manuals and documentation only (no
