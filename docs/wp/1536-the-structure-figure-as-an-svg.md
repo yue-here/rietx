@@ -203,7 +203,7 @@ measurement set. Inkscape opens the file with one element per atom.
 
 ## Handover log
 
-### 2026-12-23 — the SVG draws the PNG's picture (ghostshift runner)
+### 2026-12-23 — the SVG draws the PNG's picture (ghostshift runner), draft PR #2538
 
 The vector figure now looks like the PNG. Atoms are lit the same way, outlines sit inside
 the shapes, distant parts fade smoothly, and a cell edge or a polyhedron face no longer shows
