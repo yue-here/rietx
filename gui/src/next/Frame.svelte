@@ -90,6 +90,7 @@
   import Start from "./Start.svelte";
   import WatchBar from "./WatchBar.svelte";
   import { WATCHING_WHY, looks, watchWords, wentWrong, type Watch } from "./watch";
+  import { UNFITTED } from "./words";
   import { BOTTOM_TABS, GRAPH_TABS, MODEL_TABS,
            type BottomTab, type GraphTab, type ModelTab } from "./tabs";
 
@@ -193,7 +194,7 @@
   /** One name per phase, in order, read off the structure Parameters holds,
    *  so the Interactive and Plan tabs name a phase as Parameters does. The
    *  last fit's tick rows were the source until the second review
-   *  (2026-12-17): a checkout leaves no fit, so the sliders read "Phase 1". */
+   *  (2026-12-17): with no curve drawn, the sliders read "Phase 1". */
   const phaseNames = $derived<string[]>(paramsPanel?.phaseNames() ?? []);
 
   let showGraphs = $state(true);
@@ -378,9 +379,24 @@
   function expectOpen(): () => void {
     measureOpen = true;
     measuring = undefined;
+    awaited = true;
     return () => {
       if (measuring === undefined) measureOpen = false;
+      arrive();
     };
+  }
+
+  /** An open is on its way, and the next project's newest run frame, kept until
+   *  `opened` publishes the project. Handed on at once, the frame's head made
+   *  the panels load the next project, which `opened` then started over: the
+   *  tables drew, went back to "Loading the table…" and drew again (WP-2378). */
+  let awaited = false;
+  let keptFrame: (() => void) | null = null;
+  function arrive() {
+    awaited = false;
+    const take = keptFrame;
+    keptFrame = null;
+    take?.();
   }
 
   function takeTable(need: number, fitted: number) {
@@ -606,10 +622,13 @@
    *  a plan or a range, at the same head. */
   /** The older step a watching window shows, or null while it follows. */
   const olderStep = $derived(watch && !watch.following ? head : null);
-  /** What the drawn fit is called where "Last fit" would be untrue: an older
-   *  step by its number, and a model the other process edited since its fit. */
-  const drawnAs = $derived(!watch || !result ? null : !watch.following ? `Step ${result.node_id}`
-    : result.fitted === false ? "Current values" : null);
+  /** What the drawn curve is called where "Last fit" would be untrue: a watched
+   *  older step by its number, and a step whose values no fit gave. An Apply
+   *  moves the head and keeps the curve on screen (`applyPending`), which is then
+   *  at the values of the step it was drawn for, so it is named by that step. */
+  const drawnAs = $derived(!result ? null : watch && !watch.following ? `Step ${result.node_id}`
+    : result.fitted !== false ? null
+    : !watch && result.node_id && result.node_id !== head ? `Step ${result.node_id}` : UNFITTED);
   const readAt = $derived((watch?.settings ?? 0) > 1 ? `${head} ${watch?.settings}` : head);
   const noPhases = $derived(project ? (project.n_phases ?? 1) === 0 : false);
   const blocked = $derived(noPhases ? "Add a phase before refining" : null);
@@ -807,8 +826,10 @@
   }
 
   /** One node step in flight: a second ⌘Z waits for it, so two presses
-   *  never check out from a head the first has already moved. */
+   *  never check out from a head the first has already moved. A step draws its
+   *  curve, so presses come faster than steps, and each is taken in turn. */
   let stepping = false;
+  let presses: boolean[] = [];
   /** An Apply in flight (`applyPending`). */
   let applying = false;
 
@@ -821,6 +842,7 @@
       await api.checkout(node);
     } catch (error) {
       headTo.delete(node);
+      presses = []; // the rest would be refused too
       noteUndo((error as Error).message);
       return false;
     }
@@ -858,9 +880,16 @@
         noteUndo("");
       }
     } catch (error) {
+      presses = [];
       noteUndo((error as Error).message);
     } finally {
       stepping = false;
+      // whether a press can act is asked at its turn: the step before it, or a
+      // run begun since, decides it
+      while (presses.length && !stepping) {
+        const next = presses.shift()!;
+        if (next ? canUndo : canRedo) undoWindow(next);
+      }
     }
   }
 
@@ -891,13 +920,17 @@
   const canRedo = $derived((void undoTick, undoHistory.canRedo((o) => canAct(o, false)) || peaksFallback(false)));
 
   /** ⌘Z and ⇧⌘Z: the latest step any owner of which can act now, put back,
-   *  its tab brought forward so what changed is on screen. */
-  function undoWindow(back: boolean) {
-    // a node step or an Apply in flight: the press is dropped, rather than taking
-    // a step off the list that `nodeStep` would then drop, or checking a node
-    // out between the nodes an Apply is still writing. A run on its way is the
-    // same: its start would move back under it
-    if (stepping || applying || refining || asking) return;
+   *  its tab brought forward so what changed is on screen. A key `held` down
+   *  steps as fast as the steps land, and stops when it is let go. */
+  function undoWindow(back: boolean, held = false) {
+    if (stepping) {
+      if (!held) presses.push(back);
+      return;
+    }
+    // an Apply in flight: the press is dropped, rather than checking a node out
+    // between the nodes it is still writing. A run on its way is the same: its
+    // start would move back under it
+    if (applying || refining || asking) return;
     const turns = back ? undoHistory.undo((o) => canAct(o, true))
       : undoHistory.redo((o) => canAct(o, false));
     undoTick += 1;
@@ -1206,12 +1239,19 @@
    *  tab and workflow choices, the refine choice, the Console. */
   async function opened(doc: any) {
     aimAt(doc);
-    // after the edits are kept, so a pending value is saved for the project
-    // it was typed in before its panel goes
-    await leaveEdits();
-    // the next project's fit is read before anything is published, so the
-    // keyed graphs mount on it in the same flush and fetch their curves once
-    const fit = await readResult();
+    awaited = true; // New project comes straight here, with no `expectOpen`
+    let fit: any;
+    try {
+      // after the edits are kept, so a pending value is saved for the project
+      // it was typed in before its panel goes
+      await leaveEdits();
+      // the next project's fit is read before anything is published, so the
+      // keyed graphs mount on it in the same flush and fetch their curves once
+      fit = await readResult();
+    } catch (error) {
+      arrive();
+      throw error;
+    }
     // the script is this project's session: another project's calls are not
     calls = [];
     // the peak list is the project's (`peaks.json`): another project's rows,
@@ -1252,10 +1292,12 @@
     opens += 1;
     // another project's edits are not this one's to take back
     undoHistory = new WindowUndo();
+    presses = [];
     headTo.clear();
     undoTick += 1;
     result = fit;
     plotKey += 1;
+    arrive();
     openError = "";
     newOpen = false;
     const free = await freeCount();
@@ -1443,17 +1485,21 @@
    *  the edit, so a refused apply brings that tab, and the model panel,
    *  forward. The result is not refetched: a `set_values` keeps the last fit
    *  (today's `App.svelte:moved` says why). */
+  let applyRun: Promise<boolean> = Promise.resolve(true);
   async function applyPending(): Promise<boolean> {
     // a second Apply or ⌘⏎ while one is in flight would find each panel
-    // mid-apply, read that as a refusal and pull its tab forward
-    if (applying) return false;
+    // mid-apply, read that as a refusal and pull its tab forward. It waits, then
+    // applies what is still pending: a press dropped there did nothing and said
+    // nothing (WP-2378)
+    while (applying) if (!(await applyRun)) return false;
+    if (!touched) return true;
+    if (busy || invalid) return false;
     applying = true;
-    try {
-      return await applyAll();
-    } finally {
+    applyRun = applyAll().finally(() => {
       applying = false;
       settleUndo();
-    }
+    });
+    return applyRun;
   }
 
   async function applyAll(): Promise<boolean> {
@@ -1523,6 +1569,14 @@
     }
   }
 
+  /** Whether another project was asked for while a run waited for its edits to
+   *  apply. The run would go to that project, so it is dropped, and said. */
+  function leftFor(path: string): boolean {
+    if (!awaited && project?.path === path) return false;
+    say("refusal", "not run: another project was opened before the edits had applied");
+    return true;
+  }
+
   /** The Plan tab's Run this stage and the `.` key: the stage as it stands on
    *  screen, from where the model stands. The Text, Parameters and slider
    *  edits waiting in the bar are applied first, as Refine applies them; the plan's
@@ -1530,7 +1584,9 @@
   async function runStage(stage: any, echo: string) {
     if (refining || busy || noPhases || invalid || !project) return;
     refining = true;
+    const path = project.path;
     try {
+      while (applying) if (!(await applyRun)) return;
       if (!(await applyText())) return;
       if (pendingTouched + sliderTouched) {
         if (!(await paramsPanel?.apply())) {
@@ -1544,6 +1600,7 @@
           return;
         }
       }
+      if (leftFor(path)) return;
       await startRun({ kind: "stage", stage }, echo, stageScript(stage));
     } catch (error) {
       say("refusal", `refused: ${(error as Error).message}`);
@@ -1559,8 +1616,12 @@
   async function refine(choice?: RefineChoice) {
     if (refining || busy || noPhases || invalid || !project) return;
     refining = true;
+    const path = project.path;
     try {
-      if (touched && !(await applyPending())) return;
+      if (touched) {
+        if (!(await applyPending())) return;
+        if (leftFor(path)) return;
+      }
       if ((choice ?? refineMode) === "staged") {
         await startRun({ kind: "fit" }, "p.fit()");
       } else {
@@ -2110,7 +2171,8 @@
       if (layered || target?.isContentEditable || typed) return;
       event.preventDefault();
       const back = !event.shiftKey && !again;
-      if (back ? canUndo : canRedo) undoWindow(back);
+      // during a step the press waits its turn, and is asked again there
+      if (stepping || (back ? canUndo : canRedo)) undoWindow(back, event.repeat);
       return;
     }
     // a tab by its place, from a text field too: the chord types nothing
@@ -2210,7 +2272,11 @@
         candidatesPanel?.event(event);
         seriesPanel?.event(event);
       },
-      (frame: RunState) => {
+      function onFrame(frame: RunState) {
+        if (awaited && run && frame.project !== run.project) {
+          keptFrame = () => onFrame(frame);
+          return;
+        }
         run = frame;
         if (frame.watch) return void catchUp();
         // a run just ended, keyed on its outcome rather than on having seen a
@@ -2289,7 +2355,7 @@
     {workflow(wf).name}<svg class="chev" viewBox="0 0 16 16" aria-hidden="true"
       ><path d="M4.5 6.25 8 9.75l3.5-3.5" /></svg></button>
   <span class="proj">
-    <FileMenu bind:this={fileMenuRef} {project} {busy} hasResult={!!result} hasSeries={!!seriesTrends} say={sayShared} script={() => sessionScript(calls, project?.path ?? "")}
+    <FileMenu bind:this={fileMenuRef} {project} {busy} hasResult={!!result} unfitted={result?.fitted === false} redrawn={!!result?.redrawn} hasSeries={!!seriesTrends} say={sayShared} script={() => sessionScript(calls, project?.path ?? "")}
       onnew={() => (newOpen = true)} onopen={open}
       onproject={(doc) => (project = doc)} onclosed={closed}
       {pictures} onpicture={(id) => void savePicture(id)} />

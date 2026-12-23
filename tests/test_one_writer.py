@@ -351,13 +351,15 @@ class Window:
             [sys.executable, "-m", "rietx.cli", "gui", *([str(path)] if path else []),
              "--no-open", "--machine", "--port", "0", "--state-dir", str(state)], stdout=subprocess.PIPE, text=True,
             encoding="utf-8")
-        self.url = json.loads(self.p.stdout.readline())["url"]
+        self.link = json.loads(self.p.stdout.readline())["url"]
+        self.url, _, self.key = self.link.partition("?key=")
 
     def __call__(self, method, route, body=None):
         request = urllib.request.Request(
             self.url + route, method=method,
             data=None if body is None else json.dumps(body).encode(),
-            headers={"Content-Type": "application/json"})
+            headers={"Content-Type": "application/json",
+                     "Authorization": f"Bearer {self.key}"})
         try:
             with urllib.request.urlopen(request, timeout=60) as answer:
                 return json.load(answer)
