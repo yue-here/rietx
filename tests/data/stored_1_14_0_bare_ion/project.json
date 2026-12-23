@@ -1,0 +1,54 @@
+{
+  "format_version": "1.7",
+  "package_version": "1.15.0.dev0",
+  "created_utc": "2026-12-23T04:18:09Z",
+  "updated_utc": "2026-12-23T04:18:09Z",
+  "patterns": [
+    {
+      "filename": "fef2.xye",
+      "sha256": "76d885e2fbba380177e13feb3ae2b3508fc65eae155f5cdf09168846b758f701",
+      "fingerprint": "5bcd7409c1c6f36a1a414b2f97cb40ee",
+      "reader": "xy",
+      "options": {},
+      "n_points": 325,
+      "two_theta_range": [
+        10.0,
+        139.6
+      ],
+      "has_sigma": true
+    }
+  ],
+  "plan": null,
+  "mode": "rietveld",
+  "two_theta_limits": null,
+  "excluded_regions": [],
+  "indexing": {
+    "search": {
+      "systems": null,
+      "centrings": null,
+      "min_d_axis": 2.0,
+      "max_d_axis": 25.0,
+      "min_volume": 15.0,
+      "max_volume": null,
+      "n_unindexed": null,
+      "n_search_lines": 20,
+      "k_sigma": 3.0,
+      "shift_allowance_deg": 0.0,
+      "shift_template": null,
+      "budget_seconds": 30.0,
+      "total_budget_seconds": null,
+      "preset": null,
+      "max_candidates": 12,
+      "seed": 0,
+      "prior_cells": null,
+      "prior_spacegroups": null
+    },
+    "engines": null,
+    "validate_candidates": true,
+    "check_top": null,
+    "formula": null,
+    "temperature": null
+  },
+  "history_file": "history.jsonl",
+  "ui": {}
+}

@@ -219,6 +219,25 @@ describe("the Parameters Apply is one request (WP-2248)", () => {
     expect(panel.draft()).toBeNull();
   });
 
+  it("keeps an edit made while the PATCH was on its way, and echoes only what went (WP-2378)", async () => {
+    const lines: string[] = [];
+    let answer!: (value: any) => void;
+    patchParams.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    const panel = await twoEdits(lines);
+    const done = panel.apply();
+    await settle();
+    panel.restoreDraft({ edits: { "phases.0.atoms.1.biso": "0.77", "phases.0.atoms.0.x": "0.6" }, vary: {},
+                         hold: {}, limits: {}, restraints: {},
+                         positions: { "phases.0.atoms.1": { y: "0.4" } } });
+    flushSync();
+    answer({ parameters: ROWS, n_free: 0, changed: {} });
+    expect(await done).toBe(true);
+    expect(panel.draft()).toMatchObject({ edits: { "phases.0.atoms.0.x": "0.6" },
+                                          positions: { "phases.0.atoms.1": { y: "0.4" } } });
+    expect(Object.keys(panel.draft().edits)).toEqual(["phases.0.atoms.0.x"]);
+    expect(lines.some((l) => l.includes("0.6"))).toBe(false);
+  });
+
   it("keeps every edit and echoes nothing when the PATCH is refused", async () => {
     const lines: string[] = [];
     patchParams.mockRejectedValueOnce(new Error("phases.0.atoms.1 moves only along [1 0 0]"));
