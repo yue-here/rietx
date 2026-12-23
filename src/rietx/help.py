@@ -1246,7 +1246,9 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "on its special position. rietx refines only the directions that the site "
             "symmetry leaves free, so the site symmetry holds exactly. The coordinates "
             "x, y and z are tied to these directions. Each value is a step from where "
-            "the fit began. A site with no free direction produces no `dof` entry, and "
+            "the fit began, so it reads 0 again after a fit: quote the tied `x`, `y` "
+            "or `z` row, which carries the coordinate and its own esd. "
+            "A site with no free direction produces no `dof` entry, and "
             "its coordinates are locked. Free these parameters with "
             "`phases.*.atoms.*.dof.*`. In a polar space group, `Phase.floating_origin = "
             "\"hold\"` holds, for each direction in which the origin floats, the first "
@@ -1861,7 +1863,7 @@ PEAK_FLAG_HELP: dict[str, HelpEntry] = {
             "on those patterns, not a property of the two flags: in a synthetic sweep "
             "the rule also flagged 16 of 112 real weak lines 0.6-1.0 FWHM below a strong "
             "one (S/L = 0.03). The flag reports it and the line stays usable; exclude it "
-            "with `use_for_indexing=False` if you judge it a tail. Detection judges it on "
+            "by appending `excluded` to its `flags` if you judge it a tail. Detection judges it on "
             "a list it picked; a position you named is never flagged."
         ),
         anchor="theory/profiles.html#finger-cox-jephcoat-axial-divergence",
@@ -2800,6 +2802,25 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "vector and gives both sets of block norms. The parameters keep the values "
             "the fit left. The suggestion's `set_values` writes the decomposed "
             "amplitudes back, which changes neither the structure nor the pattern."
+        ),
+    ),
+    "DISTORTION_READING_UNDECIDED": HelpEntry(
+        title="Mode amplitudes with no settled smaller reading",
+        description=(
+            "A child refined on its mode amplitudes converged where the amplitudes move "
+            "some atoms past their nearest reference images, so a smaller amplitude "
+            "vector might describe the structure, but which one is not settled. An atom "
+            "may have two images equally near, as on a mirror or halfway along an edge, "
+            "two atoms of one element may trade places at equal cost, or the nearest "
+            "images, taken atom by atom, may not rebuild the crystal. The fit, the "
+            "structure and the pattern are not in doubt, only the size of the distortion "
+            "quoted from it: the totals are then the refined parameters' own. The message "
+            "says which of these it was, naming the atoms and lattice translations that "
+            "tie, and gives the refined block norms. The caller decides: keep the "
+            "amplitudes, or set another vector and rerun. The suggestion gives one only "
+            "where it rebuilds the same crystal, and that vector, once set, does not "
+            "raise this warning or DISTORTION_LATTICE_SHIFTED. Where it gives none, a "
+            "shorter vector may still exist."
         ),
     ),
     "EXTINCTION_CONDITIONS_PARTIAL": HelpEntry(
@@ -3766,13 +3787,12 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         ),
     ),
     "INDEX_ABSTAINED": HelpEntry(
-        title="No cell reached the confidence gate",
+        title="No candidate cell was found",
         description=(
-            "No candidate passed every check needed to name it, or no cell was found in "
-            "the systems searched. The best candidates are listed with the reasons they "
-            "fell short, so you can see what was considered. The abstention is the "
-            "result, and no cell is implied by the ranking. Most reasons are closed by "
-            "better data, and a different search seldom helps."
+            "The search listed no cell in the systems it covered. That is evidence only "
+            "where the search finished: `search_complete` says so for each system. A "
+            "search cut short by its budget, a volume or axis limit below the true cell, "
+            "or too few lines gives the same empty list."
         ),
     ),
     "INDEX_BRAVAIS_AMBIGUOUS": HelpEntry(
@@ -3801,7 +3821,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "The search found more distinct lattices than the list reports, so "
             "lower-ranked cells are left out. The limit exists because each reported "
             "candidate costs a validation fit. An engine that returned a full pool may also "
-            "have held more. The omitted cells were never judged and rejected. Raise "
+            "have held more. The limit keeps cells found by two engines before cells found "
+            "by one, so the message names each engine and crystal system whose own first "
+            "cell is left out. The omitted cells were never judged and rejected. Raise "
             "`max_candidates` to see further down the ranking."
         ),
     ),
@@ -3945,7 +3967,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "for a system, outgrew a size limit on its grid, or was stopped by the "
             "overall time limit. Finding no cell there is then no evidence that none "
             "exists. More time helps only when time was the cause. A size limit is eased "
-            "by narrowing the search."
+            "by narrowing the search. A trial-and-error search names the lattice "
+            "centrings a stopped system never entered: a cell with one of them cannot "
+            "be among its candidates."
         ),
     ),
     "INDEX_SHIFT_ALLOWANCE": HelpEntry(
@@ -4162,7 +4186,10 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "LOW_ANGLE_ASYMMETRY_UNCALIBRATED": HelpEntry(
         title="The lowest lines are magnetic, so nothing checks the asymmetry",
         description=(
-            "A magnetic-only line the data sees lies below every nuclear-only one. The "
+            "A magnetic-only line the data sees lies below every nuclear-only one. Lines "
+            "of different phases too close to tell apart are read as one line, magnetic "
+            "or nuclear by its share of magnetic intensity, and the message says which "
+            "lines those are. The "
             "axial asymmetry of a constant-wavelength pattern is largest at low angle, "
             "and a magnetic line's shape also carries the moment's form factor and any "
             "magnetic broadening, so no nuclear-only line in this sample says how much "
@@ -4520,9 +4547,11 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "PATTERN_INTENSITY_BASIS_UNKNOWN": HelpEntry(
         title="A flight-time file did not say what a channel holds",
         description=(
-            "This is a time-of-flight bank, and nothing in the file says whether a "
+            "This is a time-of-flight bank, and the file does not settle whether a "
             "channel holds the counts it recorded or those counts already divided by "
-            "the channel width. The two differ by the width W(T), which grows with the "
+            "the channel width: it says nothing usable, or, in a NeXus/HDF5 file, the "
+            "signal's unit and the axis's `@distribution` flag disagree, and the "
+            "message quotes both. The two differ by the width W(T), which grows with the "
             "flight time on most banks. That is a slope across the bank, not a scale, "
             "and a displacement parameter pays for it if it is wrong. Set "
             "`pattern.intensity_basis` by hand from how the bank was reduced: "
@@ -4562,11 +4591,15 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "PATTERN_INTENSITY_SCALED": HelpEntry(
         title="The intensity scale could not be established",
         description=(
-            "The file does not settle whether its intensities are raw counts or a rate "
-            "already divided by a counting time. No esds were supplied, so the weights "
-            "fall back to Poisson statistics. Those suit counts and are wrong by the "
-            "square root of the counting time for a rate. The fit runs, but quote no "
-            "esds or χ² from it unless you re-export in counts or supply the esds."
+            "The file does not settle how its intensities relate to raw counts. They may "
+            "be a rate already divided by a counting time, or, on a flight-time pattern, "
+            "a density divided by a charge or a monitor besides the channel width, or "
+            "left with negative values by a subtraction. The file gives no usable esds, "
+            "so the weights fall back to Poisson statistics. Those suit counts and are "
+            "wrong by the square root of whatever divided them: a counting time is one "
+            "factor for the whole pattern, a channel width can vary along it. The fit "
+            "runs, but quote no esds or χ² from it unless you re-export in counts or "
+            "supply the esds."
         ),
     ),
     "PATTERN_NET_HAS_BACKGROUND": HelpEntry(
@@ -4632,6 +4665,27 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "weight and the fit is unweighted. The reader kept the values, because a "
             "uniform error is legal. Goodness of fit and χ² mean something only if every "
             "point has that error. A placeholder in the error field is the usual cause."
+        ),
+    ),
+    "PATTERN_SIGMA_FROM_DENSITY": HelpEntry(
+        title="σ derived for a flight-time signal stated per µs",
+        description=(
+            "The NeXus/HDF5 signal states its unit as a count over µs and nothing else, "
+            "holds no negative value, and the file gives no esds: no errors dataset, or "
+            "one with no positive entry, as the message says. Such a channel holds the "
+            "count N it recorded divided by its own width W, so the counted quantity is "
+            "y·W and the reader set σ = √max(y·W, 1)/W, the Poisson σ of that count, "
+            "floored at one count as every Poisson σ is. The file states no width, so W "
+            "is the spacing of the file's finite flight times, the width the flight-time "
+            "model multiplies a counts bank by: exact on a constant step, and on a step "
+            "that grows with the flight time a centred estimate, one-sided at the two end "
+            "channels, where W is off by about Δt/2t and σ by about Δt/4t. "
+            "The message gives W's range. √y would be √W too large, a factor that grows "
+            "across a logarithmic bank. A density that is not a count over µs alone "
+            "(counts/us/uAh, 1/us) or holds a negative value gets no σ "
+            "(PATTERN_INTENSITY_SCALED). If the channels in fact hold counts and only "
+            "the unit says per µs, set pattern.intensity_basis to 'counts' and "
+            "pattern.sigma to None."
         ),
     ),
     "PATTERN_SIGMA_NONPOSITIVE": HelpEntry(
@@ -4830,11 +4884,17 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "Several strong reflections carry a line at their Kβ or tungsten position at "
             "one common ratio, so the beam is leaking that line and those lines were "
-            "excluded. The peak list carries the flag and not the size of the leak. For "
-            "that, run `background.diagnose(data, wavelength=...)` and read "
-            "`ContaminationFlag.leak_ratio`: an unfiltered tube sits near 0.14, and a "
-            "filter or monochromator only cuts it. They are excluded and never stripped, "
-            "because stripping redistributes the counting noise."
+            "left out of indexing. The message gives the ratio and how many reflections "
+            "agree on it, and `where` names each line and the reflection it copies. An "
+            "unfiltered tube sits near 0.14 and a filter only cuts it, so a ratio well "
+            "above that suggests real reflections. The wavelength alone decides that a "
+            "tube was used, so a synchrotron tuned near Cu Kα is searched too: declare "
+            "`source.kbeta = \"monochromator\"` for any monochromated beam, then pick the "
+            "peaks again. "
+            "`flag_contamination=False` on `index_pattern`, `pick_peaks` or `fit_peaks` "
+            "keeps every line. The lines are excluded and never stripped, because "
+            "stripping redistributes the counting noise. Only the eight strongest "
+            "reflections are searched for copies."
         ),
         anchor="theory/peak-positions.html#wavelength-scales",
     ),
@@ -5152,7 +5212,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "The recipe states axial divergence as one combined number, and this package "
             "holds two. The number was halved between them, the symmetric reading. No "
             "recipe available can tell that apart from an uneven split, so treat the two "
-            "values as assumed and not measured."
+            "values as assumed and not measured. Where the recipe flags the number for "
+            "refinement, only `axial_sl` is freed and `axial_hl` holds its half: swapping "
+            "the two gives the same pattern, so a fit freeing both could return either."
         ),
     ),
     "RECIPE_DISPERSION_DECLINED": HelpEntry(
@@ -5637,8 +5699,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "or a second phase. If the size is on its limit, the bound set the width and "
             "nothing was measured. If the answer stage held the size rather than "
             "refining it (a phase the data cannot see, your own hold, or a plan that "
-            "never freed it), the message says held at: the number is the value that "
-            "stage started from, not a measurement."
+            "never freed it or fixed it again), the message says held at and the "
+            "suggestion names which: the number is the value that stage started "
+            "from, not a measurement."
         ),
     ),
     "SOLVE_B_TIED_PER_PARENT_SITE": HelpEntry(
@@ -5656,10 +5719,13 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         title="Space group setting chosen by default",
         description=(
             "The symbol names a space group that the tables hold in more than one "
-            "setting, and it does not name the setting. The package took the first. The "
+            "setting, and it does not name the setting. The package took the first, "
+            "which is origin choice 1 for a group with two origins. A symbol typed into "
+            "a phase and a CIF whose operators and Hall symbol fix no setting (absent, a "
+            "? placeholder, or an entry that cannot be used) are read the same way. The "
             "settings put different numbers of atoms on the same coordinates, so the "
             "choice changes the cell contents and every weight fraction while leaving "
-            "Rwp alone. If the first is the one you meant, write its setting into the "
+            "Rwp alone. If the setting taken is the one you meant, write it into the "
             "symbol. Otherwise name the setting your coordinates use."
         ),
     ),
@@ -5847,9 +5913,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "to this phase and not to an unmodelled peak shape, an amorphous component "
             "or a second phase. If the strain is on its limit, the bound set the width. "
             "If the answer stage held the strain rather than refining it (a phase the "
-            "data cannot see, your own hold, or a plan that never freed it), the "
-            "message says held at: the number is the value that stage started from, "
-            "not a measurement."
+            "data cannot see, your own hold, or a plan that never freed it or fixed "
+            "it again), the message says held at and the suggestion names which: the "
+            "number is the value that stage started from, not a measurement."
         ),
     ),
     "TEXTURE_NOT_POSITIVE": HelpEntry(
@@ -7793,8 +7859,12 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "misfit do: compare the counts before reading a jump as a worse fit. A warm "
             "fit that kept a minor phase's c 0.34 Å off read about 2.0, where a right fit "
             "reads about 1. A high ratio is a reason to rerun that pattern with "
-            "`refit=\"stages\"`. Recorded under `refit=\"stages\"` and `reseed=False` "
-            "too. `None` without a warm start or when the first attempt raised."
+            "`refit=\"stages\"`. Under a caller's `first_rung_factor`, a first rung "
+            "the bound cut short still sets it, so a high ratio there can be an early "
+            "stop rather than a wrong basin; the ladder climbs that rung anyway, and "
+            "`rungs_tried` shows it. Recorded under `refit=\"stages\"` and "
+            "`reseed=False` too. `None` without a warm start or when the first attempt "
+            "raised."
         ),
     ),
     "SeriesEntry.seeded_from": HelpEntry(
