@@ -173,7 +173,9 @@ point number as 2θ and its 2θ as the intensity.
   same day has the measurements. With both halves done, the PR closes #1449.
 
 - *Tests*, for the whole of PR #2558 (macOS arm64, Python 3.12, `[dev]`), on the final code
-  with main merged in: fast @@COUNTS@@. The
+  with main merged in: fast 20 523 passed, 592 skipped, 36 xfailed and 1 failed, a line wrap in
+  WP-1933's entry that is fixed since. Main moved during that run and was merged again; the
+  related files and the lint steps were rerun on that tree. The
   slow suite was not run, since no fit's numbers move.
 
 *Next*: the unticked half of the naming task. Then this WP closes.

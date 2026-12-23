@@ -295,8 +295,8 @@ the NAC + CaF₂ file reads back with its su.
 ### 2026-12-23 — a weight column that looks like esds is read and reported (PR #2558, ghostshift runner)
 
 Some deposited powder CIFs hold esds in `_pd_proc_ls_weight`, the item the CIF dictionary
-defines as the weight 1/σ². rietx read them as weights, without a word. In the deposit of issue
-#1449 σ then came out about 26 times too small. The column is still read as 1/σ², and
+defines as the weight 1/σ². rietx read them as weights, without a word. In the deposit
+of issue #1449 σ then came out about 26 times too small. The column is still read as 1/σ², and
 `PATTERN_WEIGHT_SCALES_AS_ESD` (warning) now says that it looks like esds.
 
 - *Ruled by Yue, 2026-12-23.* Asked "When a CIF's weight column looks like esds, what should
