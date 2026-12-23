@@ -1061,7 +1061,7 @@ measured number.
 A coordinate or U^ij that a series' `constrain=` hook writes on a site that merged at a pattern
 boundary is now used. `set_values` lost it, and PR #2566 said so in a message. `Refinement.edit` kept
 it and took the site's other coordinates back to the series' own structure. Both routes now give
-the hook's value, and the other coordinates keep their warm values. PR #TBD.
+the hook's value, and the other coordinates keep their warm values. PR #2576.
 
 - **Settled by Claude after a blind check, not ruled by Yue.** The explicit value wins, because the
   same module already says so for a held value (`_keep_held_values`). The alternative was #2566's:

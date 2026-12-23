@@ -10091,9 +10091,10 @@ ROWS: tuple[Row, ...] = (
         approved="2026-11-03"),
     Row("rietx.sequential._HELD_TOL", "constant", tier=1, value=1e-09,
         evidence=("arithmetic: whether two fractional coordinates, or two U^ij in Å², are one "
-                  "value after a parameter table's decode, asked where a series' constrain hook "
-                  "wrote on a site that renumbered. Over 2094 random hook writes on pairs of "
-                  "positions in seven space groups (2026-12-23, Windows x86-64) the differences "
+                  "value after a parameter table's decode, asked twice where a series' constrain "
+                  "hook ran on a site that renumbered: did the hook write it, and does the site's "
+                  "position reproduce what it wrote (if not, it is dropped and named). Over 2094 random hook writes on pairs of "
+                  "positions in seven space groups, none tied (2026-12-23, Windows x86-64), the differences "
                   "that were rounding reached 2.1e-17 and the smallest real one was 2.5e-4, so "
                   "any value between gives the same answers there; 1e-9 is five decades under "
                   "symmetry.SITE_TOL. Asserted: tests/test_site_twins_merged.py::"
