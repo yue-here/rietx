@@ -2744,10 +2744,11 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
         turn_off = [p for p in stage.turn_off if _MOMENT_GLOB not in p]
         if (nuclear_stages and turn_on == nuclear_stages[-1].turn_on
                 and turn_off == nuclear_stages[-1].turn_off
-                and stage.tie_axial == nuclear_stages[-1].tie_axial):
+                and stage.tie_axial in (False, nuclear_stages[-1].tie_axial)):
             continue
         # and its axial tie, or the trials' H/L follows S/L and the
-        # reference's stays at 0 (WP-2012)
+        # reference's stays at 0 (WP-2012).  A tie outlives its stage, so a
+        # repeat that asks for none is still a repeat
         nuclear_stages.append(Stage(stage.name, turn_on, turn_off=turn_off,
                                     tie_axial=stage.tie_axial))
     # the trials' absent-phase hold and correlation guard, so the reference a

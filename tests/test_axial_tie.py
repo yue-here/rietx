@@ -289,6 +289,43 @@ def test_leave_one_out_carries_the_plan_s_tie(data, monkeypatch):
         joint.fit([data, other], plan=plan, telemetry=False, leave_one_out=True)
 
 
+def test_a_magnetic_solve_ties_its_nuclear_reference_as_its_trials(monkeypatch):
+    """ΔBIC compares the two χ², so both state one axial model.
+
+    The pattern has no moment.  With the reference's H/L left at 0, the trials'
+    better axial shape read as evidence for one: ΔBIC 4.1 for each class, where
+    the tied reference gives -7.9."""
+    import rietx.strategy.magnetic as magnetic
+    from tests.test_magnetic_solve import neutron, nuclear_fit, simulate, tetragonal
+
+    truth = neutron()
+    truth.geometry.axial_sl.value = truth.geometry.axial_hl.value = 0.03
+    pattern = simulate(tetragonal(), truth)
+    fits, fit = [], magnetic._fit
+
+    def spy(structure, instrument, data, plan, *args, **kw):
+        out = fit(structure, instrument, data, plan, *args, **kw)
+        nuclear = all(a.moment is None for a in structure.phases[0].atoms)
+        fits.append((nuclear, len(plan.stages), out[0].instrument.geometry))
+        return out
+
+    monkeypatch.setattr(magnetic, "_fit", spy)
+    free = ["phases.*.scale", "instrument.background.c*", SL]
+    solution = rx.solve_magnetic(
+        nuclear_fit(tetragonal(), pattern, neutron()), pattern, sites=["Mn1"],
+        ion="Mn3+", k=(0, 0, 0), plan=rx.RefinementPlan(stages=[
+            rx.Stage("moduli", ["phases.*.atoms.*.moment.dof0", *free],
+                     tie_axial="auto"),
+            rx.Stage("moment", ["phases.*.atoms.*.moment.dof*", *free])],
+            closing_window_tol=None))
+    # one reference, whose two stages differ by moments alone and so are one
+    assert [n for nuclear, n, _g in fits if nuclear] == [1]
+    assert len(fits) > 1
+    for _nuclear, _n, g in fits:
+        assert g.axial_hl.value == g.axial_sl.value == pytest.approx(0.03, abs=2e-3)
+    assert all(t.delta_bic < 0 for t in solution.trials)
+
+
 def test_the_one_stage_refit_and_the_report_action_carry_it():
     assert _collapse(PLAN_PRESETS["lab_calibrate"]()).stages[0].tie_axial == "auto"
     assert _collapse(PLAN_PRESETS["mccusker_default"]()).stages[0].tie_axial is False
