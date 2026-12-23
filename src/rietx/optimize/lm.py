@@ -297,7 +297,6 @@ BVLS_MAX_COLUMNS = 128
 #: measured 2-7 passes.)*
 _BLOCK_PASSES = 16
 
-
 @dataclass(frozen=True)
 class LinearInequality:
     """Rows ``T·θ + c ≥ 0`` the solver must keep satisfied.
@@ -570,6 +569,9 @@ def minimize(residual: Callable[[np.ndarray], np.ndarray],
     when no free parameter would move by ``shift_tol`` of its esd.  The step
     costs one solve beside the trial steps.  Where λ is 0, as Coelho's
     schedule starts it, that solve is the first trial's step and is reused.
+    Elsewhere it is read and never taken, and on a sparse A it starts from
+    the active set the last undamped solve ended on (WP-2315,
+    :func:`_solve_step`), so the start moves no step the fit takes.
     The point is not moved by the step it tested, so the answer lies within
     ``shift_tol`` esd of the model's minimum along every parameter, and the
     Jacobian already formed there is the one returned.
@@ -672,6 +674,8 @@ def minimize(residual: Callable[[np.ndarray], np.ndarray],
     termination = "max_nfev"
     gauss_newton_shift = None
     gauss_newton_step = None
+    # the bounds the last undamped solve ended on, the next one's start
+    undamped_side = None
     scale = None
     # the largest norm each column of J has had this stage, apart from any
     # curvature held for it, so a dropped curvature leaves its scale too
@@ -706,7 +710,9 @@ def minimize(residual: Callable[[np.ndarray], np.ndarray],
             if check is not None:
                 check()
             undamped = _trial_step(A, b, 0.0, x, lo, hi, ineqs, n_rows=len(r),
-                                   scale=scale, check=check)
+                                   scale=scale, check=check,
+                                   start=undamped_side if lam > 0.0 else None)
+            undamped_side = undamped[1]
             tested = _landed(undamped[0], undamped[1], x, lo, hi) - x
             gauss_newton_shift = _max_shift_over_esd(A, tested, s,
                                                      n_dof=len(r) - len(x))
@@ -885,16 +891,19 @@ def minimize(residual: Callable[[np.ndarray], np.ndarray],
 def _trial_step(A, b: np.ndarray, lam: float, x: np.ndarray, lo: np.ndarray,
                 hi: np.ndarray, ineqs: list[LinearInequality], *, n_rows: int,
                 scale: np.ndarray | None,
-                check: Callable[[], None] | None) -> tuple[np.ndarray, np.ndarray, list[str]]:
+                check: Callable[[], None] | None,
+                start: np.ndarray | None = None
+                ) -> tuple[np.ndarray, np.ndarray, list[str]]:
     """One trial step at damping ``lam``: the box-only step, or, where it
     crosses an inequality row, the same model solved over the box and the rows
     together (WP-1938 D8).  Returns the step, the bound each variable was
     solved onto, and the labels of the rows whose face the box-only step
     crossed.  An :attr:`~LinearInequality.interior` row the step goes past
     its floor but not its face shortens the step without being named: the
-    count built on these labels says a row held the answer (WP-2317)."""
+    count built on these labels says a row held the answer (WP-2317).
+    ``start`` is :func:`_solve_step`'s."""
     step, side = _solve_step(A, b, lam, x, lo, hi, n_rows=n_rows,
-                             scale=scale, check=check)
+                             scale=scale, check=check, start=start)
     crossed = [iq.label for iq in ineqs if iq.crossed(x, step, face=True)]
     if crossed or any(iq.crossed(x, step) for iq in ineqs if iq.interior):
         try:
@@ -1167,7 +1176,8 @@ def _measured_curvature(residual: Callable[[np.ndarray], np.ndarray],
 def _solve_step(A: np.ndarray, b: np.ndarray, lam: float, x: np.ndarray,
                 lo: np.ndarray, hi: np.ndarray, *, n_rows: int,
                 scale: np.ndarray | None = None,
-                check: Callable[[], None] | None = None
+                check: Callable[[], None] | None = None,
+                start: np.ndarray | None = None
                 ) -> tuple[np.ndarray, np.ndarray]:
     """One damped Gauss-Newton step, solved exactly inside the box (WP-1937).
 
@@ -1231,6 +1241,17 @@ def _solve_step(A: np.ndarray, b: np.ndarray, lam: float, x: np.ndarray,
     seven decimals with the same iterations per stage (macOS arm64,
     ``[dev]``).
 
+    **``start``** is the bounds a neighbouring solve ended on, from which a
+    sparse A's projected CG begins its walk (WP-2315).  Every other route
+    ignores it.  On ``bigcell-pawley-120`` (1 583 columns) the shift test's
+    undamped solves end within 4-29 variables of the one before, but from the
+    Cauchy point each walked about 60 faces to get there.  Started there, the last eight took
+    0.15 s of CPU against 0.72 s, to the same active sets.  A dense A
+    keeps the cold start because its shift is read per parameter, and a
+    singular model's minimiser is not unique along its flat directions.  The
+    sparse reading, √(ΔᵀAΔ), is the same at every minimiser, since any two
+    differ by a vector A sends to zero.
+
     Returns the step and which bound each variable was solved onto (−1 lower,
     +1 upper, 0 neither), so the caller can land those variables *exactly* on
     the bound the solve chose.
@@ -1250,7 +1271,8 @@ def _solve_step(A: np.ndarray, b: np.ndarray, lam: float, x: np.ndarray,
     b_s = b * inv_d
     if n > BVLS_MAX_COLUMNS:
         y, side = bccg.projected_cg(A_s, b_s, (lo - x) * d, (hi - x) * d,
-                                    check=check)
+                                    check=check,
+                                    start=start if sparse.issparse(A) else None)
         return y * inv_d, side
     w, V = lapack.eigh(A_s)
     w_max = float(w[-1]) if n else 0.0

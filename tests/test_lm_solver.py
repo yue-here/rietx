@@ -456,9 +456,8 @@ def test_a_step_that_crosses_no_row_is_the_box_step_bit_for_bit(monkeypatch):
     for blocks in ([], [far]):
         steps, trials = [], []
 
-        def spy(A, b, lam, x, lo_, hi_, *, n_rows, scale=None, check=None):
-            step, side = real(A, b, lam, x, lo_, hi_, n_rows=n_rows, scale=scale,
-                              check=check)
+        def spy(A, b, lam, x, lo_, hi_, **kwargs):
+            step, side = real(A, b, lam, x, lo_, hi_, **kwargs)
             landed = np.where(side < 0, lo_, np.where(side > 0, hi_,
                                                       np.clip(x + step, lo_, hi_)))
             steps.append(landed)
@@ -696,6 +695,67 @@ def test_a_nearly_singular_block_step_is_the_dense_step_or_none(seed, pair, as_s
     np.testing.assert_allclose(block, dense, rtol=0.0,
                                atol=1e-9 * float(np.max(np.abs(dense))))
     assert float(np.min(x[4:] + block[4:])) > -1e-9
+
+
+def test_the_undamped_solve_starts_from_the_last_ones_bounds(monkeypatch):
+    """WP-2315: past the first iteration the shift test's undamped solve is
+    read and never taken, and it starts from the bounds the last one ended on.
+    λ = 0, whose undamped solve is the trial step itself, starts cold, so
+    every point the fit visits is bit-identical without the start."""
+    from scipy import sparse
+
+    n = lm.BVLS_MAX_COLUMNS + 30
+    rng = np.random.default_rng(0)
+    t = np.linspace(0.0, 1.0, 1200)
+    centres = np.sort(rng.uniform(0.02, 0.98, n - 1))
+    truth = np.where(rng.random(n - 1) < 0.4, 0.0, rng.uniform(0.2, 1.0, n - 1))
+
+    def peaks(width):
+        return np.exp(-((t[:, None] - centres[None, :]) / width) ** 2)
+
+    y = peaks(0.004) @ truth + 0.02 * rng.standard_normal(len(t))
+
+    def residual(p):
+        return peaks(p[0]) @ p[1:] - y
+
+    def jacobian(p):
+        G = peaks(p[0])
+        u = (t[:, None] - centres[None, :]) ** 2 * 2.0 / p[0] ** 3
+        return np.column_stack([(G * u) @ p[1:], G])
+
+    def normal(J, r):
+        return sparse.csr_matrix(J.T @ J), -(J.T @ r)
+
+    real = lm._solve_step
+    starts = []
+
+    def fit(warm):
+        visited = []
+
+        def spy(A, b, lam, *a, start=None, **k):
+            if warm:
+                starts.append((lam, start is not None))
+            return real(A, b, lam, *a, start=start if warm else None, **k)
+
+        monkeypatch.setattr(lm, "_solve_step", spy)
+        lo = np.concatenate([[1e-4], np.zeros(n - 1)])
+        out = lm.minimize(residual, jacobian, np.concatenate([[0.0045], np.full(n - 1, 0.5)]),
+                          lo=lo, hi=np.full(n, np.inf), normal_equations=normal,
+                          shift_tol=1e-3,
+                          on_trial=lambda x, *rest: visited.append(x.copy()))
+        return out, visited
+
+    out, visited = fit(True)
+    cold, cold_visited = fit(False)
+    assert any(warm for _, warm in starts), "no solve was given a start"
+    # an undamped solve followed by another is the step the fit took
+    taken = [i for i in range(len(starts) - 1) if starts[i][0] == starts[i + 1][0] == 0.0]
+    assert len(taken) >= 2 and not any(starts[i][1] for i in taken)
+    assert not any(warm for lam, warm in starts if lam > 0.0)
+    assert out.termination == "shift_over_esd" and np.any(out.x[1:] == 0.0)
+    assert len(visited) == len(cold_visited)
+    assert all(np.array_equal(p, q) for p, q in zip(visited, cold_visited))
+    assert out.gauss_newton_shift == pytest.approx(cold.gauss_newton_shift, rel=1e-6)
 
 
 @pytest.mark.parametrize("as_sparse", [False, True])
