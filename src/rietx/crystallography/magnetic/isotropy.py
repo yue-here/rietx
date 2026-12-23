@@ -558,9 +558,9 @@ def compatible_cell(space_group, *, scale: float = DEFAULT_CELL_SCALE) -> np.nda
     crystal system, so a non-standard monoclinic unique axis or a rhombohedral
     setting comes out right with no per-system table.
 
-    It is a placeholder for a real cell and nothing that compares intensities
-    depends on the scale; what it does decide is which reflections fall inside a
-    given d_min, so a caller with a real cell should pass it instead.
+    It is a placeholder for a real cell.  The scale decides which reflections
+    fall inside a given d_min, and with them whether two candidates share a
+    powder class, so a caller with a real cell should pass it instead.
     """
     lattice = np.asarray(_compatible_lattice(_irreps._resolve(space_group)),
                          dtype=np.float64)
