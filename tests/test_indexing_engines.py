@@ -1036,6 +1036,47 @@ def test_a_trial_error_unit_stops_at_its_seen_cap(monkeypatch):
             "a capped unit ranked a lattice the uncapped unit never built")
 
 
+def test_a_capped_unit_names_the_centrings_it_never_entered(monkeypatch):
+    """#2242's follow-up: ``INDEX_SEARCH_INCOMPLETE`` names the centrings a cut
+    unit's ``reached.<centring>`` stats leave at 0.0, since a cell with one of
+    them cannot be among its candidates.  Capped at its first solution, the
+    orthorhombic unit is cut in the first centring it runs, so every other
+    centring is named, and no entered one is."""
+    from rietx.indexing import trial_error
+
+    peaks, _cell = synthetic_peaks("orthorhombic")
+    spec = spec_for("orthorhombic")
+    monkeypatch.setattr(trial_error, "MAX_SEEN", 1)
+    result = trial_error.search_trial_error(peaks, spec=spec, probe=False)
+    assert not result.search_complete["orthorhombic"]
+    prefix = "orthorhombic.reached."
+    reached = {k[len(prefix):]: v for k, v in result.stats.items()
+               if k.startswith(prefix)}
+    never = [c for c, v in reached.items() if v == 0.0]
+    entered = [c for c, v in reached.items() if v == 1.0]
+    assert never and entered, reached
+    (diag,) = [d for d in result.diagnostics if d.code == "INDEX_SEARCH_INCOMPLETE"]
+    assert f"never entered centrings {', '.join(never)}" in diag.message
+    sentence = diag.message.split("never entered", 1)[1]
+    for centring in entered:
+        assert f" {centring}," not in sentence and f" {centring} " not in sentence
+
+
+def test_an_engine_that_names_no_centrings_keeps_its_message():
+    """Only ``trial_error`` searches centrings one at a time; the other engines
+    pass no ``unentered``, and their message is the one they wrote before."""
+    from rietx.indexing.engines import incomplete_diagnostic
+
+    plain = incomplete_diagnostic("svd", ["cubic"], 300.0, ["tetragonal"])
+    assert plain.message == ("The svd search did not finish cubic within 300 s per "
+                             "system and outgrew a size cap on tetragonal.")
+    one = incomplete_diagnostic("trial_error", [], 300.0, ["tetragonal"],
+                                unentered={"tetragonal": ["I"]})
+    assert one.message.endswith("On tetragonal it never entered centring I, so a "
+                                "cell with that centring cannot be among its "
+                                "candidates.")
+
+
 @pytest.mark.parametrize("cap", [1, 7, 300])
 def test_a_trial_error_unit_never_holds_more_than_max_seen(monkeypatch, cap):
     """The bound itself, counted rather than timed (WP-2110): whatever the cap,

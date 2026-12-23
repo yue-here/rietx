@@ -680,7 +680,8 @@ def test_a_banks_reader_notes_reach_its_fit():
     its own is settled, so it stays with the file; so is the reader's
     undeclared-basis note on a bank whose basis was declared afterwards (the
     refusal's own remedy, ``model_copy``, keeps the note), since a fit that
-    ran was not refused.
+    ran was not refused, and so is the note that σ was derived from a stated
+    count per µs, once that σ was set to ``None``.
     """
     from rietx.schemas.common import Diagnostic
 
@@ -694,8 +695,11 @@ def test_a_banks_reader_notes_reach_its_fit():
                        message="a fit of it is refused until one is declared "
                                "(test note)",
                        where=["intensity_basis"])
+    derived = Diagnostic(level="info", code="PATTERN_SIGMA_FROM_DENSITY",
+                         message="σ was set to √max(y·W, 1)/W (test note)",
+                         where=["sigma"])
     data = _synthetic_pattern().model_copy(
-        update={"diagnostics": [scaled, constant, basis]})
+        update={"diagnostics": [scaled, constant, basis, derived]})
     assert data.sigma is None
     assert data.intensity_basis == "density"
     structure = silicon()
@@ -711,6 +715,7 @@ def test_a_banks_reader_notes_reach_its_fit():
     assert codes.count("PATTERN_INTENSITY_SCALED") == 1
     assert "PATTERN_SIGMA_CONSTANT" not in codes
     assert "PATTERN_INTENSITY_BASIS_UNKNOWN" not in codes
+    assert "PATTERN_SIGMA_FROM_DENSITY" not in codes
 
 
 def test_the_engine_recovers_the_generating_bank(tof_fit):
