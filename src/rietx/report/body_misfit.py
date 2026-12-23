@@ -107,6 +107,12 @@ class BodyMisfitRow:
     test, "not judged" rather than a pass or a fail (WP-2220): a short
     released arm understates the gain, so only a firing stands, and a short
     body arm overstates it, so only a silence stands.
+
+    Both tests charge ``n_charged``, the parameters the released arm states
+    beyond the body arm: each arm's free ones and those its stage held.
+    ``n_added`` is the solver's count alone, as
+    :class:`~rietx.report.FreedComparison` has the pair.  A held parameter
+    moved nothing, so charging it makes the F-test the more conservative.
     """
 
     phase_index: int
@@ -117,6 +123,7 @@ class BodyMisfitRow:
     n_effective: float
     n_free_body: int
     n_added: int
+    n_charged: int
     f_statistic: float
     p_value: float
     delta_bic: float
@@ -500,6 +507,7 @@ def rigid_body_misfit(ref, data, *, free: tuple[str, ...] = (
         _comparison_unconverged,
         _hamilton_f,
         _judged,
+        _stage_held,
         delta_bic,
         hamilton_justified,
     )
@@ -548,14 +556,17 @@ def rigid_body_misfit(ref, data, *, free: tuple[str, ...] = (
             n_eff = effective_sample_size(n, sa.esd_inflation)
             k_a = int(sa.n_free_parameters)
             added = int(sb.n_free_parameters) - k_a
-            test = _hamilton_f(chi_a, chi_b, n, k_a, added, n_effective=n_eff)
+            # what a stage held is still a parameter of its arm (WP-2018, C22)
+            stated_a = k_a + len(_stage_held(res_a))
+            charged = k_a + added + len(_stage_held(res_b)) - stated_a
+            test = _hamilton_f(chi_a, chi_b, n, stated_a, charged, n_effective=n_eff)
             if test is None:
                 f_stat, p = 0.0, 1.0
             else:
                 f_stat, dof = test
-                p = float(f_dist.sf(f_stat, added, dof))
-            dbic = delta_bic(chi_a, chi_b, n, added, n_effective=n_eff)
-            passes = (hamilton_justified(chi_a, chi_b, n, k_a, added, alpha=alpha,
+                p = float(f_dist.sf(f_stat, charged, dof))
+            dbic = delta_bic(chi_a, chi_b, n, charged, n_effective=n_eff)
+            passes = (hamilton_justified(chi_a, chi_b, n, stated_a, charged, alpha=alpha,
                                          n_effective=n_eff)
                       and dbic > bic_threshold)
             # the test is between two optima: an arm short of its own can flip
@@ -613,6 +624,7 @@ def rigid_body_misfit(ref, data, *, free: tuple[str, ...] = (
             row = BodyMisfitRow(
                 phase_index=ip, body=body.name, chi2_body=chi_a, chi2_released=chi_b,
                 n_points=n, n_effective=n_eff, n_free_body=k_a, n_added=added,
+                n_charged=charged,
                 f_statistic=f_stat, p_value=p, delta_bic=dbic, fires=fires,
                 deviations=devs, dropped=dropped, status_body=res_a.status,
                 status_released=res_b.status, chi2_ordered=ordered)
@@ -624,7 +636,7 @@ def rigid_body_misfit(ref, data, *, free: tuple[str, ...] = (
                     level="warning", code="RIGID_BODY_MISFIT",
                     message=(f"Rigid body {body.name!r} (phase {ip}) fits the data "
                              f"better released as restrained free atoms: "
-                             f"χ² {chi_a:.4g} → {chi_b:.4g} for {added} more "
+                             f"χ² {chi_a:.4g} → {chi_b:.4g} for {charged} more "
                              f"parameters, Hamilton p = {p:.2g}, ΔBIC = {dbic:.1f} at "
                              f"N_eff = {n_eff:.0f}. Largest released deviations "
                              f"from the template: {worst}."

@@ -1857,6 +1857,25 @@ def test_a_flat_rotation_across_two_angles_is_held_and_named():
     assert "cone of equally good ones" in row.note
 
 
+def test_a_held_azimuth_is_not_charged_by_compare_freed():
+    """The powder cannot determine a uniaxial moment's azimuth, so ΔBIC does
+    not charge for it, as `solve_magnetic` does not (WP-2018, Q14 as amended on
+    #2273).  Every other held column is charged: `test_compare_freed.py`."""
+    import rietx as rx
+    from rietx.report import compare_freed
+
+    truth, start = _rhombohedral((1.5, 2.0, 3.0)), _rhombohedral((3.0, 0.2, 0.2))
+    # its plan frees no moment, so the start must not ask for one (WP-2341)
+    unasked = _rhombohedral((3.0, 0.2, 0.2), vary=None)
+    nuclear, _ = _fit(truth, unasked, stages=[
+        rx.Stage("scale", ["phases.*.scale", "instrument.background.c*"])])
+    full, result = _fit(truth, start)
+    assert result.stages[-1].held == ["phases.0.atoms.0.moment.dof2"]
+    cmp = compare_freed(nuclear, full)
+    assert (cmp.n_added, cmp.n_charged) == (2, 2)
+    assert "phases.0.atoms.0.moment.dof2" not in [p.path for p in cmp.freed]
+
+
 
 #: The LM row stopped falsely converged until WP-1953.  After the turn λ
 #: climbed to 1e11 and three tiny accepted steps ended the solve on

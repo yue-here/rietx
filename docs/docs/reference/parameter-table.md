@@ -219,7 +219,7 @@ It returns a `DistortionBlockTests`, with one `DistortionBlockTest` per item in 
 |---|---|
 | `DistortionBlockTest.phase`, `DistortionBlockTest.held` | the held blocks |
 | `DistortionBlockTest.m` | the number of free amplitudes held |
-| `DistortionBlockTest.delta_bic` | ΔBIC at N/f², f the restricted fit's, as `compare_freed` charges it; positive favours the blocks |
+| `DistortionBlockTest.delta_bic` | ΔBIC at N/f², f the restricted fit's, charged at `m`, the solver's count; positive favours the blocks |
 | `DistortionBlockTest.lambda_`, `DistortionBlockTest.lambda_p` | Λ = Δχ²/(χ²<sub>red</sub>·f²) with the full fit's χ²<sub>red</sub> and f, and its upper-tail p against χ²<sub>m</sub> |
 | `DistortionBlockTest.chi2_restricted`, `DistortionBlockTest.chi2_full` | the χ² of each fit, not reduced |
 | `DistortionBlockTest.esd_inflation_restricted`, `DistortionBlockTest.esd_inflation_full`, `DistortionBlockTest.chi2_red_full`, `DistortionBlockTest.n_points` | the numbers the two statistics were computed from |

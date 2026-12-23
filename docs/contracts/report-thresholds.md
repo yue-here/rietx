@@ -335,6 +335,16 @@ stopped at its cap, and ``n_cycles`` counts what ran.
 ``LEBAIL_GAP_CYCLES`` is removed.  ``LEBAIL_GAP_NOTABLE`` did not move, so its
 sentence appears on more patterns.
 
+1.21 → 1.22 (WP-2018, pair C22): ``FreedComparison`` and ``BodyMisfitRow``
+gain ``n_charged``, the parameters the fuller model states and the
+restricted one does not, a column either fit's last stage held included.
+``delta_bic``, ``delta_bic_raw_n`` and the rigid-body check's two tests
+charge it in place of ``n_added``, so they move by ln N per held column.
+``FreedComparison.freed`` lists a column the fuller fit held, and
+``compare_freed`` prices pairs it refused for a hold, and refuses a pair
+whose restricted fit held a column the fuller one never freed.  No threshold moved,
+and no number moved where neither fit held a column.
+
 1.14 → 1.15 (WP-2081, the maintainer's ruling of 2026-11-16): 1.9's
 ``SEQUENTIAL_WIDTH_GROWTH`` is removed with its three thresholds, so a
 series raises no finding about a width that grew.  The width trajectory
