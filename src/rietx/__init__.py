@@ -124,6 +124,7 @@ from .schemas.sequential import (
 )
 from .schemas.suggest import CandidateGroup, ParameterCandidate, SuggestionResult
 from .sequential import SequentialRefinement, refine_sequential
+from .strategy.left_out import ReflectionDifference, RivalDifference
 from .strategy.magnetic import (
     MagneticSolution,
     MagneticTrial,
@@ -175,6 +176,8 @@ __all__ = [
     "MagneticTrial",
     "MomentMinimum",
     "MomentRow",
+    "ReflectionDifference",
+    "RivalDifference",
     "Parameter",
     "ParameterCandidate",
     "ParameterInterval",

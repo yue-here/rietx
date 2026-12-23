@@ -101,6 +101,14 @@ def sigma_left_out(x_fit, y_fit, sigma_fit, x_out, y_out) -> np.ndarray:
        detectors behind a channel can change with angle.
 
     No value is below the smallest σ among the fitted channels.
+
+    The two channels beside a cut bring their own counting scatter into it,
+    1/√counts of σ² each.  Measured by hiding 4° windows of five public patterns
+    that state their σ (two BT-1, two HB-2A, one 11-BM, each also with its
+    background taken off), the file's σ² over this one had a median of
+    0.98-1.04 and lay between 0.38 and 3.1 for 98 % of the hidden channels; σ
+    interpolated across the window was up to 18 times too small in σ² under
+    peaks.  Untested beyond them.
     """
     from scipy.optimize import nnls
 
