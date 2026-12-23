@@ -367,3 +367,52 @@ def test_every_path_argument_says_which_path_it_is():
     assert not unclear, (
         "a `path` argument that does not say which path it is: type a file "
         "`str | Path`, or name a dot-path in the docstring: " + ", ".join(unclear))
+
+
+def _unread_arguments(func) -> set[str]:
+    """The named arguments ``func``'s body never reads; none for a refusal.
+
+    A body that only raises (``JointRefinement.run_stage``) takes a single
+    fit's arguments so that the refusal is what its caller meets.
+    """
+    import ast
+    import inspect
+    import textwrap
+
+    (node,) = ast.parse(textwrap.dedent(inspect.getsource(func))).body
+    body = node.body[1:] if ast.get_docstring(node) is not None else node.body
+    if all(isinstance(stmt, ast.Raise) for stmt in body):
+        return set()
+    read = {n.id for stmt in body for n in ast.walk(stmt)
+            if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load)}
+    named = [a.arg for a in (*node.args.posonlyargs, *node.args.args,
+                             *node.args.kwonlyargs, node.args.vararg,
+                             node.args.kwarg) if a is not None]
+    return {a for a in named if a not in ("self", "cls")} - read
+
+
+def _public_bodies():
+    """Every public callable written in python, the constructors included."""
+    import inspect
+
+    for name, obj in _callables():
+        if inspect.isfunction(inspect.unwrap(obj)):
+            yield name, inspect.unwrap(obj)
+    for name, cls in sorted(api_surface.reachable_types().items()):
+        init = vars(cls).get("__init__")
+        # a dataclass's generated ``__init__`` has no source and reads every field
+        if inspect.isfunction(init) and init.__code__.co_filename != "<string>":
+            yield f"{name}.__init__", init
+
+
+def test_every_public_argument_is_read():
+    """``refine_joint(staged=False)`` was accepted and dropped, and the fit ran
+    in stages without a word (issue #2562)."""
+    bodies = dict(_public_bodies())
+    assert {"refine", "refine_joint", "refine_sequential", "JointRefinement.fit",
+            "JointRefinement.__init__"} <= set(bodies)
+    dropped = sorted((name, a) for name, func in bodies.items()
+                     for a in _unread_arguments(func))
+    assert not dropped, (
+        f"a public call takes an argument it never reads: {dropped}. Pass it on, "
+        "or drop it from the signature")

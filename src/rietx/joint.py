@@ -6080,4 +6080,4 @@ def refine_joint(data: list[PatternData], structure: Structure | list[Structure]
     return ref.fit(data, mode=mode, plan=plan, two_theta_limits=two_theta_limits,
                    weights=weights,
                    events=events, cancel=cancel, telemetry=telemetry, label=label,
-                   progress=progress)
+                   progress=progress, staged=staged)
