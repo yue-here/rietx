@@ -19,6 +19,7 @@ from _calibration_pair import lab6, sample, standard
 
 import rietx as rx
 from rietx.schemas.plan import CLOSING_WINDOW_TOL
+from rietx.schemas.structure import lebail_scaffold
 
 work = Path(tempfile.mkdtemp())
 
@@ -105,8 +106,6 @@ show_wavelength("library standard", at_beamline)
 # guide: wavelength end
 
 # guide: own start
-from rietx.schemas.structure import lebail_scaffold  # noqa: E402
-
 mine = lebail_scaffold("F d -3 m:2", (5.4311946, 5.4311946, 5.4311946, 90, 90, 90))
 for edge in (mine.phases[0].cell.a, mine.phases[0].cell.b, mine.phases[0].cell.c):
     edge.vary = False

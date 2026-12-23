@@ -265,7 +265,7 @@ from .schemas.results import (
 )
 from .schemas.structure import BANK_SIZE_UNITS, Structure
 from .sequential import _SeriesStream
-from .strategy.calibration import check_calibrant, settle_wavelength
+from .strategy.calibration import check_calibrant, settle_joint_wavelengths
 from .strategy.refit import _all_at_once, check_staged
 from .strategy.staged import (
     BACKGROUND_ABSORPTION_GUARD,
@@ -2722,8 +2722,8 @@ class JointRefinement:
                 else resolve_plan(plan, mode, self._shared_geometry()))
         for structure in self.mtable.structures:
             check_calibrant(plan, structure, mode)
-        plan, self._wavelength_note = settle_wavelength(
-            plan, self.mtable.tables[0], joint=True)
+        plan, self._wavelength_note = settle_joint_wavelengths(
+            plan, self.mtable.tables)
         for stage in plan.stages:
             refuse_retired_scope([*stage.turn_on, *stage.turn_off],
                                  f"JointRefinement.fit(), stage {stage.name!r}")

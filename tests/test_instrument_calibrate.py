@@ -9,7 +9,7 @@ import pytest
 import rietx as rx
 from rietx.schemas.plan import PlanSpec
 from rietx.schemas.structure import lebail_scaffold
-from rietx.strategy.calibration import settle_wavelength
+from rietx.strategy.calibration import settle_joint_wavelengths, settle_wavelength
 from rietx.strategy.staged import PLAN_PRESETS, PRIMARY_WAVELENGTH, resolve_plan
 from tests.test_refine_synthetic import TRUE_A, WAVELENGTH, perturbed_models, synthesize, truth
 
@@ -128,6 +128,16 @@ def test_a_joint_fit_holds_every_wavelength_and_says_so(pattern):
     [note] = _note(result)
     assert "joint fit" in note.message
     assert not any(p.stderr for p in result.parameters if p.path.endswith("wavelength"))
+
+
+def test_a_joint_fit_asks_every_patterns_wavelength():
+    """A tube first and a beamline second: the second is the open one."""
+    joint = rx.JointRefinement(rx.Structure.from_standard("SRM 660c"), [
+        rx.Instrument.bragg_brentano(radiation="CuKa"), rx.Instrument.debye_scherrer(0.4124)])
+    plan, note = settle_joint_wavelengths(
+        resolve_plan("instrument_calibrate", "rietveld"), joint.mtable.tables)
+    assert note.value == 0.4124
+    assert PRIMARY_WAVELENGTH not in {g for s in plan.stages for g in s.turn_on}
 
 
 def test_a_cell_and_a_space_group_calibrate_by_pawley(pattern):

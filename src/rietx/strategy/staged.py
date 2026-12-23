@@ -902,7 +902,7 @@ class RefinementPlan:
         the goniometer radius (WP-2012, the maintainer's ruling of
         2026-11-01).  The FCJ weight is symmetric under S/L ↔ H/L, so a
         pattern cannot tell the two apart; left at 0 it gives a one-ratio
-        model, close to GSAS-II's single SH/L.
+        model.
 
         **No roughness stage here, deliberately.**  A certified line-profile
         standard is a carefully prepared specimen, and this plan's job is to

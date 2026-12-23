@@ -155,7 +155,7 @@ calibration.hold(["phases.0.cell.*"])
 #
 # The `instrument_calibrate` plan refines the instrument's position corrections, widths and the axial-divergence ratio S/L, one group a stage.
 # It holds the other ratio, H/L, at the value you set, because swapping the two gives the same pattern.
-# [Plan presets](https://rietx.org/docs/stable/reference/plans.html#lab-calibrate) draws its stages.
+# [Plan presets](https://rietx.org/docs/stable/reference/plans.html#instrument-calibrate) draws its stages.
 # The synthetic instrument has no axial divergence, so expect a warning about S/L.
 
 # %%
@@ -167,6 +167,7 @@ calibrated
 #
 # - S/L refined to its floor of zero. The synthetic instrument has no axial divergence.
 # - The zero shift and the specimen displacement still move together, even with the cell held. On real data, read the displacement's esd before quoting it.
+# - The plan passed over the wavelength. Naming the anode fixes it at the tube's emission line, so there is nothing to do.
 #
 # Now compare the refined terms with the instrument that made the data.
 
@@ -206,7 +207,7 @@ calibrated_instrument.profile
 #
 # ## Measure the sample
 #
-# Give the loaded instrument a background of its own and fit the sample with [`sample_refine`](https://rietx.org/docs/stable/reference/plans.html#lab-sample-refine).
+# Give the loaded instrument a background of its own and fit the sample with [`sample_refine`](https://rietx.org/docs/stable/reference/plans.html#sample-refine).
 # The plan refines the sample's four broadening terms, its cell, its specimen displacement, its scale, its background and its Biso.
 # The sample starts from the CIF, with no broadening, so the fit has to find it.
 

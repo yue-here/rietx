@@ -171,7 +171,7 @@ Save the result as above.
 
 `rx.capabilities().standards` lists the NIST standards rietx carries.
 For any other, a cell and a space group are enough.
-`lebail_scaffold` builds a phase without atoms, and Pawley refines the intensities the atoms would have given:
+`rietx.schemas.structure.lebail_scaffold` builds a phase without atoms, and Pawley refines the intensities the atoms would have given:
 
 ```{literalinclude} ../../../examples/guides/calibrate.py
 :language: python
@@ -184,7 +184,7 @@ For any other, a cell and a space group are enough.
 own cell, Pawley  +19.5 ppm, esd 1.4  Rwp 0.0692
 ```
 
-Fixing the three cell edges is what tells the plan to trust them.
+The plan trusts the cell because its three lattice parameters are fixed.
 With a structure of your own, from a CIF or built by hand, fix its cell the same way and leave `mode` at its default.
 
 The full script is `examples/guides/calibrate.py`.

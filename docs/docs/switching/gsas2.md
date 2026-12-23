@@ -214,11 +214,12 @@ ref = rx.Refinement(model.to_structure(), rx.Instrument.bragg_brentano(radiation
 >>> atom.refine_xyz, atom.refine_u, atom.refine_occupancy
 (True, True, False)
 >>> [row.path for row in ref.parameters() if row.vary is not None]
-[]
+['instrument.source.lines.0.wavelength']
 >>> for d in model.diagnostics: print(d.code, "|", d.message)
 GSAS_EXP_BACKGROUND_NOT_CARRIED | FAP.EXP: histogram 1 fitted GSAS background function 5 (reciprocal expansion in Q², for low-angle air scatter) with 3 terms. The coefficients are on model.histograms[...].background.
 ```
 
+The wavelength is the instrument's, and naming the anode fixes it.
 Seven of the 28 variables belong to the instrument and the pattern: the histogram's scale, three background terms and three profile terms.
 The rest are on the structure, and a plan decides which of them a rietx fit refines.
 The read reports the background function it did not carry, with its terms, so that you can set an equivalent background.

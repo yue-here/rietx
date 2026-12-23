@@ -60,12 +60,14 @@ ref = rx.Refinement(model.to_structure(), rx.Instrument.bragg_brentano(radiation
 
 ```text
 >>> [r.path for r in ref.parameters() if r.vary is not None]
-[]
+['instrument.source.lines.0.wavelength']
 >>> {k: v.vary for k, v in model.stated.phases[0].cell.items()}
 {'a': True, 'b': True, 'c': True, 'alpha': False, 'beta': False, 'gamma': False}
 >>> [k for k, v in model.stated.phases[0].atoms[6].values.items() if v.vary]
 ['z']
 ```
+
+The wavelength is the instrument's, and naming the anode fixes it.
 
 When a file shares one codeword across atoms, the reader drops the tie and reports it as `FULLPROF_TIE_DROPPED`.
 The message names the `Refinement.tie_equal` or `Refinement.tie` call that restores it.

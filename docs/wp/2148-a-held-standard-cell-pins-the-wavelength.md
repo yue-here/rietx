@@ -83,6 +83,12 @@ merge.
 
 ### Inherited
 
+- **2026-12-23, from WP-2358.** `strategy/calibration.py` `_cells_not_fixed` reads which cells
+  the caller fixed, by the 2026-12-23 ruling: a hold or `vary=False` counts, an undecided cell
+  does not. Only `instrument_calibrate` asks it, and it wants every phase's cell fixed. A plan
+  written by hand still refines λ beside an undecided cell. This WP owns that case, and the one
+  where one fixed phase pins λ beside a free one. The preset follows once the table can answer.
+
 - **2026-12-02, from the issue triage (#1581): what PR #1575 leaves, in its copy of this
   file.** The first task's support clause is not built: a held standard pins λ whether or
   not the data can see it. Mike measured it on the WP-2148 branch: with the held Si absent,

@@ -191,7 +191,9 @@ def topas_page(out: Path) -> None:
     cons = TopasConstraints()
     back = rx.Refinement(model.to_structure(scale="rietx", constraints=cons),
                          rx.Instrument.bragg_brentano(radiation="CuKa"))
-    assert not [row.path for row in back.parameters() if row.vary is not None]
+    # The anode's name fixes the wavelength.
+    assert [row.path for row in back.parameters() if row.vary is not None] == [
+        "instrument.source.lines.0.wavelength"]
     apply_ties(back, cons)
     assert free_paths(back)[:4] == [
         "phases.0.cell.a", "phases.0.cell.c", "phases.0.scale", "phases.0.atoms.0.dof.0"]
@@ -219,7 +221,8 @@ def gsas_exp_page() -> None:
             for a in model.stated.phases[0].atoms[:2]] == [(True, True, False)] * 2
     structure_only = rx.Refinement(model.to_structure(),
                                    rx.Instrument.bragg_brentano(radiation="CuKa"))
-    assert [row.path for row in structure_only.parameters() if row.vary is not None] == []
+    assert [row.path for row in structure_only.parameters() if row.vary is not None] == [
+        "instrument.source.lines.0.wavelength"]
     assert [d.code for d in model.diagnostics] == ["GSAS_EXP_BACKGROUND_NOT_CARRIED"]
     # gsas2.md quotes this message after the file's own path.
     assert model.diagnostics[0].message.endswith(
@@ -243,7 +246,8 @@ def fullprof_page(out: Path) -> None:
     ref = rx.Refinement(model.to_structure(), rx.Instrument.bragg_brentano(radiation="CuKa"))
     # fullprof.md: each codeword is decoded onto model.stated, and the
     # structure leaves every parameter to the plan.
-    assert [row.path for row in ref.parameters() if row.vary is not None] == []
+    assert [row.path for row in ref.parameters() if row.vary is not None] == [
+        "instrument.source.lines.0.wavelength"]
     expected = {"a": True, "b": True, "c": True,
                 "alpha": False, "beta": False, "gamma": False}
     stated = model.stated.phases[0]

@@ -51,7 +51,6 @@ def without_wavelength(plan: RefinementPlan) -> RefinementPlan:
 
 
 def settle_wavelength(plan: RefinementPlan, table: "ParameterTable",
-                      *, joint: bool = False,
                       ) -> tuple[RefinementPlan, Diagnostic | None]:
     """``plan`` as this instrument runs it, and what to say of a λ it leaves out.
 
@@ -68,10 +67,26 @@ def settle_wavelength(plan: RefinementPlan, table: "ParameterTable",
         return without_wavelength(plan), None
     if table.setting(PRIMARY_WAVELENGTH) is not None:
         return plan, None
-    cells = [] if joint else _cells_not_fixed(table)
-    if not joint and not cells:
+    cells = _cells_not_fixed(table)
+    if not cells:
         return plan, None
     return without_wavelength(plan), wavelength_held_diagnostic(row.value, cells)
+
+
+def settle_joint_wavelengths(plan: RefinementPlan, tables: "list[ParameterTable]",
+                             ) -> tuple[RefinementPlan, Diagnostic | None]:
+    """:func:`settle_wavelength` over a joint fit, which refines no undecided λ.
+
+    Every pattern is asked, since a tube beside a beamline leaves one of the
+    two open.  The first undecided λ is the one the finding quotes.
+    """
+    if plan != RefinementPlan.instrument_calibrate():
+        return plan, None
+    undecided = [e.value for t in tables for e in t.entries
+                 if e.path == PRIMARY_WAVELENGTH and t.setting(e.path) is None]
+    if not undecided:
+        return plan, None
+    return without_wavelength(plan), wavelength_held_diagnostic(undecided[0], [])
 
 
 def check_calibrant(plan: RefinementPlan, structure: "Structure",
