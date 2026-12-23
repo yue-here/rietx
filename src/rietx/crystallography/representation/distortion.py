@@ -57,10 +57,10 @@ Conventions, each of which a caller can get wrong silently:
    child's strained metric the parent point group is not an isometry, the
    irrep subspaces at one k are not orthogonal, and Σ A_τ² ≠ ‖u‖² (0.007 Å
    on the shipped LaMnO₃ fixture).  **The default, ``reference="parent"``,
-   takes G_parent from the parent phase's stated cell**, read with the parent
-   group's ties imposed as its parameter table reads them (``_tied_cell``: a
-   tied edge more than ``SYMMETRY_LENGTH_RTOL`` from its source is refused,
-   ``REFERENCE_CELL_NOT_PARENT_SYMMETRIC``).  That is AMPLIMODES's reference
+   takes G_parent from the parent phase's stated cell**, read as its group's
+   (``metric.read_stated_cell``: a symbol's ties and fixed angles, or an
+   operation list's Reynolds average, imposed within the parameter table's
+   band; past it refused, ``REFERENCE_CELL_NOT_PARENT_SYMMETRIC``).  That is AMPLIMODES's reference
    structure, the parent the user states (Orobengoa 2009 § 2.2, p. 822), and
    under it the printed amplitudes of Perez-Mato 2010's supplementary tables
    are reproduced at their last digit (SrZrO₃ and LaMnO₃ at 300 K; under
@@ -295,12 +295,10 @@ def _value(x) -> float:
 
 
 def _cell_metric(cell) -> np.ndarray:
-    a, b, c, al, be, ga = (_value(getattr(cell, n))
-                           for n in ("a", "b", "c", "alpha", "beta", "gamma"))
-    ca, cb, cg = (math.cos(math.radians(v)) for v in (al, be, ga))
-    return np.array([[a * a, a * b * cg, a * c * cb],
-                     [a * b * cg, b * b, b * c * ca],
-                     [a * c * cb, b * c * ca, c * c]], dtype=np.float64)
+    from ..metric import metric_from_cell
+
+    return metric_from_cell([_value(getattr(cell, n))
+                             for n in ("a", "b", "c", "alpha", "beta", "gamma")])
 
 
 def _group(phase):
@@ -346,6 +344,16 @@ def _centrings(rot: np.ndarray, tran: np.ndarray) -> np.ndarray:
     Tables for Crystallography* Vol. A, 6th ed., ch. 1.3, pp. 24–25).
     """
     return tran[np.all(rot == np.eye(3, dtype=np.int64), axis=(1, 2))]
+
+
+def _keeps_lattice(rc: np.ndarray, centrings: np.ndarray) -> bool:
+    """Whether the rotation ``rc`` maps the lattice of ``centrings`` onto itself.
+
+    ``rc`` is in the fractions of the cell the centrings are stated in, and the
+    lattice is that cell's integer vectors plus the centrings, (0, 0, 0) among
+    them.  A rotation keeps volume, so into itself is onto itself.
+    """
+    return all(_is_lattice(rc @ g, centrings) for g in (*np.eye(3), *centrings))
 
 
 def _orth(columns: np.ndarray) -> np.ndarray:
@@ -422,42 +430,46 @@ def _k_text(k) -> tuple[str, str, str]:
 # --------------------------------------------------------------------------
 
 def _stated_parent_metric(parent, *, takes_reference: bool) -> np.ndarray:
-    """The parent's stated cell as its own table reads it, as a metric.
+    """The parent's stated cell as one reading of it gives it, as a metric.
 
-    Ties imposed within ``SYMMETRY_LENGTH_RTOL`` and refused beyond
-    (``_tied_cell``), and the metric checked invariant under the parent group
-    to 1e-9 (relative), the one bound a parent stated by an operator list
-    meets, since it has no symbol to take ties from.  The ``"parent"``
-    reference and ``distortion_candidates`` read the parent's cell here, and
-    ``_from_candidate`` checks a candidate against the same ``_tied_cell``, so
-    the package has one reading of it.
+    :func:`_read_parent_cell` without the record of the move.
+    """
+    return _read_parent_cell(parent, takes_reference=takes_reference)[0]
+
+
+def _read_parent_cell(parent, *, takes_reference: bool, why: str | None = None):
+    """The parent's stated cell read as its group's: (metric, ``metric.CellReading``).
+
+    One reading of a stated parent cell, the same one
+    :func:`~rietx.crystallography.magnetic.isotropy.candidates` gives a
+    ``cell=``: :func:`~rietx.crystallography.metric.read_stated_cell`.
+    Inside the parameter table's band (``SYMMETRY_LENGTH_RTOL``,
+    ``SYMMETRY_ANGLE_TOL_DEG``) a parent named by a symbol has its ties and
+    fixed angles imposed, as its table reads it, and a parent stated by an
+    operator list has the Reynolds average over its operations imposed; past
+    the band it is refused (``REFERENCE_CELL_NOT_PARENT_SYMMETRIC``).  The
+    ``"parent"`` reference, ``distortion_candidates`` and ``_from_candidate``
+    all read the parent's cell here, so the package has one reading of it.
     ``takes_reference`` says whether the caller has a ``reference=`` argument:
     when it has, the refusal also names ``reference='average'``;
     :func:`~rietx.crystallography.magnetic.isotropy.distortion_candidates` has
     none, so its refusal names only the edit to the cell (#2024, item 2).
+    ``why`` replaces the clause saying what the cell is used for.
     """
-    rot, _ = _operations(_group(parent))
-    if takes_reference:
-        why = "the parent's stated cell is the unstrained reference"
-        average = ("reference='average' to take the parent-symmetric part of the child's cell")
-    else:
-        why = ("distortion_candidates builds each child's cell and its mode basis from the "
+    from ..metric import read_stated_cell
+
+    average = "reference='average' to take the parent-symmetric part of the child's cell"
+    if why is None:
+        why = ("the parent's stated cell is the unstrained reference" if takes_reference else
+               "distortion_candidates builds each child's cell and its mode basis from the "
                "parent's stated cell")
+    cell = [_value(getattr(parent.cell, n)) for n in ("a", "b", "c", "alpha", "beta", "gamma")]
     try:
-        metric = _cell_metric(_tied_cell(parent, "parent.cell"))
+        return read_stated_cell(_group(parent), cell, where="parent.cell")
     except ValueError as exc:
         fix = f", or pass {average}" if takes_reference else ""
-        raise ValueError(f"REFERENCE_CELL_NOT_PARENT_SYMMETRIC: {exc}; {why}, so state it in "
-                         f"its group's setting{fix}") from exc
-    drift = max(float(np.max(np.abs(r.T @ metric @ r - metric))) for r in rot)
-    if drift > 1e-9 * float(np.max(np.abs(metric))):
-        head = ("REFERENCE_CELL_NOT_PARENT_SYMMETRIC: the parent phase's cell is not invariant "
-                f"under its own group (R^T G R - G up to {drift:.3g} A^2)")
-        if takes_reference:
-            raise ValueError(f"{head}, so it cannot be the unstrained reference; pass {average}")
-        raise ValueError(f"{head}, and {why}, so state a cell its operations leave unchanged "
-                         "(to 1e-9, relative)")
-    return metric
+        raise ValueError(f"REFERENCE_CELL_NOT_PARENT_SYMMETRIC: {str(exc).rstrip('.')}; {why}, "
+                         f"so state it in its group's setting{fix}") from exc
 
 
 def _parent_metric(parent, child, big, reference: str) -> np.ndarray:
@@ -1592,7 +1604,10 @@ def _stabiliser_order(field: np.ndarray, actions) -> int:
     The order of the field's stabiliser in the parent group's action on the
     child cell, which the seed checks against the child group's order so that
     a seeded field keeps exactly H and no higher symmetry (Perez-Mato,
-    Orobengoa & Aroyo 2010, *Acta Cryst.* A**66**, 558).
+    Orobengoa & Aroyo 2010, *Acta Cryst.* A**66**, 558).  The fields are
+    compared at the child cell's atoms, which decides g·u = u only when g·u
+    repeats on the child lattice too: pass actions that keep that lattice
+    (:func:`_keeps_lattice`).
     """
     scale = max(float(np.abs(field).max()), 1e-300)
     return sum(1 for a in actions if float(np.abs(_act(a, field) - field).max())
@@ -1684,7 +1699,9 @@ def _from_candidate(parent, candidate, reference: str):
         raise ValueError(
             f"candidate {name}'s basis was not built from this parent ({parent.name!r}): "
             "its atoms are not this parent's images in the child cell")
-    carried = big.T @ _cell_metric(_tied_cell(parent, "parent.cell")) @ big
+    carried = big.T @ _read_parent_cell(
+        parent, takes_reference=False,
+        why="the candidate's child was built on the parent's stated cell")[0] @ big
     stated = _cell_metric(candidate.child.cell)
     drift = float(np.max(np.abs(carried - stated))) / float(np.max(np.abs(stated)))
     if drift > _RANK_TOL:
@@ -1952,10 +1969,17 @@ def displacive_statement(parent, child=None, transform=None, *, candidate=None,
     seeded: dict[str, float] = {}
     if seed > 0.0 and lead and not np.any(amps[broken]):
         n_h = len(rot_h)
+        # Only operations that keep the child lattice, its centrings included, are
+        # counted.  Any other can match at the child cell's atoms and differ in the
+        # next cell.  None that fixes the field is lost to the check: the field
+        # would then also repeat on the moved lattice, so a parent translation
+        # outside the child lattice fixes it, and that translation is counted.
+        centrings = _centrings(rot_h, tran_h)
+        kept = [a for a in actions if _keeps_lattice(a[0], centrings)]
         for direction in _generic_seed(len(lead)):
             trial = amps.copy()
             trial[lead] = seed * direction
-            if _stabiliser_order(np.tensordot(trial, fields, axes=1), actions) == n_h:
+            if _stabiliser_order(np.tensordot(trial, fields, axes=1), kept) == n_h:
                 amps = trial
                 seeded = {f"phases.0.distortion_modes.modes.{i}.amplitude": float(amps[i])
                           for i in lead}
@@ -2214,7 +2238,7 @@ def amplitude_action(phase) -> AmplitudeAction:
     seen: dict[tuple, tuple[np.ndarray, np.ndarray]] = {}
     for r, t in zip(rot_g, tran_g):
         rc = inv @ r.astype(np.float64) @ big
-        if float(np.abs(rc - np.rint(rc)).max()) > _POSITION_TOL:
+        if not _keeps_lattice(rc, np.zeros((1, 3))):  # the cell edges' lattice, no centring
             continue  # changes the child lattice
         rc = np.rint(rc)
         for lost in lost_all:

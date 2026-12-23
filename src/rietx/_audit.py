@@ -2212,7 +2212,9 @@ ROWS: tuple[Row, ...] = (
     Row("LOW_ANGLE_ASYMMETRY_UNCALIBRATED", "code", tier=3, ambiguity=3,
         evidence=("geometry and arithmetic, reported only (WP-2056): fires exactly when a "
                   "magnetic-only line the data sees (MAGNETIC_WIDTH_PURITY's cut, seen at "
-                  "MIN_COEF_SIGNIFICANCE) lies below the lowest seen nuclear-only line; "
+                  "MIN_COEF_SIGNIFICANCE) lies below the lowest seen nuclear-only line, "
+                  "lines of different phases within VALIDITY_RADIUS_FWHM counting as one "
+                  "line by its intensity-weighted magnetic fraction (ruled on #2227); "
                   "quotes each such line's position shift by linear least squares on its "
                   "own position derivative and profile with the counting-noise esd, and a one-term "
                   "cot 2theta shape through them; no threshold on any number. Ba2FeSbSe5 "
@@ -2222,7 +2224,8 @@ ROWS: tuple[Row, ...] = (
                   "unaudited on main (MAGNETIC_WIDTH_PURITY, MIN_COEF_SIGNIFICANCE, "
                   "VALIDITY_RADIUS_FWHM, MAGNETIC_WIDTH_TAIL_FWHM), so the row follows "
                   "their pending tier. One level in every state it fires in; where names "
-                  "the moment of each site of the phases whose lines are listed, so "
+                  "the moment of each site of the phases drawing magnetic intensity in "
+                  "the lines listed, so "
                   "level_under reads warning under the magnetic purpose (ruled on #1493)"),
         grounds=("Rule 1's third kind: a number with its meaning. The same geometry needs "
                  "opposite treatment on the two measured samples (issue #1090), so the "
@@ -4957,25 +4960,28 @@ ROWS: tuple[Row, ...] = (
         evidence=('numerical floor on a Z-matrix reference triple: below a sine of 1e-6 at C the '
                   "dihedral's reference direction is undefined and the line is refused by name; "
                   'at 1e-6 that direction is still good to ~1e-9 rad from a 15-digit template '
-                  '(fragments.py:119-123). '
+                  '(fragments.py:140-145). '
                   'tests/test_fragments.py::test_a_collinear_reference_triple_is_refused_naming_it '
                   'refuses a 180 deg triple and accepts the same triple at 170 deg and with an '
                   'off-line dummy point; ::test_zmatrix_tangent_over_a_collinear_triple_at_180 '
                   'reads it at 0 and 180; to_zmatrix writes an atom within it of its reference '
-                  'line at exactly 0 or 180 deg, moving it by at most r*1e-6 A, a numerical floor '
-                  'far below any coordinate esd (fragments.py:786-791; '
-                  'tests/test_fragments.py::test_acetylene_is_written_at_exactly_180_degrees)')),
+                  'line at exactly 0 or 180 deg, moving that atom by at most r*1e-6 A (a bound per '
+                  'atom, r its distance to its first reference), a numerical floor far below any '
+                  'coordinate esd (fragments.py:1002-1006; '
+                  'tests/test_fragments.py::test_the_writer_takes_the_best_conditioned_dihedral_reference '
+                  'snaps an atom 1e-6 rad off its line and holds every distance of the round trip '
+                  'under 5*COLLINEAR_TOL)')),
     Row("rietx.crystallography.fragments.INERTIA_RANK_TOL", "constant", tier=1, value=1e-06,
         evidence=('numerical setting for the inertia rank: an eigenvalue under 1e-6 of the '
                   "largest is a null rotation, i.e. atoms within ~1e-3 of the fragment's size "
-                  'from one line (fragments.py:94-99). '
+                  'from one line (fragments.py:166-171). '
                   'tests/test_fragments.py::test_the_rotation_dof_count_is_the_inertia_rank_with_a_near_linear_tolerance '
                   'holds both arms: CO2 with +-5e-5 A noise keeps 2 rotations, CO2 bent by 1 deg '
                   'has 3')),
     Row("rietx.crystallography.fragments._COINCIDENT_A2", "constant", tier=1, value=1e-20,
         evidence=('numerical floor: a largest inertia eigenvalue under 1e-20 A^2 (atoms within '
                   '1e-10 A of each other) has no rotation axis, so the fragment gets no rotation '
-                  'DOF (fragments.py:101-102, 190); '
+                  'DOF (fragments.py:173-174, 269); '
                   'tests/test_fragments.py::test_the_rotation_dof_count_is_the_inertia_rank_with_a_near_linear_tolerance '
                   'holds a single atom and two coincident atoms at 0')),
     Row("rietx.crystallography.fragments.ZMATRIX_ANGLE_EDGE", "constant", tier=1,
@@ -5275,6 +5281,14 @@ ROWS: tuple[Row, ...] = (
                   "(hexagonal gamma 119.99999999999999 unsnapped); 1e-12 on a cosine is 6e-11 deg at 90, "
                   "far below any refined departure. The literal main's _child_cell_parameters already "
                   "used. test_the_cosine_snap_removes_round_off_and_nothing_physical")),
+    Row("rietx.crystallography.metric.METRIC_ROUNDOFF", "constant", tier=1, value=1e-12,
+        evidence=("numerical round-off bound: max |R^T G R - G|_ij / sqrt(G_ii G_jj) over a group's "
+                  "rotations below which a stated cell is left as stated and above which "
+                  "isotropy.structure_factors refuses a lattice. Measured: compatible_cell over every "
+                  "tabulated setting and the cells read_stated_cell returns sit at most 7.1e-16 (564 settings) and "
+                  "1.7e-14 (read cells) from invariance; the first absence count to move on a drifted long cell (P n m a, P 6_3/m m c, P 4/m m m with a 30 A axis, "
+                  "reading bypassed) needs 1.7e-9 to 2.0e-9 per element (counts unchanged to 6e-10). "
+                  "test_the_round_off_bound_clears_rietxs_lattices_and_no_count_moves_under_it")),
     Row("rietx.crystallography.neutron.NEUTRON_LAMBDA_EV_ANGSTROM", "constant", tier=1, value=0.286014,
         evidence=('physical constant: lambda = h / sqrt(2 m_n E) = 0.286014 A eV^0.5 / sqrt(E) '
                   'with CODATA 2018 h, m_n and e (neutron.py:93); tests/test_neutron_cw.py')),

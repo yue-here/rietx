@@ -1246,7 +1246,9 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "on its special position. rietx refines only the directions that the site "
             "symmetry leaves free, so the site symmetry holds exactly. The coordinates "
             "x, y and z are tied to these directions. Each value is a step from where "
-            "the fit began. A site with no free direction produces no `dof` entry, and "
+            "the fit began, so it reads 0 again after a fit: quote the tied `x`, `y` "
+            "or `z` row, which carries the coordinate and its own esd. "
+            "A site with no free direction produces no `dof` entry, and "
             "its coordinates are locked. Free these parameters with "
             "`phases.*.atoms.*.dof.*`. In a polar space group, `Phase.floating_origin = "
             "\"hold\"` holds, for each direction in which the origin floats, the first "
@@ -3820,7 +3822,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "The search found more distinct lattices than the list reports, so "
             "lower-ranked cells are left out. The limit exists because each reported "
             "candidate costs a validation fit. An engine that returned a full pool may also "
-            "have held more. The omitted cells were never judged and rejected. Raise "
+            "have held more. The limit keeps cells found by two engines before cells found "
+            "by one, so the message names each engine and crystal system whose own first "
+            "cell is left out. The omitted cells were never judged and rejected. Raise "
             "`max_candidates` to see further down the ranking."
         ),
     ),
@@ -4183,7 +4187,10 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "LOW_ANGLE_ASYMMETRY_UNCALIBRATED": HelpEntry(
         title="The lowest lines are magnetic, so nothing checks the asymmetry",
         description=(
-            "A magnetic-only line the data sees lies below every nuclear-only one. The "
+            "A magnetic-only line the data sees lies below every nuclear-only one. Lines "
+            "of different phases too close to tell apart are read as one line, magnetic "
+            "or nuclear by its share of magnetic intensity, and the message says which "
+            "lines those are. The "
             "axial asymmetry of a constant-wavelength pattern is largest at low angle, "
             "and a magnetic line's shape also carries the moment's form factor and any "
             "magnetic broadening, so no nuclear-only line in this sample says how much "
@@ -5200,7 +5207,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "The recipe states axial divergence as one combined number, and this package "
             "holds two. The number was halved between them, the symmetric reading. No "
             "recipe available can tell that apart from an uneven split, so treat the two "
-            "values as assumed and not measured."
+            "values as assumed and not measured. Where the recipe flags the number for "
+            "refinement, only `axial_sl` is freed and `axial_hl` holds its half: swapping "
+            "the two gives the same pattern, so a fit freeing both could return either."
         ),
     ),
     "RECIPE_DISPERSION_DECLINED": HelpEntry(
@@ -5705,10 +5714,13 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         title="Space group setting chosen by default",
         description=(
             "The symbol names a space group that the tables hold in more than one "
-            "setting, and it does not name the setting. The package took the first. The "
+            "setting, and it does not name the setting. The package took the first, "
+            "which is origin choice 1 for a group with two origins. A symbol typed into "
+            "a phase and a CIF whose operators and Hall symbol fix no setting (absent, a "
+            "? placeholder, or an entry that cannot be used) are read the same way. The "
             "settings put different numbers of atoms on the same coordinates, so the "
             "choice changes the cell contents and every weight fraction while leaving "
-            "Rwp alone. If the first is the one you meant, write its setting into the "
+            "Rwp alone. If the setting taken is the one you meant, write it into the "
             "symbol. Otherwise name the setting your coordinates use."
         ),
     ),
