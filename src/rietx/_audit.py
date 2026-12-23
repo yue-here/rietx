@@ -9491,6 +9491,67 @@ ROWS: tuple[Row, ...] = (
                   "disagree with the width the forward model drew (WP-2004)")),
     Row("rietx.report.strain._GAUSS_NEWTON_ITERATIONS", "constant", value=4),
     Row("rietx.report.strain._QUOTABLE_WEIGHT_FRAC", "constant", value=0.01),
+    Row("rietx.report.strain._SHARED_STEPS_MAX", "constant", tier=3, value=4,
+        evidence=("ours, a runaway guard on the extraction's shared steps, which end at the "
+                  "first that lands inside every group's trust region (one or two steps on the "
+                  "48 planted runs of docs/wp/2348-probe/step_limits.py, where a cap of 2 or 8 "
+                  "gives the same readings, and two on the planted 50 deg pattern). A cap of 1 "
+                  "is too few: it loses the direction at 50 deg with the profile held. "
+                  "Synthetic case that reaches it: a "
+                  "fit whose instrument width is twice the pattern's, with no Lorentzian width "
+                  "to give up, asks every shared step for a width below zero, so none lands; "
+                  "tests/test_strain_arm_planted.py::"
+                  "test_the_shared_steps_are_capped_where_none_can_land runs it at 4 and at 16 "
+                  "and reads the same answer (2026-12-23)"),
+        grounds=("A solver constant ordinary fits never reach (generality.md § The rule, "
+                 "2026-11-05). It bounds a cost, one column build a step. At the cap the "
+                 "per-reflection steps start where the last shared one stopped, and a width "
+                 "held at zero leaves the row with no ratio.")),
+    Row("rietx.report.strain._STEP_AMPLITUDE", "constant", tier=3, value=0.5,
+        evidence=("ours: one extraction step changes a peak's height by at most half. No "
+                  "program found bounds an intensity's step by its size: TOPAS's scale and I "
+                  "have only a floor, 1e-11 (Tech Ref v9 Table 2-1, read 2026-12-23), GSAS-II "
+                  "takes the damped step (docs/practice.md), the others were not checked. "
+                  "Measured 2026-12-23 on 48 simulated runs with a planted axis twice as broad "
+                  "(docs/wp/2348-probe/step_limits.py: LaMnO3 synchrotron, fluorapatite lab "
+                  "flat plate, acridine lab capillary, profile free and held, 4 to 8 noise "
+                  "seeds each). The arm names the planted axis or no axis; it named it in 28 "
+                  "runs at 0.5, 18 at 0.25, 33 at 0.75 and 17 with no limit, where one run "
+                  "named a wrong axis. With no limit it also names none at 50 deg. Fails: it "
+                  "sets how often the arm speaks on an overlapped pattern, and acridine is "
+                  "never read at any value"),
+        grounds=("Three simulated families, all development data; the one real pattern with a "
+                 "known direction, CPD brucite, names 00l at 0.5 and 0.75 and not at 0.25. "
+                 "0.75 did better here and was not taken, since these runs would then have "
+                 "chosen it. The step decides no fitted value: a poor one costs a reading, "
+                 "which the row shows as anisotropy None.")),
+    Row("rietx.report.strain._STEP_BROADEN_FWHM", "constant", tier=2, value=1.0,
+        evidence=("practice: TOPAS by default lets a peak's FWHM (pv_fwhm, h1, h2, spv_h1, "
+                  "spv_h2) grow in one iteration to at most 2 Val + 20 calculation steps, so "
+                  "it at most about doubles, 'to stabilize refinement' (Tech Ref v9 § 2.18, "
+                  "Table 2-1, read 2026-12-23). GSAS-II bounds no step by type (source) and "
+                  "FullProf scales its shifts (manual), docs/practice.md; the others not "
+                  "checked. Here one step adds at most one FWHM, taken along the strain "
+                  "coefficient. Measured 2026-12-23 on the 48 planted runs of "
+                  "docs/wp/2348-probe/step_limits.py: 1, 2 and no limit name the planted axis "
+                  "in 28, 28 and 29 and never another, and 0.5 names another in 4. With no "
+                  "limit a reflection's strain width (the coefficient of tan theta) moved by "
+                  "554 deg on the 50 deg pattern, against 0.09 planted")),
+    Row("rietx.report.strain._STEP_NARROW_FWHM", "constant", tier=3, value=0.5,
+        evidence=("ours: one extraction step takes at most half a peak's FWHM, and the width's "
+                  "own zero is a separate floor. TOPAS lets a width fall to its floor in one "
+                  "iteration and halves at most a z-matrix distance (Tech Ref v9 Table 2-1, "
+                  "read 2026-12-23), so a halving has no program's default behind it for a "
+                  "width. Measured 2026-12-23 on the 48 planted runs of "
+                  "docs/wp/2348-probe/step_limits.py: the planted axis is named in 28 runs at "
+                  "0.5, 34 at 0.25, 21 at 0.75 and 16 with no limit. No value named a wrong "
+                  "axis but 0.25, which gave one pair the wrong way round. With no limit the "
+                  "arm names none at 50 deg, profile free or held, where 0.5 names h00. Fails: "
+                  "as _STEP_AMPLITUDE, it sets how often the arm speaks"),
+        grounds=("Three simulated families, all development data, and CPD brucite, which names "
+                 "00l at every value tried. Without the limit peaks jump to zero width and the "
+                 "row has no ratio. The step decides no fitted value: a poor one costs a "
+                 "reading, which the row shows as anisotropy None.")),
     Row("rietx.report.tof_banks.LEAVE_ONE_OUT_MAX_ITER", "constant", tier=3, value=10,
         evidence=("ours, a runaway guard: one stage, no closing stage, 40 residual "
                   "evaluations (10 x NFEV_PER_ITERATION) per leave-one-out refit. On the "

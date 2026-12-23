@@ -151,6 +151,9 @@ fixture.
       row in `references/judging.md`.
       *Done:* no skill row reads the ratio; the fields' reading is in
       `docs/docs/reference/report.md`.
+- [x] The trust-region factors and the shared-step cap: named constants with audit rows.
+      *Done:* `_STEP_BROADEN_FWHM`, `_STEP_NARROW_FWHM`, `_STEP_AMPLITUDE` and
+      `_SHARED_STEPS_MAX`, measured by `docs/wp/2348-probe/step_limits.py`.
 
 ## Acceptance
 
