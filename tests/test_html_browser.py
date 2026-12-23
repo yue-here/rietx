@@ -33,7 +33,7 @@ def written(tmp_path_factory):
     from rietx.viz.html import write_html
 
     structure, ins = perturbed_models()
-    result = rx.Refinement(structure, ins, history=False).fit(synthesize())
+    result = rx.Refinement(structure, ins, history=False).fit(synthesize(), plan="mccusker_default")
     out = tmp_path_factory.mktemp("html")
     files = {}
     for weighted in (False, True):

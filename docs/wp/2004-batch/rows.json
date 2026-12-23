@@ -85,7 +85,7 @@
   "where": "src/rietx/optimize/identifiability.py:62",
   "tier": 3,
   "class": "D",
-  "route": "display floors: tier 3, the generality judge's once measured on three families",
+  "route": "not a display floor: report.identifiability._assess_exchange takes the most-loaded listed partner with a null, so the floor can decide exchangeable. Tier 1 needs that choice made off every loading",
   "evidence": "a display floor on a unit vector's components (identifiability.py:57-62); it decides which parameters a soft mode or an exchange row names, and counts nothing it omits",
   "applied": false
  },
@@ -95,9 +95,9 @@
   "where": "src/rietx/optimize/identifiability.py:55",
   "tier": 1,
   "class": "N",
-  "route": "numerical settings and listing caps: tier 1 once the named test or count lands; unaudited until then",
-  "evidence": "a cap on the identifiability carrier's lists (identifiability.py:49-55) that counts nothing it leaves out, so tier 1's cap clause does not hold yet; TOP_CORRELATIONS_K's list also feeds the magnetic moment-pair test. Route to tier 1: an omitted count on the record (a new public field, whose name is the maintainer's); the moment-pair test misses a pair with |rho| >= 0.95 that ranks sixth or lower, which is Mike's",
-  "applied": false
+  "route": "tier 1 in the table, 2026-12-23",
+  "evidence": "the three softest modes, whatever their size; the count left out is the nonzero columns less three, on a whole fit",
+  "applied": true
  },
  {
   "name": "rietx.optimize.identifiability.SOFT_MODE_MIN_LOADING",
@@ -105,7 +105,7 @@
   "where": "src/rietx/optimize/identifiability.py:59",
   "tier": 3,
   "class": "D",
-  "route": "display floors: tier 3, the generality judge's once measured on three families",
+  "route": "RefinementResult.for_pattern keeps or drops a mode by its listed loadings, so the floor decides a joint fit's view (the generality judge, 2026-12-23). Tier 1 once the view filters on every loading; the cap half is tested",
   "evidence": "a display floor on a unit vector's components (identifiability.py:57-62); it decides which parameters a soft mode or an exchange row names, and counts nothing it omits",
   "applied": false
  },
@@ -115,7 +115,7 @@
   "where": "src/rietx/optimize/identifiability.py:52",
   "tier": 1,
   "class": "N",
-  "route": "numerical settings and listing caps: tier 1 once the named test or count lands; unaudited until then",
+  "route": "the moment-pair test reads this list, so the cap decides which pairs fold: Mike's",
   "evidence": "a cap on the identifiability carrier's lists (identifiability.py:49-55) that counts nothing it leaves out, so tier 1's cap clause does not hold yet; TOP_CORRELATIONS_K's list also feeds the magnetic moment-pair test. Route to tier 1: an omitted count on the record (a new public field, whose name is the maintainer's); the moment-pair test misses a pair with |rho| >= 0.95 that ranks sixth or lower, which is Mike's",
   "applied": false
  },
@@ -135,7 +135,7 @@
   "where": "src/rietx/report/body_misfit.py:91",
   "tier": 3,
   "class": "W",
-  "route": "thresholds of a warning or of the suggestion list: to the maintainer",
+  "route": "demote with RIGID_BODY_MISFIT and BodyMisfitRow.fires once PR #2523, which changes the same lines, lands (blind check, 2026-12-23)",
   "evidence": "defaults of rigid_body_misfit, a verb no default path calls, which set the RIGID_BODY_MISFIT warning (body_misfit.py:88-93, :550-640); a number with a default inside an opt-in verb is tiered on its own (generality.md, Caller); DeltaBIC is read at rietx's own N/f2, so 10 is tier 3 by the SOLVE_K_TIE_DELTA_BIC precedent; Kass & Raftery (1995) and Hamilton (1965) are not held on this machine",
   "applied": false
  },
@@ -145,7 +145,7 @@
   "where": "src/rietx/report/body_misfit.py:93",
   "tier": 3,
   "class": "W",
-  "route": "thresholds of a warning or of the suggestion list: to the maintainer",
+  "route": "demote with RIGID_BODY_MISFIT and BodyMisfitRow.fires once PR #2523, which changes the same lines, lands (blind check, 2026-12-23)",
   "evidence": "defaults of rigid_body_misfit, a verb no default path calls, which set the RIGID_BODY_MISFIT warning (body_misfit.py:88-93, :550-640); a number with a default inside an opt-in verb is tiered on its own (generality.md, Caller); DeltaBIC is read at rietx's own N/f2, so 10 is tier 3 by the SOLVE_K_TIE_DELTA_BIC precedent; Kass & Raftery (1995) and Hamilton (1965) are not held on this machine",
   "applied": false
  },
@@ -225,9 +225,9 @@
   "where": "src/rietx/report/schemas.py:281",
   "tier": null,
   "class": "I",
-  "route": "inherits BACKGROUND_ABSORPTION_GUARD's tier (WP-2005's row); unaudited until that row is tiered",
+  "route": "removed 2026-12-23: the report reads BACKGROUND_ABSORPTION_GUARD, whose row is WP-2005's",
   "evidence": "set equal to rietx.strategy.staged.BACKGROUND_ABSORPTION_GUARD (schemas.py:264-281) with no free factor, so it inherits that row's tier (generality.md § The rule); the guard is unaudited and WP-2005's (2002-batch/batch.md:977), and its R2 0.25 cites rietx's own LaB6 fixtures (WP-1055; the 2026-12-20 entry)",
-  "applied": false
+  "applied": true
  },
  {
   "name": "rietx.report.schemas.COLLECT_DATA_CONFIDENCE",
@@ -245,7 +245,7 @@
   "where": "src/rietx/report/schemas.py:249",
   "tier": 3,
   "class": "G",
-  "route": "Layer-1 gates, maturity and abstention: to the maintainer (trigger 2026-11-16)",
+  "route": "demote after an agent round: an eval episode's expected answer rests on the sentence (blind check, 2026-12-23)",
   "evidence": "the contents clause of the summary (schemas.py:234-251); measured on the LaB6 misfit-injection fixtures (tests/test_fitreport_layers.py, 2026-08-12), one family and development data (the pore proxy)",
   "applied": false
  },
@@ -255,7 +255,7 @@
   "where": "src/rietx/report/schemas.py:248",
   "tier": 3,
   "class": "G",
-  "route": "Layer-1 gates, maturity and abstention: to the maintainer (trigger 2026-11-16)",
+  "route": "demote after an agent round: an eval episode's expected answer rests on the sentence (blind check, 2026-12-23)",
   "evidence": "the contents clause of the summary (schemas.py:234-251); measured on the LaB6 misfit-injection fixtures (tests/test_fitreport_layers.py, 2026-08-12), one family and development data (the pore proxy)",
   "applied": false
  },
@@ -265,7 +265,7 @@
   "where": "src/rietx/report/schemas.py:250",
   "tier": 3,
   "class": "G",
-  "route": "Layer-1 gates, maturity and abstention: to the maintainer (trigger 2026-11-16)",
+  "route": "demote after an agent round: an eval episode's expected answer rests on the sentence (blind check, 2026-12-23)",
   "evidence": "the contents clause of the summary (schemas.py:234-251); measured on the LaB6 misfit-injection fixtures (tests/test_fitreport_layers.py, 2026-08-12), one family and development data (the pore proxy)",
   "applied": false
  },
@@ -275,7 +275,7 @@
   "where": "src/rietx/report/schemas.py:251",
   "tier": 3,
   "class": "G",
-  "route": "Layer-1 gates, maturity and abstention: to the maintainer (trigger 2026-11-16)",
+  "route": "demote after an agent round: an eval episode's expected answer rests on the sentence (blind check, 2026-12-23)",
   "evidence": "the contents clause of the summary (schemas.py:234-251); measured on the LaB6 misfit-injection fixtures (tests/test_fitreport_layers.py, 2026-08-12), one family and development data (the pore proxy)",
   "applied": false
  },
@@ -315,8 +315,8 @@
   "where": "src/rietx/report/schemas.py:210",
   "tier": 1,
   "class": "N",
-  "route": "numerical settings and listing caps: tier 1 once the named test or count lands; unaudited until then",
-  "evidence": "a numerical setting (generality.md § The rule, tier 1's B10 clause) with no test of its error under a stated bar: LEBAIL_GAP_CYCLES's fixed point is reached by cycle 2 on one LaB6 fixture (schemas.py:196-200); tests/test_report_cost.py:95-100 counts the four Gauss-Newton steps and checks no convergence. Route to tier 1: a stated-bar test over the inputs each claims, which for the Le Bail gap needs a heavily overlapped pattern; if a value fails its bar, the change goes to the maintainer",
+  "route": "a stop on convergence, or a cycle count that meets a bar: Le Bail alone is Claude's to settle; it moves LeBailGap.ratio, so its own change",
+  "evidence": "fails a stated bar (2026-12-23, scratch probe on simulated data): 5 cycles are converged on LaB6 (23 reflections) but not on an overlapped pattern. On a 447-reflection monoclinic cell with an atom missing the ratio reads 10.8, 6.4 and 3.4 at 5 cycles (Lorentzian size 0, 0.1, 0.5 deg) against 15.9, 11.0 and 6.9 at 60; with no atom missing 0.69, 0.58 and 0.47 against 1.03, 1.01 and 0.96. The gap is understated, never overstated",
   "applied": false
  },
  {
@@ -325,7 +325,7 @@
   "where": "src/rietx/report/schemas.py:211",
   "tier": 3,
   "class": "S",
-  "route": "screens and summary sentences: to the maintainer (trigger 2026-11-16)",
+  "route": "demote after an agent round: an eval episode's expected answer rests on the sentence (blind check, 2026-12-23)",
   "evidence": "summary sentence on the Le Bail gap (schemas.py:196-211): 2.36 on the pore proxy against <= 1.00 on four controls, measured on the LaB6 misfit-injection fixtures (tests/test_fitreport_layers.py, 2026-08-12), one family and development data",
   "applied": false
  },
@@ -585,9 +585,9 @@
   "where": "src/rietx/report/schemas.py:332",
   "tier": 3,
   "class": "S",
-  "route": "screens and summary sentences: to the maintainer (trigger 2026-11-16)",
+  "route": "removed 2026-12-23 with its summary sentence; Identifiability.soft_modes carries the modes",
   "evidence": "a summary sentence below a unit-Gram eigenvalue of 3e-3 (schemas.py:322-332), between 1.21e-2 (full-range control) and 6.68e-4 (20-56 deg window), measured on the LaB6 misfit-injection fixtures (tests/test_fitreport_layers.py, 2026-08-12), one family and development data",
-  "applied": false
+  "applied": true
  },
  {
   "name": "rietx.report.schemas.STRAIN_MAX_GRAM_CONDITION",
@@ -635,9 +635,9 @@
   "where": "src/rietx/report/schemas.py:185",
   "tier": 3,
   "class": "K",
-  "route": "suggestion confidences and caps, the ranking's order: to the maintainer",
+  "route": "removed 2026-12-23: the texture confidence is capped at the impurity call's, and the stable sort breaks the tie",
   "evidence": "a suggestion's confidence level or cap, so it sets the ranking's order (the WP's Context: the suggestions are the report's ranking); stated as levels by argument (schemas.py:176-194, layer2.py BACKGROUND_INCREASE_CAP and TEXTURE_AXIS_AMBIGUITY comments); TEXTURE_IMPURITY_MARGIN cites one impurity injection",
-  "applied": false
+  "applied": true
  },
  {
   "name": "rietx.report.schemas.TEXTURE_MIN_R2",
@@ -725,9 +725,9 @@
   "where": "src/rietx/report/texture.py:273",
   "tier": 1,
   "class": "N",
-  "route": "numerical settings and listing caps: tier 1 once the named test or count lands; unaudited until then",
+  "route": "tier 1 in the table, 2026-12-23",
   "evidence": "the reference r at which two March axes' orbit-averaged patterns are compared to merge them (texture.py:270-296); the claim that any r other than 1 separates non-equivalent axes is untested. Route to tier 1: a test that the verdicts agree across several r on every Laue class; since it decides a merge, the row is read against the search-heuristic clause's exclusion for merges when written (the generality judge, 2026-12-20)",
-  "applied": false
+  "applied": true
  },
  {
   "name": "rietx.schemas.suggest.SUGGEST_ABSORPTION_MAX",

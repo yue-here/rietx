@@ -21,7 +21,7 @@ import rietx as rx
 from rietx.model.forward import compile_model
 from rietx.model.forward_tof import compile_tof_model
 from rietx.params.vector import ParameterTable
-from rietx.schemas.pattern import PatternData
+from rietx.schemas.pattern import PatternData, require_intensity_basis
 from rietx.schemas.structure import Atom, Cell, Phase, Structure
 
 P = rx.Parameter
@@ -274,22 +274,36 @@ def test_a_mantid_xye_y_unit_decides_and_a_mantid_header_alone_does_not(
         tmp_path):
     """The row a session would get wrong.
 
-    The one obtainable Mantid ``.xye`` is an SNS POWGEN bank stating ``Counts
-    per microAmp.hour`` — a count divided by an integrated proton **charge**,
-    which is a scalar and exactly degenerate with the phase scale.  Reading a
-    Mantid header as evidence of a density would apply the wrong branch to
-    that file, so only a unit naming a division by a unit of flight time is a
-    density.
+    The obtainable Mantid ``.xye`` is an SNS POWGEN bank stating ``Counts per
+    microAmp.hour``, a count divided by an integrated proton **charge**.  That
+    division does not say whether the channel was divided by its width too (the
+    four such files we hold fit as a density), so the unit settles neither
+    basis: the field stays ``None``, the reader says so naming the unit, and a
+    fit stops until the caller states it.  Only a unit naming a division by a
+    unit of flight time is a density.
     """
-    counts = rx.read_pattern(str(_xye(
+    notes: list = []
+    unread = rx.read_pattern(str(_xye(
         tmp_path, "pg3.xye",
-        HEAD + ("' The Y-axis unit is: Counts per microAmp.hour",))))
-    assert counts.axis == "tof" and counts.intensity_basis == "counts"
+        HEAD + ("' The Y-axis unit is: Counts per microAmp.hour",))),
+        diagnostics=notes)
+    assert unread.axis == "tof" and unread.intensity_basis is None
+    found = [d for d in notes if d.code == "PATTERN_INTENSITY_BASIS_UNKNOWN"]
+    assert len(found) == 1 and "'Counts per microAmp.hour'" in found[0].message
+    with pytest.raises(ValueError, match="intensity_basis"):
+        require_intensity_basis(unread, "Refinement.fit()")
 
+    plain = rx.read_pattern(str(_xye(
+        tmp_path, "chan.xye", HEAD + ("' The Y-axis unit is: Counts",))))
+    assert plain.intensity_basis == "counts"
+
+    notes = []
     density = rx.read_pattern(str(_xye(
         tmp_path, "dist.xye",
-        HEAD + ("' The Y-axis unit is: Counts per microsecond",))))
+        HEAD + ("' The Y-axis unit is: Counts per microsecond",))),
+        diagnostics=notes)
     assert density.intensity_basis == "density"
+    assert not [d for d in notes if d.code == "PATTERN_INTENSITY_BASIS_UNKNOWN"]
 
     # states an x unit and no y unit: undetermined, not "density by default"
     silent = rx.read_pattern(str(_xye(tmp_path, "quiet.xye", HEAD)))
@@ -300,15 +314,22 @@ def test_a_mantid_xye_y_unit_decides_and_a_mantid_header_alone_does_not(
     ("Counts per (microsecond)", "density"), ("counts µs⁻¹", "density"),
     ("Counts us", None), ("Counts per millisecond", None), ("counts/ns", None),
     ("Counts per TOF", None), ("counts/µs²", None),
-    ("Counts per microAmp.hour", "counts"), ("Counts per second", "counts")])
+    ("Counts", "counts"), ("Counts per channel", "counts"),
+    ("Intensity (counts)", "counts"), ("intensity [counts]", "counts"),
+    ("Counts per (channel)", "counts"), ("counts per bins", "counts"),
+    ("Counts (arb. units)", None), ("counts/monitor", None),
+    ("Counts per microAmp.hour", None), ("Counts per second", None),
+    ("normalised counts", None)])
 def test_an_xye_y_unit_is_read_by_the_shared_unit_reading(unit, basis,
                                                           tmp_path):
     """``.xy`` reads its y unit through ``base.basis_from_unit``, the function
     the NeXus reader calls (#2328 round 1, item 2): a µs as a bracketed or
     −1-power denominator is a density, and a unit with a time word that
     reading does not understand, a µs that is no denominator or a count per
-    another unit of time, is undetermined where it read as a count before, so
-    a fit stops until the caller declares the basis."""
+    another unit of time, is undetermined where it read as a count before, and
+    so is a count divided by anything else (a charge, a counting time): only a
+    count and nothing more is counts.  A fit stops until the caller declares
+    the basis."""
     pat = rx.read_pattern(str(_xye(tmp_path, "u.xye",
                                    HEAD + (f"' The Y-axis unit is: {unit}",))))
     assert pat.axis == "tof" and pat.intensity_basis == basis
@@ -418,7 +439,7 @@ def test_an_undeclared_bank_is_refused_before_any_work(tmp_path):
     assert read.intensity_basis is None
     events: list = []
     ref = rx.Refinement(silicon(), bank())
-    msg = _refused(lambda: ref.fit(read, events=events.append),
+    msg = _refused(lambda: ref.fit(read, events=events.append, plan="mccusker_default"),
                    "Refinement.fit()")
     assert ref.history is None and events == []   # no tree opened, no event
     for needle in ("'counts'", "'density'", "bin width", "2.8 Å²", "true 0.5",

@@ -1112,6 +1112,48 @@ def _magnetic_content(text: str) -> bool:
     return bool(re.search(r"(?m)^\s*_space_group\.magn_", text))
 
 
+def _bare_moment_sites_refusal(path, unstated: dict[str, str],
+                               stated_g: dict[str, float | None]) -> str:
+    """The refusal of every moment site whose type symbol is a bare element,
+    named together rather than one site per try: each element's
+    ions to choose from (:func:`~.magnetic.form_factor.bare_label_error`) and
+    the ``moment_ions=`` (and, for a 4f/5f site with no g, ``moment_g=``)
+    entries that state them.  An element the table has no row of has no entry
+    to offer, and the refusal says so."""
+    from .magnetic import form_factor
+
+    sites = ", ".join(f"{k!r} ({v})" for k, v in unstated.items())
+    errors = {k: form_factor.bare_label_error(v) for k, v in unstated.items()}
+    reasons = " ".join(dict.fromkeys(
+        e.args[0].rstrip(".") + "." for e in errors.values()))
+    stateable = {k: v for k, v in unstated.items() if not isinstance(errors[k], KeyError)}
+    rowless = [k for k in unstated if k not in stateable]
+    ions = ", ".join(f"{k!r}: '<ion>'" for k in stateable)
+    fix = f" Pass moment_ions={{{ions}}} to Structure.from_cif." if stateable else ""
+    need_g = [k for k, v in stateable.items()
+              if stated_g.get(k) is None and form_factor.needs_explicit_g(v)]
+    if stateable:
+        # the way through where the call cannot be made (the GUI's import reads
+        # a file and passes no moment_ions).  The loop rietx writes states the
+        # ion, the neutral atom and a Lande g; a charged ion also reads as the
+        # site's own type symbol, which then becomes its species too (Yue,
+        # review of #2434; the defect review of the answer)
+        fix += (f" Or state it in the file, which also reads where moment_ions= "
+                f"cannot be passed (the GUI): a `_rietx_atom_site_moment` loop "
+                f"with `.label`, `.ion` and, for a 4f/5f ion, `.g` rows for "
+                f"{', '.join(map(repr, stateable))}, or a charged ion as that "
+                f"site's `_atom_site_type_symbol` (as `Cr3+`), which also makes it "
+                f"the site's species, so its X-ray scattering factor reads that ion.")
+    if rowless:
+        fix += (f" No moment_ions= entry reads {', '.join(map(repr, rowless))}: the file "
+                f"reads only without the _atom_site_moment row(s) of those site(s).")
+    g_note = (" A 4f/5f ion also needs its Landé g: moment_g={"
+              + ", ".join(f"{k!r}: <g>" for k in need_g) + "}."
+              if need_g else "")
+    return (f"{path}: the moment site(s) {sites} carry a moment, and a "
+            f"site's type symbol is the ion it scatters with. {reasons}{fix}{g_note}")
+
+
 def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None = None,
                        aniso: bool = False,
                        moment_ions: dict[str, str] | None = None,
@@ -1181,10 +1223,10 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
     scatters with (``{"Mn1": "Mn3+"}``) and the Landé g a 4f moment needs.
     Where ``moment_ions`` says nothing the site's own type symbol is used.  A
     bare one (MAGNDATA writes ``Mn`` for a site that is chemically Mn³⁺) is
-    read as its element's most common ICSD oxidation state and reported as
-    ``MAGNETIC_ION_ASSUMED``, a warning naming the alternatives (the #1806 ruling);
-    one whose common ion carries no moment (``Ti``: Ti⁴⁺) is refused, naming
-    the ions to state.  A key of either that names no ``_atom_site_moment`` row is
+    refused, naming the ions to choose from and the ``moment_ions=`` entry
+    that states one: the moment depends on the oxidation state, and no ion is
+    assumed (the magnetic-path owner's ruling of 2026-12-20, reversing the
+    #1806 reading as the most common ICSD ion).  A key of either that names no ``_atom_site_moment`` row is
     refused (:class:`~rietx.crystallography.magcif.MagCifError`), since a
     misspelled label would leave its site on that default in silence.
 
@@ -1261,7 +1303,7 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
                            "_atom_site_fract_z", "_atom_site_occupancy"],
                           label=site.label)
 
-    # The magnetic arm's two refusals run **before** anything is built and
+    # The magnetic arm's refusals run **before** anything is built and
     # whether or not the file also states an ordinary space group: a magCIF
     # from ISODISTORT can carry both, and a refusal that fires only on the
     # branch where the nuclear symbol is missing is a construct dropped
@@ -1270,8 +1312,9 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
     magnetic_symmetry = None
     if _magnetic_content(text):
         block = source
-        magcif.refuse_modulation(text, path)
+        magcif.refuse_modulation(block, text, path)
         magcif.refuse_a_magnetic_supercell(block, text, path)
+        magcif.refuse_other_transform_spellings(block, path)
         magnetic_symmetry = magcif.read_magnetic_symmetry(
             block, text, path, diagnostics=diagnostics)
 
@@ -1474,9 +1517,8 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
                 f"operator list is not optional here.")
         from .magnetic import form_factor
 
-        assumed_ions: dict[str, tuple[str, str]] = {}
-        assumed_g: dict[str, float] = {}
         group = magnetic_symmetry.group()
+        unstated: dict[str, str] = {}
         for label, (moment, row) in moments.items():
             j, atom = by_label[label]
             # A moment the operators constrain, printed to fewer decimals than
@@ -1510,44 +1552,26 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
                         suggestion=None))
             # The ion is the one quantity a magCIF cannot state (there is no
             # such item in ``cif_mag.dic``), so it falls back on the site's own
-            # type symbol. A bare one is read as its element's most common
-            # ICSD oxidation state (the #1806 ruling) and ``magnetic_diagnostics``
-            # reports MAGNETIC_ION_ASSUMED; one whose common ion carries no
-            # moment, or has no row, is refused here, naming the ions to state.
+            # type symbol. A bare one leaves the oxidation state open, and the
+            # moment depends on it, so it is refused, every such site in one
+            # message with the ions to state (the 2026-12-20 ruling, reversing
+            # #1806's most-common-ion reading).
             ion = moment.ion or atom.species
             g = moment.g
             if not moment.ion and form_factor.is_bare(ion):
-                try:
-                    reading = form_factor.read_bare_label(ion)
-                except (KeyError, ValueError) as exc:
-                    raise magcif.MagCifError(
-                        f"{path}: site {label!r} carries a moment and its "
-                        f"type symbol {ion!r} states no charge. {exc.args[0]} "
-                        f"Pass moment_ions={{{label!r}: '<ion>'}} to "
-                        f"Structure.from_cif.") from exc
-                assumed_ions[label] = (reading.ion, reading.text())
-                ion = reading.ion
-                # g is the second quantity magCIF cannot state, and the
-                # same reasoning applies one step further: an ion this
-                # module *assumed* (never one a caller stated) that turns
-                # out to need an explicit g (every lanthanide/actinide
-                # here does) gets its free-ion Hund's-rule g_J defaulted
-                # too, rather than refusing on a quantity the file could
-                # never have carried either way (WP-1327 D-lande-g).
-                if g is None and form_factor.needs_explicit_g(ion):
-                    default_g = form_factor.assumed_lande_g(ion)
-                    if default_g is not None:
-                        assumed_g[label] = default_g
-                        g = default_g
+                unstated[label] = ion
+                continue
             atoms[j] = atom.model_copy(update={
                 "moment": moment.model_copy(update={"ion": ion, "g": g})})
+        if unstated:
+            raise magcif.MagCifError(_bare_moment_sites_refusal(
+                path, unstated, {k: m.g for k, (m, _r) in moments.items()}))
         if diagnostics is not None and magnetic_symmetry is not None:
             diagnostics.extend(magcif.magnetic_diagnostics(
                 path, {k: (atoms[by_label[k][0]].moment, row)
                        for k, (_m, row) in moments.items()},
                 magnetic_symmetry,
-                {a.label: (j, a) for j, a in enumerate(atoms)}, cell6,
-                assumed_ions=assumed_ions, assumed_g=assumed_g))
+                {a.label: (j, a) for j, a in enumerate(atoms)}, cell6))
 
     if aniso:
         # after the last site is merged, dropped or snapped: the stabiliser

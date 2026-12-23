@@ -260,7 +260,7 @@ def cw_seed11():
 #: σ_φ, the zeroed azimuth's standard error on ``cw_seed11``, read from its
 #: profile interval (±0.108 rad at 95 %, 2026-11-20, darwin/arm64).  A named
 #: constant because a zeroed angle has no esd and the row runs without
-#: intervals (D72, 2026-12-03)
+#: intervals (2026-12-03)
 AZIMUTH_SIGMA = 0.055
 
 

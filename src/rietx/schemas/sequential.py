@@ -195,7 +195,7 @@ class SeriesEntry(Base):
     rwp_warm: float | None = None
     #: Which attempt produced the values on this entry (WP-1051).  The chain
     #: escalates only on failure: ``"warm"`` is the collapsed warm refit
-    #: (``refit="single"``'s first rung), ``"warm_staged"`` the full staged plan
+    #: (the default's first rung), ``"warm_staged"`` the full staged plan
     #: from the warm state, ``"cold"`` the full staged plan from the initial
     #: models.  The **first** pattern of a chain is always ``"cold"`` — it has
     #: no predecessor to warm from — which is why this field says where the
@@ -238,11 +238,11 @@ class SeriesEntry(Base):
     #: The **first** warm attempt's GoF over the GoF of the pattern its warm
     #: start came from (:attr:`seeded_from`), WP-2080: a record, and no
     #: trigger.  Nothing retries a pattern on it (the maintainer's ruling of
-    #: 2026-11-16); a high value is a reason to rerun with ``refit="stages"``.
+    #: 2026-11-16); a high value is a reason to rerun with ``staged=True``.
     #: GoF and not Rwp because it divides the misfit by the pattern's own noise:
     #: issue #1214's first rung sat under the Rwp fence at 2.01 times its seed's
     #: GoF, with a minor phase's ``c`` 0.34 Å off.  Recorded under
-    #: ``refit="stages"`` and ``reseed=False`` too.  ``None`` where there was no
+    #: ``staged=True`` and ``reseed=False`` too.  ``None`` where there was no
     #: warm start, where the first attempt raised, and in a document written
     #: before the field.  Written by ``SequentialRefinement._chain``.
     warm_gof_over_seed: float | None = None
@@ -626,8 +626,9 @@ class DirectionGap(Base):
 
 
 class DirectionCost(Base):
-    """One pattern's least-squares cost in the forward and backward chains
-    (WP-1453, option 1, ruled by the maintainer 2026-11-21).
+    """One pattern's least-squares cost in the forward and backward chains.
+
+    WP-1453, option 1, ruled by the maintainer 2026-11-21.
 
     A row of :attr:`SeriesResult.direction_costs`, written by
     ``sequential._direction_costs`` under ``direction="both"``.  A cost

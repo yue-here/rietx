@@ -250,15 +250,16 @@ The difference is a slope in flight time, not a scale, and a fit that gets it wr
 | GSAS bank of `STD` records | `"counts"`. The layout cannot express a density: an `STD` record is a repeat count and a six-character integer. |
 | GSAS bank of `TIME_MAP` bintype | `"counts"`. A tabulated acquisition-clock map, which is not a form Mantid writes. |
 | `.xy` or `.xye` stating a y-axis unit per unit of flight time | `"density"` |
-| `.xy` or `.xye` stating any other count-like y-axis unit | `"counts"` |
+| `.xy` or `.xye` stating a y-axis unit that is a count and nothing more (`Counts`, `Counts per channel`) | `"counts"` |
 | NeXus/HDF5 signal whose `@units` state a count per unit of flight time | `"density"`. The `.xy` reading, one function for both readers. |
-| NeXus/HDF5 signal whose `@units` state any other count | `"counts"` |
+| NeXus/HDF5 signal whose `@units` state a count and nothing more | `"counts"` |
 | NeXus/HDF5 signal whose unit disagrees with the flight-time axis's `@distribution` flag (`counts` with 1, a count per µs with 0) | `None`, and a `PATTERN_INTENSITY_BASIS_UNKNOWN` names both statements. The flag, which Mantid's processed files carry, says whether the signal was divided by the channel width. It is read only to check the unit. |
-| anything else, a GSAS bank of `ESD` records included, and a unit with a time word the reading does not understand (`counts us`, `counts/ms`, `Counts per TOF`) | `None`. On a GSAS or NeXus flight-time pattern a `PATTERN_INTENSITY_BASIS_UNKNOWN` names both answers; `.xy` says nothing until a fit refuses. An `ESD` record's (intensity, esd) pairs can hold a density as well as a count, so the layout declares nothing (#1980). |
+| anything else, a GSAS bank of `ESD` records included, a count divided by anything but the channel width (`Counts per microAmp.hour`, `Counts per second`), and a unit with a time word the reading does not understand (`counts us`, `counts/ms`, `Counts per TOF`) | `None`. On a GSAS or NeXus flight-time pattern a `PATTERN_INTENSITY_BASIS_UNKNOWN` names both answers; a `.xy` flight-time file that states such a unit gets the same code, naming the unit, and one that states none says nothing until a fit refuses. An `ESD` record's (intensity, esd) pairs can hold a density as well as a count, so the layout declares nothing (#1980). |
 
 A Mantid header is not by itself evidence of a density.
-A POWGEN `.xye` states `Counts per microAmp.hour`: a count normalised by an integrated proton charge, which is a scalar and exactly degenerate with the phase scale.
-Only a per-µs unit is a division by the channel's own width.
+A POWGEN `.xye` states `Counts per microAmp.hour`: a count divided by an integrated proton charge.
+That division does not say whether the channel was also divided by its width, so the unit settles neither basis. On the four such files we hold, a fit as a density gave a physical displacement parameter and a fit as counts did not.
+Only a per-µs unit is a division by the channel's own width, and only a unit that is a count and nothing more is a count per channel.
 A reader leaves `None` as `None`, and a fit of a flight-time pattern at `None` is refused with a `ValueError` naming `intensity_basis` and its two values, before any work. Set it by hand from how the bank was reduced.
 
 ## Metadata

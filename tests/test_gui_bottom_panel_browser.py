@@ -17,7 +17,6 @@ import pytest
 
 pytest.importorskip("playwright")
 
-from rietx.gui.textdoc import TICKED_WORD
 from tests.test_gui_layout_browser import (  # noqa: E402, F401
     SNAP,
     _frames,
@@ -209,7 +208,8 @@ FLAT = """(row) => {
     });
     return [Math.min(...ys), Math.max(...ys)].map((y) => Math.round(100 * y) / 100);
   };
-  return [out, [...bar.querySelectorAll('svg')].map(
+  return [out, [...bar.querySelectorAll('svg')].filter((s) => s.checkVisibility()
+            && !s.closest('.arrow')).map(
             (s) => [...box('icon', s.getBoundingClientRect()), ...span(s)]),
           (window.__flat = nodes).length];
 }"""
@@ -304,6 +304,16 @@ def test_words_controls_and_icons_line_up_in_every_bar(browser, gui, density):  
     for row in ("header.topbar", "section.graphs > .tabs", "section.model > .tabs",
                 "section.graphs .ghead", ".actions"):
         assert len(_lined_up(page, row, row)) >= 2, row
+    # Run plan's arrow is alone in its half, so it is centred in that half and
+    # not on the words' capitals (the maintainer, 2026-12-22: "slightly above
+    # center"). Read off the picture, as a half-pixel row moves it unseen
+    from PIL import Image
+
+    at = page.locator(".actions .arrow").bounding_box()
+    inside = {"x": at["x"] + 4, "y": at["y"] + 4, "width": at["width"] - 8, "height": at["height"] - 8}
+    shot = np.asarray(Image.open(io.BytesIO(page.screenshot(clip=inside))).convert("L")).astype(int)
+    inked = np.flatnonzero(np.abs(shot - shot[0, 0]).max(axis=1) > 60)
+    assert abs((inked[0] + inked[-1] + 1) / 2 - shot.shape[0] / 2) <= 0.5, (inked, shot.shape)
     for tab in ("Console", "History", "Report"):
         page.locator("section.bottom").get_by_role("tab", name=re.compile(f"^{tab}")).click()
         _frames(page)
@@ -353,6 +363,8 @@ def test_maximise_fills_the_window_and_restores_it(browser, gui, width):  # noqa
     url, _ = gui
     page = _open_next(browser, url, width)
     _toggle(page)
+    # the History tab's count is an answer of its own, and widens the tab
+    page.wait_for_selector("section.bottom .count")
     page.mouse.move(0, 0)
     marks = ["header.topbar > *", "section.graphs", "section.graphs .plot", "section.model",
              "section.model > .tabs", ".actions", ".actions .go > *", "section.bottom",
@@ -405,10 +417,9 @@ def test_a_run_starts_and_stops_under_a_maximised_panel(browser, gui):  # noqa: 
     _toggle(page)
     page.get_by_role("button", name=MAXIMISE, exact=True).click()
     head = client.get("/api/project")[1]["head"]
-    page.locator(".actions").get_by_role("button", name=TICKED_WORD, exact=True).click()
     page.locator(".actions button.refine").click()
     page.wait_for_function(
-        "document.querySelector('section.console')?.textContent.includes('p.run_stage')")
+        "document.querySelector('section.console')?.textContent.includes('p.fit(')")
     while client.get("/api/project")[1]["head"] == head:
         page.wait_for_timeout(50)
     _wait_idle(client)
@@ -427,6 +438,7 @@ def test_the_maximise_button_stays_inside_a_narrow_window(browser, gui, density)
     client.post("/api/settings", {"ui": {"density": density}})
     page = _open_next(browser, url, 400)
     _toggle(page)
+    page.wait_for_selector("section.bottom .count")
     for tab in ("Console", "History", "Report"):
         page.locator("section.bottom").get_by_role("tab", name=re.compile(f"^{tab}")).click()
         if tab == "History":

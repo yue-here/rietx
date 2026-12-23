@@ -187,8 +187,8 @@ def turns(tree: "RefinementTree", head: str | None) -> list[dict]:
     ``None`` where its fit and the one before counted different channels.
     ``freed`` and ``held`` count the parameters refined after it that were not
     before, and the reverse; a turn that ran no fit and moved no flag has zeros.
-    ``released`` names the holds that were in force before the turn and not
-    after.
+    ``released`` names the rows fixed before the turn and not after: a refine
+    setting of ``False`` (WP-2341), or an older step's hold register.
     """
     groups: list[list] = []
     keys: list[tuple] = []
@@ -208,6 +208,25 @@ def turns(tree: "RefinementTree", head: str | None) -> list[dict]:
     at = {node_id: i for i, node_id in enumerate(tree.order)}
     return [_turn(tree, kind, who, nodes, mine, at)
             for (kind, who, _), nodes in zip(keys, groups, strict=True)]
+
+
+def _fixed(state) -> set[str]:
+    """The rows ``state`` fixes, as :meth:`~rietx.Refinement.parameters` names them.
+
+    Each row whose refine setting is ``False`` on the models or on a named
+    variable (WP-2341), and the hold register a step written before the
+    setting rode on the models kept (``RefinementState.holds``, WP-1435).
+    """
+    from ..params.vector import VAR_PREFIX, ParameterTable
+
+    try:
+        fixed = set(ParameterTable(state.structure, state.instrument)
+                    .paths_with_setting(False))
+    except ValueError:   # a model no table builds fixes nothing it can name
+        fixed = set()
+    fixed |= {VAR_PREFIX + name for name, p in state.variables.items()
+              if p.vary is False}
+    return fixed | set(state.holds)
 
 
 def proposal_of(tree: "RefinementTree") -> dict[str, str]:
@@ -254,7 +273,7 @@ def _turn(tree, kind: str, who: str | None, nodes: list, mine: set[str],
         rwp = [before.metrics.statistics.rwp, after.metrics.statistics.rwp]
     was = set() if parent is None else set(parent.state.free_paths)
     now = set(last.state.free_paths)
-    held_before = [] if parent is None else parent.state.holds
+    held_before = set() if parent is None else _fixed(parent.state)
     out = {"id": first.id, "tip": last.id, "nodes": [n.id for n in nodes],
            "kind": kind, "who": who, "index": at[first.id],
            "name": last.action.name or last.action.kind,
@@ -262,7 +281,7 @@ def _turn(tree, kind: str, who: str | None, nodes: list, mine: set[str],
            "rwp_before": rwp[0], "rwp_after": rwp[1],
            "freed": len(now - was) if parent is not None else 0,
            "held": len(was - now),
-           "released": sorted(set(held_before) - set(last.state.holds)),
+           "released": sorted(held_before - _fixed(last.state)),
            "current": last.id in mine}
     if kind == "proposal":
         notes = last.notes

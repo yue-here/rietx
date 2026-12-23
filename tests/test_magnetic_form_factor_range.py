@@ -40,7 +40,7 @@ MNF2_CELL = (4.8734, 4.8734, 3.3099)
 FEF2_CELL = (4.6974, 4.6974, 3.3082)
 
 _REF = Path(__file__).parent / "data" / "magnetic_form_factor_reference.csv"
-D32_IONS = ("Ru3+", "Ru4+", "Ru5+", "Ru6+", "Rh4+", "Tc4+", "Mo3+", "Mo4+", "Mo5+", "Nb4+")
+COMPUTED_TABLE_IONS = ("Ru3+", "Ru4+", "Ru5+", "Ru6+", "Rh4+", "Tc4+", "Mo3+", "Mo4+", "Mo5+", "Nb4+")
 
 
 def _reference() -> dict:
@@ -121,14 +121,14 @@ def _brown(ion: str, order: int, s: np.ndarray) -> np.ndarray:
 # ============================================================= the rows and their ranges
 
 def test_the_table_serves_brown_rows_and_seventeen_computed_tables():
-    """89 Brown rows with a tail each, 17 tables (the ten D32 ions, neutral Mo/Tc/Ru/Rh/Pd, Pr³⁺, Pu³⁺), the data
-    file's blocks exactly those, and every D32 ion listed (#1689's ``Ru4+`` KeyError gone)."""
+    """89 Brown rows with a tail each, 17 tables (the ten ions of ``COMPUTED_TABLE_IONS``, neutral Mo/Tc/Ru/Rh/Pd, Pr³⁺, Pu³⁺), the data
+    file's blocks exactly those, and every one of those ions listed (#1689's ``Ru4+`` KeyError gone)."""
     curves = ff.computed_curves()
     assert len(ff._J0) == 89 and len(ff._TABLE_KEY) == 17
     assert {k for k, c in curves.items() if c.kind == "tail"} == set(ff._J0)
     assert {k for k, c in curves.items() if c.kind == "table"} == set(ff._TABLE_KEY.values())
     assert set(ff.magnetic_ions()) == {ff._public(k) for k in set(ff._J0) | set(ff._TABLE_KEY)}
-    assert set(D32_IONS) <= set(ff.magnetic_ions())
+    assert set(COMPUTED_TABLE_IONS) <= set(ff.magnetic_ions())
     assert float(ff.magnetic_form_factor("Ru4+", 0.2)) == pytest.approx(
         float(np.interp(0.2, *REF["grid"][("Ru4+", "j0")])), abs=1e-7)
     for c in curves.values():
@@ -229,14 +229,13 @@ def test_mn2_j0_past_its_range_is_its_computed_tail():
 
 def test_pu3_and_pr3_are_their_dirac_fock_tables_and_the_bare_symbols_follow():
     """#1804: Pu³⁺ ⟨j₀⟩(0.2) is the Dirac-Fock 0.574, not Brown's Pu⁵⁺-curve 0.627.  Pr³⁺ likewise, from its DF
-    table, not Lisher & Forsyth's fit, and bare ``Pr`` reads as it (#1806 ruling: Pr³⁺ is the ICSD census's Pr ion; bare
-    ``Pu`` reads as Pu⁴⁺, the census's)."""
-    assert ff.read_bare_label("Pu").ion == "Pu4+"
-    for ion, bare in (("Pu3+", None), ("Pr3+", "Pr")):
+    table, not Lisher & Forsyth's fit.  A bare ``Pu`` or ``Pr`` is refused, offering both (the 2026-12-20 ruling)."""
+    for bare in ("Pu", "Pr"):
+        assert f"'{bare}3+'" in ff.bare_label_error(bare).args[0]
+    for ion in ("Pu3+", "Pr3+"):
         s, v = REF["grid"][(ion, "j0")]
         want = float(v[np.isclose(s, 0.2)][0])
         assert float(ff.j0(ion, 0.2)) == pytest.approx(want, abs=5.1e-8)
-        assert bare is None or ff.read_bare_label(bare).ion == ion
         assert ion in ff._TABLE_KEY and ion not in ff._J0
     assert float(ff.j0("Pu3+", 0.2)) == pytest.approx(0.574, abs=5e-4)
     assert abs(float(ff.j0("Pu3+", 0.2)) - 0.6267) > 0.05
@@ -244,13 +243,14 @@ def test_pu3_and_pr3_are_their_dirac_fock_tables_and_the_bare_symbols_follow():
 
 def test_neutral_ru_is_the_neutral_atom_not_the_ru1_curve():
     """#1691: ``Ru0`` ⟨j₀⟩(0.2) is the neutral 4d⁷5s ⁵F table's 0.4163, not Brown's old bare M⁺ row's 0.4907; and it
-    differs from ``Ru1+`` (0.4268) too, so the bare row was dropped, not relabelled.  A bare ``Ru`` is Ru⁴⁺ (#1806 ruling)."""
+    differs from ``Ru1+`` (0.4268) too, so the bare row was dropped, not relabelled.  A bare ``Ru`` is refused."""
     s, v = REF["grid"][("Ru0", "j0")]
     want = float(v[np.isclose(s, 0.2)][0])
     assert float(ff.j0("Ru0", 0.2)) == pytest.approx(want, abs=5.1e-8)
     assert float(ff.j0("Ru0", 0.2)) == pytest.approx(0.4163, abs=1e-4)
     assert abs(float(ff.j0("Ru1+", 0.2)) - 0.4268) < 1e-4
-    assert float(ff.j0("Ru", 0.2)) == float(ff.j0("Ru4+", 0.2))
+    with pytest.raises(ValueError, match="'Ru' states no oxidation state.*'Ru0' for the neutral atom"):
+        ff.j0("Ru", 0.2)
     for bare in ("Mo", "Tc", "Ru", "Rh", "Pd"):
         assert bare in ff._TABLE_KEY and bare not in ff._J0
         assert not ff.needs_explicit_g(bare + "0")
@@ -259,7 +259,7 @@ def test_neutral_ru_is_the_neutral_atom_not_the_ru1_curve():
 def test_neutral_pd_is_the_named_neutral_curve_at_every_direct_entry_point():
     """The 2026-11-23 ruling (#1806, comment of 22:17Z): a closed 4d¹⁰ shell still has ⟨jₙ⟩ curves, so neutral Pd is served like Nb and Sc, as the
     computed neutral atom in a named configuration, 4d⁹5s ³D, the lowest one with an open shell to carry a moment.
-    Since the #1806 ruling (2026-11-24) it is stated ``"Pd0"``; a bare ``"Pd"`` reads as the census's Pd²⁺, which has no row, and is refused."""
+    Since the #1806 ruling (2026-11-24) it is stated ``"Pd0"``; a bare ``"Pd"`` is refused (the 2026-12-20 ruling)."""
     s, v = REF["grid"][("Pd0", "j0")]
     want = float(v[np.isclose(s, 0.2)][0])
     got = float(ff.j0("Pd0", 0.2))
@@ -279,14 +279,14 @@ def test_neutral_pd_is_the_named_neutral_curve_at_every_direct_entry_point():
     assert name.startswith(ff.J0_ONLY + "; computed table (Cowan RCN Mod 36.2.5, Hartree-Fock, Hund's-rule LS term")
     assert "Pd 4d9 5s 3D (neutral, excited configuration; ground 4d10 1S)" in name
     assert ff.COMPUTED_LABEL in name and ff.footing_name("Pd0") in name
-    with pytest.raises(ValueError, match=r"Pd2\+ .*no magnetic form factor.*'Pd0'"):
+    with pytest.raises(ValueError, match=r"'Pd' states no oxidation state.*'Pd0' for the neutral atom"):
         ff.j0("Pd", 0.2)
 
 
 def test_neutral_pd_builds_a_phase_reads_from_a_magcif_and_is_picked_by_the_solver(tmp_path):
     """Where a fit, a reader and the solver take an ion, ``Pd0`` resolves to the neutral table: the phase builds,
     the magCIF override takes, and the solver's site pick keys it ``Pd0``.  A bare ``Pd`` named as a magnetic site
-    is refused with the ions to state (#1806 ruling)."""
+    is refused with the ions to state (the 2026-12-20 ruling)."""
     from rietx.crystallography.cif import structure_from_cif
     from rietx.strategy.magnetic import _magnetic_sites
     from tests.test_magcif import _fixture
@@ -298,7 +298,7 @@ def test_neutral_pd_builds_a_phase_reads_from_a_magcif_and_is_picked_by_the_solv
         _atom("Pd1", "Pd", (0.0, 0.0, 0.0)), _atom("F", "F", (0.3050, 0.3050, 0.0))],
         "magnetic_symmetry": None})
     assert _magnetic_sites(phase, None, ["Pd"], "Pd0")[0] == [(0, "Pd1", "Pd0")]
-    with pytest.raises(ValueError, match="named as a magnetic site.*Pd2\\+"):
+    with pytest.raises(ValueError, match=r"'Pd1' \(Pd\) have a bare element as species.*'Pd0' for the neutral atom"):
         _magnetic_sites(phase, None, ["Pd"], None)
 
 
@@ -442,7 +442,8 @@ def test_approximation_name_names_every_rows_footing():
     assert name("Ru4+", None).startswith(
         ff.J0_ONLY + "; computed table (Cowan RCN Mod 36.2.5, Hartree-Fock-relativistic, configuration average")
     assert "4d7 5s 5F (neutral ground configuration)" in name("Ru0", None)
-    assert "bare 'Ru' read as Ru4+, the most common Ru oxidation state in the ICSD" in name("Ru", None)
+    with pytest.raises(ValueError, match="'Ru' states no oxidation state"):
+        name("Ru", None)
     for ion in ("Pu3+", "Pr3+"):
         assert "computed table (GRASP2018, Dirac-Fock" in name(ion, 0.8) and "Brown" not in name(ion, 0.8)
     assert "row: neutral Sc in an excited configuration, 3d2 4s 4F" in name("Sc0", None)

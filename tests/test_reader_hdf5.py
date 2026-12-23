@@ -608,7 +608,7 @@ def test_a_declared_flight_time_axis_is_read_with_the_basis_unknown(tmp_path):
     si, bank = _silicon_and_bank()
     ref = rx.Refinement(si, bank, history=False)
     with pytest.raises(ValueError, match="intensity_basis is None") as err:
-        ref.fit(pat)
+        ref.fit(pat, plan="mccusker_default")
     assert str(err.value).startswith("Refinement.fit(): ")
     # the caller's declaration is the way past it
     from rietx.schemas.pattern import require_intensity_basis
@@ -624,11 +624,12 @@ def test_a_declared_flight_time_axis_is_read_with_the_basis_unknown(tmp_path):
     ("counts/(us)", "density"), ("counts per (microsecond)", "density"),
     ("counts microsecond^-1", "density"), ("counts µs⁻¹", "density"),
     ("counts.us**-1", "density"), ("counts/㎲", "density"),
-    ("Counts per microAmp.hour", "counts")])
+    ("Counts per channel", "counts")])
 def test_a_stated_signal_unit_sets_the_basis(units, basis, tmp_path):
     """The signal's ``@units`` is read as ``xy``'s y unit is
-    (``base.basis_from_unit``): a count per µs is a density, any other count
-    a count per channel.  The unit sets σ too: a count keeps the Poisson
+    (``base.basis_from_unit``): a count per µs is a density, a count and nothing
+    more a count per channel, and a count divided by anything else (``Counts
+    per microAmp.hour``) undetermined.  The unit sets σ too: a count keeps the Poisson
     fallback and says nothing; a count per µs is the channel's count over its
     width, so σ is the Poisson σ of y·W over W, and the reader says it derived
     it (``PATTERN_SIGMA_FROM_DENSITY``), whole numbers or not."""
@@ -1339,9 +1340,11 @@ def test_a_contradicted_basis_stops_the_fit_until_the_caller_declares_it(tmp_pat
     si, bank = _silicon_and_bank()
     pat, _ = _read(_flagged(tmp_path / "c.nxs", "Counts", np.uint8(1)))
     with pytest.raises(ValueError, match="intensity_basis is None"):
-        rx.Refinement(si, bank, history=False).fit(pat)
+        rx.Refinement(si, bank, history=False).fit(
+            pat, plan="mccusker_default")
     pat.intensity_basis = "counts"
-    result = rx.Refinement(si, bank, history=False).fit(pat)
+    result = rx.Refinement(si, bank, history=False).fit(
+        pat, plan="mccusker_default")
     assert np.isfinite(result.statistics.rwp)
     assert "PATTERN_INTENSITY_BASIS_UNKNOWN" not in [
         d.code for d in result.diagnostics]

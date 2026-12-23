@@ -154,6 +154,15 @@ term at P = 0 is bit-identical to today, and the cross-backend matrix covers its
 
 ## Handover log
 
+- **2026-12-23** — two more follow-ups to #1493 are on `main`, and no work is owed here. Entry
+  from the 2026-12-23 merge round, docs only.
+  - PR #2477 (`bb1ecf7b5`): `LOW_ANGLE_ASYMMETRY_UNCALIBRATED`'s suggestions say each thing once,
+    and the non-goals say why a phase described by a propagation vector never raises it.
+  - PR #2449 (`2ee79dfb6`): lines of different phases that coincide count as one line for the
+    anchor, as Mike ruled on 2026-12-21. Its description lists the cases where the answer can
+    still turn on 1e-5°. Those are Mike's to rule, and they change when the warning fires and no
+    fitted number.
+
 - **2026-12-21** — Michael's follow-ups to #1493 are on `main`. PR #2227 merged on
   2026-12-20 as `a46b496b0`, with ten `WP-2056:` commits dated 2026-12-14 and 2026-12-15.
   The warning's predicted esd no longer prints negative above 90°. Its message no longer denies a line that

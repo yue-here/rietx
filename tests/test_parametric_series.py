@@ -1942,7 +1942,7 @@ def _pawley_joint(n: int, *, seed: int = 0, tt_max: float = 24.0):
     s, ins = _start_models()
     ref = _Probe(s, [ins] * n, coordinates=coords,
                  declare=rx.Declaration(shared=_RAMP_SHARED, parametric=[equation]))
-    result = ref.fit(patterns, mode="pawley", telemetry=False)
+    result = ref.fit(patterns, mode="pawley", telemetry=False, plan="mccusker_default")
     return ref, result, truth
 
 
@@ -2042,15 +2042,15 @@ def test_a_joint_fit_refuses_what_an_intensity_model_cannot_fit():
     s, ins = _start_models()
     ref = JointRefinement(s, [ins, ins])
     with pytest.raises(NotImplementedError, match="mode='pawley'"):
-        ref.fit([dummy, dummy], mode="lebail")
+        ref.fit([dummy, dummy], mode="lebail", plan="mccusker_default")
     alone = JointRefinement(s, [ins, ins], declare=rx.Declaration(per_pattern=["phases.*"]))
     with pytest.raises(NotImplementedError, match="2 single Pawley fits"):
-        alone.fit([dummy, dummy], mode="pawley")
+        alone.fit([dummy, dummy], mode="pawley", plan="mccusker_default")
     on_b = JointRefinement(
         s, [ins, ins], coordinates=_coords(300.0, 400.0),
         declare=rx.Declaration(parametric=[_equation(target="phases.0.atoms.0.biso")]))
     with pytest.raises(ValueError, match="force-fixes phases.0.atoms.0.biso"):
-        on_b.fit([dummy, dummy], mode="pawley")
+        on_b.fit([dummy, dummy], mode="pawley", plan="mccusker_default")
 
 
 @pytest.mark.slow

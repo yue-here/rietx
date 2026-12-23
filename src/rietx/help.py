@@ -597,7 +597,7 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "The linear term of the flight-time relation, `TOF = DIFC·d + DIFA·d² + "
             "TZERO + DIFB/d`. It equals `(m_N/h)(L1 + L2)·2 sin θ_bank`, so it holds "
             "the whole flight path and the bank angle. To leading order d = TOF/DIFC. "
-            "It is fixed by default because it is a calibration, refined against a "
+            "No preset plan frees it, because it is a calibration, refined against a "
             "standard. Freeing it beside a free lattice parameter is the time-of-flight "
             "form of the wavelength-cell degeneracy. Free one of the two and hold the "
             "other."
@@ -903,7 +903,7 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "It has no default value and no default bounds. It is not a Bragg "
             "position, so only the data "
             "constrain it. Set min and max if you know the fitted range. A declared "
-            "term is inert (`vary=False`, height 0) until a stage frees it, and nothing "
+            "term is inert (height 0) until a stage frees it, and nothing "
             "in the package adds one on its own. Freeing position, height and width "
             "together amounts to a reflection with no cell behind it. `HUMP_TOO_NARROW` "
             "flags a fitted width near the instrumental resolution."
@@ -962,7 +962,7 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "d-spacing from it. Unlike a hump's position, it needs finite min and max. "
             "The evaluation window is frozen when the stage starts and is sized from "
             "those bounds. That freezing lets the centre refine without leaving its "
-            "window. A declared peak is inert (`vary=False`, area 0) until a stage "
+            "window. A declared peak is inert (area 0) until a stage "
             "frees it. Of the presets only `mccusker_structural` frees it, in its "
             "`extra_components` stage. Nothing adds a peak that you did not declare."
         ),
@@ -3711,6 +3711,22 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "the restraint is put right."
         ),
     ),
+    "HISTORY_MOMENT_ION_UNSTATED": HelpEntry(
+        title="Stored moment site with no oxidation state",
+        description=(
+            "A magnetic form factor depends on the ion, and a bare element label "
+            "('Fe') states none. Release 1.14.0 read such a label as the element's "
+            "most common ICSD ion and saved it as written; this release refuses a "
+            "bare label and picks no ion for it. The history opens as stored and its "
+            "saved numbers stay readable, but the next fit, and every other "
+            "Refinement.edit, refuses the structure until the ion of each named "
+            "site is stated. The message names the ion 1.14.0 fitted the label as, "
+            "or says that 1.14.0 refused it, and lists the ions the table carries "
+            "for the element. If the record "
+            "holds 1.14.0's own note on the site, the message quotes it as "
+            "information; it does not choose for you."
+        ),
+    ),
     "HISTORY_CELL_TIE_CORRECTED": HelpEntry(
         title="Tied cell parameter in a history set to its source",
         description=(
@@ -3781,9 +3797,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "instrumental one being the bank's peak at the hump's flight time, and a "
             "hump given no width keeps the 5.0 default, 5 µs there, which this reports "
             "too. The factor of 4 that decides it was measured on one "
-            "constant-wavelength case and is applied unmeasured on a bank, and a "
-            "bank has no unmatched-peak report to read, so compare the hump's width "
-            "with the reflections near it yourself."
+            "constant-wavelength case and is applied unmeasured on a bank, so compare "
+            "the hump's width with the reflections near it yourself. A bank's "
+            "unmatched peaks are in `FitReport.tof_unmatched`."
         ),
     ),
     "INDEX_ABSTAINED": HelpEntry(
@@ -4147,8 +4163,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "LANDE_G_ASSUMED": HelpEntry(
         title="Landé g taken from the free ion",
         description=(
-            "The file gives no Landé g, and the assumed magnetic ion needs one. The "
-            "package used the Hund's-rule value for the free ion. The magnetic form "
+            "The site's species states its magnetic ion but nothing states its Landé "
+            "g, which a rare-earth or actinide ion needs. The package used the "
+            "Hund's-rule value for the free ion. The magnetic form "
             "factor of a rare-earth or actinide ion depends on g, so a different value "
             "changes the calculated intensities and the refined moment. State g for the "
             "site if you know the value in the compound."
@@ -4232,20 +4249,6 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "Little rests on it: past Brown's ranges f² is 6 × 10⁻⁵ (Mn²⁺) "
             "to 7 × 10⁻³ (Nd³⁺) of its low-angle value, so this is a record "
             "and nothing is owed."
-        ),
-    ),
-    "MAGNETIC_ION_ASSUMED": HelpEntry(
-        title="Magnetic ion chosen by the package",
-        description=(
-            "A moment's ion is a bare element label ('Fe'), which states no charge. "
-            "The package reads it as the element's most common oxidation state in one "
-            "census of the ICSD (Ding, Kumagai, Oba & Burton 2020, SI Table 1): Fe3+ "
-            "for Fe, Mn2+ for Mn, Dy3+ for Dy. The pick is often wrong, and the form "
-            "factor depends on the ion, so a moment refined under the wrong one absorbs "
-            "the difference into its size. The message names the pick, its share of the "
-            "element's ICSD reports and the alternatives. State the ion ('Fe2+'), or "
-            "'Fe0' for the neutral atom. Where the common ion carries no moment (Ti4+, "
-            "Nb5+, Eu3+, U6+) a bare label on a moment is refused instead."
         ),
     ),
     "MAGNETIC_SITE_CHARGE_NOT_STATED": HelpEntry(
@@ -4549,9 +4552,10 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "This is a time-of-flight bank, and the file does not settle whether a "
             "channel holds the counts it recorded or those counts already divided by "
-            "the channel width: it says nothing usable, or, in a NeXus/HDF5 file, the "
-            "signal's unit and the axis's `@distribution` flag disagree, and the "
-            "message quotes both. The two differ by the width W(T), which grows with the "
+            "the channel width: it says nothing usable, its y unit is a count divided "
+            "by something other than the channel width (`Counts per microAmp.hour`), "
+            "or, in a NeXus/HDF5 file, the signal's unit and the axis's "
+            "`@distribution` flag disagree, and the message quotes both. The two differ by the width W(T), which grows with the "
             "flight time on most banks. That is a slope across the bank, not a scale, "
             "and a displacement parameter pays for it if it is wrong. Set "
             "`pattern.intensity_basis` by hand from how the bank was reduced: "
@@ -5343,6 +5347,17 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "Measure the instrument on a standard, and hold that profile in this fit."
         ),
     ),
+    "LINEAR_RESTRAINT_STALE": HelpEntry(
+        title="A ratio restraint was computed for other occupancies",
+        description=(
+            "A linear restraint built by `elemental_ratio_restraint` reads each phase's "
+            "occupancies once, when it is built, and its coefficients keep those values. "
+            "An occupancy of one of those phases has moved since, so the fit was held "
+            "to a ratio computed for the old composition. Nothing was changed. Rebuild the "
+            "restraint from the refined occupancies and refit, or hold those occupancies "
+            "in the stages that carry the restraint."
+        ),
+    ),
     "RESTRAINT_BODY_CONTACTS_UNCHECKED": HelpEntry(
         title="A torsion turned, and the body's own contacts are not checked",
         description=(
@@ -6111,15 +6126,14 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "No stage of the plan freed a variable, so it kept its starting value. In "
             "a joint fit the variable is a coefficient of a parametric equation. A "
-            "stage that frees the equation's target frees its coefficients. A "
-            "formula's variable declared `vary=False` is freed only by a stage naming "
-            "its `vars.<name>` path. In a single fit a variable that other parameters "
-            "are tied to is freed only by a stage naming its `vars.<name>` path. The "
+            "stage that frees the equation's target frees its coefficients. In a "
+            "single fit a variable that other parameters are tied to is freed only by "
+            "a stage naming its `vars.<name>` path. The "
             "parameters that follow the variable are set from its start, and the data "
             "did not measure them. The result has no row for the variable in "
-            "`parameters`. Add a stage that frees it before you quote what it sets. In a "
-            "single fit, hold the variable with `Refinement.hold` to say the start is "
-            "meant, and it is not named."
+            "`parameters`. Add a stage that frees it before you quote what it sets. "
+            "To say the start is meant, fix the variable with `set_vary(path, False)`, "
+            "and it is not named."
         ),
     ),
     "WARM_REFIT_REJECTED": HelpEntry(
@@ -6131,7 +6145,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "the message names. It was discarded, the model went back to where it "
             "started, and the staged plan ran from there. The result is the staged "
             "plan's answer, so nothing needs redoing. No ordinary fit has been seen to "
-            "fire it. `refit=\"stages\"` skips the one-stage attempt."
+            "fire it. `staged=True` skips the one-stage attempt."
         ),
     ),
     "WAVELENGTH_CALIBRATION": HelpEntry(
@@ -6225,7 +6239,9 @@ STAGE_FIELD_HELP: dict[str, HelpEntry] = {
             "starts. For example, `phases.*.cell.*` frees every lattice parameter of "
             "every phase. Staging is cumulative, so a parameter freed here keeps "
             "refining in every later stage unless a later stage's `turn_off` fixes it. Paths contain no square brackets, because "
-            "the matching reads brackets as a character class."
+            "the matching reads brackets as a character class. The order the presets free "
+            "each parameter family in is listed on the plans page, as advice for writing "
+            "a plan."
         ),
         default="[]",
         typical="one or two patterns per stage",
@@ -6239,8 +6255,9 @@ STAGE_FIELD_HELP: dict[str, HelpEntry] = {
             "the profile a Pawley fit settled while the structure refines. A fixed "
             "parameter stays fixed in later stages until a later stage frees it again, "
             "and the closing stage keeps it fixed too. The `.rxt` document writes the "
-            "patterns as a `fix` clause. To keep a parameter fixed in every plan, "
-            "use `Refinement.hold` instead."
+            "patterns as a `fix` clause. A parameter set to refine stays free. To keep "
+            "a parameter fixed in every plan, use `Refinement.set_vary(path, False)` "
+            "instead."
         ),
         default="[]",
         typical="empty; one pattern where a stage takes back what an earlier one freed",
@@ -6892,7 +6909,7 @@ SEARCH_FIELD_HELP: dict[str, HelpEntry] = {
 #: standard library at its top.
 RESULT_FIELD_TYPES: tuple[str, ...] = (
     "RefinementResult", "StageResult", "SeriesEntry", "SeriesResult",
-    "UnmatchedPeak", "FlankEvidence")
+    "UnmatchedPeak", "TOFUnmatchedPeak", "FlankEvidence")
 
 #: One entry per field of every type in :data:`RESULT_FIELD_TYPES`, keyed
 #: ``"<Type>.<field>"`` (WP-2037).  A number in a result field costs nothing
@@ -7069,8 +7086,10 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         description=(
             "The source the fit used: its kind and each emission line's wavelength at "
             "the answer, primary first, so a refined wavelength is recorded as "
-            "refined. `RefinementResult.plot` names it on the 2θ axis. `None` means "
-            "not recorded, as in a result saved before the field existed."
+            "refined. `Radiation.dispersion` holds the f′ and f″ each phase was "
+            "computed with, per emission line. `RefinementResult.plot` names the "
+            "source on the 2θ axis. `None` means not recorded, as in a result saved "
+            "before the field existed."
         ),
         anchor="reference/figures.html#the-fit-figure",
     ),
@@ -7240,7 +7259,9 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "What the final Jacobian says about parameters the data cannot separate: "
             "how much of each structural column the background or an extra peak could "
             "imitate, the strongest correlations, the soft modes and the exchangeable "
-            "pairs. A stored result keeps what the fit measured and cannot recompute "
+            "pairs. A soft mode is a combination of parameters. Near an eigenvalue of 0 "
+            "its parameters trade freely, and their separate esds are not independent. "
+            "A stored result keeps what the fit measured and cannot recompute "
             "it. `None` when the result did not come from a fit that ran the guards."
         ),
     ),
@@ -7417,7 +7438,9 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         description=(
             "The fraction of each peak's area this stage's profile windows dropped. "
             "`None` means `model.forward.WINDOW_AREA_TOL`, which every declared stage "
-            "takes, and the closing stage runs at the plan's `closing_window_tol`. "
+            "takes, and the closing stage runs at the plan's `closing_window_tol`, "
+            "a number by then: `\"auto\"`, the default, is settled when the fit "
+            "starts, to 1e-3 where the fit frees a magnetic width. "
             "`model.forward.recorded_window_tol` turns this into what `compile_model` "
             "needs to reproduce the result's curves. A time-of-flight bank's stages "
             "all record `None`: its windows are sized by `lorentz_window_tol`."
@@ -7605,9 +7628,10 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
     "StageResult.blocked_by_hold": HelpEntry(
         title="Blocked by a hold",
         description=(
-            "Paths this stage's `turn_on` matched and did not free, because the caller "
-            "declared a hold on them with `Refinement.hold`. A hold outranks a plan's "
-            "pattern and lasts until `Refinement.unhold`. It feeds `HOLD_BLOCKED_PLAN`."
+            "Paths this stage's `turn_on` matched and did not free, because the "
+            "parameter is fixed (`vary=False` on the model, or `Refinement.set_vary` "
+            "with `False`). A fix outranks a plan's pattern and lasts until a later "
+            "`set_vary` changes it. It feeds `HOLD_BLOCKED_PLAN`."
         ),
     ),
     "StageResult.fixed": HelpEntry(
@@ -7616,6 +7640,22 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "The parameter paths this stage's `turn_off` patterns fixed after its "
             "frees: the free paths they took, never a row that was already fixed. "
             "Empty when the stage declares no `turn_off`."
+        ),
+    ),
+    "StageResult.kept_by_setting": HelpEntry(
+        title="Kept by a setting",
+        description=(
+            "Paths this stage's `turn_off` patterns matched and left free, because the "
+            "parameter is set to refine (`vary=True` on the model). A parameter set to "
+            "refine is refined in every fit, so a plan's fix does not take it."
+        ),
+    ),
+    "StageResult.fixed_by_mode": HelpEntry(
+        title="Fixed by the mode",
+        description=(
+            "Paths set to refine (`vary=True` on the model) that this stage's intensity "
+            "mode fixed. Le Bail and Pawley fit no structure, so they fix every atom "
+            "row, the phase scale and texture whatever the setting says."
         ),
     ),
     "StageResult.unknown_paths": HelpEntry(
@@ -7859,10 +7899,10 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "misfit do: compare the counts before reading a jump as a worse fit. A warm "
             "fit that kept a minor phase's c 0.34 Å off read about 2.0, where a right fit "
             "reads about 1. A high ratio is a reason to rerun that pattern with "
-            "`refit=\"stages\"`. Under a caller's `first_rung_factor`, a first rung "
+            "`staged=True`. Under a caller's `first_rung_factor`, a first rung "
             "the bound cut short still sets it, so a high ratio there can be an early "
             "stop rather than a wrong basin; the ladder climbs that rung anyway, and "
-            "`rungs_tried` shows it. Recorded under `refit=\"stages\"` and "
+            "`rungs_tried` shows it. Recorded under `staged=True` and "
             "`reseed=False` too. `None` without a warm start or when the first attempt "
             "raised."
         ),
@@ -8173,6 +8213,38 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         ),
         anchor="reference/report.html#unmatched-peaks",
     ),
+    # ---------------------------------------------------------- TOFUnmatchedPeak
+    "TOFUnmatchedPeak.tof": HelpEntry(
+        title="Position",
+        description="Where the residual peak or trough sits, as a flight time.",
+        unit="µs",
+    ),
+    "TOFUnmatchedPeak.height_over_sigma": HelpEntry(
+        title="Height",
+        description="As `UnmatchedPeak.height_over_sigma`, in units of the local esd.",
+    ),
+    "TOFUnmatchedPeak.kind": HelpEntry(
+        title="Which side is missing",
+        description=(
+            "As `UnmatchedPeak.kind`, with `match_tol_us` in place of the 0.08°."
+        ),
+    ),
+    "TOFUnmatchedPeak.match_tol_us": HelpEntry(
+        title="Matching radius",
+        description=(
+            "How near the top of a reflection's drawn profile had to be. `None` "
+            "where the model has no reflection."
+        ),
+        unit="µs",
+    ),
+    "TOFUnmatchedPeak.flank": HelpEntry(
+        title="Against the drawn peaks",
+        description=(
+            "As `UnmatchedPeak.flank`, with the drawn peak in `peak_tof` and "
+            "`peak_fwhm_us`."
+        ),
+        anchor="reference/report.html#on-a-time-of-flight-bank",
+    ),
     # ---------------------------------------------------------- FlankEvidence
     "FlankEvidence.on_flank": HelpEntry(
         title="Unresolved from a drawn peak",
@@ -8234,6 +8306,16 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "is no row and is not counted. "
             "`None` where `on_flank` is False."
         ),
+    ),
+    "FlankEvidence.peak_tof": HelpEntry(
+        title="Drawn peak flight time",
+        description="`peak_two_theta` on a time-of-flight bank's row, where that is `None`.",
+        unit="µs",
+    ),
+    "FlankEvidence.peak_fwhm_us": HelpEntry(
+        title="Drawn peak width",
+        description="`peak_fwhm_deg` on a time-of-flight bank's row, where that is `None`.",
+        unit="µs",
     ),
 }
 

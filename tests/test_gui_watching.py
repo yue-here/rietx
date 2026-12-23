@@ -164,7 +164,8 @@ def test_a_read_only_open_writes_nothing_and_its_writing_verbs_raise(
     monkeypatch.chdir(tmp_path)  # where a fit outside a project records itself
     monkeypatch.setenv("RIETX_TELEMETRY", "1")
     for verb in (p.save, p.fit, lambda: p.run_stage(stage),
-                 lambda: ref.fit(p.data), lambda: ref.run_stage(p.data, stage)):
+                 lambda: ref.fit(p.data,
+                                 plan="mccusker_default"), lambda: ref.run_stage(p.data, stage)):
         with pytest.raises(io.UnsupportedOperation, match="read_only=True.*open the copy"):
             verb()
     assert _bytes(root) == before and [f.name for f in tmp_path.iterdir()] == [root.name]
@@ -191,7 +192,7 @@ def test_a_read_only_open_leaves_out_the_line_still_being_written(root):
 def test_the_head_nodes_answer_comes_back_without_a_fit(root):
     """The numbers a person reads off the window are the fit's own."""
     fitted = rx.Project.open(root)
-    result = fitted.fit(telemetry=False)
+    result = fitted.fit(plan="mccusker_default", telemetry=False)
     seen = rx.Project.open(root, read_only=True)
     seen.refinement._recompute_answer(seen.data)
     again = seen.refinement.result_
@@ -205,7 +206,7 @@ def test_the_head_nodes_answer_comes_back_without_a_fit(root):
 
 def test_every_stage_answers_with_the_rwp_its_fit_recorded(root, window):
     """A replay of a middle stage is measured on other windows than the stage ran on."""
-    rx.Project.open(root).fit(telemetry=False)
+    rx.Project.open(root).fit(plan="mccusker_default", telemetry=False)
     session = window(root)
     for node in session.history()["nodes"][1:]:
         session.show({"node_id": node["id"]})
@@ -214,7 +215,7 @@ def test_every_stage_answers_with_the_rwp_its_fit_recorded(root, window):
 
 
 def test_an_edit_after_a_fit_is_not_called_a_fit(root, agent, window):
-    agent.do("p.fit()")
+    agent.do("p.fit(plan=p.doc.plan or 'mccusker_default')")
     session = window(root)
     fit = session.result()["result"]
     assert fit["fitted"]
@@ -231,7 +232,7 @@ def test_an_edit_after_a_fit_is_not_called_a_fit(root, agent, window):
 
 
 def test_a_fit_over_other_channels_keeps_its_rwp_and_says_so(root, agent, window):
-    agent.do("p.fit()")
+    agent.do("p.fit(plan=p.doc.plan or 'mccusker_default')")
     session = window(root)
     rwp = session.result()["result"]["statistics"]["rwp"]
     assert not session.result_curves().header["stale"]
@@ -257,7 +258,7 @@ NOTHING_TO_ANSWER = {
 def test_every_route_that_writes_is_refused_and_the_rest_write_nothing(
         tmp_path, root, monkeypatch):
     """The whole table, so a route added later is refused or answers here."""
-    rx.Project.open(root).fit(telemetry=False)
+    rx.Project.open(root).fit(plan="mccusker_default", telemetry=False)
     shown = []  # the folder shown in the file manager, which no test opens
     monkeypatch.setattr("rietx.gui.session.subprocess.Popen",
                         lambda command, **k: shown.append(command))
@@ -323,7 +324,7 @@ def test_a_script_reads_a_watching_window_and_cannot_propose_to_it(tmp_path, roo
     """The watched project has its writer already, and the refusal says so."""
     from rietx.gui import AttachError, attach, serve
 
-    fitted = rx.Project.open(root).fit(telemetry=False)
+    fitted = rx.Project.open(root).fit(plan="mccusker_default", telemetry=False)
     before = _bytes(root)
     session = WatchSession(root, state_dir=tmp_path / "state", poll=None)
     httpd = serve(session, port=0, open_browser=False, block=False)
@@ -361,7 +362,7 @@ def test_the_window_follows_each_stage_of_another_process_and_adds_nothing(
     session = window(root)
     assert session.project_doc()["watch"]["following"]
     assert session.run_state()["state"] == "idle"
-    agent.start("r = p.fit(events=held('stage_start', 'stage_end'))")
+    agent.start("r = p.fit(plan=p.doc.plan or 'mccusker_default', events=held('stage_start', 'stage_end'))")
     heads = []
     for _ in agent.steps():
         frame = _look(session)
@@ -388,7 +389,7 @@ def test_the_window_follows_each_stage_of_another_process_and_adds_nothing(
 
 
 def test_looking_back_stops_following_until_asked(root, agent, window):
-    agent.do("p.fit()")
+    agent.do("p.fit(plan=p.doc.plan or 'mccusker_default')")
     session = window(root)
     nodes = [n["id"] for n in session.history()["nodes"]]
     rwp = session.result()["result"]["statistics"]["rwp"]
@@ -414,7 +415,7 @@ def test_looking_back_stops_following_until_asked(root, agent, window):
 
 def test_an_answer_is_made_from_one_read_of_the_project(root, agent, window, monkeypatch):
     """A step that lands while the shown one is recomputed changes no answer."""
-    agent.do("p.fit()")
+    agent.do("p.fit(plan=p.doc.plan or 'mccusker_default')")
     session = window(root)
     recompute = type(session.project.refinement)._recompute_answer
 
@@ -444,7 +445,7 @@ def test_an_answer_is_made_from_one_read_of_the_project(root, agent, window, mon
 
 
 def test_new_settings_are_told_without_a_new_step(root, agent, window):
-    agent.do("p.fit()")
+    agent.do("p.fit(plan=p.doc.plan or 'mccusker_default')")
     session = window(root)
     before = session.run_state()["watch"]
     n = session.result_curves().header["n_fitted"]
@@ -462,7 +463,7 @@ def test_new_settings_are_told_without_a_new_step(root, agent, window):
 def test_a_run_that_began_and_ended_between_two_looks_is_told(root, agent, window):
     """And so is the end of the run before it."""
     session = window(root)
-    agent.do("p.fit()")
+    agent.do("p.fit(plan=p.doc.plan or 'mccusker_default')")
     agent.do("for _ in range(2): p.run_stage(rx.Stage('cell', turn_on=['phases.*.cell.*']))")
     _look(session)
     agent.do("for _ in range(3): p.run_stage(rx.Stage('cell', turn_on=['phases.*.cell.*']))")
@@ -479,14 +480,14 @@ def test_the_older_of_two_runs_at_once_is_still_followed(
     late = window(root.parent / "late.rex")  # opened before either
     late.path = root
     session = window(root)
-    agent.start("r = p.fit(events=held('stage_start'))")
+    agent.start("r = p.fit(plan=p.doc.plan or 'mccusker_default', events=held('stage_start'))")
     assert agent.answer() == "held stage_start"
     assert _look(session)["state"] == "running"
     first = session._seen.path
     # one that fits beside the project, and records its run there
     beside = rx.Project.open(root, read_only=True)
     rx.Refinement(beside.refinement.structure, beside.refinement.instrument).fit(
-        beside.data, telemetry=root / "live")
+        beside.data, telemetry=root / "live", plan="mccusker_default")
     frame = _look(session)
     assert frame["state"] == "running" and session._seen.path == first
     assert session.cancel()["state"] == "cancelling"
@@ -528,7 +529,7 @@ def test_a_working_copy_opens_after_the_writer_died_mid_line(root):
 
 
 def test_the_agent_moves_to_another_branch(root, agent, window):
-    agent.do("p.fit()")
+    agent.do("p.fit(plan=p.doc.plan or 'mccusker_default')")
     session = window(root)
     first = session.run_state()["head"]
     agent.do("p.refinement.checkout(p.history.order[2])")
@@ -564,7 +565,7 @@ def test_a_project_that_does_not_exist_yet_is_waited_for(
 
 
 def test_a_project_moved_away_and_back_reads_again(root, agent, window):
-    agent.do("p.fit()")
+    agent.do("p.fit(plan=p.doc.plan or 'mccusker_default')")
     session = window(root)
     away = root.rename(root.with_name("away.rex"))
     frame = _look(session)
@@ -576,8 +577,8 @@ def test_a_project_moved_away_and_back_reads_again(root, agent, window):
 
 
 @pytest.mark.parametrize("line, answer, status", [
-    ("p.fit(events=lambda e: 1 / 0)", "ZeroDivisionError", "failed"),
-    ("p.fit(events=lambda e: e['kind'] == 'stage_end' and os._exit(1))", "", "abandoned"),
+    ("p.fit(plan=p.doc.plan or 'mccusker_default', events=lambda e: 1 / 0)", "ZeroDivisionError", "failed"),
+    ("p.fit(plan=p.doc.plan or 'mccusker_default', events=lambda e: e['kind'] == 'stage_end' and os._exit(1))", "", "abandoned"),
 ])
 def test_a_fit_that_ends_badly_says_how(root, agent, window, line, answer, status):
     session = window(root)
@@ -595,7 +596,7 @@ def test_a_fit_that_ends_badly_says_how(root, agent, window, line, answer, statu
 
 def test_stop_asks_the_other_process_and_its_fit_raises(root, agent, window):
     session = window(root)
-    agent.start("p.fit(events=held('stage_start'))")
+    agent.start("p.fit(plan=p.doc.plan or 'mccusker_default', events=held('stage_start'))")
     steps = agent.steps()
     next(steps), next(steps)  # the first stage has ended
     frame = _look(session)
@@ -611,7 +612,7 @@ def test_stop_asks_the_other_process_and_its_fit_raises(root, agent, window):
 def test_a_fit_that_records_no_run_is_followed_by_its_nodes(root, window):
     """Telemetry switched off: the history still says what landed."""
     session = window(root)
-    rx.Project.open(root).fit(telemetry=False)
+    rx.Project.open(root).fit(plan="mccusker_default", telemetry=False)
     frame = _look(session)
     assert frame["watch"]["run"] is None and frame["state"] == "idle"
     assert frame["watch"]["n_nodes"] > 2 and session.result()["result"]["node_id"]

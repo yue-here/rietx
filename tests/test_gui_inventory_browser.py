@@ -36,7 +36,6 @@ from pathlib import Path
 import pytest
 
 from rietx.gui import GuiSession
-from rietx.gui.textdoc import TICKED_WORD
 from tests.test_gui_server import Client, _project, _start, _wait_idle
 
 playwright = pytest.importorskip("playwright")
@@ -56,7 +55,9 @@ OUTPUT = Path(__file__).parent / "output" / "gui-inventory"
 #: lockup and version, came back on Yue's word of 2026-12-17. Row 210, the mark on
 #: the gate's pick, went on his ruling of 2026-12-22 (WP-2007).
 REMOVED = {3, 7, 8, 9, 24, 52, 118, 119, 120, 132, 137, 146, 157, 160, 162, 175, 189,
-           190, 210, 211, 247}
+           190, 210, 211, 247,
+           97}  # a stage badge in place of a group's box: with two buttons a tick
+#: always says what Refine ticked does, so the box stays (WP-2341)
 
 #: Rows the probe ran on and did not reach, each with the WP-2378 task that
 #: builds its home. Delete a line when its row is reached.
@@ -75,7 +76,7 @@ STATES: dict[int, str] = {
     82: "no WebGL2, or a structure that fails to load",
     95: "a value at or near one of its limits",
     103: "a project with no value that can be moved by hand",
-    115: "a row freed by hand that the plan holds",
+    115: "a ticked row that no stage of the plan frees",
     136: "S/L and H/L set so they trip the warning",
     142: "a stale Text buffer, which needs a second writer",
     150: "a console ring that overflowed",
@@ -93,12 +94,12 @@ STATES: dict[int, str] = {
 #: The palette's commands row 242 names, each in its new words, and a row of
 #: each menu that joins it. "Save" became Save a copy…: work saves itself and
 #: there is no Save command (`gui/STYLE.md` § Interaction).
-PALETTE = ["Refine", "Run the stage", "Undo", "Redo",
-           "Stop the run", "Free the filtered parameters", "Fix the filtered parameters",
+PALETTE = ["Refine ticked", "Run the stage", "Undo", "Redo",
+           "Stop the run", "Free the filtered parameters", "Stop refining the filtered parameters",
            "Filter the parameters", "Workflow: Peaks and indexing", "Run indexing",
            "Workflow: Series", "Show the report", "Show the history", "Show the Text tab",
            "Edit the instrument…", "Change space group", "Hide the graphs",
-           "Hide the model", "Refine together", "File: Open…", "Theme: Dark",
+           "Hide the model", "Run plan: Standard (profile only)", "File: Open…", "Theme: Dark",
            "File: Save a copy…", "Pattern graph: Show only the data",
            "Pattern graph: Copy image"]
 
@@ -420,10 +421,10 @@ def _run_answered(page):
 def _wait_refining(page) -> None:
     """Until the page says a refinement is in flight.  The status bar's words
     cannot say so: they carry the last run's line when none is (WP-2389).  The
-    button says so from the click, before the server has the run, so this waits
+    bar is disabled from the click, before the server has the run, so this waits
     for Stop too: a ⌘. pressed earlier stops nothing."""
     page.wait_for_function(
-        "document.querySelector('.actions button.refine')?.textContent.trim() === 'Refining…'"
+        "document.querySelector('.actions button.refine')?.matches(':disabled')"
         " && document.querySelector('footer .stopslot button')?.matches(':enabled')",
         timeout=10_000)
 
@@ -431,7 +432,7 @@ def _wait_refining(page) -> None:
 def _run_and_stop(page):
     """Rows 11, 12, 254: a run says its state in the status bar, takes the
     controls, and ⌘. stops it."""
-    _btn(page, "Refine").click()
+    _btn(page, "Refine ticked").click()
     _wait_refining(page)
     assert page.locator("footer.statusbar .run").inner_text().strip()
     assert page.locator(".actions button.refine").is_disabled()
@@ -454,6 +455,10 @@ def _edit_a_value(page, text: str = "2"):
 
 def _revert(page):
     revert = _btn(page.locator(".actions"), "Revert")
+    fold = page.locator(".actions button.edits")
+    if fold.is_visible() and fold.is_enabled():  # a narrow bar's menu
+        fold.click()
+        revert = page.get_by_role("menuitem", name="Revert", exact=True)
     if revert.count() and revert.is_enabled():
         revert.click()
         _frames(page)
@@ -530,20 +535,19 @@ def frame_probes(state):
         _see(_btn(p, "Show the console"))
 
     def r18(p):
-        group = p.get_by_role("group", name="Refine")
-        _see(_btn(group, TICKED_WORD))
-        _see(group.get_by_role("button", name=re.compile(r"^Staged")))
+        _see(p.locator(".actions button.plan", has_text="Run plan"))
+        _see(p.locator(".actions .stages input"))
 
     def r19_21(p):
         _edit_a_value(p)
         _see(p.locator(".actions .pending", has_text="1 pending"))
         assert _btn(p.locator(".actions"), "Apply").is_enabled()
         assert _btn(p.locator(".actions"), "Revert").is_enabled()
-        _see(_btn(p.locator(".actions"), "Apply and refine"))
+        _see(_btn(p.locator(".actions"), "Refine ticked"))
         _revert(p)
 
     def r22(p):
-        _see(p.locator(".actions button.refine", has_text="Refine"))
+        _see(p.locator(".actions button.refine", has_text="Refine ticked"))
 
     def r23(p):
         _btn(p, "Hide the graphs").click()
@@ -942,8 +946,6 @@ def params_probes(state):
     def r86_88(p):
         _see(p.locator("section.model .band[data-section] button.bt[aria-expanded]"))
         open_band(p, "LaB6")
-        # a group's box shows as ticked; the staged plan puts its badge there (row 97)
-        p.get_by_role("group", name="Refine").get_by_role("button", name=TICKED_WORD).click()
         _see(p.get_by_role("checkbox", name=re.compile(r"^refine the .* group$")))
         _see(p.locator("section.model .row[data-row] .label"))
 
@@ -1194,23 +1196,6 @@ def params_probes(state):
         _see(p.locator(".params p", has_text="Nothing matches"))
         p.locator("#param-filter").fill("")
 
-    def r97(p):
-        p.get_by_role("group", name="Refine").get_by_role(
-            "button", name=re.compile(r"^Staged")).click()
-        open_band(p, "LaB6")
-        badge = p.locator("section.model button.badge[data-stage-badge]").first
-        _see(badge, timeout=5000)
-        n = int(badge.inner_text())
-        # the badge jumps to its stage in the Plan tab
-        badge.scroll_into_view_if_needed()
-        badge.click()
-        _see(p.locator(f"section[aria-label=plan] .stg.selected[data-stage='{n - 1}']"))
-        # as ticked, the group's box is back
-        _model(p, "Parameters")
-        p.get_by_role("group", name="Refine").get_by_role("button", name=TICKED_WORD).click()
-        _see(p.get_by_role("checkbox", name=re.compile(r"^refine the .* group$")))
-        assert not p.locator("section.model [data-stage-badge]").count()
-
     def phase_menu(p, item):
         _btn(p, "LaB6 actions").click()
         _item(p, item).first.click()
@@ -1328,8 +1313,6 @@ def params_probes(state):
         assert matrix.first.locator('[data-u="U₁₁"] .ul').inner_text() == "U₁₁"
         assert matrix.nth(2).locator('[data-u="U₃₃"] .ul').inner_text() == "U₃₃"
         # one box, the whole tensor: La's one ADP DOF goes free in one Apply.
-        # A fresh page refines by the staged plan, and the box is there too,
-        # as an atom's other boxes are (WP-2388)
         tensor = p.get_by_role("checkbox", name="refine La's whole Uij", exact=True)
         tensor.click()
         _btn(p.locator(".actions"), "Apply").click()
@@ -1432,7 +1415,7 @@ def params_probes(state):
                  (121, r121), (123, r123_127), (126, r123_127),
                  (127, r123_127), (129, r90_91), (124, r124), (125, r125), (128, r128),
                  (130, r130), (131, r131), (133, r133), (134, r134), (135, r135), (138, r138),
-                 (83, r83), (234, r83), (85, r85), (233, r85), (97, r97), (136, _skip(136))]
+                 (83, r83), (234, r83), (85, r85), (233, r85), (136, _skip(136))]
 
 
 def interactive_probes(state):
@@ -1781,9 +1764,9 @@ def fresh_probes(state):
             _graph(p, "Pattern")
             empty = p.locator(".pattern p.empty")
             _see(empty, timeout=5000)
-            refine = _btn(empty, "Refine")
+            refine = _btn(empty, "Run plan")
             _see(refine, timeout=1500)
-            assert refine.is_enabled(), "the empty state's Refine is refused"
+            assert refine.is_enabled(), "the empty state's Run plan is refused"
         finally:
             p.unroute(route)
 
@@ -2008,9 +1991,14 @@ def indexing_probes(state):
 
     def picked(p):
         enter(p)
-        if not p.locator("table.lines tbody tr").count():
-            p.locator(".foot").get_by_role("button", name="Pick peaks", exact=True).click()
-        _see(p.locator("table.lines tbody tr"), timeout=60_000)
+        # the list arrives after the steps are drawn, and only an unpicked
+        # pattern has the button: wait for one of the two before choosing
+        rows = p.locator("table.lines tbody tr")
+        pick = p.locator(".foot").get_by_role("button", name="Pick peaks", exact=True)
+        rows.or_(pick).first.wait_for(state="attached", timeout=30_000)
+        if not rows.count():
+            pick.click()
+        _see(rows, timeout=60_000)
 
     def r199(p):
         enter(p)
