@@ -339,6 +339,20 @@ def test_a_near_miss_names_the_choice_it_was_close_to(ctx, no_compile):
         rx.refine(ctx.data, *perturbed_models(), mode="rietvled", plan="mccusker_default")
 
 
+@pytest.mark.parametrize("call", [
+    lambda c: rx.refine(c.data, *perturbed_models(), plan="mccusker_default",
+                        staged="no"),
+    lambda c: rx.refine_sequential([c.data] * 2, *perturbed_models(),
+                                   plan="mccusker_default", staged="no"),
+    lambda c: _joint(c, staged="no"),
+], ids=["refine", "refine_sequential", "refine_joint"])
+def test_a_bad_staged_is_refused_before_any_work(call, ctx, no_compile):
+    """``staged`` holds no ``str``, so the derivation above cannot find it; it
+    reaches the fit's own check through every one-call form (issue #2562)."""
+    with pytest.raises(ValueError, match="staged takes True, False or None"):
+        call(ctx)
+
+
 #: callables whose ``path`` is a parameter dot-path and whose docstring is not
 #: the place to say so, with why
 PATH_DOC_EXEMPT = {

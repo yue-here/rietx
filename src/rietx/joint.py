@@ -2943,8 +2943,8 @@ class JointRefinement:
             "value: take best = refit(data), fix the row with "
             "set_vary(path, False), then for each value call "
             "set_values({path: value}) and refit(data, result=best), and "
-            "read each result.statistics. The manual's joint refinement page has the "
-            "recipe (Profile scan).")
+            "read each result.statistics. The manual's guide 'How to scan "
+            "one parameter of a joint fit' has the recipe.")
 
     def remove_variable(self, name: str | None = None):
         """Refused: :meth:`Refinement.remove_variable

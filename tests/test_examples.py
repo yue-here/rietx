@@ -178,16 +178,10 @@ def test_every_guide_script_prints_what_its_page_quotes(script, fetched_state):
     for source, block in quoted:
         assert source == f"examples/guides/{script.name}", (
             f"{page.name} marks output of {source}, not of its own script")
-    # a reference page may show a slice of a guide's script (joint.md's scan)
-    for other in sorted((REPO_ROOT / "docs" / "docs" / "reference").glob("*.md")):
-        quoted += [(source, block) for source, block
-                   in GUIDE_OUTPUT.findall(other.read_text(encoding="utf-8"))
-                   if source == f"examples/guides/{script.name}"]
-    for _, block in quoted:
         # Anchored at a line start, so a quoted line cannot match the tail
         # of a longer printed one.
         assert "\n" + block in "\n" + out, (
-            f"the manual quotes output {script.name} did not print:\n"
+            f"{page.name} quotes output {script.name} did not print:\n"
             f"{block}\n--- printed ---\n{out}")
 
 

@@ -1,6 +1,5 @@
 """The fits behind `docs/docs/guides/joint.md`: one structure against an X-ray and a neutron pattern.
 
-The `scan` lines are shown by `docs/docs/reference/joint.md` § Profile scan instead.
 The page shows the lines between each pair of `guide:` markers and quotes what
 they print; every quoted number is asserted at the end, so a change that moves
 one fails `tests/test_examples.py`.
@@ -43,29 +42,6 @@ for path in ("phases.0.atoms.0.z", "phases.0.atoms.1.x"):
           f"neutron {rx.format_su(n.value, n.stderr)}  joint {rx.format_su(j.value, j.stderr)}")
 # guide: esd end
 
-# guide: scan start
-path = "phases.0.atoms.1.biso"                      # the oxygen site's B
-best = joint.refit(patterns)                        # solved as every scan point will be
-row, stats = best.parameter(path), best.statistics
-sigma_rise = stats.chi2 * stats.esd_inflation**2    # the rise in χ² that is one esd
-
-
-def chi2(fit):
-    """The whole χ²: `Statistics.chi2` is the reduced one."""
-    return fit.statistics.chi2 * (fit.statistics.n_points - fit.statistics.n_free_parameters)
-
-
-joint.set_vary(path, False)                         # no fit below moves it
-curve = {}
-for step in (-2, -1, 0, 1, 2):
-    value = row.value + step * row.stderr
-    joint.set_values({path: value})
-    curve[value] = chi2(joint.refit(patterns, result=best))   # all else restarts from best
-lowest = min(curve.values())
-for value, total in curve.items():
-    print(f"B(O) = {value:.4f} Å²  rise / σ rise = {(total - lowest) / sigma_rise:.2f}")
-# guide: scan end
-
 from _corundum_pair import CELL, NEUTRON_TRUE, TRUTH  # noqa: E402
 
 # 2026-11-04, darwin/arm64 (extinction undeclared since WP-1944).
@@ -81,12 +57,6 @@ a = result.parameter("phases.0.cell.a")
 assert f"{abs(a.value - CELL[0]) / a.stderr:.1f}" == "1.4"
 assert [d.code for d in result.patterns[1].diagnostics if d.code == "WAVELENGTH_CALIBRATION"] == [
     "WAVELENGTH_CALIBRATION"]
-# The reference page: the scan's lowest point is the fitted value, and the rise
-# is 1 at one esd and 4 at two, within 4 %.  Each fit is one stage.
-rise = [(total - lowest) / sigma_rise for total in curve.values()]
-assert rise[2] == 0.0
-assert all(abs(r - want) < 0.04 * want for r, want in zip(rise, (4, 1, 0, 1, 4)) if want)
-assert rx.format_su(row.value, row.stderr) == "0.333(17)"
 # The page: every coordinate within 2 esd of the truth, and the esd ratios.
 for path in ("phases.0.atoms.0.z", "phases.0.atoms.1.x"):
     p = result.parameter(path)

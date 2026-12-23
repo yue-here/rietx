@@ -678,15 +678,6 @@ def test_staged_reaches_the_fit_through_every_one_call_form():
     single = rx.refine(data, *perturbed_models(), plan="mccusker_default",
                        staged=False, telemetry=False)
     assert _all_at_once_stages(single) == ["all_at_once"]
-    # so a value the fit refuses is refused here too, before any work
-    for call in (lambda: rx.refine(data, structure, instrument,
-                                   plan="mccusker_default", staged="no"),
-                 lambda: rx.refine_sequential([data] * 2, structure, instrument,
-                                              plan="mccusker_default", staged="no"),
-                 lambda: rx.refine_joint([data] * 2, structure, instruments,
-                                         plan="mccusker_default", staged="no")):
-        with pytest.raises(ValueError, match="staged takes True, False or None"):
-            call()
 
 
 @pytest.mark.parametrize("call", [
