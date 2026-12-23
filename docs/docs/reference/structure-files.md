@@ -348,14 +348,14 @@ The two are one structure, so the forward model's reflection intensities of the 
 A fit whose data reach below 1 Å compares them again, once, at its first `fit` or `run_stage` with those data, down to the data's lowest d or 0.5 Å, whichever is larger.
 Where the data reach below 0.5 Å, [`MAGNETIC_P1_CHECK_CAPPED`](diagnostics-refinement.md#magnetic_p1_check_capped) (warning) names the data's lowest d and the d checked to, and `magnetic_check_to_data_dmin=True` on `Refinement`, `SequentialRefinement` or `JointRefinement` checks down to the data's lowest d.
 The cap is there for cost, which grows as 1/d³.
-They are computed by different code: the symmetric phase's reflections come from the parent's Laue orbits, masked by its centring and by the magnetic lattice, and the P 1 list's from Friedel pairs with no mask.
+The two go through different code: only the phase's reflections are masked by its centring and magnetic lattice.
 Where they differ, [`MAGNETIC_P1_MISMATCH`](diagnostics-structures.md#magnetic_p1_mismatch) (error) names the line and both sums.
 Every site is first placed exactly on its special position, so a coordinate printed a few 10⁻⁵ off one is not reported.
 Atoms of the cell within 0.3 Å of one another whose occupancies sum above 1 give [`MAGNETIC_SITES_OVERLAP`](diagnostics-structures.md#magnetic_sites_overlap) (warning), which the P 1 comparison cannot see, since an orbit listed twice is counted twice on both sides.
-A phase with an atom of an element that has no tabulated neutron scattering length cannot be compared, since the model needs one per atom; the read, the write and the fit go on, the overlap test still runs, and [`MAGNETIC_P1_CHECK_SKIPPED`](diagnostics-structures.md#magnetic_p1_check_skipped) (info) says the comparison was not run.
+A phase with an atom of an element that has no tabulated neutron scattering length cannot be compared: [`MAGNETIC_P1_CHECK_SKIPPED`](diagnostics-structures.md#magnetic_p1_check_skipped) (info) says so, and the read, the write and the fit go on.
 
 `rietx.crystallography.magnetic.validate.validate_magnetic_phase` runs the same checks on a phase from anywhere and returns the diagnostics.
-A phase with no moment has nothing to check and returns an empty list.
+A phase with no moment returns an empty list.
 `Refinement` refuses to fit a phase it finds in error, since the fit's `predict()` would disagree with the same structure stated in P 1. Do not fit it: compare `restate_in_p1` of it with the phase by hand and open an issue. Fitting the P 1 restatement is no way round it, since the restatement holds every parameter.
 `Structure.to_cif` and `write_topas_inp` refuse to write one, and `verify=False` on either writes it anyway: a written file holds the phase's own numbers, not the intensities that disagree.
 

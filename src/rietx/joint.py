@@ -2754,9 +2754,9 @@ class JointRefinement:
         if len(weights) != n or any(w <= 0 for w in weights):
             raise ValueError("weights must be one positive number per pattern")
         # after the last refusal: the check costs seconds to minutes below 1 Å
-        reach_warning = None
+        reach_findings: list[Diagnostic] = []
         if self._magnetic_statement:
-            self._magnetic_checked_to, reach_warning = _judge_magnetic_reach(
+            self._magnetic_checked_to, reach_findings = _judge_magnetic_reach(
                 self._magnetic_statement,
                 min(_data_d_min(d, ins, lim) for d, ins, lim in
                     zip(data, self.mtable.instruments, limits, strict=True)),
@@ -2811,8 +2811,7 @@ class JointRefinement:
                 self.result_ = self.result_.model_copy(update={
                     "diagnostics": self.result_.diagnostics
                     + self._leave_one_out(data, limits, weights, stream, cancel)})
-            if reach_warning is not None:
-                self.result_.diagnostics.append(reach_warning)
+            self.result_.diagnostics.extend(reach_findings)
             self._restart_from = self.result_
             self._answer = self._freeze_answer()
             if stream is not None:

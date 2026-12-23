@@ -20,6 +20,7 @@ Every structure here is synthetic.
 
 from __future__ import annotations
 
+import re
 import sys
 
 import gemmi
@@ -583,6 +584,23 @@ def test_a_fit_of_a_phase_in_error_is_refused(m1_planted):
     assert message.rstrip().endswith(f"{REPO_URL}/issues.")
 
 
+def test_a_refine_flag_on_a_fixed_position_does_not_skip_the_check(tmp_path, m1_planted):
+    """An atom at (0, 0, 0) whose coordinates are set to refine has no parameter
+    table, and the comparison built one: it raised, the gate read that as "no
+    model to compare", and the phase was fitted and written unchecked.  The
+    comparison refines nothing, so it reads no refine setting."""
+    phase = primitive_in_body_centred()
+    for axis in "xyz":
+        getattr(phase.atoms[0], axis).vary = True
+    assert _codes(validate_magnetic_phase(phase)) == ["MAGNETIC_P1_MISMATCH"]
+    structure = rx.Structure(phases=[phase])
+    with pytest.raises(ValueError, match="refuses phase 'bct'"):
+        rx.Refinement(structure, _instrument())
+    with pytest.raises(ValueError, match="refuses phase 'bct'"):
+        structure.to_cif(tmp_path / "x.mcif")
+    assert phase.atoms[0].x.vary is True       # the caller's phase keeps its own
+
+
 def test_the_issue_address_is_the_projects_own(m1_planted, monkeypatch):
     """The suggestion's address is ``_about.REPO_URL``'s and not a second copy
     (review of #2103, item 6)."""
@@ -748,11 +766,11 @@ def test_the_default_cap_is_half_an_angstrom():
             to_data_dmin=False, checked_to=None, what="Refinement",
             override="Refinement(..., magnetic_check_to_data_dmin=True)")
 
-    checked_to, warning = reach(0.4)
+    checked_to, (warning,) = reach(0.4)
     assert checked_to == 0.5
     assert warning.code == "MAGNETIC_P1_CHECK_CAPPED" and warning.value == 0.4
     assert "d = 0.5 Å only" in warning.message
-    assert reach(0.6) == (0.6, None)
+    assert reach(0.6) == (0.6, [])
 
 
 #: a float is what a keyword ending in ``_dmin`` most invites
@@ -1003,6 +1021,74 @@ def test_a_reopened_project_checks_and_warns_as_a_new_refinement_does(low_cap, t
     opened = Project.open(tmp_path / "proj")
     result = opened.refinement.run_stage(opened.data, stage, telemetry=False)
     assert len(_capped(result.diagnostics)) == 1
+
+
+def test_every_le_bail_pass_carries_the_capped_warning(low_cap, monkeypatch):
+    """The first pass drained the warning, so a result kept from a later pass
+    had none, as a rejected warm refit once did."""
+    refine_mod = sys.modules["rietx.refine"]
+    real, passes = refine_mod.Refinement._fit_pass, []
+
+    def improving(self, *args, **kwargs):
+        result = real(self, *args, **kwargs)
+        result.statistics.rwp = 0.5 / (1 + len(passes))
+        passes.append(result)
+        return result
+
+    monkeypatch.setattr(refine_mod.Refinement, "_fit_pass", improving)
+    plan = rx.RefinementPlan(
+        stages=[rx.Stage("b", turn_on=["instrument.background.*"])], lebail_passes=2)
+    result = _bct_refinement().fit(_pattern(140.0), mode="lebail", plan=plan,
+                                   telemetry=False)
+    assert len(passes) == 2 and result.statistics.rwp == 0.25
+    assert len(_capped(result.diagnostics)) == 1
+
+
+def test_an_edit_that_states_a_stored_bare_ion_is_checked(tmp_path, monkeypatch):
+    """A 1.14.0 project can hold a bare moment ion, which no fit takes until
+    ``edit`` states it.  The statement kept from the opening still held the
+    bare one, so its comparison raised, was passed over, and the result said
+    the phase had been checked."""
+    from rietx.project import Project
+
+    monkeypatch.setattr(validate, "P1_CHECK_DMIN_CAP", 0.8)
+    xy = tmp_path / "p.xy"
+    xy.write_text("".join(f"{t:.4f} {100.0 + t:.4f}\n"
+                          for t in np.linspace(10.0, 140.0, 600)), encoding="utf-8")
+    Project.create(tmp_path / "proj", pattern=xy,
+                   structure=rx.Structure(phases=[primitive_in_body_centred()]),
+                   instrument=rx.Instrument.constant_wavelength_neutron(1.0))
+    for path in (tmp_path / "proj").rglob("*.json*"):
+        text = path.read_text(encoding="utf-8")
+        path.write_text(re.sub(r'("ion":\s*)"Mn2\+"', r'\1"Mn"', text), encoding="utf-8")
+    opened = Project.open(tmp_path / "proj")
+    ref = opened.refinement
+    assert ref.structure.phases[0].atoms[0].moment.ion == "Mn"
+    stated = ref.structure.model_copy(deep=True)
+    stated.phases[0].atoms[0].moment.ion = "Mn2+"
+    ref.edit(structure=stated)
+    monkeypatch.setattr(scattering, "lattice_allows_orbit", _below(0.9))
+    with pytest.raises(ValueError, match="refuses phase 'bct'"):
+        ref.fit(opened.data, plan=_SCALE_ONLY, telemetry=False)
+
+
+def test_a_phase_the_comparison_skips_is_not_reported_as_checked(low_cap):
+    """Pu has no tabulated neutron length, so its phase is compared at no d.  An
+    X-ray fit below the cap said it had been checked to the cap; it says the
+    comparison was not run, at every fit, with the override as without."""
+    phase = primitive_in_body_centred()
+    phase.atoms.append(rx.Atom(
+        label="Pu1", species="Pu", x=Parameter(value=0.0), y=Parameter(value=0.5),
+        z=Parameter(value=0.25), occ=Parameter(value=1.0), biso=Parameter(value=0.4)))
+    structure = rx.Structure(phases=[phase])
+    instrument = rx.Instrument.debye_scherrer(0.5)
+    for override in (False, True):
+        ref = rx.Refinement(structure, instrument,
+                            magnetic_check_to_data_dmin=override)
+        for _ in range(2):
+            result = ref.fit(_pattern(80.0), plan=_SCALE_ONLY, telemetry=False)
+            assert [c for c in _codes(result.diagnostics) if c.startswith("MAGNETIC_P1")
+                    ] == ["MAGNETIC_P1_CHECK_SKIPPED"]
 
 
 @pytest.mark.parametrize(("name", "values"), [

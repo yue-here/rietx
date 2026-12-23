@@ -66,9 +66,10 @@ References
 from __future__ import annotations
 
 import numpy as np
+from pydantic import BaseModel
 
 from ..._about import REPO_URL
-from ...schemas.common import Diagnostic
+from ...schemas.common import Diagnostic, Parameter
 
 #: The d-spacing, in Å, down to which the two statements' reflection
 #: intensities are compared at read, at write and when a fit is built.  A fit
@@ -238,7 +239,10 @@ def _comparable(phase):
     a P 1 list has other atoms; a
     satellite rung's k (``propagation_vector``) is dropped, since the
     comparison is of the structure's own reflections; and the intensities are
-    the structure's, whatever the phase's fit mode.
+    the structure's, whatever the phase's fit mode.  Every parameter is held:
+    nothing is refined here, and a setting the parameter table refuses (a
+    coordinate of a fixed position set to refine, which
+    ``fix_special_positions`` clears later) must not end the check unsaid.
     """
     from ..symmetry import resolve_group, site_orbit
 
@@ -254,11 +258,25 @@ def _comparable(phase):
         atoms.append(atom.model_copy(update={
             axis: getattr(atom, axis).model_copy(update={"value": float(v)})
             for axis, v in zip(("x", "y", "z"), position, strict=True)}))
-    return phase.model_copy(update={
+    return _all_held(phase.model_copy(update={
         "atoms": atoms, "restraints": [], "microstrain": None, "texture": None,
         "distortion_modes": None, "rigid_bodies": [],
         "propagation_vector": None, "intensities": "structure",
-        "extracted_intensities": None})
+        "extracted_intensities": None}))
+
+
+def _all_held(node):
+    """A copy of ``node`` (a model, a list of them) with every parameter fixed."""
+    from .p1 import _held
+
+    if isinstance(node, Parameter):
+        return _held(node)
+    if isinstance(node, list):
+        return [_all_held(v) for v in node]
+    if isinstance(node, BaseModel):
+        return node.model_copy(update={
+            k: _all_held(v) for k, v in node if isinstance(v, (BaseModel, list))})
+    return node
 
 
 def _shell_edges(p1, dmin: float) -> list[float]:

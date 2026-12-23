@@ -1835,9 +1835,9 @@ class SequentialRefinement:
         # and a word the fit would refuse anyway must not pay for it (the
         # repeated name is refused again at the start of the run, harmlessly)
         _refuse_duplicate_names(self.structure, "the series' structure")
-        reach_warning = None
+        reach_findings: list[Diagnostic] = []
         if self._magnetic_statement:
-            self._magnetic_checked_to, reach_warning = _judge_magnetic_reach(
+            self._magnetic_checked_to, reach_findings = _judge_magnetic_reach(
                 self._magnetic_statement,
                 min(_data_d_min(pat, self.instrument, two_theta_limits)
                     for pat in patterns),
@@ -1876,7 +1876,7 @@ class SequentialRefinement:
                 two_theta_limits, reseed, reseed_factor, prepare, constrain,
                 on_result, stream, cancel, direction, x_label,
                 first_rung_factor, verify_steps, recorder, on_error,
-                reach_warning)
+                reach_findings)
             return series
         except BaseException:
             if recorder is not None:
@@ -1890,7 +1890,7 @@ class SequentialRefinement:
              two_theta_limits, reseed, reseed_factor, prepare, constrain,
              on_result, stream, cancel, direction, x_label, first_rung_factor,
              verify_steps, recorder, on_error: str = "raise",
-             reach_warning=None):
+             reach_findings=()):
         """The chain, split out of :meth:`fit` so the recorder has one exit.
 
         Exactly :meth:`fit`'s body from the first ``_chain`` call onwards, moved
@@ -1946,9 +1946,8 @@ class SequentialRefinement:
             diagnostics.append(_cancelled_diagnostic(len(entries), len(patterns)))
             if record is not None:
                 record.stopped()    # no event says a stop between two patterns
-        if reach_warning is not None:
-            # on the series before its record is written, which is inside this run
-            diagnostics.append(reach_warning)
+        # on the series before its record is written, which is inside this run
+        diagnostics.extend(reach_findings)
         series = SeriesResult(
             mode=mode, entries=entries, x_label=x_label,
             direction=direction,  # type: ignore[arg-type]

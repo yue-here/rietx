@@ -3595,7 +3595,7 @@ def _data_d_min(data: PatternData, instrument: Instrument,
 def _judge_magnetic_reach(statements: list[Structure], d_min: float, *,
                           to_data_dmin: bool, checked_to: float | None,
                           what: str, override: str
-                          ) -> tuple[float | None, Diagnostic | None]:
+                          ) -> tuple[float | None, list[Diagnostic]]:
     """Check the caller's magnetic statements below ``P1_CHECK_DMIN``, once.
 
     The check made at construction reaches ``P1_CHECK_DMIN`` (1 Å), because
@@ -3610,21 +3610,31 @@ def _judge_magnetic_reach(statements: list[Structure], d_min: float, *,
 
     Returns the new ``checked_to`` and, where the data reach below what was
     checked, a ``MAGNETIC_P1_CHECK_CAPPED`` warning naming the data's lowest d,
-    the d checked to and ``override``, the keyword that lifts the cap.
+    the d checked to and ``override``, the keyword that lifts the cap.  A phase
+    the comparison cannot take (no tabulated neutron length) was checked to no
+    d, so it gets its ``MAGNETIC_P1_CHECK_SKIPPED`` instead, and the warning is
+    given for the others only.
     """
     from .crystallography.magnetic import validate
 
     if not statements or not d_min < validate.P1_CHECK_DMIN:
-        return checked_to, None
+        return checked_to, []
     target = d_min if to_data_dmin else max(validate.P1_CHECK_DMIN_CAP, d_min)
     if checked_to is None or target < checked_to:
         for structure in statements:
             for phase in structure.phases:
                 validate.refuse_if_invalid(phase, what, dmin=target)
         checked_to = target
-    if not d_min < checked_to:
-        return checked_to, None
-    return checked_to, Diagnostic(
+    magnetic = [(ip, phase, validate._untabulated_species(phase))
+                for structure in statements
+                for ip, phase in enumerate(structure.phases)
+                if phase.magnetic_symmetry is not None
+                and any(a.moment is not None for a in phase.atoms)]
+    found = [validate._skipped(phase, untabulated, f"phases.{ip}")
+             for ip, phase, untabulated in magnetic if untabulated]
+    if not d_min < checked_to or len(found) == len(magnetic):
+        return checked_to, found
+    return checked_to, found + [Diagnostic(
         level="warning", code="MAGNETIC_P1_CHECK_CAPPED",
         message=(
             f"the data reach d = {d_min:.4g} Å, and the magnetic phase(s) were "
@@ -3637,7 +3647,7 @@ def _judge_magnetic_reach(statements: list[Structure], d_min: float, *,
             f"To check down to the data's lowest d, at a cost growing as 1/d³, "
             f"build it with {override}; first confirm the data's d range is "
             f"what the instrument measured."),
-        value=d_min)
+        value=d_min)]
 
 
 def _one_call(method):
@@ -4304,13 +4314,12 @@ class Refinement:
         if not self._magnetic_statement:
             return
         require_matched_axis(data, where, instrument=self.instrument)
-        self._magnetic_checked_to, warning = _judge_magnetic_reach(
+        self._magnetic_checked_to, self._reach_findings = _judge_magnetic_reach(
             self._magnetic_statement,
             _data_d_min(data, self.instrument, two_theta_limits),
             to_data_dmin=self._magnetic_to_data_dmin,
             checked_to=self._magnetic_checked_to, what="Refinement",
             override="Refinement(..., magnetic_check_to_data_dmin=True)")
-        self._reach_findings = [] if warning is None else [warning]
 
     def _drain_reach_findings(self) -> list[Diagnostic]:
         out, self._reach_findings = self._reach_findings, []
@@ -4625,6 +4634,14 @@ class Refinement:
             # a "centroid" declaration over phases a caller's tie couples
             # (WP-2029); only on the constrained table, so asked here
             check_origin_ties(table)
+            # The caller's statement stands through an edit, unless it is one
+            # nothing could check: a stored bare moment ion has no model until
+            # an edit states it, and then the edited one is the statement.
+            if structure is not None and any(
+                    s._unstated_moment_ions() for s in self._magnetic_statement):
+                _judge_magnetic_groups(candidate)
+                self._magnetic_statement = _magnetic_statement([candidate])
+                self._magnetic_checked_to = None
         except ValueError as exc:
             self.__dict__.update(registers)
             raise ValueError(
@@ -8371,8 +8388,11 @@ class Refinement:
         if recorder is not None and stream is None:
             stream = recorder
         cancel = runs.attach_cancel(runs.recorder_of(stream), cancel)
+        # each pass's result drains these, and any of them may be the one kept
+        reach = list(self._reach_findings)
         try:
             for number in range(1, plan.lebail_passes + 1):
+                self._reach_findings = list(reach)
                 # the whole plan, cap and all: ``_fit_pass`` never reads
                 # ``lebail_passes``, and what it records (``_last_plan``, the
                 # history header) should say the cap that was asked for

@@ -178,11 +178,11 @@ def _p1_check_capped(d_min: float) -> list:
     from tests.test_magnetic_validate import primitive_in_body_centred
 
     refine = importlib.import_module("rietx.refine")
-    _, warning = refine._judge_magnetic_reach(
+    _, found = refine._judge_magnetic_reach(
         [Structure(phases=[primitive_in_body_centred()])], d_min,
         to_data_dmin=False, checked_to=None, what="Refinement",
         override="Refinement(..., magnetic_check_to_data_dmin=True)")
-    return [] if warning is None else [warning]
+    return found
 
 
 def _p1_check_capped_fires() -> list:
