@@ -77,7 +77,7 @@ export interface Field {
  * apertures are `geometry.axial_*` and belong to the **profile**, being two of
  * the numbers that decide a peak's shape, and the zero shift is top-level and
  * belongs to the **geometry**, beside the displacement and transparency it is
- * refined against (`lab_calibrate` decorrelates the three together).
+ * refined against (`instrument_calibrate` decorrelates the three together).
  *
  * Three members, each written by `instrumentFields`.  The background is not one:
  * its family is not offered as an edit here and its term count is a shape change
