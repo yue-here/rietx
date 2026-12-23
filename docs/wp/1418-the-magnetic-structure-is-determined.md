@@ -1259,6 +1259,17 @@ no magnetic model declared.
 
 ## Handover log
 
+### 2026-12-22 — #1725's position verdict is a zero-moment refit, not `moment_supported` (PR #1725)
+
+The entry of 2026-11-20 below says a co-sited position "is tested by the unchanged
+`moment_supported` with no new constant". The refit replaced that, and no later entry said so.
+A position's verdict is now `report.magnetic.position_supported`: whether the data χ² rises by more
+than `COSITED_SUPPORT_DELTA_CHI2` (9, `MOMENT_SUPPORT_SIGMA` squared, in units of χ²_red·f²) when
+the position's |Σ occ·m| is held at zero and everything else is refitted. The constant has its own
+audit row, and Mike ruled the cut on #1725 on 2026-12-10. `moment_supported` and the esd ratio still
+judge a single site. The rest of the 2026-11-20 entry stands: the position's |Σ occ·m| and its esd
+from the covariance, the row notes, and the skipped quadrature fold. Found in Yue's round 6 of #1725.
+
 ### 2026-12-20 — a Farkas dual ascent that overflows no longer stops `analyse` (PR #2259, issue #2256)
 
 `isotropy.analyse` raised a `ValueError` from inside #565's powder-equivalence certificates

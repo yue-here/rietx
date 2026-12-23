@@ -423,6 +423,44 @@ def test_the_diagnostic_names_the_group_and_its_numbers():
     assert moment_unsupported_diagnostics([], [good, untested]) == []
 
 
+def test_the_suggestion_points_a_shared_position_to_the_interval_on_its_row():
+    """Round 6, item 1 of #1725.  A shared position's moduli are not determined
+    one by one, so a profile of one of them is no limit on the moment: with a
+    co-sited group in the finding the suggestion sends the reader to the
+    interval on |Σ occ·m| that each of the group's rows carries
+    (``RefinedParameter.interval``).  A lone modulus in the same finding keeps
+    ``Refinement.profile_interval``.  Red while the group is sent to
+    ``profile_interval``."""
+    from rietx.report.magnetic import CositedMoment
+    from rietx.schemas.results import RefinedParameter
+
+    bad = CositedMoment(PAIR, 0.09, 0.13, _null(2.5))
+    (group,) = moment_unsupported_diagnostics([], [bad])
+    assert "RefinedParameter.interval" in group.suggestion
+    assert "profile_interval" not in group.suggestion
+    alone = RefinedParameter(path="phases.0.atoms.2.moment.dof0", value=0.5,
+                             stderr=0.2, vary=True)
+    (single,) = moment_unsupported_diagnostics([alone], [])
+    assert "Refinement.profile_interval(data, path)" in single.suggestion
+    assert "RefinedParameter.interval" not in single.suggestion
+    (both,) = moment_unsupported_diagnostics([alone], [bad])
+    assert "RefinedParameter.interval" in both.suggestion
+    # the single-fit call is named for the lone modulus only, never for the group
+    assert both.suggestion.count("profile_interval") == 1
+    assert "lone modulus" in both.suggestion.split("profile_interval")[0]
+
+def test_the_row_the_suggestion_names_carries_that_interval(null_mn_mn):
+    """The place the suggestion points to holds what it says: each of the
+    group's rows has an interval on |Σ occ·m| whose lower end is the bound at
+    zero and whose upper end is the limit to quote."""
+    (d,) = [d for d in null_mn_mn.result_.diagnostics if d.code == "MOMENT_UNSUPPORTED"]
+    assert "profile_interval" not in d.suggestion
+    rows = {p.path: p for p in null_mn_mn.result_.parameters}
+    for p in PAIR:
+        iv = rows[p].interval
+        assert iv is not None and iv.lower == 0.0 and iv.upper > 0.0
+
+
 # ============================= the verdict on the zero-moment refit (#1692)
 
 @pytest.mark.parametrize("magnitude, delta, verdict", [
@@ -744,8 +782,17 @@ def test_the_zero_moment_refit_pins_the_position_at_zero(weak_fe_cr):
 
 def test_the_profile_base_returns_to_the_fit_at_its_own_moment(axis_fe_cr):
     """T6: at |M| = the fit's own, the position profile's reparametrised
-    refit lands back on the fit's χ² (within a hundredth of the cut), so the
-    interval is measured about the fit and not about another model."""
+    refit lands back on the fit's χ² (within 2 % of the cut), so the interval
+    is measured about the fit and not about another model.
+
+    The bar is 2 % of the cut, not 1 %.  A fit stops slightly above its
+    minimum by an amount that depends on the platform's rounding: on Windows 11
+    the refit lands 0.084 below the fit (2475.487 against 2475.572), 1.7 % of
+    the cut of 4.94, and the same on one BLAS thread and with the compiled
+    kernels off (Yue's round 6 of #1725).  Refitting the fit from its own
+    answer first does not close such a gap: each refit gains 0.002 to 0.005
+    here, and a refit under the stage's own tolerance stops where the stage did.
+    A model other than the fit's differs by a good fraction of the cut."""
     from rietx.crystallography.magnetic.moments import _coefficients
     from rietx.strategy.cosited_support import _groups, _profile_base, _settle
     from rietx.strategy.fraction_profile import data_chi2
@@ -765,7 +812,8 @@ def test_the_profile_base_returns_to_the_fit_at_its_own_moment(axis_fe_cr):
     chi2, _r, _n, error = _settle(trial, simulate(_ortho_mixed(1.2, 0.8)), "t6",
                                   None, 0.0)
     assert error is None
-    assert abs(chi2 - data_chi2(ref.result_.statistics)) <= 0.01 * null.cut * null.scale
+    gap = abs(chi2 - data_chi2(ref.result_.statistics))
+    assert gap <= 0.02 * null.cut * null.scale, (gap, null.cut * null.scale)
 
 
 def test_an_unsupported_position_carries_its_interval_not_its_moduli(null_fe_cr):

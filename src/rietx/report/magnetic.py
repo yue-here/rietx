@@ -1100,6 +1100,28 @@ def moment_supported(modulus: float, sigma: float | None) -> bool | None:
     return not (modulus <= MOMENT_FLOOR_MU_B or modulus <= MOMENT_SUPPORT_SIGMA * sigma)
 
 
+def _unsupported_suggestion(lone: bool, shared: bool) -> str:
+    """The ``MOMENT_UNSUPPORTED`` pointer to a limit, by what the finding holds.
+
+    A lone modulus is profiled on its own, ``Refinement.profile_interval``.  A
+    shared position's moduli are not determined one by one, so a profile of one
+    is no limit on the moment: its limit is the interval on |Σ occ·m| that each
+    of the group's rows already carries (``RefinedParameter.interval``).
+    """
+    text = "Read the moment as unsupported, not as a small moment."
+    if lone:
+        text += (" For a lone modulus, a limit is the likelihood interval from "
+                 "Refinement.profile_interval(data, path), which stays at m ≥ 0 "
+                 "where the data cannot see the moment's sign.")
+    if shared:
+        text += (" For a shared position, a limit is the upper end of the "
+                 "profile interval on |Σ occ·m| on each of its moduli's rows "
+                 "(RefinedParameter.interval), which also stays at m ≥ 0. "
+                 "A profile of one modulus is no limit on the position's "
+                 "moment. Where a row carries no interval, its note says why.")
+    return text
+
+
 def moment_unsupported_diagnostics(parameters, cosited=()) -> list[Diagnostic]:
     """``MOMENT_UNSUPPORTED`` (warning): the moduli the data do not support (WP-2060).
 
@@ -1169,10 +1191,7 @@ def moment_unsupported_diagnostics(parameters, cosited=()) -> list[Diagnostic]:
                  "intensity goes as m², so where the moment's sign changes no "
                  "intensity its column vanishes at m = 0, and near it the esd "
                  "is no interval."),
-        suggestion=("Read the moment as unsupported, not as a small moment. For "
-                    "a limit, Refinement.profile_interval(data, path) gives the "
-                    "modulus's likelihood interval, which stays at m ≥ 0 where "
-                    "the data cannot see the moment's sign."))]
+        suggestion=_unsupported_suggestion(bool(rows), bool(groups)))]
 
 
 def _rad(x: float) -> str:
