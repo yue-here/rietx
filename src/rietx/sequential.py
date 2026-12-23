@@ -810,9 +810,13 @@ def _carry_into(structure: Structure, instrument: Instrument,
     """
     previous = _values_onto(source, structure)
     table = ParameterTable(structure, instrument)
+    # a certified standard's size is written for each pattern's own wavelength
+    # when its ``Refinement`` is built, so the last pattern's is not carried
+    certified = {f"phases.{ip}.lor_size" for ip, phase in enumerate(structure.phases)
+                 if phase._own_width is not None and phase._own_width.stands_on(phase)}
 
     def named(path: str) -> bool:
-        return any(fnmatch.fnmatchcase(path, g) for g in carry)
+        return path not in certified and any(fnmatch.fnmatchcase(path, g) for g in carry)
 
     for e in table.entries:
         value = previous.get(e.path)

@@ -208,7 +208,7 @@ def test_a_series_counts_it_once_a_pattern():
                                      rx.Instrument.debye_scherrer(WAVELENGTH), history=False)
     result = series.fit([synthesize(), synthesize()], plan="profile_only")
     counts = {c.path: c.count for c in result.code_counts if c.code == "STANDARD_WIDTH_HELD"}
-    assert counts["phases.0.lor_size"] == 2
+    assert counts["phases.0.lor_size"] == 2      # the second pattern is not a carried value
 
 
 def test_a_copy_made_before_the_size_is_written_warns(recwarn):
