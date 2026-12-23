@@ -378,9 +378,24 @@
   function expectOpen(): () => void {
     measureOpen = true;
     measuring = undefined;
+    awaited = true;
     return () => {
       if (measuring === undefined) measureOpen = false;
+      arrive();
     };
+  }
+
+  /** An open is on its way, and the next project's newest run frame, kept until
+   *  `opened` publishes the project. Handed on at once, the frame's head made
+   *  the panels load the next project, which `opened` then started over: the
+   *  tables drew, went back to "Loading the table…" and drew again (WP-2378). */
+  let awaited = false;
+  let keptFrame: (() => void) | null = null;
+  function arrive() {
+    awaited = false;
+    const take = keptFrame;
+    keptFrame = null;
+    take?.();
   }
 
   function takeTable(need: number, fitted: number) {
@@ -1256,6 +1271,7 @@
     undoTick += 1;
     result = fit;
     plotKey += 1;
+    arrive();
     openError = "";
     newOpen = false;
     const free = await freeCount();
@@ -1443,17 +1459,21 @@
    *  the edit, so a refused apply brings that tab, and the model panel,
    *  forward. The result is not refetched: a `set_values` keeps the last fit
    *  (today's `App.svelte:moved` says why). */
+  let applyRun: Promise<boolean> = Promise.resolve(true);
   async function applyPending(): Promise<boolean> {
     // a second Apply or ⌘⏎ while one is in flight would find each panel
-    // mid-apply, read that as a refusal and pull its tab forward
-    if (applying) return false;
+    // mid-apply, read that as a refusal and pull its tab forward. It waits, then
+    // applies what was edited since: the buttons are lit by such an edit, so a
+    // press dropped there did nothing and said nothing (WP-2378)
+    while (applying) if (!(await applyRun)) return false;
+    if (!touched) return true;
+    if (busy || invalid) return false;
     applying = true;
-    try {
-      return await applyAll();
-    } finally {
+    applyRun = applyAll().finally(() => {
       applying = false;
       settleUndo();
-    }
+    });
+    return applyRun;
   }
 
   async function applyAll(): Promise<boolean> {
@@ -2207,7 +2227,11 @@
         candidatesPanel?.event(event);
         seriesPanel?.event(event);
       },
-      (frame: RunState) => {
+      function onFrame(frame: RunState) {
+        if (awaited && run && frame.project !== run.project) {
+          keptFrame = () => onFrame(frame);
+          return;
+        }
         run = frame;
         if (frame.watch) return void catchUp();
         // a run just ended, keyed on its outcome rather than on having seen a

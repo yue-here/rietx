@@ -284,6 +284,30 @@ describe("the recovery offer", () => {
     expect(putRecovery).toHaveBeenCalledTimes(1);
   });
 
+  it("runs a Refine pressed while an Apply is on its way (WP-2378)", async () => {
+    // the press was dropped, and nothing said so
+    kept = { draft: { count: 0, text: { buffer: TEXT + "limits none\n", revision: "r1" } },
+             saved_utc: null, head: "n1", head_now: "n1" };
+    await boot();
+    button("Restore")!.click();
+    for (let i = 0; i < 24; i++) await tick();
+    flushSync();
+    putTextdoc.mockClear();
+    let answer: (a: any) => void = () => {};
+    putTextdoc.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
+    button("Apply")!.click();
+    await tick();
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", metaKey: true, bubbles: true }));
+    for (let i = 0; i < 24; i++) await tick();
+    expect(runFit).not.toHaveBeenCalled();
+    answer({ text: TEXT + "limits none\n", revision: "r2", applied: ["ref.set_values({...})"] });
+    for (let i = 0; i < 48; i++) await tick();
+    expect(putTextdoc).toHaveBeenCalledTimes(1);
+    expect(runFit).toHaveBeenCalledTimes(1);
+    // the writer's delay, so its clear lands in no later test
+    await new Promise((resolve) => setTimeout(resolve, 700));
+  });
+
   it("offers nothing for kept Model forms, and leaves that copy alone", async () => {
     // WP-2213: this page has no panel for the arm; the copy is shared with today's page
     kept = { draft: { count: 0,
