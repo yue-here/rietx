@@ -7907,6 +7907,19 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.optimize.statistics.COLUMN_SAFE_EXPONENT", "constant", tier=1, value=400,
         evidence=("arithmetic: 2^-400 = 3.9e-121 squares to 1.5e-241, a normal double; 1/d^2 stays "
                   "under 1e241 (docstring, WP-1463)")),
+    Row("rietx.optimize.statistics._DATA_SUPPORT_SHELLS", "constant", tier=1, value=10,
+        evidence=("report scope (tier 1's cap clause, ruled 2026-10-21): the shells partition "
+                  "every measured reflection at any count, their counts adding to "
+                  "DataSupport's two counts (tests/test_data_support.py, NAC and LaB6); the "
+                  "number sets how finely d is read and gates nothing (WP-2344)")),
+    Row("rietx.optimize.statistics._TIE_RTOL", "constant", tier=1, value=1e-06,
+        evidence=("numerical floor: coincident reflections an extraction starts at equal "
+                  "intensity differ by rounding alone, so any value between rounding and a real "
+                  "difference of intensity gives one count. On NAC (11-BM, 121 reflections on 50 "
+                  "distinct lines) Le Bail, Pawley and Rietveld all read 50.00, and a start cell "
+                  "moved by 1e-9 leaves it; without the tie Le Bail read 102.5 and 96.6 for the "
+                  "same two starts (WP-2344 handover, 2026-12-22; "
+                  "tests/test_data_support.py::test_an_extraction_counts_a_tied_pair_once)")),
     Row("rietx.optimize.statistics.EFFECTIVE_OBS_ALPHA", "constant", tier=2, value=2.0,
         evidence=("Altomare, Cascarano, Giacovazzo, Guagliardi, Moliterni, Burla & Polidori "
                   "(1995) J. Appl. Cryst. 28, 738-744, read in the paper (WP-2004, 2026-12-20): "
