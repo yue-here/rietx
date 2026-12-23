@@ -442,7 +442,7 @@ cannot move a stored number. Neither is designed.
 
 **How the pictures were made.** A local patch to `gui/session.py` and `next/Background.svelte`
 served and drew the second array. It was never committed. Page, probe script and this file are
-the whole change. PR_NUMBER.
+the whole change. PR #2530.
 
 *Next.* The maintainer's answer on decision 3, then its build. Part B's remedy does not wait on
 it (2026-12-20, **Next**).
