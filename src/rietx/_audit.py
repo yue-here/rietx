@@ -6342,7 +6342,7 @@ ROWS: tuple[Row, ...] = (
                  "its evidence. "
                  "Ruled by Mike on PR #2335; judging on out to the file's own range, and "
                  "refusing there, ruled by Mike on 2026-12-22 (PR #2237)."),
-        approved="2026-12-17"),
+        approved="2026-12-22"),
     Row("rietx.io.projects.topas_tof._EXACT", "constant", tier=1, value=1e-09,
         evidence=("numerical floor: the relative residual under which a file's law counts as "
                   "rietx's (topas_tof._exact_fit) and a declared value as the evaluated one "
