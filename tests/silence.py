@@ -2090,6 +2090,38 @@ def _point_above_silent() -> list:
     return _held_points(1.0)
 
 
+def _distortion_totals_at(*vectors) -> list:
+    """``distortion_totals``' diagnostics on the hexagonal P 1 child at each amplitude vector."""
+    from types import SimpleNamespace
+
+    import rietx as rx
+    from rietx.report.distortion import distortion_totals
+    from tests.test_mode_pairing import _p1_hexagonal
+
+    phase, amps, _ = _p1_hexagonal(0.04, -0.04)
+    found: list = []
+    for vector in vectors:
+        values = {f"phases.0.distortion_modes.modes.{i}.amplitude": float(a)
+                  for i, a in enumerate(vector(phase, amps))}
+        distortion_totals(SimpleNamespace(_paths={}), None, rx.Structure(phases=[phase]), values,
+                          diagnostics=found)
+    return found
+
+
+def _reading_undecided_fires() -> list:
+    """Twenty times the amplitudes: each atom is equally near two images, neither of them its own."""
+    return _distortion_totals_at(lambda phase, amps: 20.0 * amps)
+
+
+def _reading_undecided_silent() -> list:
+    """The same direction before the tie (16 times), and the same crystal on the offered vector."""
+    from rietx.crystallography.representation.distortion import fitted_reading
+
+    return _distortion_totals_at(
+        lambda phase, amps: 16.0 * amps,
+        lambda phase, amps: fitted_reading(phase, 20.0 * amps).unsettled.amplitudes)
+
+
 SILENCE: dict[str, Pair] = {
     "BACKGROUND_POINT_ABOVE_DATA": Pair(
         _point_above_fires, _point_above_silent, "tests/test_background_manual.py"),
@@ -2114,6 +2146,9 @@ SILENCE: dict[str, Pair] = {
     "COMPARISON_UNCONVERGED": Pair(
         _comparison_fires, _comparison_silent,
         "tests/test_compare_freed.py (stub fits: the #1685 pair's fits take seconds)"),
+    "DISTORTION_READING_UNDECIDED": Pair(
+        _reading_undecided_fires, _reading_undecided_silent,
+        "tests/test_mode_pairing.py::test_the_totals_carry_the_warning_and_the_suggestions_vector_settles_it"),
     "EXPORT_SETTING_CHANGED": Pair(
         _export_changed_fires, _export_changed_silent, "tests/test_export_loss.py"),
     "EXTINCTION_SCREEN_UNRELIABLE": Pair(
