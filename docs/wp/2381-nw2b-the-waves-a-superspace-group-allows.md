@@ -1,9 +1,9 @@
-# WP-2381 — N-W2b: the Fourier waves a (magnetic) superspace group allows, per site, harmonic and kind
+# WP-2381 — The Fourier waves a (magnetic) superspace group allows, per site, harmonic and kind
 
 Milestone: unscheduled · Status: ⬜
 Track: Data and metadata in, a structure out
 Depends on: 1992 (the groups it reads, merged as PR #1060)
-Priority: P3 2026-12-17 — library code with a contributor ready to build it; N-W4b and N-W5 read it, and the modulated track stays behind ROADMAP § v2+
+Priority: P3 2026-12-17 — library code with a contributor ready to build it; the waves on `Atom` and the magnetic structure factor read it, and the modulated track stays behind ROADMAP § v2+
 
 ## Goal
 
@@ -20,10 +20,10 @@ group the irreps give, each with its per-site parameter counts and no pick.
 
 ## Context
 
-**What this is.** Chunk N-W2 of #678 (2026-10-02) is "magnetic superspace operators and
+**What this is.** #678 (2026-10-02) has a chunk for "magnetic superspace operators and
 the allowed-subspace function (M-11b)". The maintainer accepted it on 2026-10-08 and cut
 its group half as WP-1992 (✅ 2026-11-01). WP-1992's non-goals leave out "the
-allowed-subspace function (N-W2's second half)". This WP is that half, named N-W2b on
+allowed-subspace function" (the chunk's second half). This WP is that half, proposed on
 #678 (2026-12-17, ask 2). It was cut by the contributor as owner of the machinery
 (Michael Gaultois's ruling, 2026-12-17), under the 2026-10-08 rule of one WP per chunk.
 No open WP owns it. WP-1418's `### Inherited` records the M-11a/M-11b split (decided
@@ -33,7 +33,7 @@ No open WP owns it. WP-1418's `### Inherited` records the M-11a/M-11b split (dec
 relative phases between orbits that the k → −k operations relate. CaFe₄As₃ was refined
 with 7 parameters where the superspace group allows 4 (Perez-Mato et al. 2012, Table 4).
 The constraint is the group's, so a refinement has to read it from the operators. The
-first moment number from an incommensurate fit needs this builder and N-W5.
+first moment number from an incommensurate fit needs this builder and the magnetic Fourier structure factor.
 
 **Files:** two new modules and the tests, plus one section in
 `docs/docs/theory/superspace.md`. The builder is `src/rietx/crystallography/superspace/constraints.py`.
@@ -71,7 +71,7 @@ has odd harmonics only, and a polar or scalar kind has even harmonics only (Pere
 patterns of one site can be complementary component by component: on Wyckoff 4b of Stokes & Campbell (2022), Fig. 4, D has
 (cos, sin) = (0, s), (c, 0), (0, s) where M has (c, 0), (0, s), (c, 0).
 
-**Arithmetic.** τ, ε and H_R are exact (N-W1's `Fraction` operators), but cos 2πnc and
+**Arithmetic.** τ, ε and H_R are exact (`superspace.operators` keeps them as `Fraction`s), but cos 2πnc and
 H_R·r on a general position are real. So the nullspace needs a rank cut. Reuse an
 audited cut whose evidence covers this use (`incommensurate.LINE_ATOL` is tier 1, and
 its row says "nothing else reads it"). Otherwise add a new row at its honest tier with
@@ -84,18 +84,18 @@ the caller names is refused. An irrep is identified by its characters, never by 
 (rietx's labels need not be ISODISTORT's mY1 or mLD1).
 
 **The candidate list is rule 1's second kind** (DESIGN-RULES): it enumerates the groups
-and their counts, and it carries no `.best`. Absences and a score belong to N-W10.
+and their counts, and it carries no `.best`. Absences and a score belong to candidate scoring, a later chunk of #678.
 
 **Tier of the rules it adds:** physics only (symmetry). At most one numeric cut, audited
 as above. This is verification against published symmetry tables, an exact identity
 (DESIGN-RULES rule 2). No measurement is involved, so the topic ships *not yet
-validated*. Validation is N-W5's, on a refined moment.
+validated*. Validation is the magnetic structure factor's, on a refined moment.
 
 **Licensing:** papers only (#678 § Prior art). The ISO(3+d)D tables forbid
 redistribution, so the tests pin published cases and ship no table.
 
-**What reads it:** N-W4b (the waves on `Atom`, wired to these bases) and N-W5 (the
-magnetic Fourier structure factor). The rank-generic form is what a later (3+d)D
+**What reads it:** The waves on `Atom` (wired to these bases) and the
+magnetic Fourier structure factor. The rank-generic form is what a later (3+d)D
 operator list would feed (#2330), and nothing here builds d > 1.
 
 ### Inherited
@@ -103,13 +103,13 @@ operator list would feed (#2330), and nothing here builds d > 1.
 ## Non-goals
 
 - The schema (`Phase.modulation`, waves on `Atom`, the refusal of a declared wave the
-  group forbids): N-W4a and N-W4b. This WP returns an empty basis, and refusing by name
-  is N-W4b's.
-- The structure factors (N-W5, N-W6), the class function (#678's A4, `magnetic/isotropy.py`)
+  group forbids), which is the modulation schema's. This WP returns an empty basis, and refusing by name
+  is that schema's.
+- The structure factors (magnetic and nuclear), the class function (#678's A4, `magnetic/isotropy.py`)
   and the forward seam (WP-2380).
 - n = 0, the average structure, whose constraints are `wyckoff`'s; a cone's uniform
-  component is N-W5's.
-- Absences, scoring or ranking the candidates (N-W10); more than one modulation vector
+  component is the magnetic structure factor's.
+- Absences, scoring or ranking the candidates; more than one modulation vector
   (#2330); crenel, sawtooth, ADP or rotation waves.
 
 ## Tasks
@@ -179,13 +179,13 @@ refused.
   (2025). *Acta Cryst.* B**81**, 37–46. https://doi.org/10.1107/S2052520624011053
 - Manuel, P. et al. (2010). *Phys. Rev. B* **81**, 184402 (the 7-parameter CaFe₄As₃ model).
   https://doi.org/10.1103/PhysRevB.81.184402
-- Issues #678 (N-W2, asks of 2026-12-17), #258, #2330.
+- Issues #678 (the asks of 2026-12-17), #258, #2330.
 
 ## Handover log
 
 - **2026-12-17** — created by the contributor, as owner of the machinery, from #678's
-  N-W2 row and the 2026-12-17 post (the N-W2b row and ask 2). A reader now has the half
-  of N-W2 that WP-1992 left out written down: the builder that turns a superspace group
+  superspace row and the 2026-12-17 post (ask 2). A reader now has the half
+  of that row that WP-1992 left out written down: the builder that turns a superspace group
   into the Fourier coefficients a site may carry, with six published cases that can fail.
   No open WP owns it: WP-1992 (✅) left it out by name, and WP-1418's Inherited entry
   records the M-11 split, not the build. Checked against `main` at `dce392764`: no
@@ -196,3 +196,11 @@ refused.
   so row 3 is amended and a ¼-shift row (7) added, since no printed P4 or P6₃ table was
   held. `kind` takes `magnetic`, `displacive` and `occupational`, following
   `ORDER_PARAMETER_KINDS`. Next: Yue's answer to #678 ask 2, then the draft leaves draft.
+- **2026-12-23** — the two numbers the builder chose are recorded here, and both are tagged in
+  `superspace/constraints.py`; their evidence is in their `_audit.py` rows (tier 1 each).
+  `PROJECTOR_RANK_CUT` = 0.5: the stabiliser's Reynolds projector is idempotent, so any cut
+  between 0 and 1 returns the same subspace. `incommensurate.LINE_ATOL` was not reused, because
+  its evidence measures a different matrix. `BASIS_ZERO_TOL` = 1e-9: the zero test of the
+  reduction to row-echelon form, the value `representation.order_parameter._rref` uses. A
+  magnitude-ratio pivot rule was tried first and dropped: it returned two bases for one span.
+  Also on this date, #2470 takes these two WP files over from draft #2333.

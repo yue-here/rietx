@@ -115,6 +115,8 @@ WAVE_KINDS = ("magnetic", "displacive", "occupational")
 #: are ≥ 1 and its zero ones are rounding; any cut strictly between does the
 #: same.  The measured gap is in ``_audit.py``'s row and asserted by
 #: ``tests/test_superspace_constraints.py::test_the_projector_rank_cut_sits_in_a_gap``.
+#: *(Chosen: WP-2381, 2026-12-23 — a cut inside the idempotent's gap, over
+#: reusing ``incommensurate.LINE_ATOL``, measured on another matrix)*
 PROJECTOR_RANK_CUT = 0.5
 
 #: Zero test of the row reduction that puts the allowed basis in reduced
@@ -127,6 +129,8 @@ PROJECTOR_RANK_CUT = 0.5
 #: zero moves the chosen basis, never the span.  The measured gap is in
 #: ``_audit.py``'s row, asserted by the same test as :data:`PROJECTOR_RANK_CUT`.
 #: The value is that of ``representation.order_parameter._rref``'s zero test.
+#: *(Chosen: WP-2381, 2026-12-23 — ``_rref``'s value with partial pivoting,
+#: over a magnitude-ratio pivot rule that returned two bases for one span)*
 BASIS_ZERO_TOL = 1e-9
 
 

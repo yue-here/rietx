@@ -2,8 +2,9 @@
 
 Milestone: unscheduled · Status: 🔄 2026-12-17 — claimed by @mustachefeeling; the build opens next as its own draft PR off `main`, bit-identical on every fixture
 Track: Data and metadata in, a structure out
-Depends on: — (main only; 1993 soft, N-W3b's (h k l m) rows (#2300) are the first real-q rows the block will carry)
-Priority: P3 2026-12-17 — library machinery with a contributor building it; N-W4a/b, N-W5 and N-W6 wait on it, and the modulated track stays behind ROADMAP § v2+
+Depends on: — (main only; 1993 soft, its (h k l m) rows (#2300) are the first real-q rows the block will carry)
+Priority: P3 2026-12-17 — library machinery with a contributor building it; the modulation schema and both modulated structure factors of #678
+wait on it, and the modulated track stays behind ROADMAP § v2+
 
 ## Goal
 
@@ -18,15 +19,17 @@ appears on its own row and nowhere else.
 
 ## Context
 
-**Why this WP exists.** On #678 (2026-10-08) the maintainer ruled that "N-W4 onward
-wait for the magnetic forward seam", and no file on `main` defines that seam. The
+**Why this WP exists.** On #678 (2026-10-08) the maintainer ruled that every chunk from the
+modulation schema onward waits "for the magnetic forward seam", and no file on `main` defines that seam. The
 definition was proposed on #678 on 2026-10-20 ("one hook per phase that contributes
 extra reflection rows together with its own F² callable") and corrected there on
 2026-12-17 in two ways:
 
 1. **Every reflection row of the phase, not the satellite rows alone.** A displacive
-   modulation lowers the main reflections as well as adding satellites (N-W6), and a
-   cone's uniform moment adds magnetic intensity to them (N-W5). A hook on satellite
+   modulation lowers the main reflections as well as adding satellites (the nuclear
+   modulated structure factor), and a
+   cone's uniform moment adds magnetic intensity to them (the
+   magnetic Fourier structure factor). A hook on satellite
    rows alone would have to be re-cut by the nuclear structure factor. So the block
    carries every row, labelled by its harmonic index (0 on a main reflection), with one
    contribution per scattering kind. Each contribution owns any coherent sum within its
@@ -35,7 +38,7 @@ extra reflection rows together with its own F² callable") and corrected there o
    nuclear by default, a satellite family, or WP-1343's separate magnetic family where
    that is active. The slot cannot simply point at WP-1343's family. On `main` that
    family is built only in a Rietveld fit with a moment model (`CompiledModel.mag_split`),
-   while the profile rung (#1452, N-W4a) is a Pawley fit whose satellites are often
+   while the profile rung (#1452) is a Pawley fit whose satellites are often
    nuclear.
 
 Cut by the contributor as owner of the machinery (Michael Gaultois's ruling,
@@ -100,14 +103,14 @@ is built at stage compile and never changes during a least-squares run); fp64; n
 pydantic in the hot loop; a frozen numpy constant is never put on the left of an
 operator against a θ-derived value (`_nuclear_mask` already lifts it); and "an
 analytic Jacobian branch claims what one parameter *name* reaches". The stub in the
-acceptance is constant in θ, so it adds no column. A θ-dependent contribution (N-W5,
-N-W6) brings its own derivative, or declares its reach so that `_column_extras` routes
+acceptance is constant in θ, so it adds no column. A θ-dependent contribution (a modulated
+structure factor) brings its own derivative, or declares its reach so that `_column_extras` routes
 it to the whole-model FD column, in its own WP.
 
 **A declared name is a claim** (WP-1076). The width slot's vocabulary holds only the
 members `main` writes: the phase's family, and WP-1343's magnetic family where
-`mag_split` holds. A satellite family enters with the WP that builds it (N-W4a or
-N-W8), never before its writer exists.
+`mag_split` holds. A satellite family enters with the WP that builds it (the profile-only
+rung or the satellite widths), never before its writer exists.
 
 **Tier of the rules it adds:** none. No diagnostic code, no module-level number, no
 default at a `DEFAULT_SEATS` seat, no record field and no `suggestion=` site. If the
@@ -116,21 +119,21 @@ refactor moves an existing module-level number, its row's name moves in
 is a refactor that must reproduce every number, which is verification (DESIGN-RULES
 rule 2), and it needs no validation reference.
 
-**What it unblocks.** N-W4a (a profile-only `Phase.modulation`; Pawley rows at a real
-q read the harmonic label and the width slot), N-W4b (the waves on `Atom`), N-W5 (the
-magnetic Fourier structure factor, a magnetic contribution) and N-W6 (the nuclear
-modulated structure factor, the nuclear contribution's second form). Each plugs in as
+**What it unblocks.** The profile-only rung of #678 (a profile-only `Phase.modulation`; Pawley rows at a real
+q read the harmonic label and the width slot), the waves on `Atom`, the
+magnetic Fourier structure factor (a magnetic contribution) and the nuclear
+modulated structure factor (the nuclear contribution's second form). Each plugs in as
 a contribution, so neither the row list nor `compile_model`'s branches are re-cut.
 
 ### Inherited
 
 ## Non-goals
 
-- Any structure factor at a satellite: N-W5 (magnetic) and N-W6 (nuclear). Satellites
+- Any structure factor at a satellite, magnetic or nuclear. Satellites
   still contribute exactly zero after this WP.
 - `Phase.modulation`, waves on `Atom`, a real-q row source, and any change to a schema
-  or the history format (N-W4a, N-W4b; N-W3b's rows are #2300).
-- A satellite width family, or any width that depends on the harmonic (N-W4a, N-W8).
+  or the history format (the profile-only rung and the waves; the real-q rows are #2300).
+- A satellite width family, or any width that depends on the harmonic.
 - A traced twin of the magnetic term; a bank (`forward_tof.py`, #1868's T-6, and #362's
   accessor seam).
 - A change of behaviour in `refuse_moment_model_with_k`, `MAGNETIC_SOURCE_KINDS` or
@@ -196,7 +199,7 @@ The fast suite runs once, on the final tree (`tests/CLAUDE.md` § Running).
 
 ## References
 
-- Issue #678: the 2026-10-08 ruling (N-W4 onward waits for the seam), the 2026-10-20
+- Issue #678: the 2026-10-08 ruling (the modulation chunks wait for the seam), the 2026-10-20
   definition and the 2026-12-17 corrections; issues #258, #1452, #2330.
 - WP-1326, WP-1327 and WP-1343 (the tracks and the width family the block joins).
 - No paper: the WP adds no physics.
@@ -205,7 +208,7 @@ The fast suite runs once, on the final tree (`tests/CLAUDE.md` § Running).
 
 - **2026-12-17** — created by the contributor, as owner of the machinery, from the
   definition on #678 with its two corrections of 2026-12-17. A reader now has the seam
-  N-W4 onward waits for written down as a WP, with a scope (two source files, no schema,
+  the modulation chunks wait for written down as a WP, with a scope (two source files, no schema,
   no public name), an acceptance that can fail both ways, and what it unblocks. No open
   WP owns the seam: WP-1326 and WP-1327 built the two tracks it joins, WP-1343 the
   family it reads, and WP-1993 the rows rather than their intensity. Checked against
@@ -228,6 +231,6 @@ The fast suite runs once, on the final tree (`tests/CLAUDE.md` § Running).
   every test that makes the same calls on both trees, and with `RIETX_COMPILED=0` identical on all
   125 tests. The two follow-ups left open by round 2 are the decision-number citations in
   `forward.py` and `test_forward_seam.py` (text only, taken out in a separate PR) and this entry.
-  Skill: none, since no user-facing name changed. Next: N-W4a/b, N-W5 and N-W6 build on the seam; a
+  Skill: none, since no user-facing name changed. Next: the modulation schema and both modulated structure factors build on the seam; a
   contribution that reads anything beyond the structural columns owes the memo and the Jacobian
   dispatch described in `RowContribution`'s docstring.
