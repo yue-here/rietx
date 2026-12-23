@@ -10383,11 +10383,11 @@ class Refinement:
             return self._evaluated(data, mode, two_theta_limits).reflection_table()
         if mode is not None:
             raise ValueError(
-                "reflection_table(mode=...) needs a pattern to evaluate on, "
-                "ref.reflection_table(data, mode=...), or a range, "
-                "ref.reflection_table(mode=..., two_theta_limits=(low, high)). "
-                "With no argument the rows are the last fit's, under its own "
-                "mode.")
+                "reflection_table(mode=...) with no range would need the pattern "
+                "to evaluate on: ref.reflection_table(data, mode=...). A range "
+                "is listed with ref.reflection_table(mode=..., "
+                "two_theta_limits=(low, high)). With no argument the rows are "
+                "the last fit's, under its own mode.")
         if self._model is None or self.result_ is None:
             raise RuntimeError(
                 "reflection_table() with no argument lists the last fit's "
