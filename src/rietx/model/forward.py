@@ -319,6 +319,10 @@ def moving_position_families(moving_paths: set[str] | None, ip: int,
     """
     if moving_paths is None:
         return None
+    if any(p.startswith(f"phases.{ip}.modulation.") for p in moving_paths):
+        # a modulation's λ moves each satellite by its own order and direction
+        # (WP-2416), a shape no family below has, so no claim is made
+        return None
     out = []
     if "instrument.zero_shift" in moving_paths:
         out.append("zero")

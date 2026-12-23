@@ -122,7 +122,7 @@ def test_the_vectors_are_stored_as_a_list():
 
 def test_the_satellite_orders_have_no_default():
     v = ModulationVector(line="(0,0,γ)", lambdas=[rx.Parameter(value=0.3)])
-    with pytest.raises(ValidationError, match="satellite_orders"):
+    with pytest.raises(ValidationError, match=r"satellite_orders is required.*\(1, 2\)"):
         Modulation(vectors=[v])
     for bad in ((0,), (), (-1,), (1.5,), (True,), None):
         with pytest.raises(ValidationError, match="positive integers"):
@@ -219,13 +219,17 @@ def test_every_preset_cell_stage_frees_the_vector_with_the_cell():
     assert LAM_PATH in [e.path for e in table.entries]
     from rietx.strategy.staged import RefinementPlan
 
-    n = 0
-    for plan in (RefinementPlan.mccusker_default(), RefinementPlan.pawley_default()):
-        for stage in plan.stages:
-            if stage.name == "cell":
-                n += 1
-                assert any(fnmatchcase(LAM_PATH, g) for g in stage.turn_on), plan
-    assert n >= 2
+    presets = [getattr(RefinementPlan, n) for n, f in vars(RefinementPlan).items()
+               if isinstance(f, classmethod) and not n.startswith("_")]
+    cells = []
+    for preset in presets:
+        try:
+            cells += [s for s in preset().stages if s.name == "cell"]
+        except TypeError:       # a constructor that needs an argument is no preset
+            continue
+    assert len(cells) >= 7
+    for stage in cells:
+        assert any(fnmatchcase(LAM_PATH, g) for g in stage.turn_on), stage
 
 
 def _planted(gamma_true=GAMMA, seed=7):
@@ -259,7 +263,7 @@ def test_pawley_recovers_a_planted_q_offset(offset):
     c = next(r for r in result.parameters if r.path == "phases.0.cell.c")
     assert abs(c.value - CELL[2]) < 4.0 * c.stderr
     text = ref.summary(deliverable="cell")
-    assert LAM_PATH in text and "minimum found" in text
+    assert LAM_PATH in text and "minimum this fit found" in text
     from rietx.viz.plots import plot_result
 
     OUTPUT.mkdir(parents=True, exist_ok=True)
@@ -331,10 +335,32 @@ def test_only_pawley_intensities_fit_a_modulated_phase(mode):
             ("evaluate", lambda: ref().evaluate(_pattern(), mode=mode))):
         with pytest.raises(ValueError, match=f"^{verb}: .*mode='pawley'"):
             call()
+    with pytest.raises(ValueError, match="^suggest: "):
+        ref().suggest(_pattern(), mode=mode)
     for verb, call in (("predict", lambda: ref().predict(np.arange(10.0, 60.0, 0.05))),
                        ("reflection_table", lambda: ref().reflection_table(_pattern()))):
         with pytest.raises(ValueError, match=f"^{verb}: "):
             call()
+
+
+def test_an_explicit_mode_decides_the_reflection_table():
+    """The guard reads the mode the call names, not the one the object was born with."""
+    ref = Refinement(rx.Structure(phases=[_phase(_mod())]), _instrument(), history=False)
+    rows = ref.reflection_table(_planted(), mode="pawley")
+    assert any(r.satellite_order for r in rows)
+    ref.fit(_planted(), mode="pawley")
+    with pytest.raises(ValueError, match="^reflection_table: "):
+        ref.reflection_table(_planted(), mode="rietveld")
+
+
+def test_a_free_vector_is_sized_as_a_position_that_moves():
+    """A stage freeing λ alone was sized as if no peak could move, and clipped the
+    satellites it moved."""
+    from rietx.model.forward import moving_position_families
+
+    assert moving_position_families({"phases.0.scale"}, 0, "debye_scherrer") == ()
+    assert moving_position_families({LAM_PATH}, 0, "debye_scherrer") is None
+    assert moving_position_families({LAM_PATH}, 1, "debye_scherrer") == ()
 
 
 def test_a_modulated_pawley_phase_fits_beside_a_rietveld_one():
@@ -357,10 +383,15 @@ def test_a_held_table_on_a_modulated_phase_names_the_modulation():
     assert "magnetic" not in str(exc.value)
 
 
-@pytest.mark.parametrize("value", [0.0, 1.0, -2.0])
-def test_a_vector_on_the_lattice_is_refused_where_it_is_declared(value):
-    with pytest.raises(ValidationError, match="sit on a main reflection"):
-        _phase(_mod(value))
+@pytest.mark.parametrize("value, orders", [(0.0, (1,)), (1.0, (1, 2)), (-2.0, (1,)),
+                                           (0.5, (2,)), (1 / 3, (3, 6))])
+def test_a_vector_that_puts_every_satellite_on_a_main_line_is_refused(value, orders):
+    with pytest.raises(ValidationError, match="on a main reflection"):
+        _phase(_mod(value, orders=orders))
+
+
+def test_a_vector_with_one_order_between_the_main_lines_is_kept():
+    assert _phase(_mod(0.5, orders=(1, 2))).modulation.satellite_orders == (1, 2)
 
 
 def test_the_lattice_is_the_centred_one():
@@ -374,7 +405,7 @@ def test_the_lattice_is_the_centred_one():
 def test_a_value_edited_onto_the_lattice_is_refused_at_the_compile():
     phase = _phase(_mod())
     phase.modulation.vectors[0].lambdas[0].value = 1.0
-    with pytest.raises(ValueError, match="a vector of the reciprocal lattice"):
+    with pytest.raises(ValueError, match="on a main reflection"):
         compile_model(rx.Structure.model_construct(phases=[phase]), _instrument(),
                       _pattern(), mode="pawley")
 

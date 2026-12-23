@@ -11,8 +11,9 @@ The stored form (ruled on yue-here/rietx#678, 2026-12-22)
 * :class:`Modulation` holds a **list** of :class:`ModulationVector`\\ s, as the
   msCIF ``_cell_wave_vector`` loop does.  **More than one is refused by name**
   (``MODULATION_MORE_THAN_ONE_VECTOR``): nothing in rietx computes the mixed
-  satellites q1 ± q2.  Two vectors that a parent operation relates are one
-  vector, whose star the reflection list generates.
+  satellites q1 ± q2.  Domains that each carry one vector of a star are one
+  vector here, whose star the reflection list generates; one crystal carrying
+  two has mixed satellites as well, and is what the refusal is about.
 * A vector is a declared line, q = q_r + Σ_j λ_j f_j, with q_r exact and the
   f_j integer directions (:class:`~rietx.crystallography.superspace.
   ModulationVector`), and one :class:`~rietx.schemas.common.Parameter` λ_j per
@@ -81,7 +82,9 @@ class ModulationVector(Base):
 
     ``lambdas`` holds one :class:`~rietx.schemas.common.Parameter` per free
     direction, in the order of the line's free directions:
-    ``Parameter(value=0.2496, vary=True)`` refines it.
+    ``Parameter(value=0.2496, vary=True)``.  The cell stage of every preset
+    plan refines it with the cell, whatever its ``vary``, as it does a cell
+    length; :meth:`~rietx.Refinement.hold` keeps it fixed.
     """
 
     line: str
@@ -163,8 +166,9 @@ def _refuse_a_second(vectors) -> None:
                 f"{len(vectors)} modulation vectors, and one is supported. The "
                 "mixed satellites q1 ± q2 that a second vector brings are not "
                 "computed. If a symmetry operation of the phase relates the "
-                "vectors, declare one of them: the reflection list generates "
-                "the satellites of every arm"))
+                "vectors and the pattern shows no satellite at q1 ± q2, as "
+                "from domains that each carry one, declare one of them: the "
+                "reflection list generates the satellites of every arm"))
 
 
 class Modulation(Base):
@@ -183,6 +187,16 @@ class Modulation(Base):
 
     vectors: list[ModulationVector]
     satellite_orders: tuple[int, ...]
+
+    @model_validator(mode="before")
+    @classmethod
+    def _orders_are_declared(cls, data):
+        if isinstance(data, dict) and "satellite_orders" not in data:
+            raise ValueError(
+                "Modulation: satellite_orders is required: the orders |m| whose "
+                "satellites H ± m·q become reflections, such as (1,) or (1, 2). It "
+                "has no default, because it is chosen per pattern")
+        return data
 
     @field_validator("vectors", mode="before")
     @classmethod
@@ -217,10 +231,13 @@ class Modulation(Base):
 
 
 def refuse_lattice_vector(phase) -> None:
-    """Refuse a q that is a vector of the phase's reciprocal lattice.
+    """Refuse a q whose every declared satellite is on the reciprocal lattice.
 
-    Every satellite would then sit on a main reflection, whatever its order, so
-    no profile separates the two.  Asked where the phase is built and again
+    Every satellite H ± m·q would then sit on a main reflection, so no profile
+    separates the two: q on the lattice at any order, or q = ½ where order 2
+    alone is declared.  Where one declared order is off the lattice, that order
+    still carries q, and the fit reports the coinciding rows as overlapped.
+    Asked where the phase is built and again
     where its rows are, because a value can be edited in between.  The lattice
     is the centred one: on a C cell (1, 0, 0) is no lattice vector.
     """
@@ -230,16 +247,20 @@ def refuse_lattice_vector(phase) -> None:
     from ..crystallography.symmetry import resolve_group
 
     vec = phase.modulation.vector
+    orders = phase.modulation.satellite_orders
     q = [float(x) for x in vec.q()]
-    if not all(x.is_integer() for x in q):
+    multiples = [[m * x for x in q] for m in orders]
+    if not all(x.is_integer() for mq in multiples for x in mq):
         return
     group = resolve_group(phase.space_group, phase.symmetry_operations)
-    if equivalent_kvectors(group, tuple(Fraction(x) for x in q), (0, 0, 0)):
+    if all(equivalent_kvectors(group, tuple(Fraction(x) for x in mq), (0, 0, 0))
+           for mq in multiples):
         raise ValueError(
             f"phase {phase.name!r}: the modulation on {vec.line} has "
-            f"q = ({', '.join(f'{x:g}' for x in q)}), a vector of the reciprocal "
-            "lattice, so every satellite would sit on a main reflection. Give the "
-            "free component a value off the lattice, such as 0.31 on (0,0,γ)")
+            f"q = ({', '.join(f'{x:g}' for x in q)}), which puts every satellite of "
+            f"satellite_orders={orders} on a main reflection, so no fit can separate "
+            "them. Give the free component another value, such as 0.31 on (0,0,γ), or "
+            "declare an order that falls between the main reflections")
 
 
 def check_phase_modulation(phase) -> None:
@@ -247,8 +268,8 @@ def check_phase_modulation(phase) -> None:
 
     * ``MODULATION_WITH_PROPAGATION_VECTOR``: beside
       ``Phase.propagation_vector``, the commensurate k hypothesis on the
-      nuclear cell (WP-1326).  Both would put satellites on one reflection
-      list with nothing to reconcile them.
+      nuclear cell (WP-1326).  One order label m serves a row, so the
+      satellites of k would be placed at H + m·q.
     * Beside a moment model (``magnetic_symmetry``): the satellites would need
       a magnetic structure factor for the modulation, which is not built.
     * A q on the reciprocal lattice (:func:`refuse_lattice_vector`).
@@ -261,8 +282,8 @@ def check_phase_modulation(phase) -> None:
             code="MODULATION_WITH_PROPAGATION_VECTOR", level="error", message=(
                 f"phase {phase.name!r} declares "
                 f"propagation_vector = ({', '.join(phase.propagation_vector)}) and a "
-                f"modulation on {mod.vector.line}. Both would put satellites on one "
-                "reflection list with nothing to reconcile them. Keep "
+                f"modulation on {mod.vector.line}. One order label serves both, so the "
+                "satellites of k would be drawn at the positions of q. Keep "
                 "propagation_vector for a commensurate k with no refinable part, or "
                 "the modulation for a q that refines"))
     if getattr(phase, "magnetic_symmetry", None) is not None:

@@ -2260,18 +2260,19 @@ ROWS: tuple[Row, ...] = (
                   "fractions are then the uncorrected ones; gates nothing")),
     Row("MODEL_FAR_FROM_DATA", "code"),
     Row("MODULATION_MORE_THAN_ONE_VECTOR", "code", tier=1, ambiguity=1,
-        evidence=("arithmetic: no code computes the mixed satellites q1 ± q2 of a "
+        evidence=("not built: no code computes the mixed satellites q1 ± q2 of a "
                   "second vector, so a (3+2)D phase would be drawn without them; fires "
                   "on any second vector, in the list or by a two-bracket line "
                   "(tests/test_modulation.py)"),
         response="error",
-        responds=("declare one vector; two arms of one star are one vector, whose "
-                  "star the reflection list generates"),
+        responds=("declare one vector where the pattern shows no satellite at q1 ± q2 "
+                  "(domains that each carry one arm of a star); where it does, the "
+                  "phase cannot be fitted whole yet"),
         scope=("all",)),
     Row("MODULATION_WITH_PROPAGATION_VECTOR", "code", tier=1, ambiguity=1,
-        evidence=("arithmetic: a propagation vector and a modulation would put two "
-                  "satellite sets on one reflection list with nothing to reconcile "
-                  "them; fires when a phase declares both "
+        evidence=("arithmetic: one order label m serves both satellite sets, so the "
+                  "satellites of k would be placed at H + m·q; fires when a phase "
+                  "declares both "
                   "(tests/test_modulation.py)"),
         response="error",
         responds=("keep propagation_vector for a commensurate k with no refinable part, "

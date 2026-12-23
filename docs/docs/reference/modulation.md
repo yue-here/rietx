@@ -27,7 +27,9 @@ result = rx.Refinement(rx.Structure(phases=[phase]), instrument).fit(data, mode=
 | `ModulationVector.q` | q at those values, in reciprocal lattice units |
 | `ModulationVector.vector` | the line as a superspace `ModulationVector` |
 
-Each free component is a parameter, `phases.0.modulation.vectors.0.lambdas.0` for the first, and the cell stage of every preset plan refines it.
+Each free component is a parameter, `phases.0.modulation.vectors.0.lambdas.0` for the first.
+The cell stage of every preset plan refines it, as it refines the cell lengths, whatever its `vary` flag says.
+To fit with a known q, call `Refinement.hold("phases.0.modulation.vectors.0.lambdas.0")` first.
 Theory: {ref}`sec-refined-modulation`.
 
 A phase declares either a modulation or a `Phase.propagation_vector`, [never both](diagnostics-refinement.md#modulation_with_propagation_vector).
@@ -40,7 +42,7 @@ Intensities taken from the structure are zero on every satellite, so nothing wou
 Le Bail leaves q near its starting value: on a synthetic pattern it ended 2 to 11 esd from the true value, on the side it started from, where Pawley ended within 1 esd.
 To fit the phase beside Rietveld phases, set its `intensities` to `"pawley"`.
 
-A q on the reciprocal lattice is refused, because its satellites would sit on the main reflections.
+A q that puts every declared satellite on a main reflection is refused, such as 1 on `(0,0,γ)`.
 So are a phase with moments, a peak equation, a time-of-flight bank, a change of setting and `solve_magnetic`.
 
 No CIF and no project file (TOPAS, FullProf, GSAS or GSAS-II) is written for a modulated phase, because the file would lose q in silence.

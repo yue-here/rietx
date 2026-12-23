@@ -33,4 +33,4 @@ read the modulus `moment.dof0`, `StageResult.held` and `moment_turned`, or
 | `HARMONIC_FRACTION` | Transfer the fitted per cent to another pattern, or read it as a property of the specimen. At `warning` level (past 15 %) do not read it as a measurement of the beam at all; the tick marks against the unfitted peaks are what to check |
 | `HARMONIC_ABSENT` | Read it as a failure of the correction. It is a *result* |
 | `HARMONIC_HELD` | Quote the harmonic fraction at all. Free `instrument.source.lines.*.weight` in a stage **after** the profile and the scale have settled |
-| `MODULATION_WITH_PROPAGATION_VECTOR`, `MODULATION_MORE_THAN_ONE_VECTOR` | Fit a `Phase.modulation` the model refused. Each is an error at construction; `rietx.help(code)` names what to declare |
+| `MODULATION_WITH_PROPAGATION_VECTOR`, `MODULATION_MORE_THAN_ONE_VECTOR` | Fit a `Phase.modulation` the model refused. Each is an error at construction; `rietx.help.explain(code)` names what to declare |

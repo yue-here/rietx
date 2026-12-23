@@ -4321,8 +4321,10 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "Phase.modulation holds one vector. A structure with two has mixed "
             "satellites at q1 ± q2 that nothing in rietx computes yet. Two vectors that "
             "a symmetry operation relates, such as (α,0,0) and (0,α,0) in a tetragonal "
-            "group, are the arms of one star: declare one, and the reflection list "
-            "generates the satellites of every arm."
+            "group, can come from domains that each carry one, or from one crystal "
+            "that carries both. If the pattern shows no satellite at q1 ± q2, declare "
+            "one, and the reflection list generates the satellites of every arm. If it "
+            "does, rietx cannot fit all of the phase's satellites yet."
         ),
     ),
     "MODULATION_WITH_PROPAGATION_VECTOR": HelpEntry(
@@ -4330,8 +4332,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "Phase.propagation_vector is the commensurate k hypothesis on the nuclear "
             "cell: satellites with no refinable position. Phase.modulation declares a "
-            "vector whose free components refine. Both on one phase would put two "
-            "satellite sets on one reflection list with nothing to reconcile them. "
+            "vector whose free components refine. One order label serves both, so on one phase "
+            "the satellites of k would be drawn at the positions of q. "
             "Keep the propagation vector for a k with no refinable part, or the "
             "modulation for a q that refines."
         ),

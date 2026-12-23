@@ -5950,6 +5950,7 @@ class Refinement:
         )
 
         mode = mode or self._mode
+        _refuse_modulation_outside_pawley(self.structure, mode, "suggest")
         limits = two_theta_limits or self._two_theta_limits
         includes = [include] if isinstance(include, str) else list(include)
         # a bare string is one pattern, as ``include`` takes it: split into
@@ -9809,7 +9810,7 @@ class Refinement:
             require_two_theta(data, "Refinement.reflection_table()",
                               instrument=self.instrument)
             _refuse_without_phases(self.structure, "reflection_table")
-            _refuse_modulation_outside_pawley(self.structure, self._mode,
+            _refuse_modulation_outside_pawley(self.structure, mode or self._mode,
                                               "reflection_table")
             return self._evaluated(data, mode, two_theta_limits).reflection_table()
         if mode is not None or two_theta_limits is not None:
@@ -10171,7 +10172,10 @@ def _modulation_lines(result: RefinementResult) -> list[str]:
     if not rows:
         return []
     return [*(f"    {p.path}: {_number(p.value, p.stderr)} r.l.u." for p in rows),
-            "      this esd is of the minimum found: another start can end in another"]
+            "      the esd is for the minimum this fit found: refit from starts either "
+            "side to look for another",
+            "      it leaves out any width the satellites have beyond the main "
+            "reflections'"]
 
 
 def _exchangeability_lines(result: RefinementResult, about: str | None = None) -> list[str]:

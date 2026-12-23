@@ -58,19 +58,27 @@ phase's reflection list, as WP-1326 merges those of a rational k, and the seam l
 order. `CompiledModulation` then makes each row's index H + m·q follow λ during a run. The set of
 rows is frozen for a stage, as every reflection list is. Every reader of a row's position (the
 peaks, the ticks, the tabulated d, the strain report) takes the index at the current λ, and a
-test fails on a new reader of the compiled one. Every preset's cell stage frees λ, which is
-kind 1: λ is a parameter the caller declared to be refined with the cell, it is listed in the
-stage's record like a cell edge, and a caller who wants it fixed holds it. No refiner who
-declares a free vector is known to want it left out.
+test fails on a new reader of the compiled one. A stage that frees λ sizes its peak windows with the uniform slack, because λ
+moves a satellite by its own order and direction.
+
+Every preset's cell stage frees λ, whatever its `vary` flag. That is the convention for a cell
+edge (Rule 5) and rietx's own choice, tier 3. A refiner can be named who would not: one with q
+known from a single crystal and a laboratory pattern with few weak satellites. `Refinement.hold`
+serves that case, the manual says so, and `StageResult.freed` records what was freed.
 
 **Only Pawley.** A fit from the structure would draw every satellite at zero. Le Bail leaves q
 near its start: on the planted pattern (three noise draws, starts from 0.304 to 0.313) it ended
 2 to 11 esd from 0.31, on the side it came from, with nothing fired, and Pawley ended within
-1 esd from every start. Both are refused by name. Lifting the second is additive, if a Le Bail
-that finds q is built.
+1 esd from every start. Both are refused by name. The first is tier 1, arithmetic, and
+nobody would want it for q. The second is a limit of this rung, which the ruling gives as Pawley
+rows, and not a claim that every refiner would refuse it: Le Bail fits of modulated phases are
+published practice (Dušek et al. 2001), and with q held the bias above does not arise. That user
+can take Pawley here. Lifting the refusal is additive.
 
-**Tiers.** Both codes are tier 1 (arithmetic) and kind 1: the input is refused, and no competent
-refiner would want the fit it describes.
+**Tiers.** Both codes are tier 1 and kind 1. A refiner may want either phase, two vectors or
+a commensurate one beside an incommensurate one, and nobody would want what this code would draw
+for it: the first without its mixed satellites, the second with k's satellites at q's positions.
+A q that puts every declared satellite on a main reflection is refused on the same ground.
 
 **Reference.** None exists that verifies or validates a refined q on real data: a published q is
 another program's answer under another protocol. The arithmetic is verified by a planted q
@@ -132,4 +140,19 @@ with the cell, and every fixture that declares no modulation is bit-identical.
 
 - **2026-12-22** — A phase can now carry a real modulation vector, and a Pawley fit refines it
   with the cell. Before this, rietx placed satellites only at a rational k that could not move.
-  HANDOVER
+
+  *Done.* The stored form, the rows, the λ parameter, the refusals, the manual page and the tests.
+  Built first on the seam's branch with the waves, then cut down to what the ruling allows: no
+  wave, section, crenel, parity rule or superspace group is stored, and exact values of λ went
+  into the line.
+
+  *Measured.* The planted q (0.31, started +0.003 and −0.006 away) comes back as 0.30999(1) from
+  both sides. The two limits above, on public patterns. With Le Bail the same planted q ended 2 to
+  11 esd away.
+
+  *Gotchas.* A reflection list keeps the index q had at its compile. Five kinds of reader took d
+  from it (ticks, the reflection table, the strain report, the peak equations and some analytic
+  columns) and stayed behind when λ moved. `CompiledModel._row_index` is the one to call.
+
+  *Next.* The maintainer's review. Then a helper that scans χ² over λ, which limit 1 asks for,
+  and a satellite width, which limit 2 does. Each is its own WP.
