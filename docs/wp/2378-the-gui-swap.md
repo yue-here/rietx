@@ -780,6 +780,9 @@ npm --prefix gui test && npm --prefix gui run check
   the picked lines before the list had arrived, then waited for a button that only an unpicked pattern
   has. It waits for one of the two now, and passes.
 
+  A local merge of this branch, PR #2535 and PR #2554 gave 20403 passed, 625 skipped and 31 xfailed on the fast suite (win32, Python 3.12, `[dev]`),
+  without the browser files.
+
   *Next:* the shift lead starts no slow run for this, since nothing outside the GUI's page changed. Then
   the empty stage in § Inherited.
 
