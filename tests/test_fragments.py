@@ -740,7 +740,8 @@ def test_an_xyz_refusal_names_the_file(tmp_path):
 
 def test_an_xyz_file_that_is_not_utf8_is_refused_naming_the_file(tmp_path):
     path = tmp_path / "latin1.xyz"
-    path.write_text("1\ncaf\u00e9\nC 0 0 0\n", encoding="latin-1")
+    # bytes, so the offset is the same where text mode writes \r\n
+    path.write_bytes("1\ncaf\u00e9\nC 0 0 0\n".encode("latin-1"))
     with pytest.raises(ValueError) as err:
         fr.read_xyz(path)
     assert str(err.value) == f"{path}: not UTF-8 text (byte 0xe9 at offset 5)"
