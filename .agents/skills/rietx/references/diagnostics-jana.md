@@ -1,6 +1,6 @@
 # 7k. The Jana reader: what a Jana `.m40` file does not carry
 
-Load it when you read a Jana2006 project (`rietx.io.projects.jana`, `jana.read_jana`, `jana.to_structure`) and a `Diagnostic` came with it.
+Load it when you read a Jana98/2000 `.m50`/`.m40`/`.m41` set (`rietx.io.projects.jana`, `jana.read_jana`, `jana.to_structure`) and a `Diagnostic` came with it.
 
 *A reference file of the `rietx` skill. The body it belongs to is [`SKILL.md`](../SKILL.md); section numbers are the ones the body cites.*
 

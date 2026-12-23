@@ -4098,11 +4098,11 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         ),
     ),
     "JANA_COORDINATES_SYMMETRY_FIXED": HelpEntry(
-        title="Jana coordinate keys on a fully fixed site",
+        title="Jana coordinate keys on symmetry-fixed coordinates",
         description=(
-            "A site carries a coordinate key but sits on a fully fixed special position, "
-            "where symmetry leaves no direction to move, so its coordinates are held. "
-            "Nothing to do."
+            "A site's only coordinate keys are on coordinates its symmetry fixes, such "
+            "as any of them on an inversion centre or z at (x, y, 0). Those keys free "
+            "nothing, so the site's coordinates are held. Nothing to do."
         ),
     ),
     "JANA_KEYS_MAY_BE_IGNORED": HelpEntry(
@@ -4121,7 +4121,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "The message lists what the Jana files state that the structure does not "
             "hold: the .m50 cell, taken and held, where the .m41 states none for the "
             "phase; a stated neutron scattering length or tabulated form factor, which "
-            "rietx replaces with its own; and .m40 lines after the declared atoms. "
+            "rietx replaces with its own; extinction parameters; and .m40 lines after "
+            "the declared atoms. "
             "The model returned by the reader still has every number."
         ),
     ),
@@ -4131,8 +4132,10 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "Each number in a Jana file stands for any value within half a unit of its "
             "own last printed digit. An occupancy that lies that close to a full site is "
             "read as full, and a `U^ij` that lies that close to the form its site's "
-            "symmetry allows is moved onto it, as the CIF reader does. A value further "
-            "off is refused, naming the site. Nothing to do; the message names the sites."
+            "symmetry allows is moved onto it, as the CIF reader does. Further off, a "
+            "tensor or an occupancy above full is refused, naming the site, and an "
+            "occupancy below full is read as a partial site. Nothing to do; the message "
+            "names the sites."
         ),
     ),
     "JANA_REFINE_KEY_MERGED": HelpEntry(

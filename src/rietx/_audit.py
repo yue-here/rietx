@@ -2148,21 +2148,27 @@ ROWS: tuple[Row, ...] = (
         evidence=("warning; a record of what a read did not carry: the .m50's REFINE "
                   "section states equation/restric/fixed/keep commands (Jana98 manual "
                   "p. 224), which the reader keeps on JanaModel.constraints and applies "
-                  "to no vary flag; fires exactly when one is present and diagnostics= "
-                  "is passed; acts on nothing"),
+                  "to no vary flag; a command is found whole, extended or abbreviated, "
+                  "anywhere on its line (two letters only where a line starts), so a line "
+                  "that is no constraint can be listed and one that is cannot be missed "
+                  "for its spelling; fires when one is found and diagnostics= is passed; "
+                  "acts on nothing (test_a_constraint_is_reported_wherever_and_however_"
+                  "it_is_written)"),
         response="warning",
         responds=("tie or hold the coordinates, occupancies or ADPs the listed "
                   "commands name before comparing them with the Jana run's"),
         scope=("all",)),
     Row("JANA_COORDINATES_SYMMETRY_FIXED", "code", tier=1, ambiguity=1,
-        evidence=("info; fires when sites carry coordinate keys but sit on fully fixed "
-                  "special positions (the coordinate_basis is empty), where the "
-                  "coordinates are held; the same reading as "
-                  "GSAS_EXP_COORDINATES_SYMMETRY_FIXED "
-                  "(test_the_structure_carries_occupancy_symmetry_and_flags, Pbam 2a)"),
+        evidence=("info; fires when a site's coordinate keys are only on components its "
+                  "symmetry fixes (no row of coordinate_basis moves a keyed component), "
+                  "where the coordinates are held: every key of a fully fixed position, "
+                  "the same reading as GSAS_EXP_COORDINATES_SYMMETRY_FIXED "
+                  "(test_the_structure_carries_occupancy_symmetry_and_flags, Pbam 2a), "
+                  "and a key on z alone at (x, y, 0) "
+                  "(test_keys_only_on_a_symmetry_fixed_component_free_nothing, Pbam 4g)"),
         grounds='Site symmetry fixes it.',
         response='info',
-        responds='nothing, the key cannot refine anything on a fixed position'),
+        responds='nothing, a key on a fixed coordinate cannot refine anything'),
     Row("JANA_KEYS_MAY_BE_IGNORED", "code", tier=1, ambiguity=1,
         evidence=("warning; a reading rule from the format's documentation: the "
                   "Jana98 manual states that REFINE in automatic mode ignores the .m40 "
@@ -2179,7 +2185,9 @@ ROWS: tuple[Row, ...] = (
         evidence=("info; a record of what a build did not carry and that differs "
                   "from file to file: a phase the .m41 gives no cell (the .m50 cell "
                   "taken and held), a stated fneutron or formtab (rietx computes its "
-                  "own scattering factors), and .m40 lines after the declared atoms; "
+                  "own scattering factors), nonzero or keyed extinction parameters "
+                  "(test_nonzero_extinction_is_reported_not_carried), and .m40 lines "
+                  "after the declared atoms; "
                   "fires only when one of them is present and diagnostics= is passed "
                   "(test_clauses_that_read_the_same_on_every_file_are_cut, "
                   "test_a_stated_form_factor_table_is_reported_not_carried); the no-.m41-cell "
@@ -2194,7 +2202,9 @@ ROWS: tuple[Row, ...] = (
         evidence=("arithmetic on the file's own digits, read off each token as "
                   "cif._printed_half does (no print width assumed): an ai whose "
                   "occupancy (ai x the site's symmetry order) lies within half a unit "
-                  "of its last digit times that order of a full site is read as full, "
+                  "of its last digit times that order of a full site is read as full (never a "
+                  "printed zero, which is an absent atom: "
+                  "test_an_ai_printed_zero_is_an_absent_atom), "
                   "and a U^ij within the same box of its site's allowed form is moved "
                   "onto it (cif._project_printed_adps' rule, CIF_ADP_SYMMETRY_PROJECTED); "
                   "an ai more than the box above full is refused, one further below full is read "
@@ -2205,8 +2215,9 @@ ROWS: tuple[Row, ...] = (
                   "test_a_build_says_each_kind_under_its_own_code (Fm-3m 4a, ai "
                   "0.020833 x 48 = 0.999984)"),
         grounds=("Arithmetic: the move is no larger than the file's own rounding, so the "
-                 "value stored is one the file printed; past it the reader or the table "
-                 "refuses, naming the site."),
+                 "value stored is one the file printed; past it a tensor or an occupancy "
+                 "above full is refused, naming the site, and one below full is read as "
+                 "the partial site it states."),
         response="info",
         responds=("note which sites' ai or U^ij were read within their last printed digit; "
                   "nothing to do")),

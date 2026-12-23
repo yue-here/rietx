@@ -257,6 +257,29 @@ The shipping PR carries `Closes #147`.
 
 ## Handover log
 
+- **2026-12-23** — a defect review and `/code-review` of the whole diff, PR #1627.
+  **What it means:** statements the reader used to pass over in silence are now
+  refused by name or reported, so a set that builds is closer to the one Jana ran.
+  - *Refused now:* a nonzero overall temperature factor; two phases of one name;
+    a named `.m41` block at another phase's position; a magnetic (primed) symbol
+    and one whose group is not the operators'; a phase stating neither lattice
+    letter nor group number; a control section without its `end`; an atom the
+    header does not count; an isotropic atom stating U22..U23; an atom type with
+    no form factor here; two cell sections for one phase; key digits other than
+    0 and 1.
+  - *Reported now:* extinction parameters; a constraint that is not the first
+    command on its line, or is spelt out, cut short or run into its colon.
+  - *Read right now:* keys only on symmetry-fixed components free nothing; a key
+    on a tied cell length frees the one it follows; an `ai` printed as zero is an
+    absent atom; labels a phase cannot hold are renamed (`ATOM_LABELS_RENAMED`).
+  - *Since the first entry below:* `JANA_NOT_CARRIED` was split on 2026-11-25, so
+    the reader has seven codes, and PR #1607 has merged. The registry member now
+    waits only on the verification task above. WP-2150's tie check reaches a Jana
+    cell through the `ParameterTable` the build makes, inside the guard that
+    names the file.
+  - *Open:* a site printed within 5e-4 of a special position but not on it. Its
+    `ai` settles the atoms per cell, which the shared merge gate does not know, so
+    `SITE_TWINS_KEPT` offers an occupancy the file does not mean.
 - **2026-11-17** — review fix-ups on PR #1627 (ghostshift). An anisotropic
   tensor whose symmetry tie misses only in its last printed digit (U12 =
   U11/2 on P6₃/mmc 2c, printed 0.012347 / 0.006174) is moved onto the site's
