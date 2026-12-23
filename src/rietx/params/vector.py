@@ -232,12 +232,13 @@ def wavelength_pins(wavelength_held: list[bool],
 def check_wavelength_freedom(unpinned: list[str], n_wavelengths: int,
                              n_patterns: int, *,
                              cell_shared: bool = True) -> None:
-    """Refuse the free wavelengths whose d scale nothing pins.  Three wordings.
+    """Refuse the free wavelengths whose d scale nothing pins.  Four wordings.
 
     ``unpinned`` are the free wavelength paths :func:`wavelength_pins` left
     without a pin, spelled as the caller's own surface spells them;
-    ``n_wavelengths`` is how many wavelength rows the whole problem has and
-    ``n_patterns`` how many patterns it stacks.  Which of them is refused is
+    ``n_wavelengths`` is how many wavelengths the whole problem could free (a
+    shared one counts once, and a secondary line's, locked to line 0, not at
+    all) and ``n_patterns`` how many patterns it stacks.  Which of them is refused is
     the pin rule's answer; this function only says why, in the case's words.
 
     A powder pattern measures d = λ/(2 sin θ), which fixes only the *product*
@@ -304,11 +305,21 @@ def check_wavelength_freedom(unpinned: list[str], n_wavelengths: int,
     if not cell_shared:
         raise ValueError(
             f"{unpinned[0]} cannot vary while the cell is per-pattern and "
-            "no phase in its pattern has a held cell: λ is measurable only "
+            "no phase in its pattern has its whole cell held: λ is measurable only "
             "against a cell something has pinned, and a pattern with its own "
             "free cell is back in the single-pattern degeneracy — inside a "
             "joint fit, where it looks solved.  Share the cell (the default "
             "does), hold a standard's cell, or hold every wavelength")
+    if len(unpinned) < n_wavelengths:
+        # some other λ is held or pinned, and no free cell carries it here:
+        # the count is not what is wrong, so it is not what is said
+        raise ValueError(
+            f"{', '.join(sorted(unpinned))} cannot vary: no phase in its pattern "
+            "has its whole cell held, and no free cell links it to a pattern "
+            "whose scale is pinned, so λ and the cells it sees scale together, "
+            "an exactly flat direction.  (A phase whose scale is fixed at 0 is "
+            "not in a pattern: it pins nothing there and links nothing.)  Hold "
+            "that wavelength, or hold the cell of a standard in its pattern")
     raise ValueError(
         f"{len(unpinned)} of {n_wavelengths} wavelengths are free; hold one.  "
         "Or hold the cell of a standard in the mixture.  Across "
@@ -316,9 +327,9 @@ def check_wavelength_freedom(unpinned: list[str], n_wavelengths: int,
         "patterns of one specimen the shared cell makes N − 1 wavelengths "
         "measurable, but only because something held pins the cell's scale — "
         "free every wavelength beside every cell and the flat direction of a "
-        f"single-pattern fit is back.  Hold {sorted(unpinned)[0]} (the "
-        "convention is to hold the best-calibrated pattern's) and leave the "
-        "others free")
+        f"single-pattern fit is back.  Hold {sorted(unpinned)[0]}"
+        + (" (the convention is to hold the best-calibrated pattern's) and "
+           "leave the others free" if n_wavelengths > 1 else ""))
 
 
 def background_parameters(bkg) -> list[tuple[str, Parameter]]:
@@ -1591,6 +1602,11 @@ class ParameterTable:
         #: wavelength is refused here, in ``__init__``, like every other
         #: symmetry-of-the-problem refusal.
         self._joint = joint
+        #: phases fitted without a structure by their own declaration, whose
+        #: intensities do not carry ``Phase.scale`` (:meth:`_phase_absent`)
+        self._scale_free_phases = frozenset(
+            str(ip) for ip, ph in enumerate(structure.phases)
+            if ph.intensities == "pawley")
         self.entries: list[Entry] = []
         #: phase base path → the Stephens DOF vector of the *unit* isotropic
         #: limit (1 ppm), kept so :meth:`seed_stephens` can put a freed block
@@ -3792,12 +3808,17 @@ class ParameterTable:
     def check_wavelength_against_cell(self) -> None:
         """Refuse a free λ that nothing pins.  Called once per **solve**.
 
-        Pinned means :meth:`wavelength_pin` finds a phase whose cell has a held
-        length (:func:`wavelength_pins`, the rule with one pattern): a
-        certified standard held in the mixture pins the d scale for every other
-        phase, whose cells then refine against it (WP-2148).  With no held
-        length anywhere, λ and every cell length scale together, an exactly
-        flat direction.
+        Pinned means :meth:`wavelength_pin` finds a phase whose whole cell is
+        held (:func:`wavelength_pins`, the rule with one pattern): a certified
+        standard held in the mixture pins the d scale for every other phase,
+        whose cells then refine against it (WP-2148).  With every length free,
+        λ and the cells scale together, an exactly flat direction.
+
+        A plan's stage asks it too, once its free set has settled and before
+        it takes its own holds (``Refinement._solve_stage``).  At the solve
+        those holds are on the table, and a cell the *support* hold froze,
+        of a phase the data cannot see, would read here as a standard and
+        admit the flat direction (review of PR #1575).
 
         The condition is *dynamic* — a cumulative plan can free the cell in one
         stage and λ in a later one — so it cannot be frozen at construction,
@@ -3828,8 +3849,12 @@ class ParameterTable:
                       if ".cell." in p and p.rsplit(".", 1)[-1] in self._CELL_SUFFIXES)
         beside = (f"{lam[0]} and {cell[0]} cannot both be free"
                   if cell else f"{lam[0]} cannot be free")
+        absent = self._absent_held_phases()
+        not_here = (f" (phase {', '.join(absent)} is held but its scale is fixed "
+                    "at 0, so it is not in the pattern)" if absent else "")
         raise ValueError(
-            f"{beside}: no phase's cell is held, and d = λ/(2 sin θ) fixes "
+            f"{beside}: no phase in the pattern has its whole cell held"
+            f"{not_here}, and d = λ/(2 sin θ) fixes "
             "only the product, so scaling λ and every reciprocal lattice "
             "length together leaves every computed position unchanged — an "
             "exactly flat direction no amount of data removes.  Hold the cell "
@@ -3852,6 +3877,15 @@ class ParameterTable:
         reason (see :meth:`wavelength_pin`).  A length tied to a free one
         moves with it, so a cubic ``b`` follows ``a``.
 
+        A phase that is not in the pattern has no entry at all
+        (:meth:`_phase_absent`): no peak of it is there to measure λ against,
+        and none carries a scale to another pattern.  That is what a joint fit
+        of a standard and a sample declares by fixing the absent one's scale
+        at zero, and the time-of-flight form of this rule reads it the same
+        way (``params.multi._present``).  A phase that is declared present and
+        that the data cannot see is a different question, a reading of the
+        data (issue #1581), and still pins here.
+
         ``moving`` names columns to read as free although the table holds
         them: the run's own holds (the support hold, a collapse), which froze
         a cell the caller never held.  The fence settles before those holds,
@@ -3866,7 +3900,28 @@ class ParameterTable:
                 continue
             first.setdefault(ip, e.path)
             moves[ip] = moves.get(ip, False) or self._row_moves(e, moving=moving)
-        return {ip: None if moves[ip] else path for ip, path in first.items()}
+        return {ip: None if moves[ip] else path for ip, path in first.items()
+                if not self._phase_absent(ip, moving=moving)}
+
+    def _phase_absent(self, ip: str, *, moving: Collection[str] = ()) -> bool:
+        """Whether phase ``ip`` is declared out of the pattern: its scale is a
+        plain row fixed at exactly zero.  A structure-free phase's intensities
+        do not carry the scale, so one declared ``intensities="pawley"`` is
+        never absent by it."""
+        i = self._paths.get(f"phases.{ip}.scale")
+        if i is None or ip in self._scale_free_phases:
+            return False
+        e = self.entries[i]
+        return e.value == 0.0 and e.tie is None and not self._row_moves(e, moving=moving)
+
+    def _absent_held_phases(self) -> list[str]:
+        """The phases whose whole cell is held and which are not in the pattern."""
+        moves: dict[str, bool] = {}
+        for e in self.entries:
+            ip = _cell_length_phase(e.path)
+            if ip is not None:
+                moves[ip] = moves.get(ip, False) or self._row_moves(e)
+        return [ip for ip, m in moves.items() if not m and self._phase_absent(ip)]
 
     def _row_moves(self, e: Entry, _seen: frozenset[str] = frozenset(), *,
                    moving: Collection[str] = ()) -> bool:

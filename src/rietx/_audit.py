@@ -2029,11 +2029,14 @@ ROWS: tuple[Row, ...] = (
         response="info",
         responds="nothing: the held paths stayed where the caller held them",
         evidence=("opt-in: Refinement.hold(), nothing held by default "
-                  "(StageResult.blocked_by_hold records what it refused); the package calls hold only "
-                  "at strategy/magnetic.py:1369, under solve_magnetic(tie_to_parent=True), "
-                  "default False; refine.py:4184 and sequential.py:1412 are docstrings "
-                  "(searched 2026-11-17); reports which turn_on glob met the caller's hold "
-                  "and moves no value")),
+                  "(StageResult.blocked_by_hold records what it refused). The package "
+                  "calls hold only to carry a declaration: strategy.magnetic._fit under "
+                  "solve_magnetic(tie_to_parent=True), default False; sequential._declared, "
+                  "Declaration(held=...); and the GUI re-holding a point it renumbered "
+                  "(searched 2026-12-23). Reports which turn_on glob met the caller's hold "
+                  "and moves no value; the floating-origin coordinates and the wavelengths the "
+                  "lambda-cell fence declined ride on the same field and are left to their own "
+                  "codes (refine._hold_diagnostics)")),
     Row("HUMP_TOO_NARROW", "code"),
     Row("INDEX_ABSTAINED", "code"),
     Row("INDEX_BRAVAIS_AMBIGUOUS", "code"),
@@ -3774,19 +3777,24 @@ ROWS: tuple[Row, ...] = (
         approved="2026-11-20"),
     Row("WAVELENGTH_NOT_FREED", "code", tier=1, ambiguity=1,
         evidence=("info; a record of an act the package took (WP-2148, issue #1550). Fires "
-                  "exactly when a stage's turn_on reached a wavelength and set_vary declined "
-                  "it because no phase in the pattern had its whole cell held "
-                  "(ParameterTable.wavelength_pin, over cell_pins), the path riding on "
-                  "StageResult.blocked_by_hold beside the caller's holds. Before it the skip "
-                  "was silent: a synthetic Si-held + CeO2 pattern freeing the CeO2 cell and "
-                  "lambda in one stage reported converged with lambda dropped and the CeO2 "
-                  "cell 496 ppm low (z -109)"),
-        grounds=("Physics: d = lambda/(2 sin theta) fixes only the product, so lambda beside "
-                 "cells that all move is an exactly flat direction (Bragg's law); declining "
-                 "it is the fence's act and the diagnostic says it took it."),
+                  "when a stage's turn_on reached a wavelength, no phase in the pattern had "
+                  "its whole cell held on the set the stage left free "
+                  "(refine.settle_wavelength_fence, over ParameterTable.wavelength_pin), and no "
+                  "stage of the fit freed it. A wavelength that came into the stage free is "
+                  "refused by name instead, and so is every unpinned one in a joint fit, which "
+                  "never raises this code. The path rides on StageResult.blocked_by_hold. "
+                  "Measured on a synthetic Si + CeO2 pattern with lambda planted 500 ppm high: "
+                  "a stage freeing both cells and lambda leaves lambda at its start and "
+                  "refines CeO2 a 500 ppm low, and before this code nothing said lambda had "
+                  "been asked for"),
+        grounds=("Physics: d = lambda/(2 sin theta) fixes only the ratio of lambda to the cell, "
+                 "so lambda beside cells that all move is an exactly flat direction (Bragg's "
+                 "law). Asking for the whole cell is stricter than that: one held length of an "
+                 "otherwise free cell would break the direction too, and is declined all the "
+                 "same, since a certified standard is held whole (WP-2148)."),
         response="info",
-        responds=("read the cells as measured against the declared wavelength, and hold a "
-                  "standard's cell before rerunning if the wavelength was meant to refine")),
+        responds=("read the cells as measured against the wavelength the fit started from, and "
+                  "hold a standard's cell before rerunning if it was meant to refine")),
     Row("XRDML_ATTENUATOR_APPLIED", "code", tier=1, ambiguity=1,
         evidence=('info; fires when a PANalytical beamAttenuationFactors array is not 1 over '
                   'some finite points; the factor is multiplied into y and sigma is '
@@ -4032,13 +4040,17 @@ ROWS: tuple[Row, ...] = (
                  "Ruled by Mike on PR #1916."),
         approved="2026-12-04"),
     Row("rietx.schemas.results.StageResult.blocked_by_hold", "action", tier=1, ambiguity=1,
-        evidence=("arithmetic: the turn_on paths a stage's glob matched and left fixed, recorded and "
-                  "moving no value. Three writers, each reading the table that did the refusing: "
-                  "the caller's Refinement.hold (WP-1435, opt-in, nothing held by default), the "
-                  "floating-origin coordinate hold (WP-1912, also on the joint runner's "
-                  "MultiParameterTable.blocked_by_hold) and the wavelength the lambda-cell fence "
-                  "declined (WP-2148, refine._run_stage). Three runners build the StageResult: "
-                  "Refinement._run_plan, Refinement.run_stage and the joint _run_plan")),
+        evidence=("arithmetic: the turn_on paths a stage's glob matched and one of three holds left "
+                  "fixed, recorded and moving no value (a tied, locked, mode-fixed or same-stage "
+                  "turn_off row is not listed). The holds: the caller's, through Refinement.hold or "
+                  "JointRefinement.hold (WP-1435, opt-in, nothing held by default); the "
+                  "floating-origin coordinate hold (WP-1912, single and joint); and the lambda-cell "
+                  "fence (WP-2148, refine.settle_wavelength_fence, single fits only: a joint fit "
+                  "refuses). The fence's act, unlike its record, decides what refines: a declined "
+                  "lambda keeps its value and the cells are measured against it, which Bragg's law "
+                  "forces where every cell length moves (WAVELENGTH_NOT_FREED's row). Three runners "
+                  "build the StageResult: Refinement._run_plan, Refinement.run_stage and the joint "
+                  "_run_plan")),
     Row("rietx.schemas.results.StageResult.seeded", "action", tier=3, ambiguity=1,
         evidence=("the one shipped seed of a stage's own is _ROUGHNESS_STAGE's 0.3, recorded per "
                   "model; the runner also writes a row here itself, an FCJ axial ratio a stage "
@@ -11144,11 +11156,11 @@ ROWS: tuple[Row, ...] = (
                   "intent")),
     Row("WAVELENGTH_CALIBRATION.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence="arithmetic: points at the instrument's own record; picks no verdict"),
-    Row("WAVELENGTH_NOT_FREED.suggestion", "suggestion", tier=1, ambiguity=1,
+    Row("WAVELENGTH_NOT_FREED.suggestion", "suggestion", tier=1, ambiguity=3,
         value=1,
-        evidence=("physics: names the one hold that makes the wavelength measurable in one "
-                  "pattern, a standard's cell (Bragg's law); it is advice only if the "
-                  "caller meant to calibrate the wavelength, which the plan asking for it says")),
+        evidence=("physics: names the hold the fence accepts in one pattern, a standard's cell "
+                  "(Bragg's law). Whether the caller meant to calibrate the wavelength lies "
+                  "outside the data, so the advice is conditional on it")),
     Row("INSTRUMENT_WIDTH_HELD.suggestion", "suggestion", tier=2, ambiguity=1, value=1,
         evidence=("practice: every program that separates instrument from specimen "
                   "broadening fixes the instrument from a standard (FullProf's resolution "

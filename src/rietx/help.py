@@ -310,10 +310,11 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "The wavelength of one emission line. Bragg's law fixes only the product of "
             "the wavelength and the cell scale, so the two cannot be separated. A free "
             "wavelength beside free lattice parameters is a flat direction. One phase "
-            "with a held cell pins the scale, so a standard held in the mixture lets the "
-            "wavelength and every other phase's cell refine together. With no held cell "
-            "the row reports `needs_held_cell`, and `set_vary` declines to free the "
-            "wavelength (`WAVELENGTH_NOT_FREED`). Refine it against a standard with a "
+            "whose whole cell is held pins the scale, so a standard held in the mixture "
+            "lets the wavelength and every other phase's cell refine together. With no "
+            "held cell the row reports `needs_held_cell` and `set_vary` leaves the "
+            "wavelength fixed. A plan's stage does too, and the result says so "
+            "(`WAVELENGTH_NOT_FREED`). Refine it against a standard with a "
             "certified cell, or leave it at the tabulated value."
         ),
         unit="Å", default=None,
@@ -6077,13 +6078,15 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "WAVELENGTH_NOT_FREED": HelpEntry(
         title="A stage asked for the wavelength and did not free it",
         description=(
-            "A stage's pattern reached the wavelength, but no phase in the pattern had "
-            "a held cell. Bragg's law fixes only the product of the wavelength and the "
-            "cell scale, so the wavelength and the free cells were one flat direction. "
-            "The stage left the wavelength at its declared value and refined the cells "
-            "against it. Hold the cell of a standard in the pattern if you meant to "
-            "calibrate the wavelength. One held phase is enough, and the other phases' "
-            "cells then refine beside it."
+            "A stage's `turn_on` matched the wavelength, but no phase in the data had "
+            "its whole cell held (a, b and c). Bragg's law fixes only the ratio of the "
+            "wavelength to the cell, so a wavelength beside cells that all move is a flat "
+            "direction. No stage of the fit freed the wavelength: it kept the value it "
+            "had, and the cells were refined against that value. If you wanted only the "
+            "cells, nothing needs doing. To calibrate the wavelength, fix the cell of a "
+            "certified standard in the mixture, with `Refinement.hold` or by leaving it "
+            "out of `turn_on`. One held phase is enough, and the other phases' cells "
+            "then refine beside it."
         ),
     ),
     "XRDML_ATTENUATOR_APPLIED": HelpEntry(

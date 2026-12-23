@@ -101,9 +101,9 @@ Each line diffracts at its own Bragg angle, so a doublet's splitting grows with 
 
 `EmissionLine.wavelength` and `NeutronSource.wavelength` are fixed by default.
 Bragg's law {eq}`pos-bragg` fixes only the product of λ with the reciprocal cell, so on one pattern a free λ is a flat direction while every cell is free.
-With a phase's cell held, λ refines on one pattern.
+With a phase's whole cell held, λ refines on one pattern.
 That is how a beamline's wavelength is calibrated: a standard of certified cell, such as NIST SRM 640c silicon, holds the scale the cell would otherwise trade against λ.
-A glob that would free λ with no cell held skips it, and `WAVELENGTH_NOT_FREED` says so.
+With no cell held a plan's stage leaves λ fixed, and `WAVELENGTH_NOT_FREED` says so.
 A solve that finds both free refuses, naming the degeneracy:
 
 ```python

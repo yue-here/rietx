@@ -6686,6 +6686,7 @@ class Refinement:
         # the threshold the answer's significance is read against: the hold's
         # own, or the default where there is no hold and only the report reads
         report_sigma = _reported_support_sigma(phase_support_sigma)
+        free_before = frozenset(table.free_paths)
         freed = table.set_vary(stage.turn_on, True)
         # What the glob matched and the hold refused (WP-1435).  Read off the
         # table rather than re-globbing the register, so it names the paths
@@ -6737,12 +6738,13 @@ class Refinement:
         # before the lift above re-freed a cell the last stage held and before
         # the turn_off held one — either can move whether a held cell pins
         # the scale.  So a wavelength the turn_on reached is asked again here:
-        # freed if a held cell now pins it, held for the stage if none does.
+        # freed if a held cell now pins it, left fixed if none does.
         # One it is not free for is recorded beside the holds, as the
         # floating-origin hold is (a row the table held against a glob), and
         # ``WAVELENGTH_NOT_FREED`` reports it rather than ``HOLD_BLOCKED_PLAN``.
         # Before this the stage dropped it in silence and read ``converged``.
-        added, dropped, declined = settle_wavelength_fence(table, stage)
+        # One that came into the stage free is left free, and refused below.
+        added, dropped, declined = settle_wavelength_fence(table, stage, free_before)
         if dropped:
             freed = [p for p in freed if p not in set(dropped)]
         if added:
@@ -6768,6 +6770,11 @@ class Refinement:
             if forced:
                 table.set_vary(sorted(forced), False)
                 freed[:] = [p for p in freed if p not in forced]
+        # A λ free with no held cell to pin it, asked before this stage's own
+        # holds: at the solve a cell the support hold froze, of a phase the
+        # data cannot see, reads as a held standard, and the flat direction
+        # was fitted (review of PR #1575).
+        table.check_wavelength_against_cell()
         # a body's turn free in two directions of three has no exact re-chart
         # at the commit, so it is refused here, where the stage's globs, the
         # caller's holds and ties and the mode's force-fix have all settled
@@ -11226,7 +11233,8 @@ def _hold_diagnostics(stage_results: list[StageResult],
     )]
 
 
-def settle_wavelength_fence(table, stage) -> tuple[list[str], list[str], list[str]]:
+def settle_wavelength_fence(table, stage, free_before: Collection[str] = (),
+                            ) -> tuple[list[str], list[str], list[str]]:
     """The λ fence settled on the set a stage leaves free (WP-2148).
 
     Call it on ``table`` after the stage's frees and its fixes are applied.
@@ -11239,6 +11247,13 @@ def settle_wavelength_fence(table, stage) -> tuple[list[str], list[str], list[st
     leaves fixed (what ``StageResult.blocked_by_hold`` records, as the
     floating-origin hold is).  ``_run_stage`` and the GUI's plan panel both
     call it, so the panel promises what the run does.
+
+    ``free_before`` is what was free before the stage's frees.  A wavelength
+    in it is not this stage's to decline: an earlier stage refined it, against
+    a cell this one lets go.  Fixing it there kept a value measured against a
+    standard the final fit no longer has, with no row, no esd and a message
+    saying it never moved, so it stays free and the solve's fence refuses the
+    stage by name (review of PR #1575).
     """
     asked = [p for p in table.would_free(stage.turn_on)
              if _is_wavelength(p)
@@ -11249,7 +11264,7 @@ def settle_wavelength_fence(table, stage) -> tuple[list[str], list[str], list[st
     added: list[str] = []
     dropped: list[str] = []
     if table.wavelength_pin() is None:
-        dropped = [p for p in asked if p in free_now]
+        dropped = [p for p in asked if p in free_now and p not in free_before]
         if dropped:
             table.set_vary(dropped, False)
     else:
@@ -11276,14 +11291,19 @@ def _wavelength_not_freed_diagnostics(stage_results: list[StageResult],
     """``WAVELENGTH_NOT_FREED`` — a stage asked for λ and the fence declined it.
 
     A stage's ``turn_on`` reached the wavelength while no phase in the
-    pattern had its whole cell held (one held length of a free cell pins
-    nothing, by the fence's rule), so λ and every cell length were one exactly
-    flat direction (:meth:`~rietx.params.vector.ParameterTable.wavelength_pin`).
+    pattern had its whole cell held, which is what the fence asks for
+    (:meth:`~rietx.params.vector.ParameterTable.wavelength_pin`): with every
+    length free, λ and the cells are one exactly flat direction.
     ``set_vary`` skips a row it cannot free rather than turning a broad plan
     into an error, and this says so: before WP-2148 the skip was silent, the
     stage read ``converged`` and the calibration error went into the cells.
 
-    ``info``, as ``HOLD_BLOCKED_PLAN`` is: λ stayed at its declared value, so
+    Said of the fit, not of a stage: a wavelength one stage declined and
+    another freed did refine, so it is left out here (the declining stage's
+    ``blocked_by_hold`` still records it) and ``WAVELENGTH_CALIBRATION``
+    speaks for it (review of PR #1575).
+
+    ``info``, as ``HOLD_BLOCKED_PLAN`` is: λ stayed at the value it had, so
     the cells are measured against it exactly as in a fit that never asked
     for λ.  What the reader learns is that the plan did less than it says, and
     which hold would let it do the rest.  One diagnostic for the fit, keyed on
@@ -11295,6 +11315,7 @@ def _wavelength_not_freed_diagnostics(stage_results: list[StageResult],
     closing = (len(stage_results) > 1
                and stage_results[-1].name == CLOSING_STAGE_NAME
                and stage_results[-1].window_area_tol is not None)
+    declined = declined - {p for sr in stage_results for p in sr.freed}
     by_path: dict[str, list[str]] = {}
     closing_hit = False
     for i, sr in enumerate(stage_results):
@@ -11318,9 +11339,10 @@ def _wavelength_not_freed_diagnostics(stage_results: list[StageResult],
         level="info", code="WAVELENGTH_NOT_FREED",
         message=(f"{', '.join(where)} was matched by the turn_on glob of "
                  f"{who} and stayed fixed: no phase in the pattern had its "
-                 "whole cell held, so the wavelength and the free cells were "
-                 "one flat direction (d = lambda/(2 sin theta) fixes only the "
-                 "product)."),
+                 "whole cell held (a, b and c), which is what lets a "
+                 "wavelength refine here. d = lambda/(2 sin theta) fixes only "
+                 "the ratio of the wavelength to the cell, so beside cells "
+                 "that all move it is a flat direction."),
         where=where, value=float(len(where)),
         suggestion=("Hold the cell of a standard in the pattern if you meant "
                     "to calibrate the wavelength; the other phases' cells then "
@@ -14287,8 +14309,8 @@ def _wavelength_pinned_by(pin: str | None) -> str:
     or :meth:`~rietx.params.multi.MultiParameterTable.wavelength_pins` found:
     a held cell's length path (scoped ``pattern.h.`` when that cell is
     per-pattern), ``"pattern.{k}"`` for pattern *k*'s held wavelength, or
-    ``None`` — unreachable through the fence, and said plainly rather than
-    named as a cell no one held.
+    ``None``, which the fence refuses before a stage solves, and which is said
+    plainly here rather than named as a cell no one held.
     """
     if pin is None:
         return ("pinned by no held cell or wavelength, so the cells could "

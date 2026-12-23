@@ -218,8 +218,9 @@ def check_calibration_freedom(mtable: "MultiParameterTable",
 
     A free cell shared across patterns carries a pinned scale to every bank
     that phase appears in, and that bank's DIFC is then measurable against it.
-    A constant-wavelength scan pins the phases it sees, because
-    ``check_wavelength_freedom`` guarantees a held λ whenever the list has one.
+    A constant-wavelength scan pins the phases it sees, because its own scale
+    is pinned: its λ is held, or ``check_wavelength_freedom`` admitted it free
+    against a held λ or a held cell it is linked to (WP-2148).
 
     **The rule:** link each bank's DIFC to the free cell of every phase present
     in it (one DIFC column when the DIFC is shared, one cell column per phase
@@ -2531,8 +2532,11 @@ class MultiParameterTable:
         # tail and reports the scoped path.  Asked after every column rebuild
         # rather than only at construction, because a staged plan frees its
         # globs one stage at a time and every :meth:`set_vary` ends here.
-        n_wavelengths = sum(1 for t in self.tables for e in t.entries
-                            if _is_wavelength(e.path))
+        # How many could be free: a shared λ is one, and a secondary line's
+        # is locked to line 0, so neither is counted twice in the refusal.
+        n_wavelengths = len({e.path if self.sharing.is_shared(e.path) else (h, e.path)
+                             for h, t in enumerate(self.tables) for e in t.entries
+                             if _is_wavelength(e.path) and not e.locked})
         # ``SharingMap`` decides sharing per *path*, not per (path, pattern),
         # so a per-pattern cell is per-pattern everywhere; that picks the
         # refusal's wording, while which λ is refused is the pin rule's.

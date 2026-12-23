@@ -1833,8 +1833,8 @@ class StageResult(Base):
     #: of what the data can see, decided per stage and lifted at the next.
     #: A caller's hold persists until ``unhold``.
     #:
-    #: Empty on every fit where no hold was declared, which is every fit that
-    #: predates this field.  It feeds ``HOLD_BLOCKED_PLAN``.  A path the
+    #: It feeds ``HOLD_BLOCKED_PLAN``, and with no hold declared it carries
+    #: only the two table rows below.  A path the
     #: same stage's ``turn_off`` matches is left out: the stage did not want
     #: it free (WP-2208).
     #:
@@ -1842,7 +1842,8 @@ class StageResult(Base):
     #: by its own diagnostic rather than ``HOLD_BLOCKED_PLAN``: a coordinate
     #: the floating-origin fix holds (WP-1912, ``ORIGIN_FIXED_ON_POLAR_AXIS``),
     #: and a wavelength the λ–cell fence declined because no phase in the
-    #: pattern had a held cell (WP-2148, ``WAVELENGTH_NOT_FREED``).
+    #: pattern had its whole cell held (WP-2148, ``WAVELENGTH_NOT_FREED``; a
+    #: wavelength a later stage then freed is recorded here all the same).
     #: The field is a record: it names what a glob reached and a hold or the fence
     #: refused, and moves no value.  Writers: the three runners that build a
     #: ``StageResult``, from the three sources above.

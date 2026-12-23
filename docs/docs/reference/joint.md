@@ -235,6 +235,7 @@ The remaining N − 1 are then over-determined by the shared cell and measurable
 Holding all of them forces every monochromator's calibration error into the shared cell, and freeing all of them puts the flat direction back.
 A held cell pins the scale the same way, so a standard held in the mixture lets every wavelength refine.
 The rule is connectivity ({func}`~rietx.params.vector.wavelength_pins`): a free cell carries the scale between the patterns that share it, and a pattern's wavelength may be free when the patterns it is linked to that way include a held wavelength or a phase with a held cell.
+A phase whose scale is fixed at 0 in a pattern is not in it, so there it pins nothing and links nothing.
 
 "Exactly one held, at most N − 1 free" is that rule when every pattern shares one free cell, which is the default rule.
 Un-share the cell and the single-pattern degeneracy is back, per pattern, inside a joint fit where it looks solved, so that combination is refused too unless a phase in that pattern has a held cell.
