@@ -14,10 +14,10 @@ this; everything in `rx.` is `import rietx as rx`.*
 - `rx.read_recipe(source: str | Path | dict, *, diagnostics: list[Diagnostic] | None = None) -> Recipe` — Read a PowderLine `GSASII_Rietveld` recipe.
 - `rx.write_recipe_tables(refinement, out_dir: str | Path, *, phase_names: dict[str, str] | None = None) -> dict[str, Path]` — Write a finished refinement as PowderLine's four output tables.
 - `rx.read_gsas_prm(path: str | Path, *, profile_set: int | None = None, diagnostics: list[Diagnostic] | None = None) -> Instrument` — Read a GSAS-I `.prm` instrument-parameter file as a **frozen** `Instrument`.
-- `rx.write_gsas_prm(instrument: Instrument, path: str | Path, *, header: str = '', diagnostics: list[Diagnostic] | None = None)` — Write `instrument` to `path` as a GSAS-I `.prm`.
+- `rx.write_gsas_prm(instrument: Instrument, path: str | Path, *, header: str = '', diagnostics: list[Diagnostic] | None = None, strict: bool = True)` — Write `instrument` to `path` as a GSAS-I `.prm`.
 - `rx.read_gsas_tof_iparm(path: str | Path, *, diagnostics: list[Diagnostic] | None = None) -> dict[int, Instrument]` — Read a GSAS-I TOF instrument-parameter file: `{bank number: Instrument}`.
 - `rx.read_gsas2_instprm(path: str | Path, *, bank: int | None = None, diagnostics: list[Diagnostic] | None = None) -> Instrument` — Read a GSAS-II `.instprm` file as a **frozen** `Instrument`.
-- `rx.write_gsas2_instprm(instrument: Instrument, path: str | Path, *, diagnostics: list[Diagnostic] | None = None)` — Write `instrument` to `path` as a GSAS-II `.instprm`.
+- `rx.write_gsas2_instprm(instrument: Instrument, path: str | Path, *, diagnostics: list[Diagnostic] | None = None, strict: bool = True)` — Write `instrument` to `path` as a GSAS-II `.instprm`.
 
 ## Other programs' projects
 
@@ -26,9 +26,9 @@ this; everything in `rx.` is `import rietx as rx`.*
 - `rx.read_project_model(path: str | Path, *, diagnostics: list[Diagnostic] | None = None) -> ProjectModel` — Read a refinement another program wrote, dispatching on *content*.
 - `rx.identify_project_format(path: str | Path) -> ProjectFormat` — Name the registered project format that claims `path`.
 - `rx.read_topas_inp(path: str | Path, *, diagnostics: list[Diagnostic] | None = None) -> TopasModel` — Parse a `.inp`.
-- `rx.write_topas_inp(structure: Structure, path: str | Path, *, diagnostics: list[Diagnostic] | None = None, p1_expand: bool | Literal['auto'] = False, free=None, scale=None, instrument=None, pattern=None)` — Write.
+- `rx.write_topas_inp(structure: Structure, path: str | Path, *, diagnostics: list[Diagnostic] | None = None, p1_expand: bool | Literal['auto'] = False, free=None, scale=None, instrument=None, pattern=None, strict: bool = True)` — Write.
 - `rx.read_fullprof_pcr(path: str | Path) -> FullProfModel` — Parse a `.pcr`.
-- `rx.write_fullprof_pcr(structure: Structure, path: str | Path, *, instrument: Instrument | None = None, diagnostics: list[Diagnostic] | None = None, write_zero_shift: bool = False)` — Write a `.pcr`.
+- `rx.write_fullprof_pcr(structure: Structure, path: str | Path, *, instrument: Instrument | None = None, diagnostics: list[Diagnostic] | None = None, write_zero_shift: bool = False, strict: bool = True)` — Write a `.pcr`.
 - `rx.read_gsas_exp(path: str | Path, *, diagnostics: list[Diagnostic] | None = None) -> GsasModel` — Read a GSAS-I `.EXP` experiment file.
 - `rx.write_gsas_exp(structure: Structure, path: str | Path, *, title: str = '', diagnostics: list[Diagnostic] | None = None)` — Write `structure` to `path` as a GSAS-I `.EXP`.
 - `rx.read_gsas2_gpx(path: str | Path, *, diagnostics: list[Diagnostic] | None = None) -> Gsas2Model` — Read a GSAS-II `.gpx` project file.

@@ -54,6 +54,10 @@ References
   determines of a moment direction.
 * Rodríguez-Carvajal, J. (1993). *Physica B* **192**, 55 — FullProf; the
   manual's eqs 3.47-3.54 are the form above.
+* Izyumov, Yu. A., Naish, V. E. & Ozerov, R. P. (1991). *Neutron Diffraction
+  of Magnetic Materials*. New York: Consultants Bureau — antitranslations
+  (pp. 33-34) and where nuclear and magnetic peaks lie (§ 17, p. 143): the
+  anti-centring absences of :func:`anti_centring_absences`.
 """
 
 from __future__ import annotations
@@ -712,7 +716,12 @@ def anti_centring_absences(magnetic_group, hkl, members=None, seg=None
     An anti-centring {1 | t}′ is a symmetry of the stated structure, and time
     reversal does not act on a position, so the nuclear density is invariant
     under the plain translation t: F_N(h) = e^{2πi h·t}·F_N(h), and F_N(h) is
-    zero unless h·t ∈ ℤ.  That is the k ≠ 0 supercell's case: its strongest
+    zero unless h·t ∈ ℤ.  In the literature's terms an anti-centring is an
+    antitranslation t′ = t·1′, which couples antiparallel moments, and
+    nuclear scattering peaks at κ = b, on the reciprocal lattice of the
+    crystal's translations (t among them), while a single-k magnetic
+    structure's peaks lie at κ = k + b (Izyumov, Naish & Ozerov, 1991, pp. 33-34 and eq. 17.26,
+    p. 143).  That is the k ≠ 0 supercell's case: its strongest
     magnetic reflections sit in the child group's own list with
     ``nuclear_mask`` at 1.0, and their nuclear |F|² is zero only to rounding
     (about 1e-32 of the strongest on the CrSBr ``a,b,2c`` child).  The test

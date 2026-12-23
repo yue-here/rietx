@@ -106,6 +106,18 @@ def test_a_fit_records_the_stop_each_stage_ran(fitted):
     assert ref._plan_settings["shift_over_esd_tol"] == 0.1
 
 
+def test_a_stage_records_the_number_its_shift_test_read(fitted):
+    # the stop's own reading travels with its verdict (WP-2317, R6's record):
+    # an intermediate stage ran no test, and the last stage's reading is
+    # under its tolerance exactly where the test ended it
+    _, result = fitted
+    first, last = result.stages
+    assert first.shift_over_esd is None
+    assert last.shift_over_esd is not None
+    assert (last.shift_over_esd < last.shift_over_esd_tol) == (
+        last.termination == "shift_over_esd")
+
+
 def test_run_stage_defaults_to_the_shift_test_and_records_what_it_ran(fitted, pattern):
     ref, _ = fitted
     stage = rx.Stage("polish", ["phases.*.scale"])
@@ -159,6 +171,7 @@ def test_a_trf_fit_records_no_shift_test(pattern):
     assert "shift_over_esd" not in {s.termination for s in result.stages}
     out = ref.run_stage(pattern, rx.Stage("polish", ["phases.*.scale"]))
     assert ref.history[out.node_id].action.shift_over_esd_tol is None
+    assert [s.shift_over_esd for s in result.stages] == [None, None]
 
 
 def test_a_stage_stopped_at_its_start_still_reports_its_final_shift(fitted, pattern):
@@ -169,3 +182,8 @@ def test_a_stage_stopped_at_its_start_still_reports_its_final_shift(fitted, patt
     assert out.stages[-1].termination == "shift_over_esd"
     shift = out.statistics.max_shift_over_esd
     assert shift is not None and shift < MAX_SHIFT_CONVERGED
+    # both read the step the test read; the test's esd leaves out the
+    # Berar-Lelann factor and caps chi2_red at 1, so it is never the wider
+    reading = out.stages[-1].shift_over_esd
+    assert reading is not None and reading < SHIFT_OVER_ESD_TOL
+    assert reading >= shift * (1.0 - 1e-6)

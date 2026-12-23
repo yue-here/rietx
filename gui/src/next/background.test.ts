@@ -2,8 +2,11 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-import { DEFAULT_TERMS, LAMBDA_STOPS, heldWith, kindEcho, knots, lambdaStop,
-         pendingHolds, switchKind, termsEcho, withTerms } from "./background";
+import { DEFAULT_TERMS, LAMBDA_STOPS, addEcho, curveEcho, deleteEcho,
+         deleteRefusal, dragSpan, heldWith, insertAt, kindEcho, knots, lambdaStop,
+         manualBackground, moveEcho, movedHolds, pendingHolds, pixelRound,
+         switchKind, termsEcho, withCurve, withPointAdded, withPointDeleted, withPointMoved,
+         withTerms } from "./background";
 
 /** `BackgroundPSpline.for_range`'s answers, written by `tests/test_gui_background.py`. */
 const corpus: { cases: Array<{ lo: number; hi: number; breakpoints: number[]; n_coefficients: number;
@@ -94,7 +97,92 @@ describe("the rebuilt Background graph's controls (WP-2218)", () => {
     expect(termsEcho(6, 8)).toBe(
       "instrument.background.coefficients += [Parameter(value=0.0, vary=True) for _ in range(2)]");
     expect(kindEcho("pspline", 5.0012345678, 130)).toBe(
-      "instrument.background = BackgroundPSpline.for_range(5.0012345678, 130.0)");
-    expect(kindEcho("chebyshev", 5, 130)).toBe(`instrument.background = BackgroundChebyshev.with_terms(${DEFAULT_TERMS})`);
+      "instrument.background = BackgroundPSpline.for_range(5.0012345678, 130.0, vary=True)");
+    expect(kindEcho("chebyshev", 5, 130)).toBe(`instrument.background = BackgroundChebyshev.with_terms(${DEFAULT_TERMS}, vary=True)`);
+  });
+});
+
+const manual = (tt: number[], held = false) => ({
+  geometry: { kind: "bragg_brentano" },
+  background: { kind: "manual", curve: "cubic", two_theta: tt,
+                heights: tt.map((t) => ({ value: t * 10, vary: !held })) },
+});
+
+describe("the manual background's points (WP-2382)", () => {
+  it("switches type to a manual background through the seed, every height refined", () => {
+    const seed = { two_theta: [10, 35, 60], heights: [5, 4, 3] };
+    const next = switchKind(manual([1, 2]), "manual", 10, 60, seed);
+    expect(next.background).toEqual({
+      kind: "manual", curve: "cubic", two_theta: [10, 35, 60],
+      heights: [{ value: 5, vary: true }, { value: 4, vary: true }, { value: 3, vary: true }] });
+    expect(() => switchKind(manual([1, 2]), "manual", 10, 60)).toThrow();
+    expect(kindEcho("manual", 10, 60, seed)).toBe(
+      "instrument.background = BackgroundManual.from_points([10.0, 35.0, 60.0], [5.0, 4.0, 3.0], vary=True)");
+    // from_points sorts, and so does this
+    expect(manualBackground([3, 1], [30, 10], "linear").two_theta).toEqual([1, 3]);
+  });
+
+  it("rounds a value read off the pointer to what one pixel resolves", () => {
+    expect(pixelRound(31.23456, 0.14)).toBe(31.2);
+    expect(pixelRound(31.23456, 0.014)).toBe(31.23);
+    expect(pixelRound(812.37, 3.2)).toBe(812);
+    expect(pixelRound(812.37, 0)).toBe(812.37);
+  });
+
+  it("adds a point in 2θ order, refined, and refuses one where a point is", () => {
+    const ins = manual([10, 20, 30]);
+    const made = withPointAdded(ins, 15, 77)!;
+    expect(made.index).toBe(1);
+    expect(made.next.background.two_theta).toEqual([10, 15, 20, 30]);
+    expect(made.next.background.heights[1]).toEqual({ value: 77, vary: true });
+    expect(ins.background.two_theta).toHaveLength(3);
+    expect(withPointAdded(ins, 20, 1)).toBeNull();
+    expect(insertAt([{ two_theta: 10 }], 40)).toBe(1);
+  });
+
+  it("moves and deletes a point, keeping the others' flags", () => {
+    const ins = manual([10, 20, 30], true);
+    const moved = withPointMoved(ins, 1, 22, 5);
+    expect(moved.background.two_theta).toEqual([10, 22, 30]);
+    expect(moved.background.heights[1]).toEqual({ value: 5, vary: false });
+    const cut = withPointDeleted(ins, 1);
+    expect(cut.background.two_theta).toEqual([10, 30]);
+    expect(cut.background.heights.map((h: any) => h.value)).toEqual([100, 300]);
+    expect(withCurve(ins, "linear").background.curve).toBe("linear");
+  });
+
+  it("keeps an end point at its end and an inner one between its neighbours", () => {
+    const pts = [10, 20, 30].map((two_theta) => ({ two_theta }));
+    expect(dragSpan(pts, 0, 0.01)).toEqual([10, 10]);
+    expect(dragSpan(pts, 2, 0.01)).toEqual([30, 30]);
+    expect(dragSpan(pts, 1, 0.01)).toEqual([10.01, 29.99]);
+  });
+
+  it("refuses to delete an end point or the second-last point", () => {
+    expect(deleteRefusal(5, 2)).toBeNull();
+    expect(deleteRefusal(5, 0)).toMatch(/end point/);
+    expect(deleteRefusal(5, 4)).toMatch(/end point/);
+    expect(deleteRefusal(2, 1)).toBe("Two points are the minimum");
+  });
+
+  it("carries a pending hold to its point's new path", () => {
+    const holds = new Map([["instrument.background.h2", true], ["instrument.background.h4", false],
+                           ["phases.0.scale", true]]);
+    const renamed = { "instrument.background.h2": "instrument.background.h3",
+                      "instrument.background.h4": "instrument.background.h5" };
+    const server = (p: string) => p === "instrument.background.h4";
+    expect(movedHolds(holds, renamed, server)).toEqual([
+      ["instrument.background.h3", true, false], ["instrument.background.h5", false, true]]);
+    expect(movedHolds(holds, {}, server)).toEqual([]);
+  });
+
+  it("echoes the Python each point edit runs", () => {
+    expect(addEcho(2, 31.25, 812)).toBe("instrument.background.two_theta.insert(2, 31.25); "
+      + "instrument.background.heights.insert(2, Parameter(value=812.0, vary=True))");
+    expect(moveEcho(1, 22, 5.5)).toBe(
+      "instrument.background.two_theta[1] = 22.0; instrument.background.heights[1].value = 5.5");
+    expect(deleteEcho(3)).toBe(
+      "del instrument.background.two_theta[3], instrument.background.heights[3]");
+    expect(curveEcho("linear")).toBe('instrument.background.curve = "linear"');
   });
 });

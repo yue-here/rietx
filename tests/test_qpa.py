@@ -363,6 +363,38 @@ def test_the_skipped_brindley_advice_names_a_phase_still_missing_its_radius():
     assert "either" not in diag.message
 
 
+@pytest.mark.parametrize("kw", [
+    dict(wavelength=None),                                  # a time-of-flight bank
+    dict(wavelength=1.5406, source_kind="neutron_tof"),     # no table for the source
+    dict(wavelength=500.0),                                 # outside the table
+])
+def test_a_skip_no_radius_can_fix_says_to_quote_the_fractions_uncorrected(kw):
+    """Every radius given, and the correction still cannot run (WP-2350).
+
+    The advice used to say "supply particle_radius_um on every phase, and use
+    a wavelength inside the attenuation tables" whatever the reason, which
+    names an act a time-of-flight bank cannot take.  With every radius given
+    the skip is one no act of the caller's mends, so the advice is to quote
+    the fractions uncorrected.  The positive arm, a phase without a radius,
+    names that phase, whatever else would have skipped it next.
+    """
+    from rietx.optimize.qpa import microabsorption_diagnostics
+
+    structure, values, compute_qpa = _two_phase_decoded([0.4, 0.4])
+    qpa = compute_qpa(structure, values, **kw)
+    (diag,) = microabsorption_diagnostics(qpa, structure)
+    assert diag.code == "MICROABSORPTION_SKIPPED"
+    assert diag.suggestion == "Quote the fractions uncorrected, with that caveat."
+    structure, values, compute_qpa = _two_phase_decoded([0.4, None])
+    qpa = compute_qpa(structure, values, **kw)
+    (diag,) = microabsorption_diagnostics(qpa, structure)
+    assert diag.suggestion == "Supply particle_radius_um on CaF2 too."
+    # with no model to read, the advice cannot tell the two apart
+    (diag,) = microabsorption_diagnostics(qpa)
+    assert "particle_radius_um" in diag.suggestion
+    assert "uncorrected" in diag.suggestion
+
+
 def test_a_lone_phase_seen_is_whole_by_definition_with_no_esd():
     structure, values, compute_qpa = _three_phase_decoded([None] * 3)
     cov = np.diag([1e-10, 1e-10])
@@ -758,6 +790,69 @@ def test_a_source_with_no_table_declines_by_name():
         source_kind="neutron_tof")
     assert mu_r is None
     assert "attenuation unavailable" in reason and "neutron_tof" in reason
+
+
+# -- the #349 exports (WP-1942): element counts and Cov(W) on the result -----
+
+
+def test_element_counts_are_the_refined_cells_atoms_per_cell():
+    """CaF2 holds 4 Ca and 8 F per cell (4a and 8c), LaB6 1 La and 6 B; the
+    row carries the counts the Z·M·V pass weighed, at the refined occupancy."""
+    structure, values, compute_qpa = _two_phase_decoded([None, None])
+    qpa = compute_qpa(structure, values)
+    lab6, caf2 = qpa.phases
+    assert lab6.element_counts == pytest.approx({"La": 1.0, "B": 6.0})
+    assert caf2.element_counts == pytest.approx({"Ca": 4.0, "F": 8.0})
+    occ = next(k for k in values if k.startswith("phases.1.atoms.1.occ"))
+    values = {**values, occ: 0.5}
+    assert compute_qpa(structure, values).phases[1].element_counts == \
+        pytest.approx({"Ca": 4.0, "F": 4.0})
+    round_trip = QuantitativePhaseAnalysis.model_validate_json(qpa.model_dump_json())
+    assert round_trip.phases[1].element_counts == caf2.element_counts
+
+
+def test_weight_fractions_covariance_is_extra_and_leaves_the_three_unchanged():
+    scale_cov = np.array([[4.0, 3.5], [3.5, 4.0]])
+    three = weight_fractions([100.0, 300.0], [1.0, 2.0], scale_cov)
+    w, sc, si, cov_w = weight_fractions([100.0, 300.0], [1.0, 2.0], scale_cov,
+                                        with_covariance=True)
+    for a, b in zip(three, (w, sc, si), strict=True):
+        assert np.array_equal(a, b)
+    assert np.allclose(np.sqrt(np.diag(cov_w)), sc, rtol=0, atol=0)
+    assert weight_fractions([1.0, 1.0], [1.0, 1.0], None,
+                            with_covariance=True)[3] is None
+
+
+def test_the_weight_fraction_covariance_diagonal_is_stderr_squared():
+    """Two phases: the diagonal is σ(W)², each row sums to zero (W sums to
+    one), and the off-diagonal is the anticorrelation that forces."""
+    structure, values, compute_qpa = _two_phase_decoded([None, None])
+    scale_cov = np.array([[4e-4, 1e-4], [1e-4, 9e-4]])
+    qpa = compute_qpa(structure, values, scale_cov)
+    cov = np.array(qpa.weight_fraction_covariance, dtype=float)
+    stderr = np.array([p.weight_fraction_stderr for p in qpa.phases])
+    assert cov.shape == (2, 2)
+    assert np.allclose(np.diag(cov), stderr ** 2, rtol=1e-12, atol=0)
+    assert np.allclose(cov.sum(axis=1), 0.0, atol=1e-15)
+    assert cov[0, 1] < 0
+    assert compute_qpa(structure, values).weight_fraction_covariance is None
+
+
+def test_an_unmeasured_phase_leaves_the_covariance_without_a_number():
+    structure, values, compute_qpa = _three_phase_decoded([None] * 3)
+    scale_cov = np.array([[4e-4, 1e-4], [1e-4, 9e-4]])
+    qpa = compute_qpa(structure, values, scale_cov, unmeasured=[1])
+    cov = qpa.weight_fraction_covariance
+    assert [row[1] for row in cov] == [None, None, None]
+    assert cov[1] == [None, None, None]
+    measured = np.array([[cov[i][j] for j in (0, 2)] for i in (0, 2)])
+    assert np.all(np.isfinite(measured))
+    assert np.allclose(np.diag(measured),
+                       [qpa.phases[0].weight_fraction_stderr ** 2,
+                        qpa.phases[2].weight_fraction_stderr ** 2], rtol=1e-12)
+    # the lone phase seen is whole by definition: no esd, so no matrix
+    lone = compute_qpa(structure, values, scale_cov[:1, :1], unmeasured=[1, 2])
+    assert lone.weight_fraction_covariance is None
 
 
 # -- mole fractions (WP-1340) ----------------------------------------------
@@ -1170,6 +1265,9 @@ def test_a_strain_the_answer_held_is_reported_held_at_not_refined_to():
     assert "did not refine it" not in flag.message   # the second sentence is cut
     assert "BOUND_HIT" not in flag.suggestion
     assert "StageResult.held" in flag.suggestion
+    # the stage hold is named alone (the maintainer's follow-up on #1477)
+    assert flag.suggestion.startswith("The answer stage held the path")
+    assert "your hold" not in flag.suggestion.lower()
     assert flag.value == 10.0
 
 
@@ -1210,6 +1308,169 @@ def test_the_flags_wording_follows_the_moving_set_and_none_claims_nothing():
         assert moved.message == bare.message and moved.suggestion == bare.suggestion
         assert f"held {term} at" in kept.message
         assert kept.value == bare.value
+
+
+def test_still_case_names_the_hold_off_the_records():
+    """The maintainer's follow-up on #1477: the code says which of the three
+    held cases applies.  Each is a positive test on the table and the answer
+    stage's record; with no stage record the plan cannot be told from a stage
+    hold, so only the caller's hold is named."""
+    from rietx.refine import _still_case
+
+    lab6 = _i1213_lab6(1)
+    s, ins = Structure(phases=[lab6]), _i1213_instrument(1, 3)
+    t = ParameterTable(s, ins)
+    path = "phases.0.lor_strain"
+    assert _still_case(path, t, set()) == "plan"
+    assert _still_case(path, t, {path}) == "stage"
+    assert _still_case(path, t, None) is None
+    assert _still_case("phases.9.lor_strain", t, set()) is None
+    # a stage refined it and the answer stage neither held nor moved it
+    assert _still_case(path, t, set(), {path}) == "earlier"
+    assert _still_case(path, t, {path}, {path}) == "stage"
+    t.set_held([path], True)
+    assert t.held_by(path) == "caller"
+    assert _still_case(path, t, {path}) == "caller"
+    assert _still_case(path, t, None) == "caller"
+    assert _still_case(path, t, set(), {path}) == "caller"
+
+
+def test_the_flags_suggestion_names_the_case_still_gives():
+    """Both flags, direct: a held path's suggestion is the one for the case
+    ``still`` names, and no ``still`` (or a case it cannot settle) keeps the
+    text naming all three."""
+    from rietx.refine import (
+        _HELD_FLAG_SUGGESTIONS,
+        _size_flag_diagnostics,
+        _strain_flag_diagnostics,
+    )
+
+    lab6 = _i1213_lab6(1)
+    lab6.lor_strain.value = 3.0
+    lab6.lor_size.value = 2.0
+    s, ins = Structure(phases=[lab6]), _i1213_instrument(1, 3)
+    model = compile_model(s, ins, PatternData(two_theta=_I1213_TT.tolist(),
+                                              intensity=[1.0] * len(_I1213_TT)),
+                          mode="rietveld")
+    t = ParameterTable(s, ins)
+    values = t.decode(t.x0())
+    texts = set(_HELD_FLAG_SUGGESTIONS.values())
+    assert len(texts) == 5
+    for fn, path in ((_strain_flag_diagnostics, "phases.0.lor_strain"),
+                     (_size_flag_diagnostics, "phases.0.lor_size")):
+        for case in ("stage", "caller", "plan", "earlier", None):
+            (d,) = [d for d in fn(model, values, s, set(), still=lambda p, c=case: c)
+                    if d.where == [path]]
+            assert d.suggestion == _HELD_FLAG_SUGGESTIONS[case]
+        (bare,) = [d for d in fn(model, values, s, set()) if d.where == [path]]
+        assert bare.suggestion == _HELD_FLAG_SUGGESTIONS[None]
+        # a refined path keeps its BOUND_HIT advice whatever ``still`` says
+        (moved,) = [d for d in fn(model, values, s, {path}, still=lambda p: "plan")
+                    if d.where == [path]]
+        assert moved.suggestion.startswith("Check whether BOUND_HIT fired")
+
+
+def _strain_flag_after(hold=False, free_strain=True):
+    """The real-weak case with LaB6's strain seeded past the flag, fitted under
+    the issue's plan, with the caller's hold on that strain or a plan that
+    never frees it."""
+    from rietx import RefinementPlan, Stage
+
+    data, s, ins = _i1213_case("real weak")
+    s.phases[0].lor_strain.value = 3.0
+    ref = Refinement(s, ins)
+    if hold:
+        ref.hold("phases.0.lor_strain")
+    plan = _i1213_plan()
+    if not free_strain:
+        plan = RefinementPlan(stages=[
+            Stage(st.name, [g for g in st.turn_on if g != "phases.*.lor_strain"]
+                  + (["phases.1.lor_strain"] if "phases.*.lor_strain" in st.turn_on
+                     else []))
+            for st in plan.stages])
+    result = ref.fit(data, plan=plan, telemetry=False)
+    (flag,) = [d for d in result.diagnostics if d.code == "STRAIN_UNUSUALLY_LARGE"
+               and d.where == ["phases.0.lor_strain"]]
+    return result, flag
+
+
+@pytest.mark.parametrize("hold,free_strain,opening", [
+    (True, True, "Your hold kept the path"),
+    (False, False, "No stage of the plan left the path free"),
+], ids=["caller", "plan"])
+def test_a_held_strains_suggestion_names_the_hold_that_kept_it(hold, free_strain,
+                                                                opening):
+    """End to end, the two cases beside the stage hold the unseen case pins:
+    the caller's hold and a plan that never freed the path each get their own
+    suggestion, and neither names the other two."""
+    result, flag = _strain_flag_after(hold=hold, free_strain=free_strain)
+    assert "held lor_strain at" in flag.message
+    assert flag.suggestion.startswith(opening)
+    assert "StageResult.held" not in flag.suggestion
+    assert "phases.0.lor_strain" not in result.stages[-1].held
+
+
+@pytest.mark.parametrize("joint", [False, True], ids=["single", "joint"])
+def test_a_strain_an_earlier_stage_refined_is_not_called_handed_in(joint):
+    """A plan that refines the strain and then turns it off: the answer did not
+    move it, and its value is that stage's.  The suggestion said no stage had
+    left it free and that the value was the one handed in, of a strain that
+    came in at 3.0 and left at 2.5."""
+    from rietx import JointRefinement, RefinementPlan, Stage
+
+    path = "phases.0.lor_strain"
+    data, s, ins = _i1213_case("real weak")
+    s.phases[0].lor_strain.value, s.phases[0].lor_strain.min = 3.0, 2.5
+    plan = RefinementPlan(stages=[
+        Stage("scale", ["phases.*.scale", "instrument.background.*"]),
+        Stage("strain", [path]),
+        Stage("cell", ["phases.*.cell.*"], turn_off=[path])])
+    if joint:
+        ref = JointRefinement(s, [ins, ins.model_copy(deep=True)])
+        result = ref.fit([data, data.model_copy(deep=True)], plan=plan)
+        lists = [result.for_pattern(h).diagnostics for h in range(2)]
+    else:
+        result = Refinement(s, ins).fit(data, plan=plan, telemetry=False)
+        lists = [result.diagnostics]
+    assert path in result.stages[1].freed and path not in result.stages[-1].held
+    for diagnostics in lists:
+        (flag,) = [d for d in diagnostics if d.code == "STRAIN_UNUSUALLY_LARGE"
+                   and d.where == [path]]
+        assert "held lor_strain at a strain broadening of 2.5" in flag.message
+        assert flag.suggestion.startswith("An earlier stage refined the path")
+        assert "handed in" not in flag.suggestion
+
+
+@pytest.mark.parametrize("hold,free_strain,opening", [
+    (True, True, "Your hold kept the path"),
+    (False, False, "No stage of the plan left the path free"),
+], ids=["caller", "plan"])
+def test_a_joint_fits_held_strain_names_the_hold_per_pattern(hold, free_strain,
+                                                             opening):
+    """The joint fit reads each pattern's table for the caller's hold and the
+    answer stage's record, cut to that pattern's names, for the rest: every
+    pattern's flag on the shared strain names the same case."""
+    from rietx import JointRefinement, RefinementPlan, Stage
+
+    data, s, ins = _i1213_case("real weak")
+    s.phases[0].lor_strain.value = 3.0
+    ref = JointRefinement(s, [ins, ins.model_copy(deep=True)])
+    if hold:
+        ref.hold("phases.0.lor_strain")
+    plan = _i1213_plan()
+    if not free_strain:
+        plan = RefinementPlan(stages=[
+            Stage(st.name, [g for g in st.turn_on if g != "phases.*.lor_strain"]
+                  + (["phases.1.lor_strain"] if "phases.*.lor_strain" in st.turn_on
+                     else []))
+            for st in plan.stages])
+    result = ref.fit([data, data.model_copy(deep=True)], plan=plan)
+    for h in range(2):
+        (flag,) = [d for d in result.for_pattern(h).diagnostics
+                   if d.code == "STRAIN_UNUSUALLY_LARGE"
+                   and d.where == ["phases.0.lor_strain"]]
+        assert "held lor_strain at" in flag.message
+        assert flag.suggestion.startswith(opening)
 
 
 @pytest.mark.xdist_group("qpa-issue-1213")
@@ -1440,6 +1701,51 @@ def test_refinement_qpa_reproduces_the_fits_fraction_bit_for_bit(kernels):
         compiled.set_enabled(was)
     assert q.phases[1].weight_fraction == fitted.qpa.phases[1].weight_fraction
     assert q.phases[0].weight_fraction == fitted.qpa.phases[0].weight_fraction
+
+
+@pytest.mark.parametrize("kernels", [False, True], ids=["numpy", "compiled"])
+def test_a_fits_own_scale_covariance_gives_its_esds_through_refinement_qpa(kernels):
+    """WP-2073's last acceptance clause, the follow-up on #1477: a supplied
+    scale covariance reproduces the fit's own esd.  The fit's record carries
+    the block its esds were propagated through (``QuantitativePhaseAnalysis.
+    scale_cov``, rows named by ``scale_cov_paths``); handed back to
+    ``Refinement.qpa`` at the fit's values it gives the fit's esds bit for bit.
+    The negative arm: the diagonal alone, which is what the esds give a
+    caller, moves them, so the test can tell the block from its diagonal.
+    Both runs under one declared kernel tier (tests/CLAUDE.md)."""
+    from rietx.model import compiled
+    from rietx.optimize.qpa import weight_fractions
+    from rietx.schemas.results import RefinementResult
+
+    was = compiled.set_enabled(kernels)
+    try:
+        data, s, ins = _i1213_case("real weak")
+        ref = Refinement(s, ins)
+        fitted = ref.fit(data, plan=_i1213_plan(), telemetry=False)
+        cov = fitted.qpa.scale_cov
+        q = ref.qpa(data, scale_cov=cov)
+    finally:
+        compiled.set_enabled(was)
+    assert fitted.qpa.scale_cov_paths == ["phases.0.scale", "phases.1.scale"]
+    c = np.asarray(cov)
+    assert c.shape == (2, 2) and c[0, 1] != 0.0
+    assert np.isclose(c[0, 1], c[1, 0], rtol=1e-12)  # symmetric to rounding
+    stderr = {p.path: p.stderr for p in fitted.parameters}
+    assert np.allclose(np.sqrt(np.diag(c)),
+                       [stderr[p] for p in fitted.qpa.scale_cov_paths], rtol=1e-9)
+    esd = [r.weight_fraction_stderr for r in fitted.qpa.phases]
+    assert None not in esd
+    assert [r.weight_fraction_stderr for r in q.phases] == esd
+    assert q.scale_cov == cov and q.scale_cov_paths == fitted.qpa.scale_cov_paths
+    _, diagonal_only, _ = weight_fractions([r.zmv for r in q.phases],
+                                           [r.scale for r in q.phases],
+                                           np.diag(np.diag(c)))
+    assert not np.allclose(diagonal_only, esd, rtol=1e-6)
+    # the block survives the result's JSON round trip, as numbers
+    back = RefinementResult.model_validate_json(fitted.model_dump_json())
+    assert back.qpa.scale_cov == cov
+    # no covariance given, none recorded
+    assert ref.qpa(data).scale_cov is None
 
 
 def test_refinement_qpa_raises_naming_the_case_when_there_is_no_fraction():

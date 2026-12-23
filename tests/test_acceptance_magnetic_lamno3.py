@@ -131,7 +131,9 @@ def _with_moment(structure: rx.Structure, bns: str) -> rx.Structure:
     s.phases[0].magnetic_symmetry = bns
     mn = s.phases[0].atoms[1]
     assert mn.label == "Mn2"
-    mn.moment = rx.Moment.from_values((1.0, 0.0, 1.0), "Mn3+", vary=True)
+    # left to the plan (WP-2341): MAGNETIC_STAGES frees two of its three
+    # directions, and a moment set to refine would need a stage freeing all
+    mn.moment = rx.Moment.from_values((1.0, 0.0, 1.0), "Mn3+")
     return rx.Structure.model_validate(s.model_dump())
 
 

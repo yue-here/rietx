@@ -1,9 +1,9 @@
 # WP-2354 — What a fit does after its answer, and what it costs
 
-Milestone: unscheduled · Status: 🔄 2026-12-13 — the live view's Pawley count landed (PR #2210); C1b is Mike's to decide, on #1075; C3 and C4 open
+Milestone: unscheduled · Status: 🔄 2026-12-20 — C3 and C4 kept on by default (settled, checked blind); C1b ruled by Mike on #1075 (the modulus interval stays automatic, the angle intervals become opt-in) and unbuilt
 Track: A long run is not one fit
 Depends on: —
-Priority: P2 2026-12-08 — a scoping WP: the maintainer's question, a measured inventory, and the decision other cost work waits on
+Priority: P2 2026-12-20 — was the scoping decision; now C1b alone, a default Mike ruled on the magnetic path, where the automatic angle intervals cost several times the fit they follow
 
 ## Goal
 
@@ -123,6 +123,27 @@ default: `direction="forward"`, `verify_steps=0`, and the escalation ladder
 fires only on a rejected pattern. Its own overhead outside the per-pattern
 fits was 0.12-0.28 s, 0.6-1.5 % of the series.
 
+### Inherited
+
+- **2026-12-17, from [2374](2374-the-agent-written-tests-measured.md) (the planted-error
+  measurement of the agent-written tests): `rietx watch`'s start-up pointer line is asserted
+  by no test (message text).** No open work package owns `watch.serve`: WP-1950, whose PR
+  #1644 wrote the line, is closed. This is the open one that works in the recorder and the
+  viewer, so the note is left here. WP-2374 planted small errors, one at a time, in the
+  lines PR #1644 wrote and ran every fast test that executes each line. Each error below
+  changes a result or a message, and no test fails. These are missing tests: no defect was
+  found in the code. The judge's reading of each, and the test that would catch it, are in
+  `2374-measure/rulings/rulings-*.json` under the fault id. Line numbers are those of
+  `4e4e190eb`. Checked on main at `28b7054f2` (2026-12-17): every faulted line is still
+  there and none is caught by a test changed since (how: WP-2374's handover entry of that
+  date).
+  - `serve` (`watch/__init__.py`, 1644-01, -02). It prints where fits record when a runs
+    root is configured outside the watched directory. Negating either condition passes.
+    Every start then prints "records under None", or the one case that needs the pointer
+    gets none and shows an empty run list. Missing: capture the output of
+    `serve(block=False)` and assert the "records under" line is absent with recording off,
+    and present with `runs.set_root` elsewhere and no directory argument.
+
 ## Non-goals
 
 - The cost of `ref.report()` and `stage_reports=True` (WP-1335).
@@ -150,13 +171,19 @@ The (C) items, each with what a user would lose if it went off by default.
         statistics, stage record and node alone (handover entry). One
         exception to "no number moves": a probe at which the whole result
         would have raised is now measured, where it used to end its side.
-  - [ ] C1b. Make the intervals opt-in. **Waits on the decision in the
-        handover entry.** A user would lose: an angle row with no esd carries
-        no `RefinedParameter.interval` until `ref.profile_interval(...)` is
-        called, the modulus of such a site loses its interval beside the
-        conditional esd, and `MOMENT_ANGLE_STATIONARY` quotes no interval and
-        names `profile_interval` instead (the pointer form WP-2060 built before
-        Mike's ruling).
+  - [ ] C1b. Make the angle intervals opt-in and keep the modulus interval
+        automatic. **Ruled by Mike on #1075 (2026-12-10), option (c), a split
+        of the 2026-12-08 question.** The modulus interval of a flagged site
+        stays: at a stationary angle the modulus esd is read with the angle
+        columns out, `tests/test_modulus_interval.py` pins such a row 2.6 esd
+        off its truth (seed 14), and `modulus_profile_withheld` runs only
+        because the profile does. The angle intervals go: an angle row carries
+        no esd, so it shows a blank, and `MOMENT_ANGLE_STATIONARY` and
+        `MOMENT_UNSUPPORTED` already name `Refinement.profile_interval(data,
+        path)` as the call. His timing on a quiet arm64 Mac: 88 refits in 6.4 s
+        on a 0.6 s fit, of which the modulus's 29 take 2.3 s. Unbuilt:
+        `attach_stationary_intervals` (`strategy/parameter_interval.py`) still
+        attaches both (checked at `15dc86fba`, 2026-12-20).
 - [x] **C2. The duplicate evaluations at the answer.** Per stage, the stage's
       Rwp (`StageResult.rwp`, `_solve_stage`) and the history node's metrics
       (`_record`) evaluate the same frozen model at the same values. After the
@@ -168,17 +195,24 @@ The (C) items, each with what a user would lose if it went off by default.
       construction). Claude's call. *Landed 2026-12-10* with its siblings: the
       window loss's frozen Bragg sum, the joint fit, the opt-in stage report
       and the live-view snapshot's second background pass (handover entry).
-- [ ] **C3. `_final_compile` and the joint `_final_compiles`.** Keep. They make
+- [x] **C3. `_final_compile` and the joint `_final_compiles`.** Keep. They make
       `result.y_calc`, Rwp and χ² describe the model a reader rebuilds from
-      `result.parameters` (#272: 1.38 % of χ² on Si SRM 640c). Off, a user
-      would read statistics of the last stage's frozen windows. Measured:
-      1.3-5.8 % of a single fit, 3.1-6.9 % of the joint fit.
-- [ ] **C4. The exchangeability scan** (`check_guards(scan_exchangeability=True)`
+      `result.parameters` (#272). Off, a user would read statistics of the last
+      stage's frozen windows. The gap that would open, χ² frozen against
+      fresh, is 8e-5 relative on Si SRM 640c, at most 2.8e-3 on the
+      single-pattern acceptance fixtures and 1.3-2.1e-2 on the QPA round-robin
+      sample-1 chain (`refine.FROZEN_COMPILE_CHI2_REL`'s comment). The 1.38 %
+      #272 quoted for Si was a compile that claims nothing moves, not the
+      frozen one. Measured: 1.3-5.8 % of a single fit, 3.1-6.9 % of the joint
+      fit, before C2 removed an evaluation from the same stretch. *Kept
+      2026-12-20*, settled by Claude and checked blind (handover entry).
+- [x] **C4. The exchangeability scan** (`check_guards(scan_exchangeability=True)`
       on the answer stage, WP-1056). One evaluate-only Jacobian at the answer
       for `result.identifiability.exchanges`, which names a held parameter the
       fitted ones could imitate. Off by default, that evidence would come only
-      from `ref.report()`. Measured: 0.1-2.7 %. Keep unless the maintainer says
-      otherwise; it is the cheapest (C) item.
+      from `ref.report()`. Measured: 0.1-2.7 %. The result's structure and cell
+      summaries print its rows, and the agent skill's rule 13 reads them. *Kept
+      2026-12-20*, settled by Claude and checked blind (handover entry).
 - [x] **The live view's degrees of freedom on a Pawley fit** (found 2026-12-10
       by C2's code review, older than it). `viz.snapshot` counts free
       parameters as `len(table.free_paths)`. The stage's record and its node
@@ -190,8 +224,9 @@ The (C) items, each with what a user would lose if it went off by default.
       `optimize.statistics.count_free_parameters`, which every single-pattern
       reader of P now takes, with the GUI's preview and the Durbin-Watson hold
       test (handover entry).
-- [ ] Skill: none. No agent-facing rule changes until C1b is ruled; C1a and C2
-      change no output.
+- [ ] Skill: none until C1b lands; C1a and C2 change no output. C1b changes
+      when an angle row carries an interval, so check the skill's magnetic rows
+      then.
 
 ## Acceptance
 
@@ -212,6 +247,59 @@ fits. C1b lands only on a recorded ruling.
   the question came from), WP-2317 R7 (the window re-solve).
 
 ## Handover log
+
+### 2026-12-20 — C3 and C4 kept, and C1b is ruled (PR #2417)
+
+Two of the four post-answer costs this WP inventoried stay on by default, and
+the third has its ruling. The fresh compile at the answer (C3) is what makes the
+reported Rwp, χ² and calculated curve describe the returned parameters, so
+turning it off would change the answer a user reads, not only the time. The
+exchangeability scan (C4) costs 0.1-2.7 % of a fit for evidence the default
+summary prints. Mike ruled C1b on 2026-12-10: the angle intervals become
+opt-in and the modulus interval stays automatic. That build is the one task
+left. A ghostshift runner did this docs-only pass.
+
+*Done.*
+
+- **C3 and C4 ticked as kept.** The 2026-12-08 entry settled both but recorded
+  no blind check, so this pass ran one. The `decision-check` agent picked keep
+  for each, a clear call, with no trigger. Its crux for C3 is a fact: the fresh
+  compile decides which model the reported statistics describe, and it also
+  measures a bank's result on fine Lorentzian windows (#193). Turning it off
+  changes the model, and Rule 5's *Arithmetic accuracy* says a speed change
+  leaves the model as it was. Its
+  crux for C4 is a judgement: a few per cent of a fit buys rows the structure
+  and cell summaries print and the skill's rule 13 reads.
+- **C3's evidence corrected.** The checker found the task's "#272: 1.38 % of χ²
+  on Si SRM 640c" stale. That figure came from a compile that claims nothing
+  moves. The frozen-against-fresh gap is 8e-5 on Si, at most 2.8e-3 on the
+  acceptance fixtures and 1.3-2.1e-2 on the QPA round-robin chain, from the
+  comment on `refine.FROZEN_COMPILE_CHI2_REL`. The task now quotes those. The
+  pick does not move.
+- **C1b's ruling folded into its task**, from the 2026-12-20 triage note in
+  `### Inherited`, which is deleted. Checked against Mike's comment on #1075
+  (2026-12-10) and against the code at `15dc86fba`:
+  `attach_stationary_intervals` still attaches both kinds.
+- The inventory's costs predate C2, which removed evaluations from the same
+  post-answer stretch. Not re-measured: a lower cost cannot turn a keep into a
+  removal.
+
+*Settled by Claude* (checked blind, both clear calls).
+
+1. C3 stays on by default. Grounds: Rule 5, *Arithmetic accuracy* (a speed
+   change leaves the model as it was) and #272. Alternatives: off by default
+   with the fresh compile opt-in, which would change a default for every user
+   and so be the maintainer's; or leaving the task open.
+2. C4 stays on by default. Grounds: its cost against the summary rows and the
+   skill rule that read its output. Alternatives: opt-in through `ref.report()`,
+   which would also need new code there, since the report reads the result's
+   field and computes nothing; or leaving the task open.
+
+*Next.* Build C1b on Mike's ruling: in `attach_stationary_intervals`, stop
+profiling the angles and keep the modulus profile, with
+`modulus_profile_withheld` beside it. Then re-time the `stationary` fixture
+against Mike's 2.3 s for the modulus's 29 refits, update the skill's
+magnetic rows if an angle row's interval is named there, and close this WP.
 
 ### 2026-12-13 — the live view counts a Pawley fit's intensities
 

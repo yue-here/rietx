@@ -324,7 +324,9 @@ def write_gpx(path: Path, histograms) -> Path:
     """A GSAS-II ``.gpx``: one ``pickle.dump`` per tree item, end to end.
 
     Each histogram is a dict with ``x``, ``y``, ``w`` and optionally ``type``
-    (``"PXC"`` by default), ``label`` and ``instrument``, the wavelength
+    (``"PXC"`` by default), ``label``, ``title`` (written as ``histTitle``
+    when given), ``calc`` (the fourth array; zeros by default) and
+    ``instrument``, the wavelength
     entries of ``Instrument Parameters`` (``{"Lam": [1.54, 1.54, False]}`` by
     default; a doublet is ``Lam1``, ``Lam2`` and ``I(L2)/I(L1)``).  The layout is the data tree's
     (``objvarorg.rst`` § GSAS-II Data Tree; § Powder Diffraction Tree Items for
@@ -344,9 +346,13 @@ def write_gpx(path: Path, histograms) -> Path:
         for i, h in enumerate(histograms):
             x = np.asarray(h["x"], dtype=float)
             arrays = [x, np.asarray(h["y"], dtype=float),
-                      np.asarray(h["w"], dtype=float)] + [np.zeros_like(x)] * 3
+                      np.asarray(h["w"], dtype=float),
+                      h.get("calc", np.zeros_like(x))] + [np.zeros_like(x)] * 2
             label = h.get("label", f"PWDR synth{i}.xye Bank 1")
-            pickle.dump([[label, [{"hId": i, "ranId": 1000 + i}, arrays]],
+            head = {"hId": i, "ranId": 1000 + i}
+            if "title" in h:
+                head["histTitle"] = h["title"]
+            pickle.dump([[label, [head, arrays]],
                          ["Limits", [(float(x[0]), float(x[-1])),
                                      [float(x[0]), float(x[-1])]]],
                          ["Instrument Parameters",

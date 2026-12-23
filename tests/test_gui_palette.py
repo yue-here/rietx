@@ -548,38 +548,25 @@ def test_the_single_phase_neutral_is_not_a_member_of_the_set(theme):
 
 
 # ----------------------------------------------------------------------
-# the theme control, on two pages (WP-1438)
+# the theme control (WP-1438)
 # ----------------------------------------------------------------------
-APP_SVELTE = Path(__file__).resolve().parents[1] / "gui" / "src" / "App.svelte"
+SETTINGS_SVELTE = Path(__file__).resolve().parents[1] / "gui" / "src" / "next" / "Settings.svelte"
 
 
-def _declared(source: str, name: str) -> dict[str, str]:
-    """The `Record<ThemeChoice, string>` literal `name` holds, as a dict.
+def test_the_gui_offers_the_watchers_three_themes():
+    """One set of choices for three surfaces is WP-1429's rule (WP-1438).
 
-    Parsed rather than imported: `gui/src` is a build input the wheel does not
-    ship, so there is no importing it from here — the same reason
-    `tokens.css` is generated and byte-compared rather than read.
+    The watcher draws its control from `viz/theme.py` over the wire, with the
+    module's glyphs. The GUI's Settings names each choice in words instead,
+    since the swap (WP-2378). It cannot import the module, since `gui/src` is
+    a build input the wheel does not ship, so this holds its choices equal to
+    the module's: an edit on either side fails until the other follows.
     """
-    start = source.index(f"const {name}")
-    body = source[source.index("{", start) + 1:source.index("}", start)]
-    return {m.group(1): m.group(2) for m in
-            re.finditer(r'(\w+)\s*:\s*"((?:[^"\\]|\\.)*)"', body)}
-
-
-def test_the_watcher_and_the_gui_offer_the_same_three_themes():
-    """One set of values for three surfaces is WP-1429's rule, and a glyph is
-    a value (WP-1438).
-
-    The watcher draws its control from `viz/theme.py` over the wire. The GUI
-    cannot import that module, so this holds its literals equal to it
-    instead — an edit on either side fails until the other follows, which is
-    exactly what `tokens.css` is held to.
-    """
-    source = APP_SVELTE.read_text(encoding="utf-8")
-    glyphs = _declared(source, "GLYPH")
-    titles = _declared(source, "THEME_TITLE")
-    assert glyphs == THEME_GLYPHS
-    assert titles == THEME_TITLES
+    source = SETTINGS_SVELTE.read_text(encoding="utf-8")
+    start = source.index("const THEMES")
+    body = source[start:source.index("];", start)]
+    offered = re.findall(r'\[\s*"(\w+)"\s*,', body)
+    assert offered == list(THEME_CHOICES)
     assert set(THEME_GLYPHS) == set(THEME_TITLES) == set(THEME_CHOICES)
 
 
@@ -618,6 +605,25 @@ def test_the_filled_controls_ink_legibly_on_their_fill(theme):
         assert "background: var(--accent-ink)" in rule, f"{block} is not filled in --accent-ink"
         assert "color: var(--panel)" in rule, f"{block} does not ink in --panel"
         assert "#fff" not in rule, f"{block} inks white on its fill"
+
+
+def _over(a: str, b: str, share: float) -> str:
+    """``color-mix(in srgb, a share, b)`` of two opaque colours."""
+    pair = [[int(h[i:i + 2], 16) for i in (1, 3, 5)] for h in (a, b)]
+    return "#" + "".join(f"{round(x * share + y * (1 - share)):02x}" for x, y in zip(*pair))
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_the_pale_run_inks_legibly_on_its_tint(theme):
+    """The action bar's run that is not filled sets accent words on an accent
+    tint, at rest and under the pointer (WP-2341): 5.03 and 4.65:1 on light."""
+    css = (ROOT / "gui" / "src" / "next" / "ActionBar.svelte").read_text(encoding="utf-8")
+    shares = re.findall(r"background: color-mix\(in srgb, var\(--accent\) (\d+)%, var\(--panel\)\)", css)
+    assert len(shares) == 2, "the tint at rest and on hover"
+    for share in shares:
+        ground = _over(TOKENS[theme]["--accent"], TOKENS[theme]["--panel"], int(share) / 100)
+        ratio = _contrast(TOKENS[theme]["--accent-ink"], ground)
+        assert ratio >= 4.5, f"{theme}: --accent-ink on the {share}% tint is {ratio:.2f}:1"
 
 
 #: Every token a panel sets text in, each with the grounds it is set on: the page

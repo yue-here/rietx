@@ -190,7 +190,7 @@ In Le Bail and Pawley mode every atom path is force-fixed, so it contributes not
 And the space group defaults to the absence-free lattice group, for the reason `CellCandidate.lattice_group` exists: a plausible-looking space group would hide the reflections whose absence has not been established.
 The six cell numbers go in as the candidate refined them.
 
-The GUI's `Adopt` button builds the same scaffold ([The GUI panel by panel](gui-guide.md#indexing)).
+The GUI's `Adopt as a Pawley start` button builds the same scaffold ([The GUI's workflows](gui-workflows.md#judge)).
 
 ### The extinction symbol
 

@@ -57,6 +57,7 @@ profile      Rwp 0.0946
 ```
 
 The instrument is Bragg-Brentano, so the preset frees the specimen displacement in place of the zero shift, in a stage named `displacement` ([Plans](../concepts/plans.md)).
+Its cell lands at a = 9.3723 Å, 64 ppm above the 9.371724 Å of the GSAS refinement the tutorial ships with this pattern, and 60 ppm of that is the wavelength: the `CuKa` preset's Kα1 is 1.5405929 Å, 60 ppm longer than the tutorial's 1.5405 Å, and a cell refined against the same peak positions scales with the wavelength.
 The preset's `profile` stage reaches Rwp 0.0946, and the hand-run `profile` stage 0.0946.
 The preset ends there, because a plan runs a closing stage only when it asks for one ([The closing stage](../reference/refinement.md#the-closing-stage)).
 The preset's earlier stages read a little higher than the hand-run ones.

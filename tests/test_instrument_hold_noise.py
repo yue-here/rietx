@@ -439,7 +439,7 @@ def test_the_hold_reads_p_with_the_pawley_block(monkeypatch):
     pattern, _, _ = _synth_overlapped()
     s, ins = _overlapped_lab6(a=4.160, w=1e-2)
     ref = rx.Refinement(s, ins, history=False)
-    ref.fit(pattern, mode="pawley")
+    ref.fit(pattern, mode="pawley", plan="mccusker_default")
     model, table = ref._model, ref._probe_table("pawley")
     seen = []
     monkeypatch.setattr(refine, "residual_is_noise",

@@ -16,9 +16,23 @@ const MODE_WORDS: Record<string, string> = {
   rietveld: "Rietveld", lebail: "Le Bail", pawley: "Pawley",
 };
 
-/** The Model row: the phases and the mode ("CuCr₂O₄ + CuO, Rietveld"). */
-export function modelText(phases: readonly string[], mode: string): string {
+/** How a phase's own `intensities` is said beside its name. */
+const INTENSITY_WORDS: Record<string, string> = {
+  structure: "Rietveld", pawley: "Pawley", extracted: "held intensities",
+};
+
+/**
+ * The Model row: the phases and the mode ("CuCr₂O₄ + CuO, Rietveld"). In a
+ * Rietveld fit a phase can declare free or held intensities of its own
+ * (`Phase.intensities`, WP-2321), and then each phase says how it is fitted:
+ * "CuCr₂O₄ (Rietveld) + Al (Pawley)".
+ */
+export function modelText(phases: readonly string[], mode: string,
+                          intensities: readonly string[] = []): string {
   const named = phases.length ? phases.join(" + ") : "no phases";
+  if (mode === "rietveld" && intensities.some((w) => w !== "structure")) {
+    return phases.map((p, i) => `${p} (${INTENSITY_WORDS[intensities[i]] ?? intensities[i]})`).join(" + ");
+  }
   return `${named}, ${MODE_WORDS[mode] ?? mode}`;
 }
 

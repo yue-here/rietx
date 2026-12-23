@@ -1161,3 +1161,162 @@ fitted channel from the data rows alone, on a Pawley result. An element is
 and defaulted to ``None``, the 0.25 → 0.26 rule: ``None`` outside Pawley and in
 a result written before the field. An older build refuses a result carrying the
 key.
+
+Also in 0.63 (WP-2351, the maintainer's ruling of 2026-12-15): ``tail_extent``,
+a sixth ``PeakEquation.target``, the signed extent m (deg 2θ) of a one-sided
+exponential, truncated at 0.001, that every constant-wavelength line is
+convolved with, read at the line's drawn 2θ (m < 0 tails to low angle).  The
+instrument's equation list takes it beside ``shift``; a phase's refuses it.  A
+consumer that switched exhaustively on ``target`` now has a case it has never
+seen.  Nothing existing changes meaning: an instrument declaring no
+``tail_extent`` fits bit for bit as before, and an older build refuses a
+document carrying the new target.
+
+Also in 0.63 (WP-2336): ``SeriesEntry.held_shift_over_esd``, for each path
+held on a pattern, how far a fit freeing that path alone would move it, in
+its own esds.  Additive and defaulted to ``None``, the 0.25 → 0.26 rule; an
+older build refuses an entry carrying the key.
+
+0.63 → 0.64 (WP-2382, the maintainer's rulings of 2026-12-17 and 2026-12-18):
+``BackgroundManual``, a fourth member of the ``Background`` union,
+``kind: "manual"``: a curve through points the user places, with
+``two_theta`` (°, strictly increasing, at least two), a ``Parameter`` height
+per point (paths ``instrument.background.h0``, ``h1``, …) and
+``curve: "cubic" | "linear"`` (the natural cubic spline by default). A
+consumer that switched exhaustively on the background's ``kind`` now has a
+case it has never seen. Nothing existing changes meaning, and an older build
+refuses a document carrying the new kind.
+
+Also in 0.64 (WP-2341, Yue's rulings of 2026-12-07, D3): ``Parameter.vary``
+is the caller's refine setting and takes three values.  ``True`` refines the
+parameter in every fit, ``False`` fixes it, and ``None``, the new default,
+leaves it to the plan.  ``BodyTorsion.vary`` and ``RigidBody.rotation_vary``
+take the same three values, and ``Moment.vary`` combines its components'
+(``schemas.common.combined_setting``).  ``Structure`` and ``Instrument`` gain
+``schema_version``, stamped with this constant.  A ``Structure`` or
+``Instrument`` dump carrying no stamp, or one older than
+``VARY_SETTING_SINCE`` (0.64), has every flag read as ``None``: before it
+every model wrote ``vary`` on every parameter and no ``fit()`` read it.  A
+fragment saved alone, such as one ``Phase``, is read as written.  The schema's
+own defaults and the bare-float coercions write ``None`` where they wrote
+``False``, and the helpers ``BackgroundChebyshev.with_terms``,
+``BackgroundPSpline.for_range`` and ``StephensStrain.isotropic`` write ``None`` where they
+wrote ``True``.  ``NodeAction.unset`` records the paths a ``set_vary`` node
+returned to the plan.  An older build refuses a model carrying the stamp.
+
+Also in 0.64 (WP-1942): ``Structure.restraints``, a list of
+``LinearRestraint`` (a soft row on Σ c·p over (path, coefficient) pairs,
+which may span phases), with ``RestraintRow.kind`` gaining ``"linear"``;
+``PhaseQuantity.element_counts``;
+``QuantitativePhaseAnalysis.weight_fraction_covariance``; and
+``FitReport.unidentified_phase``.  Additive and defaulted (an empty list,
+``None``), the 0.25 → 0.26 rule, so every stored document opens unchanged;
+an older build refuses a document carrying any of the keys.
+
+Also in 0.64 (WP-2073, the follow-up on #1477): ``QuantitativePhaseAnalysis.scale_cov``,
+the covariance of the scales the fractions were formed from, and
+``QuantitativePhaseAnalysis.scale_cov_paths``, the scale path of each of its
+rows. Additive and defaulted to ``None``, the 0.25 → 0.26 rule: ``None`` where
+no covariance reached the fractions and in a result written before the fields.
+An older build refuses a result carrying either key.
+
+Also in 0.64 (#1576, WP-2018 question 6, ruled by Mike 2026-11-18):
+``MomentAngleTest.flat_rotation``, on a passing round the flat-rotation check
+of each three-DOF site its angles move that has a flat axis
+(``FlatRotationCheck``: ``site``, ``axis``, ``sin_psi``, ``overlap``,
+``angles``, ``fired``). Additive and defaulted to ``None``, the 0.25 → 0.26
+rule: ``None`` on a round that failed, on a joint fit and in a result written
+before the field. An older build refuses a result carrying the key.
+
+Also in 0.64 (issue #193, T-5, the joint fit over time-of-flight banks):
+``PatternResult.tof`` added (µs), and ``PatternResult.two_theta``
+becomes optional, defaulting to ``None`` rather than to ``[]``, as (a) above
+did for ``RefinementResult``: a joint fit now takes banks, so a pattern's
+abscissa is written on its own axis, and a validator refuses a pattern
+carrying both.  ``PatternResult.axis``/``.axis_unit``/``.x()`` mirror
+``RefinementResult``'s, and ``RefinementResult.for_pattern`` hands each
+slice its own abscissa.  A consumer reading ``pattern.two_theta``
+unconditionally now has a ``None`` case, on a bank.  No
+constant-wavelength number moves.
+
+Also in 0.64 (WP-2140, the maintainer's ruling of 2026-12-11): an
+``Atom.label`` in a ``Phase`` holds only ASCII letters, digits and ``_``, and
+at least one character that is not a digit. The set of legal ``Phase``
+constructions shrank, as in 0.16 → 0.17: a label such as ``O(1)``, ``C1'``,
+``O 1``, ``Fe3+`` or ``Ö1``, accepted before, now raises ``ValidationError``.
+The rule replaces a shorter refuse-list (``.``, ``*``, ``?``, ``[``, ``]``,
+digits only, empty; PR #2183), which with the repeated-label refusal (PR #1956)
+landed without a note here. **An already-written document still opens**: a
+stored history skips the check and says so as
+``HISTORY_ATOM_REFERENCES_KEPT``. Its values, vary flags and fits work as
+before, but ``Refinement.edit`` refuses a structure holding such a label until
+the label is renamed, as the 2026-11-03 ruling has it (only a new write is
+refused). Every structure reader renames such a label
+(each other character becomes ``_``) and reports it as
+``ATOM_LABELS_RENAMED``, so a file from another program still reads.
+
+Also in 0.64 (#1850 and #1854, the closing stage on a fit that frees a magnetic
+width): ``PlanSpec.closing_window_tol`` takes ``"auto"`` besides a number and
+``null``, and ``"auto"`` is its default (it was ``null``), so the JSON schema's
+``default`` reads ``"auto"``; a ``.rxt`` document says ``closing auto``, and one
+with stages and no ``closing`` line reads ``auto``.  ``"auto"`` is
+``RefinementPlan.closing_window_tol``'s default too, and it is settled when a fit
+starts, from the fit's parameter table: ``CLOSING_WINDOW_TOL`` (1e-3) when the
+stages' globs, matched as ``set_vary`` matches them, reach a free
+``magnetic_lor_size`` or ``magnetic_lor_strain`` (a tied, locked, held or
+force-fixed row is not reached; a catch-all glob on a nuclear fit reaches none),
+else ``None``.  The plan the fit records carries that number, never ``"auto"``,
+so a stored record says what its closing stage ran at; an explicit ``null``
+declines the closing stage.  A consumer that reads the field as a number reads
+the record's plan, or checks for ``"auto"`` first.
+
+Also in 0.64 (WP-1998): ``ParameterCandidate.gain_unbounded`` and
+``SuggestionResult.bound_limited``, both additive and defaulted (``None``
+and an empty list).  0.26 → 0.27 recorded the same kind of change on the
+same types (``delta_bic_raw_n``, ``n_effective``).  ``gain`` itself now
+means the gain the candidate's bounds let it reach, so a saved number does
+not compare with 1.14.0's.  An older build refuses a document carrying
+either new key.
+
+Also in 0.64 (WP-2344): ``DataSupport.shells``, the measured reflections cut
+into equal-count shells of d, each a ``DataSupportShell`` carrying its d limits
+(``d_res_low``, ``d_res_high``), its reflection count and its share of the
+Altomare count.  Additive and defaulted to ``None``, the 0.25 → 0.26 rule; an
+older build refuses a result carrying the key.
+
+Also in 0.64 (WP-2317, R6's record): ``StageResult.shift_over_esd``, the
+largest shift over its esd in the last undamped step the shift test read,
+the number it compared with ``shift_over_esd_tol``.  Additive and defaulted
+to ``None``, the 0.25 → 0.26 rule; an older build refuses a record carrying
+the key.  ``Refinement.fit``, ``run_stage`` and the joint fit write it.
+
+Also in 0.64 (#2315, the TOPAS and number route of ``MagneticSymmetry``): the
+field set does not change, and the number stays 0.64.  What changes is which
+input is accepted and what is stored.  ``MagneticSymmetry`` given a UNI, BNS
+or OG number now refuses nine orthorhombic groups it accepted before (BNS
+16.3, 27.80, 32.137, 34.158, 35.167, 37.182, 42.221, 43.226 and 44.231),
+because spglib's database serves them with two axes exchanged against the
+published setting and a number does not say which a moment was typed in.  It
+stores ``setting = None`` where it stored the identity transform
+``'a,b,c;0,0,0'`` for the 218 groups on a space group with two origin
+choices, the groups the database serves in origin choice 1 where the
+published tables have choice 2.  The other 1424 numbers store the identity,
+as before.  A project or structure saved earlier keeps the value it stored,
+and its operators load unchanged.
+
+Also in 0.64 (WP-2018 C12, the maintainer's ruling of 2026-11-17):
+``StageResult.strain_start_moved``, a mapping from each Stephens DOF path a
+stage moved onto the isotropic ray before solving to the value it held when
+the stage first moved it, because under the LM driver a block that starts a
+stage outside its positivity cone is moved inside it (``StageResult.seeded``
+holds the values written). Additive and defaulted to ``None``, "a result
+stored before the field", the 0.25 → 0.26 rule; every runner writes a mapping,
+empty on a stage that moved nothing. An older build refuses a record carrying
+the key.
+
+Also in 0.64 (WP-2416): ``Radiation.dispersion``, the f′ and f″ each phase was
+computed with, per emission line and species. Additive and defaulted to
+``None`` ("not recorded"); an older build refuses a result carrying the key.
+A source whose line differs from line 0 by more than 1 % of Z in f′ or f″, a
+Cu Kβ line above all, was refused and now fits with a structure factor of the
+line's own.

@@ -18,7 +18,7 @@ stylesheet. After is this branch as built.
 
    | Before (14 px) | After (17 px) |
    |---|---|
-   | <img src="band-name-before-light.png" width="420"> | <img src="band-name-after-light.png" width="420"> |
+   | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2246-screenshots/band-name-before-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2246-screenshots/band-name-after-light.png" width="420"> |
 
 2. **Do consecutive bands still separate?** On `nac` with every band shut, the two phase bands
    and the Instrument band sit one under another, each with a 14 px gap above it, its own rule
@@ -26,20 +26,20 @@ stylesheet. After is this branch as built.
 
    | Before (14 px) | After (17 px) |
    |---|---|
-   | <img src="two-phase-name-before-light.png" width="420"> | <img src="two-phase-name-after-light.png" width="420"> |
+   | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2246-screenshots/two-phase-name-before-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2246-screenshots/two-phase-name-after-light.png" width="420"> |
 
 <details>
 <summary>Dark theme and whole windows</summary>
 
 | Before | After |
 |---|---|
-| <img src="band-name-before-dark.png" width="420"> | <img src="band-name-after-dark.png" width="420"> |
-| <img src="two-phase-name-before-dark.png" width="420"> | <img src="two-phase-name-after-dark.png" width="420"> |
+| <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2246-screenshots/band-name-before-dark.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2246-screenshots/band-name-after-dark.png" width="420"> |
+| <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2246-screenshots/two-phase-name-before-dark.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2246-screenshots/two-phase-name-after-dark.png" width="420"> |
 
 | Light | Dark |
 |---|---|
-| <img src="window-band-name-after-light.png" width="420"> | <img src="window-band-name-after-dark.png" width="420"> |
-| <img src="window-two-phase-name-after-light.png" width="420"> | <img src="window-two-phase-name-after-dark.png" width="420"> |
+| <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2246-screenshots/window-band-name-after-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2246-screenshots/window-band-name-after-dark.png" width="420"> |
+| <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2246-screenshots/window-two-phase-name-after-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2246-screenshots/window-two-phase-name-after-dark.png" width="420"> |
 
 </details>
 
@@ -54,11 +54,11 @@ at 17 px.
 
 | Before | After |
 |---|---|
-| <img src="band-before-light.png" width="420"> | <img src="band-after-light.png" width="420"> |
-| <img src="unit-before-light.png" width="420"> | <img src="unit-after-light.png" width="420"> |
-| <img src="band-before-dark.png" width="420"> | <img src="band-after-dark.png" width="420"> |
-| <img src="unit-before-dark.png" width="420"> | <img src="unit-after-dark.png" width="420"> |
-| <img src="window-before-light.png" width="420"> | <img src="window-after-light.png" width="420"> |
-| <img src="window-before-dark.png" width="420"> | <img src="window-after-dark.png" width="420"> |
+| <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2246-screenshots/band-before-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2246-screenshots/band-after-light.png" width="420"> |
+| <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2246-screenshots/unit-before-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2246-screenshots/unit-after-light.png" width="420"> |
+| <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2246-screenshots/band-before-dark.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2246-screenshots/band-after-dark.png" width="420"> |
+| <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2246-screenshots/unit-before-dark.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2246-screenshots/unit-after-dark.png" width="420"> |
+| <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2246-screenshots/window-before-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2246-screenshots/window-after-light.png" width="420"> |
+| <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2246-screenshots/window-before-dark.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2246-screenshots/window-after-dark.png" width="420"> |
 
 </details>

@@ -16,8 +16,8 @@ docstring or milestone record the clause names.
 ## Commands
 
 ```sh
-uv venv --python 3.12 && uv pip install --python .venv/bin/python -e ".[dev]"   # setup (once); a WORKTREE needs its own venv, and --python stops an inherited VIRTUAL_ENV retargeting main's; an arm64 Mac names the arch, cpython-3.12-macos-aarch64-none, or a probe's x86_64 interpreter makes it a Rosetta venv (session_start.python_request)
-uv pip install --python .venv/bin/python -e ".[dev,jax,torch]"   # + optional jax/torch backends
+uv venv --python 3.12 && uv pip install --python .venv -e ".[dev]"   # setup (once; Windows: bin/ is Scripts/); a WORKTREE needs its own venv; --python stops an inherited VIRTUAL_ENV retargeting main's; an arm64 Mac names the arch, cpython-3.12-macos-aarch64-none, or a probe's x86_64 interpreter makes it a Rosetta venv (session_start.python_request)
+uv pip install --python .venv -e ".[dev,jax,torch]"   # + optional jax/torch backends
 .venv/bin/python -m pytest -n auto --dist loadgroup    # full suite ~15-30 min, incl. real-data acceptance (counts: § Numbers)
 .venv/bin/python -m pytest -n auto --dist loadgroup -m "not slow"   # skip acceptance, ~3-5 min
 .venv/bin/python -m pytest tests/test_cross_backend.py # Jacobian agreement matrix; rows self-skip without their backend
@@ -142,16 +142,16 @@ build rederives only the symmetry ties); `RefinementState.ties` is why a checkou
 parameter *count*. Symmetry outranks a user tie, enforced in `_apply_ties` and not only in the
 verbs' refusals, since a model edit can symmetry-tie an already-tied path.
 
-**A hold** (WP-1435, #211) is that construction over `vary`, because **`vary=False` does not
-keep a parameter fixed**: a plan *replaces* the vary flags (WP-1208), so any stage whose
-`turn_on` matches frees it. `hold`/`unhold` (`set_hold` nodes), `Refinement._user_holds` the
-authority, `RefinementState.holds` why a checkout restores it, and `Entry.held` read by
-`ParameterTable.set_vary` beside `locked` — **in the table, never at the call sites**.
-Precedence: locked/`mode_fixed` outrank a hold, a hold outranks a glob, and `held_because`
-reports them in that order. A blocked glob is **reported**, not silent
-(`StageResult.blocked_by_hold`, `HOLD_BLOCKED_PLAN`), keyed on the hold since most entries carry
-`vary` by default. For a new caller: `set_vary` **can refuse**, so read its return; and
-`_user_holds` is not `_held`, which is WP-1301's stage-scoped reading of what the data can see.
+**The refine setting** (WP-2341). `Parameter.vary` is `True` (refined in every fit), `False`
+(fixed) or `None` (default, undecided), **stored on the model**; a derived DOF takes its sources'.
+`Entry.held` is the fix, read by `ParameterTable.set_vary` beside `locked` — **in the table,
+never at the call sites**. **A fit with no plan refines exactly the `True` rows** (ordered by
+`staged.plan_from_flags`; `staged=False`: at once), refusing when none, or on an undecided scale, background or
+driver of a flagged row. A named plan frees only `None` rows; a `True` row no stage frees is
+**refused before any work**. Locked/`mode_fixed`/package holds outrank the setting, the setting
+outranks a glob, each recorded (`blocked_by_hold`, `kept_by_setting`). A package
+trial **pins on a copy**. `set_vary` **can refuse**: read its return;
+`ParameterRow.vary` is the setting, `Entry.vary` the free state; not `_held`.
 
 **Plans.** Exactly **one** `StageSpec`/`PlanSpec`, in `schemas/plan.py`; import both from
 there. `PLAN_INFO` (`strategy/staged.py`) carries title/description/modes/when-to-use per
@@ -192,8 +192,8 @@ agreeing bytes + disagreeing fingerprint = a reader change, not a corrupt projec
 authority for **which channels the next run fits** (`compile_model`'s first act; a function, so
 a series member asks the same question); and an inverted or empty interval is **refused, not
 reordered** by `schemas.project.check_interval`, which the verb, the `.rxt` parser and the
-document's validators all quote. **There is no read-only way to open one** (`Project.open`
-appends a head annotation), so looking without changing means a copy — `rietx gui --scratch`.
+document's validators all quote. **One program writes a project at a time** (WP-2397, `_writer.py`):
+a new writer of `history.jsonl` goes through `RefinementTree._append`.
 
 **Entry points**: `Refinement.fit()` / `refine()` in `refine.py`. Modes: `"rietveld"`;
 `"lebail"` (intensity partitioning in `CompiledModel.lebail_update`); `"pawley"` (per-hkl
@@ -217,7 +217,7 @@ routinely its least informative. Default-off (WP-1003/1064): `fit(stage_reports=
 `rietx gui [PROJECT.rex]` — stdlib `http.server` on 127.0.0.1 serving a committed Svelte 5 dist,
 **documented** since WP-1017 (the manual's `gui-*.md` pages) with its **routes still
 provisional by declaration**. Rulebook — session/wire split, server contract (the 409 while a run
-is in flight), `.rxt` document, editors, the nine panels, 3D viewer, theming, the example
+is in flight), `.rxt` document, editors, the panels, 3D viewer, theming, the example
 projects: `gui/CLAUDE.md`, loaded under `gui/`.
 
 ## Invariants (do not break)
@@ -619,7 +619,7 @@ projects: `gui/CLAUDE.md`, loaded under `gui/`.
   gives it (WP-2200). The **theme** has one home and every page that shows it may set it
   (`state_dir/settings.json`, through `theme.theme_choice`/`set_theme_choice`; WP-1438); a change
   reaches an open watcher on the poll it already makes and an open GUI on its next load. The
-  glyphs and titles are the module's too, `App.svelte` held equal to it by meta-test. The
+  choices are the module's too, the GUI's Settings held equal to them by meta-test. The
   **figure** palette (`viz/plots.PALETTES`) is not in this story and stays where it is.
 - **Two things are written once and consumed everywhere; never restate either.** (1) The residual
   **row layout** `[data | background-penalty | Pawley-restraint | soft-restraint]` lives in
@@ -675,7 +675,7 @@ projects: `gui/CLAUDE.md`, loaded under `gui/`.
   `gauss_size`/`gauss_strain`), Lorentzian *FWHMs* add (instrument X,Y + phase
   `lor_size`/`lor_strain`). Workflow: `lab_calibrate` on a standard with its **certified cell held
   fixed** (that is what decorrelates zero/displacement/cell) → `save_instrument_profile` →
-  `load_instrument_profile` (everything `vary=False`) → `lab_sample_refine`.
+  `load_instrument_profile` (calibration terms `vary=False`) → `lab_sample_refine`.
 - Atomic coordinates refine as site-symmetry DOFs: `ParameterTable` wires
   `phases.i.atoms.j.dof.k` (one per allowed direction from `crystallography/wyckoff.py`) and
   affine-ties x/y/z to them; free them with the `phases.*.atoms.*.dof.*` glob (the
@@ -702,23 +702,24 @@ projects: `gui/CLAUDE.md`, loaded under `gui/`.
   Debye-Waller factor diverges at high Q — not cosmetic); the constraint couples all six
   components, so it cannot be a bound. `structure_from_cif(..., aniso=True)` is opt-in, so
   reading a file never silently changes what a plan frees.
-- **Anisotropic strain is opt-in per phase** (`Phase.microstrain`, Stephens 1999), the first width
-  depending on hkl rather than only on θ: σ²(M) = 10⁻¹²·Σ S_HKL h^H k^K l^L adds Λ(hkl)·tanθ to
+- **Anisotropic strain is opt-in per phase** (`Phase.microstrain`, Stephens 1999), the first
+  hkl-dependent width: σ²(M) = 10⁻¹²·Σ S_HKL h^H k^K l^L adds Λ(hkl)·tanθ to
   the *Lorentzian* FWHM. The Laue-allowed S_HKL patterns
   are **derived** from the operators (`crystallography/stephens.py`, sharing
   `wyckoff._nullspace_int`), refine as absolute DOFs `phases.i.microstrain.dof.k`, and an
-  out-of-subspace set raises. Three load-bearing conventions, stated in that module: √Σ·d²·10⁻⁶ is
-  the **FWHM** (not σ) of the ΔM/M distribution; coefficients are in **10⁻¹² Å⁻⁴** (physical values
-  ~10⁻⁸ would be finite-differenced with a step 100× their own size); they multiply the **literal**
+  out-of-subspace set raises. Three load-bearing conventions, in that module: √Σ·d²·10⁻⁶ is
+  the **FWHM** (not σ) of the ΔM/M distribution; coefficients are in **10⁻¹² Å⁻⁴** (values
+  ~10⁻⁸ would take an FD step 100× their size); they multiply the **literal**
   monomials, where other codes fold symmetry multiplicities in. A block **locks `lor_strain`** (its
-  isotropic direction is identically that column) **and replaces it**: every width reader takes
+  isotropic direction is that column) **and replaces it**: every width reader takes
   `CompiledModel.lor_strain_term`, 0 under a block, since a locked entry keeps its stored value
   (WP-1467). The block is freed *in* the sample-broadening stage, not after. The isotropic limit
   S = ε²·[M²] is both the seed and the only legal start: at S ≡ 0 the √ has unbounded slope, so
-  `Stage.strain_seed`, not `Stage.seed`, which lifts only a row sitting on a floor at or above 0.
-  σ²(M) ≥ 0 is a *cone* coupling all fifteen, so it cannot be a box bound. The default LM driver
-  holds it as a linear inequality, per histogram in a joint fit. Under `solver="trf"` it is a
-  guard (`STEPHENS_STRAIN_NOT_POSITIVE`). Read a firing as "not quotable, and the fit leaned on
+  `Stage.strain_seed`, not `Stage.seed`, which lifts only a row on a floor ≥ 0.
+  σ²(M) ≥ 0 is a *cone* coupling all fifteen, never a box bound. The default LM driver holds it
+  as a linear inequality per fitted reflection and histogram. Under `solver="trf"` it is a guard
+  (`STEPHENS_STRAIN_NOT_POSITIVE`). Both read no other hkl: S_HKL carried there (a
+  strain-surface render) can leave the cone. Read a firing as "not quotable, and the fit leaned on
   the clamp" (σ² < 0 → zero strain width, a free hinge; `detail` carries the m·|F|² share), never
   as evidence *of* anisotropy. **Zero is on the cone, not outside it**: the guard's test is
   one-sided (v0.6 record).
@@ -730,9 +731,9 @@ projects: `gui/CLAUDE.md`, loaded under `gui/`.
   average** ⟨|F|²⟩ = |A|² + |B|² over the *same* orbit sums (A: f₀+f′, B: f″); B ≡ 0 recovers
   |F|² bit-identically, which constrains the fp *association order* in `_orbit_terms`. f′/f″ are
   frozen at stage compile onto `PhaseSites.f_anom` — species and λ only, and λ is frozen per stage
-  (WP-1134) — so they can never be a function of θ. One |F|² is shared across emission lines,
-  *guarded* rather than smeared: `dispersion.resolve` raises when a line differs from the primary
-  by more than 1 % of Z, and an edge inside the range is refused too, `Dispersion.overrides`
+  (WP-1134) — so they can never be a function of θ. An emission line whose f′ or f″ is not
+  line 0's to `dispersion.LINE_SHARE_TOL` has its own |F|² (WP-2416), so a reader of |F|² takes
+  `CompiledModel._line_f2`. A line inside an edge interval is refused, `Dispersion.overrides`
   taking measured pairs. It is the **only** correction needing no information the caller lacks
   (species and λ suffice), which is why WP-1001 made it the default; `dispersion = None` declines
   it, reproduces every ≤ v0.6 number bit-identically, and says so through

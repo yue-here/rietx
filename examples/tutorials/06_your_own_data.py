@@ -75,7 +75,7 @@ diag
 # ## The model, checked before fitting
 #
 # Each CIF adds its phases to one [structure](https://rietx.org/docs/stable/reference/data.html#structure).
-# The background is a six-term [Chebyshev polynomial](https://rietx.org/docs/stable/reference/instrument.html#chebyshev-polynomial), its constant term started at the floor of the data.
+# The background is a six-term [Chebyshev polynomial](https://rietx.org/docs/stable/reference/background.html#chebyshev-polynomial), its constant term started at the floor of the data.
 
 # %%
 phases = [phase for cif in CIFS for phase in rx.Structure.from_cif(cif).phases]

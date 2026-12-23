@@ -84,6 +84,12 @@ def cos2_alpha(members: np.ndarray, axis: np.ndarray, gstar: np.ndarray
     the reciprocal metric tensor (International Tables B).  ``axis`` need not be
     normalised — cos²α is scale-invariant in it.  Guards a zero denominator
     (only 000, which never appears in a reflection list) to cos²α = 1.
+
+    The ratio is clamped to [0, 1], the range of a squared cosine.  A reflection
+    on the axis rounds to 1 + 2.2e-16 on some cells (an orthorhombic MoO₃ cell's
+    (001) and (100) multiples), and the March bracket r²·cos²α + sin²α/r then
+    goes negative below r ≈ 6e-6 (where 2.2e-16/r equals r²) and the factor is
+    NaN (WP-2018 C29, Q18).
     """
     xp = get_backend()
     h = xp.asarray(members, dtype=np.float64)
@@ -95,7 +101,8 @@ def cos2_alpha(members: np.ndarray, axis: np.ndarray, gstar: np.ndarray
     # cannot batch — the backend expands that one shape (backend/api.py)
     aa = xp.matmul(a, ga)                          # a · G* · a          0-d scalar
     denom = hh * aa
-    return xp.where(denom > 0.0, haa * haa / xp.where(denom > 0.0, denom, 1.0), 1.0)
+    c2 = xp.where(denom > 0.0, haa * haa / xp.where(denom > 0.0, denom, 1.0), 1.0)
+    return xp.clip(c2, 0.0, 1.0)
 
 
 def march_term(cos2: np.ndarray, r: float) -> np.ndarray:

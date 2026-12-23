@@ -203,6 +203,41 @@ def test_a_series_observed_is_the_series_unobserved(ramp, series_baseline, tmp_p
         assert series.x_label == kw["x_label"]
 
 
+def test_a_magnetic_series_on_an_axis_is_the_series_on_its_index():
+    """``x`` has one reader, the magnetic onset, which sorts the verdicts by
+    it (``schemas.sequential.locate_onset``), so the three-pattern chain above
+    never reaches it (#1410 review, follow-up 1).  On a magnetic ramp whose
+    ``x`` is monotone in the list order, every fitted value, esd, rung, code
+    and step is the same with the axis given and without it, the onset codes
+    and their levels are the same, and the bracket is read on the axis given:
+    its patterns are the same, its numbers the given ``x``'s."""
+    from rietx.schemas.structure import Structure
+    from tests.test_magnetic_series import RAMP_T, mnf2, moment_at, moment_plan, neutron, simulate
+    from tests.test_sequential import chain_answer
+
+    patterns = [simulate(moment_at(t), 1329 + i) for i, t in enumerate(RAMP_T)]
+
+    def run(**kw):
+        return rx.refine_sequential(patterns, Structure(phases=[mnf2(3.0)]),
+                                    neutron(), plan=moment_plan(), **kw)
+
+    on_axis, on_index = run(x=RAMP_T, x_label="T (K)"), run()
+    assert chain_answer(on_axis) == chain_answer(on_index)
+    assert ([(d.code, d.level, d.where) for d in on_axis.diagnostics]
+            == [(d.code, d.level, d.where) for d in on_index.diagnostics])
+    given = on_axis.magnetic_trajectory().onset
+    index = on_index.magnetic_trajectory().onset
+    assert given.bracket_labels == index.bracket_labels
+    assert given.sense == index.sense and given.monotone and index.monotone
+    i = [e.label for e in on_axis.entries].index(given.bracket_labels[0])
+    assert given.bracket == [RAMP_T[i], RAMP_T[i + 1]]
+    assert index.bracket == [float(i), float(i + 1)]
+    assert given.x == pytest.approx((RAMP_T[i] + RAMP_T[i + 1]) / 2)
+    row = next(d for d in on_axis.diagnostics
+               if d.code == "SEQUENTIAL_MOMENT_ONSET")
+    assert row.value == pytest.approx(given.x), "the row reads the given axis"
+
+
 def _label_blind(answer):
     """``chain_answer`` with every pattern label taken out: the entries' own
     and each step's pair, which carry the names and nothing else."""

@@ -65,7 +65,10 @@ A species label that is not a recognised scatterer is rewritten, such as `O1` in
 
 Each atom of a phase needs its own label, because restraints, rigid bodies and a series find an atom by its label.
 A site label the file states twice is renamed for every repeat after the first (`O1` to `O1_2`), and reported as [`ATOM_LABELS_RENAMED`](diagnostics-structures.md#atom_labels_renamed).
-A label is also one segment of a parameter path such as `phases.0.atoms.1.biso`, so a label that is empty, holds `.`, `*`, `?`, `[` or `]`, or is digits only is renamed too, in every loop that names it: `O1.a` becomes `O1_a`, and `3` on an iron site becomes `Fe3`.
+A label is also one segment of a parameter path such as `phases.0.atoms.1.biso`, so a label holds only ASCII letters, digits and `_`, and at least one of them is not a digit.
+A label that breaks this rule is renamed at read, in every loop that names it.
+Each other character becomes `_`, so `O(1)` becomes `O_1_` and `C1'` becomes `C1_`, and a space or a non-ASCII letter becomes `_` the same way.
+A label of digits only takes its element in front: `3` on an iron site becomes `Fe3`.
 The same report names each rename.
 Where the anisotropic or the moment loop names a repeated label, the file does not say which site that row belongs to, and the read raises, naming the labels.
 
@@ -120,7 +123,7 @@ A part-occupied split pair that a fit left within 5e-4 of the position loses con
 A split site, further than that from every special position, is left as stated.
 The occupancy test sums over every atom sharing the position, so Fe 0.5 and Mn 0.5 on one site merge together.
 A hold or user tie on a coordinate degree of freedom (`…dof.k`) follows its direction when the site's symmetry changes, or is dropped and named in the message where the position fixes that direction.
-Two sites of one species on one orbit with identical properties are one site listed twice, and the second is dropped, [`CIF_SITE_LISTED_TWICE`](diagnostics-structures.md#cif_site_listed_twice).
+Two sites of one species on one orbit, to within 0.005 of a cell edge on every axis, with occupancies that sum to more than 1 and identical properties are one site listed twice, and the second is dropped, [`CIF_SITE_LISTED_TWICE`](diagnostics-structures.md#cif_site_listed_twice).
 A pair that differs in any property is refused.
 
 ## Space-group settings
@@ -219,6 +222,9 @@ The magnetic dictionary defines none of them under any name or alias, and readin
 
 A modulated structure is refused by name, because reading only its amplitude at k = 0 would return a collinear structure for a modulated one.
 That covers a moment, displacement, occupancy or rotation stated as Fourier amplitudes or a special function, a cell or site wave vector, a superspace group, and a moment row flagged as modulated.
+A file that names a magnetic superspace group (`_space_group_magn.ssg_name`, `.ssg_number` or the `_space_group_magn_ssg_transforms` loop) and states no modulation is refused too, naming each item.
+Its operator loops describe a commensurate structure while those items say it is a section of a modulated one, and reading it as commensurate would drop that statement without a word.
+These items are matched in any case, as CIF data names are case-insensitive.
 
 A structure stated in a cell that is not its parent's, or a k ≠ 0 stated in the parent cell, is refused by name.
 The model builds a magnetic phase in the parent cell, one moment per nuclear site, and the refusal says which of these cases the file is:
@@ -241,6 +247,18 @@ Both refusals name what would be needed.
 
 Also refused: moments with no magnetic operator loop, a moment row whose label is not an `_atom_site_label`, and a moment row that states no form.
 
+### A supercell phase refined directly
+
+A phase from `magnetic_supercell` refined directly in one `Refinement` has two free columns for each anti-centring pair.
+Only `solve_magnetic` ties them, so the pair gets no esd and `FLAT_DIRECTION`.
+Tie it first with `rietx.crystallography.magnetic.supercell.anti_translation_ties`:
+
+<!-- api-doc: no-exec — it needs a refinement of the child -->
+```python
+for target, source, scale, offset in anti_translation_ties(ref.structure.phases[0]):
+    ref.tie(target, source, scale=scale, offset=offset)
+```
+
 ### Magnetic symmetry
 
 The operator and centring loops are stored as written.
@@ -251,6 +269,13 @@ A published structure is usually written in its own setting rather than the BNS 
 Cr₂WO₆'s record carries `'b,-a,c;0,0,0'`.
 So the list is kept as written, and the transform goes into `MagneticSymmetry.setting` as a record.
 Applying it would move the group away from the atoms beside it.
+The dictionary's other spellings of a setting transform, the matrix `_space_group_magn.transform_BNS_Pp` and the `_space_group_magn_transforms` loop, are not read.
+A file stating its BNS transform only in either is refused, naming each item, because the phase would otherwise carry no setting and a rewrite would state none.
+The matrix is always the BNS transform.
+A loop row may be, so the loop is refused unless every row's `_space_group_magn_transforms.source` names `OG` or `data_block_CURRENT`, in any case; the refusal names each row sourced `BNS` or stating no source.
+A loop of only such rows is read past: a `data_block_CURRENT` row is the identity, and an `OG` row is read past as `_space_group_magn.transform_OG_Pp_abc` is.
+Beside `transform_BNS_Pp_abc` they are all read past, and the setting is read from it.
+A superspace-group or transform item whose own value is `?` or `.` states nothing, and refuses nothing, wherever the file writes it: on the line after its tag, second on a line, or as the only row of a loop.
 
 `MagneticSymmetry.uni_number` is derived from the operators through spglib, so it is the same on both sides of a round trip.
 Where no tabulated magnetic group matches, it is `None`, with [`CIF_MAGNETIC_UNIDENTIFIED`](diagnostics-structures.md#cif_magnetic_unidentified).
@@ -269,23 +294,13 @@ The last is the producer's plan, and what a rietx fit frees is set by its stages
 
 The magnetic ion is not in the file.
 The magnetic dictionary has no item for it, and MAGNDATA writes a bare `Mn` for a site that is chemically Mn³⁺.
-Without `moment_ions=`, a bare type symbol is read as its element's most common oxidation state in one census of the ICSD {cite}`ding2020`, and [`MAGNETIC_ION_ASSUMED`](diagnostics-structures.md#magnetic_ion_assumed) reports it as a warning naming the pick, its share of the element's reports and the alternatives.
-The pick is often wrong, and a moment refined under the wrong ion absorbs the difference into its size, so state the ion before quoting the moment.
-
-| Element | Ion read |
-|---|---|
-| Cr, Fe, Gd, Tb, Dy, Ho, Er, Tm, Yb, Ce, Pr, Nd, Sm | the 3+ ion |
-| Mn, Co, Ni, Cu | the 2+ ion |
-| Ru, Pu | the 4+ ion |
-| Np | Np⁵⁺ |
-
-Where the common ion carries no moment (Sc³⁺, Ti⁴⁺, V⁵⁺, Y³⁺, Zr⁴⁺, Nb⁵⁺, Mo⁶⁺, Eu³⁺, U⁶⁺, Am³⁺), or the table has no form factor for it (Tc³⁺, Rh³⁺, Pd²⁺), a bare symbol on a moment is refused, naming the ions to state.
-The neutral atom is written with a 0, `"Fe0"`.
-A bare symbol of an element the table carries no row of is refused.
+Without `moment_ions=`, the site's type symbol is the ion, and a bare one is refused, because the moment depends on the oxidation state and the symbol leaves it open.
+The refusal names the site and lists the ions the table carries for the element, each with its share of that element's reports in one census of the ICSD {cite}`ding2020`, and the neutral spelling.
+The shares say how often each ion is reported, not which one your site is: MAGNDATA's bare `Mn` is Mn³⁺ in some files and Mn²⁺ in others.
+State the ion with `moment_ions={"Mn1": "Mn3+"}`, or `"Mn0"` for the neutral atom.
 The X-ray scattering factor of a bare symbol is the neutral atom's, as before.
 
 `moment_g=` states the Landé g a 4f or 5f moment needs.
-Where the ion was assumed, its free-ion Hund's-rule g<sub>J</sub> is assumed too, and [`LANDE_G_ASSUMED`](diagnostics-structures.md#lande_g_assumed) reports it.
 A magCIF has no item for g any more than for the ion.
 An ion you state with `moment_ions=` still needs its `moment_g=`, and a 4f or 5f ion without one is refused when the phase is built.
 
@@ -317,6 +332,9 @@ Within half a unit of the last printed digit, capped at 0.02 μ<sub>B</sub>, it 
 A larger disagreement is refused.
 
 Standard uncertainties follow the form the moment is taken from.
+Each may be written in parentheses on the value or in the item's `_su` column (`crystalaxis_x_su`, `Cartn_x_su`, `spherical_modulus_su`), and the two read the same.
+A row writing both must agree: the inline standard uncertainty agrees where it is the column's value rounded to the last digit the inline form can print (`2.35(2)` beside `0.0214`), and the column's value is kept.
+A real difference is refused, naming the site and both items.
 A crystal-axis row keeps its own.
 A Cartesian row's go through the conversion, which is linear, assuming no correlation between components since a CIF row states none.
 A spherical row's are not propagated, because that conversion is nonlinear and singular on the pole.
@@ -341,7 +359,11 @@ A refinement CIF fills it with the esd of the moment's modulus, where a moment's
 `Structure.to_cif` writes `.` there.
 
 `_space_group_magn.transform_BNS_Pp_abc` is written only when `MagneticSymmetry.setting` is a transform in the dictionary's form, the (P,p) from the current setting to the BNS one, and is left out otherwise.
-A group built from its number is in the BNS standard setting, so its `setting` is `'a,b,c;0,0,0'`.
+A group built from its number is in spglib's default database setting.
+Its `setting` is `'a,b,c;0,0,0'` where that is the published reference setting, and `None` for the 218 of the 1651 groups on a space group with two origin choices, so their files carry no transform line.
+The database serves those in origin choice 1 where the published tables have choice 2.
+Nine orthorhombic groups (BNS 16.3, 27.80, 32.137, 34.158, 35.167, 37.182, 42.221, 43.226 and 44.231) are refused by number: the database serves them with two axes exchanged against the published setting, a moment on the crystal axes is a different structure in the two, and a number does not say which is meant.
+The refusal prints both operator lists, and either is stated as an operator list.
 A `magnetic_supercell` phase has none: the parent-to-child transform it knows is a different map, and it stays on the statement and in the phase name.
 The parent k is not written, so a supercell phase goes out as k = 0 in its own cell.
 
@@ -358,6 +380,8 @@ TOPAS itself generates the atoms from those operators.
 
 A `mag_space_group` written as a BNS number (`62.448`, `1.1`) or an OG number (three integers) is used as the group.
 It resolves to the operators of that number's standard setting, reported as [`TOPAS_MAGNETIC_GROUP_READ`](diagnostics-projects.md#topas_magnetic_group_read).
+One of the [nine numbers that name two settings](#writing-a-magcif) is refused here too, and the group is then given to `to_structure(magnetic_symmetry=...)` as an operator list.
+A phase that states one of the nine with no moment and no `space_group` is read in the family group, which is the same in both settings.
 A Shubnikov symbol is kept as metadata alone, because nothing here parses one.
 The build refuses a phase that states moments under a symbol until you pass `to_structure(model, magnetic_symmetry=...)`.
 That argument takes a number as a string, a `MagneticSymmetry`, an operator mapping, or a mapping from phase name to any of those.
@@ -375,7 +399,7 @@ A crystal-axis reading misses the median pair by about 58 %, and a Cartesian one
 With the moment along b alone, where the three readings coincide, all three match.
 So the comparison can tell the readings apart.
 
-A moment-bearing site whose species has no charge (`occ Cr` rather than `Cr+3`) keeps the bare symbol as its moment's ion, which the fit reads as the element's most common oxidation state and reports as [`MAGNETIC_ION_ASSUMED`](diagnostics-structures.md#magnetic_ion_assumed).
+A moment-bearing site whose species has no charge (`occ Cr` rather than `Cr+3`) is refused, naming the ions to choose from; write the charge on the site line, TOPAS's own spelling.
 
 `mg` is the site's Landé g, which enters only the ⟨j<sub>2</sub>⟩ weight of the magnetic form factor.
 TOPAS can refine it (Technical Reference § 9, p. 66), and `Moment.g` is a fixed number.
@@ -403,6 +427,7 @@ The group's symbol rides as a comment and is not read back.
 Whatever the `str` cannot state is refused by name:
 
 - a group in a setting other than its number's standard one, since TOPAS generates the standard operators;
+- one of the [nine numbers that name two settings](#writing-a-magcif), in either setting, since TOPAS 6 builds the published setting from the number for 27.80 and 16.3 (measured; the other seven are not measured) while `magnetic_group` returns the database's (the message prints both operator lists);
 - a group with no tabulated number;
 - a nuclear group larger than the magnetic group's own family group, since TOPAS would generate only part of each parent orbit;
 - a magnetic group on a phase with no moment;
@@ -429,7 +454,7 @@ With `free=`, `scale=`, `instrument=` or `pattern=`, the copies are tied instead
 Each copy is an equation over the parameter it copies (`mly = -0.1099*Fe1_moment_dof0;`, the moment a `prm` in μ<sub>B</sub>), so the file refines as the model does.
 The anti-translation partners of a supercell, and a `tie_equal` across copies, come out as one name.
 
-`p1_expand="auto"` restates only a phase TOPAS cannot name as it stands (a k ≠ 0 supercell, a family group with no tabulated number, a non-standard setting, a larger nuclear parent) and writes every other phase in its own group.
+`p1_expand="auto"` restates only a phase TOPAS cannot name as it stands (a k ≠ 0 supercell, a family group with no tabulated number, a non-standard setting, one of the nine numbers that name two settings, a larger nuclear parent) and writes every other phase in its own group.
 When it restates a phase it writes the tied form, and names each phase it restated with [`TOPAS_PHASE_RESTATED_IN_P1`](diagnostics-projects.md#topas_phase_restated_in_p1).
 When nothing needs restating it writes the plain form.
 It does not lift the refusal of a magnetic group with no moment or of a phase's own k.

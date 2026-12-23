@@ -121,6 +121,8 @@ CALL_TIME_INPUTS = {
     "shift_from_pairs",              # the screen's own switch, not a control
     "events", "cancel",              # plumbing
     "two_theta_limits",              # the project document owns this fact
+    "flag_contamination",            # a pick's choice: a project stores its picked
+                                     # list, and the GUI switches one line at a time
 }
 #: parameters the controls reach through ``search`` rather than by name
 VIA_SEARCH = {"spec", "preset"}

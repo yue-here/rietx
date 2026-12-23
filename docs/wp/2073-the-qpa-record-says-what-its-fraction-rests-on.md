@@ -1,6 +1,6 @@
 # WP-2073 — The QPA record says what its fraction rests on, and QPA at given values has a route
 
-Milestone: unscheduled · Status: 🔄 2026-12-07 — held-at wording, docs, the record fields, the trajectory flag and `Refinement.qpa` are built (#1477, rulings of 2026-11-16/17 applied); one acceptance clause has no test yet (a supplied scale covariance reproducing a fit's own esd)
+Milestone: unscheduled · Status: 🔄 2026-12-23 — every task done and the acceptance tested (#1477, 2026-12-14; #2263, 2026-12-23); the `### Inherited` entries remain: two writers without the molar and calibration columns, three missing tests, and #1600's five pieces
 Track: Render what the fit already knows
 Depends on: — (2060 soft: a one-sided limit for a sub-3σ phase is its profile interval)
 Priority: P3 2026-10-31 — a view over what the fit already knows: `PHASE_UNCONSTRAINED` fires on the unseen phase, but the QPA row, the exported table and the series trajectory carry none of it
@@ -74,6 +74,34 @@ The 1b docs recipe rests on one synthetic family and says so.
   `weight_fraction_covariance` belongs in the flat QPA table, or in a file of its own.
 
 ### Inherited
+
+- **2026-12-17, from [2374](2374-the-agent-written-tests-measured.md) (the planted-error
+  measurement of the agent-written tests): three results of PR #1477 and PR #1598 no fast
+  test checks, and three messages.** WP-2374 planted small errors, one at a time, in the
+  lines PR #1477 and PR #1598 wrote and ran every fast test that executes each line. Each
+  error below changes a result or a message, and no test fails. These are missing tests: no
+  defect was found in the code. The judge's reading of each, and the test that would catch
+  it, are in `2374-measure/rulings/rulings-*.json` under the fault id. Line numbers are
+  those of `4e4e190eb`. Checked on main at `28b7054f2` (2026-12-17): every faulted line is
+  still there and none is caught by a test changed since (how: WP-2374's handover entry of
+  that date).
+  - `conditional_on` away from a direct single fit (1477-05, -06). `refine._build_result` on
+    the replay path and `joint._build_result` each choose the flagged paths a QPA row is
+    conditional on. `!=` for `==` in either passes, because the tests assert the list on a
+    direct single fit only. The row then lists unrelated flagged paths and drops the bound.
+    Missing: replay the answer node of the issue-1213 `absorbed` fit and assert
+    `qpa.phases[1].conditional_on` is the `BOUND_HIT` paths; and a joint twin of
+    `test_a_bound_is_a_condition_and_a_floor_is_not`.
+  - `partial_occupancy_sites` (`optimize/qpa.py`, 1598-01). It came with PR #1598, whose
+    WP-1340 is closed, so it is filed with the open QPA work package. The full-occupancy
+    window can move from [0.98, 1.02] to [0.99, 1.03] and nothing fails: no test puts an
+    occupancy in either edge band. A site at 0.985 would then cost its phase the
+    per-formula-unit mole fractions. Missing: 0.985 reads as full and 1.025 as partial.
+  - Message text (1477-01 and -04, 1477-02, 1477-07). Each test checks that the message
+    fires and not what it says: the pattern's label on the `PHASE_UNCONSTRAINED` line of
+    `str()` of a `QPATrajectory`, the "N× the flag threshold" figure in
+    `_strain_flag_diagnostics`, and the "have none" clause of `Refinement.qpa`'s
+    shape-mismatch error.
 
 - **2026-11-16, from [1340](1340-qpa-on-a-molar-basis.md).** `PhaseQuantity` now
   carries `mole_fraction` (per unit cell), `mole_fraction_formula_unit` (per
@@ -182,6 +210,54 @@ caveat. A QPA at given values with a supplied scale covariance reproduces the fi
 
 ## Handover log
 
+- **2026-12-23** — A fit now hands over the covariance its phase fractions were computed from,
+  and the last acceptance clause has its test. PR #2263 (Michael Gaultois) merged as `f3da0fb2d`.
+  Entry from the 2026-12-23 merge round, docs only.
+  - *Done.* `QuantitativePhaseAnalysis.scale_cov` and `scale_cov_paths` hold the block, `None`
+    where no covariance reached the fractions. `Refinement.qpa(data, scale_cov=...)` given that
+    block returns the fit's own esds bit for bit
+    (`test_a_fits_own_scale_covariance_gives_its_esds_through_refinement_qpa`). The issue's
+    0.3649 % was on its own pattern, so the test pins the clause on the fixture. The
+    `STRAIN_UNUSUALLY_LARGE` and `SIZE_UNUSUALLY_SMALL` suggestions now name which hold kept a
+    held width.
+  - *Not closed.* Every task is ticked and the acceptance holds. The `### Inherited` entries are
+    open work that no other WP carries. Read against `95fc17323`:
+    1. `write_qpa_table` (`QPA_COLUMNS`) and `qpa_trajectory` carry no mole fraction and no
+       `cell_mass_calibration` with its esd share, which the QPA record has. The other two
+       fields asked for, `element_counts` and `weight_fraction_covariance`, wait for PR #1642.
+    2. The three missing tests and three message checks of the 2026-12-17 entry. #2263 added none
+       of the three tests.
+    3. The five pieces of #1600. Not re-read here.
+  - *Follow-ups from the review, wording only.* "The answer stage" is rietx's own term, and "the
+    last stage" says it to any reader. "The value is yours" can read as "you typed this number",
+    where a hold keeps whatever value was there.
+  - *Next:* item 1, one change to the two writers. Then items 2 and 3, or a WP for item 3, and
+    this one closes.
+
+- **2026-12-14** — a repair of this log, by a maintainer session. PR #1477 merged today
+  as `7f8a6113c`, and the log had no entry for its commits after 2026-12-07. The entry
+  below reconstructs them from `git log`. This repair also moved the Status line to the
+  merge and changed nothing else. The record fields and `Refinement.qpa` are now on
+  `main`, so a fraction read from a fit says what it rests on. *Next:* the acceptance's
+  last clause still has no test. It needs a public accessor for a fit's scale covariance.
+  Neither `RefinedParameter` nor `RefinementResult` has one on `main` today, and
+  `schemas/results.py` carries esds only. Either build that accessor here, or have the
+  maintainer rule the clause met by the documented diagonal-block route and close the WP.
+  This repair did not check which of the four `### Inherited` items #1477 answered. Read
+  them against the merged tree before closing.
+- **2026-12-13 (reconstructed post hoc)** — PR #1477's last week before merge, by Michael
+  Gaultois (mustachefeeling) and his Claude. The commits add no feature. `1700e22fc`
+  (12-09) took the `QPA_FRACTION_RANGE` row edit back out of the skill's `diagnostics.md`,
+  which the 2026-12-07 entry recorded as over its size budget. The row stays as `main`
+  had it, and the code's `suggestion=` and its `help.py` entry carry the reading. Five
+  merges of `main` followed, from `f52d0d5b5` (12-09) to `bb00b8aab` (12-13). The last
+  resolved `docs/contracts/schema.md` and `docs/docs/reference/qpa.md` beside WP-1340's
+  and WP-2075's 0.63 entries. It also pinned a Pawley phase's `mole_fraction` to `None` in
+  `tests/test_pawley_beside_rietveld.py`, citing the review's round 5. `df544c7be` (12-13)
+  is a lint fix in that test. The maintainer merged `main` once more (`fc1837c06`) and
+  merged the PR on 12-14. The commits do not say what review rounds 4 to 6 asked beyond
+  these edits. The PR's net change onto `main` is 19 files, +1097/−47, and 509 of those
+  lines are `tests/test_qpa.py`.
 - **2026-12-07 (rulings round and round-2 answers, PR #1477, review round 3)** — the 2026-11-09 entry's "waits on the rulings" is out of date; this entry is the current state. *Built:* `PhaseQuantity.support_sigma` and `.conditional_on` (written by `_build_result` and the joint builder; `None` where nothing measured them; a joint row carries its own histogram's reading and the finding decides on the largest); the table's `#` caveat; `QPATrajectory.support_sigma`, `.conditional_on` and `.unconstrained` (a point whose pattern held the phase's structure is kept and marked, and a `conditional_on` of `None` is kept as `None`); `Refinement.qpa(data, scale_cov=None)`, which raises `ValueError` naming the case where there is no fraction to form and sets `QuantitativePhaseAnalysis.esd_basis` where a covariance was given; the skill's `QPA_FRACTION_RANGE` row (quotes the range only where `fit_admissible`). Schema fields are additive, under 0.63. *Round 3 (the maintainer's review at `7c6f404aa`):* `Refinement.qpa` now leaves a Pawley phase, or one with extracted intensities and no cell mass, out of the sum as a fit does (WP-2321), so its fraction is `None`; the scale-covariance shape counts only the phases with a Z·M·V; a test on the WP-2321 model pins it and a second pins the all-Pawley refusal. The fragment says schema 0.63. *Remains:* the acceptance's last clause, that a supplied scale covariance reproduce the fit's own esd (0.3649 % in the issue), has no test, because no public field or method hands a caller a fit's scale covariance (`RefinedParameter` carries only `stderr`, and `RefinementResult` has no covariance field); the qpa reference page says a caller who builds a diagonal block from the esds drops the scale-scale correlations. An accessor for the fit's scale covariance is the piece that would let that test be written. The `diagnostics.md` skill budget is over after the merge of `main` and is open on the PR.
 
 - **2026-11-09** — first build session (ghostshift runner), PR #1477. The two flags that

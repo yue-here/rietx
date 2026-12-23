@@ -33,7 +33,7 @@ One is an ordinary laboratory pattern, and the other is a synchrotron pattern.
 
 `rietx.examples.build_example` writes one out as a `.rex` project directory
 ([](../concepts/project.md)) at its starting values. Nothing is fitted. The
-refinement is yours to run.
+refinement is yours to run. The project stores no plan, as a new project does.
 
 ```python
 import tempfile
@@ -43,13 +43,13 @@ from rietx.examples import build_example
 with tempfile.TemporaryDirectory() as parent:
     project = build_example("fap", parent)
     print(project.path.name)
-    print(project.doc.mode, len(project.doc.plan.stages), "stages")
+    print(project.doc.mode, len(project.refinement.structure.phases[0].atoms), "atoms")
     print(len(project.data.two_theta), "points")
 ```
 
 ```text
 fap.rex
-rietveld 6 stages
+rietveld 7 atoms
 5753 points
 ```
 
@@ -70,7 +70,7 @@ data = rx.read_pattern("11BM_NAC.fxye")
 structure = rx.Structure.from_cif("cod_1000236.cif")
 instrument = rx.Instrument.debye_scherrer(wavelength=0.4139090)
 
-result = rx.refine(data, structure, instrument)
+result = rx.refine(data, structure, instrument, plan="mccusker_default")
 print(result)
 ```
 
@@ -227,9 +227,9 @@ look at, and crowding rather than low symmetry is what drives it.
 ### With no structure at all
 
 A Pawley fit computes no structure factors, so it does not need a structure.
-A space group and a unit cell are enough. In the GUI, step 2 of the new-project
-wizard takes either a CIF or a typed cell, and choosing the second sets the mode
-to `pawley`. Type the symbol first. The form then asks for the cell parameters
+A space group and a unit cell are enough. In the GUI, the `Phases` row of the New
+project dialog takes either a CIF or a typed cell, and choosing the second sets
+the mode to `pawley`. Type the symbol first. The form then asks for the cell parameters
 that symbol leaves free, which for `R -3 c` is `a` and `c`. The rest follow from
 the symmetry.
 
@@ -274,8 +274,8 @@ how you find the cell. Pick the peaks, index them and adopt a candidate, and the
 project becomes a Pawley one with a scaffold structure.
 [Tutorial notebook 03](tutorials/03_peaks_indexing_pawley.ipynb) walks that
 loop, and [the indexing chapter](../theory/indexing.md) is its theory. Until the
-project has a phase, refining it raises `NoPhasesError` and the GUI's Run button
-is disabled. With no phase there is nothing but the background to fit, and a
+project has a phase, refining it raises `NoPhasesError` and the GUI's `Refine ticked`
+button is disabled. With no phase there is nothing but the background to fit, and a
 plan run over one would converge on the background and report success.
 `Refinement.predict` still works, because evaluating the background as it
 stands is not a refinement.

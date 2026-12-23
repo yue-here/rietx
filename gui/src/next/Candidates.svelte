@@ -15,16 +15,16 @@
    * loud"). Then the candidates, ranked by rietx, each a row with its
    * relation to another marked rather than merged (calls 7, 8). A row chooses
    * the candidate and draws its lines on the Pattern graph (call 9). Never a
-   * confident singleton: the list is the answer, and the gate's pick is said
-   * in Judge beside Adopt (`src/rietx/indexing/CLAUDE.md`).
+   * confident singleton: the list is the answer, and no row is marked as
+   * rietx's pick (the maintainer, 2026-12-22).
    *
    * Judge (calls 10-12, 17). One candidate's evidence: its cell with esds,
    * its relation to another row, the grade and its caveats in words (a
    * refuting one in the danger colour), the Pawley check, every figure of
    * merit with its blind spot a click away, and the engines that found it.
    * Screen extinctions ranks the extinction classes by ΔBIC; a refuted class
-   * stays, muted, as evidence, and "rietx's pick" marks the class the gate
-   * names. A class offers its space groups, its representative first. Adopt
+   * stays, muted, as evidence. A class offers its space groups, its
+   * representative first. Adopt
    * takes any candidate (the maintainer's ruling B, 2026-11-08) with its
    * grade and caveats beside it, and is pending until Apply, which adopts the
    * cell as a Pawley start (the maintainer, 2026-11-23: Pawley is the
@@ -34,7 +34,7 @@
    * after each run, and every index into it is dropped when a new answer
    * renumbers the candidates.
    */
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
 
   import { api } from "../api";
   import Help from "../Help.svelte";
@@ -52,8 +52,10 @@
     unindexedOf, type AdoptVerdict, type Candidate,
   } from "../lib/peaks";
   import type { CandidateOverlay } from "../lib/plot";
+  import { levelWord } from "../lib/report";
   import type { RunState } from "../lib/stream";
   import { serverScript, type Say } from "./console";
+  import { tip } from "../lib/keys";
 
   let {
     step = 2,
@@ -67,6 +69,7 @@
     onstep = () => {},
     onproject = () => {},
     oncandidate = () => {},
+    onhover = () => {},
     onadopted = () => {},
   }: {
     step?: number;
@@ -85,6 +88,9 @@
     onproject?: (doc: any) => void;
     /** the chosen candidate's lines for the Pattern graph, or none */
     oncandidate?: (overlay: CandidateOverlay | null) => void;
+    /** the lines of the candidate row under the pointer, or none: the Pattern
+     *  graph draws them dashed before a click chooses the row (inventory row 56) */
+    onhover?: (overlay: CandidateOverlay | null) => void;
     /** a candidate was adopted: the model moved and the window goes back to
      *  Refinement */
     onadopted?: () => void;
@@ -101,7 +107,10 @@
 
   const candidates = $derived<Candidate[]>(answer?.result?.candidates ?? []);
   const verdicts = $derived<AdoptVerdict[]>(answer?.adopt ?? []);
-  const indexing = $derived(busy && run?.run?.kind === "index");
+  /** `run` describes a run in flight. While the next one is only asked for,
+   *  `busy` is true and `run` is still the last one's. */
+  const live = $derived(run?.state === "running" || run?.state === "cancelling");
+  const indexing = $derived(live && run?.run?.kind === "index");
   const shortlists = $derived(foldSnapshots(snapshots));
 
   onMount(async () => {
@@ -121,6 +130,9 @@
     extinction = null;
     pending = null;
     void choose(null);
+    // a row under a still pointer gets no pointerleave when its candidate
+    // is renumbered, so the old answer's dashed lines go here
+    void hover(null);
   }
 
   /** An engine event from the shell's stream: a search starting clears the
@@ -141,9 +153,9 @@
   /** the last extinction screen, about one candidate (`extinction.candidate`) */
   let extinction = $state.raw<any>(null);
   const screen = $derived(extinction?.candidate === chosen ? extinction?.result ?? null : null);
-  const screening = $derived(busy && run?.run?.kind === "extinction");
-  /** the class and the space group chosen; until then the gate's pick and
-   *  its representative (calls 10, 12) */
+  const screening = $derived(live && run?.run?.kind === "extinction");
+  /** the class and the space group chosen; until then the first class not
+   *  refuted and its representative (calls 10, 12) */
   let chosenClass = $state<number | null>(null);
   let chosenGroup = $state<string | null>(null);
   /** Adopt pressed and not yet applied: the space group it will adopt in */
@@ -170,7 +182,7 @@
       || (x.c.screened ? x.c.delta_bic : Infinity) - (y.c.screened ? y.c.delta_bic : Infinity));
   });
   const activeClass = $derived<number | null>(chosenClass
-    ?? (screen ? extinction?.best ?? classOrder.find((x: any) => !x.c.refuted)?.k ?? null : null));
+    ?? classOrder.find((x: any) => !x.c.refuted)?.k ?? null);
   const activeGroups = $derived.by<string[]>(() => {
     const cls = activeClass === null ? null : screen?.candidates?.[activeClass];
     if (!cls) return [];
@@ -237,30 +249,70 @@
 
   // -- the candidate's lines on the Pattern graph (call 9) -----------------
 
-  /** which numbering a lines fetch belongs to: a new answer bumps it */
+  /** Each row's lines, asked for once per answer: a hovered row's lines are
+   *  the chosen row's when it is clicked. A cell too large to enumerate draws
+   *  no lines (null), and its volume says why. */
+  let linesOf = new Map<number, Promise<CandidateOverlay | null>>();
+  let linesFor: readonly Candidate[] | null = null;
+  function lines(i: number): Promise<CandidateOverlay | null> {
+    if (linesFor !== candidates) {
+      linesFor = candidates;
+      linesOf = new Map();
+    }
+    let got = linesOf.get(i);
+    if (!got) {
+      const map = linesOf;
+      got = api.candidateTicks(i).then(
+        (t: any) => ({ label: `#${i + 1}`, two_theta: t.two_theta ?? [], hkl: t.hkl ?? [],
+                       line: t.line, n_total: t.n_total ?? (t.two_theta?.length ?? 0) }),
+        () => {
+          // a failure is not remembered: the next hover or click asks again
+          if (map.get(i) === got) map.delete(i);
+          return null;
+        });
+      linesOf.set(i, got);
+    }
+    return got;
+  }
+
+  /** which choice a lines fetch belongs to: each choice bumps it */
   let era = 0;
   async function choose(i: number | null) {
     chosen = i;
     const mine = ++era;
     if (i === null || !candidates[i]) return oncandidate(null);
-    try {
-      const t = await api.candidateTicks(i);
-      if (mine !== era) return;
-      oncandidate({ label: `#${i + 1}`, two_theta: t.two_theta ?? [], hkl: t.hkl ?? [],
-                    line: t.line, n_total: t.n_total ?? (t.two_theta?.length ?? 0) });
-    } catch {
-      // a cell too large to enumerate draws no lines; its volume says why
-      if (mine === era) oncandidate(null);
-    }
+    const got = await lines(i);
+    if (mine === era) oncandidate(got);
   }
+
+  /** The row under the pointer, whose lines the graph draws dashed. */
+  let hoverSeq = 0;
+  async function hover(i: number | null) {
+    const mine = ++hoverSeq;
+    if (i === null || !candidates[i]) return onhover(null);
+    const got = await lines(i);
+    if (mine === hoverSeq) onhover(got);
+  }
+  // the table leaving takes its hover with it: on unmount, and when a search
+  // replaces the table, since a removed row sends no pointerleave
+  $effect(() => () => untrack(() => onhover(null)));
+  $effect(() => {
+    if (indexing) untrack(() => void hover(null));
+  });
 
   // -- the form (WP-1045) --------------------------------------------------
 
   let draft = $state<IndexingControls | null>(null);
   let formError = $state("");
+  /** Saves on their way, sent one at a time so the last press is the one the
+   *  server keeps. Until all are answered the form holds what was pressed: an
+   *  earlier answer would put a later press back (WP-2378). */
+  let saving = $state(0);
+  let wire: Promise<unknown> = Promise.resolve();
   $effect(() => {
     // re-synced from the document whenever it moves, refusals included
-    draft = doc ? clone(controlsFromDoc(doc)) : null;
+    const held = doc;
+    if (!saving) draft = held ? clone(controlsFromDoc(held)) : null;
   });
 
   const caps = $derived(capabilities ?? {});
@@ -285,15 +337,23 @@
     return l[0].toUpperCase() + l.slice(1);
   };
 
-  async function commit() {
+  function commit() {
     if (!draft) return;
     formError = "";
+    saving += 1;
+    const pressed = clone(draft);
+    wire = wire.then(() => save(pressed));
+  }
+
+  async function save(indexing: IndexingControls) {
     try {
-      onproject(await api.patchProject({ indexing: draft }));
+      onproject(await api.patchProject({ indexing }));
     } catch (exc) {
       formError = (exc as Error).message;
       // the document the server kept re-syncs the form
       try { onproject(await api.project()); } catch { /* the next head move does */ }
+    } finally {
+      saving -= 1;
     }
   }
 
@@ -373,9 +433,14 @@
    *  edited afterwards does not change what the coverage line says about it;
    *  a run started before a reload falls back to the form */
   let runAsked = $state<string[] | null>(null);
+  /** The palette's Run indexing (WP-2214 row 242): the Index button's verb. */
+  export const index = () => startIndex();
+
   async function startIndex() {
     failure = "";
     try {
+      // the settings pressed just before are on their way: the search reads them
+      await wire;
       const sent = [...asked];
       await api.index();
       runAsked = sent;
@@ -476,7 +541,8 @@
                   word: (n: string) => string = (n) => n)}
   <span class="tgs" role="group" aria-label={aria}>
     {#each names as n (n)}
-      <button class="ib tg" aria-pressed={on(n)} disabled={busy} onclick={() => flip(n)}>{word(n)}</button>
+      <button class="ib tg" aria-pressed={on(n)} disabled={busy} onclick={() => flip(n)}
+        title={`${on(n) ? "Leave out" : "Include"} ${word(n)}`}>{word(n)}</button>
     {/each}
   </span>
 {/snippet}
@@ -487,7 +553,7 @@
 
 {#snippet noteList(list: any[])}
   {#each list as d, i (i)}
-    <p class="dg"><span class="lvl" data-level={d.level}>{d.level === "warning" || d.level === "error" ? "Warning." : "Note."}</span>
+    <p class="dg"><span class="lvl" data-level={d.level}>{levelWord(d.level)}</span>
       {d.message}{#if d.where?.length}{" "}<span class="muted">({d.where.join("; ")})</span>{/if}</p>
   {/each}
 {/snippet}
@@ -506,7 +572,8 @@
           <span class="label"><Help for={searchHelp(field("max_volume"))}>Largest volume</Help></span>
           <input class="num" inputmode="decimal" placeholder="from data" disabled={busy}
             aria-label="Largest cell volume" value={draft.search.max_volume ?? ""}
-            onchange={(ev) => setSearch("max_volume", numOrNull((ev.currentTarget as HTMLInputElement).value))} />
+            onchange={(ev) => setSearch("max_volume", numOrNull((ev.currentTarget as HTMLInputElement).value))}
+            title="Search no cell larger than this volume" />
           <span class="u">Å³</span>
         </div>
         <div class="field">
@@ -515,12 +582,13 @@
             {#each limits as p (p.name)}
               {@const on = draft.search.total_budget_seconds == null && preset === p.name}
               <button class:on aria-pressed={on} disabled={busy}
-                onclick={() => setLimit(p.name)}>{limitWord(p.total_budget_seconds)}</button>
+                onclick={() => setLimit(p.name)}
+                title={`Stop the search after ${limitWord(p.total_budget_seconds)}`}>{limitWord(p.total_budget_seconds)}</button>
             {/each}
           </span>
         </div>
         <details class="notes more">
-          <summary>More settings</summary>
+          <summary title="Show or hide the rest of the search's settings">More settings</summary>
           <div class="field">
             <span class="label"><Help for={searchHelp(field("engines"))}>{label("engines")}</Help></span>
             {@render toggles(enginesVocab.map((e) => e.name), (n) => draft!.engines === null
@@ -542,13 +610,14 @@
               <input class="num" inputmode="decimal" disabled={busy} value={v ?? ""}
                 placeholder={field(name).optional ? "default" : undefined} aria-label={label(name)}
                 onchange={(ev) => setSearch(name, numOrNull((ev.currentTarget as HTMLInputElement).value)
-                  ?? (field(name).optional ? null : v))} />
+                  ?? (field(name).optional ? null : v))} title="Set this limit. Empty uses the default." />
             </div>
           {/each}
           <div class="field">
             <span class="label"><Help for={searchHelp(field("shift_template"))}>{label("shift_template")}</Help></span>
             <select disabled={busy} value={draft.search.shift_template ?? ""} aria-label={label("shift_template")}
-              onchange={(ev) => setSearch("shift_template", (ev.currentTarget as HTMLSelectElement).value || null)}>
+              onchange={(ev) => setSearch("shift_template", (ev.currentTarget as HTMLSelectElement).value || null)}
+              title="Choose the 2θ correction the search allows for">
               <option value="">none</option>
               {#each templatesVocab as t (t)}<option value={t}>{t}</option>{/each}
             </select>
@@ -557,28 +626,29 @@
             <span class="label"><Help for={searchHelp(field("validate_candidates"))}>Validation</Help></span>
             <label class="check"><input type="checkbox" disabled={busy} checked={draft.validate_candidates}
               onchange={(ev) => { draft!.validate_candidates = (ev.currentTarget as HTMLInputElement).checked;
-                                  void commit(); }} /> Check the best cells by a Pawley fit</label>
+                                  void commit(); }} title="Fit each of the best cells to the whole pattern" /> Check the best cells by a Pawley fit</label>
           </div>
           <div class="field">
             <span class="label"><Help for={searchHelp(field("check_top"))}>{label("check_top")}</Help></span>
             <input class="num" inputmode="numeric" disabled={busy} placeholder="default"
               aria-label={label("check_top")} value={draft.check_top ?? ""}
               onchange={(ev) => { draft!.check_top = numOrNull((ev.currentTarget as HTMLInputElement).value);
-                                  void commit(); }} />
+                                  void commit(); }} title="Set how many of the best cells to check" />
           </div>
           <div class="field">
             <span class="label"><Help for={searchHelp(field("formula"))}>{label("formula")}</Help></span>
             <input class="text" spellcheck="false" disabled={busy} placeholder="none"
               aria-label="Formula" value={draft.formula ?? ""}
               onchange={(ev) => { setFormula(draft!, (ev.currentTarget as HTMLInputElement).value);
-                                  void commit(); }} />
+                                  void commit(); }}
+                                  title="Give the sample's formula, to judge each cell's volume" />
           </div>
           <div class="field">
             <span class="label"><Help for={searchHelp(field("temperature"))}>{label("temperature")}</Help></span>
             <input class="num" inputmode="decimal" disabled={busy || draft.formula === null}
               placeholder="default" aria-label={label("temperature")} value={draft.temperature ?? ""}
               onchange={(ev) => { draft!.temperature = numOrNull((ev.currentTarget as HTMLInputElement).value);
-                                  void commit(); }} />
+                                  void commit(); }} title="Set the temperature the pattern was measured at" />
           </div>
           {#each [["prior_cells", priorCellText], ["prior_spacegroups", (s: string) => s]] as const as [name, show] (name)}
             <div class="field">
@@ -589,10 +659,12 @@
               {/each}
               {#if name === "prior_cells"}
                 <input class="text" disabled={busy} placeholder="a b c α β γ" bind:value={priorText}
-                  aria-label="Add an analogue cell" onkeydown={(ev) => ev.key === "Enter" && addPriorCell()} />
+                  aria-label="Add an analogue cell" onkeydown={(ev) => ev.key === "Enter" && addPriorCell()}
+                  title={tip("Type a known cell to try first: a b c α β γ", "enter")} />
               {:else}
                 <input class="text" disabled={busy} placeholder="symbol" bind:value={sgText}
-                  aria-label="Add an analogue space group" onkeydown={(ev) => ev.key === "Enter" && addPriorSg()} />
+                  aria-label="Add an analogue space group" onkeydown={(ev) => ev.key === "Enter" && addPriorSg()}
+                  title={tip("Type a space group to try first", "enter")} />
               {/if}
             </div>
           {/each}
@@ -660,6 +732,7 @@
           <tbody>
             {#each rows as r (r.i)}
               <tr class:sel={chosen === r.i} data-cand={r.i}
+                onpointerenter={() => void hover(r.i)} onpointerleave={() => void hover(null)}
                 onclick={() => { if (r.i !== chosen) judge(r.i); }}>
                 <td class="num">{@render blk(String(r.i + 1), ch.i)}</td>
                 <!-- the mark right-aligned in a fixed room and the row it names
@@ -696,7 +769,7 @@
       {/if}
       {#if notes.length}
         <details class="notes">
-          <summary>Notes from the search ({notes.length})</summary>
+          <summary title="Show or hide what the search reported">Notes from the search ({notes.length})</summary>
           {@render noteList(notes)}
         </details>
       {/if}
@@ -704,15 +777,17 @@
   </div>
   <div class="foot">
     {#if indexing}
-      <button class="ghost" onclick={stop}>Stop</button>
+      <button class="ghost" onclick={stop} title="Stop the search and keep the cells found so far">Stop</button>
       <span class="why num">{clock(elapsed)} elapsed{#if budget != null}, about
         {clock(Math.max(0, budget - elapsed))} left{/if}</span>
     {:else if answer && candidates.length}
-      <button disabled={chosen === null} onclick={() => onstep(3)}
+      <button disabled={chosen === null} onclick={() => onstep(3)} title="Go to the Judge step"
         >Judge{chosen === null ? "" : ` #${chosen + 1}`} ›</button>
-      <button class="ghost" disabled={busy || !nLines} onclick={startIndex}>Index again</button>
+      <button class="ghost" disabled={busy || !nLines} onclick={startIndex}
+        title="Search again with these settings">Index again</button>
     {:else}
-      <button disabled={busy || !nLines} onclick={startIndex}>{answer ? "Index again" : "Index"}</button>
+      <button disabled={busy || !nLines} onclick={startIndex}
+        title="Search for cells that explain the used lines">{answer ? "Index again" : "Index"}</button>
       {#if !nLines}<span class="why">Pick peaks first.</span>{/if}
     {/if}
   </div>
@@ -721,7 +796,7 @@
 <div class="steppane" class:gone={step !== 3}>
   {#if chosen === null || !candidates[chosen]}
     <div class="body">
-      <p class="empty"><button class="ghost" onclick={() => onstep(2)}>Choose a candidate in Index</button></p>
+      <p class="empty"><button class="ghost" onclick={() => onstep(2)} title="Go back to the Index step">Choose a candidate in Index</button></p>
     </div>
   {:else}
     {@const i = chosen}
@@ -731,10 +806,10 @@
       {#if failure}<p class="bad">{failure}</p>{/if}
       <div class="nav">
         <button class="ib" aria-label="Previous candidate" disabled={i === 0}
-          onclick={() => judge(i - 1)}>‹</button>
+          onclick={() => judge(i - 1)} title="Show the previous candidate">‹</button>
         <span><b>#{i + 1}</b> <span class="muted">of {candidates.length}</span></span>
         <button class="ib" aria-label="Next candidate" disabled={i >= candidates.length - 1}
-          onclick={() => judge(i + 1)}>›</button>
+          onclick={() => judge(i + 1)} title="Show the next candidate">›</button>
         <span class="grow"></span>
         <span class="muted">{c.system} {c.centring}</span>
       </div>
@@ -788,14 +863,14 @@
       {/if}
       {#if c.diagnostics?.length}
         <details class="notes">
-          <summary>Notes on this cell ({c.diagnostics.length})</summary>
+          <summary title="Show or hide what the search reported about this cell">Notes on this cell ({c.diagnostics.length})</summary>
           {@render noteList(c.diagnostics)}
         </details>
       {/if}
 
       <h3>Space group</h3>
       {#if !screen}
-        <button class="ghost" disabled={busy} onclick={() => screenExtinctions(i)}
+        <button class="ghost" disabled={busy} onclick={() => screenExtinctions(i)} title="Rank the space groups this cell's absent lines allow"
           >{screening ? "Screening extinctions…" : "Screen extinctions"}</button>
       {:else}
         <table class="lines classes">
@@ -807,7 +882,7 @@
               <!-- a refuted class stays, muted, as evidence (call 17) -->
               <tr class:off={cls.refuted} class:sel={activeClass === k} data-class={k}
                 onclick={() => { chosenClass = k; chosenGroup = null; pending = null; }}>
-                <td><SpaceGroup symbol={cls.symbol} />{#if extinction?.best === k}<span class="mark">rietx's pick</span>{/if}</td>
+                <td><SpaceGroup symbol={cls.symbol} /></td>
                 <td class="r num">{cls.screened ? cls.delta_bic.toFixed(1) : "–"}</td>
                 <td class="r num">{#if cls.n_absent}{cls.screened ? cls.n_testable ?? "–" : "–"}<span
                   class="u">{" "}of {cls.n_absent}</span>{:else}–{/if}</td>
@@ -827,14 +902,14 @@
             <span class="segmented sgs" role="group" aria-label="Space group">
               {#each activeGroups as g (g)}
                 <button class:on={activeGroup === g} aria-pressed={activeGroup === g}
-                  onclick={() => { chosenGroup = g; pending = null; }}><SpaceGroup symbol={g} /></button>
+                  onclick={() => { chosenGroup = g; pending = null; }} title={`Adopt the cell in ${g}`}><SpaceGroup symbol={g} /></button>
               {/each}
             </span>
           </div>
         {/if}
         {#if screen.diagnostics?.length}
           <details class="notes">
-            <summary>Notes from the screen ({screen.diagnostics.length})</summary>
+            <summary title="Show or hide what the screen reported">Notes from the screen ({screen.diagnostics.length})</summary>
             {@render noteList(screen.diagnostics)}
           </details>
         {/if}
@@ -844,16 +919,16 @@
       {#if pending}
         <span class="why">Adopt #{pending.index + 1}{#if pending.group}{" "}in <SpaceGroup symbol={pending.group} />{/if}
           {" "}as a Pawley start</span>
-        <button class="ghost" onclick={() => (pending = null)}>Revert</button>
-        <button disabled={busy} onclick={apply}>Apply</button>
+        <button class="ghost" onclick={() => (pending = null)} title="Leave the project as it is">Revert</button>
+        <button disabled={busy} onclick={apply} title="Put this cell in the project as a Pawley phase">Apply</button>
       {:else}
-        <button disabled={busy} onclick={() => (pending = { index: i, group: activeGroup })}
+        <button disabled={busy} onclick={() => (pending = { index: i, group: activeGroup })} title="Choose this cell. Nothing changes until you apply it."
           >Adopt as a Pawley start</button>
-        <!-- the grade and its caveats beside Adopt, and the gate's own
-             sentence a click away (ruling B, WP-2124) -->
-        <span class="why">{#if verdicts[i]?.picked}rietx's pick, grade {c.confidence}{:else}<Help
+        <!-- the grade and its caveats beside Adopt, and the sentence an
+             adoption records a click away (ruling B, WP-2124) -->
+        <span class="why"><Help
           text={verdicts[i]?.why || "The grade and its caveats are recorded with the adoption."}
-          >Grade {c.confidence}{c.confidence_caveats.length ? `: ${c.confidence_caveats.map(caveat).join(", ")}` : ""}</Help>{/if}</span>
+          >Grade {c.confidence}{c.confidence_caveats.length ? `: ${c.confidence_caveats.map(caveat).join(", ")}` : ""}</Help></span>
       {/if}
     </div>
   {/if}
@@ -1253,12 +1328,6 @@
 
   .classes tr.off td {
     color: var(--muted);
-  }
-
-  /* "rietx's pick": the gate's class, in the accent's text role */
-  .mark {
-    margin-left: 8px;
-    color: var(--accent-ink);
   }
 
   .sgs {

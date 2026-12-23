@@ -24,7 +24,7 @@ import numpy as np
 from ..schemas.common import Diagnostic
 from ..schemas.params import TieSpec
 from ..schemas.structure import (
-    LABEL_FORBIDDEN_CHARACTERS,
+    LABEL_ALLOWED_CHARACTERS,
     AngleRestraint,
     PlanarityRestraint,
     Structure,
@@ -386,18 +386,136 @@ def atom_moves(old: Structure | CoordinateSnapshot,
             continue
         if pn != io:
             out[f"phases.{io}"] = f"phases.{pn}"
-        lo, ln = old.phases[io][2], new.phases[pn][2]
-        if list(lo) == list(ln):
-            continue
-        partner = dict(_matched_atoms(lo, ln))
-        for jo in range(len(lo)):
-            jn = partner.get(jo)
-            if jn is None and jo >= len(ln):
-                continue                      # its number names no atom here
-            if jn != jo:
-                out[f"phases.{io}.atoms.{jo}"] = (None if jn is None
-                                                  else f"phases.{pn}.atoms.{jn}")
+        out.update(item_moves(old.phases[io][2], new.phases[pn][2],
+                              f"phases.{io}.atoms.{{}}", f"phases.{pn}.atoms.{{}}"))
     return out
+
+
+def item_moves(old_keys: Sequence, new_keys: Sequence, old_path: str,
+               new_path: str | None = None, *,
+               unsure: set[str] | None = None) -> dict[str, str | None]:
+    """``{old path: new path, or None}`` for each item of a list whose path changes.
+
+    A dot-path names a list's item by its place, so an item inserted, removed
+    or reordered ahead of another renumbers it (#1264).  ``old_keys`` and
+    ``new_keys`` say which item is which, one hashable key per item, matched
+    as :func:`_matched_atoms` matches labels.  ``old_path`` and ``new_path``
+    are format strings taking the index (``"phases.0.atoms.{}"``); ``new_path``
+    defaults to ``old_path``, and an item keeping its index is left out either
+    way (a renumbered phase is its own key, :func:`atom_moves`).  An item with
+    no partner maps to ``None`` where another item now has its number, and is
+    left out where its number names no item, so a hold on it is kept as
+    ``Refinement.edit`` keeps one (WP-1435).
+
+    ``unsure``, when given, gains the old path of each item with no partner in
+    a list that also gained an item with none: the edit removed it, or changed
+    it into one of the new items, and the keys cannot say which.
+    """
+    new_path = old_path if new_path is None else new_path
+    lo, ln = list(old_keys), list(new_keys)
+    if lo == ln:
+        return {}
+    partner = dict(_matched_atoms(lo, ln))
+    out: dict[str, str | None] = {}
+    gained = len(set(partner.values())) < len(ln)
+    for jo in range(len(lo)):
+        jn = partner.get(jo)
+        if jn is None and unsure is not None and gained:
+            unsure.add(old_path.format(jo))
+        if jn is None and jo >= len(ln):
+            continue                          # its number names no item here
+        if jn != jo:
+            out[old_path.format(jo)] = None if jn is None else new_path.format(jn)
+    return out
+
+
+class EntryMoves(dict):
+    """:func:`entry_moves`' result: ``{old path: new path, or None}``.
+
+    ``unsure`` holds the old path of each entry with no partner in a list that
+    also gained an entry with none (:func:`item_moves`).  A constraint on one
+    cannot be carried or dropped safely, since the entry may still be there
+    under a new number, so ``Refinement.edit`` refuses it.
+    """
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.unsure: set[str] = set()
+
+
+def entry_moves(old_structure: Structure, new_structure: Structure,
+                old_instrument, new_instrument) -> EntryMoves:
+    """``{old path: new path, or None}`` for each unlabelled list entry an edit renumbers.
+
+    An atom has a label and a phase a name (:func:`atom_moves`).  These lists
+    name their entries by place alone, so a hold on ``instrument.background.h3``
+    held another point once a point was added below it (WP-2382's code
+    review).  An entry is told by what the edit cannot have changed:
+
+    - a manual background's point by its 2θ, exactly, since the heights are
+      what a fit moves;
+    - a peak equation, the instrument's or a phase's, by its target, since
+      each list holds one equation per target;
+    - an extra component by its whole content, since it has no field a fit
+      leaves alone (its ``label`` is a free tag, not a name), and an entry
+      the edit did not touch comes back as it was served;
+    - an emission line by its content too, except line 0: its place is its
+      role, the primary every other line's weight is relative to, so
+      ``lines.0`` after an edit is the primary whatever its wavelength.
+
+    The same count with one entry changed is that entry changed in place.
+
+    The keys are paths in the *new* structure's phase numbering
+    (``phases.i.peak_equations.j``), and the paths of a manual point are the
+    height's own (``instrument.background.h3``): read a path through
+    :func:`renumber_entry` after :meth:`NumberingMoves.renumber`.
+    """
+    out = EntryMoves()
+
+    def carry(old_keys, new_keys, path: str) -> None:
+        out.update(item_moves(old_keys, new_keys, path, unsure=out.unsure))
+
+    def targets(equations) -> list[str]:
+        return [eq.target for eq in equations]
+
+    if new_structure is not old_structure:
+        pairs = _phase_pairs(coordinate_snapshot(old_structure),
+                             coordinate_snapshot(new_structure))
+        for io, i in pairs:
+            carry(targets(old_structure.phases[io].peak_equations),
+                  targets(new_structure.phases[i].peak_equations),
+                  f"phases.{i}.peak_equations.{{}}")
+    if new_instrument is old_instrument:
+        return out
+    ob, nb = old_instrument.background, new_instrument.background
+    if ob.kind == "manual" and nb.kind == "manual":
+        carry(ob.two_theta, nb.two_theta, "instrument.background.h{}")
+    carry([c.model_dump_json() for c in old_instrument.extra_components],
+          [c.model_dump_json() for c in new_instrument.extra_components],
+          "instrument.extra_components.{}")
+    carry(targets(old_instrument.peak_equations), targets(new_instrument.peak_equations),
+          "instrument.peak_equations.{}")
+    lo = getattr(old_instrument.source, "lines", None)
+    ln = getattr(new_instrument.source, "lines", None)
+    if lo and ln:
+        def lines(items) -> list[str]:
+            return ["the primary"] + [line.model_dump_json() for line in items[1:]]
+
+        carry(lines(lo), lines(ln), "instrument.source.lines.{}")
+    return out
+
+
+def renumber_entry(path: str, moves: dict[str, str | None]) -> str | None:
+    """``path`` read through :func:`entry_moves`' ``moves``; ``None`` where its entry is gone.
+
+    A key is a whole path (a manual point's height) or the prefix of the
+    entry's paths (``instrument.extra_components.1`` of ``….1.area``).  A path
+    under no key, a glob among them, passes unchanged.
+    """
+    for key, new in moves.items():
+        if path == key or path.startswith(key + "."):
+            return None if new is None else new + path[len(key):]
+    return path
 
 
 #: A restraint kind as its drop message names it.
@@ -557,9 +675,73 @@ def carry_restraints(old: Structure, new: Structure) -> tuple[Structure, list[st
             # whole structure once (``Structure._check_atom_references``)
             phases[pn] = after.model_copy(update=update)
             changed = True
-    if not changed:
+    linear, moved_linear = _carry_linear_restraints(old, new, atoms, atom_exists, dropped)
+    if not changed and not moved_linear:
         return new, dropped
-    return new.model_copy(update={"phases": phases}), dropped
+    return new.model_copy(update={"phases": phases, "restraints": linear}), dropped
+
+
+def _carry_linear_restraints(old: Structure, new: Structure, atoms, atom_exists,
+                             dropped: list[str]) -> tuple[list, bool]:
+    """``new.restraints`` with each row carried from ``old`` read into the new numbering.
+
+    The structure-level rows (``LinearRestraint``, WP-1942) name phases and
+    atoms by index in their term paths and ``occupancies``, so the place rule
+    of a phase's own list holds (WP-2121): a row equal to the one ``old``
+    held at its index was carried and is renumbered, through
+    :func:`renumber_path`; one appended past the old list, or one reading the
+    same entries in either numbering, is left as written; any other changed
+    in the edit that renumbered what it names, and could mean either, so it
+    raises ``ValueError``.  A carried row naming a phase or atom ``new``
+    lacks, including a trailing phase :func:`atom_moves` gives no key, is
+    dropped and named in ``dropped``.  Returns (the rows, whether any changed).
+    """
+    n_new = len(new.phases)
+
+    def gone(path: str | None) -> bool:
+        if path is None or not atom_exists(path):
+            return True
+        m = _PHASE_PATH.match(path)
+        return m is not None and int(m.group(1).split(".")[1]) >= n_new
+
+    def read_old(r):
+        terms = [(renumber_path(p, atoms), c) for p, c in r.terms]
+        occ = {renumber_path(p, atoms): v for p, v in r.occupancies.items()}
+        if any(gone(p) for p, _ in terms) or any(gone(p) for p in occ):
+            return None
+        update = {}
+        if terms != list(r.terms):
+            update["terms"] = terms
+        if occ != dict(r.occupancies):
+            update["occupancies"] = occ
+        return r.model_copy(update=update) if update else r
+
+    out: list = []
+    moved = False
+    for k, r in enumerate(new.restraints):
+        prior = old.restraints[k] if k < len(old.restraints) else None
+        carried = read_old(r)
+        if prior is not None and r == prior:
+            if carried is None:
+                dropped.append(f"the linear restraint {k}"
+                               + (f" ({r.label})" if r.label else "")
+                               + " on " + ", ".join(p for p, _ in r.terms))
+                moved = True
+            else:
+                out.append(carried)
+                moved = moved or carried is not r
+        elif prior is None or carried == r:
+            out.append(r)
+        else:
+            raise ValueError(
+                f"linear restraint {k} differs from the one the structure held "
+                f"at that place. This change also renumbers the phases or atoms "
+                f"it names, so its paths could mean either numbering. Deleting "
+                f"a row counts as changing every one after it, since each moves "
+                f"up a place. Make the phase or atom change alone, which carries "
+                f"every row onto what it named, and then change the rows. A row "
+                f"appended after the carried ones is read in the new numbering")
+    return out, moved
 
 
 def restraints_dropped_message(dropped: Sequence[str]) -> str:
@@ -1221,14 +1403,14 @@ def merge_site_twins(structure: Structure, *,
 def _label_stem(label: str, species: str | None, k: int) -> str:
     """A label that can be a path segment, before a clash is resolved.
 
-    Each character of :data:`LABEL_FORBIDDEN_CHARACTERS` becomes ``_``.  A
-    label of digits only takes its element in front (``3`` on an Fe site is
-    ``Fe3``), the form a structure file's labels take; an empty one is the
-    element and the site's place in the list.  ``X`` stands in for an element
-    where the species names none.
+    Each character outside :data:`LABEL_ALLOWED_CHARACTERS` becomes ``_``
+    (``O(1)`` is ``O_1_``, ``C1'`` is ``C1_``).  A label of digits only takes
+    its element in front (``3`` on an Fe site is ``Fe3``), the form a
+    structure file's labels take; an empty one is the element and the site's
+    place in the list.  ``X`` stands in for an element where the species
+    names none.
     """
-    for c in LABEL_FORBIDDEN_CHARACTERS:
-        label = label.replace(c, "_")
+    label = "".join(c if c in LABEL_ALLOWED_CHARACTERS else "_" for c in label)
     element = re.match(r"[A-Za-z]+", species or "")
     prefix = element.group(0) if element else "X"
     if not label:

@@ -76,6 +76,38 @@ def test_backend_implements_the_whole_vocabulary(name):
     assert callable(getattr(xp.linalg, "eigh", None))
 
 
+@pytest.mark.parametrize("name", BACKEND_NAMES)
+def test_fori_loop_is_the_python_loop_it_stands_for(name):
+    """``fori_loop`` runs the body once per index, in order, and hands the
+    index to the body as something ``asarray`` turns into a float.
+
+    On jax that index is a traced integer inside ``lax.fori_loop``, so a body
+    that called ``float(i)`` would fail here rather than in a special
+    function; the recurrence below (WP-2351's shape: a complex running product
+    divided by the index) must equal the same loop written in python.
+    """
+    xp = backend_or_skip(name)
+    z = np.array([0.5 + 0.25j, -1.0 + 2.0j, 3.0 - 0.5j])
+
+    def step(n, carry):
+        term, acc = carry
+        nf = xp.asarray(n, dtype=np.float64)
+        term = -term * zc / nf
+        return term, acc + term / nf
+
+    term, acc = z, z
+    for n in range(2, 12):
+        term = -term * z / n
+        acc = acc + term / n
+    with xp.full_precision():
+        zc = xp.asarray(z, dtype=np.complex128)
+        out = xp.fori_loop(2, 12, step, (zc, zc))[1]
+        got = to_host_fp64(xp.stack([xp.real(out), xp.imag(out)]))
+    want = np.stack([acc.real, acc.imag])
+    rtol = 1e-5 if "float32" in backend_dtype_note(name) else 1e-14
+    assert np.allclose(got, want, rtol=rtol, atol=0.0), f"{name}: {got} vs {want}"
+
+
 @pytest.mark.parametrize("state", list(STATES))
 @pytest.mark.parametrize("name", [n for n in BACKEND_NAMES if n != "numpy"])
 def test_traced_residual_matches_the_numpy_reference(name, state):

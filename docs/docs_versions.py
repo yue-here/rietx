@@ -373,10 +373,10 @@ def assemble(site: _Path, kept: list[tuple[str, str]], fetch,
         _shutil.copytree(docs / kept[0][0], docs / "stable")
     minors = [minor for minor, _ in kept]
     (docs / "switcher.json").write_text(
-        _json.dumps(switcher_entries(minors), indent=1) + "\n", encoding="utf-8")
+        _json.dumps(switcher_entries(minors), indent=1) + "\n", encoding="utf-8", newline="\n")
     target = "stable" if kept else "dev"
     (docs / "index.html").write_text(
-        redirect_page(f"{target}/", f"{DOCS_URL}/docs/{target}/"), encoding="utf-8")
+        redirect_page(f"{target}/", f"{DOCS_URL}/docs/{target}/"), encoding="utf-8", newline="\n")
     # The llms.txt proposal puts the file at the site's root.  It is the hosted
     # tree's own with its links rebased onto that tree, and dev's until a
     # release carries one (WP-1980, docs/markdown_twin.py).
@@ -384,7 +384,7 @@ def assemble(site: _Path, kept: list[tuple[str, str]], fetch,
     if (docs / tree / "llms.txt").is_file():
         text = (docs / tree / "llms.txt").read_text(encoding="utf-8")
         (site / "llms.txt").write_text(
-            _RELATIVE_LINK.sub(f"](/docs/{tree}/", text), encoding="utf-8")
+            _RELATIVE_LINK.sub(f"](/docs/{tree}/", text), encoding="utf-8", newline="\n")
     def hosted(new: str) -> str:
         page, _, heading = new.partition("#")
         # A page retired on main is in dev at once and in stable only from the next
@@ -400,7 +400,7 @@ def assemble(site: _Path, kept: list[tuple[str, str]], fetch,
         moved = {fragment: hosted(to) for fragment, to in MOVED_ANCHORS.get(old, {}).items()}
         stub = site / f"{old}.html"
         stub.parent.mkdir(parents=True, exist_ok=True)
-        stub.write_text(redirect_page(path, DOCS_URL + path, moved), encoding="utf-8")
+        stub.write_text(redirect_page(path, DOCS_URL + path, moved), encoding="utf-8", newline="\n")
 
     for tree in ["dev", *(["stable"] if kept else []), *minors]:
         for old, new in RENAMED.items():
@@ -409,7 +409,7 @@ def assemble(site: _Path, kept: list[tuple[str, str]], fetch,
                 continue
             path = f"/docs/{tree}/{new}.html"
             stub.parent.mkdir(parents=True, exist_ok=True)
-            stub.write_text(redirect_page(path, DOCS_URL + path), encoding="utf-8")
+            stub.write_text(redirect_page(path, DOCS_URL + path), encoding="utf-8", newline="\n")
 
     # A retired minor's address keeps its pages as stubs into the newest hosted
     # tree, the reader's fragment carried over (WP-2372).  Its own page list
@@ -443,7 +443,7 @@ def assemble(site: _Path, kept: list[tuple[str, str]], fetch,
             for minor in retired:
                 stub = docs / minor / f"{page}.html"
                 stub.parent.mkdir(parents=True, exist_ok=True)
-                stub.write_text(redirect_page(path, DOCS_URL + path, moved), encoding="utf-8")
+                stub.write_text(redirect_page(path, DOCS_URL + path, moved), encoding="utf-8", newline="\n")
 
 
 def main(site: _Path) -> None:

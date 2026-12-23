@@ -1,0 +1,24 @@
+srm660c series plan converged Rwp 0.08747 n 18 [('phases.0.cell.a', 4.156884, 2e-05)]
+srm660c series plan converged Rwp 0.08689 n 18 [('phases.0.cell.a', 4.156888, 2e-05)]
+srm660c series flags converged Rwp 0.08756 n 18 [('phases.0.cell.a', 4.156885, 2e-05)]
+srm660c series flags converged Rwp 0.08742 n 18 [('phases.0.cell.a', 4.156883, 2e-05)]
+srm660c joint plan converged [('phases.0.cell.a', 4.156883, 1e-05)] n 33 0.08740453321608817
+srm660c joint flags converged [('phases.0.cell.a', 4.156884, 1e-05)] n 33 0.08749153421269985
+corundum series plan converged Rwp 0.14255 n 21 [('phases.0.cell.a', 4.757791, 0.0004), ('phases.0.cell.c', 12.988511, 0.001)]
+corundum series plan converged Rwp 0.14446 n 21 [('phases.0.cell.a', 4.757938, 0.0004), ('phases.0.cell.c', 12.988739, 0.001)]
+corundum series flags converged Rwp 0.14461 n 21 [('phases.0.cell.a', 4.757796, 0.0004), ('phases.0.cell.c', 12.988533, 0.001)]
+corundum series flags converged Rwp 0.14669 n 21 [('phases.0.cell.a', 4.757945, 0.0004), ('phases.0.cell.c', 12.988764, 0.001)]
+corundum joint plan converged [('phases.0.cell.a', 4.757863, 0.0003)] n 34 0.14351486442916236
+corundum joint flags converged [('phases.0.cell.a', 4.757869, 0.0003)] n 34 0.14565615933296233
+nac series plan converged Rwp 0.09295 n 24 [('phases.0.cell.a', 10.251215, 5e-05), ('phases.1.cell.a', 5.464649, 8e-05)]
+nac series plan converged Rwp 0.09280 n 24 [('phases.0.cell.a', 10.251216, 4e-05), ('phases.1.cell.a', 5.464624, 7e-05)]
+nac series flags converged Rwp 0.09324 n 24 [('phases.0.cell.a', 10.251215, 4e-05), ('phases.1.cell.a', 5.464649, 8e-05)]
+nac series flags converged Rwp 0.09309 n 24 [('phases.0.cell.a', 10.251216, 4e-05), ('phases.1.cell.a', 5.464624, 7e-05)]
+nac joint plan converged [('phases.0.cell.a', 10.251216, 3e-05), ('phases.1.cell.a', 5.464636, 5e-05)] n 38 0.09287510555795657
+nac joint flags converged [('phases.0.cell.a', 10.251216, 3e-05), ('phases.1.cell.a', 5.464636, 5e-05)] n 38 0.09316824946529435
+fap series plan converged Rwp 0.09196 n 20 [('phases.0.cell.a', 9.372433, 0.0001), ('phases.0.cell.c', 6.886395, 0.0001)]
+fap series plan converged Rwp 0.09340 n 20 [('phases.0.cell.a', 9.372571, 0.0001), ('phases.0.cell.c', 6.886476, 0.0001)]
+fap series flags converged Rwp 0.09169 n 20 [('phases.0.cell.a', 9.372418, 0.0001), ('phases.0.cell.c', 6.886388, 9e-05)]
+fap series flags converged Rwp 0.09300 n 20 [('phases.0.cell.a', 9.372553, 0.0001), ('phases.0.cell.c', 6.886465, 0.0001)]
+fap joint plan converged [('phases.0.cell.a', 9.372511, 7e-05)] n 29 0.0927835265195679
+fap joint flags converged [('phases.0.cell.a', 9.372496, 7e-05)] n 29 0.09245234190009341

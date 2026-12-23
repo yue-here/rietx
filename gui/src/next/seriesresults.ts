@@ -8,7 +8,7 @@
  * with a size, for the same reason. No verdict rides on either (round 12,
  * call 11): the step prints the size and stops.
  */
-import { formatValue } from "../lib/table";
+import { numText } from "../lib/numslot";
 import type { DirectionGap, SeriesEntry, SeriesStep, Trace, Trajectory } from "../lib/series";
 
 /** What the Results step reads off `GET /api/series/result`. */
@@ -38,12 +38,21 @@ export interface SeriesCode {
   level: string;
 }
 
+/** An agreement index in percent, as Rwp is beside it: the record keeps the
+ *  fraction. A phase fraction arrives in percent already. */
+function percent(t: Trajectory): Trajectory {
+  if (!/^r_(bragg|f)\./.test(t.path)) return t;
+  const by100 = (v: number | null) => (v == null ? v : v * 100);
+  return { ...t, value: t.value.map(by100) as number[],
+           backward: t.backward?.map(by100) as number[] ?? null };
+}
+
 /** The answer route's payload, narrowed to what the step reads. */
 export function answerOf(payload: any): SeriesAnswer {
   const r = payload?.result ?? {};
   return {
     entries: r.entries ?? [],
-    trajectories: payload?.trajectories ?? [],
+    trajectories: (payload?.trajectories ?? []).map(percent),
     steps: r.steps ?? null,
     gaps: r.direction_gaps ?? null,
     codes: r.code_counts ?? null,
@@ -79,8 +88,31 @@ export function leafOf(path: string): string {
 
 /** A path as one line names it: its group's title and what it adds. */
 export function pathName(path: string, a: Pick<SeriesAnswer, "phaseNames" | "atomLabels">): string {
+  const { owner, rest } = nameParts(path, a);
+  return owner ? `${owner} ${rest}` : rest;
+}
+
+/** The same name in two parts: the owner, which a narrow place may cut (a
+ *  phase name has any length), and the rest, which says what the value is
+ *  and is never cut. */
+export function nameParts(path: string, a: Pick<SeriesAnswer, "phaseNames" | "atomLabels">):
+    { owner: string; rest: string } {
   const group = groupOfPath(path);
-  return path === group ? path : `${groupTitle(group, a)} ${leafOf(path)}`;
+  if (path === group) return { owner: "", rest: path };
+  const atom = /^(phases\.\d+)\.atoms\.\d+$/.exec(group);
+  if (!atom) return { owner: groupTitle(group, a), rest: leafOf(path) };
+  const owner = groupTitle(atom[1], a);
+  return { owner, rest: `${groupTitle(group, a).slice(owner.length + 1)} ${leafOf(path)}` };
+}
+
+/** A path in a column's width: its phase by number, counted from 1 as the
+ *  Interactive step counts, since a phase name has any length (the
+ *  maintainer, 2026-12-16). One phase alone needs no number. */
+export function valueTag(path: string, a: Pick<SeriesAnswer, "phaseNames" | "atomLabels">): string {
+  const m = /^phases\.(\d+)\./.exec(path);
+  if (!m) return pathName(path, a);
+  const { rest } = nameParts(path, a);
+  return a.phaseNames?.length === 1 ? rest : `phase ${Number(m[1]) + 1} ${rest}`;
 }
 
 /** One value the step lists, with its value at one pattern. */
@@ -103,6 +135,9 @@ export interface ValueGroup {
   rows: ValueRow[];
 }
 
+/** The metric groups whose values are percentages, as "Rwp (%)" says. */
+const PERCENT = new Set(["qpa", "r_bragg", "r_f"]);
+
 /** The values the step lists: the fit statistics first, then every
  *  trajectory under its group, in the record's order. `at` is the selected
  *  pattern's series index. */
@@ -121,7 +156,8 @@ export function valueGroups(a: SeriesAnswer, at: number | null): ValueGroup[] {
     const key = groupOfPath(t.path);
     let g = byGroup.get(key);
     if (!g) {
-      g = { key, title: groupTitle(key, a), rows: [] };
+      const unit = PERCENT.has(key) ? " (%)" : "";
+      g = { key, title: groupTitle(key, a) + unit, rows: [] };
       byGroup.set(key, g);
       groups.push(g);
     }
@@ -129,7 +165,7 @@ export function valueGroups(a: SeriesAnswer, at: number | null): ValueGroup[] {
     const v = k >= 0 ? t.value[k] : null;
     g.rows.push({
       path: t.path, name: leafOf(t.path), count: t.labels.length, n,
-      value: v == null || !Number.isFinite(v) ? "" : formatValue(v, t.stderr[k]),
+      value: v == null || !Number.isFinite(v) ? "" : numText(v, t.stderr[k], false),
     });
   }
   return groups;
@@ -141,14 +177,14 @@ export function largestGap(gaps: DirectionGap[] | null): DirectionGap | null {
 }
 
 /** The largest walk gap with a size at one pattern, over every path, in
- *  combined esds: the Run step's second-walk cell (Q1's ruling (b),
- *  2026-12-01). Read off the record's rows, never recomputed; null where no
- *  path has a size there. */
-export function gapAt(gaps: DirectionGap[] | null, index: number): number | null {
-  let top: number | null = null;
+ *  combined esds: the Run step's walk-gap cell (Q1's ruling (b), 2026-12-01),
+ *  with the path it is of (2026-12-16). Read off the record's rows, never
+ *  recomputed; null where no path has a size there. */
+export function gapAt(gaps: DirectionGap[] | null, index: number): DirectionGap | null {
+  let top: DirectionGap | null = null;
   for (const g of gaps ?? []) {
     if (g.index !== index || g.gap_esd === null) continue;
-    if (top === null || Math.abs(g.gap_esd) > Math.abs(top)) top = g.gap_esd;
+    if (top === null || Math.abs(g.gap_esd) > Math.abs(top.gap_esd!)) top = g;
   }
   return top;
 }

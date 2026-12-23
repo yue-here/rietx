@@ -1,8 +1,7 @@
 # WP-2243 — the series workflow at `/next`: patterns, first fit, run, results, with Trends and Map
 
-Milestone: gui-overhaul · Status: 🔄 2026-12-12 — task 11 done (Q7 settled 2026-12-12); the whole-piece review waits
+Milestone: gui-overhaul · Status: ✅ 2026-12-16 — the series workflow is built, and Yue called its screens finished (PR #2294)
 Depends on: 2240 soft (the workflow frame R6 builds on); 2300 soft (what each pattern refines)
-Priority: P2 2026-11-23 — a feature the open milestone was opened for: R7, the rebuild's last piece before the swap
 
 ## Goal
 
@@ -174,21 +173,65 @@ tier 1: a group shows where the plan's stages free one of its refinable paramete
 of a phase since deleted) is dropped by the run, kind 1, and named in the setup's
 `held_unmatched`, so the Console's call is the call made.
 
-### Inherited
-
-- From round 12's flagged list, still true: a walk cannot start mid-series (call 18); Trends
-  cannot plot one refined value against another (call 21). Pruned 2026-12-07: the Map's
-  curves have their route (task 7), the coordinate is read from file headers (task 11), and
-  WP-1952's PR #1659 merged 2026-12-02.
-- **2026-12-07, from WP-2006 (PR #2066): a series member of several scans is refused.**
-  The readers now refuse a multi-scan file read with no `scan=` (Yue, 2026-11-21). The
-  series list has no scan control, so adding such a file says it holds N scans and stops
-  (`Series.svelte` `addFiles`; `gui/series.py` `members_from` names
-  `patterns.N.reader_options`). Before, the member silently read scan 0. An in-situ reel
-  stored as one file of N scans cannot yet become a series of its scans. A per-member scan
-  picker, or one file expanding to N members, is this WP's to design.
-
 ## Rulings
+
+- **The walk gap names its value, its phase by number (2026-12-16).** Yue asked what "Gap (esd)"
+  is between, and called it "quite misleading" beside the two Rwp. It is no difference of the
+  two: it is the largest gap between the walks' values of any one parameter. Offered naming the
+  parameter, he said yes, asked what a very long phase name does, and then proposed: "number the
+  phases in the refinement and then just use the number label in this column, like phase 1,
+  cell C". Built: "Largest walk gap (esd)", its size and then "phase 1 cell.c".
+  *Settled by Claude:* phases count from 1, as the Interactive step counts, so the Report's
+  Texture and Strain lines now do too (they said "phase 0" for the first). A key under the table
+  gives each number's name. One phase alone shows no number. The column moved past Started
+  from, away from the two Rwp. The Text view and the dot-paths still count from 0.
+- **The second look's two points (2026-12-16).** Yue in chat. On the heading: "2nd walk
+  doesn't work because it doesn't mention rwp." On several patterns drawn together:
+  "Shouldn't it always just use even spacings through the map color scale?" So the heading is
+  "2nd Rwp (%)", and any number of patterns takes even steps through cividis, in series order.
+  *Settled by Claude:* the end of the scale nearest the page's ground stays out, where a thin
+  line would vanish. He also asked what First fit can start from besides the model. Nothing:
+  it always starts from the project's working state. A row that can say one thing is the
+  permanent explanation `gui/STYLE.md` rules out, so "Starts from" left that step. The tables'
+  Started from varies and stays.
+- **Finished (2026-12-16).** Asked whether the series screens are finished, with three smaller
+  questions open on the review page, Yue answered "Yes, finished". *Read by Claude:* the three
+  stay as built, which was each one's lean. The scan list is a dialog, a Map saved with no cut
+  leaves out the side profile, and patterns drawn together have no offset.
+- **Hundreds of patterns (2026-12-16).** Yue, shown a mockup of each: "Build both". A list of
+  patterns with more of the step under it scrolls in its own box. The key of patterns drawn
+  together becomes one colour bar, first name to last, once the names no longer fit.
+- **The first look at the finished piece (2026-12-16).** Yue in chat, on the review page:
+  "pattern order looks good. plot seems to show a doubled pattern though. I think the expected
+  response would be if you click on a particular file name, it plots that one in the plot
+  window. If you select more than one, it should plot those together in the fit window."
+  On the Run table: "The second walk RWPs should be aligned in one column with the decimal
+  point at the same position", and "Can we use a more concise heading than second rWP?" On
+  First fit: "I'm not sure what starts from the model means." This supersedes Q1's ruling (b)
+  (2026-12-01), which put the walk gap in the second walk's cell. Its note stands: the two Rwp
+  sit side by side. Built as task 19. *Settled by Claude:* the modifiers are `gui/STYLE.md`'s
+  (⌘ adds, Shift extends); several patterns draw observed counts alone, since a fit, a
+  difference and ticks belong to one pattern; the words "starting model". (Its inks and its
+  "2nd walk (%)" were replaced by the second look, above.) The missing offset is on the
+  review page as a question.
+- **Q12 (2026-12-16). What happens when one file holds several scans?** Raised by WP-2006
+  (2026-12-07). Ruled by Yue in chat: "The list all ticked sounds good." The Patterns step
+  lists the file's scans, every one ticked, and adds nothing until the person presses Add.
+  Each ticked scan becomes a member, with its own temperature where the file records one. A
+  confirmed list counts as naming the scans under Rule 1's ruling of 2026-11-21. The
+  alternatives were the list with nothing ticked, adding every scan unasked, and refusing
+  the file. Practice: GSAS-II 5.8.4 opens a "Dataset Selector" of checkboxes for a file of
+  several banks (`GSASIIdataGUI.py:1200-1205`).
+- **Q13 (2026-12-16). Five controls of today's Series tab that the new page lacks.** Ruled by
+  Yue in chat: "Drop them all." Renaming a pattern, the ↑ ↓ reorder, the refit-mode select,
+  the iteration and cold-ratio columns, and a member's own read-only history tree go at the
+  swap. Grounds offered: a repeated file name is numbered by `unique_labels`; Sort by the
+  coordinate reorders; the refit mode stays in Python; the First fit step shows its
+  iterations. WP-2214's inventory rows 178, 181, 189 and 190 say so.
+- **Q10, answered (2026-12-16). Saving the series with the project.** Ruled by Yue in chat:
+  "save without curves", and on the grounds: "the computational cost of recomputing the codes
+  is actually not that high and will save a lot of storage for the users." Its own work
+  package, WP-2376, which the swap does not wait for.
 
 Ruled by Yue on the 2026-12-01 questions page. Each entry gives the question, the option
 chosen with its meaning, and his note verbatim. The follow-ups are tasks 3c, 6a and 8a.
@@ -373,8 +416,7 @@ a long series, the switch's home) are ruled and settled (§ Rulings).
   from a joint fit's result (WP-2103).
 - An interactive HTML page for a series (Q9, § Rulings): its own WP when a case needs it,
   its public name to Yue.
-- Saving the series with the project (Q10, § Rulings): after WP-2300 names the series
-  call's declaration, the format to Yue.
+- Saving the series with the project (Q10, § Rulings): WP-2376.
 - The manual's GUI chapters, rewritten at the swap.
 
 ## Tasks
@@ -509,6 +551,26 @@ a long series, the switch's home) are ruled and settled (§ Rulings).
   the Map's draw effect (`SeriesMap.svelte`), so each move repaints the raster and rescans
   the colour scale. Median over 30 moves: 48 patterns × 4 200 points, 8.5 ms (14.2 ms at
   2× pixels), inside one 60 Hz frame; 200 patterns, 26-40 ms, about two frames a move.
+- [x] 14. A file of several scans, on Q12's ruling: Add files… lists its scans, all ticked,
+  and Add makes each ticked scan a member with its own label and recorded temperature.
+- [x] 15. The temperature an APS 11-BM file states (`# Temp (K) = 6.778`) reaches
+  `metadata["temperature_k"]` from both readers that open its files (`gsas.py`, `xy.py`), so
+  the Patterns step fills the coordinate. The prototype drew it filled; the build showed it
+  empty on the prototype's own ramp.
+- [x] 16. Save image… and Copy image on a right-click of Trends and of Map, as the Pattern and
+  Structure graphs have (inventory row 185).
+- [x] 17. Four display faults found beside the prototype: the Map's Show all clipped 2 px past
+  its pane at 1440 px; R_Bragg printed as a fraction beside an Rwp in percent; a coordinate
+  printed without its unit in the summary, the headings and the graph titles; and the second
+  walk's Rwp shown as ✓ on a page opened after the run, though the answer carries it
+  (`SeriesResult.backward`).
+- [x] 18. The review page rebuilt on the CuCr₂O₄ ramp, the prototype's own data: four steps,
+  Trends, Map and the scan list, light and dark. The maintainer's look closes the piece.
+- [x] 19. The first look's changes (§ Rulings): the observed markers fill each pixel column;
+  several selected patterns draw together; the Run table's columns; First fit's words, each
+  phase's method where they differ.
+- [x] 20. A series of hundreds (§ Rulings): the list in its own box, the colour-bar key, one read
+  of each file, a run that waits for the last edit, the fitted row kept in sight.
 - [x] Skill: none. The skill drives the Python API, and this piece changes only the GUI.
 
 ## Acceptance
@@ -524,6 +586,154 @@ The piece closes when every task is ticked and the maintainer has looked at its 
 the prototype's (WP-2214 § How the maintainer reviews).
 
 ## Handover log
+
+### 2026-12-16 (3rd session) — closed: Yue calls the screens finished (PR #2294)
+
+A person can now load a series, fit its first pattern, run it both ways and read its trends at
+`/next`, with three patterns or with hundreds. Yue looked at the screens and called them
+finished, so the rebuild has every workflow it planned except the swap of the new page for the old.
+
+*Done.* Task 20 (the entry below has the details). CI passed on `e4b050d97`: lint, the GUI
+checks, the fast selection on Python 3.11 and 3.14, and the jax job. 747 GUI, browser, reader
+and docs tests passed here, 2 skipped (`[dev]` plus playwright, macOS arm64). The full selection
+did not run, since nothing here moves a fitted number.
+
+*Left out, from round 12's flagged list:* a walk cannot start mid-series (call 18), and Trends
+cannot plot one refined value against another (call 21). Nobody has asked for either since, so
+neither is filed. The manual's GUI chapters and their screenshots belong to the swap.
+
+*Next:* the maintainer merges #2294 by squash. Then
+[WP-2376](2376-a-series-saved-with-its-project.md), a series saved with its project.
+
+### 2026-12-16 (2nd session) — the first look answered: patterns drawn together, the Run table (PR #2294)
+
+Yue looked at the finished piece and asked for four changes, all built. A noisy pattern no
+longer looks like two. Selecting several files draws them on one graph, so a peak's shift along
+a ramp can be read before any fit. The Run table's numbers line up, each in its own column. The
+First fit step names each phase's method where the phases differ.
+
+*Done.* Task 19. `thinMarkers` in both chart modules painted each pixel column's lowest and
+highest point (WP-1461), so a dense background had a hollow middle; it now paints one marker per
+occupied marker-sized cell between them. `seriespattern.ts:picked` is the selection rule and
+`together.ts` the payload, inks and table; `PatternChart.setTogether` draws the lines as a layer.
+`seriesrun.ts:pointPads` aligns a column whose numbers have different decimals. `first_fit`
+carries each phase's `intensities`, and `modelText` names the methods where they differ. Driven
+on three patterns of the ramp with CuO as a Pawley phase beside CuCr₂O₄ by Rietveld: the first
+fit and the series ran, 3 of 3 converged. No
+control sets a phase's method in the GUI; that is WP-2321's, with his question under its
+`### Inherited`. The Map before a run needed nothing.
+
+*Pictures left the branch, the same day.* Yue ruled that no more screenshots enter the repository
+(WP-2377). This branch's pictures came out again, so `2243-screenshots/` is as main had it. The
+finished piece's review page is pinned at [55792391d](https://github.com/yue-here/rietx/blob/55792391d/docs/wp/2243-screenshots/README.md),
+its `record/` folder with it. The branch's history still holds the PNGs, so the PR is merged by
+squash.
+
+*A series of 300, the same day.* Yue asked what happens to the phase key under a long table, and
+how the screen takes hundreds of patterns. Driven with 300 simulated LaB6 files (4200 points
+each), both walks: 600 fits in 117 s, 300 of 300 converged. Trends, the Map and the strip hold.
+Four faults, fixed. (1) The key scrolled away; it is pinned to the pane's foot. (2) Run series,
+pressed while the list was still on its way to the server, ran the list before it: refused here
+with "0 staged", and after a change of setting it would have run the old one without a word.
+Both run buttons now wait for the last PUT (`Series.svelte:landed`). (3) Each file was read three
+times, so the server took 19 s to accept 300 after 6 s of uploads. It is read once
+(`imports.read_upload`): 0.4 s. (4) The row being fitted left the pane; it is followed, unless
+the person has scrolled away. The merge of patterns drawn together was one pass over every line
+per point, and is pairwise now.
+
+*Both open layouts built, the same day.* Yue, shown mockups of each: "Build both". (1) In Patterns
+and Results the list scrolls in its own box, 42 % of the pane's height, so the walk's settings and
+the values to plot stay in sight (`Series.svelte`'s `.list`). Its share is fixed, so opening More
+settings moves nothing. ‹ › and ↑ ↓ scroll the box and never the step. The Run table keeps the
+whole pane, since only the pinned phase key follows it. (2) Patterns drawn together are named
+while their names fit down the plot (28 at 1440 × 900). Past that the key is one colour bar between
+the first name and the last (`Pattern.svelte:keyBar`). It has no switches, so it draws every
+pattern, one hidden by its name included.
+Drawing 300 together fell from 14.8 s to 1.4 s: a staged pattern's graph, the first fit and the run
+read each file again, and take the one read now (`read_members`'s `read`). The quicker server also
+showed that the Run step offered See results before the run's record was read; it waits now.
+Pictures went to Yue in the session, not to the repository (WP-2377).
+
+*Third look, the same day.* The gap column names its value (§ Rulings). Results had an older
+fault the long-name test found: a long phase name pushed every value out of the pane. Headings
+and names there are cut now, with the whole name on hover. The browser test puts two names of
+over 200 characters on the record and holds both steps to their pane's width at 1440 px.
+
+*The second look, the same day.* The heading became "2nd Rwp (%)", every count of patterns takes
+the Map's colours, and "Starts from" left the First fit step (§ Rulings). The browser test of
+the lines' inks had passed on axis text of the same black; it now looks at each line alone.
+
+*Found by driving it.* A zoom was lost on a change to a pattern with other 2θ points: uPlot
+applies `setData`'s reset in the next microtask, over a range set in the same one. The reader's
+view is now kept through `setCurves`. This predates the change, for any series of unequal grids.
+
+*Measured* (this worktree's `[dev]` venv plus playwright, macOS arm64, load average about 10).
+A redraw at 1300 × 700 px with 132 992 points, old then new: 17 and 17 ms at one device pixel
+per CSS pixel; at two, 17 and 17 ms for the shared module and 34 and 46 ms for `/next`'s.
+The share of a noisy band that is inked: under 0.04 before, over 0.5 now, the new test's bar.
+vitest 1214 passed (six added), svelte-check clean; `tests/test_gui_series_browser.py` 11 passed
+(one added); the other browser files, the GUI server, dist, manual, palette and docs tests 465
+passed (two cases added to `test_rxplot_browser.py`). The fast and full selections did not run
+here. CI runs the fast one, and nothing here moves a fitted number.
+
+*Lint.* CI failed twice on `tests.rulebook_limits`: `src/rietx/io/CLAUDE.md` 15 bytes over its
+budget, then `gui/CLAUDE.md` 8 bytes over. Both lines are shorter now, and the check passes
+locally. Run it before a push that edits a rulebook: pytest does not include it.
+
+*Next:* Yue's look at the pinned review page. A yes closes the piece
+as the entry below says.
+
+### 2026-12-16 — every task built: the scan list, header temperatures, saved pictures (PR #2294)
+
+The series workflow at `/next` is built. A file holding several scans now lists them, all
+ticked, so it joins a series without being split first. An APS 11-BM file brings its own
+temperature, so the ramp the prototype draws needs no typing. Trends and Map save or copy
+their picture. Yue ruled that a saved series keeps no curves, and that became
+[WP-2376](2376-a-series-saved-with-its-project.md). What is left here is Yue's look.
+
+*Done.* Tasks 14 to 18. `Scans.svelte` and `seriesscans.ts` (14); `base.stated_temperature`
+for `gsas.py` and `xy.py` (15); `graphimage.ts`, with `paint` split from `draw` in both graphs
+(16); the four display faults and their siblings, the First fit heading and R_F (17);
+`2243-screenshots/README.md` on the CuCr₂O₄ ramp, with the earlier pictures in `record/` where
+the rulings cite them (18). Tasks 14, 16 and 17 share one commit because their edits share
+`Series.svelte`. Inventory rows 178, 181, 189 and 190 of WP-2214 follow Q13.
+
+*Measured* (this worktree's `[dev]` venv plus playwright 1.65.3, macOS arm64). The 17-pattern
+ramp, both walks: 34 fits, all converged, largest walk gap 5.8 esd (cell.c at 46.97 K), largest
+step 19.5 esd (cell.a, 134.02 to 145.47 K), the prototype's numbers. Recomputing one pattern's
+curves by `refine.replay`: 0.10 s against 2.9 s to fit it, over 3 patterns, Rwp identical. The
+curves are 0.9 MB of JSON a pattern and the numerical answer 0.026 MB. WP-2376 holds both.
+From 122.73 K up the ramp's b and c esds are about 0.029 Å against 0.0009 Å below, because the
+`Fddd` model is fitted where b = c, so Trends' esd bars run off that panel.
+Tests, on current main merged in (`23130f555`), with another session's suite running beside
+them: fast selection 18861 passed, 558 skipped, 31 xfailed in 18:42, browser files included;
+`tests/*_browser.py` and `test_gui_dist.py` again serially, 233 passed; vitest 1208 passed;
+svelte-check clean. Five test functions were added (12 cases), none skipped. The slowest is the
+scan-list browser test at 2.4 s. No count was taken before the change, so the +12 is not
+checked against a total. The full selection did not run: nothing here moves a fitted number.
+
+*Settled by Claude, checked blind by `decision-check`:* the 11-BM header temperature is read
+(GSAS-II reads the same line); the second walk's Rwp comes from the record; both graphs take
+the image menu; a coordinate prints as typed with its axis's unit; the series HTML page stays
+out (`milestones/gui-overhaul.md`). A second
+blind check agreed on four more: a scan's member is named `<file> scan N`; the list is a
+dialog; cancelling one file keeps the others; a saved Map with no cut set leaves the side
+profile out. It sent the dialog and the saved Map to Yue's look, so the review page asks both.
+
+*Review.* `/code-review high --fix` found one nit and changed nothing: a zip member's File cell
+shows its series label, so a repeated name reads `x_1`. Declined, since the Run table names the
+pattern the same way. No rulebook gained a rule; `src/rietx/io/CLAUDE.md`'s temperature rule
+names one more case. No lanes: every item was kept, at 180K to 225K of context.
+
+*Gotchas.* The page counts scans from 1, as its other scan picker does (`lib/wizard.ts`), and
+`scan=` counts from 0. `SeriesResult.backward` is a whole series, so a reader of the second walk needs
+no inference from trajectories. `merged` puts the walk it merges first, so the second walk is
+merged before the first. The dist is left out of these commits (`GUI_DIST_PUBLISH`), and a local
+browser test needs `npm --prefix gui run build` first.
+
+*Next:* Yue looks at `2243-screenshots/README.md` (three questions). A yes closes this piece: ✅, the
+`Priority:` line out, the narrative to the milestone. Then WP-2376, which the swap does not
+wait on.
 
 ### 2026-12-12 — Q7 settled: no blank-frame verdict, the Map is the check (PR #2203)
 

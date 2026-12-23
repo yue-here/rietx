@@ -52,6 +52,39 @@ acts on one reference fit. This case's reference is a spread of eighteen laborat
 parameters, and no correction under test is measured on PbSO₄. Ask again when one is: that
 change, not this WP's Table 9 arm, is what would need the panel.
 
+### Inherited
+
+- **2026-12-17, from [2374](2374-the-agent-written-tests-measured.md) (the planted-error
+  measurement of the agent-written tests): the `gsas2_gpx` reader of PR #1482 has four
+  results no fast test checks, and one message.** WP-1943, which built the reader, is
+  closed. This work package extends the reader, so the gaps are filed here. WP-2374 planted
+  small errors, one at a time, in the lines PR #1482 wrote and ran every fast test that
+  executes each line. Each error below changes a result or a message, and no test fails.
+  These are missing tests: no defect was found in the code. The judge's reading of each, and
+  the test that would catch it, are in `2374-measure/rulings/rulings-*.json` under the fault
+  id. Line numbers are those of `4e4e190eb`. Checked on main at `28b7054f2` (2026-12-17):
+  every faulted line is still there and none is caught by a test changed since (how:
+  WP-2374's handover entry of that date).
+  - The histogram's title (1482-03 and -06, one effect). `read_gpx_pattern` reads
+    `histTitle` from the payload. With either guard negated the title is the GSAS-II tree
+    name, and no test fails: the PbSO₄ fixture's `histTitle` is empty and no test asserts a
+    title. Missing: a `.gpx` whose payload carries `histTitle`, asserting
+    `metadata["title"]`, or that the PbSO₄ pattern carries no title.
+  - A refined wavelength (1482-07). A GSAS-II instrument entry is
+    `[original, current, refine flag]` and `_instrument_value` takes the current value. With
+    the comparison flipped it takes the original. Every fixture writes the two equal.
+    Missing: `Lam: [1.54, 1.5406, True]` reading as 1.5406.
+  - `excluded_runs` (`io/formats/base.py`, 1482-05; the pdCIF reader shares it). No test has
+    a zero-weight run that starts at the scan's first point. With `-` for `+` the region's
+    lower edge sits half the scan span below the data, at -42.5° on a scan from 5° to 100°.
+    The masked channels do not change. Missing: `mask[0]` true, such as
+    `tt = [10.0, 10.1, 10.2, 10.4]` expecting `[(9.95, 10.05)]`.
+  - σ at a zero-weight point holding under one count (1482-04, medium confidence).
+    `sqrt(max(y, 1))` can become `sqrt(max(y, 1.01))`. The point is excluded by default, so
+    only `PatternData.sigma` differs there, by 0.5 %.
+  - Message text (1482-01). The scan numbers in the `scan=` refusal ("numbered 0 to 1") are
+    not asserted.
+
 ## Non-goals
 
 - Fitting a TOF bank (#1548, the TOF track).

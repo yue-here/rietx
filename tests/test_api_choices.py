@@ -36,14 +36,13 @@ from rietx.model import forward
 from rietx.optimize.least_squares import SOLVERS
 from rietx.schemas.common import Mode
 from rietx.schemas.plan import PlanSpec
-from rietx.strategy.refit import REFIT_MODES
 from rietx.strategy.staged import PLAN_PRESETS
 from tests import api_surface
 from tests.test_refine_synthetic import perturbed_models, synthesize
 
 #: argument names that take a choice from a fixed set wherever they appear
 CHOICE_NAMES = frozenset({
-    "mode", "solver", "backend", "refit", "direction", "on_error",
+    "mode", "solver", "backend", "direction", "on_error",
     "nuclear_group", "prefer", "metric", "kind", "preset", "engines",
     "deliverable", "radiation", "plan", "shape", "width", "p1_expand",
 })
@@ -172,7 +171,8 @@ def _seq():
 def _joint(c, **kw):
     structure, instrument = perturbed_models()
     return rx.refine_joint([c.data, c.data], structure,
-                           [instrument, instrument.model_copy(deep=True)], **kw)
+                           [instrument, instrument.model_copy(deep=True)],
+                           **{"plan": "mccusker_default", **kw})
 
 
 def _joint_ref(c, **kw):
@@ -186,20 +186,25 @@ MODES = typing.get_args(Mode)
 #: (callable, argument) -> (call with a bad value, the registry the message
 #: quotes in full, or None)
 CASES: dict[tuple[str, str], tuple] = {
-    ("refine", "mode"): (lambda c, v: rx.refine(c.data, *perturbed_models(), mode=v), MODES),
+    ("refine", "mode"): (lambda c, v: rx.refine(c.data, *perturbed_models(), mode=v,
+                                                plan="mccusker_default"), MODES),
     ("refine", "plan"): (lambda c, v: rx.refine(c.data, *perturbed_models(), plan=v), None),
-    ("refine", "backend"): (lambda c, v: rx.refine(c.data, *perturbed_models(), backend=v),
+    ("refine", "backend"): (lambda c, v: rx.refine(c.data, *perturbed_models(), backend=v,
+                                                   plan="mccusker_default"),
                             BACKEND_NAMES),
-    ("refine", "solver"): (lambda c, v: rx.refine(c.data, *perturbed_models(), solver=v),
+    ("refine", "solver"): (lambda c, v: rx.refine(c.data, *perturbed_models(), solver=v,
+                                                  plan="mccusker_default"),
                            SOLVERS),
-    ("refine", "refit"): (lambda c, v: rx.refine(c.data, *perturbed_models(), refit=v),
-                          REFIT_MODES),
-    ("Refinement.fit", "mode"): (lambda c, v: _fresh().fit(c.data, mode=v), MODES),
+    ("Refinement.fit", "mode"): (lambda c, v: _fresh().fit(c.data, mode=v,
+                                                           plan="mccusker_default"), MODES),
+    ("BackgroundManual.from_points", "curve"): (
+        lambda c, v: rx.BackgroundManual.from_points([10.0, 40.0], [1.0, 1.0], curve=v),
+        ("cubic", "linear")),
     ("PlanSpec.preset_name", "mode"): (
         lambda c, v: PlanSpec.from_plan(PLAN_PRESETS["mccusker_default"]()).preset_name(v),
         MODES),
     ("Refinement.fit", "plan"): (lambda c, v: _fresh().fit(c.data, plan=v), None),
-    ("Refinement.fit", "refit"): (lambda c, v: _fresh().fit(c.data, refit=v), REFIT_MODES),
+    ("Refinement.use_preset", "preset"): (lambda c, v: _fresh().use_preset(v), None),
     ("Refinement.run_stage", "mode"): (
         lambda c, v: _fresh().run_stage(c.data, rx.Stage("s", turn_on=["phases.*.scale"]),
                                         mode=v), MODES),
@@ -225,19 +230,20 @@ CASES: dict[tuple[str, str], tuple] = {
         lambda c, v: c.fitted.result_.summary(deliverable=v), None),
     ("diagnostics_summary", "deliverable"): (
         lambda c, v: rx.diagnostics_summary([c.fitted.result_], deliverable=v), None),
-    ("SequentialRefinement.fit", "mode"): (lambda c, v: _seq().fit([c.data], mode=v), MODES),
+    ("SequentialRefinement.fit", "mode"): (
+        lambda c, v: _seq().fit([c.data], mode=v, plan="mccusker_default"), MODES),
     ("SequentialRefinement.fit", "plan"): (lambda c, v: _seq().fit([c.data], plan=v), None),
-    ("SequentialRefinement.fit", "refit"): (lambda c, v: _seq().fit([c.data], refit=v),
-                                            REFIT_MODES),
     ("SequentialRefinement.fit", "direction"): (
-        lambda c, v: _seq().fit([c.data], direction=v), None),
+        lambda c, v: _seq().fit([c.data], direction=v, plan="mccusker_default"), None),
     ("SequentialRefinement.fit", "on_error"): (
-        lambda c, v: _seq().fit([c.data], on_error=v), None),
+        lambda c, v: _seq().fit([c.data], on_error=v, plan="mccusker_default"), None),
     ("refine_sequential", "backend"): (
-        lambda c, v: rx.refine_sequential([c.data], *perturbed_models(), backend=v),
+        lambda c, v: rx.refine_sequential([c.data], *perturbed_models(), backend=v,
+            plan="mccusker_default"),
         BACKEND_NAMES),
     ("refine_sequential", "solver"): (
-        lambda c, v: rx.refine_sequential([c.data], *perturbed_models(), solver=v), SOLVERS),
+        lambda c, v: rx.refine_sequential([c.data], *perturbed_models(), solver=v,
+            plan="mccusker_default"), SOLVERS),
     ("SeriesResult.agreement_trajectory", "metric"): (
         lambda c, v: rx.SeriesResult.model_construct().agreement_trajectory("p", metric=v),
         ("r_bragg", "r_f")),
@@ -248,9 +254,11 @@ CASES: dict[tuple[str, str], tuple] = {
     ("refine_joint", "backend"): (lambda c, v: _joint(c, backend=v), BACKEND_NAMES),
     ("refine_joint", "solver"): (lambda c, v: _joint(c, solver=v), SOLVERS),
     ("JointRefinement.fit", "mode"): (
-        lambda c, v: _joint_ref(c).fit([c.data, c.data], mode=v), None),
+        lambda c, v: _joint_ref(c).fit([c.data, c.data], mode=v, plan="mccusker_default"), None),
     ("JointRefinement.fit", "plan"): (
         lambda c, v: _joint_ref(c).fit([c.data, c.data], plan=v), None),
+    ("JointRefinement.use_preset", "preset"): (
+        lambda c, v: _joint_ref(c).use_preset(v), None),
     ("JointRefinement.parameters", "mode"): (
         lambda c, v: _joint_ref(c).parameters(mode=v), MODES),
     ("JointRefinement.report", "plan"): (
@@ -328,7 +336,7 @@ def test_a_near_miss_names_the_choice_it_was_close_to(ctx, no_compile):
         _fresh().parameters(mode="lebial")
     with pytest.raises(ValueError, match=r"unknown mode 'rietvled'; mode takes "
                                          r"'rietveld', 'lebail' or 'pawley'"):
-        rx.refine(ctx.data, *perturbed_models(), mode="rietvled")
+        rx.refine(ctx.data, *perturbed_models(), mode="rietvled", plan="mccusker_default")
 
 
 #: callables whose ``path`` is a parameter dot-path and whose docstring is not

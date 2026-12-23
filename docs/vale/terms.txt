@@ -26,6 +26,7 @@ antisite
 aragonite
 aromaticity
 attenuator
+backscattering
 bcc
 beamline
 beamstop
@@ -192,6 +193,7 @@ Brindley
 Brunner
 Bunge
 Caglioti
+Cheary
 Chebyshev
 Coelho
 Cracknell
@@ -274,6 +276,7 @@ contrapositive
 contravariant
 convolved
 convolves
+convolving
 covariances
 decorrelate
 decorrelates
@@ -351,8 +354,10 @@ unphysical
 unpolarised
 unscaled
 untransposed
+untruncated
 
 # Programs, libraries and formats.
+arXiv
 bintype
 bintypes
 Bruker
@@ -426,6 +431,9 @@ ulp
 # People the manual names (start/this-manual.md).
 Yue
 
+# Authors the diagnostics cite (rietx.help).
+Paddison
+
 # Authors the tutorials cite (examples/tutorials).
 Dal
 Negro
@@ -439,6 +447,6 @@ aspherical
 covalency
 Kobayashi
 Nagao
-# The ICSD oxidation-state census a bare magnetic label is read through (#1806).
+# The ICSD oxidation-state census the refusal of a bare magnetic label quotes.
 Kumagai
 Oba

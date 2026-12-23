@@ -58,7 +58,7 @@ describe("the Trends graph", () => {
   it("draws a panel per value, b and c sharing one, with the walks' gap and ×", () => {
     const { calls } = boot(["rwp", "phases.0.cell.a", "phases.0.cell.c", "phases.0.scale"]);
     expect(text(document.querySelector(".gtitle b"))).toBe("T1");
-    expect(text(document.querySelector(".gtitle .stat"))).toBe("200");
+    expect(text(document.querySelector(".gtitle .stat"))).toBe("200 K");
     const bands = [...document.querySelectorAll("figcaption")].map(text);
     expect(bands).toEqual([
       "Rwp (%)",

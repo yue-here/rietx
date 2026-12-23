@@ -73,6 +73,7 @@ from rietx.schemas.indexing import (
 )
 from rietx.schemas.instrument import (
     BackgroundFixedPlusChebyshev,
+    BackgroundManual,
     BackgroundPSpline,
     EmissionLine,
     Geometry,
@@ -220,6 +221,11 @@ def _variant_models() -> list[tuple[Structure, Instrument]]:
             background=BackgroundFixedPlusChebyshev(
                 fixed_two_theta=[10.0, 20.0, 30.0],
                 fixed_intensity=[120.0, 100.0, 95.0]))),
+        # A manual background (WP-2382): its heights are a family of their own.
+        (structure, Instrument(
+            source=Source(lines=[EmissionLine(wavelength=1.540598)]),
+            background=BackgroundManual.from_points([10.0, 30.0, 50.0],
+                                                    [120.0, 100.0, 95.0]))),
         # A texture block (WP-1960): a phase declares it or March-Dollase,
         # never both, so it takes a copy of the default phase.
         (Structure(phases=[structure.phases[0].model_copy(update={
@@ -498,9 +504,11 @@ NOT_OPT_IN: dict[str, str] = {
                                  "incident_spectrum"}],
         "a time-of-flight bank's own parameter: the source kind, not a declaration"),
     "instrument.background.scale":
-        "the measured-background model's: one of three background kinds",
+        "the measured-background model's: one of four background kinds",
     "instrument.background.air":
-        "the measured-background model's: one of three background kinds",
+        "the P-spline model's: one of four background kinds",
+    "instrument.background.h*":
+        "the manual background's: one of four background kinds",
     **dict.fromkeys(
         [g for g in PARAMETER_HELP if g.startswith("instrument.extra_components.")],
         "a member of a list of additive components, each of its own kind, "
@@ -866,6 +874,9 @@ _COEFFICIENT = re.compile(r"^instrument\.background\.(?:chebyshev\.)?coefficient
 #: purpose.
 _SPECTRUM = re.compile(
     r"^instrument\.source\.incident_spectrum\.coefficients\.(\d+)$")
+#: A manual background's heights are a list on the schema and ``h<n>`` in the
+#: table (WP-2382).
+_HEIGHT = re.compile(r"^instrument\.background\.heights\.(\d+)$")
 _ANISO = re.compile(r"^(phases\.\d+\.atoms\.\d+)\.aniso\.(u\d\d)$")
 
 
@@ -897,6 +908,9 @@ def _schema_parameters() -> dict[str, Parameter]:
         coefficient = _COEFFICIENT.match(path)
         if coefficient:
             path = f"instrument.background.c{coefficient.group(1)}"
+        height = _HEIGHT.match(path)
+        if height:
+            path = f"instrument.background.h{height.group(1)}"
         spectrum = _SPECTRUM.match(path)
         if spectrum:
             path = ("instrument.source.incident_spectrum."

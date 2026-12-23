@@ -59,6 +59,7 @@ from .layer2 import (
     resolution_limited_action,
     suggest_actions,
     texture_actions,
+    unidentified_phase,
 )
 from .localisation import (
     cumulative_chi2,
@@ -66,7 +67,8 @@ from .localisation import (
     split_localisation,
     weighted_residual,
 )
-from .magnetic import analyse_moments
+from .magnetic import analyse_moments, flat_rotation_fired
+from .residual_structure import background_bulge, replica_scan, structured_residual
 from .satellites import analyse_satellites
 from .schemas import (
     LEBAIL_GAP_NOTABLE,
@@ -99,12 +101,16 @@ from .schemas import (
     SatelliteEvidence,
     SplitFamily,
     SplitLocalisation,
+    SplitSiteTest,
     StageReport,
     StrainAnalysis,
     SuggestedAction,
     TextureAnalysis,
+    TOFRegion,
+    TOFUnmatchedPeak,
     TrendAnalysis,
     TrendTemplate,
+    UnidentifiedPhase,
     UnmatchedPeak,
     VerificationOutcome,
 )
@@ -143,12 +149,16 @@ __all__ = [
     "SatelliteEvidence",
     "SplitFamily",
     "SplitLocalisation",
+    "SplitSiteTest",
     "StageReport",
     "StrainAnalysis",
     "SuggestedAction",
     "TextureAnalysis",
+    "TOFRegion",
+    "TOFUnmatchedPeak",
     "TrendAnalysis",
     "TrendTemplate",
+    "UnidentifiedPhase",
     "UnmatchedPeak",
     "VerificationOutcome",
     "abstention_flavour",
@@ -162,6 +172,7 @@ __all__ = [
     "assess_identifiability",
     "attribute_regions",
     "background_actions",
+    "background_bulge",
     "background_clause",
     "block_collinearity",
     "block_comparison",
@@ -189,10 +200,12 @@ __all__ = [
     "predict_then_verify",
     "recipe",
     "reindex_action",
+    "replica_scan",
     "residual_peak_indices",
     "resolution_limited_action",
     "split_localisation",
     "stage_for",
+    "structured_residual",
     "suggest_actions",
     "texture_actions",
     "too_flexible",
@@ -428,8 +441,11 @@ def build_report(result: RefinementResult, *, model=None, values=None,
 
         plan = resolve_plan(plan, result.mode,
                             model.geometry_kind if model is not None else None)
+    # a bank's census reads its matching radius off the model's drawn widths
+    # (#1978), so the model goes in; a scan's Layer 0 does not read it
     report = build_layer0(result, top_n=top_n, match_tol_deg=match_tol_deg,
-                          min_peak_sigma=min_peak_sigma)
+                          min_peak_sigma=min_peak_sigma, model=model,
+                          values=values)
     # Soft-restraint deviations are model-free (carried from the result), so they
     # surface even at Layer 0 — a restraint fighting the data is worth reporting
     # regardless of whether the fit is mature enough to linearise.
@@ -485,6 +501,7 @@ def build_report(result: RefinementResult, *, model=None, values=None,
     # second opinion about it.
     report.magnetic = analyse_moments(
         model, values, structure, held=held,
+        held_reach=(result.stages[-1].held_reach if result.stages else None),
         # the esds the fit measured, copied rather than recomputed (WP-1076:
         # one writer per number) — ``supported`` is a ratio against them
         esd={p.path: p.stderr for p in result.parameters
@@ -500,10 +517,14 @@ def build_report(result: RefinementResult, *, model=None, values=None,
         flat_axes=(result.stages[-1].moment_flat_axes if result.stages
                    else None),
         turned=(result.stages[-1].moment_turned if result.stages else None),
+        # #1576 Q6: the sites whose stationary-angle round the flat-rotation
+        # guard flagged, read off the same record
+        conditional=flat_rotation_fired(result.stages[-1] if result.stages
+                                        else None),
         covariance=covariance)
     if result.axis == "tof":
         # **Layer 1 and Layer 2 do not run on a flight-time fit, and the
-        # report says so rather than returning an empty action list.**  Three
+        # report says so rather than returning an empty action list.**  Two
         # independent reasons, each fatal on its own, and none of them is that
         # the physics is missing:
         #
@@ -514,7 +535,9 @@ def build_report(result: RefinementResult, *, model=None, values=None,
         #   different functions, not the same ones read on another axis.
         # * It builds them from ``model.derivative_bases``, which a bank
         #   refuses by name: its Jacobian is finite-difference.
-        # * It has no regions to attribute anyway — Layer 0 abstained above.
+        #
+        # Layer 0's regions are in ``tof_regions``, in µs, which neither of
+        # those can read (#1978).
         #
         # Layer 2's actions are projections of Layer 1's evidence, so they go
         # with it; ``POSITION_TEMPLATES`` would raise on this arm's
@@ -582,6 +605,11 @@ def build_report(result: RefinementResult, *, model=None, values=None,
             f"Phase identification does not rest on that misfit.")
 
     ticks = [t for positions in result.ticks.values() for t in positions]
+    # Layer 0's impurity evidence as numbers, from the computation both
+    # branches' layer0_actions call words (same unmatched, attributions and
+    # ticks), so the record and the action agree on every branch
+    report.unidentified_phase = unidentified_phase(report.unmatched,
+                                                   attributions, ticks=ticks)
     reason = maturity_gate(result.statistics.rwp, attributions)
     if reason is not None:
         # Abstain from *parameter-level* statements: keep the per-region
@@ -597,8 +625,9 @@ def build_report(result: RefinementResult, *, model=None, values=None,
             reason += " " + extra
         report.abstained_reason = reason
         report.abstained_kind = kind
-        actions = layer0_actions(report.unmatched, attributions, ticks=ticks)
-        reindex = reindex_action(attributions)
+        actions = layer0_actions(report.unmatched, attributions, ticks=ticks,
+                                 geometry=model.geometry_kind)
+        reindex = reindex_action(attributions, geometry=model.geometry_kind)
         if reindex is not None:
             actions.append(reindex)
         # the one action whose remedy is the beamline, emitted exactly on the
@@ -613,7 +642,8 @@ def build_report(result: RefinementResult, *, model=None, values=None,
                                         report.unmatched)
         actions = note_background_crosstalk(actions, report.background)
         if plan is not None or free_paths is not None:
-            actions = apply_strategy_veto(actions, plan, free_paths=free_paths)
+            actions = apply_strategy_veto(actions, plan, free_paths=free_paths,
+                                          geometry=model.geometry_kind)
         report.suggested_actions = _stamped(actions)
         report.summary += f"\nLayer 1 abstained ({kind}). {reason}"
         return report
@@ -643,7 +673,10 @@ def build_report(result: RefinementResult, *, model=None, values=None,
                               rwp=result.statistics.rwp, ticks=ticks,
                               geometry=model.geometry_kind,
                               wavelength=model.wavelength,
-                              axial_off=nominal_axial is not None)
+                              axial_off=nominal_axial is not None,
+                              capillary_offsets_held=(
+                                  model.geometry_kind == "debye_scherrer"
+                                  and not model.radius_mm))
     predicted = estimate_delta_chi2(result, attributions)
     for action in actions:
         action.expected_delta_chi2 = predicted
@@ -656,7 +689,8 @@ def build_report(result: RefinementResult, *, model=None, values=None,
     actions = cap_texture_crosstalk(actions, report.texture, report.unmatched)
     actions = note_background_crosstalk(actions, report.background)
     if plan is not None or free_paths is not None:
-        actions = apply_strategy_veto(actions, plan, free_paths=free_paths)
+        actions = apply_strategy_veto(actions, plan, free_paths=free_paths,
+                                      geometry=model.geometry_kind)
     report.suggested_actions = _stamped(actions)
 
     n_active = sum(1 for a in actions if a.active)

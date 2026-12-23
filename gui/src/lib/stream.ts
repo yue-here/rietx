@@ -16,6 +16,8 @@
  * against the cursor and a real gap is *reported*, never silently renumbered.
  */
 
+import type { Watch } from "../next/watch";
+
 export interface EngineEvent {
   seq: number;
   kind: string;
@@ -26,7 +28,7 @@ export interface EngineEvent {
 /** How a fit ran, as the run frame and `GET /api/result` serve it (WP-2227). */
 export interface HowRan {
   ran: "one_stage" | "stages";
-  reason: "converged" | "released" | "fallback" | null;
+  reason: "converged" | "asked" | "released" | "fallback" | null;
   /** the plan line `Refinement.summary()` prints */
   plan_line?: string | null;
   /** the paths the last fit held and this plan frees, under `released` */
@@ -39,8 +41,13 @@ export interface HowRan {
 
 export interface RunState {
   state: "idle" | "running" | "cancelling";
+  /** set once another program has the open project, or changed it, and this
+   *  window has stopped saving to it (WP-2397): `next/inuse.ts`'s facts */
+  stopped?: any;
   run: {
     kind: string | null;
+    /** the stage's name, for a run of one stage */
+    name?: string | null;
     status: string | null;
     stage: string | null;
     stage_index: number | null;
@@ -60,9 +67,26 @@ export interface RunState {
     /** How a fit ran (WP-2227): set while a re-fit's one stage runs, and at
      *  the fit's end. `/next` words it (`next/howran.ts`). */
     how?: HowRan | null;
+    /** What a finished fit or stage did to the model (WP-2389), numbers only:
+     *  `next/lastrun.ts` words it. */
+    moves?: {
+      rwp_before: number | null;
+      n_free: number;
+      n_moved: number;
+      /** a phase's intensities were refined too, which the counts leave out */
+      intensities?: boolean;
+      max_shift: { esd: number; path: string } | null;
+      cycles: number | null;
+    } | null;
   };
   project: string | null;
+  /** What an agent's proposals do here, and a count that rises when the page
+   *  has something new to ask `GET /api/agent` (WP-2392). */
+  agent?: { mode: "approval" | "auto"; n: number };
   head: string | null;
+  /** Set while the window watches another process's project (`next/watch.ts`),
+   *  where `head` is the node on screen. */
+  watch?: Watch;
 }
 
 /** One console line: what an event says, in the order a reader wants it. */

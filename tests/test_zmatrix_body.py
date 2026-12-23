@@ -58,7 +58,7 @@ BRANCHED = [("C",), ("C", 0, 1.51), ("O", 1, 1.43, 0, 109.5),
             ("H", 3, 0.96, 1, 109.5, 0, -60.0)]
 
 
-def zlines(lines, vary: bool = False, dummies=()) -> list[ZLine]:
+def zlines(lines, vary: bool | None = None, dummies=()) -> list[ZLine]:
     """Z-matrix tuples → ``ZLine``s labelled species + line index."""
     out = []
     for i, ln in enumerate(lines):
@@ -69,7 +69,7 @@ def zlines(lines, vary: bool = False, dummies=()) -> list[ZLine]:
     return out
 
 
-def zbody_structure(lines=BRANCHED, *, vary=False, torsions=(), dummies=(),
+def zbody_structure(lines=BRANCHED, *, vary=None, torsions=(), dummies=(),
                     origin=(0.31, 0.42, 0.27), q=(0.9, 0.1, 0.2, 0.3),
                     sg="P-1") -> Structure:
     zm = zlines(lines, vary, dummies)

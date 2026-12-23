@@ -33,13 +33,18 @@
   import { FIGURE_MIN, firstPicks, gridShape, netCurve, peakWindows, shapeRange, SHOWN,
            windowRange, type PeakWindow } from "../lib/peakwin";
   import { curveColors } from "../lib/plot";
+  import { midline } from "./words";
+  import { fontLoads } from "./fonts";
+  import type { Drawn } from "./pattern";
 
   let {
     plotKey = 0,
     preview = null,
     previewError = "",
     rwp = null,
+    named = null,
     theme = "light",
+    overlays = [],
     oncurves = () => {},
   }: {
     /** bumped by the frame whenever the last fit's curves moved */
@@ -48,7 +53,12 @@
     previewError?: string;
     /** the last fit's Rwp, a fraction */
     rwp?: number | null;
+    /** what the fit is called, where it is not the last one */
+    named?: string | null;
     theme?: string;
+    /** other fits drawn over the last one: a compared step, the agent's
+     *  running fit (WP-2398) */
+    overlays?: { drawn: Drawn; dashed: boolean }[];
     oncurves?: (curves: Curves | null) => void;
   } = $props();
 
@@ -130,7 +140,7 @@
   const previewing = $derived(!!preview && windows.length > 0);
   const pct = (x: number | null | undefined) => (x == null ? "" : `${(x * 100).toFixed(2)} %`);
   const titleTip = $derived(previewing ? "Preview, not refined"
-    : previewError ? `Last fit. Preview refused: ${previewError}` : windows.length ? "Last fit" : "");
+    : previewError ? `${named ?? "Last fit"}. Preview refused: ${previewError}` : windows.length ? named ?? "Last fit" : "");
 
   let canvases: HTMLCanvasElement[] = $state([]);
   let overview: HTMLCanvasElement | undefined = $state();
@@ -143,10 +153,12 @@
 
   $effect(() => {
     void theme;
+    void fontLoads();
     void width;
     void height;
     void picks;
     void preview;
+    void overlays;
     void windows;
     void show;
     // one microtask: the shell stamps the theme in an effect of the same flush
@@ -157,6 +169,7 @@
   // DOM over it, so stepping a window repaints nothing
   $effect(() => {
     void theme;
+    void fontLoads();
     void width;
     const cv = overview, c = curves;
     void Promise.resolve().then(() => cv && c && drawOverview(cv, c));
@@ -231,8 +244,8 @@
     ctx.clearRect(0, 0, W, H);
     const style = getComputedStyle(document.body);
     const c = curveColors((n) => style.getPropertyValue(n));
-    const muted = style.getPropertyValue("--muted").trim() || "#888";
-    const band = style.getPropertyValue("--hover").trim() || "#eee";
+    const muted = style.getPropertyValue("--muted").trim();
+    const band = style.getPropertyValue("--hover").trim();
     const { arrays } = curves, tt = arrays.two_theta, obs = arrays.y_obs;
     const calc = arrays.y_calc, delta = arrays.delta;
     const data = show === "data";
@@ -264,9 +277,10 @@
       }
       ctx.stroke();
     }
-    const line = (xs: ArrayLike<number>, ys: ArrayLike<number>, ink: string, lw: number) => {
+    const line = (xs: ArrayLike<number>, ys: ArrayLike<number>, ink: string, lw: number, dash: number[] = []) => {
       ctx.strokeStyle = ink;
       ctx.lineWidth = lw;
+      ctx.setLineDash(dash);
       ctx.beginPath();
       let pen = false;
       for (let q = 0; q < xs.length; q++) {
@@ -282,6 +296,9 @@
     const fitY = data ? calc : lastFit.net;
     if (fitTT && fitY) line(fitTT, fitY, pv ? c.last : c.calc, pv ? 1.2 : 1.3);
     if (pv) line(pv.two_theta, data ? pv.y_calc : previewNet ?? pv.y_calc, c.calc, 1.5);
+    // an overlay carries no background of its own, so it needs the data's axis
+    if (data) for (const o of overlays) line(o.drawn.tt, o.drawn.y, c.compare, 1.4, o.dashed ? [4, 3] : []);
+    ctx.setLineDash([]);
     ctx.restore();
     if (data) {
       // the residual strip: the preview's when there is one, else the last fit's
@@ -303,17 +320,22 @@
         ctx.beginPath();
         ctx.rect(L, top, pw, h);
         ctx.clip();
-        ctx.strokeStyle = c.diff;
         ctx.lineWidth = 0.9;
-        ctx.beginPath();
-        let pen = false;
-        for (let q = 0; q < rx.length; q++) {
-          if (rx[q] < w.lo || rx[q] > w.hi) { pen = false; continue; }
-          const x = px(rx[q]), y = qy(ry[q]);
-          if (pen) ctx.lineTo(x, y); else ctx.moveTo(x, y);
-          pen = true;
-        }
-        ctx.stroke();
+        const strip = (xs: ArrayLike<number>, rs: ArrayLike<number>, ink: string, dash: number[] = []) => {
+          ctx.strokeStyle = ink;
+          ctx.setLineDash(dash);
+          ctx.beginPath();
+          let pen = false;
+          for (let q = 0; q < xs.length; q++) {
+            if (xs[q] < w.lo || xs[q] > w.hi) { pen = false; continue; }
+            const x = px(xs[q]), y = qy(rs[q]);
+            if (pen) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+            pen = true;
+          }
+          ctx.stroke();
+        };
+        strip(rx, ry, c.diff);
+        for (const o of overlays) strip(o.drawn.tt, o.drawn.delta, c.compare, o.dashed ? [4, 3] : []);
         ctx.restore();
       }
     }
@@ -334,9 +356,9 @@
       {#if previewing}
         <b class="pv">Preview, not refined</b>
         <span class="stat">Rwp <span class="num">{pct(preview?.curves?.header?.rwp)}</span>{#if rwp != null},
-          last fit <span class="num">{pct(rwp)}</span>{/if}</span>
+          {midline(named ?? "Last fit")} <span class="num">{pct(rwp)}</span>{/if}</span>
       {:else if windows.length}
-        <b>Last fit</b>
+        <b>{named ?? "Last fit"}</b>
         {#if previewError}<span class="bad">Preview refused</span>{/if}
         {#if rwp != null}<span class="stat">Rwp <span class="num">{pct(rwp)}</span></span>{/if}
       {/if}

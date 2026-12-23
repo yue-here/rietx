@@ -21,6 +21,7 @@
    */
   import { curveColors, lens } from "../lib/plot";
   import type { GroupCurve, PeakRow, PeaksPayload } from "../lib/peaks";
+  import { fontLoads } from "./fonts";
 
   let {
     peaks = null,
@@ -92,7 +93,7 @@
   let width = $state(0);
 
   $effect(() => {
-    void theme; void width; void windows; void hidden; void lit;
+    void theme; void fontLoads(); void width; void windows; void hidden; void lit;
     // one microtask: the frame stamps the theme in an effect of the same flush
     void Promise.resolve().then(() =>
       canvases.forEach((cv, i) => cv && windows[i] && draw(cv, windows[i].g, windows[i].members)));
@@ -109,7 +110,7 @@
     ctx.clearRect(0, 0, W, H);
     const style = getComputedStyle(cv);
     const c = curveColors((n) => style.getPropertyValue(n));
-    const muted = style.getPropertyValue("--muted").trim() || "#888";
+    const muted = style.getPropertyValue("--muted").trim();
     const tt = g.two_theta, lo = tt[0], hi = tt[tt.length - 1];
     const L = 8, R = 8, T = 24, STRIP = 44, AXIS = 18, B = STRIP + AXIS;
     const ph = H - T - B, pw = W - L - R;

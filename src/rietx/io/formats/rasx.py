@@ -292,8 +292,10 @@ def read_rasx(path: str | Path, *, scan: int | None = None,
                       path=p, diagnostics=diagnostics)
     count_time = _count_time_s(header)
     sigma = sigma_by_arithmetic(rows[:, 1], count_time,
-                                header.get("IntensityUnit", ""), path=p,
-                                diagnostics=diagnostics)
+                                header.get("IntensityUnit", ""),
+                                no_time=("the header gives no scan speed with a unit to "
+                                         "derive a counting time from"),
+                                path=p, diagnostics=diagnostics)
     tt, y, sig = ascending(rows[:, 0], rows[:, 1], sigma, path=p, fmt=RASX,
                            diagnostics=diagnostics)
     return pattern_data(

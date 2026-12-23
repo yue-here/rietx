@@ -102,14 +102,93 @@ def write_weights_hdf5(path: Path, *, n=256, layers=3, seed=0) -> Path:
     return path
 
 
-def reel(n_scans=4, n_points=300, *, start=10.0, step=0.05, counts=True):
+def reel(n_scans=4, n_points=300, *, start=10.0, step=0.05, counts=True,
+         noise=True, seed=0):
     """A 2θ axis and an ``(n_scans, n_points)`` block of peaks on a background,
-    whole numbers when ``counts``, else the same scaled to a rate."""
+    whole numbers when ``counts``, else the same scaled to a rate.
+
+    The counts are Poisson draws, as a measured scan's are, unless ``noise`` is
+    off: a noise-free block of whole numbers is what the reader's Poisson
+    self-check reports (``PATTERN_SUB_POISSON``)."""
+    rng = np.random.default_rng(seed)
     tt = start + step * np.arange(n_points)
     rows = []
     for k in range(n_scans):
         centre = start + step * n_points * (0.3 + 0.1 * k)
         peak = 900.0 * np.exp(-0.5 * ((tt - centre) / 0.08) ** 2)
-        rows.append(np.round(120.0 + 7.0 * k + peak))
+        expected = 120.0 + 7.0 * k + peak
+        rows.append(rng.poisson(expected).astype(np.float64) if noise
+                    else np.round(expected))
     block = np.array(rows)
     return tt, (block if counts else block / 3.7)
+
+
+def write_legacy_nexus(path: Path, axis, block, *, axis_number=1,
+                       series=None, series_number=2, extra=None) -> Path:
+    """An NXdata group declared the pre-2014 way: ``@signal=1`` on the
+    intensity dataset and ``@axis=N`` on each axis dataset, no ``@axes``
+    anywhere (NeXus manual, "Rules for Storing Data Items", the
+    dimension-number method, whose example numbers the fastest-varying
+    dimension 1).
+
+    ``series`` is ``(name, values, units)``, marked ``@axis=series_number``;
+    ``extra`` is ``(name, values, axis, primary)``, a second scale sharing an
+    axis number, ``primary`` written only when not ``None``."""
+    import h5py
+
+    with h5py.File(path, "w") as f:
+        entry = f.create_group("entry")
+        entry.attrs["NX_class"] = "NXentry"
+        data = entry.create_group("data")
+        data.attrs["NX_class"] = "NXdata"
+        data["counts"] = np.asarray(block, dtype=np.float64)
+        data["counts"].attrs["signal"] = 1
+        data["two_theta"] = np.asarray(axis, dtype=np.float64)
+        data["two_theta"].attrs["units"] = "degrees"
+        data["two_theta"].attrs["axis"] = axis_number
+        if series is not None:
+            name, values, units = series
+            data[name] = np.asarray(values, dtype=np.float64)
+            data[name].attrs["units"] = units
+            data[name].attrs["axis"] = series_number
+        if extra is not None:
+            name, values, number, primary = extra
+            data[name] = np.asarray(values, dtype=np.float64)
+            data[name].attrs["axis"] = number
+            if primary is not None:
+                data[name].attrs["primary"] = primary
+    return path
+
+
+def add_count_time(path: Path, values, *, units="s", nx_class="NXdetector",
+                   group="entry/instrument/detector") -> Path:
+    """Write a ``count_time`` field, "elapsed actual counting time" in the
+    NeXus NXdetector and NXmonitor base classes, into a file
+    :func:`write_nexus` made: a scalar, or one value per scan."""
+    import h5py
+
+    with h5py.File(path, "a") as f:
+        g = f.require_group(group)
+        g.attrs["NX_class"] = nx_class
+        parent = f[group.rsplit("/", 1)[0]]
+        if parent.name != "/entry" and "NX_class" not in parent.attrs:
+            parent.attrs["NX_class"] = "NXinstrument"
+        g["count_time"] = np.asarray(values, dtype=np.float64)
+        if units is not None:
+            g["count_time"].attrs["units"] = units
+    return path
+
+
+def add_monochromator(path: Path, wavelength, *, units="angstrom",
+                      group="entry/instrument/monochromator") -> Path:
+    """Write an NXmonochromator's ``wavelength`` field into a file
+    :func:`write_nexus` made."""
+    import h5py
+
+    with h5py.File(path, "a") as f:
+        g = f.require_group(group)
+        g.attrs["NX_class"] = "NXmonochromator"
+        g["wavelength"] = np.asarray(wavelength, dtype=np.float64)
+        if units is not None:
+            g["wavelength"].attrs["units"] = units
+    return path

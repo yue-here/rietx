@@ -1443,11 +1443,12 @@ def to_structure(model: GsasModel, *, phase: int | None = None,
                  diagnostics: list[Diagnostic] | None = None):
     """Build a :class:`~rietx.schemas.Structure` from a parsed ``.EXP``.
 
-    **The refine flags come across**, which is the point: the cell carries
-    GSAS's single ``ABC`` flag, and each site's coordinates and displacement
-    carry the ``X`` and ``U`` letters from its own ``ATmmmB`` record.  A blank
-    letter is the file saying *held*, not the file saying nothing, so it maps
-    onto ``vary=False`` rather than onto a schema default.
+    **The refine flags are parsed and not yet carried** (WP-2341): the cell's
+    single ``ABC`` flag and each site's ``X`` and ``U`` letters are read, and
+    every parameter arrives left to the plan (``vary=None``).  ``vary`` is now
+    the caller's setting, and a flag from a file needs a record that it came
+    from one before a plan can replace it, as ruled 2026-12-07 (WP-2341 task
+    B2).  Until then the file's flags would read as the caller's own fixes.
 
     ``Uiso`` becomes ``Biso`` through :data:`EIGHT_PI_SQUARED`.  Species are
     title-cased to IUCr spelling (``CA`` → ``Ca``), reported as
@@ -1590,7 +1591,6 @@ def to_structure(model: GsasModel, *, phase: int | None = None,
     # ``io/CLAUDE.md`` forbids a reader.  The shape the corpus contains (an
     # anisotropic site) is refused by name above; this is the class rather
     # than a second instance.
-    varies = cell.refined
     # GSAS names an atom by its number, so a repeated label, or one that
     # cannot be a path segment, is legal there and renaming it loses nothing;
     # a phase here refuses one (WP-2140)
@@ -1607,20 +1607,19 @@ def to_structure(model: GsasModel, *, phase: int | None = None,
             name=chosen.name or f"phase {chosen.number}",
             space_group=chosen.space_group,
             cell=rx.Cell(
-                a=rx.Parameter(value=cell.a, min=1.0, vary=varies),
-                b=rx.Parameter(value=cell.b, min=1.0, vary=varies),
-                c=rx.Parameter(value=cell.c, min=1.0, vary=varies),
-                alpha=rx.Parameter(value=cell.alpha, vary=varies),
-                beta=rx.Parameter(value=cell.beta, vary=varies),
-                gamma=rx.Parameter(value=cell.gamma, vary=varies)),
+                a=rx.Parameter(value=cell.a, min=1.0),
+                b=rx.Parameter(value=cell.b, min=1.0),
+                c=rx.Parameter(value=cell.c, min=1.0),
+                alpha=rx.Parameter(value=cell.alpha),
+                beta=rx.Parameter(value=cell.beta),
+                gamma=rx.Parameter(value=cell.gamma)),
             atoms=[rx.Atom(
                 label=site["label"], species=site["species"],
-                x=rx.Parameter(value=site["xyz"][0], vary=site["vary_xyz"]),
-                y=rx.Parameter(value=site["xyz"][1], vary=site["vary_xyz"]),
-                z=rx.Parameter(value=site["xyz"][2], vary=site["vary_xyz"]),
-                occ=rx.Parameter(value=site["occupancy"], min=0.0,
-                                 vary=site["vary_occupancy"]),
-                biso=rx.Parameter(value=site["biso"], vary=site["vary_biso"]))
+                x=rx.Parameter(value=site["xyz"][0]),
+                y=rx.Parameter(value=site["xyz"][1]),
+                z=rx.Parameter(value=site["xyz"][2]),
+                occ=rx.Parameter(value=site["occupancy"], min=0.0),
+                biso=rx.Parameter(value=site["biso"]))
                 for site in sites],
             scale=rx.Parameter(value=1e-3, min=0.0))])
     except ValueError as exc:
@@ -2038,24 +2037,52 @@ def from_structure(structure: Structure, *, title: str = "",
 
     cards.append(write_record(TERMINATOR, "  Last EXP file record"))
 
+    # a .EXP with no histogram holds no histogram-phase record, so the phase
+    # scale and every term GSAS keeps there (the sample broadening, preferred
+    # orientation, extinction) are left out; the export dialog lists each in
+    # use (WP-2378)
+    from .export_loss import record
+    for i, phase in enumerate(structure.phases):
+        record(f"phases.{i}.scale", "Phase scale")
+        if any(getattr(phase, name).value for name in (
+                "lor_size", "lor_strain", "gauss_size", "gauss_strain")) \
+                or phase.microstrain is not None:
+            record(f"phases.{i}", "Sample broadening")
+        po = phase.preferred_orientation
+        if po is not None and po.r.value != 1.0:
+            record(f"phases.{i}.preferred_orientation.r", "Preferred orientation")
+        if phase.texture is not None:
+            record(f"phases.{i}.texture", "Spherical-harmonics texture")
+        if phase.extinction is not None and phase.extinction.value != 0.0:
+            record(f"phases.{i}.extinction", "Extinction")
     if diagnostics is not None:
+        from ...help import _setting_words
+
         if narrowed:
             what, value, written = max(
                 narrowed, key=lambda row: abs(row[2] - row[1]) / (abs(row[1]) or 1.0))
+            # `what` is a dot-path, kept in `where`; the message names it in
+            # words, as the export dialog shows it (WP-2378)
             diagnostics.append(Diagnostic(
                 level="info", code="GSAS_EXP_VALUE_NARROWED",
                 message=(
                     f"{len(narrowed)} value(s) need more than "
                     f"{_WRITE_NUMBER} characters and were narrowed to fit "
-                    f"the fixed columns of a .EXP. The largest change is "
-                    f"{what} {value!r} → {written!r}."),
+                    f"the fixed columns of a .EXP. The largest change is the "
+                    f"{_setting_words([what], structure, start=False)}: "
+                    f"{value!r} → {written!r}."),
                 where=[row[0] for row in narrowed]))
         if merged:
+            # the export dialog's line per group (WP-2378)
+            for group in merged:
+                record(group, f"Refine flags of {_setting_words([group], start=False, place=False)}",
+                       "all freed")
             diagnostics.append(Diagnostic(
                 level="warning", code="GSAS_EXP_REFINE_FLAG_MERGED",
                 message=(
                     f"{len(merged)} group(s) hold some members and free "
-                    f"others ({', '.join(merged)}). They were written free, "
+                    f"others ({_setting_words(merged, structure, start=False)}). "
+                    f"They were written free, "
                     f"so the file frees a parameter this structure holds."),
                 suggestion="Hold or free the whole group before you write.",
                 where=list(merged)))

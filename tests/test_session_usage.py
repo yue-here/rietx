@@ -163,6 +163,20 @@ def test_a_lane_written_under_the_worktree_is_found(tmp_path: Path, monkeypatch)
     assert lane["item"] == "item 2" and lane["requests"] == 2
 
 
+def test_a_project_directory_is_found_by_claude_codes_own_slug(tmp_path: Path, monkeypatch) -> None:
+    """Claude Code makes every character but a letter or digit a "-" in a
+    project directory's name, so "y_w_u" is "y-w-u" (WP-2385, where a Windows
+    path's drive letter made the glob raise)."""
+    monkeypatch.setattr(su, "PROJECTS", tmp_path)
+    monkeypatch.setattr(su.subprocess, "run", lambda *a, **k: type(
+        "Done", (), {"stdout": "/Users/y_w_u/Code/rietx/.git\n"})())
+    for name in ("-Users-y-w-u-Code-rietx", "-Users-y-w-u-Code-rietx--claude-worktrees-wp1",
+                 "-Users-y-w-u-Code-rietx-bench"):
+        (tmp_path / name).mkdir()
+    assert sorted(p.name for p in su._repo_dirs()) == [
+        "-Users-y-w-u-Code-rietx", "-Users-y-w-u-Code-rietx--claude-worktrees-wp1"]
+
+
 @pytest.mark.parametrize("line", [
     "lanes: keep item 1 ~8",
     "`lanes: keep item 1 ~8`",

@@ -1230,7 +1230,9 @@ def test_auto_background_shapes_to_pattern():
     assert flat.air_scatter is None, "a declined air term is absent, not zero (WP-1454)"
 
     air = auto_background(_peaky_pattern(background=_air_scatter_bkg), wavelength=WAVELENGTH).background
-    assert air.air_scatter.vary, "1/x term should switch on for air scatter"
+    # declared, and left to the plan like every term the package writes (WP-2341)
+    assert air.air_scatter is not None and air.air_scatter.vary is None, \
+        "1/x term should switch on for air scatter"
 
     cheb = auto_background(_peaky_pattern(background=_hump_bkg), kind="chebyshev").background
     assert isinstance(cheb, BackgroundChebyshev)
@@ -1643,7 +1645,7 @@ def test_over_flexible_background_is_flagged_while_rwp_improves():
     one; only the projection says otherwise, which is the v0.5 rule that a
     correction's evidence is never an Rwp comparison.
     """
-    from rietx.report.schemas import BACKGROUND_ABSORPTION_NOTABLE
+    from rietx.strategy.staged import BACKGROUND_ABSORPTION_GUARD
 
     slack_ref, slack = _absorption_fit(_SLACK, broad=0.15)
     ref_ref, reference = _absorption_fit(BackgroundChebyshev.with_terms(6),
@@ -1658,7 +1660,7 @@ def test_over_flexible_background_is_flagged_while_rwp_improves():
 
     bg = slack_ref.report().background
     assert bg is not None and bg.absorption
-    assert bg.worst_absorption > BACKGROUND_ABSORPTION_NOTABLE, bg
+    assert bg.worst_absorption > BACKGROUND_ABSORPTION_GUARD, bg
     assert bg.worst_absorption_path.endswith((".biso", ".scale"))
     # the section is evidence: every screened pair travels, not just the fired
     assert len(bg.absorption) > 1
@@ -1676,7 +1678,7 @@ def test_over_flexible_background_is_flagged_while_rwp_improves():
 
     # and the correct background says nothing at all
     good = ref_ref.report()
-    assert good.background.worst_absorption < BACKGROUND_ABSORPTION_NOTABLE
+    assert good.background.worst_absorption < BACKGROUND_ABSORPTION_GUARD
     assert "block projection R²" not in good.summary
     assert [a.kind for a in good.suggested_actions
             if a.kind.endswith("_background_flexibility")] == []
@@ -1726,6 +1728,15 @@ def test_stiff_background_reports_the_misfit_between_the_peaks():
     # broadened line tails fill the gaps between clusters too (#1849)
     assert "line tails broader than the drawn profile" in action.rationale
     assert "add_impurity_phase" in action.alternatives
+    # and how to tell the tails from a hump, with the kinds that act on them:
+    # a Lorentzian width is the sample terms' (refine_profile_widths frees the
+    # Gaussian U, V, W only), so both sample kinds ride beside the impurity
+    # (#1917's review)
+    assert "decays away from each line" in action.rationale
+    assert "ignores where the lines are" in action.rationale
+    assert action.alternatives == ["add_impurity_phase",
+                                   "refine_sample_size_broadening",
+                                   "refine_sample_strain_broadening"]
     assert action.parameter_paths == []
 
     # the rival, both ways: a residual running this high clears the 5σ peak

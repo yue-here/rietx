@@ -193,11 +193,11 @@ describe("where the popover goes", () => {
 });
 
 describe("every key the app writes down names something", () => {
-  /** `App.svelte` and the panels — where a literal `for=` can be written. */
+  /** The page's components — where a literal `for=` can be written. */
   function markup(): Array<[string, string]> {
-    const files = ["App.svelte",
-                   ...readdirSync(`${SRC}panels`).filter((f) => f.endsWith(".svelte"))
-                     .sort().map((f) => `panels/${f}`)];
+    const files = ["panels", "next"].flatMap((dir) =>
+      readdirSync(`${SRC}${dir}`).filter((f) => f.endsWith(".svelte"))
+        .sort().map((f) => `${dir}/${f}`));
     return files.map((rel) => [rel, readFileSync(`${SRC}${rel}`, "utf-8")]);
   }
 
@@ -238,36 +238,29 @@ describe("every key the app writes down names something", () => {
       [...source.matchAll(/<Help\b[^>]*?\bfor="([^"]*\{[^"]*)"/g)]
         .map((m) => `${rel}: ${m[1]}`));
     expect(interpolated.sort()).toEqual([
-      "panels/Model.svelte: parameters:phases.*.cell.{edge}",
+      // the indexing step's peak flags (WP-1209), keyed from python
+      "next/Indexing.svelte: peak_flags:{f}",
+      // the plan's advanced boxes are a loop over `lib/rxt.ts`'s stage words,
+      // which are pinned to `StageSpec` from python (WP-1208), so a new schema
+      // field arrives in the form already keyed to its corpus entry
+      "next/Plan.svelte: stage_fields:{key}",
+      // the fit's own diagnostics (WP-2037), and what reading the project
+      // repaired (WP-1522), the same vocabulary
+      "next/Report.svelte: diagnostics:{d.code}",
+      "next/Report.svelte: diagnostics:{d.code}",
       // the New project dialog's typed cell (WP-1206, WP-2131) draws only the
       // parameters the setting leaves free, so its loop runs over names
       "panels/NewProject.svelte: parameters:phases.*.cell.{name}",
       "panels/NewProject.svelte: reader_options:{opt.name}",
-      "panels/Peaks.svelte: diagnostics:{d.code}",
-      // the indexing run's own diagnostics, said above the candidate list
-      // whatever it found (WP-2130), name their codes as the picker's do
-      "panels/Peaks.svelte: diagnostics:{d.code}",
-      "panels/Peaks.svelte: peak_flags:{f}",
-      // the origin chip (WP-1209): `ObservedPeak.origin`'s Literal, keyed both
-      // ways from python, so the chip's words are the corpus's
-      "panels/Peaks.svelte: peak_origins:{p.origin}",
-      "panels/Plan.svelte: plans:{chosen.name}",
-      // the plan editor's advanced boxes are a loop over `lib/rxt.ts`'s stage
-      // words, which are pinned to `StageSpec` from python (WP-1208), so a new
-      // schema field arrives in the form already keyed to its corpus entry
-      "panels/Plan.svelte: stage_fields:{key}",
-      // the fit's own diagnostics (WP-2037): a folded row keeps its code's
-      // explanation beside it, so collapsing hides nothing
-      "panels/Report.svelte: diagnostics:{d.code}",
-      // and what reading the project repaired (WP-1522), the same vocabulary
-      "panels/Report.svelte: diagnostics:{d.code}",
     ]);
   });
 });
 
 describe("`title=` is no longer how this app explains a name", () => {
   /**
-   * Every authored `title="…"` that is not on a `<button>`, per file.
+   * Every authored `title="…"` that is not on a control, per file. A control
+   * must carry one, a verb phrase for what it does (WP-2410,
+   * `lib/tooltip.test.ts`); this is about the words beside it.
    *
    * A `title=` may still carry two things, and neither is authored prose: a
    * **value** the layout truncated (`title={row.path}` on a column showing the
@@ -287,47 +280,24 @@ describe("`title=` is no longer how this app explains a name", () => {
    * this list outliving the debt it records.
    */
   const OWED: Record<string, number> = {
-    "App.svelte": 1,                 // the splitter's drag gesture
-    "panels/Console.svelte": 1,      // the event ring's size
-    "panels/History.svelte": 4,      // node vocabulary — WP-1217
-    "panels/Model.svelte": 3,        // the space-group box, two splitters
-    // The add-at-2θ box, plus nine on the candidate and extinction tables.
-    // **Unowned**, and deliberately not WP-1211's, which this line used to name:
-    // 1211 drew a candidate's lines on the plot and added no `title=`, while
-    // describing these means a new corpus arm and the arms are crossed against
-    // a *live* vocabulary both ways, so the arm has to quote something. The
-    // thing to quote exists and is the finding to carry: `ΔBIC`, `testable`,
-    // `refuting` and `absent` are `ExtinctionCandidate` and `CellCandidate`
-    // field names, so an arm over those two `model_fields` is a real live
-    // vocabulary — a `peak_origins`-sized commit (help.py, test_help.py
-    // `_arms`, test_gui_help.py `ARMS`, lib/help.ts `ARMS` + `HelpCorpus`,
-    // docs/reference_pages.py `_VOCABULARIES`, the regenerated help_keys.json),
-    // and a WP of its own.
-    "panels/Peaks.svelte": 10,
-    "panels/Plan.svelte": 7,         // the reorder handle, the two add fields, an unapplied
-                                     // stage, the closing stage, set-aside, correlation_guard
-    "panels/Plot.svelte": 3,         // fit-range fields — WP-1212
-    "panels/Report.svelte": 4,       // report statistics
-    "panels/Series.svelte": 11,      // series settings and status chips
-    "panels/Structure3D.svelte": 4,  // drawing thresholds, not physics
-    "next/Console.svelte": 1,        // the event ring's size, as panels/Console's
+    "next/Console.svelte": 1,        // the event ring's size
     "next/Frame.svelte": 2,          // the two splitters' drag gesture
     "next/Plan.svelte": 4,           // the reorder handle, the edited mark, an unapplied
-                                     // stage, the closing stage: panels/Plan's, carried (WP-2231)
-    "next/Report.svelte": 4,         // report statistics: panels/Report's, carried (WP-2247)
+                                     // stage, the closing stage (WP-2231)
+    "next/Report.svelte": 4,         // report statistics (WP-2247)
   };
 
   function markupFiles(): Array<[string, string]> {
     // the rebuilt page's files too (WP-2215): the budget is per file, and a
     // second page is not a way around it
-    const files = ["App.svelte",
-                   ...["panels", "next"].flatMap((dir) =>
-                     readdirSync(`${SRC}${dir}`).filter((f) => f.endsWith(".svelte"))
-                       .sort().map((f) => `${dir}/${f}`))];
+    const files = ["panels", "next"].flatMap((dir) =>
+      readdirSync(`${SRC}${dir}`).filter((f) => f.endsWith(".svelte"))
+        .sort().map((f) => `${dir}/${f}`));
     return files.map((rel) => [rel, readFileSync(`${SRC}${rel}`, "utf-8")]);
   }
 
-  /** Authored `title="…"` outside a `<button>` and outside `<Help>` itself. */
+  /** Authored `title="…"` outside a control and outside `<Help>` itself. */
+  const CONTROLS = ["button", "input", "select", "summary", "textarea"];
   function authored(source: string): number {
     let n = 0;
     for (const m of source.matchAll(/\btitle="/g)) {
@@ -335,7 +305,7 @@ describe("`title=` is no longer how this app explains a name", () => {
       const tag = /^<\s*([A-Za-z0-9_.-]+)/.exec(source.slice(open))?.[1];
       // `<Help title=…>` is the popover's own heading for a supplied sentence,
       // not a tooltip — it is rendered *inside* the popover, never hovered
-      if (tag === "button" || tag === "Help") continue;
+      if (tag === "Help" || CONTROLS.includes(tag ?? "")) continue;
       n += 1;
     }
     return n;

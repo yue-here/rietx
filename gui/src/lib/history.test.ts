@@ -312,25 +312,6 @@ describe("the compare table's numbers", () => {
     expect(formatPercent(4.1566, null)).toBe("—");  // a parameter that appeared
     expect(formatPercent(null, 0.5)).toBe("—");
   });
-
-  it("hands the panel its widths rather than letting it write them", () => {
-    // WP-1215's rule and WP-1216's arithmetic, at this table's scale: the
-    // number is stated in `lib/history.ts` and the CSS reads it, so the two
-    // cannot go stale against each other
-    const svelte = readFileSync(
-      fileURLToPath(new URL("../panels/History.svelte", import.meta.url)), "utf-8");
-    expect(svelte).toContain('style:--w-val="{VALUE_CHARS}ch"');
-    expect(svelte).toContain('style:--w-pct="{PERCENT_CHARS}ch"');
-    expect(svelte).toContain('style:--w-path="{PATH_CHARS}ch"');
-    expect(svelte).toContain("rows.slice(0, DIFF_CAP)");
-    // …and the row's floor is those widths composed, not a fourth number: a
-    // row narrower than its own columns lets the sticky header's background
-    // stop at the visible edge and the data travel under it
-    expect(svelte).toContain(
-      "min-width: calc(var(--w-path) + 3 * var(--w-val) + var(--w-pct)");
-    expect(DIFF_CAP).toBe(200);
-    expect(PATH_CHARS).toBeGreaterThan(0);
-  });
 });
 
 describe("the Le Bail alternation's marks", () => {

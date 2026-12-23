@@ -55,6 +55,7 @@ from pathlib import Path
 import numpy as np
 
 from ..background import arpls
+from ..model.profiles.caglioti import gaussian_fwhm
 from ..schemas.instrument import (
     CAPILLARY_OFFSETS,
     HUMP_FWHM_MIN,
@@ -69,6 +70,7 @@ from ..schemas.instrument import (
     RoughnessSuortti,
     Source,
 )
+from ..schemas.peak_equation import PeakEquation
 from ..schemas.plan import CLOSING_WINDOW_TOL
 from ..schemas.results import require_two_theta_grid
 from ..schemas.structure import (
@@ -341,15 +343,16 @@ def _build_fap(data_dir: Path) -> StandardInputs:
     phase = structure.phases[0]
     phase.name = "fluorapatite"
     # the file's refine flags are not this standard's: the staged plan below
-    # frees parameters in order, and a stage's globs *add* to the free set
+    # frees parameters in order, so each is left to it (``None``; ``False``
+    # is a fix no stage frees, WP-2341)
     for name in ("a", "b", "c", "alpha", "beta", "gamma"):
         edge = getattr(phase.cell, name)
-        edge.vary = False
+        edge.vary = None
         if name in ("a", "b", "c"):
             edge.min = 1.0
     for atom in phase.atoms:
         for name in ("x", "y", "z", "occ", "biso"):
-            getattr(atom, name).vary = False
+            getattr(atom, name).vary = None
     phase.scale = _p(1e-3, min=0.0)
     phase.lor_size = _p(terms["LX"].degrees, min=0.0)
     phase.lor_strain = _p(terms["LY"].degrees, min=0.0)
@@ -632,8 +635,8 @@ def _with_fixed_curve_scale(inputs: StandardInputs) -> None:
         fixed_two_theta=tt.tolist(),
         fixed_intensity=baseline.tolist(),
         fixed_source="arPLS λ=1e7 baseline of this pattern (rietx compare)",
-        scale=Parameter(value=1.0, vary=True, min=0.0),
-        chebyshev=BackgroundChebyshev.with_terms(3, vary=True),
+        scale=Parameter(value=1.0, min=0.0),
+        chebyshev=BackgroundChebyshev.with_terms(3),
     )
 
 
@@ -667,6 +670,51 @@ def _with_hump(inputs: StandardInputs) -> None:
         fwhm=Parameter(value=6.0, min=HUMP_FWHM_MIN, unit="deg"))]
     inputs.plan.stages.append(
         Stage("extra_components", ["instrument.extra_components.*"]))
+
+
+def _with_tail(inputs: StandardInputs) -> None:
+    """Declare a constant one-sided tail, ``tail_extent = m0``, and free it late.
+
+    Constant because a comparison has to mean the same thing on standards
+    that share no 2θ range, and because it is the one shape a zero shift half
+    absorbs: to first order in m a tail moves every centroid by the same
+    0.14·m, so what this variant measures is the *asymmetry* left once the
+    position is placed (WP-2351 § Measured: zero alone took a constant tail's
+    cells to within 2.5 esd, never an angle-dependent one's).
+
+    Seeded at minus the instrument's Gaussian FWHM at mid-range, never at
+    zero.  At m = 0 the tail's column is exactly a constant shift's, the
+    zero shift's column, so a fit started there starts on a singular normal
+    matrix; one Gaussian width below the line is a size every standard here
+    can resolve, on its own width scale, and on the side transparency and a
+    beam footprint put a tail.  It is a *declared assumption of the
+    comparison*, like the capillary variant's radius.
+
+    The stage is appended, as the hump's is: a free extent over lines whose
+    positions and widths are not yet placed hunts whatever misfit they leave.
+
+    Measured 2026-12-16 (``[dev,jax,torch]``, Linux x86-64, other fits
+    sharing the machine, two runs each): corundum m0 = -0.456(11)°, Rwp
+    0.1436 → 0.1159, zero -0.075 → -0.053(30), displacement 0.0075 →
+    -0.042(47), cell a 1.2 esd; 322-339 s against the baseline's 2 s, since
+    the closed form's E₁ is paid at every point of windows widened by |m|.
+    NAC m0 = -0.0057(7)°, Rwp 0.09288 → 0.09185; 12-19 s against 4 s.  No
+    correlation with m0 flagged on either.
+    """
+    lo, hi = inputs.two_theta_limits or (None, None)
+    tt = np.asarray(inputs.data.two_theta)
+    lo = float(tt.min()) if lo is None else lo
+    hi = float(tt.max()) if hi is None else hi
+    profile = inputs.instrument.profile
+    width = float(gaussian_fwhm(np.asarray([(lo + hi) / 4.0]), profile.u.value,
+                                profile.v.value, profile.w.value)[0])
+    j = len(inputs.instrument.peak_equations)
+    inputs.instrument.peak_equations = [*inputs.instrument.peak_equations,
+                                        PeakEquation(
+        target="tail_extent", expression="m0",
+        coefficients={"m0": Parameter(value=-width, unit="deg")})]
+    inputs.plan.stages.append(
+        Stage("tail", [f"instrument.peak_equations.{j}.m0"]))
 
 
 def _with_roughness_suortti(inputs: StandardInputs) -> None:
@@ -863,6 +911,17 @@ VARIANTS: tuple[Variant, ...] = (
             "with an unconstrained position improve Rwp whether or not there "
             "is anything there, which is why the width guard exists.",
             _with_hump),
+    Variant("tail", "+ one-sided tail",
+            "Every line convolved with a one-sided exponential of constant "
+            "extent m0, seeded one Gaussian width below the line and freed in a "
+            "late stage. To first order a tail is a shift, so read m0 beside the "
+            "zero shift and displacement and the difference curve's asymmetry "
+            "under each peak, not Rwp alone. On corundum (lab, Bragg-Brentano) "
+            "m0 lands at -0.456(11)° and Rwp falls 0.1436 → 0.1159; on NAC "
+            "(synchrotron capillary) at -0.0057(7)°. Slow: every window point "
+            "pays the tail's E₁, and corundum's fit took minutes against the "
+            "baseline's seconds.",
+            _with_tail),
     Variant("roughness_suortti", "+ surface roughness (Suortti)",
             "Low-angle intensity depression, Suortti (1972). Bounded ≤ 1 "
             "everywhere. Note b is bimodal — both b → 0 and b → ∞ are the "
@@ -1025,7 +1084,7 @@ _REPORT_PATHS = (
     "instrument.zero_shift", "instrument.geometry.sample_displacement",
     "instrument.geometry.capillary_offset",
     "instrument.geometry.surface_roughness", ".extinction",
-    ".preferred_orientation.r", ".texture.",
+    ".preferred_orientation.r", ".texture.", "instrument.peak_equations.",
 )
 
 

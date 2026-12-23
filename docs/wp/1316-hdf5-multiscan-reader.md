@@ -1,9 +1,8 @@
 # WP-1316 — a NeXus/HDF5 multi-scan reader, behind an extra
 
-Milestone: unscheduled · Status: 🔄 2026-12-13 — reader, extra and σ tiers merged as PR #1607 (`d8f4ad502`); the Poisson self-check and follow-ups in #1618
+Milestone: unscheduled · Status: ✅ 2026-12-19 — the reader (PR #1607, in 1.14.0) and its Poisson self-check (PR #2356); the follow-ups moved to WP-2394, WP-2395 and WP-2396
 Track: One file, many patterns
 Depends on: —
-Priority: P3 2026-09-23 — a reader nobody is waiting for; the reel exports as files
 
 ## Goal
 
@@ -87,28 +86,6 @@ through axis discovery and `nexus` would describe less than it reads. The
   fastest-varying, tier 3); two unknown axes are refused. No action on the data, no default, no new
   code: the σ tiers and the axis rule are the existing ones.
 
-### Inherited
-
-- **2026-12-02, from the issue triage (#1618): the follow-ups to the first slice, PR
-  #1607.** Mike's issue lists seven pieces the slice leaves: the Poisson self-check as a
-  diagnostic (this WP's third task; a new code with an audit row), a reader option naming
-  one of several `NXdata` groups, a rate's σ from `NXmonitor` or a counting time, the
-  wavelength and other series coordinates as metadata, a time-of-flight axis with a
-  declared unit, the legacy `@axis=N` attribute, and a count over real archive reels.
-  PR #1607 keeps this WP 🔄 and its status line names #1618. Checked against the tree at
-  `e63ea4931`: `src/rietx/io/formats/` holds no HDF5 reader yet, so nothing can start
-  before #1607 merges.
-  *Unblocked 2026-12-13:* #1607 merged as `d8f4ad502`, so all seven items can start.
-
-- **2026-11-17, from the issue triage round (issue #1446).** Decided
-  2026-11-16 by the maintainer: raw time-of-flight reduction (per-pixel event
-  or histogram NeXus, vanadium, empty can, grouping) is out of scope. WP-2146
-  carries the named refusal of a raw `.nxs` and the "focus with Mantid" how-to.
-  When this reader lands, a raw spallation run must still be refused by that
-  message. Recognising one needs the NeXus structure (an `NXevent_data` group,
-  or per-pixel detector data without a focused `NXdata`), which only h5py can
-  read, so the distinction lives here once h5py is present.
-
 ## Non-goals
 
 - **Not detector-image HDF** — an `NXdetector` frame stack is not a profile
@@ -129,7 +106,7 @@ through axis discovery and `nexus` would describe less than it reads. The
       `scan=`/`ScanInfo`/`require_scan`, refusals naming the
       file.
 - [x] σ tiers.
-- [ ] The Poisson self-check as a diagnostic.
+- [x] The Poisson self-check as a diagnostic.
 - [x] Synthetic fixtures + `test_readers_robust.py` arm + the README facts
       row; skill row and manual line.
 
@@ -156,6 +133,236 @@ The shipping PR carries `Closes #135`.
   precedent; WP-1110 item 17.
 
 ## Handover log
+
+- **2026-12-19** — closed (a ghostshift runner, close-only, PR #2399). Every task had landed:
+  the reader in PR #1607, which shipped in 1.14.0, and the Poisson self-check in PR #2356,
+  merged 2026-12-18 with its thresholds approved. What the reader still refuses or leaves out
+  now lives in three new WPs, because no other open WP owned the HDF5 reader. This close
+  changes only the records. The narrative moved to the v1.15 record.
+
+  *Done.* Status set to ✅ and the `Priority:` line removed. The four `### Inherited` entries
+  were placed, and the section deleted:
+  - #1618 items 2, 3, 4 and 6 (several groups, a rate's σ, metadata, the legacy `@axis`)
+    became tasks in WP-2394, with the issue's words quoted there.
+  - The WP-2374 missing tests and the #1446 raw-run refusal moved verbatim to WP-2394's
+    `### Inherited`. WP-2146's own copy of the #1446 item now points at WP-2394.
+  - The #2329 Mantid bank moved verbatim to WP-2395, which depends on PR #2328.
+  - #1618 item 7, the archive count, is WP-2396. Item 5, the flight-time axis, is open PR
+    #2328 (Mike's); WP-2395 records it and takes it over if that PR closes unmerged.
+  Settled by Claude under the fold-and-combine rule (combine what shares a seam, split what
+  carries a different dependency), checked blind: three WPs split by what each waits on,
+  where one combined WP was the alternative. Settled by Claude under this WP's Acceptance
+  ("the shipping PR carries Closes #135"), checked blind: this close carries the closing
+  keyword for #135, the design proposal the reader answered. The alternative was leaving #135
+  open until #1618's last item, as the 2026-12-13 entry (a Claude session's) had said. #1618
+  stays open and closes with the last of the three new WPs.
+
+  *Next:* none here. WP-2394's tests and legacy `@axis` task can start now.
+
+- **2026-12-18** — the Poisson self-check (task 4, #1618 item 1), PR #2356 (two ghostshift
+  runners from 2026-12-17, the second on Windows after the first paused). The HDF5 reader now warns when a
+  scan of whole numbers has far less point-to-point noise than real counts carry. A simulated
+  pattern rounded to integers used to read silently as counts, with Poisson σ, and a fit to it
+  gave a χ² that meant nothing. Now `PATTERN_SUB_POISSON` says so and keeps the values and σ.
+  The check is not proof either way: a noise-free pattern with no background, or one crowded
+  with peaks, reads as noisy, and a scan smoothed over three points passes. The maintainer
+  approved its two thresholds on 2026-12-18 (the ruling closes this entry).
+  - *Done:* `_sub_poisson` in `io/formats/hdf5.py`. The noise is DER_SNR's (Stoehr et al. 2008):
+    the median of |2yᵢ − yᵢ₋₂ − yᵢ₊₂| over its Poisson standard deviation √(4yᵢ + yᵢ₋₂ + yᵢ₊₂),
+    divided by the half-normal median 0.6745, so raw counts read about 1 and a noise-free scan
+    0. It runs only on a scan read with the Poisson fallback (no errors dataset, or one with
+    no positive entry, and every value whole), and only with at least 100 stencil points whose
+    variance is above zero. Below 0.25 it appends a warning whose `value` is the ratio. The
+    `reel()` test writer now draws Poisson counts (`noise=False` keeps the old noise-free
+    block). Help entry, `help_keys.json`, five audit rows, a skill row in all three copies, a
+    row in the manual's pattern-files table, the `io/CLAUDE.md` hdf5 row and a release-note
+    fragment. Tests: 13 in `test_reader_hdf5.py` (six functions, two parametrised).
+  - *Budget:* the hdf5 row was cut to a clause (114 B net) to fit `io/CLAUDE.md`'s byte budget.
+  - *Review:* `/code-review high --fix` (first runner, `754ab9c76`) found six; five fixed (an
+    errors dataset with no positive entry skipped the check; the null test's two lowest means
+    never reached it at 104 points; "1 or more" became "near 1"; the help's floor counted the
+    wrong points; the two constants lacked their tag). The sixth was the approval date, which
+    is the maintainer's. The second generality pass found the esd claim wrong for scaled
+    counts; `b3858506d` fixes it (below).
+  - *Measured* (scripts in the first runner's scratch; numbers as they printed). Noise-free:
+    the test reel, a broad-peak simulation, and linear and quadratic backgrounds at 10⁴ counts
+    all read 0.000. Poisson null: one peak on a flat level, 22 mean counts from 0.02 to 10⁴,
+    3000 draws each at 104, 300 and 1000 points (numpy `default_rng(1)`): lowest 0.56. Real
+    whole-count patterns read through `read_pattern` with Poisson σ, 26 files under
+    `tests/data` (QARR round robin `.prn`/`.rd` 1.01-1.13; PANalytical `.xrdml` 1.15 and
+    1.27, SRM 1976a `.xy` 1.05; Rigaku `.ras` 1.05 and `.rasx` 0.96; GSAS `FAP.XRA` 1.51;
+    neutrons D1B 0.46, LLB 3T2 0.57): 0.46 to 1.51, so a threshold of 0.5 would fire on D1B.
+    These are development data: the value was chosen on them. Misses: no background, sharp
+    peaks 12.7, broad 0.51; 400 peaks on a background of 50, 3.4; a 3-point moving average of
+    counts 0.45; a 5-point average 0.24; counts scaled by s and rounded read about √s (0.74
+    at ½, 0.28 at 1/16, 0 at 1/50). No real HDF5 reel has been measured with this statistic;
+    the archive's ~1290 files are the maintainer's.
+  - *Generality.* Two passes of the judge. The first, on `754ab9c76`, found the code row weak
+    (tier 1 disputed; the help overclaimed), the ratio weak and failing as written (no real
+    data; it cited this entry before it existed), and the floor, the half-normal constant and
+    the suggestion holding. Its full text was in the first runner's context and was not saved
+    when that runner paused; `fd978e12b` answered it with the 26-file and miss measurements
+    above. The second pass, on `fd978e12b` merged with main, is pasted below unedited except
+    that its `##` headings are bold lines, so this file's sections stay intact.
+
+    **PATTERN_SUB_POISSON (code)**
+
+    **weak.** The case for acting is stronger: the code is a report that changes nothing. But the row's `responds` sentence, the message and the help text all say a fit's esds stop measuring counting error. That is wrong for one of the three readings the message itself names.
+
+    Terms used here:
+    - WP-1316 is the NeXus/HDF5 reader work package.
+    - Issue #1618 lists that reader's follow-ups.
+    - DER_SNR is a noise estimator from astronomy: the median of a second difference taken across every other point.
+    - The noise ratio is that estimate divided by the noise Poisson counts of the same size would carry. It is about 1 for raw counts and 0 for a noise-free scan.
+
+    | Question | Author's answer (where) | What I found | Verdict |
+    |---|---|---|---|
+    | 1. What it decides unasked | Row `evidence`: "raises it on a scan it read as counts with the Poisson sigma (no errors dataset, every value whole) whose noise ratio is under SUB_POISSON_RATIO … It changes nothing: the values and the Poisson sigma are kept." | Confirmed in `hdf5.py` `read_hdf5`/`_sub_poisson`. It also runs where an errors dataset has no positive entry (test `test_an_errors_dataset_with_no_positive_entry_is_checked`). It decides only that a warning prints. It runs in the HDF5 reader alone. The real-fixture test puts .xy, .rasx and .xye data through the same function, so the check does not depend on the format. Extending it to other readers is out of this row's scope. | holds |
+    | 2. Kind of ambiguity | `ambiguity=3`. `evidence`: "Whether the scan was simulated, smoothed or interpolated is the file's history." | Agrees. The ratio is computed from the data. Why it is low is a fact about where the file came from. | holds |
+    | 3. Case against acting | `grounds`: "The statistic is arithmetic and the package acts on nothing; it reports the number with its meaning (Rule 1, third kind)." | Third-kind test: it reports the ratio in `value` and stops, with σ kept. **Fault in the stated meaning.** `responds` says "quote no chi2, GoF, or esd of a cell, scale or fraction … until the file is known to hold measured counts". The message says "Neither the χ² nor the esds of a fit to it then measure counting error". The help says the same. A whole-pattern fit scales its covariance by χ²_red (`optimize/statistics.normal_covariance`; `chi2_floor` is off for the whole-pattern fit). Counts scaled by s before rounding have a true σ of √s·√y, a uniform factor of √s on the Poisson σ. That factor cancels from every esd, so for scaled counts the esds stand. Only χ² and GoF are off, by a factor of s. The claim holds for a simulated scan (the residual is model error alone) and for a smoothed one (correlated noise makes the esds too small). A refiner who would not want the warning: someone fitting a simulated pattern on purpose. The cost to them is one line. | weak |
+    | 4. Case for acting | None quantified. Help: "A fit to such a scan gives a χ² and esds that measure no counting error." | The case is real by arithmetic. With Poisson σ on a noise-free scan, χ²_red falls far below 1. The χ²-scaled esds then report only model misfit, and a user reads them as measurement precision. No fit to a flagged scan is measured in the change: **none given**. | holds on arithmetic, unmeasured |
+    | 5. Tier, with source | `tier=1`. `grounds`: "The statistic is arithmetic". Ratio row: "No Rietveld program runs such a check (recall, not searched)". | The Poisson scaling (variance 4yᵢ + yᵢ₋₂ + yᵢ₊₂) is arithmetic. The estimator is not. DER_SNR (Stoehr et al. 2008) is a cited method from outside the seven programs, and its reading depends on the pattern: 12.7 with no background, 3.4 with 400 peaks. So "arithmetic" covers only the scaling. I found no counting-noise check in `docs/practice.md`. The table has two precedents. `PATTERN_INTENSITY_SCALED` is tier 1 with its threshold on its own row. `PATTERN_NET_HAS_BACKGROUND` is tier 3, with its threshold written into the code row (approved 2026-10-24). This row follows the first precedent, and tier 1 is defensible for the act of reporting. The `grounds` wording overstates. | holds for the act; grounds loose |
+    | 6. Families | Refers to the threshold row. Tests: `test_a_noise_free_block_of_whole_numbers_is_read_and_reported`, `test_poisson_counts_at_any_level_read_silently`. | See the SUB_POISSON_RATIO section. No real HDF5 file has been put through this statistic. | see below |
+    | 7. Record of firing | The code itself, with `value` the ratio. | Confirmed: `where=["sigma"]`, `value=ratio`. Two gaps. Above the threshold the ratio is recorded nowhere. Under the purpose table (which sets each warning's level from what the fit is for), the path "sigma" matches only the `series` purpose's `*`. So under `cell`, `qpa` and `structure` this warning computes to `info`, although `responds` names esds of a cell, scale or fraction. The nine other reader σ codes use the same `where`. I did not trace whether reader diagnostics reach that level computation. | holds, with the gap noted |
+
+    Would change the verdict: `responds`, the message and the help reworded to say that a uniform scale leaves rietx's esds intact and moves only χ² and GoF.
+
+    **PATTERN_SUB_POISSON.suggestion (suggestion)**
+
+    **holds.** Neither side's evidence is strong. Nothing the suggestion says is wrong, it takes no action, and the gaps below are omissions.
+
+    | Question | Author's answer (where) | What I found | Verdict |
+    |---|---|---|---|
+    | 1. What it decides unasked | `evidence`: "names each reading conditionally, a simulated pattern … and smoothed or interpolated counts …; prescribes neither and takes no action" | Text at `hdf5.py` `_sub_poisson`: "Check where the file came from. Quote no χ², GoF or esd from a fit to a simulated pattern. For counts that were smoothed or interpolated, write the esds … to the NXdata group's errors dataset, which the reader takes as σ." It decides nothing. The claim that the reader takes the errors dataset as σ is confirmed by `test_a_block_with_esds_or_a_rate_is_not_checked`. | holds |
+    | 2. Kind of ambiguity | `ambiguity=3` | Agrees. Each step is conditional on the file's history. | holds |
+    | 3. Case against acting | none given | Two omissions. (a) The message names a third reading, "scaled down before rounding", which the suggestion leaves out, so "names each reading" is not quite true. (b) It gives only the route of rewriting the HDF5 file. A caller holding someone else's file needs the in-memory route, setting `pattern.sigma` by hand, which `PATTERN_SIGMA_CONSTANT`'s suggestion already names. | minor |
+    | 4. Case for acting | n/a | none found | — |
+    | 5. Tier, with source | `tier=1` | A conditional pointer with no action. Its one unconditional clause (no χ² or esd from a simulated pattern) is arithmetic. | holds |
+    | 6. Families | n/a | n/a | — |
+    | 7. Record of firing | the `suggestion=` site count, `value=1` | One site, matching `value=1`. | holds |
+
+    Would change the verdict: an instruction in the text that is wrong for one of the readings. None found.
+
+    **rietx.io.formats.hdf5.SUB_POISSON_RATIO (constant, 0.25)**
+
+    **weak.** The case for this value is better measured than most tier-3 thresholds. It is a warning's threshold, so it goes to the maintainer whatever this verdict says (ruled 2026-11-22, WP-2238); I do not recommend writing `approved`. It is not a search heuristic. It is weak because the real files it was set on are development data and the row does not say so. Also, no real HDF5 file has been measured, and the 26-file table it cites is not yet on the tree.
+
+    | Question | Author's answer (where) | What I found | Verdict |
+    |---|---|---|---|
+    | 1. What it decides unasked | `grounds`: "It decides only whether a warning prints: the values and the Poisson sigma are kept either way. A smoothed scan between 0.25 and 1 is not reported." | Confirmed (`if ratio >= SUB_POISSON_RATIO: return`). | holds |
+    | 2. Kind of ambiguity | (a constant carries no field; the code is kind 3) | Kind 3: a report-only threshold. | holds |
+    | 3. Case against acting (a false report) | `evidence`: "Real whole-count patterns, 26 files … read 0.46 to 1.51; the two neutron files read 0.46 and 0.57, so a threshold of 0.5 would have fired on a measured pattern." Poisson draws: lowest 0.56. | The margin is 1.8× below the lowest real file and 2.2× below the null. The null is the scan read when the counts really are Poisson; its lowest of 0.56 came from 66 000 draws. A file reaching the HDF5 reader is often reduced data: area-detector images integrated with pixel splitting, merged multi-detector neutron data, monitor-normalised counts rounded to integers. Such data sits in the below-1 band where D1B and LLB 3T2 sit. None was measured, so how often 0.25 is crossed on real HDF5 data is unknown. A firing there would be accurate about σ. But the message names "simulated" first, and the user may read it as an accusation. | open |
+    | 4. Case for acting (a lower bar misses real faults) | `grounds`: "A smoothed scan between 0.25 and 1 is not reported." Measured: "a 3-point moving average of counts (0.45)". | A 3-point smoothing (0.45) is silent. So is D1B (0.46), which sits below the Poisson null's lowest 0.56. By this statistic D1B's noise is not raw counting noise, and why is not stated. The value therefore encodes "report only when Poisson σ overstates the noise about fourfold or more". That judgement is defensible but is not written in those words. Between 0.25 and 1 no record field holds the ratio, so a caller cannot read the 0.45 anywhere. | the cost is stated, not weighed |
+    | 5. Tier, with source | `tier=3`. "No Rietveld program runs such a check (recall, not searched); the estimator is DER_SNR's (Stoehr et al. 2008)" | Tier 3 is correct. I found no such check in `docs/practice.md`, and I did not search the programs. | holds |
+    | 6. Families and reference | 26 files under tests/data, "about eight instruments (lab X-ray from PANalytical, Rigaku, Philips and the QARR round robin; D1B and LLB neutrons)". Firing side: the noise-free reel, a broad-peak simulation, linear and quadratic backgrounds, all 0.000. Misses stated. Cited to the "WP-1316 handover". | **Silent side.** What this row depends on is the detector and the reduction chain. On that count PANalytical, Rigaku, Philips, D1B and 3T2 are at least four unrelated families. Only four files are pinned in the tree (`test_measured_whole_count_patterns_stay_under_the_threshold`). The other 22, and every per-file ratio, rest on a handover entry not yet written, the same gap the first pass found. **Development data:** yes. The value was chosen on these files (0.5 was rejected because D1B fired), no held-out case is named, and the row does not say "development data", which the rule requires. **Firing side:** synthetic only, all from rietx's own writer (`tests/writers_hdf5.reel`). That suffices for the noise-free case, which reads 0.000. Nothing real tests the 0.25-0.56 band where the threshold actually decides. **Real HDF5:** the maintainer's archive of about 1 290 files (WP file, line 40) was measured only with the prototype's different statistic ("0.39 against ~13"). Issue #1618's "count over real archive reels" is still open. **Failure cases:** stated (12.7, 0.51, 3.4, 0.45, √s). | weak |
+    | 7. Record of firing | the code, with `value` the ratio | Firing is recorded. Silence records nothing, and the help says silence is no all-clear. | holds |
+
+    Would change the verdict, in two parts. First: the handover entry with the 26 files and their ratios, the row marking them development data, and a held-out real set or a statement that none exists. Second: the ratio over the archive's real HDF5 reels, showing how many fall under 0.25.
+
+    **rietx.io.formats.hdf5.SUB_POISSON_MIN_POINTS (constant, 100)**
+
+    **holds.** The case for the value is stronger: a large measured null with no false report, and a stated, documented cost. It sets when a warning can fire, so its approval is the maintainer's (WP-2238). It is not a search heuristic.
+
+    | Question | Author's answer (where) | What I found | Verdict |
+    |---|---|---|---|
+    | 1. What it decides unasked | `grounds`: "A floor under which the check stays silent; a shorter scan is read exactly as before." | Confirmed. It counts only second-difference points with variance above zero, so a near-empty scan needs far more points (the test uses 1 200 at mean counts below 2). | holds |
+    | 2. Kind of ambiguity | (constant) | It guards a kind-3 report against the median's own scatter. | holds |
+    | 3. Case against acting | `grounds`: "A wrong value costs a missed report on a short scan" | A scan of fewer than about 104 points, or a sparse low-count scan, goes unchecked without a word. The help says so ("A scan too short or too empty to judge … is not checked"). Powder scans in HDF5 usually run to thousands of points, so the cost is small. | holds |
+    | 4. Case for acting (a higher floor) | `evidence`: "3000 draws each at 104 points, lowest ratio 0.56" | 22 count levels × 3 000 draws at the floor gave no reading near 0.25. I found no case for raising the floor. | holds |
+    | 5. Tier, with source | `tier=3`. "the median's own scatter is about 1.2/sqrt(n) … six of those below" | 1.2/√n is right for independent points: 1/(2·0.636·0.6745) ≈ 1.17. But neighbouring stencils two points apart share a value, so the second differences correlate at about −2/3 and the effective sample is smaller. By my rough estimate the margin is about five standard errors, not six. The measured null carries the claim, not the analytic one. | holds; "six" overstated |
+    | 6. Families and reference | the synthetic Poisson null; boundary test `test_a_scan_too_short_to_judge_is_not_checked` (103 points silent, 104 points fires) | For a floor against median scatter on raw counts, Poisson draws are the right reference, since the risk is a property of the distribution. The seeds of the 66 000-draw measurement are not stated. The in-tree null uses seed 7, 5 levels × 50 scans. The measurement itself cites the unwritten handover entry. | holds |
+    | 7. Record of firing | none | A skipped check leaves no count or flag, only the help's sentence. That is acceptable for a report whose silence is already declared no all-clear. | holds |
+
+    Would change the verdict: a null measurement, with the seeds stated, that reads below 0.25 at 100 points.
+
+    **rietx.io.formats.hdf5._HALF_NORMAL_MEDIAN (constant, 0.6745)**
+
+    **holds.** It is arithmetic, and there is no case against it.
+
+    | Question | Author's answer (where) | What I found | Verdict |
+    |---|---|---|---|
+    | 1. What it decides unasked | `evidence`: "turns a median absolute value into a standard deviation" | It scales the median into the ratio and decides nothing by itself. | holds |
+    | 2. Kind of ambiguity | (constant) | Kind 1. | holds |
+    | 3. Case against acting | none given | none found | — |
+    | 4. Case for acting | n/a | n/a | — |
+    | 5. Tier, with source | `tier=1`: "the median of \|z\| for a standard normal z, the 0.75 quantile … (DER_SNR's 1.482602 is its reciprocal)" | Verified: Φ⁻¹(0.75) = 0.6744898 and 1/0.6744898 = 1.482602. It is computed in code (`NormalDist().inv_cdf(0.75)`), and the table stores the full value. At low counts Poisson data is not normal, which pulls the ratio below 1 (null low 0.56). That is a property of the statistic, not of this constant. | holds |
+    | 6. Families | n/a (arithmetic) | n/a | — |
+    | 7. Record of firing | n/a | n/a | — |
+
+    Would change the verdict: none. An arithmetic error would, and there is none.
+
+    *Author's answers* (all in `b3858506d`). Code row, weak: right, and fixed. rietx scales
+    esds by χ², so a uniform scale cancels from them; the message, help, `responds` and skill
+    row now say the χ² and GoF of a fit measure no counting error, and the esds do not either
+    only for a simulated or smoothed scan. The `grounds` now say the scaling is arithmetic and
+    the estimator DER_SNR's. Item 7's level concern does not hold: `sigma` is not a parameter
+    path (`schemas.results._PATH_ROOTS`), so `level_under` falls back on the row's scope,
+    which is unset, and the code reads `warning` under all eight purposes (run on this tree). Suggestion: both omissions fixed (the scaled reading; `pattern.sigma`).
+    Ratio, weak: the row now says its 26 files are development data with no held-out set and
+    no real HDF5 reel measured, and this entry carries the per-file table. The archive
+    measurement it asks for needs the maintainer's local files (#1618's last item). Floor:
+    "six" became "about five" and the seed is stated.
+  - *Fast selection*, on this branch merged with main at `15546d473` (tree `a99a195db`), `[dev]`
+    with h5py 3.16.0, Windows 11 AMD64, `-n auto` under `serial.py`: 18657 passed, 601
+    skipped, 31 xfailed, 11 failed, 1 error, 54:32. Three failures were this branch's. The
+    first was `test_an_audited_row_carries_its_evidence`, on the two thresholds then undated;
+    it passes since the approval (106 passed with the audit and reader tests).
+    `test_every_code_declared_a_warning_has_a_silence_pair` came in with main and wanted a
+    pair for the new warning; `6958a19a0` adds it (64 passed in `test_silence.py`).
+    `test_audit_delta.py::test_the_reader_agrees_with_the_import` saw `_audit.py` change
+    mid-run (the entry's date) and passes alone. The other eight fail on this machine, not on
+    this change: three indexing deadline tests whose 1 ns deadlines do not expire at once on
+    Windows' coarse clock, two `test_merge_replay.py` tests needing a newer `git merge-tree` than git 2.35.1,
+    and, under load, a sphinx build past its 300 s limit (the error), `examples/guides/stage.py`
+    and `indexing.py` each past 900 s, and one events-aggregator duration (passes alone).
+    This WP adds 14 tests: 13 cases over six functions in `test_reader_hdf5.py` and one
+    silence pair. `tests.added_test_times` on the local junit: the six functions cost 1.71 s,
+    1.42 s of it the five-level Poisson null; none joins the slow tail.
+  - *Gotchas (Windows):* `serial.py` needs the venv's python as an absolute path; a relative
+    `.venv/Scripts/python.exe` did not start. Python's text writers emit CRLF on Windows and
+    the repo is `* -text`, so a generator's output (the WP index, the reference pages) must be
+    checked with `git diff --stat` and converted back to LF before a commit. The ghostshift
+    `cleanup.py` needs `lsof` and was skipped. `-q` on the fast command doubles `addopts`'
+    `-q`, so a collect-only count prints per file only.
+  - *Question for the maintainer: approve the two warning thresholds?*
+    1. **Source.** This WP's task 4, from issue #1618 item 1 (Mike's follow-up list for the
+       HDF5 reader). Built on 2026-12-17 and 18 by two ghostshift runners; the thresholds are theirs.
+    2. **The decision.** Whether to date-approve the noise ratio 0.25 and the 100-point floor
+       that decide when `PATTERN_SUB_POISSON` prints. Trigger: a warning's threshold needs your
+       dated approval (ruled 2026-11-22, WP-2238).
+    3. **Why it matters.** The reader weights a whole-number HDF5 scan as counts, σ = √y. The
+       check compares the scan's point-to-point scatter with what counts of that size would
+       show: about 1 for measured counts, 0 for a noise-free simulation. Under 0.25 a warning
+       prints; nothing in the fit changes. Set too high, it would warn on measured, reduced
+       data (the D1B neutron file reads 0.46, so 0.5 would fire on it). Set too low, it lets
+       a smoothed scan through (a 5-point average reads 0.24). The 100-point floor keeps the
+       median's own scatter from firing on short scans; at 104 points no Poisson draw fell
+       below 0.56. Minor: a warning only, on one reader.
+    4. **Aim.** That a χ² quoted from an HDF5 reel means counting statistics, for agents and
+       users fitting reels unattended.
+    5. **Options.** (a) Approve 0.25 and 100: the warning ships as built. (b) Approve a
+       different ratio: 0.4 still misses 3-point smoothing (0.45) and sits 15 % under
+       D1B; no value catches 3-point smoothing without firing on D1B. (c) Demote: drop the
+       threshold and record the ratio as a field on every HDF5 read, with no warning; a
+       reader sees the number only if they look. (d) Do nothing: the audit test stays red and
+       the PR cannot merge. All four are undone by one edit. Dropped: refusing the file
+       (the WP's context rules it out).
+    6. **Practice.** No Rietveld program runs such a check, by recall, not searched. The
+       estimator is DER_SNR from astronomical spectra (Stoehr et al. 2008).
+    7. **Recommendation.** (a), a lean towards a clear call. The crux is the gap between a
+       noise-free scan (0.000) and the lowest measured one (0.46 real, 0.56 simulated
+       counts); 0.25 sits in it at about half the lowest measured value, and the misses come
+       from the statistic, not the threshold. What would flip it: a measured reel from your archive
+       reading under 0.25, which argues for (c).
+
+    *Ruled 2026-12-18 by the maintainer (Yue), relayed by the ghostshift shift lead:* "keep
+    the warning, approve 0.25 and 100 points". He first asked whether detecting this is the
+    user's responsibility; told that the reader itself assumes the Poisson σ (WP-1047's rule)
+    and the check only reports, he kept the warning. Both rows now carry
+    `approved="2026-12-18"`.
+  - *Next:* #1618 item 2 (choosing among several `NXdata` groups), and
+    the raw time-of-flight refusal in `### Inherited` (#1446), its wording sent to the
+    maintainer. The archive count of real reels (#1618's last item) would also test 0.25.
 
 - **2026-12-13** — the first slice merged: PR #1607 as `d8f4ad502` (closeout by a
   ghostshift runner, PR #2212). A released build can now read a NeXus/HDF5 in-situ

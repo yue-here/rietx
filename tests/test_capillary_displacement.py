@@ -386,6 +386,28 @@ def test_neglecting_it_bends_the_cell_and_only_a_rung_names_the_cause():
                 two_theta_limits=(8.0, 40.0))
 
 
+@pytest.mark.parametrize("radius", [RADIUS_MM, None])
+def test_an_offset_suggestion_names_the_radius_it_waits_for(radius):
+    """With no goniometer radius the two offsets are locked, and the report
+    still names them as the cause of a sin 2θ trend.  The rationale then says
+    which field opens them (WP-2004); with a radius stated it says nothing.
+    """
+    ins = _capillary_instrument()
+    ins.geometry.goniometer_radius_mm = radius
+    ref = rx.Refinement(_rutile(), ins)
+    ref.fit(_simulate(ALONG_TRUE, ACROSS_TRUE), plan=RefinementPlan(stages=[
+        Stage("scale_bkg", ["phases.*.scale", "instrument.background.*"]),
+        Stage("zero", ["instrument.zero_shift"]),
+    ]))
+    named = [a for a in ref.report().suggested_actions
+             if a.kind.startswith("refine_capillary_offset_")]
+    assert named
+    refinable = {row.path: row.refinable for row in ref.parameters()}
+    for action in named:
+        assert refinable[action.parameter_paths[0]] is (radius is not None)
+        assert ("goniometer_radius_mm" in action.rationale) is (radius is None)
+
+
 # ----------------------------------------------------------------------
 # real synchrotron data: what "eliminated by CA geometry" actually licenses
 # ----------------------------------------------------------------------

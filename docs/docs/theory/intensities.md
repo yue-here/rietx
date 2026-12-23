@@ -60,10 +60,11 @@ correction {cite}`kissel1990` is applied on top of it, and reaches −1.3 e at
 uranium.
 
 Absorption edges are never interpolated across, since $f''$ jumps by nearly an
-order of magnitude across one grid interval at the Fe K edge. Within
-{{ NEAR_EDGE_EV }} eV of an edge the request is refused outright, because the
-true $f''$ there is the XANES of the compound, which no atomic table knows.
-Supply measured overrides instead.
+order of magnitude across one grid interval at the Fe K edge. A wavelength
+inside the interval that holds the edge is refused. The table's values are
+returned right up to that interval, and they are unreliable within a few tens
+of eV of the edge: the true $f''$ there is the XANES of the compound, which no
+atomic table knows. Supply measured overrides there.
 
 Dispersion is applied by default. It was opt-in through v0.6, so every number
 recorded in `docs/milestones/` up to and including that milestone was measured
@@ -252,6 +253,62 @@ cannot speak about. A genuinely mobile site can also sit above the bound
 honestly, a cavity cation or a superionic sublattice being the usual cases. A
 fit past it reports `BISO_UNUSUALLY_LARGE`.
 
+### A split site or one elongated atom
+
+A site disordered over a pair of positions $\pm\mathbf{d}/2$ from a centre,
+each half carrying a displacement tensor $U$, has the same first and second
+moments of its density as one atom at the centre with
+
+```{math}
+:label: int-split-moments
+
+U_{\mathrm{one}} \;=\; U + \tfrac{1}{4}\,\mathbf{d}\,\mathbf{d}^{\mathsf{T}}
+\qquad [\text{\AA}^2,\ \text{Cartesian}]
+```
+
+{source}`rietx.report.split_site.split_site_tests`
+
+so the two descriptions differ in the structure factor only from fourth order
+{cite}`bachmann1984`. Per reflection of spacing $D$ along $\mathbf{d}$ the
+site's amplitude ratio differs from 1 by
+$\cos x - e^{-x^2/2} \approx -x^4/12$ with $x = \pi d/D$. A cluster of $k$
+images about a centre takes the mean of $R\,U R^{\mathsf{T}} +
+\boldsymbol{\delta}\boldsymbol{\delta}^{\mathsf{T}}$ over the centre's
+site-symmetry operations, $\boldsymbol{\delta}$ each image's offset. Three
+images about a 3-fold axis carry a third moment too, which no harmonic atom
+does. Read the other way, an atom whose largest principal value
+$U_\parallel$ exceeds the mean $U_\perp$ of the other two allows a static split
+of at most $d = 2\sqrt{U_\parallel - U_\perp}$, if the thermal part along the
+split is no smaller than across it. The split halves are isotropic at
+$U_\perp$, so their second moment matches the atom's exactly only when the
+tensor is uniaxial; one with three different principal values leaves a second-order difference that the
+$\Delta\chi^2$ below carries too.
+
+The information matrix of $(d^2, U_\parallel)$ is singular at $d = 0$, since
+$F$ is even in $d$, so Hamilton's test {cite}`hamilton1965` does not apply.
+`Refinement.split_site_tests` predicts instead the $\chi^2$ a refit of the
+other description would reach, by one Gauss-Newton step from the matched
+values:
+
+```{math}
+:label: int-split-delta
+
+\Delta\chi^2 \;=\; \min_{\boldsymbol{\delta}}
+\bigl\lVert \mathbf{r}_{\mathrm{alt}} + J_{\mathrm{alt}}\,\boldsymbol{\delta} \bigr\rVert^2
+\;-\; \min_{\boldsymbol{\delta}}
+\bigl\lVert \mathbf{r} + J\,\boldsymbol{\delta} \bigr\rVert^2
+```
+
+{source}`rietx.report.split_site.split_site_tests`
+
+with $\mathbf{r}$ the fit's weighted residual, $\mathbf{r}_{\mathrm{alt}}$ the
+alternative's at the matched values, and $J$ and $J_{\mathrm{alt}}$ their
+Jacobians over the parameters the fit freed. Both steps keep each parameter
+inside its bounds. The fit takes the same step as the alternative, so a
+residual the fit left unconverged is not credited to the alternative. Ordinary ADPs never show that a site is ordered
+{cite}`senn2016`, so a $\Delta\chi^2$ near zero says only that the pattern
+cannot choose.
+
 ## Anomalous scattering and the powder average
 
 With dispersion on, Friedel's law dies in a non-centrosymmetric group:
@@ -294,6 +351,52 @@ with or without anomalous scattering, but for two different reasons, and
 {eq}`int-friedel` is what keeps one representative per Laue orbit the
 *correct* thing to enumerate, not an approximation.
 
+(int-per-line)=
+### One structure factor per emission line
+
+$f'$ and $f''$ belong to a wavelength, so each emission line $l$ has a structure
+factor of its own:
+
+```{math}
+:label: int-line-f2
+
+\langle |F|^2 \rangle_l \;=\;
+\Bigl|\sum_j \bigl(f_{0,j} + f'_j(\lambda_l)\bigr) S_j\Bigr|^2
++ \Bigl|\sum_j f''_j(\lambda_l)\, S_j\Bigr|^2,
+\qquad
+S_j = \mathrm{occ}_j \sum_m T_{jm}\, e^{2\pi i \mathbf{h}\cdot\mathbf{x}_{jm}}
+```
+
+{source}`rietx.crystallography.dispersion.resolve_lines`
+
+This is {eq}`int-friedel` at each line's $f'$ and $f''$, read from the table of
+{cite}`cromer1981`.
+
+$S_j$ and $f_{0,j}$ depend on the reflection alone, so a second line costs two
+more sums and no second pass over the atoms. The two lines of a Kα doublet are
+so close that $f'$ and $f''$ hardly move, and rietx gives such a line the
+primary's $|F|^2$. The cut-off is a difference of {{ LINE_SHARE_TOL_PC }} % of
+$Z$ in $f'$ or $f''$, for any element of the phase. Sharing below it moves a phase
+scale by at most 0.4 %, which is at most 0.1 wt % of a phase fraction (0.2 where two
+phases move in opposite directions), and a
+$B_\mathrm{iso}$ by at most 0.04 Å². The round robin on PbSO₄ {cite}`hill1992`
+found the $B_\mathrm{iso}$ of its X-ray refinements to scatter by at least
+0.3 Å². The
+bound is computed over $Z$ = 3 to 98 for the six Kα doublets, alone and in six
+host structures, and for a Kβ line at 14 % of its doublet. On a simulated
+pattern with 10 000 counts in its strongest peak nothing moves by 2 esd. The
+scale of Gd₂O₃ moves by 0.9 esd on Cu Kα, that of CoO by 0.6 and that of CeO₂
+by 0.1. Past the cut-off the line gets its own.
+
+A Cu Kβ line is past it for every element heavier than silicon. Ni is the
+extreme case, since its K edge lies between Cu Kα and Cu Kβ. The first shell of
+edges above Cu Kβ is close too: the Cu K edge is only 75 eV away, and the
+compound's own near-edge structure can move $f''$ there.
+
+A structure factor per line has been verified on simulated patterns. It is not
+yet validated, because no measured pattern with a declared Kβ line is among the
+test data.
+
 ## The magnetic structure factor
 
 A neutron carries a moment, so it scatters from the *magnetisation density* of
@@ -323,6 +426,12 @@ where $\mathbf{h}$ transforms by $R^{\mathsf T}$ and a tensor by $R U
 R^{\mathsf T}$. And $p$ is in fm, the unit the bound coherent scattering
 lengths of {ref}`sec-neutron-b` are tabulated in, so $p\,\mathbf{m}$ and $b$
 are commensurable and one phase scale multiplies both contributions.
+
+The Debye-Waller factor $T_j$ is the atom's nuclear isotropic one,
+$\exp(-B_j s^2)$ with the site's $B_\mathrm{iso}$. That the spin density vibrates as the
+nuclei do is an assumption, and almost all magnetic work makes it
+{cite}`izyumov1991` (pp. 265–266). A moment on an anisotropic site is refused,
+since the orbit sum has no per-image anisotropic factor.
 
 Only the component of $\mathbf{F}_m$ perpendicular to $\mathbf{Q}$ scatters
 {cite}`halpern1939`:

@@ -14,8 +14,9 @@ The tree comes from a project built from the `fap` example, so the entries are t
 <!-- api-doc: no-exec — it creates a directory from the reader's own files -->
 ```python
 project = rx.Project.create("my_sample.rex", pattern="my_sample.xye",
-                            structure=structure, instrument=instrument)
-project.fit()
+                            structure=structure, instrument=instrument,
+                            plan="mccusker_default")
+project.fit(plan=project.doc.plan)   # the stored plan; fit() alone follows your refine flags
 project.save()
 
 project = rx.Project.open("my_sample.rex")
@@ -29,7 +30,10 @@ Its other keywords set the first settings: `mode=`, `plan=`, `two_theta_limits=`
 
 ## Opening a project
 
-`Project.open` resumes at the history head.
+`Project.open` resumes at the history head, and appends a line to `history.jsonl` saying so.
+With `read_only=True` it appends nothing, it leaves out a last history line another process is still writing, and `save`, `fit` and `run_stage` raise `io.UnsupportedOperation`, also through its `refinement`.
+`Project.read_only` says how a project was opened.
+The history verbs still move the project in memory, and nothing they do reaches the disk.
 It re-checks every binding rather than assuming it, and each failure raises with its own message, because each has a different cause and a different fix:
 
 | Refused when | Raises |
@@ -49,9 +53,78 @@ A `project.json` that fails validation raises pydantic's error before any of the
 An older release's project may spell component paths the old way in its saved plan.
 `Project.open` rewrites those paths in the text before reading it, so the plan's globs still free what they freed.
 
-Opening appends a line to the history log before any verb runs.
+Opening writes nothing.
 Every verb that changes a project writes into its directory as it runs.
-To look at a project without changing it, open a copy: `rietx gui PROJECT.rex --scratch` copies the directory byte for byte to a temporary one and opens that ([The command line](cli.md)).
+To try something without changing a project, open a copy: `rietx gui PROJECT.rex --scratch` copies the directory byte for byte to a temporary one and opens that ([The command line](cli.md)).
+
+## Who may write
+
+One program writes a project at a time.
+`rietx gui` holds a project while it is open in the window, and `Refinement.fit` and `Refinement.run_stage` hold one while they run.
+The holder leaves a file `writer.lock` in the project's directory.
+It names the program, the computer, the person and the time, and it goes when the holder lets go.
+
+`Project.open` always works.
+A verb that writes raises `ProjectInUseError` before it does anything, in two cases that `ProjectInUseError.code` tells apart:
+
+| `code` | Means | Do |
+|---|---|---|
+| `"PROJECT_IN_USE"` | another program holds the project; `ProjectInUseError.writer` says which | wait for it, or work in a copy |
+| `"PROJECT_CHANGED"` | another program has written to the project since you opened it | `Project.open` it again |
+
+The verbs that write are the fits, every edit of a parameter or a model, a checkout of another step, a tag and `Project.save`.
+To read an earlier step while somebody else holds the project, take `project.history["n0002"].state`.
+
+`writer` is a `Writer`, with the fields `program`, `pid`, `host`, `user`, `since`, `state` and `url`.
+`state` is `"running"` when the holder was found alive.
+It is `"unknown"` when the holder is on another computer, or on Windows, where a process number may have passed to another program.
+
+A crash shuts nobody out.
+rietx replaces the claim of a process that is gone.
+A claim it cannot check, such as one from another computer in a synced folder, it never removes by itself.
+The message gives the file's path, to delete when that program no longer runs.
+The second check, that the log is as long as this process left it, needs no claim, so it also stops a write over one from an older rietx.
+Two computers that each write their own copy of a synced folder can still lose a step, because neither sees the other's write in time.
+
+## A saved series
+
+The GUI saves a series in the project's `series/` folder as it is staged, and a run's answer beside it when the run ends.
+`project.json` does not change, so a project holding a series opens in a rietx that knows no series.
+
+```
+my_ramp.rex/
+    series/
+        series.json              the patterns and the walk's settings for the next run
+        data/                    each pattern file, byte for byte, one copy per distinct file
+        answer/                  the last run, replaced whole by the next
+            run.json             what that run used: the patterns, the settings, the plan, mode, limits and excluded regions
+            result.json          the answer, a SeriesResult
+            result.backward.json the second walk's answer, when the run went both ways
+            history/             one history log for each pattern, as refine_sequential writes them
+```
+
+Each pattern in `series.json` and `run.json` is recorded as the project records its own pattern: the file name, the sha256 of its bytes, a fingerprint of the numbers read from it, and the reader and its options.
+A file of several scans is stored once and named by each pattern read from it.
+`series.json` carries its own `format_version`, `"1"` in this release.
+Each history log is named after its pattern's label. So the GUI refuses a label that is not a file name on every system, or that differs from another label only in case.
+
+The answer reads without the GUI:
+
+<!-- api-doc: no-exec — it reads a project the reader made in the GUI -->
+```python
+from pathlib import Path
+
+answer = Path("my_ramp.rex/series/answer/result.json").read_text(encoding="utf-8")
+series = rx.SeriesResult.model_validate_json(answer)
+```
+
+The curves are not stored.
+The GUI recomputes a pattern's curves from its history log by replaying the node the run kept, against the file read with the run's own excluded regions.
+The status bar counts the fits recomputed for the Map graph.
+
+Opening the project in the GUI checks each pattern file's sha256, and its fingerprint when the file is first read.
+A mismatch, a document that does not validate, or a `series.json` of another major version leaves the series on disk, opens the rest of the project, and names the reason above the Series panel's Patterns list.
+A rerun writes its answer to `answer.new/` and swaps it in only when it is complete, so a crash leaves the previous answer whole.
 
 ## A project with no structure
 
@@ -65,7 +138,7 @@ project = rx.Project.create("unknown.rex", pattern="unknown.xye",
 
 Peak picking and indexing work over it, and the parameter table holds the instrument and the background.
 Both routes out of it end in a phase: index the peaks and adopt a candidate cell, or build a Le Bail scaffold from a space-group symbol and the cell parameters that setting leaves free (`rietx.schemas.structure.lebail_scaffold`).
-In the GUI it is the third answer to the wizard's structure step.
+In the GUI it is the New project dialog with its `Phases` row left empty.
 
 It cannot be refined.
 A phase reaches the pattern only through `scale × |F|² × profile`, so with no phase only the background is left to fit, and a plan run over it would converge on the background and report success.
@@ -227,6 +300,11 @@ A directory is deleted only if its name is a run id, it sits directly under the 
 
 `events.jsonl` holds every free parameter's value at every recorded evaluation, with the stage boundaries and the statistics at each.
 `snapshot.json` holds the observed, calculated and difference curves of the last finished stage, decimated for drawing, and is rewritten each stage.
+A series adds files of its own, which `rietx gui --watch` draws from.
+`series.json` lists the patterns, their axis values and their order, and `series.jsonl` gains a line of values and esds as each pattern lands.
+`series-0000.bin` and its siblings hold one pattern each with its fit, decimated as the snapshot is, and `series_result.json` is the whole `SeriesResult` at the end.
+They take about 170 kB a pattern on a laboratory pattern of 5753 points, so 17 MB for a hundred patterns.
+A series inside a project's `live/` writes no curve files.
 No pattern file is copied into a run.
 
 The decimation keeps the minimum and the maximum of every curve in each of 2000 bins, the 4000-point budget the GUI and the comparison page use too.

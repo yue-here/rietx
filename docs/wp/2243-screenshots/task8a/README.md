@@ -32,12 +32,12 @@ Yue's words: "2002: 1. shrink. 2. your call." Nothing on this page waits on a de
 
 | Light | Dark |
 |---|---|
-| <img src="q6-200-built-light.png" width="400"> | <img src="q6-200-built-dark.png" width="400"> |
+| <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2243-screenshots/task8a/q6-200-built-light.png" width="400"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2243-screenshots/task8a/q6-200-built-dark.png" width="400"> |
 
 <details><summary>The whole windows</summary>
 
-![Lines at 200 patterns, whole window, light](q6-200-built-window-light.png)
-![Lines at 200 patterns, whole window, dark](q6-200-built-window-dark.png)
+![Lines at 200 patterns, whole window, light](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2243-screenshots/task8a/q6-200-built-window-light.png)
+![Lines at 200 patterns, whole window, dark](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2243-screenshots/task8a/q6-200-built-window-dark.png)
 
 </details>
 
@@ -45,7 +45,7 @@ Yue's words: "2002: 1. shrink. 2. your call." Nothing on this page waits on a de
 
 | Light | Dark |
 |---|---|
-| <img src="s3-b-against-light.png" width="655"> | <img src="s3-b-against-dark.png" width="655"> |
+| <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2243-screenshots/task8a/s3-b-against-light.png" width="655"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2243-screenshots/task8a/s3-b-against-dark.png" width="655"> |
 
 ## Settled by Claude (no decision needed)
 
@@ -94,25 +94,25 @@ its largest step between neighbours, with the size in esd. Here cell a jumps 19.
 
 | What | Light |
 |---|---|
-| **Closed, the coordinate in the lead lane.** The pointer rests on pattern 31, and the status bar reads "T030 · 31 of 40 … Flagged failed". | <img src="s3-b-x-light.png" width="655"> |
-| **Lead lane on cell a.** The failed pattern leaves a gap, and the hatched band marks the largest step. | <img src="s3-b-value-light.png" width="655"> |
-| **Lead lane on Rwp.** Rwp climbs from pattern 21 and steps up after the transition. | <img src="s3-b-rwp-light.png" width="655"> |
-| **Under Trends, Against set to Pattern** from the strip's axis menu. Trends and the strip read pattern numbers. | <img src="s3-b-index-light.png" width="655"> |
-| **The drawer open.** The graph keeps its height, and the drawer covers its bottom. | <img src="s3-b-open-light.png" width="655"> |
+| **Closed, the coordinate in the lead lane.** The pointer rests on pattern 31, and the status bar reads "T030 · 31 of 40 … Flagged failed". | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2243-screenshots/task8a/s3-b-x-light.png" width="655"> |
+| **Lead lane on cell a.** The failed pattern leaves a gap, and the hatched band marks the largest step. | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2243-screenshots/task8a/s3-b-value-light.png" width="655"> |
+| **Lead lane on Rwp.** Rwp climbs from pattern 21 and steps up after the transition. | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2243-screenshots/task8a/s3-b-rwp-light.png" width="655"> |
+| **Under Trends, Against set to Pattern** from the strip's axis menu. Trends and the strip read pattern numbers. | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2243-screenshots/task8a/s3-b-index-light.png" width="655"> |
+| **The drawer open.** The graph keeps its height, and the drawer covers its bottom. | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2243-screenshots/task8a/s3-b-open-light.png" width="655"> |
 
 <details><summary>Dark, and the whole windows</summary>
 
 | What | Dark |
 |---|---|
-| Closed | <img src="s3-b-x-dark.png" width="655"> |
-| The drawer open | <img src="s3-b-open-dark.png" width="655"> |
+| Closed | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2243-screenshots/task8a/s3-b-x-dark.png" width="655"> |
+| The drawer open | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2243-screenshots/task8a/s3-b-open-dark.png" width="655"> |
 
-![Closed, whole window, light](s3-b-x-window-light.png)
-![Closed, whole window, dark](s3-b-x-window-dark.png)
-![Open, whole window, light](s3-b-open-window-light.png)
-![Open, whole window, dark](s3-b-open-window-dark.png)
-![Under Trends, whole window, light](s3-b-trends-index-window-light.png)
-![Under the Map, whole window, light](s3-b-map-window-light.png)
+![Closed, whole window, light](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2243-screenshots/task8a/s3-b-x-window-light.png)
+![Closed, whole window, dark](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2243-screenshots/task8a/s3-b-x-window-dark.png)
+![Open, whole window, light](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2243-screenshots/task8a/s3-b-open-window-light.png)
+![Open, whole window, dark](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2243-screenshots/task8a/s3-b-open-window-dark.png)
+![Under Trends, whole window, light](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2243-screenshots/task8a/s3-b-trends-index-window-light.png)
+![Under the Map, whole window, light](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2243-screenshots/task8a/s3-b-map-window-light.png)
 
 </details>
 
@@ -130,10 +130,10 @@ therefore stays visible.
 
 | What | Light |
 |---|---|
-| 2000 patterns, closed | <img src="s3-d2000-light.png" width="655"> |
-| 2000 patterns, the drawer open | <img src="s3-d2000-open-light.png" width="655"> |
-| 10 000 patterns, closed | <img src="s3-d10000-light.png" width="655"> |
-| 10 000 patterns, the drawer open | <img src="s3-d10000-open-light.png" width="655"> |
+| 2000 patterns, closed | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2243-screenshots/task8a/s3-d2000-light.png" width="655"> |
+| 2000 patterns, the drawer open | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2243-screenshots/task8a/s3-d2000-open-light.png" width="655"> |
+| 10 000 patterns, closed | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2243-screenshots/task8a/s3-d10000-light.png" width="655"> |
+| 10 000 patterns, the drawer open | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2243-screenshots/task8a/s3-d10000-open-light.png" width="655"> |
 
 How long one pointer move takes, from the move until the strip and the status bar have
 redrawn. Script time in Chromium on this Mac, the median and the largest of 30 moves, as
@@ -150,13 +150,13 @@ the range over three runs. A frame at 60 Hz has 16.7 ms, so every case fits in o
 
 | What | Dark |
 |---|---|
-| 2000, closed | <img src="s3-d2000-dark.png" width="655"> |
-| 2000, open | <img src="s3-d2000-open-dark.png" width="655"> |
-| 10 000, closed | <img src="s3-d10000-dark.png" width="655"> |
-| 10 000, open | <img src="s3-d10000-open-dark.png" width="655"> |
+| 2000, closed | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2243-screenshots/task8a/s3-d2000-dark.png" width="655"> |
+| 2000, open | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2243-screenshots/task8a/s3-d2000-open-dark.png" width="655"> |
+| 10 000, closed | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2243-screenshots/task8a/s3-d10000-dark.png" width="655"> |
+| 10 000, open | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2243-screenshots/task8a/s3-d10000-open-dark.png" width="655"> |
 
-![2000, open, whole window](s3-d2000-open-window-light.png)
-![10 000, open, whole window](s3-d10000-open-window-light.png)
+![2000, open, whole window](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2243-screenshots/task8a/s3-d2000-open-window-light.png)
+![10 000, open, whole window](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2243-screenshots/task8a/s3-d10000-open-window-light.png)
 
 </details>
 
@@ -185,12 +185,12 @@ new.
 
 | Light | Dark |
 |---|---|
-| <img src="q11-withheld-light.png" width="400"> | <img src="q11-withheld-dark.png" width="400"> |
+| <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2243-screenshots/task8a/q11-withheld-light.png" width="400"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2243-screenshots/task8a/q11-withheld-dark.png" width="400"> |
 
 <details><summary>Whole windows</summary>
 
-![Q11, whole window, light](q11-withheld-window-light.png)
-![Q11, whole window, dark](q11-withheld-window-dark.png)
+![Q11, whole window, light](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2243-screenshots/task8a/q11-withheld-window-light.png)
+![Q11, whole window, dark](https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2243-screenshots/task8a/q11-withheld-window-dark.png)
 
 </details>
 
@@ -205,14 +205,14 @@ against temperature; only the inks changed.
 
 | Before | After |
 |---|---|
-| <img src="q5-before-light.png" width="400"> | <img src="q5-after-light.png" width="400"> |
+| <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2243-screenshots/task8a/q5-before-light.png" width="400"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2243-screenshots/task8a/q5-after-light.png" width="400"> |
 
 **Q6. Lines stop short of the markers.** With Lines on, each segment ends 3 px short of the
 marker at either end. The first walk is solid and the second dashed, as before.
 
 | Before | After |
 |---|---|
-| <img src="q6-before-light.png" width="400"> | <img src="q6-lines-light.png" width="400"> |
+| <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2243-screenshots/task8a/q6-before-light.png" width="400"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2243-screenshots/task8a/q6-lines-light.png" width="400"> |
 
 **Q8 (B), and Q7's warning.** More settings quotes the project's 2θ range and excluded
 regions, read-only, with "Edit in Refinement" beneath. The link opens the Refinement
@@ -222,12 +222,12 @@ counts.
 
 | Patterns step | After the link |
 |---|---|
-| <img src="q78-patterns-light.png" width="400"> | <img src="q78-refinement-light.png" width="400"> |
+| <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2243-screenshots/task8a/q78-patterns-light.png" width="400"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2243-screenshots/task8a/q78-refinement-light.png" width="400"> |
 
 <details><summary>Dark</summary>
 
 | Q5 before | Q5 after | Q6 before | Q6 after | Q8 and Q7 |
 |---|---|---|---|---|
-| <img src="q5-before-dark.png" width="200"> | <img src="q5-after-dark.png" width="200"> | <img src="q6-before-dark.png" width="200"> | <img src="q6-lines-dark.png" width="200"> | <img src="q78-patterns-dark.png" width="200"> |
+| <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2243-screenshots/task8a/q5-before-dark.png" width="200"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2243-screenshots/task8a/q5-after-dark.png" width="200"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2243-screenshots/task8a/q6-before-dark.png" width="200"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2243-screenshots/task8a/q6-lines-dark.png" width="200"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2243-screenshots/task8a/q78-patterns-dark.png" width="200"> |
 
 </details>

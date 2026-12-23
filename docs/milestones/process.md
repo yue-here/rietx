@@ -2105,6 +2105,10 @@ lanes, the ten trial sessions first:
 | 2026-11-12 | d64d4e39 | 2 | 0 | 0K | 9 | 19K | 1.44 | 0 / 0 | -0.72 | -3% |
 | 2026-11-13 | 3f3ab8ac | 1 | 4 | 0K | 5 | 6K | 1.00 | 1 / 0 | +0.28 | +5% |
 | 2026-11-21 | 58fcb0cd | 4 | 0 | 0K | 4 | 7K | 0.75 | 0 / 0 | +2.33 | +14% |
+| 2026-12-15 | e62fee0f | 1 | 0 | 0K | 6 | 19K | 2.31 | 0 / 0 | +3.41 | +19% |
+| 2026-12-15 | ec4c08dc | 2 | 2 | 0K | 9 | 15K | 2.34 | 1 / 0 | +3.80 | +13% |
+| 2026-12-17 | d4c4b3a8 | 1 | 0 | 0K | 27 | 0K | 3.42 | 1 / 0 | +1.30 | +5% |
+| 2026-12-20 | 94e7d797 | 2 | 1 | 1K | 12 | 24K | 3.26 | 0 / 0 | +4.17 | +13% |
 
 Session 38257a74 (WP-1523) resumed its one lane by `SendMessage` with a
 revised design after the first report. The tool counts that as no redo, and the
@@ -2209,3 +2213,73 @@ only the Edit-family tools, so a fix written through Bash reads 0 (f69c397c's
 note above). And the review
 findings are the only evidence on whether lane code is as good as the main
 session's.
+
+## A subagent with a short tool list
+
+Measured 2026-12-21 on the maintainer's Mac. `.claude/agents/worker.md` lists ten tools: Bash,
+Read, Edit, Write, Skill, Agent, Monitor, TaskStop, WebSearch and WebFetch. Two ghostshift
+runners have since used it (Result, below). `/wp-start` step 6c keeps `general-purpose` for lanes
+(maintainer, 2026-12-21). The type's description tells a session not to pick it unasked.
+
+**First-request context**, in tokens. The command-line rows are one run each, from a fresh
+`claude -p` session. The desktop row is the median over the 30 days before.
+
+| agent | where | Haiku 5.5 | Opus 5.5 |
+|---|---|---|---|
+| Bash, Read, Edit, Write | command line | 52.9K | |
+| the same and Skill | command line | 62.7K | |
+| `worker` without its web tools | command line | 67.9K | 67.8K |
+| `worker` | command line | 68.8K | 68.8K |
+| `worker` and SendMessage | command line | 70.7K | 70.7K |
+| general-purpose without connectors (`disallowedTools: mcp__*`) | command line | 79.4K | |
+| general-purpose | command line | 83.7K | 82.9K |
+| general-purpose, 795 agents, all models | desktop app | | 95.1K |
+
+An allowlist leaves connector tools out, so the size should carry over to the desktop app:
+`decision-check` started at 53.4K on the command line against a desktop median of 55.5K,
+dispatch prompt included. The trial confirmed it for `worker` (Result, below).
+
+**Who it covers.** Of 795 general-purpose agents in those 30 days, 777 used no tool outside the
+list, leaving out ToolSearch and the app's progress tools. Of 345 runners and lanes, 334 did.
+Ten of the other eleven used SendMessage. The web tools are in because 15 runners and lanes
+searched mid-task, and they add about 1K.
+
+**What it would save, estimated.** 26K tokens a request against the desktop median, over those
+777 agents' 47 380 requests, is about $350 of a $6 290 month at list prices (5.6 %).
+
+**What was tried.** On Opus, one worker wrote and edited files, loaded a skill and used a
+subagent. A second ran a test file in the background and was woken by its notification. On
+Haiku, WebSearch and WebFetch both returned results. On Opus again, one ran in its own
+worktree (`isolation: "worktree"`) and answered a later message with its context intact, as a
+shift's pause and resume need. The cost of a runner spans $1.40 to $16.70 (p10 to p90, 335
+runners), so a trial of one or two can show a missing tool and cannot show a saving.
+
+**Result, 2026-12-22.** The trial passes. Two ordinary WP runners of one shift ran as `worker`
+from the desktop app, each in its own worktree. Their launch and brief were otherwise unchanged.
+Both finished, neither lacked a tool, and nothing in CI or review traces back to the shorter list.
+
+| | WP-2345, PR #2460 | WP-2383, PR #2465 |
+|---|---|---|
+| first request | 70.1K | 70.3K |
+| peak context | 365K | 278K |
+| requests | 81 | 60 |
+| cost | $13.75 | $9.87 |
+| tools used | Bash, Skill, Agent, Monitor, TaskStop, WebSearch, WebFetch | Bash, Skill |
+| CI | green in all 6 runs that were not cancelled | green |
+| review | replaced one threshold with a reported field | found one defect, fixed |
+
+The costs are at `session_usage.py`'s Opus prices and leave out each runner's own subagents. A
+blind check the shift lead ran after WP-2383 overruled one of that runner's calls, which goes to
+Mike.
+
+Two ordinary runners in the same shift started at 94.9K and 94.8K, so the smaller start carries
+over to the desktop app. Two runs cannot show a saving, and none is claimed. The figure above
+stays an estimate.
+
+The first launch failed because the type was "not found". The desktop app loads agent types from
+the main checkout, which was 59 commits behind `main`. Once that checkout was updated, the type
+appeared in the same session.
+
+The maintainer ruled on 2026-12-21 when a shift uses it. `worker` takes an ordinary WP whose
+checklist needs no browser, no connector and no back-and-forth with a subagent. Every other
+runner is launched without a type.

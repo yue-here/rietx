@@ -1,9 +1,9 @@
 # WP-1317 — scrub the series along its own trace
 
-Milestone: unscheduled · Status: 🔄 2026-11-04 — trace and scrubbing landed; the annotations ruling and the screenshots (#1397) left
+Milestone: unscheduled · Status: 🔄 2026-12-22 — trace and scrubbing landed, and WP-2243 redesigned them into the rebuilt GUI; the annotations ruling and the screenshots (#1397) left
 Track: Render what the fit already knows
 Depends on: —
-Priority: P3 2026-09-23 — a view over what the series already knows
+Priority: P3 2026-12-19 — a view over what the series already knows; the annotations' home exists since WP-2376 closed, and their form waits on the maintainer
 
 ## Goal
 
@@ -53,6 +53,11 @@ screenshots come from `docs/manual/make_screenshots.py`.
 
 ### Inherited
 
+- **2026-12-17, from WP-2376 tasks 2-5 (PR #2317).** The saved series exists once that PR
+  merges: Yue ruled the `series/` folder on 2026-12-17, and `series/series.json` (its own
+  `format_version` "1", `src/rietx/gui/series_store.py`) is where GUI-only annotations would
+  be one more list. Adding one is a stored-format change, so it bumps that version and comes
+  to Yue. Whether they are a library field or GUI-only stays this WP's question.
 - **2026-11-22, from the issue triage (#133, #141): both issues' asks have
   landed, so the round's batch proposes closing them now.** Checked at
   `f590981ab`. #133 asked for a trace on the experiment's own axis with the
@@ -262,6 +267,15 @@ manual partition is green with the new chapter.
 The shipping PR carries `Closes #133` — and `Closes #141` if that issue is
 still open, since its surviving residual lands here.
 
+## Rulings
+
+**2026-12-13, Yue, on PR #1786** (Mike's follow-ups to #1395, its item 1). That PR makes
+`SeriesResult` refuse two patterns under one name, whether the result is built or loaded. A
+saved series whose two patterns share one name therefore fails to load, where before it
+loaded. The standing ruling of 2026-11-03 says old files must always open
+(`docs/rulings.md`). Ruled by Yue, 2026-12-13: "accept the refusal; nobody keeps such a
+file." Whether it is a precedent for other stored files was not said.
+
 ## References
 
 - Issues #133 and #141 — the motion, the measurements, and the vocabulary
@@ -272,6 +286,34 @@ still open, since its surviving residual lands here.
 - `gui/CLAUDE.md` — the panel, route and manual-partition rules.
 
 ## Handover log
+
+- **2026-12-23** — PR #2365 merged as `73fb5dcf5`: GUI graphs read their colours from the theme
+  with no literal fallback, so a drifted copy can no longer be drawn. No colour changes on screen.
+  Entry from the 2026-12-23 merge round, docs only. It replaces the "Open PR" line of the entry
+  below. *Next:* unchanged, that entry's two items.
+
+- **2026-12-22** — a repair (ghostshift runner, close-only PR #2491). The log stopped at
+  2026-11-22, so the session-start scan flagged this WP. The entry below reconstructs what
+  merged since. This repair changed the Status line, the two entries and the WP index. Tasks 4
+  and 5 stay open.
+  *What moved outside this WP, checked at `d3ee6cddd`.* The panel this WP built is gone.
+  WP-2243 (PR #2294, closed 2026-12-16) redesigned the scrubbing into the rebuilt GUI as a strip
+  under the series graphs (`gui/src/next/SeriesStrip.svelte`). The swap to that GUI (WP-2378,
+  PR #2369, merged 2026-12-19) deleted `gui/src/panels/Series.svelte`. The strip reads this WP's
+  `trace` key and `TRACE_VOCABULARY`. By grep, no GUI file calls `rxplot.trace` any more.
+  Issues #133 and #141 closed on 2026-11-22, so § Acceptance's closing sentence is void.
+  *Open PR:* #2365, Mike's follow-ups to #1786 (GUI colour reads lose their literal
+  fallbacks). It has no review yet, and this repair did not review it.
+  *Next:* (1) the maintainer's ruling on external annotations: a library field, or a list in the
+  saved series' own file (`### Inherited`, 2026-12-17). (2) #1397's screenshots, now of the
+  strip: `docs/docs/make_screenshots.py` still has no series phase, and the swap retook no series shot.
+
+- **2026-12-13** — (reconstructed post hoc, from `git log --stat` and the PRs; dated by the
+  ruling's commit.) Yue accepted that a saved series with two patterns under one name no longer
+  loads. `56f36a268` recorded the ruling in § Rulings, and PR #2215 carried it to `main` on
+  2026-12-17. The refusal itself came with PR #1786, the three follow-ups the 2026-11-22 entry
+  describes, merged on 2026-12-15 as `619a3033d`. Between that entry and the merge, its branch
+  took merges of `main`, rebuilds of the GUI bundle and moves of its schema note to 0.63.
 
 - **2026-11-22** — the three follow-ups from #1395's review. A series can no
   longer give two patterns one name, so a trace mark lands on the pattern its

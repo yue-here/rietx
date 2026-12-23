@@ -104,6 +104,20 @@ approval. Candidates, from what rietx already has:
 
 ### Inherited
 
+- **2026-12-16, from WP-2351: Pawley's off-data ridge biases a phase's strongest line
+  once the range end cuts it, with or without a tail.** On `docs/wp/2351-measure/`'s
+  synthetic three-phase Cu Kα pattern (30-60°, `pawley_default`, no tail drawn or
+  modelled), fluorite (2 2 0) at 47.0° is that phase's strongest line in range. On the
+  whole range it fits at 1612 (5.7); cut 0.05, 0.15, 0.30 and 0.50° below it, it comes
+  back as 1491 (65), 40 (3.1), 8.3 (13) and 1.2 (8.7): `ridge_reach.py untailed fluorite`,
+  output in its docstring. With the ridge off (the tailed arm) it stays within 1.2 esd. A
+  corundum line, whose phase keeps its strongest line on the data, stays within 1.3 esd.
+  The ridge's width s is the phase's largest *on-data* intensity, which falls when that
+  line leaves. The esd then claims a precision the data do not hold, against
+  `CompiledModel.build_pawley_restraint`'s docstring. At the 0.15° cut the line is still
+  flagged on the data and lands at 40 (3.1), a cause not traced. Same range-end
+  reflection as this WP's, on the Pawley path rather than the window: trace both,
+  pin the bias in a test beside `tests/test_pawley.py`'s off-data tests, and fix or flag it.
 - **2026-12-04, from the funnel pass (Claude): the blocking PbSO₄ question is
   withdrawn as stale.** Settled by Claude under a fact of the tree, checked
   blind (agreed, a clear call). The question named
@@ -164,6 +178,24 @@ green, with the default Le Bail fit of pattern 2 within 1 esd of the truth
 and the carried Pawley chain within 0.1 esd of its closing-stage answer.
 
 ## Handover log
+
+- **2026-12-20** — the decision funnel (a ghostshift runner, docs only, PR #2432), on draft
+  PR #1843. Its open question was the PbSO₄ extinction screen: under option B the screen named
+  P c - a at a 1 %-short cell where main abstained, so accepting B looked like amending
+  WP-2076's ruled abstention. *The premise is stale.* Since WP-2062 (`ec39928cd`, 2026-12-02)
+  the screen fits Pawley only (`SCREEN_MODE = "pawley"`, `src/rietx/indexing/extinction.py:962`,
+  used at `:1045`, `:1110` and `:1317`), and option B acts only in Le Bail mode, so it can no
+  longer move the screen. Main's rewritten test
+  (`tests/test_extinction_gate.py:467`) has the Pawley prefit bring the cell back within
+  0.014 % and the screen abstain. What is left on the PR (the triclinic `nudged` start in
+  `test_cell_runaway_safety.py:1104`, the two weak judge verdicts on the Pawley constants the
+  step borrows) falls under Yue's 2026-12-12 delegation, "Your call on all le bail stuff":
+  *settled by Claude under that delegation*, each to be settled with a blind check when the PR
+  is rebased. One caveat for that session: B's step also runs in the Le Bail probe every
+  Rietveld report runs (`report/layer0.lebail_gap`), so it can move a Rietveld report's
+  Layer 0 reading. That is reader output, settled in the PR with a blind check (delegation of
+  2026-11-22). The defect is still live on main. Next: rebase #1843 (about 4 400 commits
+  behind) and re-measure every number against current main.
 
 - **2026-11-19** — created from WP-2222's follow-ups. No open WP owns the
   window at a range end: WP-2075 reports a straddling reflection and changes

@@ -374,11 +374,11 @@ they were built from. Their licence texts ship in the wheel and sdist as
 ## Fonts the manual and the GUI serve
 
 The manual carries its two faces rather than loading them from a font service
-(WP-2021), so they are redistributed: in the repository, on rietx.org and in the
-sdist, which carries `docs/`. Both are unmodified Fontsource 5.3.0 builds, from
-npm, under `docs/docs/_static/fonts/`, each with its licence text beside it as
-the OFL requires. The landing page loads the same two faces from Google Fonts
-and redistributes nothing.
+(WP-2021), so they are redistributed: in the repository and on rietx.org. Both
+are unmodified Fontsource 5.3.0 builds, from npm, under
+`docs/docs/_static/fonts/`, each with its licence text beside it as the OFL
+requires. The landing page loads the same two faces from Google Fonts and
+redistributes nothing.
 
 The rebuilt GUI (`/next`, WP-2215) serves the same files, byte for byte, and a
 Greek-only subset of IBM Plex Sans for the Greek letters Instrument Sans lacks.

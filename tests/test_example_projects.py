@@ -6,9 +6,8 @@ for the GUI's empty state.
 
 Nothing here fits anything: a build is a :meth:`Project.create`, so the whole
 suite is milliseconds and carries no ``slow`` mark.  What it asserts is that
-each project records the protocol its standard declares — a project whose plan
-or excluded regions quietly differed would put a user's first refinement on a
-protocol no acceptance suite measures.
+each project records the model, limits and exclusions its standard declares, and
+that it opens on a preset, as a new project does (WP-2341).
 """
 
 from __future__ import annotations
@@ -26,7 +25,6 @@ from rietx.examples import (
     examples_dir,
     list_examples,
 )
-from rietx.schemas.plan import CLOSING_WINDOW_TOL, PlanSpec
 from rietx.viz.compare import STANDARD_BY_KEY
 
 EXAMPLES = list_examples()
@@ -130,19 +128,27 @@ def test_an_example_records_the_protocol_its_standard_declares(name, tmp_path):
     assert project.doc.two_theta_limits == inputs.two_theta_limits
     assert [tuple(r) for r in project.doc.excluded_regions] == \
            [tuple(r) for r in inputs.data.excluded_regions]
-    # every plan field the standard's, bar the closing stage: a first fit runs
-    # the package default there, and the standard declares its suite's (WP-2036)
-    got = project.doc.plan.model_dump()
-    want = PlanSpec.from_plan(inputs.plan).model_dump()
-    assert want["closing_window_tol"] == CLOSING_WINDOW_TOL
-    assert got.pop("closing_window_tol") == rx.RefinementPlan(stages=[]).closing_window_tol
-    want.pop("closing_window_tol")
-    assert got == want
-
     # the reader *call*, not merely the bytes: a pdCIF with a _meas and a _calc
     # block is a different pattern depending on `block`
     assert dict(project.data_ref.options) == dict(
         STANDARD_BY_KEY[name].reader_options)
+
+
+@pytest.mark.parametrize("name", NAMES)
+def test_an_example_opens_on_a_preset(name, tmp_path):
+    """Nobody has planned a project on its first open, so the window names a
+    preset and never "this project's plan" (the maintainer, 2026-12-23)."""
+    from rietx.gui.session import GuiSession
+
+    path = build_example(name, tmp_path).path
+    session = GuiSession(state_dir=tmp_path / "state")
+    try:
+        session.project_open({"path": str(path)})
+        plan = session.plan()
+        assert not plan["selected"]
+        assert plan["preset"] == "mccusker_default"
+    finally:
+        session.close()
 
 
 @pytest.mark.parametrize("name", NAMES)

@@ -32,7 +32,7 @@ from tests.test_coordinates import make_rutile
 OUT = Path(__file__).parent / "output"
 
 
-def _po(axis, r, *, vary=False):
+def _po(axis, r, *, vary=None):
     return PreferredOrientation(
         axis=axis, r=Parameter(value=r, vary=vary, min=0.0, transform="softplus"))
 
@@ -50,7 +50,7 @@ def test_po_defaults_off_and_round_trips():
     r = phase.preferred_orientation.r
     # min is MARCH_R_MIN, not 0.0: the March factor divides by r
     # (WP-1028 §(e)); no ceiling since WP-2002
-    assert r.value == 1.0 and r.vary is False
+    assert r.value == 1.0 and r.vary is None  # left to the plan (WP-2341)
     assert (r.min, r.max) == (MARCH_R_MIN, np.inf)
 
     phase.preferred_orientation.r.value = 0.8
@@ -129,6 +129,26 @@ def test_cos2_alpha_orthogonal_known():
     members = np.array([[1, 0, 0], [0, 0, 1], [1, 0, 1]])
     c2 = cos2_alpha(members, np.array([0, 0, 1]), gstar)
     assert c2 == pytest.approx([0.0, 1.0, 0.5])
+
+
+def test_on_axis_cos2_stays_in_the_unit_interval_and_the_floor_is_finite():
+    """cos²α is clamped to [0, 1], so the March factor at the floor is finite on the axis.
+
+    On an orthorhombic MoO₃ cell (a 3.962, b 13.858, c 3.697 Å) the multiples
+    of (001) and (100) round to cos²α = 1 + 2.2e-16 unclamped; at r =
+    MARCH_R_MIN the bracket's sin²α/r term is then −2.2e-10, larger than r²·cos²α
+    = 1e-12, and the factor is NaN (WP-2018 C29, Q18).  On the axis the factor
+    is r⁻³.
+    """
+    gstar = np.diag([1.0 / 3.962**2, 1.0 / 13.858**2, 1.0 / 3.697**2])
+    for axis in ([0, 0, 1], [1, 0, 0]):
+        ax = np.array(axis)
+        members = np.array([k * ax for k in (*range(1, 12), *range(-11, 0))])
+        c2 = np.asarray(cos2_alpha(members, ax, gstar))
+        assert np.all((c2 >= 0.0) & (c2 <= 1.0))
+        term = np.asarray(march_term(c2, MARCH_R_MIN))
+        assert np.all(np.isfinite(term))
+        assert term == pytest.approx(MARCH_R_MIN ** -3, rel=1e-6)
 
 
 def test_march_term_derivative_matches_fd():
@@ -336,7 +356,7 @@ def test_injected_po_is_recovered_within_esds():
 
     s = make_rutile()
     s.phases[0].scale.value = 3e-2
-    s.phases[0].preferred_orientation = _po(axis, 1.0, vary=False)  # starts at identity
+    s.phases[0].preferred_orientation = _po(axis, 1.0)  # starts at identity
     ins = Instrument.debye_scherrer(wavelength=1.5406)
     ins.profile.w.value = 8e-3
     ref = Refinement(s, ins, history=False)
@@ -370,7 +390,7 @@ def test_a_texture_below_the_old_floor_is_accepted_and_refines():
     pattern = _synthesize_textured_rutile(axis, r_true)
     s = make_rutile()
     s.phases[0].scale.value = 3e-2
-    s.phases[0].preferred_orientation = _po(axis, 1.0, vary=False)
+    s.phases[0].preferred_orientation = _po(axis, 1.0)
     ins = Instrument.debye_scherrer(wavelength=1.5406)
     ins.profile.w.value = 8e-3
     result = Refinement(s, ins, history=False).fit(pattern, plan=_po_plan(with_po=True))

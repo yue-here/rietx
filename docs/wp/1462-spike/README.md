@@ -73,7 +73,8 @@ Chromium runs headless on SwiftShader, a CPU rasteriser, and its timings
 measure that. The machine was shared with other sessions, so compare runs
 taken side by side and quote ranges.
 
-The six kept screenshots are the ones the WP cites. `nac-rings.png` is NAC
+The six kept screenshots are the ones the WP cites. They are
+[at commit `e642fc5b2`](https://github.com/yue-here/rietx/tree/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/1462-spike/shots). `nac-rings.png` is NAC
 at 2.5× exaggeration, and `engines-nac.png` is the same view in Chromium,
 Firefox and WebKit. `lab6-dpr1-edges.png` is a 3× nearest-neighbour crop at
 devicePixelRatio 1, showing the unsmoothed outlines D7 is about.

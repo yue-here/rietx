@@ -31,6 +31,7 @@ vi.mock("../api", async (original) => ({
   },
 }));
 
+import { frames } from "../test-gl3d";
 import { structureReadout, structureValues } from "./structure";
 import Structure from "./Structure.svelte";
 
@@ -112,6 +113,58 @@ describe("the Structure graph", () => {
     (ti as HTMLButtonElement).click();
     flushSync();
     expect(ti.getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("sets the polyhedra apart from the species, their switch a box (round 3, item 8)", async () => {
+    show({});
+    await settle(() => !!document.querySelector(".key .polys"));
+    const group = document.querySelector<HTMLElement>('.key [role="group"][aria-label="Polyhedra"]')!;
+    // the species stay outside the group, and the group holds the box and
+    // one switch per formula
+    const outside = [...document.querySelectorAll('.key [aria-label="Atoms"] > .entry')]
+      .map((b) => b.textContent!.trim());
+    expect(outside).toEqual(expect.arrayContaining(["Ti", "O"]));
+    expect(outside).not.toContain("Polyhedra");
+    const box = group.querySelector<HTMLInputElement>('label input[type="checkbox"]')!;
+    expect(box.closest("label")!.textContent!.trim()).toBe("Polyhedra");
+    expect(box.checked).toBe(true);
+    const formulas = [...group.querySelectorAll<HTMLButtonElement>("button.entry")];
+    expect(formulas.length).toBeGreaterThan(0);
+    expect(formulas.every((b) => !b.disabled)).toBe(true);
+    // unticking the box greys every formula's switch, and ticking brings them back
+    box.click();
+    flushSync();
+    expect(box.checked).toBe(false);
+    expect(formulas.every((b) => b.disabled)).toBe(true);
+    box.click();
+    flushSync();
+    expect(formulas.every((b) => !b.disabled)).toBe(true);
+  });
+
+  it("switches the atoms off and leaves the bonds and polyhedra drawn (Yue, 2026-12-18)", async () => {
+    // "structure viewer: are the atoms toggle-able? aside from balls or
+    // ellipsoids, we should also be able to switch them on/off."
+    show({});
+    await settle(() => !!document.querySelector(".key") && frames.length > 0);
+    const group = document.querySelector<HTMLElement>('.key [role="group"][aria-label="Atoms"]')!;
+    const box = group.querySelector<HTMLInputElement>('label input[type="checkbox"]')!;
+    // the box heads the species, as Polyhedra heads its group
+    expect(group.firstElementChild!.textContent!.trim()).toBe("Atoms");
+    expect([...group.querySelectorAll("button.entry")].map((b) => b.textContent!.trim()))
+      .toEqual(expect.arrayContaining(["Ti", "O"]));
+    expect(box.checked).toBe(true);
+    const before = frames.at(-1)!.scene;
+    expect(before.atoms.length).toBeGreaterThan(0);
+    // rutile draws its TiO₆ polyhedra by default, so they stand for what stays
+    expect(before.faces.length).toBeGreaterThan(0);
+    box.click();
+    await settle(() => frames.at(-1)!.scene.atoms.length === 0);
+    const after = frames.at(-1)!.scene;
+    expect(after.halves).toEqual(before.halves);
+    expect(after.faces).toEqual(before.faces);
+    expect(after.lines).toEqual(before.lines);
+    box.click();
+    await settle(() => frames.at(-1)!.scene.atoms.length === before.atoms.length);
   });
 });
 

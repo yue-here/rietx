@@ -176,6 +176,19 @@ def test_the_record_width_is_half_the_exp_evidence(tmp_path):
         identify_project_format(_write(tmp_path, "narrow.EXP", EXP_WRONG_WIDTH))
 
 
+@pytest.mark.parametrize("edit", [lambda c: c.rstrip() + b"\r\n",
+                                  lambda c: c.rstrip(b"\r\n") + b" \r\n"])
+def test_an_uneven_card_deep_in_an_exp_does_not_unclaim_the_file(tmp_path, edit):
+    """One card trimmed or padded by an editor past the opening cards.  The
+    card reader takes a short or long card, so the sniff must not decline it."""
+    cards = (Path(__file__).parent / "data" / "FAP.EXP").read_bytes().splitlines(keepends=True)
+    at = next(i for i in range(60, len(cards)) if cards[i].endswith(b" \r\n"))
+    cards[at] = edit(cards[at])
+    path = tmp_path / "edited.EXP"
+    path.write_bytes(b"".join(cards))
+    assert read_project_model(path).format.name == "gsas_exp"
+
+
 def test_a_gsas_instrument_file_is_not_claimed_as_a_refinement(tmp_path):
     """``.PRM`` is 80-column GSAS too, and belongs to a different reader.
 
@@ -270,7 +283,8 @@ def test_read_project_model_tags_the_answer_with_its_format(tmp_path):
     assert [p.name for p in structure.phases] == ["Trirutile"]
     # the file's own refine flags crossed, decoded out of the codewords — the
     # half nobody can reconstruct from a CIF plus a pattern
-    assert structure.phases[0].scale.vary is True
+    # WP-2341 B2: the reader carries the file's flag again
+    assert structure.phases[0].scale.vary is None
 
 
 def test_the_inp_reader_reports_its_repairs_at_read(tmp_path):
@@ -285,8 +299,8 @@ def test_the_inp_reader_reports_its_repairs_at_read(tmp_path):
     assert model.stated.r_wp == pytest.approx(9.73)
     structure = model.to_structure()
     assert [p.name for p in structure.phases] == ["corundum"]
-    # the file's own refine flags crossed, which is the payload this WP is about
-    assert structure.phases[0].cell.a.vary is True
+    # WP-2341 B2: the reader carries the file's flag again
+    assert structure.phases[0].cell.a.vary is None
 
 
 def test_the_reads_reports_are_on_the_answer_whether_or_not_a_list_was_passed(tmp_path):
@@ -498,16 +512,26 @@ def test_the_order_is_strongest_evidence_first():
     assert "COMM" in PROJECT_FORMATS[text.index("fullprof_pcr")].sniff
 
 
-def test_the_sniff_budgets_differ_by_kind_not_by_taste():
-    """A first-line test needs ``HEAD_BYTES``; a keyword scan needs more.
+def test_the_pcr_sniff_states_the_count_its_matcher_tests():
+    """``capabilities()`` quotes the ``sniff`` string, and the matcher counts
+    ``len(fullprof._CONTROL_FIELDS)`` integers, so the string is built from
+    the same tuple rather than spelled by hand (#2189 review, follow-up 2)."""
+    from rietx.io.projects import fullprof
+    sniff = next(f for f in PROJECT_FORMATS if f.name == "fullprof_pcr").sniff
+    assert f"the {len(fullprof._CONTROL_FIELDS)}-integer control line" in sniff
 
-    The ``.inp`` budget is the only one asked for by name in this package, so
-    the reason is worth pinning: a ``.inp`` has no required opening, and its
-    first block opener sits behind whatever preamble the author wrote.
-    """
+
+def test_a_topas_opener_behind_a_long_preamble_is_still_claimed(tmp_path):
+    """A ``.inp`` has no required opening, and its first block opener sits
+    behind whatever preamble the author wrote.  The one sniff window holds a
+    preamble of 32 kB (WP-2006 Ruling 19), which once needed its own budget."""
     from rietx.io.formats.base import HEAD_BYTES
 
-    assert registry.INP_SNIFF_BYTES > HEAD_BYTES
+    preamble = "' a comment line the author wrote, padded to a fixed width\n" * 550
+    assert 30_000 < len(preamble) < HEAD_BYTES
+    path = tmp_path / "long.inp"
+    path.write_text(preamble + "xdd data.xy\n", encoding="utf-8")
+    assert registry.identify_project_format(path).name == "topas_inp"
 
 
 def test_the_three_readers_left_out_are_left_out_on_purpose():

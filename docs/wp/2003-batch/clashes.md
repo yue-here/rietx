@@ -43,7 +43,7 @@ the reported esd (Bérar-Lelann f included) unless it says "plain". Wall clock i
 | X11 | Carry policy × width twin hold | Yes (carry first, hold second) | Yes: the strict xfail | Yes: mean Rwp +0.0026 (values not measured) | C9 | Measure QPA against weighed before ruling `carry`. Candidate design: hold the twins for the chain at pattern 0's instrument-only value |
 | X12 | Closing stage × path dependence | No | Yes: thermal, jump, trigger, `direction="both"` | No: no flag appears or vanishes; the gaps shrink | C5, C9 | No interaction that moves a flag, shown on three synthetic families. CPD not run |
 | X13 | B7 (`intermediate_ftol`) along a chain | Yes (it stops the warm stage before the closing stage) | Yes: thermal, jump, trigger; CPD on `main` (`cpd-ftolnone`) | ≤ 2.7e-4 esd on the toys; ≤ 2.1e-4 esd on CPD on `main` | C9 | Superseded in part 2026-10-25: the CPD arm ran, and on `main` the setting is moot. X3's runaway was the early stop WP-2045 removed |
-| X14 | B16 (bound test) × the joint parametric form test | One way | No | Unmeasured | C10 | Measurement owed above `BVLS_MAX_COLUMNS`, where the joint fit leaves the exact active set |
+| X14 | B16 (bound test) × the joint parametric form test | One way | Yes: the LaB6 ramp, 10 and 32 patterns, either side of `BVLS_MAX_COLUMNS` (2026-12-20) | No: same bound set, same verdict | C10 | None: `PARAMETRIC_FORM_REJECTED`'s evidence names the measurement |
 | X15 | Ladder × path dependence | Yes | No (no measured `direction="both"` family escalates) | Unmeasured | C5, C1 | Unmeasured. The C5 field should carry each direction's `rung` beside each gap |
 | X16 | First-rung bound × the absent-phase hold under `reseed=False` (planted) | Yes (the bound's forced escalation decides T088's start) | Yes: planted `off` against `off_nobound` and `on_nobound`, on `main` | Yes: T088-T127, the scale 40-61 esd from truth, Rwp ×10 | C3, C1, C2 | Fixed 2026-10-26 (`0bd7823`): the LM driver dropped every Γ_L row of a block on its face; neither hypothesis. C3's (a) and X2's fix unblocked |
 | X17 | Option (iii) × the collapsed warm refit from a floored row (CPD closing off) | Yes ((iii) decides 1c's start) | Yes: `cpd-noclose_status_runaway`, on `main` | Yes: 1c-1h, corundum 3.9-73 wt % against 5.0-55.1 weighed | C1, C2, C9 | Narrowed 2026-10-26: a warm refit from 1b's floored apertures (S/L = H/L = 0) collapses, (iii) or not, closing stage off (Rwp 10.72) or on (0.79); lifted to 0.011 it recovers. A floor fix owed (WP-1938's rule), not this WP's. C2 question 5 still catches it |
@@ -624,6 +624,37 @@ and whether `PARAMETRIC_FORM_REJECTED` changes between the two.
 clash B16 is measured".
 
 **Proposed.** The measurement above, in the batch's second pass. No change until then.
+
+**Measured 2026-12-20** (`measure-2026-12-20/`, macOS arm64, the worktree's `[dev]` venv, the
+compiled tier on). The form test's own fixture, the LaB6 ramp of
+`tests/test_parametric_series.py`, its truth the declared line or the line bowed by 1 %. Each
+joint problem was solved twice: with `lm.BVLS_MAX_COLUMNS` raised past its column count (the
+exact step and the driver's exact active set), and lowered under it (projected CG and the
+conjunction test, the path a fit above 128 columns takes). Ten patterns give 48 columns, 32
+patterns 136. Nothing reaches a bound on the ramp as built, so a second arm capped every
+pattern's scale 1 % under its truth. That makes one load-bearing bound a pattern (a cap on
+the shared Lorentzian Y was planted too, and Y moved away from it).
+
+| Patterns | Columns | Truth | Bound planted | Columns at a bound, exact / above-cut | Form statistic, exact / above-cut | Verdict |
+|---|---|---|---|---|---|---|
+| 10 | 48 | line | no | 0 / 0 | 8.649823 / 8.649823 | kept, p 0.37 |
+| 10 | 48 | bowed | no | 0 / 0 | 4348.418 / 4348.418 | rejected |
+| 32 | 136 | line | no | 0 / 0 | 39.44358 / 39.44358 | kept, p 0.12 |
+| 32 | 136 | bowed | no | 0 / 0 | 10974.07 / 10974.07 | rejected |
+| 10 | 48 | line | scales | 10 / 10 | 6.172218 / 6.172218 | kept, p 0.63 |
+| 10 | 48 | bowed | scales | 10 / 10 | 3207.2818 / 3207.2818 | rejected |
+| 32 | 136 | line | scales | 32 / 32 | 28.293441 / 28.293441 | kept, p 0.55 |
+| 32 | 136 | bowed | scales | 32 / 32 | 8082.4983 / 8082.4983 | rejected |
+
+In every arm the two paths named the same columns, every pattern's scale and nothing else.
+The statistics agree to 4e-8 of their value or better, and the slopes to 3e-12. So on this family
+the conjunction test finds the exact set, and the form test's verdict does not depend on
+which side of the cut the fit sits. What this does not cover: a bound that barely carries
+load (each planted cap sits many esds inside the free value, so both tests catch it easily,
+and a cap within about one esd is where they could part), a bound on a shared column, a
+projected-CG solve that spends its budget before a column reaches its bound (`lm.py`,
+`LMOutcome.active_mask`'s note), and a real joint family. No change follows:
+`PARAMETRIC_FORM_REJECTED` stays tier 2 (WP-2350), its evidence now naming this measurement.
 
 ---
 

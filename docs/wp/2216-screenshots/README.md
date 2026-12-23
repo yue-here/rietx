@@ -98,33 +98,33 @@ This page asks nothing. [WP-2216](../2216-the-refinement-window.md) is closed, a
 
 | Light | Dark |
 |---|---|
-| `next-applied`<br><img src="next-applied-light.png" width="420"> |  |
-| `next-armed`<br><img src="next-armed-light.png" width="420"> |  |
-| `next-contextmenu`<br><img src="next-contextmenu-light.png" width="420"> |  |
-| `next-graphs-hidden`<br><img src="next-graphs-hidden-light.png" width="420"> |  |
-| `next-hover`<br><img src="next-hover-light.png" width="420"> | <img src="next-hover-dark.png" width="420"> |
-| `next-hover-statusbar`<br><img src="next-hover-statusbar-light.png" width="420"> | <img src="next-hover-statusbar-dark.png" width="420"> |
-| `next-pending`<br><img src="next-pending-light.png" width="420"> |  |
-| `next-region-selected`<br><img src="next-region-selected-light.png" width="420"> |  |
-| `next-viewmenu`<br><img src="next-viewmenu-light.png" width="420"> |  |
-| `next-window`<br><img src="next-window-light.png" width="420"> | <img src="next-window-dark.png" width="420"> |
-| `polish-atom-menu`<br><img src="polish-atom-menu-light.png" width="420"> | <img src="polish-atom-menu-dark.png" width="420"> |
-| `polish-difference-axis`<br><img src="polish-difference-axis-light.png" width="420"> | <img src="polish-difference-axis-dark.png" width="420"> |
-| `polish-intensity-axis`<br><img src="polish-intensity-axis-light.png" width="420"> | <img src="polish-intensity-axis-dark.png" width="420"> |
-| `polish-phase-menu`<br><img src="polish-phase-menu-light.png" width="420"> | <img src="polish-phase-menu-dark.png" width="420"> |
-| `polish-readout-hover`<br><img src="polish-readout-hover-light.png" width="420"> | <img src="polish-readout-hover-dark.png" width="420"> |
-| `polish-rest`<br><img src="polish-rest-light.png" width="420"> | <img src="polish-rest-dark.png" width="420"> |
-| `r2b-atom-menu`<br><img src="r2b-atom-menu-light.png" width="420"> | <img src="r2b-atom-menu-dark.png" width="420"> |
-| `r2b-difference-axis`<br><img src="r2b-difference-axis-light.png" width="420"> | <img src="r2b-difference-axis-dark.png" width="420"> |
-| `r2b-intensity-axis`<br><img src="r2b-intensity-axis-light.png" width="420"> | <img src="r2b-intensity-axis-dark.png" width="420"> |
-| `r2b-phase-menu`<br><img src="r2b-phase-menu-light.png" width="420"> | <img src="r2b-phase-menu-dark.png" width="420"> |
-| `r2b-rest`<br><img src="r2b-rest-light.png" width="420"> | <img src="r2b-rest-dark.png" width="420"> |
-| `r2b-sigma-hint`<br><img src="r2b-sigma-hint-light.png" width="420"> | <img src="r2b-sigma-hint-dark.png" width="420"> |
-| `readout-hover`<br><img src="readout-hover-light.png" width="420"> | <img src="readout-hover-dark.png" width="420"> |
-| `readout-narrow-800`<br><img src="readout-narrow-800-light.png" width="420"> |  |
-| `readout-narrow-880`<br><img src="readout-narrow-880-light.png" width="420"> |  |
-| `readout-statusbar`<br><img src="readout-statusbar-light.png" width="420"> |  |
-| `ruled-observed-hidden`<br><img src="ruled-observed-hidden-light.png" width="420"> |  |
-| `ruled-rest`<br><img src="ruled-rest-light.png" width="420"> | <img src="ruled-rest-dark.png" width="420"> |
+| `next-applied`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2216-screenshots/next-applied-light.png" width="420"> |  |
+| `next-armed`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2216-screenshots/next-armed-light.png" width="420"> |  |
+| `next-contextmenu`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2216-screenshots/next-contextmenu-light.png" width="420"> |  |
+| `next-graphs-hidden`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2216-screenshots/next-graphs-hidden-light.png" width="420"> |  |
+| `next-hover`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2216-screenshots/next-hover-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2216-screenshots/next-hover-dark.png" width="420"> |
+| `next-hover-statusbar`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2216-screenshots/next-hover-statusbar-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2216-screenshots/next-hover-statusbar-dark.png" width="420"> |
+| `next-pending`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2216-screenshots/next-pending-light.png" width="420"> |  |
+| `next-region-selected`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2216-screenshots/next-region-selected-light.png" width="420"> |  |
+| `next-viewmenu`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2216-screenshots/next-viewmenu-light.png" width="420"> |  |
+| `next-window`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2216-screenshots/next-window-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2216-screenshots/next-window-dark.png" width="420"> |
+| `polish-atom-menu`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2216-screenshots/polish-atom-menu-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2216-screenshots/polish-atom-menu-dark.png" width="420"> |
+| `polish-difference-axis`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2216-screenshots/polish-difference-axis-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2216-screenshots/polish-difference-axis-dark.png" width="420"> |
+| `polish-intensity-axis`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2216-screenshots/polish-intensity-axis-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2216-screenshots/polish-intensity-axis-dark.png" width="420"> |
+| `polish-phase-menu`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2216-screenshots/polish-phase-menu-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2216-screenshots/polish-phase-menu-dark.png" width="420"> |
+| `polish-readout-hover`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2216-screenshots/polish-readout-hover-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2216-screenshots/polish-readout-hover-dark.png" width="420"> |
+| `polish-rest`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2216-screenshots/polish-rest-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2216-screenshots/polish-rest-dark.png" width="420"> |
+| `r2b-atom-menu`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2216-screenshots/r2b-atom-menu-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2216-screenshots/r2b-atom-menu-dark.png" width="420"> |
+| `r2b-difference-axis`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2216-screenshots/r2b-difference-axis-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2216-screenshots/r2b-difference-axis-dark.png" width="420"> |
+| `r2b-intensity-axis`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2216-screenshots/r2b-intensity-axis-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2216-screenshots/r2b-intensity-axis-dark.png" width="420"> |
+| `r2b-phase-menu`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2216-screenshots/r2b-phase-menu-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2216-screenshots/r2b-phase-menu-dark.png" width="420"> |
+| `r2b-rest`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2216-screenshots/r2b-rest-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2216-screenshots/r2b-rest-dark.png" width="420"> |
+| `r2b-sigma-hint`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2216-screenshots/r2b-sigma-hint-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2216-screenshots/r2b-sigma-hint-dark.png" width="420"> |
+| `readout-hover`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2216-screenshots/readout-hover-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2216-screenshots/readout-hover-dark.png" width="420"> |
+| `readout-narrow-800`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2216-screenshots/readout-narrow-800-light.png" width="420"> |  |
+| `readout-narrow-880`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2216-screenshots/readout-narrow-880-light.png" width="420"> |  |
+| `readout-statusbar`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2216-screenshots/readout-statusbar-light.png" width="420"> |  |
+| `ruled-observed-hidden`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2216-screenshots/ruled-observed-hidden-light.png" width="420"> |  |
+| `ruled-rest`<br><img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2216-screenshots/ruled-rest-light.png" width="420"> | <img src="https://github.com/yue-here/rietx/raw/e642fc5b2d017fb11ed651e361d1af78e08c3506/docs/wp/2216-screenshots/ruled-rest-dark.png" width="420"> |
 
 </details>

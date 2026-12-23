@@ -113,6 +113,37 @@ def setting_phrase(sg) -> str:
     return f"{sg.xhm()} is {system}"
 
 
+#: The words for a setting the extension names, as International Tables
+#: Volume A writes them.  Only the extension; the full symbol already says the
+#: unique axis and the cell choice of a monoclinic setting.
+_SETTING_WORDS = {"1": "origin choice 1", "2": "origin choice 2",
+                  "H": "hexagonal axes", "R": "rhombohedral axes"}
+
+
+@lru_cache(maxsize=1)
+def space_group_table() -> tuple[dict, ...]:
+    """Every setting gemmi's tables hold, for the space-group dialog's list.
+
+    Read from ``gemmi.spacegroup_table()`` as :func:`get_spacegroup` resolves
+    a symbol, so the list cannot drift from what the dialog accepts.  Each row
+    carries the number, gemmi's canonical ``xhm`` (what a change stores), the
+    short symbol a person types (``P21/c``), and the crystal system in gemmi's
+    words.  ``setting`` names an origin choice or a choice of axes, and only
+    where the extension says one; a symbol the tables hold in two such settings
+    is two rows, so picking one never settles the other silently (design
+    Rule 1, ruled 2026-11-21).
+    """
+    import gemmi
+
+    rows = []
+    for sg in gemmi.spacegroup_table():
+        ext = _clean(sg.ext)
+        rows.append({"number": sg.number, "xhm": sg.xhm(), "short": sg.short_name(),
+                     "system": sg.crystal_system_str(),
+                     "setting": _SETTING_WORDS.get(ext, "")})
+    return tuple(rows)
+
+
 def symbol_facts(symbol: str) -> dict:
     """Everything one ``get_spacegroup`` call yields, for one symbol.
 
@@ -698,6 +729,7 @@ def _probe(candidate: Structure, phase: int, *, atoms, keep: str | None) -> Stru
         if name != keep:
             setattr(block, name, None)
     probe = candidate.model_copy(deep=True)
+    probe.restraints = []    # rows across phases, which one phase cannot hold
     probe.phases = [block]
     return probe
 

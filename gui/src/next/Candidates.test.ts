@@ -42,7 +42,7 @@ const answered = {
       message: "The run hit its declared ceiling of 120 s, so the answer covers what was reached.",
       where: ["truncated: hexagonal", "not reached: tetragonal"] }],
   },
-  adopt: [{ picked: false, why: "grade low" }, { picked: false, why: "grade low" }],
+  adopt: [{ why: "grade 'low'" }, { why: "grade 'low'" }],
 };
 
 let doc: any;
@@ -143,6 +143,29 @@ describe("the Index step", () => {
     expect(index).toHaveBeenCalled();
   });
 
+  it("starts the search once the settings pressed before it are saved, in order (WP-2378)", async () => {
+    doc = { indexing: indexing() };
+    await boot();
+    let first = () => {};
+    patchProject.mockImplementationOnce(async (body: any) => {
+      await new Promise<void>((done) => (first = done));
+      return (doc = { ...doc, indexing: body.indexing });
+    });
+    button("tetragonal").click();
+    await settle();
+    button("hexagonal").click();
+    button("Index").click();
+    await settle();
+    expect(index).not.toHaveBeenCalled();
+    first();
+    await settle();
+    await settle();
+    expect(patchProject.mock.calls.map(([body]) => body.indexing.search.systems))
+      .toEqual([["cubic", "hexagonal"], ["cubic"]]);
+    expect(index).toHaveBeenCalledTimes(1);
+    expect(index.mock.invocationCallOrder[0]).toBeGreaterThan(patchProject.mock.invocationCallOrder[1]);
+  });
+
   it("names the engines in words, and turns one off by its name (WP-2249)", async () => {
     doc = { indexing: indexing() };
     const corpus = { indexing_engines: { svd: { title: "SVD", description: "", unit: null,
@@ -221,6 +244,40 @@ describe("the Index step", () => {
     expect(button("Index again").classList.contains("ghost")).toBe(true);
   });
 
+  it("hands up a hovered row's lines, once per row, and none when the pointer leaves (WP-2378)", async () => {
+    doc = { indexing: indexing() };
+    answer = answered;
+    const hovered: any[] = [];
+    await boot({ onhover: (c: any) => hovered.push(c) });
+    const rows = [...document.querySelectorAll<HTMLElement>("table.cands tbody tr")];
+    rows[1].dispatchEvent(new PointerEvent("pointerenter"));
+    await settle();
+    expect(hovered.at(-1)).toMatchObject({ label: "#2", two_theta: [11, 20] });
+    rows[1].dispatchEvent(new PointerEvent("pointerleave"));
+    await settle();
+    expect(hovered.at(-1)).toBeNull();
+    // the click after a hover draws the same lines, asked for once
+    rows[1].dispatchEvent(new PointerEvent("pointerenter"));
+    rows[1].click();
+    await settle();
+    expect(drawn.at(-1)).toMatchObject({ label: "#2" });
+    expect(candidateTicks).toHaveBeenCalledTimes(1);
+    // a failed fetch is not remembered: the next hover asks again
+    candidateTicks.mockRejectedValueOnce(new Error("offline"));
+    rows[0].dispatchEvent(new PointerEvent("pointerenter"));
+    await settle();
+    expect(hovered.at(-1)).toBeNull();
+    rows[0].dispatchEvent(new PointerEvent("pointerleave"));
+    rows[0].dispatchEvent(new PointerEvent("pointerenter"));
+    await settle();
+    expect(hovered.at(-1)).toMatchObject({ label: "#1" });
+    expect(candidateTicks).toHaveBeenCalledTimes(3);
+    // the table going takes its hover with it
+    unmount(app);
+    app = null;
+    expect(hovered.at(-1)).toBeNull();
+  });
+
   it("says what the run asked for, whatever the form says after it", async () => {
     doc = { indexing: indexing() };
     await boot();
@@ -294,11 +351,11 @@ describe("the Judge step", () => {
     await settle();
     expect(heads()).toContain("Pawley check");
     expect(button("‹").disabled).toBe(true);
-    // the extinction screen, then its classes with the gate's pick
+    // the extinction screen, then its ranked classes, no row marked as a pick
     button("Screen extinctions").click();
     await settle();
     expect(screenExtinctions).toHaveBeenCalledWith(0);
-    screen = { candidate: 0, best: 1, result: { candidates: [
+    screen = { candidate: 0, result: { candidates: [
       cls("P - - -", { refuted: true, n_present: 2, delta_bic: 3, forbidden_hkl: [[0, 0, 1]],
                        forbidden_two_theta: [12.84], representative: "P 6/m", space_groups: ["P 6/m"] }),
       cls("P 63 - -")], diagnostics: [] } };
@@ -307,7 +364,8 @@ describe("the Judge step", () => {
     const rows = [...document.querySelectorAll("table.classes tbody tr")];
     // live classes first; a refuted one stays, muted (call 17)
     expect(rows.map((r) => r.querySelector(".sg")!.getAttribute("aria-label"))).toEqual(["P 63 - -", "P - - -"]);
-    expect(text(rows[0].querySelector(".mark"))).toBe("rietx's pick");
+    expect(text(rows[0])).not.toContain("pick");
+    expect(rows[0].classList.contains("sel")).toBe(true);
     expect(rows[1].classList.contains("off")).toBe(true);
     // its refuting lines are one click away, so the row stays one line
     expect(text(rows[1].querySelector("td.note [role=button]"))).toBe("refuted");
@@ -354,6 +412,23 @@ describe("the Judge step", () => {
     const row = document.querySelectorAll("table.cands tbody tr")[0];
     expect(text(row)).not.toContain("Infinity");
     expect(text(row)).not.toMatch(/\b0 of 0\b/);
+  });
+
+  it("leads each note on a cell with its own level's word, so an error never says Warning", async () => {
+    // WP-2253: an error was drawn in the error's ink under the word "Warning."
+    doc = { indexing: indexing() };
+    const notes = [
+      { level: "info", code: "CELL_NOTE", message: "Two lines sit at a shoulder." },
+      { level: "warning", code: "CELL_WARN", message: "The cell's volume is large." },
+      { level: "error", code: "CELL_FAIL", message: "The cell leaves a line unindexed." }];
+    answer = { ...answered, result: { ...answered.result, candidates: [
+      cand(9.375, 6.89, { diagnostics: notes }), cand(9.375, 6.89)] } };
+    await boot({ step: 3 });
+    app.judge(0);
+    await settle();
+    const words = [...document.querySelectorAll(".steppane:not(.gone) details.notes .dg .lvl")]
+      .map((el) => [el.getAttribute("data-level"), text(el)]);
+    expect(words).toEqual([["info", "Note."], ["warning", "Warning."], ["error", "Error."]]);
   });
 
   it("drops a pending Adopt when Index chooses another candidate", async () => {
