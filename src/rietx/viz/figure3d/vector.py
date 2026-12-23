@@ -114,27 +114,27 @@ def _disc() -> np.ndarray:
     return np.stack([x[inside], y[inside]], axis=1)
 
 
-def _normals(minv: np.ndarray, xy: np.ndarray) -> np.ndarray:
+def _front(minv: np.ndarray, xy: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """The unit normals of an ellipsoid's front surface at the view offsets
     ``xy`` (Å from its centre, inside its outline), ``minv`` being ``M⁻¹·Rᵀ``:
-    the raster's own ray test."""
+    the raster's own ray test.  With them, how far each point stands toward
+    the viewer from the centre."""
     q, e = xy @ minv[:, :2].T, minv[:, 2]
     a, b = float(e @ e), q @ e
     t = (-b + np.sqrt(np.maximum(b * b - a * ((q * q).sum(axis=1) - 1.0), 0.0))) / a
     n = (q + t[:, None] * e) @ minv
-    return n / np.sqrt((n * n).sum(axis=1))[:, None]
+    return n / np.sqrt((n * n).sum(axis=1))[:, None], t
 
 
-def disc_stops(base, axes: np.ndarray, normals: np.ndarray):
+def disc_stops(colours: np.ndarray, axes: np.ndarray):
     """An atom's radial gradient in its unit disc: the focus, the outer
     circle's centre, and the stop colours, evenly spaced from the one to the
     other.
 
     ``axes`` holds the outline's axes as rows, unit vectors in image
-    directions, and ``normals`` the surface's at :func:`_disc`'s points.  The
-    stops are the least-squares fit of the interpolated gradient to
-    :func:`shade` there, so they answer for the whole disc and not for one ray
-    across it.
+    directions, and ``colours`` is what the raster draws at :func:`_disc`'s
+    points.  The stops are the least-squares fit of the interpolated gradient
+    to them, so they answer for the whole disc and not for one ray across it.
     """
     f = axes @ highlight()                   # the focus in the outline's axes
     c = _unit(f) * GRADIENT_CENTRE
@@ -152,23 +152,27 @@ def disc_stops(base, axes: np.ndarray, normals: np.ndarray):
     m[rows, k], m[rows, k + 1] = 1.0 - w, w
     # a stop no sample reaches takes its neighbours' colour
     smooth = 1e-3 * np.diff(np.eye(n), axis=0)
-    target = np.concatenate([shade(base, normals), np.zeros((n - 1, 3))])
+    target = np.concatenate([colours, np.zeros((n - 1, 3))])
     stops = np.linalg.lstsq(np.concatenate([m, smooth]), target, rcond=None)[0]
     return f, c, np.clip(stops, 0.0, 1.0)
 
 
-def _fog_factor(z: float, fog) -> float:
-    """``raster._fogged``'s factor at depth ``z``; 0 without fog."""
+def _fog_factor(z, fog):
+    """``raster._fogged``'s factor at depth ``z``, a number or an array of
+    them; 0 without fog."""
     if fog is None:
-        return 0.0
+        return 0.0 * z
     z_start, z_end, f_max, _ = fog
-    return f_max * min(max((z_start - z) / (z_start - z_end), 0.0), 1.0)
+    return f_max * np.clip((z_start - z) / (z_start - z_end), 0.0, 1.0)
 
 
-def _fogged(col, z: float, fog) -> np.ndarray:
-    f = _fog_factor(z, fog)
+def _fogged(col, z, fog) -> np.ndarray:
+    """``col``, one colour or one a row, faded by its depth ``z``."""
     col = np.asarray(col, dtype=np.float64)
-    return col if f == 0.0 else col * (1.0 - f) + np.asarray(fog[3]) * f
+    if fog is None:
+        return col
+    f = np.asarray(_fog_factor(z, fog))[..., None]
+    return col * (1.0 - f) + np.asarray(fog[3]) * f
 
 
 def _token(text: str) -> str:
@@ -441,14 +445,16 @@ def display_list(scene: Mapping, geometry: Mapping, rotation, frame: Frame, *,
         # the disc's points as view offsets, y up
         xy = (disc * (rx, ry)) @ axes * (1.0 / ppa, -1.0 / ppa)
         minv = np.asarray(a["inverse"], dtype=np.float64).reshape(3, 3) @ R.T
-        focus, centre, stops = disc_stops(a["color"], axes, _normals(minv, xy))
+        normals, proud = _front(minv, xy)
+        z = float(c[2])
+        gradient = disc_stops(_fogged(shade(a["color"], normals), z + proud, fog), axes)
         items.append({"kind": "atom", "depth": float(c[2]), "tie": (*tie, 0),
                       "cls": f"atom {site}",
                       "cx": cx, "cy": cy, "rx": rx, "ry": ry, "angle": angle,
                       # how far the front stands proud of the outline's plane
                       "bulge": 1.0 / math.sqrt(float(minv[:, 2] @ minv[:, 2])),
-                      "gradient": (focus, centre, _fogged(stops, float(c[2]), fog)),
-                      "fog": _fog_factor(float(c[2]), fog), "fog_colour": fog_colour})
+                      "gradient": gradient, "fog": _fog_factor(z, fog),
+                      "fog_colour": fog_colour})
         if a["rings"]:
             items += _rings(a, R, shape, c, px, ppa, site, fog, (*tie, 1))
 
@@ -641,11 +647,14 @@ def _stick_pieces(h, number, geometry, solids, R, px, ppa, step, fog) -> list[di
     g1 = (centre[0] + across[0] * r, centre[1] + across[1] * r)
     f = (np.array([0.0, 0.0, 1.0]) - wv[2] * wv)
     f = _unit(f)
+    # how far the front stands proud of the axis, and of the sides
+    bulge = h["radius"] / math.hypot(wv[0], wv[1])
     stops = []
     for k in range(GRADIENT_STOPS):
         s = -1.0 + 2.0 * k / (GRADIENT_STOPS - 1)
         normal = s * side + math.sqrt(max(0.0, 1.0 - s * s)) * f
-        stops.append((k / (GRADIENT_STOPS - 1), shade(h["color"], normal)))
+        stops.append((k / (GRADIENT_STOPS - 1), shade(h["color"], normal),
+                      bulge * math.sqrt(max(0.0, 1.0 - s * s))))
     # a piece reaches half a pixel over each piece it continues, and over the
     # other half at the bond's middle, so no antialiased seam shows there
     lap = wv * (0.5 / (ppa * max(math.hypot(wv[0], wv[1]), 1e-9)))
@@ -659,7 +668,8 @@ def _stick_pieces(h, number, geometry, solids, R, px, ppa, step, fog) -> list[di
                     "b": px(q + lap if after else q), "r": r,
                     "across": (float(across[0]), float(across[1])), "color": tuple(h["color"]),
                     "minor": r * abs(float(wv[2])),
-                    "bulge": h["radius"] / math.hypot(wv[0], wv[1]), "gradient": (g0, g1, stops),
+                    "bulge": bulge,
+                    "gradient": (g0, g1, [(t, _fogged(col, z + up, fog)) for t, col, up in stops]),
                     "of": ("half", number), "piece": k,
                     "continues": (before, after), "toward": float(wv[2]), "fog": _fog_factor(z, fog),
                     "fog_colour": None if fog is None else tuple(fog[3])})
@@ -688,7 +698,8 @@ def _faces(face, R, px, light, cls, fog, by_pos, along) -> list[dict]:
     out = []
     for members in planes.values():
         # each corner once: a fan repeats its first vertex in every triangle
-        corners = np.unique(np.round(tri[members].reshape(-1, 3), 9), axis=0)
+        points = tri[members].reshape(-1, 3)
+        corners = points[np.unique(np.round(points, 9), axis=0, return_index=True)[1]]
         verts = corners @ R.T
         nv = R @ _unit(nrm[members].sum(axis=0))
         if abs(nv[2]) < 1e-12:
@@ -703,8 +714,31 @@ def _faces(face, R, px, light, cls, fog, by_pos, along) -> list[dict]:
             continue
         out.append({"kind": "face", "depth": z, "cls": cls,
                     "points": [px(p) for p in _cut_back(corners[ring], R, by_pos, along)],
-                    "color": tuple(_fogged(np.clip(col, 0.0, 1.0), z, fog))})
+                    "color": tuple(_fogged(np.clip(col, 0.0, 1.0), z, fog)),
+                    "gradient": _face_fade(np.clip(col, 0.0, 1.0), verts, nv, px, fog)})
     return out
+
+
+def _face_fade(col, verts: np.ndarray, normal: np.ndarray, px, fog):
+    """A depth-cued face's linear gradient, ``(from, to, stops)`` as a stick's,
+    or ``None`` where one colour does.
+
+    Exact: depth is linear across a plane and the fog linear in depth between
+    where it starts and where it ends, so a stop at each of the two will do."""
+    if fog is None:
+        return None
+    lo, hi = float(verts[:, 2].min()), float(verts[:, 2].max())
+    if abs(_fog_factor(lo, fog) - _fog_factor(hi, fog)) < 1.0 / 255.0:
+        return None
+    # the way depth rises across the screen, and the point at each depth on it
+    slope = -normal[:2] / normal[2]
+    centre = verts.mean(axis=0)
+
+    def at(z):
+        return px(centre[:2] + slope * (z - centre[2]) / float(slope @ slope))
+
+    depths = [lo, *sorted(z for z in fog[:2] if lo < z < hi), hi]
+    return at(lo), at(hi), [((z - lo) / (hi - lo), _fogged(col, z, fog)) for z in depths]
 
 
 # ----------------------------------------------------------------------
@@ -751,30 +785,30 @@ def svg(items: Sequence[dict], frame: Frame, *, background=None, dpi: float | No
     if background is not None:
         body.append(f'<rect class="background" width="{w}" height="{h}" '
                     f'fill="{_hex(background)}"/>')
-    gradients: dict[tuple, str] = {}
-    half_gradient: dict[tuple, str] = {}
+    gradients: dict[str, str] = {}
 
-    def gradient(key, build) -> str:
-        if key not in gradients:
-            gid = f"g{len(gradients)}"
-            gradients[key] = gid
-            defs.append(build(gid))
-        return gradients[key]
+    def paint(tag: str, place: str, stops) -> str:
+        """A gradient's ``url``; two alike are one definition."""
+        text = place + ">" + "".join(
+            f'<stop offset="{t:.4f}" stop-color="{_hex(c)}"/>' for t, c in stops)
+        if text not in gradients:
+            gradients[text] = f"g{len(gradients)}"
+            defs.append(f'<{tag} id="{gradients[text]}" {text}</{tag}>')
+        return f"url(#{gradients[text]})"
+
+    def linear(start, end, stops) -> str:
+        return paint("linearGradient", 'gradientUnits="userSpaceOnUse" '
+                     f'x1="{_num(start[0])}" y1="{_num(start[1])}" '
+                     f'x2="{_num(end[0])}" y2="{_num(end[1])}"', stops)
 
     for it in items:
         kind = it["kind"]
         if kind == "atom":
             focus, centre, stops = it["gradient"]
             fx, fy, gx, gy = (0.5 + 0.5 * v for v in (*focus, *centre))
-            colours = [_hex(c) for c in stops]
-            gid = gradient(
-                ("atom", round(fx, 4), round(fy, 4), *colours),
-                lambda gid, at=(gx, gy, fx, fy), colours=colours: (
-                    f'<radialGradient id="{gid}" cx="{at[0]:.4f}" cy="{at[1]:.4f}" '
-                    f'r="{0.5 * GRADIENT_RADIUS:.4f}" fx="{at[2]:.4f}" fy="{at[3]:.4f}">'
-                    + "".join(f'<stop offset="{k / (len(colours) - 1):.4f}" stop-color="{c}"/>'
-                              for k, c in enumerate(colours))
-                    + "</radialGradient>"))
+            fill = paint("radialGradient", f'cx="{gx:.4f}" cy="{gy:.4f}" '
+                         f'r="{0.5 * GRADIENT_RADIUS:.4f}" fx="{fx:.4f}" fy="{fy:.4f}"',
+                         [(k / (GRADIENT_STOPS - 1), c) for k, c in enumerate(stops)])
             rot = (f' transform="rotate({_num(it["angle"])} {_num(it["cx"])} {_num(it["cy"])})"'
                    if it["angle"] else "")
             rx, ry, rim = it["rx"], it["ry"], ""
@@ -787,33 +821,14 @@ def svg(items: Sequence[dict], frame: Frame, *, background=None, dpi: float | No
                 rim = f' stroke="{_hex(_ink(it, outline))}" stroke-width="{_num(ink)}"'
             body.append(f'<ellipse class="{_attr(it["cls"])}" cx="{_num(it["cx"])}" '
                         f'cy="{_num(it["cy"])}" rx="{_num(rx)}" ry="{_num(ry)}"'
-                        f'{rot} fill="url(#{gid})"{rim}/>')
+                        f'{rot} fill="{fill}"{rim}/>')
         elif kind == "ring":
             pts = " ".join(f"{_num(x)},{_num(y)}" for x, y in it["points"])
             body.append(f'<polyline class="{_attr(it["cls"])}" points="{pts}" fill="none" '
                         f'stroke="{_hex(it["color"])}" stroke-width="{_num(it["width"])}" '
                         'stroke-linecap="round" stroke-linejoin="round"/>')
         elif kind == "stick":
-            g0, g1, stops = it["gradient"]
-            # one gradient a half, unless depth cueing fades its pieces apart
-            hid = (it["of"], round(it["fog"], 3))
-            if hid not in half_gradient:
-                fogged = stops
-                if it["fog"]:
-                    colour = np.asarray(it["fog_colour"], dtype=np.float64)
-                    fogged = [(t, c * (1.0 - it["fog"]) + colour * it["fog"])
-                              for t, c in stops]
-                gid = f"g{len(gradients)}"
-                gradients[("stick", hid)] = gid
-                defs.append(
-                    f'<linearGradient id="{gid}" gradientUnits="userSpaceOnUse" '
-                    f'x1="{_num(g0[0])}" y1="{_num(g0[1])}" x2="{_num(g1[0])}" '
-                    f'y2="{_num(g1[1])}">'
-                    + "".join(f'<stop offset="{t:.4f}" stop-color="{_hex(c)}"/>'
-                              for t, c in fogged)
-                    + "</linearGradient>")
-                half_gradient[hid] = gid
-            body.append(_stick_path(it, half_gradient[hid], outline))
+            body.append(_stick_path(it, linear(*it["gradient"]), outline))
         elif kind == "line":
             (ax, ay), (bx, by) = it["a"], it["b"]
             body.append(f'<line class="{_attr(it["cls"])}" x1="{_num(ax)}" y1="{_num(ay)}" '
@@ -821,8 +836,11 @@ def svg(items: Sequence[dict], frame: Frame, *, background=None, dpi: float | No
                         f'stroke-width="{_num(it["width"])}" stroke-linecap="square"/>')
         elif kind == "face":
             pts = " ".join(f"{_num(x)},{_num(y)}" for x, y in it["points"])
+            fill = _hex(it["color"])
+            if it["gradient"] is not None:
+                fill = linear(*it["gradient"])
             body.append(f'<polygon class="{_attr(it["cls"])}" points="{pts}" '
-                        f'fill="{_hex(it["color"])}" fill-opacity="{POLY_ALPHA}"/>')
+                        f'fill="{fill}" fill-opacity="{POLY_ALPHA}"/>')
         elif kind == "text":
             body.append(f'<text class="{_attr(it["cls"])}" x="{_num(it["x"])}" '
                         f'y="{_num(it["y"])}" font-family="Helvetica, Arial, sans-serif" '
@@ -866,7 +884,7 @@ def _ink(it: Mapping, outline) -> np.ndarray:
     return ink * (1.0 - it["fog"]) + np.asarray(it["fog_colour"]) * it["fog"]
 
 
-def _stick_path(it: dict, gid: str, outline) -> str:
+def _stick_path(it: dict, fill: str, outline) -> str:
     """A piece's outline: its sides, closed at each end by the outer half of
     the ellipse its circular section projects to."""
     (ax, ay), (bx, by) = it["a"], it["b"]
@@ -885,7 +903,7 @@ def _stick_path(it: dict, gid: str, outline) -> str:
          f"A{_num(r)},{_num(minor)} {angle} 0 {sweep} {_num(p2[0])},{_num(p2[1])} "
          f"L{_num(p3[0])},{_num(p3[1])} "
          f"A{_num(r)},{_num(minor)} {angle} 0 {sweep} {_num(p0[0])},{_num(p0[1])} Z")
-    out = f'<path class="{_attr(it["cls"])}" d="{d}" fill="url(#{gid})"/>'
+    out = f'<path class="{_attr(it["cls"])}" d="{d}" fill="{fill}"/>'
     if outline is not None:
         ink = _ink_width(outline, r, it["bulge"])
         q = r - 0.5 * ink                   # inside the stick's sides, as an atom's rim is
