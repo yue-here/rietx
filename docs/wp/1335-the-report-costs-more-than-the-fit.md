@@ -1,9 +1,9 @@
 # WP-1335 — the report costs more than the fit
 
-Milestone: unscheduled · Status: 🔄 2026-12-23 — PR #1346 cut a stage report's cost by a third, bit-identically; no further cut of the stage reports (2026-11-02 rulings entry); a joint fit's `stage_reports=` is not built (settled 2026-11-23, PR #1364); the strain extraction's growth remains
+Milestone: unscheduled · Status: 🔄 2026-12-23 — the strain extraction no longer builds its dense design: 4× faster at 1 175 reflections, at 1/30 of the memory, the same numbers to rounding (PR #PRNUM). Its last solve still grows as the cube of the reflection count. Four smaller items are left in Tasks
 Track: A long run is not one fit
 Depends on: —
-Priority: P2 2026-12-08 — was P3 (cost only, no user at the wall): the maintainer met the strain extraction's n_refl² growth on a large cell, where a report reaches minutes and a 4 GB design (WP-2347's Inherited entry)
+Priority: P2 2026-12-23 — unchanged: a report at about 2 100 reflections still takes minutes, so a user is still at the wall, though the 4 GB design is gone
 
 ## Goal
 
@@ -403,6 +403,19 @@ choice.
       `references/series.md` (re-measured) and the sum row as § 9c.11 of
       `references/batch-operating.md` (now naming the new field).
 
+- [x] The strain extraction's growth with the reflection count (WP-2347's A1, #2104).
+      **Done 2026-12-23**: `optimize/banded.py` reduces the design to a triangle by orthogonal
+      transforms over ranges of rows, and LAPACK's truncated solve takes the triangle. What was
+      measured and dropped is in the 2026-12-23 (2nd session) entry.
+- [ ] The report's misfit twin, and any closing-stage model, evaluates each peak over windows cut
+      at 1e-3 of its area (Inherited, WP-2347's A2). On a wide Lorentzian peak that is a third of
+      the pattern. Narrowing them moves numbers, so it needs its own grounds under Rule 5.
+- [ ] A cheaper product for the Le Bail gap's Hessian, chosen on density, and a `check` from
+      `build_report` so a stop request is read while a stage report is built (Inherited, WP-2004).
+- [ ] The strain extraction's shared steps end when every held group sits at its floor
+      (Inherited, WP-2348). Check first that the amplitude has settled by then.
+- [ ] Whether the report's model is compiled at the refined λ (Inherited, WP-2152).
+
 ## Acceptance
 
 The #245 fixture's `stage_reports=True` / `False` ratio falls well below 6.5×
@@ -421,6 +434,91 @@ with Rwp bit-identical; a `summary()` + `report()` pair builds one report.
   platform, never as a figure.
 
 ## Handover log
+
+### 2026-12-23 (2nd session) — the strain extraction stops building the whole pattern's matrix
+
+The fit report asks whether a specimen's strain broadening depends on direction, and on a large
+cell that question was most of the report's cost. It built a matrix of every pattern point by
+every reflection, four times over. It now uses the fact that a peak is zero away from its own
+place, and never builds that matrix. On simulated LaMnO₃ with 1 175 reflections the check went
+from 189 s to 44-58 s, and its memory from 3.5 GB to 0.12 GB. Every number and every flag it
+reports is the same to rounding. The wait is shorter and not gone: at about 2 100 reflections the
+check still takes three minutes on a loaded machine, because its last step grows as the cube of
+the reflection count.
+
+*Done.* `optimize/banded.py` is new. `_triangle` reduces the per-reflection columns to a triangle
+by QR over successive ranges of rows (Lawson & Hanson 1974, ch. 27), and `banded_lstsq` hands the
+triangle to `lapack.lstsq` at the same `rcond`. `_strain_errors` holds each reflection group's two
+columns over that group's window alone. An orthogonal transform from the left moves no singular
+value and no right singular vector, so the cut discards the same directions and the minimum-norm
+answer is kept. That matters on every design measured: between 2 % and 40 % of the directions fall
+under the cut. The tests hold the solver to the dense call on windows that share no row, chained,
+coincident and crowded peaks, and more columns than rows. They hold the whole extraction to it on
+LaMnO₃ at 30°. The cost guard counts operand sizes, not seconds. It bounds the largest operand by
+the triangle rather than by an overlap cluster, which is what WP-2347 had asked for, because the
+windows chain these patterns into one cluster.
+
+*Measured.* `[dev]` venv, win32 x86-64, one BLAS thread, the machine at 70-100 % load from other
+runners. Each row is one run of `analyse_strain`, wall and processor seconds, and the memory it
+adds. The two large-cell rows are WP-2347's cell with its windows cut at 2e-2 and at 1e-3.
+
+| pattern | reflections, points | before | after |
+|---|---|---|---|
+| LaMnO₃ 20° | 89, 18 500 | 0.9 s (0.7), 101 MB | 0.2-0.4 s (0.1-0.2), 3 MB |
+| LaMnO₃ 30° | 277, 28 500 | 7.7-12.4 s (3.5-7.0), 480 MB | 0.8-1.5 s (0.1-1.0), 13 MB |
+| LaMnO₃ 50° | 1 175, 48 500 | 189 s (138), 3 490 MB | 44-58 s (24-32), 115 MB |
+| LaMnO₃ 62° | 2 097, 60 500 | not run | 180 s (123), 309 MB |
+| large cell 90°, 2e-2 | 886, 4 250 | 36 s (15), 232 MB | 13-27 s (11-24), 57 MB |
+| large cell 90°, 1e-3 | 886, 4 250 | 46 s (34), 234 MB | 42 s (35), 144 MB |
+
+- *Where it helps.* The saving is the part of the cost that grew with the pattern's length. A
+  pattern with few points per reflection has little of it, as the two large-cell rows show. The
+  12 250-point, 10 704-reflection pattern in #2104's last comment has more columns than points.
+  It should lose the copies of its design and little of its time. Not run.
+- *The same numbers.* On seven designs r² agreed to 2e-8, the ratio to 2e-9 relative, and every
+  name, count and flag exactly. The leverage weights agreed to 6e-8 of the largest. The strain
+  widths agreed to 2e-7 of the widest on LaMnO₃ and 1e-5 on the large cell. The dense solve moves
+  as much when its own columns are reordered: 1.1e-4 against 3.8e-4 on the large cell's worst
+  reflection, which carries 2e-6 of the largest leverage, and 2.0e-9 against 4e-10 on LaMnO₃.
+- *What is left.* At 1 175 reflections one report takes 72 s against a 6 s fit. The four solves of
+  the triangle take 54 s of it, the Le Bail gap 7 s and the texture screen 5 s.
+- *Threads.* With OpenBLAS at its default on this loaded machine, the dense 18 500 × 178 solve
+  took 36 s against 0.4 s on one thread. A slow report on a shared machine can be that.
+
+*Dropped, each measured.*
+- *The normal equations* (#2104's route: AᵀA, `eigh`, a cut at `rcond`²). They were 2-20 times
+  faster than the dense solve. They moved one amplitude step by 0.03 to 0.67 on the four designs
+  tried, where a step is held to 0.5. The cut sits at 1e-12 of the largest eigenvalue, so rounding
+  exchanges the directions beside it.
+- *Overlapping windows*, each solved alone and compared with its neighbour. At a margin of 225
+  reflections the 1 175-reflection pattern agreed to 4e-9 and took 5.9 s. A margin read off the
+  local overlap failed on the same patterns, by up to 0.5. On the large cell no margin up to a
+  third of the pattern worked, because there the directions at the cut run across the whole
+  pattern. It would need three tuned numbers and a whole solve to fall back on.
+- *Blocks that share no rows.* There is one block on these patterns, as #2104 found.
+
+*Practice*, from recall and not checked: GSAS-II and FullProf accumulate dense normal equations
+reflection by reflection, and TOPAS solves sparse ones by conjugate gradients. None has a
+per-reflection strain screen with a truncated solve, as far as is known here. The banded QR is
+textbook practice for the design this one has.
+
+*Settled by Claude*, checked blind (both picks agreed or adopted):
+- The exact reduction alone, with the cubic part left. Grounds: DESIGN-RULES Rule 5, *Arithmetic
+  accuracy*, and the smallest change that solves the problem. The alternatives are the two above.
+- The WP stays open. The author's list held the misfit twin alone. The checker found four more
+  items here with no other owner. Three are now tasks, and the fourth is done: the `fit` docstring,
+  the report page and the skill's `series.md` say that a report's cost grows with the reflection count.
+
+*Review.* `/code-review high --fix` on the code commits found nothing. It also compared the solver
+with the dense call on 4 000 random designs, and the largest relative difference was 5e-10.
+
+*Generality.* `rietx._audit` is unchanged, and the change adds no constant, threshold or fallback.
+
+GATES
+
+*Next.* The misfit twin's windows, which is the item that moves numbers and needs its grounds
+first. The Le Bail Hessian product is the largest of the small ones. The slow suite on the branch
+is the shift lead's to start after the sync.
 
 - **2026-12-23** — PR #1364 merged as `a4aae64d5` and changes text only: `JointRefinement.fit`'s
   docstring, `reference/joint.md` and WP-2028's non-goal now say the report's cost is this WP's
