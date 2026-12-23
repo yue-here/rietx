@@ -25,8 +25,8 @@ panel under both, and a status bar along the foot.
 - The graphs have their own tab strip: `Pattern`, `Peaks`, `Background` and
   `Structure`. A workflow may show other graphs: the Series workflow shows
   `Pattern`, `Trends` and `Map`.
-- The model shows `Parameters`, `Interactive`, `Plan`, `Text`, `History` and
-  [`Agent`](gui-agent.md) in the Refinement workflow, over the action bar.
+- The model shows `Parameters`, `Interactive`, `Plan`, `Text` and `History` in
+  the Refinement workflow, over the action bar.
   Another workflow replaces them with its steps.
 - The bottom panel holds `Console` and `Report`. It opens hidden.
   The button at the right of its tabs maximises it over the graphs and the
@@ -760,67 +760,102 @@ server's event ring of 4096 frames overflows, a line says how many frames were
 dropped. File › Export › `Console as a Python script` writes every call since
 the page loaded.
 
+(gui-history)=
 ## History
 
-Every state the refinement has passed through, one row a node, newest at the
-bottom. The line at the top counts the steps. What this tab changes is what you are
-free to try.
+Every state the refinement has passed through, newest at the bottom. The line at the top
+counts the steps. A project's history only grows, so nothing you try here can lose a fit.
 
-### Graph and Table
+Three buttons at the top choose how the tab shows it, and your choice is kept for all your
+projects.
 
-`Graph` and `Table`, at the top right, are two views of the same
-nodes. `Graph` opens first.
+| View | A row is | Use it to |
+|---|---|---|
+| `Timeline` | a run, an edit, an offer or a note, in the order they happened | read what was done, and why |
+| `Graph` | the same, with lines that show what came from what | see where you went back, and what you tried |
+| `Table` | one step | sort every step, by Rwp for example |
 
-`Graph` draws the tree as lanes beside the rows. A lane is where the tree
-divided: an edge runs down its lane, and a branch leaves it with a rounded
-corner. Each row gives the node, its step and its Rwp.
+An open row stays open, and in sight, when you change the view.
 
-`Table` lists the same rows with their numbers: `Node`, `Step`, `Rwp`, `GoF`,
-`Free` and `When`. A narrow panel leaves out the last three, which the row's
-details also give.
+### Timeline
 
-A step reads `Start` for the root, the stage's name for a fit, or what an edit
-did, such as `free 3 paths` or `set 2 values`. A node's name follows it, and its
-note runs underneath. The current node is marked `current`.
+A run is one row, however many stages it had. The row says what was done, who did it (`You`
+or `Agent`) and the Rwp before and after. Click it to see its steps, and click a step to open
+its details. Several edits in a row are one row too. A row that starts from an older step
+names it, as in `from n0012`. The row you stand at is tinted and marked `current`.
+
+```{image} ../screenshots/history-timeline-light.webp
+:class: only-light
+:alt: The History tab's Timeline view, with one row for each run
+```
+
+```{image} ../screenshots/history-timeline-dark.webp
+:class: only-dark
+:alt: The History tab's Timeline view, with one row for each run
+```
+
+Your coding agent's offers and your notes to it stand in the same list
+([](gui-agent.md)).
+
+### Graph
+
+Each row has a dot, and a line joins it to the row it came from. The way to the current fit
+is drawn whole. The tries you left are folded into one row under the step they began at, as in
+`3 other tries from here, 10 steps, lowest Rwp 8.71 %`. Click that row to open it, and again to
+fold it. `Unfold all` opens every one.
+
+A branch with an offer that waits for you, or with a note you wrote on one of its steps, stays
+in sight until you fold it.
 
 ```{image} ../screenshots/history-graph-light.webp
 :class: only-light
-:alt: The History tab's Graph view, with two lanes
+:alt: The History tab's Graph view, with the first way on folded under the step it left
 ```
 
 ```{image} ../screenshots/history-graph-dark.webp
 :class: only-dark
-:alt: The History tab's Graph view, with two lanes
+:alt: The History tab's Graph view, with the first way on folded under the step it left
 ```
+
+In the pictures the plan was run, then run again from an earlier step.
+
+### Table
+
+`Table` lists every step with its numbers: `Node`, `Step`, `Rwp`, `GoF`, `Free` and `When`.
+Click a heading to sort by it, and again to turn the order round. A narrow panel leaves out the
+last three columns, which the step's details also give.
+
+A step reads `Start` for the root, the stage's name for a fit, or what an edit
+did, such as `free 3 paths` or `set 2 values`. A node's name follows it, and its
+note runs underneath.
 
 ```{image} ../screenshots/history-table-light.webp
 :class: only-light
-:alt: The History tab's Table view of the same tree
+:alt: The History tab's Table view of the same history
 ```
 
 ```{image} ../screenshots/history-table-dark.webp
 :class: only-dark
-:alt: The History tab's Table view of the same tree
+:alt: The History tab's Table view of the same history
 ```
-
-In the pictures the plan was run, then run again from the `disp` node.
 
 ### Compare, Restore and the details
 
-Click a row to open its details under it: its whole note, its status, iterations,
-free count, Rwp and GoF, when it was made, the call that made it and its diagnostics.
-`Make current` and `Compare values…` are there too. Click again to close it. After a
-Le Bail run that alternated, the details say which pass of the alternation the node
-belongs to and whether the fit kept it.
+Two buttons stand at the right of every row but the first. On a row that holds several steps
+they act on its last.
 
-Two buttons sit on every row but the root:
-
-- `Compare` overlays that node's fit on the Pattern graph, recomputed at its
+- `Compare` overlays that step's fit on the Pattern graph, recomputed at its
   own values, with its own legend entry. Press it again to take it off.
-- `Restore` loads that node's values as pending edits. Nothing changes until
-  `Apply`, and `Revert` drops them as it drops any edit. Where the node's model
+- `Restore` loads that step's values as pending edits. Nothing changes until
+  `Apply`, and `Revert` drops them as it drops any edit. Where the step's model
   differs from the working one (an atom added, a phase removed), Restore cannot
   express the difference as values, says so, and offers `Make current`.
+
+A step's details give its whole note, its status, iterations, free count, Rwp and GoF, when it
+was made, the call that made it and its diagnostics.
+`Make current` and `Compare values…` are there too. After a
+Le Bail run that alternated, the details say which pass of the alternation the node
+belongs to and whether the fit kept it.
 
 ### A node's menu
 

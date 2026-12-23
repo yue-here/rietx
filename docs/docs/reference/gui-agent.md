@@ -1,18 +1,19 @@
 # Working with your agent in the window
 
 Your coding agent can work on the project you have open. It fits in a copy of its
-own and offers you the result. The `Agent` tab of the right panel holds both sides
-of that work in one list, oldest first. This page is for the person at the window.
+own and offers you the result. The `History` tab of the right panel holds both sides
+of that work, among the steps they made. This page is for the person at the window.
 {ref}`gui-attach` has the calls the agent makes.
 
 ## Working with your agent
 
 Ask your agent to work in the open window. It reaches the window with
-`rietx.gui.attach()`, and the tab's head then says what it is doing.
+`rietx.gui.attach()`. A dot then marks the `History` tab, and a line at the tab's head
+says what the agent is doing. The note box appears at the foot. With no agent attached
+neither is there.
 
-| The head says | Meaning |
+| The line says | Meaning |
 |---|---|
-| `No agent yet` | none has reached this window since the project opened |
 | `Agent is waiting for you` | it gets your next note or answer at once |
 | `Agent has read your note` | it has the note and has said nothing since |
 | `Agent has read your answer` | it has your `Accept`, `Decline…`, `Go back…` or `Stop`, and has said nothing since |
@@ -22,7 +23,8 @@ Ask your agent to work in the open window. It reaches the window with
 
 Each row says who did the work, `You` or `Agent`, and gives Rwp before and after a
 fit. A row with neither name was made outside the window, or by an older version.
-Click a row to see its steps. The step you stand at is tinted.
+Click a row to see its steps. The row you stand at is tinted and marked `current`.
+The three views and their buttons are in {ref}`gui-history`.
 
 ### Notes
 
@@ -58,9 +60,12 @@ A proposal is a row with a title. The count beside the tab's name is how many wa
 While another tab is up, the status bar says `Agent proposes:` and the title. Click
 that to open the tab.
 
+`Compare`, at the right of its row as in every other, draws the proposed fit over yours in
+violet, with its difference below. `Largest difference` then zooms to where the two fits
+differ most, in esd.
+
 | Button | Does |
 |---|---|
-| `Compare` | draws the proposed fit over yours in violet, with its difference below. `Largest difference` then zooms to where the two fits differ most, in esd. |
 | `Accept` | makes it the current step. `Go back…` returns to the step you last chose yourself. |
 | `Decline…` | leaves your fit where it is, and asks for a reason. The reason is optional, and the agent reads it. |
 
@@ -79,7 +84,7 @@ Nothing is deleted. Every proposal's steps stay in History. `⌘Z` goes back one
 
 ### Approval or auto
 
-The menu at the tab's head says what happens to a proposal.
+The menu beside the agent's line says what happens to a proposal.
 
 | Mode | A proposal |
 |---|---|

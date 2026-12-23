@@ -102,8 +102,7 @@ The model has five tabs:
 | `Interactive` | sliders that move a value and show the pattern before you apply it |
 | `Plan` | the stages a fit runs, and what each one frees |
 | `Text` | the whole project as one editable text document |
-| `History` | every state the refinement has passed through, to compare or return to |
-| `Agent` | your coding agent's work on this project, and your notes to it |
+| `History` | every state the refinement has passed through, to compare or return to, with your coding agent's work among them |
 
 Under the model is the action bar, with `Run plan` and `Refine ticked`. Under everything is the
 status bar. The button at its left end, `>_`, opens the bottom panel.

@@ -52,7 +52,7 @@ Most of them are built from the code that owns their facts, so they match the ve
 - [The GUI panel by panel](gui-guide.md) says what each panel of `rietx gui` is for.
 - [The GUI's menus and action bar](gui-menus.md) gives the top bar, the File menu, Settings and the action bar.
 - [The GUI's workflows](gui-workflows.md) walks the Peaks and indexing and Series workflows step by step.
-- [Working with your agent in the window](gui-agent.md) gives the Agent tab: notes, proposals, the two modes and the agent's fit.
+- [Working with your agent in the window](gui-agent.md) gives notes, proposals, the two modes and the agent's fit.
 - [The GUI as a text document and a wire](gui-power.md) gives the `.rxt` grammar, the keyboard, the command palette and the HTTP routes.
 - [Calling rietx from a program](programs.md) gives the exceptions and answer types a program meets, an answer's JSON form and each arm of `capabilities()`.
 - [The PowderLine recipe](recipe.md) gives what `read_recipe` reads, refuses and converts, and the four tables `write_recipe_tables` writes.

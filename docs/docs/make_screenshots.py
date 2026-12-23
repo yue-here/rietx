@@ -91,7 +91,7 @@ class Shot:
     `selector` is the element photographed: a region rather than the whole
     window wherever the region is the subject.  `tab` is the tab *label* to
     open first, in the region's own strip (`gui/src/next/tabs.ts`), and
-    `view` a label pressed after it (History's Graph or Table).
+    `view` a label pressed after it (History's Timeline, Graph or Table).
     """
 
     name: str
@@ -221,9 +221,17 @@ SHOTS: tuple[Shot, ...] = (
         when="refitted",
     ),
     Shot(
+        "history-timeline",
+        "The History tab's Timeline view of the same tree: one row a run.",
+        selector=MODEL,
+        tab="History",
+        view="Timeline",
+        when="forked",
+    ),
+    Shot(
         "history-graph",
         "The History tab's Graph view after a second strategy was tried from "
-        "an earlier node: two lanes, one row a node.",
+        "an earlier node: the first one folded into one row.",
         selector=MODEL,
         tab="History",
         view="Graph",
@@ -232,7 +240,7 @@ SHOTS: tuple[Shot, ...] = (
     Shot(
         "history-table",
         "The History tab's Table view of the same tree: one row a node, with "
-        "its Rwp and the change from the row before.",
+        "its numbers.",
         selector=MODEL,
         tab="History",
         view="Table",
