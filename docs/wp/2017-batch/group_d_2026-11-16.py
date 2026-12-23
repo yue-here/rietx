@@ -110,7 +110,7 @@ def _library():
     patterns, coords, equation = library(n, tt_max=10.0)
     s, ins = _start_models()
     return patterns, s, [ins] * n, "mccusker_default", {
-        "coordinates": coords, "parametric": [equation]}
+        "coordinates": coords, "declare": rx.Declaration(parametric=[equation])}
 
 
 def _cpd_joint():

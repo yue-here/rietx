@@ -145,7 +145,7 @@ def fit_one(task: dict) -> dict:
             ins.background = choice.background
             if pattern == "si640c" and choice.air_scatter:
                 plan.stages[0].turn_on = [*plan.stages[0].turn_on,
-                                          "instrument.background.air_scatter"]
+                                          "instrument.background.air"]
             row["choice"] = {"knot_step_deg": choice.knot_step_deg,
                              "air_scatter": choice.air_scatter,
                              "hump_score": choice.amorphous_hump_score,

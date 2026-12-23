@@ -18,7 +18,9 @@ bit for bit):
 
 Arms: ``shipped``; ``rtol_lo``/``rtol_hi`` (``SOLVE_MINIMUM_RTOL`` 1e-5 and 1e-3, patched on
 the module); ``topk_2``/``topk_4``; ``ktrials_1``/``ktrials_3`` (the keywords whose defaults
-the constants are); ``repeat`` (the shipped solve again: the floor).
+the constants are); ``repeat`` (the shipped solve again: the floor).  #1424 deleted
+``SOLVE_MINIMUM_RTOL`` after the run in ``group_l_summary.md``, so on a tree without it the
+two ``rtol`` arms have nothing to patch and are not run.
 
     .venv/bin/python docs/wp/2017-batch/group_l.py          # every solve and arm, resumes
     .venv/bin/python docs/wp/2017-batch/group_l.py canary   # cr2wo6_4k shipped + topk_2
@@ -70,6 +72,8 @@ ARMS = ("shipped", "rtol_lo", "rtol_hi", "topk_2", "topk_4", "ktrials_1", "ktria
 RTOL = {"rtol_lo": 1e-5, "rtol_hi": 1e-3}
 TOPK = {"topk_2": 2, "topk_4": 4}
 KTRIALS = {"ktrials_1": 1, "ktrials_3": 3}
+#: whether this tree still has the constant the ``rtol`` arms patch (#1424 deleted it)
+HAS_RTOL = hasattr(magnetic, "SOLVE_MINIMUM_RTOL")
 
 
 def _cr2wo6(temp: str):
@@ -167,14 +171,17 @@ def fit_one(task: dict) -> dict:
     warnings.simplefilter("ignore")
     compiled.set_enabled(True)
     row: dict = {"solve": solve, "arm": arm}
-    rtol0 = magnetic.SOLVE_MINIMUM_RTOL
+    rtol0 = getattr(magnetic, "SOLVE_MINIMUM_RTOL", None)
     try:
         ref, data, kw = build(solve)
         if arm in TOPK:
             kw["top_k"] = TOPK[arm]
         if arm in KTRIALS:
             kw["k_trials"] = KTRIALS[arm]
-        magnetic.SOLVE_MINIMUM_RTOL = RTOL.get(arm, rtol0)
+        if arm in RTOL:
+            if not HAS_RTOL:
+                raise RuntimeError("SOLVE_MINIMUM_RTOL is gone from this tree (#1424)")
+            magnetic.SOLVE_MINIMUM_RTOL = RTOL[arm]
         t0 = time.perf_counter()
         sol = rx.solve_magnetic(ref, data, **kw)
         row["wall_s"] = time.perf_counter() - t0
@@ -192,7 +199,8 @@ def fit_one(task: dict) -> dict:
     except Exception as exc:  # noqa: BLE001  a refused solve is a result of the sweep
         row["error"] = importlib.import_module("group_a")._error_line(exc)
     finally:
-        magnetic.SOLVE_MINIMUM_RTOL = rtol0
+        if HAS_RTOL:
+            magnetic.SOLVE_MINIMUM_RTOL = rtol0
     return row
 
 
@@ -316,7 +324,8 @@ def summary() -> None:
 
 
 def _tasks(solves=SOLVES, arms=ARMS) -> list[dict]:
-    return [{"solve": s, "arm": a} for s in solves for a in arms]
+    return [{"solve": s, "arm": a} for s in solves for a in arms
+            if HAS_RTOL or a not in RTOL]
 
 
 def main(argv: list[str]) -> None:
