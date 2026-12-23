@@ -553,7 +553,15 @@ the 2nd session. Rule 3 cuts a line whose only evidence is a run on rietx's own 
 - For the maintainer, on looks: the GUI's import form offers no anode for a capillary, and the plan menu
   keeps both renamed plans under "Lab".
 
-*Gates.* pending
+*Gates.* win32/x86-64, `[dev]`, worktree venv, 0 commits behind `origin/main` `3567b5ee9`. A run over 67 fast files gave 4481 passed, 10 skipped and
+35 failed. CI had been cancelled by each new push until then, and its first complete run found five more
+failing files. Two causes came from the 2nd session: tests that list a model's fixed rows, or free a tube's wavelength,
+did not know that an anode's name now fixes it (`test_floating_origin.py`, `test_qpa_multimodal.py`,
+`test_exponential_tail.py`, `test_pawley.py`, `test_viz.py`), and one GUI fixture was stale. The rest came from
+this session's own text. All are fixed, and every file that failed passes when run again: 3254 passed with 2
+failures then fixed, 352 passed (with the slow `test_acceptance_calibrate.py`), 231 passed. vitest 1296 passed.
+Ruff is clean, and Vale reports no error. The fast and full suites did not run here as a whole, so CI on
+the last push is the first complete answer.
 
 *Next.* After the merge, WP-2117 or WP-2012 brings the tie, and this WP closes.
 

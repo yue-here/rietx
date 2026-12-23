@@ -55,8 +55,8 @@ if TYPE_CHECKING:
 #: Python code.  TOPAS's Lorentzian size term is FWHM = λ/(L·cosθ), K = 1
 #: (``docs/practice.md``, the ``CS_L`` row).  NIST's code defines its size the
 #: same way: a Lorentzian of half-width λ/(2L·cosθ) in radians of 2θ, its scale
-#: noted there as TOPAS's (M. Mendenhall, ``FP_profile.conv_emission``, read in
-#: GSAS-II's ``NIST_profile/profile_functions_class.py`` 2026-12-23).  So the
+#: noted there as TOPAS's (M. Mendenhall's emission convolver, read 2026-12-23
+#: in the copy GSAS-II ships; the audit row names the file).  So the
 #: "mean volume-weighted domain size" of the newer certificates is an FWHM's
 #: length, and the 2/π of an integral breadth does not apply.  SRM 640c states
 #: both numbers, 0.0065(5)°/cosθ and 1.4 µm at Cu Kα, and they give
