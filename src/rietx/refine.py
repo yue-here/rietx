@@ -12514,13 +12514,22 @@ def _phase_agreement(model: CompiledModel, values: dict[str, float],
     return rows
 
 
-def _radiation(model: CompiledModel, values: dict[str, float]) -> Radiation:
+def _radiation(model: CompiledModel, values: dict[str, float],
+               structure: Structure) -> Radiation:
     """The source a result's curves were fitted with (WP-2042): the compiled
     kind and each line's λ at ``values``, so a refined wavelength is recorded
-    as refined.  One builder for both result writers, the single fit's and
+    as refined, and the f′, f″ each phase was compiled with.  One builder for both result writers, the single fit's and
     the joint fit's per pattern."""
     return Radiation(kind=model.source_kind,
-                     wavelengths=[float(lam) for lam in model.line_lambdas(values)])
+                     wavelengths=[float(lam) for lam in model.line_lambdas(values)],
+                     dispersion={} if _is_tof(model) else {
+                         phase.name: [
+                             {sp: (float(f.real), float(f.imag))
+                              for sp, f in zip(sites.species, sites.f_anom, strict=True)}
+                             for sites in cp.line_sites
+                             or (cp.sites,) * len(model.line_wavelengths)]
+                         for phase, cp in zip(structure.phases, model.phases, strict=True)
+                         if cp.sites.f_anom is not None})
 
 
 
@@ -13188,7 +13197,7 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
                           [float(e) if np.isfinite(e) else None
                            for e in background_esd]),
         sigma=model.sigma.tolist(),
-        ticks=ticks, tick_hkl=tick_hkl, radiation=_radiation(model, values),
+        ticks=ticks, tick_hkl=tick_hkl, radiation=_radiation(model, values, structure),
         qpa=qpa, restraints=restraints_report, geometry=geometry,
         distortion_totals=distortion_totals,
         cell_volumes=volumes,

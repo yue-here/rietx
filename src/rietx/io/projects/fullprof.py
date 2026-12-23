@@ -5323,9 +5323,10 @@ def _anomalous(phase, atom, typ: str, dispersion, wavelengths: tuple[float, ...]
     FullProf's tabulated sinθ/λ part of f, under the lower-case ``NAM``
     (manual pp. 79–80); measured, it takes the values for an element and an
     ion ``Typ`` alike, and the FeAl spread falls to 0.31 %. rietx applies one
-    f′ + i·f″ per element at the primary line (``dispersion.resolve``, which
-    refuses an edge between the lines), as FullProf does per ``NAM``. With
-    A pair the reader would refuse (an override beyond tolerance, the zeros of
+    f′ + i·f″ per element at the primary line, as FullProf does per ``NAM``.
+    Where rietx gives the second line a pair of its own
+    (``dispersion.resolve_lines``, WP-2416) the file cannot, so that is a
+    changed setting. A pair the reader would refuse (an override beyond tolerance, the zeros of
     ``dispersion=None``) is refused here (:func:`_refuse_unreadable_dispersion`).
     """
     if len(typ) > _NAM_WIDTH:
@@ -5338,12 +5339,30 @@ def _anomalous(phase, atom, typ: str, dispersion, wavelengths: tuple[float, ...]
         _refuse_unreadable_dispersion(phase, atom, fp, fpp, wavelengths[0],
                                       strict=strict, diagnostics=diagnostics)
         return fp, fpp, 2
-    from ...crystallography.dispersion import resolve
+    from ...crystallography.dispersion import resolve_lines
+    from .export_loss import setting_changed
     try:
-        f = resolve([atom.species], wavelengths, dispersion.overrides)[atom.species]
+        lines = resolve_lines([atom.species], wavelengths, dispersion.overrides)
     except (KeyError, ValueError) as exc:
         raise ValueError(f"phase {phase.name!r}: atom {atom.label!r}: "
                          f"{exc}") from None
+    f, last = lines[0][atom.species], lines[-1][atom.species]
+    if lines[-1] is not lines[0]:
+        setting_changed(
+            strict, diagnostics,
+            f"phase {phase.name!r}: atom {atom.label!r}: rietx computes "
+            f"{atom.species} with f' = {last.real:.3f}, f'' = {last.imag:.3f} at the "
+            f"{wavelengths[-1]} A line and f' = {f.real:.3f}, f'' = {f.imag:.3f} at the "
+            f"{wavelengths[0]} A line, and a .pcr states one pair for both, so "
+            f"FullProf would compute a different pattern. Write it from a "
+            f"single-line instrument, or give the element one measured pair "
+            f"through the source's dispersion overrides",
+            where="instrument.source.dispersion",
+            message=f"Anomalous dispersion of {atom.species} at the second "
+                    f"emission line. The file states the first line's f\u2032 "
+                    f"and f\u2033 for both.",
+            setting=f"f\u2032, f\u2033 of {atom.species} at line 2",
+            instead="as line 1")
     fp = _finite(f.real, f"the f' of {atom.species}")
     fpp = _finite(f.imag, f"the f'' of {atom.species}")
     _refuse_unreadable_dispersion(phase, atom, fp, fpp, wavelengths[0],

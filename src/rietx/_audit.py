@@ -4798,18 +4798,21 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.crystallography.cif.CIF_STATED_MULTIPLICITY_SNAP_TOL", "constant", value=0.001),
     Row("rietx.crystallography.cif.DUPLICATE_U_TOLERANCE", "constant", value=0.0002),
     Row("rietx.crystallography.cif.OCCUPANCY_TOLERANCE", "constant", value=0.01),
-    Row("rietx.crystallography.dispersion.LINE_DISPERSION_TOL", "constant", value=0.01,
-        evidence=("dispersion.resolve shares one |F|^2 across a source's emission lines, so "
-                  "f' and f'' come from the primary line, and refuses a line whose f' or "
-                  "f'' differs from the primary's by more than 1 % of Z. The constant's "
-                  "comment: Cu Ka1 and Ka2 are 20 eV apart and harmless unless an edge "
-                  "falls between them, while a modelled Kb sits about 860 eV away. No "
-                  "test names the constant (grep of tests/, 2026-11-17). No dataset "
-                  "family: the rationale is the Cu line spacing, not a measurement. Its "
-                  "failing side is a refusal, so no value moves. Not checked whether any "
-                  "program evaluates f' and f'' per line (GSAS-II computes them once per "
-                  "histogram wavelength)"
-                  ". The generality judge (2026-12-07) called it weak: tests/test_dispersion.py pins a census of 7 refused element-and-anode doublets of 576, Eu and Ho at Cu among them, which this row does not cite, and which of the 7 this constant refuses rather than the edge-interval check is unmeasured. Rerun the census at 0.5 % and 2 % of Z before tiering")),
+    Row("rietx.crystallography.dispersion.LINE_SHARE_TOL", "constant", tier=1, value=0.005,
+        evidence=("numerical setting: an emission line whose f' and f'' stay within 0.5 % of "
+                  "Z of line 0's reuses line 0's |F|^2 in place of its own "
+                  "(crystallography.dispersion.resolve_lines, WP-2416). 0 is the exact "
+                  "answer, one |F|^2 per line. The cost of reuse is bounded over every "
+                  "claimed input, Z = 3 to 98 on the six Ka doublets and on a Kb line at "
+                  "14 % of its doublet's area: at most 0.36 % of a phase scale and 0.0113 A^2 "
+                  "of a Biso, where a good laboratory pattern's esds are about 0.3 % and "
+                  "0.01 A^2 (tests/test_line_dispersion.py::"
+                  "test_what_sharing_costs_stays_within_an_esd). At 1 % of Z the same sweep "
+                  "gives 0.77 % and 0.032 A^2, three esds; at 0.25 %, 0.19 % and 0.005 A^2. "
+                  "A phase holds several elements, and any one past the cut-off gives the "
+                  "line its own |F|^2 for all of them. It replaces LINE_DISPERSION_TOL "
+                  "(1 % of Z), which refused the source. Dissenter: GSAS-II and TOPAS share "
+                  "one pair across lines at any distance")),
     Row("rietx.crystallography.dispersion.NEAR_EDGE_EV", "constant", value=50.0,
         evidence=("within 50 eV of an absorption edge dispersion.near_edge flags the "
                   "Cromer-Liberman values, which are still returned, since f'' there is "
@@ -11342,7 +11345,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.crystallography.cif.CIF_STATED_MULTIPLICITY_SNAP_TOL",
     "rietx.crystallography.cif.DUPLICATE_U_TOLERANCE",
     "rietx.crystallography.cif.OCCUPANCY_TOLERANCE",
-    "rietx.crystallography.dispersion.LINE_DISPERSION_TOL",
     "rietx.crystallography.dispersion.NEAR_EDGE_EV",
     "rietx.crystallography.magcif.MOMENT_FORM_AGREEMENT_MU_B",
     "rietx.crystallography.magnetic.isotropy.CROSS_IRREP_DRAWS",

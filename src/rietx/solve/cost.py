@@ -59,7 +59,7 @@ intensity/|F|² does not depend on the atoms.  So a lab Kα₁/Kα₂ doublet ca
 each line's own Lp, which Le Bail and Pawley do not apply (Lp(Kα₂)/Lp(Kα₁) − 1
 runs from −0.6 % to +1.3 % over 17–128° on the FAP pattern), and multi-line
 data is supported.  Two private members are read,
-:meth:`~rietx.model.forward.CompiledModel._total_f2` and
+:meth:`~rietx.model.forward.CompiledModel._line_f2` and
 ``Refinement._two_theta_limits``, so a rename of either fails this module's
 tests.
 
@@ -283,13 +283,15 @@ def omega_lines(model, ip: int, values: dict, *, with_factor: bool = True
     peaks = bases.peaks[ip]
     if with_factor:
         cell = _cell(values, ip)
-        ref = np.asarray(model._total_f2(ip, d_spacings(cp.reflections.index, *cell),
-                                         values, cell), dtype=np.float64)
+        # each line's own |F|² where the dummy atom's f′ moves between lines
+        # (WP-2416), so the ratio stays free of the atoms
+        refs = [np.asarray(f2, dtype=np.float64) for f2 in model._line_f2(
+            ip, d_spacings(cp.reflections.index, *cell), values, cell)]
     else:
-        ref = np.asarray(peaks[0][3], dtype=np.float64)
-    safe = np.where(ref > 0, ref, 1.0)
-    fac = [np.where(ref > 0, np.asarray(p[3], dtype=np.float64) / safe, 0.0)
-           for p in peaks]
+        refs = [np.asarray(peaks[0][3], dtype=np.float64)] * len(peaks)
+    fac = [np.where(ref > 0, np.asarray(p[3], dtype=np.float64)
+                    / np.where(ref > 0, ref, 1.0), 0.0)
+           for p, ref in zip(peaks, refs, strict=True)]
     parts: list[tuple[list, list, list]] = [([], [], []) for _ in peaks]
     for il, k, i0, i1, prof, *_ in bases.entries[ip]:
         if fac[il][k] == 0.0:
