@@ -172,7 +172,7 @@ It answered no. It named the broad fluorite under the sharp apatite peaks, freed
 Rwp 9.09 → 7.02 % and 8.7(2) wt%, and tried strain instead (7.13 %) before calling it size. It then
 **made a proposal nobody had asked for**. That waits in Approval. In Auto it would have become the
 person's fit. 63 s and 10 turns. The case is easy, since the report lists the two unexplained peaks,
-and it is one run.
+and it is one run, made before the review's fixes.
 
 **On the condition** nothing new was run. The wording kept is the one that gave 0 calls in 5 in
 November (§ The evidence on the condition).
