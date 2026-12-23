@@ -3479,7 +3479,9 @@ def test_a_known_and_ignored_tag_is_not_listed_as_read_and_says_why():
     round trip).
     """
     ignored = {tag for tag, _why in magcif.IGNORED_TAGS}
-    assert ignored == {"_space_group_magn.name_OG",
+    # the four moved out of READ_TAGS stay ignored; the rest of the list is
+    # the dictionary census's (test_magcif_dictionary_census.py)
+    assert ignored >= {"_space_group_magn.name_OG",
                        "_parent_space_group.IT_number",
                        "_parent_space_group.transform_Pp_abc",
                        "_atom_site_moment.refinement_flags_magnetic"}

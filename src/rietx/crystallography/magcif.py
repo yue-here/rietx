@@ -117,6 +117,48 @@ IGNORED_TAGS: tuple[tuple[str, str], ...] = (
      "which moment components the producer refined — a plan, not a model "
      "value; what a rietx fit frees is the caller's stage globs, and a "
      "file's flags free nothing"),
+    # other notations of the group the operator loops state (as name_OG)
+    ("_space_group_magn.name_UNI",
+     "the UNI symbol of the group the operator loops already state; the "
+     "operators decide, and MagneticSymmetry keeps one symbol, the BNS name"),
+    ("_space_group_magn.Hall_symbol",
+     "the magnetic Hall symbol of the group the operator loops already state; "
+     "the operators decide, so the symbol has no field and no consumer"),
+    ("_space_group_magn.point_group_name_H-M",
+     "the magnetic point group of the group the operator loops already state; "
+     "it follows from the operators and has no field of its own"),
+    ("_space_group_magn.point_group_name_UNI",
+     "the UNI symbol of the magnetic point group the operator loops already "
+     "state; it follows from the operators and has no field of its own"),
+    ("_space_group_magn.point_group_number_Litvin",
+     "Litvin's number for the magnetic point group the operator loops already "
+     "state; it follows from the operators and has no field of its own"),
+    ("_parent_space_group.reference_setting",
+     "the parent's reference setting beside name_H-M_alt; as for IT_number, "
+     "the nuclear group is derived from the file's own operators in the "
+     "file's own setting, so this statement could change nothing that is built"),
+    # a row's own key and free text; the keys that link a row to one group or
+    # one structure of a block are not here (OPEN_ITEMS in the census test)
+    ("_parent_propagation_vector.id",
+     "the key of a row of the parent propagation-vector loop; every k the "
+     "loop states is read in its own order, so the key carries no model state"),
+    ("_space_group_symop_magn_operation.description",
+     "free text describing an operator row; the operator is its xyz, which "
+     "is read"),
+    ("_space_group_symop_magn_centering.description",
+     "free text describing a centring row; the centring is its xyz, which "
+     "is read"),
+    # a file's own magnetic form-factor coefficients
+    *((f"_atom_type_scat.neutron_magnetic_j{n}_{c}",
+       "a magnetic form-factor coefficient the file states for its ion; "
+       "rietx computes every magnetic form factor from its own table for the "
+       "site's ion, so a file's coefficients are not used")
+      for n in (0, 2, 4, 6)
+      for c in ("A1", "a2", "B1", "b2", "C1", "c2", "D", "e")),
+    ("_atom_type_scat.neutron_magnetic_source",
+     "the source of the file's own magnetic form-factor coefficients, which "
+     "are not used: rietx computes every magnetic form factor from its own "
+     "table for the site's ion"),
 )
 
 #: The magnetic items the writer emits.  A subset of :data:`READ_TAGS` — the
