@@ -203,6 +203,20 @@ def test_peaks_and_holes_are_listed_in_order_of_their_height(cif):
         assert depths == sorted(depths)
 
 
+def test_the_copy_of_a_peak_that_is_listed_is_the_one_that_fits_highest():
+    """Two inversion images of one peak that fall differently on the grid: the
+    one lower at its grid point fits higher between points, and that is the
+    height listed and ranked by."""
+    grid = np.zeros((16, 16, 16))
+    grid[3, 4, 5] = 10.0                       # fits 10.0
+    grid[13, 12, 11], grid[14, 12, 11] = 9.9, 8.0  # fits about 10.6
+    peaks, n_merged = _extrema(grid, 1.0, get_spacegroup("P -1"),
+                               direct_metric_tensor(8.0, 8.0, 8.0, 90.0, 90.0, 90.0),
+                               [], 8.0 / 16, sign=1.0)
+    assert len(peaks) == 1 and n_merged == 1
+    assert peaks[0].height > 10.5
+
+
 def test_printing_the_maps_shows_a_few_peaks_and_not_the_lists():
     """``print(maps)`` is the first thing done with the answer, and the field
     dump ran to tens of thousands of characters (WP-1544's rule for a result a

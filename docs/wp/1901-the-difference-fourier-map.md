@@ -38,8 +38,9 @@ Amendments from the review:
   significance is height over the map's rms, a reported statistic that no
   code acts on (2: the map rms is the residual-density statistic the CIF
   core records). The default grid of d_min/3 and the one-grid-spacing orbit
-  merge are ours (3), measured on 11-BM NAC alone and untested beyond it
-  (re-measured on four structures 2026-12-09, see that handover entry);
+  merge are ours (3), measured on 11-BM NAC alone at first
+  (both re-measured on four structures 2026-12-09, the grid on three real
+  families 2026-12-23; see those handover entries);
   the merge leaves a count, `FourierMap.n_merged`. No threshold is applied.
 
 ### Inherited
@@ -126,7 +127,7 @@ they print, and `print(maps)` shows the resolution, each map's σ and its first
 five peaks and holes. The default grid was re-measured with each atom deleted
 and the model refitted: fluorapatite (lab Cu Kα) and the PbSO4 round robin
 (neutron and X-ray) beside 11-BM NAC, with d_min/3 finding the same sites as
-d_min/6 throughout (`rietx._audit`'s row has the numbers). The row is tier 3.
+d_min/6 on those two (`rietx._audit`'s row has the numbers). The row is tier 3.
 The viewer panel stays with issue #653.
 
 ### 2026-12-22 — our own defect review of PR #2134: four wrong maps or refusals fixed

@@ -10729,7 +10729,7 @@ ROWS: tuple[Row, ...] = (
                   "no peak near them among the 60 highest at either step. "
                   "On real 11-BM NAC, refitted with one atom removed, the top "
                   "difference peak lay 0.152 A from Na1 at the default, 0.167 A at a 0.15 A "
-                  "step and 0.146 A at 0.08 A. Those refits are the one real dataset; the "
+                  "step and 0.146 A at 0.08 A. The NAC refits are real data; the "
                   "51 sites are calculated patterns. Those figures stand unchanged "
                   "on the lists ordered by fitted height (re-run 2026-12-23). "
                   "Two more real families, measured 2026-12-23: each atom "
@@ -10743,13 +10743,16 @@ ROWS: tuple[Row, ...] = (
                   "and 0.162 A (O3); lab Cu Ka, d_min 0.783 A: 4 of 5 and 4 of 5, worst "
                   "0.088 and 0.098 A (O2). The two misses (Ca2 of fluorapatite, second "
                   "peak; Pb of PbSO4, third) miss alike at both steps. "
+                  "All three families are development data. "
                   "tests/test_fourier_map.py"),
         grounds=("Judgement ground: the default sets where a listed peak is placed, "
-                 "its height and so the order of the list, never whether a map is drawn "
+                 "its height and so the order of the list, and the merge radius with it "
+                 "(one spacing), never whether a map is drawn "
                  "or what it is evidence of (no threshold acts on it, and a peak is a "
                  "place to look, refitted before it counts). "
                  "On the difference map the default finds every removed site that "
-                 "d_min/6 finds, on calculated and real patterns alike; a finer grid "
+                 "d_min/6 finds, on the calculated patterns, fluorapatite and PbSO4 "
+                 "(NAC refits were run at 0.15 and 0.08 A, not d_min/6); a finer grid "
                  "costs memory and time as its cube (a 26 A cubic cell took 19.5 s at "
                  "81^3, WP-1901's log), buys about 0.05 A on an observed map's light "
                  "atom (LaMnO3 O4) and up to 0.11 A on a map cut at d_min 1.5 A "
@@ -10757,7 +10760,7 @@ ROWS: tuple[Row, ...] = (
                  "Mechanical ground: three unrelated real families (11-BM NAC; lab "
                  "fluorapatite; the PbSO4 round robin, neutron and X-ray), untested "
                  "on time-of-flight data, which the call refuses."),
-        approved="2026-12-22", approved_by="checked"),
+        approved="2026-12-23", approved_by="checked"),
     Row("rietx.solve.fourier.MERGE_GRID_SPACINGS", "constant", tier=3, value=1.0,
         evidence=("WP-1901: an extremum within this many grid spacings of an image of a "
                   "stronger one already listed is dropped, a symmetry copy as a rule, and "
@@ -10767,7 +10770,7 @@ ROWS: tuple[Row, ...] = (
                   "by 0 to 9 (NAC 1418/1418/1421, LaMnO3 265/265/266, YBa2Cu3O7 156/156/157, "
                   "cod_1567181 1017/1017/1026). Where it fails: two true peaks of one "
                   "orbit-class closer than a grid spacing (under about 0.33 A at the default "
-                  "step) list as one; no such case measured. tests/test_fourier_map.py"),
+                  "step and d_min near 1 A) list as one; no such case measured. tests/test_fourier_map.py"),
         grounds=("Judgement ground: the radius decides only which symmetry copies of a "
                  "peak the list keeps, and every merge is counted on the record "
                  "(n_merged), so nothing is dropped without a number; half the radius "

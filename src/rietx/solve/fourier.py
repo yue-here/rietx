@@ -62,7 +62,7 @@ from typing import TYPE_CHECKING, Literal
 
 import numpy as np
 
-from .._display import significant, summarise, table_text
+from .._display import fourier_maps_text, summarise
 from ..crystallography.lattice import cell_volume, d_spacings, direct_metric_tensor
 from ..crystallography.structure_factor import structure_factors_ab
 from ..crystallography.symmetry import expand_positions, reflection_orbits, resolve_group
@@ -108,10 +108,6 @@ class MapPeak:
     significance: float | None
     nearest_atom: str | None
     nearest_distance: float | None
-
-
-#: Peaks and holes of each map that a printed :class:`FourierMaps` shows.
-_SHOWN = 5
 
 
 @dataclass(frozen=True, repr=False)
@@ -180,24 +176,7 @@ class FourierMaps:
     caveats: tuple[str, ...]
 
     def __str__(self) -> str:
-        """The resolution, and each map's σ and first few peaks and holes."""
-        lines = [f"FourierMaps: {self.phase} ({self.space_group}), {self.units}",
-                 f"  {self.caveats[1]}"]
-        for m in (self.difference, self.observed):
-            lines.append(f"  {m.kind} map: σ {significant(m.sigma)}, "
-                         f"{len(m.peaks)} peaks, {len(m.holes)} holes")
-            rows = [(kind, " ".join(f"{x:.3f}" for x in p.xyz), significant(p.height),
-                     "-" if p.significance is None else significant(p.significance),
-                     "-" if p.nearest_atom is None else
-                     f"{p.nearest_atom} at {p.nearest_distance:.2f} Å")
-                    for kind, listed in (("peak", m.peaks), ("hole", m.holes))
-                    for p in listed[:_SHOWN]]
-            if rows:
-                lines += table_text(("", "x y z", "height", "height/σ", "nearest atom"),
-                                    rows, "    ")
-        lines.append("  .peaks and .holes of each map list the rest, "
-                     ".caveats what the maps rest on")
-        return "\n".join(lines)
+        return fourier_maps_text(self)
 
     def _repr_pretty_(self, p, cycle) -> None:
         p.text(str(self))
@@ -473,7 +452,8 @@ def _extrema(grid: np.ndarray, sigma: float, group, metric: np.ndarray,
     two grid points gives those two points the same value to the bit, and a
     strict test on all 26 keeps neither, dropping the atom from the list
     (LaMnO₃'s La1 at y = ¼ on a 54-point b axis, WP-1901's review).
-    Each is refined by an axis-wise parabola, then dropped if it lies within
+    Each is refined by an axis-wise parabola; taken from the highest fitted
+    value down, one is dropped if it lies within
     ``merge`` (Å, one grid spacing) of an image of a stronger one already
     kept: a map with the space group's symmetry repeats each peak over the
     orbit, and the list keeps one.
@@ -498,17 +478,11 @@ def _extrema(grid: np.ndarray, sigma: float, group, metric: np.ndarray,
                 other = np.roll(g, (di, dj, dk), axis=(0, 1, 2))
                 is_max &= (g >= other) if (di, dj, dk) > (0, 0, 0) else (g > other)
     idx = np.argwhere(is_max)
-    order = np.argsort(-g[tuple(idx.T)])
     shape = np.array(grid.shape)
-    reach = np.ceil(merge * np.sqrt(np.diag(np.linalg.inv(metric))) * shape
-                    + 1.0).astype(np.intp)
-    windows = [np.arange(n) if 2 * r + 1 >= n else np.arange(-r, r + 1)
-               for r, n in zip(reach, shape)]
-    filed: dict[tuple[int, int, int], list[np.ndarray]] = {}
-    occupied = np.zeros(grid.shape, dtype=bool)
-    kept: list[MapPeak] = []
-    n_merged = 0
-    for row in idx[order]:
+    # fitted before ranked: the merge keeps the strongest copy of a peak and the
+    # list is ordered by ``height``, so both read the fitted value
+    fitted = []
+    for row in idx:
         # f(t) = f0 + ½(f₊ − f₋)t + ½(f₋ − 2f0 + f₊)t² per axis: the vertex
         # sits at t* = ½(f₋ − f₊)/(f₋ − 2f0 + f₊) and rises ¼(f₊ − f₋)t*
         frac = np.empty(3)
@@ -523,7 +497,17 @@ def _extrema(grid: np.ndarray, sigma: float, group, metric: np.ndarray,
             off = 0.5 * (fm - fp) / curv if curv < 0.0 else 0.0
             frac[axis] = (row[axis] + off) / shape[axis]
             height_fit += 0.25 * (fp - fm) * off
-        frac = np.mod(frac, 1.0)
+        fitted.append((height_fit, np.mod(frac, 1.0), row))
+    fitted.sort(key=lambda entry: -entry[0])
+    reach = np.ceil(merge * np.sqrt(np.diag(np.linalg.inv(metric))) * shape
+                    + 1.0).astype(np.intp)
+    windows = [np.arange(n) if 2 * r + 1 >= n else np.arange(-r, r + 1)
+               for r, n in zip(reach, shape)]
+    filed: dict[tuple[int, int, int], list[np.ndarray]] = {}
+    occupied = np.zeros(grid.shape, dtype=bool)
+    kept: list[MapPeak] = []
+    n_merged = 0
+    for height_fit, frac, row in fitted:
         box = [np.mod(row[a] + windows[a], shape[a]) for a in range(3)]
         near = [im for i, j, k in np.argwhere(occupied[np.ix_(*box)])
                 for im in filed[(int(box[0][i]), int(box[1][j]), int(box[2][k]))]]
@@ -544,7 +528,4 @@ def _extrema(grid: np.ndarray, sigma: float, group, metric: np.ndarray,
                             height=value,
                             significance=value / sigma if sigma > 0.0 else None,
                             nearest_atom=label, nearest_distance=dist))
-    # the search went down the grid values; the listed height is the fitted
-    # one, which can rank two close extrema the other way
-    kept.sort(key=lambda p: -sign * p.height)
     return tuple(kept), n_merged
