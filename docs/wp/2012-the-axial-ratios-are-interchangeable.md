@@ -302,14 +302,25 @@ choosing a fix.
     to leave the verb alone, which would make it and `fit(plan=…)` two different models.
   - `tie_axial` takes no unconditional value. WP-2117 adds one if its recipe needs it.
 
-  *Gates* (Windows x86-64, worktree venv `[dev]`). Fast selection: 21289 passed, 632 skipped,
-  36 xfailed, 5 failed. Two failures are the GUI dist, which main rebuilds after the merge.
-  The other three were this branch's (a stale help-key fixture and one manual page over its
-  length cap). They are fixed and pass on their own. Vitest: 1290 passed; svelte-check is
-  clean. Slow rows of the eight files that use a lab preset or fluorapatite: 45 passed, 1
-  xfailed, 1 xpassed. The full suite did not run here. The shift lead starts the branch's slow
-  run after the branch sync. The 18 added tests (34 cases) cost
-  9.1 s in all, the dearest 1.8 s. `tests.reader_output` exits 0.
+  *Gates* (Windows x86-64, worktree venv `[dev]`, on the tree with main at `1da82897c` and a
+  fresh GUI build that is not committed).
+  - Fast selection, whole: 21296 passed, 632 skipped, 36 xfailed, none failed.
+  - Slow rows of the eight files that use a lab preset or fluorapatite (srm660c, srm676a,
+    cell_runaway_safety, lab_instrument, surface_roughness, v02_core, voigt, fap), run before
+    the magnetic test was added: 45 passed, 1 xfailed, 1 xpassed. The unexpected pass is
+    corundum in `test_qarr_pure_phases_cannot_constrain_roughness`, a non-strict mark
+    measured on macOS alone. It passes on `origin/main` too, so the mark stays.
+  - Slow rows of the eight other files that call `solve_magnetic` or act on a report's
+    suggestion (magnetic_solve, magnetic_k_trials, magnetic_series, magnetic_solve_acceptance,
+    pair_diagnostic_class, displacive_statement, report_loop, held_phase): 45 passed.
+  - Browser rows, 29 files with chromium: 363 passed, 10 skipped (no firefox), 5 failed under
+    load. Four pass alone. The fifth asks the GUI to show "Refining…" for at least 480 ms and
+    is a timing flake on this machine, on `origin/main` too. In six runs each, the shortest
+    hold was 466 ms on the branch and 400 ms on main.
+  - Vitest: 1290 passed. svelte-check is clean. `tests.reader_output` exits 0.
+  - The 19 added tests (35 cases) cost about 13 s in all, the dearest 3.4 s.
+  - The rest of the slow rows did not run here. The shift lead starts the branch's slow run
+    after the branch sync.
 
   *For the maintainer.* The name `tie_axial`, and its place in the stored plan, the history
   node and the `.rxt` stage line, are new public vocabulary with no standard term. The merge
@@ -322,8 +333,14 @@ choosing a fix.
   - A stage that raised left the tie behind.
   - A joint `fit(leave_one_out=True)` was refused the second time, for a tie nobody declared.
 
-  The fifth was read from the code and has no test: `solve_magnetic` rebuilt its nuclear
-  reference without the tie its trials carry. Declined: a joint fit that raises keeps the
+  The fifth was read from the code: `solve_magnetic` rebuilt its nuclear reference without the
+  tie its trials carry. It now has a test. It acts only for a caller's own `plan=` that asks
+  for the tie, since the package's stages free neither ratio. On a synthetic neutron pattern
+  with no moment and S/L = H/L = 0.03, each class's ΔBIC is −7.9 with both fits tied and
+  +4.1 with the reference left untied, so the axial shape read as evidence for a moment.
+  Writing the test found one more fault: a later stage that differs by moments alone, and does
+  not repeat the option, was kept in the reference and refitted it. It is dropped again.
+  Declined: a joint fit that raises keeps the
   stage's tie, as it already keeps everything else the stage wrote.
 
   *Not done, on purpose.* A plan already stored in a project keeps the hold, because its
