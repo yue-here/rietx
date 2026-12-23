@@ -1,6 +1,6 @@
 # WP-1990 — the correlation matrix reaches the result
 
-Milestone: unscheduled · Status: 🔄 2026-12-23 — a history step's covariance is computed again (PR #NNNN); PR #1475 builds the other tasks
+Milestone: unscheduled · Status: 🔄 2026-12-23 — a history step's covariance is computed again (PR #2590); PR #1475 builds the other tasks
 Track: Render what the fit already knows
 Depends on: 1318 soft (the strain-surface band only, issue #1624)
 Priority: P3 2026-10-16 — a view over what the fit already computes; the one defect in it is a suggestion naming a field that does not exist, which misleads but changes no number
@@ -116,7 +116,7 @@ disagree.
 
 ## Handover log
 
-- **2026-12-23, a history step's covariance (PR #NNNN)** — the second task only. PR #1475 holds the
+- **2026-12-23, a history step's covariance (PR #2590)** — the second task only. PR #1475 holds the
   others and says it leaves this one. After Accept, `Make current`, Go back or `⌘Z` the refined
   CIF, the phase fractions, the result, the report and a script's `live.result()` have every esd the
   fit had. No fit runs and the stored format is unchanged. The session was a ghostshift runner, on
