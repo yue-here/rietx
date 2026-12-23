@@ -4802,17 +4802,24 @@ ROWS: tuple[Row, ...] = (
         evidence=("numerical setting: an emission line whose f' and f'' stay within 0.5 % of "
                   "Z of line 0's reuses line 0's |F|^2 in place of its own "
                   "(crystallography.dispersion.resolve_lines, WP-2416). 0 is the exact "
-                  "answer, one |F|^2 per line. The cost of reuse is bounded over every "
-                  "claimed input, Z = 3 to 98 on the six Ka doublets and on a Kb line at "
-                  "14 % of its doublet's area: at most 0.36 % of a phase scale and 0.0113 A^2 "
-                  "of a Biso, where a good laboratory pattern's esds are about 0.3 % and "
-                  "0.01 A^2 (tests/test_line_dispersion.py::"
-                  "test_what_sharing_costs_stays_within_an_esd). At 1 % of Z the same sweep "
-                  "gives 0.77 % and 0.032 A^2, three esds; at 0.25 %, 0.19 % and 0.005 A^2. "
-                  "A phase holds several elements, and any one past the cut-off gives the "
-                  "line its own |F|^2 for all of them. It replaces LINE_DISPERSION_TOL "
-                  "(1 % of Z), which refused the source. Dissenter: GSAS-II and TOPAS share "
-                  "one pair across lines at any distance")),
+                  "answer, one |F|^2 per line, at 9 % of an ordinary Jacobian. The bar is "
+                  "read from the use: a scale within 0.4 % holds a weight fraction within "
+                  "0.1 wt % (W(1-W) x 0.4 %), against the 6.0 wt % round-robin spread "
+                  "(Madsen 2001 Fig. 2), and a Biso within 0.015 A^2. Bounded over every "
+                  "claimed input, Z = 3 to 98 on the six Ka doublets and a Kb line at 14 % "
+                  "of its doublet's area (0.36 % and 0.0113 A^2), and in the compounds "
+                  "nearest the cut-off, Gd2O3 and CoO on Cu Ka, ZrO2 and SrZrO3 on Mo Ka: "
+                  "0.40 % and 0.0149 A^2, at most 1.5 esd at 10^4 counts in the strongest "
+                  "peak (tests/test_line_dispersion.py::"
+                  "test_what_sharing_costs_stays_under_its_bar, "
+                  "::test_what_sharing_costs_in_the_compounds_nearest_the_cut_off). So it "
+                  "is looser than the 0.1 esd the closing stage is held to (WP-2002), and "
+                  "a bias, which longer counting does not shrink. At 1 % of Z the element "
+                  "sweep gives 0.77 % and 0.032 A^2; at 0.25 %, 0.19 % and 0.005 A^2. The "
+                  "same test decides where write_fullprof_pcr refuses a second line, since "
+                  "a .pcr states one pair per species. Practice: GSAS-II (checked) and "
+                  "FullProf's nam line (manual) hold one pair for all lines, TOPAS too "
+                  "(recall)")),
     Row("rietx.crystallography.dispersion.NEAR_EDGE_EV", "constant", value=50.0,
         evidence=("within 50 eV of an absorption edge dispersion.near_edge flags the "
                   "Cromer-Liberman values, which are still returned, since f'' there is "
@@ -9725,8 +9732,8 @@ ROWS: tuple[Row, ...] = (
                   "; seven programs, 2026-10-21 (docs/practice.md): all seven apply f', f'' by default, BGMN through the .ano table its default LAMBDA names")),
     Row("rietx.schemas.instrument.Source:harmonics", "default", tier=1, ambiguity=1, value=(),
         evidence=("physics/arithmetic: an X-ray Source refuses a declared harmonic "
-                  "(harmonics_supported False, f' shared across lines), so empty is the only legal "
-                  "value; off is exact")),
+                  "(harmonics_supported False; a plain EmissionLine carries a lambda/n line, "
+                  "WP-2416), so empty is the only legal value; off is exact")),
     Row("rietx.refine.Refinement.fit:mode", "default", tier=2, ambiguity=1, value="rietveld",
         evidence=("GSAS-II 5.8.4 GSASIIphsGUI.py:9404: a phase-histogram's 'LeBail' defaults False,"
                   " i.e. Rietveld (checked)"

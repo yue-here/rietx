@@ -46,6 +46,12 @@ promise stages every break).
 
 ### Inherited
 
+- **2026-12-23, from WP-2416: `LINE_DISPERSION_TOL` and its refusal are gone.** An emission line
+  whose f′ or f″ differs from line 0's by more than 0.5 % of Z has a structure factor of its own
+  (`LINE_SHARE_TOL`). § Rulings 16 has nothing left to approve for the old number. PR #2524
+  edits the refusal's text and that row: whichever merges second keeps WP-2416's
+  `dispersion.py` and drops the old row. PR #2524's removal of `NEAR_EDGE_EV` stands.
+
 - **2026-12-02, from WP-2238: the "Held for Yue" test in § Rulings is partly answered.** On
   2026-11-28 (issue #1836) Yue gave Mike the call on magnetic readers: "for magnetic readers,
   give the decision to mike. He owns magnetic". Each new non-magnetic case still goes to Yue.

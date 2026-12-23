@@ -374,10 +374,12 @@ more sums and no second pass over the atoms. The two lines of a Kα doublet are
 so close that $f'$ and $f''$ hardly move, and rietx gives such a line the
 primary's $|F|^2$. The cut-off is a difference of {{ LINE_SHARE_TOL_PC }} % of
 $Z$ in $f'$ or $f''$, for any element of the phase. Sharing below it moves a phase
-scale by at most 0.4 % and a $B_\mathrm{iso}$ by at most 0.012 Å², about one
-esd of each on a good laboratory pattern. That bound is computed over
-$Z$ = 3 to 98 for the six Kα doublets, and for a Kβ line at 14 % of its
-doublet. Past the cut-off the line gets its own.
+scale by at most 0.4 %, which is at most 0.1 wt % of a phase fraction, and a
+$B_\mathrm{iso}$ by at most 0.015 Å². That bound is computed over $Z$ = 3 to 98
+for the six Kα doublets, and for a Kβ line at 14 % of its doublet. On a
+simulated pattern with 10 000 counts in its strongest peak, the worst compound
+found is ZrO₂ on Mo Kα, whose scale moves by 1.4 esd. Gd₂O₃ and CoO move by 0.9
+and 0.6 esd on Cu Kα, and CeO₂ by 0.1. Past the cut-off the line gets its own.
 
 A Cu Kβ line is past it for every element heavier than silicon. Ni is the
 extreme case, since its K edge lies between Cu Kα and Cu Kβ. The first shell of

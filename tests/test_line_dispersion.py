@@ -149,11 +149,11 @@ def _shared_bias(element, lines, weights):
     return float(np.expm1(k)), float(db)
 
 
-def test_what_sharing_costs_stays_within_an_esd():
+def test_what_sharing_costs_stays_under_its_bar():
     """``LINE_SHARE_TOL``'s bar: over Z = 3-98, the six Kα doublets, and a Kβ
     line at 14 % of its doublet's area, a line that shares line 0's |F|² moves
-    a scale by at most 0.4 % and a Biso by at most 0.012 Å².  A good laboratory
-    pattern's esds are about 0.3 % and 0.01 Å²."""
+    a scale by at most 0.4 % and a Biso by at most 0.012 Å².  A scale within
+    0.4 % holds a weight fraction within 0.1 wt %, since dW = W(1-W)·ds/s."""
     worst = {"Ka2": [0.0, 0.0], "Kb": [0.0, 0.0]}
     beyond = 0.0
     for anode, (a, b) in _KA_DOUBLETS.items():
@@ -175,6 +175,58 @@ def test_what_sharing_costs_stays_within_an_esd():
     # the bar is met because of the cut-off, not because nothing ever costs more
     assert worst["Ka2"][0] > 0.003 and beyond > 0.02
     assert LINE_SHARE_TOL == 0.005
+
+
+@pytest.mark.parametrize("name, anode", [("Gd2O3", "CuKa"), ("CoO", "CuKa"),
+                                         ("ZrO2", "MoKa"), ("SrZrO3", "MoKa")])
+def test_what_sharing_costs_in_the_compounds_nearest_the_cut_off(name, anode, monkeypatch):
+    """The bias beside other atoms: ∂θ = (JᵀJ)⁻¹Jᵀ(own − shared), the shift a
+    fit takes, with the light atom's Biso free beside the heavy one's.  At
+    10⁴ counts in the strongest peak no value moves by 1.5 esd."""
+    from rietx.crystallography import dispersion as module
+
+    def atoms(*rows):
+        return [_atom(f"A{i}", *row) for i, row in enumerate(rows)]
+
+    sg, a, sites = {
+        "Gd2O3": ("I a -3", 10.813, atoms(
+            ("Gd", 0.25, 0.25, 0.25, 0.4), ("Gd", -0.03, 0, 0.25, 0.4),
+            ("O", 0.39, 0.152, 0.38, 0.6))),
+        "CoO": ("F m -3 m", 4.26, atoms(("Co", 0, 0, 0, 0.4), ("O", 0.5, 0.5, 0.5, 0.6))),
+        "ZrO2": ("F m -3 m", 5.1, atoms(("Zr", 0, 0, 0, 0.4), ("O", 0.25, 0.25, 0.25, 0.6))),
+        "SrZrO3": ("P m -3 m", 4.1, atoms(("Sr", 0, 0, 0, 0.5), ("Zr", 0.5, 0.5, 0.5, 0.4),
+                                          ("O", 0.5, 0.5, 0, 0.6))),
+    }[name]
+    ins = rx.Instrument.bragg_brentano(radiation=anode)
+    ins.profile.w.value, ins.profile.x.value = 0.008, 0.02
+    phase = rx.Phase(name=name, space_group=sg, cell=rx.Cell.cubic(a),
+                     scale=P(value=1.0, min=0.0), atoms=sites)
+    free = ("phases.*.scale", "phases.*.cell.*", "phases.*.atoms.*.biso",
+            "phases.*.atoms.*.dof.*", "instrument.background.*", "instrument.profile.w")
+
+    def pattern_of(tol):
+        monkeypatch.setattr(module, "LINE_SHARE_TOL", tol)
+        model, table = compiled([phase.model_copy(deep=True)], ins, free)
+        return model, table, np.asarray(model.evaluate(table.decode(table.x0())))
+
+    phase.scale.value = 1e4 / pattern_of(-1.0)[2].max()
+    own, _, truth = pattern_of(-1.0)
+    shared, table, drawn = pattern_of(LINE_SHARE_TOL)
+    assert own.phases[0].line_sites is not None and shared.phases[0].line_sites is None
+    x = table.x0()
+    # the compiled pattern's σ is 10, its Poisson σ here is √(y + 100)
+    weight = 1.0 / np.sqrt(truth + 100.0)
+    jac = -np.asarray(_make_jacobian(shared, table)(x)) * 10.0 * weight[:, None]
+    norm = np.linalg.norm(jac, axis=0)
+    u, s, vt = np.linalg.svd(jac / norm, full_matrices=False)
+    shift = vt.T @ ((u.T @ ((truth - drawn) * weight)) / s) / norm
+    esd = np.sqrt(((vt.T / s) ** 2).sum(axis=1)) / norm
+    for c, path in enumerate(table.free_paths):
+        if path.endswith(".scale"):
+            assert 0.0005 < abs(shift[c]) / x[c] < 0.0041
+        elif path.endswith(".biso"):
+            assert abs(shift[c]) < 0.015, path
+        assert abs(shift[c]) < 1.5 * esd[c], path
 
 
 # ---------------------------------------------------------------- the model ---

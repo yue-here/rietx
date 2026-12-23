@@ -36,11 +36,17 @@ checked.
 Each was put to a blind `decision-check` agent before the build. It sent none to the maintainer.
 
 - **A line gets its own |F|² past 0.5 % of Z, and the refusal goes.** *Settled by Claude
-  2026-12-23 under Rule 5, arithmetic accuracy, checked blind.* Sharing at 0.5 % costs at most
-  0.36 % of a scale and 0.0113 Å² of a Biso, about one esd of a good laboratory pattern. At 1 %
-  it costs three. Passed over: 1 %, which keeps every Kα fit's bits and three esds of error;
-  0.25 %; a structure factor on every line always, which adds 9 % to the Jacobian of an ordinary
-  Cu doublet (48.1 to 52.5 ms on cpd-2, 34 columns); share and warn.
+  2026-12-23 under Rule 5, arithmetic accuracy, checked blind.* Below the cut-off the shared
+  |F|² costs at most 0.4 % of a scale, so at most 0.1 wt % of a phase fraction, and 0.015 Å² of
+  a Biso. Passed over: 1 %, which keeps every Kα fit's bits and doubles the bias; 0.25 %; share
+  and warn. A structure factor on every line always is the exact answer. It adds 9 % to the
+  Jacobian of an ordinary Cu doublet (48.1 to 52.5 ms on cpd-2, 34 columns).
+- **Open, for Yue: should Kα1 and Kα2 stop sharing altogether?** The generality judge found that
+  the cut-off costs more, in esd, than the 0.1 esd the closing stage is held to. At 10⁴ counts in
+  the strongest peak the scale of Gd₂O₃ moves by 0.9 esd on Cu Kα, CoO and NiO by 0.6, CeO₂ by
+  0.1, and ZrO₂ on Mo Kα by 1.4. The bias does not shrink as counts grow. Exact is one constant
+  (`LINE_SHARE_TOL = 0`) and costs the 9 %. It moves the answer of every Kα doublet fit, which is
+  a changed default, so it is Yue's. This WP ships 0.5 %, which moves no Cu fit.
 - **Le Bail, Pawley and *hkl* phases look up no f′ at all.** Their intensities are not computed
   from atoms.
 - **An override stays one pair for every line.** A pair per line would change a stored format.
