@@ -1,6 +1,6 @@
 # WP-2228 — A reflection centred past the range end keeps its tail
 
-Milestone: unscheduled · Status: 🔄 2026-12-23 — five designs measured in both modes; next, freeze an off-data peak's position per stage in draft PR #1843, for Le Bail and Pawley, once the shift lead settles it
+Milestone: unscheduled · Status: 🔄 2026-12-23 — a peak centred past the range end keeps its place for the stage in Le Bail and Pawley mode (PR #1843, draft); left, the carried-Pawley closing-stage rule
 Track: What fires, and what stays silent
 Depends on: 2222 (the closing stage off by default); 2075 soft (the report half: a reflection straddling a range end)
 Priority: P2 2026-11-19 — a silent wrong answer on a path few fits take: a default Le Bail cell 7-15 esd off, reported `converged`, where a strong reflection sits just past the data's end
@@ -96,6 +96,16 @@ of tails to determine cells. If we're trying to obtain cell data using tails,
 then the real judgment should be whether to use the data at all or to cut it."
 The measurements taken on those words are in § Handover log (2026-12-23).
 
+**Settled by Claude under those words, 2026-12-23 (the shift lead):** design D, in both
+modes. A reflection centred past the end is drawn and its intensity fitted, and its position
+is frozen for each stage. Pawley's pull toward zero takes the pattern's strongest on-data
+line as its width. The message names the peak, where it is centred, the end of the data, and
+the angle at which the range could end to leave it out. It offers the choice and recommends
+neither. This supersedes the rulings of 2026-11-29 where they disagree. *Alternatives not
+taken:* the blind reviewer (`decision-check`) would have left the angle out, and the
+`generality-review` judge reads "your call" as answering the ridge's width alone, so it
+wants his own yes on the frozen position.
+
 **Deferred to its own WP:** whether a structure-free fit should leave an
 intensity centred off the data out of its exported reflection list
 (§ Handover log, 2026-11-29's second question). It would change Pawley's export
@@ -186,7 +196,7 @@ approval. Candidates, from what rietx already has:
 - [x] Choose the mechanism from § Practice, measure it on the ramp and on NAC, and bring the choice to the maintainer if practice does not settle it
 - [x] Implement it in `compile_model`'s window sizing; `_audit.py` row for the new default (as ruled 2026-11-29: in `CompiledModel.lebail_update`, `forward._off_data_step`; its rows are the `LEBAIL_OFF_DATA_RIDGED` code's and the ridge constants')
 - [ ] Remove the carried-Pawley closing-stage rule (`SequentialRefinement.fit`) and `tests/test_sequential.py::test_a_carried_pawley_chain_runs_the_closing_stage`; the Pawley series lands within 0.1 esd of the closing answer without it
-- [ ] In PR #1843, for Le Bail and Pawley (design D of 2026-12-23, once the lead settles it): freeze an off-data reflection's position at each stage's compile; give Pawley's ridge the pattern's strongest on-data line as its width (`build_pawley_restraint`); say in both `*_OFF_DATA_RIDGED` messages that the peak gave the cell nothing and where to end the range. Tests: the fluorite cut in both modes, the residual unmoved by the cell through such a peak, the warm ramp series
+- [x] In PR #1843, for Le Bail and Pawley (design D of 2026-12-23): freeze an off-data reflection's position at each stage's compile; give Pawley's ridge the pattern's strongest on-data line as its width (`build_pawley_restraint`); say in both `*_OFF_DATA_RIDGED` messages that the peak gave the cell nothing and where to end the range. Tests: the fluorite cut in both modes, the residual unmoved by the cell through such a peak, the warm ramp series
 - [x] Tests + obs/calc/diff PNGs to `tests/output/`
 - [x] Skill: none expected (the fix needs no caller action); say so at handover or add a row if the mechanism leaves the caller a choice (a `LEBAIL_OFF_DATA_RIDGED` row, the code's)
 
@@ -197,6 +207,56 @@ green, with the default Le Bail fit of pattern 2 within 1 esd of the truth
 and the carried Pawley chain within 0.1 esd of its closing-stage answer.
 
 ## Handover log
+
+- **2026-12-23, second session** (ghostshift runner, PR #1843, a draft) — Design D is built, in Le
+  Bail and Pawley mode, as § Context records it settled. Rietveld mode is unchanged.
+
+  *What changed.* `CompiledPhase.off_data_positions` (`forward.OffDataPositions`) holds each
+  off-data reflection's d, Bragg angles and drawn angles from the stage's compile. The forward
+  model, both `shift` equation branches and the traced twins read them, so the cell, the
+  wavelength, the zero shift, the specimen offsets and a `shift` equation all have a column of
+  exact zeros on such a peak. The ridge's width is `_off_data_ridge_width`, one function for both
+  modes. The place is recorded per node (`ReflectionState.off_data_positions`), because the
+  node's own values cannot give it back. `replay`, a checkout, `predict`, the report and the
+  GUI's preview read it. `_off_data_diagnostics` writes both messages.
+
+  *One step past the prototype.* The prototype froze only the drawn angle, and the peak's width
+  still followed the cell through d and θ. Here both are frozen, so no cell column is left. The
+  profile parameters still read the tail's shape. A width equation that reads 2θ or a direction
+  still reads the current values.
+
+  *The message's angle* is where the peak's own half-width holding 98 % of the area ends
+  (`forward.peak_reach`, `WINDOW_AREA_TOL`, no slack). The cutting arm (C) also stopped at
+  0.5° from the centre. The message does not, because a cut there would leave part of
+  the tail on the data with nothing drawn under it. The angle is for the peaks the message names, one phase
+  at a time. A new end can fall short of another peak, and the next fit then names that one.
+
+  *Checked.* Fluorite cut 0.15° below (2 2 0): Pawley +56 ppm (0.24 esd), Le Bail +57 ppm (0.26
+  esd), against +3728 ppm (42 esd) for Pawley on main. Six fits with no off-data peak (three modes, both
+  solvers) and one Rietveld fit with five are main's to the bit: every parameter, esd,
+  intensity and channel. Ridge weights of 0, 0.1, 1 and 10 give the same cell to 0.01 esd on the
+  fluorite cut and on ramp patterns 2 and 4, in both modes. Four mutations, each removing one half
+  of the freeze or one derivative row, each fail a named test. New tests are in
+  `tests/test_off_data_peaks.py`, with two states in `tests/test_cross_backend.py`.
+
+@@ARMS@@
+
+  *The limits, for whoever reads the numbers.* Ends below 45°: no design is safe, because a phase
+  has three lines or fewer on the data. Brucite of cpd-2 cut at 50.69° goes from +1686 to −4136 ppm
+  in *c*. Fluorite cut 0.05° below its line reads +56(238) ppm where main reads +16(41).
+
+  *Both ends and excluded regions.* The ends are the first and last fitted channels. An excluded
+  region that reaches an end therefore moves it, and a peak inside it is held. A peak centred in an
+  excluded region inside the range counts as on the data, and its two tails still place it. That is
+  left alone: such a peak has data on both sides, and nothing was measured. A time-of-flight bank
+  has no list margin and no off-data rule, so nothing is held there.
+
+  *Generality review.* Both codes went to tier 3 and kind 3, and both suggestions to tier 3. The two
+  ridge constants' rows gained the wider width, the weight sweep and the known growth of such an
+  intensity (2.1e3 to 2.0e4). The judge held `PAWLEY_OFF_DATA_SCALE_FLOOR`.
+
+  *Next:* the maintainer's yes or no on the frozen position (§ Context), then the merge. The
+  carried-Pawley closing-stage rule (§ Tasks) is untouched. Whether D lets it go is unmeasured.
 
 - **2026-12-23** (ghostshift runner, measurements for draft PR #1843, docs and three test lines
   only) — The maintainer's words of today (§ Context) are the criterion: a tail does not determine
