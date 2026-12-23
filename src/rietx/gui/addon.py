@@ -78,7 +78,9 @@ INSTRUCTIONS = (
     "without asking first. The offer itself asks them: their fit changes only when they press "
     "Accept. In a window they set to Auto it becomes their fit as it lands, and they can go "
     "back, so offer there too. Offer the one try you recommend, not each. If no try answers "
-    "the question, say so and offer nothing.\n"
+    "the question, say so and offer nothing. An offer asks them to replace their fit. A try "
+    "that clears no misfit and moves no value they would quote is an answer for the chat: say "
+    "what it showed, and offer nothing.\n"
     "After they decline an offer or go back from it, offer nothing more until they write. "
     "Their next message in the chat counts. If it asks for that fit, offer the same try again.\n"
     "Before you free a parameter, say what effect it describes, and whether this specimen or "
@@ -368,7 +370,7 @@ class Tools:
             raise ToolError("Nothing was fitted, because the edits change nothing: the text "
                             "says the same as before.")
         try:
-            textdoc.apply(copy, delta)
+            textdoc.apply(copy, delta, hold=True)
         except ValueError as exc:
             raise ToolError(f"Nothing was fitted. rietx refused the edit: {_q(str(exc))}") from None
         plan, ran = _plan(copy, args.get("run"), edited=delta.plan is not None)
@@ -393,7 +395,8 @@ class Tools:
         lines += _compared(one)
         lines += ["", "The try:", *_fit_lines(one.result, one.report), *_sent(replies), "",
                   f"Look at it with app_picture (try {one.n}) before you judge it. If it answers "
-                  f"the person's question, offer it in this turn: app_propose (try {one.n})."]
+                  "the person's question and should replace their fit, offer it in this turn: "
+                  f"app_propose (try {one.n})."]
         return [_text("\n".join(lines))]
 
     def _known(self, n: int) -> Try:

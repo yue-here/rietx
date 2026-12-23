@@ -213,6 +213,27 @@ def test_a_try_fits_a_copy_and_leaves_their_fit(window, how):
     shutil.rmtree(one.copy.path.parent)
 
 
+def test_a_row_whose_mark_is_taken_away_stays_fixed(window):
+    """A trial of 2026-12-23: the row went back to the plan, whose stage freed it."""
+    tools, before = addon.Tools(), window.standing
+    row = next(line for line in say(tools, "app_read_text").splitlines()
+               if line.strip().startswith("profile.y ") and "@" in line)
+    path, edit = "instrument.profile.y", {"find": row, "replace": "  profile.y  0"}
+    for run in ("marked", "plan"):
+        text = say(tools, "app_try", title="No Y term", edits=[edit], run=run)
+        one = tools.tries[len(tools.tries)]
+        assert f"No longer free: {path}" in text
+        (held,) = [p for p in one.copy.refinement.parameters() if p.path == path]
+        assert held.value == 0 and not held.vary
+    # and the offer carries it, so the person's next Run plan leaves it fixed too
+    say(tools, "app_propose", title="No Y term", why="It is zero within its esd.", **{"try": 1})
+    node = window.session.agent()["notice"]["node"]
+    state = window.session.project.history.nodes[node].state
+    assert state.instrument.profile.y.vary is False and path not in state.free_paths
+    window.session.agent_answer({"node_id": node, "answer": "decline"})
+    assert window.standing == before
+
+
 def test_a_proposal_waits_and_the_answer_comes_back(window):
     tools, before = addon.Tools(), window.standing
     say(tools, "app_try", title="Broader fluorite peaks",
@@ -260,6 +281,8 @@ def test_the_words_say_when_to_offer_and_what_auto_does():
         assert "in the same turn" in text and "without asking first" in text
         assert "accept" in text.lower() and "Auto" in text
         assert "recommend" in text
+    # a trial of 2026-12-23 offered seven more refined values for 0.01 % of Rwp
+    assert "clears no misfit" in addon.INSTRUCTIONS
 
 
 # ----------------------------------------------------------------------

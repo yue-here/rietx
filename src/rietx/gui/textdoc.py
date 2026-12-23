@@ -1398,8 +1398,12 @@ def _check_annotations(row: Row, live, fail, kept) -> None:
 # ----------------------------------------------------------------------
 # applying
 # ----------------------------------------------------------------------
-def apply(project, delta: Delta, peak_editor=None) -> list[str]:
+def apply(project, delta: Delta, peak_editor=None, *, hold: bool = False) -> list[str]:
     """Apply ``delta`` through the public verbs; returns the calls it made.
+
+    A row whose ``@`` was taken away goes back to the plan, which frees it again
+    where a stage names it.  ``hold=True`` keeps it fixed instead, for a caller
+    who was told that taking the mark away does so (the Claude Desktop add-on).
 
     Two verbs can still refuse here, and each commits its own node:
     ``set_values`` (locked, tied, out of bounds) and, since WP-1435,
@@ -1427,7 +1431,7 @@ def apply(project, delta: Delta, peak_editor=None) -> list[str]:
         for path, flag in delta.vary.items():
             # an unticked row returns to the plan (WP-2341, interim until the
             # document spells the three settings)
-            setting = True if flag else None
+            setting = True if flag else (False if hold else None)
             hits = ref.set_vary(path, setting)
             out.append(f"ref.set_vary({path!r}, {setting!r})  # {len(hits)} path(s)")
         return out

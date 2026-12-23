@@ -1,6 +1,6 @@
 # WP-2404 — the Claude Desktop extension
 
-Milestone: agent-access · Status: 🔄 2026-12-23 — built with five tools and no way to run code (draft PR #2550); the maintainer's first trial changed when Claude offers, and he tries it again before the two trials
+Milestone: agent-access · Status: 🔄 2026-12-23 — built with five tools and no way to run code (draft PR #2550); the maintainer's first trial changed when Claude offers, and he tries a second copy before the two trials
 Depends on: 2403 (the key); 2398 (the window shows the offer); 2402 soft (which agent proposed)
 Priority: P2 2026-12-22 — was P3: WP-2403 and WP-2398 shipped, so the milestone's last piece can start
 
@@ -207,8 +207,49 @@ for the same fit again, it was refused, because the step was already in his hist
 values stay and each `weight_fraction_stderr` becomes `None`. Going back to one's own fit loses them
 too, so it is no fault of the offer. The uncertainty needs the covariance between the phase scales,
 and a step keeps only each parameter's own esd (`Refinement._recompute_answer`). Keeping it on the
-step is a new stored field, so it is the maintainer's call. The other way is one Jacobian at the
-checkout, not measured.
+step is a new stored field, so it is the maintainer's call.
+
+**The other way, measured and not built: one Jacobian at the step's stored values, no fit.** A move
+in the history already redraws the step's curve. The table is wall time on this shared Mac, the best
+of five, under a load of about 70.
+
+| Project | Points, refined | Redraw today | Added | Esd of the weight fraction, recomputed over fitted |
+|---|---|---|---|---|
+| His trial project | 4250, 18 | 155 ms | 18 ms | 1.000000 |
+| `nac`, the largest example | 22 003, 16 | 277 ms | 11 ms | 0.9992 |
+
+Against the esds each fitted step recorded, over all 18 steps of both projects, the ratio runs from
+0.9968 to 1.0022. The largest differences are at intermediate steps, which a plan leaves before they
+converge. So recomputing needs no stored-format change. Not measured: a Pawley or Le Bail step, a
+magnetic moment held out of the covariance, and a project with many phases.
+
+### Six fresh Claudes on the new words, 2026-12-23
+
+Each had only the add-on's five tools, in Claude Code, on its own copy of his project. Four played his
+chat from the fit he started at (Rwp 9.09 %). Two started at the good fit (7.02 %, the CaF2 size
+broadening already accepted), where nothing clearly better exists.
+
+| Run | Right fit offered in the first answer, unasked | Offered again after Go back |
+|---|---|---|
+| Opus, two runs | 2 of 2 | 2 of 2; one asked what he meant first, and offered at his next message |
+| Sonnet, one run | 1 of 1 | 1 of 1 |
+| Opus, window set to Auto | 1 of 1, and it became his fit | 1 of 1; it waited for him, as § The maintainer's first trial has it |
+
+| Run at the good fit | "does this fit look right to you?" | "anything else worth changing?" |
+|---|---|---|
+| Opus | yes; no try, no offer | one try (strain beside size, which refined to zero); no offer |
+| Sonnet | yes; no try, no offer | four tries, **one offer that should not have been made** |
+
+The needless offer freed the seven displacement parameters of the apatite: Rwp 7.02 to 7.01 %, the
+weight fractions unchanged. Its stated gain was the esds of the weight fractions, which his window had
+lost at Accept. Any refit gives them. The words now say that a try which clears no misfit and moves no
+value they would quote is an answer for the chat. **No Claude has been run on those last words.**
+All six cost $1.22 at API prices.
+
+The same run found a defect. `app_try` says that taking the `@` away fixes a parameter. The parameter
+went back to the plan, whose stage freed it, so two tries that said "fixed at zero" had refined it.
+`textdoc.apply(..., hold=True)` now holds it in the try, and the offer carries that. The window's own
+project text still gives an unmarked row back to the plan, as WP-2341 left it.
 
 ### Inherited
 
@@ -253,11 +294,15 @@ Milestone session 5 holds, as its row states, with the two trials' counts record
 ### 2026-12-23 (3rd session) — what the maintainer's first trial changed
 
 Claude is now told to offer the fit it recommends without asking first. A person who left that offer
-can have it again. He met both in his first trial, which otherwise "more or less works". Whether a
-Claude follows the new words is not known yet: the runs on fresh Claudes come next. Written by a
-ghostshift runner, draft PR #2550.
+can have it again. He met both in his first trial, which otherwise "more or less works". Four of four
+fresh Claudes followed the new words from his starting fit. At a fit with nothing left to improve, one
+of two made a needless offer, so the words were tightened once more. Written by ghostshift runners,
+draft PR #2550.
 
 *Done.* § The maintainer's first trial: the four changes, each with a test that failed first.
+§ Six fresh Claudes: the counts, the tightened words, and a parameter unmarked in a try now stays fixed.
+A second copy for him to try is built, with its own rietx. Its shipped files were driven in a browser:
+Run plan, an offer, Accept, Go back, a changed computer name, the same offer again, Accept.
 
 *Measured.* The related test files pass: proposals, the add-on, the project's writer, run records,
 the skill, the manual and the docs checks (`[dev]`, macOS arm64, Python 3.12). CI's lint steps pass,
@@ -273,6 +318,8 @@ on the build he tried.
   was to write the new title over it, under the person's eyes.
 - The hardware id is used on macOS alone. The alternative on Linux, `machine-id`, can be shared by a
   cluster's cloned nodes, and a wrong match would send a window's key to another computer.
+- An unmarked row is held in a try only. The alternative, holding it in the window's project text too,
+  would change what a person's own edit does, which WP-2341 keeps for its later parts.
 
 *Beside this branch.* WP-2417 (branch `wp2417-history-right-panel`) stops writing `declined` when a
 person goes back, so the agent then reads "was current, and they left it", which is already in the
@@ -283,9 +330,9 @@ offer made again keeps the key with an empty value. The window's sentence for an
 *Generality:* no heuristic was added. `_machine.py` is declared out of the audit walk, since it holds
 no number.
 
-Next: the fast suite, the add-on rebuilt beside the first one, and his four messages played to at
-most six fresh Claudes. Then he tries it again. The lost uncertainty of a weight fraction after
-Accept is his call (§ The maintainer's first trial).
+Next: the words shared with WP-2417's branch, then the fast suite. Then he tries the second copy. The
+lost uncertainty of a weight fraction after Accept is his call, now with its cost
+(§ The maintainer's first trial).
 
 ### 2026-12-23 (2nd session) — the add-on is built, for the maintainer to try
 
