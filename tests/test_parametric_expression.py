@@ -854,6 +854,17 @@ def test_a_temperature_calibration_feeding_the_cell_recovers_its_coefficients():
         by_name["a"].evaluate(mine, coordinates={"T": temps[0]})
     with pytest.raises(KeyError, match="did you mean 'T_true'"):
         result.parametric_value("T_tru", {"T": 300.0})
+    # an intermediate may name an equation with a target, which the result
+    # lists after it, so the definitions' order does not matter
+    calibration = by_name["T_true"]
+    late = calibration.model_copy(update={"equation": calibration.equation.model_copy(
+        update={"name": "late", "expression": "T_true - 0"})})
+    through = by_name["a"].model_copy(update={"equation": by_name["a"].equation.model_copy(
+        update={"expression": by_name["a"].equation.expression.replace("T_true", "late")})})
+    want = by_name["a"].evaluate(mine, coordinates={"T": temps[1]}, definitions=[calibration])
+    for order in ([late, calibration], [calibration, late]):
+        got = through.evaluate(mine, coordinates={"T": temps[1]}, definitions=order)
+        assert (got.value, got.esd) == (want.value, want.esd)
 
 
 # -- a preview without a fit (task 8) ----------------------------------------

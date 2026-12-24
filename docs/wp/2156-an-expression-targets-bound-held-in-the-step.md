@@ -66,6 +66,13 @@ checked for this question.
 open is how much solver machinery the case is worth. B follows from Rule 5 *Convention*, since the
 polynomial spelling already holds. C and D need a measurement.
 
+### Inherited
+
+- **2026-12-24, from WP-2422.** `docs/docs/guides/limit.md` § Limit a parameter that an equation sets
+  (anchor `guide-limit-equation`) now tells the reader that an expression target's limit is not held,
+  and shows the limit on a variable of the formula. `examples/guides/limit.py` asserts that the
+  expression fit passes the limit with `PARAMETRIC_OUT_OF_RANGE`. Both change if B or D is built.
+
 ## Non-goals
 
 - The soft form. WP-1995 owns it.

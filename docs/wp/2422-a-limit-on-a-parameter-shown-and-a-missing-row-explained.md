@@ -48,17 +48,17 @@ a parameter the fit did not refine.
 
 ## Tasks
 
-- [ ] `RefinementResult.parameter()` on a path with no row names the cause: held, with its stages;
+- [x] `RefinementResult.parameter()` on a path with no row names the cause: held, with its stages;
       fixed or never freed; or no such path, with the nearest names (`_nearmiss`). Still a
       `KeyError`. Say in each case where the value can be read. Check what a stored result and a
       joint fit's `pattern.N.` paths carry for this.
-- [ ] A guide section on limiting a parameter: the line, what `at_bound` and `BOUND_HIT` say when
+- [x] A guide section on limiting a parameter: the line, what `at_bound` and `BOUND_HIT` say when
       the limit carries load, and the cubic cell's start. Run from `examples/guides/`. Read PR #2610
       first, whose `guides/restrain.md` says in a sentence that a parameter takes a hard limit
       through its `min` and `max`.
-- [ ] `reference/parametric.md`'s `next(...)` becomes `.parameter()`.
-- [ ] Tests: the three causes, each by its message.
-- [ ] Skill: none expected. The guide and the message carry it.
+- [x] `reference/parametric.md`'s `next(...)` becomes `.parameter()`.
+- [x] Tests: the three causes, each by its message.
+- [x] Skill: none expected. The guide and the message carry it.
 
 ## Acceptance
 

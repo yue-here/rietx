@@ -78,8 +78,11 @@ def near_misses(name: str, candidates: Iterable[str], *, n: int = 3) -> list[str
     spelling of a :data:`SYNONYMS` word or the new one of a
     :data:`RENAMED_WORDS` word, then ``difflib``'s ranking at
     :data:`CUTOFF`, without repeats.  Empty when nothing is close, which a
-    caller renders as no hint at all rather than as a guess.
+    caller renders as no hint at all rather than as a guess, and for a ``name``
+    that is no string (``tree[None]``), so a lookup's own refusal stands.
     """
+    if not isinstance(name, str):
+        return []
     pool = list(dict.fromkeys(candidates))
     folded = name.casefold()
     exact = [c for c in pool if c.casefold() == folded and c != name]

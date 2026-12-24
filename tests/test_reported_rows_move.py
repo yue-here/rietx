@@ -101,6 +101,12 @@ def test_a_held_phase_leaves_no_trajectory_point():
     # the warning gives the cause, or the name that was meant (WP-2422)
     with pytest.warns(UserWarning, match="PHASE_UNCONSTRAINED names it in 2 of 2 patterns"):
         series.trajectory("phases.1.cell.a")
+    # a real name with no row is offered no other parameter's, and a typo is
+    with pytest.warns(UserWarning, match="or what it is tied to, fixed") as caught:
+        series.trajectory("phases.1.cell.b")
+    assert "did you mean" not in str(caught[0].message)
+    with pytest.raises(ValueError, match="did you mean 'phases.0.cell.a'"):
+        series.to_table(paths=["phases.0.cel.a"])
     # and points at the caller's line, through either verb
     with pytest.warns(UserWarning) as caught:
         series.resolve_trajectory("phases.1.cell.a")
@@ -243,6 +249,26 @@ def test_a_tied_row_inherits_a_withheld_esd(default_fit):
         plain.parameter("instrument.zero_shift").stderr
 
 
+def test_a_hold_is_counted_in_the_series_numbering():
+    """Pattern 1 drops phase 1, so its own phase 1 is the series' phase 2."""
+    structure, ins = _absent_phase_inputs()
+    other = structure.phases[1].model_copy(deep=True, update={"name": "other"})
+    for edge in "abc":
+        getattr(other.cell, edge).value = 3.7
+    structure = structure.model_copy(update={"phases": [*structure.phases, other]})
+
+    def drop(k, data, model, instrument):
+        if k == 1:
+            model.phases.pop(1)
+
+    series = refine_sequential([synthesize(), synthesize(noise_seed=8)], structure,
+                               ins, plan="mccusker_default", prepare=drop)
+    assert series.entries[1].pattern_paths["phases.2.scale"] == "phases.1.scale"
+    for path, n in (("phases.1.cell.a", 1), ("phases.2.cell.a", 2)):
+        with pytest.warns(UserWarning, match=f"PHASE_UNCONSTRAINED names it in {n} of 2"):
+            series.trajectory(path)
+
+
 # ----------------------------------------------------------------------
 # a row that is not there says why (WP-2422)
 # ----------------------------------------------------------------------
@@ -294,6 +320,15 @@ def test_a_fixed_row_says_who_fixed_it(certified_fit, default_fit):
     lebail = Refinement(structure, ins, history=False).fit(
         synthesize(), plan=plan, mode="lebail")
     assert "mode='lebail' keeps it fixed" in _why(lebail, "phases.0.scale")
+    # one Pawley phase in a Rietveld fit: the phase's setting, not the mode
+    structure, ins = perturbed_models()
+    structure.phases[0].intensities = "pawley"
+    structure.phases[0].atoms[0].biso.vary = True
+    pawley = Refinement(structure, ins, history=False).fit(
+        synthesize(), plan=RefinementPlan(stages=[
+            Stage("biso", ["instrument.background.*", "phases.*.atoms.*.biso"])]))
+    message = _why(pawley, "phases.0.atoms.0.biso")
+    assert "intensities setting keeps it fixed" in message and "mode=" not in message
 
 
 @pytest.mark.parametrize(("path", "said"), [
@@ -340,4 +375,7 @@ def test_the_joint_fit_reports_the_same_membership():
     assert "pattern.0 to pattern.1" in _why(result, "pattern.5.phases.0.scale")
     assert "the row is 'phases.0.scale'" in _why(result.for_pattern(1),
                                                  "pattern.1.phases.0.scale")
+    # the view of pattern 1 never offers its own row as pattern 0's
+    assert "for the pattern this result covers" in _why(result.for_pattern(1),
+                                                        "pattern.0.phases.0.scale")
     assert "JointRefinement.parameters()" in _why(result, "phases.0.cell.a")

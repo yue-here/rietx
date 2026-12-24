@@ -649,6 +649,8 @@ def test_tree_queries(fitted):
         tree["nope"]
     with pytest.raises(KeyError, match="did you mean 'start'"):
         tree["strat"]
+    with pytest.raises(KeyError, match="unknown node or ref None"):
+        tree[None]      # a result's node_id with history off
 
 
 def test_tag_cannot_shadow_head(fitted):

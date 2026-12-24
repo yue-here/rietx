@@ -76,8 +76,16 @@ def _other_scope(path: str, rows: list[str], n_patterns: int) -> str | None:
         if n_patterns and h >= n_patterns:
             return (f"{path!r} has no row in this result: the fit has {n_patterns} "
                     f"patterns, pattern.0 to pattern.{n_patterns - 1}.")
+        if bare not in rows:
+            return None
+        if not n_patterns:
+            # `for_pattern(h)` keeps no h, so whether `bare` is the row asked
+            # for or another pattern's cannot be told from here
+            return (f"{path!r} has no row in this result, which covers one pattern "
+                    f"and names its rows without one; the row is {bare!r}, for the "
+                    "pattern this result covers.")
         return (f"{path!r} has no row in this result; the row is {bare!r}, with no "
-                "pattern in its name." if bare in rows else None)
+                "pattern in its name.")
     per = [r for r in rows if r != path and _bare(r) == path]
     return (f"{path!r} has no row in this result; each pattern has its own: "
             f"{_some(per)}." if per else None)
@@ -98,24 +106,33 @@ def _recorded(path: str, result: RefinementResult) -> str | None:
         return next((q for q in sr.held
                      if named(q) or any(map(named, sr.held_reach.get(q, ())))), None)
 
+    def first(recorded: list[str]) -> str | None:
+        return next(filter(named, recorded), None)
+
+    def it(recorded: str) -> str:
+        # a one-pattern view keeps every pattern's stage records, so a path
+        # recorded under another name is quoted as recorded
+        return "it" if recorded == path else repr(recorded)
+
     for sr in reversed(result.stages):
         if (held := source(sr)) is not None:
             stages = [s.name for s in result.stages if source(s) is not None]
             follows = "" if named(held) else ", which sets it"
-            what = "it" if held == path else repr(held)
             return (f"the fit did not measure it. Stage{'' if len(stages) == 1 else 's'} "
-                    f"{quoted(stages, conjunction='and')} held {what}{follows}."
+                    f"{quoted(stages, conjunction='and')} held {it(held)}{follows}."
                     + _quote(held, result))
-        if any(map(named, sr.fixed)):
-            return f"stage {sr.name!r} fixed it, through its turn_off."
+        if (fixed := first(sr.fixed)) is not None:
+            return f"stage {sr.name!r} fixed {it(fixed)}, through its turn_off."
         if any(map(named, sr.cell_reset or ())):
             return (f"its cell ran away in stage {sr.name!r}, which put it back at "
                     "its starting value and held it (CELL_RUNAWAY).")
         if any(map(named, sr.fixed_by_mode)):
+            if result.mode == "rietveld":
+                return "its phase's intensities setting keeps it fixed."
             return f"a fit with mode={result.mode!r} keeps it fixed."
-        if any(map(named, sr.blocked_by_hold)):
-            return (f"it was set to stay fixed (vary=False, or a hold), so stage "
-                    f"{sr.name!r} did not refine it.")
+        if (blocked := first(sr.blocked_by_hold)) is not None:
+            return (f"{it(blocked)} was set to stay fixed (vary=False, or a hold), so "
+                    f"stage {sr.name!r} did not refine it.")
     if result.mode != "rietveld":
         from .refine import mode_fixed_path
         if mode_fixed_path(bare, result.mode):
