@@ -168,7 +168,7 @@ def _compiled(structure, inst, data):
 def test_a_zero_width_has_no_ratio():
     """A fitted width of zero along a quotable direction leaves no ratio and
     no narrowest direction, where the arm once quoted 10⁶.  The broadest is
-    seen and stays named, and the least ratio decides ``detected``.  With a
+    seen and stays named, and the widths are directional all the same.  With a
     positive Y the arm reads the whole tanθ width instead, and says so.
     Brucite strained along c alone has no strain at all on its hk0 lines."""
     # the synthesis stands on a background of 40
@@ -264,14 +264,15 @@ def test_a_width_the_data_do_not_see_has_no_ratio():
 
 def test_no_direction_is_named_where_no_width_is_seen(monkeypatch):
     """One rule for both names.  With every esd ten times larger than the
-    widths, the row keeps its share and says nothing else."""
+    widths, the row keeps its share and its verdict, and names nothing."""
     model, values, _truth = _with_strain("corundum", (12.0, 1.0, 1.0, 1.0))
     monkeypatch.setattr(strain_mod, "_square_esds",
                         lambda drawn, fit: 20.0 * fit.width ** 2)
     (row,) = strain_mod.analyse_strain(model, values)
-    assert row.r2 >= strain_mod.STRAIN_MIN_R2 and row.settled
+    assert row.r2 >= 0.5 and row.settled
     assert row.broadest_hkl is None and row.narrowest_hkl is None
-    assert row.anisotropy is None and row.narrowest_over_esd == pytest.approx(0.1) and not row.detected
+    assert row.anisotropy is None and row.narrowest_over_esd == pytest.approx(0.1)
+    assert row.detected       # the verdict rests on the evidence, not on a name
 
 
 @pytest.mark.parametrize(("over_esd", "named"), [(2.9, False), (3.1, True)])
@@ -289,7 +290,6 @@ def test_a_width_is_named_at_three_of_its_esds(monkeypatch, over_esd, named):
     monkeypatch.setattr(strain_mod, "_square_esds", esds)
     (row,) = strain_mod.analyse_strain(model, values)
     assert row.narrowest_over_esd == pytest.approx(over_esd)
-    # a detected row always names its direction: the Report tab prints it
     assert row.broadest_hkl is not None and row.detected
     assert (row.anisotropy is not None, row.narrowest_hkl is not None) == (named, named)
 
@@ -354,11 +354,13 @@ def test_the_verdict_does_not_depend_on_the_stop(monkeypatch):
     assert shipped.anisotropy == pytest.approx(tight.anisotropy, rel=0.02)
 
 
-def _with_strain(key: str, factors: tuple[float, ...], lam: float = 0.12):
+def _with_strain(key: str, factors: tuple[float, ...], lam: float = 0.12,
+                 *, clean: bool = False):
     """(model, values, truth Λ) with strain drawn into a standard's own
     pattern: ``factors`` multiply the Stephens coefficients of an isotropic
     strain of ``lam`` degrees, the pattern's misfit and noise stay, and the
-    fit reads it with that isotropic strain."""
+    fit reads it with that isotropic strain.  ``clean`` draws it into the
+    calculated pattern instead, with counting noise alone."""
     from rietx.crystallography.stephens import monomial_matrix, stephens_basis
     from rietx.crystallography.symmetry import resolve_group
 
@@ -372,6 +374,9 @@ def _with_strain(key: str, factors: tuple[float, ...], lam: float = 0.12):
     added = lam * np.sqrt(np.maximum(at_1 @ (iso * np.array(factors)), 0.0))
     omega, _ = drawn.planes(drawn.current + added)
     phase = (drawn.target - drawn.residual(omega, np.ones(drawn.n_group))) / drawn.sw
+    if clean:
+        noise = np.random.default_rng(3).standard_normal(len(model.y_obs))
+        model.y_obs[:] = model.evaluate(values) + model.sigma * noise
     model.y_obs[:] = model.y_obs - model.phase_component(0, values) + phase
     path = "phases.0.lor_strain"
     return (model, dict(values, **{path: values[path] + lam}),
@@ -405,8 +410,29 @@ def test_a_fit_cut_short_has_no_verdict(monkeypatch):
     (row,) = strain_mod.analyse_strain(model, values)
     assert row.settled is False and not row.detected
     # the numbers it stopped at would have passed
-    assert row.r2 >= strain_mod.STRAIN_MIN_R2
-    assert row.anisotropy >= strain_mod.STRAIN_MIN_ANISOTROPY
+    assert row.delta_bic >= strain_mod.STRAIN_DELTA_BIC
+
+
+@pytest.mark.parametrize("ratio", [1.0, 1.2])
+def test_a_ratio_under_the_old_limit_is_read_from_the_evidence(ratio):
+    """Zincite's calculated pattern with counting noise.  The arm used to ask a
+    ratio of 1.3, so it said nothing of a clear 1.2 (WP-2004)."""
+    from scipy.optimize import brentq
+
+    factor = 1.0
+    if ratio > 1.0:
+        def widest(factor):
+            _m, _v, lam = _with_strain("zincite", (factor, 1.0, 1.0))
+            return max(lam.values()) / min(lam.values())
+
+        factor = brentq(lambda f: widest(f) - ratio, 1.0, 12.0, rtol=1e-3)
+    model, values, truth = _with_strain("zincite", (factor, 1.0, 1.0), clean=True)
+    (row,) = strain_mod.analyse_strain(model, values)
+    assert row.settled and row.detected is (ratio > 1.0), row
+    if ratio > 1.0:
+        want = truth[row.broadest_hkl] / truth[row.narrowest_hkl]
+        assert row.anisotropy == pytest.approx(want, rel=0.05)
+        assert row.anisotropy < 1.3
 
 
 @pytest.mark.parametrize("floor", [0.003, 0.03])
@@ -421,11 +447,27 @@ def test_the_naming_floor_moves_no_verdict(monkeypatch, floor):
     assert row.anisotropy == pytest.approx(at_default.anisotropy, rel=0.1)
 
 
+@pytest.mark.parametrize("patterns, spare", [(2, 1), (4, 1), (9, 1), (15, 1)])
+def test_a_few_lines_do_not_read_direction_out_of_noise(patterns, spare):
+    """What noise alone gives the verdict: the Stephens patterns' gain is χ² on
+    p - 1, the scatter about them χ² on the spare lines.  Read against the
+    scatter alone the two tests pass one phase in twenty.  With the scatter
+    held to the noise the pattern shows, none does."""
+    rng = np.random.default_rng(5)
+    gain = rng.chisquare(patterns - 1, 1000)
+    scatter = rng.chisquare(spare, 1000)
+    bare = sum(strain_mod.evidence(g, s, 0.0, patterns + spare, patterns)[1]
+               for g, s in zip(gain, scatter, strict=True))
+    held = sum(strain_mod.evidence(g, s, 1.0, patterns + spare, patterns)[1]
+               for g, s in zip(gain, scatter, strict=True))
+    assert held <= 1 and bare >= 30
+
+
 def test_a_report_stored_with_the_old_verdict_opens():
     """``separable`` left the row in WP-2004; ``gram_condition`` is its number."""
     row = strain_mod.StrainAnalysis.model_validate(
         {"phase_index": 0, "gram_condition": 40.0, "separable": True})
-    assert row.gram_condition == 40.0
+    assert row.gram_condition == 40.0 and row.delta_bic is None
 
 
 # ---------------------------------------------------------------------------

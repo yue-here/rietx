@@ -499,6 +499,7 @@ OTHER_RECORD_FIELDS: frozenset[str] = frozenset({
     "rietx.report.schemas.DistortionBlockTests.untested",
     "rietx.report.schemas.StrainAnalysis.anisotropy",
     "rietx.report.schemas.StrainAnalysis.broadest_hkl",
+    "rietx.report.schemas.StrainAnalysis.delta_bic",
     "rietx.report.schemas.StrainAnalysis.detected",
     "rietx.report.schemas.StrainAnalysis.gram_condition",
     "rietx.report.schemas.StrainAnalysis.instrument_y_refined",
@@ -11480,18 +11481,36 @@ ROWS: tuple[Row, ...] = (
         approved="2026-12-23"),
     Row("rietx.report.schemas.SHIFT_PAIR_WINDOW_DEG", "constant", value=1.0),
     Row("rietx.report.schemas.SHIFT_TICK_PROXIMITY_FWHM", "constant", value=1.0),
-    Row("rietx.report.schemas.STRAIN_MIN_ANISOTROPY", "constant", value=1.3),
-    Row("rietx.report.schemas.STRAIN_MIN_R2", "constant", value=0.5),
-    Row("rietx.report.schemas.STRAIN_MIN_REFLECTIONS", "constant", value=6),
+    Row("rietx.report.schemas.STRAIN_DELTA_BIC", "constant", tier=2, value=10.0,
+        evidence=("Kass & Raftery (1995) J. Am. Stat. Assoc. 90, 773, table on p. 777: above 10 is "
+                  "'very strong' evidence, the band TEXTURE_DELTA_BIC cites. Asked of the "
+                  "Laue-allowed Stephens widths over one isotropic strain, each d-spacing's width "
+                  "one observation, with Hamilton's F test (Acta Cryst. 1965, 18, 502; "
+                  "hamilton_justified's default level) beside it. The scatter it is read against is "
+                  "never under the pattern's chi2 per point for each spare width: arithmetic, and "
+                  "with it noise alone passes no phase in 4 000 at 2 to 15 patterns and 1 to 40 "
+                  "spare widths, against 1 in 20 without it. It replaces r2 0.5, a ratio of 1.3 and six "
+                  "reflections. On 2 600 simulated isotropic patterns of few lines (6 to 17 on all but one "
+                  "cut) it calls 1, those limits 104; with a direction planted on 9 to 11 lines it "
+                  "calls 845 of 1 600, those limits 1 338. Strain of a "
+                  "known ratio was planted in five standards: on their model patterns with counting "
+                  "noise, 0 of 15 at ratio 1 and 13, 22, 24, 18 and 18 of 24, 24, 24, 18 and 18 at 1.1, "
+                  "1.2, 1.4, 2 and 4; with each pattern's own misfit kept, 0 of 5 and 0, 3, 5, 5 and 5 of "
+                  "8, 8, 8, 6 and 6. Those limits called 1 of the 5, brucite. Fails: another fault "
+                  "is read as direction on 18 of 524 fits, those limits 35 (a wrong zero or cell 7 of 168, "
+                  "against 14); and a small share of the misfit passes on many lines, as on the "
+                  "11-BM LaB6 capillary standard (delta-BIC 10.1, r2 0.15, ratio 1.47), all three on the "
+                  "record. The chi2 per point holds the misfit elsewhere too, so a bad fit mutes the screen. The count is "
+                  "rietx's own choice: Kish's effective one, the texture arm's, found 3 of 6 at ratio 2 and none "
+                  "on brucite (without the noise term). The F test changes no measured verdict and holds "
+                  "the case of one spare width at nine patterns or more. Triclinic, 15 patterns, is measured on noise alone. Development data (Windows, 2026-12-24, "
+                  "WP-2004). tests/test_strain_arm_planted.py")),
     Row("rietx.report.schemas.STRAIN_WIDTH_SIGMA", "constant", tier=3, value=3.0,
         evidence=("3 sigma, = PHASE_SUPPORT_SIGMA by test, asked of a fitted strain width: a "
                   "width that fails is not named and no ratio is quoted. Of 48 simulated patterns "
                   "with an axis planted at ratio 2 (three structures, development data), it "
                   "withholds 6 of 47 ratios, all on acridine, 1.9 to 14 times too large; the 41 "
-                  "kept read 0.99 to 1.5 times. Where only the narrowest fails, `detected` tests "
-                  "the broadest against the upper end of the narrowest's 3 esds: 93 of 1 400 "
-                  "isotropic patterns read directional, 118 before the rule, and 1 736 of 2 000 "
-                  "with an axis planted, on 8 to 11 lines, not fitted. "
+                  "kept read 0.99 to 1.5 times. `detected` does not read it (STRAIN_DELTA_BIC). "
                   "Fails, held by no test: on 28 patterns of weaker strain with the "
                   "profile refined, ratios with the narrowest width at 5 to 38 esds still read "
                   "1.7 to 5.6 times too large, since the esd leaves out the held instrument "
@@ -11582,13 +11601,15 @@ ROWS: tuple[Row, ...] = (
         evidence=("a numerical setting: the fall in chi2, in units of the reduced chi2, a width "
                   "fit may predict it has still to come when it stops. Its use sets it: r2 is one "
                   "fall in chi2 over another, noise alone makes the divisor about one unit per "
-                  "reflection, and r2 is read to two decimals against STRAIN_MIN_R2. Against a "
+                  "reflection, and r2 is read to two decimals. Against a "
                   "stop 100 times tighter, on 28 patterns (the 8 standards of rietx compare as "
                   "fitted, and 20 with one Stephens coefficient raised 12 times), r2 moves by at "
-                  "most 0.002 and no `detected` changes on the 27 where both stops settle. The "
+                  "most 0.002 on the 27 where both stops settle. The "
                   "28th, fluorapatite, runs out of steps at the tighter one. A ratio moves by at "
                   "most 1 %, and by 6 % and 7 % on two: brucite with a wide direction added, and "
-                  "corundum as fitted, whose r2 is 0.01. The gain is predicted at the step's own "
+                  "corundum as fitted, whose r2 is 0.01. With _GAIN_SHARE tightened too, on 32 "
+                  "patterns, the delta-BIC behind `detected` moves by at most 1.8 where it is over 30 and 0.1 where it "
+                  "is under 15, and no `detected` changes. The gain is predicted at the step's own "
                   "damping, so a solve whose steps are all refused also reads settled. All are development data (Windows, "
                   "2026-12-24, WP-2004). "
                   "tests/test_strain_arm_planted.py::test_the_verdict_does_not_depend_on_the_stop"),
@@ -15485,9 +15506,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.report.schemas.OFF_REGION_DW_LOW",
     "rietx.report.schemas.SHIFT_PAIR_WINDOW_DEG",
     "rietx.report.schemas.SHIFT_TICK_PROXIMITY_FWHM",
-    "rietx.report.schemas.STRAIN_MIN_ANISOTROPY",
-    "rietx.report.schemas.STRAIN_MIN_R2",
-    "rietx.report.schemas.STRAIN_MIN_REFLECTIONS",
     "rietx.schemas.indexing.INDEX_MIN_INDEXED_FRACTION",
     "rietx.schemas.indexing.MAX_RELATIVE_SIGMA_Q",
     "rietx.schemas.indexing.PAIR_CLUSTER_HALF_WIDTH_DEG",

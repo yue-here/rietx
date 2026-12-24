@@ -8711,8 +8711,8 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
     "StrainAnalysis.n_reflections_used": HelpEntry(
         title="Reflections used",
         description=(
-            "Reflections the model draws with some intensity. Under six, or under one more "
-            "than `n_patterns`, nothing is read."
+            "Reflections the model draws with some intensity. Unless they lie at more "
+            "d-spacings than `n_patterns`, nothing is read."
         ),
     ),
     "StrainAnalysis.r2": HelpEntry(
@@ -8723,6 +8723,16 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "every reflection buys. A specimen broadened equally in every direction scores near "
             "zero. `None` where too few reflections had leverage to read."
         ),
+    ),
+    "StrainAnalysis.delta_bic": HelpEntry(
+        title="Evidence for direction",
+        description=(
+            "The evidence for the Stephens patterns over one isotropic strain, as a "
+            "difference in the Bayesian information criterion (BIC), each d-spacing's "
+            "width counting as one observation. Kass & Raftery (1995) call a difference "
+            "above 10 very strong. `None` where nothing was read."
+        ),
+        anchor="reference/report.html#directional-strain",
     ),
     "StrainAnalysis.anisotropy": HelpEntry(
         title="Broadest over narrowest",
@@ -8779,11 +8789,11 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
     "StrainAnalysis.detected": HelpEntry(
         title="Widths are directional",
         description=(
-            "Whether `r2`, `anisotropy` and the reflection count all clear their "
-            "thresholds, on fits that settled. It describes the specimen, so refining a Stephens block does not "
-            "turn it False. Where the narrowest width is not seen, the broadest is tested "
-            "against the upper end of the narrowest's 3 esds. False does not mean the "
-            "specimen is isotropic."
+            "Whether the evidence for directional widths is very strong: `delta_bic` at 10 "
+            "or more, with Hamilton's test agreeing, on fits that settled. How large the "
+            "effect is, `anisotropy` says. A wrong cell or zero can read as direction, so "
+            "settle the peak positions first. Refining a Stephens block does not turn it "
+            "False. False does not mean the specimen is isotropic."
         ),
         anchor="reference/report.html#directional-strain",
     ),

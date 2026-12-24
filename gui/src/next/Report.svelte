@@ -375,7 +375,7 @@
         <p>Texture: phase {t.phase_index + 1}{t.best_axis ? ` along ${t.best_axis.join("")}` : ", axis not settled"}, <span class="mono">{#if t.best_axis}r = {num(t.march_coefficient).toFixed(3)}{", "}{/if}R² {num(t.r2).toFixed(2)}</span></p>
       {/each}
       {#each (report.strain ?? []).filter((s: any) => s.detected) as s (s.phase_index)}
-        <p>Strain: phase {s.phase_index + 1} directional{#if s.anisotropy === null}, broadest along {s.broadest_hkl.join("")}{:else}{" "}by <span class="mono">{num(s.anisotropy).toFixed(1)}×</span>{/if}</p>
+        <p>Strain: phase {s.phase_index + 1} directional{#if s.anisotropy !== null}{" "}by <span class="mono">{num(s.anisotropy).toFixed(2)}×</span>{:else if s.broadest_hkl}, broadest along {s.broadest_hkl.join("")}{/if}</p>
       {/each}
     </details>
   {/if}

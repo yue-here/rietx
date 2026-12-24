@@ -34,7 +34,7 @@ from ..schemas.structure import Phase
 # Any change a consumer could observe bumps the last component by one, and
 # its note in ``docs/contracts/report-thresholds.md`` says what changed — no
 # classification, no digest (WP-1117).
-THRESHOLDS_VERSION = "1.35"
+THRESHOLDS_VERSION = "1.36"
 
 #: WP-1343 — the ``MAGNETIC_WIDTH_UNMODELLED`` family.  The statistic is the
 #: centre-versus-tails sign split of the *weighted* residual at a phase's
@@ -125,22 +125,16 @@ TEXTURE_MIN_REFLECTIONS = 4
 #: difference above 10 "very strong" evidence.
 TEXTURE_DELTA_BIC = 10.0
 
-#: Stephens anisotropic-strain diagnostic (:mod:`.strain`).  ``STRAIN_MIN_R2``
-#: is the fraction of the width misfit a Laue-allowed Stephens model must
-#: explain *beyond an isotropic strain* before anisotropy is called;
-#: ``STRAIN_MIN_ANISOTROPY`` the broadest/narrowest Λ ratio below which the
-#: answer is "isotropic" however good the fit (the texture diagnostic's r ≈ 1
-#: escape, one model down); ``STRAIN_MIN_REFLECTIONS`` the floor on
-#: intensity-bearing reflections — the effective floor is one more than the
-#: Laue class's pattern count, so a triclinic phase needs sixteen.
-#: ``STRAIN_WIDTH_SIGMA`` is how many of its own esds a fitted width must stand
-#: from zero before it is named, the number
-#: :data:`~rietx.schemas.plan.PHASE_SUPPORT_SIGMA` asks of a phase's scale.
+#: The same lead for the strain screen (:mod:`.strain`): of the Laue-allowed
+#: Stephens widths over one isotropic strain, before a phase's widths are called
+#: directional.
+STRAIN_DELTA_BIC = 10.0
+
+#: How many of its own esds a fitted strain width must stand from zero before it
+#: is named, the number :data:`~rietx.schemas.plan.PHASE_SUPPORT_SIGMA` asks of a
+#: phase's scale.
 #: *(Chosen: WP-2004, 2026-12-24 — of the width and not its square, since a
 #: pattern answers near zero in proportion to a Lorentzian width)*
-STRAIN_MIN_R2 = 0.5
-STRAIN_MIN_ANISOTROPY = 1.3
-STRAIN_MIN_REFLECTIONS = 6
 STRAIN_WIDTH_SIGMA = 3.0
 
 #: Abstained-branch honesty (WP-1054), measured on the LaB₆ misfit-injection
@@ -869,17 +863,20 @@ class TextureAnalysis(Base):
 class StrainAnalysis(Base):
     """Stephens anisotropic-strain (directional width) diagnostic, per phase.
 
-    ``detected`` is the field to branch on: when True the phase's widths are
-    *directional* — not a function of 2θ, which is what the size/strain trend
-    templates already cover, but of hkl — and a Stephens block on it is worth
-    declaring.  ``anisotropy`` is the fitted broadest/narrowest Λ ratio with
+    ``detected`` says the evidence that the phase's widths depend on hkl, and
+    not only on 2θ as the size/strain trend templates have it, is very strong:
+    ``delta_bic``, the Laue-allowed Stephens widths over one isotropic strain,
+    is at least :data:`STRAIN_DELTA_BIC`, and Hamilton's test agrees where the
+    phase has few lines.  It says nothing of how large the effect is, nor of
+    what share of the width variation it explains (``r2``): a ratio of 1.1 can
+    be detected on a good pattern.  ``anisotropy`` is the fitted
+    broadest/narrowest Λ ratio with
     ``broadest_hkl``/``narrowest_hkl`` naming the directions, so the finding
     reads as "widths along (00l) are 3.4× those along (hk0)".  A direction is
     named only where its width stands 3 of its esds from zero
-    (:data:`STRAIN_WIDTH_SIGMA`, the number asked of a phase's scale), and the ratio needs both.  Where the narrowest width
-    does not, ``detected`` tests the broadest against the upper end of the
-    narrowest's 3 esds instead.  ``narrowest_over_esd`` is the narrowest
-    width over its esd, the number the 3 is compared with.  The esds are the
+    (:data:`STRAIN_WIDTH_SIGMA`, the number asked of a phase's scale), and the
+    ratio needs both.  ``narrowest_over_esd`` is the narrowest width over its
+    esd, the number the 3 is compared with.  The esds are the
     width fit's own, so they leave out what the arm holds, such as the
     instrument's widths.  All are ``None`` when no two reflections carry
     enough leverage to contrast at all.
@@ -906,11 +903,11 @@ class StrainAnalysis(Base):
     ``r2`` and ``gram_condition`` are ``None`` when the phase had too few
     reflections with leverage to read at all.
 
-    The measurement is of the **specimen**, not of the residual: refining a
-    ``microstrain`` block does not make ``detected`` go False, it makes the two
-    agree (the anisotropy is still there — it is now modelled).  Suppressing a
-    suggestion once the parameters are free is the Layer-2 strategy veto's job,
-    not this field's.
+    Refining a ``microstrain`` block does not make ``detected`` go False, it
+    makes the two agree (the anisotropy is still there — it is now modelled).
+    Another fault can read as direction: 7 of 168 fits with a wrong zero or cell
+    planted, and 11 of 356 with some other fault (WP-2004).  No suggestion
+    rests on this field.
 
     ``r2`` is measured against an **isotropic-strain** baseline, so it answers
     "how much of the width variation is directional", not "how much of it is
@@ -929,6 +926,7 @@ class StrainAnalysis(Base):
     phase_index: int
     n_reflections_used: int = 0
     r2: float | None = None
+    delta_bic: float | None = None
     anisotropy: float | None = None
     broadest_hkl: tuple[int, int, int] | None = None
     narrowest_hkl: tuple[int, int, int] | None = None

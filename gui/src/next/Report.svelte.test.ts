@@ -99,11 +99,13 @@ describe("the Report tab", () => {
     const row = { detected: true };
     report.mockResolvedValueOnce({ apply: APPLY, report: { ...REPORT, strain: [
       { ...row, phase_index: 0, anisotropy: 3.41, broadest_hkl: [0, 0, 2] },
-      { ...row, phase_index: 1, anisotropy: null, broadest_hkl: [0, 4, 0] }] } } as any);
+      { ...row, phase_index: 1, anisotropy: null, broadest_hkl: [0, 4, 0] },
+      { ...row, phase_index: 2, anisotropy: null, broadest_hkl: null }] } } as any);
     open();
     await settle();
-    expect(text(document.body)).toContain("Strain: phase 1 directional by 3.4×");
+    expect(text(document.body)).toContain("Strain: phase 1 directional by 3.41×");
     expect(text(document.body)).toContain("Strain: phase 2 directional, broadest along 040");
+    expect(text(document.body)).toContain("Strain: phase 3 directional");
   });
   it("reads nothing while hidden, and reads once it shows", async () => {
     const { props } = open({ shown: false });
