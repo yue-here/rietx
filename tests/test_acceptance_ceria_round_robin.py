@@ -32,7 +32,6 @@ from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
-import numpy as np
 import pytest
 from scipy.special import erfcx
 
@@ -228,9 +227,10 @@ class Reading:
     esd: float
     #: β_G/β_L of the size profile (Table 4)
     ratio: float
-    rho: float | None
+    rho: float
     result: rx.RefinementResult
     fitted: object
+    fitted_phase: rx.Phase
 
 
 def _refine(paths: list[Path], structure, instrument, plan, limits):
@@ -244,7 +244,14 @@ def _refine(paths: list[Path], structure, instrument, plan, limits):
         structure, [instrument.model_copy(deep=True) for _ in data],
         declare=rx.Declaration(shared=[
             "instrument.zero_shift", "instrument.profile.*", "instrument.geometry.*"]))
-    return joint, joint.fit(data, plan=plan)
+    # the solve's own correlation matrix: a joint result lists its five worst
+    # pairs only, and the size pair is not among them
+    solved, build = [], joint._build_result
+    joint._build_result = lambda models, outcome, *a, **k: (
+        solved.append(outcome) or build(models, outcome, *a, **k))
+    result = joint.fit(data, plan=plan)
+    joint.solved_correlation = solved[-1].correlation
+    return joint, result
 
 
 def _fitted_instrument(ref) -> rx.Instrument:
@@ -274,29 +281,125 @@ def fit_broad(where: Path, name: str, calibrated: rx.Instrument, arm: str,
     return read_size(ref, result, setup.wavelengths[0])
 
 
+def _correlation(ref, result) -> float:
+    """ρ between the two size columns, off the answer stage's covariance."""
+    if isinstance(ref, rx.JointRefinement):
+        free, corr = ref.mtable.free_paths, ref.solved_correlation
+    else:
+        kept = ref._answer_covariance
+        assert kept is not None and kept[0] is result, "no covariance kept for this result"
+        free, corr = kept[1].free_paths, kept[4]
+    return float(corr[free.index("phases.0.gauss_size"), free.index("phases.0.lor_size")])
+
+
 def read_size(ref, result, wavelength: float) -> Reading:
-    g, x = (result.parameter(f"phases.0.{t}") for t in ("gauss_size", "lor_size"))
-    d = volume_size(g.value, x.value, wavelength)
-    # central differences on a smooth closed form, in each column's own esd
-    partial = []
-    for i, p in enumerate((g, x)):
-        step = 1e-4 * p.value
-        if not step:
-            partial.append(0.0)
-            continue
-        hi, lo = [g.value, x.value], [g.value, x.value]
+    """D_V and its esd, J·Cov·Jᵀ over the two size columns.
+
+    The two are strongly anticorrelated (ρ near −0.8), so an esd without the
+    cross term would be wrong by a factor.
+    """
+    phase = (ref.fitted_structures[0] if isinstance(ref, rx.JointRefinement)
+             else ref.fitted_structure).phases[0]
+    values = (phase.gauss_size.value, phase.lor_size.value)
+    d = volume_size(*values, wavelength)
+    esds, partials = [], []
+    for i, name in enumerate(("gauss_size", "lor_size")):
+        row = next((p for p in result.parameters if p.path == f"phases.0.{name}"), None)
+        esds.append(0.0 if row is None or row.stderr is None else row.stderr)
+        # a central difference on a smooth closed form
+        step = 1e-4 * values[i]
+        hi, lo = list(values), list(values)
         hi[i] += step
         lo[i] -= step
-        partial.append((volume_size(*hi, wavelength) - volume_size(*lo, wavelength))
-                       / (2.0 * step))
-    sg, sx = (p.stderr or 0.0 for p in (g, x))
-    rho = None
-    for pair in result.identifiability.top_correlations:
-        if {pair.path_a, pair.path_b} == {"phases.0.gauss_size", "phases.0.lor_size"}:
-            rho = pair.rho
-    var = (partial[0] * sg) ** 2 + (partial[1] * sx) ** 2
-    if rho is not None:
-        var += 2.0 * rho * partial[0] * partial[1] * sg * sx
-    ratio = (math.sqrt(g.value / (math.pi * math.log(2.0))) / x.value
-             if x.value else math.inf)
-    return Reading(d, math.sqrt(var), ratio, rho, result, ref)
+        partials.append(0.0 if not step else (
+            volume_size(*hi, wavelength) - volume_size(*lo, wavelength)) / (2.0 * step))
+    a, b = (p * s for p, s in zip(partials, esds, strict=True))
+    rho = _correlation(ref, result) if a and b else 0.0
+    ratio = (math.sqrt(values[0] / (math.pi * math.log(2.0))) / values[1]
+             if values[1] else math.inf)
+    return Reading(d, math.sqrt(a * a + b * b + 2.0 * rho * a * b), ratio, rho,
+                   result, ref, phase)
+
+
+# ----------------------------------------------------------------------
+# the rows
+
+
+@lru_cache(maxsize=None)
+def _calibrated(name: str) -> rx.Instrument:
+    where = local_data.dataset(DATASET)
+    assert where is not None
+    ref, result = fit_sharp(where, name)
+    assert result.status == "converged"
+    _draw(name, "sharp", ref, result)
+    return _fitted_instrument(ref)
+
+
+@lru_cache(maxsize=None)
+def _reading(name: str, arm: str) -> Reading:
+    where = local_data.dataset(DATASET)
+    if where is None:
+        pytest.skip(f"the round robin is not fetched: python -m tests.local_data {DATASET}")
+    reading = fit_broad(where, name, _calibrated(name), arm)
+    assert reading.result.status == "converged"
+    _draw(name, arm, reading.fitted, reading.result)
+    print(f"{name} {arm}: D_V {reading.d_v:.1f} esd {reading.esd:.1f} A, "
+          f"G/L {reading.ratio:.2f}")
+    return reading
+
+
+def _draw(name: str, arm: str, ref, result) -> None:
+    import matplotlib.pyplot as plt
+
+    from rietx.viz.plots import plot_result
+
+    OUTPUT.mkdir(exist_ok=True)
+    parts = ([result.for_pattern(i) for i in range(ref.n_patterns)]
+             if isinstance(ref, rx.JointRefinement) else [result])
+    for i, part in enumerate(parts):
+        plot_result(part, path=str(OUTPUT / f"ceria_{name}_{arm}_{i}.png"))
+    plt.close("all")
+
+
+#: one instrument, one worker: the three rows share its calibration
+INSTRUMENTS = [pytest.param(n, marks=pytest.mark.xdist_group(f"ceria-{n}")) for n in SETUPS]
+
+
+@pytest.mark.parametrize("name", INSTRUMENTS)
+def test_the_ceria_size_lies_in_the_participants_spread(name):
+    """Strain at zero, the quantity the paper's eq. 20 averages."""
+    reading = _reading(name, "size")
+    mean, spread = SPREAD
+    assert abs(reading.d_v - mean) < spread
+    # both parts of the size Voigt are there: neither term sits on its floor
+    assert 0.0 < reading.ratio < math.inf
+    assert 0.0 < reading.esd < math.inf
+
+
+@pytest.mark.parametrize("name", INSTRUMENTS)
+def test_the_ceria_size_against_the_papers_own_refinement(name):
+    """Table 4, both columns, instrument by instrument (GSAS, § 3.3's protocol).
+
+    The bar is each column's own span over the instruments, 11 Å with the
+    strain at zero and 15 Å with it refined, because the paper calls that
+    scatter significantly larger than the esds it prints.
+    """
+    setup = SETUPS[name]
+    free = [s.d_r[0] for s in SETUPS.values()]
+    held = [s.d_r_strain_free[0] for s in SETUPS.values()]
+    assert abs(_reading(name, "size").d_v - setup.d_r_strain_free[0]) < max(held) - min(held)
+    assert abs(_reading(name, "size_strain").d_v - setup.d_r[0]) < max(free) - min(free)
+
+
+@pytest.mark.parametrize("name", INSTRUMENTS)
+def test_a_lorentzian_only_size_reads_the_ceria_too_large(name):
+    """The paper's warning, and the proof that the spread row can fail.
+
+    With ``gauss_size`` left out, the Gaussian part of the size broadening
+    goes into the strain terms, and the size comes out too large (the paper's
+    226 → 390 Å).  Only the direction is asserted.
+    """
+    reading = _reading(name, "lorentz_size_only")
+    assert reading.d_v > _reading(name, "size_strain").d_v
+    assert reading.d_v > sum(SPREAD)
+    assert reading.fitted_phase.gauss_strain.value > 0.0
