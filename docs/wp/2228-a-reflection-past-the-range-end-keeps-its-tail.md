@@ -101,10 +101,13 @@ modes. A reflection centred past the end is drawn and its intensity fitted, and 
 is frozen for each stage. Pawley's pull toward zero takes the pattern's strongest on-data
 line as its width. The message names the peak, where it is centred, the end of the data, and
 the angle at which the range could end to leave it out. It offers the choice and recommends
-neither. This supersedes the rulings of 2026-11-29 where they disagree. *Alternatives not
-taken:* the blind reviewer (`decision-check`) would have left the angle out, and the
-`generality-review` judge reads "your call" as answering the ridge's width alone, so it
-wants his own yes on the frozen position.
+neither. This supersedes the rulings of 2026-11-29 where they disagree. *Alternative not
+taken:* the blind reviewer (`decision-check`) would have left the angle out.
+
+**The frozen position is ruled, 2026-12-23 (maintainer):** "We shouldn't be using these kind of
+tails to determine cells." The `generality-review` judge had read "your call" as answering the
+ridge's width alone and asked for his own yes. The shift lead relayed the same evening that these
+words are that yes. He gave them before the below-37° failures of § Handover log were measured.
 
 **Deferred to its own WP:** whether a structure-free fit should leave an
 intensity centred off the data out of its exported reflection list
@@ -254,12 +257,9 @@ and the carried Pawley chain within 0.1 esd of its closing-stage answer.
   | | | prototype | 33 / 33 | 28 | 68 |
   | | | shipped | 17 / 68 | 73 | 52 |
 
-  At 45° or above the two give the same counts. Below 37° the shipped code counts worse than the
-  prototype. The fits there are chaotic. On cpd-1b and cpd-1g, seven of the nine ends below 37° differ
-  from the prototype. With only the drawn angle frozen, three of the seven return to it and four do
-  not. Those cells are lost in every version. Main itself is within 1000 ppm on 19 of the 180, and its cells there are up to
-  23 % off. So d and θ stay frozen, since that is what makes the cell's column exactly zero. *Settled
-  by Claude under the same words; the alternative is to freeze the drawn angle alone.* The three
+  At 45° or above the two give the same counts. Below 37° this table cannot rank them, because "over
+  3 esd" counts only cells that have an esd, and the prototype lost more of those. The third session's
+  entry compares them pair by pair. The three
   synthetic seeds, the ramp's ten single fits and its twenty cuts give the prototype's counts.
 
   Le Bail, the same patterns, against the Pawley cell of the full range: at 45° or above (512 cells)
@@ -288,22 +288,70 @@ and the carried Pawley chain within 0.1 esd of its closing-stage answer.
   `test_off_data_peaks.py` 14 passed, 1 xfailed. The NAC, SRM 660c, cross-backend and
   `test_acceptance_sequential.py` rows: 42 passed, 1 skipped, 2 xfailed. That is 74 of 75.
 
-  *Open: one slow row has not finished, and this branch is slower on it than main.*
-  `test_lebail_alternation.py::test_the_state_the_loop_keeps_is_the_state_a_hand_loop_would_continue_from`
-  starts 2 % off on purpose and wanders. It ran past an hour here without ending. Its first fit alone,
-  started on both trees together on a loaded machine, ended on main in 688 s (pass 1 of 2 kept, Rwp 90.6 %
-  then 115.7 %). On this branch it ended in 1907 s (pass 3 of 4 kept,
-  Rwp 171.0, 138.5, 120.8, then 150.6 %). Neither answer is a fit. The branch took twice the passes, and
-  477 s a pass against 344 s. It holds up to seven off-data peaks there and its cell takes another path.
-  Whether a pass is dearer for the path or for the held peaks is unmeasured, and the row's own assertion,
-  that a second fit continues from the kept pass, has not been reached on this branch.
   `python -m tests.reader_output`: no change. Trial merge with
   `rehearsal/s1-final-trial` (b97a654ad): no conflict. No pinned number moved in what has run.
 
-  *Next:* the slow row above, its cause and its cost against main. The fast suite on the final tree,
-  which the shift postponed. Then the maintainer's yes or no
-  on the frozen position (§ Context), and the merge. The carried-Pawley closing-stage rule (§ Tasks)
-  is untouched. Whether D lets it go is unmeasured.
+- **2026-12-23, third session** (ghostshift runner, PR #1843) — The two open questions are
+  measured, and main is merged (3567b5ee9). WP-2004's early stop for the report's Le Bail gap and
+  this WP's off-data step now share one partition. The code is otherwise the second session's.
+
+  *Why the shipped form counted worse than the prototype below 37°: it does not.* Seven real
+  mixtures, Pawley, `mccusker_default`, on one tree. "Shipped" freezes d, θ and the drawn angle.
+  "Angle only" freezes the drawn angle and lets the width follow the cell. That is the prototype:
+  the two gave identical cells in all 126 fits compared. An end "failed" where Rwp is over 30 %.
+
+  | 140 new ends, 33 to 37°, 740 cells | main | shipped | angle only |
+  |---|---|---|---|
+  | ends that failed | 22 | 35 | 44 |
+  | cells with no usable esd | 300 | 355 | 367 |
+  | cells over 3 esd | 120 | 145 | 140 |
+  | cells within 1 %, of those at ends that did not fail | 57 % | 55 % | 57 % |
+
+  The old count was misleading in two ways. "Over 3 esd" leaves out a cell that has no esd, and the
+  prototype lost more of them. The count also moves by itself: with the start cell moved by 1 ppm,
+  at the first session's 34 ends, shipped reads 67 to 78 and the prototype 58 to 70.
+  Pair by pair, the shipped form fails alone at 6 ends and the angle-only form at 15 (sign test
+  p = 0.08). The angle-only form looks closer to the reference at 25 ends against 11, but a cell that runs
+  away is put back to its start, and the start is nearly right. 15 of its failed ends score that
+  way. Where both forms fitted (90 ends), shipped is closer at 4 and further at 7 (p = 0.55). So
+  accuracy does not separate them, and failures lean to the shipped form. It stays. *Settled by
+  Claude on this measurement; the alternative is to freeze the drawn angle alone.* The ends are
+  0.2° apart on seven patterns, so they are not independent and the p values flatter.
+
+  *What it costs against main there, not reported before.* 19 ends fail only here and 6 only on
+  main (p = 0.015). The cause, read stage by stage on cpd-1b cut at 36.05°: with three lines or fewer a
+  phase, the cell, the displacement and the widths trade against each other, and main's tail
+  held them. Frozen, it holds nothing. The cell runs past 15 % in the profile stage, twice, and the
+  runaway rule (WP-2002) puts back the cell alone, with the widths and intensities of the runaway.
+  That leaves Rwp at 88 %. Main ends that fit at 12 % with corundum's *a* 9.8 % too long and no
+  runaway reported. Of the 35 failed ends, 34 carry the `CELL_RUNAWAY` warning, as
+  all of main's 22 do. The other (cpd-1c at 34.4°) carries `FLAT_DIRECTION`, `HIGH_CORRELATION` and
+  `FLOOR_HIT`. From 37 to 45° (23 ends) no fit failed in any form.
+
+  *Why the slow alternation row takes 4 passes against main's 2.* The loop runs until a pass does not
+  lower Rwp. Both trees agree through the fourth stage (Rwp 78.4 %) and part at the fifth, where
+  both fits are lost: main's LaB6 cell goes from 4.233 to 4.625 Å and this branch's to 4.184 Å (true
+  4.157 Å). Main then reads 90.6 and 115.7 %, this branch 171.0, 138.5, 120.8 and 150.6 %. Every
+  number repeated in a second run. Moving main's start by ±1e-9 scatters its Rwp
+  (109.6 then 115.6 %, and 93.0 then 336.3 %), and it still takes 2 passes. So the values are chaotic, and three
+  main starts against one here do not say whether this branch takes more passes in general. The same
+  two nudges on this branch were stopped part-way.
+
+  *Owed.* The row itself has not run to its end on this branch. Its first fit alone ran 4145 partition
+  cycles against main's 1837, so a slow run will take several times as long over it.
+
+  *Tests.* macOS arm64, `[dev,jax,torch]`, compiled tier on. The fast suite on this tree with main
+  merged: 22619 passed, 105 skipped, 36 xfailed, 2 failed. Both read this PR's own change and now pass.
+  `test_a_no_k_le_bail_node_gains_exactly_one_null` lists the record's fields and lacked the new one.
+  `test_the_lebail_gap_is_the_settled_partitions` asks for five cycles and expects an unsettled ratio.
+  A peak past the end gives the partition two rounds, so it ran ten: 1.524, which is main's value at ten. The
+  settled ratio is 1.928 on both, in 46 cycles. The test now asks for two a round. Nothing under
+  `src/` changed after that run. The gap's two slow rows on crowded peaks pass. No pinned number moved.
+  ruff, Vale (0 errors), the audit, skill, rulebook and code-reference steps and `reader_output` exit 0.
+
+  *Next:* the two nudged starts on this branch, the row itself, then the merge. The carried-Pawley closing-stage rule (§ Tasks) is untouched, and whether D lets
+  it go is unmeasured. A runaway found after a stage's second solve leaves the widths and intensities
+  it ran away with. It is so on main too: all 22 of its failed ends carry the warning.
 
 - **2026-12-23** (ghostshift runner, measurements for draft PR #1843, docs and three test lines
   only) — The maintainer's words of today (§ Context) are the criterion: a tail does not determine
