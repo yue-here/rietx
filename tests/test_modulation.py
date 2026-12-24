@@ -24,7 +24,12 @@ from rietx.crystallography.satellites import satellite_reflections, satellite_ro
 from rietx.model.forward import compile_model
 from rietx.params.vector import ParameterTable
 from rietx.refine import Refinement
-from rietx.schemas.modulation import COMPONENTS, Modulation, ModulationVector
+from rietx.schemas.modulation import (
+    COMPONENTS,
+    Modulation,
+    ModulationVector,
+    component_rules,
+)
 
 CELL = (4.0, 5.0, 6.0, 90.0, 90.0, 90.0)
 LAMBDA = 2.4067
@@ -483,6 +488,9 @@ def test_a_joint_fit_shares_one_tied_vector():
     qx, qy = (next(r for p, r in rows.items() if p.endswith(n)) for n in ("qx", "qy"))
     assert qx.stderr and abs(qx.value - true) < 4.0 * qx.stderr
     assert qy.value == pytest.approx(0.5 - qx.value, abs=1e-15)
+    OUTPUT.mkdir(parents=True, exist_ok=True)
+    for h in range(2):
+        result.for_pattern(h).plot(path=str(OUTPUT / f"modulation_joint_tied_p{h}.png"))
 
 
 def test_a_series_carries_the_tied_vector_from_pattern_to_pattern():
@@ -496,6 +504,80 @@ def test_a_series_carries_the_tied_vector_from_pattern_to_pattern():
         assert abs(vec.qx.value - t) < 1e-4, (vec.qx.value, t)
         assert vec.qy.value == pytest.approx(0.5 - vec.qx.value, abs=1e-15)
         assert vec.qz.value == 0.0
+    OUTPUT.mkdir(parents=True, exist_ok=True)
+    for i, result in enumerate(series.results_):
+        result.plot(path=str(OUTPUT / f"modulation_series_tied_p{i}.png"))
+
+
+@pytest.mark.parametrize("line, orders, start, onto", [
+    ("(0,0,γ)", (1,), {"qz": 0.31}, {"qz": 1.0}),
+    ("(0,0,γ)", (1,), {"qz": 0.31}, {"qz": 0.0}),
+    ("(0,0,γ)", (2,), {"qz": 0.31}, {"qz": 0.5}),
+    ("(α,α,0)", (1,), {"qx": 0.23}, {"qx": 1.0}),
+])
+def test_set_values_refuses_a_q_on_the_lattice_before_it_is_recorded(
+        tmp_path, line, orders, start, onto):
+    """Recorded, the node could not be read back, so the whole history was refused."""
+    ref = Refinement(rx.Structure(phases=[_phase(_on(line, orders, **start))]),
+                     _instrument(), history=tmp_path / "h.jsonl")
+    ref.fit(_planted(mod=_on(line, orders, **start)), mode="pawley",
+            plan="mccusker_default")     # the tree exists from the first fit
+    ref.set_values({f"{VECTOR}.{n}": v + 0.01 for n, v in start.items()})
+    nodes = len(ref.history.nodes)
+    with pytest.raises(ValueError, match="on a main reflection"):
+        ref.set_values({f"{VECTOR}.{n}": v for n, v in onto.items()})
+    assert len(ref.history.nodes) == nodes
+    vec = ref.structure.phases[0].modulation.vectors[0]
+    for n, v in start.items():
+        assert getattr(vec, n).value == v + 0.01
+    ref.set_values({f"{VECTOR}.{n}": v for n, v in start.items()})
+    again = Refinement.from_node(rx.RefinementTree.load(tmp_path / "h.jsonl"), "head")
+    assert again.structure.phases[0].modulation == ref.structure.phases[0].modulation
+
+
+def test_a_history_holding_a_q_on_the_lattice_opens_and_the_fit_refuses_it(tmp_path):
+    """Other routes store one (a variable the component is tied to), and a saved file
+    opens: what refuses that q is the next compile, by name."""
+    ref = Refinement(rx.Structure(phases=[_phase(_mod())]), _instrument(),
+                     history=tmp_path / "h.jsonl")
+    data = _planted()
+    ref.fit(data, mode="pawley", plan="mccusker_default")
+    ref.structure.phases[0].modulation.vectors[0].qz.value = 1.0
+    ref.set_vary(["phases.0.scale"], True)
+    again = Refinement.from_node(rx.RefinementTree.load(tmp_path / "h.jsonl"), "head")
+    assert again.structure.phases[0].modulation.vectors[0].qz.value == 1.0
+    with pytest.raises(ValueError, match="on a main reflection"):
+        again.fit(data, mode="pawley", plan="mccusker_default")
+    again.set_values({f"{VECTOR}.qz": 0.31})
+
+
+def test_a_null_component_is_left_out_and_a_tied_one_is_the_lines():
+    """The schema publishes ``null`` as the default of a component that may be left out."""
+    vec = ModulationVector.model_validate(
+        {"line": "(α,α,0)", "qx": {"value": 0.23}, "qy": None, "qz": None})
+    assert vec.q() == pytest.approx([0.23, 0.23, 0.0], abs=0.0)
+    with pytest.raises(ValidationError, match="qx is missing"):
+        ModulationVector.model_validate({"line": "(α,α,0)", "qx": None})
+    ref = Refinement(rx.Structure(phases=[_phase(_on("(α,α,0)", qx=0.23))]),
+                     _instrument(), history=False)
+    with pytest.raises(ValueError, match="the line of its modulation outranks a user tie"):
+        ref.tie(f"{VECTOR}.qy", f"{VECTOR}.qx")
+    with pytest.raises(ValueError, match="tied by the line of its modulation, not by this"):
+        ref.untie(f"{VECTOR}.qy")
+
+
+def test_the_stored_line_reads_back_as_itself():
+    """``(β,α+β,α)`` was stored under a label that a reload spelled another way."""
+    entries = ("0", "1/2", "α", "β", "-α", "α+β", "α-β", "2α+β", "1/3-β", "β-α")
+    for line in {f"({x},{y},{z})" for x in entries for y in entries for z in entries}:
+        try:
+            free = [n for n, r in component_rules(line).items() if r is None]
+            vec = ModulationVector(line=line, **{
+                n: rx.Parameter(value=0.2 + 0.07 * i) for i, n in enumerate(free)})
+        except ValueError:
+            continue    # no letter, or not a line
+        again = ModulationVector.model_validate_json(vec.model_dump_json())
+        assert again == vec, line
 
 
 def test_the_gui_words_and_moves_the_tied_component():

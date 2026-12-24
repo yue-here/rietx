@@ -2385,10 +2385,10 @@ class Phase(_InheritsDeclaredDefaults):
         return self
 
     @model_validator(mode="after")
-    def _modulation_is_usable(self) -> "Phase":
+    def _modulation_is_usable(self, info: ValidationInfo) -> "Phase":
         """A modulation beside k or a moment model is refused
         (:func:`~rietx.schemas.modulation.check_phase_modulation`)."""
-        check_phase_modulation(self)
+        check_phase_modulation(self, stored=reading_stored_document(info))
         return self
 
     @model_validator(mode="after")

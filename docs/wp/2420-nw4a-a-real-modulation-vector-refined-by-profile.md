@@ -158,6 +158,12 @@ with the cell, and every fixture that declares no modulation is bit-identical.
   within 4 esd, `qy` is ½ − `qx` with the same esd, and `qz` stays 0. Ten lines give the vector
   that the superspace line gives at the same letters.
 
+  *Found in review.* `set_values` accepted a q on the reciprocal lattice, such as `qz` = 1, and
+  recorded it. The structure check then refused that node when the file was read, so the whole
+  history and the GUI project could not be opened. The edit is now refused before it is recorded.
+  A stored node that holds such a q by another route opens, and the next compile refuses the q
+  by name.
+
   *Also since the review of 2026-12-24.* The data-support census takes its d through
   `_row_index`, and `test_cross_backend.py` has a modulated Pawley row.
 

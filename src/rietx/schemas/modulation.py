@@ -193,7 +193,9 @@ class ModulationVector(Base):
     @classmethod
     def _canonical_line(cls, value):
         try:
-            return _line(value).label()
+            # twice, because the label of (β,α+β,α) reads its letters in a new
+            # order, and only the label of that reading reads back as itself
+            return _line(_line(value).label()).label()
         except (TypeError, ValueError) as exc:
             if "more than one modulation vector" in str(exc):
                 raise _refused(
@@ -208,6 +210,15 @@ class ModulationVector(Base):
                 "per free direction, for example '(0,0,γ)' or '(1/2,0,γ)'; a fully "
                 "commensurate k with no refinable part is "
                 "Phase.propagation_vector") from None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _null_is_left_out(cls, data):
+        """A document may write the schema's own default, ``"qy": null``."""
+        if isinstance(data, dict):
+            return {k: v for k, v in data.items()
+                    if not (v is None and k in COMPONENTS)}
+        return data
 
     @field_validator(*COMPONENTS, mode="before")
     @classmethod
@@ -272,12 +283,13 @@ class ModulationVector(Base):
                 given = ", ".join(f"{n} = {free[n]:.10g}" for n, _ in rule.terms)
                 raise ValueError(
                     f"{head}makes {name} = {rule}, which is {target:.10g} at {given}, "
-                    f"but {name} = {stored:.10g} is given. Set {name} to {target:.10g} "
-                    "or leave it out, or give it its own letter in the line")
+                    f"but {name} = {stored:.10g} is given. Leave {name} out of a new "
+                    f"{type(self).__name__}, or give it its own letter in the line. "
+                    "Refinement.set_values moves a tied component with its source")
             raise ValueError(
                 f"{head}holds {name} at exactly {rule}, but {name} = {stored:.10g} is "
-                f"given. Leave {name} out, or put its value in the line: a fraction to "
-                "keep it exact, or a letter to refine it")
+                f"given. Leave {name} out of a new {type(self).__name__}, or put its "
+                "value in the line: a fraction to keep it exact, or a letter to refine it")
 
     def vector(self):
         """The line as a superspace :class:`~rietx.crystallography.superspace.
@@ -388,15 +400,16 @@ class Modulation(Base):
         return self.vectors[0]
 
 
-def refuse_lattice_vector(phase) -> None:
+def refuse_lattice_vector(phase, q=None) -> None:
     """Refuse a q whose every declared satellite is on the reciprocal lattice.
 
     Every satellite H ± m·q would then sit on a main reflection, so no profile
     separates the two: q on the lattice at any order, or q = ½ where order 2
     alone is declared.  Where one declared order is off the lattice, that order
     still carries q, and the fit reports the coinciding rows as overlapped.
-    Asked where the phase is built and again
-    where its rows are, because a value can be edited in between.  The lattice
+    Asked where the phase is built, by ``Refinement.set_values`` before it
+    records the edit (``q`` is then the edited one), and again where the rows
+    are built, because a value can be edited in between.  The lattice
     is the centred one: on a C cell (1, 0, 0) is no lattice vector.
     """
     from fractions import Fraction
@@ -406,7 +419,7 @@ def refuse_lattice_vector(phase) -> None:
 
     vec = phase.modulation.vector
     orders = phase.modulation.satellite_orders
-    q = [float(x) for x in vec.q()]
+    q = [float(x) for x in (vec.q() if q is None else q)]
     multiples = [[m * x for x in q] for m in orders]
     if not all(x.is_integer() for mq in multiples for x in mq):
         return
@@ -421,7 +434,14 @@ def refuse_lattice_vector(phase) -> None:
             "declare an order that falls between the main reflections")
 
 
-def check_phase_modulation(phase) -> None:
+def tie_owner(path: str) -> str:
+    """What ties or locks the parameter at ``path`` where no user tie does: the
+    declared line for a component of q, symmetry for every other row."""
+    return ("the line of its modulation" if ".modulation.vectors." in path
+            else "symmetry")
+
+
+def check_phase_modulation(phase, *, stored: bool = False) -> None:
     """Refuse a modulation the phase cannot carry.
 
     * ``MODULATION_WITH_PROPAGATION_VECTOR``: beside
@@ -430,7 +450,9 @@ def check_phase_modulation(phase) -> None:
       satellites of k would be placed at H + m·q.
     * Beside a moment model (``magnetic_symmetry``): the satellites would need
       a magnetic structure factor for the modulation, which is not built.
-    * A q on the reciprocal lattice (:func:`refuse_lattice_vector`).
+    * A q on the reciprocal lattice (:func:`refuse_lattice_vector`), except
+      in a ``stored`` document: a saved history opens, and the next compile
+      refuses that q by the same name.
     """
     mod = getattr(phase, "modulation", None)
     if mod is None:
@@ -450,4 +472,5 @@ def check_phase_modulation(phase) -> None:
             "with moments. A modulation is fitted by profile only: no magnetic "
             "structure factor reads its satellites. Drop magnetic_symmetry (and the "
             "moments) to fit the profile in Pawley mode")
-    refuse_lattice_vector(phase)
+    if not stored:
+        refuse_lattice_vector(phase)

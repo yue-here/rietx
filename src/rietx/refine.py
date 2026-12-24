@@ -208,6 +208,7 @@ from .schemas.instrument import (
     Instrument,
 )
 from .schemas.interval import PARAMETER_INTERVAL_LEVEL, PARAMETER_INTERVAL_MAX_REFITS
+from .schemas.modulation import component_parameters, refuse_lattice_vector, tie_owner
 from .schemas.params import ParameterRow, TieSpec
 from .schemas.pattern import (
     PatternData,
@@ -5399,6 +5400,7 @@ class Refinement:
         for path, value in values.items():
             by_path[path].value = float(value)
         table.refresh_ties()  # dependents follow their sources (b←a, x←dof)
+        self._refuse_lattice_q(table)
         self._write_back(table)
         if any(_is_wavelength(p) for p in values):
             self.structure = with_own_width(self.structure, self.instrument.source)
@@ -5413,6 +5415,20 @@ class Refinement:
             action=NodeAction(kind="set_value", values=dict(values)),
             state=self.snapshot())
         self._head_id = node.id
+
+    def _refuse_lattice_q(self, table: ParameterTable) -> None:
+        """Refuse an edit that moves a modulation vector onto the reciprocal
+        lattice, before it is written: no fit accepts that q
+        (:func:`~rietx.schemas.modulation.refuse_lattice_vector`)."""
+        values = {e.path: e.value for e in table.entries
+                  if ".modulation.vectors." in e.path}
+        if not values:
+            return
+        for ip, phase in enumerate(self.structure.phases):
+            rows = component_parameters(f"phases.{ip}", phase)
+            q = [values[path] for path, _, _ in rows]
+            if q != [p.value for _, p, _ in rows]:
+                refuse_lattice_vector(phase, q)
 
     def _refuse_value_edits(self, table: ParameterTable,
                             values: dict[str, float]) -> dict:
@@ -5555,7 +5571,7 @@ class Refinement:
             elif entry.locked:
                 dropped.append(f"{path} (now structurally fixed)")
             elif entry.tie is not None:
-                dropped.append(f"{path} (now tied by symmetry to "
+                dropped.append(f"{path} (now tied by {tie_owner(path)} to "
                                f"{', '.join(p for p, _ in entry.tie.terms)})")
             elif missing:
                 dropped.append(f"{path} (source {missing[0]} no longer exists)")
@@ -5590,7 +5606,7 @@ class Refinement:
             if entry is None:
                 dropped.append(f"{path} (no such parameter)")
             elif entry.tie is not None:
-                dropped.append(f"{path} (now tied by symmetry to "
+                dropped.append(f"{path} (now tied by {tie_owner(path)} to "
                                f"{', '.join(p for p, _ in entry.tie.terms)})")
             elif entry.locked:
                 dropped.append(f"{path} (now structurally fixed)")
@@ -5663,7 +5679,7 @@ class Refinement:
             # ``_applied_ties``, not ``_ties``: the question is whose tie is in
             # force on this row, and after a symmetry collision the register
             # still names the user's while the table holds the space group's
-            kind = "a user tie" if path in self._applied_ties else "symmetry"
+            kind = "a user tie" if path in self._applied_ties else tie_owner(path)
             if role == "source":
                 raise ValueError(
                     f"{path!r} follows {sources} ({kind}), so it carries no "
@@ -5671,7 +5687,7 @@ class Refinement:
                     "name a variable, which may follow other variables")
             raise ValueError(
                 f"{path!r} already follows {sources} ({kind}); "
-                f"{'untie it first' if kind == 'a user tie' else 'symmetry outranks a user tie'}")
+                f"{'untie it first' if kind == 'a user tie' else f'{kind} outranks a user tie'}")
         return entry
 
     def add_variable(self, name: str, value: float, *, vary: bool | None = None,
@@ -6010,7 +6026,7 @@ class Refinement:
                 raise _unknown_path_error(glob, known, self.instrument)
             if entry.tie is not None:
                 raise ValueError(
-                    f"{glob!r} is tied by symmetry, not by this refinement, and "
+                    f"{glob!r} is tied by {tie_owner(glob)}, not by this refinement, and "
                     "cannot be released")
             raise ValueError(f"{glob!r} is not tied")
         # a pattern naming no parameter at all, against the table rather than

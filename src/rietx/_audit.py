@@ -7170,7 +7170,11 @@ ROWS: tuple[Row, ...] = (
                   "test_an_indexing_candidate_still_builds). Measured 2026-11-19: 25351 tie "
                   "checks over the fast suite, round-off at most 1e-14 relative and real "
                   "disagreements 1e-4 and up; indexing acceptance candidates at most 1.9e-16, "
-                  "so any value from 1e-12 to 1e-4 refuses the same inputs (WP-2150)")),
+                  "so any value from 1e-12 to 1e-4 refuses the same inputs (WP-2150). "
+                  "Second use (#2528), absolute and in reciprocal lattice units: a stored "
+                  "component of a modulation vector that its line ties or holds exactly. "
+                  "The satellite of order m would sit m times 1e-5 of a reciprocal edge "
+                  "off; 0.33333 is read as 1/3 and 0.3333 is refused")),
     Row("rietx.crystallography.symmetry.TWIN_COORD_TOL", "constant", tier=1, value=0.0005,
         evidence=("arithmetic on the gate's role: under the one gate the reach decides only "
                   "whether atoms that would overfill one place are the same place, so the "
