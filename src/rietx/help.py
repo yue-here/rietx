@@ -5702,9 +5702,10 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "fraction the message gives at zero angle. The two form factors draw "
             "together as the angle rises, so the first reflections are the ones most "
             "off. The scale, occupancies and displacement parameters absorb the "
-            "difference, with little change in Rwp. The suggestion names a tabulated "
-            "ion that comes closer, where there is one. Where there is none, the "
-            "neutral atom is the closest the table holds."
+            "difference, with little change in Rwp. The suggestion names the "
+            "tabulated ion between the two, where there is one, since it comes closer. "
+            "Writing the neutral atom as "
+            "the species accepts it and ends the warning."
         ),
     ),
     "SPECIMEN_ABSORPTION_TOF": HelpEntry(
@@ -5733,7 +5734,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "A stage ran out of iterations before it converged. The result reports the "
             "status of the last stage only, so it can read as converged while an earlier "
-            "stage did not. Fit again from the answer, or raise max_iter on that stage. "
+            "stage did not. Fit again from the answer, or raise `max_iter` on that stage. "
             "If it stops there again, free fewer parameters at once."
         ),
     ),

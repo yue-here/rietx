@@ -1,6 +1,6 @@
 # WP-2005 — `refine.py`'s codes and its inline literals
 
-Milestone: generality · Status: 🔄 2026-12-23 — rulings dated, 6 codes removed here and 2 by PR #2312, 4 to info; 2026-12-24: 6 more removed, 14 names left, 4 of them codes, listed in the handover entry
+Milestone: generality · Status: 🔄 2026-12-23 — rulings dated, 6 codes removed here and 2 by PR #2312, 4 to info; 2026-12-24: 6 more removed, 13 names left, 4 of them codes, listed in the handover entries
 Track: The audits
 Depends on: 2002
 Priority: P3 2026-10-23 — 2002 closed, its last item touching no code here; codes, not actions; a verdict here is a flag the caller reads, and the workaround is to read past it
@@ -205,6 +205,32 @@ its tier.
 
 ## Handover log
 
+- **2026-12-24** — the species-fallback survey, on branch `wp2005-species-fallback` from
+  `wp2005-refine-py-next` (ghostshift runner, unattended; no PR, it joins the next stack).
+  *Done:* two surveys in `docs/practice.md`: § "An ion missing from the X-ray table", and § "A background
+  peak that narrows onto a line", for the maintainer's decision on `HUMP_TOO_NARROW`. The suggestion of
+  `SPECIES_FALLBACK_NEUTRAL` is tier 1. It names a tabulated ion only where one lies between the neutral
+  atom and the ion asked for, and gives the neutral spelling that ends the warning. The help text said
+  every reflection is off by the electron-count fraction, which holds at zero angle alone.
+  *For the maintainer:* the code itself, still unaudited. The fallback it reports is the package's own act.
+  FullProf, TOPAS, CrysFML and cctbx refuse the ion; GSAS-II and MAUD take the neutral atom. Both checks
+  said the call is his (CONTRIBUTING.md § A heuristic needs its tier) and that keeping it with the warning is
+  probably right. Recommended: keep, tier 2, dated.
+  *Settled by Claude, 2026-12-24* under his delegation of diagnostic text: the suggestion. A blind check
+  picked the same rule and added the neutral spelling. The `generality-review` agent failed a first text
+  that called the neutral atom "the closest it holds" where no ion lies between: false for W⁵⁺ (W⁶⁺ is
+  tabulated). That sentence is gone. The alternative was no suggestion.
+  *Measured* (development data): neutral for ion moves a Biso by at most 1.1 esd (CPD zincite and zircon, NAC
+  at 11-BM), a scale by at most 3.6 %, NAC's Ca occupancy by 1.8 esd, and a CPD-1h fraction by 0.7 wt%.
+  Rwp moves by up to 0.5 points either way. S⁶⁺ and C⁴⁺ could not be measured.
+  *Note:* writing the ion the suggestion names also changes the magnetic form factor of a site with a
+  moment, which matters in a joint fit with a neutron pattern. The suggestion does not say so.
+  *Gates:* Windows 11, Python 3.12, `[dev]`, `-n 2`: the touched, tree-walking and reader-facing test files, fast
+  selection, 2302 passed, 1 skipped, 2 xfailed, 1 failed. The failure came from the base: `test_skill_claims.py`
+  still quoted the skill's "within ~1 %", which 972216c6d removed. Its line is deleted. After that and two
+  wording edits, six of those files again: 266 passed, 1 skipped. Ruff clean, Vale 0 errors, after a `max_iter`
+  the base had left bare in the help text. Not run: the slow rows, the whole suite, the browser tests.
+  *Left, 13 names:* the ones below less the suggestion.
 - **2026-12-24** — the 58 names of `refine.py` still unaudited, sorted on branch `wp2005-refine-py-next`
   (ghostshift runner, unattended; no PR, it joins the next stack). It sits on the stack that carries PR
   #2136 and on WP-2004's `wp2004-limits-to-numbers`.

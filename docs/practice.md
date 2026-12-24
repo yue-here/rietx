@@ -959,13 +959,17 @@ patterns, Cu Kα, 26 to 67 lines):
 | zircon | O²⁻ | 1.3 %, 12.5 % | O 0.51(27) → 0.38(27); Zr 0.26(8) → 0.26(8) | −0.3 % | 19.56 → 19.92 % |
 | zircon | Zr⁴⁺ | 2.2 %, 11.8 % | Zr 0.34(8) → 0.26(8); O 0.55(27) → 0.38(27) | −3.6 % | 19.63 → 19.92 % |
 
-Every Biso stayed within 1.1 esd. In the mixture CPD-1h, neutral atoms for all five ions moved the
-corundum fraction from 36.6 to 35.9 wt %. Rwp fell for some swaps and rose for others, so it does not
+Every Biso stayed within 1.1 esd. On the 11-BM pattern of Na₂Ca₃Al₂F₁₄, a neutral Ca for Ca²⁺ moved
+every Biso by at most 0.4 esd, and a refined Ca occupancy from 0.992(8) to 0.978(8). In the mixture
+CPD-1h, neutral atoms for all five ions moved the corundum fraction from 36.6 to 35.9 wt %. The ions
+that do fall back can differ more: S⁶⁺ is 60 % off at zero angle and C⁴⁺ 200 %. The table holds no ion
+of either element, so their effect was not measured. Rwp fell for some swaps and rose for others, so it does not
 choose between them. Over the 111 ions the table holds bar H⁻, the neutral atom's f₀ is off by 6.3 %
 at zero angle in the median. Past sinθ/λ = 0.25 Å⁻¹ it is off by 0.5 % in the median and 5.8 % at
 most (V⁵⁺).
 
-So rietx keeps the neutral atom, as GSAS-II does, and warns. It names a tabulated ion only where one
+rietx takes the neutral atom, as GSAS-II does, and warns. Whether it should refuse instead waits for
+the maintainer (WP-2005). Its suggestion names a tabulated ion only where one
 lies between the neutral atom and the ion asked for. Left out in turn, each of the 38 tabulated ions
 with such a neighbour was nearer the neighbour's f₀ than the neutral atom's, over sinθ/λ = 0.1 to
 0.6 Å⁻¹. The next ion *past* it was farther than the neutral atom for 33 ions of 38: Mn²⁺ is nearer

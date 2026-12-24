@@ -14467,7 +14467,7 @@ def _species_fallback_diagnostics(structure: Structure,
     so this is silent there, the same gate ``_dispersion_diagnostics`` uses
     for the reciprocal reason (an X-ray core-level effect neutron has none of).
     """
-    from .crystallography.scattering import detect_fallback
+    from .crystallography.scattering import detect_fallback, written_species
 
     if instrument.source.kind in NEUTRON_SOURCE_KINDS:
         return []
@@ -14496,6 +14496,9 @@ def _species_fallback_diagnostics(structure: Structure,
             continue
         frac_text = ("undefined because the ion's own electron count is zero"
                      if delta is None else f"{delta:+.1%}")
+        # an isotope keeps its mass number, the neutron half of the label
+        neutral = written_species(fb.species)[0]
+        mass = neutral[:len(neutral) - len(fb.element)]
         out.append(Diagnostic(
             level="warning", code="SPECIES_FALLBACK_NEUTRAL", where=where,
             value=delta,
@@ -14505,11 +14508,13 @@ def _species_fallback_diagnostics(structure: Structure,
                      f"ion's {fb.true_electrons:.0f} ({frac_text}). The two "
                      "differ most at low angle."),
             suggestion=(
-                f"The table has no ion of {fb.element} between the neutral "
-                "atom and this one, so the neutral atom is the closest it "
-                "holds." if (nearer := fb.nearer_ion) is None else
-                f"Write {nearer} for this species to come closer: it is the "
-                "table's nearest ion between the neutral atom and this one."),
+                (f"The table has no ion of {fb.element} between the neutral "
+                 "atom and this one. " if fb.ion_between is None else
+                 f"Write {mass}{fb.ion_between} for this species to come closer: "
+                 "it is the table's nearest ion between the neutral atom and "
+                 "this one. ")
+                + f"Write {neutral} to accept the neutral atom, which ends "
+                "this warning."),
         ))
     return out
 

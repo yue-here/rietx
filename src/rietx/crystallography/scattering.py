@@ -271,14 +271,15 @@ class SpeciesFallback:
         return (self.returned_electrons - self.true_electrons) / self.true_electrons
 
     @property
-    def nearer_ion(self) -> str | None:
-        """The tabulated ion whose f₀ is nearer the named ion's than the
-        neutral atom's is, or ``None``.
+    def ion_between(self) -> str | None:
+        """The highest charge the table holds between the neutral atom and the
+        named ion, or ``None`` where none lies between.
 
-        It is the highest charge the table holds for the element between the
-        neutral atom and the named ion: ``Fe3+`` for ``Fe4+``, and ``None``
-        for ``S6+``, whose element has no tabulated ion.  An ion past the
-        named one is never offered.  Leaving each tabulated ion out in turn,
+        ``Fe3+`` for ``Fe4+``, and ``None`` for ``S6+``, whose element has no
+        tabulated ion, and for ``Zr3+``, where only ``Zr4+`` is tabulated.
+        ``None`` does not say that the neutral atom is the closest: an ion past
+        the named one is not offered because it is not reliably closer.
+        Leaving each tabulated ion out in turn,
         an ion between was nearer than the neutral atom in 38 pairs of 38
         over s = 0.1 to 0.6 Å⁻¹, and an ion past it was farther in 33 of 38
         (WP-2005; ``tests/test_species_fallback.py``).

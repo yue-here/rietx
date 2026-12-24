@@ -3913,33 +3913,7 @@ ROWS: tuple[Row, ...] = (
     Row("SOLVE_B_TIED_PER_PARENT_SITE", "code", tier="caller", ambiguity=2,
         evidence="opt-in: solve_magnetic(tie_to_parent=True), default False"),
     Row("SPACE_GROUP_SETTING_ASSUMED", "code"),
-    Row("SPECIES_FALLBACK_NEUTRAL", "code", tier=2, ambiguity=3,
-        evidence=("the record is arithmetic: the ion's electron count Z - charge against "
-                  "f0(element, 0) of the atom used (scattering.detect_fallback, "
-                  "refine._species_fallback_diagnostics), pinned on issue #202's species in "
-                  "tests/test_species_fallback.py.  Practice, for the fallback it reports, "
-                  "surveyed 2026-12-24 (docs/practice.md, 'An ion missing from the X-ray "
-                  "table'): GSAS-II takes the neutral atom by default and prints 'Atom type "
-                  "Fe+5 not found, using Fe' (GSASIIElem.py:276-294, its functions run); "
-                  "SHELXL uses neutral-atom factors for every element (its SFAC text); "
-                  "MAUD 3.07 takes the neutral atom in silence (AtomSite.java:486-521, read); "
-                  "FullProf stops (8.20, run), and so do CrysFML, TOPAS and cctbx "
-                  "(source, and one forum report for TOPAS); EasyDiffraction through cryspy "
-                  "loses the X-ray table (read); BGMN's manual does not say; RIETAN-FP not "
-                  "read.  Size, measured on CPD zincite and "
-                  "zircon with ions the table holds: neutral for ion moved each Biso by at "
-                  "most 1.1 esd and the scale by at most 3.6 %, and Rwp by at most 0.5 "
-                  "points in either direction"),
-        grounds=("The site's charge is outside the pattern, so the fit cannot settle it. "
-                 "Rule 1's clause on an input that leaves a choice open gives two forms, "
-                 "keep and warn or refuse. FullProf and TOPAS refuse. rietx keeps and warns "
-                 "because the neutral atom is what a refused user types next, the shift is "
-                 "about one esd, and refusing would close structures that refine today."),
-        response="warning",
-        responds=("before quoting an occupancy or a displacement parameter of a named site, "
-                  "or a weight fraction, refit with the ion the suggestion names and read "
-                  "how far it moves; where it names none, say the site was refined as the "
-                  "neutral atom")),
+    Row("SPECIES_FALLBACK_NEUTRAL", "code"),
     Row("SPECIMEN_ABSORPTION_TOF", "code", tier=1, ambiguity=1,
         evidence=("a record of a correction the caller switched on: fires exactly when a "
                   "bank's model computed a muR range, i.e. a capillary radius was declared "
@@ -13548,8 +13522,9 @@ ROWS: tuple[Row, ...] = (
         evidence=('arithmetic: names the setting taken and every alternative, as a symbol to '
                   'write into the file, and ranks none (symmetry.py:1436-1438)')),
     Row("SPECIES_FALLBACK_NEUTRAL.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
-        evidence=("arithmetic: names SpeciesFallback.nearer_ion, the table's nearest ion between "
-                  "the neutral atom and the named one, or says the table has none.  Each "
+        evidence=("arithmetic: names SpeciesFallback.ion_between, the table's nearest ion between "
+                  "the neutral atom and the named one, or says none lies between, and the "
+                  "neutral spelling that ends the warning.  Each "
                   "tabulated ion left out in turn: the ion between was nearer its f0 than the "
                   "neutral atom over s = 0.1-0.6 /A in 38 pairs of 38, and one past it was farther "
                   "in 33 of 38 (11 of 38 from s = 0) (tests/test_species_fallback.py::"
@@ -13719,6 +13694,7 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "PEAK_WIDTH_LAW_MISMATCH",
     "PEAK_WIDTH_LAW_MISMATCH.suggestion",
     "SPACE_GROUP_SETTING_ASSUMED",
+    "SPECIES_FALLBACK_NEUTRAL",
     "rietx.background.diagnostics.CUTOFF_MIN_DEG",
     "rietx.background.diagnostics.DEAD_LEVEL_FRACTION",
     "rietx.background.diagnostics.DEAD_LEVEL_WINDOW_DEG",
@@ -14000,6 +13976,7 @@ RESPONSE_BASELINE: tuple[str, ...] = (
     "SCALE_B_INSEPARABLE",
     "SOLVE_B_TIED_PER_PARENT_SITE",
     "SPACE_GROUP_SETTING_ASSUMED",
+    "SPECIES_FALLBACK_NEUTRAL",
     "STAGE_MAX_ITER",
     "STAGE_PATH_UNKNOWN",
     "STEPHENS_STRAIN_NOT_POSITIVE",
