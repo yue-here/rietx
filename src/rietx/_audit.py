@@ -4648,21 +4648,20 @@ ROWS: tuple[Row, ...] = (
         responds=("quote no width or calibration from a fit of the built bank as the file's "
                   "refinement: the named coefficients were held; free them and refit first")),
     Row("TOPAS_VALUE_UNSETTLED", "code", tier=1, ambiguity=1, response="warning",
-        evidence=('read the one site, topas.read_topas_inp, and the three causes it reports, '
-                  'each a sentence quoting the statement and the number used: a `: 0` after an '
-                  'equation the reader cannot evaluate (_read_tail, _settled), an existing_prm '
+        evidence=('read the one site, topas.read_topas_inp, and the two causes it reports, '
+                  'each a sentence quoting the statement and the number used: an existing_prm '
                   'it does not apply (_unapplied_edits, and one whose equation does not '
                   'evaluate) and a parameter with several values (_declarations). Said only '
                   'where a slot rests on one (_Symbols.said). Every other equation is '
                   'evaluated and every other edit applied, checked against the reference\'s own '
                   'worked examples (tests/test_projects_topas.py, the section on what a number '
-                  'after `;:` means)'),
+                  'after `;:` means). An equation it cannot evaluate behind a bare `: 0` is '
+                  'refused and never reported here (Yue, 2026-12-24)'),
         responds=("quote no cell, scale, occupancy, coordinate or Biso the `where` paths name, "
                   "or a fit started from one, before the value is settled from a TOPAS run"),
-        grounds=('TOPAS Technical Reference version 9: a `: 0` asks for the value after the run '
-                 '(2.9), an existing_prm is evaluated in file order (2.11), a local belongs to '
-                 'its dataset or phase (2.7). In each cause the number read may differ from the '
-                 "one TOPAS uses, because this reader has no evaluator for the equation, no "
+        grounds=('TOPAS Technical Reference version 9: an existing_prm is evaluated in file '
+                 'order (2.11), a local belongs to its dataset or phase (2.7). In each cause the '
+                 "number read may differ from the one TOPAS uses, because this reader has no "
                  "loop to run the edit in, or one table where TOPAS keeps a scope per phase.")),
     Row("VARIABLE_NOT_FREED", "code", tier=1, ambiguity=1,
         response="warning",
