@@ -1102,7 +1102,7 @@ def test_the_near_miss_folds_case_before_it_ranks(ref):
     # the four rows of issue #265's reproduction, in its order
     (WAVELENGTH_TYPO, 0, "STAGE_PATH_UNKNOWN"),
     (WAVELENGTH, 1, "WAVELENGTH_CALIBRATION"),
-    # a pattern the shipped `lab_sample_refine` carries, on a model with no
+    # a pattern the shipped `sample_refine` carries, on a model with no
     # Stephens block: healthy, and the reason a pattern is never reported
     ("phases.*.microstrain.dof.*", 0, None),
     # a typo inside a pattern looks exactly like the row above, so it stays
@@ -1708,7 +1708,12 @@ def test_plan_info_modes_match_what_the_plan_can_free():
     for name, info in PLAN_INFO.items():
         globs = {g for stage in PLAN_PRESETS[name]().stages for g in stage.turn_on}
         structural = any(".atoms." in g for g in globs)
-        if structural:
+        if name == "instrument_calibrate":
+            # Ruled to serve a calibrant with no atoms (WP-2358 R2): the mode
+            # holds what its one structural stage names, Biso, and every other
+            # stage is the instrument's.
+            assert info.modes == ("rietveld", "pawley")
+        elif structural:
             assert info.modes == ("rietveld",), name
 
 

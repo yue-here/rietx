@@ -44,7 +44,7 @@ EIGHT_LN2 = 8.0 * math.log(2.0)
 
 
 def _calibrated() -> rx.Instrument:
-    """An instrument shaped like a converged ``lab_calibrate``, doublet and all.
+    """An instrument shaped like a converged ``instrument_calibrate``, doublet and all.
 
     The same shape ``test_gsas_prm.py`` writes for the ``.prm`` writer, so the
     two formats' round trips are comparable.

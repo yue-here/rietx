@@ -73,7 +73,7 @@ there comes with no action.
 **8.19 `Stage.restraint_weight_scale` weights the restraints per stage** (c_w of
 McCusker eq 7; 1.0 by default, 0.0 silences them). Start it high while the structure is approximate, then relax it. If the assumed
 coordination is wrong, a higher weight makes the fit worse. A fit can converge on an impossible
-bond at an ordinary Rwp, so read `result.restraints` and `RESTRAINT_TENSION`.
+bond at an ordinary Rwp, so read `result.restraints`, where the row's `deviation_over_sigma` shows it.
 
 **8.20 Only the last declared stage converges fully.** Earlier ones stop at
 `RefinementPlan.intermediate_ftol`.
