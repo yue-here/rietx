@@ -4576,7 +4576,26 @@ ROWS: tuple[Row, ...] = (
                   "pattern's corundum read 3.0e7 sigma and refined its cell, and a real "
                   "LaB6 stored 10x low read 1.4-2.5 sigma and was held, against under "
                   "1e-7 and 14-19 sigma read at the data's scale; a tied or locked "
-                  "scale, which set_vary declines, keeps the stored reading"),
+                  "scale, which set_vary declines, keeps the stored reading; WP-2062 "
+                  "(2026-12-24): beside a Pawley phase the reading is marginal over the "
+                  "Pawley intensities, refined scale or not, so a phase wholly under their "
+                  "lines is held, in the specimen or not, and a later stage starts it held only "
+                  "when the screen and the previous answer both call it unseen. Whole plans, "
+                  "the earlier rule against this one. Simulated CsCl-type La/X over a "
+                  "body-centred parent: present, cell 0.04-0.06 % off, wrongly held 4 and 6 "
+                  "of 24; absent, scale refined, held 34 and 45 of 48. Simulated AlAs over Ge "
+                  "and a double perovskite over its perovskite, cells up to 0.1 % off: "
+                  "present, held 6 and 6 of 180; absent with the scale held, free and "
+                  "unnamed 73 and 7 of 120; absent with it refined, 0 and 0 of 60. Real "
+                  "11-BM NAC with CaF2 0 to 0.3 % off, seen at 585 sigma: the same answer. "
+                  "Absent with its lines mostly in the clear, three simulated pairs: scale "
+                  "refined, the same answer in 144; held at 5 % of a real amount, the same "
+                  "count in 72 for about twice the solves; held at a real amount, where all "
+                  "but two fits are visibly wrong, free and unnamed 44 and 13 of 72. It fails on an absent phase "
+                  "whose held scale draws 93 % or 300 % of the Pawley phase's intensity: 14 "
+                  "and 16 of 32 held (La/I); and on NAC an absent LaB6 with a held scale kept "
+                  "its hold under the old rule and lost it under this one, its width running "
+                  "to 7e4 deg, in 1 of 4 such fits. All of it is development data"),
         grounds=("No competent refiner lets a phase the data cannot see refine its cell, nor "
                  "lets a frame of pure noise refine the instrument terms that reach the "
                  "pattern only through phase peaks (zero shift, displacement, U..Y, the axial "
@@ -4588,8 +4607,11 @@ ROWS: tuple[Row, ...] = (
                  "on 1.10.0, because a misplaced phase reads the same as an unseen one: "
                  "ruled by the maintainer 2026-11-04 (WP-2086). The joint hold reads the single fit's statistic and is "
                  "covered here, ruled by the maintainer 2026-11-03 (2003-batch/batch.md, "
-                 "C10 q2 (a))."),
-        approved="2026-11-04"),
+                 "C10 q2 (a)). The widening beside a Pawley phase (the marginal reading and "
+                 "the start rule) holds a hidden phase even where it is in the specimen, "
+                 "warns, and is turned off by phase_support_sigma=None: ruled by the "
+                 "maintainer 2026-12-24 on those costs (WP-2062, PR #2606)."),
+        approved="2026-12-24"),
     Row("rietx.schemas.results.StageResult.lorentz_window_tol", "action", tier=3, ambiguity=1,
         evidence=("the record of the schedule PlanSpec:intermediate_lorentz_window_tol runs "
                   "(that row's evidence), read off the model each stage ran on: 1e-2 for an "
@@ -9835,6 +9857,14 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.optimize.statistics.COLUMN_SAFE_EXPONENT", "constant", tier=1, value=400,
         evidence=("arithmetic: 2^-400 = 3.9e-121 squares to 1.5e-241, a normal double; 1/d^2 stays "
                   "under 1e241 (docstring, WP-1463)")),
+    Row("rietx.optimize.statistics.COLUMN_SEPARATION_FLOOR", "constant", tier=1,
+        value=6.324555320336758e-08,
+        evidence=("numerical floor: 2*sqrt(PINV_RCOND), where pinv's cut drops a unit pair at "
+                  "angle r (eigenvalue 1-|c| ~ r^2/2 against rcond*lambda_max, lambda_max ~ 2); "
+                  "inherits PINV_RCOND's tier. Exact for a pair; with P columns lambda_max can "
+                  "reach P and the covariance's own cut be sqrt(P/2) higher. marginal_rows "
+                  "zeroes a column that keeps less than this beside a Pawley phase's "
+                  "intensities (WP-2062)")),
     Row("rietx.optimize.statistics._DATA_SUPPORT_SHELLS", "constant", tier=1, value=10,
         evidence=("report scope (tier 1's cap clause, ruled 2026-10-21): the shells partition "
                   "every measured reflection at any count, their counts adding to "
@@ -10257,9 +10287,8 @@ ROWS: tuple[Row, ...] = (
                   "where are the same at any cap; tests/test_planarity_restraints.py::test_the_"
                   "listing_cap_changes_the_message_and_nothing_else")),
     Row("rietx.refine.SCALE_B_SEPARATION_FLOOR", "constant", tier=1, value=6.324555320336758e-08,
-        evidence=("numerical floor: 2*sqrt(PINV_RCOND), where pinv's cut drops a unit pair at angle"
-                  " r (eigenvalue 1-|c| ~ r^2/2 against rcond*lambda_max, lambda_max ~ 2); inherits"
-                  " PINV_RCOND's tier")),
+        evidence=("numerical floor: statistics.COLUMN_SEPARATION_FLOOR itself, whose row carries "
+                  "the derivation; inherits PINV_RCOND's tier")),
     Row("rietx.refine.SCALE_B_STEP", "constant", tier=1, value=0.001,
         evidence=("numerical floor: a displacement changes heights only, so the forward difference "
                   "is exact for the question; h sets the rounding floor eps/(2h*s^2), 1e-12 to "
@@ -11343,7 +11372,8 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.schemas.plan.PHASE_SUPPORT_SIGMA", "constant", tier=3, value=3.0,
         evidence=("WP-1523: 3 sigma, = indexing ABSENT_SIGMA by test; 20 blank fits read 1 phase "
                   "seen, 9 at the old 1 sigma; fails on a real phase at ~1/16 000 of a strong "
-                  "one's scale, seen in 1 fit of 8; own fixtures only; second pass owed (a weighed "
+                  "one's scale, seen in 1 fit of 8, and on a real phase wholly under a Pawley "
+                  "phase's lines (WP-2062); own fixtures only; second pass owed (a weighed "
                   "phase at 0.1-1 wt %, a minor phase started one FWHM off its cell). Second "
                   "reader (WP-2004, 2026-12-24): the report names a strain width, and quotes a "
                   "ratio of two, only at 3 of the width's esds. Of 48 simulated patterns with an "
@@ -12111,7 +12141,8 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.schemas.plan.PlanSpec:phase_support_sigma", "default", tier=3, ambiguity=1, value=3.0,
         evidence=("WP-1523: 3 sigma, = indexing ABSENT_SIGMA by test; 20 blank fits read 1 phase "
                   "seen, 9 at the old 1 sigma; fails on a real phase at ~1/16 000 of a strong "
-                  "one's scale, seen in 1 fit of 8; own fixtures only; second pass owed (a weighed "
+                  "one's scale, seen in 1 fit of 8, and on a real phase wholly under a Pawley "
+                  "phase's lines (WP-2062); own fixtures only; second pass owed (a weighed "
                   "phase at 0.1-1 wt %, a minor phase started one FWHM off its cell)"),
         grounds=("On by default: the hold touches only parameters the data cannot determine, "
                  "and an unseen phase's free cell walked 14.9 A from the truth while Rwp did "
@@ -12381,7 +12412,8 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.refine.Refinement.run_stage:phase_support_sigma", "default", tier=3, ambiguity=1, value=3.0,
         evidence=("WP-1523: 3 sigma, = indexing ABSENT_SIGMA by test; 20 blank fits read 1 phase "
                   "seen, 9 at the old 1 sigma; fails on a real phase at ~1/16 000 of a strong "
-                  "one's scale, seen in 1 fit of 8; own fixtures only; second pass owed (a weighed "
+                  "one's scale, seen in 1 fit of 8, and on a real phase wholly under a Pawley "
+                  "phase's lines (WP-2062); own fixtures only; second pass owed (a weighed "
                   "phase at 0.1-1 wt %, a minor phase started one FWHM off its cell)"),
         grounds=("On by default: the hold touches only parameters the data cannot determine, "
                  "and an unseen phase's free cell walked 14.9 A from the truth while Rwp did "
