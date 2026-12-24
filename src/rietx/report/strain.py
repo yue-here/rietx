@@ -71,12 +71,10 @@ That ratio is not reported.  It read "at least 2.5" to "at least 32" where the
 planted ones were 2 and 3.4, since these esds leave out the error of what the
 arm holds, such as the instrument's widths.
 
-``separable`` follows the Layer-1 rule that a collinear basis must be reported
-non-separable rather than resolved into a confident singleton: the individual
-S_HKL patterns are declared unresolved when the scale-normalised Gram of T over
-the *sampled* reflections is ill-conditioned.  The headline ``r2`` and
-``anisotropy`` survive that — "the widths are directional by 3×" is robust even
-when "which patterns" is not.
+``gram_condition`` is the scale-normalised condition of T over the *sampled*
+reflections.  Where it is large the individual S_HKL are not resolved, and
+``r2`` and ``anisotropy`` survive that: "the widths are directional by 3×" is
+robust even when "which patterns" is not.
 
 Like :mod:`.texture`, this runs independently of the maturity gate: strong
 uncorrected anisotropic broadening is a common *cause* of an immature fit, so
@@ -105,7 +103,6 @@ from ..optimize.statistics import PINV_RCOND, _psd_pinv, covariance_from_factors
 from ..schemas.pattern import is_tof_model
 from ..strategy.staged import STRAIN_SEED_PPM
 from .schemas import (
-    STRAIN_MAX_GRAM_CONDITION,
     STRAIN_MIN_ANISOTROPY,
     STRAIN_MIN_R2,
     STRAIN_MIN_REFLECTIONS,
@@ -688,9 +685,7 @@ def analyse_strain(model: CompiledModel, values: dict[str, float], *,
         at_live = templates[live]
         norm = at_live / np.maximum(np.linalg.norm(at_live, axis=0), 1e-300)
         cond = float(lapack.cond(norm.T @ norm)) if len(basis) > 1 else 1.0
-        common |= dict(gram_condition=cond,
-                       separable=bool(cond <= STRAIN_MAX_GRAM_CONDITION),
-                       instrument_y_included=with_y)
+        common |= dict(gram_condition=cond, instrument_y_included=with_y)
         # directions one symmetry ties have one width to rounding, and the
         # first of them is named
         wide, tied = fitted.width[idx], 1e-9 * fitted.width[idx].max()

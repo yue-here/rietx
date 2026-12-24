@@ -371,8 +371,7 @@ It fits three descriptions of the phase's strain width to the pattern, each with
 | `StrainAnalysis.settled` | whether the three width fits reached their minima | false: the numbers are where a fit ran out of steps, and `detected` is false whatever they say; `None` where nothing was read |
 | `StrainAnalysis.n_reflections_used` | reflections the model draws with some intensity | under the floor (six, or one more than `n_patterns`) nothing is read, and `r2` and `gram_condition` are `None` |
 | `StrainAnalysis.n_patterns` | the number of independent Stephens coefficients in the phase's Laue class | what a declared block would refine |
-| `StrainAnalysis.gram_condition` | the conditioning of those patterns over the sampled reflections | |
-| `StrainAnalysis.separable` | whether the patterns are individually resolved | false leaves the ratio and the directions standing while the per-pattern breakdown does not, so refine the block and read the fit, and do not quote coefficients |
+| `StrainAnalysis.gram_condition` | the conditioning of those patterns over the sampled reflections | a large value leaves the ratio and the directions standing while the per-pattern breakdown does not, so refine the block and read the fit, and do not quote coefficients |
 
 `StrainAnalysis.detected` measures the specimen, not the residual.
 Refining a `Phase.microstrain` block does not turn it false.

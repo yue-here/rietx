@@ -85,9 +85,9 @@
   "where": "src/rietx/optimize/identifiability.py:62",
   "tier": 3,
   "class": "D",
-  "route": "code first: decide the partner and the pattern view off every loading, so the floor only lists",
-  "evidence": "a display floor on a unit vector's components (identifiability.py:57-62); it decides which parameters a soft mode or an exchange row names, and counts nothing it omits",
-  "applied": false
+  "route": "tier 3 in the table, 2026-12-24, report only",
+  "evidence": "decides the partner and the cell deliverable's rows; the same at 0.015",
+  "applied": true
  },
  {
   "name": "rietx.optimize.identifiability.SOFT_MODES_K",
@@ -105,9 +105,9 @@
   "where": "src/rietx/optimize/identifiability.py:59",
   "tier": 3,
   "class": "D",
-  "route": "code first: decide the partner and the pattern view off every loading, so the floor only lists",
-  "evidence": "a display floor on a unit vector's components (identifiability.py:57-62); it decides which parameters a soft mode or an exchange row names, and counts nothing it omits",
-  "applied": false
+  "route": "tier 3 in the table, 2026-12-24, report only",
+  "evidence": "decides which modes a pattern's view keeps; a mode left out holds under 1 % of each of its paths",
+  "applied": true
  },
  {
   "name": "rietx.optimize.identifiability.TOP_CORRELATIONS_K",
@@ -595,9 +595,9 @@
   "where": "src/rietx/report/schemas.py:143",
   "tier": 3,
   "class": "S",
-  "route": "a defect first (2026-12-23): four Gauss-Newton steps leave the strain reading unconverged on CPD brucite, where detected flips by 40 steps",
-  "evidence": "the texture and Stephens screens' detection (detected=False carries no reason) (schemas.py:119-143, strain.py:84-86); no measurement or source recorded beside it",
-  "applied": false
+  "route": "removed 2026-12-24 with StrainAnalysis.separable; gram_condition stays",
+  "evidence": "the number it judged is a field",
+  "applied": true
  },
  {
   "name": "rietx.report.schemas.STRAIN_MIN_ANISOTROPY",
@@ -715,9 +715,9 @@
   "where": "src/rietx/report/strain.py:86",
   "tier": 3,
   "class": "S",
-  "route": "a defect first (2026-12-23): four Gauss-Newton steps leave the strain reading unconverged on CPD brucite, where detected flips by 40 steps",
-  "evidence": "the texture and Stephens screens' detection (detected=False carries no reason) (schemas.py:119-143, strain.py:84-86); no measurement or source recorded beside it",
-  "applied": false
+  "route": "tier 3 in the table, 2026-12-24, report only",
+  "evidence": "picks the directions named; no verdict moves at 0.003 or 0.03",
+  "applied": true
  },
  {
   "name": "rietx.report.texture._EQUIV_REF_R",

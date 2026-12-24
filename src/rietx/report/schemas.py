@@ -34,7 +34,7 @@ from ..schemas.structure import Phase
 # Any change a consumer could observe bumps the last component by one, and
 # its note in ``docs/contracts/report-thresholds.md`` says what changed — no
 # classification, no digest (WP-1117).
-THRESHOLDS_VERSION = "1.34"
+THRESHOLDS_VERSION = "1.35"
 
 #: WP-1343 — the ``MAGNETIC_WIDTH_UNMODELLED`` family.  The statistic is the
 #: centre-versus-tails sign split of the *weighted* residual at a phase's
@@ -133,9 +133,6 @@ TEXTURE_DELTA_BIC = 10.0
 #: escape, one model down); ``STRAIN_MIN_REFLECTIONS`` the floor on
 #: intensity-bearing reflections — the effective floor is one more than the
 #: Laue class's pattern count, so a triclinic phase needs sixteen.
-#: ``STRAIN_MAX_GRAM_CONDITION`` is the scale-normalised Gram condition beyond
-#: which the individual patterns are reported unresolved: the headline
-#: "directional by N×" survives that, the per-pattern breakdown does not.
 #: ``STRAIN_WIDTH_SIGMA`` is how many of its own esds a fitted width must stand
 #: from zero before it is named, the number
 #: :data:`~rietx.schemas.plan.PHASE_SUPPORT_SIGMA` asks of a phase's scale.
@@ -144,7 +141,6 @@ TEXTURE_DELTA_BIC = 10.0
 STRAIN_MIN_R2 = 0.5
 STRAIN_MIN_ANISOTROPY = 1.3
 STRAIN_MIN_REFLECTIONS = 6
-STRAIN_MAX_GRAM_CONDITION = 1e3
 STRAIN_WIDTH_SIGMA = 3.0
 
 #: Abstained-branch honesty (WP-1054), measured on the LaB₆ misfit-injection
@@ -924,9 +920,9 @@ class StrainAnalysis(Base):
     reflection buys (WP-2004).  ``settled`` is False when one of those fits
     ran out of steps, and ``detected`` is then False whatever the numbers say;
     ``None`` where nothing was read.  ``n_patterns`` is the Laue class's number of
-    independent S_HKL, and ``separable`` says whether those patterns are
-    individually resolved over the sampled reflections: when it is False the
-    ratio and the directions still stand but the per-pattern breakdown does
+    independent S_HKL.  ``gram_condition`` is the scale-normalised condition
+    number of those patterns over the sampled reflections: where it is large
+    the ratio and the directions still stand but the per-pattern breakdown does
     not, so refine the block and read the fit, do not quote coefficients.
     """
 
@@ -939,11 +935,19 @@ class StrainAnalysis(Base):
     narrowest_over_esd: float | None = None
     n_patterns: int = 0
     gram_condition: float | None = None
-    separable: bool = False
     detected: bool = False
     instrument_y_included: bool | None = None
     instrument_y_refined: bool | None = None
     settled: bool | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _drop_separable(cls, value: Any) -> Any:
+        """Open a report stored while the verdict had a field here (before
+        WP-2004).  ``gram_condition``, the number it read, stays."""
+        if isinstance(value, dict) and "separable" in value:
+            value = {k: v for k, v in value.items() if k != "separable"}
+        return value
 
 
 # ----------------------------------------------------------------------
