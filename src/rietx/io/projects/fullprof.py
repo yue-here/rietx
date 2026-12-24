@@ -5621,8 +5621,8 @@ def from_structure(structure: Structure, *,
     with codeword 0, so FullProf holds them until the user sets a background.
     ``EXPORT_FIELD_NOT_WRITTEN`` says so at either ``strict`` when an
     ``instrument`` is given (#2582); a call without one gave the writer no
-    background to lose. The same code names a phase whose intensities were
-    fitted without a structure
+    background to lose. The same code names a phase whose intensities rietx
+    does not take from its atoms
     (:func:`~.export_loss.intensities_not_written`). The one
     exception is a manual background, whose points the user placed and which FullProf states
     the same way (``Nba`` ≥ 2 points, each with its height and codeword, a

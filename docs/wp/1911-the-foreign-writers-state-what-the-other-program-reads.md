@@ -669,7 +669,8 @@ land alone before the transform exists.
   refine, and until now only the GUI's export window said so. The writer now tells a Python caller
   too, whether or not it is asked to be strict. The GSAS experiment file does the same for a
   phase's sample broadening, preferred orientation, texture and extinction. Both name a phase
-  that rietx fits without a structure, whose atoms the file states as if the fit had used them. No
+  whose peak intensities rietx refines or holds without its atoms, since the file states the atoms
+  as if the fit had used them. No
   written file changes, and nothing is refused that was not refused before.
   - Done:
     - One new warning code, `EXPORT_FIELD_NOT_WRITTEN`, raised by one helper,
@@ -686,13 +687,19 @@ land alone before the transform exists.
     - `.EXP`: one note per file, naming each of the four terms that is away from its off state, by
       phase, with its value where it is one number, so a width of 1e-9 and one of 0.3 read
       differently. Three phases with two widths each make a message of 366 characters. A texture
-      gets its own reason: GSAS keeps it on the phase, in `CRS<phase>  OD` records (EXPGUI's
-      `readexp.tcl`, `ODF*-get` and `-set`), and the other three with a histogram
+      gets its own reason: GSAS keeps it on the phase, in `CRS<phase>  OD` records
+      ([EXPGUI's `readexp.tcl`](https://github.com/ccdc-opensource/dash/blob/5f72b6f6e078/expcli/readexp.tcl),
+      revision 1.2, `ODF*-get` and `-set`), and the other three with a histogram
       (`tests/data/FAP.EXP`'s `HAP` records). A stored `lor_strain` under a Stephens block is not
       named, since rietx ignores it. The GUI's list reads the same rows, so a texture or a Stephens
       block whose coefficients are all 0 left that list.
-    - Both writers: one note per file for the phases marked `"pawley"` or `"extracted"`
-      (`export_loss.intensities_not_written`), since the file states atoms the fit did not use. A
+    - Both writers: one note for the phases marked `"pawley"` and one for those marked
+      `"extracted"` (`export_loss.intensities_not_written`), since the file states atoms the fit
+      did not use. The advice differs. A `"pawley"` phase can be fitted without a structure in the
+      other program too. An `"extracted"` phase holds measured intensities and refines the scale to
+      reach a weight fraction, so FullProf's counterpart is `Jbt = 3` with `Irf = 2`
+      (`docs/practice.md` § A structure-free phase beside a structural one). No GSAS counterpart
+      was found, and the note says a structure-free fit there gives no weight fraction. A
       phase fitted under `mode="pawley"` or `"lebail"` stays silent, because the `Structure` does
       not record the mode. A phase with only the placeholder atom needs no note. Measured at
       0cbabb6eb, one fitted by Pawley or Le Bail went out as a carbon atom at the origin with
@@ -741,7 +748,10 @@ land alone before the transform exists.
   - Review: `/code-review high` found one defect, a stale GUI help-key fixture, now fixed. The
     generality judge and an independent check then passed the code and found wrong words: a false
     reason and poor advice for the FullProf background, and a false place for GSAS's texture. The
-    entry above states the corrected version. Neither has seen the note on phases fitted without a structure.
+    entry above states the corrected version. A second look by the judge, at 7ddc0a0ca, passed four of
+    the five rows. It found that an `"extracted"` phase got a `"pawley"` phase's advice, and that
+    the manual's advice to change `Nba` alone would break a positional file. Both are corrected, and
+    the judge has not read the correction. An independent code review of the same commit found no bug.
   - Tests (Windows 11, Python 3.12, `[dev]`), targeted files only, no fast or full selection, on
     main 652a88196: 1852 passed, 1 skipped, 3 xfailed over 29 files (the writers and their readers,
     the GUI file menu, the examples, the audit table, help, skill, manual and silence). The slow

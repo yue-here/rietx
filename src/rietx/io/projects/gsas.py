@@ -1850,8 +1850,9 @@ def _unwritten_terms(phase) -> list[tuple[str, str, str, str, list[str]]]:
     GSAS keeps the widths, March-Dollase and extinction with a histogram
     (``HAPp h PRCF``, ``PREFO``, ``EXTPOW``), and the file has none.  It keeps
     a spherical-harmonics texture on the phase, in ``CRSp  OD`` records
-    (EXPGUI's ``readexp.tcl``, ``ODF*-get``/``-set``), which this writer does
-    not write.
+    (EXPGUI's ``readexp.tcl``, ``ODF*-get``/``-set``, revision 1.2 at
+    https://github.com/ccdc-opensource/dash/blob/5f72b6f6e078/expcli/readexp.tcl),
+    which this writer does not write.
 
     One row per term: its words in a message, its value there (empty where it
     is not a number or two), its line in the export dialog and that line's
@@ -1888,10 +1889,13 @@ def _unwritten_terms(phase) -> list[tuple[str, str, str, str, list[str]]]:
         values += ["anisotropic strain"] if strain else []
     po, texture, extinction = (phase.preferred_orientation, phase.texture,
                                phase.extinction)
+    r = f"{po.r.value:.6g}" if po is not None else ""
+    if r == "1":  # six digits rounded it onto its off state
+        r = repr(po.r.value)
     rows = [
         ("sample broadening", "; ".join(values), "Sample broadening", "",
          broadening),
-        ("preferred orientation", f"r = {po.r.value:.6g}" if po is not None else "",
+        ("preferred orientation", f"r = {r}",
          "Preferred orientation", "preferred_orientation.r",
          ["preferred_orientation.r"] if po is not None and po.r.value != 1.0
          else []),
@@ -1961,7 +1965,7 @@ def from_structure(structure: Structure, *, title: str = "",
     and extinction are left out too, and each one that is away from its off
     state is named, ``EXPORT_FIELD_NOT_WRITTEN`` (:func:`_unwritten_terms` has
     where GSAS keeps each, #2582).  The same code names a phase whose
-    intensities were fitted without a structure
+    intensities rietx does not take from its atoms
     (:func:`~.export_loss.intensities_not_written`).
 
     A species is written as the atom rietx computes, in the manual's type

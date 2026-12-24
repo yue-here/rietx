@@ -3092,15 +3092,15 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "The file for FullProf or GSAS leaves out part of this model. The "
             "message names what is missing and says what the file holds in its "
             "place, if anything. The other program computes a different pattern from "
-            "the file until you set that part there. FullProf has backgrounds of its "
-            "own, but rietx does not translate a fitted background into one. It "
-            "writes only a background of points you placed, and any other kind "
-            "becomes two held points at height 10. GSAS keeps a phase's sample "
+            "the file, and the suggestion says what to do there. FullProf has "
+            "backgrounds of its own, but rietx does not translate a fitted "
+            "background into one. It writes only a background of points you placed, "
+            "and any other kind becomes two held points at height 10. GSAS keeps a phase's sample "
             "broadening, preferred orientation and extinction with its data, and the "
             "experiment file is written before any data are added. GSAS keeps a "
-            "texture with the phase, in records rietx does not write. A phase fitted "
-            "without a structure is written with the atoms the model holds, and not "
-            "with its fitted peak intensities."
+            "texture with the phase, in records rietx does not write. A phase whose "
+            "peak intensities are refined one by one, or held at extracted values, "
+            "is written with the atoms the model holds and without those intensities."
         ),
     ),
     "EXPORT_NOT_READ_BACK": HelpEntry(

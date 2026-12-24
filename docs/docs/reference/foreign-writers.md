@@ -262,10 +262,15 @@ In place of any other kind the file holds two points at height 10, each with cod
 [`EXPORT_FIELD_NOT_WRITTEN`](diagnostics-projects.md#export_field_not_written) says so whenever an `instrument=` is given, at either `strict`.
 FullProf also has polynomial and Chebyshev backgrounds, and the writer does not translate a fitted background into them.
 Before you refine in FullProf, set a background there: your own points, or one of its polynomials.
-`Nba` in the file is the number of points, so change it with them, or set it to the polynomial's code.
+The file is read by position, so do not change `Nba` alone.
+For points, `Nba` is their number, one line each.
+For a polynomial, set `Nba` to its code, delete the point lines, and add the coefficients after the zero-shift line.
+They go six to a line, each line followed by a line of their six codewords: one such pair for `Nba = 0`, two for `-3`, and four for the Chebyshev series `-5`.
 
-A phase fitted without a structure is written with the atoms the model holds, and FullProf computes its peak intensities from them.
-`EXPORT_FIELD_NOT_WRITTEN` names such a phase, with or without an `instrument=`, when `Phase.intensities` is `"pawley"` or `"extracted"`.
+A phase whose `Phase.intensities` is `"pawley"` or `"extracted"` is written with the atoms the model holds, and FullProf computes its peak intensities from them.
+`EXPORT_FIELD_NOT_WRITTEN` names such a phase, with or without an `instrument=`.
+rietx refines the intensities of a `"pawley"` phase, and FullProf's mode with refined intensities is `Jbt = 2`.
+It holds those of an `"extracted"` phase and refines the scale, which in FullProf is `Jbt = 3` with the intensities in a reflection file (`Irf = 2`).
 A phase you fitted with `mode="pawley"` or `mode="lebail"` is not named, because the structure does not record the mode.
 
 FullProf's `Occ` is a site's occupancy times its multiplicity over the general position's (FullProf manual, p. 102).
@@ -318,7 +323,7 @@ The instrument, the wavelengths, the profile and background coefficients, the ex
 Neither are a phase's sample broadening, preferred orientation and extinction, which GSAS keeps with a histogram.
 GSAS keeps a texture with the phase, and this writer does not write those records.
 [`EXPORT_FIELD_NOT_WRITTEN`](diagnostics-projects.md#export_field_not_written) names each of those four that the structure carries, with its value where it is one number.
-It also names a phase fitted without a structure, as the FullProf writer does.
+It also names a phase marked `"pawley"` or `"extracted"`, as the FullProf writer does.
 
 A `.EXP` is read by column rather than by token.
 A value whose shortest exact decimal fits its ten columns crosses untouched.

@@ -1495,8 +1495,9 @@ ROWS: tuple[Row, ...] = (
                   "refine; gsas.from_structure for each phase whose sample "
                   "broadening, March r, texture coefficient or extinction is away "
                   "from its off state; both, through intensities_not_written, for "
-                  "each phase marked pawley or extracted, whose intensities the "
-                  "other program computes from atoms the fit did not use. tests/test_export_loss.py holds "
+                  "each phase marked pawley or extracted, one note per mark, whose "
+                  "intensities the other program computes from atoms the fit did "
+                  "not use. tests/test_export_loss.py holds "
                   "all three and their silent cases, and sorts every Phase field by "
                   "what each writer does with it; acts on nothing (#2582, WP-1911)"),
         grounds=("What the writer does not write, by comparison of the model with the "
@@ -1504,12 +1505,13 @@ ROWS: tuple[Row, ...] = (
                  "and this writer does not translate a fitted background into them. "
                  "GSAS keeps widths, March-Dollase and extinction with a histogram "
                  "(HAP records, tests/data/FAP.EXP), and the file has none; it keeps a "
-                 "texture on the phase, in CRS OD records (EXPGUI's readexp.tcl), which "
-                 "this writer does not write."),
+                 "texture on the phase, in CRS OD records (EXPGUI's readexp.tcl "
+                 "revision 1.2, github.com/ccdc-opensource/dash at 5f72b6f6e078, "
+                 "expcli/readexp.tcl), which this writer does not write."),
         response="warning",
         responds=("hold back a scale, Biso, width or weight fraction the other "
-                  "program refines from this file until the named part is set there, "
-                  "since its pattern differs from rietx's")),
+                  "program refines from this file until the suggestion is followed "
+                  "there, since its pattern differs from rietx's")),
     Row("EXPORT_NOT_READ_BACK", "code", tier=1, ambiguity=1,
         evidence=("a record of what a write did: fires only under a writer's "
                   "strict=False (io/projects/export_loss.py) where the file states a "
@@ -14218,9 +14220,18 @@ ROWS: tuple[Row, ...] = (
         evidence=('arithmetic: tells the reader to free in the target program the hexagonal '
                   'parameters they mean to refine, which the writer held (symmetry.py:205-206)')),
     Row("rietx.io.projects.export_loss.intensities_not_written.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
-        evidence=("EXPORT_FIELD_NOT_WRITTEN's words for a phase fitted without a structure: "
-                  "check its atoms in the file, or a structure-free fit in the other program "
-                  "(FullProf Jbt = 2, GSAS's Le Bail extraction); ranks neither")),
+        evidence=("EXPORT_FIELD_NOT_WRITTEN's words for a phase whose intensities are not "
+                  "its atoms', by mark. pawley (intensities refined): check its atoms in the "
+                  "file, or fit without a structure there too (FullProf Jbt = 2, "
+                  "docs/practice.md § A structure-free phase beside a structural one; "
+                  "GSAS's Le Bail extraction, § Accidental overlaps during extraction); "
+                  "ranks neither. extracted (intensities held, scale refined for a "
+                  "weight fraction, schemas/structure.ExtractedIntensities): FullProf's "
+                  "Jbt = 3 with Irf = 2, constant relative intensities from a file and a "
+                  "refinable scale (its manual, by the first of those sections); for GSAS no "
+                  "counterpart was found, so it says to check the atoms and that a "
+                  "structure-free fit gives no weight fraction, since free intensities "
+                  "leave the scale undetermined")),
     Row("rietx.io.projects.fullprof.from_structure.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("EXPORT_FIELD_NOT_WRITTEN's words for a .pcr background: set one in "
                   "FullProf, the user's own points or one of its polynomials (Nba, "

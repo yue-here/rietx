@@ -179,29 +179,49 @@ def and_list(words: list[str]) -> str:
 
 def intensities_not_written(diagnostics: list | None, structure, *, file: str,
                             program: str) -> None:
-    """Name each phase whose peak intensities rietx fits without a structure.
+    """Name each phase whose peak intensities rietx does not take from its atoms.
 
-    Such a phase is marked ``"pawley"`` or ``"extracted"``
-    (``Phase.intensities``) and has atoms of its own, since
+    Such a phase is marked in ``Phase.intensities``, and each mark has its own
+    note.  ``"pawley"`` refines the intensities.  ``"extracted"`` holds them
+    while the scale refines, to reach a weight fraction, so a fit there with
+    free intensities would lose what the phase is for.  FullProf's counterpart
+    is ``Jbt = 3``: intensities held as a file gives them (``Irf = 2``) and the
+    scale refined (``docs/practice.md`` § A structure-free phase beside a
+    structural one).  No GSAS counterpart is known here.
+
+    The phase has atoms of its own, since
     :func:`refuse_without_atoms` stopped one with only the placeholder.  The
     file states those atoms, so the other program computes these intensities
     from atoms the fit did not use.  A phase that ``fit(mode="pawley")`` or
     ``"lebail"`` treated as structure-free is not named, because nothing in
     the ``Structure`` records the mode.
     """
-    phases = [(i, ph) for i, ph in enumerate(structure.phases)
-              if ph.intensities != "structure"]
-    if not phases:
-        return
-    where = [f"phases.{i}.intensities" for i, _ in phases]
-    record(where, "Peak intensities", "computed from the atoms")
-    not_written(
-        diagnostics, where=where, file=file,
-        what=(f"the peak intensities of {and_list([repr(ph.name) for _, ph in phases])}, "
-              f"which rietx fits without a structure"),
-        instead=f"{program} computes them from the atoms in the file instead.",
-        suggestion=(f"Before you refine in {program}, check the phase's atoms in "
-                    f"the file, or fit the phase without a structure there too."))
+    check = f"Before you refine in {program}, check the phase's atoms in the file"
+    kinds = {
+        "pawley": ("which rietx fits without a structure",
+                   f"{check}, or fit the phase without a structure there too."),
+        "extracted": (
+            "which rietx holds at values extracted from another fit while the "
+            "scale refines",
+            {"FullProf": "In FullProf, give the phase the same intensities in a "
+                         "reflection file and refine its scale (Jbt = 3 with "
+                         "Irf = 2).",
+             "GSAS": f"{check}. A fit without a structure there gives the phase "
+                     "no weight fraction."}[program]),
+    }
+    for kind, (how, suggestion) in kinds.items():
+        phases = [(i, ph) for i, ph in enumerate(structure.phases)
+                  if ph.intensities == kind]
+        if not phases:
+            continue
+        where = [f"phases.{i}.intensities" for i, _ in phases]
+        record(where, "Peak intensities", "computed from the atoms")
+        names = and_list([repr(ph.name) for _, ph in phases])
+        not_written(
+            diagnostics, where=where, file=file,
+            what=f"the peak intensities of {names}, {how}",
+            instead=f"{program} computes them from the atoms in the file instead.",
+            suggestion=suggestion)
 
 
 # The TOPAS and GSAS writers reach their refusals through several helper
