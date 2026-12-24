@@ -254,6 +254,7 @@ DEFAULT_SEATS: dict[str, int] = {
     "rietx.indexing.kvector.kgrid_null": 2007,
     "rietx.indexing.kvector.kgrid_bound": 2007,
     "rietx.indexing.kvector.kvector_equivalents": 2007,
+    "rietx.indexing.ksearch.search_kvector": 2007,
     "rietx.crystallography.representation.subgroups.maximal": 2006,
     "rietx.crystallography.representation.distortion.distortion_basis": 2006,
     "rietx.crystallography.representation.distortion.mode_amplitudes": 2006,
@@ -2368,6 +2369,93 @@ ROWS: tuple[Row, ...] = (
                   "5 % of the strongest, and check those set-aside lines against the leading "
                   "candidate's predicted positions"),
         scope=("all",)),
+    Row("K_SEARCH_AT_CHANCE", "code", tier=3, ambiguity=2,
+        evidence=("warning; fires when no row of search_kvector clears Boole's bound "
+                  "(indexing.kvector.kgrid_bound over the k scored, flat weighting) at alpha, "
+                  "i.e. the top row's adjusted p exceeds alpha; synthetic CW-neutron Pnma "
+                  "(5.74 x 7.70 x 5.54 A, 2.41 A, 0.12 deg radius, windows of one 0.30 deg "
+                  "FWHM): four random off-window peaks fire it and ten clean satellites of a "
+                  "planted line k do not (tests/test_indexing_ksearch.py; tests/silence.py); "
+                  "the K1b re-measure under the bound (WP-1418 handover, 2026-11-25): it fired "
+                  "on 200 of 200 lists of four random peaks (H3b) and on no H1, H2 or H6 "
+                  "list"),
+        grounds=("Reports and ranks: the rows stay, each with its adjusted p, and nothing is "
+                 "refused. The bound is arithmetic (Boole's inequality, no free factor); "
+                 "alpha is a stated convention (search_kvector:alpha). A caller with k from "
+                 "elsewhere reads the rows as a test of that k and would ignore the warning, "
+                 "which is why it never refuses (ruled by Mike 2026-11-25; issue #795, WP-1418 K1b "
+                 "handover). Ruled by Mike on PR #1912."),
+        approved="2026-12-09", response="warning",
+        responds=("treat every ranked k as a hypothesis, build no moment or modulation model "
+                  "on the top row alone, and add peaks or state k from elsewhere")),
+    Row("K_SEARCH_CROWDED", "code", tier=3, ambiguity=3,
+        evidence=("warning; fires when KCrowding.p_value, the exact one-sided "
+                  "Kolmogorov-Smirnov p of each kept peak's distance to its nearest nuclear "
+                  "line against uniform placement on the 2theta range outside the windows, "
+                  "is under alpha; the statistic is the T-ks form (no free factor), "
+                  "ported and checked against the sampled form it was designed in on 41 lists (N 2-398, "
+                  "both profile families) to 0.007 decade; synthetic CW-neutron Pnma: read "
+                  "as a 1-decade tie (not built) it withheld 82 of 82 misfit names under "
+                  "a width-aware picker, and read at alpha it flags 18 of the 19 "
+                  "asymmetry-misfit names main's residual_peak_indices left after that tie "
+                  "(K1b's design review); K1b H3 under the bound: it fired on 80 of 80 "
+                  "width-misfit lists; "
+                  "it fires on a misfit residue and is silent on ten clean satellites "
+                  "(tests/test_indexing_ksearch.py's misuse test)"),
+        grounds=("A statistic and a warning, never a gate: no row is removed and nothing is "
+                 "withheld by it. A named dissenter exists, a real k whose satellites sit "
+                 "close to nuclear lines (a long period a few grid steps from Gamma: read at "
+                 "alpha, the crowding p is under it on 80 of 80 clean lists of a planted "
+                 "(0, 2/64, 0)), so the warning names it. The KS test is Kolmogorov (1933) and Smirnov (1948) "
+                 "with Birnbaum and Tingey's (1951) one-sided exact distribution; alpha is "
+                 "the search's stated convention (ruled by Mike 2026-11-25; issue #795). Ruled by Mike on PR #1912."),
+        approved="2026-12-09", response="warning",
+        responds=("refine the nuclear profile until the residue is flat beside the nuclear "
+                  "lines, or test the top k by refinement, before fitting a moment or "
+                  "modulation model on any ranked k")),
+    Row("K_SEARCH_CUT", "code", tier=1, ambiguity=1,
+        evidence=("arithmetic: fires exactly when score_kgrid reports a stratum cut part-way "
+                  "or strata left unsearched under the budget (#1732's per-block read); a "
+                  "caller's own strata= is not a cut (tests/test_indexing_ksearch.py)"),
+        grounds=("A fact about the search, not a judgement: the rows and the bound cover "
+                 "exactly the k scored, and a k in the part left could outrank them. "
+                 "KSearchResult.withheld gains search_cut (ruled by Mike 2026-11-25; issue #795, "
+                 "WP-1418 K1b handover)."),
+        response="warning",
+        responds=("the search did not reach every stratum: rerun with budget=\"full\" before "
+                  "fitting a moment model on the top row")),
+    Row("K_SEARCH_FEW_PEAKS", "code", tier=1, ambiguity=3,
+        evidence=("arithmetic: fires when no row clears the bound and the top row matches "
+                  "every kept peak; read off the result, with no table (the floor table and "
+                  "k_search_floor retired; ruled by Mike 2026-11-25, issue #795)"),
+        grounds=("Explains a silence and acts on nothing: the rows, the bound and "
+                 "best_or_none() are unchanged by it. A gating floor would have withheld "
+                 "273 of 274 few-peak true names under the flat bound and caught none "
+                 "(K1b's design review), so the count reports and never gates."),
+        response="warning",
+        responds=("read the at-chance result as no evidence either way for a k as dense in "
+                  "satellites as the top row, so neither fit a moment model on it nor rule "
+                  "order out; measure more peaks or search a stratum chosen before the "
+                  "search")),
+    Row("K_SEARCH_NO_PEAKS_KEPT", "code", tier=1, ambiguity=3,
+        evidence=("arithmetic: fires exactly when the windows sort out every peak passed, or "
+                  "none was passed, and search_kvector then returns before scoring any k; "
+                  "k = 0 is not on the grid and its intensity falls on the nuclear lines, so "
+                  "a k = 0 residue sorts out whole (tests/test_indexing_ksearch.py; "
+                  "tests/silence.py); the K1b re-measure (WP-1418 handover, 2026-11-25): the "
+                  "windows sorted out every peak on 188 of 191 non-empty residues of "
+                  "simulated k = 0 MAGNDATA entries, whose grid scoring took 6-171 s and up "
+                  "to 7.8 GB"),
+        grounds=("Reports and stops: no k is scored, so nothing is ranked or refused. Three "
+                 "readings leave the same empty residue (k = 0 order, a long period near "
+                 "Gamma, a nuclear-profile misfit) and positions cannot separate them, so the "
+                 "code names all three. Returning before scoring and one warning were ruled "
+                 "by Mike, 2026-11-25 (issue #795, WP-1418 K1b handover)."),
+        response="warning",
+        responds=("quote no k and no moment from this search and read its None as no "
+                  "evidence either way, not as no order; test a k = 0 magnetic model by "
+                  "refinement, or refine the nuclear profile and search again"),
+        scope=("magnetic", "structure")),
     Row("K_SEARCH_PARTNER", "code", tier=1, ambiguity=2,
         evidence=("a geometric fact of the cell: fires once per image of k under a near-symmetry "
                   "of the metric (indexing.ambiguity.lattice_point_group at the caller's tol) "
@@ -2380,10 +2468,31 @@ ROWS: tuple[Row, ...] = (
                   "(tests/test_indexing_kvector.py, V6)"),
         grounds=("Arithmetic: W G W^T against G is a statement about the cell alone; the code "
                  "lists the partner as one equivalence row and never says which k is right "
-                 "(Mighell & Santoro 1975, one rank over)."),
+                 "(Mighell & Santoro 1975, one rank over). On a KSearchResult it rides the "
+                 "result only when the top row clears alpha."),
         response="info",
         responds=("score the partner's neighbourhood beside k and keep every k that matches "
                   "as a hypothesis until intensities or a sharper instrument separate them")),
+    Row("K_SEARCH_UNCONFIRMED", "code", tier=3, ambiguity=2,
+        evidence=("warning; fires exactly when the top row of search_kvector clears Boole's "
+                  "bound at alpha (adjusted p <= alpha), the complement of "
+                  "K_SEARCH_AT_CHANCE on every search that scored a k; synthetic CW-neutron "
+                  "Pnma (5.74 x 7.70 x 5.54 A, 2.41 A, 0.12 deg radius, windows of one 0.30 "
+                  "deg FWHM): ten clean satellites of a planted line k fire it, four random "
+                  "off-window peaks do not, and the misfit residues whose false top row "
+                  "clears fire it beside K_SEARCH_CROWDED (tests/test_indexing_ksearch.py; "
+                  "tests/silence.py)"),
+        grounds=("Names why best_or_none() is None when a row clears: positions rank a k and "
+                 "refinement confirms one, as INDEX_NOT_VALIDATED names an unvalidated cell, "
+                 "so no None arrives with empty diagnostics. A warning because the reader "
+                 "must refine before quoting the k its where names. It picks and refuses "
+                 "nothing; alpha is the search's stated convention (search_kvector:alpha). "
+                 "Code and level ruled by Mike, 2026-11-25 (issue #795, WP-1418 K1b "
+                 "handover). Ruled by Mike on PR #1912."),
+        approved="2026-12-09", response="warning",
+        responds=("declare the leading k (and every row that clears) and refine a moment or "
+                  "modulation model before quoting it; read None as unconfirmed, not as no "
+                  "k")),
     Row("K_VECTOR_UNSEPARATED", "code", tier=3, ambiguity=2,
         evidence=("info; fires when the top two k trials' best eligible ΔBIC lie within "
                   "SOLVE_K_TIE_DELTA_BIC, charged at N/f² since WP-2002 B12; Ba2FeSbSe5 1.5 K "
@@ -4133,6 +4242,23 @@ ROWS: tuple[Row, ...] = (
         responds=("note which phase terms were read from prm names; where a name is the "
                   "file's own and means something else, set the term back on the built "
                   "Structure")),
+    Row("TOPAS_PROFILE_ADJUSTED", "code", tier=1, ambiguity=1,
+        evidence=("info; io.projects.topas.to_instrument, one per profile parameter the "
+                  "read moved: a W from 0 up to caglioti._MIN_GAMMA_G2 raised to it (that "
+                  "floor is its own row; the schema raises a stored W the same way), or a "
+                  "bound of the caller's instrument moved to take the file's value: W's and "
+                  "X's min to the value itself (never past their floors), any other min "
+                  "to value - (|value| + 1), any max to value + (|value| + 1). Fires exactly when the stored "
+                  "value or a bound differs from what the file or the caller stated, and on "
+                  "nothing else; no number of this code's own decides it "
+                  "(tests/test_topas_tchz.py::test_each_adjustment_is_reported_on_the_channel)"),
+        grounds=("The value is the file's and is held, so a moved bound is idle until a "
+                 "stage frees the parameter. Dissenter: a caller who set the bound from "
+                 "a calibration and would rather be refused; the message gives the old "
+                 "bound so they can restore it."),
+        response="info",
+        responds=("nothing, unless a later stage frees the parameter: the widened bound "
+                  "is then its box")),
     Row("TOPAS_SPECIES_NORMALISED", "code", tier=1, ambiguity=1,
         evidence=('read the site at topas.py:3700: a record of a respelling the format fixes: '
                   "the file's species token is one this program spells its own way, and the "
@@ -7002,6 +7128,91 @@ ROWS: tuple[Row, ...] = (
                   "settings, a hundredth of it or less, and the closest lines data can part, "
                   "sigma(Q)/Q above a hundred times it at sigma(2theta) = 1e-4 deg "
                   "(tests/test_indexing_thresholds.py)")),
+    Row("rietx.indexing.ksearch.K_SEARCH_BUDGET_K", "constant", tier=3, value=137312,
+        evidence=("the largest 1/64 grid of the 230 space groups in their standard settings "
+                  "(kgrid_strata, 2026-12-17): 137 312 k for F222, Fmm2, Fdd2, Fmmm and Fddd; "
+                  "median 33 857, smallest 6 544; the three development cells' grids hold "
+                  "35 936 (Pnma), 68 672 (R-3c) and 67 649 (P2_1/c) k, so no default search "
+                  "of a standard-setting grid is cut and a caller's finer strata can be "
+                  "(65 536 cuts the P2_1/c grid at 65 663 k); the time it allows is not "
+                  "bounded by it: on one arm64 core (2026-12-17) building the grid's "
+                  "positions took 16-53 s (Pnma to Fddd) and scoring it 0.6-11 s, the most "
+                  "for a 285-peak misfit residue under +- 0.12 deg windows; no default "
+                  "search of the three cells' clean, random and misfit lists or of Fddd was "
+                  "cut"),
+        grounds=("Sets where a search larger than the count stops, so which k are ranked "
+                 "and how many the bound counts; a cut fires K_SEARCH_CUT. A count, so one "
+                 "input gives one answer under any load (search_kvector:budget). 137 312 is "
+                 "rietx's own, chosen so that the default grid of every space group in its "
+                 "standard setting is never cut; untested beyond the standard settings "
+                 "(non-standard settings' grids were not counted), and no real-data list was "
+                 "run. Provisional: checked again when the grid's denominator or the strata "
+                 "enumeration changes, or when the multi-k machinery lands; "
+                 "tests/test_indexing_ksearch.py holds it equal to the largest "
+                 "standard-setting grid. Ruled by Mike on PR #1912."),
+        approved="2026-12-17"),
+    Row("rietx.indexing.ksearch.K_SEARCH_GRID_DENOMINATOR", "constant", tier=1, value=64,
+        evidence=("definition: the commensurate bound K_MAX_DENOMINATOR of "
+                  "crystallography.representation.irreps, with no factor of its own; its use as "
+                  "the search step is issue #795's decision 2 (ruled by Yue 2026-11-11, with "
+                  "the condition that every result carries grid_step and claims nothing off "
+                  "the grid)")),
+    Row("rietx.indexing.ksearch.K_SEARCH_NEAR_FWHM", "constant", tier=1, value=2.0,
+        evidence=("definition: the distance in local nuclear FWHM (twice the window) inside "
+                  "which KCrowding.n_near counts a kept peak; a number reported beside the "
+                  "crowding p and read by no rule (the crowding row: p, N, n within 2 FWHM, "
+                  "form)")),
+    Row("rietx.indexing.ksearch.K_SEARCH_PARTNER_TOL", "constant", tier=3, value=0.08,
+        evidence=("WP-1418 K1a, V6: at 0.08 the x <-> z image on a 5.74 x 7.70 x 5.54 A Pnma "
+                  "cell is listed (relative metric deviation 0.0735) and none on a "
+                  "5.74 x 7.70 x 6.40 A one; K1b H6 under the bound: on the 5.54 A cell the "
+                  "planted row is first and clears 20/20, no partner tie; on a 5.73 A cell the "
+                  "partner image ranks first, 0.04 decade above the planted row, and "
+                  "partner_tie is set 20/20; K1b three-cell re-measure (Pnma, R-3c and "
+                  "P2_1/c families, 11 variants with deviation up to 0.1569, 20 seeds each, "
+                  "2026-12-09): no row near a partner image clears alpha on any variant above "
+                  "deviation 0.01, so 0.08 is not tested from above by a confusable case; "
+                  "near variants tie 20/20 at 0.0035 (Pnma) and 14/20 at 0.007 (P2_1/c; on "
+                  "the other 6 seeds the data separate the partner), and the R-3c near "
+                  "variant is untestable (its top never clears); ties identical at tol 0.04, "
+                  "0.08 and 0.16"),
+        grounds=("Lists the partners and sets KSearchResult.partner_tie (a row near a partner "
+                 "image that also clears alpha while the top does), a reported field that "
+                 "withholds nothing; the rows are reported either way. 0.08 is rietx's own "
+                 "(issue #795, K1b), measured on three cell families, none with a confusable "
+                 "partner above deviation 0.01. Ruled by Mike on PR #1912."),
+        approved="2026-12-09"),
+    Row("rietx.indexing.ksearch.K_SEARCH_PARTNER_STEPS", "constant", tier=3, value=4,
+        evidence=("WP-1418 K1a, V6: on the 5.74 x 7.70 x 5.54 A cell the exact partner image "
+                  "matched 2 of 10 planted peaks and the best grid k within four 1/64 steps of "
+                  "it 8 of 10 (7 of 10 on two further seeds); K1b three-cell re-measure "
+                  "(the same 11 variants, 2026-12-09): no tie at 6 or 8 steps that is absent "
+                  "at 4 on any variant, and no row beyond 4 steps of a partner image clears on "
+                  "any variant, though the best-matching row lies beyond 4 steps on up to "
+                  "17/20 seeds of a variant"),
+        grounds=("Bounds the neighbourhood KSearchResult.partner_tie reads, a reported field; "
+                 "it withholds nothing and removes no row. Four is rietx's own (issue #795, "
+                 "K1b), measured on three cell families. Ruled by Mike on PR #1912."),
+        approved="2026-12-09"),
+    Row("rietx.indexing.ksearch.K_SEARCH_RADIUS_FWHM", "constant", tier=3, value=0.25,
+        evidence=("the default match radius in FWHM of the residual census (the peaks' median "
+                  "width), floored at the nuclear FWHM; three synthetic CW-neutron "
+                  "development cells (Pnma 5.74 x 7.70 x 5.54 A, R-3c 5.12 x 13.68 A, "
+                  "P2_1/c 6.10 x 4.70 x 9.30 A beta 92 deg; 2.41 A; satellites 1.6 x a "
+                  "0.30 deg nuclear FWHM, so 0.12 deg; 20 seeds per arm, 2026-12-09): a k "
+                  "other than the planted one cleared alpha on 1 of 180 radius searches at "
+                  "0.25 and on 5 of 180 at 0.4 (all on R-3c, one grid step from the planted "
+                  "k); clean satellites on P2_1/c cleared 20/20 at 0.25 and 0/20 at 0.4; at "
+                  "position scatter 0.15-0.25 FWHM 0.25 ranked the planted k first on up to "
+                  "2 fewer seeds of 20 and matched about one fewer peak; "
+                  "tests/test_indexing_ksearch.py pins one R-3c seed both ways"),
+        grounds=("Moves which peaks a k matches, so its score and adjusted p; recorded as "
+                 "KSearchResult.radius and overridden by radius=. 0.25 is rietx's own, "
+                 "measured on three synthetic development cells and untested beyond them; "
+                 "provisional, to be measured again when the multi-k machinery lands. "
+                 "VALIDITY_RADIUS_FWHM, the report's validity radius, stays 0.4. Ruled by "
+                 "Mike on PR #1912."),
+        approved="2026-12-15"),
     Row("rietx.indexing.kvector._BLOCK", "constant", tier="invariant", value=2000.0,
         evidence=("answer-invariant layout: the degrees each k's windows are shifted by so one "
                   "searchsorted locates a peak in every k's list; any value past the 2θ axis and "
@@ -9607,6 +9818,17 @@ ROWS: tuple[Row, ...] = (
         evidence=("TOPAS Tech Ref Version 9 § 2.17 Table 2-1 (checked 2026-10-19): a, b, c floored "
                   "at Max(1.5, ...)"
                   "; seven programs, 2026-10-21 (docs/practice.md): TOPAS alone floors a cell length, and the other six have no floor; it binds on no real cell")),
+    Row("rietx.optimize.step_covariance.RECORD_AGREEMENT", "constant", tier=1, value=0.01,
+        evidence=("numerical agreement bar against a reference value, the esd the fit recorded: "
+                  "the IUCr's rule of 19 quotes an esd as at most 19 in its last digits, so an error "
+                  "under 2.6 % moves it by less than half a unit there. Past the bar the esd is "
+                  "absent, never replaced. Derived esds are bounded by tests/test_step_covariance.py "
+                  "(two phases, Pawley, a held phase, a bound) and by the four-phase round-robin fit "
+                  "in tests/test_acceptance_qpa_roundrobin.py; the survey over the suite's fits is "
+                  "WP-1990's handover of 2026-12-23. Two steps before the bar are arithmetic it "
+                  "checks: the esds are put on the fit's recorded chi^2 and serial-correlation "
+                  "factor, and of the two free sets a step may have had, the one disagreeing with "
+                  "fewer recorded esds is read")),
     Row("rietx.params.vector.CELL_SAFETY_ANGLE_DEG", "constant", tier=3, value=6.0,
         evidence=("three times CELL_WINDOW_ANGLE_DEG; WP-1110's trigger: a visible phase sharing "
                   "its cell with a 2 % trace copy ran 4.16 -> 3803 A in one stage; fired in none "
@@ -10365,6 +10587,86 @@ ROWS: tuple[Row, ...] = (
                   "disagree with the width the forward model drew (WP-2004)")),
     Row("rietx.report.strain._GAUSS_NEWTON_ITERATIONS", "constant", value=4),
     Row("rietx.report.strain._QUOTABLE_WEIGHT_FRAC", "constant", value=0.01),
+    Row("rietx.report.strain._SHARED_STEPS_MAX", "constant", tier=3, value=4,
+        evidence=("ours, a runaway guard on the extraction's shared steps, which end at the "
+                  "first whose width step no group's trust region holds (one or two steps on the "
+                  "48 planted runs of docs/wp/2348-probe/step_limits.py, where a cap of 2 or 8 "
+                  "gives the same readings; two on the planted 50 deg pattern, profile held). A cap of 1 "
+                  "is too few: it loses the direction at 50 deg with the profile held. "
+                  "Synthetic case that reaches it: a "
+                  "fit whose instrument width is twice the pattern's, with no Lorentzian width "
+                  "to give up, asks every shared step for a width below zero, so none lands; "
+                  "tests/test_strain_arm_planted.py::"
+                  "test_the_shared_steps_are_capped_where_none_can_land runs it at 4 and at 16 "
+                  "and reads the same answer (2026-12-23)"),
+        grounds=("A solver constant ordinary fits never reach (generality.md § The rule, "
+                 "2026-11-05). It bounds a cost, one column build a step. At the cap the "
+                 "per-reflection steps start where the last shared one stopped. Not tried: a "
+                 "start whose shared steps still make progress at the cap."),
+        approved="2026-12-23", approved_by="checked"),
+    Row("rietx.report.strain._STEP_AMPLITUDE", "constant", tier=3, value=0.5,
+        evidence=("ours: one extraction step changes a peak's intensity by at most half. No "
+                  "program found bounds an intensity's step by its size: TOPAS's scale and I "
+                  "have only a floor, 1e-11 (Tech Ref v9 Table 2-1, read 2026-12-23), GSAS-II "
+                  "takes the damped step (docs/practice.md), the others were not checked. "
+                  "Measured 2026-12-23 on 48 simulated runs, one axis planted twice as broad "
+                  "(docs/wp/2348-probe/step_limits.py, 4 to 8 noise seeds a case). The axis "
+                  "was named in 28 at 0.5, 18 at 0.25, 33 at 0.75 and 17 with no limit; the "
+                  "rest named none, but for one wrong axis with no limit. By structure at 0.5: "
+                  "LaMnO3 26 of 28, fluorapatite 2 of 12, acridine 0 of 8; YBa2Cu3O7, one seed, "
+                  "none at any value. At 50 deg, one seed, 0.75 names h00 with a higher r2 (0.52 "
+                  "against 0.35 with the profile free, 0.27 against 0.05 held), and with the "
+                  "profile free `detected` is True there and False at 0.5; 0.25 names "
+                  "none. Silent control: CPD corundum, isotropic, names no "
+                  "pair at any value. CPD brucite reads 00l at 0.5 and 0.75 and (2 -1 4) at "
+                  "0.25; its true direction is not known independently"),
+        grounds=("Stephens strain is a rare feature, kept at the value it had (generality.md "
+                 "§ The rule, \"Where three families do not exist\"): LaMnO3 is the one "
+                 "structure read regularly, all of it is simulated development data, and the "
+                 "help entry of StrainAnalysis.anisotropy says so. 0.75 named the axis more "
+                 "often and was not taken, since these runs would then have chosen it. It "
+                 "moves no fitted value. No field says a step was cut."),
+        approved="2026-12-23", approved_by="checked"),
+    Row("rietx.report.strain._STEP_BROADEN_FWHM", "constant", tier=3, value=1.0,
+        evidence=("ours: one extraction step adds at most one FWHM. Having a limit is TOPAS's "
+                  "default practice: a peak's FWHM (pv_fwhm, h1, h2, spv_h1, spv_h2) may grow in "
+                  "one iteration to 2 Val + 20 calculation steps (Tech Ref v9 § 2.18, Table "
+                  "2-1, read 2026-12-23), four times the width at ten steps across the FWHM. "
+                  "GSAS-II bounds no step by type (source) and FullProf scales its shifts "
+                  "(manual), docs/practice.md, so a doubling is stricter than every program "
+                  "checked. Measured on the 48 runs of _STEP_AMPLITUDE's row: 1, 2 and no limit "
+                  "named the planted axis in 28, 28 and 29 and never another, and 0.5 named "
+                  "another in 4. With no limit a reflection's strain width (the coefficient of "
+                  "tan theta) moved by 554 deg on the 50 deg pattern, against 0.09 planted. "
+                  "At 50 deg, one seed, 0.5 names none; 2 names h00 with the profile free (r2 "
+                  "0.46 against 0.35) and none with it held, where 1 names h00. Corundum names no pair and brucite 00l "
+                  "at every value"),
+        grounds=("A rare feature, as _STEP_AMPLITUDE, kept at the value WP-2348 gave it on "
+                 "2026-12-09, when the limit was new. The limit keeps "
+                 "each reflection's width physical; on the 48 runs it buys no better verdict "
+                 "than 2 or none, and 0.5 is too tight. It moves no fitted value. No field says "
+                 "a step was cut."),
+        approved="2026-12-23", approved_by="checked"),
+    Row("rietx.report.strain._STEP_NARROW_FWHM", "constant", tier=3, value=0.5,
+        evidence=("ours: one extraction step takes at most half a peak's FWHM, and the width's "
+                  "own zero is a separate floor. TOPAS lets a width fall to its floor in one "
+                  "iteration; it halves a z-matrix distance and, but for 0.05, a diagonal u_ij "
+                  "(Tech Ref v9 Table 2-1, read 2026-12-23), so no program found halves a "
+                  "width. Measured on the 48 runs of _STEP_AMPLITUDE's row: the planted axis "
+                  "was named in 28 at 0.5, 34 at 0.25, 21 at 0.75 and 16 with no limit. None "
+                  "named another, but 0.25 named one pair the wrong way round. With no limit "
+                  "the arm names none at 50 deg, profile free or held, where 0.5 names h00. "
+                  "At 50 deg, one seed, 0.25 names h00 with a higher r2 (0.54 against 0.35 with "
+                  "the profile free, 0.23 against 0.05 held), and with the profile free `detected` "
+                  "is True there and False at 0.5; 0.75 names none. Corundum names "
+                  "no pair and brucite 00l at every value, no limit "
+                  "included"),
+        grounds=("A rare feature, as _STEP_AMPLITUDE, kept at the value WP-2348 gave it on "
+                 "2026-12-09, when the limit was new. 0.25 named the "
+                 "axis more often and gave the one reversed pair. It was not taken, since these "
+                 "runs would then have chosen it. It moves no fitted value. No field says a "
+                 "step was cut."),
+        approved="2026-12-23", approved_by="checked"),
     Row("rietx.report.tof_banks.LEAVE_ONE_OUT_MAX_ITER", "constant", tier=3, value=10,
         evidence=("ours, a runaway guard: one stage, no closing stage, 40 residual "
                   "evaluations (10 x NFEV_PER_ITERATION) per leave-one-out refit. On the "
@@ -12328,6 +12630,115 @@ ROWS: tuple[Row, ...] = (
         value=(1,),
         evidence=("definition: (1,) is the first-order hypothesis H ± k; (2,) or (3,) scores 2k "
                   "or 3k as its own hypothesis (issue #795, K1a)")),
+    Row("rietx.indexing.ksearch.search_kvector:radius", "default", tier=3, ambiguity=2,
+        value=None,
+        evidence=("radius=None reads K_SEARCH_RADIUS_FWHM (0.25) x the median FWHM the peaks "
+                  "carry (the residual census), floored at the median nuclear FWHM at the "
+                  "peaks when nuclear_fwhm is given, and raises with no width anywhere; "
+                  "radius_source records which bound; the factor's measurement on three "
+                  "development cells is K_SEARCH_RADIUS_FWHM's row"),
+        grounds=("Moves which peaks a k matches, so its score; recorded on every result and "
+                 "overridden by radius=. The census rule and its factor are rietx's own "
+                 "(issue #795, K1b), the factor a constant of the k-search's own, measured on "
+                 "three synthetic development cells and untested beyond them; provisional, "
+                 "to be measured again when the multi-k machinery lands. Ruled by Mike on "
+                 "PR #1912."),
+        approved="2026-12-15"),
+    Row("rietx.indexing.ksearch.search_kvector:harmonics", "default", tier=1, ambiguity=1,
+        value=(1,),
+        evidence=("definition: (1,) is the first-order hypothesis H ± k; another order is "
+                  "another hypothesis the caller names (issue #795, K1a)")),
+    Row("rietx.indexing.ksearch.search_kvector:budget", "default", tier=3, ambiguity=1,
+        value=None,
+        evidence=("budget=None is K_SEARCH_BUDGET_K k scored, read before every block of k "
+                  "by score_kgrid (a count, not a clock); a cut is reported as strata_cut and "
+                  "strata_left, K_SEARCH_CUT and withheld's search_cut; "
+                  "tests/test_indexing_ksearch.py searches one input twice, once under a "
+                  "clock that runs 1000 s a read, and gets one answer. The 120 s wall-clock "
+                  "default it replaces, on three development cells at load ~31 (2026-12-09): "
+                  "70 of 2 260 searches cut, and 12 of those 70 gave another top row or "
+                  "clear than the same seed searched whole (9 cleared only because the cut "
+                  "scored fewer k)"),
+        grounds=("A count, not wall clock, so one input gives one answer under any load "
+                 "(ruled by Mike 2026-12-15 on PR #1912); a cut search ranks fewer k and "
+                 "says so, never calling itself complete, and the bound then counts only the "
+                 "k scored, so a cut can add a clear as well as lose one. The count's value is "
+                 "K_SEARCH_BUDGET_K's (137 312), provisional: checked again when the grid's "
+                 "denominator or the strata enumeration changes, or when the multi-k machinery "
+                 "lands; untested beyond the standard settings, and no real-data list was "
+                 "run. Ruled by Mike on PR #1912."),
+        approved="2026-12-17"),
+    Row("rietx.indexing.ksearch.search_kvector:nuclear_fwhm", "default", tier="caller",
+        ambiguity=1, value=None,
+        evidence=("opt-in: nuclear_fwhm=None reads no nuclear width; a number or a function of "
+                  "2theta is passed by name, floors the census radius and sets each window's "
+                  "width line by line; radius_source and exclude_source say which width "
+                  "was used")),
+    Row("rietx.indexing.ksearch.search_kvector:strata", "default", tier=1, ambiguity=1,
+        value=None,
+        evidence=("definition: strata=None searches every stratum of the 1/64 grid of issue "
+                  "#795's decision 2 (ruled by Yue 2026-11-11) in K1a's order, points, lines, "
+                  "planes, general (Wills 2009 for the order only); the order sets which "
+                  "strata a binding budget cuts and how equal scores are listed, never a "
+                  "score")),
+    Row("rietx.indexing.ksearch.search_kvector:exclude", "default", tier=3, ambiguity=2,
+        value=None,
+        evidence=("exclude=None excludes every nuclear line at +- RESOLUTION_FWHM (1) local "
+                  "nuclear FWHM, from nuclear_fwhm, else the census width, else (a caller's "
+                  "radius, no width) +- the radius, recorded as exclude_source; peaks strictly "
+                  "inside are sorted out before scoring and the same windows are the bound's "
+                  "exclusions (issue #795); the +- radius rung, used when no width is given "
+                  "anywhere, is not this window and fires no diagnostic (ruled by Mike 2026-11-25). "
+                  "K1b three-cell re-measure (synthetic Pnma, R-3c and P2_1/c, 2026-12-09): "
+                  "under the default windows misfit residue lists cleared-and-not-crowded 0 "
+                  "of 80 on each cell (K_SEARCH_CROWDED fired on all 480 misfit lists) and "
+                  "planted line and general k ranked first and cleared 20/20; +- 0.12 deg "
+                  "windows name a k on 42, 35 and 50 more of the 80; no window alone stops a "
+                  "misfit, which is the crowding row's job; k = 0 "
+                  "is not on the grid: its magnetic intensity falls on the nuclear lines, "
+                  "which the windows set aside, so a k = 0 structure is tested under a k = 0 "
+                  "magnetic space group"),
+        grounds=("Sets which peaks are scored and where the bound's null may place them; "
+                 "reported as KSearchResult.exclude and overridden by exclude=. A named "
+                 "dissenter: a real k whose satellites all fall within one FWHM of nuclear "
+                 "lines (a long period near Gamma) is lost, and coverage names that blind "
+                 "zone. The width reuses indexing's measured resolution (RESOLUTION_FWHM, "
+                 "WP-941), not a second number (ruled by Mike 2026-11-25; issue #795). Ruled by Mike on PR #1912."),
+        approved="2026-12-09"),
+    Row("rietx.indexing.ksearch.search_kvector:band_deg", "default", tier=3, ambiguity=2,
+        value=5.0,
+        evidence=("the local chance band (± deg 2theta) the K report's spike measured on "
+                  "synthetic CW-neutron patterns (issue #795); K1a's calls take it with no "
+                  "default; K1b three-cell re-measure (synthetic Pnma, R-3c and P2_1/c, 20 "
+                  "seeds per planted arm, 60 per random arm, 2026-12-09): at 5.0 a planted line and a general k ranked "
+                  "first and cleared 20/20 on all three cells, random lists 0/60 cleared; "
+                  "band 1 or 20 fails to clear a clean planted list on some cell, and 5 is "
+                  "the only one of the three that clears all six"),
+        grounds=("Sets each row's chance probability, so its score; recorded on every result. "
+                 "5 deg is rietx's own (issue #795, K1b), measured on three cells. Ruled by Mike on PR #1912."),
+        approved="2026-12-09"),
+    Row("rietx.indexing.ksearch.search_kvector:alpha", "default", tier=3, ambiguity=2,
+        value=0.01,
+        evidence=("a stated convention, not a measurement: the family-wise level of Boole's "
+                  "bound over the k scored, recorded on the result (bound.alpha) and quoted in "
+                  "K_SEARCH_AT_CHANCE and K_SEARCH_CROWDED; every row carries its adjusted p, "
+                  "so another level is a re-reading, not a rerun; n patterns whose unexplained "
+                  "peaks were placed at random expect at most about alpha x n clearing k "
+                  "(peaks a profile misfit leaves are not placed at random)"),
+        grounds=("Sets which rows clear and when the two warnings fire; it picks nothing "
+                 "(best_or_none() is None on every position-only search). 0.01 is rietx's "
+                 "stated convention (ruled by Mike 2026-11-25; issue #795). Ruled by Mike on PR #1912."),
+        approved="2026-12-09"),
+    Row("rietx.indexing.ksearch.search_kvector:weighting", "default", tier=3, ambiguity=2,
+        value="flat",
+        evidence=("flat holds every k scored to log10(N/alpha) (kgrid_bound, #1734), so the "
+                  "ranking by adjusted p is the ranking by score; under stratum weighting a "
+                  "gating few-peaks floor would have cost 611 of 803 true names (K1b's "
+                  "design review), so stratum did not earn the default"),
+        grounds=("Sets each row's adjusted p; a caller with a physics prior on the strata "
+                 "passes stratum. Flat is rietx's stated choice, uniform over grid k "
+                 "(ruled by Mike 2026-11-25; issue #795). Ruled by Mike on PR #1912."),
+        approved="2026-12-09"),
     Row("rietx.indexing.workflow.index_pattern:peaks", "default", tier="caller", ambiguity=1, value=None,
         evidence=("The caller's input: supplying a list or a pattern is the caller's act, and "
                   "the picker's own numbers have their own rows in indexing/pick.py and "
@@ -12951,11 +13362,35 @@ ROWS: tuple[Row, ...] = (
                   "predicts them, lists the three readings of a line it does not predict "
                   "(second phase, picker artefact, a supercell's ordering line) without "
                   "ranking them, and names the argument that forbids the retry")),
+    Row("K_SEARCH_AT_CHANCE.suggestion", "suggestion", tier=1, ambiguity=2, value=1,
+        evidence=("arithmetic: no row clears Boole's bound at alpha, so the suggestion names "
+                  "what would move it (more peaks, a paired pattern, a temperature series, k "
+                  "stated from elsewhere, and on the default grid the 1/48 strata that hold "
+                  "the thirds it lacks) and ranks no k")),
+    Row("K_SEARCH_CROWDED.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=("arithmetic: the crowding p is under alpha, so the suggestion names the two "
+                  "readings' tests (refine the nuclear profile and search again; test the k "
+                  "by refinement) and ranks neither")),
+    Row("K_SEARCH_CUT.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+        evidence=("arithmetic: the budget cut the search, so the suggestion names the "
+                  "uncut call (budget=\"full\") or a restriction chosen before the search "
+                  "(strata=)")),
+    Row("K_SEARCH_NO_PEAKS_KEPT.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=("arithmetic: no peak was kept, so the suggestion names the readings' tests "
+                  "(a k = 0 magnetic model by refinement; the nuclear profile refined and "
+                  "the search repeated, with narrower windows if satellites near the lines "
+                  "are expected), or, with no peak passed, the peaks to pass; ranks none")),
     Row("K_SEARCH_PARTNER.suggestion", "suggestion", tier=1, ambiguity=2, value=1,
         evidence=("arithmetic: the metric is unchanged within tol by the map between the two "
                   "k, so the suggestion names the calls that would separate them (score the "
                   "partner's neighbourhood; a moment or modulation model reading intensities) "
                   "and ranks neither")),
+    Row("K_SEARCH_UNCONFIRMED.suggestion", "suggestion", tier=1, ambiguity=2, value=1,
+        evidence=("arithmetic: the top row clears alpha, so the suggestion names the call "
+                  "that confirms or refutes it (declare it as Phase.propagation_vector and "
+                  "refine) and the rows and partners to test the same way, and, where peaks "
+                  "are left unmatched on the default grid, the 1/48 strata that hold the "
+                  "thirds it lacks; picks none")),
     Row("LANDE_G_ASSUMED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence="arithmetic: names the argument that overrides the default"),
     Row("LAUE_CLASS_NOT_SEPARABLE.suggestion", "suggestion", tier=1, ambiguity=3, value=1,

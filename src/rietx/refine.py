@@ -25,6 +25,7 @@ import numpy as np
 
 if TYPE_CHECKING:
     from .io.exporters import ReflectionRow
+    from .optimize.step_covariance import StepCovariance
     from .report.body_misfit import ReleasedArm
     from .schemas.fraction import FractionProfile
     from .schemas.interval import ParameterInterval
@@ -3982,7 +3983,7 @@ class Refinement:
         return (self._fitted_y is not None
                 and values.get(INSTRUMENT_Y) == self._fitted_y)
 
-    def _recompute_answer(self, data: PatternData) -> None:
+    def _recompute_answer(self, data: PatternData, *, covariance: bool = True) -> None:
         """Give the head node its result back, without a fit (WP-2391).
 
         A checkout leaves ``result_`` empty, since a node stores its state and
@@ -3992,24 +3993,56 @@ class Refinement:
         refined value's esd are the ones the fit recorded, where the node
         still holds a fit's values: a stage measures itself on the windows it
         started from, so a replay of it can differ (4.84 % for 4.49 % on one
-        intermediate stage).  :meth:`report` then answers as after the fit,
-        less what needs the covariance, which no node keeps.  Writes nothing,
+        intermediate stage).
+
+        The covariance is computed again too, since a node keeps each
+        parameter's own esd and nothing between two of them (WP-1990): one
+        Jacobian at the fitted step's stored values, no fit, checked against
+        the esds the step recorded (:mod:`rietx.optimize.step_covariance`).
+        So the weight fractions, the volumes, the distances and :meth:`report`
+        carry the esds they had after the fit, and one the check refuses is
+        absent.  A node that only freed, held or tied a parameter still holds
+        its fit's values, so it is given that fit's result.  Writes nothing,
         and no node.
+
+        ``covariance=False`` leaves that part out and marks the answer
+        ``esds_due``: a window draws the curve first and asks again.
         """
+        self._take_answer(self._drawn_answer(data, covariance=covariance))
+
+    def _drawn_answer(self, data: PatternData, *, covariance: bool = True) -> tuple:
+        """The head's answer as :meth:`_take_answer` reads it, nothing changed here."""
         tree = self._require_history()
         node = tree["head"]
-        result, model = _replay_parts(tree, node.id, data)
         fit = tree._fit_behind(node.id)
+        result, model, table, measured = _replay_parts(
+            tree, node.id if fit is None else fit.id, data,
+            esds=None if fit is None else "all" if covariance else "recorded")
+        result.node_id = node.id
         if fit is not None:
             result.statistics = fit.metrics.statistics.model_copy()
-            for row in result.parameters:
-                row.stderr = fit.metrics.stderr.get(row.path, row.stderr)
+        return result, model, table, measured, fit is not None and not covariance
+
+    def _take_answer(self, drawn: tuple) -> None:
+        """Make :meth:`_drawn_answer`'s answer the one on hand."""
+        result, model, table, measured, due = drawn
         # an edit in another thread may have moved the head while this compiled,
         # and dropped the result this would put back beside its values
-        if self._head_id != node.id:
+        if self._head_id != result.node_id:
             return
-        self._model, self._answer_covariance = model, None
-        self._answer = self._freeze_answer()
+        self._model = model
+        self._answer_covariance = (None if measured is None else (
+            result, table, measured.theta, measured.stderr,
+            measured.correlation, measured.subspace))
+        self._answer = self._freeze_answer() | {
+            "from_node": True,
+            # every esd of the step was found again, or nobody has looked yet
+            "esds_whole": measured is not None and not measured.withheld,
+            "esds_due": due}
+        # the frozen models carry their esds, as after a fit: the CIF's cell,
+        # coordinates and displacements read them there
+        _apply_esds(table, result.parameters, self._answer["structure"],
+                    self._answer["instrument"])
         if not self._answer["instrument_y_refined"]:
             # another process's stages may have refined it: not known here
             self._answer["instrument_y_refined"] = None
@@ -13675,7 +13708,7 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
     # once they do (WP-2002)
     if stage_results:
         diagnostics = diagnostics + moment_angle_stationary_diagnostics(
-            stage_results[-1], params)
+            stage_results[-1], params, structure=structure)
     # WP-2060: a modulus the data do not support, the FitReport's verdict on
     # the result, where its esd would otherwise read as an interval
     diagnostics = diagnostics + moment_unsupported_diagnostics(params)
@@ -14081,6 +14114,33 @@ def _restore_lebail(states: list[ReflectionState], model: CompiledModel) -> None
         keys = _reflection_keys(state.hkl, state.satellite_order)
         lookup = {key: state.intensity[i] for i, key in enumerate(keys)}
         _scatter_lebail(lookup, model.phases[state.phase_index])
+
+
+def _recorded_pawley_stderr(states: list[ReflectionState],
+                            model: CompiledModel) -> np.ndarray:
+    """The esd a step recorded for each Pawley column, ``inf`` where it has none.
+
+    A merged group's esd is its summed intensity's
+    (:func:`_merged_group_states`)."""
+    pb = model.pawley
+    out = np.full(pb.n, np.inf)
+    for state in states:
+        ip = state.phase_index
+        if (state.stderr is None or not 0 <= ip < len(model.phases)
+                or model.phases[ip].mode != "pawley"):
+            continue
+        own = dict(zip(_reflection_keys(state.hkl, state.satellite_order),
+                       state.stderr, strict=True))
+        # a merged group has no satellites: only a phase without k merges
+        for g in state.merged_groups or []:
+            own.update({(*h, 0): g.stderr for h in g.hkl})
+        cp, r0 = model.phases[ip], pb.refl_slices[ip][0]
+        for k, key in enumerate(_reflection_keys(cp.reflections.hkl,
+                                                 cp.reflections.satellite_order)):
+            value = own.get(key)
+            if value is not None:
+                out[pb.refl_col[r0 + k]] = value
+    return out
 
 
 #: Relative gap between χ² on the last stage's frozen compile and on a fresh
@@ -17224,10 +17284,15 @@ def replay(tree: RefinementTree, node_id: str, data: PatternData) -> RefinementR
     return _replay_parts(tree, node_id, data)[0]
 
 
-def _replay_parts(tree: RefinementTree, node_id: str, data: PatternData,
-                  ) -> tuple[RefinementResult, CompiledModel]:
+def _replay_parts(tree: RefinementTree, node_id: str, data: PatternData, *,
+                  esds: Literal["recorded", "all"] | None = None,
+                  ) -> tuple[RefinementResult, CompiledModel, ParameterTable, StepCovariance | None]:
     """:func:`replay`'s answer with the model it compiled, which
-    :meth:`Refinement._recompute_answer` keeps for the report."""
+    :meth:`Refinement._recompute_answer` keeps for the report.
+
+    ``esds="recorded"`` puts the step's own esd on each row.  ``"all"`` computes
+    the covariance again too (WP-1990), so every esd built from it is there, and
+    returns it last; ``None`` where it was not asked for or not measured."""
     node = tree[node_id]
     expected = tree.header.data_fingerprint
     if expected:
@@ -17330,17 +17395,42 @@ def _replay_parts(tree: RefinementTree, node_id: str, data: PatternData,
         # _restore_lebail skips a phase fitted from its structure (WP-2321)
         _restore_lebail(state.reflections, model)
 
+    measured = None
+    if esds == "all":
+        from .optimize.step_covariance import covariance_at
+        measured = covariance_at(model, table, node.metrics.stderr,
+                                 node.metrics.statistics)
+    if esds and model.pawley is not None:
+        # each intensity's esd is on the step already
+        model.pawley.stderr = _recorded_pawley_stderr(state.reflections, model)
+    theta = table.x0() if measured is None else measured.theta
     result = _build_result(
-        model, table, table.x0(), mode=state.mode,
+        model, table, theta, mode=state.mode,
+        **({} if measured is None else
+           {"stderr_internal": measured.stderr, "correlation": measured.correlation,
+            "discarded": measured.subspace, "esd_inflation": measured.esd_inflation,
+            "background_esd": measured.background_esd}),
         status=node.metrics.status or "converged", stage_results=[],
         diagnostics=twins + list(node.diagnostics), structure=structure,
         # ``PHASE_UNCONSTRAINED`` read against the threshold the stage ran
         # at, or the default where the node is not a stage (WP-2002, B1)
         phase_support_sigma=node.action.phase_support_sigma,
         held_scales=set(node.metrics.held_scale_phases))
+    if esds:
+        # each row's esd is the one the fit recorded, whatever the recomputed
+        # covariance can say of two rows; a runaway cell's stays withheld
+        withheld = _cell_runaway_withheld(table, (
+            p for d in node.diagnostics if d.code == "CELL_RUNAWAY" for p in d.where))
+        for row in result.parameters:
+            row.stderr = (None if row.path in withheld
+                          else node.metrics.stderr.get(row.path))
+            # the factor is this solve's only where every esd is
+            row.stderr_uncorrected = _uncorrected(
+                row.stderr, None if measured is None or measured.withheld
+                else measured.esd_inflation)
     result.node_id = node.id
     result.tree_id = tree.header.tree_id
-    return result, model
+    return result, model, table, measured
 
 
 def estimate_mu_r(structure: Structure, instrument: Instrument) -> float | None:

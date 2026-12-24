@@ -487,7 +487,16 @@ def analyse_satellites(model, values, *, residual_two_theta, ticks,
         left = ~(on_tick | on_lattice)
         peaks = all_peaks[left]
         radius = all_radius[left]
-        candidates = tuple(generator(sg))
+        # The default set reads a child's lattice off its parent (#1688 (b));
+        # a caller's generator takes the group alone, as #257 A1 fixed it.
+        declared_parent = (structure.phases[ip].parent_cell
+                           if structure is not None and ip < len(structure.phases)
+                           else None)
+        if generator is zone_boundary_candidates and declared_parent is not None:
+            candidates = generator(sg, parent=(declared_parent.space_group,
+                                               declared_parent.transform))
+        else:
+            candidates = tuple(generator(sg))
         check_candidate_denominators(candidates)
         if len(peaks):
             positions = _satellite_positions(model, values, ip,
