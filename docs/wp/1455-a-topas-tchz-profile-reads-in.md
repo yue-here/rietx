@@ -1,6 +1,6 @@
 # WP-1455 — a TOPAS TCHZ profile reads in
 
-Milestone: unscheduled · Status: 🔄 2026-12-24 — every task has landed: `TCHZ_Peak_Type` and `Rs` read into an `Instrument` (PR #1646, merged through #2598), an equation reads as its own value with `existing_prm` applied (#2608, #2609, PR #2618), and one the reader cannot evaluate is refused behind a bare `: 0` (PR #2624); open for one `### Inherited` item, a cell line absent from an `.inp`; what is left to measure is issue #1650
+Milestone: unscheduled · Status: 🔄 2026-12-24 — every task has landed: `TCHZ_Peak_Type` and `Rs` read into an `Instrument` (PR #1646, merged through #2598), an equation reads as its own value with `existing_prm` applied (#2608, #2609, PR #2618), and one the reader cannot evaluate is refused, with a bare `: 0` or without (PR #2624, PR #PRNUM); open for two `### Inherited` items for Yue, a cell line absent from an `.inp` and values in a form the reader cannot read; what is left to measure is issue #1650
 Track: Coming from another code
 Depends on: — (1433 soft: the `.inp` grammar the reader still refuses)
 
@@ -104,6 +104,17 @@ macro, with the fragment left to the caller and the help entries.
   (`docs/rulings.md`). He gave it for a CIF. Carrying it to an `.inp`, and refusing a file main reads
   today (`P21/c` with no `be`), are both his.
 
+- **2026-12-24, from this WP's fourth session: a value the file states in a form the reader cannot
+  read, other than a complete equation.** Refusing a file main reads is Yue's
+  (`docs/rulings.md`), and the 2026-12-24 ruling was about equations. So these keep main's value. The
+  first two are now said in `TOPAS_VALUE_UNSETTLED`. (a) `scale Foo(3)`, `lo Foo(3)` and `occ Ni Half(1)`: absent,
+  and 1.0 for the occupancy. (b) `scale = 0.5` with no `;`, and the same for an occupancy or `la`. (c) A
+  skipped `str` block with no sites whose cell is a macro the reader can read (`Cubic(4.15)`) or an edge that is no
+  number (`a Foo(3)`): `to_structure` leaves the block out, where it refuses the same block written
+  `a 4.15`. `TOPAS_BLOCK_SKIPPED` fires and names no cell. The blind check and Claude both recommend
+  refusing all three, as `beq`, a coordinate and a cell key already do, and (c) first, since
+  `Cubic(4.15)` is an ordinary spelling and the phase drops out of the weight fractions.
+
 ## Non-goals
 
 - Fundamental parameters beyond one radius (`Rp`, TOPAS's full axial model).
@@ -179,6 +190,10 @@ macro, with the fragment left to the caller and the help entries.
       it themselves".
       *Done 2026-12-24: the refusal the slot already gave with nothing after the
       equation, naming the line, the equation and what stopped it.*
+- [x] Never read a name inside an equation as a keyword, and refuse the same
+      equation with no `: 0` in `la`, `lo` and a skipped block's cell.
+      *Done 2026-12-24: keywords are located on a mask with every equation blank,
+      and the value is read off the file's text at that offset.*
 
 ## Acceptance
 
@@ -202,6 +217,54 @@ definition otherwise. The WP says which bar was used.
   (the diagnostic flood that hid the radius finding).
 
 ## Handover log
+
+- **2026-12-24 (fourth session)** — A TOPAS input file can name its parameters as it likes, and
+  rietx took some of those names for keywords. An occupancy written `= q;`, with `q` declared as
+  0.5, read as a full site in silence, because `q` is also a word TOPAS uses inside a site. Such a
+  name is now read as the parameter it is, in every place an equation can stand. Two more silent
+  readings are now refused: an emission line, and the cell of a block rietx skips, where the value is
+  an equation rietx cannot work out. The cost is that such a file no longer reads until the value is
+  written in. No real TOPAS file was read for this, because the private corpus is not on this
+  machine. PR #PRNUM.
+  - *Before and after.* (1) `occ Ni = q;` with `prm q 0.5`: 1.0, now 0.5. The same for `s`, `g`, `co`
+    and every keyword name in the reader's lists, tried in seven slots. Other forms of the fault:
+    `x = y -0.05;` set `y`, `beq = mlx 2;` added a moment, `prm scale 7` was read as a scale, and
+    `space_group "P c a 21"` declared a parameter `a`. (2) `la = If(…);` on the first of two lines gave
+    the other line's wavelength, and `lo = If(…);` gave none; both now raise as they do with `: 0`. (3) A
+    skipped block with no sites and `a = If(…);` was left out by `to_structure`, which now refuses.
+  - *The cause.* Each scan looked for its keyword in the text, equations included. `_outside_equations`
+    blanks strings, names and equation bodies offset for offset, and `_masked` adds macro arguments,
+    declarations and words that are names by their place. `_read` finds the keyword on the mask and
+    reads the value from the text. `Get` no longer needs its own view. The time-of-flight reader uses
+    the same masks, and its rules are unchanged.
+  - *Siblings fixed.* An equation over several lines is read (TOPAS takes a newline as a space); an
+    occupancy read 1.0 there. `occ Ni` above a line `scale 0.02` took 0.02. `occ Ni @ q 0.5` read 1.0. A cell
+    edge's `min` and `max` are evaluated (`= 0.5*6;` read 0.5) and belong to the edge they follow. An
+    equation with its `;` missing hides no card below it.
+  - *Siblings said, in `TOPAS_VALUE_UNSETTLED`.* A `weight_percent` or a cell limit whose equation does
+    not evaluate, and a scale, occupancy or emission line that holds no number.
+  - *Left.* The three for Yue in `### Inherited`. `LP_Factor(!lp, 26.4)` reads as none, and
+    `scale="rietx"` then refuses saying the file states neither. `occ Ni q 0.5`, a parameter named
+    like a keyword with no flag or `=`, is ambiguous and reads 1.0. A limit over `Val` is read as no
+    limit without a word, since TOPAS recalculates it each iteration (`docs/practice.md`). A scope per
+    phase for `local`.
+  - *Settled by Claude under Yue's ruling of 2026-12-24* ("Topas: refuse. Let the user
+    remove/refactor it themselves"): (2) and (3). He was told the reader already refused without the
+    `: 0`, which was not true of these slots. The decision-check agent, blind, picked refusal for both,
+    (3) as clear and (2) as a lean. Its other option for (2) was to read the file and withhold the wavelength,
+    because no rietx code builds from `TopasModel.wavelength`. It would send both to him, since the
+    ruling's words are about `: 0` and a refusal of a file main reads is his. It would send the three
+    in `### Inherited` too, and those were held back for that reason. `weight_percent`, the limits and
+    the line breaks it would settle as done here.
+  - *Generality* GENERALITY
+  - *Review.* `/code-review high --fix` reported seven defects, all on this branch's own code. Six were
+    fixed there with tests: an edge took the limits of a `prm` after it; a card on the line of an
+    unquoted name was lost; the same on a time-of-flight bank after a quoted name; two forms of `max`
+    were lost behind a `min`; and one warning named one phase of two. The seventh, the missing `;`,
+    was fixed after it.
+  - *Measured* MEASURED
+  - *Next.* Yue's two items in `### Inherited`, then Mike's two from the entry below. The shift lead
+    starts the nightly on this branch after it is synced.
 
 - **2026-12-24 (third session)** — A TOPAS input file can hold an equation rietx cannot work out,
   followed by `: 0`. The 0 asks TOPAS to write the value there after a run, so it is no value. rietx
