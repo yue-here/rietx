@@ -614,7 +614,8 @@ transcriptions were deliberately not copied. TOPAS is a black box.
     (relative) off and a fixed angle up to 1e-3° off, and fits the group's cell. The P 1 list kept the
     stored numbers, so its lines split and `Refinement` refused the phase with `MAGNETIC_P1_MISMATCH`:
     MnF₂ with `b` = 4.873405 beside `a` = 4.8734, or γ = 90.0005°. Both sides now take the cell as
-    `metric.read_stated_cell` reads it for the group. No tolerance is added.
+    `metric.read_stated_cell` reads it for the group. No tolerance is added. A supercell child takes
+    its cell from its parent's, so there the parent's cell is read this way and the child's derived.
   - *A read with `diagnostics=`.* A magCIF whose phase the forward model refuses (`b` = 4.8736, a
     displacement tensor its site does not allow, a label that names no species) read without the list
     and raised with it. The reader now calls `validate_as_read`, which reports

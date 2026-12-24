@@ -292,28 +292,60 @@ def _comparable(phase):
 
 
 def _on_its_groups_cell(phase, group):
-    """``phase`` with a cell exactly its group's, as a fit has it.
+    """``phase`` with a cell exactly its group's.
 
-    The parameter table builds a tied length from its source and accepts a
-    stored one up to 1e-5 off it, and a symmetry-fixed angle up to 1e-3° off.
-    P 1 ties nothing, so its list would split every line such a rounding
+    The parameter table accepts a stored tied length up to 1e-5 off its source,
+    which it then takes, and a symmetry-fixed angle up to 1e-3° off, which it
+    keeps.  P 1 ties nothing, so its list would split every line such a rounding
     separates, and the two statements would differ by whole lines.  The cell is
     therefore read as :func:`~rietx.crystallography.metric.read_stated_cell`
     reads one stated for a group, and past the table's bands it raises, as at a
-    fit.  A cell stated through ``parent_cell`` is left alone: the table
-    refuses a stored one more than 1e-9 off what the parent gives.
+    fit.  A cell stated through ``parent_cell`` is derived again from the
+    parent's, read the same way for the parent's group.
     """
     from ..metric import read_stated_cell
-    from ..symmetry import CELL_NAMES
 
     if phase.parent_cell is not None:
-        return phase
+        return _on_its_parents_cell(phase, group)
     _metric, reading = read_stated_cell(group, phase.cell.lengths_angles(), where="cell")
     if not reading.moved:
         return phase
-    return phase.model_copy(update={"cell": phase.cell.model_copy(update={
-        n: getattr(phase.cell, n).model_copy(update={"value": float(v)})
-        for n, v in zip(CELL_NAMES, reading.read, strict=True)})})
+    return phase.model_copy(update={"cell": _cell_at(phase.cell, reading.read)})
+
+
+def _on_its_parents_cell(phase, group):
+    """:func:`_on_its_groups_cell` for a cell stated through ``Phase.parent_cell``.
+
+    A parent angle a rounding step off its group carries into the child, where
+    it is off the child's group too.  A stored child cell that is not the one
+    its parent gives is refused first, by the parameter table's own test.
+    """
+    from ...params.vector import child_cell_block, parent_cell_basis
+    from ..metric import cell_from_metric, child_metric, read_stated_cell
+    from ..symmetry import resolve_group
+
+    declared = phase.parent_cell
+    parent_group = resolve_group(declared.space_group)
+    p_matrix, basis = parent_cell_basis("phases.0", group, declared, parent_group)
+    child_cell_block("phases.0", phase, parent_group, p_matrix, basis,
+                     [f"phases.0.parent_cell.strain.{j}" for j in range(len(basis))])
+    _metric, reading = read_stated_cell(
+        parent_group, declared.cell.lengths_angles(), where="parent_cell.cell")
+    child = cell_from_metric(child_metric(
+        reading.read, p_matrix, [s.value for s in declared.strain], basis))
+    return phase.model_copy(update={
+        "cell": _cell_at(phase.cell, child),
+        "parent_cell": declared.model_copy(update={
+            "cell": _cell_at(declared.cell, reading.read)})})
+
+
+def _cell_at(cell, values):
+    """A copy of ``cell`` at the six ``values``."""
+    from ..symmetry import CELL_NAMES
+
+    return cell.model_copy(update={
+        n: getattr(cell, n).model_copy(update={"value": float(v)})
+        for n, v in zip(CELL_NAMES, values, strict=True)})
 
 
 def _all_held(node):

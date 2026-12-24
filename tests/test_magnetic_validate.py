@@ -1235,7 +1235,7 @@ def test_a_phase_with_no_moment_has_nothing_to_check():
     {"gamma": 90.0005}, {"alpha": 90.0005, "beta": 89.9995}])
 def test_a_cell_a_rounding_step_off_its_group_is_no_mismatch(tmp_path, update):
     """The parameter table takes a tied length 1e-5 off and a fixed angle 1e-3°
-    off, and fits the group's cell; P 1 ties nothing, so a list on the stored
+    off, and fits the phase; P 1 ties nothing, so a list on the stored
     numbers splits every such line and read as an error of 50 %, which
     ``Refinement`` refuses with no opt-out.  A binary float32 length is enough."""
     phase = _mnf2(tmp_path)
@@ -1246,6 +1246,48 @@ def test_a_cell_a_rounding_step_off_its_group_is_no_mismatch(tmp_path, update):
     rx.Refinement(rx.Structure(phases=[phase]),
                   rx.Instrument.constant_wavelength_neutron(1.5))
     assert phase.cell.lengths_angles() == cell.lengths_angles()
+
+
+@pytest.mark.parametrize("angle", ["alpha", "beta", "gamma"])
+def test_a_parent_cell_a_rounding_step_off_its_group_is_no_mismatch(angle):
+    """A supercell child takes its cell from its parent's, so a parent angle in
+    the table's band carries into the child, whose P 1 list then split its
+    lines: an error of the whole strongest line on a phase a fit takes."""
+    from tests.test_magnetic_supercell_carrier import HALF_A_HALF_C, _child, pbcm_parent
+
+    parent = pbcm_parent()
+    parent = parent.model_copy(update={"cell": parent.cell.model_copy(update={
+        angle: Parameter(value=90.0005)})})
+    child = _child(parent, HALF_A_HALF_C)
+    before = child.model_dump()
+    assert validate_magnetic_phase(child) == []
+    rx.Refinement(rx.Structure(phases=[child]),
+                  rx.Instrument.constant_wavelength_neutron(1.5))
+    assert child.model_dump() == before
+
+
+def test_a_rounded_parent_cell_does_not_hide_a_fault_or_an_edited_child(monkeypatch):
+    """The positive arms: a planted fault still fires, and a child cell that is
+    not its parent's is still the parameter table's refusal."""
+    from tests.test_magnetic_supercell_carrier import HALF_A_HALF_C, _child, pbcm_parent
+
+    parent = pbcm_parent()
+    child = _child(parent.model_copy(update={"cell": parent.cell.model_copy(update={
+        "alpha": Parameter(value=90.0005)})}), HALF_A_HALF_C)
+    edited = child.model_copy(update={"cell": child.cell.model_copy(update={
+        "a": Parameter(value=child.cell.a.value * 1.001)})})
+    with pytest.raises(ValueError, match="parent's cell and strains"):
+        validate_magnetic_phase(edited)
+    from rietx.crystallography.magnetic import validate
+
+    real = validate._line_intensities
+
+    def one_per_cent_strong(phase, *args):
+        d, hkl, nuclear, magnetic = real(phase, *args)
+        return d, hkl, nuclear, magnetic * (1.0 if phase.space_group == "P 1" else 1.01)
+
+    monkeypatch.setattr(validate, "_line_intensities", one_per_cent_strong)
+    assert _codes(validate_magnetic_phase(child)) == ["MAGNETIC_P1_MISMATCH"]
 
 
 def test_a_rounded_cell_does_not_hide_a_fault(tmp_path, m1_planted):

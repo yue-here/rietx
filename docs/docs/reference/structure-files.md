@@ -365,7 +365,7 @@ The cap is there for cost, which grows as 1/d³.
 The two go through different code: only the phase's reflections are masked by its centring and magnetic lattice.
 Where they differ, [`MAGNETIC_P1_MISMATCH`](diagnostics-structures.md#magnetic_p1_mismatch) (error) names the line and both sums.
 Every site is first placed exactly on its special position, so a coordinate printed a few 10⁻⁵ off one is not reported.
-The cell is taken as its group has it, so a tied length or a fixed angle a rounding step off is not reported either.
+The cell is taken as its group has it, so a tied length or a fixed angle a rounding step off, in the phase or in the parent a supercell child takes its cell from, is not reported either.
 Atoms of the cell within 0.3 Å of one another whose occupancies sum above 1 give [`MAGNETIC_SITES_OVERLAP`](diagnostics-structures.md#magnetic_sites_overlap) (warning), which the P 1 comparison cannot see, since an orbit listed twice is counted twice on both sides.
 A phase with an atom of an element that has no tabulated neutron scattering length cannot be compared: [`MAGNETIC_P1_CHECK_SKIPPED`](diagnostics-structures.md#magnetic_p1_check_skipped) (info) says so, and the read, the write and the fit go on.
 A magCIF whose phase the forward model refuses for another reason, such as a displacement tensor its site does not allow, still reads: the same code carries the reason, and a fit refuses the phase for it.
