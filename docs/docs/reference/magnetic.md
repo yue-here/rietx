@@ -251,6 +251,7 @@ An angle that passes keeps its value, has no esd, and is named by [`MOMENT_ANGLE
 The fit computes no interval for the angle, so its row reads `None` for both `stderr` and `interval`.
 To quote the angle, call `Refinement.profile_interval` with its path ([How to quote a parameter that ended on its bound](../guides/interval.md)).
 The call steps from the angle's half-width and costs 20-32 refits.
+An angle under `MOMENT_ANGLE_FLAT_ROTATION` is the exception: the fit computes its interval and stores it on the row.
 Where the interval includes the direction, `MomentAngleTest.stationary_at`, the data cannot tell the moment from one along it.
 For a phase that states its cell through a parent (`Phase.parent_cell`), both findings name the direction, and the axis of a flat rotation, as the parent's lattice direction first with this cell's beside it.
 They leave the direction out where the round moved a variable of yours, or where the site's other angle is tied.

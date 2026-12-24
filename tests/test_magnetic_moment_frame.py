@@ -120,7 +120,8 @@ def cw_declared():
 
 def _fit(cw, beta0, plan, *, a0=5.0, intervals=False):
     """``intervals=True`` keeps the fit's automatic profile interval of the
-    modulus beside each angle it leaves out (WP-2060).  Off by default, because only the row that
+    modulus beside each angle it leaves out (WP-2060).  Off by default, because
+    only the row that
     reads it should pay for it (WP-2019)."""
     instrument, data, scale = cw
     ref = rx.Refinement(rx.Structure(phases=[_phase(beta0, a=a0, scale=scale)]),

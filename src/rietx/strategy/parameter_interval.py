@@ -63,8 +63,9 @@ a branch (or on a copy of the models where the caller disabled history), with
 its interval unasked** (WP-2060; :func:`attach_stationary_intervals`).  That
 run is the package's, never the caller's, so its refits go on a copy of the
 models and leave the caller's history exactly as a plain fit leaves it.  The
-angle itself has no esd and no interval until the caller asks for one with
-:meth:`~rietx.refine.Refinement.profile_interval` (WP-2354).
+angle itself has no esd, and no interval until the caller asks for one with
+:meth:`~rietx.refine.Refinement.profile_interval` (WP-2354), unless a flat
+rotation the caller left free put it there.
 """
 
 from __future__ import annotations
@@ -559,8 +560,8 @@ def attach_stationary_intervals(refinement, data, *, cancel=None) -> None:
     then read with the angle columns out, so it holds only if the angles sit
     on the direction (WP-2060, ruled by Mike on #1075, 2026-11-04 and
     2026-11-05): a weak modulus beside them covered 0.82 at a nominal 0.95,
-    and its profile 0.93-0.98.  The row keeps that esd (``stderr``), and the interval rides
-    beside it.  A site whose modulus is unsupported (``MOMENT_UNSUPPORTED``)
+    and its profile 0.93-0.98.  The row keeps that esd (``stderr``), and the
+    interval rides beside it.  A site whose modulus is unsupported (``MOMENT_UNSUPPORTED``)
     is one of these sites, and its profile keeps m ≥ 0 where the sign is
     unseen.  **A profile that found the data χ² a full cut or more below the
     fit is withheld** (:func:`~rietx.report.magnetic.modulus_profile_withheld`):
@@ -570,10 +571,13 @@ def attach_stationary_intervals(refinement, data, *, cancel=None) -> None:
     quoted, with the drop named.  These guards are the magnetic path's and
     never :func:`profile_interval`'s, which every fit shares.
 
-    **An angle is not profiled here** (WP-2354, ruled by Mike on #1075,
-    2026-12-10).  Its row reads no esd and no interval, a blank and not a
-    wrong number, and the finding names :func:`profile_interval` as the call
-    that computes one.
+    **An angle at such a direction is not profiled here** (WP-2354, ruled by
+    Mike on #1075, 2026-12-10).  Its row reads no esd and no interval, a blank
+    and not a wrong number, and the finding names :func:`profile_interval` as
+    the call that computes one.  An angle that stopped on a flat rotation the
+    caller left free is at no such direction, and keeps its automatic interval
+    under his ruling on #1576
+    (:func:`~rietx.report.magnetic.conditional_angles`), from its half-width.
 
     The ``MOMENT_ANGLE_STATIONARY`` finding is then rebuilt from the rows in
     place, so it quotes the intervals.
@@ -587,6 +591,7 @@ def attach_stationary_intervals(refinement, data, *, cancel=None) -> None:
     not finished keeps ``None``.
     """
     from ..report.magnetic import (
+        conditional_angles,
         flagged_moduli,
         modulus_profile_withheld,
         moment_angle_stationary_diagnostics,
@@ -599,10 +604,15 @@ def attach_stationary_intervals(refinement, data, *, cancel=None) -> None:
     if passed is None:
         return
     rows = {r.path: r for r in result.parameters}
+    # each flagged site's modulus, which steps from its esd, after the angles
+    # a free flat rotation stopped, where one has a half-width to step from
+    # (none means no curvature either, ``_half_widths``)
+    moduli = [m for m in flagged_moduli(passed.paths) if m in rows and rows[m].vary]
+    paths = [p for p in conditional_angles(passed) if p in passed.half_widths] + moduli
     withheld = {}
-    for path in flagged_moduli(passed.paths):
+    for path in paths:
         row = rows.get(path)
-        if row is None or not row.vary:
+        if row is None:
             continue
         try:
             interval = profile_interval(refinement, data, path,
@@ -615,7 +625,7 @@ def attach_stationary_intervals(refinement, data, *, cancel=None) -> None:
             # so this row keeps ``None`` and the finding says none was
             # computed, rather than the finished fit raising
             continue
-        if modulus_profile_withheld(interval):
+        if path in moduli and modulus_profile_withheld(interval):
             withheld[path] = interval
         else:
             row.interval = interval

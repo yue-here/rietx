@@ -560,7 +560,8 @@ def test_a_flagged_modulus_is_quoted_by_its_interval_and_the_drop_under_the_cut(
     kept tilt, which is never shorter than the moment along it.
     """
     a1, a2, m1, m2 = (*SITE_ANGLES, f"{MN1}.dof0", f"{MN2}.dof0")
-    rows = [_row(a1, 1.5708, None), _row(a2, 1.60, None),
+    rows = [_row(a1, 1.5708, None, _interval(a1, 1.5708, 1.56, 1.58)),
+            _row(a2, 1.60, None, _interval(a2, 1.60, 1.50, 1.70)),
             _row(m1, 3.5, 0.0015, _interval(m1, 3.5, 3.497, 3.504)),
             _row(m2, 0.75, 0.0011, _interval(m2, 0.75, 0.62, 0.81, drop=2.1))]
     finding = _message(rows)
@@ -573,9 +574,8 @@ def test_a_flagged_modulus_is_quoted_by_its_interval_and_the_drop_under_the_cut(
     # each modulus keeps its esd on the row, and the finding does not quote it
     assert "0.0011" not in message and "0.0015" not in message
     assert "assumes the angles sit on the direction" in message
-    # the pointer names the angles alone, each quoted by its distance
-    assert f"No profile interval was computed for {a1}, {a2}. On a single" in message
-    assert f"{a2} is 0.0292 rad (1.67 deg) from the direction at 1.5708." in message
+    assert "No profile interval was computed" not in message
+    assert message.count("includes the direction") == 2
     assert "along that direction" not in finding.suggestion
     assert "moduli by its profile interval" in finding.suggestion
     assert "Refinement.profile_interval(data, path)" in finding.suggestion
@@ -597,7 +597,8 @@ def test_a_withheld_modulus_gets_the_lowest_point_and_the_pointer_never_the_esd(
     # the boundary is the cut itself, reached
     assert modulus_profile_withheld(_interval(m2, 0.75, 0.6, 0.8, drop=4.9))
     assert not modulus_profile_withheld(_interval(m2, 0.75, 0.6, 0.8, drop=4.89))
-    rows = [_row(a1, 1.5708, None), _row(a2, 1.60, None),
+    rows = [_row(a1, 1.5708, None, _interval(a1, 1.5708, 1.56, 1.58)),
+            _row(a2, 1.60, None, _interval(a2, 1.60, 1.50, 1.70)),
             _row(m1, 3.5, 0.0015, _interval(m1, 3.5, 3.497, 3.504)),
             _row(m2, 0.75, 0.0123)]
     message = _message(rows, withheld={m2: held}).message
@@ -606,23 +607,27 @@ def test_a_withheld_modulus_gets_the_lowest_point_and_the_pointer_never_the_esd(
     assert "Refit with it started at 0.4321 μ_B before quoting it." in message
     assert "0.0123" not in message and "0.31" not in message and "0.92" not in message
     # withheld is not "none computed": the generic pointer stays off it
-    assert f"No profile interval was computed for {a1}, {a2}. On a single" in message
+    assert "No profile interval was computed" not in message
 
 
 def test_an_unsupported_flagged_site_does_not_read_its_angles_as_a_direction():
     """Condition 1: a ``MOMENT_UNSUPPORTED`` site is one of these sites.
 
     Its modulus is profiled like any other, and the finding quotes it, but
-    with no moment the angle points nowhere the data see, so the finding says
-    its angles give no direction, and says it of that site alone.
+    with no moment the angle points nowhere the data see, so its interval is
+    not read as including or excluding the direction.  The supported site
+    beside it still is.
     """
     a1, a2, m1, m2 = (*SITE_ANGLES, f"{MN1}.dof0", f"{MN2}.dof0")
-    rows = [_row(a1, 1.5708, None), _row(a2, 1.44, None),
+    rows = [_row(a1, 1.5708, None, _interval(a1, 1.5708, 1.56, 1.58)),
+            _row(a2, 1.44, None, _interval(a2, 1.44, 0.58, 2.56)),
             _row(m1, 3.5, 0.0015, _interval(m1, 3.5, 3.497, 3.504)),
             _row(m2, 0.085, 0.038, _interval(m2, 0.085, 0.012, 0.152))]
     message = _message(rows).message
-    assert f"{a2} is 0.1308 rad (7.49 deg) from the direction at 1.5708." in message
-    assert message.count("give no direction") == 1
+    assert message.count("includes the direction") == 1
+    assert "excludes the direction" not in message
+    assert (f"{a2} is 0.1308 rad (7.49 deg) from the direction at 1.5708. Its 95 % "
+            f"profile interval is 0.5800 to 2.5600.") in message
     assert (f"The data do not support the moment of {m2} (MOMENT_UNSUPPORTED), so its "
             f"angles give no direction.") in message
     assert f"{m2} is 0.085 μ_B, with the 95 % profile interval 0.012 to 0.152 μ_B." in message
@@ -639,19 +644,6 @@ def test_a_modulus_without_a_profile_keeps_the_pointer():
             f"fit, Refinement.profile_interval(data, path) computes one.") in message
 
 
-def test_an_angle_with_no_curvature_is_not_sent_to_the_verb():
-    """``profile_interval`` refuses an angle with no half-width, having no
-    scale to step in, so the pointer names the other angle alone."""
-    from rietx.report.magnetic import moment_angle_stationary_diagnostics
-
-    stage = _stage()
-    a1, a2 = SITE_ANGLES
-    del stage.moment_angle_tests[0].half_widths[a2]
-    (finding,) = moment_angle_stationary_diagnostics(
-        stage, [_row(a1, 1.5708, None), _row(a2, 1.6, None)])
-    assert f"No profile interval was computed for {a1}. On a single" in finding.message
-
-
 def test_the_fit_profiles_each_flagged_modulus_and_withholds_on_a_full_cut(monkeypatch):
     """The wiring, on a real fit with the profile stubbed.
 
@@ -659,7 +651,7 @@ def test_the_fit_profiles_each_flagged_modulus_and_withholds_on_a_full_cut(monke
     angles left out and Mn2 unsupported (0.085 ± 0.038 μ_B; macOS arm64),
     each azimuth kept with an esd.  ``attach_stationary_intervals`` profiles
     both moduli and nothing else (condition 4's hook, on the flagged sites
-    only; the angles are the caller's to ask for, WP-2354).  A modulus profile that dropped a full cut is
+    only; these angles are the caller's to ask for, WP-2354).  A modulus profile that dropped a full cut is
     withheld: its row keeps ``interval`` ``None`` and its esd, and the
     finding gives the lowest point.
     """

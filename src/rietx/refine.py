@@ -2042,7 +2042,7 @@ def _flat_rotation_checks(model: CompiledModel, table: ParameterTable,
     out of the list.
 
     Nothing here moves a value, an esd or the covariance: the round stays
-    zeroed, and its moduli are profiled as before.  The record is
+    zeroed, and its profile intervals are computed as before.  The record is
     what ``MOMENT_ANGLE_FLAT_ROTATION`` and the moment's note read.
     """
     from .schemas.results import FlatRotationCheck
@@ -3688,7 +3688,8 @@ class Refinement:
         self._fit_cut: dict[str, float] = {}
         #: whether ``fit`` and ``run_stage`` compute the profile interval of
         #: the modulus of each site with a moment angle the stationary-angle
-        #: test left out of the answer stage's covariance (WP-2060;
+        #: test left out of the answer stage's covariance, and of an angle a
+        #: free flat rotation stopped (WP-2060, WP-2354;
         #: ``parameter_interval.attach_stationary_intervals``).  ``False`` on a
         #: tree the package runs for itself and discards: :meth:`_trial` sets
         #: it, which is also what keeps the interval's own refits from
@@ -6607,7 +6608,7 @@ class Refinement:
 
         A moment angle the fit's covariance left out at a direction the
         symmetry fixes (``MOMENT_ANGLE_STATIONARY``, WP-1929) has no esd and
-        still has an interval, which only this call computes (WP-2354).  It is
+        still has an interval, which the fit leaves to this call (WP-2354).  It is
         two-sided, and it steps from the angle's half-width in
         ``StageResult.moment_angle_tests``: the distance either side at which
         χ², everything else held, rises by χ²_red·f².

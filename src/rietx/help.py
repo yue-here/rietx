@@ -4478,8 +4478,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "test passed that point, so the angle has no error estimate, but it is "
             "not a direction the symmetry fixes. The message names the axis, the "
             "angle to it, the test's statistic and what left the rotation free. "
-            "The moment size's profile interval, and the angle's if you ask for it with "
-            "`Refinement.profile_interval`, are conditional on that choice. The guard's floor and its overlap "
+            "The angle's and the moment size's profile intervals are quoted as "
+            "usual, conditional on that choice. The guard's floor and its overlap "
             "cut were measured on simulated rhombohedral moments (one family) and "
             "are untested beyond it."
         ),

@@ -343,7 +343,7 @@ projects: `gui/CLAUDE.md`, loaded under `gui/`.
   `at_bound` says where it sits, and a refit holding it is the conditional reading. **A column is
   squared only via `statistics.column_rescale`** (WP-1463). A moment angle a Δχ² test puts at a
   symmetry-fixed direction is zeroed **for the covariance alone** (WP-1929; read
-  `covariance_jacobian`); its site's modulus carries a profile interval, never the angle (WP-2354),
+  `covariance_jacobian`); its site's modulus carries a profile interval, the angle's opt-in (WP-2354),
   which costs refits: a trial not built by `_trial` sets `_auto_intervals = False`.
 - **A declared name is a claim, and an absent writer fails no test** (WP-1076). Two shapes: a
   field whose empty state reads as an *answer* (`RefinedParameter.at_bound` was `bool = False`,

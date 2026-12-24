@@ -447,7 +447,7 @@ So is a parameter tied only to fixed ones: a cubic `b` leaves with a fixed `a`, 
 | `RefinedParameter.vary` | `False` on the tied rows, which is how to spot them |
 | `RefinedParameter.at_bound` | `True`, `False`, or `None` where the row was not tested |
 | `RefinedParameter.equations` | the parametric declarations that set the row ([Parametric refinement](parametric.md)), empty where none did, and `None` on a row from before 1.10 |
-| `RefinedParameter.interval` | the profile interval ([Profile interval](#profile-interval)) of a moment's modulus beside an angle the fit left out of its covariance ([Magnetic refinement](magnetic.md#an-angle-at-a-symmetry-direction)), and `None` on every other row, that angle's included |
+| `RefinedParameter.interval` | the profile interval ([Profile interval](#profile-interval)) of a moment's modulus beside an angle the fit left out of its covariance, or of an angle a free flat rotation stopped ([Magnetic refinement](magnetic.md#an-angle-at-a-symmetry-direction)), and `None` on every other row |
 
 A parameter the data said nothing about reports no esd rather than a small one.
 A free parameter can end in a direction the residual does not move at all, such as the centre of a declared peak whose area refined to zero, and there is no variance to report for it.

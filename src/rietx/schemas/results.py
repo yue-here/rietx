@@ -199,7 +199,8 @@ class RefinedParameter(Base):
     interval was computed or none is quoted, never that the row needs none:
     the angle itself, whose ``stderr`` is ``None`` too and whose interval
     ``Refinement.profile_interval`` computes on request (WP-2354, ruled by
-    Mike on #1075, 2026-12-10; a result 1.10 to 1.14 wrote carries it here),
+    Mike on #1075, 2026-12-10; a result 1.10 to 1.14 wrote carries it here, and
+    so does an angle under ``MOMENT_ANGLE_FLAT_ROTATION``),
     any other row, a joint fit (which has no profile verb), a package-internal
     trial, a fit cancelled while its intervals ran, a result stored before the
     field, and a modulus whose profile found the data χ² a whole cut below the fit, which
