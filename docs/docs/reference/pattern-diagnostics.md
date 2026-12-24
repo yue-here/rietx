@@ -90,7 +90,7 @@ That σ²/y stays flat also separates a cutoff from a coverage region: the file'
 
 ## Dead channels
 
-`PatternDiagnostics.dead_channels` lists runs shorter than a cutoff, and gaps of any length that a program filled with one value at or below zero.
+`PatternDiagnostics.dead_channels` lists runs shorter than a cutoff, and longer gaps that a program filled with one value at or below zero.
 Either may sit in the interior or touch an end of the range.
 A run spanning the whole pattern is not judged, because it has no live neighbour to be weighed against.
 A dead or masked detector cell, a gap between detector modules or a channel the electronics dropped has its intensity fall to nothing, and its esd falls with it.

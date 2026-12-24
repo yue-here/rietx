@@ -252,21 +252,30 @@ npm --prefix gui test && npm --prefix gui run check
   warning now names the whole gap. A file with no σ column still gets none.
 
   *Why it was silent.* The level a run is judged against is a rolling 3° median. A gap wider than
-  half of that is most of its own window. A run of one repeated value at or below zero is the fill a
-  program wrote, and knowing that needs no level. So the fill is withheld from the level first, and
-  it does not count towards the 1° limit. No new number. The limit stays for varying counts. Dropping
-  it there too was built and measured: a shadowed detector end that counted 20 honest counts beside
-  20 000 then gave up to 23 warnings, where the check had been silent.
+  half of that is most of its own window. An unbroken run of one value at or below zero is what a
+  program wrote for no reading. Once it is a quarter of the window long it is now withheld from the
+  level first, and its length does not count. The quarter is arithmetic: the median mirrors its data
+  at an end of the range, so a run there fills half the window. The 1° limit stays for every other
+  run. Dropping it there too was built and measured: a shadowed detector that counted 20 honest
+  counts beside 20 000 then gave up to 23 warnings, where the check had been silent.
 
   *Measured.* Planted gaps of 0.3 to 20°, four background shapes, filled with 0 or -1 under a level
   of 130 counts or more: 88 of 88 found at each width with their exact ends. 648 Poisson scans
-  with no gap gave no warning. All 115 bundled files answer as before. A shadowed end that reads
-  mostly zeros is now named too, sometimes as several runs. No real file with a long gap at a small
-  positive σ was found. pyFAI writes σ = 0 there, which already leaves the fit and is reported.
+  with no gap gave no warning. All 115 bundled files answer as before. A shadow so deep that 0.75°
+  in a row reads zero is now named too, in up to 19 pieces where it still counts now and then. Main
+  gives up to 43 pieces for a brighter shadow, which is not fixed here. Nor is a fault found on the
+  way: under 300 counts, a shadow counting 0.1 to 3 a channel changes its pieces when the repair cap
+  (`_DEAD_REPAIR_PASSES`) is doubled, on main too, so that row's tier 1 is in doubt. All positives are planted: no
+  real file with a long gap at a small positive σ was found. pyFAI writes σ = 0 there, which already
+  leaves the fit and is reported. A gap filled with a positive value is still missed.
 
   *Checked blind* (`decision-check`, 2026-12-24): repair the level estimate, a clear call. The checker
-  asked for the shadow measurement that narrowed it. No audit row is dated here:
-  `PATTERN_DEAD_CHANNELS`, its suggestion and the three `DEAD_*` limits still wait for Yue.
+  asked for the shadow measurement that narrowed it. The `generality-review` agent then found the
+  repair cap's evidence untrue for a mostly empty shadow, and its test silent on one. The rule was
+  narrowed to an unbroken run, the evidence states the exception, and the test covers long empty
+  stretches. No audit row is
+  dated here: `PATTERN_DEAD_CHANNELS`, its suggestion and the three `DEAD_*` limits still wait for
+  Yue, and this exception belongs in the first row's evidence when it is written.
 
   *The harm of an empty gap at σ = 1*, in esds of the fit with no gap. Leaving the same points out
   instead moves no cell edge, scale or Biso listed here by more than 5.1 esd with a gap on a peak, or
@@ -281,7 +290,7 @@ npm --prefix gui test && npm --prefix gui run check
   | | 2° | 72 | cell 12 esd, scale 154, Biso 290 |
   | CPD-1a mixture, background 20 counts, no σ | 1° | 16.3 → 16.9 | corundum 1.7 → 33 wt% (weighed: 1.15) |
 
-  The first two spoilt fits also report cell esds 12 to 190 times the clean ones, so they look
+  The first two spoilt fits also report cell esds 12 to 150 times the clean ones, so they look
   poor. The mixture's do not grow that way: its corundum reads 33 ± 5 wt%.
   On the strongest peak a gap of 0.3° drops the phase in the first two. In the mixture Rwp hardly
   moves, no diagnostic names the gap, and it shows only in a plot zoomed on the background.

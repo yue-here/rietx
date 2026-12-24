@@ -421,7 +421,8 @@ AIR_GAIN_CHEBYSHEV_TERMS = 4
 #: the longest run of varying counts :func:`dead_channels` will report
 #: (:data:`CUTOFF_MIN_DEG`), which is what stops a dropout from dragging down
 #: the level that is meant to expose it: at 0.1° steps that is 10 channels
-#: inside a 30-channel median.  A gap filled with one value is withheld first.
+#: inside a 30-channel median.  A longer gap filled with one value at or
+#: below zero is withheld first.
 DEAD_LEVEL_WINDOW_DEG = ENVELOPE_WINDOW_DEG
 
 #: How many times :func:`dead_channels` re-derives which channels to withhold
@@ -430,7 +431,9 @@ DEAD_LEVEL_WINDOW_DEG = ENVELOPE_WINDOW_DEG
 #: dropout this converges on at roughly that many windows; past it the run is
 #: declined by the length test anyway, which is the outcome the cap exists to
 #: reach *cleanly* rather than to avoid.  Not a tuning: on every fixture and
-#: every synthetic measured the mask settles on pass 2 or 3.
+#: every synthetic dead cell measured the mask settles on pass 2 or 3.  A
+#: shadow of 2° or more that still counts about one a channel can need more,
+#: and there the cap can move which pieces are named (WP-2337).
 _DEAD_REPAIR_PASSES = 6
 
 
@@ -581,7 +584,7 @@ class DeadChannelRun(Base):
     It is :class:`SignalCutoff`'s peer.  A collapse of
     :data:`CUTOFF_MIN_DEG` or longer in varying counts is an instrument that
     stopped and belongs to :func:`signal_cutoffs`.  This is anything shorter,
-    or a gap of any length filled with one value, **at either end of the range
+    or a longer gap filled with one value at or below zero, **at either end of the range
     or in the interior** (WP-1415).  A run is judged by its weight-ratio
     signature, not by where it sits, and that signature is
     what tells it apart from a genuine edge cliff (measured on the public D1B
@@ -1183,10 +1186,17 @@ def signal_cutoffs(
             for edge in ("low", "high") if any(c.edge == edge for c in cutoffs)]
 
 
-def _repeated_empty(counts: np.ndarray) -> np.ndarray:
-    """Channels in a run of two or more that hold one same value at or below 0."""
-    same = (counts[1:] == counts[:-1]) & (counts[1:] <= 0.0)
-    return np.append(same, False) | np.append(False, same)
+def _filled_gaps(counts: np.ndarray, width: int) -> np.ndarray:
+    """Channels of each unbroken run of one value at or below zero that is long
+    enough to mislead a median ``width`` channels wide.
+
+    That is a quarter of the window: the median mirrors its data at an end of
+    the range, so a run there is counted twice and fills half of it."""
+    fill = np.zeros(len(counts), bool)
+    for a, b in _runs((counts[1:] == counts[:-1]) & (counts[1:] <= 0.0)):
+        if 4 * (b + 2 - a) >= width:
+            fill[a:b + 2] = True
+    return fill
 
 
 def dead_channels(
@@ -1259,16 +1269,17 @@ def dead_channels(
     rather than declined outright, and a run touching both ends (the whole
     pattern) still has none and is still declined.
 
-    **A gap filled with one value may be any length.  Anything else is
-    declined past ``max_run_deg``.**  The level is a rolling median, and a gap
-    wider than half of ``window_deg`` drags it down.  A program that has no
-    reading for a gap between detector modules writes one value there, 0 or a
-    negative one, and a run of one repeated value at or below zero is known
-    for what it is without a level.  So those channels are withheld from the
-    level before it is first taken, and ``max_run_deg`` counts only the
-    others.  Being withheld is not a finding: the run still has to pass the
-    level and weight tests.  A long low stretch of *varying* counts can be a
-    shadowed detector that counted honestly, and stays declined.
+    **A run of ``max_run_deg`` or longer is declined, unless it is an unbroken
+    run of one value at or below zero.**  The level is a rolling median, and a
+    gap wider than half of ``window_deg`` drags it down.  A program that has
+    no reading for a gap between detector modules writes one value there, 0
+    or a negative one.  Such a run, once it is a quarter of the window long,
+    is withheld from the level before it is first taken, and its length does
+    not count.  It still has to pass the
+    level and weight tests, which is what a stretch of honest zero counts
+    under a low background fails.  A long low stretch with any other reading
+    in it can be a shadowed detector that counted honestly, and stays
+    declined.  So does a gap filled with a positive value.
     """
     tt = np.asarray(two_theta, dtype=np.float64)
     counts = np.asarray(y, dtype=np.float64)
@@ -1316,7 +1327,7 @@ def dead_channels(
     # A window over a gap wider than half of it is mostly gap, so that median
     # never flags the gap.  The fill of a gap is withheld before the first
     # pass, because knowing it needs no level (the docstring says why).
-    fill = _repeated_empty(counts)
+    fill = _filled_gaps(counts, width)
     if fill.all():
         return []                         # nothing live to judge against
     repaired = counts
