@@ -303,6 +303,8 @@ A distance obeys periodic boundary conditions, so the second atom is taken at a 
 Leave the image unnamed and the nearest one is found once, at the coordinates a stage starts from, and kept for that stage.
 Name it whenever an atom may move far enough to change which image is nearest.
 
+Two kinds may read several phases, so they go on `Structure.restraints`: a `LinearRestraint` on a weighted sum, and an `ExpressionRestraint` on [a formula](../guides/restrain.md#restrain-a-formula).
+
 Two one-sided kinds, a tether and an anti-bump, hold a distance within a range.
 They belong to the rigid-body technique, which is provisional by declaration ({ref}`provisional-by-declaration`), and are documented with it.
 

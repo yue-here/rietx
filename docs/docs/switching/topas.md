@@ -162,10 +162,14 @@ print([row.path for row in joint.parameters() if row.path.endswith("vars.b")])
 
 `joint.fit(patterns, plan=plan)` then refines one `b` per pattern and keeps the boron coordinate where it started.
 
-Three things a TOPAS input does have no rietx spelling yet:
+A `penalty` is an `ExpressionRestraint` ([How to restrain a formula](../guides/restrain.md#restrain-a-formula)), in a single fit and in a joint one.
+TOPAS adds the equation to χ² as written, and rietx squares its row.
+So `penalty = ((a - 7.30)/0.002)^2;` becomes `expression="a"`, `target=7.30` and `sigma=0.002`, with `paths={"a": "phases.0.cell.a"}`.
+TOPAS also scales its penalties against the data unless `pen_weight = 1;` fixes that, and rietx's `sigma` is never rescaled.
+
+Two things a TOPAS input does have no rietx spelling yet:
 
 - A command that holds, ties or sets a joint fit's parameters. `hold`, `tie` and `set_values` take a single refinement only. The `turn_off` stage above holds, and one formula variable read by several targets ties them.
-- A restraint or a `penalty` in a joint fit, which refuses soft restraints.
 - `fit_obj`, a term added to the calculated pattern.
 
 An equation over a reflection, such as `th2_offset` written in `Xo` or `lor_fwhm` written in `H` and `Th`, is a peak equation (next section).

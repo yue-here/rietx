@@ -1118,7 +1118,8 @@ def _torsion_row_partials(r_phys, row, it, values, idx, pref, *,
 # reporting
 # ----------------------------------------------------------------------
 def summarise_restraints(compiled: CompiledRestraints | None, values: dict,
-                         weight_scale: float = 1.0):
+                         weight_scale: float = 1.0, *,
+                         held_once: tuple[list[bool], dict] | None = None):
     """A :class:`RestraintReport` of computed-vs-target deviations, or None.
 
     Deviations in units of σ are the headline — an over-tight restraint
@@ -1129,14 +1130,29 @@ def summarise_restraints(compiled: CompiledRestraints | None, values: dict,
     applied: it is what turns the reported S_G into the penalty the fit
     actually minimised, and without it a reader of a result — which carries no
     plan — cannot tell a satisfied restraint from a barely-weighted one.
+
+    ``held_once`` is a joint fit's ``(shared, values0)``.  Its residual holds a
+    restraint ``shared`` flags once, from pattern 0
+    (:func:`~rietx.optimize.least_squares._joint_restraint_layout`), so that
+    restraint is read at ``values0``, pattern 0's, in every pattern's report,
+    and every other one at ``values``.  The two differ only where a shared
+    column decodes differently per pattern: a size coefficient is pattern 0's
+    column times (λ_h/λ_0)^p in pattern h (WP-1131), and at pattern h's value
+    the row would report a deviation nothing held (#1492 review).  The choice
+    is per restraint, since one held once and one each pattern holds may read
+    the same size (WP-1995).
     """
     if compiled is None:
         return None
     from ..schemas.results import RestraintReport, RestraintRow
 
+    shared, values0 = held_once if held_once is not None else ([], values)
+    own = values
+
     rows = []
     chi2 = 0.0
-    for it in compiled.items:
+    for k_item, it in enumerate(compiled.items):
+        values = values0 if shared and shared[k_item] else own
         if isinstance(it, _Plane):
             dist, _ = _plane_geometry_np(it, values)
             for k, dk in enumerate(dist):

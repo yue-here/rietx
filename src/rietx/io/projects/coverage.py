@@ -284,8 +284,9 @@ FEATURES: tuple[Feature, ...] = (
        "ai_closest_N", "ai_radius", "ai_exclude_eq_0", "ai_only_eq_0",
        "box_interaction", "grs_interaction", "no_self_interaction",
        "from_N", "to_N", "qi", "qj", "sites_flatten", "sites_flatten_tol",
-       why="rietx has soft restraints, but a penalty is an arbitrary equation "
-           "over the file's own parameter names and does not translate",
+       why="a penalty is an equation over the file's own parameter names, which "
+           "this reader does not translate; rietx states one as an "
+           "ExpressionRestraint",
        # The bond-length penalty macros, §22.1.9 in version 9 (WP-1530).
        macros=("Anti_Bump", "AI_Anti_Bump", "Parabola_N", "Grs_Interaction",
                "Grs_No_Repulsion", "Grs_BornMayer", "Distance_Restrain",

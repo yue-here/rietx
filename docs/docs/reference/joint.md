@@ -417,7 +417,11 @@ A restraint that reads a per-pattern parameter restrains a different quantity in
 That row is a prior on the pattern's own parameter and pulls against data scaled by the pattern's weight, so it carries `√w_h` like the background penalty: each pattern minimises `w_h·(S_y + S_G)`, whose minimum is the single fit's.
 A `ValueRestraint` on `instrument.zero_shift` restrains every pattern's zero shift.
 A bond under a per-pattern or parametric cell restrains the bond as each pattern's cell gives it.
-A `ValueRestraint` path with a `pattern.<h>.` prefix is refused, because a restraint on one pattern alone is not built.
+An `ExpressionRestraint` follows the same rule: held once when every parameter it reads is shared, and by each pattern when one of them is per-pattern.
+So `max(0, a - 9.40)` on a cell edge that an equation sets holds every pattern's edge near the limit.
+Its formula reads no pattern coordinate.
+`JointRefinement(variables=...)` declares the variables it reads, as it does an equation's.
+A path with a `pattern.<h>.` prefix is refused, because a restraint on one pattern alone is not built.
 
 `PatternResult.restraints` reports each pattern's copy of the structure against every restraint, and `RefinementResult.restraints` mirrors pattern 0's.
 A restraint the pattern holds of its own is read at that pattern's values, and a shared one at pattern 0's, the row the fit held.

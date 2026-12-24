@@ -391,6 +391,7 @@ The rest need the patterns:
 The coefficients are unbounded, unless the basis is `"constant"`, whose one coefficient carries the target's own bounds.
 A sum of terms has no box that holds every pattern's target.
 The default LM driver holds each pattern's target inside its own `min` and `max` at every step instead, as one linear constraint per pattern.
+To hold a target near a limit in every pattern without stopping the fit's steps at it, restrain it with a hinge ([How to restrain a formula](../guides/restrain.md#restrain-a-formula)).
 A target the answer leaves on a bound is named in the `CONSTRAINT_ACTIVE` finding, as `parametric equation '<name>' (<target> bounds)`.
 Each pattern whose target sits on its bound also gets a `FLOOR_HIT` or `BOUND_HIT` warning, with `where` naming that pattern's `pattern.<h>.` path, as a free parameter on its bound does.
 TRF takes no such constraint, and neither does an `"expression"` equation, which is not linear in its variables.

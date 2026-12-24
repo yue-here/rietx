@@ -24,6 +24,7 @@ from rietx.model.forward import compile_model
 from rietx.model.restraints import (
     restraint_partials,
     restraint_residual,
+    summarise_restraints,
 )
 from rietx.params.vector import ParameterTable
 from rietx.schemas.structure import Structure, ValueRestraint
@@ -454,3 +455,19 @@ def test_a_soft_equality_pulls_each_pattern_to_a_refined_mean(ramp):
     edges = [got[f"pattern.{h}.{A0}"] for h in range(len(T))]
     assert max(edges) - min(edges) > 1e-4
     assert got["vars.mu"] == pytest.approx(np.mean(edges), abs=1e-7)
+
+
+def test_each_row_is_reported_at_the_values_the_solve_held_it_at():
+    """One size read by a row held once and by a row each pattern holds.
+
+    A shared size coefficient is λ_h/λ_0 times pattern 0's in pattern h, so the
+    row held once is reported at pattern 0's size and the other at its own."""
+    s = _pair(SEPARATE, restraints=[
+        _row("x", paths={"x": "phases.0.lor_size"}),
+        _row("x + 0*z", paths={"x": "phases.0.lor_size", "z": "instrument.zero_shift"})])
+    model = compile_model(s, _instrument(), _pattern(SEPARATE), mode="rietveld")
+    table = ParameterTable(s, _instrument())
+    at0 = {**table.decode(table.x0()), "phases.0.lor_size": 0.10}
+    at1 = {**at0, "phases.0.lor_size": 0.17}
+    rep = summarise_restraints(model.restraints, at1, held_once=([True, False], at0))
+    assert [r.computed for r in rep.rows] == [0.10, 0.17]

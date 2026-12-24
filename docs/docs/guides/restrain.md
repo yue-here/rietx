@@ -165,6 +165,53 @@ Two cases need care:
   A stage that refines one of those occupancies reports `LINEAR_RESTRAINT_STALE`.
   Rebuild the row from the refined occupancies, or hold them while the row is on.
 
+(guide-restrain-formula)=
+## Restrain a formula
+
+An `ExpressionRestraint` holds the value of a formula near a target.
+Other programs call one a penalty.
+It goes in `Structure.restraints` beside the sums, and its row is √weight × (formula − target) / sigma {eq}`par-expression-restraint`.
+This one is zero while the cell edge stays under 9.40 Å and pulls back above it:
+
+```python
+import rietx as rx
+from rietx.examples import examples_dir
+
+structure = rx.Structure.from_cif(examples_dir() / "fluorapatite.cif")
+structure.restraints = [rx.ExpressionRestraint(
+    expression="max(0, a - 9.40)", paths={"a": "phases.0.cell.a"}, sigma=0.002)]
+```
+
+| Field | What it holds |
+|---|---|
+| `ExpressionRestraint.expression` | the formula, in the grammar of [Expressions](../reference/expressions.md), with angles in radians |
+| `ExpressionRestraint.paths` | each name in the formula, mapped to the parameter it reads; a name left out is a variable declared with `add_variable` |
+| `ExpressionRestraint.target` | the formula's target, 0 by default |
+| `ExpressionRestraint.sigma` | the uncertainty claimed for the formula's value, in its unit |
+| `ExpressionRestraint.weight` | multiplies the row, 1 by default |
+| `ExpressionRestraint.label` | a name for the row; nothing reads it |
+
+The row is squared in the fit, like every restraint here.
+TOPAS's `penalty` adds its equation to χ² as written, so a TOPAS penalty already holds the square.
+Take the square out, and give what it divided by as `sigma`.
+
+A fit refuses the row before its first stage in three cases, naming the row and what to change:
+
+- A name is neither a key of `paths` nor a declared variable.
+- A path is no parameter of the model.
+- The formula or its slope is not finite at the starting values, such as the logarithm of a negative number.
+
+A row whose every parameter the model fixes, such as a cubic cell's α, gives a warning and stays.
+No fit can change it, so it pulls nothing.
+
+A hinge such as `max(0, x)` lets the value pass its edge by a little, since it is soft.
+A smaller `sigma` leaves less.
+Avoid a formula whose slope is infinite where the fit will end, such as `sqrt(max(0, x))`: the fit stops there as `diverged`.
+A parameter of its own takes a hard limit through its `min` and `max`.
+The hinge is for a quantity that has none, such as a cell volume, or a parameter that [an equation sets](../reference/parametric.md) in a joint fit.
+
+Read the row in the report as kind `expression`, keyed by its place in the list, such as `restraints.0`.
+
 ## Make the restraints stiff early and relax them later
 
 The IUCr guidelines {cite}`mccusker1999` give restraints a large weight while a model is approximate, and a smaller one as it improves.
