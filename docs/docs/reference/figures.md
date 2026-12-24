@@ -257,6 +257,9 @@ An atom with more than four drawn bonds joins no ring, which keeps the search fa
 A set within 0.1 Å of one plane is drawn as the convex polygon around it, and any other set as its convex hull.
 An atom the picture does not draw is left out of the face, and the report's `warnings` says how many were.
 
+A phase that states a cell and no atoms, as `rietx.schemas.structure.lebail_scaffold` builds, is drawn as its bare cell.
+The figure's `report.note` says so.
+
 From a structure, the cell is drawn whole or the call raises.
 `max_atoms` bounds the cell's own atoms with their copies on its faces, and a cell past it raises and names its count.
 HKUST-1's cell holds 648, so it needs `max_atoms=648` or more.

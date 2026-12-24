@@ -528,6 +528,16 @@ cut around every residual maximum over 5, as before.  The 5 did not move.  A ban
 list, the satellite search, ``match_tol_deg`` and the indexing validation's
 count (``build_layer0(stands_clear=False)``) are unchanged.
 
+1.36 → 1.37 (WP-2004): ``PAWLEY_OVERLAP_UNRESOLVED`` is removed with
+``rietx.refine.PAWLEY_UNRESOLVED_REL`` (0.3), the relative esd above which it
+named a group of overlapping Pawley reflections.  Every group is now a row of
+``RefinementResult.overlap_groups``, with its summed intensity and the esd of
+the sum, which the code's message alone held.  ``HUMP_TOO_NARROW`` no longer
+runs on an angle-scanned pattern.  Each hump's width in instrument peak widths,
+which it compared with 4, is ``RefinementResult.hump_width_ratios``.  On a
+time-of-flight bank the code and ``HUMP_MIN_WIDTH_MULT`` are unchanged.  No
+fitted number moved.
+
 1.14 → 1.15 (WP-2081, the maintainer's ruling of 2026-11-16): 1.9's
 ``SEQUENTIAL_WIDTH_GROWTH`` is removed with its three thresholds, so a
 series raises no finding about a width that grew.  The width trajectory

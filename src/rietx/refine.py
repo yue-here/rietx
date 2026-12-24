@@ -111,6 +111,7 @@ from .model.origin import (
 )
 from .model.peak_equations import WIDTH_TARGETS
 from .model.profiles.caglioti import (
+    _MIN_GAMMA_G2,
     gaussian_fwhm,
     lorentzian_fwhm,
 )
@@ -234,6 +235,7 @@ from .schemas.results import (
     Identifiability,
     LowAngleResidual,
     MagneticWidthRungs,
+    OverlapGroup,
     PhaseAgreement,
     PhaseTexture,
     Radiation,
@@ -830,9 +832,8 @@ def _pawley_relayout(model: CompiledModel,
     at the default overlap weight, ``PAWLEY_OVERLAP_LAMBDA`` = 0, which
     builds no group rows; only the off-data ridge then binds.  Whether a
     re-solve on a group change alone still pays there is WP-2317's open
-    measurement.  They reach only the report (``PAWLEY_OVERLAP_UNRESOLVED``
-    and ``PawleyBlock.group_sum_stderr``), which reads them as the stage
-    compiled them.  Nor is the layout read again at the re-solve's own
+    measurement.  They reach only ``RefinementResult.overlap_groups``,
+    which reads them as the stage compiled them.  Nor is the layout read again at the re-solve's own
     answer: the stage solves once more and never a third time (R10, ruled
     2026-12-02).
     """
@@ -3505,6 +3506,19 @@ def _refuse_without_atoms(structure: Structure, mode: Mode, verb: str, *,
            "pass mode='pawley', which refines the intensities"))
 
 
+def _draw_without_atoms(model: CompiledModel, structure: Structure) -> None:
+    """Hold |F|² at zero on each Rietveld phase that states a cell and no atoms.
+
+    For the readers that draw a model nobody is fitting: the GUI's preview and
+    a recorded step's curve.  A fit refuses the phase
+    (:func:`_refuse_without_atoms`).  Here it adds nothing to the curve, and its
+    reflections keep their positions, which come from the cell.
+    """
+    for cp, phase in zip(model.phases, structure.phases, strict=True):
+        if cp.mode == "rietveld" and needs_atoms(phase):
+            cp.f2_table = np.zeros(len(cp.reflections), dtype=np.float64)
+
+
 def _snapshot_sinks(*candidates) -> list:
     """The objects a completed stage hands its picture to.
 
@@ -4140,6 +4154,10 @@ class Refinement:
         # this refinement's own head: a branch shares the tree and not the head
         node = tree[self._head_id or "head"]
         fit = tree._fit_behind(node.id)
+        if fitted_without_atoms(node.state.structure, node.state.mode):
+            # a fit made before such a phase was refused measured its
+            # placeholder, which this curve does not draw
+            fit = None
         result, model, table, measured, held = _replay_parts(
             tree, node.id if fit is None else fit.id, data,
             esds=None if fit is None else "all" if covariance else "recorded")
@@ -10892,7 +10910,7 @@ class Refinement:
         if cp.mode != "pawley" or cp.hkl_intensity is None:
             raise ValueError(
                 f"{verb}: phase {self.structure.phases[ip].name!r} was fitted from "
-                f"{'held extracted intensities' if cp.f2_table is not None else 'its structure'}, "
+                f"{'held extracted intensities' if self.structure.phases[ip].intensities == 'extracted' else 'its structure'}, "
                 "so the fit extracted no intensities for it.  Fit it with "
                 "intensities='pawley' first")
         if cp.reflections.satellite_order is not None:
@@ -11508,17 +11526,12 @@ def _guard_diagnostics(guard) -> list[Diagnostic]:
                         "do not report these peak parameters as measured."
                         if finding.detail else
                         # a bank's census is FitReport.tof_unmatched (#1978),
-                        # not the Layer 0 report this sentence names on a scan,
                         # and the width comparison asks the hump question
                         # directly (#1548 round 6)
                         "Add a second phase for a real unindexed line, or "
                         "compare the hump's width in µs with the narrowest "
                         "reflection near it in the pattern. Do not report "
-                        "these peak parameters as measured."
-                        if finding.bank else
-                        "Add a second phase for a real unindexed line, or read "
-                        "the unmatched-peak report in the FitReport's Layer 0. "
-                        "Do not report these peak parameters as measured."),
+                        "these peak parameters as measured."),
         ))
     return out
 
@@ -14201,8 +14214,10 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
         data_support=support,
         air_scatter_chi2_share=_air_scatter_chi2_share(model, values, y_calc, stats),
         roughness_intensity_decrease=_roughness_intensity_decrease(model, values),
+        hump_width_ratios=_hump_width_ratios(model, values),
         low_angle_residual=_low_angle_residual(model, values, y_calc, stats, ticks,
                                                tick_support),
+        overlap_groups=_overlap_group_rows(model),
         absorption=absorption, identifiability=identifiability,
         instrument_at_defaults=_instrument_at_defaults(model, table),
         # Declared, not measured, so it is written here rather than behind the
@@ -14251,7 +14266,6 @@ def _answer_diagnostics(model: CompiledModel, table: ParameterTable,
     """
     out: list[Diagnostic] = []
     if model.pawley is not None:
-        out += _pawley_unresolved_diagnostics(model, structure)
         out += _pawley_off_data_diagnostics(model, structure)
     out += standard_width_diagnostics(structure)
     out += _parent_strain_held_diagnostics(stages, table.free_paths, structure)
@@ -14472,82 +14486,34 @@ def _recorded_pawley_stderr(states: list[ReflectionState],
     return out
 
 
-#: a Pawley overlap group is reported unresolved when *any* member carries a
-#: relative esd above this — that reflection's intensity is not apportioned by
-#: the data even though the group sum is fixed
-PAWLEY_UNRESOLVED_REL = 0.3
+def _overlap_group_rows(model: CompiledModel) -> list[OverlapGroup] | None:
+    """Every group of overlapping Pawley reflections, and what its sum is.
 
-
-def _pawley_unresolved_diagnostics(model: CompiledModel,
-                                   structure: Structure) -> list[Diagnostic]:
-    """Flag overlapped groups whose intensity *split* the data cannot resolve.
-
-    The summed intensity of an overlapped group is determined; its partition is
-    not.  With no restraint row on the split (``PAWLEY_OVERLAP_LAMBDA``, 0 by
-    default since WP-2062) that ambiguity shows as a large or absent
-    per-reflection esd; a caller's weighted rows make it large.  A group is reported when *any* member's relative esd
-    exceeds :data:`PAWLEY_UNRESOLVED_REL` — a reflection the data cannot pin is a
-    confident-wrong-singleton risk even when a stronger neighbour in the same
-    group is well determined, so flagging the whole group is the safe report.
-
-    A group of **two phases' reflections** (``PawleyBlock.cross_groups``,
-    WP-2062) is tested and reported the same way: no restraint splits it, and
-    its members' esds say the data cannot.  A phase's own group that shares
-    a column with a cross group is merged into it, whole or in part, so no
-    reflection is reported twice with two different sums.  A cross group's
-    sum mixes two phases, so its suggestion says it is a datum for neither.
-
-    The message quotes the sum with its esd through the members' covariance
-    (``PawleyBlock.group_sum_stderr``, #1852): the members are
-    anticorrelated, so their esds added in quadrature overstate it.  A sum
-    the data do not determine has no esd, and its suggestion names no datum.
+    Written as :attr:`RefinementResult.overlap_groups`, and per pattern of a
+    joint fit as :attr:`PatternResult.overlap_groups`.  The groups and the
+    esds of their sums are the block's own
+    (:meth:`~rietx.model.forward.PawleyBlock.overlap_groups`,
+    ``PawleyBlock.group_sum_stderr``, #1852), and nothing here judges a group:
+    until WP-2004 an ``info`` diagnostic named each one with a member whose
+    esd passed 30 % of its value, a limit of rietx's own.  ``None`` outside a
+    Pawley fit.
     """
     pb = model.pawley
-    if pb is None or pb.stderr is None or not (pb.groups or pb.cross_groups):
-        return []
-    out: list[Diagnostic] = []
+    if pb is None:
+        return None
     intens = model.pawley_x0()
     groups = pb.overlap_groups()
     sums = pb.group_sum_stderr or [None] * len(groups)
-    for (g, own), sum_esd in zip(groups, sums, strict=True):
-        inten = intens[list(g)]
-        sd = np.asarray(pb.stderr)[list(g)]
-        rel = sd / np.maximum(np.abs(inten), 1e-10)
-        if float(np.max(rel)) < PAWLEY_UNRESOLVED_REL:
-            continue  # every member is pinned by the data — the split is real
-        labels = [_pawley_label(pb, model, structure, gi) for gi in g]
+    out: list[OverlapGroup] = []
+    for (g, _own), esd in zip(groups, sums, strict=True):
         # a lattice-merged column is several reflections (WP-2315)
-        n_refl = sum(len(pb.column_members(gi)) for gi in g)
-        total = float(np.sum(inten))
-        # a split on a direction the covariance discards has no esd (WP-2219)
-        worst = (f"the relative esd of an individual value reaches "
-                 f"{float(np.max(rel)):.0%}." if np.all(np.isfinite(rel))
-                 else "an individual value has no esd.")
-        if sum_esd is None:
-            found = (f"The data do not determine their summed intensity "
-                     f"({total:.4g}) either, and {worst}")
-            action = "Use neither the individual values nor their sum as a datum."
-        else:
-            found = (f"Their summed intensity, {_value_pm_esd(total, sum_esd)}, "
-                     f"is determined, and {worst}")
-            action = ("Use the group's summed intensity as the datum."
-                      if own else
-                      "Quote the group's summed intensity with both phases "
-                      "named: it is a datum for neither phase alone.")
-        out.append(Diagnostic(
-            level="info", code="PAWLEY_OVERLAP_UNRESOLVED", where=labels,
-            message=f"{n_refl} reflections overlap too strongly to split. {found}",
-            suggestion=action,
-        ))
+        members = [m for col in g for m in pb.column_members(col)]
+        out.append(OverlapGroup(
+            hkl=[reflection_label_row(model.phases[ip].reflections.hklm[k])
+                 for ip, k in members],
+            phase_index=[ip for ip, _k in members],
+            intensity=float(np.sum(intens[list(g)])), stderr=esd))
     return out
-
-
-def _value_pm_esd(value: float, esd: float) -> str:
-    """``value ± esd``, the esd to two significant figures and the value
-    rounded at the esd's last digit, so the printed value is never rounded
-    more coarsely than its own esd (a ``.4g`` value is, past 10⁴ esds)."""
-    places = max(0, 1 - math.floor(math.log10(esd)))
-    return f"{value:.{places}f} ± {esd:.{places}f}"
 
 
 def _pawley_off_data_diagnostics(model: CompiledModel,
@@ -14558,8 +14524,7 @@ def _pawley_off_data_diagnostics(model: CompiledModel,
     the list (so a stage can move it onto the data) and ridged toward zero
     (:meth:`CompiledModel.build_pawley_restraint`, WP-1459).  Its reported
     intensity is then the ridge's answer, not the data's, and nothing in the
-    value or its esd says so — the overlap rows' precedent
-    (:func:`_pawley_unresolved_diagnostics`) is to name what the restraint set.
+    value or its esd says so.
     """
     pb = model.pawley
     if pb is None or not pb.off_data:
@@ -17110,6 +17075,44 @@ def _roughness_intensity_decrease(model: CompiledModel,
         model._roughness_factor(positions, values))))
 
 
+def _hump_width_ratios(model: CompiledModel, values: dict[str, float]
+                       ) -> dict[str, float | None] | None:
+    """Each declared hump's FWHM over the instrument's FWHM at its position,
+    keyed by the hump's ``fwhm`` path, or ``None`` on a time-of-flight bank.
+
+    Written as :attr:`RefinementResult.hump_width_ratios`, and per pattern of
+    a joint fit as :attr:`PatternResult.hump_width_ratios`.  Until WP-2004
+    ``HUMP_TOO_NARROW`` compared it with 4 on a scan; nothing here compares it
+    with a bar.  A bank keeps that code, in µs
+    (:func:`~rietx.strategy.staged.check_hump_width`).
+
+    The instrument's width is :meth:`CompiledModel.instrument_fwhm_deg`, U, V,
+    W, X and Y with no phase's size or strain: how narrow a real reflection
+    can be at that angle.  It is a real width only while the Caglioti
+    quadratic Γ_G² = U·tan²θ + V·tanθ + W is not negative.  Where it is,
+    ``gaussian_fwhm`` clamps Γ_G² to ``caglioti._MIN_GAMMA_G2`` (≈ (1e-4°)²)
+    and the total is that floor or a leftover X, Y.  A ratio to it would read
+    as thousands of widths, so such a hump's entry is ``None``;
+    ``RESOLUTION_NOT_POSITIVE`` names the defect.  An instrument with no width
+    at all sits on the same floor and gives ``None`` too.
+    """
+    if _is_tof(model):
+        return None
+    # Ten times the floor's own √: a decade above the numerical floor (1e-4°)
+    # and a decade below the finest real resolution (~1e-2° at a synchrotron).
+    floor = 10.0 * _MIN_GAMMA_G2 ** 0.5
+    ratios: dict[str, float | None] = {}
+    for position, _height, fwhm in model.component_paths:
+        t = math.tan(math.radians(0.5 * values[position]))
+        gaussian_variance = ((values["instrument.profile.u"] * t
+                              + values["instrument.profile.v"]) * t
+                             + values["instrument.profile.w"])
+        gamma = float(model.instrument_fwhm_deg(values[position], values))
+        ratios[fwhm] = (float(values[fwhm]) / gamma
+                        if gaussian_variance >= 0.0 and gamma > floor else None)
+    return ratios
+
+
 def _roughness_regime_diagnostics(model: CompiledModel,
                                   values: dict[str, float]) -> list[Diagnostic]:
     """Fences on where the roughness models are meaningful (WP-0502).
@@ -17416,7 +17419,12 @@ def replay(tree: RefinementTree, node_id: str, data: PatternData) -> RefinementR
     Strictly evaluate-only: it never calls ``lebail_update``, which mutates
     the extracted intensities in place — inspecting a checkpoint must not
     change it.
+
+    A node whose Rietveld model holds a phase that states a cell and no atoms
+    is refused, as :meth:`Refinement.evaluate` refuses it.
     """
+    state = tree[node_id].state
+    _refuse_without_atoms(state.structure, state.mode, "replay()")
     return _replay_parts(tree, node_id, data)[0]
 
 
@@ -17532,6 +17540,7 @@ def _replay_parts(tree: RefinementTree, node_id: str, data: PatternData, *,
     if state.reflections:
         # _restore_lebail skips a phase fitted from its structure (WP-2321)
         _restore_lebail(state.reflections, model)
+    _draw_without_atoms(model, structure)
 
     measured = record = significance = None
     # the model the step's solve ran on, where it can be compiled again: what

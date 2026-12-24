@@ -161,6 +161,7 @@ from .refine import (
     _harmonic_diagnostics,
     _held_scale_phases,
     _hold_diagnostics,
+    _hump_width_ratios,
     _instrument_at_defaults,
     _instrument_held,
     _instrument_width_held_diagnostics,
@@ -178,10 +179,10 @@ from .refine import (
     _occupancy_flag_diagnostics,
     _onto_flat_meridian,
     _origin_diagnostics,
+    _overlap_group_rows,
     _parameter_row,
     _parent_strain_held_diagnostics,
     _pawley_off_data_diagnostics,
-    _pawley_unresolved_diagnostics,
     _peak_columns_flat_at_answer,
     _peak_only_instrument_path,
     _phase_agreement,
@@ -572,9 +573,6 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
                 "are the fit's declarations, read off every stage's "
                 "blocked_by_hold under joint names; the floating-origin hold "
                 "is left to _origin_diagnostics, as the single fit leaves it"),
-    "_pawley_unresolved_diagnostics": (
-        (PATTERN,), "each pattern keeps its own Pawley intensity block "
-                      "and overlap groups (WP-2104)"),
     "_pawley_off_data_diagnostics": (
         (PATTERN,), "a reflection is off one pattern's fitted range, and "
                       "the ridge is that pattern's restraint (WP-2104)"),
@@ -3936,9 +3934,8 @@ class JointRefinement:
                         model.peak_component_prefixes()).items()})
             diags.extend(qpa_diags)
             if model.mode == "pawley":
-                # this pattern's intensity block, its overlap groups and its
-                # ridge (WP-2104): the single fit's two findings, per pattern
-                diags.extend(_pawley_unresolved_diagnostics(model, struct))
+                # this pattern's intensity block and its ridge (WP-2104): the
+                # single fit's finding, per pattern
                 diags.extend(_pawley_off_data_diagnostics(model, struct))
             # specimen absorption, per pattern — each may sit at its own
             # wavelength and geometry, hence its own µR/µt.  The record goes on
@@ -3967,12 +3964,9 @@ class JointRefinement:
             # an instrument stating no geometry has every geometry-specific
             # correction off, per pattern like the line above (WP-2015)
             diags.extend(_geometry_unstated_diagnostics(model))
-            # A declared background peak narrowing toward the resolution is a
-            # disguised Bragg peak here exactly as in a single fit — and the
-            # joint path is the only one that never ran the check.  Per
-            # pattern (each keeps its own background and peaks), reported
-            # through this pattern's diagnostics like everything else the
-            # joint fit measures per pattern (HUMP_TOO_NARROW).
+            # A bank's hump narrowing toward its resolution, per pattern (each
+            # keeps its own background and peaks), reported through this
+            # pattern's diagnostics (HUMP_TOO_NARROW).
             narrow = check_hump_width(table, model)
             if narrow:
                 diags.extend(_guard_diagnostics(
@@ -4043,8 +4037,10 @@ class JointRefinement:
                 air_scatter_chi2_share=_air_scatter_chi2_share(
                     model, values, y_calc, stats),
                 roughness_intensity_decrease=_roughness_intensity_decrease(model, values),
+                hump_width_ratios=_hump_width_ratios(model, values),
                 low_angle_residual=_low_angle_residual(
                     model, values, y_calc, stats, ticks, tick_support),
+                overlap_groups=_overlap_group_rows(model),
                 # per pattern, like the QPA and the absorption record above:
                 # the partition is of *this* pattern's counts, so a joint fit
                 # has one structure R per pattern, not a pooled one

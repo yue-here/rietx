@@ -26,7 +26,7 @@ import pytest
 from rietx.crystallography.cif import structure_from_cif
 from rietx.gui import structure3d as s3
 from rietx.model import compiled
-from rietx.schemas.structure import AnisoU, Atom, Cell, Phase, Structure
+from rietx.schemas.structure import AnisoU, Atom, Cell, Phase, Structure, lebail_scaffold
 from rietx.viz import component, keep, recolour, render_structure, select
 from rietx.viz.figure3d import cut, glyphs, raster, render, vector, views
 from rietx.viz.figure3d import report as rp
@@ -2514,3 +2514,17 @@ def test_the_svg_puts_in_front_what_the_depth_test_does(row, mode):
     ink = (seen >= 0) | (drawn >= 0)
     assert ink.mean() > 0.05
     assert (drawn != seen)[ink].mean() < {"ball": 0.03, "ellipsoid": 0.035}[mode]
+
+
+def test_a_cell_only_phase_renders_as_a_frame_in_the_frames_colour():
+    """A bare cell takes no atom to frame it: the edges fill the picture, and
+    nothing in it is the placeholder carbon's grey (WP-2004)."""
+    figure = render_structure(
+        lebail_scaffold("R -3 c", (4.7591, 4.7591, 12.9918, 90, 90, 120)))
+    assert figure.report.note == "This phase states a cell and no atoms"
+    assert figure.atoms == []
+    drawn = figure.image[figure.image[..., 3] > 0][:, :3].astype(int)
+    drawn = drawn[(drawn < 250).any(axis=-1)]
+    assert len(drawn) > 1000
+    # every inked pixel is orange, red well over blue
+    assert ((drawn[:, 0] - drawn[:, 2]) > 0).all()

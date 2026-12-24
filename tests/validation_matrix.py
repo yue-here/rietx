@@ -2988,8 +2988,8 @@ CLAIMS: tuple[Claim, ...] = (
         "precision to the structural parameters rather than moving them",
         reference="the instrumental FWHM at the peak's own position from "
                   "CompiledModel.instrument_fwhm_deg -- the same function "
-                  "check_hump_width (HUMP_MIN_WIDTH_MULT) "
-                  "measures against, called rather than re-derived, so the two "
+                  "RefinementResult.hump_width_ratios "
+                  "divides by, called rather than re-derived, so the two "
                   "stay equal if a later revision frees the Lorentzian X/Y this "
                   "protocol holds at zero -- and the peak-free arm's own esds.  "
                   "The refined *position* is deliberately NOT referenced to the "
@@ -2998,11 +2998,10 @@ CLAIMS: tuple[Claim, ...] = (
                   "the envelope reads 4.98 deg, and the band here is wide "
                   "enough to say so",
         measured="FWHM 5.607(223) deg against an instrumental 0.00347 deg at "
-                 "4.162 deg -- 1618x, where the guard is 4x and the bar here "
-                 "1000x; Biso(Si) esd falls 6.4x and lambda's 6.3x while "
+                 "4.162 deg -- 1618x, against a bar here of 1000x; Biso(Si) "
+                 "esd falls 6.4x and lambda's 6.3x while "
                  "neither value moves by 0.12 of the wider esd.  1.9.0 read "
                  "5.567(220) at 4.178 deg, 1608x, 6.5x and 6.4x, and 0.11",
-        diagnostics=("!HUMP_TOO_NARROW",),
         features=("extra_components",),
     ),
     Claim(
@@ -3021,10 +3020,10 @@ CLAIMS: tuple[Claim, ...] = (
         measured="the peak moves from 4.16(9) deg / 5.61(22) deg with three "
                  "Chebyshev terms onto the envelope at 5.238(31) deg and "
                  "narrows to 1.92(8) deg with six, while Rwp moves only "
-                 "0.082134 -> 0.076711; zero HIGH_CORRELATION or "
-                 "HUMP_TOO_NARROW in either arm.  1.9.0 read 4.18(9) / "
+                 "0.082134 -> 0.076711; zero HIGH_CORRELATION in either "
+                 "arm.  1.9.0 read 4.18(9) / "
                  "5.57(22), 5.245(32) and 1.94(8), Rwp 0.082503 -> 0.077152",
-        diagnostics=("!HIGH_CORRELATION", "!HUMP_TOO_NARROW"),
+        diagnostics=("!HIGH_CORRELATION",),
         features=("background_curve", "extra_components"),
     ),
     # ---- the measured blank: the same container, scanned empty (WP-1309) ----

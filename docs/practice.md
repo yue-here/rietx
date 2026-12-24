@@ -496,7 +496,8 @@ axes and adds that test: an axis is named when the next trails by more than 10 i
 ## A background peak that narrows onto a line
 
 Surveyed 2026-12-24 for WP-2005, on `HUMP_TOO_NARROW` (a background peak narrower than four
-instrument widths). The question: does a program let the user add a broad background peak, does the
+instrument widths). Since WP-2004 the warning is a time-of-flight bank's alone, and a scan's
+ratio is `RefinementResult.hump_width_ratios`. The question: does a program let the user add a broad background peak, does the
 user set its limits, and does anything warn when its width falls to a sharp line's?
 
 | Program | Broad background peak | Limits | A warning about its width |
@@ -990,8 +991,10 @@ choose between them. Over the 111 ions the table holds bar H⁻, the neutral ato
 at zero angle in the median. Past sinθ/λ = 0.25 Å⁻¹ it is off by 0.5 % in the median and 5.8 % at
 most (V⁵⁺).
 
-rietx takes the neutral atom, as GSAS-II does, and warns. Whether it should refuse instead waits for
-the maintainer (WP-2005). Its suggestion names a tabulated ion only where one
+rietx takes the neutral atom, as GSAS-II, MAUD and SHELXL do, and warns. That stays (settled by
+Claude under Rule 1's last paragraph, 2026-12-24, checked blind): an open input is surfaced, and
+refusing would stop files that are read today. The audit row still needs the maintainer's date
+(WP-2005). Its suggestion names a tabulated ion only where one
 lies between the neutral atom and the ion asked for. Left out in turn, each of the 38 tabulated ions
 with such a neighbour was nearer the neighbour's f₀ than the neutral atom's, over sinθ/λ = 0.1 to
 0.6 Å⁻¹. The next ion *past* it was farther than the neutral atom for 33 ions of 38: Mn²⁺ is nearer
@@ -1220,7 +1223,7 @@ Surveyed 2026-11-27 for WP-2317 (R6). Reflections that coincide in d without bei
 
 | Program | Lattice-forced coincidence | Accidental or near coincidence | Where it acts | Status |
 |---|---|---|---|---|
-| rietx | grouped by position | reflections within 0.5 FWHM (`forward.PAWLEY_OVERLAP_FWHM_FRAC`) are grouped and flagged `PAWLEY_OVERLAP_UNRESOLVED`, each intensity free; the equal-F² restraint row (WP-2315) has weight `forward.PAWLEY_OVERLAP_LAMBDA`, 0 since WP-2062 | Pawley | checked (source) |
+| rietx | grouped by position | reflections within 0.5 FWHM (`forward.PAWLEY_OVERLAP_FWHM_FRAC`) are grouped, each intensity free, and `RefinementResult.overlap_groups` gives each group's sum with its esd; the equal-F² restraint row (WP-2315) has weight `forward.PAWLEY_OVERLAP_LAMBDA`, 0 since WP-2062 | Pawley | checked (source) |
 | GSAS-II 5.8.4 | in 4/m, 4/mmm, 3, 3m1, 31m, 6/m, 6/mmm, 3R, 3mR, m3, m3m: Pawley intensities with equal index sums (h²+k², \|l\| equal etc.) tied equal | only in -1, 2/m and mmm (the `elif` branch): pairs with \|Δd\|/d < 1e-4 tied equal, so a near overlap in a higher class stays free (`GSASIIstrIO.GetPawleyConstr`) | Pawley; a negative-intensity penalty, `Pawley neg wt` 0 by default | checked (source) |
 | TOPAS | none automatic | none automatic; each `I` is a parameter with a default min of 1e-11 (Table 3-1). For structure solution the Pawley A matrix is carried into charge flipping (`out_A_matrix`, `cf_in_A_matrix`, TR v5 §11.1.3, pp.141-142), so the correlations go downstream instead of being split | Pawley | checked (manual) |
 | FullProf | none in extraction: the Le Bail partition gives exactly overlapping reflections the ratio they start with | the `.int` output clusters reflections i, i+1 when T(i+1) − T(i) < ½(Hᵢ + Hᵢ₊₁) × `Rmub`, or within that width and weak (G < `Rmuc` × the cluster sum); defaults `Rmub` 1.0 and `Rmuc` 0.2, "used to control whether two consecutive reflections belongs to a same cluster" (manual PDF p.93) | output for integrated-intensity refinement only (`Jvi` = 11) | checked (manual) |

@@ -39,7 +39,7 @@ DATA = Path(__file__).parent / "data"
 pytestmark = pytest.mark.xdist_group("structure3d-browser")
 
 
-def _serve(tmp_path_factory, cif: str, aniso: bool):
+def _serve(tmp_path_factory, cif: str | None, aniso: bool, structure=None):
     """A GUI over one CIF and any pattern: the viewer draws the model and
     never reads the data."""
     from tests.test_project import _write_xye
@@ -47,7 +47,8 @@ def _serve(tmp_path_factory, cif: str, aniso: bool):
 
     data = _write_xye(tmp_path_factory.mktemp("viewer-data") / "synth.xye", synthesize())
     _, instrument = perturbed_models()
-    structure = structure_from_cif(str(DATA / cif), aniso=aniso)
+    if structure is None:
+        structure = structure_from_cif(str(DATA / cif), aniso=aniso)
     project = rx.Project.create(tmp_path_factory.mktemp("viewer") / "phase.rex",
                                 pattern=data, instrument=instrument,
                                 structure=structure, plan="mccusker_default")
@@ -483,3 +484,31 @@ def test_the_png_is_rendered_again_at_3000_pixels(page, tmp_path):
     image = np.asarray(imread(path), dtype=float)[..., :3]
     assert max(image.shape[:2]) == 3000
     assert _drawn(image) > 0.02
+
+
+@pytest.fixture(scope="module")
+def cell_only_gui(tmp_path_factory):
+    """A cell typed with no atoms, whose one stored atom is a placeholder."""
+    from rietx.schemas.structure import lebail_scaffold
+
+    yield from _serve(tmp_path_factory, None, aniso=False, structure=lebail_scaffold(
+        "R -3 c", (4.7591, 4.7591, 12.9918, 90, 90, 120), name="corundum"))
+
+
+def test_a_cell_only_phase_is_the_bare_cell(browser, cell_only_gui):
+    """The frame alone is drawn, the title line says why, and the view still
+    turns and still takes ellipsoids (WP-2004)."""
+    opened = _open(browser, cell_only_gui)
+    page = next(opened)
+    title = page.locator(".structgraph .gtitle")
+    assert title.inner_text().endswith("This phase states a cell and no atoms")
+    assert page.locator(".structgraph .key button.entry").count() == 0
+    first = _picture(page)
+    assert (first < 0.9).any()
+    page.get_by_title("Look straight down c").click()
+    _settle(page)
+    assert (_picture(page) != first).any()
+    _mode(page, "Ellipsoids")
+    _settle(page)
+    with pytest.raises(StopIteration):
+        next(opened)

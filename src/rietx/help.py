@@ -921,8 +921,9 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "constrain it. Set min and max if you know the fitted range. A declared "
             "term is inert (height 0) until a stage frees it, and nothing "
             "in the package adds one on its own. Freeing position, height and width "
-            "together amounts to a reflection with no cell behind it. `HUMP_TOO_NARROW` "
-            "flags a fitted width near the instrumental resolution."
+            "together amounts to a reflection with no cell behind it. "
+            "`RefinementResult.hump_width_ratios` gives the fitted width in "
+            "instrumental widths."
         ),
         unit="deg 2θ", default=None,
         typical="wherever the diffuse feature sits, for example 14.4 on NIST BT-1",
@@ -950,7 +951,8 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "two kinds treat it differently. A `hump` comes from disorder, so its width "
             "is many times the instrumental resolution, and that breadth makes it a "
             "background term. A fitted width that approaches the resolution is a "
-            "reflection being absorbed, and `HUMP_TOO_NARROW` reports it. A `peak` "
+            "reflection being absorbed; `RefinementResult.hump_width_ratios` says how near "
+            "it is. A `peak` "
             "stands for a real reflection from something that is not one of your "
             "phases, so a sharp width is the point. No width guard fires for a peak. "
             "Its floor exists only because the profile divides by Γ. Each kind has a "
@@ -3821,20 +3823,18 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         ),
     ),
     "HUMP_TOO_NARROW": HelpEntry(
-        title="A background peak has become narrow",
+        title="A bank's background hump is narrow",
         description=(
-            "A declared background peak has narrowed towards the instrumental "
-            "resolution. At that width it is a reflection with no cell or structure "
-            "behind it. A free peak improves Rwp whether or not anything is there. "
-            "Background peaks are for diffuse or amorphous scattering, whose width comes "
-            "from disorder. A real unindexed line needs a second phase. Do not quote the "
-            "peak parameters. On a time-of-flight bank both widths are µs, the "
-            "instrumental one being the bank's peak at the hump's flight time, and a "
-            "hump given no width keeps the 5.0 default, 5 µs there, which this reports "
-            "too. The factor of 4 that decides it was measured on one "
-            "constant-wavelength case and is applied unmeasured on a bank, so compare "
-            "the hump's width with the reflections near it yourself. A bank's "
-            "unmatched peaks are in `FitReport.tof_unmatched`."
+            "On a time-of-flight bank, a declared background hump is narrower than four "
+            "of the bank's instrumental peak widths at its flight time. At that width it "
+            "may be a reflection with no cell or structure behind it. A free hump improves "
+            "Rwp whether or not anything is there. A real unindexed line needs a second "
+            "phase. Both widths are in µs. A hump given no width keeps the 5.0 default, "
+            "read there as 5 µs, and this reports that too. The factor of 4 is applied "
+            "unmeasured on a bank, so compare the hump's width with the reflections near it "
+            "yourself. A bank's unmatched peaks are in `FitReport.tof_unmatched`. An "
+            "angle-scanned pattern gets no such warning: "
+            "`RefinementResult.hump_width_ratios` holds its humps' widths."
         ),
     ),
     "INDEX_ABSTAINED": HelpEntry(
@@ -5086,26 +5086,6 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "a line's tail can carry part of its area onto the data, which then share "
             "in its value. Do not export or use these "
             "intensities. Widen the fitted range if you need them."
-        ),
-    ),
-    "PAWLEY_OVERLAP_UNRESOLVED": HelpEntry(
-        title="Overlapping Pawley reflections cannot be split",
-        description=(
-            "Several reflections overlap so strongly that the data fix their summed "
-            "intensity but not how it divides among them. At least one individual "
-            "intensity has a large relative esd, or none. No restraint sets the split "
-            "by default, so the split shown is wherever the fit stopped. Use the "
-            "summed intensity of the group as the "
-            "datum. Individual values from the group are not measurements. Take "
-            "the sum's esd from the message. The members' esds added in quadrature "
-            "overstate it, because the members are negatively correlated. Where "
-            "the data do not determine the sum either, the message says so, and "
-            "the sum is no datum. Reflections "
-            "whose d-spacings agree in every cell of the space group are refined as one "
-            "intensity instead, and their sums are in ReflectionState.merged_groups. A "
-            "phase with a Stephens strain block, a peak equation, satellites or a "
-            "magnetic component keeps them apart, so they can reach this code there. "
-            "Reflections of two phases at one position are reported too."
         ),
     ),
     "PEAK_POSITION_AT_BOUND": HelpEntry(
@@ -7478,6 +7458,20 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "`patterns[h].roughness_intensity_decrease`."
         ),
     ),
+    "RefinementResult.hump_width_ratios": HelpEntry(
+        title="Width of each background hump",
+        description=(
+            "Each declared background hump's fitted FWHM divided by the instrument's "
+            "FWHM at its position, keyed by the hump's `fwhm` path. Diffuse or amorphous "
+            "scattering is many instrument widths wide. A value near 1 is as sharp as a "
+            "reflection, so the hump may sit on a line of a phase you have not declared. "
+            "No limit is applied, because a real feature can be a few widths wide. An "
+            "entry of `None` means the instrument's width cannot be evaluated at that "
+            "angle. An empty table means no hump is declared. `None` on a time-of-flight "
+            "bank, where `HUMP_TOO_NARROW` reports a narrow hump. A joint fit has one "
+            "table per pattern, on `patterns[h].hump_width_ratios`."
+        ),
+    ),
     "RefinementResult.low_angle_residual": HelpEntry(
         title="Residual below the first reflection",
         description=(
@@ -7493,6 +7487,22 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "`None` when no channel lies below, when no reflection carries intensity, "
             "and on a time-of-flight bank. A joint fit has one per pattern, on "
             "`patterns[h].low_angle_residual`."
+        ),
+    ),
+    "RefinementResult.overlap_groups": HelpEntry(
+        title="Overlapping reflections of a Pawley fit",
+        description=(
+            "Every group of reflections that lie within half a peak width of a neighbour, "
+            "one `OverlapGroup` each. `hkl` and `phase_index` list its reflections. "
+            "`intensity` is their summed intensity and `stderr` the esd of the sum. "
+            "The members' own esds added in quadrature overstate it, because the members "
+            "are negatively correlated. A `stderr` of `None` means the data do not "
+            "determine the sum either. A group of two phases has a sum that belongs to "
+            "neither phase alone. Reflections whose d-spacings agree in every cell of the "
+            "space group are refined as one intensity, and their sums are in "
+            "`ReflectionState.merged_groups`. An empty list means no reflections overlap. "
+            "`None` outside a Pawley fit. A joint fit has one list per pattern, on "
+            "`patterns[h].overlap_groups`."
         ),
     ),
     "RefinementResult.restraints": HelpEntry(
@@ -8203,12 +8213,28 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "the geometry declares no roughness."
         ),
     ),
+    "SeriesEntry.hump_width_ratios": HelpEntry(
+        title="Width of each background hump",
+        description=(
+            "Each declared background hump's fitted width in instrument widths on this "
+            "pattern, copied from its result. A value that falls towards 1 along the "
+            "series is a hump closing onto a line."
+        ),
+    ),
     "SeriesEntry.low_angle_residual": HelpEntry(
         title="Residual below the first reflection",
         description=(
             "How large the misfit is below this pattern's first reflection, set against "
             "the whole pattern's, copied from its result. `None` where no fitted "
             "channel lies there."
+        ),
+    ),
+    "SeriesEntry.overlap_groups": HelpEntry(
+        title="Overlapping reflections of a Pawley fit",
+        description=(
+            "Each group of this pattern's overlapping Pawley reflections with its "
+            "summed intensity and the sum's esd, copied from its result. `None` "
+            "outside a Pawley fit."
         ),
     ),
     "SeriesEntry.magnetic": HelpEntry(

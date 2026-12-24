@@ -2193,6 +2193,30 @@ class LowAngleResidual(Base):
     chi2_ratio: float
 
 
+class OverlapGroup(Base):
+    """Reflections of a Pawley fit too close together to be measured apart.
+
+    One group of :meth:`rietx.model.forward.PawleyBlock.overlap_groups`:
+    neighbours whose centres are within
+    :data:`~rietx.model.forward.PAWLEY_OVERLAP_FWHM_FRAC` of their mean FWHM,
+    of one phase or of several.  ``intensity`` is their summed intensity, in
+    ``ReflectionState.intensity``'s units, and ``stderr`` its esd through the
+    members' covariance (#1852).  The members are negatively correlated, so
+    their own esds added in quadrature overstate it.  ``None`` where the data
+    do not determine the sum, and on every row where no covariance was
+    computed.
+
+    ``hkl`` and ``phase_index`` pair by index, one entry a reflection.  A
+    satellite's row is ``[h, k, l, m]``, :attr:`RefinementResult.tick_hkl`'s
+    spelling.  A group of two phases has a sum that belongs to neither alone.
+    """
+
+    hkl: list[list[int]]
+    phase_index: list[int]
+    intensity: float
+    stderr: float | None = None
+
+
 class PatternResult(Base):
     """One pattern's slice of a joint refinement.
 
@@ -2259,9 +2283,15 @@ class PatternResult(Base):
     air_scatter_chi2_share: float | None = None
     #: this pattern's own :attr:`RefinementResult.roughness_intensity_decrease`
     roughness_intensity_decrease: float | None = None
+    #: this pattern's own :attr:`RefinementResult.hump_width_ratios`, against
+    #: its own instrument (WP-2004); ``for_pattern`` swaps it in.
+    hump_width_ratios: dict[str, float | None] | None = None
     #: this pattern's own :attr:`RefinementResult.low_angle_residual`
     #: (WP-2005); ``for_pattern`` swaps it in.
     low_angle_residual: "LowAngleResidual | None" = None
+    #: this pattern's own :attr:`RefinementResult.overlap_groups`, since each
+    #: pattern has its own Pawley intensities; ``for_pattern`` swaps it in.
+    overlap_groups: list[OverlapGroup] | None = None
     restraints: "RestraintReport | None" = None
     #: this pattern's own R_Bragg/R_F — the partition is of *these* counts
     phase_agreement: list[PhaseAgreement] = Field(default_factory=list)
@@ -3261,6 +3291,18 @@ class RefinementResult(Base):
     #: where no roughness model is declared
     roughness_intensity_decrease: float | None = None
 
+    #: Each declared hump's FWHM over the instrument's FWHM at its position,
+    #: keyed by the hump's ``fwhm`` path (``refine._hump_width_ratios``).  Near
+    #: 1 the hump is as sharp as a reflection.  No threshold reads it: it
+    #: replaces what ``HUMP_TOO_NARROW`` said of an angle-scanned pattern
+    #: (WP-2004, DESIGN-RULES Rule 1).  An entry is ``None`` where the
+    #: instrument's width is not evaluable at that angle, and ``{}`` is no hump
+    #: declared.  ``None`` is "not asked here": a time-of-flight bank, which
+    #: keeps that code, a joint fit (each pattern has its own,
+    #: :attr:`PatternResult.hump_width_ratios`), or a result recorded before
+    #: the field.  One writer: ``refine._build_result``.
+    hump_width_ratios: dict[str, float | None] | None = None
+
     #: The fit's residual over the channels below its first reflection
     #: (:class:`LowAngleResidual`).  No threshold reads it and it asserts no
     #: verdict: it replaces the removed ``LOW_ANGLE_UNMODELLED`` code's number
@@ -3270,6 +3312,19 @@ class RefinementResult(Base):
     #: :attr:`PatternResult.low_angle_residual`), or a result recorded before
     #: the field.  One writer: ``refine._build_result``.
     low_angle_residual: LowAngleResidual | None = None
+
+    #: Every group of overlapping reflections of a Pawley fit
+    #: (:class:`OverlapGroup`), with its summed intensity and the sum's esd.
+    #: No limit chooses among them and none is called unresolved: it replaces
+    #: the removed ``PAWLEY_OVERLAP_UNRESOLVED`` code (WP-2004, DESIGN-RULES
+    #: Rule 1).  Reflections whose d-spacings agree in *every* cell of the
+    #: space group are refined as one intensity and are
+    #: ``ReflectionState.merged_groups``; one is here only beside a neighbour.
+    #: ``[]`` is a Pawley fit whose reflections all stand apart.  ``None`` is
+    #: "not asked here": another mode, a joint fit (each pattern has its own,
+    #: :attr:`PatternResult.overlap_groups`), or a result recorded before the
+    #: field.  One writer: ``refine._build_result``.
+    overlap_groups: list[OverlapGroup] | None = None
 
     # Soft-restraint summary (bond/angle/value deviations, pooled restraint χ²);
     # present only when a phase declared restraints (Rietveld-only), None
@@ -3635,8 +3690,12 @@ class RefinementResult(Base):
         view.qpa = hr.qpa.model_copy(deep=True) if hr.qpa is not None else None
         view.air_scatter_chi2_share = hr.air_scatter_chi2_share
         view.roughness_intensity_decrease = hr.roughness_intensity_decrease
+        view.hump_width_ratios = (None if hr.hump_width_ratios is None else
+                                  dict(hr.hump_width_ratios))
         view.low_angle_residual = (hr.low_angle_residual.model_copy()
                                    if hr.low_angle_residual is not None else None)
+        view.overlap_groups = (None if hr.overlap_groups is None else
+                               [g.model_copy(deep=True) for g in hr.overlap_groups])
         view.absorption = (hr.absorption.model_copy(deep=True)
                            if hr.absorption is not None else None)
         view.restraints = (hr.restraints.model_copy(deep=True)

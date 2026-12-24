@@ -85,7 +85,12 @@ from ..schemas.common import EDIT_CANDIDATE, phase_modes
 from ..schemas.instrument import Instrument
 from ..schemas.plan import PlanSpec, StageSpec
 from ..schemas.results import require_two_theta_grid
-from ..schemas.structure import Structure, is_scaffold_phase, label_segment_fault
+from ..schemas.structure import (
+    Structure,
+    fitted_without_atoms,
+    is_scaffold_phase,
+    label_segment_fault,
+)
 from ..strategy.refit import WARM_REFIT_STAGE, _all_at_once, _collapse, check_staged
 from ..strategy.staged import (
     CLOSING_STAGE_NAME,
@@ -892,6 +897,10 @@ class GuiSession:
             # the atoms another program's file would state
             "has_atoms": not any(map(method_mod.needs_atoms,
                                      p.refinement.structure.phases)),
+            # the phases a Rietveld fit refuses, which add nothing to a
+            # calculated curve and keep their ticks
+            "without_atoms": fitted_without_atoms(p.refinement.structure,
+                                                  p.doc.mode),
             # What the readers repaired or assumed on the read this session
             # holds (WP-1522): the pattern reader's (a reversed scan, dropped
             # rows, a scaled intensity) and the history reader's (a declared
@@ -2426,11 +2435,6 @@ class GuiSession:
                            where=["phase"]) from None
         except ValueError as exc:
             raise GuiError(str(exc), where=["probability"]) from None
-        if is_scaffold_phase(structure.phases[int(phase)]):
-            # said here: the drawing's module imports no schema (WP-1505)
-            built["note"] = ". ".join(x for x in (
-                "This phase states a cell and no atoms; the atom drawn is a "
-                "placeholder", built["note"]) if x)
         # the planar rings ride with the drawing they were found on, for the
         # drawer's "fill planar rings" (WP-1548); a ring is the server's to find
         # as a polyhedron is, and the walk is bounded (rings.MAX_RING_DEGREE)
@@ -5339,7 +5343,7 @@ class GuiSession:
         """One node's calculated curve, for Compare (WP-2211), and its
         difference from the data in esd, drawn under it (WP-2398).
 
-        Through :func:`refine.replay`, which compiles the node's own model at
+        Through :func:`refine.replay`'s recompute, which compiles the node's own model at
         its own values, 2θ range and extracted intensities, so it answers a
         node the working table cannot express. A preview at the node's values
         draws the same curve only for a node with the head's paths, no moved
@@ -5348,11 +5352,12 @@ class GuiSession:
         on the node's 2θ range, which can differ from the head's, so a client
         places it by 2θ. The excluded regions are the project's current ones:
         a node records none of its own, so a region excluded since it ran
-        leaves a gap in its curve.
+        leaves a gap in its curve.  A phase with a cell and no atoms adds
+        nothing to it, as in the preview, where ``replay`` itself refuses.
         """
         import numpy as np
 
-        from ..refine import replay
+        from ..refine import _replay_parts
 
         self._require_idle(writes=False)
         p = self._need_project()
@@ -5361,7 +5366,7 @@ class GuiSession:
         except KeyError as exc:
             raise GuiError(str(exc), code="NOT_FOUND", status=404) from None
         try:
-            res = replay(p.history, node, p.data)
+            res = _replay_parts(p.history, node, p.data)[0]
         except ValueError as exc:
             raise GuiError(str(exc), code="MODEL_REFUSED") from None
         try:
@@ -7821,7 +7826,7 @@ def _named_structure(ref, atoms: dict) -> Structure:
             elif text != stored[j].label:
                 if any(a.label == text for a in stored) \
                         or text in renamed.get(i, {}).values():
-                    raise GuiError(f"Another atom of {ref.structure.phases[i].name} "
+                    raise GuiError(f"Another atom of phase {ref.structure.phases[i].name!r} "
                                    f"is called {text}.", where=where)
                 renamed.setdefault(i, {})[stored[j].label] = text
             atom[key] = text

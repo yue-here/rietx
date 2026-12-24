@@ -936,7 +936,7 @@ def test_an_extracted_phase_is_not_unsupported_and_is_not_held(mode):
     under its predicted peaks and its cell keeps a live gradient: the phase is
     not one the data cannot see, it is one the model can always place.  The
     hold therefore does not fire, and that is the measurement rather than an
-    exception to it — reading it as "absent" is what ``PAWLEY_OVERLAP_UNRESOLVED``
+    exception to it — reading it as "absent" is what ``RefinementResult.overlap_groups``
     and the Le Bail warnings in the protocol are for.
     """
     import rietx as rx

@@ -39,6 +39,7 @@
   import { FALLBACK_FWHM_DEG, type PreviewAnswer, type RangeContext } from "../lib/interactive";
   import { planMode } from "../lib/method";
   import { isShortcutTarget, menuCommands, type Command } from "../lib/palette";
+  import { phasesNamed } from "../lib/paramtree";
   import { peakWindows, widestFwhm } from "../lib/peakwin";
   import { findingCounts, findingWords, followApplied, readDiagnostics, type Applied } from "../lib/report";
   import Splitter from "../panels/Splitter.svelte";
@@ -2036,7 +2037,7 @@
     const wait = !project || wf !== "refine" || !!paramsPanel?.structureWait();
     return names.map((name, i): Command => ({
       id: `spacegroup:${i}`,
-      label: names.length === 1 ? "Change space group…" : `Change space group of ${name}…`,
+      label: names.length === 1 ? "Change space group…" : `Change space group of ${phasesNamed([name])}…`,
       echo: "ref.edit(structure=…)", disabled: wait,
       run: () => { showModelTab("params"); paramsPanel?.changeSpaceGroup(i); } }));
   });
@@ -2456,6 +2457,7 @@
               {protocolError} onprotocol={setProtocol} onreadout={(r) => (reading = r)}
               projectPath={project?.path ?? null} ui={project?.doc?.ui ?? null} onui={saveUi}
               preview={seriesShown ? null : previewAnswer} previewError={seriesShown ? "" : previewError}
+              noAtoms={seriesShown ? [] : project?.without_atoms ?? []}
               oncurves={(c) => { if (!seriesShown) baseCurves = c; }}
               source={seriesShown?.source ?? null}
               zoom={seriesZoom} onzoom={seriesShown ? (z) => (seriesZoom = z) : null}

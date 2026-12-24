@@ -122,8 +122,8 @@ Do not read a hump's position as a d-spacing.
 :::
 
 A hump must be broad.
-One that refines narrower than {{ HUMP_MIN_WIDTH_MULT }} times the instrumental width at its position raises `HUMP_TOO_NARROW`.
-At that width it is a peak with no cell behind it, and its parameters are not quotable.
+`RefinementResult.hump_width_ratios` gives each hump's fitted width divided by the instrumental width at its position.
+A hump about as narrow as the instrument's peaks is a peak with no cell behind it, and its parameters are not quotable.
 An unindexed line needs a second phase, and the report's list of unmatched peaks shows where one is.
 The [humps section](../theory/background.md#explicit-humps) gives the hump's form and the width condition.
 

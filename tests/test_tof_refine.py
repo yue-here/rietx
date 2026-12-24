@@ -2177,14 +2177,13 @@ def test_the_hump_width_guard_runs_on_a_bank_in_microseconds():
 
 def test_a_narrowed_bank_hump_is_not_sent_to_the_scans_layer_0_list():
     """#2016 round 1, item 1: a bank hump with a width under the bar used to get
-    the constant-wavelength suggestion, whose "unmatched-peak report in the
-    FitReport's Layer 0" is empty on a bank (its rows are in ``tof_unmatched``,
-    #1978), so a reader who followed it found nothing.  The bank arm has its own text; the
-    constant-wavelength arm still names Layer 0 (the positive control)."""
+    a scan's suggestion, whose "unmatched-peak report in the FitReport's
+    Layer 0" is empty on a bank (its rows are in ``tof_unmatched``, #1978), so
+    a reader who followed it found nothing.  The bank has its own text, and
+    since WP-2004 a scan has no hump finding at all."""
     from rietx.refine import _guard_diagnostics
     from rietx.strategy.staged import (
         HUMP_MIN_WIDTH_MULT,
-        GuardFinding,
         GuardReport,
         check_hump_width,
     )
@@ -2197,10 +2196,6 @@ def test_a_narrowed_bank_hump_is_not_sent_to_the_scans_layer_0_list():
     assert "narrowed" in diag.message                # a width the fit could move
     assert "Layer 0" not in diag.suggestion
     assert "µs" in diag.suggestion and "second phase" in diag.suggestion
-    scan = GuardFinding.narrow_hump("instrument.extra_components.0.fwhm",
-                                    0.05, 0.1, 30.0)
-    cw, = _guard_diagnostics(GuardReport(narrow_humps=[scan]))
-    assert "Layer 0" in cw.suggestion
 
 
 def test_a_bank_hump_left_at_the_default_width_is_reported():
@@ -2253,18 +2248,15 @@ def test_a_bank_hump_whose_width_the_caller_typed_as_the_default_is_not_called_d
 
 def test_only_the_hump_guard_writes_the_bank_flag():
     """#2016 round 2, item 1: ``GuardFinding.bank`` is ``None`` where no writer
-    computed it (a correlation, a bound), ``True`` on a bank's hump finding and
-    ``False`` on a constant-wavelength one, so a finding that never asked is
-    not read as "not a bank"."""
+    computed it (a correlation, a bound) and ``True`` on a hump finding, which
+    since WP-2004 only a bank gives, so a finding that never asked is not read
+    as "not a bank"."""
     from rietx.strategy.staged import GuardFinding
 
     assert GuardFinding.correlation("a", "b", 0.99).bank is None
     assert GuardFinding.at_bound("phases.0.scale").bank is None
-    cw = GuardFinding.narrow_hump("instrument.extra_components.0.fwhm",
-                                  0.05, 0.1, 30.0)
-    assert cw.bank is False
     us = GuardFinding.narrow_hump("instrument.extra_components.0.fwhm",
-                                  5.0, 70.0, 20000.0, bank=True)
+                                  5.0, 70.0, 20000.0)
     assert us.bank is True
 
 
