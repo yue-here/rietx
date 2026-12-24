@@ -37,7 +37,7 @@ What `annotate=False` leaves out:
 `plot_for_vlm` writes PNG only.
 
 Two figures keep a page of their own.
-`plot_strain_surface` is nearly square, at 6.4 in wide.
+`plot_strain_surface` is 6.4 in wide, since a surface needs a page as tall as it is wide.
 `plot_for_vlm` is 12.8 in wide with four regions, at 140 dpi, because a vision model reads it and scales a larger image down.
 
 A long line wraps to stay on the page, and the rows of `plot_candidates` make room for theirs.
