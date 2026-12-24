@@ -971,14 +971,16 @@ class RestraintRow(Base):
     exactly one is set.  A ``linear`` row (WP-1942) is a structure-level
     ``LinearRestraint``: ``path`` is ``restraints.<index>``, its place in
     ``Structure.restraints``, ``phase_index`` is ``None`` and ``computed`` is
-    Σ c·p.  A planarity restraint gives one row per atom: its
+    Σ c·p.  An ``expression`` row (WP-1995) is a structure-level
+    ``ExpressionRestraint``, keyed the same way, and ``computed`` is its
+    formula's value.  A planarity restraint gives one row per atom: its
     signed distance to the plane (target 0), ``atoms`` listing that atom first
     and then the rest of the plane in restraint order.
     """
 
     phase_index: int | None = None
     kind: Literal["bond", "angle", "value", "tether", "anti_bump", "planarity",
-                  "torsion", "linear"]
+                  "torsion", "linear", "expression"]
     atoms: list[int] | None = None                  # bond (2) / angle (3) / torsion (4) indices
     path: str | None = None                         # value-restraint dot-path
     computed: float                                 # Å (bond), deg (angle), or value
@@ -2413,7 +2415,9 @@ def _bears_on(path: str, globs: tuple[str, ...]) -> bool:
     ``pattern.{h}`` names one pattern of a joint fit as a whole (a bank
     whose misfit or σ is suspect), and every shared number is fitted to its
     points, so it bears on every purpose too: read as no path at all, it
-    read ``info`` under each (#2018)."""
+    read ``info`` under each (#2018).  A space group or a species is a field
+    and no parameter, so no glob names it: it is read as the phase or the
+    site it belongs to, and a phase bears on every purpose."""
     from fnmatch import fnmatchcase
 
     if re.fullmatch(r"pattern\.\d+", path):
@@ -2422,6 +2426,7 @@ def _bears_on(path: str, globs: tuple[str, ...]) -> bool:
         path = path.split(".", 2)[2] if path.count(".") >= 2 else path
     if path.startswith("vars."):
         return True
+    path = path.removesuffix(".space_group").removesuffix(".species")
     depth = path.count(".") + 1
     return any(fnmatchcase(path, g) or fnmatchcase(path, ".".join(g.split(".")[:depth]))
                for g in globs)

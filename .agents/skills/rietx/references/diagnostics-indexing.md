@@ -238,9 +238,7 @@ Six things about that sequence are load-bearing:
    the search's own is `engine_cell`. One lattice? `same_lattice` on `af`.
 
 The reverse direction closes too. A wrong cell leaves peaks no reflection
-explains, so `add_impurity_phase` names `reindex_or_recheck_cell` among its
-`alternatives`. When every such peak pairs with a missing calculated line, the
-geometry's own position errors follow it there. Pick peaks and run
+explains, and `FitReport.unmatched` lists them. Pick peaks and run
 `index_pattern` on the same data: it is the safe first move, because it searches
 under its own shift allowance.
 

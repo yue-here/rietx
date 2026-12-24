@@ -273,6 +273,7 @@ FEATURES: dict[str, Feature] = {
         theory=(
             "parameterisation § Soft restraints",
             "parameterisation § Weighting the restraints",
+            "restraints § A formula",
         ),
     ),
     "primary_extinction": Feature(

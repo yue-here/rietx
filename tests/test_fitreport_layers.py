@@ -262,7 +262,7 @@ def test_the_size_template_quotes_the_width_as_a_crystallite_size():
                                  stderr=1.0, r2=0.1)])
 
     def _rationale(wavelength):
-        actions = suggest_actions([], [trend], [], rwp=0.1, wavelength=wavelength)
+        actions = suggest_actions([], [trend], rwp=0.1, wavelength=wavelength)
         size = [a for a in actions if a.kind == "refine_sample_size_broadening"]
         assert len(size) == 1, [a.kind for a in actions]
         return size[0].rationale
@@ -302,8 +302,8 @@ def test_a_width_at_its_floor_is_not_suggested_to_narrow_lines(
         templates=[TrendTemplate(name=name, coefficient=coefficient,
                                  stderr=0.002, r2=r2)
                    for name, r2 in (("inv_cos_theta", 0.95), ("tan_theta", 0.9))])
-    unfloored = suggest_actions([], [trend], [], rwp=0.1)
-    actions = suggest_actions([], [trend], [], rwp=0.1, widths_at_floor=at_floor)
+    unfloored = suggest_actions([], [trend], rwp=0.1)
+    actions = suggest_actions([], [trend], rwp=0.1, widths_at_floor=at_floor)
     assert {a.kind for a in actions} == expected
     assert {k for a in actions for k in a.alternatives} <= expected
     confidence = {a.kind: a.confidence for a in unfloored}
@@ -347,7 +347,7 @@ def test_a_model_broader_than_the_data_gets_no_size_clause():
         observable="width", n_regions_used=8, misfit_share=0.5, separable=True,
         templates=[TrendTemplate(name="inv_cos_theta", coefficient=-0.5,
                                  stderr=0.002, r2=0.95)])
-    actions = suggest_actions([], [trend], [], rwp=0.1, wavelength=1.5406)
+    actions = suggest_actions([], [trend], rwp=0.1, wavelength=1.5406)
     size = [a for a in actions if a.kind == "refine_sample_size_broadening"]
     assert len(size) == 1
     assert "L ≈" not in size[0].rationale
@@ -449,7 +449,10 @@ def test_injected_scale_error_is_recovered(truth):
     assert "refine_scale" in _kinds(report, active_only=False)
 
 
-def test_injected_impurity_peak_is_suggested_as_a_phase(truth):
+def test_an_injected_impurity_peak_is_listed_and_counted_in_the_summary(truth):
+    """The report says where the line is and names no cause for it: a wrong
+    cell or zero leaves such lines too, and ``add_impurity_phase`` was suggested
+    on 49 of 60 fits with one and no impurity (WP-2004)."""
     structure, ins, data = truth
     tt = np.asarray(data.two_theta)
     y = np.asarray(data.intensity, dtype=float)
@@ -460,7 +463,8 @@ def test_injected_impurity_peak_is_suggested_as_a_phase(truth):
     report = _report_for(structure, ins, doped)
     assert any(u.kind == "unmatched_obs" and abs(u.two_theta - 29.35) < 0.15
                for u in report.unmatched)
-    assert "add_impurity_phase" in _kinds(report, active_only=False)
+    assert report.suggested_actions == []
+    assert "observed peak(s) match no reflection" in report.summary
 
 
 # ----------------------------------------------------------------------
@@ -497,7 +501,7 @@ def test_immature_fit_makes_layer1_abstain():
     assert report.abstained_reason
     assert "abstained" in report.summary
     # no *parameter-level* claims survive abstention
-    assert all(a.kind == "add_impurity_phase" for a in report.suggested_actions)
+    assert report.suggested_actions == []
     assert report.trends == []
     # the model-free layer must still work — that is its whole point
     assert report.rwp > 0.2 and report.regions
@@ -897,46 +901,29 @@ def _doped(data, two_theta=29.35, height=900.0, width=0.06):
                           sigma=data.sigma)
 
 
-def test_wrong_cell_abstained_caps_the_impurity_and_names_the_cell(truth):
+def test_wrong_cell_abstained_lists_the_peaks_and_suggests_no_phase(truth):
     """The WP-1054 headline state: a +0.4 % cell error abstains (correctly)
-    and its displaced peaks read as 32 unmatched lines — before the WP the
-    only surviving action was ``add_impurity_phase`` at 0.9, the phantom-phase
-    invitation an on-haiku consumer quoted verbatim in WP-1053's pilot.  Now
-    the impurity call is capped and names the cell first among its rivals,
-    with the calibration errors after it.  The separate re-index suggestion
-    that led the list is gone (WP-2004, #2456)."""
-    from rietx.report.schemas import IMPURITY_SHIFT_CAP
-
+    and its displaced peaks read as 32 unmatched lines.  The report used to
+    offer ``add_impurity_phase`` for them, the phantom-phase invitation an
+    on-haiku consumer quoted verbatim in WP-1053's pilot.  It lists the peaks
+    and suggests nothing (WP-2004)."""
     structure, ins, data = truth
     perturbed = structure.model_copy(deep=True)
     perturbed.phases[0].cell = rx.Cell.cubic(4.1568 * 1.004)
 
     report = _report_for(perturbed, ins, data)
     assert report.abstained_reason, "a 0.4 % cell error must abstain"
-
-    # Layer-0 evidence is untouched: those peaks *are* unmatched
     strong = [u for u in report.unmatched
               if u.kind == "unmatched_obs" and u.height_over_sigma > 8.0]
     assert len(strong) >= 20, len(strong)
-
-    # the verdict layer: no confident phantom phase, and the whole position
-    # family named beside it
-    assert "reindex_or_recheck_cell" not in [a.kind for a in report.suggested_actions]
-    impurity = report.action("add_impurity_phase")
-    assert impurity.confidence <= IMPURITY_SHIFT_CAP, impurity
-    assert impurity.alternatives == ["reindex_or_recheck_cell",
-                                     "refine_zero_shift",
-                                     "refine_sample_displacement",
-                                     "refine_sample_transparency"]
-    assert f"all {len(strong)} unmatched" in impurity.rationale
-    assert "re-check the cell" in impurity.rationale
+    assert report.suggested_actions == []
 
     _plot_state(perturbed, ins, data, "wp1054_cell_wrong_abstained")
 
 
 @pytest.mark.parametrize("factor", [1.001, 1.004])
 def test_widespread_far_offsets_are_numbers_and_not_a_suggestion(truth, factor):
-    """#2456: ``reindex_or_recheck_cell`` counted regions with an offset past
+    """#2456: a ``reindex_or_recheck_cell`` suggestion counted regions with an offset past
     the validity radius, and fired on right cells (14 of 45 fits, against 5 of
     10 with a wrong one).  The maintainer dropped it on 2026-12-23 (WP-2004).
 
@@ -955,10 +942,16 @@ def test_widespread_far_offsets_are_numbers_and_not_a_suggestion(truth, factor):
     assert "reindex_or_recheck_cell" not in [a.kind for a in report.suggested_actions]
 
 
-def test_abstained_branch_actions_carry_execution_too(truth):
-    """The ``execution`` stamp is on both exits of ``build_report`` (WP-1106) —
-    abstention included, where the actions matter most (WP-1054's point)."""
+def test_abstained_branch_actions_carry_execution_too(truth, monkeypatch):
+    """The ``execution`` stamp is on both exits of ``build_report`` (WP-1106),
+    abstention included.  A texture detection is handed in: a wrong cell alone
+    has suggested nothing since WP-2004."""
+    import rietx.report as report_mod
     from rietx.report.apply import RECIPES
+
+    emit = report_mod.texture_actions
+    monkeypatch.setattr(report_mod, "texture_actions",
+                        lambda *_a, **_kw: emit([_texture()]))
 
     structure, ins, data = truth
     perturbed = structure.model_copy(deep=True)
@@ -969,23 +962,14 @@ def test_abstained_branch_actions_carry_execution_too(truth):
         assert action.execution == RECIPES[action.kind].how, action.kind
 
 
-def test_broad_peak_lobes_cap_impurity():
-    """The broad-peak variant: residual lobes of 0.66°-wide peaks under a
-    0.05° zero error read as unmatched (the 0.08° matching tolerance is tiny
-    against the peak), and pre-WP-1054 they bought ``add_impurity_phase`` at
-    0.7.
-
-    Since WP-1977 each row says it sits unresolved on the flank of a drawn
-    peak (``UnmatchedPeak.flank``), and Layer 2 suggests no impurity phase
-    for such a row.  The rows stay listed.  Layer 2's older guard stays
-    measured on the same rows with the flank evidence taken off: they sit
-    within a fraction of a FWHM of a calculated position, so the call is
-    capped.  The validity failures here are saturated-fit artefacts (4 of 12
-    misfitting regions; the true shift is inside the validity radius of these
-    broad peaks)."""
-    from rietx.report.layer2 import layer0_actions
-    from rietx.report.schemas import IMPURITY_SHIFT_CAP
-
+def test_broad_peak_lobes_are_listed_on_their_flank():
+    """Residual lobes of 0.66°-wide peaks under a 0.05° zero error read as
+    unmatched, since the 0.08° matching tolerance is tiny against the peak.
+    Each row says it sits unresolved on the flank of a drawn peak
+    (``UnmatchedPeak.flank``, WP-1977), and the summary counts them.  The
+    validity failures here are saturated-fit artefacts (4 of 12 misfitting
+    regions; the true shift is inside the validity radius of these broad
+    peaks)."""
     structure, ins, data = _broad_truth(0.6)
     perturbed = ins.model_copy(deep=True)
     perturbed.zero_shift.value = 0.05
@@ -996,105 +980,35 @@ def test_broad_peak_lobes_cap_impurity():
               if u.kind == "unmatched_obs" and u.height_over_sigma > 8.0]
     assert strong, "the residual lobes must still appear as unmatched"
     assert all(u.flank.on_flank for u in strong), strong
-    kinds = [a.kind for a in report.suggested_actions]
-    assert "add_impurity_phase" not in kinds, kinds
-
-    unmeasured = [u.model_copy(update={"flank": None}) for u in report.unmatched]
-    ticks = [t for v in _result_for(structure, perturbed, data)[0].ticks.values()
-             for t in v]
-    impurity = next(a for a in layer0_actions(unmeasured, report.attribution,
-                                              ticks=ticks)
-                    if a.kind == "add_impurity_phase")
-    assert impurity.confidence <= IMPURITY_SHIFT_CAP, impurity
-    assert impurity.alternatives[0] == "reindex_or_recheck_cell", impurity
-    # the record reads the capped call as numbers: present, none foreign
-    from rietx.report.layer2 import unidentified_phase
-    record = unidentified_phase(unmeasured, report.attribution, ticks=ticks)
-    assert record.present and record.n_foreign == 0, record
-    assert record.n_shift_matched >= 1
-    assert record.strongest_two_theta == impurity.two_theta_range[0]
-    # and on the report itself, where the flank rows count for nothing
-    assert report.unidentified_phase.present is False
+    assert "on a drawn flank" in report.summary
 
     _plot_state(structure, perturbed, data, "wp1054_broad_zero_lobes")
 
 
-def test_impurity_no_longer_outranked_by_manufactured_texture(truth):
+def test_a_foreign_line_manufactures_no_texture(truth):
     """A pure impurity injection once leaked into the per-reflection
-    extraction and manufactured a (1,0,1) texture detection at R²=0.66 that
-    outranked the impurity call 0.66 vs 0.40 (measured 2026-08-11; WP-1054
-    then capped the verdict).  WP-1112's area-criterion windows cut the leak
-    at its root — the foreign line at 29.35° no longer falls inside any
-    calculated neighbour's window, and the same injection measures R² ≈ 0.01
-    — so the pin is now the stronger claim: no texture is detected at all
-    and the impurity call stands alone.  The capping verdict layer keeps its
-    own regression in ``test_texture_crosstalk_cap_is_pinned_directly``."""
+    extraction and manufactured a (1,0,1) texture detection at R² 0.66
+    (measured 2026-08-11; WP-1054 capped the suggestion).  The arm now
+    solves for the heights against the whole pattern.  With 1 to 6 foreign
+    lines of 6 to 100σ planted in six measured patterns (144 fits, WP-2004) it
+    detected texture on none, so the cap is gone."""
     structure, ins, data = truth
     doped = _doped(data)
 
     report = _report_for(structure, ins, doped)
-    impurity = report.action("add_impurity_phase")
-    assert impurity.confidence >= 0.4
     kinds = [a.kind for a in report.suggested_actions]
     assert "refine_preferred_orientation" not in kinds
-
     tex = report.texture[0]
     assert not tex.detected
     assert tex.r2 < 0.1        # the manufactured 0.66 is gone at the root
-    assert tex.caveat is None  # nothing to annotate when nothing is detected
 
     _plot_state(structure, ins, doped, "wp1054_impurity_texture")
 
 
-def test_texture_crosstalk_cap_is_pinned_directly():
-    """The verdict layer of WP-1054's third sighting, exercised directly.
-
-    WP-1112's windows cut the end-to-end leak on the injection fixtures
-    around this test, so the coincidence the cap guards — a texture
-    detection beside a strong unmatched observed peak — is constructed here
-    rather than manufactured: the detection cannot outrank the impurity
-    action that likely feeds it, the mechanism is stated in both the action
-    and the analysis, and the evidence itself is preserved untouched."""
-    from rietx.report import _stamped, cap_texture_crosstalk
-    from rietx.report.layer2 import IMPURITY_SIGMA
-    from rietx.report.schemas import (
-        SuggestedAction,
-        TextureAnalysis,
-        UnmatchedPeak,
-    )
-
-    tex = TextureAnalysis(phase_index=0, best_axis=(1, 0, 1),
-                          march_coefficient=0.7, r2=0.66,
-                          n_reflections_used=12, detected=True)
-    actions = [
-        SuggestedAction(kind="add_impurity_phase", confidence=0.4,
-                        rationale="unmatched line at 29.34"),
-        SuggestedAction(kind="refine_preferred_orientation", confidence=0.66,
-                        rationale="texture detected"),
-    ]
-    unmatched = [UnmatchedPeak(two_theta=29.34,
-                               height_over_sigma=IMPURITY_SIGMA + 20.0,
-                               kind="unmatched_obs")]
-    out = cap_texture_crosstalk(actions, [tex], unmatched)
-    po = next(a for a in out if a.kind == "refine_preferred_orientation")
-    imp = next(a for a in out if a.kind == "add_impurity_phase")
-    assert po.confidence == imp.confidence == 0.4
-    # the tie is broken by the order they were emitted in, the impurity first
-    assert [a.kind for a in _stamped(out)] == [
-        "add_impurity_phase", "refine_preferred_orientation"]
-    assert po.alternatives[0] == "add_impurity_phase"
-    assert "manufacture" in po.rationale
-    assert tex.caveat and "manufacture" in tex.caveat
-    assert tex.r2 == 0.66 and tex.best_axis == (1, 0, 1)  # evidence untouched
-
-
-def test_double_injection_keeps_the_impurity_call(truth):
-    """The regression control: a 0.05° zero error *and* a genuine foreign
-    line at 29.34°.  The report abstains and the position evidence is
-    widespread (10 of 14 misfitting regions beyond the radius), yet the
-    foreign line pairs with nothing — nearest missing calculated line 1.18°
-    away, outside the 1.0° pairing window — so the impurity call keeps its
-    full strength, with the cell named as its rival."""
+def test_a_foreign_line_beside_a_zero_error_is_listed_resolved(truth):
+    """A 0.05° zero error *and* a genuine foreign line at 29.35°.  The report
+    abstains, and the line is among the peaks the data resolve from every
+    drawn one."""
     structure, ins, data = truth
     perturbed = ins.model_copy(deep=True)
     perturbed.zero_shift.value = 0.05
@@ -1102,17 +1016,10 @@ def test_double_injection_keeps_the_impurity_call(truth):
 
     report = _report_for(structure, perturbed, doped)
     assert report.abstained_reason
-
-    impurity = report.action("add_impurity_phase")
-    assert impurity.confidence == pytest.approx(0.4, abs=1e-6), impurity
-    assert "29.34" in impurity.rationale     # the genuine line, named
-    assert impurity.alternatives == ["reindex_or_recheck_cell"]
-    kinds = [a.kind for a in report.suggested_actions]
-    # no manufactured texture arises to cap: the WP-1112 windows cut the
-    # extraction leak at its root (the test above measures it)
-    assert "refine_preferred_orientation" not in kinds
-
-    _plot_state(structure, perturbed, doped, "wp1054_double_injection")
+    near = [u for u in report.unmatched if u.kind == "unmatched_obs"
+            and abs(u.two_theta - 29.35) < 0.15]
+    assert near and not any(u.flank.on_flank for u in near), near
+    assert report.suggested_actions == []
 
 
 # ----------------------------------------------------------------------
@@ -1519,56 +1426,6 @@ _OFFSETS = ["refine_capillary_offset_along_beam",
             "refine_capillary_offset_across_beam"]
 
 
-@pytest.mark.parametrize("kind, radius, rivals", [
-    ("unstated", None, []),
-    ("bragg_brentano", 217.5, _FLAT_PLATE),
-    ("debye_scherrer", 200.0, _OFFSETS),
-    ("debye_scherrer", None, _OFFSETS),
-    ("flat_plate_transmission", None, []),
-])
-def test_wrong_cell_alternatives_belong_to_the_geometry(truth, kind, radius,
-                                                        rivals):
-    """The capped impurity call lists the cell and the calibration errors a
-    wrong cell could be mistaken for.  Before WP-2004 it named
-    ``refine_sample_displacement`` on every geometry, though the table
-    force-fixes it outside ``bragg_brentano``.
-
-    Read off a whole report, on the abstained branch (a 0.4 % cell error), and
-    through ``suggest_actions``, the other branch's caller.  Each named kind
-    is then freed on a real table.  The capillary with no radius is the one
-    state where it cannot be: the offset is still a possible cause there, and
-    ``CAPILLARY_OFFSET_UNAVAILABLE`` names the field that opens it.
-    """
-    from rietx.params.vector import ParameterTable
-    from rietx.report.layer2 import _POSITION_ACTIONS_BY_GEOMETRY, suggest_actions
-    from rietx.schemas.instrument import Geometry
-
-    structure, ins, data = truth
-    perturbed = structure.model_copy(deep=True)
-    perturbed.phases[0].cell = rx.Cell.cubic(4.1568 * 1.004)
-    ins = ins.model_copy(deep=True)
-    # the axial apertures stay the simulation's, so the cell is the only error
-    ins.geometry = Geometry(kind=kind, goniometer_radius_mm=radius,
-                            axial_sl=ins.geometry.axial_sl,
-                            axial_hl=ins.geometry.axial_hl)
-    expected = ["refine_zero_shift", *rivals]
-
-    report = _report_for(perturbed, ins, data)
-    assert report.abstained_reason
-    mature = suggest_actions(report.attribution, [], report.unmatched, rwp=0.1,
-                             geometry=kind)
-    for actions in (report.suggested_actions, mature):
-        by_kind = {a.kind: a for a in actions}
-        assert by_kind["add_impurity_phase"].alternatives == [
-            "reindex_or_recheck_cell", *expected]
-
-    paths = dict(_POSITION_ACTIONS_BY_GEOMETRY[kind].values())
-    table = ParameterTable(perturbed, ins)
-    freed = [k for k in expected if table.set_vary([paths[k]], True)]
-    held = _OFFSETS if kind == "debye_scherrer" and radius is None else []
-    assert freed == [k for k in expected if k not in held]
-
-
 def test_exchange_candidate_families_are_pinned():
     """The scan's family list and null table are protocol, not tuning: a
     session that widens them changes what every report can say, so both are
@@ -1627,6 +1484,28 @@ def test_final_jacobian_is_undamped(truth):
     assert outcome.jac is not None
     assert np.allclose(outcome.jac, fresh, rtol=1e-12, atol=0.0), (
         np.max(np.abs(outcome.jac - fresh)))
+
+
+def test_the_exchange_floor_names_no_partner_that_supplies_nothing(truth, monkeypatch):
+    """``EXCHANGE_MIN_LOADING`` decides who may be named a partner.  With no
+    floor a zero shift is the partner of a Biso it supplies next to nothing
+    of (WP-2004).  A floor three times lower or higher names the same ones."""
+    from rietx.optimize import identifiability
+
+    structure, ins, data = truth
+    start = ins.model_copy(deep=True)
+    start.geometry.sample_displacement.value = -0.02
+    named = {}
+    for floor in (0.0, 0.015, 0.05, 0.15):
+        monkeypatch.setattr(identifiability, "EXCHANGE_MIN_LOADING", floor)
+        ref = rx.Refinement(structure, start, history=False)
+        ref.fit(data, plan="mccusker_default")
+        evidence = ref.report().identifiability
+        named[floor] = {r.held: r.partner for r in evidence.exchanges if r.partner}
+    assert named[0.05] and named[0.015] == named[0.05] == named[0.15]
+    spurious = set(named[0.0]) - set(named[0.05])
+    assert spurious and not any("geometry" in held or "zero" in held
+                                for held in spurious), spurious
 
 
 def test_e2_converged_report_carries_the_exchange(truth):
@@ -2009,49 +1888,3 @@ def test_building_a_report_performs_no_fits(monkeypatch, displaced):
     report = ref.report()
     assert report.identifiability is not None      # it did build the section
     assert report.summary
-
-
-# -- FitReport.unidentified_phase (WP-1942, #349) ---------------------------
-
-
-def _layer0_impurity(report, result):
-    """The add_impurity_phase action layer0_actions gives on the report's own
-    inputs, or None: the surface the record must agree with."""
-    from rietx.report.layer2 import layer0_actions
-
-    ticks = [t for v in result.ticks.values() for t in v]
-    return next((a for a in layer0_actions(report.unmatched, report.attribution,
-                                           ticks=ticks)
-                 if a.kind == "add_impurity_phase"), None)
-
-
-def test_unidentified_phase_agrees_with_layer0_where_the_impurity_fires(truth):
-    structure, ins, data = truth
-    doped = _doped(data)
-    result, model, values = _result_for(structure, ins, doped)
-    report = build_report(result, model=model, values=values, instrument=ins,
-                          structure=structure)
-    record = report.unidentified_phase
-    action = _layer0_impurity(report, result)
-    assert action is not None and record.present
-    assert record.n_foreign >= 1
-    assert record.strongest_two_theta == action.two_theta_range[0]
-    assert abs(record.strongest_two_theta - 29.35) < 0.15
-    assert f"{record.n_foreign} observed peak(s)" in action.rationale
-    assert report.action("add_impurity_phase").two_theta_range[0] == \
-        record.strongest_two_theta
-
-
-def test_unidentified_phase_is_absent_where_the_impurity_does_not_fire(truth):
-    structure, ins, data = truth
-    result, model, values = _result_for(structure, ins, data)
-    report = build_report(result, model=model, values=values, instrument=ins,
-                          structure=structure)
-    assert _layer0_impurity(report, result) is None
-    assert "add_impurity_phase" not in _kinds(report, active_only=False)
-    record = report.unidentified_phase
-    assert record is not None and not record.present
-    assert (record.n_foreign, record.n_shift_matched) == (0, 0)
-    assert record.strongest_two_theta is None
-    # without the model the pass never runs: absent, not "no phase"
-    assert build_report(result).unidentified_phase is None

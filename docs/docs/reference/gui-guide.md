@@ -228,6 +228,7 @@ top. The curve is drawn at the working values, the ones the next run starts
 from.
 
 The shaded band is where the curve may move when the free parameters refine.
+A Pawley fit has [its own band](derived.md#pawley-band).
 It is the curve's esd at each channel, taken through the whole covariance of
 every free parameter: equation {eq}`est-derived` of
 [Esds of derived quantities](../theory/esds.md#esds-of-derived-quantities),

@@ -121,6 +121,85 @@ def test_a_stated_multiplicity_the_coordinates_cannot_reach_is_named(tmp_path):
     assert "file 6, computed 12" in d.message
 
 
+def test_a_column_of_site_symmetry_orders_disagrees_with_nothing(tmp_path):
+    """SHELXL-97 wrote the order of the site symmetry under this tag: 3 for Fe on
+    4c, 2 for O on 6e and 1 for a general site, where 12 operations give the
+    multiplicities 4, 6 and 12."""
+    phase, found = _read(tmp_path, _cif([FE, O_EXACT, ("O2", *O_FAR[1:])],
+                                        {MULT: ["3", "2", "1"]}))
+    assert [_multiplicity(phase, k) for k in ("Fe1", "O1", "O2")] == [4, 6, 12]
+    assert not [d for d in found if "MULTIPLICITY" in d.code or "SNAPPED" in d.code]
+
+
+@pytest.mark.parametrize("stated, named", [
+    (["3", "4", "1"], ["O1"]),      # one site the column has wrong
+    (["3", "2", "."], ["Fe1", "O1"]),   # no general site: the numbers could be either
+])
+def test_a_column_that_is_not_the_orders_throughout_is_still_named(
+        tmp_path, stated, named):
+    _, found = _read(tmp_path, _cif([FE, O_EXACT, ("O2", *O_FAR[1:])],
+                                    {MULT: stated}))
+    [d] = [d for d in found if d.code == "CIF_SITE_MULTIPLICITY_DISAGREES"]
+    assert all(f"{label}" in d.message for label in named)
+
+
+def test_a_wyckoff_number_is_never_read_as_an_order(tmp_path):
+    """``2a`` and ``1a`` count positions, so the relation is not looked for there."""
+    wy = "_atom_site_Wyckoff_symbol"
+    _, found = _read(tmp_path, _cif([FE, O_EXACT, ("O2", *O_FAR[1:])],
+                                    {wy: ["3c", "2e", "1f"]}))
+    assert "CIF_SITE_MULTIPLICITY_DISAGREES" in [d.code for d in found]
+
+
+def _printed_special_positions(rng, count=60):
+    """``(sg, exact, printed)``: special positions of settings whose operations
+    reach the most a row can, printed to three decimals."""
+    from rietx.crystallography.symmetry import _group_arrays, group_key
+
+    for symbol in ("R -3 c:H", "P 63/m m c", "F d -3 m:2", "I a -3 d", "P 4/n m m:2",
+                   "R -3 c:R", "P 3 2 1", "C 1 2/c 1"):
+        sg = get_spacegroup(symbol)
+        _, rot, tran = _group_arrays(group_key(sg))
+        for _ in range(count):
+            p = rng.random(3)
+            op = int(rng.integers(1, len(rot)))
+            for _ in range(80):        # the point one operation leaves in place
+                image = rot[op] @ p + tran[op]
+                p = (p + image - np.round(image - p)) / 2
+            image = rot[op] @ p + tran[op]
+            if np.abs(image - p - np.round(image - p)).max() < 1e-9:
+                yield sg, rot, tran, p % 1.0, np.round(p % 1.0, 3)
+
+
+def test_the_snap_covers_what_three_decimals_can_move_a_site():
+    """:data:`CIF_STATED_MULTIPLICITY_SNAP_TOL`'s arithmetic: each coordinate is off
+    by at most 5e-4, so an operation that keeps the exact site moves the printed one
+    by at most 1e-3 along an axis, and some printed sites need all of it."""
+    from rietx.crystallography.cif import CIF_STATED_MULTIPLICITY_SNAP_TOL
+
+    need = []
+    for _, rot, tran, exact, printed in _printed_special_positions(
+            np.random.default_rng(2006)):
+        def gap(x, rot=rot, tran=tran):
+            d = rot @ x + tran - x
+            return np.abs(d - np.round(d)).max(axis=1)
+        need.append(gap(printed)[gap(exact) < 1e-8].max())
+    assert len(need) > 100
+    assert max(need) == pytest.approx(CIF_STATED_MULTIPLICITY_SNAP_TOL, abs=1e-9)
+
+
+def test_a_site_one_operation_moves_by_the_whole_bar_is_snapped(tmp_path):
+    """x + y = 1.501, both rounded up: 1e-3 from 6e, the far edge of the bar.  At
+    1.502 no printing to three decimals explains it."""
+    at = ("O1", "O", "0.6875", "0.8135", "0.2500")
+    phase, found = _read(tmp_path, _cif([FE, at], {MULT: ["4", "6"]}))
+    assert _multiplicity(phase, "O1") == 6
+    assert "SITE_SNAPPED_TO_SPECIAL_POSITION" in [d.code for d in found]
+    past = ("O1", "O", "0.6880", "0.8140", "0.2500")
+    _, found = _read(tmp_path, _cif([FE, past], {MULT: ["4", "6"]}))
+    assert "SITE_SNAPPED_TO_SPECIAL_POSITION" not in [d.code for d in found]
+
+
 # ------------------------------------------------------ a stated zero is a value
 
 
