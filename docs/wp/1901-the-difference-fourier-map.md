@@ -120,7 +120,7 @@ draws the observed and the difference map and lists each peak with the nearest a
 - *The panel:* issue #653 asked for the maps in the structure viewer, and this file said to file that
   work at the close. It is WP-2423. Issue #653 stays open for it.
 - *Issue #1424 stays open.* It belongs to the magnetic solver, and nothing here touches it.
-- *No code review and no suite.* This close changes only documents.
+- *No code review and no slow suite.* This close is PR #2617, and it changes only documents.
 - *Next:* nothing here.
 
 ### 2026-12-23 — review round on PR #2134: ordered lists, a short print, the grid on three families
