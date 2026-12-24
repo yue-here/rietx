@@ -114,7 +114,7 @@ from .model.profiles.caglioti import (
     gaussian_fwhm,
     lorentzian_fwhm,
 )
-from .model.restraints import summarise_restraints
+from .model.restraints import _Formula, summarise_restraints
 from .model.rows import layout as row_layout
 from .optimize import lapack
 from .optimize.cancel import RefinementCancelled
@@ -155,6 +155,7 @@ from .optimize.statistics import (
     residual_is_noise,
     structure_r_factors,
 )
+from .params.expression import Expression, reading, variable_remedy
 from .params.multi import _unscoped
 from .params.vector import (
     _ROTATION_PATH,
@@ -249,8 +250,11 @@ from .schemas.results import (
 )
 from .schemas.sequential import _rejected
 from .schemas.structure import (
+    ExpressionRestraint,
+    LinearRestraint,
     Phase,
     Structure,
+    ValueRestraint,
     fitted_without_atoms,
     is_scaffold_phase,
     needs_atoms,
@@ -589,6 +593,103 @@ def _refined_y(answer: dict[str, float], start: dict[str, float],
         or INSTRUMENT_Y in table.moving_paths)
 
 
+def _names_entries(structure: Structure) -> bool:
+    """Whether a restraint of ``structure`` names entries by dot-path."""
+    return bool(structure.restraints) or any(
+        isinstance(r, ValueRestraint) for p in structure.phases for r in p.restraints)
+
+
+def _refuse_unreadable_rows(structure: Structure, table: ParameterTable,
+                            pmodes: "Sequence[Mode]", pattern: int | None = None
+                            ) -> None:
+    """Refuse a restraint on named entries that this fit cannot evaluate (WP-1995).
+
+    Asked of the whole run before it starts, for the three kinds that name
+    entries by path: a phase's ``ValueRestraint`` rows and the structure's
+    ``LinearRestraint`` and ``ExpressionRestraint`` rows.  A name the table
+    does not hold raises here, where it raised inside the first stage.  A
+    formula raises too where its value or a slope is not finite at the start,
+    naming what it read.  A row of any of the three that reads only values the
+    model fixes is a constant no fit can change: it warns and is kept, as a
+    restraint inside a rigid body's fixed geometry is, since one script may
+    carry it through a cubic parent and its lower-symmetry child.  ``pattern``
+    is the pattern of a joint fit the ``table`` belongs to.
+    """
+    of = "" if pattern is None else f" in pattern {pattern}"
+    known = table._paths
+
+    def refuse_unknown(what: str, path: str, name: str | None = None) -> None:
+        if path in known:
+            return
+        if name is not None and path == f"{VAR_PREFIX}{name}":
+            declared = [p[len(VAR_PREFIX):] for p in known if is_variable_path(p)]
+            hint = did_you_mean(name, declared)
+            raise ValueError(
+                f"{what} reads {name!r}, which is no declared variable{of} and "
+                f"no key of its paths; declare the variable {name!r}, or give the "
+                f"parameter it stands for, paths={{{name!r}: 'phases.0.cell.a'}} "
+                "for example"
+                + ("" if pattern is None else
+                   "; a restraint reads no pattern coordinate")
+                + (f"; {hint}" if hint else ""))
+        hint = did_you_mean(path, known)
+        scoped = (" A joint fit restrains each pattern's own copy of an "
+                  "unscoped path, and a restraint on one pattern alone (a "
+                  "pattern.N. path) is not built." if path.startswith("pattern.")
+                  else "")
+        raise ValueError(
+            f"{what} names {path}, which this fit's parameter table does not "
+            f"hold{of}; name an entry path (Refinement.parameters() lists them)"
+            + (f"; {hint}" if hint else "") + scoped)
+
+    rows: list[tuple[str, list[str]]] = []
+    formulas = []
+    for phase, pm in zip(structure.phases, pmodes, strict=True):
+        for k, r in enumerate(phase.restraints if pm == "rietveld" else ()):
+            if isinstance(r, ValueRestraint):
+                what = f"value restraint {k} of phase {phase.name!r}"
+                refuse_unknown(what, r.path)
+                rows.append((what, [r.path]))
+    for k, r in enumerate(structure.restraints):
+        what = f"{r._kind} restraint {k}"
+        if isinstance(r, ExpressionRestraint):
+            what += f", {r.expression!r},"
+            for name, path in r._name_paths().items():
+                refuse_unknown(what, path, name)
+            formulas.append((what, r))
+        else:
+            for path in r._pulled_paths():
+                refuse_unknown(what, path)
+        rows.append((what, r._pulled_paths()))
+    reach = table.entry_reach()
+    movable = {p for e in table.entries if not e.locked and e.tie is None
+               for p in (e.path, *reach.get(e.path, ()))}
+    for what, paths in rows:
+        if movable.isdisjoint(paths):
+            warnings.warn(
+                f"{what} reads only values the model fixes{of} ("
+                + ", ".join(dict.fromkeys(paths))
+                + "), so no fit can change it; it is kept and reported, and "
+                "pulls nothing", UserWarning, stacklevel=3)
+    if not formulas:
+        return
+    values = table.decode(table.x0())
+    for what, r in formulas:
+        named = r._name_paths()
+        at = {n: float(values[p]) for n, p in named.items()}
+        f, slopes = Expression(r.expression).gradient(at, tuple(at))
+        steep = [n for n, g in zip(at, slopes, strict=True) if not np.isfinite(g)]
+        if np.isfinite(f) and not steep:
+            continue
+        where = ", ".join(f"{n} = {v:g}" for n, v in at.items())
+        raise ValueError(
+            f"{what} has "
+            + (f"the value {float(f):g}" if not np.isfinite(f) else
+               f"no finite slope in {', '.join(steep)}")
+            + f" where the fit starts{of} ({where}); start from values where it "
+            "is defined, or write a formula that is defined there")
+
+
 def _refuse_rows_on_held_values(structure: Structure, table: ParameterTable,
                                 pmodes: "Sequence[Mode]", stages: "Sequence[Stage]"
                                 ) -> None:
@@ -616,9 +717,7 @@ def _refuse_rows_on_held_values(structure: Structure, table: ParameterTable,
     for k, r in enumerate(structure.restraints):
         if not r.weight > 0.0:
             continue
-        for path, c in r.terms:
-            if c == 0.0:
-                continue
+        for path in r._pulled_paths():
             sources = [s for s, moved in reach.items() if s != path and path in moved
                        ] or [path]
             fixed = [s for s in sources if mode_fixed_column(reach.get(s, [s]), pmodes)]
@@ -629,7 +728,7 @@ def _refuse_rows_on_held_values(structure: Structure, table: ParameterTable,
             ip = int(_PHASE_PATH.match(held[0]).group(1))
             phase = structure.phases[ip]
             raise ValueError(
-                f"linear restraint {k} names {path}, which this fit holds where "
+                f"{r._kind} restraint {k} names {path}, which this fit holds where "
                 f"it was given: phase {ip} ({phase.name!r}) has "
                 f"intensities={phase.intensities!r}, so its intensities do not "
                 f"come from its structure, and the row would pull the other "
@@ -1120,7 +1219,7 @@ def _lineless_phases(model: CompiledModel) -> set[int]:
 
 def _restrained_scale_phases(model: CompiledModel,
                              table: ParameterTable) -> set[int]:
-    """The phases whose ``scale`` a caller's ``ValueRestraint`` or ``LinearRestraint`` pulls: its row
+    """The phases whose ``scale`` a caller's restraint on named entries pulls: its row
     gives the scale a column even with no line in range, so the WP-1958 hold
     leaves that scale to the restraint (its fraction stays absent all the
     same, the value being the caller's target and not the data's).
@@ -1131,7 +1230,9 @@ def _restrained_scale_phases(model: CompiledModel,
     restraint **reaches** the scales a variable drives as well as the one it
     names, so its path is read through ``ParameterTable.entry_reach``, never
     literally: a restraint on ``vars.s`` with ``phases.1.scale`` tied to it
-    restrains phase 1's scale.
+    restrains phase 1's scale.  A formula (WP-1995) pulls what its slope at the
+    table's present values is nonzero in: a hinge on its flat side gives the
+    scale no column.
     """
     items = model.restraints.items if model.restraints is not None else []
     if not items or not model.restraint_weight_scale > 0.0:
@@ -1141,9 +1242,14 @@ def _restrained_scale_phases(model: CompiledModel,
     for it in items:
         # a value row names one path, a linear row (WP-1942) several: a row
         # reaches a scale through any term whose coefficient is nonzero
+        if isinstance(it, _Formula):
+            _, slopes = it.expression.gradient(
+                it.bindings(table.decode(table.x0())), it.names)
+        else:
+            slopes = getattr(it, "coefficients", ())
         paths = ((getattr(it, "path", None),) if not hasattr(it, "paths")
-                 else tuple(p for p, c in zip(it.paths, it.coefficients,
-                                              strict=True) if c != 0.0))
+                 else tuple(p for p, c in zip(it.paths, slopes, strict=True)
+                            if c != 0.0))
         if not getattr(it, "weight", 1.0) > 0.0:
             continue
         for path in paths:
@@ -5854,8 +5960,6 @@ class Refinement:
         refinement knows: which names are variables, and the caller's
         bounds at the values the variables hold now.
         """
-        from .params.expression import Expression
-
         if not isinstance(text, str):
             raise TypeError(f"expression must be text, got {type(text).__name__}")
         table = self._working_table()
@@ -5866,7 +5970,8 @@ class Refinement:
                 "DOF or a rigid-body increment), so a formula cannot set it "
                 "absolutely; set the quantity it moves by a parameter that is "
                 "absolute, or tie it linearly")
-        expr = Expression(text)
+        with reading(variable_remedy):
+            expr = Expression(text)
         if not expr.names:
             raise ValueError(
                 f"the expression {text!r} reads no variable, so it fixes "
@@ -8768,9 +8873,11 @@ class Refinement:
         require_matched_axis(data, "Refinement.fit()",
                              instrument=self.instrument)
         require_intensity_basis(data, "Refinement.fit()")
-        if mode == "rietveld" and self.structure.restraints:
+        if mode == "rietveld" and _names_entries(self.structure):
             table = self._table_for(self.structure)
             table.set_vary(["*"], False)      # a fit frees what its stages name
+            _refuse_unreadable_rows(self.structure, table,
+                                    phase_modes(self.structure, mode))
             _refuse_rows_on_held_values(self.structure, table,
                                         phase_modes(self.structure, mode),
                                         plan.run_stages())
@@ -9576,7 +9683,9 @@ class Refinement:
             check_origin_ties(table)   # before the stage writes (WP-2029)
             stage, wavelength_note, tube_wavelength = settle_stage(
                 stage, table, self.instrument)
-            if mode == "rietveld":
+            if mode == "rietveld" and _names_entries(self.structure):
+                _refuse_unreadable_rows(self.structure, table,
+                                        phase_modes(self.structure, mode))
                 _refuse_rows_on_held_values(self.structure, table,
                                             phase_modes(self.structure, mode), [stage])
             stale_since = _anti_bump_start_phases(self.structure, mode)
@@ -17289,7 +17398,7 @@ def _linear_stale_diagnostics(structure: Structure, values: dict) -> list[Diagno
     """
     out: list[Diagnostic] = []
     for k, r in enumerate(structure.restraints):
-        if not r.weight > 0.0:
+        if not (isinstance(r, LinearRestraint) and r.weight > 0.0):
             continue
         moved = sorted(p for p, v in r.occupancies.items()
                        if p in values and not math.isclose(

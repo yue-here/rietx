@@ -66,7 +66,7 @@ export interface Suggestion {
 /** One entry of `GET /api/report`'s `apply` arm — the server's own judgement. */
 export interface ApplyArm {
   kind: string;
-  how: "stage" | "index" | "advice";
+  how: "stage" | "advice";
   note: string;
   can_apply: boolean;
   refusal: string;
