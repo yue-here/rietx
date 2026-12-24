@@ -273,7 +273,7 @@ def test_every_route_that_computes_a_moment_warns_of_the_configuration_once(rout
     phase = _rutile("Ir", "Ir1+", FEF2_CELL)
     data = _pattern(phase, 2.4)
     instrument = rx.Instrument.constant_wavelength_neutron(2.4)
-    stage = rx.Stage("scale", ["phases.*.scale"])
+    stage = rx.Stage("all", ["phases.*.scale", "phases.*.atoms.*.moment.dof*"])
     plan = rx.RefinementPlan(stages=[stage])
     structure = rx.Structure(phases=[phase])
     if route == "joint":
