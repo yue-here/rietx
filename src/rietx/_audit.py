@@ -505,6 +505,7 @@ OTHER_RECORD_FIELDS: frozenset[str] = frozenset({
     "rietx.report.schemas.StrainAnalysis.n_patterns",
     "rietx.report.schemas.StrainAnalysis.n_reflections_used",
     "rietx.report.schemas.StrainAnalysis.narrowest_hkl",
+    "rietx.report.schemas.StrainAnalysis.narrowest_over_esd",
     "rietx.report.schemas.StrainAnalysis.phase_index",
     "rietx.report.schemas.StrainAnalysis.r2",
     "rietx.report.schemas.StrainAnalysis.separable",
@@ -11266,7 +11267,15 @@ ROWS: tuple[Row, ...] = (
         evidence=("WP-1523: 3 sigma, = indexing ABSENT_SIGMA by test; 20 blank fits read 1 phase "
                   "seen, 9 at the old 1 sigma; fails on a real phase at ~1/16 000 of a strong "
                   "one's scale, seen in 1 fit of 8; own fixtures only; second pass owed (a weighed "
-                  "phase at 0.1-1 wt %, a minor phase started one FWHM off its cell)"),
+                  "phase at 0.1-1 wt %, a minor phase started one FWHM off its cell). Second "
+                  "reader (WP-2004, 2026-12-24): the report names a strain width, and quotes a "
+                  "ratio of two, only at 3 of the width's esds. Of 48 simulated patterns with an "
+                  "axis planted at ratio 2, development data, it withholds 6 of 47 ratios, all on "
+                  "acridine, 1.9 to 14 times too large; the 41 kept read 0.99 to 1.5 times. "
+                  "Fails: on weaker strain with the profile refined, ratios with the narrowest "
+                  "width at 5 to 38 esds still read 1.7 to 5.6 times too large, since the esd "
+                  "leaves out the held instrument widths "
+                  "(tests/test_strain_arm_planted.py::test_a_width_the_data_do_not_see_has_no_ratio)"),
         grounds=("The hold it gates passes the judgement ground; the 3 sigma is rietx's own, "
                  "which Currie (1968) does not carry; kept at its value as the default of a "
                  "caller's option, PlanSpec.phase_support_sigma with None for off (B1, ruled "

@@ -382,8 +382,44 @@ seeds from 0). Both arms read the same fits (`2004-batch/strain_arms.py`):
 | acridine | 8 | 0, 0 | 7, 7 | 1.47 to 14.1 |
 
 Neither names a wrong axis. On acridine the direction is right and the ratio is not: the narrowest
-fitted width sits near zero, so the quotient is large. The help entry of `anisotropy` says so.
-These runs chose no number here. The first replay did not finish: with the profile held, a peak past the end of the acridine pattern
+fitted width sits near zero, so the quotient is large. The next paragraph answers it.
+
+*A ratio only between widths the data see* (2026-12-24, branch `strain-ratio-esd`). Every fitted width now has an
+esd, from the normal matrix of the Stephens fit, scaled and inverted as the package's own is. A width under 3 of its
+esds (`PHASE_SUPPORT_SIGMA`, WP-1523's rule for an unseen phase) is not named. The ratio needs both.
+`StrainAnalysis.narrowest_over_esd` carries the number.
+
+| patterns | axis right, before → after | `detected` | ratio quoted | ratio over the true one |
+|---|---|---|---|---|
+| LaMnO₃, 28 | 28 → 28 | 28 → 28 | 28 → 28 | 0.99 to 1.27, unchanged |
+| fluorapatite, 12 | 12 → 12 | 12 → 12 | 12 → 12 | 1.02 to 1.50, unchanged |
+| acridine, 8 | 7 → 8 | 7 → 8 | 7 → 1 | 1.47 to 14.1 → 1.47 |
+| the 20 planted in measured patterns | 19 → 19 | 18 → 18 | 20 → 20 | 0.86 to 1.36, unchanged |
+| the 75 planted textures, 90 rows | no strain planted | 0 → 0 | 83 → 69 | no strain planted |
+| the eight standards, 9 phases | no known axis | 0 → 0 | 9 → 8 (corundum, 1.73) | no known ratio |
+
+Settled by Claude, each checked blind by the `decision-check` agent on 2026-12-24:
+- *`detected` without a ratio* holds the broadest width over the upper end of the narrowest's 3 esds to the existing
+  `STRAIN_MIN_ANISOTROPY`. Grounds: both numbers were there, and an unmeasured ratio must not read as isotropic
+  (Rule 4). On 1 400 isotropic patterns with few reflections it calls 93 directional. The old code called 118, and r²
+  and settling alone call 126. Asking 3 esds of the difference as well calls 70 and is a second kind of verdict. The checker agreed, as a lean.
+- *A width of exactly zero follows the same rule*, so the broadest is named beside it. It named nothing before. Agreed.
+- *That least ratio is not reported.* The checker leaned towards a field for it. It was built and measured: it read
+  "at least 2.5" to "at least 4.8" on four acridine patterns planted at 2, and "at least 32" on a fluorapatite one planted at 3.4.
+  A bound that is wrong is worse than none.
+
+*What the esd does not cover.* It is the width fit's own, with the instrument's widths and the background held. On weaker
+strain with the profile refined, ratios with the narrowest width at 5 to 38 esds still read 1.7 to 5.6 times too large.
+The help entry of `anisotropy` says so.
+
+*Left as it is.* The arm folds the instrument's Y in only where a width is exactly zero. A width that is not zero and not
+seen could ask the same. It would change which column is read, so it needs its own measurement.
+
+*Cost.* The esd adds 0.01 to 0.15 s a phase. On LaMnO₃ the whole screen takes 40 CPU seconds and 248 MB at 1 175
+reflections, and 64 and 693 MB at 2 097 (one BLAS thread, loaded PC; 33 and 249 MB, 69 and 690 MB before). Its
+matrices are reflections by reflections, so #2104's gigabytes do not arise here.
+
+*The replay of the 48.* Those runs chose no number here. The first replay did not finish: with the profile held, a peak past the end of the acridine pattern
 left a column whose square underflowed, the step was NaN, and `_solve` raised its damping without
 end. Such a column is now exactly zero, and a step that is not a number ends the solve with
 `settled` False (`test_a_peak_whose_column_underflows_does_not_stop_the_solve`). The other 44 runs
