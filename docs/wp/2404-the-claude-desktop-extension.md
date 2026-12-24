@@ -1,6 +1,6 @@
 # WP-2404 — the Claude Desktop extension
 
-Milestone: agent-access · Status: 🔄 2026-12-23 — built with five tools and no way to run code (draft PR #2550); the maintainer's first trial changed when Claude offers, and he tries a second copy before the two trials
+Milestone: agent-access · Status: 🔄 2026-12-23 — built with five tools and no way to run code (draft PR #2550); the maintainer's first trial changed when Claude offers, and he tries a third copy, with one History tab, before the two trials
 Depends on: 2403 (the key); 2398 (the window shows the offer); 2402 soft (which agent proposed)
 Priority: P2 2026-12-22 — was P3: WP-2403 and WP-2398 shipped, so the milestone's last piece can start
 
@@ -272,7 +272,9 @@ project text still gives an unmarked row back to the plan, as WP-2341 left it.
       brief, with a sketch of each one's tools. Ruled 2026-12-23: buttons.
 - [x] Build the extension as ruled, using the key of WP-2403 (§ What was built).
 - [x] The maintainer tries it in Claude Desktop (§ The maintainer's first trial).
-- [ ] Fresh Claudes play his four messages on copies of his project: how many offer without asking.
+- [x] Fresh Claudes play his four messages on copies of his project: how many offer without asking
+      (§ Six fresh Claudes).
+- [x] Take in WP-2417's one History tab, and give the two branches one set of words.
 - [ ] He tries it again.
 - [ ] Windows: the checks of § What Windows needs, then the manifest's platform list.
 - [ ] Trial, milestone session 5: a person with no Python completes session 2 through Claude
@@ -290,6 +292,33 @@ Milestone session 5 holds, as its row states, with the two trials' counts record
 ```
 
 ## Handover log
+
+### 2026-12-24 — one History tab, for the maintainer's third copy
+
+The person now answers Claude's offer in the window's History tab, beside the steps it changes. An
+offer made again after a decline or a Go back shows there as waiting, with its new title and reason.
+Written by a ghostshift runner, draft PR #2550. The branch now holds WP-2417's (draft PR #2593), and
+through it WP-2401's (#2537), so those two merge first.
+
+*Done.* The add-on's answers and its refusals name the History tab. The server reads every answer
+with `attached.proposal_answer`, so an emptied one counts as none. The window's sentence for an offer
+that Auto held is "You left this offer, or one it builds on." Three browser cases click through a
+decline or a Go back and the same offer made again. It reads as waiting in the Timeline, the Graph
+and the Table, nothing of the old answer is left, and in the Graph it comes out of the fold that held it.
+
+*Measured.* The six fresh Claudes of 2026-12-23, on the words as they stood then: from the fit at
+Rwp 9.09 %, 4 of 4 offered the right fit unasked, and 4 of 4 offered it again after Go back. At the good
+fit (7.02 %), Opus offered nothing and Sonnet made one needless offer. The wording was tightened
+after that and **has not been tested on a Claude since**. @@GATES@@
+
+*Settled here, not checked blind.* A new reason is written to the step's label as well as to its
+`proposed` note, except where the person has put a note of their own on that step. Their note then
+stays. The alternative was to write over it.
+
+*Generality:* no heuristic was added.
+
+Next: he tries the third copy. The lost uncertainty of a weight fraction after Accept is still his
+call (§ The maintainer's first trial).
 
 ### 2026-12-23 (3rd session) — what the maintainer's first trial changed
 
