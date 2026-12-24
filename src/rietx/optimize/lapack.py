@@ -64,7 +64,8 @@ def _note(*arrays) -> None:
 
 #: Rows a block of :func:`gram` holds.  *(Chosen: WP-1335, 2026-12-24 — of 24, 48, 96 and 180,
 #: the widest whose blocks OpenBLAS runs on one thread from 13 logical cores up.  On one thread
-#: it costs up to 1.2x the plain product at 800 rows, and 48 costs up to 1.6x.)*
+#: it costs up to 1.2x the plain product at 800 rows, and 48 costs up to 1.6x.  On 4 and 12
+#: threads the product alone costs up to 2.7x there, 17 ms, and no whole fit timed was slower.)*
 _GRAM_TILE = 96
 
 

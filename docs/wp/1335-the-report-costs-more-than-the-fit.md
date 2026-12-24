@@ -326,6 +326,14 @@ and on OpenBLAS that limit holds for the whole process. The embedding guide name
 `docs/practice.md` § BLAS threads in one process has what other packages do. The magnetic and
 distortion-mode modules form a few products of the same shape. They are small and were left.
 
+*Generality* (the `generality-review` judge, on the merge into stack 13). `lapack._GRAM_TILE`: weak as written at tier 1,
+holds with its replacement row, which is applied. The setting moves time and no answer, so its tier is `invariant`, as the
+table's other block sizes are. The row now says that at 12 logical cores or fewer a block still runs threaded.
+- The test now also runs with blocks of 7 rows and of 10 000. The comment on the constant gives the cost at 4 and 12 threads.
+- The embedding guide said "16 or more logical cores". Only a 24-thread PC was timed, so it now gives that timing.
+- Not changed: the judge reads `report.strain._BLOCK_POINTS`, at tier 1, as the same kind of setting and so misfiled. It also
+  notes that Macs run the blocks too, with Apple's library, and that nobody has timed that.
+
 ### 2026-12-24 — the strain extraction was replaced on main, and this WP stays open for the rest
 
 The part of the report that made a large cell wait minutes is gone. WP-2004 replaced it for another

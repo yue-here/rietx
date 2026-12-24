@@ -24,14 +24,17 @@ RNG = np.random.default_rng(11)
 
 
 @pytest.mark.parametrize("order", ["C", "F"])
+@pytest.mark.parametrize("tile", [7, lapack._GRAM_TILE, 10_000])
 @pytest.mark.parametrize("n", [1, 96, 97, 230])
-def test_gram_is_the_plain_product_to_its_rounding_bound(n, order):
+def test_gram_is_the_plain_product_to_its_rounding_bound(monkeypatch, n, tile, order):
     """The bit up to one block, k·eps·(|a| @ |a|.T) either side of the exact
-    sum past it, and symmetric to the bit at every size (WP-1335)."""
+    sum past it, and symmetric to the bit at every size, whatever the block
+    (WP-1335)."""
+    monkeypatch.setattr(lapack, "_GRAM_TILE", tile)
     a = np.asarray(np.random.default_rng(n).normal(size=(n, 300)), order=order)
     got, plain = lapack.gram(a), a @ a.T
     assert np.array_equal(got, got.T)
-    if n <= 96:
+    if n <= tile:
         assert np.array_equal(got, plain)
     bound = 2 * a.shape[1] * np.finfo(np.float64).eps * (np.abs(a) @ np.abs(a).T)
     assert np.all(np.abs(got - plain) <= bound)

@@ -67,7 +67,8 @@ Set it before the first fit: the pool is built once per process.
 
 numpy and scipy have threads of their own for linear algebra.
 With OpenBLAS, which their Windows and Linux wheels carry, that is one per logical core.
-On a processor with 16 or more logical cores this can slow a large Pawley fit several times over, because the threads wait on one another.
+On a processor with many logical cores this can slow a large Pawley fit, because the threads wait on one another.
+A fit of 886 intensities took 43 s on a 24-thread processor, and 10 s with one BLAS thread.
 Set `OPENBLAS_NUM_THREADS=1` in the environment before Python starts to avoid it.
 rietx does not change the setting itself, since it holds for the whole process, your own code included.
 
