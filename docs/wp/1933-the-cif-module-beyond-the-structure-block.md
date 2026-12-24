@@ -350,8 +350,10 @@ symmetry operators or a Hall symbol say which is right, and two spellings of one
 - *Not changed.* A magnetic CIF's ordinary symbols are not compared. That path is Mike's.
 - *Practice, read 2026-12-24:* GSAS-II's CIF importer takes the older tag first and cctbx takes `_alt`
   first. Neither compares the two, so they can read one such file in two different groups.
-- *Verification.* @@GATES@@ `tests.reader_output` and `tests.audit_delta` report no change. No
-  diagnostic code, so no skill row, help entry or audit row; the generality judge had nothing to read.
+- *Verification.* On `264c9d483` (Windows, Python 3.12, `[dev]`, main `4f1c3eff5` merged in) the fast suite
+  gave 22843 passed, 633 skipped, 45 xfailed and 0 failed. The slow tests of the CIF, magCIF, symmetry and
+  GSAS-II files gave 33 passed. The full suite was not run here. Ruff and Vale report no error.
+  `tests.reader_output` and `tests.audit_delta` report no change. No diagnostic code, so no skill row, help entry or audit row; the generality judge had nothing to read.
 
 **Next.** Merge #2474, then this PR. Then C-e, once WP-1918's I-c lands, or C-g.
 
