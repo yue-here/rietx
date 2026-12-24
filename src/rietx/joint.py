@@ -6154,8 +6154,9 @@ def refine_joint(data: list[PatternData], structure: Structure | list[Structure]
     Parameters
     ----------
     staged
-        Accepted and not passed on to the fit, so the parameters are freed in stages
-        whatever it says. For ``False``, call ``JointRefinement.fit``.
+        ``False`` frees everything the fit refines at once, in one solve, and is
+        refused for a plan with a ``turn_off`` stage. ``None``, the default, and
+        ``True`` both free it in stages.
     """
     refuse_retired("refine_joint()", retired, _RETIRED_KEYWORDS)
     check_mode(mode)

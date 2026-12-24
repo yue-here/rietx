@@ -5039,8 +5039,8 @@ class Refinement:
         Parameters
         ----------
         preset
-            A preset name from the [plan presets](plans.md). ``lab_calibrate`` is
-            refused; name it as ``fit``'s ``plan``.
+            A preset name from the [plan presets](plans.md). ``instrument_calibrate``
+            is refused; name it as ``fit``'s ``plan``.
 
         Notes
         -----
