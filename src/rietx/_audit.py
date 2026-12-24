@@ -6257,7 +6257,7 @@ ROWS: tuple[Row, ...] = (
                   'from one line (fragments.py:166-171). '
                   'tests/test_fragments.py::test_the_rotation_dof_count_is_the_inertia_rank_with_a_near_linear_tolerance '
                   'holds both arms: CO2 with +-5e-5 A noise keeps 2 rotations, CO2 bent by 1 deg '
-                  'has 3')),
+                  'has 3. RigidBodyBlock asks it of a site body with its images (#2602)')),
     Row("rietx.crystallography.fragments._COINCIDENT_A2", "constant", tier=1, value=1e-20,
         evidence=('numerical floor: a largest inertia eigenvalue under 1e-20 A^2 (atoms within '
                   '1e-10 A of each other) has no rotation axis, so the fragment gets no rotation '
@@ -7069,11 +7069,10 @@ ROWS: tuple[Row, ...] = (
                   "tests/test_robustness_external.py::test_the_grid_limit_clears_every_"
                   "physical_cell (a 100 A cell at d_min 1 A needs 201^3 = 8.1e6 points, "
                   "under it) and ::test_a_collapsed_cell_is_refused_before_the_grid_is_"
-                  "allocated. A competent caller who meets "
-                  "it: a 200 A cell (a protein or a large zeolite) at d_min 1 A needs "
-                  "6.4e7 points and is refused, and so is a 30 A cubic cell on a "
-                  "backscattering time-of-flight bank reaching d_min 0.19 A, 3.2e7 points "
-                  "(#2173)"),
+                  "allocated. No dataset family on disk reaches it. Competent callers who "
+                  "would, computed: a 200 A cell (a protein or a large zeolite) at d_min 1 A "
+                  "needs 6.4e7 points, and a 30 A cubic cell on a time-of-flight bank reaching "
+                  "d_min 0.19 A needs 3.2e7 (#2173)"),
         grounds=("A memory bound whose failing side is a named refusal before "
                  "allocation, the shape of the approved caps "
                  "indexing.dichotomy.MAX_GRID_BYTES and "
@@ -12210,8 +12209,10 @@ ROWS: tuple[Row, ...] = (
                   "3-decimal template is accepted on 2-, 3-, 4- and 6-fold sites, corners "
                   "included, with centring on and off (tests/test_rigid_body_special.py). Not "
                   "covered: a template typed off-centre, whose centroid keeps its rounding error, "
-                  "can miss by twice this at corner errors (none of 96 000 random ones on 8 site "
-                  "symmetries passed 0.84 of it); a template converted from 4-decimal fractional coordinates in a "
+                  "can miss by twice this at corner errors (the random trial is in WP-1816's "
+                  "handover, 2026-12-24); on a site of symmetry 3 alone a template typed more "
+                  "coarsely than 3 decimals and centred to between 0.5 and 0.58 of this, whose "
+                  "whole centroid comes off; a template converted from 4-decimal fractional coordinates in a "
                   "cell of about 20 A can miss by up to 3.5e-3 A (computed, not measured); a "
                   "genuinely asymmetric fragment misses by a bond-scale distance (WP-1807, "
                   "#1005, the maintainer's ruling 2026-10-26)"),

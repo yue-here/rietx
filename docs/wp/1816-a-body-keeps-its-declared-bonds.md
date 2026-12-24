@@ -150,6 +150,16 @@ site body's molecule, and WP-1807 is closed.
    the wrong part.
 3. `site_orbit` never returned on a NaN position, a regression from WP-2349.
 
+The first also deletes the tilt bound and the refusal text the maintainer
+accepted on 2026-11-17 (#1386, WP-1807). That question was about a body typed on
+its site to within the site tolerance, and such a body still builds. A whole
+body maps onto itself, so a linear one lies exactly along its site's axis or
+across it, and the bound could no longer be passed. One mistake is no longer
+caught: a CO₂ tilted by more than about 23° off a mirror, declared with
+`body_from_atoms`, builds as C with four O. From its two listed atoms it cannot be told
+from S and one O of an SO₄. A smaller tilt still meets
+`RIGID_BODY_IMAGE_OVERLAP`, and `add_body` refuses any.
+
 Tier: 1 and 3 add no number. 2 compares with half of
 `RIGID_BODY_INVARIANCE_TOL`, the arithmetic bound on one typed point (tier 1).
 
@@ -215,6 +225,11 @@ Tier: 1 and 3 add no number. 2 compares with half of
       `RIGID_BODY_INVARIANCE_TOL` gives a three-decimal template still holds.
 - [x] A position that is not finite is refused at the call (#2603, folded
       2026-12-24), in `site_orbit` and by name in the body builders.
+- [ ] A two-atom molecule centred on a site (N₂ on -1) keeps one listed atom, and
+      `RigidBody` needs two. `add_body` now says so and names the way on, the atom
+      with a `BondRestraint` to its own image. A one-atom body would refine its
+      turns and hold the bond exactly. It is a stored-format question, since 1.14
+      refuses such a file. Take it when a structure needs it.
 
 ## Acceptance
 

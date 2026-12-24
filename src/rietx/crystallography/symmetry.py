@@ -49,10 +49,10 @@ HKL_GRID_FIX = ("A cell this large relative to d_min usually means a collapsed o
 def _grid_reach(d_min: float, wavelength: float, two_theta_max: float) -> str:
     """The resolution a refused hkl grid was asked for, in the caller's terms.
 
-    2θ_max = 180° is the stand-in a caller with a d range and no wavelength
-    passes, λ = 2·d_min (a time-of-flight bank, a structure search), so there
-    the pair says d_min again as two numbers nobody set, and is left out
-    (#2173).
+    At 2θ_max = 180° d_min is λ/2, so the pair says it twice and is left out.
+    A caller with a d range and no wavelength passes that λ as a stand-in (a
+    time-of-flight bank, a structure search), and printed it two numbers
+    nobody set (#2173).
     """
     if two_theta_max >= 180.0:
         return f"d_min={d_min:.4g} Å"

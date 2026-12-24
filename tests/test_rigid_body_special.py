@@ -49,6 +49,7 @@ from rietx.schemas.structure import (
     RIGID_BODY_OVERLAP_FACTOR,
     Atom,
     BodyTorsion,
+    BondRestraint,
     Cell,
     Phase,
     Structure,
@@ -1461,6 +1462,29 @@ def test_a_benzene_ring_written_from_its_first_atom_is_centred_on_its_site():
         if sg == "P -1":
             assert out.rigid_bodies[0].atoms == ["C0", "C1", "C2"]
             assert _dofs(ParameterTable(Structure(phases=[out]), LAB)) == (0, 3)
+
+
+def test_a_two_atom_molecule_centred_on_a_site_is_refused_with_its_way_on():
+    """N2 on -1 keeps one atom, which is no body.  The refusal said "needs at
+    least two atoms" to a caller who passed two; it names the atom to add now,
+    and the restraint it names measures the N-N distance."""
+    phase = _site_phase("P -1", ORTHO)
+    with pytest.raises(ValueError, match="image of 'N1'.*BondRestraint with atom_i = atom_j"):
+        add_body(phase, "N2", ["N1", "N2"], ["N", "N"],
+                 [(0.0, 0.0, 0.55), (0.0, 0.0, -0.55)], (0.0, 0.0, 0.0))
+    P = Parameter
+    alone = phase.model_copy(update={
+        "atoms": [*phase.atoms, Atom(label="N1", species="N", x=P(value=0.0), y=P(value=0.0),
+                                     z=P(value=0.55 / ORTHO[2]))]})
+    k = len(phase.atoms)
+    alone = alone.model_copy(update={"restraints": [
+        BondRestraint(atom_i=k, atom_j=k, target=1.0, sigma=0.01)]})
+    structure = Structure(phases=[alone])
+    data = PatternData(two_theta=list(np.linspace(10, 60, 501)), intensity=[1.0] * 501)
+    model = compile_model(structure, LAB, data)
+    table = ParameterTable(structure, LAB)
+    row = model.restraint_residual(table.decode(table.x0()))
+    assert row == pytest.approx([10.0], abs=1e-6)       # (1.10 - 1.00)/0.01
 
 
 @pytest.mark.parametrize("bad", [math.nan, math.inf])

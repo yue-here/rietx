@@ -337,6 +337,15 @@ def add_body(phase: Phase, name: str, labels: Sequence[str],
         zmatrix_origin=tuple(float(v) for v in c0) if zmatrix else (0.0, 0.0, 0.0))
     frac = body_fractional(body, phase.cell.lengths_angles())
     keep = _site_representatives(phase, name, labels, species, body, frac)
+    if len(keep) == 1 and len(labels) > 1:
+        kept = keep[0]
+        at = ", ".join(f"{v:.5g}" for v in frac[kept])
+        raise ValueError(
+            f"add_body {name!r}: its origin is on a special position, so the "
+            f"space group places every other point as an image of "
+            f"{labels[kept]!r}, and one atom is no rigid body. Add "
+            f"{labels[kept]!r} to the phase as an atom at ({at}); a "
+            "BondRestraint with atom_i = atom_j holds its distance to the image")
     if len(keep) < len(labels):
         dropped = [lab for k, lab in enumerate(labels) if k not in keep]
         warnings.warn(
