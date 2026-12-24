@@ -1,6 +1,6 @@
 # WP-2221 — A phase whose group has no tabulated type still gets its report and its CIF
 
-Milestone: unscheduled · Status: 🔄 2026-12-24 — (a) and (b) are on `main` (PR #2404, merged through #2598), (c) is settled without the line (PR #@@PR@@), and what remains is Mike's answer to two wording questions on #1688
+Milestone: unscheduled · Status: 🔄 2026-12-24 — (a) and (b) are on `main` (PR #2404, merged through #2598), (c) is settled without the line (PR #2625), and what remains is Mike's answer to two wording questions on #1688
 Track: What fires, and what stays silent
 Depends on: — (1918 soft: its I-d reads phases of this kind)
 Priority: P3 2026-12-24 — Mike's two rulings are built (PR #2404) and (c) is settled; what remains is two wording questions with Mike on #1688, which change text only
@@ -219,7 +219,7 @@ present.
   "R-3m[unnamedin2a,a+b,a+c]". It now shows the symbol typeset, with the bar over the 3, and then
   "[unnamed in 2a,a+b,a+c]" in upright type. The extra line of facts the old page had is not
   brought back, because the header already gives the crystal system. By a ghostshift runner
-  (PR #@@PR@@), a draft until Yue has seen the picture.
+  (PR #2625), a draft until Yue has seen the picture.
 
   *Done.* Task (c), both decisions recorded there. `typesetSpaceGroup` reads three label forms no
   table spells. (1) A bracketed label: `split_group_label`'s form, which `magnetic_supercell`, the
