@@ -345,6 +345,37 @@ split) and the version bump's diff.
 
 ## Handover log
 
+### 2026-12-24 (sixth) — a report draws nothing twice (ghostshift runner, branch `report-cost`, on `wp2004-numbers-no-cutoff`)
+
+No number of a report moved. 63 captured fits were reported on the tree before (`2e31b5fc7`) and after, and all 279 744 fields are
+the same bits (development data; Windows, one thread). A one-ulp change to one field was caught by the same comparison.
+
+What was done twice, and is not now:
+
+- The report evaluates one model at one state up to four times. The profiles of that state are now drawn once and held while the
+  arms run (`forward._holding_planes`). The hold compares every input, so another state is drawn afresh.
+- The texture arm drew a width slope and fits no width. It also worked out each axis's angles again for every r.
+- A Le Bail partition cycle gathered its data, and masked channels where none was dark, on every pass.
+- **A stage trajectory's rung ran the strain and satellite arms, and `StageReport` has no field for either.** They are skipped.
+- `star(k)` reduced the same arm once per operation. This is `representation/irreps.py`, shared with the magnetic code, in a commit of its own.
+
+Reflection profiles drawn per report:
+
+| Fit | before | after | a stage rung, after |
+|---|---|---|---|
+| SRM 660c, Rietveld | 1 020 | 780 | 180 |
+| NAC 11-BM, two phases | 2 428 | 1 874 | 408 |
+| cpd-1a, three phases | 18 310 | 17 422 | 666 |
+| LaMnO3, magnetic | 14 404 | 13 296 | 831 |
+| Cr2WO6, magnetic | 1 271 | 1 209 | 93 |
+| SRM 660c, Pawley | 60 | 60 | 60 |
+
+A rung cost what a full report cost before. **Left, and each would change a number or needs a call:**
+
+- The strain arm is about three quarters of what remains on the slow fits. Half of its drawing is the forward difference for the
+  width slope. An analytic slope would save up to that half, and would move the fitted widths in their last digits.
+- `_Drawn.normal` took 1.3 s on 24 OpenBLAS threads and 0.06 s on one, on a PC busy with other suites. It is a machine effect, not measured idle.
+
 ### 2026-12-24 (fifth) — the strain reading and the residual peaks give numbers and no verdict (ghostshift runner, branch `wp2004-numbers-no-cutoff`)
 
 On 2026-12-24 Yue asked of another cut-off in the report "Is this a call we need to make?" The shift lead settled this one
