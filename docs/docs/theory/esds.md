@@ -238,13 +238,16 @@ the same in any chart, and two patterns' fits are independent. $\theta_k$ is
 unsigned; for a linear body it is the angle between the two lines.
 
 An element of $G^{+}$ that swaps two atoms is used only where their occupancies
-and displacements agree, or where both chains refined them and the atom rows
-compare them. A body with an anisotropic or a magnetic atom is compared by the
+and displacements agree to rounding in the two chains' fitted models, or where
+both chains refined them in the last stage and the atom rows compare them. One
+refined in an earlier stage and then held agrees only to the fit's convergence,
+so the element is refused; free it in the last stage too. A body with an anisotropic or a magnetic atom is compared by the
 identity alone. $G^{+}$ is found from the listed atoms and about the body's own
 origin, so a body on a special position, or one with its origin on an off-centre
 atom, can lack an element its whole molecule has. A torsion is compared modulo
-360°, whatever symmetry the group it turns has. In both cases two equal
-arrangements can read as a turn apart, such as 180°, and never the reverse.
+360°, whatever symmetry the group it turns has. In each of these cases two equal
+arrangements can read as a turn apart, such as 180° at thousands of esds, and
+never the reverse.
 
 (est-background-curve)=
 ### The background curve of a Pawley fit

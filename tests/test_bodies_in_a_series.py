@@ -20,6 +20,7 @@ element can only relabel, never hide a real difference.
 from __future__ import annotations
 
 import math
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -45,6 +46,7 @@ from rietx.sequential import (
     _body_elements,
     _orient_along,
     _orientation_gaps,
+    _rotation_refined,
     _turn_between,
 )
 from rietx.strategy.staged import RefinementPlan, Stage
@@ -294,7 +296,11 @@ def test_a_backward_chain_in_a_false_minimum_keeps_its_gap():
     assert rows[0].gap < 0.01
 
 
-def _entry(index, q, cov=None, torsions=()):
+#: a planted row is one its pattern measured, to 0.1° about every axis
+COV = (np.eye(3) * math.radians(0.1) ** 2).tolist()
+
+
+def _entry(index, q, cov=COV, torsions=()):
     return SeriesEntry(index=index, label=f"p{index}", bodies=[BodyOrientation(
         path=BODY, name="c6br", quaternion=tuple(q), covariance=cov,
         torsions=[TorsionAngle(name=n, angle=a, stderr=0.5) for n, a in torsions])])
@@ -318,15 +324,14 @@ def test_a_planted_difference_survives_the_element(relabel):
     second case, relabelled by the half turn about the C–Br line as well.
     Both read a 5° gap: the element takes the relabelling away and never the
     real turn.  Turned 90° instead, the gap is 90° whichever element."""
-    cov = (np.eye(3) * math.radians(0.1) ** 2).tolist()
     r = np.asarray(rotation.matrix_from_quaternion(np.asarray(Q_TRUE)))
     for deg, want in ((5.0, 5.0), (90.0, 90.0)):
         g = np.asarray(rotation.matrix_from_vector(math.radians(deg) * np.array([0, 0, 1.0])))
         if relabel:
             g = g @ np.diag([1.0, -1.0, -1.0])
         qb = rotation.canonical_quaternion(rotation.quaternion_from_matrix(r @ g))
-        fwd = SeriesResult(entries=[_entry(0, Q_TRUE, cov)])
-        bwd = SeriesResult(entries=[_entry(0, qb, cov)])
+        fwd = SeriesResult(entries=[_entry(0, Q_TRUE)])
+        bwd = SeriesResult(entries=[_entry(0, qb)])
         (row,), relabelled = _orientation_gaps(fwd, bwd, _elements())
         assert row.gap == pytest.approx(want, abs=1e-9)
         assert row.gap_esd == pytest.approx(want / (0.1 * math.sqrt(2.0)), rel=1e-9)
@@ -347,7 +352,7 @@ def test_the_chain_sets_sign_reference_and_torsion_continuity_in_series_order():
                _entry(1, qa, torsions=[("t", 179.0)]),
                _entry(2, qb, torsions=[("t", -179.0)])]
     entries[0].status = "diverged"
-    _orient_along(entries, {("phases.0", "c6br"): None})
+    _orient_along(entries, {("phases.0", "c6br"): None}, {})
     rows = [e.body() for e in entries]
     assert [r.reference for r in rows] == [1, 1, 1]
     assert float(np.asarray(rows[2].quaternion) @ qa) > 0.99
@@ -439,10 +444,10 @@ def test_bodies_are_joined_by_name_never_by_list_place():
 
     def row(b, name, q):
         return BodyOrientation(path=f"phases.0.rigid_bodies.{b}", name=name,
-                               quaternion=tuple(q))
+                               quaternion=tuple(q), covariance=COV)
     entries = [SeriesEntry(index=0, label="p0", bodies=[row(0, "a", qa), row(1, "b", qb)]),
                SeriesEntry(index=1, label="p1", bodies=[row(0, "b", qb), row(1, "a", qa)])]
-    _orient_along(entries, {})
+    _orient_along(entries, {}, {})
     assert all(r.turn < 1e-9 for r in entries[1].bodies)
     assert [r.reference for r in entries[1].bodies] == [0, 0]
 
@@ -607,6 +612,62 @@ def test_a_pattern_without_the_bodys_phase_measures_no_turn():
             if g.path == f"{BODY}.orientation"].count(0) == 0
     assert {g.index for g in result.direction_gaps
             if g.path == f"{BODY}.orientation"} == {1, 2}
+
+
+@pytest.mark.parametrize("fit", [
+    {"plan": RefinementPlan(stages=[Stage("scale", ["phases.*.scale"])])},
+    {"mode": "pawley", "plan": "pawley_default"}], ids=["scale", "pawley"])
+def test_a_rotation_no_stage_refined_has_no_turn(fit):
+    """Every pattern holds the declared orientation, which is 2° to 8° off the
+    data's.  That is no measurement of a body standing still, so there is no
+    turn, no reference and no orientation gap; it read a turn of 0 before."""
+    _, patterns, start = _ramp(3.0, Q_TRUE)
+    result = SequentialRefinement(start, INS).fit(patterns, direction="both", **fit)
+    for chain in (result, result.backward):
+        for e in chain.entries:
+            row = e.body()
+            assert _angle_deg(row.quaternion, _turned(Q_TRUE, 2.0, (1, 0, 0))) < 1e-9
+            assert (row.reference, row.turn, row.turn_esd) == (None, None, None)
+        assert chain.body_trajectory().value == []
+    assert not [g for g in result.direction_gaps if g.path.startswith(BODY)]
+
+
+@pytest.mark.parametrize("absent", [False, True])
+def test_a_rotation_refined_early_and_held_last_keeps_its_turn(absent):
+    """The last stage holds the rotation, so no pattern has a covariance, and
+    the turn an earlier stage refined is still read, without an esd.  With the
+    phase absent on pattern 0 the fit refined no rotation there: pattern 1 is
+    the reference and the body, which never turns, reads none.  Measured from
+    pattern 0 it read the start model's 5°."""
+    plan = RefinementPlan(stages=[
+        Stage("body", BODY_GLOBS, max_iter=200),
+        Stage("last", ["instrument.background.*"], turn_off=[f"{ROT}.*"], max_iter=200)])
+    if absent:
+        patterns = [synthesize(_with_a_second_phase(Q_TRUE, body_scale=scale), seed=10 + k)
+                    for k, scale in enumerate((0.0, None, None))]
+        start = _with_a_second_phase(_turned(Q_TRUE, 5.0, (1, 0, 0)),
+                                     origin=(0.312, 0.42, 0.27))
+        want = [None, 0.0, 0.0]
+    else:
+        _, patterns, start = _ramp(3.0, Q_TRUE)
+        want = [0.0, 3.0, 6.0]
+    result = SequentialRefinement(start, INS).fit(patterns, plan=plan)
+    rows = [e.body() for e in result.entries]
+    assert all(r.covariance is None and r.turn_esd is None for r in rows)
+    assert {r.reference for r in rows} == {1 if absent else 0}
+    for row, turn in zip(rows, want, strict=True):
+        assert row.turn == (None if turn is None else pytest.approx(turn, abs=0.2))
+
+
+def test_a_rotation_tied_to_another_bodys_is_refined_with_it():
+    """A stage frees a tied rotation under the other body's path."""
+    base = "phases.0.rigid_bodies.{}"
+    ref = SimpleNamespace(_ties={
+        f"{base.format(b)}.rotation.0": SimpleNamespace(
+            terms=[(f"{base.format(b - 1)}.rotation.0", 1.0)]) for b in (1, 2)})
+    for freed, want in ((f"{base.format(0)}.rotation.0", True), ("phases.0.scale", False)):
+        result = SimpleNamespace(stages=[SimpleNamespace(freed=[freed])])
+        assert [_rotation_refined(ref, result, base.format(b)) for b in (0, 1, 2)] == [want] * 3
 
 
 def test_an_occupancy_a_hook_sets_is_the_one_an_element_compares():

@@ -152,17 +152,20 @@ class BodyOrientation(Base):
     #: the :attr:`SeriesEntry.index` the turn is measured from: the first
     #: accepted pattern of this chain in series order whose
     #: :attr:`covariance` is not ``None`` (a quarantined pattern is never
-    #: one), or the first accepted where the chain has no such pattern.
-    #: ``None`` where the chain accepted none.
+    #: one).  Where the chain has no such pattern, the first accepted one with
+    #: a stage that freed the rotation: an earlier stage refined it and the
+    #: last held it.  ``None`` where no accepted pattern refined the rotation
+    #: (a Pawley or a scale-only series), or the chain accepted none.
     reference: int | None = None
     #: the angle (degrees) of the smallest rotation taking the reference
     #: pattern's orientation to this one, |Log(R·R_refᵀ)|: unsigned, and with
     #: no axis, so a body that turns out and back reads a rise and a fall.  For a linear body
     #: the angle between the two lines, since a turn about its own line moves
     #: no atom.  0.0 on the reference.  ``None`` where :attr:`reference` is,
-    #: and where this pattern did not measure an orientation its reference
+    #: and where this pattern did not measure an orientation as its reference
     #: did (its phase is absent, say): the quaternion is then the start
-    #: model's or a neighbour's, carried.
+    #: model's or a neighbour's, carried, and no evidence that the body stood
+    #: still.
     turn: float | None = None
     #: its esd (degrees): √(uᵀΣu + uᵀΣ_ref u), u the turn's unit axis and Σ,
     #: Σ_ref the two patterns' :attr:`covariance` (two fits of two patterns,

@@ -7,7 +7,8 @@ Priority: P3 2026-10-06 — a series with a body is the in-situ case; a single f
 ## Goal
 
 A series reports each rigid body's orientation on every pattern. The record is a quaternion
-kept continuous along the series, and the turn from the first accepted pattern with an esd.
+kept continuous along the series, and the turn from the first accepted pattern that measured
+it, with an esd.
 Under `direction="both"` the two chains' orientations are compared modulo the body's
 equivalences. The carry itself is built (WP-1805). This is chunk R11 of issue #561, re-cut
 from issue #1558 under the 2026-11-17 ruling, sized M.
@@ -160,8 +161,8 @@ from issue #1558 under the 2026-11-17 ruling, sized M.
   `test_the_series_carry_sets_the_increment_by_log_not_by_subtraction`.
 - [x] The orientation record on each entry, per body, for both chains. The quaternion's sign
   is chosen so that q_k · q_{k−1} ≥ 0 against the previous accepted pattern, rather than
-  the canonical sign. The turn from the first accepted pattern carries an esd propagated from
-  the fit's covariance. Keyed by pattern index, never by list position. A torsion's absolute
+  the canonical sign. The turn from the first accepted pattern that measured the orientation carries an
+  esd propagated from the fit's covariance. Keyed by pattern index, never by list position. A torsion's absolute
   angle is recorded the same way, continuous modulo 360°, as the moment angles are
   (`angle_paths`, #604).  *(2026-12-22: `SeriesEntry.bodies`, `BodyOrientation`,
   `TorsionAngle`, `sequential._orient_along`.)*
@@ -209,6 +210,32 @@ from issue #1558 under the 2026-11-17 ruling, sized M.
 
 ## Handover log
 
+- **2026-12-24** — A body now has a turn only on the patterns whose own fit measured
+  its orientation (PR #2486). A phase that appears part-way through a series no longer
+  gives its body the start model's error as a turn, and a series that never refines
+  the rotation reports no turn where it reported 0. A forward/backward check no longer
+  hides a false minimum behind the declared occupancies.
+  - *The reference* is the chain's first accepted pattern that measured the
+    orientation: the first with a rotation covariance, or, where the last stage
+    held the rotation on every pattern, the first with a stage that refined it.
+    With the body's phase absent on pattern 0 and the start model 5° off, a body
+    that never turns read 5.0° on every later pattern, and now reads 0.047(71)°.
+  - *No turn is not 0* (design rule 4). A Pawley, Le Bail or scale-only series
+    read a turn of 0 with no esd. The body stood at its declared orientation and
+    nothing measured it. Such a row now has no turn and no reference, and
+    `direction_gaps` has no orientation row for it.
+  - *The atoms an element swaps* are compared on the values each chain's fitted
+    model holds. With an occupancy of 0.3 set by a `prepare` hook, a backward chain
+    half a turn away at 7 times the Rwp read 4.2° apart on the declared values.
+  - *Known limit.* An occupancy or Biso refined in an earlier stage and then held
+    agrees between the chains only to the convergence (5.5e-8 and 2.0e-6 on
+    acceptance (b)'s ramp), so the element is refused and a true agreement reads
+    180°. Freed in the last stage too, the same ramp reads at most 0.004°. The esds page
+    says so. A tolerance there would be a new number, so none was added.
+  - *Left.* The turn takes no element of the point group, so a chain that jumps to
+    an equivalent orientation part-way reads 180° for a small turn. The series page
+    says how to read one.
+
 - **2026-12-22** — A series with a rigid body now says where the body points on
   every pattern, how far it has turned since the first pattern and how sure that
   turn is, and the forward/backward check compares orientations the way the
@@ -219,7 +246,7 @@ from issue #1558 under the 2026-11-17 ruling, sized M.
   its values: it is keyed by pattern index.
   - *Done.* `SeriesEntry.bodies` (`BodyOrientation`: the quaternion, sign
     continuous against the previous accepted pattern in series order; the
-    reference, the chain's first accepted pattern; the turn |Log(R·R_refᵀ)| in
+    reference, the chain's first accepted pattern that measured the orientation; the turn |Log(R·R_refᵀ)| in
     degrees, the angle between the lines for a linear body; its esd
     √(uᵀΣu + uᵀΣ_ref u); the 3 × 3 rotation covariance, E·Σ_k·Eᵀ of the last
     stage's re-charted block; `TorsionAngle` rows, continuous across ±180°).
