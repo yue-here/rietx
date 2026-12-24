@@ -103,7 +103,10 @@ is gone.
 - Cost: reading the renumbering takes 0.4 ms on 4 atoms, 2 ms on 24 and 16 ms on 200, two or three
   times a stage where every atom moved, and nothing where none did.
 - The nine new tests fail on main or on the first draft.
-GATES
+- Final code, before #2636 was merged in: fast suite 24142 passed, 643 skipped, 44 expected failures.
+  Slow rows of 26 gate files: 43 passed, 3 expected failures. No acceptance value moved.
+  `tests.reader_output`: no change. The nine added test cases cost 5 s of the fast run.
+- Vale did not run here (its Microsoft style is not installed). No page it reads changed.
 
 *Left on purpose.*
 - The leave-one-out refits, the new task above. The fault in the shift does not need a collapse.
