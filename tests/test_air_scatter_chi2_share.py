@@ -109,10 +109,11 @@ def test_declaring_the_term_cuts_chi2_and_the_field_goes_none(rise):
 
 
 def test_a_weaker_rise_that_the_low_angle_region_misses_still_reads():
-    """``LOW_ANGLE_UNMODELLED`` reads only below the first reflection and
-    stays silent; the whole residual still carries the rise (about 0.07)."""
+    """The low-angle residual reads only below the first reflection and stays
+    near 1; the whole residual still carries the rise (about 0.07)."""
     _, result = _fit(_pattern(180.0, step=0.01))
-    assert "LOW_ANGLE_UNMODELLED" not in {d.code for d in result.diagnostics}
+    low = result.low_angle_residual
+    assert low is None or low.chi2_ratio < 3.0
     assert _share(result) > 0.005
 
 

@@ -235,9 +235,9 @@
   "where": "src/rietx/report/schemas.py:194",
   "tier": 3,
   "class": "K",
-  "route": "the agent round is waived (the maintainer, 2026-12-23, 'skip it'): demote to numbers",
+  "route": "removed 2026-12-23 with its sentence, the agent round waived ('skip it'); the number it read is a field",
   "evidence": "a suggestion's confidence level or cap, so it sets the ranking's order (the WP's Context: the suggestions are the report's ranking); stated as levels by argument (schemas.py:176-194, layer2.py BACKGROUND_INCREASE_CAP and TEXTURE_AXIS_AMBIGUITY comments); TEXTURE_IMPURITY_MARGIN cites one impurity injection",
-  "applied": false
+  "applied": true
  },
  {
   "name": "rietx.report.schemas.CONTENTS_MAX_TEMPLATE_R2",
@@ -245,9 +245,9 @@
   "where": "src/rietx/report/schemas.py:249",
   "tier": 3,
   "class": "G",
-  "route": "the agent round is waived (the maintainer, 2026-12-23, 'skip it'): demote to numbers",
+  "route": "removed 2026-12-23 with its sentence, the agent round waived ('skip it'); the number it read is a field",
   "evidence": "the contents clause of the summary (schemas.py:234-251); measured on the LaB6 misfit-injection fixtures (tests/test_fitreport_layers.py, 2026-08-12), one family and development data (the pore proxy)",
-  "applied": false
+  "applied": true
  },
  {
   "name": "rietx.report.schemas.CONTENTS_MIN_INTENSITY_SHARE",
@@ -255,9 +255,9 @@
   "where": "src/rietx/report/schemas.py:248",
   "tier": 3,
   "class": "G",
-  "route": "the agent round is waived (the maintainer, 2026-12-23, 'skip it'): demote to numbers",
+  "route": "removed 2026-12-23 with its sentence, the agent round waived ('skip it'); the number it read is a field",
   "evidence": "the contents clause of the summary (schemas.py:234-251); measured on the LaB6 misfit-injection fixtures (tests/test_fitreport_layers.py, 2026-08-12), one family and development data (the pore proxy)",
-  "applied": false
+  "applied": true
  },
  {
   "name": "rietx.report.schemas.CONTENTS_MIN_REGIONS",
@@ -265,9 +265,9 @@
   "where": "src/rietx/report/schemas.py:250",
   "tier": 3,
   "class": "G",
-  "route": "the agent round is waived (the maintainer, 2026-12-23, 'skip it'): demote to numbers",
+  "route": "removed 2026-12-23 with its sentence, the agent round waived ('skip it'); the number it read is a field",
   "evidence": "the contents clause of the summary (schemas.py:234-251); measured on the LaB6 misfit-injection fixtures (tests/test_fitreport_layers.py, 2026-08-12), one family and development data (the pore proxy)",
-  "applied": false
+  "applied": true
  },
  {
   "name": "rietx.report.schemas.CONTENTS_MIN_SIGN_MINORITY",
@@ -275,9 +275,9 @@
   "where": "src/rietx/report/schemas.py:251",
   "tier": 3,
   "class": "G",
-  "route": "the agent round is waived (the maintainer, 2026-12-23, 'skip it'): demote to numbers",
+  "route": "removed 2026-12-23 with its sentence, the agent round waived ('skip it'); the number it read is a field",
   "evidence": "the contents clause of the summary (schemas.py:234-251); measured on the LaB6 misfit-injection fixtures (tests/test_fitreport_layers.py, 2026-08-12), one family and development data (the pore proxy)",
-  "applied": false
+  "applied": true
  },
  {
   "name": "rietx.report.schemas.EXCHANGEABLE_MIN_R2",
@@ -285,9 +285,9 @@
   "where": "src/rietx/report/schemas.py:305",
   "tier": 3,
   "class": "S",
-  "route": "the agent round is waived (the maintainer, 2026-12-23, 'skip it'): demote to numbers",
+  "route": "removed 2026-12-23 with its sentence, the agent round waived ('skip it'); the number it read is a field",
   "evidence": "the exchange sentence (schemas.py:285-306); Prince (2004) Mathematical Techniques in Crystallography and Materials Science, § Correlation: reparameterising is 'usually not worthwhile ... unless ... |rho_ij| > 0.95', a rule about a pair; reading it as a projection R2 of 0.90 onto a span is rietx's; held and transparency columns read 0.9999 and 0.9729, Biso rows 0.65-0.76, measured on the LaB6 misfit-injection fixtures (tests/test_fitreport_layers.py, 2026-08-12), one family and development data",
-  "applied": false
+  "applied": true
  },
  {
   "name": "rietx.report.schemas.EXCHANGE_PARTNER_MIN_SIGNIFICANCE",
@@ -295,9 +295,9 @@
   "where": "src/rietx/report/schemas.py:306",
   "tier": 3,
   "class": "S",
-  "route": "the agent round is waived (the maintainer, 2026-12-23, 'skip it'): demote to numbers",
+  "route": "removed 2026-12-23 with its sentence, the agent round waived ('skip it'); the number it read is a field",
   "evidence": "5 esd from the partner's null (schemas.py:301-306): 127.7 sigma on the compensating partner against 1.2-1.6 sigma on converged controls, measured on the LaB6 misfit-injection fixtures (tests/test_fitreport_layers.py, 2026-08-12), one family and development data",
-  "applied": false
+  "applied": true
  },
  {
   "name": "rietx.report.schemas.IMPURITY_SHIFT_CAP",
@@ -325,9 +325,9 @@
   "where": "src/rietx/report/schemas.py:211",
   "tier": 3,
   "class": "S",
-  "route": "the agent round is waived (the maintainer, 2026-12-23, 'skip it'): demote to numbers",
+  "route": "removed 2026-12-23 with its sentence, the agent round waived ('skip it'); the number it read is a field",
   "evidence": "summary sentence on the Le Bail gap (schemas.py:196-211): 2.36 on the pore proxy against <= 1.00 on four controls, measured on the LaB6 misfit-injection fixtures (tests/test_fitreport_layers.py, 2026-08-12), one family and development data",
-  "applied": false
+  "applied": true
  },
  {
   "name": "rietx.report.schemas.MAGNETIC_WIDTH_MIN_REFLECTIONS",
@@ -495,9 +495,9 @@
   "where": "src/rietx/report/schemas.py:162",
   "tier": 3,
   "class": "G",
-  "route": "its suggestion went 2026-12-23 ('Drop both'); it sorts an abstention until the resolution-limited kind goes with brief 3",
+  "route": "removed 2026-12-23 with the resolution-limited abstention kind, the last thing it sorted",
   "evidence": "abstention flavour and reindex_or_recheck_cell (schemas.py:145-163, :213-232); measured on the LaB6 misfit-injection fixtures (tests/test_fitreport_layers.py, 2026-08-12), one family and development data",
-  "applied": false
+  "applied": true
  },
  {
   "name": "rietx.report.schemas.REINDEX_MIN_FAR_REGIONS",
@@ -505,9 +505,9 @@
   "where": "src/rietx/report/schemas.py:163",
   "tier": 3,
   "class": "G",
-  "route": "its suggestion went 2026-12-23 ('Drop both'); it sorts an abstention until the resolution-limited kind goes with brief 3",
+  "route": "removed 2026-12-23 with the resolution-limited abstention kind, the last thing it sorted",
   "evidence": "abstention flavour and reindex_or_recheck_cell (schemas.py:145-163, :213-232); measured on the LaB6 misfit-injection fixtures (tests/test_fitreport_layers.py, 2026-08-12), one family and development data",
-  "applied": false
+  "applied": true
  },
  {
   "name": "rietx.report.schemas.RESOLUTION_LIMITED_MIN_FRACTION",
@@ -515,9 +515,9 @@
   "where": "src/rietx/report/schemas.py:230",
   "tier": 3,
   "class": "G",
-  "route": "the agent round is waived (the maintainer, 2026-12-23, 'skip it'): demote to numbers",
+  "route": "removed 2026-12-23 with its sentence, the agent round waived ('skip it'); the number it read is a field",
   "evidence": "abstention flavour and reindex_or_recheck_cell (schemas.py:145-163, :213-232); measured on the LaB6 misfit-injection fixtures (tests/test_fitreport_layers.py, 2026-08-12), one family and development data",
-  "applied": false
+  "applied": true
  },
  {
   "name": "rietx.report.schemas.RESOLUTION_LIMITED_MIN_R2",
@@ -525,9 +525,9 @@
   "where": "src/rietx/report/schemas.py:232",
   "tier": 3,
   "class": "G",
-  "route": "the agent round is waived (the maintainer, 2026-12-23, 'skip it'): demote to numbers",
+  "route": "removed 2026-12-23 with its sentence, the agent round waived ('skip it'); the number it read is a field",
   "evidence": "abstention flavour and reindex_or_recheck_cell (schemas.py:145-163, :213-232); measured on the LaB6 misfit-injection fixtures (tests/test_fitreport_layers.py, 2026-08-12), one family and development data",
-  "applied": false
+  "applied": true
  },
  {
   "name": "rietx.report.schemas.RESOLUTION_LIMITED_MIN_REGIONS",
@@ -535,9 +535,9 @@
   "where": "src/rietx/report/schemas.py:231",
   "tier": 3,
   "class": "G",
-  "route": "the agent round is waived (the maintainer, 2026-12-23, 'skip it'): demote to numbers",
+  "route": "removed 2026-12-23 with its sentence, the agent round waived ('skip it'); the number it read is a field",
   "evidence": "abstention flavour and reindex_or_recheck_cell (schemas.py:145-163, :213-232); measured on the LaB6 misfit-injection fixtures (tests/test_fitreport_layers.py, 2026-08-12), one family and development data",
-  "applied": false
+  "applied": true
  },
  {
   "name": "rietx.report.schemas.RIVAL_DECISIVE_MIN_CHI2_RATIO",
@@ -545,9 +545,9 @@
   "where": "src/rietx/report/schemas.py:321",
   "tier": 3,
   "class": "S",
-  "route": "the agent round is waived (the maintainer, 2026-12-23, 'skip it'): demote to numbers",
+  "route": "removed 2026-12-23 with its sentence, the agent round waived ('skip it'); the number it read is a field",
   "evidence": "quoted in the exchange sentence, gates nothing (schemas.py:307-321); the report eval's registered decision band, SRM 660c 1.1679 against tie states 1.0075 and 1.0001; a reading rule the text states, so a judge-approvable constant",
-  "applied": false
+  "applied": true
  },
  {
   "name": "rietx.report.schemas.SEPARABILITY_MIN_SS_RATIO",

@@ -16,9 +16,9 @@ is reproducible across versions.
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Any, Literal
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from ..schemas.common import Base, Diagnostic
 from ..schemas.results import (
@@ -34,7 +34,7 @@ from ..schemas.structure import Phase
 # Any change a consumer could observe bumps the last component by one, and
 # its note in ``docs/contracts/report-thresholds.md`` says what changed — no
 # classification, no digest (WP-1117).
-THRESHOLDS_VERSION = "1.28"
+THRESHOLDS_VERSION = "1.32"
 
 #: WP-1343 — the ``MAGNETIC_WIDTH_UNMODELLED`` family.  The statistic is the
 #: centre-versus-tails sign split of the *weighted* residual at a phase's
@@ -111,15 +111,19 @@ MIN_COEF_SIGNIFICANCE = 3.0
 #: data.
 SEPARABILITY_MIN_SS_RATIO = 2.0
 
-#: March-Dollase texture diagnostic (:mod:`.texture`).  ``TEXTURE_MIN_R2`` is the
-#: fraction of the intensity misfit a single-axis March model must explain before
-#: texture is *detected*; ``TEXTURE_MIN_STRENGTH`` the departure of the fitted r
-#: from 1 (r ≈ 1 is no texture however good the "fit"); ``TEXTURE_MIN_REFLECTIONS``
-#: the number of intensity-bearing reflections below which the pattern is not
-#: enough to point at an axis.
-TEXTURE_MIN_R2 = 0.5
+#: March-Dollase texture diagnostic (:mod:`.texture`).  ``TEXTURE_MIN_STRENGTH``
+#: is the departure of the fitted r from 1 (r ≈ 1 is no texture however good
+#: the "fit").  ``TEXTURE_MIN_REFLECTIONS`` is arithmetic: a trial fits a scale,
+#: a temperature factor and r, so three heights leave no degree of freedom to
+#: test a texture and the fourth is the first that can disagree.
 TEXTURE_MIN_STRENGTH = 0.03
 TEXTURE_MIN_REFLECTIONS = 4
+
+#: The lead that settles a texture question, in ΔBIC: of the best axis over no
+#: texture before texture is detected, and over the next axis before the axis is
+#: named.  Kass & Raftery (1995, *J. Am. Stat. Assoc.* **90**, 773) call a
+#: difference above 10 "very strong" evidence.
+TEXTURE_DELTA_BIC = 10.0
 
 #: Stephens anisotropic-strain diagnostic (:mod:`.strain`).  ``STRAIN_MIN_R2``
 #: is the fraction of the width misfit a Laue-allowed Stephens model must
@@ -137,28 +141,8 @@ STRAIN_MIN_ANISOTROPY = 1.3
 STRAIN_MIN_REFLECTIONS = 6
 STRAIN_MAX_GRAM_CONDITION = 1e3
 
-#: Abstained-branch honesty (WP-1054) — all four measured on the LaB₆ misfit-
-#: injection fixtures (tests/test_fitreport_layers.py), 2026-08-12.
-#:
-#: Position failures are called *widespread* when at least
-#: ``REINDEX_MIN_FAR_FRACTION`` of the *misfitting* regions (with an absolute
-#: floor of ``REINDEX_MIN_FAR_REGIONS``) fail the validity radius — the
-#: position failure must be *widespread*, which is what separates a wrong
-#: cell/gross calibration from a couple of locally-bad regions.  A count
-#: fraction, deliberately not a χ² share: shares proved unstable under a
-#: background refit (the +0.4 % cell state measures far-region share 0.192
-#: unrefined but 0.049 after one background stage — indistinguishable from
-#: the 0.043 of a state whose failures are saturated-fit artefacts), while
-#: the count fraction reads 0.60/0.73 on those same two wrong-cell states,
-#: 0.60 on a mature broad-peak gross zero (Rwp 0.14 — the old ``rwp > 0.2``
-#: arm missed it), 0.71 on a gross zero beside a real impurity, against 0.33
-#: on the artefact state and 0.00 on every control (all 2026-08-12, the LaB₆
-#: misfit-injection fixtures).  Read by ``layer1.abstention_flavour`` alone:
-#: the ``reindex_or_recheck_cell`` suggestion they also gated is gone, since it
-#: fired on 14 of 45 fits with a right cell and on 5 of 10 with a wrong one
-#: (ruled by the maintainer 2026-12-23, WP-2004).
-REINDEX_MIN_FAR_FRACTION = 0.5
-REINDEX_MIN_FAR_REGIONS = 3
+#: Abstained-branch honesty (WP-1054), measured on the LaB₆ misfit-injection
+#: fixtures (tests/test_fitreport_layers.py), 2026-08-12.
 #: A strong unmatched observed peak with an ``unmatched_calc`` partner within
 #: this window is a *displaced pair* (the model's line beside the observed one),
 #: not an impurity candidate — consulted only when validity-radius failures
@@ -176,77 +160,17 @@ SHIFT_TICK_PROXIMITY_FWHM = 1.0
 #: foreign peak (0.4 up), because on that evidence the phase is the less likely
 #: explanation.
 IMPURITY_SHIFT_CAP = 0.3
-#: ``collect_better_data`` on a resolution-limited abstention (WP-1106).  A
-#: level, not a measurement: the abstention evidence cannot separate
-#: instrumental breadth (better data exists — finer optics, longer counting)
-#: from specimen breadth (no re-measurement sharpens nanocrystalline
-#: broadening), so the confidence says "the data, not the model, is this
-#: report's limit" without pretending to know which side of that fork the
-#: specimen is on.  Above :data:`IMPURITY_SHIFT_CAP`, because on this state
-#: the data-quality reading must outrank a phantom phase.
-COLLECT_DATA_CONFIDENCE = 0.5
 
-#: Le Bail gap (WP-1057) — the structural-vs-profile triage statistic.
-#: ``LEBAIL_GAP_NOTABLE`` is the ratio above which the summary quotes the gap;
-#: measured separation on the LaB₆ fixtures of ``tests/test_fitreport_layers.py``:
-#: 2.82 on the pore proxy (re-measured 2026-12-23; guest scatterer in truth
-#: only — intensity model wrong) against ≤ 1.00 on every position/profile
-#: control (2026-12-23: +0.4 % cell 1.00, broad+0.05° zero 1.00, broad clean
-#: 1.00, sharp+0.008° zero 0.96) and 0.79 on the converged clean fit — the
-#: partition is *not* a noise-floor
-#: estimator (its net = max(y_obs − bkg, 0) clip and profile-share weighting
-#: put its own floor above a converged least-squares fit), which is why the
-#: notable test is on the ratio, never on rwp_lebail alone.
-LEBAIL_GAP_NOTABLE = 1.5
+#: Le Bail gap (WP-1057), the structural-vs-profile triage statistic:
 #: the share of the ratio that the gap's partition may predict it has still to
 #: gain when it stops (``misfit_tol`` of
 #: :meth:`~rietx.model.forward.CompiledModel.lebail_update`).  The ratio is
-#: printed to two decimals and read against ``LEBAIL_GAP_NOTABLE``, so it is
+#: quoted to two decimals, so it is
 #: wanted to 0.5 %, half a unit of the second decimal at 1.  The prediction can
 #: read low, so it is asked for a fifth of that.  *(Chosen: WP-2004, 2026-12-23
 #: — over 504 partitions of up to 4 003 reflections, run on to their settled
 #: value, the ratio stopped at most 0.44 % off; at 0.002 it stopped 0.53 % off.)*
 LEBAIL_GAP_TOL = 1e-3
-
-#: Resolution-limited abstention flavour (WP-1057) — classification of an
-#: abstention *already decided* by the maturity gate; nothing here moves any
-#: threshold that decides one.  The classifier defers to the position-family
-#: evidence first: when validity failures are widespread
-#: (``REINDEX_MIN_FAR_*``), the abstention reads as
-#: model error however collinear the rest — necessary, because a wrong cell
-#: fails the Gram gate widely too (measured: the +0.4 % cell state fails gram
-#: in 8 of its 10 failing regions).  Past that, resolution-limited requires
-#: the failures to be collinearity and nothing else: gram failures in at least
-#: ``RESOLUTION_LIMITED_MIN_FRACTION`` of the failing regions, at least
-#: ``RESOLUTION_LIMITED_MIN_REGIONS`` regions failing *only* gram, and those
-#: carrying median local R² ≥ ``RESOLUTION_LIMITED_MIN_R2`` — the basis
-#: *explains* the misfit; its edit directions are indistinguishable on merged
-#: peaks.  Measured (LaB₆ fixtures, 2026-08-12): broad peaks + 0.05° zero —
-#: gram 12 of 12 failing, 5 gram-only at median R² 0.957 → resolution-limited;
-#: the +0.4 % cell control abstains on the immature-Rwp arm (0.72) and past it
-#: would offer 1 gram-only region, failing both floors.
-RESOLUTION_LIMITED_MIN_FRACTION = 0.5
-RESOLUTION_LIMITED_MIN_REGIONS = 3
-RESOLUTION_LIMITED_MIN_R2 = 0.9
-
-#: Contents-type intensity signature (WP-1057) — the summary clause naming
-#: incoherent intensity misfit.  Fires when intensity carries at least
-#: ``CONTENTS_MIN_INTENSITY_SHARE`` of the misfit, *no* angular template
-#: explains it (best template R² < ``CONTENTS_MAX_TEMPLATE_R2`` — scale and
-#: ADP errors are angular trends, this is their negation), and the per-region
-#: relative intensity errors alternate in sign (at least
-#: ``CONTENTS_MIN_REGIONS`` significant coefficients with the minority sign
-#: at least ``CONTENTS_MIN_SIGN_MINORITY`` of them) — structure-factor
-#: interference, the signature of an un-modelled scatterer, which a scale or
-#: displacement error cannot produce.  Measured (LaB₆ pore proxy — guest O at
-#: the 1b site in truth only, 2026-08-12): share 0.83, best template R²
-#: 0.011, 8 significant coefficients split 5+/3−; every position/profile
-#: control measures share 0.00, and the +0.4 % cell state's 4 significant
-#: coefficients are single-sign.
-CONTENTS_MIN_INTENSITY_SHARE = 0.5
-CONTENTS_MAX_TEMPLATE_R2 = 0.3
-CONTENTS_MIN_REGIONS = 4
-CONTENTS_MIN_SIGN_MINORITY = 0.25
 
 #: Background evidence (WP-1055) — the comment thresholds of
 #: :class:`BackgroundEvidence`.  They decide where a time-of-flight bank's
@@ -257,14 +181,10 @@ CONTENTS_MIN_SIGN_MINORITY = 0.25
 #: (LaB₆ fixtures, `tests/test_background_auto.py`, 2026-08-12): a 1°-knot
 #: unpenalized spline absorbs R² 0.46 at off-region d 2.03, a hump fitted with
 #: a 2-term Chebyshev leaves off-region χ²_red 12.6 at d 0.19 and absorbs
-#: 0.02, and a converged clean fit reads 0.02 / 0.97 / 2.00 — so neither gate
-#: can fire on the other's failure and the clean control fires neither.
+#: 0.02, and a converged clean fit reads 0.02 / 0.97 / 2.00.
 #:
-#: The flexible direction reads
-#: :data:`~rietx.strategy.staged.BACKGROUND_ABSORPTION_GUARD` itself: the
-#: report and the ``BACKGROUND_ABSORPTION``
-#: diagnostic describe one measurement, and a report recommending a stiffer
-#: background while the guard stays silent would be two verdicts on it.
+#: The flexible direction has no threshold since WP-2005: the absorption is a
+#: number on the section.
 #:
 #: The stiff/wavy direction needs **both** of the other two, and the pairing
 #: is the point.  ``OFF_REGION_CHI2_RED_HIGH`` says there is misfit between
@@ -279,44 +199,6 @@ CONTENTS_MIN_SIGN_MINORITY = 0.25
 #: every converged control.
 OFF_REGION_CHI2_RED_HIGH = 1.5
 OFF_REGION_DW_LOW = 1.0
-
-#: Identifiability section (WP-1056) — both measured on the LaB₆
-#: fixtures (tests/test_fitreport_layers.py, 2026-08-12; the spike table is
-#: in the WP handover).
-#:
-#: The exchange discriminator is deliberately two conditions, because the
-#: measured fact is that either alone is noise.  Projection R² of a held
-#: column onto the fitted span is a property of the design matrix over the
-#: sampled range: the E2 fixture (planted −0.02 mm displacement absorbed by a
-#: compensating zero at 128 σ) and its clean reference (zero at 1.6 σ) both
-#: measure R² = 0.999945, identical to six decimals.  And a significant
-#: partner with a *low* R² is just a fitted parameter — nothing to exchange
-#: with.  ``EXCHANGEABLE_MIN_R2`` sits between the exchangeable aberrations
-#: (held displacement 0.9999, held transparency 0.9729 on the full window)
-#: and the partially-absorbed Biso rows (0.65-0.76, whose loadings name no
-#: nulled partner anyway), and equals Prince's "worthwhile at |ρ| > 0.95"
-#: read as a pair R² (0.95² ≈ 0.90).
-#: ``EXCHANGE_PARTNER_MIN_SIGNIFICANCE`` sits between the compensating
-#: partner (127.7 σ from its null on E2) and every converged control
-#: (1.2-1.6 σ); the esd already carries the Bérar-Lelann inflation, which
-#: makes the ratio conservative.
-EXCHANGEABLE_MIN_R2 = 0.90
-EXCHANGE_PARTNER_MIN_SIGNIFICANCE = 5.0
-#: What a swap outcome *licenses* — a reading aid the exchange clause quotes,
-#: gating nothing (the :data:`TRAJECTORY_MAX_ACTIONS` precedent).  Read
-#: against :class:`RivalComparison`.chi2_ratio orientation-neutrally — the
-#: losing rival's χ² over the winning rival's, i.e. max(r, 1/r): at or above
-#: this the data has chosen and the winning rival's fit is the answer, quoted
-#: without caveat; below it the pair is genuinely unresolved and the honest
-#: moves are protocol (a calibrant-fixed zero, a wider window) or the declared
-#: stand-off.  The value is the report eval's registered decision band
-#: (tests/eval_report_agent/PROTOCOL.md § Decision bands), measured on both
-#: sides: real SRM 660c with a knocked displacement separates at 1.1679
-#: (decisive), while the two tie states measure 1.0075 and 1.0001 (inside the
-#: [0.99, 1.01] tie band).  Deliberately not a field on
-#: :class:`RivalComparison` — the package states the reading rule and never
-#: applies it (WP-1063's no-``decisive`` fence).
-RIVAL_DECISIVE_MIN_CHI2_RATIO = 1.10
 
 #: a fit worse than this is "immature": Layer 1 abstains from parameter-level
 #: statements entirely
@@ -596,9 +478,7 @@ class BackgroundEvidence(Base):
     block projection R² of its Jacobian column onto the background column span
     (:class:`~rietx.schemas.results.Identifiability`).  Pairwise ρ cannot see
     it — measured ~0.2 per coefficient while the block absorbed ~46 %.  Every
-    screened pair is reported, not just the ones over
-    :data:`~rietx.strategy.staged.BACKGROUND_ABSORPTION_GUARD`, because the
-    number is the evidence and the threshold is only where the comment starts.  ``None`` — never an
+    screened pair is reported and no threshold reads one (WP-2005).  ``None`` — never an
     empty table, never a zero headline — whenever nothing was screened
     (WP-1465): the result carried no Jacobian-time measurement at all, or the
     answer stage had no target or no block to screen it against.  Le Bail and
@@ -689,17 +569,14 @@ class ExchangeFinding(Base):
     partner with a *defined null* (the aberration corrections, identity at
     zero — :data:`~rietx.optimize.identifiability.NULL_IDENTITY`), and
     ``partner_significance`` is |value − null| / esd from the stored result.
-    A row whose loadings name no nulled partner carries ``partner = None``
-    and can never be ``exchangeable`` — a cell edge or a scale has no null
-    the data could be accused of failing to distinguish, so asserting an
-    exchange there would be a confident statement with no significance half.
+    A row whose loadings name no nulled partner carries ``partner = None``: a
+    cell edge or a scale has no null, so its row has no significance half.
 
-    ``exchangeable`` is the verdict the summary clause and the agent skill's
-    reading share (:func:`~rietx.report.identifiability.is_exchangeable`):
-    the fitted partner is significantly away from its null *and* the held
-    parameter's column is reproducible in the fitted span, so the data
-    cannot say which of the two is the physical cause — the verdict this
-    licenses is ``ambiguous``, never a confident singleton.
+    Read the two numbers together.  A high ``r2`` alone is a property of the
+    sampled range, the same on a right fit and a wrong one; a partner many esds
+    from its null beside it says the data support a correction, and this fit
+    does not say which of the two parameters it belongs to.  Fitting each of
+    the pair alone answers that (:func:`~rietx.report.layer2.compare_rivals`).
     """
 
     held: str
@@ -710,7 +587,16 @@ class ExchangeFinding(Base):
     partner_value: float | None = None
     partner_esd: float | None = None
     partner_significance: float | None = None
-    exchangeable: bool = False
+
+    @model_validator(mode="before")
+    @classmethod
+    def _drop_exchangeable(cls, value: Any) -> Any:
+        """Open a report stored while the verdict had a field here (before
+        WP-2004).  ``r2`` and ``partner_significance``, the two numbers it
+        read, stay."""
+        if isinstance(value, dict) and "exchangeable" in value:
+            value = {k: v for k, v in value.items() if k != "exchangeable"}
+        return value
 
 
 class IdentifiabilityEvidence(Base):
@@ -732,8 +618,8 @@ class IdentifiabilityEvidence(Base):
     ``top_correlations``/``soft_modes`` are carried from fit time
     (:class:`~rietx.schemas.results.Identifiability`); ``None`` here means
     *not measured* — a replay or a pre-WP-1056 result — never "well
-    conditioned".  ``exchanges`` assesses every carried exchange row; the
-    summary speaks only for rows where ``exchangeable`` is true.
+    conditioned".  ``exchanges`` assesses every carried exchange row, and the
+    summary says nothing of them.
     """
 
     chi2_reduced: float
@@ -917,35 +803,62 @@ class TrendAnalysis(Base):
     misfit_share: float = 0.0
 
 
+class TextureCandidate(Base):
+    """One axis of :attr:`TextureAnalysis.candidates`, at its own best r.
+
+    ``axis`` stands for every axis symmetry makes equivalent to it.
+    ``march_coefficient`` is ``None`` where the fit was still improving at an
+    end of the range searched, 0.25 to 4, so no r was found.  ``r2`` is the
+    share of the misfit in the peak heights a texture on this axis explains.
+    ``delta_bic`` is how far it trails the first candidate, 0 for that one;
+    Kass & Raftery (1995) call more than 10 very strong evidence.
+    """
+
+    axis: tuple[int, int, int]
+    march_coefficient: float | None
+    r2: float
+    delta_bic: float
+
+
 class TextureAnalysis(Base):
     """Single-axis March-Dollase preferred-orientation diagnostic, per phase.
 
-    ``detected`` is the *only* field to branch on.  ``best_axis`` is evidence,
-    not a verdict (WP-1054): it always carries the best-scoring crystallographic
-    direction (integer hkl) whenever enough reflections informed the fit, so a
-    consumer reading a sub-threshold ``r2`` can still see *which* axis got that
-    score.  ``march_coefficient`` is the fitted r on that axis (< 1 or > 1 →
-    platy or needle, the sense depending on geometry — see
-    :mod:`rietx.model.preferred_orientation`).  ``r2`` is the fraction of
-    the intensity misfit that model explains.  ``runner_up_axis`` is the best
-    *non-equivalent* alternative — when its ``runner_up_r2`` is close to ``r2``
-    the axis is not cleanly resolved (distinct habits happen to fit similarly).
+    ``detected`` says the peak heights are wrong the way a texture makes them,
+    with very strong evidence over no texture (:data:`TEXTURE_DELTA_BIC`).
+    Which axis is a separate question, since platy crystals along one often
+    look like needles along another (WP-2004).  ``candidates`` ranks the axes,
+    best first, down to and including the first that trails by
+    :data:`TEXTURE_DELTA_BIC`.  ``best_axis`` (integer hkl) and its
+    ``march_coefficient`` are filled only where the leader is that far ahead of
+    every other axis, and are ``None`` otherwise.  A coefficient below or above
+    1 is platy or needle, the sense depending on geometry — see
+    :mod:`rietx.model.preferred_orientation`.  ``r2`` is the leader's.
+    ``n_reflections_used`` counts reflections at one position once.
     ``caveat``, when set, names evidence elsewhere in the report that can
     manufacture this signature (currently: strong unmatched observed peaks —
-    un-modelled intensity leaks into the per-reflection extraction, so an
+    un-modelled intensity raises the fitted heights it overlaps, so an
     impurity can read as texture); a detection carrying a caveat is still a
     measurement of the residual, but not of the specimen.
     """
 
     phase_index: int
     best_axis: tuple[int, int, int] | None = None
-    march_coefficient: float = 1.0
+    march_coefficient: float | None = None
     r2: float = 0.0
     n_reflections_used: int = 0
     detected: bool = False
-    runner_up_axis: tuple[int, int, int] | None = None
-    runner_up_r2: float = 0.0
+    candidates: list[TextureCandidate] = Field(default_factory=list)
     caveat: str | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _drop_runner_up(cls, value: Any) -> Any:
+        """Open a report stored while the second axis had two fields here (before
+        WP-2004).  A row of ``candidates`` needs a ΔBIC, which it did not hold."""
+        gone = {"runner_up_axis", "runner_up_r2"}
+        if isinstance(value, dict) and gone & value.keys():
+            value = {k: v for k, v in value.items() if k not in gone}
+        return value
 
 
 class StrainAnalysis(Base):
@@ -956,10 +869,16 @@ class StrainAnalysis(Base):
     templates already cover, but of hkl — and a Stephens block on it is worth
     declaring.  ``anisotropy`` is the fitted broadest/narrowest Λ ratio with
     ``broadest_hkl``/``narrowest_hkl`` naming the directions, so the finding
-    reads as "widths along (00l) are 3.4× those along (hk0)".  The ratio
-    and the hkl fields are ``None`` when no two reflections carry enough
-    leverage to contrast at all, and when the fitted width reaches zero along
-    a quotable direction, where a ratio has no value.
+    reads as "widths along (00l) are 3.4× those along (hk0)".  A direction is
+    named only where its width stands 3 of its esds from zero
+    (:data:`~rietx.schemas.plan.PHASE_SUPPORT_SIGMA`, the rule for a phase the
+    data cannot see), and the ratio needs both.  Where the narrowest width
+    does not, ``detected`` tests the broadest against the upper end of the
+    narrowest's 3 esds instead.  ``narrowest_over_esd`` is the narrowest
+    width over its esd, the number the 3 is compared with.  The esds are the
+    width fit's own, so they leave out what the arm holds, such as the
+    instrument's widths.  All are ``None`` when no two reflections carry
+    enough leverage to contrast at all.
 
     ``instrument_y_included`` says which widths were read.  ``False``: the
     phase's own strain width, with the instrument's Lorentzian ``Y`` taken
@@ -992,7 +911,11 @@ class StrainAnalysis(Base):
     ``r2`` is measured against an **isotropic-strain** baseline, so it answers
     "how much of the width variation is directional", not "how much of it is
     strain" — a specimen that is uniformly too broad scores ~0 here and belongs
-    to ``lor_strain`` instead.  ``n_patterns`` is the Laue class's number of
+    to ``lor_strain`` instead.  It is the fall in χ² the Laue-allowed patterns
+    buy over one isotropic strain, as a share of the fall a width per
+    reflection buys (WP-2004).  ``settled`` is False when one of those fits
+    ran out of steps, and ``detected`` is then False whatever the numbers say;
+    ``None`` where nothing was read.  ``n_patterns`` is the Laue class's number of
     independent S_HKL, and ``separable`` says whether those patterns are
     individually resolved over the sampled reflections: when it is False the
     ratio and the directions still stand but the per-pattern breakdown does
@@ -1005,12 +928,14 @@ class StrainAnalysis(Base):
     anisotropy: float | None = None
     broadest_hkl: tuple[int, int, int] | None = None
     narrowest_hkl: tuple[int, int, int] | None = None
+    narrowest_over_esd: float | None = None
     n_patterns: int = 0
     gram_condition: float | None = None
     separable: bool = False
     detected: bool = False
     instrument_y_included: bool | None = None
     instrument_y_refined: bool | None = None
+    settled: bool | None = None
 
 
 # ----------------------------------------------------------------------
@@ -1034,10 +959,31 @@ ActionKind = Literal[
     "refine_scale",
     "add_impurity_phase",
     "increase_background_flexibility",
-    "decrease_background_flexibility",
     "reindex_or_recheck_cell",
-    "collect_better_data",
 ]
+
+#: Kinds a stored report may name and no build emits any more (WP-2004,
+#: WP-2005).  Opening the report drops the suggestion: the numbers behind it
+#: are fields of the same document.
+_REMOVED_KINDS = frozenset({"collect_better_data",
+                            "decrease_background_flexibility"})
+
+
+def _drop_removed_kinds(value: Any, field: str) -> Any:
+    """``value`` with the suggestions of a removed kind left out of ``field``.
+
+    An ``abstained_kind`` of ``resolution_limited`` reads ``unreadable``, the
+    kind such a layer has had since WP-2004; ``regions`` says which check failed.
+    """
+    if isinstance(value, dict) and value.get("abstained_kind") == "resolution_limited":
+        value = {**value, "abstained_kind": "unreadable"}
+    rows = value.get(field) if isinstance(value, dict) else None
+    if not isinstance(rows, list):
+        return value
+    kept = [a for a in rows
+            if not (isinstance(a, dict) and a.get("kind") in _REMOVED_KINDS)]
+    return value if len(kept) == len(rows) else {**value, field: kept}
+
 
 #: How a kind is carried out.  ``stage`` — one ``run_stage`` over the action's
 #: globs.  ``index`` — a long-running search, not a stage, and the only kind
@@ -1623,9 +1569,9 @@ class RivalFit(Base):
 
 
 class RivalComparison(Base):
-    """The swap the exchange clause names, measured (WP-1063).
+    """The swap that settles an exchange, measured (WP-1063).
 
-    Two fits, each freeing one member of an exchangeable pair with the other
+    Two fits, each freeing one member of the pair with the other
     held at its null.  **There is deliberately no ``decisive`` field.**  The
     numbers are the answer; whether a χ² ratio of 0.86 on 5332 points settles
     a question is the caller's judgement, and a report that made it for them
@@ -1649,7 +1595,7 @@ class RivalComparison(Base):
 #: alias, two users — :class:`FitReport` and its :class:`StageReport`
 #: projection — because a second copy of a closed vocabulary is how the two
 #: drift apart.
-AbstentionKind = Literal["immature", "resolution_limited", "unreadable"]
+AbstentionKind = Literal["immature", "unreadable"]
 
 #: active suggestions carried per trajectory rung.  A cap, not a filter: what
 #: it drops is counted in ``n_actions_omitted``, because a silent cap reads as
@@ -1672,10 +1618,7 @@ class StageReport(Base):
     the WP-1072 geometry table, which no rung carries — against 0.6–0.8 kB a
     rung, 3.5 kB for the whole five-rung trajectory, ~3 % of the report it
     ships beside.  It carries the numbers
-    the agent skill §4 judges a fit on, the summary sentence every section's
-    headline clause already lands in (by construction — see
-    :func:`~rietx.report.build_report`), and the active suggestions
-    themselves.
+    the agent skill §4 judges a fit on, the report's summary, and the active suggestions themselves.
 
     Three things it deliberately does **not** do.  It does not re-type an
     action: ``actions`` holds :class:`SuggestedAction` verbatim, so there is
@@ -1697,9 +1640,7 @@ class StageReport(Base):
     stage: str
     rwp: float
     gof: float
-    #: the FitReport's own summary, verbatim: the one string every section's
-    #: headline clause lands in (identifiability exchange, Le Bail gap,
-    #: contents signature, background comment, abstention reason)
+    #: the FitReport's own summary, verbatim
     summary: str = ""
     abstained_reason: str | None = None
     abstained_kind: AbstentionKind | None = None
@@ -1722,7 +1663,7 @@ class StageReport(Base):
     #: ``lebail_gap.settled`` — ``False`` where that ratio's partition stopped
     #: at its cap.  Writer: :meth:`FitReport.for_stage`.
     lebail_gap_settled: bool | None = None
-    #: the two background triggers (WP-1055), and only those two: the
+    #: the two background numbers (WP-1055), and only those two: the
     #: too-stiff detector and the too-flexible one.  The Rwp /
     #: Rwp-background-subtracted pair is deliberately absent — measured, every
     #: background-dominated pattern crosses any useful threshold on it,
@@ -1732,6 +1673,11 @@ class StageReport(Base):
     off_region_chi2_reduced: float | None = None
     worst_absorption: float | None = None
     worst_absorption_path: str | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _open_without_removed_kinds(cls, value: Any) -> Any:
+        return _drop_removed_kinds(value, "actions")
 
 
 #: How many of its own esds a moment must be before the report calls it
@@ -2003,18 +1949,21 @@ class FitReport(Base):
     abstained_reason: str | None = None
     #: which *kind* of abstention (WP-1057), for a consumer that branches:
     #: ``"immature"`` — the Rwp arm, fix the model/starting values first;
-    #: ``"resolution_limited"`` — the shape basis explains the misfit but its
-    #: edit directions are indistinguishable on merged peaks, so the misfit is
-    #: readable in aggregate (Rwp, the Le Bail gap) and not attributable per
-    #: kind — **not** evidence the model is wrong, and often a legitimate
-    #: stopping point on broad data; ``"unreadable"`` — real misfit the local
-    #: gates refuse to read, including widespread validity failure, which a
-    #: wrong cell and a gross zero or displacement error both give.  None
-    #: whenever Layer 1 spoke.
+    #: ``"unreadable"`` — real misfit the local gates refuse to read.  Which
+    #: gate each region failed is on ``attribution[i].gate_failures`` beside
+    #: its ``r2``: many failing the validity radius go with a wrong cell or a
+    #: gross zero or displacement, and many failing only the Gram condition at
+    #: a high ``r2`` with peaks too broad to tell the corrections apart, which
+    #: is not evidence that the model is wrong.  None whenever Layer 1 spoke.
     abstained_kind: AbstentionKind | None = None
 
     # -- Layer 2
     suggested_actions: list[SuggestedAction] = Field(default_factory=list)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _open_without_removed_kinds(cls, value: Any) -> Any:
+        return _drop_removed_kinds(value, "suggested_actions")
 
     def __str__(self) -> str:
         """The report as a person scans it: the agreement, ``summary`` one

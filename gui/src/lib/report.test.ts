@@ -64,16 +64,16 @@ describe("the suggestion strip", () => {
   it("shows a vetoed action after the applicable ones and never drops it", () => {
     const rows = actionRows(
       [suggestion("refine_scale", { confidence: 0.9, vetoed_by: "already refined by the staged plan" }),
-       suggestion("collect_better_data", { confidence: 0.6 }),
+       suggestion("add_impurity_phase", { confidence: 0.6 }),
        suggestion("refine_cell", { confidence: 0.3 })],
       [arm("refine_scale", { can_apply: false, refusal: "vetoed: …", stage: null }),
-       arm("collect_better_data", { how: "advice", note: "count longer", can_apply: false,
-         refusal: "not a one-click action — count longer", stage: null }),
+       arm("add_impurity_phase", { how: "advice", note: "find the phase first", can_apply: false,
+         refusal: "not a one-click action — find the phase first", stage: null }),
        arm("refine_cell")],
     );
     // applicable (0.3) first even at the lowest confidence, then the veto, then advice
     expect(rows.map((r) => r.action.kind)).toEqual([
-      "refine_cell", "refine_scale", "collect_better_data"]);
+      "refine_cell", "refine_scale", "add_impurity_phase"]);
     expect(rows).toHaveLength(3);
   });
 

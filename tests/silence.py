@@ -919,6 +919,15 @@ def _unrecovered_fires() -> list:
             + _unrecovered("converged", "MODEL_FAR_FROM_DATA"))
 
 
+def _strong_absorber(species: str) -> list:
+    import rietx as rx
+    from rietx.refine import _resonant_absorber_diagnostics
+    from tests.test_neutron_cw import _one_species
+
+    return _resonant_absorber_diagnostics(
+        _one_species(species), rx.Instrument.constant_wavelength_neutron(1.5406))
+
+
 def _unrecovered_silent() -> list:
     """Converged after the ladder with only warnings, and ``max_iter`` with
     none: neither is a rejected fit."""
@@ -2290,6 +2299,9 @@ SILENCE: dict[str, Pair] = {
         _last_line_fires, _last_line_silent, "tests/test_one_writer.py"),
     "HISTORY_MOMENT_ION_UNSTATED": Pair(
         _stored_ion_fires, _stored_ion_silent, "tests/test_stored_bare_ion.py"),
+    "NEUTRON_STRONG_ABSORBER": Pair(
+        functools.partial(_strong_absorber, "Gd"),
+        functools.partial(_strong_absorber, "Yb"), "tests/test_neutron_cw.py"),
     "LINEAR_RESTRAINT_STALE": Pair(
         functools.partial(_linear_stale, 0.9), functools.partial(_linear_stale, 1.0),
         "tests/test_linear_restraint.py"),

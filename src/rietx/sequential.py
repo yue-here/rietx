@@ -227,6 +227,7 @@ from .refine import (
     _extract_reflections,
     _judge_magnetic_groups,
     _refined_state,
+    _refuse_without_atoms,
     _refuse_without_phases,
     _utcnow,
 )
@@ -258,7 +259,7 @@ from .schemas.structure import (
     Structure,
     repeated_labels,
 )
-from .strategy.calibration import check_calibrant, settle_wavelength
+from .strategy.calibration import settle_wavelength
 from .strategy.parameter_interval import attach_stationary_intervals
 from .strategy.refit import (
     RETIRED_FIT_KEYWORDS,
@@ -297,14 +298,9 @@ NOISE_FLOOR_REL = 1e-9
 #: how the package *measured* a pattern rather than about the model, so a count
 #: of them across the series says nothing about the series.  The rule for a
 #: member: the code would read the same on a series whose model is right.
-#: ``FROZEN_COMPILE_STALE`` (#272) says a result was measured on a fresh
-#: compile whose χ² sits a fraction from the frozen one; a chain whose every
-#: last stage moves the zero and the widths fires it on every pattern (the QPA
-#: round-robin sample-1 chain, 1.3-2.1e-2), and promoting it would turn a
-#: statement about compile sizing into a warning about the model.
-#: ``STAGE_WINDOWS_STALE`` (WP-2047) is the same kind: a stage outgrowing the
-#: windows it was solved on is about where it started, not the model.
-NOT_A_SERIES_FINDING = frozenset({"FROZEN_COMPILE_STALE", "STAGE_WINDOWS_STALE"})
+#: ``STAGE_WINDOWS_STALE`` (WP-2047): a stage outgrowing the windows it was
+#: solved on is about where it started, not the model.
+NOT_A_SERIES_FINDING = frozenset({"STAGE_WINDOWS_STALE"})
 
 #: Per-pattern codes :func:`_code_counts` counts on no path.  The rule for a
 #: member: its ``where`` says *where in that one pattern* the affected points
@@ -1510,6 +1506,9 @@ def _floor_unsupported_moments(structure: Structure,
 
 def _entry_from_result(index: int, label: str, x: float | None,
                        result: RefinementResult) -> SeriesEntry:
+    def copied(record):
+        return None if record is None else record.model_copy(deep=True)
+
     return SeriesEntry(
         index=index, label=label, x=x,
         status=result.status,
@@ -1517,6 +1516,12 @@ def _entry_from_result(index: int, label: str, x: float | None,
         parameters=[p.model_copy(deep=True) for p in result.parameters],
         qpa=result.qpa.model_copy(deep=True) if result.qpa is not None else None,
         phase_agreement=[a.model_copy(deep=True) for a in result.phase_agreement],
+        restraints=copied(result.restraints),
+        absorption=copied(result.absorption),
+        microstructure=[m.model_copy(deep=True) for m in result.microstructure],
+        air_scatter_chi2_share=result.air_scatter_chi2_share,
+        roughness_depression=result.roughness_depression,
+        low_angle_residual=copied(result.low_angle_residual),
         diagnostics=list(result.diagnostics),
         n_iterations=sum(s.n_iterations for s in result.stages),
         node_id=result.node_id, tree_id=result.tree_id)
@@ -1894,6 +1899,10 @@ class SequentialRefinement:
                                    f"{len(patterns)}", instrument=self.instrument)
         check_mode(mode)
         self.structure._refuse_unstated_moment_ions()
+        if prepare is None and constrain is None and declare is None:
+            # a hook may supply the atoms and a declaration fix the scale, and
+            # then each pattern's fit asks
+            _refuse_without_atoms(self.structure, mode, "refine_sequential()")
         check_staged(staged)
         check_choice("direction", direction, DIRECTIONS)
         check_choice("on_error", on_error, ON_ERROR_POLICIES)
@@ -1921,7 +1930,6 @@ class SequentialRefinement:
             base_plan = resolve_plan(plan, mode, self.instrument.geometry.kind)
             # asked once, of the models every pattern starts from, so the series
             # says it once and every pattern runs one plan
-            check_calibrant(base_plan, self.structure, mode)
             # (a tube's fixed line stays in the plan, and each pattern's own fit
             # settles what it says of it)
             base_plan, self._wavelength_note, _ = settle_wavelength(
