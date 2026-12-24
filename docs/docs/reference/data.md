@@ -211,36 +211,6 @@ The readers set the field where the file says so and leave it `None` where nothi
 A bank at `None` is not refined: the fit raises a `ValueError` that names the field, its two values and what tells them apart, because a wrong guess returns a plausible but biased Biso.
 The constant-wavelength arm ignores the field: a 2θ step is constant, or nearly so, and folds into the scale.
 
-### Pawley on a bank
-
-`Refinement.fit(data, mode="pawley")` gives every reflection of one bank a free intensity, refined with the cell, the calibration, the peak shape and the background.
-Pass a plan that names the bank's parameters, because the presets' zero and profile stages name 2θ ones:
-
-```python
-import rietx as rx
-
-shape = "instrument.source.profile_tof."
-plan = rx.RefinementPlan(stages=[
-    rx.Stage("background", ["instrument.background.c*"]),
-    rx.Stage("cell", ["phases.*.cell.*"]),
-    rx.Stage("shape", [shape + "sig1", shape + "beta0", "phases.*.lor_strain"]),
-])  # pass it as fit(..., plan=plan)
-```
-
-An intensity is the area of the peak before the incident spectrum and the channel width multiply it, so it compares with a Rietveld fit's scale·m·|F|²·d⁴·sin θ, absorption and extinction included.
-The intensities, their esds and the merged groups are in `RefinementState.reflections`.
-
-A reflection centred outside the fitted flight times is fitted on the tail that reaches the data, so its esd does not cover an error in the peak shape.
-It is listed with its value and esd, and [`PAWLEY_OFF_DATA_UNDETERMINED`](diagnostics-refinement.md#pawley_off_data_undetermined) names it.
-With no tail on the data the value is no measurement and has no esd.
-
-Where the lines leave no gap between them, usually at short d, nothing separates the background from the intensities: draw `RefinementResult.y_background` and raise the lower limit if it dives below the data.
-A minor phase whose cell is close to another's can settle on a false cell, so start from a Rietveld answer and hold it with `Refinement.hold`.
-
-Pawley holds the incident spectrum's coefficients, since each intensity takes up the spectrum at its own peak.
-A Pawley phase beside Rietveld phases and `Refinement.extracted_phase` are refused on a bank.
-`Refinement.suggest` in Pawley mode needs a stage already run on a bank.
-
 ### The Lorentzian window on a bank
 
 On a time-of-flight bank whose profile has a Lorentzian part, a plan loosens one component of the peak windows in every declared stage but the last.

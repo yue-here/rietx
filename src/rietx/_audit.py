@@ -3069,7 +3069,7 @@ ROWS: tuple[Row, ...] = (
                  "known to be right, for whom the warning is noise; and one who wants no such "
                  "line listed, who can drop the named ones.  A ridge was tried on the "
                  "synthetic cells: it left 34 of 990 measured lines over 3 esd, worst 4.1, "
-                 "against 5 of 964 here"),
+                 "against 5 of 964 here. Ruled by Mike on PR #2533."),
         approved="2026-12-23", response="warning",
         responds=("Quote a named reflection's intensity with the caution that its esd leaves "
                   "out the peak shape, or leave it out, and widen the fitted range to measure a "
