@@ -152,30 +152,6 @@ Read R<sub>B</sub> beside the phase's weight fraction, and treat a trace phase's
 Both indices are absent, an empty list, for a Le Bail or Pawley fit.
 There the intensities are the fit, so the partition would be compared against itself.
 
-## Overlapping reflections of a Pawley fit
-
-A Pawley fit refines one intensity per reflection.
-Where reflections overlap, the data fix their summed intensity better than how it divides among them.
-`RefinementResult.overlap_groups` lists every group of reflections whose neighbours lie within half a peak width of each other, one `OverlapGroup` each.
-
-| Field | Holds |
-|---|---|
-| `OverlapGroup.hkl` | the reflections, one `[h, k, l]` each, or `[h, k, l, m]` for a satellite |
-| `OverlapGroup.phase_index` | which phase each belongs to, paired by index |
-| `OverlapGroup.intensity` | their summed intensity |
-| `OverlapGroup.stderr` | the esd of that sum, or `None` where the data do not determine it |
-
-The esd of the sum goes through the whole covariance.
-The members are negatively correlated, so their own esds added in quadrature overstate it.
-Whether a member's own intensity is good enough is for you to judge from its esd, in `ReflectionState.stderr`.
-A sum over two phases belongs to neither phase alone.
-
-Reflections whose d-spacings agree in every cell of the space group, such as cubic (3 3 3) and (5 1 1), are refined as one intensity.
-They are in `ReflectionState.merged_groups`, and in this list only where another reflection lies beside them.
-
-The list is empty where no reflections overlap, and `None` outside a Pawley fit.
-A joint fit has one list per pattern, on `PatternResult.overlap_groups`.
-
 ## Observation count
 
 `Statistics.n_points` is the N the least-squares algorithm uses, and it is not the number of observations the pattern holds.
@@ -308,20 +284,6 @@ Both counts sit on the result, because they are declared values and `Identifiabi
 They are counted from what the compiled instrument carried, so they are there on a replayed node too, where `RefinementResult.identifiability` is `None`.
 `0` means none was declared.
 `None` means nothing was counted: a joint fit, which has one count per pattern, or a result recorded before the field existed.
-
-### Hump widths
-
-`RefinementResult.hump_width_ratios` holds each declared hump's fitted width divided by the instrument's peak width at the hump's position.
-Both are full widths at half maximum, and the instrument's leaves out every phase's size and strain broadening.
-The table is keyed by the hump's width parameter, such as `instrument.extra_components.0.fwhm`.
-
-The scattering a hump stands for is usually many peak widths wide.
-A value near 1 is as sharp as a reflection, and the hump may sit on a line of a phase you have not declared.
-rietx sets no limit, because a real feature can be a few peak widths wide.
-
-An entry is `None` where the instrument's width cannot be evaluated at that angle.
-The table is empty where no hump is declared, and `None` on a time-of-flight bank, where [`HUMP_TOO_NARROW`](diagnostics-corrections.md#hump_too_narrow) reports a narrow hump.
-A joint fit has one table per pattern, on `PatternResult.hump_width_ratios`.
 
 ## Restraint report
 

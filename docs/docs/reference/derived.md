@@ -1,8 +1,8 @@
 # Derived quantities
 
-This page gives the quantities a fit computes from its refined parameters: interatomic distances, angles and torsion angles, each phase's cell volume, each phase's crystallite size and microstrain in physical units, and the esd of a Pawley fit's background curve, each with its esd.
+This page gives the quantities a fit computes from its refined parameters: interatomic distances, angles and torsion angles, each phase's cell volume, each phase's crystallite size and microstrain in physical units, the summed intensity of each overlapping group of a Pawley fit, and that fit's background curve, each with its esd.
 
-All four are fields of the `RefinementResult` a fit returns.
+All are fields of the `RefinementResult` a fit returns.
 [The refinement result](result.md) gives the rest of the result.
 Each esd is propagated through the parameter covariance, as [Esds of derived quantities](../theory/esds.md#esds-of-derived-quantities) derives in equation {eq}`est-derived`.
 [About correlations and esds](../concepts/correlations.md#derived-quantities) explains why the whole covariance matters.
@@ -203,6 +203,30 @@ The refinement CIF writes the volume with this esd.
 `RefinementResult.cell_volumes` is `None` on a result that did not come from a fit.
 
 (pawley-background)=
+## Overlapping reflections of a Pawley fit
+
+A Pawley fit refines one intensity per reflection.
+Where reflections overlap, the data fix their summed intensity better than how it divides among them.
+`RefinementResult.overlap_groups` lists every group of reflections whose neighbours lie within half a peak width of each other, one `OverlapGroup` each.
+
+| Field | Holds |
+|---|---|
+| `OverlapGroup.hkl` | the reflections, one `[h, k, l]` each, or `[h, k, l, m]` for a satellite |
+| `OverlapGroup.phase_index` | which phase each belongs to, paired by index |
+| `OverlapGroup.intensity` | their summed intensity |
+| `OverlapGroup.stderr` | the esd of that sum, or `None` where the data do not determine it |
+
+The esd of the sum goes through the whole covariance.
+The members are negatively correlated, so their own esds added in quadrature overstate it.
+Whether a member's own intensity is good enough is for you to judge from its esd, in `ReflectionState.stderr`.
+A sum over two phases belongs to neither phase alone.
+
+Reflections whose d-spacings agree in every cell of the space group, such as cubic (3 3 3) and (5 1 1), are refined as one intensity.
+They are in `ReflectionState.merged_groups`, and in this list only where another reflection lies beside them.
+
+The list is empty where no reflections overlap, and `None` outside a Pawley fit.
+A joint fit has one list per pattern, on `PatternResult.overlap_groups`.
+
 ## The background of a Pawley fit
 
 In a Pawley fit every reflection's intensity is free and bounded at zero.
