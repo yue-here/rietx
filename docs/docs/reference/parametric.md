@@ -46,7 +46,7 @@ Pin the variable at values either side, refit everything else, and read where χ
 decl = rx.Declaration(parametric=equations)
 best = refine_joint(patterns, structure, instruments, plan="mccusker_default",
                     coordinates=coords, variables=variables, declare=decl)
-row = next(p for p in best.parameters if p.path == "vars.Tc")
+row = best.parameter("vars.Tc")
 st = best.statistics
 cut = 4.0 * st.chi2 / (st.n_points - st.n_free_parameters) * st.esd_inflation ** 2
 profile = {}

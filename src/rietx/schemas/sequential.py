@@ -21,12 +21,15 @@ from __future__ import annotations
 
 import math
 import re
+import warnings
+from collections import Counter
 from pathlib import Path
 from typing import ClassVar, Literal
 
 from pydantic import Field, model_validator
 
-from .._nearmiss import check_choice
+from .._nearmiss import check_choice, did_you_mean
+from .._norow import HOLD_CODES
 from ..report.schemas import MomentEvidence
 from .common import Base, Diagnostic, Mode, Provenance
 from .results import (
@@ -550,9 +553,16 @@ def _unservable(series: "SeriesResult", path: str) -> str:
         known = series.agreement_phases()
         what = "carries an agreement index"
     else:
+        known = series.paths()
+        held = Counter(d.code for e in series.entries for d in e.diagnostics
+                       if d.code in (*HOLD_CODES, "HOLD_BLOCKED_PLAN") and path in d.where)
+        hint = "" if held else did_you_mean(path, known, n=1)
         return (f"no pattern in this series carries {path!r}: it is not a "
                 f"refined parameter of any entry (available: "
-                f"{', '.join(series.paths()[:6])}…)")
+                f"{', '.join(known[:6])}…)"
+                + "".join(f"; {code} names it in {n} of {len(series.entries)} patterns"
+                          for code, n in held.items())
+                + (f"; {hint}" if hint else ""))
     prefix, _, phase = path.partition(".")
     return (f"no pattern in this series carries {path!r}: no phase named "
             f"{phase!r} {what} here"
@@ -1274,8 +1284,19 @@ class SeriesResult(Base):
         gap in a trajectory is a real thing (a phase that was not in the model
         yet, a stage that did not run) and inventing a value for it would be
         exactly the confident-wrong-singleton failure the FitReport gates
-        against.
+        against.  A path no pattern has a row for gives an empty
+        trajectory and a ``UserWarning`` saying why, since a mistyped path
+        looks the same (WP-2422).
         """
+        traj = self._points(path)
+        if self.entries and not traj.positions:
+            warnings.warn(f"SeriesResult.trajectory(): {_unservable(self, path)}",
+                          UserWarning, stacklevel=2)
+        return traj
+
+    def _points(self, path: str) -> Trajectory:
+        """:meth:`trajectory` without its warning, for a caller that judges an
+        empty one itself."""
         traj = Trajectory(path=path, x_label=self.x_label)
         traj.phase, traj.atom = self._names_of(path)
         for i, (e, xv) in enumerate(zip(self.entries, self.x, strict=True)):
@@ -1666,7 +1687,8 @@ class SeriesResult(Base):
         resolved: dict[str, dict[int, tuple[float, float | None]]] = {}
         with_esd: list[bool] = []
         for p in paths:
-            traj = self.resolve_trajectory(p)
+            traj = (self.resolve_trajectory(p) if self.is_derived_path(p)
+                    else self._points(p))
             if not traj.positions and self.entries:
                 raise ValueError(_unservable(self, p))
             resolved[p] = {pos: (v, s) for pos, v, s
