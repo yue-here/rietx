@@ -148,6 +148,14 @@ choice.
   - *Cancel.* `fit(stage_reports=True, cancel=...)` reads no token while a stage report is built, so
     a stop request waits for the whole report. `lebail_update` takes a `check`; `build_report` passes
     none. Read in the code, not timed.
+- **From WP-2004 (2026-12-24): the strain arm's dense solves are gone, so the cost entries
+  below are history.** The arm fits three width models to the pattern, each a normal matrix
+  built in blocks of 2 048 points from the peaks that reach the block, and solves no
+  npts × 2·n_refl design. Wall time, old to new, one BLAS thread, loaded Windows PC: SRM 660c
+  1.47 to 0.36 s, zincite 2.69 to 0.75, LaB₆ capillary (148 reflections) 12.6 to 0.95,
+  fluorapatite (327) 15.2 to 4.3, brucite 0.36 to 1.21. The widest model still has two
+  unknowns a d-spacing, and its step solve grows as their cube. Not timed past 1 150
+  reflections. The guard still comes first: a phase under the reflection floor pays no solve.
 - **From WP-2348 (2026-12-09): the strain arm's solve is right first, and its fixture is
   here.** `_strain_errors` now runs one to four *shared* steps (one Λ and one amplitude
   for the phase, a two-column solve) before the four per-reflection solves, and every

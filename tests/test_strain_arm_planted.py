@@ -5,11 +5,10 @@ reported r² 0 with a confident broadest/narrowest pair, the pair reversed at
 50°, and a ratio at its old 10⁶ cap whenever the profile was free.  Two
 mechanisms, each pinned here.
 
-* **The extraction diverged.**  Its Gauss-Newton steps on Λ were unbounded,
-  and a near-collinear group stepped 10⁴ FWHM; from a fit with no strain at
-  all, per-reflection steps wandered before the isotropic part had landed.
-  The steps now sit in a halve-or-double trust region, after one step shared
-  by the whole phase.
+* **The extraction diverged.**  Its Gauss-Newton steps on a Λ per reflection
+  were unbounded, and a near-collinear group stepped 10⁴ FWHM.  WP-2348 bounded
+  the steps; WP-2004 replaced the extraction with fits of three width models,
+  each to its minimum.
 * **The instrument's Y held the specimen's strain.**  ``mccusker_default``
   frees Y and never ``lor_strain``, and Y is the same tanθ column.  The
   phase-only widths then sat about zero and the fitted width reached zero
@@ -24,6 +23,7 @@ ratio is 2.  The fitted model carries no Stephens block.
 
 from __future__ import annotations
 
+import functools
 from pathlib import Path
 
 import numpy as np
@@ -158,32 +158,154 @@ def _strained_brucite(*, along_c: float = 0.0, y_inst: float = 0.0):
                                            intensity=y.tolist())
 
 
-def test_a_zero_width_has_no_ratio(monkeypatch):
+def _compiled(structure, inst, data):
+    table = ParameterTable(structure, inst)
+    return (compile_model(structure, inst, data, mode="rietveld"),
+            table.decode(table.x0()))
+
+
+def test_a_zero_width_has_no_ratio():
     """The empty state WP-2004 carried: a fitted width of zero along a
     quotable direction leaves no ratio and no pair, where the arm used to
     quote 10⁶ beside a confident pair.  With a positive Y the arm reads the
-    whole tanθ width instead, and says so."""
-    structure, inst, data = _strained_brucite()
-    table = ParameterTable(structure, inst)
-    values = table.decode(table.x0())
-    model = compile_model(structure, inst, data, mode="rietveld")
-    hkl = model.phases[0].reflections.hkl
-    current = strain_mod._components(model, values, 0)[4]
-    # the extraction asks every hk0 reflection for no strain at all
-    hk0 = hkl[:, 2] == 0
-    d_lambda = np.where(hk0, -current, 0.0)
-    monkeypatch.setattr(strain_mod, "_strain_errors",
-                        lambda *a, **k: (d_lambda, np.ones(len(hkl))))
-    (row,) = strain_mod.analyse_strain(model, values)
+    whole tanθ width instead, and says so.  Brucite strained along c alone
+    has no strain at all on its hk0 lines."""
+    # the synthesis stands on a background of 40
+    level = {"instrument.background.c0": 40.0}
+    model, values = _compiled(*_strained_brucite(along_c=4000.0))
+    (row,) = strain_mod.analyse_strain(model, values | level)
     assert row.anisotropy is None, row
     assert row.broadest_hkl is None and row.narrowest_hkl is None
     assert not row.detected and row.instrument_y_included is False
 
-    values = dict(values, **{"instrument.profile.y": 0.02})
-    (row,) = strain_mod.analyse_strain(model, values)
-    assert row.instrument_y_included is True
-    assert row.anisotropy is not None and row.anisotropy > 1.0
+    model, values = _compiled(*_strained_brucite(along_c=4000.0, y_inst=0.02))
+    (row,) = strain_mod.analyse_strain(model, values | level)
+    assert row.instrument_y_included is True and row.settled
+    along_c = strain_mod._components(model, values, 0)[4].max()
+    assert row.anisotropy == pytest.approx((along_c + 0.02) / 0.02, rel=1e-3)
+    assert row.broadest_hkl == (0, 0, 1)
     assert row.narrowest_hkl[2] == 0          # an hk0 direction
+
+
+def test_reflections_at_one_position_have_one_width():
+    """(1 0 1) and (1 0 -1) coincide in a trigonal class and are not
+    equivalent.  Nothing in a pattern separates their widths, so the arm fits
+    one width to both and can never name the two as a pair."""
+    model, values = _compiled(*_strained_brucite())
+    drawn = strain_mod._Drawn(model, values | {"instrument.background.c0": 40.0}, 0)
+    from rietx.crystallography.stephens import monomial_matrix, stephens_basis
+    from rietx.crystallography.symmetry import resolve_group
+
+    refl = model.phases[0].reflections
+    basis = stephens_basis(resolve_group(refl.spacegroup, refl.operations))
+    fitted = strain_mod._directional(
+        drawn, monomial_matrix(refl.index) @ basis.T.astype(float),
+        strain_mod._isotropic(drawn, np.ones(drawn.n_group), 0.05))
+    assert len(drawn.group) > drawn.n_group             # some do coincide
+    first = np.unique(drawn.group, return_index=True)[1]
+    assert np.array_equal(fitted.width, fitted.width[first][drawn.group])
+
+
+# ---------------------------------------------------------------------------
+# the verdict is the minimum's, not the solver's (WP-2004)
+# ---------------------------------------------------------------------------
+
+
+@functools.cache
+def _standard(key: str):
+    """(structure, instrument, data) of a measured round-robin standard,
+    fitted as ``rietx compare`` fits it.  Development data."""
+    from rietx.viz import compare
+
+    inp = compare.STANDARD_BY_KEY[key].build(DATA)
+    lo, hi = inp.two_theta_limits or (0.0, 180.0)
+    keep = [i for i, t in enumerate(inp.data.two_theta) if lo <= t <= hi]
+    data = rx.PatternData(**{
+        name: [column[i] for i in keep]
+        for name in ("two_theta", "intensity", "sigma")
+        if (column := getattr(inp.data, name)) is not None})
+    ref = rx.Refinement(inp.structure, inp.instrument, history=False)
+    result = ref.fit(data, plan=inp.plan)
+    OUT.mkdir(exist_ok=True)
+    plot_result(result, path=str(OUT / f"strain_arm_{key}_fit.png"))
+    return ref.structure, ref.instrument, data
+
+
+def _tighter(monkeypatch, model, values):
+    monkeypatch.setattr(strain_mod, "_GAIN_TOL", 1e-3)
+    return strain_mod.analyse_strain(model, values)[0]
+
+
+def test_the_verdict_does_not_depend_on_the_stop(monkeypatch):
+    """CPD brucite, whose lines overlap and whose intensities are wrong by
+    large factors (strong texture, not modelled here).  The arm used to take
+    four Gauss-Newton steps toward a width per reflection: r² read 0.81 and
+    detected at 4, 0.33 at 16, 0.22 at 128.  Now a stop 100 times tighter
+    reads the same."""
+    model, values = _compiled(*_standard("brucite"))
+    (shipped,) = strain_mod.analyse_strain(model, values)
+    assert shipped.settled and not shipped.detected, shipped
+    tight = _tighter(monkeypatch, model, values)
+    assert tight.settled
+    assert (shipped.detected, shipped.broadest_hkl, shipped.narrowest_hkl) == (
+        tight.detected, tight.broadest_hkl, tight.narrowest_hkl)
+    assert shipped.r2 == pytest.approx(tight.r2, abs=0.005)
+    assert shipped.anisotropy == pytest.approx(tight.anisotropy, rel=0.02)
+
+
+def _with_strain(key: str, factors: tuple[float, ...], lam: float = 0.12):
+    """(model, values, truth Λ) with strain drawn into a standard's own
+    pattern: ``factors`` multiply the Stephens coefficients of an isotropic
+    strain of ``lam`` degrees, the pattern's misfit and noise stay, and the
+    fit reads it with that isotropic strain."""
+    from rietx.crystallography.stephens import monomial_matrix, stephens_basis
+    from rietx.crystallography.symmetry import resolve_group
+
+    model, values = _compiled(*_standard(key))
+    refl = model.phases[0].reflections
+    basis = stephens_basis(resolve_group(refl.spacegroup, refl.operations))
+    drawn = strain_mod._Drawn(model, values, 0)
+    at_1 = (monomial_matrix(refl.index) @ basis.T.astype(float)
+            * (strain_mod._C * drawn.d ** 2)[:, None] ** 2)
+    iso = np.linalg.lstsq(at_1, np.ones(len(at_1)), rcond=None)[0]
+    added = lam * np.sqrt(np.maximum(at_1 @ (iso * np.array(factors)), 0.0))
+    omega, _ = drawn.planes(drawn.current + added)
+    phase = (drawn.target - drawn.residual(omega, np.ones(drawn.n_group))) / drawn.sw
+    model.y_obs[:] = model.y_obs - model.phase_component(0, values) + phase
+    path = "phases.0.lor_strain"
+    return (model, dict(values, **{path: values[path] + lam}),
+            dict(zip(map(tuple, refl.hkl.tolist()), drawn.current + added, strict=True)))
+
+
+@pytest.mark.parametrize(("factors", "ratio"), [
+    ((12.0, 1.0, 1.0, 1.0), 3.0), ((1.0, 1.0, 12.0, 1.0), 2.5)])
+def test_a_direction_planted_in_a_measured_pattern_is_named(factors, ratio):
+    """Corundum's own pattern with one coefficient raised 12 times.  The four
+    steps read the second at 3.40 for 2.47, and 30 steps gave no ratio on
+    either."""
+    model, values, truth = _with_strain("corundum", factors)
+    (row,) = strain_mod.analyse_strain(model, values)
+    assert row.settled and row.detected, row
+    want = truth[row.broadest_hkl] / truth[row.narrowest_hkl]
+    assert want == pytest.approx(ratio, rel=0.15), row    # the planted extremes
+    # the isotropic start holds the scale, so the ratio reads up to 15 % high
+    assert row.anisotropy == pytest.approx(want, rel=0.2), (row, want)
+
+
+def test_an_isotropic_strain_planted_in_a_measured_pattern_is_not():
+    model, values, _truth = _with_strain("corundum", (1.0, 1.0, 1.0, 1.0))
+    (row,) = strain_mod.analyse_strain(model, values)
+    assert row.settled and not row.detected, row
+
+
+def test_a_fit_cut_short_has_no_verdict(monkeypatch):
+    model, values, _truth = _with_strain("corundum", (12.0, 1.0, 1.0, 1.0))
+    monkeypatch.setattr(strain_mod, "_MAX_STEPS", 3)
+    (row,) = strain_mod.analyse_strain(model, values)
+    assert row.settled is False and not row.detected
+    # the numbers it stopped at would have passed
+    assert row.r2 >= strain_mod.STRAIN_MIN_R2
+    assert row.anisotropy >= strain_mod.STRAIN_MIN_ANISOTROPY
 
 
 # ---------------------------------------------------------------------------

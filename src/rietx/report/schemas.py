@@ -34,7 +34,7 @@ from ..schemas.structure import Phase
 # Any change a consumer could observe bumps the last component by one, and
 # its note in ``docs/contracts/report-thresholds.md`` says what changed — no
 # classification, no digest (WP-1117).
-THRESHOLDS_VERSION = "1.27"
+THRESHOLDS_VERSION = "1.28"
 
 #: WP-1343 — the ``MAGNETIC_WIDTH_UNMODELLED`` family.  The statistic is the
 #: centre-versus-tails sign split of the *weighted* residual at a phase's
@@ -992,7 +992,11 @@ class StrainAnalysis(Base):
     ``r2`` is measured against an **isotropic-strain** baseline, so it answers
     "how much of the width variation is directional", not "how much of it is
     strain" — a specimen that is uniformly too broad scores ~0 here and belongs
-    to ``lor_strain`` instead.  ``n_patterns`` is the Laue class's number of
+    to ``lor_strain`` instead.  It is the fall in χ² the Laue-allowed patterns
+    buy over one isotropic strain, as a share of the fall a width per
+    reflection buys (WP-2004).  ``settled`` is False when one of those fits
+    ran out of steps, and ``detected`` is then False whatever the numbers say;
+    ``None`` where nothing was read.  ``n_patterns`` is the Laue class's number of
     independent S_HKL, and ``separable`` says whether those patterns are
     individually resolved over the sampled reflections: when it is False the
     ratio and the directions still stand but the per-pattern breakdown does
@@ -1011,6 +1015,7 @@ class StrainAnalysis(Base):
     detected: bool = False
     instrument_y_included: bool | None = None
     instrument_y_refined: bool | None = None
+    settled: bool | None = None
 
 
 # ----------------------------------------------------------------------

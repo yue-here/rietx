@@ -71,45 +71,59 @@ def _counting_lstsq(monkeypatch) -> list[tuple[int, int]]:
     return shapes
 
 
-def _live_count(model, values, weight) -> int:
-    """``analyse_strain``'s own count, for the unguarded oracle."""
-    _d, _g, _l, tan_theta, _c = strain_mod._components(model, values, 0)
-    live = (np.sqrt(weight) > 1e-6 * max(float(np.sqrt(weight.max(initial=0.0))),
-                                         1e-300)) \
-        & np.isfinite(tan_theta[0]) & (tan_theta[0] > 0.0)
-    return int(live.sum())
+def _counting_solves(monkeypatch) -> list[int]:
+    """The number of unknowns of each width fit the strain arm runs."""
+    sizes: list[int] = []
+    real = strain_mod._solve
+
+    def counted(drawn, amp, par, *rest, **cone):
+        sizes.append(len(amp) + len(par))
+        return real(drawn, amp, par, *rest, **cone)
+
+    monkeypatch.setattr(strain_mod, "_solve", counted)
+    return sizes
 
 
 def test_a_phase_below_the_reflection_floor_costs_no_solve(monkeypatch):
     model, values = _brucite_model(15.0, 36.0)
-    old_weight = strain_mod._strain_errors(model, values, 0)[1]
-    shapes = _counting_lstsq(monkeypatch)
+    sizes = _counting_solves(monkeypatch)
     (row,) = strain_mod.analyse_strain(model, values)
-    assert shapes == []
-    assert row.r2 is None              # nothing was read (WP-2348)
+    assert sizes == []
+    assert row.r2 is None and row.settled is None     # nothing was read (WP-2348)
     assert not row.detected
-    # the count it records is the one the four-step path recorded
-    assert row.n_reflections_used == _live_count(model, values, old_weight) < 6
+    assert 0 < row.n_reflections_used < 6
 
 
-def test_a_phase_above_the_floor_still_takes_every_gauss_newton_step(monkeypatch):
+def test_the_strain_arm_fits_three_width_models(monkeypatch):
+    """One Λ, the Laue-allowed patterns, a Λ per group: three fits a phase,
+    whatever the reflection count (WP-2004)."""
     model, values = _brucite_model(15.0, 120.0)
-    shapes = _counting_lstsq(monkeypatch)
-    strain_mod.analyse_strain(model, values)
-    solves = [s for s in shapes if s[0] == len(model.tt)]
-    # the shared steps solve two columns, one amplitude and one Λ for the
-    # phase, before the per-reflection steps (WP-2348)
-    shared = [s for s in solves if s[1] == 2]
-    assert 1 <= len(shared) <= strain_mod._GAUSS_NEWTON_ITERATIONS
-    assert solves[:len(shared)] == shared
-    assert len(solves) - len(shared) == strain_mod._GAUSS_NEWTON_ITERATIONS
+    sizes = _counting_solves(monkeypatch)
+    # the synthesis stands on a background of 40
+    values["instrument.background.c0"] = 40.0
+    (row,) = strain_mod.analyse_strain(model, values)
+    ng = strain_mod._Drawn(model, values, 0).n_group
+    assert row.instrument_y_included is False         # else the first two run twice
+    assert sizes == [ng + 1, ng + row.n_patterns, 2 * ng]
 
 
-def test_the_guard_changes_no_answer_above_the_floor():
+def test_the_width_fits_normal_matrix_is_the_same_in_blocks(monkeypatch):
+    """Summing the grid in blocks regroups one sum, against the dense product
+    of every column over the whole grid."""
     model, values = _brucite_model(15.0, 120.0)
-    plain = strain_mod._strain_errors(model, values, 0)
-    guarded = strain_mod._strain_errors(model, values, 0, min_reflections=6)
-    assert all(np.array_equal(a, b) for a, b in zip(plain, guarded, strict=True))
+    drawn = strain_mod._Drawn(model, values, 0)
+    amp = np.linspace(0.8, 1.2, drawn.n_group)
+    planes = drawn.planes(drawn.current + 0.05)
+    resid = drawn.residual(planes[0], amp)
+    jac = np.random.default_rng(1).random((len(drawn.group), 3))
+    for j in (None, jac):
+        got = drawn.normal(planes, amp, j, resid)
+        monkeypatch.setattr(strain_mod, "_BLOCK_POINTS", len(model.tt))
+        whole = drawn.normal(planes, amp, j, resid)
+        monkeypatch.undo()
+        for x, y in zip(got, whole, strict=True):
+            np.testing.assert_allclose(x, y, rtol=1e-12,
+                                       atol=1e-12 * np.abs(y).max())
 
 
 def _score_axis_loop(f, w, cos2, seg, counts):

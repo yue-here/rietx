@@ -1601,6 +1601,14 @@ first at ζ = 0 raised Rwp from 8.22 % to 10.81 % (his Table 2).
 | GSAS-II 5.8.4 | `Mustrain;mx`, Stephens' form: γ += Mγ·mx, σ² += (Mγ·(1−mx))² (`GSASIIstrMath.py:3330-3331`; checked (source)) | no clamp at the width: `np.sqrt(Sum)` (`GSASIIstrMath.py:3265`; checked (source)); what follows a negative sum was not traced |
 | TOPAS (shipped macros) | `eta`: `gauss_fwhm = 1.8/π·pp·(1−eta)·Tan(Th)`, `lor_fwhm = 1.8/π·pp·eta·Tan(Th)` | `Sqrt(Max(mhkl, 0))`, the same clamp, reported nowhere; `Stephens_tetragonal` takes `Abs()` first, folding a negative σ² back into a positive width (TOPAS wiki, read 2026-09-25 by the review) |
 
+How directional broadening is recognised (added 2026-12-24 for WP-2004): Stephens fits
+single peaks one at a time and plots their widths against 2θ, where families of directions separate
+(his Fig. 1; p. 1 recommends the Williamson-Hall plot for it), then refines the block and compares its
+widths with the single-peak ones (his Fig. 2). He starts the coefficients from those single peaks
+(p. 4). A width per peak needs peaks that stand alone, and he had them on a synchrotron pattern. rietx reads whole patterns
+of overlapped peaks, so its report compares fits of the pattern and not a list of widths. No program
+that screens for directional strain by itself was found; the other programs were not searched for one.
+
 So no program reports a fit that leaned on the clamp, and a TOPAS Stephens fit carries no
 evidence that σ²(M) stayed positive. A protocol that refines ζ cannot be mirrored in rietx
 (WP-0503's fence).

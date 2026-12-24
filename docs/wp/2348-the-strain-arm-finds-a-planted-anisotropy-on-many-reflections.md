@@ -1,6 +1,6 @@
 # WP-2348 — the strain arm finds a planted anisotropy on many reflections
 
-Milestone: unscheduled · Status: 🔄 2026-12-22 — PR #2123 carries Yue's ruling on the Y fallback; the trust-region constants still need audit rows
+Milestone: unscheduled · Status: 🔄 2026-12-22 — PR #2123 carries Yue's ruling on the Y fallback; the trust-region constants are gone with the extraction (WP-2004, 2026-12-24), so what is left is to close this file
 Track: What fires, and what stays silent
 Depends on: —
 Priority: P2 2026-12-08 — a silent wrong verdict: a planted directional strain reads as none, or with its direction reversed, on a path a subset of fits run (a low-symmetry phase past about a thousand reflections)
@@ -171,6 +171,11 @@ range the issue measured.
 - `report/strain.py` (the arm), WP-1335 (its cost), WP-2004 (the 10⁶ cap).
 
 ## Handover log
+
+- **2026-12-24** — WP-2004 replaced the per-reflection extraction, trust region and shared steps
+  included, with fits of three width models. The next step below, auditing those constants, has
+  nothing left to audit; the new solver's constants have their rows. The planted h00 rows pass
+  on the new arm.
 
 - **2026-12-23** — Merged with main again, after PR #2312 and the 23 pull requests of #2561.
   Every conflict was two additions side by side, or a line one side had removed. The

@@ -507,6 +507,7 @@ OTHER_RECORD_FIELDS: frozenset[str] = frozenset({
     "rietx.report.schemas.StrainAnalysis.phase_index",
     "rietx.report.schemas.StrainAnalysis.r2",
     "rietx.report.schemas.StrainAnalysis.separable",
+    "rietx.report.schemas.StrainAnalysis.settled",
     "rietx.schemas.indexing.IndexingResult.candidates",
     "rietx.schemas.indexing.IndexingResult.diagnostics",
     "rietx.schemas.indexing.IndexingResult.engine_stats",
@@ -10231,7 +10232,37 @@ ROWS: tuple[Row, ...] = (
                   "and the 1e-6 of the Stephens (1999) width), which analyse_strain "
                   "divides back out to recover sigma^2(M); a different value would "
                   "disagree with the width the forward model drew (WP-2004)")),
-    Row("rietx.report.strain._GAUSS_NEWTON_ITERATIONS", "constant", value=4),
+    Row("rietx.report.strain._BLOCK_POINTS", "constant", tier=1, value=2048,
+        evidence=("numerical setting: the grid points summed at a time into the normal matrix of "
+                  "a width fit. It regroups one sum, so it moves memory and time and no answer "
+                  "beyond rounding; tests/test_report_cost.py::"
+                  "test_the_width_fits_normal_matrix_is_the_same_in_blocks holds two block "
+                  "sizes to 1e-12 (WP-2004)")),
+    Row("rietx.report.strain._GAIN_TOL", "constant", tier=3, value=0.1,
+        evidence=("a numerical setting: the fall in chi2, in units of the reduced chi2, a width "
+                  "fit may predict it has still to come when it stops. Its use sets it: r2 is one "
+                  "fall in chi2 over another, noise alone makes the divisor about one unit per "
+                  "reflection, and r2 is read to two decimals against STRAIN_MIN_R2. Against a "
+                  "stop 100 times tighter, on 28 patterns (the 8 standards of rietx compare as "
+                  "fitted, and 20 with one Stephens coefficient raised 12 times), r2 moves by at "
+                  "most 0.002 and no `detected` changes on the 27 where both stops settle. The "
+                  "28th, fluorapatite, runs out of steps at the tighter one. A ratio moves by at "
+                  "most 1 %, and by 6 % and 7 % on two: brucite with a wide direction added, and "
+                  "corundum as fitted, whose r2 is 0.01. All are development data (Windows, "
+                  "2026-12-24, WP-2004). "
+                  "tests/test_strain_arm_planted.py::test_the_verdict_does_not_depend_on_the_stop"),
+        grounds=("Arithmetic accuracy (DESIGN-RULES Rule 5): the share is held as accurately as "
+                 "it is read, and the report spends no wait past that. It moves no fitted value. "
+                 "Dissent: a refiner who wants the widths themselves settled refines a Stephens "
+                 "block, whose stop this is not."),
+        approved="2026-12-24", approved_by="checked"),
+    Row("rietx.report.strain._MAX_STEPS", "constant", tier=3, value=100,
+        evidence=("ours, a runaway guard: the most steps a width fit took was 18 over the 28 "
+                  "patterns _GAIN_TOL's row names (development data, 2026-12-24, WP-2004). A fit that reaches it leaves "
+                  "StrainAnalysis.settled False and the row's detected False"),
+        grounds=("A fit cut short reports that it was and gives no verdict, so the cap bounds the "
+                 "wait and decides no finding."),
+        approved="2026-12-24", approved_by="checked"),
     Row("rietx.report.strain._QUOTABLE_WEIGHT_FRAC", "constant", value=0.01),
     Row("rietx.report.tof_banks.LEAVE_ONE_OUT_MAX_ITER", "constant", tier=3, value=10,
         evidence=("ours, a runaway guard: one stage, no closing stage, 40 residual "
@@ -13592,7 +13623,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.report.schemas.TEXTURE_MIN_R2",
     "rietx.report.schemas.TEXTURE_MIN_REFLECTIONS",
     "rietx.report.schemas.TEXTURE_MIN_STRENGTH",
-    "rietx.report.strain._GAUSS_NEWTON_ITERATIONS",
     "rietx.report.strain._QUOTABLE_WEIGHT_FRAC",
     "rietx.schemas.indexing.INDEX_MIN_INDEXED_FRACTION",
     "rietx.schemas.indexing.MAX_RELATIVE_SIGMA_Q",

@@ -400,6 +400,17 @@ clause about the background, when ``OFF_REGION_*`` pass.
 ``abstained_kind`` alone and ``OFF_REGION_*`` by a time-of-flight bank's
 summary alone.  No threshold moved.
 
+1.27 → 1.28 (WP-2004): the strain arm's reading is a fit's minimum.
+``StrainAnalysis.r2`` is now one fall in χ² over another: what the
+Laue-allowed Stephens patterns gain over one isotropic strain, over what a
+width of its own for every d-spacing gains.  It was the R² of a fit to widths
+that four Gauss-Newton steps had extracted, and on CPD brucite ``detected``
+changed with the number of steps.  ``StrainAnalysis.settled`` is new: False
+where a width fit ran out of steps, and ``detected`` is then False.
+``STRAIN_MIN_*`` did not move.  On the eight standards of ``rietx compare`` as
+fitted, brucite's ``detected`` goes from True to False and the other eight
+phases stay False.
+
 1.14 → 1.15 (WP-2081, the maintainer's ruling of 2026-11-16): 1.9's
 ``SEQUENTIAL_WIDTH_GROWTH`` is removed with its three thresholds, so a
 series raises no finding about a width that grew.  The width trajectory

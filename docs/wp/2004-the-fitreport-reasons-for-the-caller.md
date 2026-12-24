@@ -321,6 +321,38 @@ split) and the version bump's diff.
 
 ## Handover log
 
+### 2026-12-24 — the report's screens: a verdict that no longer follows its solver (ghostshift runner, branch `wp2004-screen-defects`)
+
+Base: stack 7 (`3d8978820`). All standards below are development data; Windows, `[dev]`, loaded PC.
+
+**The strain screen.** *Reproduced* on CPD brucite as `rietx compare` fits it. The old arm's r² read 0.81, 0.54,
+0.33, 0.28 and 0.22 at 4, 8, 16, 32 and 128 steps, and `detected` was True up to 8. *Cause*: it
+extracted a width per reflection first. Two peaks at one position do not determine a width each, so those
+widths never settled, and four steps with a clip on each acted as the regulariser. *Fix*: the pattern itself is
+fitted three ways, each to its minimum: one Λ, the Laue-allowed Stephens patterns with σ²(M) ≥ 0 held, and
+a Λ per d-spacing. r² is the second's gain over the third's. A χ² at its minimum is well determined
+where the widths are not. A stop 100 times tighter moves r² by at most 0.002 over 28 patterns.
+
+| pattern as fitted | r² old → new | ratio old → new | detected |
+|---|---|---|---|
+| SRM 660c | 0.06 → 0.11 | 1.1 | no |
+| corundum | 0.17 → 0.01 | none → 1.73 | no |
+| zincite | 0.42 → 0.15 | 1.60 → 1.42 | no |
+| fluorite | 0.46 → 0.43 | 1.27 | no |
+| brucite | 0.81 → 0.47 | 3.20 → 1.87 | yes → no |
+| NAC, CaF₂ in it | 0.00, 0.40 → 0.01, 0.42 | 1.07, 2.89 | no |
+| LaB₆ capillary | 0.02 → 0.15 | 1.47 | no |
+| fluorapatite | 0.02 | 1.08 | no |
+
+*Planted*: a directional strain drawn into four measured patterns, their own misfit and noise kept, widest
+over narrowest 1.4 to 3.5, twenty cases. Detected 18 (old 12), ratio within 36 % of the planted one
+(old: off by up to 79 %). The two missed are cubic, planted at 1.39 and 1.41. The four isotropic controls
+stay silent. On brucite the isotropic control is detected. Its own strain is directional (WP-0601),
+so it is no control.
+
+*Met on the way*: (1 0 1) and (1 0 -1) coincide in a trigonal class, and left apart the block gave one all the
+width and the other none. They now share one width, the intensity-weighted mean of their variances.
+
 ### 2026-12-23 (last) — the three briefs answered: two suggestions dropped, nine gates kept (ghostshift runner, branch `wp2004-rulings-1223`)
 
 **Ruled by Yue 2026-12-23**, on the three briefs of the entry below: "1. Drop both. 2. Stay silent.
