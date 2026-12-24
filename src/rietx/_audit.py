@@ -3404,8 +3404,8 @@ ROWS: tuple[Row, ...] = (
                   '(tests/test_recipe.py::test_a_non_zero_z_is_refused_and_a_zero_one_is_dropped, '
                   '::test_a_wide_hump_gamma_is_refused_and_a_narrow_one_dropped, '
                   '::test_refinement_cycles_is_dropped_with_a_reason, '
-                  '::test_a_named_refinement_algorithm_is_dropped_at_info). A sixth site, at '
-                  'warning (WP-2421): a field the reader never asked for whose name is close '
+                  '::test_a_named_refinement_algorithm_is_dropped_at_info). A sixth site '
+                  '(WP-2421): a field the reader never asked for whose name is close '
                   'to one it asked for and did not find, by _nearmiss.near_misses; none of the '
                   'unread fields of the two committed recipes fires it '
                   '(tests/test_stored_words.py::'
@@ -13259,6 +13259,10 @@ ROWS: tuple[Row, ...] = (
         evidence=("read recipe.py:1302: only when the recipe flags the magnitude, 'give the "
                   "block a non-zero start', since a refinement cannot start from a zero size or "
                   'strain block')),
+    Row("RECIPE_FIELD_DROPPED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+        evidence=("read _Block.report in recipe.py: only for a field the reader never asked for "
+                  'whose name is close to an absent one; names that one and leaves the rename to '
+                  "the author ('if that is the field meant')")),
     Row("RECIPE_FIT_RANGE_CHANNELS.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=("read recipe.py:464: 'Check this count against the reference engine's before "
                   "you compare any Rwp', root CLAUDE.md's protocol-adoption rule")),

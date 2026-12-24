@@ -5266,9 +5266,10 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "The recipe holds a field that this package has no place for, so it was left "
             "out. Examples are a constant Lorentzian width term at zero and a refinement "
             "cycle count. None of them moves a converged answer, so the fit is the one the "
-            "recipe describes. Only this message records what the recipe said. At warning, "
-            "the field is a name the reader does not know, close to one it looked for and "
-            "did not find. Its value or refine flag is then missing from the fit."
+            "recipe describes. Only this message records what the recipe said. Where the "
+            "message says another field is absent, the name is probably that field "
+            "misspelled, and its value or refine flag is missing from the fit. Correct the "
+            "recipe and read it again."
         ),
     ),
     "RECIPE_FIT_RANGE_CHANNELS": HelpEntry(

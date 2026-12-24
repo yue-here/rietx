@@ -65,7 +65,7 @@ Several mean the fit differs from the reference engine's in a stated way, such a
 
 A recipe may hold fields the reader does not know, because the format allows them, and they are left unread.
 An unread field whose name is close to one the reader looked for and did not find is probably that field misspelled.
-It is reported as `RECIPE_FIELD_DROPPED`, at `warning`, with the name it is close to.
+It is reported as `RECIPE_FIELD_DROPPED`, and the message names the field that is absent.
 
 ### Fit range and channel count
 

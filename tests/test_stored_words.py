@@ -477,8 +477,7 @@ def test_every_recipe_field_that_is_read_is_missed_when_misspelt():
             found = read_recipe(wrong).diagnostics
         except RecipeError:
             continue
-        if not any(d.where and d.where[0].endswith(bad) and repr(key) in d.message
-                   and d.level == "warning" for d in found):
+        if not any(d.where and d.where[0].endswith(bad) and repr(key) in d.message for d in found):
             silent.append(".".join(map(str, path)))
     assert tried > 40
     assert silent == [], silent

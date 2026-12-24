@@ -67,7 +67,7 @@ or not it listed them all. *Named* means it did.
 | `SearchSpecSpec`, `IndexingControls` | refused | named |
 | `read_pattern`: an option's name | refused | named |
 | `read_pattern`: the word given to `axis=` | refused | refused, listing both |
-| recipe: a field the reader looks for | **silent** | reported at `warning`, named |
+| recipe: a field the reader looks for | **silent** | reported, named |
 
 39 rows: 8 silent, 30 refused and 1 named before; 0 silent, 3 refused and 36 named after.
 
@@ -79,7 +79,7 @@ or not it listed them all. *Named* means it did.
 
 **Tier.** No threshold is new. Closeness is `_nearmiss`'s 0.6 cutoff, which every older surface
 uses. The recipe report is a sixth site of `RECIPE_FIELD_DROPPED`, and its row in
-`rietx._audit` says so.
+`rietx._audit` says so. A code of its own at `warning` would say more, and would need a name.
 
 ## Non-goals
 
@@ -127,7 +127,9 @@ uses. The recipe report is a sixth site of `RECIPE_FIELD_DROPPED`, and its row i
     reached the same picks. Its check was blind on item 2 only. It said that its searches had
     shown it the code of items 1 and 3 first, so its agreement there is weak evidence.
     1. A misspelt recipe field is reported and the recipe is still read, because the format
-       admits extra fields. The alternative refuses a file main reads today.
+       admits extra fields. The alternative refuses a file main reads today. The checker
+       picked `warning` for its level. It is `info`: the audit table holds a code to one level
+       and asks for a second code otherwise, and this job was told to add no name.
     2. On a `.rxt` stage line a word with no dot and no wildcard is refused, unless the stored
        plan already holds it. Without that exemption an old document would stop applying.
     3. `SearchSpec` refuses the words its stored form refuses, as WP-2302's rule asks. The code

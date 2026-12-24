@@ -127,6 +127,14 @@ EXCLUDED_TYPES: dict[str, str] = {
 
 # Individual names, where the *type* is on the surface but one member is not.
 EXCLUSIONS: dict[str, str] = {
+    "Base.model_validate": (
+        "pydantic's own method, overridden to name a misspelt field (WP-2421); "
+        "same arguments, same result and same exception type."
+    ),
+    "Base.model_validate_json": (
+        "pydantic's own method, overridden to name a misspelt field (WP-2421); "
+        "same arguments, same result and same exception type."
+    ),
     "RefinementPlan.lab_calibrate": (
         "the old name of a renamed plan preset, which reference/plans.md says: "
         "it runs or names the new one and is in no menu (WP-2358)."

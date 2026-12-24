@@ -400,14 +400,14 @@ class _Block(dict):
         return super().__getitem__(key)
 
     def report(self, diags: list[Diagnostic]) -> None:
-        """One warning per field that was not read and looks like one that is absent."""
+        """One line per field that was not read and looks like one that is absent."""
         absent = sorted(key for key in self.asked if key not in self)
         for key in self:
             unread = isinstance(key, str) and key not in self.asked
             if unread and (near := near_misses(key, absent, n=1)):
                 at = f"{self.path}." if self.path else ""
                 diags.append(Diagnostic(
-                    level="warning", code="RECIPE_FIELD_DROPPED",
+                    level="info", code="RECIPE_FIELD_DROPPED",
                     message=(f"{at}{key} was not read. The reader knows no field of "
                              f"that name here, and {near[0]!r} is absent."),
                     where=[f"{at}{key}"],
