@@ -360,17 +360,19 @@ def test_a_lost_setting_names_itself_for_the_dialog():
 
 @pytest.mark.parametrize("change", [
     lambda g: setattr(g, "thickness_mm", 0.5),
-    lambda g: setattr(g, "kind", "flat_plate_transmission"),
+    lambda g: (setattr(g, "kind", "flat_plate_transmission"),
+               setattr(g, "thickness_mm", 0.5)),
     lambda g: (setattr(g, "kind", "debye_scherrer"),
                setattr(g, "capillary_radius_mm", 0.25)),
-], ids=["thickness", "transmission", "capillary radius"])
+], ids=["thickness", "transmission thickness", "capillary radius"])
 def test_topas_refuses_the_absorption_rietx_infers(tmp_path, change):
     """An absorption rietx applies with no µR or µt stated changes the pattern
     as a stated one does, so the default refuses it too (WP-1911), as
-    ``write_fullprof_pcr`` already did."""
+    ``write_fullprof_pcr`` already did. The refusal says how to go on."""
     inst = _xray(1.54)
     change(inst.geometry)
-    with pytest.raises(ValueError, match="so (rietx|the file)|always applies"):
+    with pytest.raises(ValueError, match=r"Set instrument\.geometry\.\w+ to "
+                                         r"(0|None) to .* or pass strict=False"):
         write_topas_inp(_cubic("Mn"), tmp_path / "a.inp", instrument=inst,
                         pattern=_pattern(), diagnostics=[])
     assert not (tmp_path / "a.inp").exists()
@@ -379,6 +381,30 @@ def test_topas_refuses_the_absorption_rietx_infers(tmp_path, change):
                     pattern=_pattern(), diagnostics=d, strict=False)
     assert [x.message for x in _changed(d)] == [
         "Absorption correction. The file states none."]
+
+
+@pytest.mark.parametrize("strict", [True, False])
+def test_topas_names_a_transmission_plates_factor_with_its_size(tmp_path, strict):
+    """That geometry always applies sec(theta) and has no switch, so a refusal
+    would stop every export of it. The size is the factor's own ratio over the
+    fitted range."""
+    inst = _xray(1.54)
+    inst.geometry.kind = "flat_plate_transmission"
+    pattern = _pattern()
+    d = []
+    with collecting() as losses:
+        write_topas_inp(_cubic("Mn"), tmp_path / "a.inp", instrument=inst,
+                        pattern=pattern, diagnostics=d, strict=strict)
+    (note,) = [n for n in d if "cos(theta)" in n.message]
+    assert note.code == "TOPAS_FIELD_NOT_WRITTEN" and note.level == "warning"
+    assert note.where == ["instrument.geometry.kind"]
+    tt = pattern.tt()
+    size = (np.cos(np.radians(tt[0] / 2)) / np.cos(np.radians(tt[-1] / 2)))
+    assert f"by a factor of {size:.3g} over" in note.message
+    assert _changed(d) == []
+    assert [x.setting for x in losses] == ["Absorption correction"]
+    assert "not in this file: the 1/cos(theta) intensity factor" in (
+        tmp_path / "a.inp").read_text(encoding="utf-8")
 
 
 # --- what a file leaves out at either strict (WP-1911, #2582) ---------------
@@ -1001,6 +1027,8 @@ def _edit(change):
      "instrument.geometry.mu_t"),
     (lambda: _edit(lambda i: setattr(i.geometry, "thickness_mm", 0.1)),
      "instrument.geometry.thickness_mm"),
+    (lambda: _edit(lambda i: setattr(i.geometry, "kind", "flat_plate_transmission")),
+     "instrument.geometry.kind"),
     (lambda: _edit(lambda i: setattr(i, "extra_components", [rx.HumpComponent(
         position=_p(30.0), height=_p(5.0), fwhm=_p(4.0))])),
      "instrument.extra_components"),

@@ -746,7 +746,7 @@ def instrument_items(instrument, pattern, refined: RefinedSet, data_name: str,
     source = instrument.source
     if source.kind not in ("neutron_cw", "xray_cw"):
         raise ValueError(f"a {source.kind!r} source has no TOPAS statement here")
-    from .export_loss import absorption_in_use, lost
+    from .export_loss import absorption_in_use, lost, plate_factor_alone
     geom = instrument.geometry
     bb = geom.kind == "bragg_brentano"
     from ...help import _setting_words
@@ -777,10 +777,16 @@ def instrument_items(instrument, pattern, refined: RefinedSet, data_name: str,
     # in a capillary of radius 0.25 mm differs from the same model without one
     # by 0.49 of its largest peak, after the best single scale (WP-1911)
     absorbing = absorption_in_use(geom)
-    if absorbing is not None:
+    if plate_factor_alone(geom):
+        # nothing here can be switched off, so a refusal would stop every such
+        # export; `plate_factor_words` gives the caller the size instead
+        notes.append("not in this file: the 1/cos(theta) intensity factor rietx "
+                     "applies to a flat plate in transmission")
+    elif absorbing is not None:
         lost(f"{absorbing[1]}, and this writer has no measured TOPAS mapping "
              f"for the correction, so the file would compute a different pattern. "
-             f"Pass strict=False with diagnostics=[] to write the file without it",
+             f"{absorbing[2]}, or pass strict=False with diagnostics=[] to write "
+             f"the file without it",
              where=absorbing[0],
              message="Absorption correction. The file states none.",
              setting="Absorption correction")
@@ -857,6 +863,21 @@ def instrument_items(instrument, pattern, refined: RefinedSet, data_name: str,
     return items, columns
 
 
+def plate_factor_words(pattern) -> str:
+    """How far a transmission plate's sec(theta) factor changes the intensities
+    over the fitted range, for the note that names it (WP-1911).
+
+    :func:`~rietx.model.absorption.flat_plate_transmission_absorption` at
+    µt = 0 is the factor itself, so the size is its ratio across the range.
+    """
+    from ...model.absorption import flat_plate_transmission_absorption
+
+    tt, *_ = _fit_points(pattern)
+    first, last = flat_plate_transmission_absorption(tt[[0, -1]], 0.0)
+    return (f"it raises the intensity at {tt[-1]:.4g}° by a factor of "
+            f"{last / first:.3g} over that at {tt[0]:.4g}°")
+
+
 def no_pattern_terms(instrument) -> list[tuple[str, str, str, bool]]:
     """``(path, words, dialog line, whether pattern= writes it)`` of each
     instrument term away from its off state that a file written with
@@ -868,7 +889,12 @@ def no_pattern_terms(instrument) -> list[tuple[str, str, str, bool]]:
     missing and no row here does.
     """
     from ...help import _setting_words
-    from .export_loss import PEAK_EQUATION, absorption_in_use, peak_equations
+    from .export_loss import (
+        PEAK_EQUATION,
+        absorption_in_use,
+        peak_equations,
+        plate_factor_alone,
+    )
 
     geom = instrument.geometry
     bb = geom.kind == "bragg_brentano"
@@ -890,8 +916,9 @@ def no_pattern_terms(instrument) -> list[tuple[str, str, str, bool]]:
                     f"Axial divergence (S/L {geom.axial_sl.value:g}, "
                     f"H/L {geom.axial_hl.value:g})", "Axial divergence", True))
     if (absorbing := absorption_in_use(geom)) is not None:
-        out.append((absorbing[0], "Absorption correction", "Absorption correction",
-                    False))
+        out.append((absorbing[0], "1/cos(theta) intensity factor of a flat plate in "
+                    "transmission" if plate_factor_alone(geom) else
+                    "Absorption correction", "Absorption correction", False))
     if geom.surface_roughness is not None:
         out.append(("instrument.geometry.surface_roughness", "Surface roughness",
                     "Surface roughness", False))

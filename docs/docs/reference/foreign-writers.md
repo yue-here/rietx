@@ -218,7 +218,7 @@ A term with no TOPAS statement here is refused by name rather than dropped:
 - a background other than the Chebyshev and P-spline ones;
 - a polarisation K outside 1/2 to 1, which has no `LP_Factor` angle;
 - a capillary offset;
-- an absorption correction, or surface roughness. The correction is on where you state `mu_r` or `mu_t`, where rietx works one out from `capillary_radius_mm` or `thickness_mm`, and on every flat plate in transmission. A `mu_r` of 0 turns it off;
+- an absorption correction, or surface roughness. The correction is on where you state `mu_r` or `mu_t`, and where rietx works one out from `capillary_radius_mm` or `thickness_mm`. Set `mu_r` to 0 to turn it off for a capillary. For a flat plate, set `mu_t` and `thickness_mm` to `None`;
 - a [peak equation](#sec-peak-equations), on a phase or on the instrument;
 - a λ/n harmonic, and a declared extra component;
 - a phase with both a magnetic-only width and extinction, since rietx's one Sabine factor on the summed |F|² has no two-`str` statement in TOPAS.
@@ -230,6 +230,12 @@ Everything else on the list is left out.
 The magnetic-only width with extinction stays refused.
 
 ### Terms a TOPAS file omits
+
+rietx multiplies the intensities of a flat plate in transmission by sec θ, since the illuminated volume grows as the plate tilts.
+The file does not state that factor.
+`TOPAS_FIELD_NOT_WRITTEN` names it and gives its size over your range, a factor of 1.99 between 10° and 120° 2θ.
+A refinement in TOPAS without the factor returns displacement parameters that are too low, by about 0.9 Å² over that range with Cu Kα.
+Over 5° to 60° with Mo Kα the shift is 0.13 Å².
 
 The file states no f′ or f″, for one emission line or for several.
 TOPAS computes with its own.

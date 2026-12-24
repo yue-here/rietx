@@ -6241,7 +6241,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "it. A phase term, such as extinction, texture or a preferred orientation, "
             "changes the pattern TOPAS computes, so state it in TOPAS before you "
             "compare. So does an instrument term, such as the zero shift, which is "
-            "named when the file was written without the measured pattern. Restraints, "
+            "named when the file was written without the measured pattern. A flat plate in "
+            "transmission has an intensity factor that no file states. Restraints, "
             "rigid bodies and refine flags do not move the calculated pattern, but "
             "TOPAS refines without them."
         ),

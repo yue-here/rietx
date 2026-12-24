@@ -230,31 +230,48 @@ def lose_peak_equations(lose, rows, *, program: str, advice: str) -> None:
              message=f"{words[0].upper()}{words[1:]}. The file states none.")
 
 
-def absorption_in_use(geometry) -> tuple[str, str] | None:
-    """``(path, why)`` where rietx applies an absorption correction, else None.
+def absorption_in_use(geometry) -> tuple[str, str, str] | None:
+    """``(path, why, how to switch it off)`` where rietx applies an absorption
+    correction, else None.
 
     Stated or implied (``CompiledModel._absorption``): a ``mu_r`` above 0; a
     capillary radius, from which rietx estimates one; a ``mu_t`` or a thickness
-    on a plate; and a transmission plate's volume factor, which always acts.
+    on a plate; and a transmission plate's volume factor, which always acts and
+    so has no switch (:func:`plate_factor_alone`).
     """
+    name = "mu_t" if geometry.mu_t is not None else "thickness_mm"
+    clear = " and ".join(f"instrument.geometry.{n}" for n in ("mu_t", "thickness_mm")
+                         if getattr(geometry, n) is not None)
     if geometry.kind == "debye_scherrer":
+        off = "Set instrument.geometry.mu_r to 0 to switch it off in rietx"
         if geometry.mu_r:
             return ("instrument.geometry.mu_r",
-                    f"instrument.geometry.mu_r is {geometry.mu_r!r}")
+                    f"instrument.geometry.mu_r is {geometry.mu_r!r}", off)
         if geometry.mu_r is None and geometry.capillary_radius_mm is not None:
             return ("instrument.geometry.capillary_radius_mm",
                     "instrument.geometry.capillary_radius_mm is declared, "
-                    "so rietx estimates a mu_r from the composition")
+                    "so rietx estimates a mu_r from the composition", off)
     elif geometry.kind == "flat_plate_transmission":
-        return ("instrument.geometry.kind",
-                "instrument.geometry.kind is 'flat_plate_transmission', "
-                "whose sec(theta) volume factor rietx always applies")
-    elif geometry.mu_t is not None or geometry.thickness_mm is not None:
-        name = "mu_t" if geometry.mu_t is not None else "thickness_mm"
+        why = ("instrument.geometry.kind is 'flat_plate_transmission', "
+               "whose sec(theta) volume factor rietx always applies")
+        if plate_factor_alone(geometry):
+            return "instrument.geometry.kind", why, ""
+        return (f"instrument.geometry.{name}",
+                f"{why}, and {clear} adds the plate's absorption",
+                f"Set {clear} to None to leave the absorption off in rietx")
+    elif clear:
         return (f"instrument.geometry.{name}",
                 "instrument.geometry.mu_t or thickness_mm is declared, so "
-                "rietx applies a finite-thickness reflection correction")
+                "rietx applies a finite-thickness reflection correction",
+                f"Set {clear} to None to switch it off in rietx")
     return None
+
+
+def plate_factor_alone(geometry) -> bool:
+    """Whether a transmission plate's sec(theta) volume factor is all that
+    :func:`absorption_in_use` finds: the geometry with no absorption stated."""
+    return (geometry.kind == "flat_plate_transmission" and not geometry.mu_t
+            and geometry.thickness_mm is None)
 
 
 def _left_out(diagnostics: list | None, code: str, *, message: str,
