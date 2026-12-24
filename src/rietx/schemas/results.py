@@ -715,8 +715,9 @@ class PhaseQuantity(Base):
     #: ``FLOOR_HIT``, a width on its zero floor being the correction off).
     #: The phase's own ``scale`` is not listed (a held scale leaves no
     #: fraction).  ``[]`` is a measurement: nothing was held and nothing was on
-    #: a bound; ``None`` is none made (``Refinement.qpa``, or a replay with neither
-    #: a guard nor a stage record).
+    #: a bound; ``None`` is none made (``Refinement.qpa``, a replay with neither
+    #: a guard nor a stage record, or a history step drawn again where a free
+    #: column has no esd and nothing says why, WP-1990).
     conditional_on: list[str] | None = None
 
 
@@ -3416,7 +3417,8 @@ class RefinementResult(Base):
     #: :class:`~rietx.schemas.pattern.PatternData` is at hand; ``None`` for
     #: any other result, for a time-of-flight bank's (its cuts are in
     #: microseconds, and the record is in 2θ degrees), and for one written before
-    #: 0.63.
+    #: 0.63.  A history step the GUI draws again has it where the step's R_exp
+    #: shows the same channels are fitted now (WP-1990).
     fit_range: FitRange | None = None
 
     # Per-pattern slices of a joint refinement (WP-0308);
