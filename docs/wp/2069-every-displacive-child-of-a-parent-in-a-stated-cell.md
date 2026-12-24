@@ -53,7 +53,7 @@ From issue #1225 (mustachefeeling, 2026-10-29), "Kind: machinery" in #1224's sen
 ## Tasks
 
 - [ ] Decide, with the maintainer: placement, name, return type, cap (questions 1-4 above).
-- [ ] Chunk A: subgroups of G/L₀ in a stated cell by cyclic extension, conjugacy classes, domains in the cell, verified (P, p).
+- [x] Chunk A: subgroups of G/L₀ in a stated cell by cyclic extension, conjugacy classes, conjugates in the cell, verified (P, p) (PR #1962).
 - [ ] Chunk B: the mode space per class (`distortion_basis`), both isotropy checks agreeing, `irreps=`.
 - [ ] Chunk C: Howard & Stokes's 15 tilt systems and the Pnma decomposition as tests; the manual's Theory equations with *Source* lines.
 - [ ] Chunk D: every `subgroups.maximal` result fitting the cell appears in the list.
@@ -82,6 +82,27 @@ From issue #1225 (mustachefeeling, 2026-10-29), "Kind: machinery" in #1224's sen
 - Issues #1225, #996, #950, #806, #1224, #286, #390.
 
 ## Handover log
+
+### 2026-12-24 — every subgroup that fits a stated cell is listed (PR #1962)
+
+`subgroups.in_cell(group, supercell)` lists every subgroup of a space group whose
+translations contain a stated cell's, by conjugacy class, each with its index and exact
+(P, p). A user who knows the cell a distortion's superlattice peaks index on can read off
+every group the child could have, the ones that need several irreps included. It reads no
+atoms and ranks nothing.
+
+- *Measured.* Pm-3m in 2a, 2b, 2c has 7082 subgroups in 1427 classes, and in LaMnO₃'s
+  a+c, 2b, −a+c cell 1199 in 694, as #1225's spike counted. Howard & Stokes's fifteen tilt
+  systems and LaMnO₃'s Pnma are each found once with their published (P, p). An
+  independent enumeration from gemmi's operation lists agreed in every cell it was run on,
+  all 230 types included. Memory grows with |G/L₀|²: Pm-3m in a, 2b, 3c (|G/L₀| = 10368)
+  needs about 2 GB.
+- *Named.* The members of a class that fit the cell are its `conjugates`. #1225 and this
+  file call them domains, but the number of domain states is the index (ITA A1 Lemma
+  1.2.7.2.2). The name is proposed in the PR, for Yue to rule.
+- *Left.* The four questions above have proposed answers in the PR body and wait for
+  Yue's ruling. Chunk D's check of `maximal` against the list is in the PR's tests.
+  Chunks B and C are open.
 
 - **2026-11-17** — Ruled by Yue 2026-11-17: Mike's statement on #1225 is accepted. The
   collaborator that WP-1419's 2026-10-06 entry names is his own group. So this proposal is
