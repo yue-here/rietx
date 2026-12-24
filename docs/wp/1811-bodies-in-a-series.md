@@ -228,7 +228,7 @@ from issue #1558 under the 2026-11-17 ruling, sized M.
     model holds. With an occupancy of 0.3 set by a `prepare` hook, a backward chain
     half a turn away at 7 times the Rwp read 4.2° apart on the declared values. A
     body whose atoms, species or template a hook changed is compared by the
-    identity alone.
+    symmetry of the body the chains fitted.
   - *Known limit.* An occupancy or Biso refined in an earlier stage and then held
     agrees between the chains only to the convergence (5.5e-8 and 2.0e-6 on
     acceptance (b)'s ramp), so the element is refused and a true agreement reads

@@ -387,6 +387,41 @@ def test_a_torsion_refined_early_and_held_last_keeps_its_row():
     assert _orientation_gaps(fwd, bwd, _elements(), None, (twist, {}))[0] == []
 
 
+@pytest.mark.parametrize("change", ["axis", "ring", "order", "one_chain"])
+def test_a_body_a_hook_rebuilt_keeps_the_symmetry_it_was_fitted_with(change):
+    """A hook that puts another species on the C2 axis or on the whole ring, or
+    lists the atoms in another order, leaves the half turn a symmetry: two
+    chains it relates agree, and the atoms are named by their own labels.
+    Rebuilt in one chain alone, the bodies differ and only the identity
+    compares them."""
+    declared = body_structure(Q_TRUE)
+    r = np.asarray(rotation.matrix_from_quaternion(np.asarray(Q_TRUE)))
+    models = []
+    for side in (0, 1):
+        s = body_structure(Q_TRUE)
+        body, atoms = s.phases[0].rigid_bodies[0], s.phases[0].atoms
+        if change == "ring":
+            for a in atoms[:6]:
+                a.species = "N"
+        elif change == "order":
+            for listed in (body.atoms, body.template):
+                listed[0], listed[1] = listed[1], listed[0]
+        elif change == "axis" or side == 0:
+            atoms[6].species = "Cl"
+        models.append({0: s})
+    (row,), relabelled = _orientation_gaps(
+        SeriesResult(entries=[_entry(0, Q_TRUE)]),
+        SeriesResult(entries=[_entry(0, _turned(Q_TRUE, 180.0, r @ [1.0, 0.0, 0.0]))]),
+        _body_elements(declared), tuple(models))
+    if change == "one_chain":
+        assert row.gap == pytest.approx(180.0, abs=1e-6) and not relabelled
+        return
+    assert row.gap < 1e-6
+    pairs = {(1, 5), (5, 1), (2, 4), (4, 2)}
+    assert {(a, b[0]) for a, b in relabelled[0].items()} == {
+        (f"phases.0.atoms.{j}", f"phases.0.atoms.{k}") for j, k in pairs}
+
+
 def test_the_record_round_trips_through_json():
     _, _, result = _fit(3.0, Q_TRUE, direction="forward")
     back = SeriesResult.model_validate_json(result.model_dump_json())

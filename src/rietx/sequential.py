@@ -1656,24 +1656,30 @@ def _body_elements(structure: Structure) -> dict[tuple[str, str], tuple]:
     carries an anisotropic tensor or a moment keeps the identity alone: an
     element turns those too, and nothing here compares them turned.
     """
-    from .crystallography.bodies import body_line, body_rotations
-
     out = {}
     for i, ph in enumerate(structure.phases):
         where = {a.label: j for j, a in enumerate(ph.atoms)}
         for body in ph.rigid_bodies:
-            elements = [(g, perm, tuple(float(v) for v in rotation.canonical_quaternion(
-                            rotation.quaternion_from_matrix(g))))
-                        for g, perm in body_rotations(ph, body)]
             atoms = [ph.atoms[where[lab]] for lab in body.atoms]
-            if any(a.aniso is not None or a.moment is not None for a in atoms):
-                elements = elements[:1]
             out[(f"phases.{i}", body.name)] = (
-                body_line(body), elements,
+                *_line_and_elements(ph, body),
                 [f"phases.{i}.atoms.{where[lab]}" for lab in body.atoms],
                 [{"occ": a.occ.value, "biso": a.biso.value} for a in atoms],
                 _built(body, atoms))
     return out
+
+
+def _line_and_elements(phase: Phase, body: RigidBody) -> tuple:
+    """A body's line and its point group's elements, for :func:`_body_elements`."""
+    from .crystallography.bodies import body_line, body_rotations
+
+    elements = [(g, perm, tuple(float(v) for v in rotation.canonical_quaternion(
+                    rotation.quaternion_from_matrix(g))))
+                for g, perm in body_rotations(phase, body)]
+    if any(a.aniso is not None or a.moment is not None
+           for a in phase.atoms if a.label in body.atoms):
+        elements = elements[:1]
+    return body_line(body), elements
 
 
 def _built(body: RigidBody, atoms: Sequence[Atom]) -> tuple:
@@ -1684,14 +1690,14 @@ def _built(body: RigidBody, atoms: Sequence[Atom]) -> tuple:
 
 
 def _fitted_body(structure: Structure, entry: SeriesEntry,
-                 row: BodyOrientation) -> tuple[RigidBody, list[Atom]]:
-    """``row``'s body in the pattern's own fitted ``structure``, and its atoms
-    in the body's atom order (WP-1811)."""
+                 row: BodyOrientation) -> tuple[Phase, RigidBody, list[Atom]]:
+    """``row``'s phase and body in the pattern's own fitted ``structure``, and
+    the body's atoms in its atom order (WP-1811)."""
     path = (entry.pattern_paths or {}).get(row.path, row.path)
     phase = structure.phases[int(path.split(".")[1])]
     body = next(b for b in phase.rigid_bodies if b.name == row.name)
     by_label = {a.label: a for a in phase.atoms}
-    return body, [by_label[label] for label in body.atoms]
+    return phase, body, [by_label[label] for label in body.atoms]
 
 
 def _swaps_like_atoms(perm: Sequence[int], atoms: list[str],
@@ -1739,9 +1745,9 @@ def _orientation_gaps(forward: SeriesResult, backward: SeriesResult,
     (:func:`_swaps_like_atoms`), read off ``models``, each chain's fitted
     structures by pattern index, since a ``prepare`` hook or an earlier stage
     can move a value the declared structure still holds; without them the
-    declared values stand.  The elements are the declared body's, so a body
-    whose atoms, species or template a hook changed is compared by the identity
-    alone.  The row's gap is that angle in degrees, never
+    declared values stand.  A body whose atoms, species or template a hook
+    changed has the elements of the body the chains fitted, and the identity
+    alone where the two chains' differ.  The row's gap is that angle in degrees, never
     negative, its size the gap over its esd along
     the turn's axis (:func:`_turn_esd`), 0 where the gap is exactly 0.  Each
     torsion gets a row on ``…torsions.t.angle``, taken modulo 360°, since an
@@ -1777,10 +1783,16 @@ def _orientation_gaps(forward: SeriesResult, backward: SeriesResult,
                 fitted = [_fitted_body(m[e.index], e, r) for m, e, r in
                           ((models[0], fe, fr), (models[1], be, br))]
                 held = tuple([{"occ": a.occ.value, "biso": a.biso.value} for a in side]
-                             for _, side in fitted)
-                if any(_built(body, side) != built or any(
-                        a.aniso is not None or a.moment is not None for a in side)
-                       for body, side in fitted):
+                             for *_, side in fitted)
+                shape, other = (_built(body, side) for _, body, side in fitted)
+                paths = dict(zip(built[0], atoms, strict=True))
+                if shape == other != built and set(shape[0]) <= set(paths):
+                    # a hook built this body another way, the same in both chains
+                    line, elements = _line_and_elements(*fitted[0][:2])
+                    atoms = [paths[label] for label in shape[0]]
+                if shape != other or not set(shape[0]) <= set(paths) or any(
+                        a.aniso is not None or a.moment is not None
+                        for *_, side in fitted for a in side):
                     elements = elements[:1]
             best = None
             for g, perm, gq in elements:
