@@ -257,6 +257,7 @@ from .schemas.structure import (
     Structure,
     repeated_labels,
 )
+from .strategy.calibration import check_calibrant, settle_wavelength
 from .strategy.parameter_interval import attach_stationary_intervals
 from .strategy.refit import (
     RETIRED_FIT_KEYWORDS,
@@ -815,14 +816,28 @@ def _carry_into(structure: Structure, instrument: Instrument,
     """
     previous = _values_onto(source, structure)
     table = ParameterTable(structure, instrument)
+    # a certified standard's size is written for each pattern's own wavelength
+    # when its ``Refinement`` is built, so the last pattern's is not carried.
+    # One the caller's ``constrain`` hook freed or set there is the caller's,
+    # and carries as any other value does
+    certified = {f"phases.{ip}.lor_size"
+                 for ip, pair in enumerate(zip(structure.phases, source[0].phases))
+                 if all(p._own_width is not None and p._own_width.stands_on(p)
+                        for p in pair)}
 
     def named(path: str) -> bool:
-        return any(fnmatch.fnmatchcase(path, g) for g in carry)
+        return path not in certified and any(fnmatch.fnmatchcase(path, g) for g in carry)
 
     for e in table.entries:
         value = previous.get(e.path)
         if value is not None and named(e.path):
             e.value = value
+    # the certificate goes with the size it no longer sets: beside a carried
+    # zero it would read as a size still to be written
+    for ip, phase in enumerate(structure.phases):
+        path = f"phases.{ip}.lor_size"
+        if path in previous and named(path):
+            phase._own_width = None
     # a rigid body carries its record, the quaternion and the origin, never
     # its increment (WP-1805): the increment reads zero on a fresh table
     orientations = {f"phases.{ip}.rigid_bodies.{b}": body.orientation
@@ -1898,8 +1913,17 @@ class SequentialRefinement:
         if x is not None and x_label == "index":
             x_label = "x"
         base_plan: RefinementPlan | _FlagPlan
+        self._wavelength_note = None
         if plan is not None:
             base_plan = resolve_plan(plan, mode, self.instrument.geometry.kind)
+            # asked once, of the models every pattern starts from, so the series
+            # says it once and every pattern runs one plan
+            check_calibrant(base_plan, self.structure, mode)
+            # (a tube's fixed line stays in the plan, and each pattern's own fit
+            # settles what it says of it)
+            base_plan, self._wavelength_note, _ = settle_wavelength(
+                base_plan, ParameterTable(self.structure, self.instrument),
+                self.instrument)
             check_staged(staged, base_plan)
         else:
             base_plan = _FlagPlan()
@@ -2041,6 +2065,8 @@ class SequentialRefinement:
         diagnostics = [d for e in entries
                        for d in (_reseed_diagnostics(e) + _unrecovered_diagnostics(e, walk))]
         diagnostics += [_series_pattern_failed_diagnostic(f) for f in failures]
+        if self._wavelength_note is not None:
+            diagnostics.append(self._wavelength_note)
         cancelled = cancel is not None and bool(cancel)
         if cancelled:
             diagnostics.append(_cancelled_diagnostic(len(entries), len(patterns)))

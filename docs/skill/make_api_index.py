@@ -100,6 +100,7 @@ SECTIONS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         "the readers and writers are in `api-io.md`.",
         ("rx.read_pattern", "rx.read_pdcif",
          "rx.Structure.from_cif",
+         "rx.Structure.from_standard",
          "rx.Instrument.bragg_brentano", "rx.Instrument.debye_scherrer",
          "rx.estimate_mu_r", "rx.auto_background", "rx.diagnose",
          "rx.load_instrument_profile", "rx.save_instrument_profile",
