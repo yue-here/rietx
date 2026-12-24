@@ -52,6 +52,30 @@ its tier.
 
 ### Inherited
 
+- **2026-12-24, from a trial with fresh agents: two suggestions point away from the cause.** Three
+  agents with only the manual and the skill were asked to limit a copper cell edge at 3.6215 Å.
+  Both cases were run again on `main` at `652a88196` (synthetic Cu, first line at 43.2°, FWHM
+  0.09°, true edge 3.6250 Å).
+  - *`PHASE_UNCONSTRAINED` when the starting cell is off.* Starts from 3.614 to 3.634 Å reach
+    3.62500 at Rwp 0.127. Starts of 3.600, 3.612 and 3.638 Å, 0.36 % off or more, put the first
+    line 0.16° or more from its peak. The scale then reads 2.5σ, the cell is held, the status is
+    `converged` and Rwp is 0.438. The suggestion is to take the phase out or seed its scale off the
+    floor. All three agents met this and had to find the cell themselves. Neither the message nor
+    the suggestion names a start that misses the peaks. The help entry does, in its last sentence. A
+    third clause in the suggestion, to check the calculated line positions against the peaks, needs
+    no threshold. Telling this case from a blank frame does need one, and that is
+    [2003](2003-the-chain-actions.md)'s entry of 2026-12-09.
+  - *`BOUND_HIT` on a limit the caller set.* With `cell.a.max = 3.6215` the edge ends on the limit
+    and Rwp is 0.418, against 0.127 without it. The suggestion reads "Widen the bound or fix the
+    parameter." The first undoes what the caller asked for, and the second changes nothing. The
+    fact to state is that the data pull the value past the limit, so the limit and the data
+    disagree. The help entry says the data were pushing further. An Rwp comparison is no evidence here
+    (`docs/rulings.md` § Triggers), and the residual cosine the code already carries is enough.
+  - *Dropped:* the agents' skill said a starting cell within about 1 % is enough. This WP had
+    replaced that row on `main` in `972216c6d`.
+
+  PR #2268 rewrites `PHASE_UNCONSTRAINED`'s message and leaves both suggestions as they are.
+
 - **2026-12-23, ruled by Yue: the field is named `air_scatter_chi2_share`.** Claude proposed
   keeping the name on PR #2136 and Yue answered "Go with your call". *Grounds of the proposal:*
   `air_scatter` is what rietx calls the background term, and `chi2_share` is the report's word for
