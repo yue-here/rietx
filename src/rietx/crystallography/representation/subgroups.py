@@ -1349,16 +1349,16 @@ def _cell_matrix(supercell):
                          "transformation with an origin): the subgroups that fit a cell depend on "
                          "its lattice only, so pass P, supercell=transform[0]; each child's origin "
                          "comes back in its own (P, p)")
-    if len(rows) != 3 or any(np.shape(r) != (3,) for r in rows):
-        raise ValueError(f"supercell must be a 3x3 matrix whose columns are the cell's axes in the "
-                         f"group's fractions; got shape {np.shape(supercell)}")
+    if len(rows) != 3 or any(len(r) != 3 for r in rows):
+        raise ValueError("supercell must be a 3x3 matrix whose columns are the cell's axes in the "
+                         f"group's fractions; got rows of length {[len(r) for r in rows]}")
     for i, row in enumerate(rows):
         for j, v in enumerate(row):
             try:
                 if isinstance(v, (bool, np.bool_)):
                     raise TypeError  # True would be read as the length 1
                 _q(v)
-            except (TypeError, ValueError, OverflowError):
+            except (TypeError, ValueError, ArithmeticError):
                 raise ValueError(f"supercell[{i}][{j}] is {v!r}, not an integer or a ratio "
                                  f"with denominator <= {_FLOAT_DENOMINATOR_MAX}: each column is "
                                  "a lattice vector in the group's fractions") from None
@@ -1371,8 +1371,8 @@ class CellConjugate:
 
     ``transform`` is its (P, p), r_parent = P·r_child + p, under which the
     operations of ``symbol``'s standard setting are the conjugate's exactly: the
-    class representative's checked (P, p) carried by an element of G, or,
-    for the other enantiomorph, its own checked one.  ``number`` and ``symbol`` are the
+    class representative's checked (P, p) carried by a proper element of G, or
+    its own checked one where only improper elements reach it.  ``number`` and ``symbol`` are the
     class's, except in a chiral class of a parent with improper operations,
     where an improper conjugator carries one enantiomorph to the other
     (P4₃32 and P4₁32 in Fd-3m's cubic cell): each conjugate names its own.
@@ -1553,9 +1553,9 @@ def in_cell(group, supercell) -> CellSubgroups:
     for a proper g = (A, a) of G, exact by construction.  Its operation list
     is computed in ``Fraction`` arithmetic, and its rotations and its number
     of translations modulo L₀ are compared with the integer tables'; the
-    translation parts are not.  A conjugate only an improper g reaches (the
-    other enantiomorph of a chiral class) is standardised and checked on its
-    own.
+    translation parts are not.  A conjugate that only an improper g reaches
+    (the other enantiomorph of P4₃32, or the mirror image of a group such as
+    P2₁3, which has none) is standardised and checked on its own.
 
     This lists group theory only: no atoms are read, nothing is ranked, and
     a subgroup no displacement of a given structure can realise is listed
@@ -1567,8 +1567,9 @@ def in_cell(group, supercell) -> CellSubgroups:
     about 2 GB.
 
     Raises ``ValueError``, naming the fix, when ``supercell`` is not a 3×3
-    matrix (a (P, p) pair included), is singular, or has a column that is
-    not a lattice vector of ``group``.
+    matrix (a (P, p) pair included), has an entry that is not an integer or
+    a small-denominator ratio (a bool, nan or inf included), is singular, or
+    has a column that is not a lattice vector of ``group``.
     """
     G, Pc, name, Q, start = _quotient_of(group, supercell)
     found = _cyclic_extension(Q, start)
@@ -1640,7 +1641,7 @@ def in_cell(group, supercell) -> CellSubgroups:
                 P2 = _mm(A, P)
                 p2 = _short_origin(_add(_mv(A, p), a), Kg)
                 conjugates.append(CellConjugate(number, symbol, (P2, p2)))
-            else:  # a chiral class no improper element normalises: the other enantiomorph
+            else:  # no improper element normalises H: the mirror image, often the other enantiomorph
                 conjugates.append(CellConjugate(*_standardise(Kg, metric, index)))
             conjugate_keys.add(Kg.key())
         rows.append((index, number, symbol, (P, p), len(orbit), tuple(conjugates),

@@ -321,6 +321,9 @@ def test_fd3m_in_its_cubic_cell(fd3m):
     chiral = [c for c in fd3m.classes if {d.number for d in c.conjugates} == {212, 213}]
     assert len(chiral) == 1
     assert Counter(d.number for d in chiral[0].conjugates) == {212: 4, 213: 4}
+    # P2_13 has no enantiomorphic partner: its mirror images are P2_13 too
+    p213 = [c for c in fd3m.classes if c.number == 198]
+    assert [[d.number for d in c.conjugates] for c in p213] == [[198] * 8]
     assert chiral[0].index == 8
 
 
@@ -484,13 +487,15 @@ def test_a_transform_pair_is_refused_naming_its_p():
 
 
 def test_a_wrong_shape_is_refused():
-    with pytest.raises(ValueError, match=r"3x3 matrix.*shape \(2, 3\)"):
+    with pytest.raises(ValueError, match=r"supercell must be a 3x3 matrix.*length \[3, 3\]"):
         in_cell("P m -3 m", [[1, 0, 0], [0, 1, 0]])
+    with pytest.raises(ValueError, match=r"supercell must be a 3x3 matrix.*length \[3, 2, 3\]"):
+        in_cell("P m -3 m", [[1, 0, 0], [0, 1], [0, 0, 1]])
 
 
-@pytest.mark.parametrize("entry", [True, np.True_, 2j, float("nan"), float("inf"), None, 0.123456])
+@pytest.mark.parametrize("entry", [True, np.True_, 2j, [1], "1/0", float("nan"), float("inf"), None, 0.123456])
 def test_an_entry_that_is_no_ratio_is_refused_naming_the_argument(entry):
-    """``True`` would otherwise be read as the length 1, and the rest fail inside ``Fraction``."""
+    """``True`` would otherwise be read as the length 1, and the rest fail without the name."""
     with pytest.raises(ValueError) as err:
         in_cell("P -1", [[1, 0, 0], [0, 1, entry], [0, 0, 1]])
     assert f"supercell[1][2] is {entry!r}, not an integer or a ratio" in str(err.value)

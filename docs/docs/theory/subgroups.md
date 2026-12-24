@@ -173,11 +173,12 @@ of one distortion are related by operations of G that the distortion loses
 domain states is the index of H in G, not the number of conjugates
 {cite}`wondratschek2011` (Lemma 1.2.7.2.2): P4mm in Pm3̄m's own cell has index 6
 and three conjugates, each the group of two antiparallel states. The (P, p) of a
-class is checked exactly as above, and an element of G carries it onto each
-conjugate. In a centrosymmetric parent a chiral class
-holds both enantiomorphs, since an improper operation of G carries one onto
-the other: in Fd3̄m's cubic cell one class of index 8 holds four P4₃32 and
-four P4₁32, both with a checked (P, p) of their own.
+class is checked exactly as above, and a proper operation of G carries it onto
+each conjugate. A conjugate that only an improper operation reaches is checked
+on its own. In a centrosymmetric parent a class whose type is one of a pair of
+enantiomorphs holds both, since an improper operation of G carries one onto the
+other: in Fd3̄m's cubic cell one class of index 8 holds four P4₃32 and four
+P4₁32. P2₁3 is not one of such a pair, so all eight members of its class are P2₁3.
 
 The counts for the cells the tests pin: Pm3̄m has 98 subgroups in 33 classes in
 its own cell (the subgroups of m3̄m), 1199 in 694 in the a + c, 2b, −a + c cell
