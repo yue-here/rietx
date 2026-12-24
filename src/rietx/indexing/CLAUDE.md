@@ -298,8 +298,8 @@ roughly the shift.
   new surface showing an engine's cell goes through it too, or one search speaks two.
 - **A metric direction no line constrains is refused, never marked** (WP-1915): a dead
   cross term enters every length.
-- **An assumed precision may never refuse to index** (`from_positions` lists get no
-  `MAX_RELATIVE_SIGMA_Q` vote; the shift-allowance half is above).
+- **Coarse or few lines cap; only under four is refused** (#1059; four: cubic, all
+  must fit). An assumed σ has no `MAX_RELATIVE_SIGMA_Q` vote.
 - **This package is not slow at indexing, it is silent** (WP-1037). Buy
   responsiveness with ordering and reporting, never by shrinking
   the box. **`budget_seconds` is per (engine × system)**, split under a ceiling; the whole-run bound is `total_budget_seconds`, a `Deadline` (the

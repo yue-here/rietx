@@ -48,6 +48,13 @@ Choosing a block is not yet supported, so split a multi-phase CIF into one file 
 
 It reads the cell, the space group, and each site's label, species, coordinates, occupancy and displacement parameter.
 The space group comes back as the extended Hermann-Mauguin symbol gemmi resolves, which names its setting (`F d -3 m:1`).
+A CIF can state that symbol twice, as `_space_group_name_H-M_alt` and as the older `_symmetry_space_group_name_H-M`.
+Two spellings of one setting agree, and `F d -3 m` beside `F d -3 m:2` reads in origin 2.
+Two symbols contradict each other where no setting fits both, such as `P n m a` beside `P b n m`.
+The file's symmetry operators or its Hall symbol then decide.
+A list of operators with a small fault, such as a missing `x,y,z`, still decides where it can belong to one of the two symbols only.
+Otherwise the read raises and names both tags, so delete the symbol that is wrong.
+A space-group number does not decide, because it names no setting.
 A U is converted to B = 8π²U.
 A site with no isotropic column takes the equivalent isotropic U of its anisotropic tensor, else 0.5 Å².
 A missing occupancy is 1.
@@ -121,6 +128,8 @@ The stored coordinates are unchanged and the fit is unaffected, with one excepti
 Where the file states the multiplicity (`_atom_site_symmetry_multiplicity`, or the number in `_atom_site_Wyckoff_symbol`) and the site is within 1e-3 of the position that multiplicity names, the reader moves the site onto it.
 The forward model would otherwise put twice the atoms in the cell, and the same code names the move.
 A stated multiplicity the site cannot reach, or one larger than the coordinates give, moves nothing and reports [`CIF_SITE_MULTIPLICITY_DISAGREES`](diagnostics-structures.md#cif_site_multiplicity_disagrees).
+Many files, those SHELXL-97 wrote among them, put the order of the site symmetry in that column, 1 for a general position.
+Where every stated number is that order and a general position states 1, the column agrees with the coordinates and nothing is reported.
 
 The multiplicity decides how many atoms a site puts in the cell, so it sets the ZMV and every weight fraction.
 Compare it against the file's own `_atom_site_symmetry_multiplicity`.

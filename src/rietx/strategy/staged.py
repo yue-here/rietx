@@ -437,6 +437,39 @@ MAGNETIC_WIDTH_STAGE_PATHS: tuple[tuple[str, ...], ...] = (
 )
 
 
+#: The :class:`Stage` fields a refit takes from the stage the fit it follows
+#: ended on (:func:`refit_stage`): what decides the channels, the weights and
+#: the partition a χ² is measured with, and where the solve stops.
+REFIT_CARRIES = ("ftol", "lebail_cycles", "lebail_tol", "restraint_weight_scale",
+                 "window_slack_deg", "lorentz_window_tol")
+
+
+def refit_stage(ran: Stage | None, name: str, turn_on: Iterable[str] = (), *,
+                to_minimum: bool = False, **own) -> Stage:
+    """The one stage of a refit the package runs after a fit and reads against it.
+
+    ``ran`` is the stage that fit ended on (``Refinement._answer_stage``, or
+    the last of :meth:`RefinementPlan.run_stages`), ``None`` for the default
+    stage.  The refit takes its :data:`REFIT_CARRIES`, so its χ² is measured
+    on the same windows and under the same objective as the fit's.  On the
+    default slack a refit of a fit at ``window_slack_deg=0.1`` differed from
+    it by 224 in χ² with nothing changed, and that difference was read as the
+    parameter's (#2607).
+
+    Every other field is the refit's own, given in ``own`` or left at its
+    default.  A refit starts at an answer, so it seeds nothing; it frees what
+    it names; and it has the default iteration cap, a runaway guard that a fit
+    stopped on purpose by a small one does not pass on.
+
+    ``to_minimum`` drops the fit's ``ftol`` for the solver's 1e-9, for a
+    profile that reads χ² finer than the fit's own stop.
+    """
+    carried = {} if ran is None else {f: getattr(ran, f) for f in REFIT_CARRIES}
+    if to_minimum:
+        carried["ftol"] = None
+    return Stage(name, list(turn_on), **{**carried, **own})
+
+
 def fixed_at_end(stages: Iterable[Stage],
                  paths: Iterable[str | tuple[str, ...]]) -> list[str]:
     """The paths a run of ``stages`` leaves fixed by a ``turn_off``, in ``paths`` order.
@@ -1890,6 +1923,17 @@ class GuardFinding:
                    detail=f" (ρ={cos:+.3f}{gap})", limit=limit)
 
     @classmethod
+    def constraint_active(cls, label: str, paths: tuple[str, ...]
+                          ) -> "GuardFinding":
+        """The free columns an inequality block's rows hold at the answer
+        (:func:`row_findings`, WP-2018 Q4).  ``label`` is the block's
+        (``"instrument.profile (phases.0)"`` for the Γ_G² floor).  It sits in
+        ``GuardReport.at_bounds`` beside the box's findings, so ``at_bound``
+        reads it, and its code is ``CONSTRAINT_ACTIVE``, the diagnostic that
+        reports the block and whose message names these paths."""
+        return cls("CONSTRAINT_ACTIVE", tuple(paths), None, label)
+
+    @classmethod
     def tied_at_bound(cls, path: str, gap_over_esd: float, *,
                       limit: tuple[str, float]) -> "GuardFinding":
         """A tied value held on its own limit by the row the LM step keeps
@@ -3000,6 +3044,28 @@ def _exact_active_bounds(outcome):
     return active
 
 
+def solved_bounds(outcome, bounds):
+    """The box ``outcome``'s solve held, where it recorded one, else ``bounds``.
+
+    ``bounds`` is the table's own ``bounds()`` now.  The two differ where a
+    limit is anchored at a value the commit has since moved: the default cell
+    window, re-centred on the answer, reads the answer as interior although
+    the solver stopped on the window's edge (WP-2018 C3a, Q13).  So the bound
+    test reads the limits the solver used (:attr:`~rietx.optimize.
+    least_squares.LSQOutcome.bounds`), and the table's only on a column a
+    chart change moved, which the record marks ``nan``, or where no solve
+    recorded a box.
+    """
+    import numpy as np
+
+    used = getattr(outcome, "bounds", None)
+    lo, hi = (np.asarray(b, dtype=np.float64) for b in bounds)
+    if used is None or len(used[0]) != len(lo):
+        return lo, hi
+    ulo, uhi = (np.asarray(b, dtype=np.float64) for b in used)
+    return (np.where(np.isnan(ulo), lo, ulo), np.where(np.isnan(uhi), hi, uhi))
+
+
 def bound_findings(bounds, free: list[str], theta, *,
                    cos=None, esd=None, active=None) -> list[GuardFinding]:
     """Free paths whose bound **carried load** — the one place this happens.
@@ -3143,6 +3209,39 @@ def bound_findings(bounds, free: list[str], theta, *,
         # outward would be *lowering* θ, i.e. g > 0; −1 at an upper one
         if sign * c > 0.0 and abs(c) >= BOUND_HIT_COS_MIN:
             out.append(GuardFinding.at_bound(path, c, scaled, limit=which))
+    return out
+
+
+def row_findings(outcome, free: list[str]) -> list[GuardFinding]:
+    """The inequality rows that hold the answer, one finding per block, as
+    :func:`bound_findings` takes the box (WP-2018 Q4).
+
+    WP-1929 keeps a row on its bound in the matrix and flags it
+    ``at_bound``.  A Γ_G² row is that bound on a combination of columns:
+    where the data ask for no Gaussian width at a reflection, the row holds
+    U, V, W and the phase's Gaussian terms together, and before this they
+    read ``at_bound`` False beside free-fit esds, with the only record a
+    ``CONSTRAINT_ACTIVE`` naming no path.  So every free column a holding
+    row reaches is reported, read off the driver's own test
+    (:attr:`~rietx.optimize.least_squares.LSQOutcome.active_rows`: on the
+    face, positive multiplier) where its box set is exact
+    (:func:`_exact_active_bounds`), and nowhere else.
+
+    A tied entry's own bound rows are left out: :func:`tied_bound_findings`
+    reports the tied value, which is the row's meaning, and its source
+    columns are not the thing held.
+    """
+    rows = getattr(outcome, "active_rows", None)
+    if not rows or _exact_active_bounds(outcome) is None:
+        return []
+    out: list[GuardFinding] = []
+    for label in sorted(rows):
+        if pressed_tied_paths({label: 1}):
+            continue
+        mask = rows[label]
+        paths = tuple(p for p, m in zip(free, mask, strict=False) if m)
+        if paths:
+            out.append(GuardFinding.constraint_active(label, paths))
     return out
 
 
@@ -3305,14 +3404,20 @@ def _correlation_findings(corr, free: list[str], threshold: float
     return high, flat
 
 
-def check_guards(table, outcome, threshold: float,
-                 model=None, scan_exchangeability: bool = False) -> GuardReport:
-    """Correlation, bound, ADP-, strain- and
-    resolution-shape guards.
+def measure_screens(report: GuardReport, table, outcome, model=None, *,
+                    scan_exchangeability: bool = False, absent: Sequence[str] = ()):
+    """Fill ``report``'s ``measured_*`` fields and return the correlation they read.
 
-    ``scan_exchangeability`` additionally runs the WP-1056 held-parameter
-    scan (one extra evaluate-only Jacobian), which only the answer-producing
-    stage should pay for — ``_run_stage`` passes ``stage_index == n_stages``.
+    The one writer of those fields: :func:`check_guards` calls it on a solve's
+    outcome, and a history step on its Jacobian taken again (WP-1990).  The
+    matrix returned is the resolved one the guards threshold, ``None`` where
+    there is none.
+
+    ``absent`` names free columns the caller cannot vouch for.  An R² of one,
+    or on a block that holds one, is left out, by the rule
+    :func:`~rietx.optimize.statistics.block_projection_r2` has for a ``nan``
+    column.  The worst pairs, the soft modes and the exchange scan rank or
+    span every column, so any absent column leaves all three empty.
     """
     import numpy as np
 
@@ -3323,19 +3428,12 @@ def check_guards(table, outcome, threshold: float,
         roughness_absorption,
     )
 
-    report = GuardReport()
-    report.nonpositive_adps = check_adp_positive_definite(table)
-    report.nonpositive_strain = check_stephens_positive(table, model)
-    report.nonpositive_texture = check_texture_positive(table, model)
-    report.nonpositive_peak_width = check_peak_width_positive(table, model)
-    report.nonpositive_resolution = check_resolution_positive(table, model)
-    report.large_biso = check_biso_plausible(table, model)
-    report.negative_biso = check_biso_negative(table, model)
-    report.unsupported_resolution = check_resolution_supported(table, model)
-    report.narrow_humps = check_hump_width(table, model)
     free = table.free_paths
-
-    if outcome.correlation is not None and len(free) > 1:
+    if len(free) < 2:
+        return None
+    gone = [i for i, p in enumerate(free) if p in absent]
+    corr = None
+    if outcome.correlation is not None:
         corr = np.asarray(outcome.correlation)
         if outcome.jac is not None and not outcome.n_aux:
             # a ρ against a direction the Jacobian cannot resolve is rounding
@@ -3352,23 +3450,28 @@ def check_guards(table, outcome, threshold: float,
                 # ``soft_modes``' rule below: the stage already said so
                 if getattr(outcome, "covariance_error", None) is None:
                     raise
-        report.high_correlations, report.flat_directions = (
-            _correlation_findings(corr, free, threshold))
-        # measured once (WP-1056): the same matrix the loop above thresholds
-        report.measured_top_correlations = top_correlations(corr, free)
+        # measured once (WP-1056): the same matrix the guards threshold
+        if not gone:
+            report.measured_top_correlations = top_correlations(corr, free)
 
-    if outcome.jac is not None and len(free) > 1:
+    if outcome.jac is not None:
+        jac = outcome.jac
+        if gone:
+            jac = np.array(jac, dtype=np.float64)
+            jac[:, gone] = np.nan
         # the screened table travels to the result whole (WP-1055)
         peak_prefixes = (model.peak_component_prefixes() if model is not None
                          else frozenset())
         report.measured_background_absorption = background_absorption(
-            outcome.jac, free, peak_prefixes)
+            jac, free, peak_prefixes)
         report.measured_extra_peak_absorption = extra_peak_absorption(
-            outcome.jac, free, peak_prefixes)
+            jac, free, peak_prefixes)
         report.measured_roughness_absorption = roughness_absorption(
-            outcome.jac, free, peak_prefixes)
+            jac, free, peak_prefixes)
+        if gone:
+            return corr
         try:
-            report.measured_soft_modes = soft_modes(outcome.jac, free)
+            report.measured_soft_modes = soft_modes(jac, free)
         except np.linalg.LinAlgError:
             # the unit-column Gram is the matrix the esd computation already
             # failed to eigensolve (WP-1333, issue #225): the stage has said so
@@ -3379,6 +3482,39 @@ def check_guards(table, outcome, threshold: float,
                 raise
         if scan_exchangeability and model is not None:
             report.measured_exchangeability = exchangeability_scan(model, table)
+    return corr
+
+
+def check_guards(table, outcome, threshold: float,
+                 model=None, scan_exchangeability: bool = False) -> GuardReport:
+    """Correlation, bound, ADP-, strain- and
+    resolution-shape guards.
+
+    ``scan_exchangeability`` additionally runs the WP-1056 held-parameter
+    scan (one extra evaluate-only Jacobian), which only the answer-producing
+    stage should pay for — ``_run_stage`` passes ``stage_index == n_stages``.
+    """
+    import numpy as np
+
+    report = GuardReport()
+    report.nonpositive_adps = check_adp_positive_definite(table)
+    report.nonpositive_strain = check_stephens_positive(table, model)
+    report.nonpositive_texture = check_texture_positive(table, model)
+    report.nonpositive_peak_width = check_peak_width_positive(table, model)
+    report.nonpositive_resolution = check_resolution_positive(table, model)
+    report.large_biso = check_biso_plausible(table, model)
+    report.negative_biso = check_biso_negative(table, model)
+    report.unsupported_resolution = check_resolution_supported(table, model)
+    report.narrow_humps = check_hump_width(table, model)
+    free = table.free_paths
+
+    corr = measure_screens(report, table, outcome, model,
+                           scan_exchangeability=scan_exchangeability)
+    if corr is not None:
+        report.high_correlations, report.flat_directions = (
+            _correlation_findings(corr, free, threshold))
+
+    if outcome.jac is not None and len(free) > 1:
         try:
             # no esds, nothing to qualify.  The matrix is the one the
             # covariance cut: a moment angle the stationary test left out
@@ -3393,10 +3529,14 @@ def check_guards(table, outcome, threshold: float,
                 raise
 
     report.at_bounds = bound_findings(
-        table.bounds(), free, outcome.theta,
+        solved_bounds(outcome, table.bounds()), free, outcome.theta,
         cos=getattr(outcome, "residual_cosine", None),
         esd=getattr(outcome, "stderr_internal", None),
         active=_exact_active_bounds(outcome))
+    # the rows an LM inequality block holds at the answer, taken as the box
+    # is (WP-2018 Q4): ``at_bound`` projects them, ``CONSTRAINT_ACTIVE`` names
+    # them, and ``refine._guard_diagnostics`` leaves them to that finding
+    report.at_bounds += row_findings(outcome, free)
     # a tied value the LM step held on its own limit (WP-1325): the esds are
     # built only when a tied bound row pressed, which a default table never has
     pressed = pressed_tied_paths(getattr(outcome, "truncated_by", None))

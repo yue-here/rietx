@@ -152,8 +152,8 @@ that term quotes each fraction as if the phase were known, which an agent did on
 16 of 48 patterns of a real series. The fractions themselves are the fit's.
 Remove the phase and refit for esds, or run `ref.profile_fraction(data, phase)`
 for a range. A scale that refined to 0.0 keeps its esd, reads `at_bound=True`
-and fires `FLOOR_HIT`, even when `PHASE_UNCONSTRAINED` is silent because the
-scale is the phase's only free parameter. It usually means the phase is absent.
+and fires `FLOOR_HIT`, or `PHASE_UNCONSTRAINED` says so where it fires. It
+usually means the phase is absent.
 
 `profile_fraction` pins each of the phase's free width terms at 12 widths (`axes=`
 names one), refits the rest, and reads the fraction and χ² at each:

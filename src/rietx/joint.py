@@ -123,6 +123,7 @@ from .refine import (
     SCALE_B_SEPARATION_FLOOR,
     SCALE_B_STEP,
     CellReset,
+    _absorb_second_codes,
     _absorption_diagnostics,
     _absorption_record,
     _air_scatter_chi2_share,
@@ -173,6 +174,7 @@ from .refine import (
     _max_iter_diagnostics,
     _merge_unresolved,
     _multiplicity_kept_diagnostics,
+    _names_entries,
     _non_finite_diagnostic,
     _occupancy_flag_diagnostics,
     _onto_flat_meridian,
@@ -194,6 +196,7 @@ from .refine import (
     _refined_y,
     _refuse_flags,
     _refuse_part_of_a_rotation,
+    _refuse_unreadable_rows,
     _refuse_without_atoms,
     _refuse_without_phases,
     _released_stays_fixed,
@@ -266,7 +269,7 @@ from .schemas.results import (
 from .schemas.structure import BANK_SIZE_UNITS, Structure
 from .sequential import _SeriesStream
 from .strategy.calibration import settle_joint_wavelengths
-from .strategy.refit import _all_at_once, check_staged
+from .strategy.refit import _all_at_once, _RestartPlan, check_staged
 from .strategy.staged import (
     PLAN_PRESETS,
     STRAIN_SEED_PPM,
@@ -289,7 +292,10 @@ from .strategy.staged import (
     current_preset,
     outcome_discarded_directions,
     pressed_tied_paths,
+    refit_stage,
     resolve_plan,
+    row_findings,
+    solved_bounds,
     tied_bound_findings,
 )
 
@@ -386,6 +392,12 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
                       "describe"),
     "_reader_diagnostics": (
         (PATTERN,), "what one file's reader repaired or noticed (WP-2304)"),
+    "_model_diagnostics": (
+        (ABSENT,), "a single fit's group of the rows on the model (WP-1990); a "
+                   "joint fit calls each at the scope its own row gives"),
+    "_answer_diagnostics": (
+        (ABSENT,), "a single fit's group of the rows on the answer (WP-1990); a "
+                   "joint fit calls each at the scope its own row gives"),
     "_background_point_diagnostics": (
         (ABSENT,), "a joint fit refuses a manual background (WP-2382), so "
                    "there is no held point to read"),
@@ -471,6 +483,9 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
                    "task"),
     "_slow_descent_diagnostics": (
         (FIT,), "the slow-descent rule reads the one joint solve's cost"),
+    "_absorb_second_codes": (
+        (FIT,), "with _phase_support_diagnostics, whose joint statement absorbs "
+                "the phase's own FLOOR_HIT and CELL_RUNAWAY (WP-2018 Q3)"),
     "_phase_support_diagnostics": (
         (FIT,), "a phase is unseen only when every pattern misses it, so the "
                 "statement is joint; a phase held in some patterns only is "
@@ -1695,30 +1710,6 @@ def _vars_driven_cell_escapes_multi(mtable, start_values: list[dict[str, float]]
     return list(merged.items())
 
 
-def _held_restraint_values(model, values: dict, values0: dict,
-                           shared: list[bool]) -> dict:
-    """``values`` with each path a restraint held once reads set to pattern 0's.
-
-    The joint residual holds a shared restraint's row once, from pattern 0
-    (:func:`~rietx.optimize.least_squares._joint_restraint_layout`), so that
-    row, at pattern 0's values, is the one every pattern's report lists.  The
-    two differ only where a shared column decodes differently per pattern: a
-    shared size coefficient is pattern 0's column times (λ_h/λ_0)^p in
-    pattern h (WP-1131, ``params.multi.size_value_scales``), so a
-    ``ValueRestraint`` on it read at pattern h's value would report a
-    deviation from a target in pattern 0's units that nothing held (#1492
-    review).  A restraint each pattern holds of its own keeps its pattern's
-    values.
-    """
-    if not shared or values is values0:
-        return values
-    held = {path: values0[path]
-            for (_, paths), once in zip(model.restraints.item_rows(), shared,
-                                        strict=True)
-            if once for path in paths}
-    return {**values, **held} if held else values
-
-
 #: A keyword the joint call took before v1.14, answered with what replaced it
 #: (WP-2300; "Rename, with refusal", the maintainer, 2026-11-23).
 _RETIRED_KEYWORDS: dict[str, str] = {
@@ -2019,6 +2010,9 @@ class JointRefinement:
         #: (:meth:`_invalidate_fit`): the rows it refined and its mode,
         #: weights and closing stage, none of which a value or a hold changes
         self._restart_from: RefinementResult | None = None
+        #: each pattern's orbit split, given to a leave-one-out refit so it
+        #: counts every site as the answer did; ``None`` decides them afresh
+        self._orbit_splits: list | None = None
         #: the 2θ limits ``result_`` was fitted under, per pattern, which
         #: :meth:`refit` restarts it under (WP-2103); a result keeps its
         #: weights but not its limits
@@ -2706,6 +2700,13 @@ class JointRefinement:
         for stage in plan.stages:
             refuse_retired_scope([*stage.turn_on, *stage.turn_off],
                                  f"JointRefinement.fit(), stage {stage.name!r}")
+        # a restraint this fit cannot evaluate, as ``Refinement.fit`` asks it,
+        # of every pattern's table (WP-1995)
+        if mode == "rietveld":
+            for h, (s, t) in enumerate(zip(self.mtable.structures,
+                                           self.mtable.tables, strict=True)):
+                if _names_entries(s):
+                    _refuse_unreadable_rows(s, t, phase_modes(s, mode), h)
         # an "auto" closing window is settled from the joint table's rows, as
         # ``Refinement.fit`` settles it from its table (#1854)
         plan = plan._settled_for(self.mtable.would_free(plan._stage_globs()))
@@ -2777,7 +2778,8 @@ class JointRefinement:
             if leave_one_out and n > 1:
                 self.result_ = self.result_.model_copy(update={
                     "diagnostics": self.result_.diagnostics
-                    + self._leave_one_out(data, limits, weights, stream, cancel)})
+                    + self._leave_one_out(data, limits, weights, stream, cancel,
+                                          plan)})
             self._restart_from = self.result_
             self._answer = self._freeze_answer()
             if stream is not None:
@@ -3154,8 +3156,9 @@ class JointRefinement:
         # each pattern's orbit split, decided once from the coordinates the
         # fit starts at and handed to every compile below, the single runner's
         # rule (``Refinement._decide_orbit_split``, WP-2052)
-        orbit_splits = [[phase_orbit_split(p) for p in s.phases]
-                        for s in self.mtable.structures]
+        orbit_splits = self._orbit_splits or [
+            [phase_orbit_split(p) for p in s.phases]
+            for s in self.mtable.structures]
         stage_results: list[StageResult] = []
         # (stage name, each pattern's origin rows) per stage, for
         # ORIGIN_FIXED_ON_POLAR_AXIS (``_joint_origin_findings``)
@@ -3727,7 +3730,7 @@ class JointRefinement:
         # the patterns share one set of coordinates, so the shared
         # structure's sites are asked once, as the opening findings are
         kept = _multiplicity_kept_diagnostics(self.mtable.structures[0],
-                                              orbit_split_of(fresh[0]))
+                                              orbit_split_of(fresh[0]), joint=True)
         return fresh, kept, curves
 
     def _attach_joint_origin(self, models, weights) -> list:
@@ -3807,7 +3810,7 @@ class JointRefinement:
         # BOUND_HIT/FLOOR_HIT diagnostics (WP-1076, WP-1929) and the
         # declared-peak diagnostics (WP-2141)
         at_bounds = bound_findings(
-            mt.bounds(), mt.free_paths, outcome.theta,
+            solved_bounds(outcome, mt.bounds()), mt.free_paths, outcome.theta,
             cos=outcome.residual_cosine, esd=outcome.stderr_internal,
             active=_exact_active_bounds(outcome))
         # a tied value the LM step held on its own limit, per pattern, a
@@ -4005,11 +4008,10 @@ class JointRefinement:
             diags.extend(_data_support_diagnostics(None, model))
             # this pattern's copy of the structure against every restraint
             # (WP-1995): one it holds of its own at its values, a shared one
-            # at pattern 0's, where the solve held it (``_held_restraint_values``)
+            # at pattern 0's, where the solve held it
             restraints = summarise_restraints(
-                model.restraints,
-                _held_restraint_values(model, values, per_values[0], shared),
-                model.restraint_weight_scale)
+                model.restraints, values, model.restraint_weight_scale,
+                held_once=(shared, per_values[0]))
             restraint_reports.append(restraints)
             if model.restraints is not None:
                 diags.extend(_linear_stale_diagnostics(struct, values))
@@ -4058,8 +4060,12 @@ class JointRefinement:
         # own unit.  With a correlation matrix this is a dense n x n, so
         # a second build here would double the cost for the same dict.
         esd_hist0 = per_esds[0] if per_esds else {}
-        parameters = self._parameters(at_bounds, per_esds, answer_runaway,
-                                      outcome.esd_inflation)
+        # the rows an LM block holds at the answer read ``at_bound`` True as
+        # a box does, and ``CONSTRAINT_ACTIVE`` names them (WP-2018 Q4); kept
+        # out of ``at_bounds``, which the parametric form test holds on
+        active_rows = row_findings(outcome, mt.free_paths)
+        parameters = self._parameters([*at_bounds, *active_rows], per_esds,
+                                      answer_runaway, outcome.esd_inflation)
         diagnostics = list(opening_diags) + self._top_diagnostics(
             outcome, correlation_guard, at_bounds, models)
         # which bank determined what, and whether the banks agree (T-5, FIT)
@@ -4091,7 +4097,7 @@ class JointRefinement:
             mt, coefficients, stage_results)
         if stage_results:
             diagnostics = diagnostics + _constraint_diagnostics(
-                stage_results[-1].name, outcome)
+                stage_results[-1].name, outcome, active_rows)
             # the answer-producing stage only: its covariance is the one every
             # reported esd is read off (WP-1333)
             diagnostics = diagnostics + _covariance_diagnostics(
@@ -4175,7 +4181,9 @@ class JointRefinement:
             support_stages = [sr.model_copy(update={
                 "held": [p for p in sr.held if p not in gone]})
                 for sr in stage_results]
-        diagnostics = diagnostics + _phase_support_diagnostics(
+        # one cause, one finding (WP-2018 Q3), as the single fit does
+        absorbed: list[Diagnostic] = []
+        diagnostics = _absorb_second_codes(diagnostics, _phase_support_diagnostics(
             per_support.max(axis=0), per_lines.sum(axis=0),
             _range_text(*models),
             [_unscoped(p) for p in mt.free_paths],
@@ -4186,7 +4194,10 @@ class JointRefinement:
             decided=decided, sigma=support_sigma,
             quantified=models[0].mode == "rietveld",
             read_at_data=_scales_read_at_the_data(
-                models, self.mtable.tables, decided))
+                models, self.mtable.tables, decided),
+            reach={_unscoped(c): [_unscoped(q) for q in moved]
+                   for c, moved in _joint_column_reach(mt).items()},
+            absorb=diagnostics, absorbed=absorbed), absorbed)
         # the patterns where the support hold kept a phase's per-pattern
         # structure, which PHASE_UNCONSTRAINED's joint statement cannot name
         # (WP-2028): a record of the hold, read off the answer's stage
@@ -4430,15 +4441,18 @@ class JointRefinement:
         return params
 
     def _leave_one_out(self, data, limits, weights, stream,
-                       cancel) -> list[Diagnostic]:
+                       cancel, plan) -> list[Diagnostic]:
         """``BANK_LEAVE_ONE_OUT``: each pattern's pull on the shared answer.
 
         One refit per pattern, of the others, from the joint answer (every
         table holds it), freeing the answer's free set with each per-pattern
         row re-addressed to its pattern's new index; ``telemetry=False``, an
         internal trial.  A shared parameter's shift is read in units of its
-        joint esd.  Each refit is one stage, no closing stage, capped at
-        ``tof_banks.LEAVE_ONE_OUT_MAX_ITER``; its
+        joint esd.  Each refit is one stage, capped at
+        ``tof_banks.LEAVE_ONE_OUT_MAX_ITER``, under the settings ``plan`` (the
+        fit's) ended on: on other windows each shift would carry the peak
+        tails between the two (about 5 joint esds on three patterns of one
+        specimen at 1e5 counts, 0.5 on the same windows, #2607).  Its
         events go to ``stream`` stamped ``refit="leave_one_out"`` and
         ``left_out``, the dropped pattern's index; ``cancel`` stops it and
         every refit after it, keeping the answer, each such pattern's row
@@ -4485,9 +4499,15 @@ class JointRefinement:
                     ties[pair[0]] = ([(pair[1], 1.0)], 0.0)
             if ties:
                 sub.mtable.tie(ties)
-            plan = RefinementPlan(stages=[Stage(
-                "leave_one_out", turn_on, max_iter=tof_banks.LEAVE_ONE_OUT_MAX_ITER)],
-                closing_window_tol=None)
+            # and each site at the split the answer was solved at (WP-2418)
+            sub._orbit_splits = [orbit_split_of(self._models[h]) for h in keep]
+            one = _RestartPlan(
+                stages=[refit_stage(plan.run_stages()[-1], "leave_one_out", turn_on,
+                                    max_iter=tof_banks.LEAVE_ONE_OUT_MAX_ITER)],
+                window_tol=plan.stage_window_tols()[-1],
+                correlation_guard=plan.correlation_guard,
+                phase_support_sigma=plan.phase_support_sigma,
+                shift_over_esd_tol=plan.stage_shift_tols()[-1])
             cancelled = Diagnostic(
                 level="info", code="BANK_LEAVE_ONE_OUT", where=[f"pattern.{drop}"],
                 message=f"Without pattern {drop} the refit was cancelled: no shift read.")
@@ -4495,7 +4515,7 @@ class JointRefinement:
                 out.append(cancelled)
                 continue
             try:
-                r = sub.fit([data[h] for h in keep], plan=plan,
+                r = sub.fit([data[h] for h in keep], plan=one,
                             two_theta_limits=[limits[h] for h in keep],
                             weights=[weights[h] for h in keep],
                             events=None if stream is None else _SeriesStream(
@@ -4615,29 +4635,6 @@ class JointRefinement:
         return (_guard_diagnostics(report) + _size_sharing_diagnostics(mt)
                 + _peak_equation_sharing_diagnostics(mt))
 
-
-
-
-@dataclasses.dataclass
-class _RestartPlan(RefinementPlan):
-    """:meth:`JointRefinement.refit`'s plan: its one stage, compiled at
-    the window fraction the answer it restarts was solved at (WP-2103).
-
-    A plan's declared stages compile at ``forward.WINDOW_AREA_TOL`` and its
-    closing stage at ``closing_window_tol``, so a one-stage plan restarting a
-    closed answer would solve on wider-cut windows and move it (2.9 esd on
-    the cheap LaB6 pair), and the closing stage after it would move it back:
-    two stages to stand still.  The one stage takes the closing fraction
-    instead and there is no closing stage.
-    """
-
-    window_tol: float | None = None
-
-    def closing_stage(self, paths=None):
-        return None
-
-    def stage_window_tols(self) -> list[float | None]:
-        return [self.window_tol] * len(self.stages)
 
 def _refuse_restart_shape(result: RefinementResult, n: int,
                           data: list[PatternData], kw: dict) -> None:

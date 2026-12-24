@@ -138,9 +138,9 @@ def test_a_slot_may_name_a_declared_parameter(tmp_path):
     ("=u0;: 0.004", None), ("=other;: 0.004`_0.0002", True)])
 def test_a_slot_may_be_an_equation_as_topas_writes_one(tmp_path, value, vary):
     """``=expr;`` is how a ``.inp`` ties a slot to a ``prm`` (Technical
-    Reference v6 §2.4), so its ``;`` belongs to the value. An evaluated tail is
-    TOPAS's own number and is taken before the equation, as everywhere in this
-    reader. An equation is a constraint and not a refined parameter, so the
+    Reference v6 §2.4), so its ``;`` belongs to the value. The number TOPAS
+    wrote after it stands where the equation does not resolve, as everywhere in
+    this reader. An equation is a constraint and not a refined parameter, so the
     slot's name does not flag it."""
     text = TCHZ_LINE.sub(f"TCHZ_Peak_Type(pku, {value}, !pkv, -0.002, !pkw, 0.003, "
                          "!pkx, 0.03, !pky, 0.008, !pkz, 0.0015)", RUN10)
