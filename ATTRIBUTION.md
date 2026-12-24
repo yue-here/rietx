@@ -406,6 +406,12 @@ each with its licence text beside it.
   use on two conditions: the acknowledgement accompanies the data, which the
   file's own `acknowledgement` and `licence` fields do, and the data is never
   distributed in the original NTIS format, which this file is not in.
+- `src/rietx/data/nist_srm.json` — certified cells, issue dates and stated
+  crystallite sizes and strains of twelve NIST Standard Reference Material
+  powders, transcribed from the certificates each entry names
+  (https://tsapps.nist.gov/srmext/certificates/, read 2026-12-23; WP-2358).
+  Works of the U.S. Government, not subject to copyright in the United States
+  (17 U.S.C. 105). The atomic coordinates come from the papers each entry names.
 - `src/rietx/data/b_Sears.dat` — bound coherent neutron scattering lengths and
   cross sections, obtained from the NIST Center for Neutron Research's
   machine-readable copy (https://www.ncnr.nist.gov/resources/n-lengths/list.html,

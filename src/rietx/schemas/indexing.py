@@ -1354,7 +1354,7 @@ class CellCandidate(Base):
     cell: tuple[float, float, float, float, float, float]
     #: the precision of the line positions, never the accuracy: a displaced
     #: specimen can move the cell by many esds.  Calibrate the instrument on a
-    #: standard with its certified cell held (``lab_calibrate``) before quoting
+    #: standard with its certified cell held (``instrument_calibrate``) before quoting
     cell_esd: tuple[float, float, float, float, float, float]
     system: str
     centring: str = "P"

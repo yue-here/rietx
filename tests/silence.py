@@ -845,6 +845,26 @@ def _width_held_silent() -> list:
             + _width_held({}, None))
 
 
+def _wavelength_held(**source) -> list:
+    """``WAVELENGTH_HELD``'s decision on a standard whose cell is as ``source`` says."""
+    import rietx as rx
+    from rietx.params.vector import ParameterTable
+    from rietx.strategy.calibration import settle_wavelength
+
+    structure = rx.Structure.from_standard("SRM 640g")
+    structure.phases[0].cell.a.vary = source.get("cell")
+    instrument = (rx.Instrument.bragg_brentano(radiation="CuKa") if source.get("tube")
+                  else rx.Instrument.debye_scherrer(0.4124))
+    note = settle_wavelength(rx.RefinementPlan.instrument_calibrate(),
+                             ParameterTable(structure, instrument), instrument).note
+    return [note] if note else []
+
+
+def _wavelength_held_silent() -> list:
+    """The cell fixed, and a tube's wavelength against an open cell."""
+    return _wavelength_held(cell=False) + _wavelength_held(tube=True)
+
+
 def _reseed(**escalation) -> list:
     """``SEQUENTIAL_RESEED``'s builder on one synthetic converged entry,
     escalated as ``escalation`` says."""
@@ -2217,6 +2237,8 @@ SILENCE: dict[str, Pair] = {
     "VARIABLE_NOT_FREED": Pair(
         _not_freed_fires, _not_freed_silent,
         "tests/test_tie_expression.py, tests/test_parametric_expression.py"),
+    "WAVELENGTH_HELD": Pair(
+        _wavelength_held, _wavelength_held_silent, "tests/test_instrument_calibrate.py"),
     "INSTRUMENT_WIDTH_HELD": Pair(
         _width_held_fires, _width_held_silent, "tests/test_width_twin_hold.py"),
     "PATTERN_COLUMNS_IGNORED": Pair(

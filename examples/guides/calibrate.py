@@ -5,7 +5,9 @@ they print; every quoted number is asserted at the end, so a change that moves
 one fails `tests/test_examples.py`.
 
 Data: synthetic LaB6 standards and CeO2 samples on two lab setups, from
-`_calibration_pair.py` beside this script.
+`_calibration_pair.py` beside this script, and an 11-BM scan of SRM 640c silicon
+from the repository's `tests/data/` (provenance in its `README.md`), which is
+not in the wheel.
 """
 
 # guide: start
@@ -17,6 +19,7 @@ from _calibration_pair import lab6, sample, standard
 
 import rietx as rx
 from rietx.schemas.plan import CLOSING_WINDOW_TOL
+from rietx.schemas.structure import lebail_scaffold
 
 work = Path(tempfile.mkdtemp())
 
@@ -25,7 +28,7 @@ instrument.background = rx.BackgroundChebyshev.with_terms(4)
 instrument.geometry.axial_hl.value = 3 / 200  # receiving slit height / goniometer radius
 calibration = rx.Refinement(lab6(), instrument)
 calibration.hold("phases.0.cell.*")
-calibrated = calibration.fit(standard("first"), plan="lab_calibrate")
+calibrated = calibration.fit(standard("first"), plan="instrument_calibrate")
 
 for name in "uvwxy":
     p = calibrated.parameter(f"instrument.profile.{name}")
@@ -46,8 +49,8 @@ from _calibration_pair import ceo2  # noqa: E402
 def refine_sample(profile, data):
     instrument = rx.load_instrument_profile(profile)
     instrument.background = rx.BackgroundChebyshev.with_terms(4)
-    # A size and strain to quote: end with the closing stage, as lab_calibrate does.
-    plan = rx.RefinementPlan.lab_sample_refine()
+    # A size and strain to quote: end with the closing stage, as instrument_calibrate does.
+    plan = rx.RefinementPlan.sample_refine()
     plan.closing_window_tol = CLOSING_WINDOW_TOL
     plan.shift_over_esd_tol = None
     return rx.Refinement(ceo2(), instrument).fit(data, plan=plan)
@@ -67,7 +70,7 @@ show("first profile, first sample", matched)
 # guide: mismatch start
 second = rx.Refinement(lab6(), instrument)
 second.hold("phases.0.cell.*")
-second.fit(standard("second"), plan="lab_calibrate")
+second.fit(standard("second"), plan="instrument_calibrate")
 rx.save_instrument_profile(second.instrument, work / "second.json")
 
 crossed = {"second profile, first sample": refine_sample(work / "second.json", sample("first")),
@@ -75,6 +78,41 @@ crossed = {"second profile, first sample": refine_sample(work / "second.json", s
 for label, result in crossed.items():
     show(label, result)
 # guide: mismatch end
+
+SCAN = Path(__file__).resolve().parents[2] / "tests" / "data" / "11BM_Si640c.xy"
+
+# guide: wavelength start
+DECLARED = 0.412359  # Å, from the scan's header
+LAM = "instrument.source.lines.0.wavelength"
+scan = rx.read_pattern(SCAN)
+
+
+def beamline():
+    instrument = rx.Instrument.debye_scherrer(DECLARED)
+    instrument.background = rx.BackgroundChebyshev.with_terms(12)
+    return instrument
+
+
+def show_wavelength(label, result):
+    p = result.parameter(LAM)
+    print(f"{label:<17} {1e6 * (p.value / DECLARED - 1):+.1f} ppm, "
+          f"esd {1e6 * p.stderr / DECLARED:.1f}  Rwp {result.statistics.rwp:.4f}")
+
+
+silicon = rx.Structure.from_standard("SRM 640c")
+beam = rx.Refinement(silicon, beamline())
+at_beamline = beam.fit(scan, plan="instrument_calibrate", two_theta_limits=(5, 50))
+show_wavelength("library standard", at_beamline)
+# guide: wavelength end
+
+# guide: own start
+mine = lebail_scaffold("F d -3 m:2", (5.4311946, 5.4311946, 5.4311946, 90, 90, 90))
+for edge in (mine.phases[0].cell.a, mine.phases[0].cell.b, mine.phases[0].cell.c):
+    edge.vary = False
+by_pawley = rx.Refinement(mine, beamline()).fit(
+    scan, plan="instrument_calibrate", mode="pawley", two_theta_limits=(5, 50))
+show_wavelength("own cell, Pawley", by_pawley)
+# guide: own end
 
 from _calibration_pair import AXIAL_HL, AXIAL_SL, SETUPS, TRUE_SIZE, TRUE_STRAIN  # noqa: E402
 
@@ -89,8 +127,8 @@ for inst, (sl, hl) in zip(pair, [(AXIAL_SL, AXIAL_HL), (AXIAL_HL, AXIAL_SL)]):
 first_standard = standard("first")
 patterns = [rx.Refinement(lab6(), inst).predict(first_standard.two_theta) for inst in pair]
 assert (patterns[0] == patterns[1]).all()
-# lab_calibrate frees S/L alone (WP-2012); this plan frees H/L beside it.
-both_plan = rx.RefinementPlan.lab_calibrate()
+# instrument_calibrate frees S/L alone (WP-2012); this plan frees H/L beside it.
+both_plan = rx.RefinementPlan.instrument_calibrate()
 axial = next(i for i, s in enumerate(both_plan.stages) if s.name == "lines_axial")
 both_plan.stages[axial] = rx.Stage(
     "lines_axial", [*both_plan.stages[axial].turn_on, "instrument.geometry.axial_hl"])
@@ -101,8 +139,8 @@ ratios = [both_result.parameter(f"instrument.geometry.axial_{n}") for n in ("sl"
 # 2026-11-03: since WP-1955 lifts S/L off zero to 0.02, the fit lands on the
 # exchanged pair; on 2026-10-21 it came back in the made order.
 assert [rx.format_su(p.value, p.stderr) for p in ratios] == ["0.01542(87)", "0.02476(78)"]
-assert [d.code for d in both_result.diagnostics] == ["HIGH_CORRELATION"]
-assert "axial" not in str(both_result.diagnostics[0].where)
+pairs = [d for d in both_result.diagnostics if d.code == "HIGH_CORRELATION"]
+assert len(pairs) == 1 and "axial" not in str(pairs[0].where)
 widths = [calibrated.parameter(f"instrument.profile.{n}") for n in "uvwxy"]
 assert [rx.format_su(p.value, p.stderr) for p in widths] == [
     "0.00399(17)", "-0.00293(25)", "0.002957(83)", "0.01483(37)", "0.02018(88)"]
@@ -144,6 +182,11 @@ gauss = reading(first_on_wide, "phases.0.gauss_size")
 assert rx.format_su(gauss.value, gauss.esd) == "1440(200)"
 assert reading(first_on_wide, "phases.0.gauss_strain").value > 0
 assert first_on_wide.diagnostics == []
+# The page: both wavelengths move the same way by about 19 ppm, a dozen esd.
+for fit in (at_beamline, by_pawley):
+    [said] = [d for d in fit.diagnostics if d.code == "WAVELENGTH_CALIBRATION"]
+    assert 18 < said.value < 21
+    assert 1.2 < 1e6 * fit.parameter(LAM).stderr / DECLARED < 1.8
 
 import shutil  # noqa: E402
 
