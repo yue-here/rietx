@@ -195,6 +195,16 @@ export function bandTitle(header: BackgroundHeader, esd: ArrayLike<number> | nul
     + `A band wider than ±${BAND_LEVEL} exaggerates the drawing only.`;
 }
 
+/** Whether the title line says "No band yet": a Pawley fit's curve is drawn and
+ *  the next Refine measures its band (WP-2368). Without the words a sunken
+ *  curve looks like a sure one. Not beside "Preview", where a pending hold took
+ *  the band away. Not while watching, where no band ever comes. */
+export function noBandYet(header: BackgroundHeader, esd: ArrayLike<number> | null,
+                          watching = false): boolean {
+  return !esd && !watching && header.band_from === "fit"
+    && header.band_absent === "no finished fit" && !header.pending_holds?.length;
+}
+
 /** The graph's title (WP-2123 design 2: every graph says what it shows). The
  *  curve is at the working values, the ones the next run starts from: whether a
  *  result is held does not date them, since an edit or a checkout moves them

@@ -258,7 +258,7 @@ Where an element is `None` the band has a gap.
 
 Only a finished fit measures it, and the project does not store it.
 There is no band after a changed value, a hold, a new fit range or a cancelled fit, and none in a reopened project or at a step reopened from the History tab.
-The next Refine draws it.
+Until the next Refine draws it, the graph's title line says `No band yet`.
 A term held but not yet applied takes the band away too, and releasing the term brings it back.
 A window that only watches draws none.
 

@@ -307,6 +307,51 @@ describe("the Background graph (rows 63-68)", () => {
     }
   });
 
+  it("says No band yet on a Pawley fit until the next Refine (Yue, 2026-12-24, WP-2368)", async () => {
+    const saved = answer.header, band = answer.arrays.band_esd;
+    answer.header = { ...saved, band_from: "fit", band_absent: "no finished fit" } as any;
+    (answer.arrays as any).band_esd = null;
+    const show = async (props: Record<string, unknown>, words: string) => {
+      if (app) unmount(app);
+      app = mount(Background, { target: document.body, props: { head: "n1", ...props } });
+      await settle(() => document.querySelectorAll(".chips .term").length === 3);
+      expect(titleText()).toBe(words);
+    };
+    try {
+      await show({}, "No band yet");
+      // the tooltip says the line whole, with the reason
+      expect(document.querySelector(".gtitle")!.getAttribute("title"))
+        .toMatch(/^No band until the next Refine\. /);
+      // a pending hold keeps its Preview alone, and a watching window promises none
+      await show({ holds: new Map([["instrument.background.c1", true]]) }, "Preview");
+      await show({ watching: true }, "");
+      // the fit's own band, once there is one
+      answer.header = { ...saved, band_from: "fit" } as any;
+      answer.arrays.band_esd = band;
+      await show({}, "");
+    } finally {
+      answer.header = saved;
+      answer.arrays.band_esd = band;
+    }
+  });
+
+  it("gives No band yet up to a refused edit", async () => {
+    const saved = answer.header, band = answer.arrays.band_esd;
+    answer.header = { ...saved, band_from: "fit", band_absent: "no finished fit" } as any;
+    (answer.arrays as any).band_esd = null;
+    patchInstrument.mockImplementationOnce(async () => { throw new Error("refused"); });
+    try {
+      app = mount(Background, { target: document.body, props: { head: "n1" } });
+      await settle(() => titleText() === "No band yet");
+      [...document.querySelectorAll<HTMLButtonElement>('[aria-label="Type"] button')]
+        .find((b) => b.textContent === "P-spline")!.click();
+      await settle(() => titleText() === "Edit refused");
+    } finally {
+      answer.header = saved;
+      answer.arrays.band_esd = band;
+    }
+  });
+
   it("draws no title and offers no band when the answer has none", async () => {
     const band = answer.arrays.band_esd;
     (answer.arrays as any).band_esd = null;

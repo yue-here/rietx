@@ -1,8 +1,9 @@
 """WP-2368: the Background graph's band on a Pawley fit, in a real browser.
 
 The band is the last fit's own data-only esd. A pending hold takes it away, as
-applying the hold would, and releasing the hold brings it back. Every press is
-a real mouse click, and none may move a place in the graph (WP-2123).
+applying the hold would, and releasing the hold brings it back. Before a fit
+has measured one in this session the title line says "No band yet". Every press
+is a real mouse click, and none may move a place in the graph (WP-2123).
 
 Skips where playwright or a cached chromium is missing, CI included.
 """
@@ -12,6 +13,7 @@ from __future__ import annotations
 import pytest
 
 from rietx.gui import GuiSession
+from rietx.project import Project
 from tests.test_gui_background import PAWLEY_STAGES, _pawley_project, _stages
 from tests.test_gui_server import _start
 
@@ -66,6 +68,42 @@ def test_a_pawley_band_leaves_with_a_pending_hold_and_returns(tmp_path):
 
             assert _press(page, chip) == whole
             assert page.locator('[aria-label="Band"] button').first.is_enabled()
+            assert not page.errors, page.errors
+            browser.close()
+    finally:
+        httpd.shutdown()
+
+
+def test_a_reopened_pawley_curve_says_no_band_yet_until_refined(tmp_path):
+    _pawley_project(tmp_path).fit(plan=_stages(*PAWLEY_STAGES))
+    project = Project.open(tmp_path / "pawley.rex")
+    httpd = _start(GuiSession(project, state_dir=tmp_path / "state"))
+    try:
+        with sync_playwright() as p:
+            try:
+                browser = p.chromium.launch(executable_path=_chromium() or None)
+            except Exception as exc:  # no browser on this machine: not a failure
+                pytest.skip(f"no chromium to drive: {exc}")
+            page = _open_window(browser, httpd.link)
+            _press(page, 'section.graphs .tabs [role="tab"]:text-is("Background")')
+            title = page.locator(".bggraph .gtitle")
+            assert title.inner_text().strip() == "No band yet"
+            before = page.evaluate(SNAP, NEXT_GRAPHS)
+
+            # a pending hold says Preview alone, and nothing moves for the words
+            chip = 'button[aria-label="Hold term 1"]'
+            _press(page, chip)
+            assert title.inner_text().strip() == "Preview"
+            assert not _moved(before, page.evaluate(SNAP, NEXT_GRAPHS))
+            _press(page, chip)
+            assert title.inner_text().strip() == "No band yet"
+
+            project.fit(plan=_stages(*PAWLEY_STAGES))
+            page.reload()
+            page.wait_for_selector(".legend .gut")
+            _press(page, 'section.graphs .tabs [role="tab"]:text-is("Background")')
+            assert page.locator('[aria-label="Band"] button').first.is_enabled()
+            assert title.inner_text().strip() == ""
             assert not page.errors, page.errors
             browser.close()
     finally:

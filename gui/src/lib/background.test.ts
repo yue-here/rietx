@@ -15,6 +15,7 @@ import {
   holdable,
   holdsApply,
   niceTicks,
+  noBandYet,
   parseLambda,
   termIndex,
   withLambda,
@@ -128,6 +129,22 @@ describe("what the band says about itself", () => {
     const gone = header({ band_from: "fit", band_absent: "no finished fit" });
     expect(bandTitle(gone, null)).toMatch(/^No band until the next Refine\. /);
     expect(bandTitle(gone, null, true)).toMatch(/the history does not keep it$/);
+  });
+
+  it("says No band yet only where the next Refine brings a Pawley fit its band", () => {
+    // Yue, 2026-12-24, WP-2368: a sunken curve without its band looks sure
+    const owed = header({ band_from: "fit", band_absent: "no finished fit", pending_holds: [] });
+    expect(noBandYet(owed, null)).toBe(true);
+    // a band is drawn, gaps and all
+    expect(noBandYet(header({ band_from: "fit" }), [1, NaN])).toBe(false);
+    // the next Refine would bring none either
+    for (const band_absent of ["unmeasured", "no free background term"])
+      expect(noBandYet({ ...owed, band_absent }, null)).toBe(false);
+    // not a Pawley fit
+    expect(noBandYet({ ...owed, band_from: "working state" }, null)).toBe(false);
+    // a pending hold is a preview, and a watching window never gets a band
+    expect(noBandYet({ ...owed, pending_holds: ["instrument.background.c1"] }, null)).toBe(false);
+    expect(noBandYet(owed, null, true)).toBe(false);
   });
 
   it("leaves a gap in the band where the data do not fix the curve", () => {
