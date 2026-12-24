@@ -294,6 +294,8 @@ CASES: dict[tuple[str, str], tuple] = {
                                       engines=[v]), None),
     ("Instrument.bragg_brentano", "radiation"): (
         lambda c, v: rx.Instrument.bragg_brentano(radiation=v), None),
+    ("Instrument.debye_scherrer", "radiation"): (
+        lambda c, v: rx.Instrument.debye_scherrer(radiation=v), None),
     ("Instrument.flat_plate_transmission", "radiation"): (
         lambda c, v: rx.Instrument.flat_plate_transmission(radiation=v), None),
     ("ProfileTCHZ.coarse", "shape"): (lambda c, v: rx.ProfileTCHZ.coarse(shape=v), None),

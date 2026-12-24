@@ -787,7 +787,7 @@ def _with_stephens(inputs: StandardInputs) -> None:
     residual column), so a later stage would leave the isotropic width
     unrefined right up to the moment several correlated patterns turn on at
     once — the worst possible starting point.  See ``strategy/staged.py``'s
-    ``lab_sample_refine``, which is built the same way.
+    ``sample_refine``, which is built the same way.
     """
     for phase in inputs.structure.phases:
         if phase.microstrain is None:

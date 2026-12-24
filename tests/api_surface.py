@@ -127,6 +127,14 @@ EXCLUDED_TYPES: dict[str, str] = {
 
 # Individual names, where the *type* is on the surface but one member is not.
 EXCLUSIONS: dict[str, str] = {
+    "RefinementPlan.lab_calibrate": (
+        "the old name of a renamed plan preset, which reference/plans.md says: "
+        "it runs or names the new one and is in no menu (WP-2358)."
+    ),
+    "RefinementPlan.lab_sample_refine": (
+        "the old name of a renamed plan preset, which reference/plans.md says: "
+        "it runs or names the new one and is in no menu (WP-2358)."
+    ),
     "QPATrajectory.phase": (
         "inherited from Trajectory, whose table in reference/series.md "
         "describes it, and read the same way on this subclass (WP-1991)."
@@ -310,7 +318,9 @@ def _defining_class(cls: type, name: str) -> type | None:
 # "declared in a rietx module" by the letter of rule 1 and machinery by its
 # intent.  Filtered structurally rather than listed as exclusions: they are
 # not this package's surface at all.
-_PYDANTIC_CLASS_ATTRS = frozenset({"model_config", "model_fields", "model_computed_fields"})
+# ``model_post_init`` is written where a model has a private attribute.
+_PYDANTIC_CLASS_ATTRS = frozenset({"model_config", "model_fields", "model_computed_fields",
+                                   "model_post_init"})
 
 
 def _instance_attributes(cls: type) -> set[str]:

@@ -48,6 +48,7 @@ from .crystallography.magnetic.moments import (
     MOMENT_DOF_PATH as _MOMENT_DOF,
 )
 from .crystallography.magnetic.scattering import check_group_is_structure_symmetry
+from .crystallography.standards import standard_width_diagnostics, with_own_width
 from .crystallography.structure_factor import (
     _multiplicity_kept_diagnostics,
     phase_orbit_split,
@@ -241,6 +242,7 @@ from .schemas.results import (
 )
 from .schemas.sequential import _rejected
 from .schemas.structure import Phase, Structure
+from .strategy.calibration import check_calibrant, settle_stage, settle_wavelength
 from .strategy.refit import RETIRED_FIT_KEYWORDS, _all_at_once, _collapse, check_staged
 from .strategy.staged import (
     CLOSING_STAGE_NAME,
@@ -251,6 +253,7 @@ from .strategy.staged import (
     RefinementPlan,
     Stage,
     check_guards,
+    current_preset,
     plan_from_flags,
     refit_later,
     resolve_plan,
@@ -3634,7 +3637,7 @@ class Refinement:
         # check belongs (:func:`~rietx.schemas.pattern.require_matched_axis`).
         self._backend = backend
         self._solver = solver
-        self.structure = structure.model_copy(deep=True)
+        self.structure = with_own_width(structure, instrument.source).model_copy(deep=True)
         #: ``SITE_TWINS_MERGED`` findings a verb has made and no result has
         #: yet carried (#1007): the schema is strict and has no channel, so a
         #: verb that takes a structure in merges its twin sites and the next
@@ -3828,6 +3831,11 @@ class Refinement:
         #: the plan a re-fit collapsed into ``_last_plan``'s one stage, or
         #: ``None`` when the last fit ran its plan as given (WP-2224)
         self._refit_plan: RefinementPlan | None = None
+        #: what the running ``fit`` says of a wavelength its calibration held
+        self._wavelength_note: Diagnostic | None = None
+        #: a tube's fixed wavelength the calibration passed over, which
+        #: ``HOLD_BLOCKED_PLAN`` leaves to ``StageResult.blocked_by_hold``
+        self._tube_wavelength: frozenset[str] = frozenset()
         self._sigma_from_file: bool | None = None
         self._excluded_regions: list[tuple[float, float]] = []
         #: the pattern the last fit or stage was given, every measured point
@@ -4438,7 +4446,12 @@ class Refinement:
         entry refuses it: make one change per edit.
         """
         self._before_write()
-        candidate = self.structure if structure is None else structure
+        # a certified standard's size follows the wavelength, so an edit of the
+        # instrument alone can move it
+        candidate = with_own_width(
+            self.structure if structure is None else structure,
+            (self.instrument if instrument is None else instrument).source)
+        resized = structure is None and candidate is not self.structure
         # every edit writes a node holding the structure, so one that leaves a
         # stored bare ion in place is a new write of it (an instrument-only
         # edit included)
@@ -4539,7 +4552,7 @@ class Refinement:
             warnings.warn_explicit(w.message, w.category, w.filename, w.lineno,
                                    source=w.source)
         self._release_origin_fixed(table, origin_before)
-        if structure is not None:
+        if structure is not None or resized:
             self.structure = candidate.model_copy(deep=True)
             self._twin_findings.extend(merged)
         if instrument is not None:
@@ -4993,11 +5006,12 @@ class Refinement:
         Returns the paths it changed.  :data:`rietx.PLAN_INFO` says what each
         preset is for.
 
-        ``lab_calibrate`` is refused: it solves to a tighter tolerance than a
+        ``instrument_calibrate`` is refused: it solves to a tighter tolerance than a
         flag can carry, because every later fit inherits its answer.  Run it
-        as ``ref.fit(data, plan="lab_calibrate")``.
+        as ``ref.fit(data, plan="instrument_calibrate")``.
         """
         self._before_write()
+        preset = current_preset(preset)
         check_choice("preset", preset, tuple(PLAN_PRESETS))
         plan = resolve_plan(preset, "rietveld", self.instrument.geometry.kind)
         if not _is_flags_alone(preset):
@@ -5115,6 +5129,8 @@ class Refinement:
             by_path[path].value = float(value)
         table.refresh_ties()  # dependents follow their sources (b←a, x←dof)
         self._write_back(table)
+        if any(_is_wavelength(p) for p in values):
+            self.structure = with_own_width(self.structure, self.instrument.source)
         # a value set next to its own image is the twin case #1007 describes
         self._merge_twins()
         # the fitted curve and statistics described the *old* values
@@ -5771,7 +5787,7 @@ class Refinement:
         is for is calibrate-on-a-certified-standard::
 
             ref.hold("phases.0.cell.*")        # set_vary("phases.0.cell.*", False)
-            ref.fit(data, plan="lab_calibrate")
+            ref.fit(data, plan="instrument_calibrate")
 
         Two refusals are this verb's own.  A literal naming a row that follows
         others, as cubic ``b`` follows ``a``, is refused naming them, since a
@@ -7965,6 +7981,9 @@ class Refinement:
         check_mode(mode)
         plan = (self._plan_from_flags(mode) if plan is None
                 else resolve_plan(plan, mode, self.instrument.geometry.kind))
+        check_calibrant(plan, self.structure, mode)
+        plan, self._wavelength_note, self._tube_wavelength = settle_wavelength(
+            plan, self._working_table(), self.instrument)
         check_staged(staged, plan)
         # a refine setting the plan cannot honour is refused here, before
         # anything moves (WP-2341, clauses 3 and 9)
@@ -8604,8 +8623,11 @@ class Refinement:
                                                         outcome, table))
             diagnostics.extend(_degenerate_cell_diagnostics(
                 [(sr.name, sr.n_degenerate_cell_probes) for sr in stage_results]))
-            diagnostics.extend(_hold_diagnostics(stage_results,
-                                                 table.origin_holds))
+            diagnostics.extend(_hold_diagnostics(
+                stage_results, {*table.origin_holds, *self._tube_wavelength}))
+            if self._wavelength_note is not None:
+                diagnostics.append(self._wavelength_note)
+            diagnostics.extend(standard_width_diagnostics(self.structure))
             diagnostics.extend(_parent_strain_held_diagnostics(
                 stage_results, table.free_paths, self.structure))
             diagnostics.extend(_instrument_width_held_diagnostics(stage_results))
@@ -9266,6 +9288,8 @@ class Refinement:
             owns_split = self._decide_orbit_split()
             table = self._prepare_table(restore=True)
             check_origin_ties(table)   # before the stage writes (WP-2029)
+            stage, wavelength_note, tube_wavelength = settle_stage(
+                stage, table, self.instrument)
             if mode == "rietveld":
                 _refuse_rows_on_held_values(self.structure, table,
                                             phase_modes(self.structure, mode), [stage])
@@ -9364,8 +9388,11 @@ class Refinement:
             # after the StageResult rather than beside the other two extends
             # above, because this one reads the record it has just built; and
             # before the node, so the node carries what the result carries
-            diagnostics.extend(_hold_diagnostics([stage_result],
-                                                 table.origin_holds))
+            diagnostics.extend(_hold_diagnostics(
+                [stage_result], {*table.origin_holds, *tube_wavelength}))
+            if wavelength_note is not None:
+                diagnostics.append(wavelength_note)
+            diagnostics.extend(standard_width_diagnostics(self.structure))
             diagnostics.extend(_parent_strain_held_diagnostics(
                 [stage_result], table.free_paths, self.structure))
             diagnostics.extend(_instrument_width_held_diagnostics([stage_result]))
@@ -10806,7 +10833,7 @@ def _microstructure_lines(result: RefinementResult) -> list[str]:
 def _calibration_lines(result: RefinementResult) -> list[str]:
     """``calibration``: the instrument terms the fit refined, and whether the
     standard's cell was held, which is what decorrelates the zero, the
-    specimen position and the cell (``lab_calibrate``)."""
+    specimen position and the cell (``instrument_calibrate``)."""
     rows = [p for p in result.parameters
             if p.path.startswith("instrument.") and _moved(p)
             and not p.path.startswith(("instrument.background.",
@@ -11045,7 +11072,7 @@ def _guard_diagnostics(guard) -> list[Diagnostic]:
             level="warning", code="RESOLUTION_UNCONSTRAINED",
             where=list(finding.paths), value=finding.value,
             message=f"{msg}.",
-            suggestion="Calibrate on a standard with lab_calibrate (certified "
+            suggestion="Calibrate on a standard with instrument_calibrate (certified "
                        "cell held fixed) and save_instrument_profile, then "
                        "load_instrument_profile before this fit. Until then, "
                        "do not quote the widths, or any size or strain read "
@@ -11101,7 +11128,7 @@ def _guard_diagnostics(guard) -> list[Diagnostic]:
             message=f"{msg[:1].upper()}{msg[1:]} goes negative inside the "
                     "fitted range.",
             suggestion="Refit the resolution on a standard with its certified "
-                       "cell held fixed (lab_calibrate), or hold a loaded "
+                       "cell held fixed (instrument_calibrate), or hold a loaded "
                        "instrument profile instead of refining its widths on "
                        "this pattern. Do not report the widths, or the "
                        "microstructure derived from them.",
@@ -11792,7 +11819,7 @@ def _centroid_finding(rec, stages: list[str], rows: OriginPhaseRows,
 
 
 def _hold_diagnostics(stage_results: list[StageResult],
-                      origin: Iterable[str] = ()) -> list[Diagnostic]:
+                      skip: Iterable[str] = ()) -> list[Diagnostic]:
     """``HOLD_BLOCKED_PLAN`` — which declaration won, and over what.
 
     A stage's ``turn_on`` glob and a caller's ``Refinement.hold`` can name the
@@ -11821,13 +11848,17 @@ def _hold_diagnostics(stage_results: list[StageResult],
     deliberate, so the set here is the caller's own declarations and nothing
     else.
 
-    ``origin`` names the paths the table holds to fix a floating origin
-    (``ParameterTable.origin_holds``, WP-1912).  They stay on
-    ``StageResult.blocked_by_hold``, being holds that blocked a glob, and are
-    left out here: :func:`_origin_diagnostics` reports them, with the
-    direction and the atom, and its advice differs from this one's.
+    ``skip`` names the exceptions, which stay on
+    ``StageResult.blocked_by_hold``, being holds that blocked a glob.  One is
+    a path the table holds to fix a floating origin
+    (``ParameterTable.origin_holds``, WP-1912): :func:`_origin_diagnostics`
+    reports it, with the direction and the atom, and its advice differs from
+    this one's.  The other is a tube's wavelength under
+    ``instrument_calibrate``, which the anode's name fixed.  Every laboratory
+    calibration has it, so naming it tells no fit from another (WP-2358; ruled
+    2026-10-23, ``docs/rulings.md``).
     """
-    skip = set(origin)
+    skip = set(skip)
     by_path: dict[str, list[str]] = {}
     for sr in stage_results:
         for path in sr.blocked_by_hold:
@@ -12041,10 +12072,10 @@ def _instrument_width_held_diagnostics(stage_results: list[StageResult],
                  "conditional on the held "
                  "instrument values."),
         suggestion=("To measure the specimen widths, calibrate the instrument on a "
-                    "standard first: fit it with the lab_calibrate plan, its certified "
+                    "standard first: fit it with the instrument_calibrate plan, its certified "
                     "cell held, and save_instrument_profile.  Then "
                     "load_instrument_profile here and refine with a sample-only plan "
-                    "such as lab_sample_refine."),
+                    "such as sample_refine."),
     )]
 
 
@@ -17713,7 +17744,7 @@ def _flag_plan(moves: list[str], mode_fixed: list[str],
 def _is_flags_alone(name: str) -> bool:
     """Does the preset ``name`` differ from the default plan by its stages alone?
 
-    ``lab_calibrate`` does not: it also tightens the stops every later fit
+    ``instrument_calibrate`` does not: it also tightens the stops every later fit
     inherits, which a refine setting has no place for (WP-2341).
     """
     return (dataclasses.replace(PLAN_PRESETS[name](), stages=[])

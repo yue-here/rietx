@@ -245,7 +245,7 @@ _STEPHENS_S = HelpEntry(
         "refined quantities are the `microstrain.dof.k` entries of the Laue-allowed "
         "subspace. The block is opt-in per phase. `phase.microstrain = "
         "StephensStrain.isotropic(1000, phase.cell)` declares it at 1000 ppm, and "
-        "`lab_sample_refine` frees it with the other sample widths. Declare it where "
+        "`sample_refine` frees it with the other sample widths. Declare it where "
         "reflections at similar 2θ stay broader along some directions than along "
         "others once `lor_strain` has refined. `FitReport.strain` measures that and "
         "names the broadest and narrowest directions. Anisotropic crystallite size "
@@ -3854,7 +3854,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "A stage of the plan asked to refine a parameter that you had held. The hold "
             "won, so the parameter kept the value you gave it and has no esd. The run "
             "did what you declared. The plan therefore did less than its name suggests. "
-            "If you meant the plan to refine these parameters, release the hold first."
+            "If you meant the plan to refine these parameters, release the hold first. "
+            "`instrument_calibrate` passes over an X-ray tube's wavelength without this "
+            "finding, and `blocked_by_hold` on the stage still lists it."
         ),
     ),
     "HUMP_TOO_NARROW": HelpEntry(
@@ -4186,8 +4188,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "are the remainder of a split that the plan's stage order chose. Two starts "
             "can disagree on them by several of their own esds, so they are not a "
             "measurement of the specimen. To measure them, calibrate the instrument on a "
-            "standard with the `lab_calibrate` plan, load it with "
-            "`load_instrument_profile`, and refine the sample with `lab_sample_refine`."
+            "standard with the `instrument_calibrate` plan, load it with "
+            "`load_instrument_profile`, and refine the sample with `sample_refine`."
         ),
     ),
     "K_SEARCH_PARTNER": HelpEntry(
@@ -5963,6 +5965,18 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "loss as StageResult.window_refit_loss, and this does not fire."
         ),
     ),
+    "STANDARD_WIDTH_HELD": HelpEntry(
+        title="A standard kept the peak width its certificate states",
+        description=(
+            "You built this phase with `Structure.from_standard`, and its NIST "
+            "certificate states a crystallite size. The fit fixed the matching width, "
+            "`lor_size`, and the strain beside it. The rest of each peak's width is "
+            "the instrument's, which is what a calibration should save. The size is an "
+            "information value without an uncertainty. To measure the width yourself, "
+            "build the standard with `own_width=False`, or give `lor_size` back to the "
+            "plan with `set_vary(path, None)`."
+        ),
+    ),
     "STEPHENS_ESD_FACE_DEPENDENT": HelpEntry(
         title="An anisotropic strain esd rests partly on a convention",
         description=(
@@ -6251,6 +6265,19 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "modelling error, such as an unmodelled harmonic or a zero shift traded "
             "against the wavelength. Compare it with the calibration history before you "
             "quote the cell."
+        ),
+    ),
+    "WAVELENGTH_HELD": HelpEntry(
+        title="The calibration did not refine the wavelength",
+        description=(
+            "`instrument_calibrate` left the wavelength where it was, and the message says "
+            "why. On a synchrotron or a reactor beam a monochromator sets the "
+            "wavelength, and a calibration can measure it only against a standard whose "
+            "cell you fixed at its certified value. In a mixture the sample's cell is "
+            "open, and would pull the wavelength. In a joint fit `instrument_calibrate` "
+            "refines only a wavelength you set to refine. A wavelength wrong by some "
+            "fraction makes every cell refined later wrong by the same fraction, and the "
+            "fit's agreement does not show it."
         ),
     ),
     "XRDML_ATTENUATOR_APPLIED": HelpEntry(

@@ -530,6 +530,12 @@
    ]
   },
   {
+   "pattern": "instrument.source.lines.0.wavelength",
+   "matches": [
+    25
+   ]
+  },
+  {
    "pattern": "phases.*.lor_size",
    "matches": [
     7
