@@ -74,6 +74,10 @@ A second `run_stage` with nothing freed after a collapse returns the same Rwp.
     the return merged the atom onto its position.
   - Excluded regions, 2θ range, window slack and `intermediate_ftol` needed no change: in a project, the interval of a
     step returned to is the one measured before, to 1e-9.
+  - Gates, Windows, Python 3.12, `[dev]`, under load: the history, refit, interval, series, joint, project, GUI server,
+    manual, skill and tree-wide files, fast selection: 8150 passed, 15 skipped, 6 xfailed, 1 failed. The failure, a
+    timing case of `test_gui_agent_modes.py`, passes with its file run alone (28 passed). Slow rows of eight history,
+    interval and series files: 12 passed. The whole suite was not run.
 - **2026-12-24** — ghostshift runner, PR #2629.
   A profile interval compares refits with the fit they follow, and the refits ran on other peak
   windows, another restraint weight or another σ whenever the plan had set one. The difference was
