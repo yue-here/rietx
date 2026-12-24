@@ -84,7 +84,8 @@ def _channel_numbers(x: np.ndarray) -> np.ndarray:
 
 
 def residual_peak_indices(resid_norm: np.ndarray, *,
-                          min_peak_sigma: float) -> np.ndarray:
+                          min_peak_sigma: float,
+                          stands_clear: bool = False) -> np.ndarray:
     """Indices of the positive residual peaks — one definition, two readers.
 
     :func:`build_layer0` keeps the ones with no calculated tick within
@@ -95,8 +96,15 @@ def residual_peak_indices(resid_norm: np.ndarray, *,
     them by its own radius rather than by ``match_tol_deg`` (that module's
     docstring says why).  Factored out rather than repeated so the two cannot
     disagree about what a peak is.
+
+    ``stands_clear`` asks the peak to rise ``min_peak_sigma`` σ above the
+    residual on both its sides too, which a scan's Layer 0 does.  Where a stiff
+    background leaves a broad hump over 5σ, height alone makes a peak of every
+    noise maximum on it: 149 on one LaB₆ pattern with no foreign line, against
+    3 (WP-2004).  The satellite arm and the bank's Layer 0 read height alone.
     """
-    peaks, _ = find_peaks(resid_norm, height=min_peak_sigma, distance=5)
+    peaks, _ = find_peaks(resid_norm, height=min_peak_sigma, distance=5,
+                          prominence=min_peak_sigma if stands_clear else None)
     return peaks
 
 
@@ -463,7 +471,8 @@ def build_layer0(result: RefinementResult, *, top_n: int = 15,
     # --- region segmentation from calc ticks ∪ residual peaks
     ticks = np.concatenate([np.asarray(v) for v in result.ticks.values()]) if result.ticks else np.array([])
     resid_norm = delta / sigma
-    peaks_obs = residual_peak_indices(resid_norm, min_peak_sigma=min_peak_sigma)
+    peaks_obs = residual_peak_indices(resid_norm, min_peak_sigma=min_peak_sigma,
+                                      stands_clear=True)
     all_pos = np.concatenate([ticks, tt[peaks_obs]]) if len(peaks_obs) else ticks
     median_step = float(np.median(np.diff(tt)))
     regions_bounds = _segment_regions(tt, all_pos, gap_deg=max(20 * median_step, 0.15))
