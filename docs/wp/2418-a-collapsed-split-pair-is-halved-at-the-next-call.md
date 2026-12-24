@@ -59,6 +59,23 @@ A second `run_stage` with nothing freed after a collapse returns the same Rwp.
 
 ## Handover log
 
+- **2026-12-24, a count the history cannot tell** (stack 13, PR #2632, ghostshift runner). Going back to a step
+  and fitting on could use another number of atoms than a redraw of that step, with nothing said. It is now said once.
+  - Where earlier steps give several site counts and none gives back the step's recorded Rwp, `replay` draws the
+    nearest count and the next call takes the coordinates' own. On the split pair a replay drew 12 O per cell and the
+    next `run_stage` fitted 10. `report()` and the CIF already refused such a step.
+  - `Refinement._settle_split` now gives one `UserWarning` per return. It names the step, the site and both counts, and
+    says how to state a split pair. A site changed since the return is not named, nor is one where the two agree.
+  - Settled by Claude, blind check agreed: a step gone back to keeps its fit's site counts, and this one silent case
+    gets a message. The channel is `checkout`'s own for a step with no regions on record. `SITE_MULTIPLICITY_KEPT` would
+    say a count was kept, and here none is. No code, threshold or stored field is new.
+  - *What ends a kept count today*, measured on the collapsed pair and again after a return to each step. `set_vary` on
+    the site's B or its coordinates, a hold, a tie on the site, and a new value for its B, another atom's
+    occupancy or the cell all keep 8 positions. A new occupancy for the site gives 4. **So does any `edit`**, one that
+    changes nothing and one of the instrument alone included. That is wider than "a coordinate or occupancy of that
+    site". It is documented, and was not changed.
+  - *Left.* A branch that holds no pattern cannot tell the counts apart, so `predict` there takes the coordinates' count
+    with no message until a fit gives it one. In the window the warning reaches the server's log alone.
 - **2026-12-24, the merge with WP-1990's history work** (PR #2626, ghostshift runner). Git merged the two in `refine.py`
   without a conflict, and together they were wrong. A return drew a step at its fit's 12 O per cell, and every call
   after it counted 10. On the split pair with noise, `evaluate` read Rwp 24.5 % for the step's 3.7 %. The refits of an
