@@ -465,6 +465,8 @@ class SearchSpec:
             raise ValueError(f"n_unindexed={n!r}: an int, {INLIERS!r} or None")
         if isinstance(n, int) and not isinstance(n, bool) and n < 0:
             raise ValueError(f"n_unindexed={n} is negative")
+        check_search_words(systems=self.systems, centrings=self.centrings,
+                           shift_template=self.shift_template)
 
     @classmethod
     def from_formula(cls, formula: str, *,

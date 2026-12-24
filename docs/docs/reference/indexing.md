@@ -167,7 +167,7 @@ assert spec.centrings == {"trigonal": ("R",)}
 assert spec.max_volume == 600.0
 ```
 
-The model refuses rather than narrowing in silence.
+The model refuses, as `SearchSpec` does, rather than narrowing in silence.
 It raises a `ValidationError` naming the live vocabulary for an unknown crystal system, centring, shift template, preset or space-group symbol, and for a centring the system does not admit.
 An empty centring list is refused rather than skipping the system, because leaving the key out is how a system keeps its full set and dropping a system is `systems`' job.
 A prior cell with an axis at or below zero, or an angle outside (0, 180)°, is refused too, as are a zero or negative budget, d-spacing or volume floor, and `n_search_lines` below 2.
