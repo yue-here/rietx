@@ -1,6 +1,6 @@
 # WP-1990 — the correlation matrix reaches the result
 
-Milestone: unscheduled · Status: 🔄 2026-12-24 — a history step's covariance (PR #2590) and its screens are computed again; PR #1475 builds the other tasks
+Milestone: unscheduled · Status: 🔄 2026-12-24 — a history step's covariance (PR #2590), its screens and its findings are computed again; PR #1475 builds the other tasks
 Track: Render what the fit already knows
 Depends on: 1318 soft (the strain-surface band only, issue #1624)
 Priority: P3 2026-10-16 — a view over what the fit already computes; the one defect in it is a suggestion naming a field that does not exist, which misleads but changes no number
@@ -115,6 +115,76 @@ disagree.
 - Issue #992.
 
 ## Handover log
+
+- **2026-12-24, what a history step states of its answer** — on branch `history-step-codes`, from
+  `history-step-identifiability` (ghostshift runner, unattended; no PR, it joins a later batch). It takes
+  the class the entry below left open.
+  - **Done.** A drawn step and a fit now pass one place: `_model_diagnostics` and `_answer_diagnostics`, called
+    by `fit`, `run_stage` and `_replay_parts`. `_step_record` reads a partial stage record off the node, and
+    recomputes the holds the state gives. A finding is recomputed only for a code the node does not carry.
+    The stored format and `rx.replay` are unchanged.
+
+    | Fact | Computed by the fit in | From the node | Without it a reader |
+    |---|---|---|---|
+    | findings on the model (dispersion, assumed setting, resonant absorber, species) | `_fit_pass` | recomputed | misses a neglected correction |
+    | `PHASE_UNCONSTRAINED`, the phase's held cell | the stage's hold | recomputed | saw the held cell listed as refined |
+    | `PAWLEY_OFF_DATA_RIDGED` | after the last node | recomputed | takes the restraint's intensities for data |
+    | flat moment azimuth, width and scale–B holds | the stage's hold | recomputed | takes a held value for a measurement |
+    | `at_bound` | the guard | its `BOUND_HIT`, `FLOOR_HIT` rows | cannot tell |
+    | `conditional_on` | holds and bounds | both of the above | takes a fraction as free of a held cell |
+    | `instrument_y_refined` | the free set | the tree's free sets | cannot weigh a strain |
+    | `fit_range` | the pattern | given where the step's R_exp fits the present channels, else `None` | cannot see a cut |
+    | `stages`, `CONSTRAINT_ACTIVE`, `STAGE_SLOW_DESCENT`, the Le Bail cap | the solver | nothing: `stages` is `None` | misses how the stage ended |
+    | `HOLD_BLOCKED_PLAN`, `PLAN_FREES_NO_MOMENT`, unmatched globs | the plan | nothing | misses a plan's fault |
+
+  - **Measured on** 265 fits of the suite's fast selection (40 files, development data), each fit's result
+    against its last step drawn again:
+
+    | | before | after |
+    |---|---|---|
+    | codes lost (18 kinds before, 4 after) | 75 | 11 |
+    | codes the fit did not state | 12 | 0 |
+    | `at_bound` as the fit's | 8 | 265 |
+    | `fit_range` as the fit's | 2 | 265 |
+    | `conditional_on` as the fit's | 41 | 255, and `None` on 10 |
+    | results with a held row listed as refined | 14 | 0 |
+
+    The 11 are `STAGE_SLOW_DESCENT` and `HOLD_BLOCKED_PLAN` (4 each), `CONSTRAINT_ACTIVE` (2) and
+    `PLAN_FREES_NO_MOMENT` (1). `MAGNETIC_SITE_CHARGE_NOT_STATED` was in that run and was taken out after it,
+    so one more is lost.
+  - **In the built page**, NAC with an absent LaB₆ phase added, a Rietveld and then a Pawley fit, `Make current`
+    away and back: the diagnostics, rows, bounds and conditions are the fit's. Before, the three edges of the absent
+    phase came back as refined and `DISPERSION_NEGLECTED` was lost.
+  - **Cost**, Windows, median of nine, two runs each, with other suites running. The machine moved the numbers
+    more than the change did. By profile the new readings are under 10 ms on the two-phase pattern.
+
+    | Redraw with esds, ms | before | after |
+    |---|---|---|
+    | synthetic two-phase, 4200 points | 230–282 | 203–246 |
+    | fluorapatite, 5750 points | 438–441 | 397–460 |
+    | NAC, 59 498 points | 1120–1239 | 964–1446 |
+    | NAC with an absent phase | 1252–1495 | 1189–1726 |
+
+    Nothing is stored, so a node's bytes are the same (10.9 to 17.2 kB on these four).
+  - **Settled by Claude, each checked blind** (all five picks agreed), under the reader-output delegation:
+    - `run_stage` states the model findings `fit` states. The findings are the model's, so the verb cannot matter.
+      The alternative, silence, would make a step warn after a move and not before it.
+    - A finding true of an intermediate step is stated there, though the fit's final result was silent. The result
+      on hand is that step's. The alternative hides a true caveat. In the 265 fits this change adds one such row,
+      a `MOMENT_ANGLE_FLAT_ROTATION` at a moment stage.
+    - A step whose value was edited by hand states what `evaluate()` states of a model.
+    - `stages` is `None`, by Rule 4. An empty list says no stage ran, and a partial record carries false zeros.
+    - `fit_range` rests on R_exp = √((N−P)/Σwy²), equal to 1e-9. It cannot see a swap of as many channels that
+      counted zero.
+  - **For Mike (#1075), not built:** whether `run_stage`, and so a step, states
+    `MAGNETIC_SITE_CHARGE_NOT_STATED`. `fit` alone does.
+  - **For Yue, not built:** whether a node also stores how its stage ended. That changes the stored format. It is
+    about 120 bytes for the three solver facts, or 0.9 kB (median) for the whole record.
+  - **PR #1475** (head `8afe66e8`), trial merge: five files conflict, the same five as from this branch's base. The one
+    in `refine.py` is a single block.
+  - **Gates** GATES
+  - **Next:** the fit report's export after a move is refused because a step does not say which points its Rwp
+    counted. The R_exp check now answers that, so the refusal could be lifted.
 
 - **2026-12-24, a history step's screens** — on branch `history-step-identifiability`, from the ninth
   stack (ghostshift runner, unattended; no PR, it joins the next stack). WP-2005 removed
