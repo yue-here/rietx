@@ -1004,23 +1004,35 @@ def marginal_rows(jac: np.ndarray, resid: np.ndarray | None, n_kept: int,
     gives its first ``n_kept`` columns.  ``refine._answer_significance`` reads
     a phase marginal over a Pawley block's intensities this way (WP-2062).
 
-    A column the block absorbs to within projection rounding comes back
-    exactly zero, on :func:`one_parameter_gains`' floor.  So every consumer
-    reads it as it reads a column with no gradient, which is what is left of
-    it.  Handing the full matrix to the pseudo-inverse instead discards that
-    direction and returns a small esd for it: two phases on one cell read
-    their hidden scale at hundreds of σ.
+    **A column the block absorbs whole comes back exactly zero**, so every
+    consumer reads it as it reads a column with no gradient, which is what is
+    left of it.  Whole is :data:`PINV_RCOND`, the cut the covariance of the
+    full matrix takes: a column keeping no more than that share of its square
+    is a direction the pseudo-inverse discards.  Discarded there, it returns a
+    small esd rather than none (:func:`discarded_directions`): of two phases
+    on one cell, the hidden one's scale read hundreds of σ.
+
+    The projector is built from the block's normal matrix through the guarded
+    inverse rather than by :func:`_span_basis`' QR, which took 1.0 s on 206
+    intensities over 48 006 points against 0.36 s for this.  Forming that matrix
+    squares the condition number, so the projection is applied twice: the
+    second pass removes what rounding left of the first.
     """
     jac = np.asarray(jac, dtype=np.float64)
-    kept = jac[:, :n_kept]
-    q = _span_basis(jac, list(range(n_kept, jac.shape[1])))
-    out = _off_span(q, kept)
-    # scale-free, and a column of 1e-170 squares to zero (WP-1463)
-    s = column_rescale(kept)
-    a, b = (kept, out) if s is None else (kept * s, out * s)
-    noise2 = len(jac) * np.finfo(np.float64).eps ** 2
-    out[:, np.einsum("ij,ij->j", b, b) <= noise2 * np.einsum("ij,ij->j", a, a)] = 0.0
-    return out, None if resid is None else _off_span(q, np.asarray(resid))
+    kept, block = jac[:, :n_kept], jac[:, n_kept:]
+    e, inv_d, s, _ = _equilibrated_normal(block)
+    k = _psd_pinv(e, PINV_RCOND)
+    unit = block * (inv_d if s is None else inv_d * s)
+
+    def off(v: np.ndarray) -> np.ndarray:
+        v = v - unit @ (k @ (unit.T @ v))
+        return v - unit @ (k @ (unit.T @ v))
+
+    out = off(kept)
+    # norms rather than squares: a column of 1e-170 squares to zero (WP-1463)
+    absorbed = column_norms(out) <= np.sqrt(PINV_RCOND) * column_norms(kept)
+    out[:, absorbed] = 0.0
+    return out, None if resid is None else off(np.asarray(resid, dtype=np.float64))
 
 
 def extra_peak_absorption(jac: np.ndarray, free_paths: list[str],

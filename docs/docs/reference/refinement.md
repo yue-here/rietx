@@ -474,8 +474,10 @@ The line between seen and unseen is `RefinementPlan.phase_support_sigma`, mirror
 A phase counts as seen when its scale sits at least that many esds from zero, the esd taken against the counting noise.
 Where no stage refines the scale, as in a plan of your own that frees none or with the scale held by `Refinement.hold`, the stored value is the one you gave, not a measurement.
 The test then reads the scale the data give: one least-squares step from the stage's answer with the scale freed.
-Beside a phase fitted by Pawley, that step keeps the Pawley intensities at the stage's answer.
 `PHASE_UNCONSTRAINED` says when its reading took that scale.
+Beside a phase fitted by Pawley, the test lets the Pawley intensities move with the scale, refined or not.
+They can draw any line they cover, so a phase whose lines all lie under Pawley lines reads as unseen whether or not it is in the specimen.
+A phase with lines in the clear is read on those lines.
 The default is {{ PHASE_SUPPORT_SIGMA }}.
 A higher number holds more phases, and `None` skips the significance test:
 

@@ -3364,6 +3364,16 @@ def _scales_read_at_the_data(models: Sequence[CompiledModel],
     return out
 
 
+def _phases_beside_pawley(model: CompiledModel, decided: bool) -> set[int]:
+    """The Rietveld phases of a fit that has a Pawley phase, whose significance
+    :func:`_answer_significance` read marginal over the Pawley intensities
+    (WP-2062).  Empty where no stage's answer decided the reading, which is
+    then the screen."""
+    if not decided or model.pawley is None or model.mode != "rietveld":
+        return set()
+    return {ip for ip, phase in enumerate(model.phases) if phase.mode == "rietveld"}
+
+
 class NoPhasesError(ValueError):
     """A refining verb was handed a model with no phases (WP-1207).
 
@@ -13753,7 +13763,7 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
         stage_results, decided=decided, sigma=support_sigma,
         quantified=model.mode == "rietveld", unmeasured=unmeasured_now,
         read_at_data=_scales_read_at_the_data([model], [table], decided),
-        pawley_held=model.pawley is not None)
+        beside_pawley=_phases_beside_pawley(model, decided))
 
     # A phase whose scale and B the range cannot separate (WP-1534), and what
     # its fraction is conditional on.  Read off the stage records, which carry
@@ -15995,7 +16005,7 @@ def _phase_support_diagnostics(support_by_phase: np.ndarray,
                                quantified: bool = False,
                                unmeasured: set[int] | None = None,
                                read_at_data: Collection[int] = (),
-                               pawley_held: bool = False,
+                               beside_pawley: Collection[int] = (),
                                ) -> list[Diagnostic]:
     """``PHASE_UNCONSTRAINED`` — a phase the data cannot see, and what was done.
 
@@ -16063,10 +16073,10 @@ def _phase_support_diagnostics(support_by_phase: np.ndarray,
     ``read_at_data`` names the phases whose reading took the scale the data
     give, because no stage refined it (:func:`_scales_read_at_the_data`), and
     the message says so: the value beside it is the one handed in (WP-2320,
-    ruled 2026-12-07).  ``pawley_held`` says the fit has a Pawley phase, whose
-    intensities that reading holds: they have absorbed what the handed-in
-    scale left under their lines, so the message does not claim the reading
-    is free of that value (WP-2062).
+    ruled 2026-12-07).  ``beside_pawley`` names the phases read marginal over a
+    Pawley phase's intensities (:func:`_phases_beside_pawley`).  Such a phase
+    can read low because it is hidden rather than absent, and the reading
+    cannot say which, so the message and the suggestion say that (WP-2062).
     """
     n_phases = len(support_by_phase)
     held_paths, held_stages = _held_by_phase(stage_results or [], n_phases)
@@ -16120,13 +16130,14 @@ def _phase_support_diagnostics(support_by_phase: np.ndarray,
         if ip in read_at_data and not (no_lines or scale_only):
             # the stored scale is the caller's, so the reading is not of it
             clauses.append(
-                "No stage refined its scale, so it was read at the scale the "
-                "data give with the Pawley intensities held. Where Pawley "
-                "lines cover this phase's lines, that scale follows the value "
-                "handed in."
-                if pawley_held else
                 "No stage refined its scale, so it was read at the "
                 "scale the data give rather than the value handed in.")
+        hidden = ip in beside_pawley and not (no_lines or scale_only)
+        if hidden:
+            clauses.append(
+                "It was read with the Pawley intensities free. Where Pawley "
+                "lines cover this phase's lines, the data cannot show whether "
+                "the phase is present.")
         # a phase with no line in range has its scale held too (WP-1958), and
         # the scale is not a structural parameter, so it is named on its own
         # (a joint fit's per-pattern scale is scoped ``pattern.h.``).  A held
@@ -16218,7 +16229,10 @@ def _phase_support_diagnostics(support_by_phase: np.ndarray,
                 if scale_only else
                 "Treat those values as unmeasured. Take the phase out of the "
                 "model, or seed its scale off the floor before you free "
-                "anything else of it."),
+                "anything else of it."
+                + (" If Pawley lines cover its lines, only a line of it that "
+                   "no Pawley line covers can show it, or a fit of the Pawley "
+                   "phase from its structure." if hidden else "")),
         ))
     return out
 
