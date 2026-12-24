@@ -76,6 +76,26 @@ unverified.
 
 ### Inherited
 
+- **2026-12-24, from the issue triage (#2570, a proposal from Mike): stacking faults computed inside
+  the fit, with refinable probabilities.** It is this WP's scoping, done from outside, and it answers
+  most of § What the scoping decides. Read there before starting any task here.
+  *Prior art*, by the issue (the task below): DIFFaX simulates only. FAULTS refines probabilities by the recursion,
+  with numerical derivatives. TOPAS averages supercells and searches the probabilities outside the
+  least squares. *Route:* the 1991 recursion, because it is smooth in the probabilities, where a
+  seeded supercell moves in steps. *The measurement*, run 2026-12-23 as throwaway code and not re-run
+  here: closed-form cases to 5e-9; the recursion against TOPAS supercells to 0.6-1.7 %; 6.5 Bragg
+  evaluations of the same small phase per pattern, about 3 s for a 14-parameter fit; 11 published
+  Na₂/₃[Ni₁/₃Mn₂/₃]O₂ samples whose X-ray and neutron fits agree to 0.33 % faults at worst, and read
+  0.3-0.6 % below the published values. *Its stated limits:* esds cover the truth 32-40 % of the time
+  where the misfit is correlated; at 2 % faults or fewer a wrong fault model fits as well.
+  *Corpus:* Pacileo et al. 2026 (Zenodo, CC BY 4.0) and Bette et al. 2020 (CC BY).
+  *Proposed home:* an optional `Phase.stacking`, off by default. It is a new public name and a stored
+  field, so both are Yue's when a milestone draft exists.
+  *Waits on Yue:* whether the in-house stacking-fault code named below is this same project. Mike
+  builds nothing before the answer. Asked in the 2026-12-24 triage. The DIFFaX file reader and writer
+  (the first task) do not depend on it, though the writer needs the layer schema.
+  WPs 1514 and 1515, which this one was ranked behind, closed on 2026-12-06.
+
 From **WP-1512** (closed 2026-11-18 as option A, Yue's ruling): the `Depends on: 1512 (the
 component any diffuse curve enters as)` premise above changed. WP-1512 built no component. A
 DIFFaX curve, or one from an in-house code, enters through the fixed-background slot
