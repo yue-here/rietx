@@ -493,7 +493,7 @@ Read the orientation from `SeriesEntry.bodies`.
 | `BodyOrientation.torsions` | one `TorsionAngle` per declared torsion: `TorsionAngle.name`, `TorsionAngle.angle` in degrees, kept continuous across ±180°, and its esd `TorsionAngle.stderr` |
 | `BodyOrientation.path`, `BodyOrientation.name` | which body |
 
-Compare orientations through `BodyOrientation.turn` or the dot product of two quaternions, never component by component: q and −q are one orientation.
+Compare orientations through `BodyOrientation.turn` or the dot product of two `quaternion` records, never component by component: q and −q are one orientation.
 `SeriesResult.body_trajectory` is the turn against the axis with its esds, and its path is one `plot_trajectory` takes; `SeriesResult.body_names` lists the bodies' paths.
 
 ## Series diagnostics
