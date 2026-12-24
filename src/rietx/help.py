@@ -5618,6 +5618,26 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "in the stages that carry the restraint."
         ),
     ),
+    "RESTRAINTS_NOT_APPLIED": HelpEntry(
+        title="Declared restraints did not act in this mode",
+        description=(
+            "The structure declares restraints, and this fit left them out. A restraint "
+            "acts where the peak intensities are calculated from the structure. Le Bail and "
+            "Pawley refine the intensities instead and hold the atoms, so these rows had "
+            "nothing to act on and the answer is the same without them. A Rietveld fit of "
+            "the same structure applies them."
+        ),
+    ),
+    "RESTRAINT_ON_REFINED_PATH_NOT_APPLIED": HelpEntry(
+        title="A restrained parameter was refined without its restraint",
+        description=(
+            "The structure declares a restraint on a parameter such as a cell edge or a "
+            "width, and this fit refined that parameter with no restraint on it. Le Bail and "
+            "Pawley fits leave out every declared restraint. Do not quote the value as "
+            "restrained. Fit in Rietveld mode to apply the row, or hold the parameter at the "
+            "value you know."
+        ),
+    ),
     "RESTRAINT_BODY_CONTACTS_UNCHECKED": HelpEntry(
         title="A torsion turned, and the body's own contacts are not checked",
         description=(

@@ -3949,6 +3949,23 @@ ROWS: tuple[Row, ...] = (
                   "composition; a warning that names each occupancy with its declared and "
                   "current value, moves no value and gates nothing (WP-1942)"),
         scope=("qpa",)),
+    Row("RESTRAINTS_NOT_APPLIED", "code", tier=1, ambiguity=1, response="info",
+        responds=("nothing for this fit: every row left out names only parameters it held; a "
+                  "Rietveld fit of the same structure applies them"),
+        evidence=("arithmetic: compile_model builds a restraint row only for a phase fitted "
+                  "from its structure, and Structure.restraints only in a Rietveld fit, so the "
+                  "rows counted were never in the residual; no threshold, moves no value and "
+                  "gates nothing (WP-2005)")),
+    Row("RESTRAINT_ON_REFINED_PATH_NOT_APPLIED", "code", tier=1, ambiguity=1,
+        response="warning",
+        responds=("before quoting the cell or width the row names as restrained, refit in "
+                  "mode='rietveld' or hold it at the value you know"),
+        evidence=("arithmetic: RESTRAINTS_NOT_APPLIED's fact, where a value, linear or "
+                  "expression row left out names a path the run could move "
+                  "(ParameterTable.moving_paths over its stages), so the declared row would "
+                  "have moved the answer; a bond or an angle names atoms, which these modes "
+                  "hold, so a free cell alone does not raise it; no threshold, moves no value "
+                  "and gates nothing (WP-2005)")),
     Row("RESTRAINT_BODY_CONTACTS_UNCHECKED", "code", tier=1, ambiguity=1, response="warning",
         responds=("before quoting a coordinate of a body whose torsion turned, read the "
                   "distances between its own atoms in result.geometry.distances (a folded "
@@ -15190,6 +15207,9 @@ ROWS: tuple[Row, ...] = (
                   "from; read in the paper 2026-11-21 (WP-2005)")),
     Row("LINEAR_RESTRAINT_STALE.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence="arithmetic: names the two remedies (rebuild the row from the refined occupancies, or hold them) and picks neither"),
+    Row("RESTRAINT_ON_REFINED_PATH_NOT_APPLIED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+        evidence=("arithmetic: names the two calls that hold the value in force (a Rietveld fit, "
+                  "which builds the row, or a hold) and picks neither")),
     Row("RESTRAINT_BODY_CONTACTS_UNCHECKED.suggestion", "suggestion", tier=1, ambiguity=1,
         value=1,
         evidence=("arithmetic: points at the table that lists the body's own distances and names "

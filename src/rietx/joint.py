@@ -208,6 +208,7 @@ from .refine import (
     _restore_user_holds,
     _restrained_scale_phases,
     _restraint_pairs_stale_diagnostics,
+    _restraints_not_applied_diagnostics,
     _rigid_body_unsupported,
     _roughness_intensity_decrease,
     _roughness_regime_diagnostics,
@@ -430,6 +431,10 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
                           "hump width per pattern, correlations, bounds and "
                           "ADPs for the joint solve"),
     # -- once: the shared structure ------------------------------------------
+    "_restraints_not_applied_diagnostics": (
+        (SPECIMEN,), "a declared row is the one structure's and the mode is the "
+                     "one fit's; a path counts as moved when any pattern's "
+                     "table moves it (WP-2005)"),
     "_symmetry_silence_diagnostics": (
         (SPECIMEN,), "a snapped site or an assumed setting is a fact about the "
                      "one structure, asked of it as declared, before any stage"),
@@ -3680,7 +3685,11 @@ class JointRefinement:
                          *_restraint_pairs_stale_diagnostics(
                              self.mtable.structures[0], stale_since),
                          *_body_contacts_unchecked_diagnostics(
-                             self.mtable.structures[0], stale_since)]
+                             self.mtable.structures[0], stale_since),
+                         *_restraints_not_applied_diagnostics(
+                             self.mtable.structures[0], mode,
+                             set().union(*(t.moving_paths for t in
+                                           self.mtable.tables)))]
         # an intensity model reads the screen alone (``_joint_answer_significance``
         # returns it unmeasured), so the result does not call it decided, the
         # single fit's rule (``StageResult.significance``)

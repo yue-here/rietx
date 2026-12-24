@@ -88,7 +88,7 @@ its tier.
   review asked for one diagnostic over the whole class. (2) `LINEAR_RESTRAINT_STALE` prints both
   occupancies to four figures, so a move under 1 in 10⁴ reads as "0.5 -> 0.5". A refined cell volume
   moves the same coefficient and is never reported. Its docstring says so without saying why that is
-  small enough to ignore.
+  small enough to ignore. *Both pieces done 2026-12-24; the cell-volume sentence is open.*
 - **2026-12-20, from WP-2004 (PR #2436): the report's background-absorption threshold takes the guard's ruling.** `report.schemas.BACKGROUND_ABSORPTION_NOTABLE` is set equal to `staged.BACKGROUND_ABSORPTION_GUARD` with no factor, so it inherits the guard's tier and stays unaudited until this WP's ruling on the guard (`2005-batch/rulings.md`, the `BACKGROUND_ABSORPTION` row). It decides the report's background sentence and its `decrease_background_flexibility` suggestion, so the three-family measurement covers that use too. When the guard's row is tiered, give the report's row the same tier and evidence in the same change.
 - **2026-12-20, from WP-2004 (PR #2406): the two bands under `DATA_SUPPORT_LOW` and the step band under `PATTERN_UNDERSAMPLED` are tier 2, read in McCusker et al. (1999).** `OBS_PER_PARAMETER_MIN` (3) and `_PREFERRED` (5) quote § 9 (p. 12 of the PDF), `EFFECTIVE_OBS_ALPHA` (2) quotes Altomare et al. (1995) § 2(b), and `STEPS_PER_FWHM_MIN` quotes § 2 (p. 2). So this WP's class C proposal for `DATA_SUPPORT_LOW` now has its constants tiered. The generality judge raised one case against the warning, not the numbers: `DataSupport` counts reflections only, with no restraint rows, so a heavily restrained molecular fit that is well determined below 3 per parameter still gets the warning. That is the code row's question.
 - **2026-11-19, from WP-2017 groups E and F (PR #1577, Q11): `AIR_SCATTER_UNDECLARED` fired where
@@ -245,6 +245,21 @@ its tier.
 - `docs/milestones/generality.md`; WP-1985; WP-1076 (a declared name is a claim).
 
 ## Handover log
+
+- **2026-12-24** — A dropped restraint is named, and a message that a value moved prints two numbers that differ (ghostshift
+  runner, branch `messages-1224`). Both settled by Claude with a blind check.
+  *The dropped rows:* one finding a fit for the class, a phase's rows and `Structure.restraints` alike, in single, joint and
+  mixed fits. It is `RESTRAINTS_NOT_APPLIED` (`info`) while no dropped row names a parameter the fit moved, and
+  `RESTRAINT_ON_REFINED_PATH_NOT_APPLIED` (a warning) where one does. Two codes, since the audit table holds a code to one level
+  (`test_a_response_is_the_level_every_raise_site_passes`), as the FullProf limits pair does. The first pick was `info` always; the check's reason decided it, that level is the response the reader owes (ruled 2026-10-23) and a row on a
+  refined cell edge changes the answer. Warning on every bond row under a free cell was turned down: the coordinates are fixed
+  and mean nothing there. No existing code carries it; the name follows the `*_NOT_APPLIED` family.
+  *A premise corrected:* the entry above says a dropped ratio row changes the answer. In a whole Le Bail or Pawley fit the scales
+  and occupancies it names are fixed, so it does not. A row on a cell edge or a width does.
+  *Open, no owner:* whether a value, sum or formula row should act in these modes. `ExpressionRestraint`'s own docstring example
+  holds a cell edge. It would move converged fits, so it needs its own WP and may be the maintainer's (a default for every user).
+  *Digits:* `_display.moved` prints both values at today's digits, and adds more only while they read alike. A torsion now counts
+  as turned past 1e-12, the occupancy test's bound, so rounding alone cannot print fifteen digits.
 
 - **2026-12-24** — `MODEL_FAR_FROM_DATA` removed and its number put on the result, on branch
   `wp2005-no-far-from-data-error` from `main` (ghostshift runner, unattended).

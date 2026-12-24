@@ -1303,6 +1303,18 @@ def _linear_stale(occupancy: float) -> list:
     return _linear_stale_diagnostics(structure, {occ: occupancy})
 
 
+def _restraint_dropped(mode: str, path: str) -> list:
+    """One value row on ``path``, in a fit of ``mode`` that moved the cell edge
+    and nothing else."""
+    from rietx.refine import _restraints_not_applied_diagnostics
+    from rietx.schemas.structure import ValueRestraint
+    from tests.test_schemas import make_lab6
+
+    structure = make_lab6()
+    structure.phases[0].restraints = [ValueRestraint(path=path, target=4.157, sigma=1e-3)]
+    return _restraints_not_applied_diagnostics(structure, mode, {"phases.0.cell.a"})
+
+
 def _read_text_pattern(name: str, text: str) -> list:
     """``read_pattern``'s diagnostics for a text file, whether or not it is
     refused: the refusal appends its record before it raises."""
@@ -2525,6 +2537,10 @@ SILENCE: dict[str, Pair] = {
     "LINEAR_RESTRAINT_STALE": Pair(
         functools.partial(_linear_stale, 0.9), functools.partial(_linear_stale, 1.0),
         "tests/test_linear_restraint.py"),
+    "RESTRAINT_ON_REFINED_PATH_NOT_APPLIED": Pair(
+        functools.partial(_restraint_dropped, "lebail", "phases.0.cell.a"),
+        functools.partial(_restraint_dropped, "rietveld", "phases.0.cell.a"),
+        "tests/test_restraints_not_applied.py"),
     "INDEX_DATA_INSUFFICIENT": Pair(
         functools.partial(_short_list, 3), functools.partial(_short_list, 4),
         "tests/test_indexing_quality.py"),

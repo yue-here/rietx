@@ -14946,7 +14946,76 @@ def _answer_diagnostics(model: CompiledModel, table: ParameterTable,
     if model.mode == "rietveld":
         out += _restraint_pairs_stale_diagnostics(structure, since)
         out += _body_contacts_unchecked_diagnostics(structure, since)
+    out += _restraints_not_applied_diagnostics(
+        structure, model.mode, _moved_paths(table, stages))
     return out
+
+
+def _moved_paths(table: ParameterTable, stages: list[StageResult]) -> set[str]:
+    """Every path a stage of this run could move, its ties and variables' too:
+    what is free now, and what an earlier stage freed and a later one fixed."""
+    reach = table.entry_reach()
+    return set(table.moving_paths).union(
+        *(reach.get(p, [p]) for s in stages for p in s.freed))
+
+
+def _restraints_not_applied_diagnostics(structure: Structure, mode: Mode,
+                                        moved: Collection[str]) -> list[Diagnostic]:
+    """``RESTRAINTS_NOT_APPLIED`` or ``RESTRAINT_ON_REFINED_PATH_NOT_APPLIED``:
+    declared rows this fit never built (WP-2005).
+
+    ``compile_model`` builds a phase's rows where that phase is fitted from its
+    structure, and ``Structure.restraints`` where the whole fit is: a Le Bail or
+    Pawley phase computes no intensity its atoms could be held by.  One
+    diagnostic covers every row left out, since the cause is one, and its code
+    says which response it asks for.  ``RESTRAINTS_NOT_APPLIED`` is ``info``:
+    no dropped row names a parameter the fit moved, so the row would have held
+    a constant.  ``RESTRAINT_ON_REFINED_PATH_NOT_APPLIED`` is a ``warning``: one
+    does (a cell edge, a width), so the answer is not the restrained one the
+    caller declared.  A bond or an angle names atoms only, and the coordinates are
+    fixed here, so a moving cell makes no warning of it.  A row of weight 0
+    holds nothing in any mode and is left out.
+    """
+    dropped: list[tuple[str, int]] = []
+    named: dict[str, list[str]] = {}
+    lists = [(f"phases.{ip}.restraints", phase.restraints) for ip, (phase, pm)
+             in enumerate(zip(structure.phases, phase_modes(structure, mode), strict=True))
+             if pm in ("lebail", "pawley")]
+    if mode != "rietveld":
+        lists.append(("restraints", structure.restraints))
+    for path, rows in lists:
+        on = [(k, r) for k, r in enumerate(rows) if r.weight > 0.0]
+        if on:
+            dropped.append((path, len(on)))
+        for k, r in on:
+            names = ([r.path] if isinstance(r, ValueRestraint) else
+                     [p for p, _ in r.terms] if isinstance(r, LinearRestraint) else
+                     list(r._name_paths().values())
+                     if isinstance(r, ExpressionRestraint) else [])
+            hit = sorted(set(names) & set(moved))
+            if hit:
+                named[f"{path}.{k}"] = hit
+    if not dropped:
+        return []
+    total = sum(n for _, n in dropped)
+    rows = "row" if total == 1 else "rows"
+    said = ", ".join(f"{path} ({n})" for path, n in dropped)
+    message = (f"{total} declared restraint {rows} did not act on this fit: {said}. A "
+               "restraint acts only where the intensities are calculated from the "
+               "structure, and Le Bail and Pawley refine them instead.")
+    if not named:
+        return [Diagnostic(
+            level="info", code="RESTRAINTS_NOT_APPLIED",
+            where=[path for path, _ in dropped], value=float(total), message=message)]
+    paths = sorted({p for hit in named.values() for p in hit})
+    return [Diagnostic(
+        level="warning", code="RESTRAINT_ON_REFINED_PATH_NOT_APPLIED",
+        where=[*named, *paths], value=float(total),
+        message=(message + " " + "; ".join(
+            f"{row} names {', '.join(hit)}" for row, hit in named.items())
+            + ", which this fit refined without it."),
+        suggestion=("Fit in mode='rietveld' to apply the rows, or hold the named "
+                    "parameters at the values you know (Refinement.hold)."))]
 
 
 #: A Le Bail pass that lowers Rwp by no more than this fraction, or raises it by
@@ -17899,7 +17968,9 @@ def _body_contacts_unchecked_diagnostics(structure: Structure,
         for body in phase.rigid_bodies:
             was = before.get(body.name, {})
             turns = [(t.name, was[t.name], t.angle) for t in body.torsions
-                     if t.name in was and wrap_degrees(t.angle) != was[t.name]]
+                     if t.name in was and not math.isclose(
+                         wrap_degrees(t.angle), was[t.name],
+                         rel_tol=1e-12, abs_tol=1e-12)]
             if turns:
                 turned_in[body.name] = turns
         # the row count reads every row's image, so it runs only where a
