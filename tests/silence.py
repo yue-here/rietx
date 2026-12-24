@@ -1730,6 +1730,23 @@ def _topas_tof_flags(flag: str) -> list:
     return found
 
 
+def _topas_edit(edit: str) -> list:
+    """``read_topas_inp``'s diagnostics for the synthetic file of
+    ``tests/test_projects_topas.py``, a B factor resting on a parameter that
+    ``edit`` changes."""
+    from rietx.io.projects.topas import read_topas_inp
+    from tests.test_projects_topas import _EQ_PHASE
+
+    text = f"prm !w 0.5\n{edit}\n" + _EQ_PHASE.format(
+        cell="a 3.9", a="beq 0.45", b="beq = w;: 0", ox="0", occ="1")
+    found: list = []
+    with tempfile.TemporaryDirectory() as tmp:
+        path = pathlib.Path(tmp) / "edit.inp"
+        path.write_text(text, encoding="utf-8", newline="\n")
+        read_topas_inp(path, diagnostics=found)
+    return found
+
+
 # ------------------------------------------------------------ peak equations
 
 
@@ -2533,6 +2550,10 @@ SILENCE: dict[str, Pair] = {
         functools.partial(_topas_tof_flags, "@"),
         functools.partial(_topas_tof_flags, "!"),
         "tests/test_projects_topas_tof.py::test_a_refined_macro_argument_the_bank_cannot_carry_is_named"),
+    "TOPAS_VALUE_UNSETTLED": Pair(
+        functools.partial(_topas_edit, "if 1 { existing_prm w = 0.25; }"),
+        functools.partial(_topas_edit, "existing_prm w = 0.25;"),
+        "tests/test_projects_topas.py::test_an_edit_the_reader_cannot_follow_is_said"),
 }
 
 

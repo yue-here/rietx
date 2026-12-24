@@ -180,6 +180,21 @@ The constructs this build refuses are a rigid body, merged occupancies (`occ_mer
 The one magnetic-only form that does build is the merged magnetic part described below.
 Without a `diagnostics=` list the read is silent and returns the same model.
 
+### Equations and `existing_prm`
+
+An equation's value is computed from the parameters the file declares, wherever in the file they stand.
+The number after an equation, as in `occ Ni = 1 - 0.25;: 0.75`, is what TOPAS wrote there at its last run (Technical Reference version 9, § 2.9).
+The reader uses that number only in two cases:
+
+- It cannot evaluate the equation, for example one with an `If`.
+- The equation names a parameter the file gives several values, as a `local` may have one for each phase.
+
+The edits `existing_prm a = …;`, `+=`, `-=`, `*=`, `/=` and `^=` are applied in the order of the file (§ 2.11).
+An edit inside a loop, a condition or a macro is not applied.
+Neither is one that names a parameter edited further down.
+
+A value the reader could not settle this way is still read, and [`TOPAS_VALUE_UNSETTLED`](diagnostics-projects.md#topas_value_unsettled) names it with the statement it came from.
+
 ## TOPAS constraints as ties
 
 A TOPAS file states constraints that its numbers alone do not carry: one parameter name written at several values, and equations over names (TOPAS Technical Reference § 2.3).

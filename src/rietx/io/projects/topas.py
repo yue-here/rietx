@@ -60,11 +60,13 @@ corroborate and to prioritise. Where the two disagreed, the reference won and th
    of this and :func:`_flag` the one place that decides the refine state.
 5. **What the reference does not settle.** It gives the notation and the tree; it
    does not give a lexical grammar for a *value* as it is actually written. The
-   write-back backtick, the ``= expr;: value`` evaluated tail, the
+   write-back backtick, the
    ``_esd``/``_LIMIT_*`` suffixes, the ``A1``/``A2``/``A3`` coordinate macros and
    the ``ADPs { … }`` six-slot ordering are archive-derived and recorded as such
    in ``tests/data/README.md``. The authority that would settle them is a TOPAS
-   ``.OUT`` writer specification, which is not published.
+   ``.OUT`` writer specification, which is not published. The number in
+   ``= expr;: value`` it does settle (version 9, § 2.9): TOPAS writes the
+   equation's value there and reads the equation (:func:`_read_tail`).
 
 Four properties of these files cause silent, not loud, failures, and each is
 handled explicitly below. All four were found by refining real archives, not by
@@ -2040,7 +2042,7 @@ _ADPS_KW = re.compile(r"\badps\b", re.I)
 
 #: The archive's live anisotropic spelling: a six-slot positional brace block,
 #: ``ADPs { u11 u22 u33 u12 u13 u23 }``, each slot any spelling of the one
-#: grammar (named, flagged, equation, evaluated tail). The slot order is an
+#: grammar (named, flagged, equation, written number). The slot order is an
 #: archive-evidenced **specification fact** (`io/CLAUDE.md`'s rule 2):
 #: `archive file 2:187` names its slots ``Ho1_u11 … Ho1_u23`` in exactly that
 #: order, and `archive file 3:73` names slots 1, 2, 3 and 6
@@ -3106,7 +3108,7 @@ def _enclosing_phase(active: str, openers: list, offset: int) -> str:
 def _slot_value(raw: str, symbols: dict[str, float]) -> float | None:
     """One macro argument's value: a number as written (with TOPAS's
     write-back annotation), an equation as TOPAS writes one (``=expr;``, read
-    by :func:`_read_tail`, the one grammar, so an evaluated tail counts), else
+    by :func:`_read_tail`, the one grammar, so an equation counts), else
     a bare name or expression over the file's symbols. A bare argument is not
     an equation, so two values side by side there are two values and no
     product: it reads as nothing."""

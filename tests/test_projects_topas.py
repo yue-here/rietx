@@ -430,11 +430,12 @@ def test_scale_is_read_not_silently_defaulted(tmp_path, line, expected):
     assert read_topas_inp(inp).phases[0].scale == pytest.approx(expected)
 
 
-def test_arithmetic_is_not_eval(tmp_path):
-    """The charset gate that preceded the ``ast`` walk admitted ``**``, so a
-    malformed file could put an unbounded computation inside a reader."""
+@pytest.mark.parametrize("power", ["9**9**9", "9^9^9"])
+def test_arithmetic_is_not_eval(tmp_path, power):
+    """A malformed file cannot put an unbounded computation inside a reader:
+    ``**`` is no TOPAS operator, and ``^`` overflows in floats."""
     inp = _inp(tmp_path, "s.inp", 'str\nphase_name "P"\nspace_group "P1"\na 5.0\n'
-                   'site A1 x = 9**9**9; y 0 z 0 occ Na+1 1 beq b 0.5\n')
+                   f'site A1 x = {power}; y 0 z 0 occ Na+1 1 beq b 0.5\n')
     with pytest.raises(TopasInpError):
         read_topas_inp(inp)
 
@@ -1148,7 +1149,7 @@ str
 def test_a_keyword_is_never_bound_as_a_symbol(keyword):
     """The sweep took any `<name> <number>` pair, so every keyword with a bare
     value became a named parameter. Nothing raises when one is then
-    substituted into an equation: `_arith` returns a plausible number."""
+    substituted into an equation: `_resolve` returns a plausible number."""
     assert keyword not in symbol_table(strip_comments(_REALISTIC))
 
 
@@ -1173,7 +1174,7 @@ def test_every_real_declaration_is_still_bound(declared):
 def test_a_prm_outranks_an_earlier_sites_coordinate(tmp_path):
     """`setdefault` means the first binding wins, so a real `prm x 0.9999` lost
     to whatever earlier line happened to write `x <number>` — silently, because
-    `_resolve` substitutes and `_arith` returns a number."""
+    `_resolve` returns a number."""
     inp = _inp(tmp_path, "collide.inp",
                'str\nphase_name "P"\nspace_group "P1"\na 5.0\n'
                'site A1 x 0.1111 y 0 z 0 occ Na+1 1 beq b 0.5\n'
@@ -4915,7 +4916,7 @@ def test_every_named_term_is_a_parameter_table_path(tmp_path):
 # TOPAS writes an equation's value back only where the input asks for it with
 # `: 0` (Technical Reference v6, §2.5 p. 12), so `prm uA = 0.006*k;` is how such
 # a declaration usually reads. Every slot naming one refused: the symbol table
-# bound a `prm` only when it stated a number or the evaluated tail. Every number
+# bound a `prm` only when it stated a number or one after `;:`. Every number
 # below is invented, and chosen off every default (beq 0.5, occ 1, u 0, x 0), so
 # a value that fell back to a seed cannot pass.
 

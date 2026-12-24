@@ -6321,6 +6321,19 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "file's. Compare a fit with the file's with that in mind."
         ),
     ),
+    "TOPAS_VALUE_UNSETTLED": HelpEntry(
+        title="A TOPAS value was read that may not be the one TOPAS uses",
+        description=(
+            "The message quotes the statement in the file and the number the reader "
+            "used. There are three causes. An equation could not be evaluated, and the "
+            "number after it is a `0`, which only asks TOPAS to write the value there. "
+            "An `existing_prm` changes a parameter in a way the reader does not follow, "
+            "such as inside a loop, so the change was left out. Or the file gives one "
+            "parameter several values, as a `local` may have one for each phase, and the "
+            "reader used the first. Work the value out and write it into the file as a "
+            "number."
+        ),
+    ),
     "VARIABLE_NOT_FREED": HelpEntry(
         title="A variable was never refined",
         description=(

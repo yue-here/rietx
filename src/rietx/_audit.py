@@ -4591,6 +4591,20 @@ ROWS: tuple[Row, ...] = (
         response="warning",
         responds=("quote no width or calibration from a fit of the built bank as the file's "
                   "refinement: the named coefficients were held; free them and refit first")),
+    Row("TOPAS_VALUE_UNSETTLED", "code", tier=1, ambiguity=1, response="warning",
+        evidence=('read the one site, topas.read_topas_inp, and the three causes it reports, '
+                  'each a sentence quoting the statement and the number used: a `: 0` after an '
+                  'equation the reader cannot evaluate (_read_tail, _settled), an existing_prm '
+                  'it does not apply (_unapplied_edits, and one whose equation does not '
+                  'evaluate) and a parameter with several values (_declarations). Said only '
+                  'where a slot rests on one (_Symbols.said). Every other equation is '
+                  'evaluated and every other edit applied, checked against the reference\'s own '
+                  'worked examples (tests/test_projects_topas.py, the section on what a number '
+                  'after `;:` means)'),
+        grounds=('TOPAS Technical Reference version 9: a `: 0` asks for the value after the run '
+                 '(2.9), an existing_prm is evaluated in file order (2.11), a local belongs to '
+                 'its dataset or phase (2.7). In each cause the number read may differ from the '
+                 "one TOPAS uses, and the file alone does not say which it is.")),
     Row("VARIABLE_NOT_FREED", "code", tier=1, ambiguity=1,
         response="warning",
         responds=("quote no value the named variable sets, nor the variable itself: it "
@@ -15113,6 +15127,9 @@ ROWS: tuple[Row, ...] = (
                   "refines against the file: a larger space where the coefficients "
                   "outnumber the file's refined names, the same size in other parameters "
                   "otherwise; ranks nothing")),
+    Row("TOPAS_VALUE_UNSETTLED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+        evidence=('names the one edit that settles it, stating the value in the file as a '
+                  'number; ranks nothing and proposes no value')),
     Row("VARIABLE_NOT_FREED.suggestion", "suggestion", tier=1, ambiguity=3, value=2,
         evidence=("arithmetic: names the stage turn_on that frees the variable, the only "
                   "route a plan has, and picks nothing: holding it may be the caller's "
