@@ -81,7 +81,8 @@ Every stage leaves out what a single Pawley fit leaves out: each atom parameter,
 The test reads what each column moves in every pattern, so a coefficient that drives only `biso` is left out too.
 `JointRefinement.parameters()` marks those rows `mode_fixed` after a Pawley fit, or when called with `mode="pawley"`.
 The intensities count as free parameters in each pattern's statistics and in the pooled ones.
-`PAWLEY_OVERLAP_UNRESOLVED` and `PAWLEY_OFF_DATA_RIDGED` go on the pattern they are about, in its `PatternResult.diagnostics`.
+`PAWLEY_OFF_DATA_RIDGED` goes on the pattern it is about, in its `PatternResult.diagnostics`.
+Each pattern's overlapping reflections are its own too, in `PatternResult.overlap_groups`.
 A Pawley result keeps the last stage's compile, as a single Pawley fit does.
 
 Each pattern's intensities are its own columns of the solve, so a large Pawley library takes the blocked layout ([Large libraries](parametric.md#large-libraries)).
@@ -380,6 +381,7 @@ An empty list means an ordinary single-pattern fit.
 | `PatternResult.air_scatter_chi2_share` | its own χ² share of an undeclared air-scatter term ([Undeclared air-scatter term](pattern-diagnostics.md#undeclared-air-scatter-term)) |
 | `PatternResult.roughness_intensity_decrease` | the largest fraction of intensity its surface roughness removes at a reflection |
 | `PatternResult.low_angle_residual` | its own residual below the first reflection ([Residual below the first reflection](pattern-diagnostics.md#residual-below-the-first-reflection)) |
+| `PatternResult.overlap_groups` | in a Pawley fit, its own overlapping reflections ([Overlapping reflections of a Pawley fit](result.md#overlapping-reflections-of-a-pawley-fit)) |
 | `PatternResult.restraints` | its copy of the structure against every soft restraint ([Soft restraints](#soft-restraints)) |
 | `PatternResult.phase_agreement` | its R<sub>Bragg</sub> and R<sub>F</sub>, per phase |
 | `PatternResult.diagnostics` | what that pattern reported |

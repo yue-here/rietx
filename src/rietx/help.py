@@ -5088,26 +5088,6 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "intensities. Widen the fitted range if you need them."
         ),
     ),
-    "PAWLEY_OVERLAP_UNRESOLVED": HelpEntry(
-        title="Overlapping Pawley reflections cannot be split",
-        description=(
-            "Several reflections overlap so strongly that the data fix their summed "
-            "intensity but not how it divides among them. At least one individual "
-            "intensity has a large relative esd, or none. No restraint sets the split "
-            "by default, so the split shown is wherever the fit stopped. Use the "
-            "summed intensity of the group as the "
-            "datum. Individual values from the group are not measurements. Take "
-            "the sum's esd from the message. The members' esds added in quadrature "
-            "overstate it, because the members are negatively correlated. Where "
-            "the data do not determine the sum either, the message says so, and "
-            "the sum is no datum. Reflections "
-            "whose d-spacings agree in every cell of the space group are refined as one "
-            "intensity instead, and their sums are in ReflectionState.merged_groups. A "
-            "phase with a Stephens strain block, a peak equation, satellites or a "
-            "magnetic component keeps them apart, so they can reach this code there. "
-            "Reflections of two phases at one position are reported too."
-        ),
-    ),
     "PEAK_POSITION_AT_BOUND": HelpEntry(
         title="Positions pressed against their bound",
         description=(
@@ -7495,6 +7475,22 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "`patterns[h].low_angle_residual`."
         ),
     ),
+    "RefinementResult.overlap_groups": HelpEntry(
+        title="Overlapping reflections of a Pawley fit",
+        description=(
+            "Every group of reflections that lie within half a peak width of a neighbour, "
+            "one `OverlapGroup` each. `hkl` and `phase_index` list its reflections. "
+            "`intensity` is their summed intensity and `stderr` the esd of the sum. "
+            "The members' own esds added in quadrature overstate it, because the members "
+            "are negatively correlated. A `stderr` of `None` means the data do not "
+            "determine the sum either. A group of two phases has a sum that belongs to "
+            "neither phase alone. Reflections whose d-spacings agree in every cell of the "
+            "space group are refined as one intensity, and their sums are in "
+            "`ReflectionState.merged_groups`. An empty list means no reflections overlap. "
+            "`None` outside a Pawley fit. A joint fit has one list per pattern, on "
+            "`patterns[h].overlap_groups`."
+        ),
+    ),
     "RefinementResult.restraints": HelpEntry(
         title="Restraint deviations",
         description=(
@@ -8209,6 +8205,14 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "How large the misfit is below this pattern's first reflection, set against "
             "the whole pattern's, copied from its result. `None` where no fitted "
             "channel lies there."
+        ),
+    ),
+    "SeriesEntry.overlap_groups": HelpEntry(
+        title="Overlapping reflections of a Pawley fit",
+        description=(
+            "Each group of this pattern's overlapping Pawley reflections with its "
+            "summed intensity and the sum's esd, copied from its result. `None` "
+            "outside a Pawley fit."
         ),
     ),
     "SeriesEntry.magnetic": HelpEntry(

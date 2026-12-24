@@ -623,6 +623,7 @@ OTHER_RECORD_FIELDS: frozenset[str] = frozenset({
     "rietx.schemas.sequential.SeriesEntry.microstructure",
     "rietx.schemas.sequential.SeriesEntry.n_iterations",
     "rietx.schemas.sequential.SeriesEntry.node_id",
+    "rietx.schemas.sequential.SeriesEntry.overlap_groups",
     "rietx.schemas.sequential.SeriesEntry.parameters",
     "rietx.schemas.sequential.SeriesEntry.phase_agreement",
     "rietx.schemas.sequential.SeriesEntry.qpa",
@@ -3502,7 +3503,6 @@ ROWS: tuple[Row, ...] = (
                   "fires exactly when such reflections exist; the ridge's floor "
                   "(model.forward.PAWLEY_OFF_DATA_SCALE_FLOOR, tier 3) shapes the ridge and "
                   "decides nothing here")),
-    Row("PAWLEY_OVERLAP_UNRESOLVED", "code"),
     Row("PEAK_ASYMMETRY_UNMODELLED", "code"),
     Row("PEAK_AXIAL_TAIL", "code"),
     Row("PEAK_CONTAMINATION_LINE", "code", tier=3, ambiguity=1,
@@ -5647,6 +5647,15 @@ ROWS: tuple[Row, ...] = (
                   "count travel beside the ratio; None where no channel lies below or on a TOF "
                   "bank; replaces the removed LOW_ANGLE_UNMODELLED's number under DESIGN-RULES "
                   "Rule 1 (tests/test_low_angle_region.py)")),
+    Row("rietx.schemas.results.RefinementResult.overlap_groups", "action", tier=1,
+        ambiguity=3,
+        evidence=("arithmetic: each Pawley overlap group's summed intensity and the esd of that "
+                  "sum, g'Cg over the covariance the solve formed; every group is listed, no "
+                  "limit and no verdict, None for the esd where the sum is not estimable or no "
+                  "covariance was formed; which reflections group is PAWLEY_OVERLAP_FWHM_FRAC's "
+                  "row; replaces the removed PAWLEY_OVERLAP_UNRESOLVED and its 30 % limit under "
+                  "DESIGN-RULES Rule 1 (tests/test_pawley.py checks the esd against the full "
+                  "covariance and against the merged column's)")),
     Row("rietx.schemas.results.RefinementResult.microstructure", "action", tier=3, ambiguity=1,
         evidence=("WP-2232: a width coefficient under BOUND_QUANTILE esds of zero reads as a "
                   "one-sided bound (MicrostructureTerm.lower on a size, .upper on a strain), "
@@ -8815,13 +8824,13 @@ ROWS: tuple[Row, ...] = (
                   "development data; the synthetic is rietx's own generator"),
         grounds=("On three default paths: the peak picker's duplicate and unresolved flags, "
                  "the line screen's testable mask, and "
-                 "since WP-2011 every index_pattern validation, where an overlapped group is "
-                 "flagged PAWLEY_OVERLAP_UNRESOLVED rather than split confidently (until "
+                 "since WP-2011 every index_pattern validation, where an overlapped group "
+                 "is grouped rather than split confidently (until "
                  "WP-2062's 10th session it also got an equal-F² restraint row, an equal split "
                  "before WP-2315; the sweeps here predate both).  The validation reads the "
                  "group's sum, which no split moves, and its readings did not move over 0.25-1.0; kept at 0.5 "
                  "(WP-2011 ruling 3, 2026-10-28).  Since WP-2062 it also groups two phases' "
-                 "reflections for that flag alone, with no restraint row, and with every "
+                 "reflections for its report alone, with no restraint row, and with every "
                  "structure-free site on Pawley it reaches every fit a GUI Adopt or typed cell "
                  "opens, every extinction-screen fit and the fit the skill sends an agent to "
                  "first; there no reading a user quotes on ordinary data moved over 0.25-1.0, "
@@ -8829,7 +8838,7 @@ ROWS: tuple[Row, ...] = (
                  "maintainer's (WP-2062 handover, 2026-12-04), and 0.5 stands until ruled.  "
                  "Since PAWLEY_OVERLAP_LAMBDA went to 0 (WP-2062, 10th session) a group gets "
                  "no restraint row by default, so in a Pawley fit this constant decides only "
-                 "which groups PAWLEY_OVERLAP_UNRESOLVED tests, and moves no fitted value."),
+                 "which groups RefinementResult.overlap_groups lists, and moves no fitted value."),
         approved="2026-10-28"),
     Row("rietx.model.forward.PAWLEY_OFF_DATA_LAMBDA", "constant", tier=3, value=1.0,
         evidence=("WP-1459: the ridge toward zero on a reflection centred off the data, at unit "
@@ -8888,7 +8897,7 @@ ROWS: tuple[Row, ...] = (
                   "was 1.0 (WP-0306) and weighted the off-data ridge too, now "
                   "PAWLEY_OFF_DATA_LAMBDA.  Unweighted, a split the data cannot see is a "
                   "direction the covariance discards, so the members' esds are absent and "
-                  "PAWLEY_OVERLAP_UNRESOLVED names the group (tests/test_pawley.py)")),
+                  "RefinementResult.overlap_groups holds the sum's (tests/test_pawley.py)")),
     Row("rietx.model.forward.REFLECTION_MARGIN_DEG", "constant", tier=3, value=0.5,
         evidence=("reflection-list margin past the scan; measured 2026-10-21 on SRM 660c, FAP, cpd-1a and 11-BM NAC: fails on FAP (0.124 sigma at "
                   "129.98 deg, 0.016 esd) and cpd-1a (0.119 sigma, 0.103 esd on fluorite lor_strain), "
@@ -11019,7 +11028,6 @@ ROWS: tuple[Row, ...] = (
         grounds=("Rare feature: gates the moment hold and turn, kept at the measured value and "
                  "untested beyond its one real family (B2, ruled 2026-10-19)."),
         approved="2026-10-19"),
-    Row("rietx.refine.PAWLEY_UNRESOLVED_REL", "constant", value=0.3),
     Row("rietx.refine.RESONANT_ABSORBER_SEVERE_BARN", "constant", tier=1, value=1000.0,
         evidence=("arithmetic: names a set of natural elements in the shipped table and measures "
                   "nothing; among the resonant absorbers the element cross-sections jump from Yb's "
@@ -15056,7 +15064,6 @@ ROWS: tuple[Row, ...] = (
                   '(readers.py:268-273)')),
     Row("PAWLEY_OFF_DATA_RIDGED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence="arithmetic: the one input that measures them, a wider fitted range"),
-    Row("PAWLEY_OVERLAP_UNRESOLVED.suggestion", "suggestion", value=1),
     Row("PEAK_ASYMMETRY_UNMODELLED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=("physics: axial divergence is the odd aberration the picker's profile has "
                   "terms for, and they take the diffractometer's own aperture ratios, a fact "
@@ -15477,8 +15484,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "MOMENT_PAIR_DEGENERATE",
     "PATTERN_DEAD_CHANNELS",
     "PATTERN_DEAD_CHANNELS.suggestion",
-    "PAWLEY_OVERLAP_UNRESOLVED",
-    "PAWLEY_OVERLAP_UNRESOLVED.suggestion",
     "PEAK_ASYMMETRY_UNMODELLED",
     "PEAK_AXIAL_TAIL",
     "PEAK_AXIAL_TAIL.suggestion",
@@ -15583,7 +15588,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.io.projects.fullprof._OCCUPANCY_RTOL",
     "rietx.optimize.identifiability.TOP_CORRELATIONS_K",
     "rietx.refine.MAGNETIC_TICK_PURITY",
-    "rietx.refine.PAWLEY_UNRESOLVED_REL",
     "rietx.report.layer0.LAYER0_MATCH_TOL_DEG",
     "rietx.report.magnetic._MAGNETIC_WIDTH_FLOOR_DEG",
     "rietx.report.satellites._FWHM_FALLBACK_DEG",
@@ -15726,7 +15730,6 @@ RESPONSE_BASELINE: tuple[str, ...] = (
     "PATTERN_X_AXIS_ASSUMED",
     "PATTERN_X_AXIS_IMPLAUSIBLE",
     "PAWLEY_OFF_DATA_RIDGED",
-    "PAWLEY_OVERLAP_UNRESOLVED",
     "PEAK_ASYMMETRY_UNMODELLED",
     "PEAK_AXIAL_TAIL",
     "PEAK_EXPECTED_FALSE_LINES",

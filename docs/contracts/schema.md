@@ -1434,3 +1434,9 @@ Also in 0.64 (WP-1990): ``RefinementResult.stages`` is ``None`` on a history ste
 the GUI drew again.  It was ``[]``, which says no stage ran.  A fit writes the list
 as before, and ``refine.replay`` still returns ``[]``.  An older build refuses a
 result holding the ``None``.
+
+Also in 0.64 (WP-2004): ``RefinementResult.overlap_groups``,
+``PatternResult.overlap_groups`` and ``SeriesEntry.overlap_groups`` are new, each a list
+of ``OverlapGroup`` (``hkl``, ``phase_index``, ``intensity``, ``stderr``) after a Pawley
+fit.  Additive and defaulted to ``None``, the 0.25 → 0.26 rule.  An older build refuses a
+result carrying the key.

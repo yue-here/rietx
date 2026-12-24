@@ -164,8 +164,6 @@ result
 #    [`RESOLUTION_UNCONSTRAINED`](https://rietx.org/docs/stable/reference/diagnostics-refinement.html#resolution-unconstrained) names U, V and W.
 #    It says the peak widths are not quotable until the instrument's own widths are calibrated on a standard.
 #    Notebook 04 does that calibration.
-#    Each [`PAWLEY_OVERLAP_UNRESOLVED`](https://rietx.org/docs/stable/reference/diagnostics-refinement.html#pawley-overlap-unresolved) row names reflections that lie too close together to split.
-#    Their summed intensity is measured, and its share among them is not.
 # 3. The agreement indices come last. Rwp compares two fits of the same data over the same channels, and says little on its own.
 #
 # The table under the summary is [every refined parameter](https://rietx.org/docs/stable/reference/parameter-table.html#refined-rows) with its esd.

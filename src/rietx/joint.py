@@ -178,10 +178,10 @@ from .refine import (
     _occupancy_flag_diagnostics,
     _onto_flat_meridian,
     _origin_diagnostics,
+    _overlap_group_rows,
     _parameter_row,
     _parent_strain_held_diagnostics,
     _pawley_off_data_diagnostics,
-    _pawley_unresolved_diagnostics,
     _peak_columns_flat_at_answer,
     _peak_only_instrument_path,
     _phase_agreement,
@@ -572,9 +572,6 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
                 "are the fit's declarations, read off every stage's "
                 "blocked_by_hold under joint names; the floating-origin hold "
                 "is left to _origin_diagnostics, as the single fit leaves it"),
-    "_pawley_unresolved_diagnostics": (
-        (PATTERN,), "each pattern keeps its own Pawley intensity block "
-                      "and overlap groups (WP-2104)"),
     "_pawley_off_data_diagnostics": (
         (PATTERN,), "a reflection is off one pattern's fitted range, and "
                       "the ridge is that pattern's restraint (WP-2104)"),
@@ -3936,9 +3933,8 @@ class JointRefinement:
                         model.peak_component_prefixes()).items()})
             diags.extend(qpa_diags)
             if model.mode == "pawley":
-                # this pattern's intensity block, its overlap groups and its
-                # ridge (WP-2104): the single fit's two findings, per pattern
-                diags.extend(_pawley_unresolved_diagnostics(model, struct))
+                # this pattern's intensity block and its ridge (WP-2104): the
+                # single fit's finding, per pattern
                 diags.extend(_pawley_off_data_diagnostics(model, struct))
             # specimen absorption, per pattern — each may sit at its own
             # wavelength and geometry, hence its own µR/µt.  The record goes on
@@ -4045,6 +4041,7 @@ class JointRefinement:
                 roughness_intensity_decrease=_roughness_intensity_decrease(model, values),
                 low_angle_residual=_low_angle_residual(
                     model, values, y_calc, stats, ticks, tick_support),
+                overlap_groups=_overlap_group_rows(model),
                 # per pattern, like the QPA and the absorption record above:
                 # the partition is of *this* pattern's counts, so a joint fit
                 # has one structure R per pattern, not a pooled one

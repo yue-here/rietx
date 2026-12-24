@@ -152,6 +152,30 @@ Read R<sub>B</sub> beside the phase's weight fraction, and treat a trace phase's
 Both indices are absent, an empty list, for a Le Bail or Pawley fit.
 There the intensities are the fit, so the partition would be compared against itself.
 
+## Overlapping reflections of a Pawley fit
+
+A Pawley fit refines one intensity per reflection.
+Where reflections overlap, the data fix their summed intensity better than how it divides among them.
+`RefinementResult.overlap_groups` lists every group of reflections whose neighbours lie within half a peak width of each other, one `OverlapGroup` each.
+
+| Field | Holds |
+|---|---|
+| `OverlapGroup.hkl` | the reflections, one `[h, k, l]` each, or `[h, k, l, m]` for a satellite |
+| `OverlapGroup.phase_index` | which phase each belongs to, paired by index |
+| `OverlapGroup.intensity` | their summed intensity |
+| `OverlapGroup.stderr` | the esd of that sum, or `None` where the data do not determine it |
+
+The esd of the sum goes through the whole covariance.
+The members are negatively correlated, so their own esds added in quadrature overstate it.
+Whether a member's own intensity is good enough is for you to judge from its esd, in `ReflectionState.stderr`.
+A sum over two phases belongs to neither phase alone.
+
+Reflections whose d-spacings agree in every cell of the space group, such as cubic (3 3 3) and (5 1 1), are refined as one intensity.
+They are in `ReflectionState.merged_groups`, and in this list only where another reflection lies beside them.
+
+The list is empty where no reflections overlap, and `None` outside a Pawley fit.
+A joint fit has one list per pattern, on `PatternResult.overlap_groups`.
+
 ## Observation count
 
 `Statistics.n_points` is the N the least-squares algorithm uses, and it is not the number of observations the pattern holds.

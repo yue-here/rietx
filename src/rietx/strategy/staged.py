@@ -1514,13 +1514,14 @@ PLAN_INFO: dict[str, PlanInfo] = {
         description=(
             "The same order as the Le Bail plan. The per-hkl intensities "
             "refine inside the least squares, so they carry esds. No "
-            "restraint splits an overlapped group: the plan flags it, and "
-            "its members' esds say the data cannot split it."),
+            "restraint splits an overlapped group, and its members' esds say "
+            "how well the data split it."),
         modes=("pawley",),
         when_to_use=(
             "Intensities that need uncertainties, for structure solution or a "
-            "peak-shape study. Read `PAWLEY_OVERLAP_UNRESOLVED` before using "
-            "an intensity from an overlapped group."),
+            "peak-shape study. `RefinementResult.overlap_groups` lists the "
+            "reflections too close to measure apart, with each group's summed "
+            "intensity and its esd."),
     ),
     "magnetic_width": PlanInfo(
         title="Magnetic broadening (three steps)",
@@ -3313,7 +3314,7 @@ def outcome_discarded_directions(outcome, free: list[str],
     and the missing esds name one set.  The test ran on the matrix the
     covariance cut, a Pawley intensity block and a joint fit's penalty rows
     included.  Only table paths are named: a touched intensity has no path,
-    and its own reports are ``PAWLEY_OVERLAP_UNRESOLVED`` and the off-data
+    and is read from ``RefinementResult.overlap_groups`` and the off-data
     note.  An outcome without the record (a chart matrix moved its columns)
     is read off its Jacobian as before, which a Pawley solve's omits.
     """

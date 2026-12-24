@@ -128,9 +128,24 @@ def test_intensities_the_restraint_set_are_named_after_a_move():
     fit = ref.fit(data, mode="pawley", plan="pawley_default")
     codes = _codes(fit)
     assert "PAWLEY_OFF_DATA_RIDGED" in codes
-    again = _codes(_redrawn(ref, data, ref._head_id))
-    for code in ("PAWLEY_OFF_DATA_RIDGED", "PAWLEY_OVERLAP_UNRESOLVED"):
-        assert again.get(code) == codes.get(code), code
+    redrawn = _redrawn(ref, data, ref._head_id)
+    assert _codes(redrawn)["PAWLEY_OFF_DATA_RIDGED"] == codes["PAWLEY_OFF_DATA_RIDGED"]
+
+
+def test_overlapping_groups_are_listed_after_a_move():
+    """The esd of a group's sum is on no step (WP-2004), so a step drawn again
+    computes it from the covariance at the step's own values."""
+    from tests.test_pawley import _ortho_pair_pattern
+
+    data, models = _ortho_pair_pattern()
+    ref = rx.Refinement(*models())
+    fit = ref.fit(data, mode="pawley", plan="mccusker_default")
+    assert fit.overlap_groups
+    again = _redrawn(ref, data, ref._head_id)
+    assert again.overlap_groups == [
+        g.model_copy(update={"intensity": pytest.approx(g.intensity),
+                             "stderr": pytest.approx(g.stderr, rel=1e-3)})
+        for g in fit.overlap_groups]
 
 
 def test_a_phase_held_as_unseen_stays_unseen_on_the_step():

@@ -1522,6 +1522,8 @@ def _entry_from_result(index: int, label: str, x: float | None,
         air_scatter_chi2_share=result.air_scatter_chi2_share,
         roughness_intensity_decrease=result.roughness_intensity_decrease,
         low_angle_residual=copied(result.low_angle_residual),
+        overlap_groups=(None if result.overlap_groups is None else
+                        [copied(g) for g in result.overlap_groups]),
         diagnostics=list(result.diagnostics),
         n_iterations=sum(s.n_iterations for s in result.stages),
         node_id=result.node_id, tree_id=result.tree_id)
