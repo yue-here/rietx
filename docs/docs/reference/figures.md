@@ -13,7 +13,11 @@ Every figure function in `rietx.viz` takes these keywords, and each means the sa
 | Keyword | Default | Effect |
 |---|---|---|
 | `path` | `None` | writes the figure to that file as well, in the format the suffix names |
+| `style` | `"light"` | `"dark"` for a figure going onto a dark page |
 | `title` | `None` | adds your words above the figure, and removes nothing rietx wrote |
+| `figsize` | `None` | the page, `(width, height)` in inches; `None` is the figure's own page |
+| `font_size` | 11 | moves all the type |
+| `dpi` | 300 on `plot_result` and `plot_pattern`, 140 on `plot_for_vlm`, 150 on the rest | the pixels per inch of a PNG |
 | `annotate` | `True` | `False` leaves out the text rietx writes about the result; axis labels, tick labels, legends and colour bars stay |
 
 What `annotate=False` leaves out:
@@ -31,7 +35,14 @@ What `annotate=False` leaves out:
 
 `plot_indexing` draws up to three figures, so `path="nac.png"` writes `nac_peaks.png`, `nac_candidates.png` and `nac_validation.png`.
 `plot_for_vlm` writes PNG only.
-`render_structure` returns an image, and takes no `title=`.
+
+`plot_result`, `plot_pattern` and `plot_strain_surface` draw all their type at `font_size`.
+The others draw 7 to 10 pt type when you set nothing, and `font_size=` moves it in proportion, so `font_size=22` doubles it.
+On a page you set, a long line wraps to stay on it, and the rows of `plot_candidates` make room for theirs.
+The names in the margin of `plot_result` and `plot_pattern` can still run past the page, and the file is then wider than `figsize` says.
+
+`render_structure` returns an image, so `size=` in pixels is its page, and `background=` its ground.
+It takes `path`, `dpi` and `annotate` of the keywords above, and its `dpi=`, unset by default, only records a printed size in the file.
 
 ## The fit figure
 

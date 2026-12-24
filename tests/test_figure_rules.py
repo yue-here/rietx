@@ -74,13 +74,6 @@ _ASKED = "waits for Yue's answer to question {} of the review page (yue-here/rie
 WAITING = {
     ("render_structure", "style"): _ASKED.format(3),
     ("render_structure", "title"): _ASKED.format(4),
-    ("plot_for_vlm", "style"): _NOT_BUILT,
-    **{(f, "figsize"): _NOT_BUILT for f in (
-        "plot_strain_surface", "plot_trajectory", "plot_peak_list",
-        "plot_candidates", "plot_validation", "plot_indexing", "plot_for_vlm")},
-    **{(f, "font_size"): _NOT_BUILT for f in (
-        "plot_trajectory", "plot_peak_list", "plot_candidates",
-        "plot_validation", "plot_indexing", "plot_for_vlm")},
     **{(f, "ax"): _NOT_BUILT for f in ONE_PANEL},
 }
 
@@ -343,7 +336,8 @@ def _figsize(name, draw, tmp_path):
             assert box.x0 >= -0.02 and box.y0 >= -0.02 and box.x1 <= 7.02 and box.y1 <= 6.52
 
 
-def _sizes(out) -> dict[str, float]:
+def _sizes(out) -> dict[tuple[str, str], set[float]]:
+    """The type sizes each text is drawn in, a tick number's once a panel."""
     from matplotlib.text import Text
 
     got = {}
@@ -352,7 +346,7 @@ def _sizes(out) -> dict[str, float]:
         for t in fig.findobj(Text):
             words = re.sub(r"\s+", " ", t.get_text()).strip()
             if t.get_visible() and words:
-                got[key, words] = t.get_fontsize()
+                got.setdefault((key, words), set()).add(t.get_fontsize())
     return got
 
 
@@ -362,7 +356,7 @@ def _font_size(name, draw, tmp_path):
     shared = small.keys() & large.keys()
     assert len(shared) >= 0.5 * len(small)
     for words in shared:
-        assert large[words] == pytest.approx(1.5 * small[words]), words
+        assert large[words] <= {1.5 * size for size in small[words]}, words
 
 
 def _dpi(name, draw, tmp_path):
@@ -433,7 +427,7 @@ def test_every_figure_has_one_default_resolution():
                           "plot_validation", "plot_indexing", "plot_for_vlm") else [])
     for n in DRAW if n != "render_structure"])
 def test_the_default_type_is_the_size_font_size_says(drawn, name):
-    assert set(_sizes(DRAW[name](drawn)).values()) == {SHARED["font_size"]}
+    assert set().union(*_sizes(DRAW[name](drawn)).values()) == {SHARED["font_size"]}
 
 
 # -- the caller's own axes ---------------------------------------------------

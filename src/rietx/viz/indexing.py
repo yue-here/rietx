@@ -35,7 +35,15 @@ import numpy as np
 
 from ..schemas.indexing import _MODE_NAMES
 from ..schemas.results import require_two_theta_grid
-from .plots import PALETTES, _check_annotate, _headed, _palette
+from .plots import (
+    BASE,
+    PALETTES,
+    _check_annotate,
+    _fit_to_page,
+    _headed,
+    _palette,
+    _wrapped,
+)
 
 # The roles, in PALETTES per ground: ``index_obs`` and ``index_calc`` for
 # observed data and the calculated model, ``index_bkg`` and ``index_diff`` for
@@ -52,10 +60,10 @@ from .plots import PALETTES, _check_annotate, _headed, _palette
 CANDIDATE_COLORS = tuple(PALETTES["light"]["candidate"])
 
 
-def _context(plt, style: str):
-    """:func:`rietx.viz.plots._ground_context`: the dark ground, or nothing."""
+def _context(plt, style: str, font_size: float):
+    """:func:`rietx.viz.plots._ground_context`: the ground and the type."""
     from .plots import _ground_context
-    return _ground_context(plt, style)
+    return _ground_context(plt, style, font_size)
 
 
 def _pyplot():
@@ -96,8 +104,9 @@ def _two_theta_of_q(q: np.ndarray, wavelength: float) -> np.ndarray:
 
 
 def plot_peak_list(peaks, data=None, *, path: str | Path | None = None,
-                   dpi: int = 150, title: str | None = None, style: str = "light",
-                   annotate: bool = True):
+                   style: str = "light", title: str | None = None,
+                   figsize: tuple[float, float] | None = None,
+                   font_size: float = BASE, dpi: int = 150, annotate: bool = True):
     """The picked lines over the pattern they came from — the search's real input.
 
     ``data`` is optional: with a
@@ -116,7 +125,9 @@ def plot_peak_list(peaks, data=None, *, path: str | Path | None = None,
     leaves the line out.
 
     ``style="dark"`` draws on the dark page's ground in the dark palette, as
-    :func:`~rietx.viz.plots.plot_result`'s does.
+    :func:`~rietx.viz.plots.plot_result`'s does.  ``figsize`` is the page in
+    inches, 11 by 4.5 when not given.  ``font_size`` moves all the type in
+    proportion.  At its default this figure draws 8 to 10 pt.
     """
     from ..schemas.pattern import require_two_theta
 
@@ -137,8 +148,10 @@ def plot_peak_list(peaks, data=None, *, path: str | Path | None = None,
     # pixel on any list worth indexing (0.03° against a 70° axis), and a mark the
     # legend promises but the eye cannot find is worse than a number
     median_sigma = float(np.median(esd)) if len(esd) else float("nan")
-    with _context(plt, style):
-        fig, ax = plt.subplots(figsize=(11, 4.5), dpi=dpi, FigureClass=_figure_class())
+    scale = font_size / BASE
+    with _context(plt, style, font_size):
+        fig, ax = plt.subplots(figsize=figsize or (11, 4.5), dpi=dpi,
+                               FigureClass=_figure_class())
         if data is not None:
             x = np.asarray(data.two_theta, dtype=np.float64)
             y = np.asarray(data.intensity, dtype=np.float64)
@@ -162,21 +175,58 @@ def plot_peak_list(peaks, data=None, *, path: str | Path | None = None,
         ax.axhline(0.0, lw=0.4, color=hue["zero"], zorder=0)
         ax.set_xlabel(r"2$\theta$ (deg)")
         ax.set_ylabel("intensity")
-        ax.set_title(_headed(title, annotate and (
+        head = ax.set_title(_headed(title, annotate and (
             f"{len(usable)} usable lines, source={peaks.source}, "
             rf"$\lambda$={peaks.wavelength:.5f} Å, "
             rf"median $\sigma$(2$\theta$)={median_sigma:.4f}°"
-            + (" (assumed, not measured)" if assumed else ""))), fontsize=10)
-        ax.legend(loc="upper right", fontsize=8, frameon=False)
-        fig.tight_layout()
+            + (" (assumed, not measured)" if assumed else ""))), fontsize=10 * scale)
+        ax.legend(loc="upper right", fontsize=8 * scale, frameon=False)
+        if figsize is None and font_size == BASE:
+            fig.tight_layout()
+        else:
+            _fit_to_page(fig, [head])
         if path is not None:
             fig.savefig(path)
     return _handed_back(fig, style)
 
 
-def plot_candidates(candidates: Sequence, peaks, *, path: str | Path | None = None,
-                    n: int = 5, dpi: int = 150, title: str | None = None,
-                    q_match=None, style: str = "light", annotate: bool = True):
+def _row_layout(lines, line: float,
+                height: float) -> tuple[list[float], float, float] | None:
+    """Where :func:`plot_candidates`' rows sit when their sentences wrap.
+
+    A row's ticks reach 0.30 of a unit either side of its height and its words
+    start 0.40 above it, so a unit is the pitch of rows whose words take one
+    line in the 0.30 left between.  ``lines`` counts each row's lines, ``line``
+    is one in inches and ``height`` the panel's.  Returns the rows' heights and
+    the panel's limits, in units, or ``None`` where the words leave a unit
+    shorter than half a line."""
+    words = [(n + 0.3) * line for n in lines]   # and a little air
+
+    def need(unit):
+        return (1.10 * unit + max(0.55 * unit, words[0])
+                + sum(0.70 * unit + max(0.30 * unit, w) for w in words[1:]))
+
+    lo, hi = 0.0, height
+    for _ in range(50):
+        mid = 0.5 * (lo + hi)
+        lo, hi = (mid, hi) if need(mid) < height else (lo, mid)
+    if lo <= 0.5 * line:
+        return None
+    at = [0.0]
+    for w in words[1:]:
+        at.append(at[-1] - 0.70 - max(0.30, w / lo))
+    return at, at[-1] - 0.70, 0.40 + max(0.55, words[0] / lo)
+
+
+#: The panel :func:`plot_candidates` gives one row, in inches a unit, on a page
+#: of its own: what its 11 in page has always given.
+_ROW_IN = 0.5
+
+
+def plot_candidates(candidates: Sequence, peaks, *, n: int = 5, q_match=None,
+                    path: str | Path | None = None, style: str = "light",
+                    title: str | None = None, figsize: tuple[float, float] | None = None,
+                    font_size: float = BASE, dpi: int = 150, annotate: bool = True):
     """Ranked candidates as tick rows against the observed lines.
 
     **The forward and reverse directions are both visible, which is the whole
@@ -211,6 +261,11 @@ def plot_candidates(candidates: Sequence, peaks, *, path: str | Path | None = No
     to read the ticks.  ``annotate=False`` leaves out that line and each row's
     counts, M₂₀ and confidence.  A row's rank, system, centring, a and V stay,
     since they say which cell it is.
+
+    ``figsize`` is the page in inches, 11 wide and 0.62 taller for each row
+    when not given.  ``font_size`` moves all the type in proportion.  At its
+    default this figure draws 7.5 to 10 pt.  On a page or in a type you set, a
+    row's words wrap to the page and the rows make room for them.
     """
     from ..indexing.engines import scored_positions
     from ..indexing.fom import MATCH_SIGMA, match_lines, predicted_lines
@@ -229,18 +284,21 @@ def plot_candidates(candidates: Sequence, peaks, *, path: str | Path | None = No
     tt_lo = float(peaks.two_theta_min)
     tt_hi = float(peaks.two_theta_max)
 
-    with _context(plt, style):
+    scale = font_size / BASE
+    own_page = figsize is None and font_size == BASE
+    with _context(plt, style, font_size):
         fig, (ax, axt) = plt.subplots(
-            2, 1, figsize=(11, 2.2 + 0.62 * len(shown)), dpi=dpi,
+            2, 1, figsize=figsize or (11, 2.2 + 0.62 * len(shown)), dpi=dpi,
             FigureClass=_figure_class(), sharex=True,
             gridspec_kw={"height_ratios": [1.5, 0.55 + 0.42 * len(shown)]})
 
-        scale = float(inten.max()) if len(inten) and inten.max() > 0 else 1.0
-        ax.vlines(tt_obs, 0.0, inten / scale, lw=0.9, color=hue["index_obs"], zorder=2,
+        tallest = float(inten.max()) if len(inten) and inten.max() > 0 else 1.0
+        ax.vlines(tt_obs, 0.0, inten / tallest, lw=0.9, color=hue["index_obs"], zorder=2,
                   label=f"observed ({len(tt_obs)})")
         ax.set_ylabel("rel. intensity")
         ax.set_ylim(0.0, 1.15)
 
+        rows = []
         for row, cand in enumerate(shown):
             colour = (hue["candidate"][row] if row < len(hue["candidate"])
                       else hue["index_diff"])
@@ -262,11 +320,6 @@ def plot_candidates(candidates: Sequence, peaks, *, path: str | Path | None = No
             # and ``PeakList.two_theta_min`` is the first line's own position, so
             # every candidate figure read its first observed line as unindexed.
             inview = tt_pred >= tt_lo
-            y = -float(row)
-            axt.vlines(tt_pred[seen & inview], y - 0.30, y + 0.30, lw=1.0,
-                       color=colour, zorder=3)
-            axt.vlines(tt_pred[~seen & inview], y - 0.18, y + 0.18, lw=0.8,
-                       color=colour, alpha=0.30, zorder=2)
             # **The share is quoted from the panel, not recomputed here.**  The two
             # enumerate over different ranges on purpose — the panel stops at the
             # last *observed* line (``fom.fom_panel``) while the picture must cover
@@ -303,8 +356,43 @@ def plot_candidates(candidates: Sequence, peaks, *, path: str | Path | None = No
                 more = len(caveats) - len(shown_caveats)
                 text = ", ".join(shown_caveats) + (f", +{more} more" if more else "")
                 label += f"  [{conf}" + (f": {text}]" if caveats else "]")
-            axt.text(0.004, y + 0.40, label, fontsize=7.5, color=hue["index_diff"], va="bottom",
-                     transform=axt.get_yaxis_transform())
+            rows.append((colour, tt_pred[seen & inview], tt_pred[~seen & inview], label))
+
+        axt.set_yticks([])
+        axt.set_xlabel(r"2$\theta$ (deg)")
+        axt.set_xlim(tt_lo - 1.0, tt_hi + 1.0)
+        head = ax.set_title(_headed(title, annotate and (
+            "ranked candidates: solid tick = predicted line with an observed line "
+            "under it, faint = predicted and absent")), fontsize=10 * scale)
+        labels = [label for *_, label in rows]
+        size = 7.5 * scale
+        heights = [-float(row) for row in range(len(rows))]
+        bottom, top = -len(rows) + 0.3, 0.95
+        if not own_page:
+            _fit_to_page(fig, [head])
+            labels = [_wrapped(fig, t, size, 0.99 * axt.bbox.width) for t in labels]
+            lines, line = [t.count("\n") + 1 for t in labels], 1.25 * size / 72.0
+            if figsize is None:
+                # the page grows until each row has the panel it always had
+                panels = [a.bbox.height / fig.dpi for a in (ax, axt)]
+                need = _ROW_IN * 0.70 * len(rows) + sum(
+                    max(_ROW_IN * 0.30, (k + 0.3) * line) for k in lines) + 0.65 * _ROW_IN
+                grown = max(0.0, need - panels[1])
+                fig.set_size_inches(11, fig.get_figheight() + grown)
+                ax.get_gridspec().set_height_ratios([panels[0], panels[1] + grown])
+                fig.tight_layout()
+            laid = _row_layout(lines, line, axt.bbox.height / fig.dpi)
+            if laid is None:
+                raise ValueError(
+                    f"figsize={figsize!r} has no room for {len(rows)} rows of {size:.3g} pt "
+                    "type: give a taller page, a smaller font_size=, a smaller n=, or "
+                    "annotate=False")
+            heights, bottom, top = laid
+        for y, (colour, met, unmet, _), label in zip(heights, rows, labels, strict=True):
+            axt.vlines(met, y - 0.30, y + 0.30, lw=1.0, color=colour, zorder=3)
+            axt.vlines(unmet, y - 0.18, y + 0.18, lw=0.8, color=colour, alpha=0.30, zorder=2)
+            axt.text(0.004, y + 0.40, label, fontsize=size, color=hue["index_diff"],
+                     va="bottom", transform=axt.get_yaxis_transform())
 
         # observed lines the best candidate does not claim.  ``scored_positions``
         # is duck-typed on ``shift_template``/``shift_coefficient``, which a
@@ -318,18 +406,12 @@ def plot_candidates(candidates: Sequence, peaks, *, path: str | Path | None = No
         idx, _d = match_lines(q_claim, q_esd, q_pred0, k_sigma=MATCH_SIGMA)
         missed = idx < 0
         if missed.any():
-            ax.vlines(tt_obs[missed], 0.0, inten[missed] / scale, lw=1.4,
+            ax.vlines(tt_obs[missed], 0.0, inten[missed] / tallest, lw=1.4,
                       color=hue["unmatched"], zorder=3,
                       label=f"not indexed by #1 ({int(missed.sum())})")
-        ax.legend(loc="upper right", fontsize=8, frameon=False)
+        ax.legend(loc="upper right", fontsize=8 * scale, frameon=False)
 
-        axt.set_ylim(-len(shown) + 0.3, 0.95)
-        axt.set_yticks([])
-        axt.set_xlabel(r"2$\theta$ (deg)")
-        axt.set_xlim(tt_lo - 1.0, tt_hi + 1.0)
-        ax.set_title(_headed(title, annotate and (
-            "ranked candidates: solid tick = predicted line with an observed line "
-            "under it, faint = predicted and absent")), fontsize=10)
+        axt.set_ylim(bottom, top)
         fig.tight_layout()
         if path is not None:
             fig.savefig(path)
@@ -337,8 +419,9 @@ def plot_candidates(candidates: Sequence, peaks, *, path: str | Path | None = No
 
 
 def plot_validation(validation, result=None, *, path: str | Path | None = None,
-                    dpi: int = 150, title: str | None = None, style: str = "light",
-                    annotate: bool = True):
+                    style: str = "light", title: str | None = None,
+                    figsize: tuple[float, float] | None = None,
+                    font_size: float = BASE, dpi: int = 150, annotate: bool = True):
     """The Pawley validation fit, with both detector lists marked.
 
     ``result`` is the :class:`~rietx.schemas.results.RefinementResult` from
@@ -354,7 +437,10 @@ def plot_validation(validation, result=None, *, path: str | Path | None = None,
 
     ``style="dark"`` draws on the dark page's ground in the dark palette.
     ``title`` goes above the line that gives Rwp, GoF and the absences, and
-    ``annotate=False`` leaves that line out.
+    ``annotate=False`` leaves that line out.  ``figsize`` is the page in
+    inches, 11 by 6.4 when not given, or 11 by 3.2 without a ``result``.
+    ``font_size`` moves all the type in proportion.  At its default this figure
+    draws 8 to 10 pt.
     """
     hue = _palette(style)
     _check_annotate(annotate)
@@ -366,9 +452,12 @@ def plot_validation(validation, result=None, *, path: str | Path | None = None,
     unmatched = np.asarray(validation.unmatched_observed_two_theta or [],
                            dtype=np.float64)
 
+    scale = font_size / BASE
+    own_page = figsize is None and font_size == BASE
     if result is None:
-        with _context(plt, style):
-            fig, ax = plt.subplots(figsize=(11, 3.2), dpi=dpi, FigureClass=_figure_class())
+        with _context(plt, style, font_size):
+            fig, ax = plt.subplots(figsize=figsize or (11, 3.2), dpi=dpi,
+                                   FigureClass=_figure_class())
             ax.vlines(absent, 0.0, 1.0, lw=1.0, color=hue["absent"],
                       label=("predicted but absent ("
                              + ("not screened" if _screen_declined(validation)
@@ -382,10 +471,13 @@ def plot_validation(validation, result=None, *, path: str | Path | None = None,
                                       validation.unmatched_observed) + ")"))
             ax.set_yticks([])
             ax.set_xlabel(r"2$\theta$ (deg)")
-            ax.legend(loc="upper right", fontsize=8, frameon=False)
-            ax.set_title(_headed(title, annotate and _validation_title(validation)),
-                         fontsize=10)
-            fig.tight_layout()
+            ax.legend(loc="upper right", fontsize=8 * scale, frameon=False)
+            head = ax.set_title(_headed(title, annotate and _validation_title(validation)),
+                                fontsize=10 * scale)
+            if own_page:
+                fig.tight_layout()
+            else:
+                _fit_to_page(fig, [head])
             if path is not None:
                 fig.savefig(path)
         return _handed_back(fig, style)
@@ -394,9 +486,9 @@ def plot_validation(validation, result=None, *, path: str | Path | None = None,
     y_obs = np.asarray(result.y_obs)
     y_calc = np.asarray(result.y_calc)
     y_bkg = np.asarray(result.y_background)
-    with _context(plt, style):
+    with _context(plt, style, font_size):
         fig, (ax, axd) = plt.subplots(
-            2, 1, figsize=(11, 6.4), dpi=dpi, FigureClass=_figure_class(), sharex=True,
+            2, 1, figsize=figsize or (11, 6.4), dpi=dpi, FigureClass=_figure_class(), sharex=True,
             gridspec_kw={"height_ratios": [3, 1]})
         ax.plot(tt, y_obs, ".", ms=2.0, color=hue["index_obs"], label="observed", zorder=2)
         ax.plot(tt, y_calc, "-", lw=1.0, color=hue["index_calc"],
@@ -413,15 +505,18 @@ def plot_validation(validation, result=None, *, path: str | Path | None = None,
             ax.plot([], [], ls=":", lw=0.8, color=hue["unmatched"],
                     label=f"unmatched observed ({len(unmatched)})")
         ax.set_ylabel("intensity")
-        ax.legend(loc="upper right", fontsize=8, frameon=False)
-        ax.set_title(_headed(title, annotate and _validation_title(validation)),
-                     fontsize=10)
+        ax.legend(loc="upper right", fontsize=8 * scale, frameon=False)
+        head = ax.set_title(_headed(title, annotate and _validation_title(validation)),
+                            fontsize=10 * scale)
 
         axd.plot(tt, (y_obs - y_calc) / result.sig(), "-", lw=0.6, color=hue["index_diff"])
         axd.axhspan(-3, 3, color=hue["band"], alpha=0.15, lw=0)
         axd.set_ylabel(r"$\Delta/\sigma$")
         axd.set_xlabel(r"2$\theta$ (deg)")
-        fig.tight_layout()
+        if own_page:
+            fig.tight_layout()
+        else:
+            _fit_to_page(fig, [head])
         if path is not None:
             fig.savefig(path)
     return _handed_back(fig, style)
@@ -455,9 +550,9 @@ def _window_from_result(result, peaks) -> np.ndarray:
 
 def plot_indexing(result, peaks, *, data=None, instrument=None,
                   candidate: int = 0, n: int = 5, validation=None,
-                  path: str | Path | None = None, dpi: int = 150,
-                  style: str = "light", title: str | None = None,
-                  annotate: bool = True):
+                  path: str | Path | None = None, style: str = "light",
+                  title: str | None = None, figsize: tuple[float, float] | None = None,
+                  font_size: float = BASE, dpi: int = 150, annotate: bool = True):
     """The whole visual check, as a function of (result, pattern) — WP-1043.
 
     The user's design call made the picture part of the deliverable: one
@@ -484,8 +579,9 @@ def plot_indexing(result, peaks, *, data=None, instrument=None,
     ``path`` names up to three files, each with its figure's name before the
     suffix: ``path="nac.png"`` writes ``nac_peaks.png``, ``nac_candidates.png``
     and ``nac_validation.png``.  The suffix picks the format, and a name
-    without one writes PNG.  ``title`` goes above each figure's own line, and
-    ``annotate=False`` leaves those lines out, as on each function.  Figures are returned open either way, and closing them is the caller's.
+    without one writes PNG.  ``style``, ``title``, ``figsize``, ``font_size``,
+    ``dpi`` and ``annotate`` go to each figure, so ``title`` is written on all
+    of them and ``figsize`` is each one's page.  Figures are returned open either way, and closing them is the caller's.
     They stay with pyplot even in a notebook, unlike a single figure: the
     dict prints as text, so the inline backend draws each one as the cell
     ends, with its dark copy beside it.  ``style`` draws all three figures, as
@@ -502,14 +598,14 @@ def plot_indexing(result, peaks, *, data=None, instrument=None,
     try:
         figures = _compose_indexing(result, peaks, data=data, instrument=instrument,
                                     candidate=candidate, n=n, validation=validation,
-                                    dpi=dpi, style=style, title=title,
-                                    annotate=annotate)
+                                    style=style, title=title, figsize=figsize,
+                                    font_size=font_size, dpi=dpi, annotate=annotate)
     finally:
         _COMPOSING.reset(token)
     if path is not None:
         # under the style, as each function's own save is: outside it a
         # caller's ``savefig.facecolor`` would frame a dark figure in white
-        with _context(_pyplot(), style):
+        with _context(_pyplot(), style, font_size):
             for name, fig in figures.items():
                 stem, suffix = _stem_and_suffix(path, fig)
                 fig.savefig(f"{stem}_{name}{suffix}")
