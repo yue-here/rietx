@@ -14,9 +14,9 @@ Gauss-Newton step to where their columns vanish, Δχ² there with the other
 columns refitted by one linear step, against the χ̄² cut for that many
 one-sided directions.  A set that passes leaves the covariance.  The fixtures
 are ``test_magnetic_solve``'s two-site set simulated with Poisson noise, about
-3.4 s a fit, and about 15× that with the automatic profile interval of each
-angle left out (52.1 s for ``_fit(0.0, seed=4)``; Linux x86-64, WP-2019).  So
-``_fit`` computes the interval only for the rows that read it.
+3.4 s a fit, and several times that with the automatic profile interval of
+each site's modulus (56 refits for ``_fit(0.0, seed=4)``, WP-2354).  So
+``_fit`` computes the intervals only for the rows that read them.
 """
 from __future__ import annotations
 
@@ -67,8 +67,8 @@ def _fit(tilt: float, *, two: bool = True, start_tilt: float | None = None,
          seed: int | None = None, intervals: bool = False):
     """Mn1 at 3.5 μ_B tilted ``tilt`` from **a**, Mn2 at 0.7 along **a**.
 
-    ``intervals=True`` keeps the profile interval the fit computes for each
-    angle it leaves out (WP-2002).  Off by default, as on a package trial,
+    ``intervals=True`` keeps the profile interval the fit computes for the
+    modulus beside each angle it leaves out (WP-2060).  Off by default, as on a package trial,
     because it is most of a fit's cost here and only the rows that read it
     pay for it (WP-2019).
     """
@@ -133,7 +133,7 @@ def test_a_stop_beside_the_symmetry_direction_leaves_the_angles_out():
     cut makes at 5 % (WP-1929 measured 3 of 48), so the seed is chosen for a
     low statistic and only the verdict is pinned.
     """
-    ref, _data, result = _fit(0.0, seed=4, intervals=True)
+    ref, data, result = _fit(0.0, seed=4, intervals=True)
     stage = result.stages[-1]
     (only,) = stage.moment_angle_tests
     assert only.paths == ANGLES and only.reached and only.zeroed
@@ -152,10 +152,15 @@ def test_a_stop_beside_the_symmetry_direction_leaves_the_angles_out():
                   if d.code == "MOMENT_ANGLE_STATIONARY"]
     assert finding.where == ANGLES and finding.value == only.statistic
     assert "RefinedParameter.interval" in finding.suggestion
-    # each angle's interval, computed by the fit, includes the direction
-    assert all(rows[p].interval.lower <= only.stationary_at[p] <= rows[p].interval.upper
-               for p in ANGLES)
-    assert finding.message.count("includes the direction") == len(ANGLES)
+    # no angle carries an interval, and the finding names the call that
+    # computes one (WP-2354, ruled by Mike on #1075)
+    assert all(rows[p].interval is None for p in ANGLES)
+    assert (f"No profile interval was computed for {', '.join(ANGLES)}. On a single "
+            f"fit, Refinement.profile_interval(data, path) computes one.") in finding.message
+    # asked for, each includes the direction
+    for path in ANGLES:
+        iv = ref.profile_interval(data, path)
+        assert iv.lower <= only.stationary_at[path] <= iv.upper
     # and each site's modulus carries its interval beside the esd it keeps
     # (WP-2060, ruled by Mike on #1075): both cover the truth here, 3.5 and
     # 0.7 μ_B, and the finding quotes them rather than the esds
@@ -303,59 +308,61 @@ def test_an_angle_without_an_esd_still_has_a_profile_interval(nudge):
     width = interval.upper - interval.lower
     assert abs(interval.upper + interval.lower) < 0.05 * width
     assert interval.lower < interval.value < interval.upper
-    # the fit's own interval (WP-2002) is this one: the same refits, on a copy
-    auto = _rows(result)[azimuth].interval
-    assert (auto.lower, auto.upper) == (interval.lower, interval.upper)
+    # the call answers and writes nothing: the row stays blank (WP-2354)
+    assert _rows(result)[azimuth].interval is None
 
 
-def test_a_left_out_angle_carries_its_interval_and_the_history_gains_no_node():
-    """WP-2002, B2 option 2: the angle's profile interval in place of its esd.
+def test_a_left_out_angle_gets_its_interval_on_request_and_the_history_gains_no_node():
+    """The modulus's profile interval is automatic, an angle's is opt-in.
 
-    The one-site set leaves both of Mn1's angles out of the covariance.  The
-    fit computes each one's profile interval and stores it on the row, whose
-    ``stderr`` stays ``None``.  Each interval includes the direction where its
-    column vanishes, and the finding says so.  Measured: 24 refits an angle,
-    2.6 s beside a 0.18 s fit (macOS arm64).
+    Ruled by Mike on #1075 (2026-12-10, WP-2354), over WP-2002's B2 option 2,
+    which ran both.  The one-site set leaves both of Mn1's angles out of the
+    covariance.  Their rows read ``None`` for ``stderr`` and ``interval``, a
+    blank and not a wrong number, and the finding names the call.  Asked for,
+    each interval includes the direction where its column vanishes.  Measured:
+    the fit runs 29 refits after its answer, the modulus's, where it ran 88.
 
-    The refits run on a copy of the models, so the caller's tree holds exactly
-    the nodes the same fit holds with the intervals off, HEAD on the result's
-    own node.  Every other row, and every row of the fit with them off, has
+    The modulus's refits run on a copy of the models, so the caller's tree
+    holds exactly the nodes the same fit holds with the intervals off, HEAD on
+    the result's own node.  Every row of the fit with them off has
     ``interval`` ``None``.
     """
-    ref, _data, result = _fit(0.0, two=False, seed=2, start_tilt=0.04, intervals=True)
+    ref, data, result = _fit(0.0, two=False, seed=2, start_tilt=0.04, intervals=True)
     off_ref, _data, off = _fit(0.0, two=False, seed=2, start_tilt=0.04,
                                intervals=False)
     (passed,) = [t for t in result.stages[-1].moment_angle_tests if t.zeroed]
     assert passed.paths == [f"{MN1}.dof1", f"{MN1}.dof2"]
     rows = _rows(result)
-    for path in passed.paths:
-        row = rows[path]
-        assert row.stderr is None and row.interval is not None
-        iv = row.interval
-        assert iv.path == path and iv.stderr is None and not iv.one_sided
-        assert iv.lower_stop == iv.upper_stop == "threshold"
-        assert iv.lower <= passed.stationary_at[path] <= iv.upper
-        assert all(p.node_id is None for p in iv.points)
-    # the site's modulus too (WP-2060), and no other row
+    # the site's modulus (WP-2060), and no other row
     modulus = f"{MN1}.dof0"
     assert rows[modulus].interval.lower < rows[modulus].value < rows[modulus].interval.upper
-    assert all(r.interval is None for r in result.parameters
-               if r.path not in [*passed.paths, modulus])
+    assert all(p.node_id is None for p in rows[modulus].interval.points)
+    assert all(r.interval is None for r in result.parameters if r.path != modulus)
     assert all(r.interval is None for r in off.parameters)
     # nothing else the fit returns moved
     assert [(r.path, r.value, r.stderr) for r in result.parameters] == [
         (r.path, r.value, r.stderr) for r in off.parameters]
     (finding,) = [d for d in result.diagnostics
                   if d.code == "MOMENT_ANGLE_STATIONARY"]
-    assert finding.message.count("includes the direction") == 2
+    pointer = "On a single fit, Refinement.profile_interval(data, path) computes one."
+    angles = ", ".join(passed.paths)
+    assert f"No profile interval was computed for {angles}. {pointer}" in finding.message
     (plain,) = [d for d in off.diagnostics if d.code == "MOMENT_ANGLE_STATIONARY"]
-    assert "No profile interval was computed" in plain.message
+    assert (f"No profile interval was computed for {angles}, {modulus}. {pointer}"
+            in plain.message)
     # the history a plain fit leaves, node for node
     tree, off_tree = ref.history, off_ref.history
     assert len(tree) == len(off_tree)
     assert tree.head == result.node_id
     assert [(n.action.kind, n.action.name) for n in tree.lineage(tree.head)] == [
         (n.action.kind, n.action.name) for n in off_tree.lineage(off_tree.head)]
+    # the call the finding names, taken for each angle
+    for path in passed.paths:
+        assert rows[path].stderr is None
+        iv = ref.profile_interval(data, path)
+        assert iv.path == path and iv.stderr is None and not iv.one_sided
+        assert iv.lower_stop == iv.upper_stop == "threshold"
+        assert iv.lower <= passed.stationary_at[path] <= iv.upper
 
 
 def test_the_joint_path_runs_the_same_test():
@@ -455,14 +462,12 @@ def test_a_chain_pays_the_interval_once_a_pattern_on_the_attempt_it_keeps(
     """A rung the ladder discards pays no profile interval (WP-2003, X10).
 
     Every rung and every verify refit was a plain ``Refinement``, so each paid
-    the moment angles' interval, 20-32 refits an angle, on a result the chain
-    then threw away.  ``_fit_one`` now declines it and the chain hands the
+    the automatic intervals' refits on a result the chain then threw away.  ``_fit_one`` now declines it and the chain hands the
     attempt it keeps to the same ``attach_stationary_intervals`` a plain fit
     calls.  A fence of 1e-6 sends pattern 1 up all three rungs, and the
     interval is still asked for twice, once a pattern, each time of the fit
     the entry reports.  Stubbed: the interval itself is
-    ``test_a_left_out_angle_carries_its_interval_and_the_history_gains_no_node``'s,
-    and run for real it is 60 s of this test's 70.
+    ``test_a_left_out_angle_gets_its_interval_on_request_and_the_history_gains_no_node``'s.
     """
     import rietx.sequential as seq
 
@@ -492,7 +497,7 @@ def test_a_chain_pays_the_interval_once_a_pattern_on_the_attempt_it_keeps(
     assert series[1].rungs_tried == ["warm", "warm_staged", "cold"]
     assert by_a_fit == []
     assert [r.statistics.rwp for r in asked] == [e.statistics.rwp for e in series]
-    # and each kept attempt has angles left out for the interval to be about
+    # and each kept attempt has angles left out, so a modulus to profile
     assert all(any(t.zeroed for t in r.stages[-1].moment_angle_tests) for r in asked)
 
 
@@ -572,7 +577,8 @@ def test_a_flagged_modulus_is_quoted_by_its_interval_and_the_drop_under_the_cut(
     assert "No profile interval was computed" not in message
     assert message.count("includes the direction") == 2
     assert "along that direction" not in finding.suggestion
-    assert "moduli by its interval" in finding.suggestion
+    assert "moduli by its profile interval" in finding.suggestion
+    assert "Refinement.profile_interval(data, path)" in finding.suggestion
 
 
 def test_a_withheld_modulus_gets_the_lowest_point_and_the_pointer_never_the_esd():
@@ -644,8 +650,8 @@ def test_the_fit_profiles_each_flagged_modulus_and_withholds_on_a_full_cut(monke
     Mn2 simulated with no moment: seed 0 ends with Mn1's and Mn2's polar
     angles left out and Mn2 unsupported (0.085 ± 0.038 μ_B; macOS arm64),
     each azimuth kept with an esd.  ``attach_stationary_intervals`` profiles
-    the two angles and both moduli and nothing else (condition 4's hook, on
-    the flagged sites only).  A modulus profile that dropped a full cut is
+    both moduli and nothing else (condition 4's hook, on the flagged sites
+    only; these angles are the caller's to ask for, WP-2354).  A modulus profile that dropped a full cut is
     withheld: its row keeps ``interval`` ``None`` and its esd, and the
     finding gives the lowest point.
     """
@@ -678,7 +684,7 @@ def test_the_fit_profiles_each_flagged_modulus_and_withholds_on_a_full_cut(monke
     monkeypatch.setattr(pi, "profile_interval", stub)
     stderr = {r.path: r.stderr for r in result.parameters}
     pi.attach_stationary_intervals(ref, data)
-    assert asked == [(p, False) for p in [*SITE_ANGLES, m1, m2]]
+    assert asked == [(p, False) for p in [m1, m2]]
     rows = _rows(result)
     assert rows[m1].interval is not None and rows[m2].interval is None
     assert {r.path: r.stderr for r in result.parameters} == stderr

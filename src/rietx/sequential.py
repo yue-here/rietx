@@ -230,6 +230,7 @@ from .refine import (
     _judge_magnetic_reach,
     _magnetic_statement,
     _refined_state,
+    _refuse_without_atoms,
     _refuse_without_phases,
     _utcnow,
 )
@@ -261,7 +262,7 @@ from .schemas.structure import (
     Structure,
     repeated_labels,
 )
-from .strategy.calibration import check_calibrant, settle_wavelength
+from .strategy.calibration import settle_wavelength
 from .strategy.parameter_interval import attach_stationary_intervals
 from .strategy.refit import (
     RETIRED_FIT_KEYWORDS,
@@ -300,14 +301,9 @@ NOISE_FLOOR_REL = 1e-9
 #: how the package *measured* a pattern rather than about the model, so a count
 #: of them across the series says nothing about the series.  The rule for a
 #: member: the code would read the same on a series whose model is right.
-#: ``FROZEN_COMPILE_STALE`` (#272) says a result was measured on a fresh
-#: compile whose χ² sits a fraction from the frozen one; a chain whose every
-#: last stage moves the zero and the widths fires it on every pattern (the QPA
-#: round-robin sample-1 chain, 1.3-2.1e-2), and promoting it would turn a
-#: statement about compile sizing into a warning about the model.
-#: ``STAGE_WINDOWS_STALE`` (WP-2047) is the same kind: a stage outgrowing the
-#: windows it was solved on is about where it started, not the model.
-NOT_A_SERIES_FINDING = frozenset({"FROZEN_COMPILE_STALE", "STAGE_WINDOWS_STALE"})
+#: ``STAGE_WINDOWS_STALE`` (WP-2047): a stage outgrowing the windows it was
+#: solved on is about where it started, not the model.
+NOT_A_SERIES_FINDING = frozenset({"STAGE_WINDOWS_STALE"})
 
 #: Per-pattern codes :func:`_code_counts` counts on no path.  The rule for a
 #: member: its ``where`` says *where in that one pattern* the affected points
@@ -1416,6 +1412,7 @@ def _moment_evidence(ref, result: RefinementResult) -> list[MomentEvidence]:
                                 for cp in model.phases):
         return []
     from .report.magnetic import analyse_moments, flat_rotation_fired
+    from .strategy.cosited_support import live_position_nulls
     from .strategy.magnetic import _live_covariance
 
     table = ParameterTable(ref.structure, ref.instrument)
@@ -1438,7 +1435,8 @@ def _moment_evidence(ref, result: RefinementResult) -> list[MomentEvidence]:
                                         else None),
         # the pattern's own live covariance, so a pair on a discarded
         # direction folds as on a single pattern (WP-2230)
-        covariance=_live_covariance(ref, result))
+        covariance=_live_covariance(ref, result),
+        nulls=live_position_nulls(ref, result))
 
 
 def _floor_unsupported_moments(structure: Structure,
@@ -1511,6 +1509,9 @@ def _floor_unsupported_moments(structure: Structure,
 
 def _entry_from_result(index: int, label: str, x: float | None,
                        result: RefinementResult) -> SeriesEntry:
+    def copied(record):
+        return None if record is None else record.model_copy(deep=True)
+
     return SeriesEntry(
         index=index, label=label, x=x,
         status=result.status,
@@ -1518,6 +1519,12 @@ def _entry_from_result(index: int, label: str, x: float | None,
         parameters=[p.model_copy(deep=True) for p in result.parameters],
         qpa=result.qpa.model_copy(deep=True) if result.qpa is not None else None,
         phase_agreement=[a.model_copy(deep=True) for a in result.phase_agreement],
+        restraints=copied(result.restraints),
+        absorption=copied(result.absorption),
+        microstructure=[m.model_copy(deep=True) for m in result.microstructure],
+        air_scatter_chi2_share=result.air_scatter_chi2_share,
+        roughness_intensity_decrease=result.roughness_intensity_decrease,
+        low_angle_residual=copied(result.low_angle_residual),
         diagnostics=list(result.diagnostics),
         n_iterations=sum(s.n_iterations for s in result.stages),
         node_id=result.node_id, tree_id=result.tree_id)
@@ -1903,6 +1910,10 @@ class SequentialRefinement:
                                    f"{len(patterns)}", instrument=self.instrument)
         check_mode(mode)
         self.structure._refuse_unstated_moment_ions()
+        if prepare is None and constrain is None and declare is None:
+            # a hook may supply the atoms and a declaration fix the scale, and
+            # then each pattern's fit asks
+            _refuse_without_atoms(self.structure, mode, "refine_sequential()")
         check_staged(staged)
         check_choice("direction", direction, DIRECTIONS)
         check_choice("on_error", on_error, ON_ERROR_POLICIES)
@@ -1930,7 +1941,6 @@ class SequentialRefinement:
             base_plan = resolve_plan(plan, mode, self.instrument.geometry.kind)
             # asked once, of the models every pattern starts from, so the series
             # says it once and every pattern runs one plan
-            check_calibrant(base_plan, self.structure, mode)
             # (a tube's fixed line stays in the plan, and each pattern's own fit
             # settles what it says of it)
             base_plan, self._wavelength_note, _ = settle_wavelength(
@@ -2489,9 +2499,9 @@ class SequentialRefinement:
                 # the interval the rungs declined (_fit_one), on the one kept:
                 # it moves no value, so the ladder's choice is unchanged, and it
                 # lands before the entry copies the rows.  Its failure costs the
-                # pattern nothing: the fit is finished, so an angle it did not
+                # pattern nothing: the fit is finished, so a modulus it did not
                 # reach keeps no interval and the finding says none was
-                # computed, as attach_stationary_intervals does per angle
+                # computed, as attach_stationary_intervals does per modulus
                 try:
                     attach_stationary_intervals(best_ref, data, cancel=cancel)
                 except Exception:   # noqa: BLE001 - the package's own extra
@@ -2692,8 +2702,8 @@ class SequentialRefinement:
             if instrument.geometry.axial_hl.value == carried:
                 ref._carried_axial_hl = carried
         # A rung is a bet the ladder may discard, and a verify refit is read
-        # for one value: neither pays the moment angles' profile interval,
-        # 20-32 refits an angle.  The chain attaches it once, to the attempt
+        # for one value: neither pays a moment modulus's profile
+        # interval, 22-36 refits each.  The chain attaches it once, to the attempt
         # it keeps (WP-2003, X10).
         ref._auto_intervals = False
         # The wavelength is a property of the beamline, declared once for the
@@ -3742,7 +3752,7 @@ def _moment_diagnostics(series: SeriesResult) -> list[Diagnostic]:
     Empty for every series whose entries carry no moment row — which is every
     non-magnetic one, and is absence for cause rather than "no moment found".
     """
-    from .report.schemas import MOMENT_SUPPORT_SIGMA
+    from .report.schemas import COSITED_SUPPORT_DELTA_CHI2, MOMENT_SUPPORT_SIGMA
 
     out: list[Diagnostic] = []
     for site in series.magnetic_sites():
@@ -3770,16 +3780,26 @@ def _moment_diagnostics(series: SeriesResult) -> list[Diagnostic]:
         # moment, so a series of them alone writes no hold.  A floored
         # successor needs an unsupported predecessor, so it implies one.
         if n_held:
+            # a mixed-occupancy position's verdict is its zero-moment refit's,
+            # not the esd ratio's (#1692), so the sentence names that test
+            cosited = any(row is not None and row.cosited_with
+                          for row in (e.moment(site) for e in series.entries))
             message = (
                 f"{name}: the moment is unsupported on {n_held} of {n} pattern(s) "
-                f"({100.0 * n_held / n:.0f}% of the series), with |m| at or "
-                f"below {MOMENT_SUPPORT_SIGMA:g}× its own esd.")
+                f"({100.0 * n_held / n:.0f}% of the series), with "
+                + (f"the moment per position at its floor, or chi2 raised by no "
+                   f"more than {COSITED_SUPPORT_DELTA_CHI2:g} × chi2_red × f^2 "
+                   f"when it is held at zero."
+                   if cosited else
+                   f"|m| at or below {MOMENT_SUPPORT_SIGMA:g}× its own esd."))
             by_plan = [lab for lab in blind if lab in unfreed]
             no_esd = [lab for lab in blind if lab not in unfreed]
             for labels, why in (
                     (by_plan, "because the plan frees no moment, so the "
                               "modulus is held at its start there"),
-                    (no_esd, "because the modulus has no esd there")):
+                    (no_esd, "because the position's zero-moment refit gave "
+                             "no verdict there" if cosited else
+                             "because the modulus has no esd there")):
                 if labels:
                     message += (
                         f" {len(labels)} more pattern(s) give no verdict at "

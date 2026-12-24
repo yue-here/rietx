@@ -1118,6 +1118,10 @@ def _partition_matrix(terms: list[list[_PartitionLine]], sizes: list[int],
     return a
 
 
+#: Grid points per dense block of :func:`_newton_partition`'s Hessian.
+_PARTITION_BLOCK = 512
+
+
 def _newton_partition(cycle: Callable[[np.ndarray], tuple[np.ndarray, float]],
                       x: np.ndarray, cap: int, tol: float, area: np.ndarray,
                       a: sp.csr_matrix, net: np.ndarray, groups: list[list[int]],
@@ -1192,7 +1196,16 @@ def _newton_partition(cycle: Callable[[np.ndarray], tuple[np.ndarray, float]],
     ratio = sp.csr_matrix((x / s[col], (np.arange(n), col)), shape=(n, firsts.size))
     b = (a @ ratio).tocsr()
     bt = b.T.tocsr()
-    columns = b.tocsc()
+    # b a block of points at a time, over the columns whose windows reach it:
+    # a Lorentzian's window covers much of a pattern, where a dense product
+    # costs a tenth of a sparse one (WP-2004)
+    blocks = []
+    for lo in range(0, b.shape[0], _PARTITION_BLOCK):
+        rows = b[lo:lo + _PARTITION_BLOCK]
+        reach = np.unique(rows.indices)
+        if reach.size:
+            blocks.append((slice(lo, lo + rows.shape[0]), reach,
+                           rows[:, reach].toarray()))
     squares = b.multiply(b).T.tocsr()
     area_b = ratio.T @ area
     dead = area_b <= 0.0
@@ -1227,8 +1240,13 @@ def _newton_partition(cycle: Callable[[np.ndarray], tuple[np.ndarray, float]],
         step = -grad / safe
         step[dead] = 0.0
         # the Hessian's free block alone: a held column needs only its diagonal
-        part = columns[:, free]
-        reduced = (part.T @ sp.diags(weight) @ part).toarray()
+        slot = np.cumsum(free) - 1
+        reduced = np.zeros((int(free.sum()),) * 2)
+        for points, reach, dense in blocks:
+            in_play = free[reach]
+            part = dense if in_play.all() else dense[:, in_play]
+            at = slot[reach[in_play]]
+            reduced[np.ix_(at, at)] += (part.T * weight[points]) @ part
         # a ridge for rounding in EM's own metric, A_k/I_k, which is at least
         # the diagonal and leaves equal columns at the ratio they arrived with;
         # and a column the data never reach
@@ -3873,7 +3891,8 @@ class CompiledModel:
                      w1: np.ndarray, w2: np.ndarray, finite: np.ndarray,
                      sl: float, hl: float, spell: int,
                      box: np.ndarray | None = None,
-                     tail: np.ndarray | None = None) -> np.ndarray:
+                     tail: np.ndarray | None = None,
+                     nodes: dict | None = None) -> np.ndarray:
         """(R, w_max) Ω planes for one phase's frozen rows — the batched twin
         of :meth:`_reflection_profile`, with the profile spelling left to the
         caller.
@@ -3899,7 +3918,8 @@ class CompiledModel:
         ``box`` is the rows' monochromator box widths (``lay.gather`` of
         :meth:`box_widths`), required while that term is live (WP-2324), and
         ``tail`` the rows' tail extents (:meth:`_gather_tail`), likewise
-        (WP-2351).
+        (WP-2351).  ``nodes`` holds each FCJ bucket's (offsets, weights) for a
+        caller that redraws the same rows at other widths.
         """
         self._need_box(box, "_omega_batch")
         self._need_tail(tail, "_omega_batch")
@@ -3927,7 +3947,8 @@ class CompiledModel:
         for n, rows_b in lay.buckets.items():
             if n == 0:
                 continue
-            phi_all, om_all = fcj_offsets_weights_batch(pos[rows_b], sl, hl, n)
+            phi_all, om_all = (fcj_offsets_weights_batch(pos[rows_b], sl, hl, n)
+                               if nodes is None else nodes[n])
             if fast and compiled.omega_fcj(omega, lay.x, rows_b, w1, w2,
                                            lay.width, phi_all, om_all, spell):
                 continue
@@ -4118,9 +4139,8 @@ class CompiledModel:
 
         Measured on the **modelled contribution** rather than on ``scale``,
         because scale is degenerate with |F|², the profile widths and the line
-        weights.  Against σ rather than a fraction of the pattern, for the
-        reason ``refine.ROUGHNESS_MIN_DEPRESSION`` is: the competitor is
-        counting statistics.
+        weights.  Against σ rather than a fraction of the pattern:
+        what it competes with is counting statistics.
         """
         sigma = np.asarray(self.sigma, dtype=np.float64)
         out = np.zeros(len(self.phases), dtype=np.float64)

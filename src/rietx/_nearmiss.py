@@ -1,8 +1,11 @@
 """The one "did you mean" in the package: a missing name answered with the closest real one.
 
-Four surfaces answer a name that does not exist with the name that does: a
-top-level attribute (``rietx.__getattr__``), a schema field
-(``schemas.common.Base.__getattr__``), a ``Stage``/``RefinementPlan`` field
+These surfaces answer a name that does not exist with the name that does: a
+top-level attribute (``rietx.__getattr__``), a schema field read
+(``schemas.common.Base.__getattr__``) or typed into a constructor or a stored
+document (``schemas.common._name_the_likely_word``, WP-2421), a word of a
+``.rxt`` document (``gui.textdoc``), a ``rietx`` command or option (``cli``), a
+recipe field (``io.recipe``), a ``Stage``/``RefinementPlan`` field
 (``strategy.staged``), and a stage ``turn_on`` path that names no parameter
 (``STAGE_PATH_UNKNOWN``, WP-1414).  The ``Refinement`` verbs that take a
 path answer an unknown one through it too (``refine._path_hint``, WP-1951).

@@ -479,7 +479,9 @@ def write_structure_block(block, phase, *, kind: str = "structure",
     chemistry (formula, Z, Mr, density, the ``_atom_type`` loop): a Le Bail or
     Pawley phase's atoms are a scaffold, and ``C8`` from its dummy carbon is a
     fiction (``refine._symmetry_silence_diagnostics``), so its sites are
-    marked ``_atom_site_calc_flag dum`` instead.  ``cell_volume_su`` is the
+    marked ``_atom_site_calc_flag dum`` instead.  A phase that states a cell
+    and no atoms (``is_scaffold_phase``) gets no site loop at all, under any
+    ``composition``: its one atom is a placeholder.  ``cell_volume_su`` is the
     volume's esd through the cell covariance
     (:func:`~rietx.model.geometry.cell_volumes`), which a refinement has and a
     structure does not (decision 6).  ``dispersion`` maps each site's species to
@@ -496,7 +498,10 @@ def write_structure_block(block, phase, *, kind: str = "structure",
     from ...crystallography import magcif, parent_record
     from ...optimize.qpa import phase_zmv
     from ...refine import _VERSION
+    from ...schemas.structure import is_scaffold_phase
 
+    sited = not is_scaffold_phase(phase)
+    composition = composition and sited
     if kind not in BLOCK_KINDS:
         raise ValueError(f"kind={kind!r}: expected one of {BLOCK_KINDS}")
     # every value is formatted before the first is set, so a refusal leaves
@@ -609,7 +614,8 @@ def write_structure_block(block, phase, *, kind: str = "structure",
                               "scat_dispersion_source"] if anomalous else [])])
         for row in type_rows:
             tloop.add_row(row)
-    write_sites(block, columns, rows, aniso, u_columns)
+    if sited:
+        write_sites(block, columns, rows, aniso, u_columns)
     # The magnetic half, when the phase carries one: the operator and centring
     # loops, the BNS/OG metadata and the moments with their esds
     # (``crystallography.magcif``).  Not the parent record yet: a supercell
