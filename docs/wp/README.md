@@ -90,7 +90,9 @@ names hard dependencies, and *soft* marks a preferred order.
 | [2384](2384-a-frozen-fit-runs-in-ci-on-linux-and-windows.md) | A frozen one-fit script runs in CI on Linux and Windows | 2026-12-22 | P3 | [Unscheduled](#unscheduled-candidates-named-on-a-use-case-not-yet-on-a-measurement) |
 | [2385](2385-the-dev-workflow-on-a-windows-desktop.md) | The development workflow on a Windows desktop | 2026-12-22 | — | [Unscheduled](#unscheduled-the-repo-s-own-process) |
 | [2394](2394-the-hdf5-readers-follow-ups.md) | The NeXus/HDF5 reader's follow-ups: one group of several, a rate's σ, metadata, the legacy axis, a raw run refused | 2026-12-23 | P3 | [Unscheduled](#unscheduled-one-file-many-patterns) |
+| [2404](2404-the-claude-desktop-extension.md) | The Claude Desktop extension | 2026-12-23 | P2 | [agent-access](#agent-access) |
 | [2413](2413-the-merge-path-at-agent-volume.md) | The merge path at agent volume | 2026-12-22 | P2 | [Unscheduled](#unscheduled) |
+| [2417](2417-history-in-the-right-panel-and-an-offer-accepted-after-all.md) | History in the right-hand panel, and an offer accepted after all | 2026-12-23 | — | [agent-access](#agent-access) |
 
 ## Next, by priority
 
@@ -101,7 +103,6 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2106](2106-an-equation-fitted-to-a-series-trajectory.md) | An equation fitted to a series trajectory | P2 | [1964](1964-a-parametric-equation-the-user-writes.md) | [parametric](#parametric) |
 | [2148](2148-a-held-standard-cell-pins-the-wavelength.md) | A held standard's cell pins the wavelength, and a skipped λ is said | P2 | — | [Unscheduled](#unscheduled-what-fires-and-what-stays-silent) |
 | [2228](2228-a-reflection-past-the-range-end-keeps-its-tail.md) | A reflection centred past the range end keeps its tail | P2 | [2222](2222-the-closing-stage-off-by-default.md) ([2075](2075-the-result-records-its-fit-range-and-what-lies-outside-it.md) soft) | [Unscheduled](#unscheduled-what-fires-and-what-stays-silent) |
-| [2404](2404-the-claude-desktop-extension.md) | The Claude Desktop extension | P2 | [2403](2403-every-gui-route-asks-for-a-key.md), [2398](2398-the-agent-panel.md) ([2402](2402-a-proposal-names-the-agent-that-made-it.md) soft) | [agent-access](#agent-access) |
 
 ## <a id="v0-3"></a>v0.3 — multi-phase workflows
 
@@ -606,12 +607,13 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2401](2401-an-attached-agent-reads-what-the-person-is-looking-at.md) | An attached agent reads what the person is looking at | ✅ 2026-12-23 | — | [2398](2398-the-agent-panel.md) |
 | [2402](2402-a-proposal-names-the-agent-that-made-it.md) | A proposal names the agent that made it | ⬜ | P3 | [2398](2398-the-agent-panel.md), #2413 |
 | [2403](2403-every-gui-route-asks-for-a-key.md) | Every GUI route asks for a key | ✅ 2026-12-22 | — | — |
-| [2404](2404-the-claude-desktop-extension.md) | The Claude Desktop extension | ⬜ | P2 | [2403](2403-every-gui-route-asks-for-a-key.md), [2398](2398-the-agent-panel.md) ([2402](2402-a-proposal-names-the-agent-that-made-it.md) soft) |
+| [2404](2404-the-claude-desktop-extension.md) | The Claude Desktop extension | 🔄 2026-12-23 | P2 | [2403](2403-every-gui-route-asks-for-a-key.md), [2398](2398-the-agent-panel.md) ([2402](2402-a-proposal-names-the-agent-that-made-it.md) soft) |
 | [2405](2405-command-line-verbs-for-an-open-window.md) | Command-line verbs for an open window | ⬜ | P4 | — |
 | [2407](2407-a-log-that-holds-one-step-number-twice-says-so.md) | A log that holds one step number twice says so | ✅ 2026-12-22 | — | — |
 | [2408](2408-what-a-first-trial-of-the-agent-tab-found.md) | What a first trial of the agent tab and the live viewer found | ✅ 2026-12-20 | — | — |
 | [2409](2409-room-for-the-agent-list-and-the-series-graphs.md) | Room for the agent list and the series graphs, and an agent that has gone | ✅ 2026-12-21 | — | — ([2408](2408-what-a-first-trial-of-the-agent-tab-found.md) soft) |
 | [2410](2410-icons-and-one-tooltip-for-the-window.md) | Icons where they buy room, and one tooltip for every control | ✅ 2026-12-21 | — | — ([2409](2409-room-for-the-agent-list-and-the-series-graphs.md) soft) |
+| [2417](2417-history-in-the-right-panel-and-an-offer-accepted-after-all.md) | History in the right-hand panel, and an offer accepted after all | 🔄 2026-12-23 | — | [2401](2401-an-attached-agent-reads-what-the-person-is-looking-at.md) |
 
 ## <a id="unscheduled"></a>Unscheduled
 

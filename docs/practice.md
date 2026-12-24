@@ -3580,6 +3580,53 @@ recall, and none was run. Cursor's pages had moved to Grok Build's site that wee
 - **An agent that is refused is told why.**
 - They differ on how long a choice lasts and on what a first session starts in.
 
+### An add-on for a chat app
+
+Surveyed 2026-12-23 for WP-2404: how a program lets Claude's desktop app work in it, for a person
+who writes no code. Every row was read in the pages linked, and none was run.
+
+| Program | How it is installed | What Claude can call | What guards it |
+|---|---|---|---|
+| Blender, official ([tutorial](https://claude.com/resources/tutorials/using-the-blender-connector-in-claude)) | from the app's directory, then an add-on in Blender that the person starts each time | Claude "writes and runs the Python" in the open scene | blender.org warns of code run "without any guards" (a search excerpt; the site refused the reader). Nothing is written to disk until the person saves |
+| MATLAB, official, v0.17.0 ([repository](https://github.com/matlab/matlab-mcp-server)) | a `.mcpb` file from its release page | seven tools, among them `evaluate_matlab_code` and `run_matlab_file`; it can join an open session | asks the person to review every call |
+| napari ([guide](https://royerlab.github.io/napari-mcp/integrations/claude-desktop)) | a command that writes the app's configuration file | viewer tools and `execute_code` | "Only use with trusted code" |
+| ChimeraX ([mcp](https://www.cgl.ucsf.edu/chimerax/docs/user/commands/mcp.html), [talk page](https://www.rbvi.ucsf.edu/chimerax/data/claude-dec2025/claude_mcp.html)) | the command `mcp setup` writes the configuration file | 14 tools, the most general `run_command`, in ChimeraX's own command language | described as "safe ChimeraX operations"; each tool is allowed once or always |
+
+Autodesk Fusion has a connector too; its page refused the reader. Web searches for TOPAS, GSAS-II,
+FullProf, Mantid, Olex2, Coot, Phenix, Mercury and VESTA found no such add-on. Small third-party
+servers exist for SHELX, for CIF work through pymatgen and for JADE 9 (search listings, not read).
+
+- **Practice is split and young.** Three of the four run code in a general language.
+  ChimeraX offers its own command language.
+- **One broad tool sits beside several narrow ones** in MATLAB, napari and ChimeraX.
+- **Two of the four write a configuration file.** The one-click file is MATLAB's route.
+
+## Showing a history with many branches
+
+Surveyed 2026-12-23 for WP-2417. How a program shows work that went back and tried again.
+
+| Program | The views | What it folds or hides | What stays |
+|---|---|---|---|
+| CryoSPARC, the jobs of one project ([job views](https://guide.cryosparc.com/application-guide/job-views-cards-tree-and-table), checked (manual)) | Cards (the default), Tree and Table | a job group folds several jobs into one card | |
+| VisTrails, a history tree for exploratory science ([version tree](https://www.vistrails.org/usersguide/html/version_tree.html), checked (manual)) | a tree | a run of versions between two shown ones, behind a small + on the line | branch points, ends, tagged versions and the current one |
+| Onshape, CAD ([versions and history](https://cad.onshape.com/help/Content/Document/versions_and_history.htm), checked (manual)) | a graph with a colour for each branch | automatic versions and merge lines, by choice; every branch but the current one, by a filter, with or without its parents | |
+| Tableau, a research version (Heer, Mackinlay, Stolte & Agrawala 2008, IEEE TVCG 14(6), 1189-1196, checked (manual)) | one sequence, with the branches listed inline, since tree diagrams took too much screen | similar actions grouped and undone ones dropped, which would remove an estimated 61.7 % of 17 401 recorded states | |
+| Fusion 360, CAD (search result only) | a timeline of features | features, in groups the person makes | |
+| Figma (search result only) | a list of versions | autosaves, under the version a person named | the named versions |
+
+### Practice adds up to
+
+- **Several views of one record, with a plain one first.** CryoSPARC opens on cards and keeps the
+  tree and the table a click away.
+- **A tree is made readable by folding what lies between the points a person cares about.** Those
+  are the branch points, the ends, the current state and what a person named.
+- **Most undone work is never looked at again.** In Heer's logs undo was about 12.5 times as common
+  as redo. So a branch a person left can start folded.
+- They differ on whether hidden work is folded or dropped. rietx folds it and says how much
+  (WP-2417), since a refinement's record keeps every step.
+- Not checked for this survey: TOPAS, GSAS-II and FullProf. They keep numbered backups or earlier
+  files, and draw no history (recall).
+
 ## A second writer
 
 Read 2026-12-20 for WP-2397 by one agent, through a page fetcher, so no wording is quoted. How a

@@ -20,7 +20,7 @@
   /** an icon's least height, under which the rail scrolls */
   const LEAST = 28;
 
-  export type RailTab = { id: string; label: string; count?: number; key: string };
+  export type RailTab = { id: string; label: string; count?: number; live?: boolean; key: string };
   export type RailGroup = {
     label: string;
     /** "graph" or "tab", as the tooltip says it */
@@ -47,10 +47,11 @@
         {@const up = group.current === t.id}
         <button class="railtab" role="tab" aria-selected={up}
           tabindex={tabStop(group.current, t.id, group.tabs[0].id)}
-          aria-label={t.count ? `${t.label}, ${t.count} waiting` : t.label}
-          title={withKey(`${up ? "Hide" : "Show"} the ${t.label} ${group.noun}${t.count ? `: ${t.count} waiting` : ""}`, t.key)}
+          aria-label={t.count ? `${t.label}, ${t.count} waiting` : t.live ? `${t.label}, agent attached` : t.label}
+          title={withKey(`${up ? "Hide" : "Show"} the ${t.label} ${group.noun}${t.count ? `: ${t.count} waiting` : t.live ? ", with an agent attached" : ""}`, t.key)}
           onclick={() => (up ? group.onhide() : group.onpick(t.id))}
-          ><Icon name={t.id as IconName} />{#if t.count}<span class="tally" aria-hidden="true">{t.count}</span>{/if}</button>
+          ><Icon name={t.id as IconName} />{#if t.count}<span class="tally" aria-hidden="true">{t.count}</span>{:else if t.live}<span
+            class="tally dot" aria-hidden="true"></span>{/if}</button>
       {/each}
     </div>
     {@render group.help?.()}
@@ -123,6 +124,16 @@
     font-size: var(--text-xs);
     line-height: 12px;
     text-align: center;
+  }
+
+  .tally.dot {
+    top: 5px;
+    right: 4px;
+    width: 6px;
+    min-width: 0;
+    height: 6px;
+    padding: 0;
+    background: var(--muted);
   }
 
   hr {

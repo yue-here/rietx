@@ -115,6 +115,7 @@ from .agent import (
 )
 from .attached import (
     MADE_BY_NOTE,
+    NOTED_BY_NOTE,
     PERSON,
     PROPOSAL_ANSWER_NOTE,
     PROPOSAL_REASON_NOTE,
@@ -128,6 +129,7 @@ from .attached import (
     WAITING,
     AgentMode,
     check_title,
+    proposal_answer,
 )
 from .imports import (
     UPLOAD_KINDS,
@@ -5443,7 +5445,9 @@ class GuiSession:
         ids.  A step is shared when the two records agree whole, so a copy
         taken before the person went on still lands where it began.  A step
         this copy offered before is shared too: it was added under a new id and
-        time, so it is found by its content.  The state
+        time, so it is found by its content.  An offer the person declined or
+        left waits for them again, as the same step under the new title and
+        reason (WP-2404).  The state
         of each step is built once before any is added, since a step that does
         not build is one the person could not take.
         """
@@ -5517,12 +5521,11 @@ class GuiSession:
             wanted = theirs.ancestors(tip)  # a merge's second parent comes too
             new = [theirs.nodes[k] for k in theirs.order
                    if k in wanted and same[k] is None]
-            if not new:
-                raise GuiError(
-                    f"{tip} is a step this project already has, so there is "
-                    "nothing to propose: fit or edit the copy first, through "
-                    "its own .refinement", code="NOTHING_NEW", status=409,
-                    where=["node"])
+            again = None if new else self._offered_before(same[tip])
+            if again is not None:
+                mine = tree.ancestors(p.refinement._head_id)
+                new = [theirs.nodes[k] for k in theirs.order
+                       if k in wanted and same[k] not in mine]
             for node in new:
                 try:
                     with _refined_state():
@@ -5581,13 +5584,13 @@ class GuiSession:
                     "before you fit (copy.set_excluded_regions([...]) and copy.save(), or "
                     "fit's mode= and two_theta_limits=), or leave it out",
                     code="SETTINGS_SAME", status=409, where=same_as)
-            added = []
-            for node in new:
+            added = [] if again is None else [same[n.id] for n in new]
+            for node in new if again is None else ():
                 # every step says it was offered, since the person may stop at
                 # an earlier one.  Who made it, and a proposal made to the copy
                 # and its answer there, are not this window's
                 notes = {k: v for k, v in node.notes.items() if k not in (
-                    MADE_BY_NOTE, PROPOSED_NOTE, PROPOSED_TITLE_NOTE,
+                    MADE_BY_NOTE, NOTED_BY_NOTE, PROPOSED_NOTE, PROPOSED_TITLE_NOTE,
                     PROPOSED_SETTINGS_NOTE, PROPOSED_METHODS_NOTE,
                     PROPOSAL_ANSWER_NOTE, PROPOSAL_REASON_NOTE)}
                 mine = tree.add(
@@ -5602,15 +5605,22 @@ class GuiSession:
                               refs={"head": p.refinement._head_id})
                 same[node.id] = mine.id
                 added.append(mine.id)
-            tree.annotate(added[-1], label=why, notes={
+            held = self._why_held(added[-1], waited=waited)
+            was = {} if again is None else again.notes
+            # the log only grows, so what the first offer said is written over,
+            # and an empty answer is none.  A label that is not the first
+            # reason is the person's own note.
+            tree.annotate(added[-1], notes={
                 PROPOSED_NOTE: why, PROPOSED_TITLE_NOTE: title,
-                **({PROPOSED_SETTINGS_NOTE: json.dumps(differ)} if differ else {}),
-                **({PROPOSED_METHODS_NOTE: json.dumps(method)} if method else {})})
+                **{k: json.dumps(v) for k, v in ((PROPOSED_SETTINGS_NOTE, differ),
+                                                 (PROPOSED_METHODS_NOTE, method))
+                   if v or k in was},
+                **{k: "" for k in (PROPOSAL_ANSWER_NOTE, PROPOSAL_REASON_NOTE) if k in was}},
+                label=why if again is None or again.label == was[PROPOSED_NOTE] else None)
             self._desk.attached = True
             self._agent_runs(p)
             self._desk.done()
             self._desk.fits_told(str(Path(path).resolve()))
-            held = self._why_held(added[-1], waited=waited)
             if held is None:
                 self._agent_take(added[-1])
             else:
@@ -5630,6 +5640,35 @@ class GuiSession:
                 "status": "current" if held is None else "waiting",
                 "waiting_because": None if held is None else WAITING[held],
                 "unread": self._desk.unread()}
+
+    def _offered_before(self, step: str):
+        """The step of an offer the person declined or left, to offer again.
+
+        Any other step they have is refused, saying where it stands.
+        """
+        p = self._need_project()
+        tree, head = p.history, p.refinement._head_id
+        node = tree.nodes[step]
+        if PROPOSED_NOTE not in node.notes:
+            raise GuiError(
+                f"{step} is a step this project already has, so there is "
+                "nothing to propose: fit or edit the copy first, through "
+                "its own .refinement", code="NOTHING_NEW", status=409,
+                where=["node"])
+        title = f"{step} ({node.notes.get(PROPOSED_TITLE_NOTE) or node.notes[PROPOSED_NOTE]})"
+        if step in tree.ancestors(head):
+            raise GuiError(
+                (f"the person's fit stands on {title} already" if step == head else
+                 f"the person took {title}, and their fit goes on from it")
+                + ", so there is nothing to offer: fit or edit the copy first, "
+                "through its own .refinement", code="OFFER_TAKEN", status=409,
+                where=["node"])
+        if not proposal_answer(node.notes):
+            raise GuiError(
+                f"{title} still waits for the person's answer, under the title and "
+                "reason you gave it, so it was not offered again",
+                code="OFFER_WAITS", status=409, where=["node"])
+        return node
 
     # ------------------------------------------------------------------
     # the person's side of a proposal (WP-2392)
@@ -5683,7 +5722,8 @@ class GuiSession:
     def agent_answer(self, body: dict) -> dict:
         """The person's answer to the proposal at ``node_id``.
 
-        ``accept`` makes a waiting proposal current.  ``decline`` leaves their
+        ``accept`` makes a proposal current: one that waits, or one they
+        declined or left before (WP-2417).  ``decline`` leaves their
         fit where it is.  ``go_back`` returns from what was made current to the
         step they were at.  Nothing is deleted: an answer is a note on the proposal's step.  ``reason`` is
         what the person says with a decline or a return, for the agent to act
@@ -5697,7 +5737,9 @@ class GuiSession:
                 raise GuiError(f"{answer!r} is no answer to a proposal",
                                where=["answer"])
             # the fit to go back from is the one on screen, whatever else waits
-            can = (self._agent_waiting(p)[1] if answer != "go_back" else
+            can = (self._agent_waiting(p)[1]
+                   + (self._agent_left(p) if answer == "accept" else [])
+                   if answer != "go_back" else
                    [self._agent_taken["node"]] if self._agent_taken is not None
                    and self._agent_taken["node"] == p.refinement._head_id else [])
             if node not in can:
@@ -5715,10 +5757,11 @@ class GuiSession:
                 self._require_idle()
                 taken, self._agent_taken = self._agent_taken, None
                 self.history_checkout({"node_id": taken["from"]}, _by_window=True)
-                self._agent_note(self._proposals(node, taken["from"]), "declined")
                 self._desk.send("went_back", len(p.history), node=node, text=reason)
-            if reason and answer != "accept":
-                p.history.annotate(node, notes={PROPOSAL_REASON_NOTE: reason})
+            # the reason is this answer's, so an earlier one's goes
+            said = reason if answer != "accept" else ""
+            if said != p.history.nodes[node].notes.get(PROPOSAL_REASON_NOTE, ""):
+                p.history.annotate(node, notes={PROPOSAL_REASON_NOTE: said})
             self._agent_changed()
             return {"head": p.refinement._head_id, **self.agent()}
 
@@ -6034,8 +6077,10 @@ class GuiSession:
             return "moved"
         new = set(line) - set(tree.ancestors(head))
         # an accepted one is off the person's line only because they left it,
-        # by Go back or an undo, and auto would otherwise bring it straight back
-        if any(PROPOSAL_ANSWER_NOTE in tree.nodes[k].notes for k in new):
+        # by Go back or an undo, and auto would otherwise bring it straight back.
+        # Offered again it has no answer, and is held here until it gets one
+        if any(proposal_answer(tree.nodes[k].notes)
+               or self._agent_held.get(k) == "declined" for k in new):
             return "declined"
         # what they sent may be about this very step, as a stop or a "not that" is
         if any(i["kind"] != "accepted" for i in self._desk.unread()):
@@ -6072,8 +6117,11 @@ class GuiSession:
         """
         p = self._need_project()
         for k in steps:
-            if p.history.nodes[k].notes.get(PROPOSAL_ANSWER_NOTE) != answer:
-                p.history.annotate(k, notes={PROPOSAL_ANSWER_NOTE: answer})
+            notes = p.history.nodes[k].notes
+            if notes.get(PROPOSAL_ANSWER_NOTE) != answer:
+                # a reason belongs to the answer it came with
+                stale = {PROPOSAL_REASON_NOTE: ""} if notes.get(PROPOSAL_REASON_NOTE) else {}
+                p.history.annotate(k, notes={PROPOSAL_ANSWER_NOTE: answer, **stale})
             self._agent_held.pop(k, None)
 
     def _agent_waiting(self, p: Project) -> tuple[list[str], list[str]]:
@@ -6082,11 +6130,18 @@ class GuiSession:
         # one the person already stands on or past was taken outside this window
         mine = tree.ancestors(head)
         waiting = [k for k in tree.order if PROPOSED_NOTE in tree.nodes[k].notes
-                   and PROPOSAL_ANSWER_NOTE not in tree.nodes[k].notes
+                   and not proposal_answer(tree.nodes[k].notes)
                    and k not in mine]
         # a proposal another one goes on from is part of that one
         behind = {k for tip in waiting for k in tree.ancestors(tip) if k != tip}
         return waiting, [k for k in waiting if k not in behind]
+
+    @staticmethod
+    def _agent_left(p: Project) -> list[str]:
+        """The answered proposals off the person's line, which Accept takes again."""
+        mine = p.history.ancestors(p.refinement._head_id)
+        return [k for k in p.history.order if k not in mine
+                and PROPOSED_NOTE in (notes := p.history.nodes[k].notes) and proposal_answer(notes)]
 
     def _agent_notice(self, p: Project) -> dict | None:
         tree, head = p.history, p.refinement._head_id
@@ -6146,9 +6201,11 @@ class GuiSession:
 
     def history_annotate(self, body: dict) -> dict:
         p = self._need_project()
+        # an edit's label is the window's, so a person's own says that it is
+        theirs = {} if body.get("label") is None else {NOTED_BY_NOTE: PERSON}
         try:
             p.history.annotate(_need(body, "node_id"), label=body.get("label"),
-                               notes=body.get("notes") or {},
+                               notes={**theirs, **(body.get("notes") or {})},
                                scores=body.get("scores") or {})
         except KeyError as exc:
             raise GuiError(str(exc), code="NOT_FOUND", status=404) from None

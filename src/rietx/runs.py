@@ -82,6 +82,7 @@ from ._about import (
     STATE_DIR_NAME,
     TELEMETRY_ENV,
 )
+from ._machine import is_here, machine_id
 from ._writer import _once_closed
 from .history.events import EVENT_SCHEMA_VERSION, EventStream, _with_preview, _without_preview
 from .schemas.common import Base
@@ -287,6 +288,8 @@ class RunStatus(_ReaderBase):
     state: str | None = None
     pid: int | None = None
     host: str | None = None
+    #: which computer that is under any name (:func:`rietx._machine.machine_id`)
+    machine: str | None = None
     #: Which stage of how many, **read off** ``stage_start.index`` and never
     #: counted. A counter says "stage 6 of 5" the first time a stage releases a
     #: held phase, because that emits a second ``stage_start`` with the same
@@ -859,7 +862,7 @@ def liveness_of(run: Run, *, now: float | None = None) -> Liveness:
     if st is not None and st.state in TERMINAL_STATES:
         return Liveness(st.state, f"the run recorded itself {st.state}", age)
 
-    if st is not None and st.host and st.host != socket.gethostname():
+    if st is not None and st.host and not is_here(st.host, st.machine):
         return Liveness("unknown", f"written on {st.host}, another host", age)
 
     probe = _probe_lock(run.path / LOCK_FILE)
@@ -1402,7 +1405,7 @@ class RunRecorder(EventStream):
         # Everything but ``state`` starts absent rather than defaulted: a zero
         # Rwp reads as an answer about a fit nothing has measured (WP-1076).
         self._status: dict = {"state": "running", "pid": os.getpid(),
-                              "host": socket.gethostname()}
+                              "host": socket.gethostname(), "machine": machine_id()}
         try:
             self.dir.mkdir(parents=True, exist_ok=True)
             self.path = self.dir / EVENTS_FILE

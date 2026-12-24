@@ -25,7 +25,7 @@ their working state stays where it was, and they accept the branch or decline it
 In auto mode the window makes it current, and they can go back.
 :attr:`AttachedGui.proposal_mode` says which, and nothing here can change it.
 
-The window's Agent panel shows the person what is going on (WP-2398): the
+The window's History tab shows the person what is going on (WP-2398): the
 proposals, the fit running in a copy as it goes, and what
 :meth:`AttachedGui.working` says.  They write notes there, and
 :meth:`AttachedGui.wait_for_reply` brings those and their answers.
@@ -44,6 +44,7 @@ import json
 import os
 import shutil
 import socket
+import sys
 import tempfile
 import urllib.error
 import urllib.parse
@@ -54,6 +55,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
 from .._about import PROJECT_SUFFIX
+from .._machine import is_here, machine_id
 from ..viz import theme
 
 if TYPE_CHECKING:
@@ -72,7 +74,10 @@ PROPOSED_FROM_NOTE = "proposed_from"
 #: The words of its row in the window (WP-2398), on the step offered; the
 #: settings offered with it, as JSON, ``name -> [theirs, yours]``; and what
 #: became of it, absent while it waits (WP-2392).  ``accepted``: it was made current, by Accept, by auto or by a move
-#: to its step.  ``declined``: by Decline or Go back.
+#: to its step, whether or not they stand there now.  ``declined``: by Decline.
+#: Accepting a declined one overwrites it, and offering either again empties it,
+#: which reads as waiting (:func:`proposal_answer`).  Until WP-2417 Go back wrote
+#: ``declined`` too.
 PROPOSED_SETTINGS_NOTE = "proposed_settings"
 PROPOSAL_ANSWER_NOTE = "proposal_answer"
 PROPOSED_TITLE_NOTE = "proposed_title"
@@ -85,6 +90,10 @@ PROPOSAL_REASON_NOTE = "proposal_reason"
 #: A proposal's steps are marked as its own, and any other step says nothing.
 MADE_BY_NOTE = "made_by"
 PERSON = "person"
+#: Who wrote a step's label (WP-2417): :data:`PERSON` where it is a note written
+#: in the window, since an edit's label is the window's own words for it.  The
+#: History tab's graph keeps a branch in sight that has one.
+NOTED_BY_NOTE = "noted_by"
 
 #: A title is one row of a narrow panel.
 TITLE_MAX = 60
@@ -105,8 +114,8 @@ WAITING = {
                  "have not applied, so it asks them",
     "moved": "the window is in auto mode, and the person has gone on to another "
              "step since the one your copy started from, so it asks them",
-    "declined": "the window is in auto mode, and your steps go on from a proposal "
-                "the person declined or went back from, so it asks them",
+    "declined": "the window is in auto mode, and the person declined or went back "
+                "from this proposal, or one it goes on from, so it asks them",
     "unread": "the window is in auto mode, and the person has sent something you "
               "have not read, so it asks them",
 }
@@ -127,6 +136,12 @@ class AttachError(RuntimeError):
     def __init__(self, message: str, *, code: str = "NO_OPEN_GUI"):
         super().__init__(message)
         self.code = code
+
+
+def proposal_answer(notes: dict[str, str]) -> str | None:
+    """The person's answer to the proposal whose step has ``notes``, or ``None``
+    while it waits: never offered to them, or offered again since they answered."""
+    return notes.get(PROPOSAL_ANSWER_NOTE) or None
 
 
 def check_title(title: object) -> str:
@@ -159,7 +174,7 @@ def write_record(state_dir: Path, *, url: str, key: str) -> Path:
     os.chmod(folder, 0o700)
     for old in folder.glob("*.json"):
         if (old.stem.isdigit() and _pid_alive(int(old.stem)) is False
-                and _record_host(old) in (None, socket.gethostname())):
+                and _record_host(old) is None):
             old.unlink(missing_ok=True)
     path = folder / f"{os.getpid()}.json"
     tmp = path.with_suffix(".tmp")
@@ -167,15 +182,22 @@ def write_record(state_dir: Path, *, url: str, key: str) -> Path:
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as fh:
         json.dump({"url": url, "key": key, "pid": os.getpid(),
-                   "host": socket.gethostname()}, fh)
+                   "host": socket.gethostname(), "machine": machine_id(),
+                   # what the Claude Desktop add-on runs its tools with
+                   # (WP-2404); a frozen program is no interpreter
+                   "python": None if getattr(sys, "frozen", False) else sys.executable},
+                  fh)
     os.replace(tmp, path)
     return path
 
 
 def _record_host(path: Path) -> str | None:
-    """The machine a record was written on, ``None`` where it does not say."""
+    """The other computer a record was written on, ``None`` for this one or
+    where it does not say."""
     try:
-        return json.loads(path.read_text(encoding="utf-8")).get("host")
+        record = json.loads(path.read_text(encoding="utf-8"))
+        host = record.get("host")
+        return None if host is None or is_here(host, record.get("machine")) else host
     except (OSError, ValueError, AttributeError):
         return None
 
@@ -187,15 +209,14 @@ def _elsewhere(state_dir: Path) -> set[str]:
     would be handed the key (WP-2403).
     """
     return {host for path in (state_dir / SERVERS_DIR_NAME).glob("*.json")
-            if (host := _record_host(path)) not in (None, socket.gethostname())}
+            if (host := _record_host(path)) is not None}
 
 
 def _servers(state_dir: Path) -> list[dict]:
     """``/api/version`` of every server recorded here that still answers."""
     found = []
-    others = _elsewhere(state_dir)
     for path in sorted((state_dir / SERVERS_DIR_NAME).glob("*.json")):
-        if _record_host(path) in others:
+        if _record_host(path) is not None:
             continue
         try:
             record = json.loads(path.read_text(encoding="utf-8"))
@@ -230,7 +251,8 @@ def _call(url: str, method: str, path: str, body: dict | None = None, *,
         # a timeout or a closed connection while the answer is read is no
         # URLError, and another program may hold a dead window's port by now
         raise AttachError(f"the rietx window at {url} did not answer: "
-                          f"{getattr(exc, 'reason', None) or exc!r}") from None
+                          f"{getattr(exc, 'reason', None) or exc!r}",
+                          code="NO_ANSWER") from None
     if not isinstance(out, dict):
         raise AttachError(f"{url} is not a rietx window")
     return out
@@ -386,7 +408,8 @@ class Reply:
     """
 
     #: ``"note"``: they wrote one.  ``"accepted"``, ``"declined"``: their answer
-    #: to a proposal.  ``"went_back"``: they left one that was current.
+    #: to a proposal, and the last one stands: an accept can follow a decline or
+    #: a return.  ``"went_back"``: they left one that was current.
     #: ``"stopped"``: they stopped a fit in your copy.
     kind: Literal["note", "accepted", "declined", "went_back", "stopped"]
     #: The note, or the reason they gave; empty when they gave none.
@@ -402,14 +425,19 @@ class Reply:
                   " at {:.2f} to {:.2f} degrees 2theta".format(*self.two_theta))
             return f"note{at}, standing at {self.node}: {self.text}"
         if self.kind == "stopped":
-            return "the person stopped your fit: wait for a note that says why"
+            return ("the person stopped your fit: start no other until they write why, "
+                    "in a note or in your chat")
         said = {"accepted": "accepted", "declined": "declined",
                 "went_back": "went back from"}[self.kind]
         line = f"the person {said} {self.node}"
         if self.kind == "accepted":
             return line
-        return line + (f": {self.text}" if self.text else
-                       ", and gave no reason: stop, and wait for a note")
+        if self.text:
+            return f"{line}: {self.text}"
+        # going back is also how they look at their own fit again
+        return (line + ", and gave no reason"
+                + (", perhaps only to look at their own fit" if self.kind == "went_back" else "")
+                + ": offer nothing more until they write, in a note or in your chat")
 
 
 @dataclass(frozen=True)
@@ -587,16 +615,9 @@ class AttachedGui:
         if self.unapplied:
             lines.append("  the person has typed edits they have not applied; "
                          "copy_project() does not carry them (see .unapplied)")
-        for n in self.nodes:
-            if PROPOSED_NOTE in n["notes"]:
-                on_line = self._on_head_line(n["id"])
-                # taken outside a window (`ref.checkout`), it has no answer
-                answer = n["notes"].get(PROPOSAL_ANSWER_NOTE,
-                                        "accepted" if on_line else "waiting")
-                if answer == "accepted":
-                    answer = "current" if on_line else "was current, and they left it"
-                lines.append(f"  proposed {n['id']} ({answer}): "
-                             f"{n['notes'].get(PROPOSED_TITLE_NOTE) or n['notes'][PROPOSED_NOTE]}")
+        lines += [f"  proposed {n['id']} ({answer}): "
+                  f"{n['notes'].get(PROPOSED_TITLE_NOTE) or n['notes'][PROPOSED_NOTE]}"
+                  for n, answer in self._offers()]
         lines += [f"  not read yet: {reply}" for reply in self.unread]
         lines.append("  " + {
             "approval": "approval mode: a proposal waits for the person to accept it",
@@ -606,6 +627,19 @@ class AttachedGui:
                      "copy_project() is a Project of your own; propose(p, why, title=...) "
                      "offers it back; wait_for_reply() brings their notes and answers")
         return "\n".join(lines)
+
+    def _offers(self) -> list[tuple[dict, str]]:
+        """Each proposed step, and what became of it in words."""
+        out = []
+        for n in self.nodes:
+            if PROPOSED_NOTE in n["notes"]:
+                on_line = self._on_head_line(n["id"])
+                # taken outside a window (`ref.checkout`), it has no answer
+                answer = proposal_answer(n["notes"]) or ("accepted" if on_line else "waiting")
+                if answer == "accepted":
+                    answer = "current" if on_line else "was current, and they left it"
+                out.append((n, answer))
+        return out
 
     def _on_head_line(self, node_id: str) -> bool:
         parents = {n["id"]: n["parents"] for n in self.nodes}
@@ -695,13 +729,17 @@ class AttachedGui:
         the person's, and that you do not name, is refused.  So is a name whose
         value is the same in both.
 
+        A step you offered before and they declined or left waits for them again,
+        under the new title and reason.  Offer it again when they ask for it.
+
         The steps between their history and ``node`` are added to it.  In
         approval mode their working state stays where it is.  In auto mode it
         moves to ``node``, unless :attr:`Proposal.waiting_because` says why the
         window asks them instead.  A fit running in the window is waited for.
         Raises :class:`ValueError` for a title that is empty or too long, and
         :class:`AttachError` when that fit goes on past a minute, for a copy of
-        another project, and for a step they already have.
+        another project, for an offer that still waits or that they have taken, and
+        for a step they already have.
         """
         title = check_title(title)
         if isinstance(project_settings, str) or set(project_settings) - set(SETTINGS):

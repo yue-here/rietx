@@ -314,7 +314,7 @@ def test_words_controls_and_icons_line_up_in_every_bar(browser, gui, density):  
     shot = np.asarray(Image.open(io.BytesIO(page.screenshot(clip=inside))).convert("L")).astype(int)
     inked = np.flatnonzero(np.abs(shot - shot[0, 0]).max(axis=1) > 60)
     assert abs((inked[0] + inked[-1] + 1) / 2 - shot.shape[0] / 2) <= 0.5, (inked, shot.shape)
-    for tab in ("Console", "History", "Report"):
+    for tab in ("Console", "Report"):
         page.locator("section.bottom").get_by_role("tab", name=re.compile(f"^{tab}")).click()
         _frames(page)
         _lined_up(page, "section.bottom > .tabs", tab)
@@ -363,8 +363,6 @@ def test_maximise_fills_the_window_and_restores_it(browser, gui, width):  # noqa
     url, _ = gui
     page = _open_next(browser, url, width)
     _toggle(page)
-    # the History tab's count is an answer of its own, and widens the tab
-    page.wait_for_selector("section.bottom .count")
     page.mouse.move(0, 0)
     marks = ["header.topbar > *", "section.graphs", "section.graphs .plot", "section.model",
              "section.model > .tabs", ".actions", ".actions .go > *", "section.bottom",
@@ -386,7 +384,7 @@ def test_maximise_fills_the_window_and_restores_it(browser, gui, width):  # noqa
     refine.click(trial=True)
 
     places = set()
-    for tab in ("Console", "History", "Report"):
+    for tab in ("Console", "Report"):
         page.locator("section.bottom").get_by_role("tab", name=re.compile(f"^{tab}")).click()
         _frames(page)
         at = page.get_by_role("button", name=RESTORE, exact=True).bounding_box()
@@ -433,17 +431,13 @@ def test_a_run_starts_and_stops_under_a_maximised_panel(browser, gui):  # noqa: 
 
 @pytest.mark.parametrize("density", ["reading", None, "compact"])
 def test_the_maximise_button_stays_inside_a_narrow_window(browser, gui, density):  # noqa: F811
-    """The History tab's strip is the widest; at 400 px it pushed the button out."""
+    """At 400 px the widest strip once pushed the button out (WP-2387)."""
     url, client = gui
     client.post("/api/settings", {"ui": {"density": density}})
     page = _open_next(browser, url, 400)
     _toggle(page)
-    page.wait_for_selector("section.bottom .count")
-    for tab in ("Console", "History", "Report"):
+    for tab in ("Console", "Report"):
         page.locator("section.bottom").get_by_role("tab", name=re.compile(f"^{tab}")).click()
-        if tab == "History":
-            # a long session's count, as wide as the maintainer's 105
-            page.evaluate("document.querySelector('.bottom .count').textContent = '105'")
         _frames(page)
         at = page.get_by_role("button", name=MAXIMISE, exact=True).bounding_box()
         assert at["x"] + at["width"] <= 400, (tab, at)
@@ -531,25 +525,22 @@ LABEL = """() => {
 def test_a_compared_node_s_legend_label_opens_with_its_number(browser, gui):  # noqa: F811
     """The maintainer, 2026-12-19: "the label on the legend should give the node
     number as well". The number comes first, so a long step name is what the
-    key's width cuts, and the hover says it whole. Comparing from a maximised
-    panel brings back the plot it is drawn on."""
+    key's width cuts, and the hover says it whole."""
     url, client = gui
     nodes = client.get("/api/history")[1]["nodes"]
     page = _open_next(browser, url, 1440)
-    _toggle(page)
-    page.locator("section.bottom").get_by_role("tab", name=re.compile("^History")).click()
+    page.locator("section.model").get_by_role("tab", name="History", exact=True).click()
+    page.get_by_role("group", name="History view").get_by_role("button", name="Table").click()
     for name in ("scale", "every parameter the structure allows"):
         node = next(n for n in nodes if n["name"] == name)
-        page.get_by_role("button", name=MAXIMISE, exact=True).click()
-        row = page.locator(f'.grow[data-node="{node["id"]}"]')
+        row = page.locator(f'tr[data-node="{node["id"]}"]')
         row.get_by_role("button", name="Compare", exact=True).click()
         page.wait_for_function("id => [...document.querySelectorAll('.legend .key .gut .t')]"
                                ".at(-1)?.textContent.startsWith(id)", arg=node["id"])
         _frames(page)
-        assert page.locator(".app.filled").count() == 0
         label = page.evaluate(LABEL)
         assert label["text"] == f"{node['id']} {name}", label
         assert label["whole"] and name in label["tip"], label
-        assert row.locator(".id").inner_text() == node["id"]
+        assert row.locator("td").first.inner_text() == node["id"]
     assert not page.errors, page.errors
     page.close()

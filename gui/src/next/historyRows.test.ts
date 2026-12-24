@@ -1,14 +1,13 @@
-// The History tab's pure half (WP-2211): the table's words, the Graph view's
-// lanes with rounded turns, and what Restore loads. The panel's mount cases
+// The History tab's pure half (WP-2211): the table's words, a line's rounded
+// turn, and what Restore loads. The panel's mount cases
 // are `historyPanel.test.ts` (a separate name: macOS folds case, so
 // `History.test.ts` and `history.test.ts` are one file there).
 import { describe, expect, it } from "vitest";
 import type { ParamRow } from "../lib/table";
 import {
-  DETAILS_W, DIFF_W, diffMetrics, edgePath, freeText, gofText, lanes, nodeFacts, paneSpot, restoreCount,
+  answerText, DIFF_W, diffMetrics, freeText, gofText, NARROW_W, nodeFacts, noteText, paneSpot, restoreCount,
   restorePlan, roundedPolyline, rwpText, stepName, utcText, whenText, type HistoryNode,
 } from "./history";
-import { layout } from "../lib/history";
 
 function node(id: string, parents: string[]): HistoryNode {
   return {
@@ -49,38 +48,7 @@ describe("the table's words", () => {
   });
 });
 
-describe("the Graph view's lanes", () => {
-  it("puts the fork in a second lane and the trunk in the first", () => {
-    const drawn = lanes(BRANCHED);
-    expect(drawn.dots.get("n0004")?.lane).toBe(0);
-    expect(drawn.dots.get("n0005")?.lane).toBe(1);
-    expect(drawn.dots.get("n0006")?.lane).toBe(1);
-    expect(drawn.width).toBe(28);
-    const ys = BRANCHED.map((n) => drawn.dots.get(n.id)!.y);
-    expect(ys).toEqual([...ys].sort((a, b) => a - b));
-  });
-
-  it("turns into a new lane with a rounded corner, never a diagonal", () => {
-    const { edges } = layout(BRANCHED);
-    const fork = edges.find((e) => e.from === "n0002" && e.to === "n0005")!;
-    const d = edgePath(fork);
-    expect(d).toContain("Q");
-    // every straight piece is horizontal or vertical: the only turns are the Qs
-    let at = [NaN, NaN];
-    for (const cmd of d.match(/[MLQ][^MLQ]*/g)!) {
-      const n = cmd.slice(1).trim().split(/\s+/).map(Number);
-      const end = n.slice(-2);
-      if (cmd[0] === "L") expect(end[0] === at[0] || end[1] === at[1]).toBe(true);
-      at = end;
-    }
-  });
-
-  it("draws a straight edge as one straight line", () => {
-    const { edges } = layout(BRANCHED);
-    const trunk = edges.find((e) => e.from === "n0000" && e.to === "n0001")!;
-    expect(edgePath(trunk)).not.toContain("Q");
-  });
-
+describe("the Graph view's lines", () => {
   it("rounds a corner no wider than half its shorter side", () => {
     expect(roundedPolyline([[0, 0], [4, 0], [4, 30]], 6)).toBe("M0 0 L2 0 Q4 0 4 2 L4 30");
   });
@@ -153,15 +121,35 @@ describe("the pane's words (rows 155 and 158)", () => {
   });
 });
 
-describe("the pane beside the list", () => {
-  it("never takes the width the list's rows need", () => {
-    // the list's floor plus the pane's width is the line; at it, both fit
-    expect(paneSpot(600 + DETAILS_W, 600, false)).toBe("beside");
-    expect(paneSpot(600 + DETAILS_W - 1, 600, false)).toBe("folded");
-    expect(paneSpot(600 + DIFF_W, 600, true)).toBe("beside");
-    // the diff was asked for, so it takes the list's place rather than folding
-    expect(paneSpot(600 + DIFF_W - 1, 600, true)).toBe("over");
+describe("the diff beside the list", () => {
+  it("takes the list's place where the two do not fit", () => {
+    expect(paneSpot(NARROW_W + DIFF_W)).toBe("beside");
+    expect(paneSpot(NARROW_W + DIFF_W - 1)).toBe("over");
     // a tab not yet measured is wide, so nothing folds before the first layout
-    expect(paneSpot(0, 600, true)).toBe("beside");
+    expect(paneSpot(0)).toBe("beside");
+  });
+});
+
+describe("what became of an agent's offer", () => {
+  const nodes = [node("n0", []), node("n1", ["n0"]), node("n2", ["n1"]), node("n3", ["n1"])];
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  const said = (answer: string | null, head: string) => {
+    const n = { ...byId.get("n2")!, notes: answer ? { proposal_answer: answer } : {} } as HistoryNode;
+    return answerText(n, new Map(byId).set("n2", n), head);
+  };
+
+  it("never calls one that was accepted declined", () => {
+    expect(said("accepted", "n1")).toBe("you left it");
+    expect(said("accepted", "n3")).toBe("you left it");
+    expect(said("accepted", "n2")).toBe("");
+    expect(said("declined", "n1")).toBe("declined");
+    expect(said(null, "n1")).toBe("");
+  });
+
+  it("puts the agent's title under the row, and the person's own note over it", () => {
+    const offered = { ...nodes[2], label: "why", notes: { proposed: "why", proposed_title: "A zero shift" } } as HistoryNode;
+    expect(noteText(offered)).toBe("A zero shift");
+    expect(noteText({ ...offered, label: "keep this one" })).toBe("keep this one");
+    expect(noteText(nodes[1])).toBe("");
   });
 });

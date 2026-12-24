@@ -197,6 +197,7 @@ NOT_WALKED: dict[str, str] = {
     "_display.py": "the widths of printed displays, which read fields and compute nothing",
     "_http.py": ("how long the local servers wait for a client to close, nginx's two defaults, and "
                  "how many connections may wait, Werkzeug's: none reaches a fit"),
+    "_machine.py": "which computer wrote a record: an id and a name, and no number",
     "_writer.py": ("who is writing a project: a lock file and a process id, with no number "
                    "that reaches a fit"),
     "_nearmiss.py": "difflib's own 0.6 cutoff, ranking the names a 'did you mean' error offers",

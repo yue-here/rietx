@@ -6,7 +6,7 @@ back, or when you need to read a finished run off disk. §9b is a chain of fits
 and §9c a batch of them; this file is about the record every single fit leaves
 behind. A batch inherits one directory per fit. A series does not: one
 `refine_sequential` call is one job and records one directory for the whole
-chain, however many patterns it walks.
+chain.
 
 *A reference file of the `rietx` skill. The body it belongs to is
 [`SKILL.md`](../SKILL.md); section numbers are the ones the body cites. Every
@@ -190,7 +190,8 @@ window writes their folder. Say `live.working("title")`, then
 or their next fit frees it. When the person says "this peak", run
 `live = attach()` again and read `live.view`. If its `withheld` names a field, ask
 them what they mean. Then loop on `live.wait_for_reply()` for their notes and
-answers. After a decline with no reason, stop and wait.
+answers. After a decline or a Go back with no reason, offer nothing more until they
+write.
 *(Measured: WP-2390.)*
 
 **9d.12 `preview=True`:** [api-figure](api-figure.md). *(Measured: WP-1949)*

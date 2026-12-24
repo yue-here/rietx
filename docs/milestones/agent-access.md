@@ -43,6 +43,7 @@ out of it.
 | 3 See and point | the page shows an offer when it lands, with its Rwp, its reason, Compare and Make current; the page tells the server what the person has zoomed and selected, and the agent reads it | [2401](../wp/2401-an-attached-agent-reads-what-the-person-is-looking-at.md) (what the person looks at), [2402](../wp/2402-a-proposal-names-the-agent-that-made-it.md) (which agent proposed) |
 | 3a Two modes | approval or auto, set by the person in the window; the notice, Compare and Accept of piece 3 came with it | [2392](../wp/2392-approval-and-auto-modes.md) |
 | 3b The panel | one list in the right panel: notes, turns and proposals, the agent's fit drawn live | [2398](../wp/2398-the-agent-panel.md) |
+| 3c History beside it | One History tab in the right panel holds every step and the agent's work, in three views, and an offer declined or left can still be accepted | [2417](../wp/2417-history-in-the-right-panel-and-an-offer-accepted-after-all.md) |
 | 4 Take over | a project knows who is writing it, refuses a second writer, and hands over from agent to person | [2397](../wp/2397-one-writer-per-project.md) |
 | 5 A door with a key | every route of `rietx gui` asks for a key, one check in front of all of them; `attach` loses its provisional mark only after it. `rietx watch` and `rietx compare` ask for none (ruled 2026-12-22: "no key for now"), until people run rietx on shared machines | [2403](../wp/2403-every-gui-route-asks-for-a-key.md) |
 | 6 The extension | the Claude Desktop extension, for people who do not use Python | [2404](../wp/2404-the-claude-desktop-extension.md) |
@@ -134,10 +135,9 @@ and for a fit that began before a window was open.
 **The Claude Desktop user.** Claude's own sandbox runs on Anthropic's servers and cannot reach
 a server on the person's machine ([Cowork safety](https://claude.com/docs/cowork/safety.md), read
 2026-12-19). The extension runs on that machine. Nothing pushes into a Desktop chat, so Claude
-learns of a note when it next calls a tool. One choice is open until piece 6 is built, and it
-is the maintainer's. The extension presses a few buttons in the window, as he allowed. Or it
-runs Python through the app's own interpreter, as Blender's connector does inside Blender.
-The second is wider than what he allowed.
+learns of a note when it next calls a tool. The extension presses five buttons in the window and
+runs no code Claude writes (ruled 2026-12-23: "build a, and let me try it"). The choice was between
+that and Python through the app's own interpreter, as Blender's connector does inside Blender.
 
 **The explorer** has no part yet. It is a list of projects, each with the agent's copies and
 its live runs under it, and its files one click down.
@@ -176,10 +176,10 @@ What the trial found beyond his rulings:
 | A fit the agent tried and did not offer drew live and then left nothing | The agent closes a try with a title, and the feed keeps a row "no proposal". A finished or stopped fit leaves a row too |
 | In auto mode a proposal lands with its reason folded away, and he asked why | A proposal that lands by itself opens with its reason showing |
 | A note sent at full zoom carried the whole pattern as its range | It carries no range |
-| A decline with no reason gives the agent nothing to act on | The skill says to stop and wait |
+| A decline with no reason gives the agent nothing to act on | The agent offers nothing more until the person writes, in a note or in its chat. They may have gone back only to look at their own fit. Asked for that fit, the agent offers it again and the same step waits (WP-2404, his trial of 2026-12-23) |
 | While the agent fits it cannot wait on the window, so the line says nobody is listening | The line needs a third state |
 | At full scale the proposal's curve covers the data and the last fit | Open, and his to judge |
-| Console and Report stay in the bottom panel in the prototype | Open, and his to judge |
+| Console and Report stay in the bottom panel in the prototype | They stay there. He moved History out of it on 2026-12-23: "I think the history panel should be moved out of console and into the right panel". The same day he chose one History tab for the steps and the agent's work, as a list, a graph or a table (WP-2417) |
 
 The two calls the prototype added, `working(title)` and `no_offer(title)`, carry prototype
 names. The names are the maintainer's, and he has ruled on them
@@ -224,7 +224,8 @@ He took each recommendation put to him:
 - the proposed fit is violet, and so is any step compared in History;
 - it lies over the last fit;
 - Console and Report stay in the bottom panel;
-- the Approval or Auto menu sits at the head of the Agent tab;
+- the Approval or Auto menu sits at the head of the Agent tab (since 2026-12-23 of History, which
+  holds the agent's work, WP-2417);
 - the names are `working`, `finish_without_proposal`, `wait_for_reply`, `Reply`, `unread`, `title`
   and `project_settings`, the last on `propose` and on `Proposal`.
 
