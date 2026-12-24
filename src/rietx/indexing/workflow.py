@@ -820,19 +820,24 @@ def index_pattern(peaks: PeakList | None = None, *,
                   events=None, cancel=None):
     """Find the unit cell, or say in the shape of the answer that it cannot be found.
 
+    Parameters
+    ----------
+    flag_contamination
+        Handed to :func:`~rietx.indexing.pick_peaks` when the peaks are picked
+        here: ``True`` leaves Kβ and tungsten Lα copies of the strongest lines
+        out of the search, and ``PEAK_CONTAMINATION_LINE`` on the result names
+        each one and its evidence. Pass ``False`` when the beam cannot carry
+        those lines or a named line is real. With ``peaks=`` the choice was
+        made when the list was picked, so ``False`` is refused.
+
+    Notes
+    -----
     Give it a :class:`~rietx.schemas.indexing.PeakList`, or a ``data`` +
     ``instrument`` pair it will pick peaks from.  Supplying ``data`` is what turns
     Pawley validation on: without a pattern every candidate caps at
     ``"medium"`` and ``INDEX_NOT_VALIDATED`` fires, because the figure-of-merit
     panel is blind to three things only the profile shows
     (:func:`validate_by_pawley`).
-
-    ``flag_contamination`` is handed to :func:`~rietx.indexing.pick_peaks` when
-    the peaks are picked here: ``True`` leaves Kβ and tungsten Lα copies of the
-    strongest lines out of the search, and ``PEAK_CONTAMINATION_LINE`` on the
-    result names each one and its evidence.  Pass ``False`` when the beam
-    cannot carry those lines or a named line is real.  With ``peaks=`` the
-    choice was made when the list was picked, so ``False`` is refused.
 
     ``engines`` names which searches to run, from the **live registry**
     (``engines.engine_names()``); the default is all of them, and that default is

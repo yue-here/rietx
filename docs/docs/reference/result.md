@@ -3,7 +3,7 @@
 This page gives what a `RefinementResult` carries beside the refined values: the agreement statistics, the structure R-factors, the observation count, the identifiability evidence, the restraint and absorption records and the diagnostics, then how a result prints.
 
 `Refinement.fit` and `refine` return a `RefinementResult`.
-[API: everyday calls](api.md#results) lists every field.
+[API: results](api-results.md#results) lists every field.
 The refined values are `RefinementResult.parameters`, one row per parameter with its esd, and `RefinementResult.parameter` looks one up by path.
 For a path with no row it raises `KeyError`, and the message says whether a stage held the parameter, something fixed it, or no parameter has that name.
 A row's esd is `None` where the data do not determine the parameter: it measured nothing, or it lies on a combination the covariance discards ([Why a direction the data do not move has no esd](../concepts/correlations.md#why-a-direction-the-data-do-not-move-has-no-esd)).

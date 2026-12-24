@@ -6087,8 +6087,16 @@ def refine_joint(data: list[PatternData], structure: Structure | list[Structure]
     pattern), ``declare`` (WP-2300) and ``coordinates`` are its constructor's
     (WP-1325), as is ``variables``, the named quantities a
     ``basis="expression"`` equation refines (WP-1964), and ``mode``,
-    ``events``, ``cancel``, ``telemetry``, ``label``, ``progress`` and
-    ``staged`` its ``fit``'s."""
+    ``events``, ``cancel``, ``telemetry``, ``label`` and ``progress`` its
+    ``fit``'s.
+
+    Parameters
+    ----------
+    staged
+        ``False`` frees everything the fit refines at once, and is refused for a
+        plan with a ``turn_off`` stage. ``None``, the default, and ``True`` both
+        free it in stages.
+    """
     refuse_retired("refine_joint()", retired, _RETIRED_KEYWORDS)
     check_mode(mode)
     ref = JointRefinement(structure, instruments, declare=declare,

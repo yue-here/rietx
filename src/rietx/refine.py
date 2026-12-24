@@ -3705,6 +3705,26 @@ def _one_call(method):
 class Refinement:
     """Refine ``structure`` + ``instrument`` against a powder pattern.
 
+    Parameters
+    ----------
+    structure
+        The phases to refine. It is copied, so the object passed in never changes; the
+        refined copy is ``fitted_structure``.
+    instrument
+        The instrument and its source, copied the same way; the refined copy is
+        ``fitted_instrument``.
+    backend
+        What computes the derivatives: ``"numpy"``, ``"jax"``, or the experimental
+        ``"torch"`` and ``"torch-mps"``. The calculated pattern and the solve are
+        numpy's whichever it is. ``rx.capabilities()`` says which of them import here.
+    solver
+        The driver: ``"lm"`` (bounded Levenberg-Marquardt) or ``"trf"`` (scipy's TRF).
+    history
+        Where the stage and edit history is kept: ``True`` in memory, a path also in
+        that new file, a ``RefinementTree`` continues that tree, ``False`` none.
+
+    Notes
+    -----
     The input models are deep-copied; refined values are exposed on
     ``fitted_structure`` / ``fitted_instrument`` after :meth:`fit`.
 
@@ -4723,6 +4743,17 @@ class Refinement:
         """Record a change to the model itself, such as adding an impurity phase,
         raising the background order or swapping the geometry.
 
+        Parameters
+        ----------
+        structure
+            The new structure. ``None`` keeps the current one.
+        instrument
+            The new instrument. ``None`` keeps the current one.
+        label
+            The history node's name. Empty is ``"model edited"``.
+
+        Notes
+        -----
         Structural edits are refinement moves too: they belong in the history
         beside the stages, so a branch that adds a phase can be compared
         against one that does not.  Returns the new node id (``None`` when
@@ -5082,6 +5113,15 @@ class Refinement:
     def parameters(self, *, mode: Mode | None = None) -> list[ParameterRow]:
         """Every parameter as data, with fixed, locked and tied rows included.
 
+        Parameters
+        ----------
+        mode
+            The mode each row's ``mode_fixed`` is answered for. ``None`` is the working
+            state's: the last run's, the checked-out node's, or ``"rietveld"`` before
+            any.
+
+        Notes
+        -----
         The counterpart of ``result_.parameters`` (which lists only what a fit
         refined): this is the whole table, in θ order, with the most recent
         fit's esds merged in and each held row saying *why* it is held.  A cold
@@ -5174,6 +5214,25 @@ class Refinement:
         project and a trial copy carry it.  A later call replaces an earlier
         one, for a pattern and a literal path alike, with no warning.
 
+        Parameters
+        ----------
+        path_globs
+            A dot-path or a list of them; ``*`` globs
+            ([parameter map](parameters.md)). A literal path the model
+            lacks raises; a glob that matches nothing warns, naming it, and
+            changes nothing.
+        vary
+            ``True`` refines what matches, ``False`` fixes it, and ``None`` leaves it
+            to the plan. A locked row, or one tied by symmetry or :meth:`tie`, takes no
+            setting, but a coordinate, ADP or strain tied to its own DOF does take
+            one. Set ``True``, a literal path naming a phase's locked or
+            symmetry-tied row warns, unless the call also frees what it follows;
+            one naming a row tied by :meth:`tie` does not. ``True`` does not free a
+            row held for a floating origin, nor a wavelength beside a free cell, and
+            a fit that would refine the wavelength and a cell together is refused.
+
+        Notes
+        -----
         Dot-path globs with fnmatch semantics, exactly as a stage's ``turn_on``
         (``"phases.*.cell.*"``).  Returns every path whose setting or free
         state the call changed, in table order, and records a ``set_vary``
@@ -5190,8 +5249,11 @@ class Refinement:
         (one setting for all its directions, so a call naming some of them is
         refused, naming ``…rotation.*``), a torsion row its ``vary``, and ``vars.<name>`` the variable's
         declaration.  A row tied by symmetry (a cubic ``b`` on ``a``) or by the
-        caller's :meth:`tie`, and a locked row, take no setting: a pattern skips
-        them and a literal warns, naming what would free it.
+        caller's :meth:`tie`, and a locked row, take no setting, and a pattern
+        skips them.  Set ``True``, a literal naming a phase's symmetry-tied or
+        locked row warns, saying what to free or where to read why, unless the
+        call also frees what it follows.  A literal naming a row tied by
+        :meth:`tie`, or a locked instrument row, does not warn.
 
         What the setting does in a fit is the plan's business: a stage's
         ``turn_on`` frees only rows left to the plan, a row set ``True`` must be
@@ -5212,8 +5274,8 @@ class Refinement:
         a list with one typo leaves the model and the history as they were.  A
         literal the floating-origin hold owns (``Phase.floating_origin``) is
         refused when set ``True``.  A pattern that matches no parameter
-        **warns** (WP-2303), naming the pattern; one whose matches were declined
-        or already as asked stays silent.  A stage's ``turn_on`` does not come
+        **warns** (WP-2303), naming the pattern; one that matches rows already
+        as asked, or declined, stays silent except as the next paragraph says.  A stage's ``turn_on`` does not come
         through this verb, so a plan's glob reaching a component the model does
         not declare stays silent (WP-1414).
 
@@ -5221,8 +5283,8 @@ class Refinement:
         with the text a stage's ``STAGE_PATH_UNKNOWN`` and
         ``STAGE_PATH_NOT_FREE`` give: a pattern under a retired spelling that
         matches nothing, with its current one, and, when setting ``True``, a
-        phase literal or a glob naming one site (``phases.0.atoms.0.dof.*``)
-        that the model declines.
+        phase literal, or a glob naming one site (``phases.0.atoms.0.dof.*``)
+        or one phase's cell (``phases.0.cell.b*``), that the model declines.
         """
         if not isinstance(vary, (bool, type(None))):
             raise ValueError(
@@ -5325,6 +5387,14 @@ class Refinement:
     def use_preset(self, preset: str) -> list[str]:
         """Set a preset's parameters to refine.
 
+        Parameters
+        ----------
+        preset
+            A preset name from the [plan presets](plans.md). ``instrument_calibrate``
+            is refused; name it as ``fit``'s ``plan``.
+
+        Notes
+        -----
         A preset is a starting set of flags.  This writes ``True`` on the
         parameters it names, as :meth:`set_vary` would, and the next
         :meth:`fit` refines them; read them with :meth:`parameters` and change
@@ -5449,6 +5519,16 @@ class Refinement:
     def set_values(self, values: dict[str, float]) -> None:
         """Set parameter values by dot-path, recording a ``set_value`` node.
 
+        Parameters
+        ----------
+        values
+            ``{dot-path: value}``, applied together as one history node, each in the
+            parameter's own unit (the [parameter map](parameters.md) gives them). An
+            unknown, locked or tied path, or a value outside the parameter's bounds,
+            raises.
+
+        Notes
+        -----
         Plural because a GUI (or a script) edits a table, not a cell: one node
         per keystroke would bury the log, and a set of values applied together
         is one refinement move.  The name is also what
@@ -5751,6 +5831,26 @@ class Refinement:
                      unit: str | None = None) -> str:
         """Declare a named variable other parameters can follow.  Returns its path.
 
+        Parameters
+        ----------
+        name
+            A single identifier. The variable's dot-path is ``"vars." + name``.
+        value
+            Its starting value.
+        vary
+            Its refine setting, as :meth:`set_vary`'s ``vary``; the default ``None``
+            leaves it to the plan. :meth:`set_vary` changes it later.
+        min
+            Its lower bound. Give it the bounds of the parameter it stands for, or a
+            width may refine below zero.
+        max
+            Its upper bound.
+        unit
+            Its unit as text, such as ``"Å²"``; nothing is converted. ``None`` gives
+            none.
+
+        Notes
+        -----
         A parameter of the caller's own, with its own value and bounds, living
         outside the model tree — TOPAS's ``prm``.  It exists so a constraint can
         be written in terms of a *quantity* rather than in terms of whichever
@@ -5805,6 +5905,14 @@ class Refinement:
     def remove_variable(self, name: str) -> str:
         """Delete a named variable, refusing while anything follows it.
 
+        Parameters
+        ----------
+        name
+            The name it was declared with, without ``vars.``. Refused while a tie
+            follows it.
+
+        Notes
+        -----
         The refusal names the dependents, because the fix is theirs: untie them
         (or retie them elsewhere) and the variable is free to go.  Deleting it
         under them would leave ties naming a parameter that does not exist,
@@ -5865,6 +5973,25 @@ class Refinement:
             expression: str | None = None) -> str:
         """Constrain the parameter dot-path ``path`` to ``scale·source + offset``, or to ``expression=``: a formula over ``add_variable`` names, trig in radians.
 
+        Parameters
+        ----------
+        path
+            The dot-path that follows ([parameter map](parameters.md)). It stops being
+            refined and takes its implied value at once.
+        source
+            The dot-path it follows, or several, as ``{path: coefficient}`` or a list of
+            ``(path, coefficient)`` pairs. ``None`` only with ``expression``.
+        scale
+            Multiplies every source term.
+        offset
+            Added to the sum.
+        expression
+            A formula over variables declared with :meth:`add_variable`, in the
+            [expression grammar](expressions.md), in place of ``source``. Trigonometry
+            is in radians. ``None`` follows ``source``.
+
+        Notes
+        -----
         The general affine form, of which :meth:`tie_equal` is the ``scale=1,
         offset=0`` case.  Complementary occupancies on a shared site are the
         other one a powder refinement reaches for often::
@@ -6006,6 +6133,18 @@ class Refinement:
                   source: str | None = None) -> list[str]:
         """Make every parameter matching ``paths`` one parameter.
 
+        Parameters
+        ----------
+        paths
+            A dot-path or a list of them; ``*`` globs
+            ([parameter map](parameters.md)). Every match becomes one
+            parameter.
+        source
+            The dot-path the matches follow, which need not be one of them. ``None``
+            takes the first match in :meth:`parameters`' order.
+
+        Notes
+        -----
         The verb §7 of McCusker et al. (1999) asks for twice — equal
         displacement parameters across similar atoms, chemically constrained
         occupancies — spelled the way the recommendation reads::
@@ -6054,6 +6193,16 @@ class Refinement:
     def untie(self, paths: list[str] | str) -> list[str]:
         """Release user ties, recording a ``set_tie`` node.
 
+        Parameters
+        ----------
+        paths
+            A dot-path or a list of them; ``*`` globs ([parameter map](parameters.md)).
+            They match the ties this refinement declared, never a symmetry tie. A
+            released parameter keeps its last value and the refine setting it had: one
+            set ``True`` refines again.
+
+        Notes
+        -----
         Globs match against the *declared* ties only, so a sweep such as
         ``untie("phases.0.atoms.*.biso")`` releases what this refinement tied
         and leaves symmetry alone.  A literal path that is not a user tie is
@@ -6062,9 +6211,9 @@ class Refinement:
         of the model warns (WP-2303); one matching parameters none of which
         is a user tie stays silent, so a repeated sweep says nothing.
 
-        An untied parameter comes back **held** at the value its tie last gave
-        it, not free: releasing a constraint is not a decision to refine, and
-        :meth:`set_vary` is where that decision is spelled.
+        An untied parameter keeps the value its tie last gave it and its own
+        refine setting.  One not set ``True`` comes back fixed at that value,
+        even where a plan had freed it before the tie.
         """
         self._before_write()
         globs = [paths] if isinstance(paths, str) else list(paths)
@@ -6118,6 +6267,16 @@ class Refinement:
     def hold(self, path_globs: list[str] | str) -> list[str]:
         """Fix these: :meth:`set_vary` with ``False``.
 
+        Parameters
+        ----------
+        path_globs
+            A dot-path or a list of them; ``*`` globs
+            ([parameter map](parameters.md)). An unknown literal path
+            raises; a glob that matches nothing warns, naming it, and holds
+            nothing.
+
+        Notes
+        -----
         Kept as a thin caller of the setting while the refine setting replaces
         the hold register.  Returns the paths whose setting or free state the
         call changed, sorted, and records the ``set_vary`` node; a second call
@@ -6269,6 +6428,16 @@ class Refinement:
     def unhold(self, path_globs: list[str] | str) -> list[str]:
         """Undo a fix: :meth:`set_vary` with ``None``.
 
+        Parameters
+        ----------
+        path_globs
+            A dot-path or a list of them; ``*`` globs ([parameter map](parameters.md)).
+            They match the rows set ``False``, and the holds that fix a floating
+            origin; a literal path that is neither is refused. A released row is left
+            to the plan and stays at its value until set or freed by a named plan.
+
+        Notes
+        -----
         Kept as a thin caller of the setting while the refine setting replaces
         the hold register (WP-2341, D6).  Returns the paths released, sorted.
 
@@ -6567,6 +6736,31 @@ class Refinement:
                 report=None) -> "SuggestionResult":
         """Which held parameter should be freed next?  Ranked, gated, read-only.
 
+        Parameters
+        ----------
+        data
+            The pattern the candidates are scored against.
+        top_n
+            How many candidate groups to return, best first.
+        include
+            Dot-path globs a candidate must match ([parameter map](parameters.md)).
+            ``"*"`` takes every parameter that could be freed and is neither free nor
+            fixed.
+        exclude
+            Dot-path globs that drop candidates ``include`` matched.
+        mode
+            The mode the next stage would run in. ``None`` is the working state's: the
+            last run's, or the checked-out node's.
+        two_theta_limits
+            ``(low, high)`` in degrees 2θ, or in microseconds for a time-of-flight
+            pattern. ``None`` uses the working state's: the last run's, or the
+            checked-out node's.
+        report
+            A ``FitReport``, or its ``suggested_actions``: a candidate an action names
+            is marked with the action's kind. ``None`` marks none.
+
+        Notes
+        -----
         Every held-but-refinable parameter (the :meth:`parameters` surface:
         locked, tied and mode-fixed rows never enumerate) matching
         ``include``/``exclude`` (each a pattern or a list; one matching no
@@ -8306,6 +8500,67 @@ class Refinement:
         ``WARM_REFIT_REJECTED``.  A plan with a stage that fixes
         (``Stage.turn_off``) always runs in stages.
 
+        Parameters
+        ----------
+        data
+            The powder pattern to fit.
+        mode
+            ``"rietveld"`` refines the structure; ``"lebail"`` and ``"pawley"`` extract
+            each reflection's intensity from the pattern instead.
+        plan
+            ``None`` refines the rows set ``True`` (:meth:`set_vary`,
+            :meth:`use_preset`), in stages, and is refused while that leaves a choice
+            open, such as nothing set or an undecided background. A preset from the
+            [plan presets](plans.md), a ``RefinementPlan`` or its ``PlanSpec`` names
+            the stages instead, and leaves a fixed parameter fixed.
+            ``"mccusker_default"`` is read for the mode and the geometry: it runs
+            ``profile_only`` under Le Bail and ``pawley_default`` under Pawley, and on
+            a Bragg-Brentano instrument it frees the specimen displacement in place of
+            the zero shift.
+        two_theta_limits
+            ``(low, high)``: only the channels between them are fitted, in degrees 2θ, or
+            in microseconds for a time-of-flight pattern. ``None`` fits the whole pattern.
+        events
+            Per-iteration events: a path (appended as JSON lines), a callable given
+            each event as a dict, or an ``EventStream``.
+            ``None`` sends none; the run still records itself (``telemetry``).
+        cancel
+            A ``CancelToken`` another thread can set: the stage in flight is abandoned and
+            ``RefinementCancelled`` is raised. ``None``: no token.
+        telemetry
+            Where the run's directory is created, for ``rietx watch``. ``False``
+            records nothing. ``None`` is the project's ``live/``, else the directory
+            ``RIETX_RUNS_DIR`` or ``rietx.runs.set_root`` names, else ``.rietx/runs`` in
+            the working directory.
+        label
+            What the run is called in ``rietx watch``: the phase, the sample or the
+            candidate it fits. ``None`` names it after its project, else after the
+            working directory. It changes no number the fit produces.
+        stage_reports
+            Build the report at every stage boundary and keep the reports on
+            ``stage_reports_``. Each one costs a whole report build. It changes no
+            number the fit produces.
+        progress
+            A text stream or a path that gets one line per stage boundary. ``None``
+            writes none.
+        staged
+            ``None``, the default, runs in stages, but repeats a converged fit of the
+            same pattern as one stage, unless the plan has a ``turn_off`` stage or
+            frees a parameter that fit held. ``True`` always runs in stages. ``False``
+            frees everything at once, and is refused for a plan with a ``turn_off``
+            stage.
+        **retired
+            Takes no setting. It catches ``refit=``, which raises ``TypeError`` naming
+            ``staged=``, and any other unknown keyword, which raises too.
+
+        Notes
+        -----
+        ``plan=None`` is refused when no row is set to refine, or when nobody has
+        decided the background, the scale of a phase fitted by its structure, or
+        a row that a row set ``True`` follows.  A named plan is refused when a
+        row set ``True``, and not fixed by ``mode``, is freed by none of its
+        stages.
+
         ``events`` — optional per-iteration telemetry: a path (JSONL appended),
         a callable (called per event dict), or an
         :class:`~rietx.history.events.EventStream`.  See that module for the
@@ -9592,6 +9847,47 @@ class Refinement:
                   label: str | None = None) -> RefinementResult:
         """Run a single stage from the current state, recording a child node.
 
+        Parameters
+        ----------
+        data
+            The powder pattern to fit.
+        stage
+            The one ``Stage`` to run from the current state ([stage
+            settings](settings.md#stage-settings) describes its fields).
+        mode
+            ``"rietveld"``, ``"lebail"`` or ``"pawley"``. ``None`` is the working
+            state's: the last run's, or the checked-out node's.
+        two_theta_limits
+            ``(low, high)`` in degrees 2θ, or in microseconds for a time-of-flight
+            pattern. ``None`` uses the working state's: the last run's, or the
+            checked-out node's.
+        correlation_guard
+            The |ρ| above which a pair of free parameters is reported as
+            ``HIGH_CORRELATION``.
+        phase_support_sigma
+            How many esds a phase's scale must stand above the counting noise for the
+            stage to refine the phase's structure. ``None`` holds no phase for that.
+        window_area_tol
+            The fraction of each peak's area the stage's windows may leave out. ``None``
+            takes 0.02, as a plan's declared stages do. A time-of-flight bank does not
+            use it.
+        shift_over_esd_tol
+            Stops the stage once no free parameter's undamped shift reaches this
+            fraction of its esd. ``None`` stops on the solver's 1e-9 alone. A stage that
+            sets its own ``ftol`` stops on that instead, and ``solver="trf"`` does not
+            use the test.
+        events
+            As on :meth:`fit`.
+        cancel
+            As on :meth:`fit`: a ``CancelToken`` another thread can set. The stage in
+            flight is abandoned and the models go back to their values before it.
+        telemetry
+            As on :meth:`fit`: where the run's directory is created.
+        label
+            As on :meth:`fit`: what the run is called in ``rietx watch``.
+
+        Notes
+        -----
         This is the incremental verb: after ``checkout``, it continues down a
         new branch.  (``fit`` is the other verb — it resets the free set and
         runs a whole plan from wherever the working state currently is.)
@@ -9928,6 +10224,21 @@ class Refinement:
                  ) -> RefinementResult:
         """The result a fit would report at the current values, without a fit.
 
+        Parameters
+        ----------
+        data
+            The pattern to evaluate the model on. It needs a 2θ column.
+        mode
+            ``"rietveld"``, ``"lebail"`` or ``"pawley"``. ``None`` is the working
+            state's: the last run's, the checked-out node's, or ``"rietveld"``
+            before any.
+        two_theta_limits
+            ``(low, high)`` in degrees 2θ, the range the statistics cover. ``None``
+            is the working state's: the last run's, the checked-out node's, or the
+            whole pattern before any.
+
+        Notes
+        -----
         The statistics, ``y_calc``, ``y_background``, the ticks and the
         diagnostics of the model as it stands, as the
         :class:`~rietx.schemas.results.RefinementResult` a fit returns, with
@@ -9997,6 +10308,16 @@ class Refinement:
     def predict(self, two_theta=None) -> np.ndarray:
         """Evaluate ``y_calc`` at the current parameters, without a fit.
 
+        Parameters
+        ----------
+        two_theta
+            The grid: a ``PatternData``, whose own axis is used, or an array in degrees
+            2θ, or in microseconds for a time-of-flight instrument, where an array needs
+            a fit to have run. ``None`` evaluates on the grid of the last fit, so it
+            needs one to have run.
+
+        Notes
+        -----
         With a grid — an array of 2θ values, or a
         :class:`~rietx.PatternData` whose 2θ column is used — this compiles a
         fresh model on it and evaluates.  With no argument it evaluates on the
@@ -10144,6 +10465,16 @@ class Refinement:
     def background(self, two_theta=None) -> np.ndarray:
         """The background alone at the current parameters, without a fit.
 
+        Parameters
+        ----------
+        two_theta
+            The grid: an array of 2θ values in degrees, or a ``PatternData``
+            whose 2θ column is used. ``None`` takes the grid of the last fit,
+            so it needs one to have run; a time-of-flight instrument takes only
+            ``None``.
+
+        Notes
+        -----
         :meth:`predict`'s twin over
         :meth:`~rietx.model.forward.CompiledModel.background`, the one
         authority every background curve in the package reads (the linear
@@ -10296,6 +10627,17 @@ class Refinement:
     def report(self, *, plan: RefinementPlan | PlanSpec | str | None = None, **kw):
         """The full :class:`~rietx.report.FitReport` for the last fit.
 
+        Parameters
+        ----------
+        plan
+            The plan the fit ran, its ``PlanSpec`` or its preset name, which the
+            suggested actions are checked against. ``None`` checks none.
+        **kw
+            Passed on to :func:`build_report`: ``top_n``, ``match_tol_deg`` and
+            ``min_peak_sigma``.
+
+        Notes
+        -----
         Unlike ``build_report(result)``, this has the compiled model in hand,
         so Layers 1-2 (misfit attribution and typed suggested actions) are
         computed — subject to their gates.  ``plan`` supplies the Layer-2
@@ -10397,6 +10739,27 @@ class Refinement:
                levels: dict[str, str] | None = None) -> str:
         """The termination view (WP-1302): "done, or not, and why" from one call.
 
+        Parameters
+        ----------
+        deliverable
+            The purpose whose deciding rows are printed, one of
+            :data:`rietx.purposes.PURPOSES` such as ``"qpa"`` or ``"structure"``.
+            ``None`` prints the three stop conditions and only the errors in full.
+        plot
+            A path to write the ``plot_for_vlm`` montage to, named on the last line.
+            ``None`` writes no file.
+        plan
+            The plan the report is built under when ``report`` is ``None``: the plan the
+            fit ran, its ``PlanSpec`` or its preset name.
+        report
+            A ``FitReport`` this fit's :meth:`report` already built, so it is not built
+            twice. Passing ``plan`` as well is refused. ``None`` builds one.
+        levels
+            Per-code overrides, ``{code: "allow" | "warn" | "deny"}``, which replace the
+            audited level but never lower an error. ``None`` overrides nothing.
+
+        Notes
+        -----
         ``report`` takes the :class:`~rietx.report.schemas.FitReport` this
         fit's :meth:`report` already built, so a caller that wants the text
         *and* the structured report builds one rather than two — the report
@@ -10775,6 +11138,22 @@ class Refinement:
                          ) -> list["ReflectionRow"]:
         """Every (emission line, reflection) as typed rows: a fit's, a pattern's or a 2θ range's.
 
+        Parameters
+        ----------
+        data
+            The pattern to list the reflections of at the current values, with
+            no fit needed. ``None`` lists the rows of the last fit, or with
+            ``two_theta_limits`` those of that range.
+        mode
+            ``"rietveld"``, ``"lebail"`` or ``"pawley"``, read as
+            :meth:`evaluate` reads it. It needs ``data`` or ``two_theta_limits``.
+        two_theta_limits
+            ``(low, high)`` in degrees 2θ. With ``data`` it is read as
+            :meth:`evaluate` reads it. Alone, it lists the reflections in that
+            range at the current values, with no pattern and no fit needed.
+
+        Notes
+        -----
         See :func:`rietx.io.exporters.reflection_table`.  In Le Bail/Pawley
         mode the intensities are the extracted/refined ones held on the model.
         On a time-of-flight bank there is one row per reflection, placed by
@@ -18384,6 +18763,65 @@ def refine(data: PatternData, structure: Structure, instrument: Instrument,
            **retired) -> RefinementResult:
     """One-shot fit: ``refine(data, structure, instrument)``.
 
+    Parameters
+    ----------
+    data
+        The powder pattern to fit.
+    structure
+        The phases to refine. The object passed in never changes.
+    instrument
+        The instrument and its source, which never changes either.
+    mode
+        ``"rietveld"`` refines the structure; ``"lebail"`` and ``"pawley"`` extract each
+        reflection's intensity from the pattern instead.
+    plan
+        ``None`` refines the rows set ``True`` on the models (``Parameter.vary``), in
+        stages, and is refused while that leaves a choice open, such as nothing set or
+        an undecided background. A preset from the [plan presets](plans.md), a
+        ``RefinementPlan`` or its ``PlanSpec`` names the stages instead, and leaves a
+        fixed parameter fixed. ``"mccusker_default"`` is read for the mode and the
+        geometry: it runs ``profile_only`` under Le Bail and ``pawley_default`` under
+        Pawley, and on a Bragg-Brentano instrument it frees the specimen displacement
+        in place of the zero shift.
+    two_theta_limits
+        ``(low, high)``: only the channels between them are fitted, in degrees 2θ, or
+        in microseconds for a time-of-flight pattern. ``None`` fits the whole pattern.
+    backend
+        What computes the derivatives: ``"numpy"``, ``"jax"``, or the experimental
+        ``"torch"`` and ``"torch-mps"``. The calculated pattern and the solve are
+        numpy's whichever it is. ``rx.capabilities()`` says which of them import here.
+    solver
+        The driver: ``"lm"`` (bounded Levenberg-Marquardt) or ``"trf"`` (scipy's TRF).
+    history
+        ``False`` keeps no history; a path writes it to that file, which must not hold
+        one already; a ``RefinementTree`` continues that tree; ``True`` keeps it in
+        memory, where it is lost with the call.
+    events
+        Per-iteration events: a path (appended as JSON lines), a callable given each
+        event as a dict, or an ``EventStream``. ``None`` sends none; the run still
+        records itself (``telemetry``).
+    cancel
+        A ``CancelToken`` another thread can set: the stage in flight is abandoned and
+        ``RefinementCancelled`` is raised. ``None``: no token.
+    telemetry
+        Where the run's directory is created, for ``rietx watch``. ``False`` records
+        nothing. ``None`` is the project's ``live/``, else the directory
+        ``RIETX_RUNS_DIR`` or ``rietx.runs.set_root`` names, else ``.rietx/runs`` in
+        the working directory.
+    label
+        What the run is called in ``rietx watch``: the phase, the sample or the
+        candidate it fits. ``None`` names it after its project, else after the
+        working directory. It changes no number the fit produces.
+    staged
+        ``True``, ``False`` or ``None``, as in ``Refinement.fit``. ``None`` repeats in
+        one stage only when ``history`` is a tree whose head is an accepted fit of
+        ``data`` at these models' values.
+    **retired
+        Takes no setting. It catches ``refit=``, which raises ``TypeError`` naming
+        ``staged=``, and any other unknown keyword, which raises too.
+
+    Notes
+    -----
     History defaults to *off* here: this call discards the ``Refinement``, so
     an in-memory tree would be unreachable.  Pass a path to keep one.
 

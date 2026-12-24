@@ -272,12 +272,17 @@ class Project:
              read_only: bool = False) -> "Project":
         """Open an existing project, resuming at the history head.
 
-        ``read_only=True`` opens it to look at: nothing done to the project
-        reaches its directory.  Its history moves in memory alone, and
-        :meth:`save`, :meth:`fit` and :meth:`run_stage` raise, as do ``fit``
-        and ``run_stage`` of its ``refinement``.  The project is the one on
-        disk at the moment of the call, so open it again to see later steps.
+        Parameters
+        ----------
+        read_only
+            ``True`` opens the project to look at: nothing done to it reaches
+            its directory. Its history moves in memory alone, and :meth:`save`,
+            :meth:`fit` and :meth:`run_stage` raise, as do ``fit`` and
+            ``run_stage`` of its ``refinement``. The project is the one on disk
+            at the moment of the call, so open it again to see later steps.
 
+        Notes
+        -----
         Every binding is re-checked rather than assumed, and each failure raises
         with its own message because each has a different cause: a missing
         pattern file, bytes that changed under the project, a *reader* that now

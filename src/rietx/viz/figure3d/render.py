@@ -800,6 +800,23 @@ def render_structure(structure, phase: int = 0, *, mode: str = "ball", view="ope
                      dpi: float | None = DPI, annotate: bool = True) -> StructureFigure:
     """Draw one phase of a structure as the GUI's structure viewer draws it.
 
+    Parameters
+    ----------
+    annotate
+        ``True`` and ``False`` draw the same picture, which carries no text about
+        a result. The figure functions share the keyword ([figures](figures.md)).
+        ``axis_labels`` and ``atom_labels`` switch the letters.
+    style
+        ``"light"`` or ``"dark"``: the colours, and the ground where
+        ``background`` is not given.  A dark ``background`` alone takes the dark
+        colours too.
+    title
+        Your words above the structure, inside ``size``.  They are drawn in the
+        letters' strokes, which hold ASCII, °, Å, and digits, + and − as
+        subscripts and superscripts; another character raises.
+
+    Notes
+    -----
     ``structure`` is a :class:`~rietx.Structure`, or the dict
     ``rietx.gui.structure3d.build`` returns, edited as you like (a colour, a
     radius, a hidden site): the renderer draws what the dict says (D10).
@@ -855,10 +872,7 @@ def render_structure(structure, phase: int = 0, *, mode: str = "ball", view="ope
     ``"black"``, ``"#rrggbb"``, three channels in 0..1, or ``None`` for
     transparent.  Given both, the ground is ``background``'s and the colours
     drawn are ``style``'s, as on the other figures' ``ax=``; a dark
-    ``background`` alone takes the dark colours too.  ``title`` writes your
-    words above the structure, inside ``size``.  They are drawn in the
-    letters' strokes, which hold ASCII, °, Å, and digits, + and − as
-    subscripts and superscripts; another character raises.
+    ``background`` alone takes the dark colours too.
     ``outline=True`` inks silhouettes, off by
     default because the GUI draws none.  ``depth_cue=True`` fades each surface
     toward the background with its depth, linearly from half-way back through
@@ -892,9 +906,7 @@ def render_structure(structure, phase: int = 0, *, mode: str = "ball", view="ope
     the picture is drawn and are refused with a scene, as is a scene with
     nothing in it (every species hidden and ``cell=False``), which glTF cannot
     hold.  The array, ``atoms``, ``letters`` and ``report`` are the PNG's
-    whatever the suffix.  ``annotate`` is shared with the other figure
-    functions and changes nothing here, since the picture carries no text about
-    a result; ``axis_labels`` and ``atom_labels`` switch the letters it has.
+    whatever the suffix.
     """
     from ...gui import structure3d as s3
 

@@ -5349,6 +5349,33 @@ def to_instrument(model: TopasModel, instrument, *,
                   diagnostics: list[Diagnostic] | None = None):
     """The ``Instrument`` a ``.inp``'s TCHZ profile and radius state (WP-1455).
 
+    Parameters
+    ----------
+    model
+        The file as :func:`read_topas_inp` read it.
+    instrument
+        What supplies everything the profile and radius do not, such as the
+        source and the geometry kind. A changed copy is returned, and the one
+        passed in never changes.
+    phase
+        The phase whose ``TCHZ_Peak_Type`` call to take, where phases state
+        different ones. ``None`` takes every phase's, and is refused where they
+        differ or only some state one.
+    dataset
+        The file's dataset to read, 0 for its first ``xdd``-family block, where
+        datasets state different calls or radii. ``None`` reads ``phase``'s own
+        datasets, or without ``phase`` all of them, and is refused where they
+        differ or only some state one.
+    radius_mm
+        The goniometer's secondary radius in millimetres, in place of the
+        file's. ``None`` reads the file's where it states one.
+    diagnostics
+        A list that gets one ``TOPAS_PROFILE_ADJUSTED`` (``info``) per profile
+        parameter the read raised or widened a bound for. ``None`` reads
+        silently and returns the same instrument.
+
+    Notes
+    -----
     Returns a copy of ``instrument`` whose ``profile`` U, V, W, X, Y are the
     file's ``TCHZ_Peak_Type(…)`` call and whose
     ``geometry.goniometer_radius_mm`` is the file's secondary radius
@@ -5369,15 +5396,11 @@ def to_instrument(model: TopasModel, instrument, *,
     Z/cos²θ = Z·tan²θ + Z exactly, so the fold changes no width at any angle
     (:data:`TCHZ_SLOT_TERMS`).
 
-    ``phase`` names the phase whose call to take, where calls in several
-    phases state different values; a call at dataset level applies to every
-    phase of its dataset, and one above every dataset to all of them.
-    ``dataset`` (0 for the file's first ``xdd``-family block) reads one
-    dataset's calls and radius, where the file's datasets state different
-    ones: an instrument describes one pattern. A ``phase`` reads its own
-    datasets' calls and radii only. ``radius_mm`` states the secondary radius
-    instead of reading it, for a file whose radius this reader refuses or one
-    whose radius is not the one wanted. Refused, each naming the file:
+    A call at dataset level applies to every phase of its dataset, and one
+    above every dataset to all of them. An instrument describes one pattern, so
+    ``dataset`` reads one dataset's calls and radius. A ``phase`` reads its own
+    datasets' calls and radii only. ``radius_mm`` also serves a file whose
+    radius this reader refuses. Refused, each naming the file:
 
     - a ``phase`` that names no phase block of the file, or a ``dataset`` the
       file does not open;
@@ -5410,11 +5433,8 @@ def to_instrument(model: TopasModel, instrument, *,
     A W from 0 up to the Γ_G² clamp (``caglioti._MIN_GAMMA_G2``) is raised to
     it, as the schema raises a stored one. A value outside ``instrument``'s own
     box widens the box rather than being clipped, as the ``.instprm`` reader
-    does. ``diagnostics``, when a list is passed, collects one
-    ``TOPAS_PROFILE_ADJUSTED`` (``info``) per profile parameter either change
-    touched, naming the file's value and what was moved, as
-    :func:`to_structure` reports its repairs; pass none and the read is silent
-    and returns the same instrument.
+    does. ``diagnostics`` names the file's value and what was moved, as
+    :func:`to_structure` reports its repairs.
     """
     from ...model.profiles.caglioti import _MIN_GAMMA_G2, lorentzian_negative_above
     from ...schemas.instrument import ProfileTCHZ
@@ -6624,10 +6644,22 @@ def write_topas_inp(structure: Structure, path: str | Path, *,
     With ``pattern=`` the data are written beside it as ``<stem>.xye`` (2θ,
     intensity and the σ rietx fits with), which the ``xdd`` line names.
 
-    ``strict=False`` writes a model the file cannot state in full rather than
-    refusing it: each setting is written as its closest equivalent or left
-    out, and named in ``diagnostics=`` (``EXPORT_SETTING_CHANGED``), which it
-    then requires (:mod:`.export_loss`; provisional name, WP-2378)."""
+    The refusal policy is in :mod:`.export_loss`.
+
+    Parameters
+    ----------
+    strict
+        ``True`` raises on a setting this writer refuses because the file cannot
+        state it. ``False`` writes its closest equivalent, or leaves it out, and
+        names it in ``diagnostics=`` (``EXPORT_SETTING_CHANGED``), which it then
+        requires. Neither changes what the writer only warns about, such as
+        a phase's extinction in a structure-only file, or always refuses, such
+        as a time-of-flight bank.
+
+    Notes
+    -----
+    The name ``EXPORT_SETTING_CHANGED`` is provisional (WP-2378).
+    """
     from .export_loss import policy
 
     with policy(strict, diagnostics):
