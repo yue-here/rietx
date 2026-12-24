@@ -2984,9 +2984,9 @@ class Structure(Base):
 
         A child with no moment (a displacive distortion) stated in its own group is
         written as a nuclear structure naming its parent, and reads back without
-        its mode amplitudes.  A magnetic supercell phase
-        that holds ``parent_cell`` because its group has no tabulated type in its
-        axes is written, and ``from_cif`` refuses it.  ``model_dump_json`` is the
+        its mode amplitudes.  A magnetic supercell phase is written in its own
+        cell beside its parent's symbol, the child transform and k, and
+        ``from_cif`` refuses that file.  ``model_dump_json`` is the
         export that keeps everything: the parent, k, the amplitudes and the
         specimen fields.
         """

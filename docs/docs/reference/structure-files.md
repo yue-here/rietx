@@ -261,7 +261,7 @@ The model builds a magnetic phase in the parent cell, one moment per nuclear sit
 The test is the child transform's determinant and the parent k.
 Every component of k is reduced modulo 1 first, so an all-integer k such as (1, 1, 1) is Γ and reads as k = 0.
 The parent's symbol, child transform and every k are kept in `MagneticSymmetry.parent` as the file writes them, in its order and with no k reduced, so an integer k in a centred parent stays the zone-boundary vector it is.
-A magCIF rietx writes states the record back, so a read and a write keep it.
+A magCIF rietx writes states the record as it was read.
 A `_parent_space_group.transform_Pp_abc` that is not the identity records which setting the symbol was tabulated in, as every non-standard-setting MAGNDATA entry does, and is not a reason to refuse.
 Two moment rows for one site label are refused too, since that is a supercell stated in the parent cell.
 
@@ -370,8 +370,8 @@ A stated `magnitude_su` has no field on the structure and is reported as [`CIF_M
 The operator and centring loops go out as stored, with the BNS and OG metadata.
 A `MagneticSymmetry` whose BNS, OG or UNI number is not its operators' is refused by name.
 The nuclear group goes out as an ordinary `_space_group_name_H-M_alt` with its operation loop.
-The file reads back where that group has a tabulated type in the file's axes.
-A supercell phase whose group has none carries `Phase.parent_cell`, and `Structure.from_cif` refuses its file: the parent sets which cell parameters are free, and a magnetic file leaves the parent out.
+The file reads back where that group has a tabulated type in the file's axes and the file states neither an enlarged child cell nor a k ≠ 0.
+So `Structure.from_cif` refuses the file of a magnetic supercell, with or without `Phase.parent_cell`.
 The structure's JSON (`Structure.model_dump_json`) keeps everything, the parent and k included, so save it beside the CIF.
 
 The moments go out in crystal-axis components with the dictionary's own `_su` items beside them, and `.` where there is no esd.
@@ -398,8 +398,8 @@ A `magnetic_supercell` phase has none: the parent-to-child transform it knows is
 Each k is written `[kx ky kz]`, the list form `cif_mag.dic` defines, with its components as stated, so no k is reduced and `1/2` stays a fraction.
 A field the record leaves `None` is left out, and a component that is not a number is refused before anything is written.
 A supercell built from a parent typed as a bare symbol with two settings, such as `P 4/n m m`, records the setting the transform is stated in, `P 4/n m m:1`.
-The record is not checked against itself: a k ≠ 0 with no child transform enlarging the cell is written as stated, and reading the file back names that case.
-A phase with no moment and a grey group, such as a displacive child, states no parent here: its k belongs to a distortion, and the dictionary defines the item as a magnetic one.
+The record is not checked against itself, so a k that does not repeat in the child cell is written as stated.
+A phase with no moment and a grey group, such as a displacive child, states no k: its k belongs to a distortion, and the dictionary defines the item as a magnetic one.
 So a supercell phase with moments goes out in its own cell, with its own operators, beside the transform and k that relate it to its parent, and the nuclear group's own symbol and operation loop stay beside the parent's.
 
 ### Writing a distorted structure with no moments

@@ -2636,9 +2636,10 @@ def _parent_items(parent, phase_name: str
     component that is not a number (:data:`_K_NUMERAL`) is refused before
     anything is written: the dictionary types the item as three reals, and a
     component holding whitespace or a bracket would change how the row
-    splits.  The record is not checked against itself: a k ≠ 0 with no child
-    transform enlarging the cell is written as stated, and the reader's
-    :func:`refuse_a_magnetic_supercell` names the case when the file is read.
+    splits.  The record is not checked against itself, so a k that does not
+    repeat in the child cell is written as stated.  The reader refuses a file
+    that states an enlarged cell or a k ≠ 0
+    (:func:`refuse_a_magnetic_supercell`).
     """
     from ..io.cif.numbers import text
 
