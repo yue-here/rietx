@@ -21,6 +21,7 @@ import pathlib
 
 import pytest
 
+from tests import local_data
 from tests.validation_matrix import (
     CLAIM_TIERS,
     CLAIMS,
@@ -125,6 +126,9 @@ def test_row_dataset_resolves(claim) -> None:
     assert claim.dataset in DATASETS, (
         f"{claim.test} names dataset {claim.dataset!r}, which is not in "
         "DATASETS")
+    if DATASETS[claim.dataset].local:
+        assert DATASETS[claim.dataset].path in local_data.DATASETS
+        return
     path = DATA / DATASETS[claim.dataset].path
     assert path.exists(), f"tests/data/{DATASETS[claim.dataset].path} is missing"
 

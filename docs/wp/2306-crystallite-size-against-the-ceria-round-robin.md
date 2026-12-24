@@ -1,17 +1,18 @@
-# WP-2306 — Crystallite size, validated against the IUCr ceria size-strain round robin
+# WP-2306 — Crystallite size against the IUCr ceria size-strain round robin
 
 Milestone: unscheduled · Status: 🔄 2026-12-24
 Track: The fit has no reference
 Depends on: 2010 (the feature registry and the `reference_kind` join, PR #1266)
-Priority: P3 2026-11-23 — a validation row over published data; changes no number a user gets, but gives the size side of microstructure its first independent referent
+Priority: P3 2026-11-23 — a validation row over published data; changes no number a user gets; compares the size with the published analyses of the same patterns
 
 ## Goal
 
 The validation matrix carries a row per usable instrument of the IUCr CPD size-strain round
 robin (Balzar et al. 2004): the instrument profile fitted on the annealed ceria standard, the
 broadened ceria fitted with that profile held, and rietx's crystallite size compared with the
-paper's published spread for the same quantity. The row states what it does not validate:
-strain.
+paper's published spread for the same quantity. The rows are `characterisation`: the paper's
+numbers are analyses of these same patterns, so the comparison validates nothing (Rule 2,
+§ Results). Strain is not assessed.
 
 ## Context
 
@@ -21,7 +22,9 @@ follow-up ("the ceria round robin as a microstructure measurement"), and its Non
 the first one. Under #1051's Rule 2, a published measurement by other laboratories on the same
 specimen is an independent measurement, so a `prediction` claim against it with
 `reference_kind = "independent_measurement"` validates (WP-2010's `validates()`, landing in
-PR #1266). WP-2072 is the same shape for the SRM 660c cell and is the model to copy.
+PR #1266). *Superseded 2026-12-24:* the published sizes are analyses of the same patterns, not
+measurements of the specimen by other means, so they do not validate (§ Results).
+WP-2072 is the same shape for the SRM 660c cell and is the model to copy.
 
 **The reference.** Balzar, D. et al. (2004), *J. Appl. Cryst.* **37**, 911-924,
 doi:10.1107/S0021889804022551. Specimen S1 is nanocrystalline CeO₂ (hydrated ceria heated at
@@ -32,7 +35,8 @@ volume-weighted size D_V of 223(5) to 232(19) Å across instruments and area-wei
 167(3) to 174(12) Å from the lognormal fit (Table 2); an average real diameter of 191(5) Å
 (spheres, strain neglected); isotropic broadening ("very small if nonexistent anisotropy");
 a size-profile Gaussian-to-Lorentzian integral-breadth ratio of 0.704 to 1.01 from Rietveld
-(Table 4); a strain-free Rietveld average of 226(9) Å (the paper's eq. 20); and, as a negative
+(Table 4); an average of 226(9) Å over the results of every method without significant strain
+(the paper's eq. 20); and, as a negative
 control, Gaussian size broadening misread as strain when only the Lorentzian size term is
 refined (226 Å becomes 390 Å).
 
@@ -78,12 +82,13 @@ against sphere diameter, integral breadth against FWHM, and which K.
 
 **Premises checked against the tree and the paper (2026-12-24, main at c6972defa).**
 
-- PR #1266 has landed and WP-2072 is closed. A spread row takes the `spread` tier
-  (`### Inherited`), so no `reference_kind` is written.
+- PR #1266 has landed and WP-2072 is closed. No `reference_kind` is written, since no row is a
+  `prediction`. The tier is `characterisation`, not the `spread` that `### Inherited`
+  names (§ Results).
 - The paper is the author's own reprint, offered on the data page (`SSRR.pdf`). It was read
   through its PDF text layer. The library does not hold it, so no second reader checked the
   numbers.
-- The 226(9) Å of the paper's eq. 20 is **not** a Rietveld average, as Context says above. It
+- The 226(9) Å of the paper's eq. 20 is **not** a Rietveld average, as Context first said. It
   averages the round robin's results of every method, less those that reported significant
   strain (p. 923). The authors' own three-way average is 231(5) Å, and the paper prints both
   equations as (20).
@@ -113,6 +118,9 @@ combines the two size readings is not a package surface; if it becomes one, it n
   Choose the tier by the reference: a round-robin spread is the `spread` tier, which
   validates too (`VALIDATING_TIERS`). Keep `prediction` only for a number written down
   before the first fit.
+  *Not followed, 2026-12-24.* The reference here is participants' answers to the same data,
+  and Yue ruled that such a row is `characterisation` (WP-1943's log, 2026-12-07, the PbSO₄
+  round robin).
 
 ## Declared before the first fit (2026-12-24)
 
@@ -173,6 +181,56 @@ patterns.
 package, so its result is blind. Afterwards the developers have seen the results, and the
 patterns are development data (Rule 2).
 
+## Results (2026-12-24)
+
+D_V in Å with its esd, on an unmodified package (main at c6972defa). Every fit converged. The
+paper's column is Table 4, its own GSAS refinement of the same pattern.
+
+| instrument | arm B, strain at 0 | paper, e = 0 | arm A, strain refined | paper, D_R | arm C, no `gauss_size` |
+|---|---|---|---|---|---|
+| Birmingham | 228.1(12) | 227(3) | 228.1(35) | 227(3) | 256.4(79) |
+| Le Mans | 225.8(8) | 224(1) | 236.7(14) | 235(2) | 286.5(58) |
+| ESRF | 220.5(8) | 219(1) | 225.0(20) | 223(1) | 262.9(57) |
+| NSLS | 224.7(14) | 224(1) | 239.2(27) | 236(2) | 267.8(71) |
+| ILL D1A | 222.0(10) | 220(2) | 226.6(33) | 221(3) | 296.1(89) |
+| NIST BT-1 | 223.7(97) | 216(4) | 230.5(357) | 231(6) | 299.4(735) |
+
+- **The declared bar is met.** All six arm B sizes lie in 226 ± 9 Å. The furthest is ESRF, 5.5 Å
+  below the mean.
+- **Against GSAS** arm B differs by +0.7 to +2.0 Å, and by +7.7 Å at NIST, where rietx's esd is
+  9.7 Å. Arm A differs by −0.5 to +5.6 Å. NSLS's 239.2 Å lies 3 Å above the top of the paper's
+  own range, 221 to 236 Å.
+- **The negative control behaves as predicted.** Arm C exceeds arm A on every instrument and
+  leaves the declared bar on every instrument.
+- **Sensitivity.** Three more background terms move arm B by at most 0.5 Å. They move arm A by up
+  to 14.6 Å (NIST), and arm C stays above it everywhere.
+- **NIST's esds are large** because the Bérar-Lelann factor is 6.8 there: three background
+  terms leave a slow misfit, which the sharp pattern's plot shows above 150°.
+- **Isotropy.** `FitReport.strain` finds no hkl-dependent width on the five single-pattern
+  instruments (`detected` is false, R² at most 0.17). It tests the Stephens family, which goes
+  as tan θ, so it is not a test of an anisotropic size. A joint fit has no report, so
+  Birmingham was not checked.
+
+**What this does to the validation record.** Nothing validates. `size_strain` stays *not yet
+validated*. Two rows compare sizes with other analyses of the same patterns, and the third is
+their negative control. Table 4 is `characterisation` and not `cross_code`, since the paper
+states no channel counts to match. The paper cites an electron-microscopy size distribution of
+the same specimen (Armstrong et al. 2004) and calls it unreliable below 150 Å. It is an
+independent measurement, so a comparison above that size could validate. Neither that paper
+nor its numbers are at hand.
+
+**Data status.** The patterns were unused until the first S2 fit on 2026-12-24. Every run
+above used the unmodified package, and nothing was tuned on them. The developers have now seen
+the results, so the patterns are development data.
+
+**What rietx prints here, and the documentation defect it showed.** The two size readings are
+438 to 508 Å (`lor_size`) and 398 to 447 Å (`gauss_size`). The two terms convolve, and on rietx's
+own convention (FWHM, K = 0.9) they give 266 to 272 Å together. The manual and the skill said
+that `size_agreement` near 1 means the readings describe one specimen, and the skill's stop rule
+was "the readings agree". At ESRF the ratio is 1.02 and each reading is 1.6 times the combined
+size. Two equal readings always give 0.61 of either (Olivero & Longbothum 1977). The wording is
+corrected in the manual, the docstrings and the skill, for size and strain. No output changed.
+
 ## Non-goals
 
 - Strain. The paper reports strain as small and method-dependent, so a strain number from it
@@ -188,31 +246,34 @@ patterns are development data (Rule 2).
 
 - [ ] The maintainer's call on the data: vendor the files into `tests/data/` beside
       `qarr/*.prn`, or keep them local with a `slow` opt-in. Ask the page's author first if
-      the session prefers a stated licence.
-- [ ] Read Balzar et al. (2004) through the paper-reader skill and settle, per published
+      the session prefers a stated licence. *Open.* Meanwhile the files are registered in
+      `tests/local_data.py`, fetched on request and never committed.
+- [x] Read Balzar et al. (2004) through the paper-reader skill and settle, per published
       number, which quantity it is (D_V, D_A, average diameter; integral breadth or FWHM;
       K). Pick the one rietx's two size columns can be converted to, and write the
       conversion with its source line.
-- [ ] Confirm each file's instrument from the page, and that `read_pattern` reads each
+- [x] Confirm each file's instrument from the page, and that `read_pattern` reads each
       `.xy` (esd column) and the `.gs`-only CW neutron set. Record the polarisation P the
       page gives per X-ray set.
-- [ ] Per instrument: fit S2 for the instrument profile (`lab_calibrate`-style, cell free,
+- [x] Per instrument: fit S2 for the instrument profile (`lab_calibrate`-style, cell free,
       since S2 has no certificate), `save_instrument_profile`, then fit S1 with
       `load_instrument_profile` and both size terms free. Mirror the paper's protocol where
       it states one (transparency and displacement on the flat-plate sets).
-- [ ] The comparison: the combined size with its esd through the covariance, against the
+- [x] The comparison: the combined size with its esd through the covariance, against the
       published spread for the same quantity, the spread stated as a spread and not as an
       esd. Both size widths non-zero. The isotropy check reports no hkl-dependent width.
-- [ ] The negative control: the S1 fit with only `lor_size` free inflates the strain or the
+- [x] The negative control: the S1 fit with only `lor_size` free inflates the strain or the
       size the way the paper reports, and the test pins the direction, never the landing.
-- [ ] The validation-matrix claim per instrument, `reference_kind = "independent_measurement"`,
+- [x] The validation-matrix claim per instrument, `reference_kind = "independent_measurement"`,
       once PR #1266 lands; the rows state that the patterns were not used in development
-      and that strain is not validated.
-- [ ] Tests (acceptance, `slow`) + obs/calc/diff PNGs to `tests/output/` for every S1 and S2
+      and that strain is not validated. *Done as three claims over six instruments, tier
+      `characterisation`* (§ Results).
+- [x] Tests (acceptance, `slow`) + obs/calc/diff PNGs to `tests/output/` for every S1 and S2
       fit.
-- [ ] Skill: none expected, since the row is a validation record. Check
+- [x] Skill: none expected, since the row is a validation record. Check
       `references/judging.md`'s size passage (a coherent domain size from the two 1/cosθ
-      terms) against the conversion the second task settles.
+      terms) against the conversion the second task settles. *It was wrong:
+      § Results, last paragraph.*
 
 ## Acceptance
 
@@ -244,3 +305,27 @@ does not.
   no terms. No open WP owns it: WP-2010 asks for it to be filed as its own WP, and WP-2061
   only consumes it. The reporter's published numbers were not re-derived. Next: the
   maintainer's data call, then the paper read.
+
+- **2026-12-24** — the comparison ran, and rietx agrees with the round robin: all six sizes lie in
+  its 226 ± 9 Å (§ Results). Draft PR: PR_NUMBER.
+  *Done.* The paper read from the author's reprint on the data page (text layer, no second
+  reader). The quantity, the protocol and the bar were declared and committed before the first
+  fit (1e2629a9b, 37c997320). `tests/test_acceptance_ceria_round_robin.py` holds three rows over
+  six instruments, 18 tests in about a minute at `-n 6`. The data is `balzar/ceria-round-robin`
+  in `tests/local_data.py`, and a matrix `Dataset` can now be local-only. The size wording is
+  corrected.
+  *Measured.* § Results; win32 x86-64, `[dev]`, Python 3.12. Other sessions shared the machine.
+  GATES
+  *Settled by Claude,* the first two after a blind check. The tier is `characterisation`, under Rule 2 and
+  Yue's 2026-12-07 ruling on PbSO₄; the alternative was `spread`, which would have marked the
+  size validated. The size wording is corrected in this PR, under reader-output changes being
+  delegated; the alternative was to record it and wait. The data stays local, under the Durham
+  TOPAS precedent.
+  *Left for Yue.* (1) Commit the patterns beside `qarr/*.prn`, or keep them fetched; asking
+  the page's author for terms comes first either way. (2) Whether rietx should print one combined
+  size, and its name. `size_agreement` would then need a better name too. (3) Armstrong et al.
+  (2004), the electron-microscopy sizes of this specimen, for a row that validates.
+  *Gotchas.* A joint result lists its five worst correlations only, so the Birmingham esd is read
+  off the solve's own correlation matrix. The ISIS time-of-flight pair is not fitted, since that
+  area is Mike's.
+  *Next:* Yue's data call. The WP stays open for it.

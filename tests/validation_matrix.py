@@ -183,6 +183,9 @@ class Dataset:
     #: default: a new dataset states its state, or it would read as
     #: development data because nothing said otherwise
     state: str
+    #: ``path`` is a key of ``tests/local_data.DATASETS``: data with no stated
+    #: licence, fetched to the local data root and never committed
+    local: bool = False
 
 
 DATASETS: dict[str, Dataset] = {
@@ -342,6 +345,19 @@ DATASETS: dict[str, Dataset] = {
         "body machinery, not the structure's accuracy",
         "characterisation",
         state="development"),
+    "ceria_rr": Dataset(
+        "balzar/ceria-round-robin",
+        "The IUCr CPD size-strain round robin on ceria, Balzar et al. (2004) J. "
+        "Appl. Cryst. 37, 911-924 (doi:10.1107/S0021889804022551): one "
+        "nanocrystalline specimen and one sharp standard, measured at Le Mans "
+        "and Birmingham (Cu Ka), the ESRF and the NSLS (synchrotron), the ILL "
+        "and NIST (constant-wavelength neutrons).  The paper certifies "
+        "nothing: every size in it is an analysis of these same patterns, so "
+        "no row validates.  Unused before WP-2306's first fits, which ran on "
+        "an unmodified package and are the numbers recorded",
+        "characterisation",
+        state="development",
+        local=True),
 }
 
 
@@ -3627,6 +3643,50 @@ CLAIMS: tuple[Claim, ...] = (
         measured="worst 5.0e-8 esd (neutron zero), esds 7e-9 relative, Rwp "
                  "2.4e-13 relative, 97 evaluations each; eigenvalue margin 5.0e11",
     ),
+    # ------------------------------------------------------ ceria round robin
+    Claim(
+        "test_acceptance_ceria_round_robin",
+        "test_the_ceria_size_lies_in_the_participants_spread",
+        "ceria_rr", ("characterisation",),
+        "the volume-weighted size of the ceria specimen, from both size terms "
+        "with the strain at zero and the instrument profile held from the "
+        "sharp standard, lies inside the round robin's spread on each of six "
+        "instruments; strain is not assessed",
+        reference="Balzar et al. (2004) eq. 20 p. 923: 226(9) A over the "
+                  "participants' results without significant strain, by every "
+                  "method.  The bar was written down before the first fit.  "
+                  "They are answers to the same patterns, so the comparison is "
+                  "a characterisation, not a validation",
+        measured="A, with esd: Birmingham 228.1(12), Le Mans 225.8(8), ESRF "
+                 "220.5(8), NSLS 224.7(14), ILL 222.0(10), NIST 223.7(97); "
+                 "worst 5.5 from the mean, bar 9",
+    ),
+    Claim(
+        "test_acceptance_ceria_round_robin",
+        "test_the_ceria_size_against_the_papers_own_refinement",
+        "ceria_rr", ("characterisation",),
+        "the same size against the paper's own GSAS refinement of the same "
+        "pattern, instrument by instrument, with the strain at zero and refined",
+        reference="Balzar et al. (2004) Table 4; each bar is the column's own "
+                  "span over the instruments, 11 and 15 A.  The paper's "
+                  "protocol is followed where it states one, and it states no "
+                  "channel counts, so the row is a characterisation and not "
+                  "cross-code",
+        measured="A, rietx less GSAS: strain at zero +1.1, +1.8, +1.5, +0.7, "
+                 "+2.0, +7.7; strain refined +1.1, +1.7, +2.0, +3.2, +5.6, "
+                 "-0.5 (Birmingham, Le Mans, ESRF, NSLS, ILL, NIST)",
+    ),
+    Claim(
+        "test_acceptance_ceria_round_robin",
+        "test_a_lorentzian_only_size_reads_the_ceria_too_large",
+        "ceria_rr", ("characterisation",),
+        "with the Gaussian size term left out the size comes out above the "
+        "spread on every instrument and the Gaussian strain takes up the "
+        "width: the negative control of the row above it",
+        reference="Balzar et al. (2004): a Lorentzian-only size reads 390 A "
+                  "for 226 A.  Only the direction is asserted",
+        measured="256 to 299 A against 225 to 239 A with both size terms",
+    ),
 )
 
 
@@ -4085,6 +4145,21 @@ SUITE_INTROS: dict[str, str] = {
     "test_acceptance_nac":
         "The synchrotron vertical slice, and the FitReport's impurity claim: "
         "CaF2 is found from unmatched peaks rather than declared.",
+    "test_acceptance_ceria_round_robin": (
+        "WP-2306: the IUCr CPD size-strain round robin on ceria (Balzar et al. "
+        "2004).  Six instruments measured one nanocrystalline specimen and one "
+        "sharp standard; the standard gives each instrument's profile, and the "
+        "specimen's size is refined with that profile held.  The size compared "
+        "is the paper's: volume-weighted, from the integral breadth of the "
+        "Voigt that both size terms make, with K = 1.  rietx prints each term "
+        "alone and not this number.  The comparison and its bar were written "
+        "down before the first fit.  Every reference is an analysis of the same "
+        "patterns, so nothing here validates; the electron-microscopy size "
+        "distribution the paper cites for the specimen (Armstrong et al. 2004) "
+        "is the independent measurement that could.  Strain is not assessed.  "
+        "The data states no licence, so it is fetched and never committed, and "
+        "the suite skips without it."
+    ),
     "test_acceptance_pbso4_round_robin": (
         "WP-1943: the IUCr CPD Rietveld round robin on PbSO4 (Hill 1992), the "
         "**inter-laboratory reference** for refined parameters.  Both "
@@ -4248,7 +4323,9 @@ def render_markdown() -> str:
         "characterisation": "characterisation",
     }
     for key, ds in DATASETS.items():
-        w(f"| `{key}` | `tests/data/{ds.path}` | {roles[ds.role]} | "
+        where = (f"`{ds.path}` (fetched by `tests/local_data.py`, not committed)"
+                 if ds.local else f"`tests/data/{ds.path}`")
+        w(f"| `{key}` | {where} | {roles[ds.role]} | "
           f"{ds.description} |")
     w("")
     w("`consistency` is a fence, not a label: 11-BM calibrated its wavelength "

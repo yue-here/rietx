@@ -213,11 +213,12 @@ Rwp. `PhaseMicrostructure.separable` is the width trend's own verdict and
 pair and holding the other is not a workaround: the answer then depends on
 which was held.
 
-**Then read `size_agreement`.** rietx registers the Gaussian and Lorentzian
-halves of each mechanism as independent columns, where GSAS-II refines one
-magnitude and a mixing coefficient. Nothing makes them agree, so the ratio is a
-measurement: far from 1 means the two describe different specimens and neither
-is quotable alone.
+**Two non-zero size terms are one size, smaller than both readings.** Each
+reading takes its own term as the whole width, and the two convolve.
+`size_agreement` is their ratio and checks neither. Combine the FWHMs
+(Olivero & Longbothum 1977): Γ = 0.535Γ_L + √(0.217Γ_L² + Γ_G²) with
+Γ_L = `lor_size`, Γ_G = √`gauss_size`, then K·λ/Γ in radians. A strain
+combines the same way.
 
 **In a joint fit, read the size and never the degrees.** The Lorentzian size coefficient is
 proportional to λ and the Gaussian one to λ² (`SIZE_LAMBDA_POWER`), so `JointRefinement` normalises the shared column

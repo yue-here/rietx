@@ -280,7 +280,7 @@ Each reads the four sample-broadening coefficients as the two quantities behind 
 | `MicrostructureTerm.lower`, `MicrostructureTerm.upper` | a one-sided 95 % bound, a size's `lower` or a strain's `upper` | set where the data cannot tell the width from zero, and printed in place of the value and esd; `None` where the width is measured or has no esd. [A width the data cannot tell from zero](#a-width-the-data-cannot-tell-from-zero) says when |
 | `MicrostructureTerm.path` | the parameter it came from | such as `phases.0.lor_size`, so the row joins `RefinementResult.parameters` and any diagnostic's `where` |
 | `PhaseMicrostructure.wavelength`, `PhaseMicrostructure.scherrer_k` | the two constants the size reading used | the source's longest declared line, and the Scherrer K, so a size can be rescaled to another convention |
-| `PhaseMicrostructure.size_agreement`, `PhaseMicrostructure.strain_agreement` | the Gaussian reading divided by the Lorentzian one | 1 means the two independent columns describe one specimen; `None` when either reading is absent or reads as a bound |
+| `PhaseMicrostructure.size_agreement`, `PhaseMicrostructure.strain_agreement` | the Gaussian reading divided by the Lorentzian one | how the broadening divides between the two shapes, with 1 for equal FWHMs; it does not check either reading; `None` when either reading is absent or reads as a bound |
 | `PhaseMicrostructure.separable`, `PhaseMicrostructure.size_strain_collinearity` | whether size and strain are distinguishable over the range measured | read [Separating size from strain](#separating-size-from-strain) before quoting either number |
 
 `FitReport.microstructure` is a copy of the same list on the report, so a reader working from `Refinement.report()` need not go back to the result.
@@ -294,6 +294,12 @@ K moves 10-20 % with crystallite shape, so `SCHERRER_K` = 0.9 is one convention 
 GSAS-II reads its size off the same FWHM with K = 1.
 FullProf reads it off the integral breadth, which for a pure Lorentzian is π/2 = 1.571 times the FWHM rietx uses.
 Quote the size as an order of magnitude, with the K the row carries.
+
+Each reading takes its own term as the whole broadening.
+Where the Gaussian and the Lorentzian size terms are both non-zero, the profile is their convolution, which is broader than either.
+The size is then smaller than both readings, and the strain larger than both, whatever the ratio.
+Two equal size readings leave a size of 0.61 of either one, from the FWHM of the Voigt profile {cite}`olivero1977`.
+Neither reading is the phase's size there.
 
 ### Separating size from strain
 
@@ -316,7 +322,7 @@ Each reading is a function of exactly one refined coefficient, so its esd is tha
 For the Lorentzian pair the reading's relative esd equals its coefficient's.
 The Gaussian pair store a variance, whose square root is the width, so the reading's relative esd is half its coefficient's.
 A combined Gaussian-plus-Lorentzian size would be a function of two correlated columns, and is not reported.
-The two are read separately and compared through `PhaseMicrostructure.size_agreement` instead.
+The two are read separately, and `PhaseMicrostructure.size_agreement` gives their ratio.
 
 `MicrostructureTerm.unavailable` names why a number is missing:
 

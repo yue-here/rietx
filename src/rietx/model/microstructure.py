@@ -280,9 +280,10 @@ def _agreement(block: PhaseMicrostructure, numerator: str,
     each mechanism as **independent** columns, where GSAS-II refines one
     magnitude and a mixing coefficient that splits it.  The independent model
     is the more general one and this module does not argue against it — it
-    measures the consistency the constrained model would have imposed, which
-    was previously unmeasured.  Far from 1 means the two describe different
-    specimens and neither is quotable alone.
+    measures the split the constrained model would have fixed.  The ratio is
+    that of the two FWHMs and checks neither reading: two non-zero terms
+    convolve, so the size is smaller than both readings whatever the ratio
+    (WP-2306).
     ``None`` too where either term reads as a one-sided bound (WP-2232): its
     value is no point reading, and a ratio of it would read as a verdict.
     """
