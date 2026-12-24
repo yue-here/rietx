@@ -410,8 +410,8 @@ class RefinementState(Base):
     two_theta_limits: tuple[float, float] | None = None
     reflections: list[ReflectionState] = Field(default_factory=list)
     # The far lines the fit behind these values was solved with, on a
-    # time-of-flight bank.  ``None`` on a scan, where a width, a cell or the
-    # calibration moved since the fit, and in a state written before the
+    # time-of-flight bank.  ``None`` on a scan, where a width, a cell, the
+    # space group or the calibration changed since the fit, and in a state written before the
     # field: the list is then made from the widths.
     solved_lines: SolvedLines | None = None
     # User constraints (WP-1070), path → the affine dependence declared for it.

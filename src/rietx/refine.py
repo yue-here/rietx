@@ -3688,12 +3688,21 @@ def _recorded_settings(action: NodeAction) -> dict[str, float | None]:
 _SAMPLE_WIDTHS = (".lor_size", ".gauss_size", ".lor_strain", ".gauss_strain")
 
 
-def _list_values(structure: Structure, instrument: Instrument) -> dict[str, float]:
-    """What a bank's far lines are listed from, by parameter path: the source's
-    calibration and pulse, and each phase's cell and sample widths."""
-    return {e.path: e.value for e in ParameterTable(structure, instrument).entries
-            if e.path.startswith("instrument.source.") or e.path.split(".")[2:3] == ["cell"]
-            or e.path.endswith(_SAMPLE_WIDTHS)}
+def _lists_lines(path: str) -> bool:
+    """Whether a bank's far lines are listed from the value at ``path``."""
+    return (path.startswith("instrument.source.")
+            or path.split(".")[2:3] == ["cell"] or path.endswith(_SAMPLE_WIDTHS))
+
+
+def _list_values(structure: Structure, instrument: Instrument) -> dict[str, object]:
+    """What a bank's far lines are listed from: the source's calibration and
+    pulse, and each phase's cell, sample widths and space group."""
+    out: dict[str, object] = {
+        e.path: e.value for e in ParameterTable(structure, instrument).entries
+        if _lists_lines(e.path)}
+    out.update({f"phases.{ip}.space_group": (p.space_group, tuple(p.symmetry_operations or ()))
+                for ip, p in enumerate(structure.phases)})
+    return out
 
 
 def _compile_cut(model: CompiledModel) -> dict[str, float]:
@@ -4092,7 +4101,7 @@ class Refinement:
         #: lines past its margin that it ran on, and the widths, cells and
         #: calibration it left (#2549).  Read through :meth:`_lines_now`, so it
         #: holds until one of those moves.  ``None`` on a scan.
-        self._answer_lines: tuple[SolvedLines, dict[str, float]] | None = None
+        self._answer_lines: tuple[SolvedLines, dict[str, object]] | None = None
         #: the lines past the margin of the fit a trial's refits are read
         #: against, which their stages compile with.  ``None`` on every tree a
         #: caller holds: a caller's fit lists its own at its starting widths.
@@ -5076,7 +5085,9 @@ class Refinement:
         self._invalidate_fit()
         # the split of a model this one replaces, a trial's too
         self._orbit_split = self._answer_split = None
-        self._answer_lines = self._refit_lines = None
+        # a trial's far lines go only where the edit moved what lists them
+        if self._refit_lines is not None:
+            self._refit_lines = self._lines_now()
         if self.history is None:
             return None
         node = self.history.add(

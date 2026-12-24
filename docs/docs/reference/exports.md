@@ -98,9 +98,10 @@ After a fit, both forms draw the fit's own curve.
 A grid compiles at the peak cut of the fit's last stage, whose windows leave out 2 % of each peak's area after a default fit.
 An edit such as `Refinement.set_values` keeps that cut, and so does a project reopened from its history.
 So `predict(result.two_theta)` returns `y_calc` bit for bit too.
-On a time-of-flight bank `predict(data)` does the same.
+On a time-of-flight bank `predict(data)` does the same where the fit used all of `data`.
 A grid that starts and ends at the fit's first and last flight times uses the lines the fit listed from past the end of its data.
-A grid over any other range lists its own, and so does every grid once a width, a cell parameter or the calibration has changed.
+A grid over any other range lists its own, so after a fit with limits pass `result.x()`.
+So does every grid once a width, a cell parameter, the space group or the calibration has changed.
 The exception is a site the fit left on a special position, reported as `SITE_MULTIPLICITY_KEPT`.
 There `y_calc` keeps the orbit count the fit solved at.
 A grid keeps it too, until an edit, a checkout or a reopened project counts the orbit afresh.

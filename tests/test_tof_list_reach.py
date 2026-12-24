@@ -454,6 +454,64 @@ def test_what_reads_a_fit_reads_it_on_its_own_lines():
     assert interval.upper - row.value == pytest.approx(half, rel=0.1)
 
 
+def test_an_edit_that_moves_no_width_keeps_the_solved_list():
+    ref, result, data = solved_past_its_reach()
+    named = ref.structure.model_copy(deep=True)
+    named.phases[0].atoms[0].label = "Fe1"
+    ref.edit(structure=named)
+    assert off(result, ref.predict(data)) == 0.0
+    # another group reflects at other lines, whatever its cell
+    ref.structure.phases[0].space_group = "P 4/m m m"
+    assert ref._lines_now() is None
+
+
+def three_banks():
+    """``(ref, data)``: three banks of one specimen that differ only in noise,
+    each solved with (1 0 0) and refined to where a fresh list drops it."""
+    truth, scale = cropped_truth(EDGE)
+    data = []
+    for seed in (1, 2, 3):
+        y = np.random.default_rng(seed).poisson(truth.intensity).astype(float)
+        data.append(truth.model_copy(update={
+            "intensity": y.tolist(), "sigma": np.sqrt(np.maximum(y, 1.0)).tolist()}))
+    start = bank(dict(WIDE, sig1=1.1 * WIDE["sig1"], gam1=1.1 * WIDE["gam1"]))
+
+    def fresh():
+        return rx.JointRefinement(cubic(1.03 * scale, A0 * 1.0001, 0.6),
+                                  [start.model_copy(deep=True) for _ in data])
+    return fresh, data
+
+
+JOINT = rx.RefinementPlan(stages=[rx.Stage("all", [
+    "*phases.0.scale", "phases.0.cell.a", "phases.0.atoms.*.biso",
+    "*instrument.background.c*", "*profile_tof.sig1", "*profile_tof.gam1"])])
+
+
+def test_a_joint_restart_and_leave_one_out_keep_the_answers_lines():
+    """``refit`` promises to move a converged answer by no more than 0.01 esd.
+    It dropped (1 0 0) and took the reduced χ² from 1.01 to 1.67.  Leave-one-out
+    dropped it too, and blamed the left-out bank for a shift of 4 to 5 esds."""
+    fresh, data = three_banks()
+    ref = fresh()
+    first = ref.fit(data, plan=JOINT, leave_one_out=True)
+    pulls = [d.value for d in first.diagnostics if d.code == "BANK_LEAVE_ONE_OUT"]
+    assert len(pulls) == 3 and max(pulls) < 1.5
+
+    def moved(result):
+        return max(abs(result.parameter(p.path).value - p.value) / p.stderr
+                   for p in first.parameters if p.vary)
+
+    saved = rx.RefinementResult.model_validate_json(first.model_dump_json())
+    assert moved(ref.refit(data)) < 0.01
+    assert moved(fresh().refit(data, result=saved)) < 0.01
+    assert ref._refit_lines is None     # the next fit lists its own
+
+    width = "pattern.0.instrument.source.profile_tof.gam1"
+    ref.set_values({width: ref.result_.parameter(width).value * (1.0 + 1e-9)})
+    ref.refit(data)
+    assert [(1, 0, 0) in listed(m) for m in ref._models] == [False, True, True]
+
+
 def test_a_far_tail_does_not_free_a_scale_and_a_b_one_line_cannot_separate():
     """One line of the phase in range: its scale and B are one direction, held
     as they were.  Read with the far (1 0 0)'s tail the pair looked separable,

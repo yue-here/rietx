@@ -229,7 +229,8 @@ TOF_WINDOW_AREA_TOL = 1e-4
 #: of the area lies outside, both sides together, so 1 % on the side facing the
 #: data.  It sets which lines exist, and no window.
 #: :data:`TOF_WINDOW_AREA_TOL` here would make a Lorentzian about 1600 FWHM
-#: long and list 6 to 25 times the reflections on real banks' instrument files.
+#: long and list an estimated 6 to 25 times the reflections on real banks'
+#: instrument files.
 #:
 #: The number is ours.  On real banks the lines it leaves off move no parameter
 #: by more than 0.46 esd.  On a simulated bank of wide peaks, a strong line
@@ -1378,8 +1379,9 @@ def _generate_bank_reflections(src, phase: Phase, ip: int, cell: tuple,
     χ² would be of a list its parameters were never fitted to.
 
     **The Lorentzian reach is** :data:`TOF_LIST_AREA_TOL`, not this arm's
-    window tolerance.  Lines listed up to 200 times as many, with a 0.3 %
-    strain, entered what other code reads as the fitted range.
+    window tolerance.  At that one a bank with a 0.3 % strain would list up to
+    200 times as many lines, and lines that far out entered what other code
+    reads as the fitted range.
 
     **At the short end a line counts for its share.**  The number of
     reflections grows as 1/d³ there, and each line's intensity falls with the

@@ -171,6 +171,8 @@ from .refine import (
     _lift_user_holds,
     _linear_stale_diagnostics,
     _lineless_phases,
+    _list_values,
+    _lists_lines,
     _low_angle_residual,
     _max_iter_diagnostics,
     _merge_unresolved,
@@ -248,6 +250,7 @@ from .schemas.common import (
     refuse_retired_scope,
 )
 from .schemas.declaration import Declaration, _not_a_declaration
+from .schemas.history import SolvedLines
 from .schemas.instrument import Instrument
 from .schemas.parametric import (
     CoordinateTable,
@@ -2015,6 +2018,12 @@ class JointRefinement:
         #: each pattern's orbit split, given to a leave-one-out refit so it
         #: counts every site as the answer did; ``None`` decides them afresh
         self._orbit_splits: list | None = None
+        #: each pattern's far lines, given to a refit read against an answer so
+        #: it is solved on that answer's (#2549); ``None`` lists them at the
+        #: widths each stage starts from
+        self._refit_lines: list[SolvedLines | None] | None = None
+        #: what the last answer's far lines were listed from, per pattern
+        self._answer_lists: list[dict[str, object]] | None = None
         #: the 2θ limits ``result_`` was fitted under, per pattern, which
         #: :meth:`refit` restarts it under (WP-2103); a result keeps its
         #: weights but not its limits
@@ -2504,6 +2513,10 @@ class JointRefinement:
         copies its last stage's.  At c_w = 1 or the default tolerance a
         restart of a fit that ended elsewhere would move it.
 
+        On a time-of-flight bank the stage solves with the lines the fit
+        listed from past the end of its data (each ``PatternResult.tick_hkl``),
+        unless you changed a width, a cell or the calibration since.
+
         A restart of a converged fit stops in that one stage and moves nothing
         by more than 0.01 esd.  Holds and ties declared since are honoured,
         so this is the way to rerun after editing one: a row you held since
@@ -2527,9 +2540,16 @@ class JointRefinement:
         data = list(data)
         if result is not None:
             _refuse_restart_shape(result, self.n_patterns, data, kw)
-            self.mtable.write_values(_restart_values(self.mtable, result), record=False)
+            written = _restart_values(self.mtable, result)
+            self.mtable.write_values(written, record=False)
+            # a width the caller set and the result did not write is theirs
+            placed = {at for name in written for at in self.mtable.places(name)}
+            moved = {h for h, p in self.mtable.user_set - placed if _lists_lines(p)}
         else:
             kw.setdefault("two_theta_limits", self._fit_limits)
+            moved = {h for h, (was, s, i) in enumerate(zip(
+                self._answer_lists, self.mtable.structures, self.mtable.instruments,
+                strict=True)) if was != _list_values(s, i)}
         # a row the caller holds stays out of the stage the caller did not
         # write, rather than being freed there and reported as blocked
         free = [p.path for p in start.parameters
@@ -2544,7 +2564,13 @@ class JointRefinement:
                             window_tol=None if last is None else last.window_area_tol)
         kw.setdefault("mode", start.mode)
         kw.setdefault("weights", [h.weight for h in start.patterns])
-        return self.fit(data, plan=plan, **kw)
+        self._refit_lines = [
+            None if h in moved else _lines_of_pattern(p, s.phases) for h, (p, s) in
+            enumerate(zip(start.patterns, self.mtable.structures, strict=True))]
+        try:
+            return self.fit(data, plan=plan, **kw)
+        finally:
+            self._refit_lines = None
 
     # ------------------------------------------------------------------
     def fit(self, data: list[PatternData], *, mode: str = "rietveld",
@@ -2783,6 +2809,8 @@ class JointRefinement:
                     + self._leave_one_out(data, limits, weights, stream, cancel,
                                           plan)})
             self._restart_from = self.result_
+            self._answer_lists = [_list_values(s, i) for s, i in zip(
+                self.mtable.structures, self.mtable.instruments, strict=True)]
             self._answer = self._freeze_answer()
             if stream is not None:
                 stream.emit("fit_end", status=self.result_.status,
@@ -3318,10 +3346,12 @@ class JointRefinement:
                             moving_paths=set(tab.moving_paths),
                             restraint_weight_scale=stage.restraint_weight_scale,
                             window_area_tol=recorded_window_tol(window_tol),
-                            orbit_split=split, lorentz_window_tol=lorentz_tol)
-                        for h, (s, ins, d, lim, tab, split) in enumerate(zip(
+                            orbit_split=split, lorentz_window_tol=lorentz_tol,
+                            solved_lines=lines)
+                        for h, (s, ins, d, lim, tab, split, lines) in enumerate(zip(
                             self.mtable.structures, self.mtable.instruments, data,
                             limits, self.mtable.tables, orbit_splits,
+                            self._refit_lines or [None] * len(data),
                             strict=True))]
                     self.mtable.push_moment_frames(models)
                     outside = ({h: [b.removesuffix(".microstrain") for b in
@@ -4504,6 +4534,11 @@ class JointRefinement:
                 sub.mtable.tie(ties)
             # and each site at the split the answer was solved at (WP-2418)
             sub._orbit_splits = [orbit_split_of(self._models[h]) for h in keep]
+            # and on the answer's far lines: a refit that dropped one read as
+            # the left-out pattern's pull (#2549)
+            sub._refit_lines = [
+                solved_lines_of(self._models[h], mt.structures[h], mt.instruments[h])
+                for h in keep]
             one = _RestartPlan(
                 stages=[refit_stage(plan.run_stages()[-1], "leave_one_out", turn_on,
                                     max_iter=tof_banks.LEAVE_ONE_OUT_MAX_ITER)],
@@ -4686,6 +4721,20 @@ def _refuse_restart_shape(result: RefinementResult, n: int,
                 f"{x[0]:g}-{x[-1]:g} {unit}, and this "
                 "pattern has more: a result keeps its weights but not its "
                 "two_theta_limits, so pass the ones it was fitted with")
+
+
+def _lines_of_pattern(pattern: PatternResult, phases) -> SolvedLines | None:
+    """The lines a bank's result was measured on, read off its ticks (#2549).
+
+    ``None`` on an angle scan, and where two phases share a name, since the
+    ticks are keyed by it."""
+    names = [p.name for p in phases]
+    if not pattern.tof or len(set(names)) < len(names):
+        return None
+    return SolvedLines(
+        tof_range=(pattern.tof[0], pattern.tof[-1]),
+        hkl=[[*pattern.tick_hkl.get(n, []), *pattern.tick_hkl.get(f"{n} (magnetic)", [])]
+             for n in names])
 
 
 def _restart_values(mtable, result: RefinementResult) -> dict[str, float]:

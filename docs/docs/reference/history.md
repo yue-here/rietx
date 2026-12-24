@@ -226,8 +226,9 @@ So `RefinementState.solved_lines` stores the fit's own list as a `SolvedLines`.
 
 `Refinement.predict` on the fitted range, `Refinement.suggest`, `Refinement.profile_interval` and `rietx.refine.replay` all use this list.
 It is `None` on an angle scan and in a node written before the field.
-It is also `None` once a width, a cell parameter or the calibration has changed after the fit.
+It is also `None` once a width, a cell parameter, the space group or the calibration has changed after the fit.
 Without it, the list is made from the current widths.
+A new `Refinement.fit` always makes its own list, so a second fit started from an answer can lose or gain such a line, and its χ² can then change.
 
 ### Extracted intensities
 
