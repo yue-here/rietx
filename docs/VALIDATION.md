@@ -276,7 +276,7 @@ Rigid bodies (origin, rotation, torsions, Z-matrix internals; riding H).
 
 Soft restraints and their weighting (Phase.restraints).
 
-**Verified by:** unit tests `tests/test_restraints.py::test_restraint_jacobian_matches_fd_per_kind`, `tests/test_restraints.py::test_bond_restraint_recovers_perturbed_coordinate`
+**Verified by:** unit tests `tests/test_restraints.py::test_restraint_jacobian_matches_fd_per_kind`, `tests/test_restraints.py::test_bond_restraint_recovers_perturbed_coordinate`, `tests/test_expression_restraint.py::test_a_cell_lands_where_the_data_and_the_row_balance`
 
 **State:** not yet validated.
 

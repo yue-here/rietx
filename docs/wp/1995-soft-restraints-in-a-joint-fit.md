@@ -138,12 +138,69 @@ one per pattern.
 
 ## Handover log
 
+### 2026-12-24 (2nd session) — five fresh agents tried the formula restraint
+
+Five agents who had only the manual and the skill were given two tasks each: keep a cell
+edge under a limit, or use a cell volume measured elsewhere. The three that chose the new
+restraint wrote it correctly the first time. What tripped them was around it: an error
+message that did not say what to write, and a guide that claimed too much for the
+restraint. Both are fixed. The limit on an edge that an equation sets has a better answer
+than a restraint in most cases, and the guide now says which to reach for first.
+
+- *The trial* (four simulated copper patterns, 300-600 K, and one simulated rutile pattern).
+  - One: `cell.a.max` in a single fit and in a series.
+  - Two: `cell.a.max` under a polynomial equation in a joint fit, and the volume limit as
+    `a.max`, since the cell is cubic.
+  - Three: the restraint in a single fit and a joint one, from TOPAS's penalty.
+  - Four: the restraint on the rutile volume, then `max` on `a600` in
+    `a600*exp(alpha*(T-600))`.
+  - Five: the same re-anchored formula, then the restraint on the volume.
+- *Done.*
+  - A dotted path in a formula had raised `unexpected character '.'`. It now names the path
+    and the fix. The holder of the formula gives the fix (`params.expression.reading`): the
+    `paths` map for a restraint, a variable for a tie in a single or a joint fit, an equation of its
+    own for a `ParametricEquation`, a column name for its `where`, a coefficient for a
+    `PeakEquation`. The GUI's formula box already answered in its own words.
+  - `guides/restrain.md` § Put a limit on a quantity orders a bound, a bound on a variable of
+    the formula, and the restraint. It gives the rule for a hinge's `sigma`.
+  - § Choose sigma says what `sigma` is weighed against. `switching/topas.md` has the
+    one-sided penalty and the double square. The class docstring says a row the model fixes
+    warns and stays. The rows are at `.restraints.rows`.
+  - `SKILL.md` rule 7 routes an outside value with an uncertainty to the restraint.
+- *Measured.*
+  - An edge the data put at 3.6250 Å, limit 3.6215 Å. `max` holds it under a polynomial and
+    under a design basis, and does not under `basis="expression"`, which ends with
+    `PARAMETRIC_OUT_OF_RANGE`.
+  - A linear equation loses its bound too when its starting line crosses the limit, as
+    when each pattern starts at its own fitted edge. The LM driver drops a constraint that
+    is violated at the start (`least_squares`). The same warning reports it. The guide says to
+    start inside. WP-2156 records the drop. The docstring of `joint._parametric_range_diagnostics` and the code's help
+    entry still say the default driver always holds a linear target.
+  - The hinge at sigma 5e-5, 1e-5 and 1e-6 Å leaves 0.00344, 0.00187 and 0.00001 Å of the
+    0.0035 Å excess. `deviation_over_sigma` is 69, 187 and 10, so it does not separate a
+    limit that held from one that did not. `computed` does.
+  - The rows are weighed without χ² or the esd inflation, and the covariance is multiplied by
+    both after. So `sigma` divided by F = √χ²·inflation combines a pattern and an outside
+    value as two measurements. On the rutile pattern (F = 1.18, 0.0034 and 0.0020 Å³) that gave
+    an esd of 0.00172 Å³, the plain sigma gave 0.00194, and the weighted mean's own is 0.00172.
+    `test_a_sigma_over_the_esds_own_scaling_combines_two_measurements` holds it at F near 2.
+- *Not built.* `print(result)` and the summary name no restraint, so a loose hinge is silent
+  there. One line, `restraints: 1 row, restraints.0 0.00344 past its target (69 sigma)`, with no
+  threshold, would show it. No diagnostic code: WP-2005 removed `RESTRAINT_TENSION`.
+- *Merged* main `652a88196` and then the docs-only `c3626286e`, with #1725's work in `joint.py` and `refine.py`.
+- *Suites* (Windows 11, Python 3.12, `[dev]`, neither jax nor torch). The joint, multi-pattern, project, sequential, backend, cross-backend and restraint files, slow rows included: 1011 passed, 380 skipped, 2 xfailed. The fast suite: 22690 passed, 642 skipped, 45 xfailed, 2 failed. Both failures were the feature registry missing the new theory heading. It is added, and the registry, docs and manual tests pass on the final tree. The whole suite was not run a second time.
+  `tests.reader_output` exits 0.
+- *Beside it.* WP-2156 (whether a formula target's bound is held) and WP-2422 (a guide on
+  limiting a parameter) take the rest of the trial. The new guide section covers part of 2422's
+  task.
+- *Next.* Yue's three answers in the entry below, then merge #2610. It stays a draft until then.
+
 ### 2026-12-24 — a restraint can be a formula, and the WP closes
 
 A restraint can now be a formula of any parameters, in a single fit and in a joint
 one. A person can say "this cell edge should not pass 9.40 Å" about an edge that an
-equation of temperature sets, which no bound could say, and every pattern of the
-ramp then stays near that limit. Other programs call this a penalty. The answer was
+equation of temperature sets, and every pattern of the
+ramp then stays near that limit (a bound is often the better way: the entry above). Other programs call this a penalty. The answer was
 checked where it is known by hand, and a fit that declares none is unchanged. Three
 things wait for Yue's yes before the merge: the class name, how a formula names a
 parameter, and the stored form.
@@ -201,8 +258,8 @@ parameter, and the stored form.
 - *Measured* (Windows 11, Python 3.12, `[dev]`, neither jax nor torch,
   main `e4e580e5f` merged). The restraint, expression, joint-solver and cross-backend
   files, slow rows included: 628 passed, 298 skipped, 2 xfailed. The jax and torch rows
-  are among the skips. `tests.reader_output` exits 0. The fast
-  suite on the final tree is still to run.
+  are among the skips. `tests.reader_output` exits 0. The entry above has the
+  fast suite.
 - *Moved.* [1816](1816-a-body-keeps-its-declared-bonds.md) § Inherited takes the two
   leftovers: `JointRefinement.check_rigid_bodies`, which waited on this WP, and the
   per-pattern search for new contacts of the 2026-11-24 entry. WP-2029's note on where
