@@ -458,7 +458,7 @@ def _width_diagnostics(det: Detection) -> list[Diagnostic]:
                      f"W, X and Y predict. Seeds and windows were scaled by "
                      f"{det.width_scale:.2f} to match the data."),
             where=[f"median of the {PEAK_WIDTH_CENSUS_N} most prominent lines"],
-            suggestion=("Run lab_calibrate on a standard, or set U, V, W, X "
+            suggestion=("Run instrument_calibrate on a standard, or set U, V, W, X "
                         "and Y from one. A factor near 13 means the "
                         "ProfileTCHZ default (W = 1e-3 deg²), a synchrotron "
                         "line, is still in place.")))

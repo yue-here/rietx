@@ -299,7 +299,7 @@ letter for the coefficient alone, because $\Gamma$ is already the FWHM in
 
 The block is opt-in per phase, and no plan frees it until
 `phase.microstrain = StephensStrain.isotropic(1000, phase.cell)` declares it.
-`lab_sample_refine` then frees it in the sample-broadening stage.
+`sample_refine` then frees it in the sample-broadening stage.
 Declare it where the widths depend on direction as well as on 2θ.
 Once `lor_strain` has refined, reflections at similar angles stay broader along
 some directions than along others, and the difference curve shows a
@@ -413,7 +413,7 @@ At $S \equiv 0$ the square root in {eq}`ms-lambda` has unbounded slope, so strai
 stages seed through a dedicated mechanism rather than a generic parameter
 seed.
 
-The seed stays at a fixed microstrain (1000 ppm in `lab_sample_refine`) rather
+The seed stays at a fixed microstrain (1000 ppm in `sample_refine`) rather
 than at the `lor_strain` a phase carried before the block was declared. WP-1467
 compared the two starts. On the brucite acceptance pattern under the default LM
 driver the χ² agreed to 5 in 10⁵ (7.8943 against 7.8939). On one operando

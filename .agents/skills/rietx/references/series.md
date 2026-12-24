@@ -20,7 +20,7 @@ a_of_T = series.trajectory("phases.0.cell.a")     # x, value, stderr
 ```
 
 `series_sample_refine` frees no instrument path but background and displacement: calibrate
-first (`lab_calibrate`).  Uncalibrated or moved setup: `plan="mccusker_default"`.
+first (`instrument_calibrate`).  Uncalibrated or moved setup: `plan="mccusker_default"`.
 
 `to_table`/`write_csv` take the **derived** paths too, resolved the same way
 the plots are: `paths=["qpa.Rutile"]` exports the weight-fraction curve and
