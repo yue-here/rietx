@@ -709,9 +709,20 @@ def _restrict_to_supported(spec, quality):
     rule as :func:`_adopt_measured_shift`: the quality diagnostics still say
     those systems are under-determined, but an explicit request is not silently
     replaced by an empty search.
+
+    **A list of** :data:`~rietx.schemas.indexing.MIN_LINES_CUBIC` **lines is the
+    exception to both** (Mike, #1059 answer 4): it is searched in cubic alone,
+    and a cell must index every line, whatever count the caller declared.  A
+    request without cubic then searches nothing.
     """
+    from .quality import all_lines_must_fit
+
     if not getattr(quality, "fom_undefined", None):
         return spec
+    if all_lines_must_fit(quality):
+        return replace(spec, n_unindexed=0,
+                       n_search_lines=max(spec.n_search_lines, quality.n_usable),
+                       systems=tuple(s for s in spec.systems if s == "cubic"))
     supported = set(getattr(quality, "systems_supported", ()) or ())
     allowed = tuple(s for s in spec.systems if s in supported)
     if not allowed or allowed == tuple(spec.systems):
@@ -848,7 +859,7 @@ def index_pattern(peaks: PeakList | None = None, *,
 
     **Abstention is checked before any budget is spent, and it is about
     searchability, not scorability** (WP-1043).  A peak list that cannot support
-    a search *in any system* (``MIN_LINES_PER_DOF``) comes back with the
+    a search *in any system* (fewer than ``MIN_LINES_CUBIC`` usable lines) comes back with the
     candidates empty and ``INDEX_DATA_INSUFFICIENT`` from the quality gate,
     never as an exception and never as a ranked list with nothing behind it.  A
     list that is merely short of the twenty lines the classical figures of
@@ -904,7 +915,7 @@ def index_pattern(peaks: PeakList | None = None, *,
         weak_line_retry_diagnostic,
     )
     from .pick import pick_peaks
-    from .quality import assess_peak_list
+    from .quality import all_lines_must_fit, assess_peak_list
 
     # the choices first, before a peak is picked (WP-2302)
     if preset is not None:
@@ -1197,7 +1208,11 @@ def index_pattern(peaks: PeakList | None = None, *,
                                          pair_seed=spec_caller.seed,
                                          instrument=instrument)
                         if set_aside else None)
-        if kept_quality is not None and kept_quality.supports_indexing:
+        # never on a list short enough that every line must fit: that rule is
+        # for what the pattern shows, and a floor that leaves four lines of a
+        # longer list would let them replace the answer to all of it
+        if kept_quality is not None and kept_quality.supports_indexing \
+                and not all_lines_must_fit(kept_quality):
             kept_spec = _restrict_to_supported(
                 _adopt_measured_shift(spec_caller, kept_quality), kept_quality)
             kept_systems = [s for s in ordered_systems if s in kept_spec.systems]

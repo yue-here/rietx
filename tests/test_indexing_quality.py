@@ -27,8 +27,10 @@ from rietx.indexing.quality import (
     _LAUE_ORBIT_FACTOR,
     _MAX_CENTRING,
     VOLUME_ENVELOPE_SLACK,
+    all_lines_must_fit,
     assess_peak_list,
     fit_shift_model,
+    positions_coarse,
     shift_template_basis,
     template_collinearity,
     volume_envelope,
@@ -37,6 +39,7 @@ from rietx.report.schemas import SEPARABILITY_MIN_SS_RATIO
 from rietx.schemas.indexing import (
     MAX_RELATIVE_SIGMA_Q,
     METRIC_DOF,
+    MIN_LINES_CUBIC,
     MIN_LINES_PER_DOF,
     PEAK_MIN_USABLE_LINES,
     SHIFT_TEMPLATES,
@@ -235,18 +238,35 @@ def test_short_list_is_searchable_but_not_scorable():
 
 
 def test_a_list_below_every_systems_support_abstains():
-    """Abstention is about searchability: with fewer lines than
-    ``MIN_LINES_PER_DOF`` in every system the metric is not over-determined
-    anywhere, and that — not the scoring bar — is what refuses a search."""
-    report = assess_peak_list(_peak_list(np.linspace(20.0, 60.0, 4)))
+    """Abstention is about searchability: under ``MIN_LINES_CUBIC`` lines not
+    even a cubic cell is searched for, and that — not the scoring bar — is what
+    refuses a search."""
+    report = assess_peak_list(_peak_list(np.linspace(20.0, 60.0, 3)))
     assert not report.supports_indexing
     assert report.systems_supported == []
-    assert "metric degree of freedom" in report.abstained_reason
+    assert "3 usable lines" in report.abstained_reason
     d = next(x for x in report.diagnostics if x.code == "INDEX_DATA_INSUFFICIENT")
     assert d.level == "error"
     # the scoring bar is also unmet, but abstention already says more, so the
     # reduced-panel warning stays out of the way
     assert not any(x.code == "INDEX_PANEL_REDUCED" for x in report.diagnostics)
+
+
+def test_four_lines_support_a_cubic_search_and_nothing_else():
+    """Mike's answer 4 on #1059: four usable lines are searched in cubic only,
+    where every one of them must fit; five are read as before."""
+    report = assess_peak_list(_peak_list(np.linspace(20.0, 60.0, MIN_LINES_CUBIC)))
+    assert report.supports_indexing and report.abstained_reason is None
+    assert report.systems_supported == ["cubic"]
+    assert all_lines_must_fit(report)
+    d = next(x for x in report.diagnostics if x.code == "INDEX_PANEL_REDUCED")
+    assert "4 lines can determine a cubic cell only" in d.message
+    assert "every one of them" in d.message
+
+    five = assess_peak_list(_peak_list(np.linspace(20.0, 60.0, 5)))
+    assert five.systems_supported == ["cubic"] and not all_lines_must_fit(five)
+    three = assess_peak_list(_peak_list(np.linspace(20.0, 60.0, 3)))
+    assert not all_lines_must_fit(three)
 
 
 # ----------------------------------------------------------------------
@@ -327,7 +347,7 @@ def test_not_covered_asks_only_for_a_search_the_list_supports(searched):
 def test_not_covered_on_an_abstained_list_asks_for_no_search():
     """Where the list supports no search at all the result searched nothing,
     and the remedy is ``INDEX_DATA_INSUFFICIENT``'s, never a search."""
-    report = assess_peak_list(_peak_list(np.linspace(20.0, 60.0, 4)))
+    report = assess_peak_list(_peak_list(np.linspace(20.0, 60.0, 3)))
     assert not report.supports_indexing
     d = _not_covered(report, ())
     assert _asked_to_search(d.suggestion) == set()
@@ -336,7 +356,7 @@ def test_not_covered_on_an_abstained_list_asks_for_no_search():
 
 def _fitted(tt: np.ndarray, esd: float) -> PeakList:
     """The same list, but declaring its σ **measured** — which is what makes the
-    σ(Q)/Q abstention applicable at all (see the next test)."""
+    σ(Q)/Q test applicable at all (see the next test)."""
     pl = _peak_list(tt, esd=esd)
     return pl.model_copy(update={
         "source": "fitted",
@@ -345,20 +365,26 @@ def _fitted(tt: np.ndarray, esd: float) -> PeakList:
             for p in pl.peaks]})
 
 
-def test_imprecise_list_abstains_even_when_it_is_long():
-    """Enough lines is not enough: an inflated σ makes candidate cells
-    indistinguishable, and no tolerance can recover that."""
+def test_a_coarse_list_is_searched_and_the_number_named():
+    """Mike's answer 4 on #1059: an inflated σ lets close cells fit alike, which
+    is a limit on the answer and no reason to refuse the search.  The number and
+    the bar are both in the message."""
     coarse = _fitted(np.linspace(15.0, 130.0, 40), esd=0.5)
     report = assess_peak_list(coarse)
     assert report.relative_sigma_q_median > MAX_RELATIVE_SIGMA_Q
-    assert not report.supports_indexing
-    assert "σ(Q)/Q" in report.abstained_reason
+    assert report.supports_indexing and report.abstained_reason is None
+    codes = {x.code: x for x in report.diagnostics}
+    assert "INDEX_DATA_INSUFFICIENT" not in codes
+    d = codes["PEAK_POSITION_PRECISION"]
+    assert d.level == "warning"
+    assert f"{report.relative_sigma_q_median:.2e}" in d.message
+    assert f"{MAX_RELATIVE_SIGMA_Q:.0e}" in d.message
 
-    fine = _fitted(np.linspace(15.0, 130.0, 40), esd=0.005)
-    assert assess_peak_list(fine).supports_indexing
+    fine = assess_peak_list(_fitted(np.linspace(15.0, 130.0, 40), esd=0.005))
+    assert "PEAK_POSITION_PRECISION" not in {x.code for x in fine.diagnostics}
 
 
-def test_an_abstention_names_an_undeclared_instrument_first():
+def test_a_coarse_list_names_an_undeclared_instrument_first():
     """The picker holds the instrument it was given, so a default axial
     aperture and the synchrotron default profile widen every esd it fits.
     Declaring both is a re-pick, the cheapest remedy, so it leads (WP-1510)."""
@@ -370,7 +396,7 @@ def test_an_abstention_names_an_undeclared_instrument_first():
     bare = Instrument.bragg_brentano()
     bare = bare.model_copy(update={"profile": ProfileTCHZ()})
     d = next(x for x in assess_peak_list(coarse, instrument=bare).diagnostics
-             if x.code == "INDEX_DATA_INSUFFICIENT")
+             if x.code == "PEAK_POSITION_PRECISION")
     assert d.suggestion.startswith("Declare the instrument")
     assert "axial_sl" in d.suggestion and "ProfileTCHZ" in d.suggestion
     assert "instrument.profile" in d.where
@@ -381,7 +407,7 @@ def test_an_abstention_names_an_undeclared_instrument_first():
             "axial_sl": Parameter(value=0.03, min=0.0, max=0.2),
             "axial_hl": Parameter(value=0.03, min=0.0, max=0.2)})})
     d = next(x for x in assess_peak_list(coarse, instrument=axial).diagnostics
-             if x.code == "INDEX_DATA_INSUFFICIENT")
+             if x.code == "PEAK_POSITION_PRECISION")
     assert "instrument.profile" in d.where
     assert "instrument.geometry" not in d.where
 
@@ -392,17 +418,17 @@ def test_an_abstention_names_an_undeclared_instrument_first():
         "profile": ProfileTCHZ(w=Parameter(value=0.004, min=0.0))})
     for ins in (declared, None):
         d = next(x for x in assess_peak_list(coarse, instrument=ins).diagnostics
-                 if x.code == "INDEX_DATA_INSUFFICIENT")
+                 if x.code == "PEAK_POSITION_PRECISION")
         assert d.suggestion.startswith("Extend the 2θ range")
         assert "instrument.profile" not in d.where
 
 
-def test_an_assumed_sigma_may_not_refuse_to_index():
-    """WP-1026: the precision abstention is a statement about *measured* data.
+def test_an_assumed_sigma_is_never_read_as_a_coarse_measurement():
+    """WP-1026: the precision test is a statement about *measured* data.
 
     ``MAX_RELATIVE_SIGMA_Q`` says these lines are too imprecise to tell nearby
     cells apart.  On a ``from_positions`` list there is nothing to say that from:
-    every σ is :data:`PEAK_ASSUMED_ESD_DEG`, chosen by this package, so refusing
+    every σ is :data:`PEAK_ASSUMED_ESD_DEG`, chosen by this package, so grading
     on it quotes an assumed precision as a measured one — the inverse of the
     mistake the whole module is built to avoid.
 
@@ -417,14 +443,14 @@ def test_an_assumed_sigma_may_not_refuse_to_index():
     report = assess_peak_list(assumed)
 
     assert report.relative_sigma_q_median > MAX_RELATIVE_SIGMA_Q  # still reported
-    assert report.supports_indexing                               # but has no vote
+    assert not positions_coarse(report)                           # but has no vote
     # the caller is still told: the figure has its own diagnostic, and every line
     # carries the flag that says where its σ came from
     assert "PEAK_POSITION_PRECISION" in {d.code for d in report.diagnostics}
     assert all("sigma_assumed" in p.flags for p in assumed.peaks)
 
-    # …and the identical list with a *measured* σ of the same size does abstain
-    assert not assess_peak_list(_fitted(tt, esd=0.5)).supports_indexing
+    # …and the identical list with a *measured* σ of the same size is coarse
+    assert positions_coarse(assess_peak_list(_fitted(tt, esd=0.5)))
 
 
 def test_single_line_list_abstains_without_dividing_by_zero():
@@ -695,7 +721,7 @@ def test_a_synchrotron_declaration_is_never_named_as_missing():
     coarse = _fitted(np.linspace(15.0, 130.0, 40), esd=0.5)
     sync = Instrument.debye_scherrer(wavelength=0.4139090)
     d = next(x for x in assess_peak_list(coarse, instrument=sync).diagnostics
-             if x.code == "INDEX_DATA_INSUFFICIENT")
+             if x.code == "PEAK_POSITION_PRECISION")
     assert d.suggestion.startswith("Extend the 2θ range")
     assert "instrument.profile" not in d.where
 
@@ -710,7 +736,7 @@ def test_the_list_records_what_it_was_picked_with():
     recorded = coarse.model_copy(update={"instrument_undeclared": {
         "instrument.profile": "instrument.profile is the default ProfileTCHZ"}})
     d = next(x for x in assess_peak_list(recorded).diagnostics
-             if x.code == "INDEX_DATA_INSUFFICIENT")
+             if x.code == "PEAK_POSITION_PRECISION")
     assert d.suggestion.startswith("Declare the instrument")
     assert "instrument.profile" in d.where
 
@@ -719,7 +745,7 @@ def test_the_list_records_what_it_was_picked_with():
     clean = coarse.model_copy(update={"instrument_undeclared": {}})
     d = next(x for x in assess_peak_list(
         clean, instrument=Instrument.bragg_brentano()).diagnostics
-        if x.code == "INDEX_DATA_INSUFFICIENT")
+        if x.code == "PEAK_POSITION_PRECISION")
     assert d.suggestion.startswith("Extend the 2θ range")
 
 

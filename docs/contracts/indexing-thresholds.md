@@ -269,3 +269,12 @@ lines, 0 on SRM 660c), so its count is read from
 quoted one pattern's 85 ppm as every cell's error.
 ``PEAK_POSITION_PRECISION`` now fires on an assumed σ only, at ``info``; a
 fitted list's precision is ``DataQualityReport``'s own fields.
+
+Also 1.15 (#1059, answer 4 of 2026-12-23): two refusals become caps.  A fitted
+list whose median σ(Q)/Q is over ``MAX_RELATIVE_SIGMA_Q`` is searched, and
+every candidate carries the new capping caveat ``position_precision_low``;
+``PEAK_POSITION_PRECISION`` names the number at ``warning``.  A list of
+``MIN_LINES_CUBIC`` (4, new) usable lines is searched in cubic alone, with no
+line left unindexed whatever count the caller declared; ``fom_panel_reduced``
+already caps it.  ``INDEX_DATA_INSUFFICIENT`` now fires under four lines only.
+A list of five lines or more with positions under the bar is unchanged.

@@ -289,10 +289,16 @@ METRIC_DOF: dict[str, int] = {
 #: dependent: 20 lines is 20× over-determined for cubic and 3.3× for triclinic,
 #: which is why "enough lines" is not a single number.
 MIN_LINES_PER_DOF = 5.0
-#: Median σ(Q)/Q above which the position precision is reported as too poor to
-#: separate candidate cells.  Read it as a *resolving power*: at 1e-3 two cells
-#: differing by 0.1 % in a lattice parameter are indistinguishable, which is the
-#: scale at which derivative-lattice ambiguity (Mighell & Santoro 1975) lives.
+#: Fewest usable lines a list is searched with at all (Mike, #1059 answer 4).
+#: Under :data:`MIN_LINES_PER_DOF` in every system, a list this long is searched
+#: in cubic alone, whose metric has one parameter, and a cell must index every
+#: line.  A shorter one is refused.
+MIN_LINES_CUBIC = 4
+#: Median σ(Q)/Q above which a *fitted* list's positions are too coarse to
+#: separate close candidate cells.  Read it as a *resolving power*: Q goes as
+#: 1/a², so 1e-3 in Q is 0.05 % in a cubic a, on one line.  It caps each
+#: candidate (``position_precision_low``) and refuses no search: until #1059's
+#: answer 4 it did.
 MAX_RELATIVE_SIGMA_Q = 1e-3
 #: The three physical causes of a systematic 2θ shift, in the *same* names
 #: ``report/layer2.py``'s ``_POSITION_ACTIONS`` uses, so one physical cause has
@@ -504,11 +510,16 @@ Confidence = Literal["high", "medium", "low"]
 #: stands, the scoring does not, and ``"high"`` stays exactly as unreachable as
 #: the pre-WP-1043 abstention made it — capping, not refuting, because a short
 #: list is not evidence *against* a cell.
+#: ``position_precision_low`` — a fitted list's median σ(Q)/Q is above
+#: :data:`MAX_RELATIVE_SIGMA_Q`, so close cells fit these lines alike
+#: (``PEAK_POSITION_PRECISION`` names the number); capping for the same reason,
+#: a list of assumed σ never raises it.
 IndexCaveat = Literal[
     "engines_disagree",
     "geometric_ambiguity",
     "fom_panel_disagrees",
     "fom_panel_reduced",
+    "position_precision_low",
     "not_validated",
     "validation_failed",
     "predicted_but_absent",
@@ -924,7 +935,7 @@ class PeakList(Base):
     #: Empty when the source is a lab tube and nothing was left at default;
     #: ``None`` when nothing was checked: the source is not a lab tube, no picker
     #: recorded it (a position list), or the list was picked before 0.60.  It is how ``index_pattern(peaks)`` with no instrument
-    #: can still name the instrument first in ``INDEX_DATA_INSUFFICIENT``.
+    #: can still name the instrument first in ``PEAK_POSITION_PRECISION``.
     instrument_undeclared: dict[str, str] | None = None
     thresholds_version: str = INDEXING_THRESHOLDS_VERSION
     diagnostics: list[Diagnostic] = Field(default_factory=list)
@@ -1600,8 +1611,8 @@ class DataQualityReport(Base):
     """Is this peak list fit to index, and what does it already say?
 
     ``supports_indexing`` answers "can this list be **searched**" — the
-    per-system :data:`MIN_LINES_PER_DOF` question plus the precision floor —
-    and is read by ``index_pattern`` before any budget is spent.  **Abstention
+    per-system :data:`MIN_LINES_PER_DOF` question, with
+    :data:`MIN_LINES_CUBIC` lines enough for a cubic search — and is read by ``index_pattern`` before any budget is spent.  **Abstention
     is a result**: a list that cannot support a search in any system comes back
     with ``supports_indexing = False`` and a reason, never as an exception and
     never as a ranked list of cells with nothing behind it.  "Can it be
@@ -1634,7 +1645,8 @@ class DataQualityReport(Base):
     #: usable lines ÷ metric DOF, per system — the system-dependent half of
     #: "enough lines" (:data:`MIN_LINES_PER_DOF`)
     lines_per_dof: dict[str, float] = Field(default_factory=dict)
-    #: systems this list can support a search in at all
+    #: systems this list can support a search in at all; ``["cubic"]`` on a list
+    #: of :data:`MIN_LINES_CUBIC` lines, where a cell must index every line
     systems_supported: list[str] = Field(default_factory=list)
     #: figures of merit undefined on this list, name → reason (WP-1043).  A
     #: property of the *peak list* — its line count — not of any candidate, so

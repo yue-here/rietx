@@ -2284,7 +2284,16 @@ ROWS: tuple[Row, ...] = (
         evidence=("a statement about the run: fires exactly when the merge held more distinct "
                   "lattices than the list, which it counts, or a unit returned a full pool, "
                   "which it flags; the caps are constants with their own rows")),
-    Row("INDEX_DATA_INSUFFICIENT", "code"),
+    Row("INDEX_DATA_INSUFFICIENT", "code", tier=3, ambiguity=1,
+        evidence=("fires at error, and no engine runs, exactly when the list has fewer than "
+                  "MIN_LINES_CUBIC usable lines, and states the count. Until 2026-12-24 it "
+                  "also refused a list under MIN_LINES_PER_DOF in every system and a fitted "
+                  "one over MAX_RELATIVE_SIGMA_Q; those are searched and capped now"),
+        response="error",
+        responds="add usable lines before searching again, because no engine ran",
+        grounds=("Ruled by Mike on PR #1059 (answer 4, 2026-12-23): \"Fewer than four stays "
+                 "refused.\""),
+        approved="2026-12-23"),
     Row("INDEX_DOMINANT_ZONE", "code", tier=1, ambiguity=1,
         evidence=("a statement about the run: fires exactly when a search that returned "
                   "nothing finds a cell once larger base-line indices are allowed, and states "
@@ -3356,14 +3365,16 @@ ROWS: tuple[Row, ...] = (
         responds=("bound the named equation's coefficients or rewrite its term so it "
                   "cannot go negative, refit, and do not quote the widths or coefficients "
                   "until it is silent")),
-    Row("PEAK_POSITION_PRECISION", "code", tier=1, ambiguity=1,
-        evidence=("a statement about the run: fires at info exactly when the list came as "
-                  "positions, so every sigma was assumed, and states their median. Until "
-                  "WP-2007 it fired on every list and split its level at 0.3 x "
-                  "MAX_RELATIVE_SIGMA_Q, a factor with no source; a fitted list's precision "
-                  "is DataQualityReport's own fields. Mike's answer 7 on #1059 gives "
-                  "index_pattern one code for the assumption, which then takes this one's "
-                  "place")),
+    Row("PEAK_POSITION_PRECISION", "code", tier=3, ambiguity=2,
+        evidence=("fires at warning exactly when a fitted list's median sigma(Q)/Q is over "
+                  "MAX_RELATIVE_SIGMA_Q (its own row), states both numbers, and goes with "
+                  "the position_precision_low caveat, which caps every candidate and refutes "
+                  "none; the search runs either way. At info it says that a list of "
+                  "positions carries an assumed sigma, until answer 7 on #1059 gives that "
+                  "one code"),
+        grounds=("Ruled by Mike on PR #1059 (answer 4, 2026-12-23): \"Coarse lines (the "
+                 "σ(Q)/Q arm): search, and cap with a caveat that names the number.\""),
+        approved="2026-12-23"),
     Row("PEAK_SHOULDER_SEEDED", "code", tier=1, ambiguity=1,
         evidence=("a statement about the run: fires exactly when detection offered seeds with "
                   "no local maximum, and counts them; delta BIC decided each, with its own row")),
@@ -5329,7 +5340,7 @@ ROWS: tuple[Row, ...] = (
                   "anode's Ka1, Ka2 or weighted mean, tier 1 at its row) and records None, "
                   "not checked, elsewhere; what it records is arithmetic, the declared "
                   "geometry and profile blocks compared with their defaults (WP-2030, #1123). "
-                  "It moves no search, rank or value: INDEX_DATA_INSUFFICIENT names the "
+                  "It moves no search, rank or value: PEAK_POSITION_PRECISION names the "
                   "recorded blocks first in its suggestion")),
     Row("rietx.schemas.results.Statistics.esd_inflation", "action", tier=3, ambiguity=1,
         evidence=("Berar & Lelann (1991) J. Appl. Cryst. 24, 1, § IV (docstring; not in the "
@@ -10949,8 +10960,30 @@ ROWS: tuple[Row, ...] = (
                  "§ Rulings received, fourth round (2026-10-20)."),
         approved="2026-10-19"),
     Row("rietx.schemas.indexing.INDEX_MIN_INDEXED_FRACTION", "constant", value=0.9),
-    Row("rietx.schemas.indexing.MAX_RELATIVE_SIGMA_Q", "constant", value=0.001),
-    Row("rietx.schemas.indexing.MIN_LINES_PER_DOF", "constant", value=5.0),
+    Row("rietx.schemas.indexing.MAX_RELATIVE_SIGMA_Q", "constant", tier=3, value=0.001,
+        evidence=("no source and no measurement; read on a fitted list alone, where it "
+                  "writes the position_precision_low cap and its message and stops no "
+                  "search. An assumed sigma has no vote: all ten bethanechol sets "
+                  "(Bergmann et al. 2004) would be over it at the assumed 0.02 deg"),
+        grounds=("Ruled by Mike on PR #1059 (answer 4, 2026-12-23): a list over the bar is "
+                 "searched and capped, where it was refused. The ruling is on what the bar "
+                 "does and left its value as it stood."),
+        approved="2026-12-23"),
+    Row("rietx.schemas.indexing.MIN_LINES_CUBIC", "constant", tier=3, value=4,
+        evidence=("four lines over cubic's one metric parameter leave three to check it, "
+                  "and all four must fit. Four lines of a cubic P, F or I cell list the true "
+                  "cell among the medium candidates "
+                  "(tests/test_indexing_consensus.py, the P case)"),
+        grounds=("Ruled by Mike on PR #1059 (answer 4, 2026-12-23): \"Four are searched in "
+                 "cubic only, all four must fit, and the result is capped.\""),
+        approved="2026-12-23"),
+    Row("rietx.schemas.indexing.MIN_LINES_PER_DOF", "constant", tier=3, value=5.0,
+        evidence=("argued as the smallest ratio at which a wrong cell is unlikely to match "
+                  "every line by accident; no source and no measurement of the ratio. It "
+                  "picks the systems a list under twenty lines is searched in"),
+        grounds=("Ruled by Mike on PR #1059 (answer 4, 2026-12-23): \"five or more are "
+                 "searched as today, in the systems they support.\""),
+        approved="2026-12-23"),
     Row("rietx.schemas.indexing.PAIR_CLUSTER_HALF_WIDTH_DEG", "constant", value=0.01),
     Row("rietx.schemas.indexing.PAIR_MAX_M", "constant", value=8),
     Row("rietx.schemas.indexing.PAIR_MAX_P", "constant", value=0.01),
@@ -13442,8 +13475,7 @@ ROWS: tuple[Row, ...] = (
         evidence=("arithmetic: names the argument whose value cut the list (max_candidates) "
                   "and what else it moves")),
     Row("INDEX_DATA_INSUFFICIENT.suggestion", "suggestion", tier=1, ambiguity=1, value=4,
-        evidence=("arithmetic: too few lines or too coarse ones are mended by more lines, "
-                  "more counts or the instrument the default stood in for, and no argument "
+        evidence=("arithmetic: too few lines are mended by more lines, and no argument "
                   "lowers the bar; the engines' own three sites name the report that says why")),
     Row("INDEX_DOMINANT_ZONE.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=("arithmetic: names the lines that would fix the long axis, its first orders "
@@ -13821,9 +13853,10 @@ ROWS: tuple[Row, ...] = (
     Row("PEAK_WIDTH_NOT_POSITIVE.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("arithmetic: names a bound, a square or max(x, 0) as ways to keep the "
                   "width positive; picks none")),
-    Row("PEAK_POSITION_PRECISION.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
-        evidence=("arithmetic: given only for an assumed sigma, where a fit to the pattern is "
-                  "what measures one")),
+    Row("PEAK_POSITION_PRECISION.suggestion", "suggestion", tier=1, ambiguity=1, value=2,
+        evidence=("arithmetic: sigma(Q)/Q falls with more counts and at higher angle, and a "
+                  "default instrument at the pick widened every esd, so a coarse list names "
+                  "those; an assumed sigma is replaced by a fit to the pattern")),
     Row("PEAK_SHOULDER_SEEDED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence="arithmetic: names the argument that turns the seeds off"),
     Row("PEAK_SIGMA_ASSUMED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
@@ -14139,7 +14172,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "HUMP_TOO_NARROW",
     "HUMP_TOO_NARROW.suggestion",
     "INDEX_BRAVAIS_AMBIGUOUS",
-    "INDEX_DATA_INSUFFICIENT",
     "INDEX_GEOMETRIC_AMBIGUITY",
     "INDEX_INLIER_RETRY",
     "INDEX_PANEL_REDUCED",
@@ -14289,8 +14321,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.report.schemas.STRAIN_MIN_REFLECTIONS",
     "rietx.report.strain._QUOTABLE_WEIGHT_FRAC",
     "rietx.schemas.indexing.INDEX_MIN_INDEXED_FRACTION",
-    "rietx.schemas.indexing.MAX_RELATIVE_SIGMA_Q",
-    "rietx.schemas.indexing.MIN_LINES_PER_DOF",
     "rietx.schemas.indexing.PAIR_CLUSTER_HALF_WIDTH_DEG",
     "rietx.schemas.indexing.PAIR_MAX_M",
     "rietx.schemas.indexing.PAIR_MAX_P",
@@ -14380,7 +14410,6 @@ RESPONSE_BASELINE: tuple[str, ...] = (
     "INDEX_BRAVAIS_AMBIGUOUS",
     "INDEX_BUDGET_EXHAUSTED",
     "INDEX_CANDIDATES_TRUNCATED",
-    "INDEX_DATA_INSUFFICIENT",
     "INDEX_DOMINANT_ZONE",
     "INDEX_GEOMETRIC_AMBIGUITY",
     "INDEX_INLIER_RETRY",

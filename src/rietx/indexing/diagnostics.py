@@ -33,6 +33,7 @@ from ..background.diagnostics import GHOST_N_PARENTS
 from ..model.profiles.fcj import fcj_live
 from ..schemas.common import Diagnostic
 from ..schemas.indexing import (
+    MAX_RELATIVE_SIGMA_Q,
     METRIC_DOF,
     MIN_LINES_PER_DOF,
     PEAK_MIN_USABLE_LINES,
@@ -665,34 +666,17 @@ def quality_diagnostics(report: DataQualityReport, peaks: PeakList,
     wrong question for the second.  The peak-level messages are not repeated
     here — a caller that wants both calls both.
     """
+    from .quality import all_lines_must_fit, positions_coarse
+
     out: list[Diagnostic] = []
     where_range = [f"2θ {report.two_theta_min:.2f}-{report.two_theta_max:.2f}°"]
 
     if report.abstained_reason is not None:
-        suggestion = _ADD_LINES + "."
-        # the instrument is named first because it is the cheapest of the
-        # remedies: a re-pick, where the others are a new measurement
-        # only a fitted list was picked with an instrument; a position list
-        # has no picker to re-run.  What the list recorded at its pick is the
-        # instrument it was picked with, so it outranks one handed in beside
-        # it; a list from before the record falls back to that one (WP-2030)
-        if peaks.source != "fitted":
-            missing = {}
-        elif peaks.instrument_undeclared is not None:
-            missing = dict(peaks.instrument_undeclared)
-        else:
-            missing = ({} if instrument is None
-                       else undeclared_instrument(instrument))
-        if missing:
-            suggestion = ("Declare the instrument before re-picking, because "
-                          "a default widens each position's esd: "
-                          + "; ".join(missing.values()) + ". Otherwise "
-                          + suggestion[0].lower() + suggestion[1:])
         out.append(Diagnostic(
             level="error", code="INDEX_DATA_INSUFFICIENT",
             message=report.abstained_reason,
-            where=where_range + list(missing),
-            suggestion=suggestion))
+            where=where_range,
+            suggestion=_ADD_LINES + "."))
     elif report.fom_undefined:
         absent = "; ".join(f"{name}: {why}"
                            for name, why in sorted(report.fom_undefined.items()))
@@ -702,21 +686,52 @@ def quality_diagnostics(report: DataQualityReport, peaks: PeakList,
         # and INDEX_SYSTEMS_NOT_COVERED is its message.
         # never empty here: an empty support list is an abstention, the branch above
         supported = _in_system_order(report.systems_supported)
+        if all_lines_must_fit(report):
+            enough = (f"{report.n_usable} lines can determine a cubic cell "
+                      "only, and only where it indexes every one of them.")
+        else:
+            enough = (f"Only {', '.join(supported)} "
+                      f"{'has' if len(supported) == 1 else 'have'} "
+                      f"at least {MIN_LINES_PER_DOF:g} usable lines per "
+                      "metric degree of freedom, enough to determine a cell.")
         out.append(Diagnostic(
             level="warning", code="INDEX_PANEL_REDUCED",
             message=(f"The list has {report.n_usable} usable lines, below the "
                      f"{PEAK_MIN_USABLE_LINES} that the classical figures of "
                      f"merit are defined on, so the ranking panel omits: "
-                     f"{absent}. Only {', '.join(supported)} "
-                     f"{'has' if len(supported) == 1 else 'have'} "
-                     f"at least {MIN_LINES_PER_DOF:g} usable lines per "
-                     "metric degree of freedom, enough to determine a cell."),
+                     f"{absent}. {enough}"),
             where=where_range,
             suggestion=("Read quality.fom_undefined for the reason each "
                         "figure is absent, or add lines to restore the full "
                         "panel.")))
 
-    if report.source == "positions" and np.isfinite(report.relative_sigma_q_median):
+    if positions_coarse(report):
+        # the instrument is named first because it is the cheapest of the
+        # remedies: a re-pick, where the others are a new measurement.  What
+        # the list recorded at its pick is the instrument it was picked with,
+        # so it outranks one handed in beside it; a list from before the
+        # record falls back to that one (WP-2030)
+        if peaks.instrument_undeclared is not None:
+            missing = dict(peaks.instrument_undeclared)
+        else:
+            missing = ({} if instrument is None
+                       else undeclared_instrument(instrument))
+        # both narrow σ(Q)/Q: counts through σ, and angle through cot θ
+        suggestion = _ADD_LINES + "."
+        if missing:
+            suggestion = ("Declare the instrument before re-picking, because "
+                          "a default widens each position's esd: "
+                          + "; ".join(missing.values()) + ". Otherwise "
+                          + suggestion[0].lower() + suggestion[1:])
+        out.append(Diagnostic(
+            level="warning", code="PEAK_POSITION_PRECISION",
+            message=(f"The line positions are coarse: the median σ(Q)/Q is "
+                     f"{report.relative_sigma_q_median:.2e}, above "
+                     f"{MAX_RELATIVE_SIGMA_Q:.0e}, so close cells are hard "
+                     "to tell apart. Every candidate is capped at medium."),
+            where=where_range + list(missing),
+            suggestion=suggestion))
+    elif report.source == "positions" and np.isfinite(report.relative_sigma_q_median):
         # an assumed σ only: a fitted list's precision is DataQualityReport's own
         # fields, and a message on every list tells no list from another (WP-2007)
         out.append(Diagnostic(

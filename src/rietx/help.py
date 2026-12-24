@@ -1999,6 +1999,16 @@ INDEXING_CAVEAT_HELP: dict[str, HelpEntry] = {
         ),
         anchor=_CONFIDENCE_GATE,
     ),
+    "position_precision_low": HelpEntry(
+        title="Line positions too coarse",
+        label="line positions too coarse",
+        description=(
+            "The fitted line positions are too imprecise to tell close cells apart. The "
+            "run's PEAK_POSITION_PRECISION message gives the number. It caps the grade, "
+            "since coarse lines are not evidence against a cell."
+        ),
+        anchor=_CONFIDENCE_GATE,
+    ),
     "not_validated": HelpEntry(
         title="Not checked by a whole-pattern fit",
         label="not checked by a whole-pattern fit",
@@ -3848,11 +3858,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "INDEX_DATA_INSUFFICIENT": HelpEntry(
         title="Data cannot support an indexing search",
         description=(
-            "The peak list cannot constrain a lattice. It has fewer than two usable "
-            "lines, too few lines for the free cell parameters of any crystal system, or "
-            "line positions too imprecise to tell cells apart. A search would return a "
-            "ranking with nothing behind it. Extend the 2θ range or count for "
-            "longer."
+            "The peak list has fewer than four usable lines, too few to test even a "
+            "cubic cell, so no search ran. Extend the 2θ range or count for longer."
         ),
     ),
     "INDEX_DOMINANT_ZONE": HelpEntry(
@@ -5049,12 +5056,14 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         ),
     ),
     "PEAK_POSITION_PRECISION": HelpEntry(
-        title="Every position's σ was assumed",
+        title="Line positions coarse, or their σ assumed",
         description=(
-            "The list came as positions without a pattern, so σ(2θ) is the assumed one "
-            "and every esd the search reports rests on it. Pick the peaks from the "
-            "pattern to measure σ. A cell search matches within a systematic allowance "
-            "wider than this σ, so nothing is refused for it."
+            "As a warning, the fitted positions are too coarse to tell close cells apart, "
+            "and the message gives the median σ(Q)/Q. The search runs and every "
+            "candidate is capped at medium. A coarse position comes from a wide or weak "
+            "peak, or from an instrument left undeclared at the pick. As information, the "
+            "list came as positions without a pattern, so σ(2θ) is the assumed one and "
+            "nothing is capped for it."
         ),
         anchor="reference/peaks.html#enough-lines-and-precise-enough",
     ),

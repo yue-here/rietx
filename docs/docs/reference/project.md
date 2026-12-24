@@ -213,6 +213,21 @@ A project holds one pattern today, and `Project.open` refuses a document carryin
 `ProjectDoc.ui` has no schema on purpose.
 A front end owns those keys and the document only stores them, so a layout change is not a schema change.
 
+### The indexing controls
+
+`IndexingControls` is what `ProjectDoc.indexing` persists: everything a run is asked with but the data.
+
+| Field | Default | Holds |
+|---|---|---|
+| `IndexingControls.search` | every default | the `SearchSpecSpec` ([The search specification](indexing.md#the-search-specification)) |
+| `IndexingControls.engines` | `None`, every engine | which engines to run; an unknown name raises `ValidationError` |
+| `IndexingControls.validate_candidates` | `True` | whether to run the Pawley validation |
+| `IndexingControls.check_top` | `None`, three | how many top candidates get the expensive checks, at least 1 |
+| `IndexingControls.formula` | `None` | the specimen's formula, for `formula_units` |
+| `IndexingControls.temperature` | `None`, 298 K | its temperature in K |
+
+`two_theta_limits` is not a field: the project document owns it.
+
 ## The pattern reference
 
 The pattern file is copied byte for byte, because the reader takes σ from the file's own esd column.

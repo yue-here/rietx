@@ -13,11 +13,11 @@ are read on the peak list, not on a `RefinementResult`.
 | Code | What it means you must not do |
 |---|---|
 | `PEAK_LIST_TOO_SHORT` | Read the answer as *scored*, or compare it to a published threshold. The search ranks on the reduced panel. |
-| `INDEX_DATA_INSUFFICIENT` | Spend a search budget. The gate has decided for every system, and the message names which reason applies. |
+| `INDEX_DATA_INSUFFICIENT` | Search again on the same list: under four usable lines, no engine runs. |
 | `INDEX_PANEL_REDUCED` | Treat an absent figure as zero, or compute your own M on fewer lines and quote it as M₂₀. Each absent member is named with its reason on `quality.fom_undefined`. The `fom_panel_reduced` caveat (capping) is what carries the confidence cap. |
-| `PEAK_SIGMA_ASSUMED` | Quote a precision, or weight lines by 1/σ². Re-pick from the pattern if you have it. **You may still index it**: the σ(Q)/Q abstention does not run on such a list. |
+| `PEAK_SIGMA_ASSUMED` | Quote a precision, or weight lines by 1/σ². Re-pick from the pattern if you have it. **You may still index it**: the σ(Q)/Q cap does not apply to such a list. |
 | `PEAK_NOT_SEPARABLE` | Treat the flagged component as a line, as noise, or remove it from the model (that displaces the real line beside it). It is excluded from `usable()`. If many fire, suspect a **mis-declared instrument profile** (undeclared axial divergence reproduces it). |
-| `PEAK_POSITION_PRECISION` | Quote an esd from this search as measured: every σ was assumed. Re-pick from the pattern. |
+| `PEAK_POSITION_PRECISION` | (warning) Choose between close cells: the fitted positions are too coarse, and every candidate is capped (`position_precision_low`). Declare the instrument and re-pick. (info) Quote an esd from this search as measured: every σ was assumed. |
 | `INDEX_SHIFT_DETECTED` | Absorb the shift into the cell. Free the instrument parameter the named template points to (`zero_shift`, `sample_displacement`, `sample_transparency`). |
 | `INDEX_SHIFT_MODEL_AMBIGUOUS` | Pick one cause from this data. The cell is safe to `prediction_spread_deg`. |
 | `PEAK_KALPHA2_ALIAS` | Assume the dropped candidates were noise. One pattern cannot tell a genuine coincident line from an alias. |
