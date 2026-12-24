@@ -67,6 +67,17 @@ its tier.
   small enough to ignore.
 - **2026-12-20, from WP-2004 (PR #2436): the report's background-absorption threshold takes the guard's ruling.** `report.schemas.BACKGROUND_ABSORPTION_NOTABLE` is set equal to `staged.BACKGROUND_ABSORPTION_GUARD` with no factor, so it inherits the guard's tier and stays unaudited until this WP's ruling on the guard (`2005-batch/rulings.md`, the `BACKGROUND_ABSORPTION` row). It decides the report's background sentence and its `decrease_background_flexibility` suggestion, so the three-family measurement covers that use too. When the guard's row is tiered, give the report's row the same tier and evidence in the same change.
 - **2026-12-20, from WP-2004 (PR #2406): the two bands under `DATA_SUPPORT_LOW` and the step band under `PATTERN_UNDERSAMPLED` are tier 2, read in McCusker et al. (1999).** `OBS_PER_PARAMETER_MIN` (3) and `_PREFERRED` (5) quote § 9 (p. 12 of the PDF), `EFFECTIVE_OBS_ALPHA` (2) quotes Altomare et al. (1995) § 2(b), and `STEPS_PER_FWHM_MIN` quotes § 2 (p. 2). So this WP's class C proposal for `DATA_SUPPORT_LOW` now has its constants tiered. The generality judge raised one case against the warning, not the numbers: `DataSupport` counts reflections only, with no restraint rows, so a heavily restrained molecular fit that is well determined below 3 per parameter still gets the warning. That is the code row's question.
+- **2026-11-19, from WP-2017 groups E and F (PR #1577, Q11): `AIR_SCATTER_UNDECLARED` fired where
+  declaring the term moved nothing, and its row is still `unaudited`.** The groups fitted Si SRM
+  640c, cpd-1a and qarr corundum, and cpd-1c with the air term off and on. The code fired on
+  every arm with the term off and on none with it on, including the shipped pick on Si SRM 640c
+  and on cpd-1c, where declaring the term moved the answer 4e-6 and 0.049 esd. Its thresholds
+  are owed a measurement as one of this WP's codes. **Flag:** it has the shape of
+  `EXTINCTION_UNDECLARED`, a warning that a term was not declared, read off the residual,
+  which the maintainer removed on 2026-11-04 (WP-1944, ruling 3: findable through the
+  documentation, never detected from the residual; `342daf5ed`). Read that ruling before
+  re-measuring. Routed by the maintainer's walk on #1577 (comment 6963408737), settled under the
+  WP-filing rule.
 - **From WP-2075 (2026-11-09, PR #1480): `RefinementResult.fit_range` exists on that branch**,
   so the `LOW_ANGLE_UNMODELLED` retext can point at it once #1480 merges. A "below" span
   (`fit_range.outside[*]`, `kind == "below"`) carries `count_share`, `level_ratio_at_cut`

@@ -180,7 +180,7 @@ SOLVE_TOP_K = 3
 #: :data:`SOLVE_K_OFFSET_MARGIN_DEG` of the winner's satellite fit, because a
 #: satellite match alone cannot separate two k's that index the same peaks
 #: equally well — measured on Ba₂FeSbSe₅ at 1.5 K (the published
-#: k = (½,0,½) pattern of Phys. Rev. B **103**, 054115, not vendored), where
+#: k = (½,0,½) pattern of Phys. Rev. B **103**, 054115, in ``tests/data``), where
 #: k=(1/2,0,1/2) and k=(1/2,1/2,0) both index the same 11 peaks (worst offsets 0.100 deg and
 #: 0.181 deg) and only the moment refinement's intensity can tell them apart.
 SOLVE_K_TRIALS = 2
