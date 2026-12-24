@@ -2038,6 +2038,14 @@ reports. It is general and needs no argument naming a per-pattern variable.
 - **Units.** Only the model-exchange formats (CellML mandatory, SBML and Modelica optional) check
   them. No fitting program surveyed does.
 
+**A penalty written as a formula** (WP-1995, 2026-12-24, from the rows above). GSAS-II's general
+restraint is a formula with a target and an esd, and its term is ((calc − obs)/esd)², the form of
+its bond restraints. TOPAS's `penalty` is added to χ² as written, so the user writes the square,
+and TOPAS rescales it unless `pen_weight` is given. FullProf has soft distance and angle
+restraints and none on a formula (recall). The literature's term is "restraint" (Waser 1963;
+McCusker et al. 1999 § 8), and "penalty" is TOPAS's keyword and the statistician's word for the
+same term. rietx takes GSAS-II's form and its name table, since both match the restraints it had.
+
 Not reached: the SBML and CellML specification pages, Mantid's error output, and TOPAS's lexing of
 a signed literal.
 

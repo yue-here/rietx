@@ -165,6 +165,8 @@ def test_an_expression_tie_runs_once_per_pattern_and_keeps_the_refusals(pair):
     assert got["pattern.1.phases.0.atoms.1.biso"] == pytest.approx(got["vars.b"] + 0.1)
     with pytest.raises(ValueError, match="not a declared variable"):
         ref.tie("phases.0.atoms.0.biso", expression="nope + 1")
+    with pytest.raises(ValueError, match=r"add_variable\('w', value\)"):
+        ref.tie("phases.0.atoms.0.biso", expression="2 * instrument.profile.w")
     with pytest.raises(ValueError, match="reads no variable"):
         ref.tie("phases.0.atoms.0.biso", expression="0.3")
     with pytest.raises(ValueError, match="cannot take back"):

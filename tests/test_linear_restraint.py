@@ -674,7 +674,7 @@ def test_a_p1_restatement_refuses_a_structure_level_row():
     """The row names atoms by index, and a P 1 list numbers them anew; a phase's
     own restraints are refused there for the same reason."""
     from rietx.crystallography.magnetic.p1 import restate_in_p1
-    with pytest.raises(ValueError, match=r"linear restraint\(s\) 0 of the structure name"):
+    with pytest.raises(ValueError, match=r"restraint\(s\) 0 of the structure name"):
         restate_in_p1(_held_pair())
     s = _held_pair()
     s.restraints = [s.restraints[0].model_copy(update={"occupancies": {}})]
