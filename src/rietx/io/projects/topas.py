@@ -3897,10 +3897,11 @@ def read_topas_inp(path: str | Path, *,
     (:func:`_symmetry_reproduces`). A value read from a parameter an
     ``existing_prm`` changes in a way this reader could not follow, or from one
     the file gives several values, appends one ``TOPAS_VALUE_UNSETTLED`` quoting
-    the statement, as does a ``weight_percent`` with a bare ``: 0`` after an
-    equation this reader cannot evaluate, which is read as absent. All of this happens whether or not a list is
-    passed — the model is the same — so ``diagnostics`` makes it *visible*, it
-    does not change what is built.
+    the statement. So does a ``weight_percent`` or a cell limit whose equation
+    this reader cannot evaluate, and a scale, occupancy or emission line that
+    holds neither a number nor an equation; each is read as absent. All of this
+    happens whether or not a list is passed — the model is the same — so
+    ``diagnostics`` makes it *visible*, it does not change what is built.
 
     The channel is the **report** arm of "report or refuse, never drop", not a
     way to turn a refusal into a silent drop. A stated-but-unreadable key still
@@ -4620,7 +4621,8 @@ def read_topas_inp(path: str | Path, *,
                 suggestion="Run the file in TOPAS with `: 0` after the equation "
                            "of each value named in `where` and read the output "
                            "file, or write each value as a number in place of "
-                           "its equation or name, which drops any tie it states.",
+                           "its equation, name or macro, which drops any tie it "
+                           "states.",
                 where=where))
         for raw, (canonical, where) in species_rewrites.items():
             diagnostics.append(Diagnostic(

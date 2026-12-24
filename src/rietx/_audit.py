@@ -4696,17 +4696,20 @@ ROWS: tuple[Row, ...] = (
         responds=("quote no width or calibration from a fit of the built bank as the file's "
                   "refinement: the named coefficients were held; free them and refit first")),
     Row("TOPAS_VALUE_UNSETTLED", "code", tier=1, ambiguity=1, response="warning",
-        evidence=('read the one site, topas.read_topas_inp, and the three causes it reports, '
+        evidence=('read the one site, topas.read_topas_inp, and the four causes it reports, '
                   'each a sentence quoting the statement and the number used: an existing_prm '
                   'it does not apply (_unapplied_edits, and one whose equation does not '
-                  'evaluate), a parameter with several values (_declarations), and a '
-                  'weight_percent, which no conversion builds from, read as absent behind a '
-                  'bare `: 0` (_rests_on_request). Said only '
+                  'evaluate), a parameter with several values (_declarations), a '
+                  'weight_percent (which no conversion builds from) or a cell limit (a search '
+                  'window) whose equation does not evaluate, read as absent, and a scale, '
+                  'occupancy or emission line that states no number and no equation '
+                  '(_no_value), read as absent. Said only '
                   'where a slot rests on one (_Symbols.said). Every other equation is '
                   'evaluated and every other edit applied, checked against the reference\'s own '
                   'worked examples (tests/test_projects_topas.py, the section on what a number '
                   'after `;:` means). In a slot the model uses, an equation it cannot evaluate '
-                  'behind a bare `: 0` is refused and never reported here (Yue, 2026-12-24)'),
+                  'is refused and never reported here, with a bare `: 0` after it or without '
+                  '(Yue, 2026-12-24)'),
         responds=("quote no cell, scale, occupancy, coordinate or Biso the `where` paths name, "
                   "or a fit started from one, before the value is settled from a TOPAS run"),
         grounds=('TOPAS Technical Reference version 9: an existing_prm is evaluated in file '
