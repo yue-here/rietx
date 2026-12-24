@@ -1413,6 +1413,7 @@ def _moment_evidence(ref, result: RefinementResult) -> list[MomentEvidence]:
                                 for cp in model.phases):
         return []
     from .report.magnetic import analyse_moments, flat_rotation_fired
+    from .strategy.cosited_support import live_position_nulls
     from .strategy.magnetic import _live_covariance
 
     table = ParameterTable(ref.structure, ref.instrument)
@@ -1435,7 +1436,8 @@ def _moment_evidence(ref, result: RefinementResult) -> list[MomentEvidence]:
                                         else None),
         # the pattern's own live covariance, so a pair on a discarded
         # direction folds as on a single pattern (WP-2230)
-        covariance=_live_covariance(ref, result))
+        covariance=_live_covariance(ref, result),
+        nulls=live_position_nulls(ref, result))
 
 
 def _floor_unsupported_moments(structure: Structure,
@@ -3713,7 +3715,7 @@ def _moment_diagnostics(series: SeriesResult) -> list[Diagnostic]:
     Empty for every series whose entries carry no moment row — which is every
     non-magnetic one, and is absence for cause rather than "no moment found".
     """
-    from .report.schemas import MOMENT_SUPPORT_SIGMA
+    from .report.schemas import COSITED_SUPPORT_DELTA_CHI2, MOMENT_SUPPORT_SIGMA
 
     out: list[Diagnostic] = []
     for site in series.magnetic_sites():
@@ -3741,16 +3743,26 @@ def _moment_diagnostics(series: SeriesResult) -> list[Diagnostic]:
         # moment, so a series of them alone writes no hold.  A floored
         # successor needs an unsupported predecessor, so it implies one.
         if n_held:
+            # a mixed-occupancy position's verdict is its zero-moment refit's,
+            # not the esd ratio's (#1692), so the sentence names that test
+            cosited = any(row is not None and row.cosited_with
+                          for row in (e.moment(site) for e in series.entries))
             message = (
                 f"{name}: the moment is unsupported on {n_held} of {n} pattern(s) "
-                f"({100.0 * n_held / n:.0f}% of the series), with |m| at or "
-                f"below {MOMENT_SUPPORT_SIGMA:g}× its own esd.")
+                f"({100.0 * n_held / n:.0f}% of the series), with "
+                + (f"the moment per position at its floor, or chi2 raised by no "
+                   f"more than {COSITED_SUPPORT_DELTA_CHI2:g} × chi2_red × f^2 "
+                   f"when it is held at zero."
+                   if cosited else
+                   f"|m| at or below {MOMENT_SUPPORT_SIGMA:g}× its own esd."))
             by_plan = [lab for lab in blind if lab in unfreed]
             no_esd = [lab for lab in blind if lab not in unfreed]
             for labels, why in (
                     (by_plan, "because the plan frees no moment, so the "
                               "modulus is held at its start there"),
-                    (no_esd, "because the modulus has no esd there")):
+                    (no_esd, "because the position's zero-moment refit gave "
+                             "no verdict there" if cosited else
+                             "because the modulus has no esd there")):
                 if labels:
                     message += (
                         f" {len(labels)} more pattern(s) give no verdict at "

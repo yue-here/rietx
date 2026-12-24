@@ -1331,6 +1331,22 @@ the number it compared with ``shift_over_esd_tol``.  Additive and defaulted
 to ``None``, the 0.25 → 0.26 rule; an older build refuses a record carrying
 the key.  ``Refinement.fit``, ``run_stage`` and the joint fit write it.
 
+Also in 0.64 (#1692): ``MomentEvidence.cosited_with``,
+``MomentEvidence.cosited_magnitude`` and ``MomentEvidence.cosited_magnitude_esd``,
+the moment per position of a mixed-occupancy magnetic site and its esd.
+``MomentEvidence`` rides in ``FitReport`` and in ``SeriesEntry.magnetic``, so
+both carry the fields.  Additive and defaulted (empty, or ``None``), the 0.25 → 0.26
+rule; an older build refuses a record carrying the keys.
+``MomentEvidence.cosited_delta_chi2_zero`` (the build on #1725, ruled
+2026-12-10) joins them: the rise of the data χ² when the position's moment is
+held at zero, which a co-sited ``supported`` is read on.  Same rule.
+``MomentEvidence.cosited_esd_excludes`` joins them too: the dot-paths of the
+group's moment angles that ``cosited_magnitude_esd`` leaves out at their fitted
+values (``MOMENT_ANGLE_STATIONARY``'s).  Same rule.  On a
+co-sited modulus row, ``RefinedParameter.interval`` now holds the position's
+profile interval on |Σ occ·m| (its ``value``), a widening of that field's
+meaning on such a row alone (ruled by Mike on PR #1725, 2026-12-10).
+
 Also in 0.64 (WP-2005, Yue's review of 2026-12-12): ``RefinementResult.air_scatter_chi2_share``,
 the fraction of χ² a 1/(2θ) column would remove from a P-spline fit that declares no air term,
 in place of the removed ``AIR_SCATTER_UNDECLARED`` code's number; and, per pattern of a joint
