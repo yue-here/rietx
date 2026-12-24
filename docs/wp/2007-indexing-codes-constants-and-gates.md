@@ -1,6 +1,6 @@
 # WP-2007 — Indexing: its codes, constants and gates
 
-Milestone: generality · Status: 🔄 2026-12-23 — claimed by @yue-here (ghostshift runner): 104 more names cleared and 121 left (PR #2560); Mike's nine answers of 2026-12-23 are ruled and not built
+Milestone: generality · Status: 🔄 2026-12-24 — Mike's answers 4, 7, 9 and the per-cell record of 5 are on `main` (PR #2615); his own branches hold 1, 2, 3, 6, 8 and #2525; 119 names left
 Track: The audits
 Depends on: 2001
 Priority: P3 2026-10-19 — 2001 closed, so nothing blocks it; provisional by declaration, so a verdict here already carries a caveat; several sessions
@@ -194,13 +194,16 @@ and 9; then 8; then 4.
    read as validated.
 3. `fom_panel_disagrees` caps.
 4. Coarse lines are searched and capped. Four lines are searched in cubic only, and fewer are refused.
-5. The `quick` budgets hold at tier 3 once #2525 is fixed.
+   *Built 2026-12-24. The bar's value, 1e-3, is not ruled.*
+5. The `quick` budgets hold at tier 3 once #2525 is fixed. The ranking order stays, and each cell records
+   which engines never finished its system. *The record is built 2026-12-24.*
 6. `MIN_AGREEMENT` stays 2, at tier 3, provisional until #2476. *Entered 2026-12-23.*
 7. `index_pattern` says once, under one code, that σ was assumed. The sentence "All σ values were
    assumed" then leaves `PEAK_POSITION_PRECISION`, which has no other reason to fire since 2026-12-23.
+   *Built 2026-12-24; that code is now answer 4's coarse-line warning.*
 8. The weak-line retry is approved at tier 3, not 2, and keeps the list it replaced.
    `INDEX_WEAK_LINE_RETRY`'s row still says 2, and moves with that change.
-9. A lowered `min_volume` does not silence `INDEX_VOLUME_TOO_SMALL`.
+9. A lowered `min_volume` does not silence `INDEX_VOLUME_TOO_SMALL`. *Built 2026-12-24.*
 
 Open: whether a confirmed Kβ or tungsten leak also removes the copies of weaker reflections (#2522).
 
@@ -243,7 +246,8 @@ Open: whether a confirmed Kβ or tungsten leak also removes the copies of weaker
       in; Mike's nine are open on #1059. *2026-12-23:* Mike's nine are ruled (§ Rulings).
 - [ ] Approved demotions; a gate that refused now reports. *2026-12-23:*
       `INDEX_IMPURITY_LINES` and `INDEX_CELL_SYSTEMATIC_UNQUANTIFIED` withdrawn to fields,
-      `PEAK_POSITION_PRECISION` narrowed. Mike's answers 1 to 4 are owed.
+      `PEAK_POSITION_PRECISION` narrowed. *2026-12-24:* answer 4 is built, so only a list under four lines is refused.
+      Answers 1 to 3 are on Mike's branch.
 - [ ] `tests/test_acceptance_indexing.py` green and the benchmark run once alone on the
       final tree, its ranking recorded against the last nightly's.
 - [ ] Tests; the fast count moved by exactly the tests added.
@@ -267,6 +271,81 @@ Open: whether a confirmed Kβ or tungsten leak also removes the copies of weaker
   J. Appl. Cryst. 12, 60–65.
 
 ## Handover log
+
+### 2026-12-24 — four of Mike's rulings built: coarse and four-line lists are searched
+
+*2026-12-24:* merged in PR #2615. There `test_the_result_records_the_formula_and_temperature_it_checked`
+takes three lines for its refused list, since four are searched now.
+
+A list with coarse line positions, or with only four usable lines, used to stop before any search. Both
+are searched now, and no cell from them can grade above `medium`. A list that came as positions says once
+that its σ was not measured. Each cell also names the engines that never finished its crystal system.
+
+*Who builds what.* Mike's nine answers were checked at their source and none is withdrawn. Mike pushed three
+branches on 24 December, with no pull request yet, so their six items were not rebuilt.
+- `feat/index-caps-1059` holds answers 1, 2, 3 and 6.
+- `feat/index-weak-line-keeps-list` holds 8.
+- `fix/index-retry-reach-2525` holds the fault in 5.
+
+*Done*, one commit each.
+- **Answer 4.** `position_precision_low` is a new capping caveat, and `PEAK_POSITION_PRECISION` gives its
+  number. `MIN_LINES_CUBIC` = 4 is new. `INDEX_DATA_INSUFFICIENT` fires under four lines only.
+- **Answer 7.** One builder writes `PEAK_SIGMA_ASSUMED` for the picker and for `index_pattern`.
+- **Answer 9.** The caveat already tested 15 Å³ whatever the floor. A test holds that, and the text no longer
+  reads a small cell as a fraction of the true one.
+- **Answer 5's record.** `CellCandidate.engines_unfinished`. No rank or grade reads it.
+
+*Measured* (this Windows desktop, `[dev]`, loaded).
+- Four-line lists of a cubic P, F and I cell listed the true cell first or second, at `medium`, among 8 to
+  12 cells. A list with one line moved off the lattice did not list the true cell.
+- Six simulated lists of 24 to 30 lines, scattered by 0.05° or 0.1°, each used all 120 s of `quick`. The true
+  cell came first on three. On the other three its crystal system was never reached, and wrong cells led at
+  `low`.
+- 14 round-robin lab patterns, picked with a default instrument, read a median σ(Q)/Q of 3.1e-5 to 2.2e-4,
+  against the bar of 1e-3.
+
+*Waiting.*
+- The bar's value, 1e-3. Answer 4 ruled what it does and not the number, so `MAX_RELATIVE_SIGMA_Q` stays
+  `unaudited`. The question is drafted for Mike.
+- The two `quick` budget rows wait for #2525 to merge.
+- The time-limit message waits for #2465, still open.
+- The benchmark was not run. No ruling here needs it to close, and the WP's own acceptance still does.
+
+*Calls settled by Claude.*
+- `position_precision_low` and `engines_unfinished` are named after `indexed_fraction_low` and
+  `search_incomplete`. Mike may rename either.
+- Four lines with cubic not requested search nothing, on the words "cubic only". The alternative is the
+  5-to-19-line rule, which honours the request.
+- The weak-line retry still asks for five kept lines, on "searched as today".
+- The stored controls' table moved to `reference/project.md`, because `reference/indexing.md` went 150
+  characters over its cap.
+
+*Generality.* One run over the rows, on the commits above. Its six fixes are in.
+- `INDEX_DATA_INSUFFICIENT` **holds**, "two texts untrue": *both corrected.*
+- `PEAK_POSITION_PRECISION` **holds**.
+- `PEAK_SIGMA_ASSUMED` **weak on wording**, since a caller's σ may come from another program's fit: *it now
+  says rietx did not measure it.*
+- `INDEX_VOLUME_TOO_SMALL` **holds**, its suggestion row **weak**, "neither does alone": *the row says so.*
+- `MAX_RELATIVE_SIGMA_Q` **weak; needs Mike**: *back to `unaudited`.*
+- `MIN_LINES_CUBIC` **holds**, "evidence is thin": *the row now gives the counts.*
+- `MIN_LINES_PER_DOF` **holds on the ruling**.
+- `position_precision_low`, the four-line restriction, the retry guard and `engines_unfinished` **hold**, with
+  four stale texts: *corrected.* `candidate_evidence` leaves the new field out, and that is not changed.
+
+*Gates* (this Windows desktop, Python 3.12, `[dev]`, two workers).
+- `tests/test_acceptance_indexing.py` and `tests/test_indexing_weak_lines.py`, slow rows included, on
+  `da49d6129`: 74 passed, none skipped, in 30 minutes. Only message, help and record texts changed after it.
+- The indexing files and the tree-wide checks, fast rows, on `c3890c1de`: 2764 passed, 1 skipped, 9 xfailed.
+- ruff is clean, Vale has 0 errors, and the size limits, audit and skill checks exit 0. The whole fast suite
+  is the shift lead's to run. Each new test fails with its change undone, or cannot run without it.
+
+*Gotchas.*
+- `collate_inventory.py` stops on the 21 items of the magnetic k-search, which has no judgements, so
+  `inventory.json` was not regenerated.
+- `feat/index-caps-1059` conflicts with this branch in the two contract files, `reference/indexing.md` and
+  `consensus.py`. `feat/index-weak-line-keeps-list` conflicts in the schema contract and `_audit.py`.
+
+Next: merge Mike's three branches, enter the two budget rows, then the time-limit message after #2465.
 
 ### 2026-12-23 (2nd session) — 104 of indexing's 225 unexplained numbers and messages are cleared
 

@@ -5614,10 +5614,17 @@ def from_structure(structure: Structure, *,
     each is **refused away from its identity** under ``strict=True`` (the
     ``.prm`` writer's zero shift is the precedent), because the file would
     compute a different model; ``strict=False`` writes it at the identity and
-    names it (:mod:`.export_loss`). Two things do not travel at any value, because they are the
-    receiving program's to refine against its own data rather than part of
-    the model: the background and the fitted 2θ range. The one exception is a
-    manual background, whose points the user placed and which FullProf states
+    names it (:mod:`.export_loss`). Two things do not travel at any value: the
+    fitted 2θ range and the background. FullProf has polynomial and Chebyshev
+    backgrounds (``_BACKGROUND_LINES``), and this writer does not translate a
+    fitted one into them. The file holds two points at height 10 in its place,
+    with codeword 0, so FullProf holds them until the user sets a background.
+    ``EXPORT_FIELD_NOT_WRITTEN`` says so at either ``strict`` when an
+    ``instrument`` is given (#2582); a call without one gave the writer no
+    background to lose. The same code names a phase whose intensities rietx
+    does not take from its atoms
+    (:func:`~.export_loss.intensities_not_written`). The one
+    exception is a manual background, whose points the user placed and which FullProf states
     the same way (``Nba`` ≥ 2 points, each with its height and codeword, a
     held height's codeword 0). Its straight lines are written exactly. Its
     cubic spline is written as straight lines through the same points, the
@@ -5719,7 +5726,8 @@ def from_structure(structure: Structure, *,
         refuse_operation_list,
         refuse_parent_cell,
     )
-    from .export_loss import check_strict, setting_changed
+    from .export_loss import check_strict, refuse_without_atoms, setting_changed
+    refuse_without_atoms(structure, "write_fullprof_pcr()")
     check_strict(strict, diagnostics)
     job, lambda1, lambda2, ratio = _radiation(instrument, strict=strict,
                                               diagnostics=diagnostics)
@@ -6155,14 +6163,26 @@ def from_structure(structure: Structure, *,
     lines.append(" ".join(repr(cycles[k]) for k in _CYCLE_FIELDS))
     # A manual background's points travel (Nba = N); any other kind writes a
     # flat two-point placeholder, the minimum this reader accepts, so the
-    # export dialog lists the background as left out (WP-2378)
+    # export dialog lists the background as left out (WP-2378), and a Python
+    # caller is told at either `strict` (#2582)
+    from .export_loss import intensities_not_written, not_written, record
     if instrument is not None:
-        from .export_loss import record
         if manual is None:
             record("instrument.background", "Background")
+            not_written(
+                diagnostics, where=["instrument.background"], file=".pcr",
+                what="the background",
+                instead=("It holds two points at height 10 instead. Both are "
+                         "held, so FullProf keeps the background flat and does "
+                         "not refine it."),
+                suggestion=("Before you refine in FullProf, set a background "
+                            "there: your own points, or one of its "
+                            "polynomials."))
         elif manual.curve == "cubic":
             record("instrument.background", "Background curve",
                    "straight lines through the same points")
+    intensities_not_written(diagnostics, structure, file=".pcr",
+                            program="FullProf")
     lines.extend(point_lines)
     # LINE 12 (Nsc > 0), NAM DFP DFPP ITY. Neutron: an isotope's b as a user
     # scattering length, DFP in 10^-12 cm and ITY 0 ("only reads a user

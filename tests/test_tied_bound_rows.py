@@ -296,6 +296,6 @@ def test_the_gaussian_floor_sentence_reads_past_a_histogram_prefix_and_no_furthe
     # the Lorentzian floor's rows are not the Gaussian floor's
     (d,) = _constraint_diagnostics(
         "s", _Outcome({"instrument.profile Lorentzian (phases.0)": 2}))
-    assert gaussian not in d.suggestion
+    assert d.suggestion is None                  # no advice for these (WP-2005)
     (d,) = _constraint_diagnostics("s", _Outcome({"phases.0.atoms.1.biso bounds": 1}))
-    assert gaussian not in d.suggestion and "phases.0.atoms.1.biso bounds: 1" in d.message
+    assert d.suggestion is None and "phases.0.atoms.1.biso bounds: 1" in d.message

@@ -65,7 +65,10 @@ fap.pcr fullprof_pcr
 - `rx.write_topas_inp` writes an input TOPAS runs as it stands, with the data beside it as `fap.xye`. `free=ref` makes the file refine the parameters the fit refined, with its ties.
 - `rx.write_fullprof_pcr` writes a `.pcr`. It refuses a non-zero zero shift unless `write_zero_shift=True`. It writes a specimen displacement, a transparency, the polarisation and preferred orientation in FullProf's own terms. It refuses what FullProf cannot state the same way, such as extinction, texture, absorption and axial divergence. The fit here declares none of them, so the writer has none to refuse.
 
-A writer's default is to refuse, so a file it writes computes what rietx computed. To write the file anyway, pass `strict=False` with `diagnostics=[]`. The writer then writes the closest statement the format has, or leaves the setting out, and names each one in the list as [`EXPORT_SETTING_CHANGED`](../reference/diagnostics-projects.md#export_setting_changed). The GUI's export does this and shows the list before it writes.
+By default a writer refuses a setting its format cannot state. To write the file anyway, pass `strict=False` with `diagnostics=[]`. The writer then writes the closest statement the format has, or leaves the setting out, and names each one in the list as [`EXPORT_SETTING_CHANGED`](../reference/diagnostics-projects.md#export_setting_changed). The GUI's export does this and shows the list before it writes.
+
+The background is never refused. The one in `fap.pcr` is two points at height 10 that FullProf holds, because rietx writes only a background of points you placed and does not translate a fitted one into FullProf's forms. With a `diagnostics=` list, [`EXPORT_FIELD_NOT_WRITTEN`](../reference/diagnostics-projects.md#export_field_not_written) says so at either `strict`. Set a background in FullProf before you refine there.
+
 - `rx.write_gsas2_phase_cif` writes a CIF that GSAS-II's phase import reads, and `rx.write_gsas2_instprm` writes the instrument as a GSAS-II `.instprm`. rietx has no writer for a `.gpx`.
 
 `rx.identify_project_format` says which format a file is without reading the model.

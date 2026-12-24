@@ -63,6 +63,10 @@ Every code begins `RECIPE_`.
 Several mean the fit differs from the reference engine's in a stated way, such as a dropped refine flag or a declined engine default.
 [Diagnostics: reading files](diagnostics-files.md) explains each code.
 
+A recipe may hold fields the reader does not know, because the format allows them, and they are left unread.
+An unread field whose name is close to one the reader looked for and did not find is probably that field misspelled.
+It is reported as `RECIPE_FIELD_DROPPED`, and the message names the field that is absent.
+
 ### Fit range and channel count
 
 `fit_range` is a pair of angles, and two engines can select different channels from it.

@@ -28,7 +28,7 @@ from typing import IO, Any
 import numpy as np
 
 from .._writer import ProjectInUseError, project_root_of
-from ..schemas.common import STORED_DOCUMENT
+from ..schemas.common import STORED_DOCUMENT, complaint
 from ..schemas.history import HistoryRecord
 from ..schemas.migrate import migrate_document_text
 
@@ -258,7 +258,8 @@ def read_numbered_records(path: str | Path, *, end: LogEnd | None = None,
             # placeholder (``STORED_DOCUMENT_READ_POINTS``)
             record = HistoryRecord.model_validate_json(line, context=STORED_DOCUMENT)
         except ValueError as exc:
-            raise ValueError(f"{path}:{lineno}: malformed history record") from exc
+            raise ValueError(
+                f"{path}:{lineno}: malformed history record: {complaint(exc)}") from exc
         yield lineno, record
 
 

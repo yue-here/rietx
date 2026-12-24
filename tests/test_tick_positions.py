@@ -553,6 +553,6 @@ def test_the_roughness_regime_is_judged_at_the_bragg_angle():
     values = table.decode(table.x0())
 
     hits = [d for d in _roughness_regime_diagnostics(model, values)
-            if d.code == "ROUGHNESS_OUTSIDE_REGIME"]
+            if d.code == "ROUGHNESS_PAST_TURNOVER"]
     assert [d.level for d in hits] == ["info"], "judged at the drawn angle"
     assert "sin(theta)=0.2371 at 27.18° 2θ" in hits[0].message

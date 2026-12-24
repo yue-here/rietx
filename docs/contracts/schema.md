@@ -1355,6 +1355,13 @@ carries the numbers of the two removed flat-plate codes.  All additive and defau
 ``None``, the 0.25 → 0.26 rule: the share is ``None`` for any other background, and all three
 are in a result written before the field.  An older build refuses a result carrying any of the keys.
 
+Also in 0.64 (WP-2005, the generality audit's rulings of 2026-11-22):
+``RefinementResult.low_angle_residual`` and, per pattern of a joint fit,
+``PatternResult.low_angle_residual``, a ``LowAngleResidual`` (``first_reflection``,
+``below``, ``n_channels``, ``chi2_ratio``) in place of the removed ``LOW_ANGLE_UNMODELLED``
+code's number.  Additive and defaulted to ``None``, the 0.25 → 0.26 rule.  An older build
+refuses a result carrying either key.
+
 Also in 0.64 (#2315, the TOPAS and number route of ``MagneticSymmetry``): the
 field set does not change, and the number stays 0.64.  What changes is which
 input is accepted and what is stored.  ``MagneticSymmetry`` given a UNI, BNS
@@ -1398,3 +1405,32 @@ pattern.
 Also in 0.64 (WP-2018): ``CandidateGroup.delta_bic`` may be ``None``, where the
 predicted χ² is not positive, and was 0 there.  ``ParameterCandidate.delta_bic``
 and ``CandidateGroup.delta_bic_raw_n``, already optional, are ``None`` there too.
+
+Also in 0.64 (WP-2005): ``RefinementResult.roughness_intensity_decrease`` and
+``PatternResult.roughness_intensity_decrease`` are new, ``None`` where the geometry
+declares no roughness.  ``SeriesEntry`` gains ``restraints``, ``absorption``,
+``microstructure``, ``air_scatter_chi2_share``, ``roughness_intensity_decrease`` and
+``low_angle_residual``, each a copy of the pattern's own result field and empty where that is.
+
+Also in 0.64 (WP-2005): ``Identifiability.roughness_absorption`` is new, R² of
+each free roughness parameter on the displacement block and of each
+displacement parameter on the roughness block, ``pattern.<h>.``-scoped on a
+joint fit.  Additive and defaulted to empty, which reads "no roughness free" or
+"stored before the field".  An older build refuses a result carrying the key.
+``ActionKind`` loses ``decrease_background_flexibility``.
+
+Also in 0.64 (the review of #2350): ``PhaseQuantity.cell_mass`` and
+``PhaseQuantity.zmv`` are ``None``, with ``z``, ``molar_mass`` and
+``element_counts``, for a phase that states a cell and no atoms.  They were
+the placeholder carbon's.  An older build refuses a row holding the ``None``.
+
+Also in 0.64 (#1059): ``IndexCaveat`` gains ``position_precision_low``.  An
+older build refuses an ``IndexingResult`` carrying it.
+``CellCandidate.engines_unfinished`` is new, a list of the engines that never
+finished searching the cell's crystal system, defaulted to ``None`` ("not
+recorded").
+
+Also in 0.64 (WP-1990): ``RefinementResult.stages`` is ``None`` on a history step
+the GUI drew again.  It was ``[]``, which says no stage ran.  A fit writes the list
+as before, and ``refine.replay`` still returns ``[]``.  An older build refuses a
+result holding the ``None``.

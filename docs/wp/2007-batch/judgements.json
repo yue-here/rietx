@@ -116,15 +116,13 @@
    "evidence": "Arithmetic on the systems searched against SYSTEM_ORDER; info, and it moves no grade or rank. It names a scope the caller declared or the ceiling left."
   },
   "INDEX_DATA_INSUFFICIENT": {
-   "condition": "Fires at error, and no engine runs, when the list has fewer than two usable lines, fewer than MIN_LINES_PER_DOF (5) usable lines per metric degree of freedom in every system, or a median sigma(Q)/Q above MAX_RELATIVE_SIGMA_Q (1e-3) on a fitted list (indexing/quality.py:426-491; workflow.py:962-975; engines' own two-line guards at dichotomy.py:807, svd.py:668, trial_error.py:289).",
+   "condition": "Fires at error, and no engine runs, when the list has fewer than MIN_LINES_CUBIC (4) usable lines.",
    "kind": 2,
    "statistic": 1,
    "threshold": 3,
    "action": 3,
    "measured_on": "IUCr CPD QPA round-robin qarr lab Cu Ka patterns (one source; corundum SRM 676a, zincite, zircon, brucite, magnetite, fluorite, cpd-1a); NIST SRM 660c LaB6 (lab Cu Ka, analyzer); APS 11-BM NAC (synchrotron); GSAS-II LabData fluorapatite (lab); bethanechol positions (the sigma arm is skipped on positions).",
-   "evidence": "**A gate that still refuses:** `supports_indexing=False` returns an empty result before any engine runs (workflow.py:962). The two-line arm is arithmetic (kind 1). The other two thresholds are rietx's: MIN_LINES_PER_DOF 'is not a statistical threshold' (schemas/indexing.py:470) and MAX_RELATIVE_SIGMA_Q is a resolving-power scale argument after Mighell & Santoro (1975), not a tested value. Unanimity: no; WP-1043 already moved the 20-line bar from refusing to reporting after fluorite's 18 clean cubic lines were refused, and an engine run with a widened tolerance on imprecise lines is ordinary practice.",
-   "question": "Should the per-DOF and sigma(Q)/Q arms report (search anyway, grade every candidate with a refuting or capping caveat naming the number) rather than refuse, keeping refusal for the two-line arithmetic case only, per 'gates report evidence, never refuse'?",
-   "settles": "Mike's answer 4 of 2026-12-23 on #1059 built: the sigma(Q)/Q refusal becomes a search with a cap, and few lines get a rule."
+   "evidence": "Built 2026-12-24 on Mike's answer 4 of #1059: the σ(Q)/Q arm and the five-lines arm became searches with a cap, and only the refusal under four lines stays. Before that the code also fired on a list under MIN_LINES_PER_DOF in every system and on a fitted one over MAX_RELATIVE_SIGMA_Q."
   },
   "INDEX_PANEL_REDUCED": {
    "condition": "Fires when the search is supported but the list has fewer than PEAK_MIN_USABLE_LINES (20) usable lines, so some classical figures of merit are undefined (indexing/diagnostics.py:622).",
@@ -138,7 +136,7 @@
    "settles": "One code or two for the same fact at the same number: PEAK_LIST_TOO_SHORT states it one layer down (attention clause 1)."
   },
   "PEAK_POSITION_PRECISION": {
-   "condition": "Fires on every list with a finite median sigma(Q)/Q, at warning above 0.3 x MAX_RELATIVE_SIGMA_Q and at info below (indexing/diagnostics.py:634-650).",
+   "condition": "Fires at warning on a fitted list whose median σ(Q)/Q is over MAX_RELATIVE_SIGMA_Q, with the capping caveat position_precision_low (2026-12-24, answer 4). The assumed-σ sentence moved to PEAK_SIGMA_ASSUMED (answer 7).",
    "kind": 1,
    "statistic": 1,
    "threshold": 3,
@@ -1294,23 +1292,27 @@
    "proposed": 1,
    "evidence": "Physics: the independent entries of A..F in Q(hkl) per system (schemas/indexing.py:457-466), used by tests/test_indexing_quality.py and three other test modules."
   },
+  "rietx.schemas.indexing.MIN_LINES_CUBIC": {
+   "role": "threshold",
+   "decides": "The fewest usable lines index_pattern searches: that many are searched in cubic alone with no line left unindexed, and fewer are refused.",
+   "measured_on": "synthetic four-line lists of cubic P, F and I cells: the true cell is listed at medium in each",
+   "proposed": 3,
+   "evidence": "Built 2026-12-24 on Mike's answer 4 of #1059: \"Four are searched in cubic only, all four must fit, and the result is capped.\" No indexing program's minimum was read for it."
+  },
   "rietx.schemas.indexing.MIN_LINES_PER_DOF": {
    "role": "threshold",
-   "decides": "The usable lines per metric degree of freedom below which a crystal system is not searched, and below which in every system index_pattern abstains before any engine runs (workflow.py:962-976).",
+   "decides": "The usable lines per metric degree of freedom below which a crystal system is not searched on a list under twenty lines.",
    "measured_on": "fluorite, IUCr round robin (18 lines, the case that motivated separating it from PEAK_MIN_USABLE_LINES)",
    "proposed": 3,
-   "evidence": "Argued as the smallest ratio at which a wrong cell is unlikely to match every line by accident (schemas/indexing.py:468-476); no measurement of the ratio and no citation. This is a gate that refuses rather than reports, which the WP asks about.",
-   "question": "Shown 4 lines per DOF, would every competent refiner decline to search that system, or would a DICVOL user run it and read the figures of merit?",
-   "settles": "Mike's answer 4 of 2026-12-23 on #1059 built: the sigma(Q)/Q refusal becomes a search with a cap, and few lines get a rule."
+   "evidence": "Argued as the smallest ratio at which a wrong cell is unlikely to match every line by accident; no measurement of the ratio and no citation. Mike's answer 4 on #1059 keeps it: \"five or more are searched as today, in the systems they support.\""
   },
   "rietx.schemas.indexing.MAX_RELATIVE_SIGMA_Q": {
    "role": "threshold",
-   "decides": "The median σ(Q)/Q above which index_pattern abstains on a fitted list before any engine runs; position-only lists are exempt (quality.py:486).",
+   "decides": "The median σ(Q)/Q above which a fitted list's candidates carry the capping caveat position_precision_low; it refused the search until 2026-12-24.",
    "measured_on": "the ten published bethanechol peak sets (Bergmann et al. 2004), as the case the exemption was made for",
    "proposed": 3,
-   "evidence": "The bar has no citation or measurement (schemas/indexing.py:478-481). The rule 'an assumed precision may never refuse to index' (indexing/CLAUDE.md:319) holds in the tree: the abstention reads only source == 'fitted' (quality.py:486), after all ten bethanechol sets failed at their assumed σ (4.4e-3 on the synchrotron set, quality.py:407-410). On measured σ it still refuses, and the engines' published practice dissents: DICVOL and ITO search with a fixed 0.03° or 0.06° window whatever the precision (docs/practice.md:283-285); and since Q ∝ 1/a², a 0.1 % lattice difference is a 0.2 % Q difference, twice this bar per line, so the comment's 'indistinguishable' overstates it.",
-   "question": "Demote the refusal on measured σ to the PEAK_POSITION_PRECISION report (diagnostics.py:634-640) and run the search, since a named dissenter (DICVOL/ITO practice) exists?",
-   "settles": "Mike's answer 4 of 2026-12-23 on #1059 built: the sigma(Q)/Q refusal becomes a search with a cap, and few lines get a rule."
+   "evidence": "No citation or measurement chose the number. Since 2026-12-24 (Mike's answer 4 on #1059) it caps and refuses nothing, and an assumed σ has no vote. Measured 2026-12-24: 14 round-robin lab patterns picked with a default instrument read 3.1e-5 to 2.2e-4. Forty lines of a 6000 Å³ orthorhombic cell with Cu Kα read 7.0e-4 at σ(2θ) = 0.005° and 1.4e-3 at 0.01°.",
+   "settles": "Mike's word on the value: answer 4 ruled what the bar does, and nothing written chose 1e-3."
   },
   "rietx.schemas.indexing.PAIR_MAX_M": {
    "role": "threshold",

@@ -11,6 +11,8 @@ no weight fraction while Si is 100 % of the phases fitted from a structure.
 
 from __future__ import annotations
 
+import sys
+
 import numpy as np
 import pytest
 
@@ -302,37 +304,191 @@ def test_a_stage_that_leaves_the_rietveld_scale_alone_reads_it_at_the_data(store
     assert z == pytest.approx(z_free, rel=1e-3) and z > 100
 
 
-def test_the_scale_is_read_with_the_pawley_intensities_of_the_answer():
-    """Every Si line under a line of the Pawley phase, on Si's own cell: Si's
-    scale is then read against what the Pawley intensities left of the data,
-    so the reading is right only at the intensities the solve reached.  At the
-    flat start the stage began from it is a different number."""
+def test_a_phase_wholly_under_pawley_lines_has_no_reading():
+    """Both phases on one fixed cell: every Si line is a Pawley line exactly.
+
+    The data then say nothing of Si's scale, and it reads 0σ.  It read 257σ
+    while the Pawley intensities were held for the reading (WP-2062), and the
+    pseudo-inverse of the full matrix reads hundreds of σ too, since it
+    discards the direction and returns the small esd of what is left."""
     s, ins = _models(a_lab6=TRUE["Si"])
-    ref = Refinement(s, ins)
-    result = _run(ref, _overlapped_pattern(), ["instrument.background.c0"])
+    result = _run(Refinement(s, ins), _overlapped_pattern(),
+                  ["instrument.background.c0"])
+    assert result.qpa.phases[1].support_sigma == 0.0
+
+
+def _alloy(name: str, atoms: list[tuple[str, float]], group: str, scale: float,
+           a: float = 4.2) -> Phase:
+    return Phase(name=name, space_group=group, cell=Cell.cubic(a),
+                 atoms=[Atom(label=f"{sp}{k}", species=sp, x=Parameter(value=u),
+                             y=Parameter(value=u), z=Parameter(value=u))
+                        for k, (sp, u) in enumerate(atoms)],
+                 scale=Parameter(value=scale, min=0.0))
+
+
+@pytest.mark.parametrize("stored", [0.0, 0.3, 1.0])
+def test_a_phase_showing_only_weak_clear_lines_is_read_on_them(stored):
+    """An ordered CsCl-type phase over a Pawley phase on its body-centred
+    parent cell: every strong line is under a Pawley line, and only the weak
+    h+k+l odd ones are clear.  They show the phase, at whatever scale it is
+    stored.  The lower of this reading and the one with the intensities held
+    called it unseen when stored at 0 (1.0σ), so that rule is not used.
+
+    The reading is the marginal one of the whole matrix, taken here by least
+    squares on every column at once."""
+    def models(scale, mode):
+        host = _alloy("host", [("La", 0.0)], "I m -3 m", 3e-4)
+        host.intensities = mode
+        ordered = _alloy("ordered", [("La", 0.0), ("Ag", 0.5)], "P m -3 m", scale)
+        return Structure(phases=[host, ordered]), _models()[1]
+
+    pattern = _drawn(*models(3e-4, "structure"), 1)
+    ref = Refinement(*models(stored * 3e-4, "pawley"))
+    result = _run(ref, pattern, ["instrument.background.*", *_PAWLEY_ONLY])
+    _save(result, f"pawley_over_ordered_{stored:g}.png")
+    assert _held_or_unseen(result) == []
+    z = result.qpa.phases[1].support_sigma
+
+    from rietx.optimize.least_squares import _make_jacobian, _make_residual
+
     model = ref._model
-    values = ParameterTable(ref.structure, ref.instrument)
-    at = values.decode(values.x0())
-    # the residual is linear in the one scale, so its reading is a projection
-    y_si = model.phase_component(1, at) / model.sigma
-    r = (model.y_obs - model.evaluate(at)) / model.sigma
-    want = np.linalg.norm(y_si) + (y_si @ r) / np.linalg.norm(y_si)
-    got = result.qpa.phases[1].support_sigma
-    assert got == pytest.approx(want, rel=1e-3)
+    structure = ref.structure.model_copy(deep=True)
+    structure.phases[1].scale.vary = None    # the caller's fix, lifted
+    table = ParameterTable(structure, ref.instrument)
+    table.set_vary(["*"], False)
+    table.set_vary(["instrument.background.*", *_PAWLEY_ONLY, "phases.1.scale"], True)
+    x = np.concatenate([table.x0(), model.pawley_x0()])
+    jac = np.asarray(_make_jacobian(model, table)(x))
+    resid = np.asarray(_make_residual(model, table)(x))
+    k = table.free_paths.index("phases.1.scale")
+    step = np.linalg.lstsq(jac, -resid, rcond=None)[0][k]
+    esd = np.linalg.norm(np.linalg.pinv(jac)[k])
+    assert z == pytest.approx((x[k] + step) / esd, rel=1e-6)
+    assert z > 6
 
 
-def test_an_unseen_phase_under_pawley_lines_is_not_said_to_be_read_at_the_data():
-    """Si's scale stored near zero under the Pawley phase's lines: the Pawley
-    intensities take all of Si's, so the reading follows the stored value.
-    ``PHASE_UNCONSTRAINED`` must not claim the data chose it."""
+@pytest.mark.parametrize("stored, refined", [(0.02, False), (1.0, False), (1.0, True)])
+def test_an_absent_phase_under_pawley_lines_is_held_and_named(stored, refined):
+    """Two phases in the data, and a third modelled whose lines all lie under
+    the Pawley phase's.  Stored at 0.02 of a real amount with its scale fixed,
+    it read 16σ: its cell refined, it took 15 % by weight beside the real
+    phase, and nothing said so (WP-2062)."""
+    def models(mode, si_scale):
+        s, ins = _models(a_lab6=TRUE["Si"] * (1.0 if mode == "structure" else 1.0002),
+                         a_si=TRUE["Si"] * 1.0003)
+        s.phases[0].intensities = mode
+        s.phases[1].scale.value = si_scale
+        clear = s.phases[0].model_copy(deep=True)
+        clear.name, clear.intensities, clear.cell = "clear", "structure", Cell.cubic(3.9)
+        s.phases.append(clear)
+        return s, ins
+
+    ref = Refinement(*models("pawley", stored * SI_SCALE))
+    result = _run(ref, _drawn(*models("structure", 0.0), 1),
+                  ["instrument.background.*", *_PAWLEY_ONLY, "phases.1.cell.a",
+                   "phases.2.scale", "phases.2.cell.a",
+                   *(["phases.1.scale"] if refined else [])])
+    _save(result, f"pawley_over_absent_{stored:g}{'_refined' * refined}.png")
+    assert result.stages[-1].held == ["phases.1.cell.a"]
+    (found,) = [d for d in result.diagnostics if d.code == "PHASE_UNCONSTRAINED"]
+    # a refined scale that ended on its floor is named here too (WP-2018 Q3)
+    floored = [p.path for p in result.parameters
+               if p.path == "phases.1.scale" and p.at_bound]
+    assert found.where == ["phases.1.cell.a", *floored]
+    assert "FLOOR_HIT" not in {d.code for d in result.diagnostics}
+    assert "(Si)" in found.message
+    assert ("the data cannot show whether the phase is present" in found.message)
+    assert "no Pawley line covers" in found.suggestion
+    assert ("rather than the value handed in" in found.message) is not refined
+    row = result.qpa.phases[1]
+    assert row.support_sigma == found.value < 3
+    assert result.qpa.phases[2].support_sigma > 100
+
+
+def _ordered_over_parent(off: float, scale: float, *, absent: bool = False,
+                         mode: str = "pawley") -> tuple[Structure, Instrument]:
+    """The La/Ag phase over its Pawley parent, every cell free, the ordered
+    phase's cell ``off`` (relative) from the one the data were drawn with."""
+    host = _alloy("host", [("La", 0.0)], "I m -3 m", 3e-4)
+    host.intensities = mode
+    ordered = _alloy("ordered", [("La", 0.0), ("Ag", 0.5)], "P m -3 m", scale,
+                     a=4.2 * (1.0 + off))
+    for phase in (host, ordered):
+        phase.cell.a.vary = True
+    return Structure(phases=[host] if absent else [host, ordered]), _models()[1]
+
+
+@pytest.mark.parametrize("off, stored, held_scale", [
+    (4e-4, 1.0, False), (-5e-4, 1.0, False), (8e-4, 0.02, True)])
+def test_a_plan_finds_a_mostly_covered_phase_whose_cell_starts_off(
+        off, stored, held_scale):
+    """Until the ``cell`` stage has run, the weak clear lines miss their peaks
+    and the phase reads under 3σ.  Held at the next stage's start on that
+    reading, its cell never refined and it was called unseen to the end of the
+    plan: 22 of 24 fits with the scale refined (WP-2062)."""
+    pattern = _drawn(*_ordered_over_parent(0.0, 3e-4, mode="structure"), 1)
+    ref = Refinement(*_ordered_over_parent(off, stored * 3e-4))
+    if held_scale:
+        ref.hold("phases.1.scale")
+    result = ref.fit(pattern, mode="rietveld", plan="mccusker_default")
+    _save(result, f"pawley_over_ordered_plan_{off:g}.png")
+    assert result.stages[-1].held == []
+    assert _held_or_unseen(result)[-1:] != ["PHASE_UNCONSTRAINED"]
+    assert result.qpa.phases[1].support_sigma > 6
+    assert ref.structure.phases[1].cell.a.value == pytest.approx(4.2, rel=3e-4)
+
+
+@pytest.mark.parametrize("stored, held_scale", [(0.3, False), (0.3, True), (1.0, True)])
+def test_an_absent_covered_phase_is_held_at_the_end_of_a_plan(stored, held_scale):
+    """The start hold asks less beside a Pawley phase, so each stage may free
+    the absent phase.  Each answer then puts its cell back and holds it."""
+    pattern = _drawn(*_ordered_over_parent(0.0, 0.0, absent=True, mode="structure"), 1)
+    ref = Refinement(*_ordered_over_parent(4e-4, stored * 3e-4))
+    if held_scale:
+        ref.hold("phases.1.scale")
+    result = ref.fit(pattern, mode="rietveld", plan="mccusker_default")
+    assert "phases.1.cell.a" in result.stages[-1].held
+    assert result.qpa.phases[1].support_sigma < 3
+    assert "PHASE_UNCONSTRAINED" in {d.code for d in result.diagnostics}
+    assert ref.structure.phases[1].cell.a.value == pytest.approx(4.2 * (1 + 4e-4), rel=1e-12)
+
+
+def test_the_start_hold_asks_both_readings_beside_a_pawley_phase():
+    start = sys.modules[Refinement.__module__]._start_support
+    screen, prior = [10.0, 1.0, 1.0, 1.0], [1.0, 10.0, 1.0, 10.0]
+    moving = {f"phases.{ip}.scale" for ip in range(4)}
+    np.testing.assert_array_equal(start(screen, prior, moving, {3}), [1, 1, 1, 1])
+    np.testing.assert_array_equal(
+        start(screen, prior, moving, {3}, beside_pawley=True), [10, 10, 1, 1])
+
+
+def test_an_eigensolve_that_fails_leaves_the_screen_and_keeps_the_fit(monkeypatch):
+    """The reading is taken after the solve, so a LAPACK failure in it (issue
+    #225's class) must not lose the answer."""
+    def fails(*args):
+        raise np.linalg.LinAlgError("Eigenvalues did not converge")
+
+    ref = Refinement(*_models(a_lab6=4.1580))
+    monkeypatch.setattr(sys.modules[Refinement.__module__], "marginal_rows", fails)
+    result = _run(ref, _pattern(), _PAWLEY_ONLY)
+    assert result.status == "converged"
+    model = ref._model
+    table = ParameterTable(ref.structure, ref.instrument)
+    screen = model.phase_support(table.decode(table.x0()))
+    assert result.qpa.phases[1].support_sigma == pytest.approx(screen[1], rel=1e-9)
+
+
+def test_a_present_phase_under_pawley_lines_is_said_to_be_undetermined():
+    """Si is in the specimen and wholly under the Pawley phase's lines.  It is
+    held like an absent one, since the data cannot tell the two apart, and
+    ``PHASE_UNCONSTRAINED`` must not read as saying that it is absent."""
     s, ins = _models(a_lab6=TRUE["Si"])
-    s.phases[1].scale.value = 1e-9 * SI_SCALE
     result = _run(Refinement(s, ins), _overlapped_pattern(),
                   ["instrument.background.c0", "phases.1.cell.a"])
     _save(result, "pawley_over_unseen_rietveld.png")
+    assert result.stages[-1].held == ["phases.1.cell.a"]
     (found,) = [d for d in result.diagnostics if d.code == "PHASE_UNCONSTRAINED"]
-    assert "rather than the value handed in" not in found.message
-    assert "that scale follows the value handed in" in found.message
+    assert "the data cannot show whether the phase is present" in found.message
 
 
 def test_a_pawley_phase_is_not_called_unseen_after_a_rietveld_fit():
