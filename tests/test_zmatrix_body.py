@@ -631,7 +631,9 @@ def test_a_joint_fit_judges_a_variable_over_every_pattern():
     with pytest.raises(ValueError, match=r"^RIGID_BODY_INERT_INTERNAL: .*JointRefinement\.hold"):
         joint.fit(data, plan=plan)
     joint.tie("pattern.1.instrument.background.c0", "vars.L", scale=50.0)
-    joint.fit(data, plan=plan)
+    result = joint.fit(data, plan=plan)
+    for h in (0, 1):
+        _save_fit_png(result.for_pattern(h), f"zmatrix_joint_variable_{h}")
 
 
 def test_a_joint_fit_keeps_a_length_that_moves_an_atom_in_one_pattern():
@@ -647,9 +649,11 @@ def test_a_joint_fit_keeps_a_length_that_moves_an_atom_in_one_pattern():
     joint.add_variable("L", 0.96, vary=True)
     joint.tie(f"{B0}.zmatrix.8.r", "vars.L")
     joint.tie(f"pattern.1.{B0}.zmatrix.7.r", "vars.L")
-    joint.fit([synthesize(s), synthesize(s, seed=4)],
+    result = joint.fit([synthesize(s), synthesize(s, seed=4)],
               plan=RefinementPlan(stages=[Stage("L", ["phases.*.scale", "vars.L"],
                                                 max_iter=2)]))
+    for h in (0, 1):
+        _save_fit_png(result.for_pattern(h), f"zmatrix_joint_one_pattern_{h}")
     esd = {r.path: r.esd for r in joint.parameters()}["vars.L"]
     assert esd is not None and esd > 0.0
 
@@ -673,7 +677,34 @@ def test_a_joint_fit_refuses_one_patterns_dead_length():
                        r"hold it \(JointRefinement\.hold\('pattern\.0\.phases"):
         joint.fit(data, plan=plan)
     joint.hold(f"pattern.0.{B0}.zmatrix.8.r")
-    joint.fit(data, plan=plan)
+    result = joint.fit(data, plan=plan)
+    for h in (0, 1):
+        _save_fit_png(result.for_pattern(h), f"zmatrix_joint_held_{h}")
+
+
+def test_a_joint_fit_asks_a_pattern_with_no_body_what_a_variable_moves():
+    """Pattern 1 declares its own atoms and has no rigid body; the variable
+    drives its background."""
+    from rietx import Declaration
+    from rietx.joint import JointRefinement
+
+    lines = [*BRANCHED, ("X", 0, 1.0, 1, 90.0, 2, 30.0), ("H", 0, 1.0, 8, 109.5, 1, 60.0)]
+    s = zbody_structure(lines, dummies=(8,))
+    bare = s.phases[0].model_dump()
+    bare["rigid_bodies"] = []
+    both = [s, Structure(phases=[Phase.model_validate(bare)])]
+    joint = JointRefinement(both, [INS, INS.model_copy(deep=True)], declare=Declaration(
+        per_pattern=["phases.0.rigid_bodies.*", "phases.0.atoms.*"]))
+    joint.add_variable("L", 1.0, vary=True)
+    joint.tie(f"pattern.0.{B0}.zmatrix.8.r", "vars.L")
+    joint.tie("pattern.1.instrument.background.c0", "vars.L", scale=50.0)
+    result = joint.fit([synthesize(both[0]), synthesize(both[1], seed=4)],
+                       plan=RefinementPlan(stages=[Stage("L", ["phases.*.scale", "vars.L"],
+                                                         max_iter=2)]))
+    for h in (0, 1):
+        _save_fit_png(result.for_pattern(h), f"zmatrix_joint_no_body_{h}")
+    esd = {r.path: r.esd for r in joint.parameters()}["vars.L"]
+    assert esd is not None and esd > 0.0
 
 
 def _two_bodies(lines, dummies) -> Structure:

@@ -6126,6 +6126,8 @@ class ParameterTable:
         names: a column is shared or one pattern's own, and may move something
         in one pattern only.
         """
+        if not self._zmatrix_bodies:
+            return
         moving = set(self.moving_paths)
         if live is None:
             live = {scoped(p) for p in self.columns_that_move()}
@@ -6239,9 +6241,9 @@ class ParameterTable:
 
     def columns_that_move(self) -> set[str]:
         """Free columns that move something: an atom of a Z-matrix body, or
-        anything besides Z-matrix internals."""
-        if not self._zmatrix_bodies:
-            return set()
+        anything besides Z-matrix internals.  Answered by a table with no
+        Z-matrix body too: in a joint fit its pattern may be what a column
+        moves."""
         return self._columns_moving_elsewhere() | self._columns_moving_atoms()
 
     def _columns_moving_elsewhere(self) -> set[str]:
