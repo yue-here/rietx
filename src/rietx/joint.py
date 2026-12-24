@@ -4921,8 +4921,8 @@ def _joint_instrument_at_defaults(models, mtable) -> dict[str, float | str]:
     one bare, listed once, by the first pattern whose table holds it: a held
     shared row need not be in pattern 0's table (a Kα2 weight declared shared
     where pattern 0 has one line), and reading pattern 0 alone dropped it.
-    The geometry is no table entry, so no declaration can share it, and its
-    key is always scoped.  :meth:`RefinementResult.for_pattern` hands
+    The geometry and its radius are no table entries, so no declaration can
+    share them, and their keys are always scoped.  :meth:`RefinementResult.for_pattern` hands
     pattern ``h`` its own keys, unscoped.
     """
     out: dict[str, float | str] = {}

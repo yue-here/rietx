@@ -209,6 +209,7 @@ from .schemas.history import (
     ReflectionState,
 )
 from .schemas.instrument import (
+    BRAGG_BRENTANO_RADIUS_MM,
     CAPILLARY_OFFSETS,
     DEBYE_SCHERRER_POLARIZATION,
     KA2_RATIO,
@@ -14060,11 +14061,24 @@ def _instrument_at_defaults(model: CompiledModel,
     is :attr:`~rietx.params.vector.ParameterTable.moving_paths`, not
     ``free_paths``: a Kα2 weight tied to a free variable is no column of θ yet
     moves with it, so it is measured too.
+
+    The goniometer radius is a setting and no entry.  Only the specimen
+    displacement reads it, as s/R, so it is listed where the fit refined a
+    displacement or held one off zero (WP-2369): there the reported
+    millimetres are 217.5 mm's.  A polarisation is listed in every intensity
+    mode.  A Le Bail or Pawley curve does not rest on it, and an hkl phase
+    taken from a Pawley fit does (:meth:`Refinement.extracted_phase`).
     """
     out: dict[str, float | str] = {}
     if model.geometry_kind == "unstated":
         out["instrument.geometry.kind"] = "unstated"
     moving = set(table.moving_paths)
+    displacement = "instrument.geometry.sample_displacement"
+    if (model.geometry_kind == "bragg_brentano"
+            and model.radius_mm == BRAGG_BRENTANO_RADIUS_MM
+            and (displacement in moving
+                 or any(e.path == displacement and e.value for e in table.entries))):
+        out["instrument.geometry.goniometer_radius_mm"] = BRAGG_BRENTANO_RADIUS_MM
     for e in table.entries:
         if e.locked or e.path in moving:
             continue

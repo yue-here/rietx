@@ -5653,8 +5653,11 @@ ROWS: tuple[Row, ...] = (
         ambiguity=1,
         evidence=("records, and changes nothing: the instrument values a fit held at a value "
                   "equal to a package default (an unstated geometry; polarisation at 0.5 or 0.99; a "
-                  "Kα2/Kα1 weight at KA2_RATIO), read off the table's held entries, so a refined "
-                  "value is never listed (WP-2015). A wrong K moved a refined Biso by 12 sigma "
+                  "Kα2/Kα1 weight at KA2_RATIO; since 2026-12-24 a goniometer radius at "
+                  "BRAGG_BRENTANO_RADIUS_MM where the fit has a specimen displacement, the one "
+                  "number that rests on it: at 150 mm the displacement read 150/217.5 of its "
+                  "value and the cell and Rwp the same, WP-2369), read off the table's held "
+                  "entries, so a refined value is never listed (WP-2015). A wrong K moved a refined Biso by 12 sigma "
                   "at near-unchanged Rwp (WP-1311 item 2); the 0.99 is one facility's "
                   "(APS 11-BM). Read off values, so a caller who typed the same number is "
                   "listed too, which the field's docstring says"),
@@ -12016,9 +12019,10 @@ ROWS: tuple[Row, ...] = (
                   "(recalled); the bragg_brentano geometry refuses a missing radius, so the "
                   "preset's default exists to stop the refusal; only the specimen displacement reads "
                   "it, as s/R (model/corrections.py), so a wrong radius rescales the reported "
-                  "displacement in mm and leaves the fit, the cell and Rwp unchanged; nothing "
-                  "records it as assumed, which WP-2015 owes; bragg_brentano's signature "
-                  "default until the B14 lift"),
+                  "displacement in mm and leaves the fit, the cell and Rwp unchanged; "
+                  "recorded as assumed in RefinementResult.instrument_at_defaults where the fit "
+                  "has a displacement (WP-2369); bragg_brentano's signature default until the "
+                  "B14 lift"),
         grounds=("The goniometer radius is a fact about the caller's instrument, outside the "
                  "pattern; kept as the preset's default (B9, ruled 2026-10-19)."),
         approved="2026-10-19"),
