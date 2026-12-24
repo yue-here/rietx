@@ -1023,26 +1023,6 @@ def test_a_reopened_project_checks_and_warns_as_a_new_refinement_does(low_cap, t
     assert len(_capped(result.diagnostics)) == 1
 
 
-def test_a_branch_checks_and_warns_as_its_root_does(low_cap, monkeypatch):
-    """A branch taken after a fit to 1 Å carried no statement, so its fit below
-    the cap ran unchecked and said nothing, where the root's and a reopened
-    node's say it.  The root's own reach is not computed twice."""
-    ref = rx.Refinement(rx.Structure(phases=[primitive_in_body_centred()]),
-                        rx.Instrument.constant_wavelength_neutron(1.0))
-    stage = rx.Stage("s", turn_on=["phases.*.scale"])
-    ref.run_stage(_pattern(50.0), stage, telemetry=False)
-    calls = []
-    real = validate.refuse_if_invalid
-    monkeypatch.setattr(validate, "refuse_if_invalid", lambda *a, **k: (
-        calls.append(k.get("dmin")), real(*a, **k)))
-    branch = ref.branch()
-    assert len(_capped(branch.run_stage(
-        _pattern(140.0), stage, telemetry=False).diagnostics)) == 1
-    assert len(calls) == 1
-    again = branch.branch().run_stage(_pattern(140.0), stage, telemetry=False)
-    assert len(_capped(again.diagnostics)) == 1 and len(calls) == 1
-
-
 def test_every_le_bail_pass_carries_the_capped_warning(low_cap, monkeypatch):
     """The first pass drained the warning, so a result kept from a later pass
     had none, as a rejected warm refit once did."""

@@ -2480,9 +2480,8 @@ ROWS: tuple[Row, ...] = (
                   "message names, which a fit refuses too"),
         evidence=("arithmetic: fires exactly when an atom's element has no tabulated neutron "
                   "scattering length (neutron.b_coh raises KeyError; Sears 1992 records it "
-                  "as '---' or lacks the row), or, at a read, when the forward model refuses "
-                  "the phase (validate.validate_as_read), so the model the "
-                  "MAGNETIC_P1_MISMATCH comparison compiles cannot exist; a record that the comparison did not "
+                  "as '---' or lacks the row), so the forward model the MAGNETIC_P1_MISMATCH "
+                  "comparison compiles cannot exist; a record that the comparison did not "
                   "run, acting on nothing, and the overlap test still runs "
                   "(validate._untabulated_species). Positive arm: MnF2 with F read as Po "
                   "(tests/test_magnetic_validate.py::"

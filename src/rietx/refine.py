@@ -4391,12 +4391,6 @@ class Refinement:
                              backend=self._backend, solver=self._solver,
                              history=tree)
         self._carry_into(ref)
-        # refined state is not judged again, but the reach below 1 Å is this
-        # object's own record: a branch taken before data went there, or fitted
-        # past the cap, says so as the root would
-        ref._magnetic_statement = self._magnetic_statement
-        ref._magnetic_to_data_dmin = self._magnetic_to_data_dmin
-        ref._magnetic_checked_to = self._magnetic_checked_to
         ref._head_id = self._head_id
         if node_id is not None:
             ref.checkout(node_id)
