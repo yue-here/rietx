@@ -182,32 +182,26 @@ def intensities_not_written(diagnostics: list | None, structure, *, file: str,
     """Name each phase whose peak intensities rietx fits without a structure.
 
     Such a phase is marked ``"pawley"`` or ``"extracted"``
-    (``Phase.intensities``), or holds only
-    :func:`~rietx.schemas.structure.lebail_scaffold`'s placeholder atom.  The
-    file states atoms for every phase, so the other program computes these
-    intensities from atoms the fit did not use.  A phase with atoms of its own
-    that ``fit(mode="pawley")`` or ``"lebail"`` treated as structure-free is
-    not named, because nothing in the ``Structure`` records that.
+    (``Phase.intensities``) and has atoms of its own, since
+    :func:`refuse_without_atoms` stopped one with only the placeholder.  The
+    file states those atoms, so the other program computes these intensities
+    from atoms the fit did not use.  A phase that ``fit(mode="pawley")`` or
+    ``"lebail"`` treated as structure-free is not named, because nothing in
+    the ``Structure`` records the mode.
     """
-    from ...schemas.structure import is_scaffold_phase
-
     phases = [(i, ph) for i, ph in enumerate(structure.phases)
-              if ph.intensities != "structure" or is_scaffold_phase(ph)]
+              if ph.intensities != "structure"]
     if not phases:
         return
     where = [f"phases.{i}.intensities" for i, _ in phases]
     record(where, "Peak intensities", "computed from the atoms")
-    bare = [repr(ph.name) for _, ph in phases if is_scaffold_phase(ph)]
-    placeholder = (f" The atom written for {and_list(bare)} is a placeholder."
-                   if bare else "")
     not_written(
         diagnostics, where=where, file=file,
         what=(f"the peak intensities of {and_list([repr(ph.name) for _, ph in phases])}, "
               f"which rietx fits without a structure"),
-        instead=(f"{program} computes them from the atoms in the file "
-                 f"instead.{placeholder}"),
-        suggestion=(f"Before you refine in {program}, put the phase's real atoms "
-                    f"in the file, or fit the phase without a structure there too."))
+        instead=f"{program} computes them from the atoms in the file instead.",
+        suggestion=(f"Before you refine in {program}, check the phase's atoms in "
+                    f"the file, or fit the phase without a structure there too."))
 
 
 # The TOPAS and GSAS writers reach their refusals through several helper

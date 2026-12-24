@@ -3099,8 +3099,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "broadening, preferred orientation and extinction with its data, and the "
             "experiment file is written before any data are added. GSAS keeps a "
             "texture with the phase, in records rietx does not write. A phase fitted "
-            "without a structure is written with the atoms the model holds, which "
-            "may be a placeholder, and not with its fitted peak intensities."
+            "without a structure is written with the atoms the model holds, and not "
+            "with its fitted peak intensities."
         ),
     ),
     "EXPORT_NOT_READ_BACK": HelpEntry(

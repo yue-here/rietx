@@ -615,7 +615,7 @@ land alone before the transform exists.
 - [ ] What the other writers still drop without a word (the 2026-12-24 entry has the measurement):
       a phase's or an instrument's peak equations in every foreign writer, the restraints
       everywhere but the GSAS-II phase CIF, an instrument's refine flags, an instrument passed
-      to `write_topas_inp` with no `pattern=`, and a phase fitted without a structure in
+      to `write_topas_inp` with no `pattern=`, and a phase marked `"pawley"` or `"extracted"` in
       `write_topas_inp` and `write_gsas2_phase_cif`
 - [ ] #732 items 7 and 9: the TOPAS writer's hkl-table output, and a
       March-Dollase preferred orientation, which it names and does not write
@@ -691,12 +691,12 @@ land alone before the transform exists.
       (`tests/data/FAP.EXP`'s `HAP` records). A stored `lor_strain` under a Stephens block is not
       named, since rietx ignores it. The GUI's list reads the same rows, so a texture or a Stephens
       block whose coefficients are all 0 left that list.
-    - Both writers: one note per file for the phases marked `"pawley"` or `"extracted"`, or
-      holding only the placeholder atom (`export_loss.intensities_not_written`). *Measured:* a cell
-      with the placeholder, fitted by `mode="pawley"`, by `mode="lebail"` and as a marked Pawley
-      phase, went out as `X C 0.0 0.0 0.0` in the `.pcr` and as a carbon site in the `.EXP`, with
-      no note about it. A phase with atoms of its own fitted under `mode="pawley"` or `"lebail"`
-      stays silent, because the `Structure` does not record the mode.
+    - Both writers: one note per file for the phases marked `"pawley"` or `"extracted"`
+      (`export_loss.intensities_not_written`), since the file states atoms the fit did not use. A
+      phase fitted under `mode="pawley"` or `"lebail"` stays silent, because the `Structure` does
+      not record the mode. A phase with only the placeholder atom needs no note. Measured at
+      0cbabb6eb, one fitted by Pawley or Le Bail went out as a carbon atom at the origin with
+      nothing said. WP-2358 (PR #2601) then made all four writers refuse it, measured at 652a88196.
     - The docstring sentence that called the background "the receiving program's to refine" is
       gone, because the file holds it.
     - `tests/test_export_loss.py` sorts every field of `Phase`, for each of the two writers, into
@@ -728,10 +728,8 @@ land alone before the transform exists.
     - **Restraints** (a phase's and the structure's) are named only by the GSAS-II CIF. A rigid
       body's atoms are written where the body puts them, and its constraint is dropped without a
       word by the FullProf and GSAS writers.
-    - **A phase fitted without a structure** goes out with its placeholder atom and no word from
-      `write_topas_inp` and `write_gsas2_phase_cif` (measured beside the two above). The GUI
-      refuses to export a phase that has only the placeholder. Whether a Python caller should get
-      the same refusal is a design choice, not made here.
+    - **A phase marked `"pawley"` or `"extracted"` with atoms of its own** goes out from
+      `write_topas_inp` and `write_gsas2_phase_cif` with no word about its fitted intensities.
     - **`write_topas_inp(instrument=)` with no `pattern=`** reads the instrument for the scale and
       the extinction, and drops its zero shift, displacement, background and axial divergence
       without a word.
@@ -743,7 +741,7 @@ land alone before the transform exists.
   - Review: `/code-review high` found one defect, a stale GUI help-key fixture, now fixed. The
     generality judge and an independent check then passed the code and found wrong words: a false
     reason and poor advice for the FullProf background, and a false place for GSAS's texture. The
-    entry above states the corrected version. Neither has seen the note on structure-free phases.
+    entry above states the corrected version. Neither has seen the note on phases fitted without a structure.
   - Tests (Windows 11, Python 3.12, `[dev]`), targeted files only, no fast or full selection: 847
     passed, 1 skipped, 1 xfailed on the final code, and the FullProf, GSAS-II and background files
     before it, 974 passed with the stale fixture the one failure. `tests.reader_output` exits 0;

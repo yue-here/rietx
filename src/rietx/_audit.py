@@ -1495,9 +1495,8 @@ ROWS: tuple[Row, ...] = (
                   "refine; gsas.from_structure for each phase whose sample "
                   "broadening, March r, texture coefficient or extinction is away "
                   "from its off state; both, through intensities_not_written, for "
-                  "each phase marked pawley or extracted or holding only the "
-                  "placeholder atom, whose intensities the other program computes "
-                  "from atoms the fit did not use. tests/test_export_loss.py holds "
+                  "each phase marked pawley or extracted, whose intensities the "
+                  "other program computes from atoms the fit did not use. tests/test_export_loss.py holds "
                   "all three and their silent cases, and sorts every Phase field by "
                   "what each writer does with it; acts on nothing (#2582, WP-1911)"),
         grounds=("What the writer does not write, by comparison of the model with the "
@@ -14220,7 +14219,7 @@ ROWS: tuple[Row, ...] = (
                   'parameters they mean to refine, which the writer held (symmetry.py:205-206)')),
     Row("rietx.io.projects.export_loss.intensities_not_written.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("EXPORT_FIELD_NOT_WRITTEN's words for a phase fitted without a structure: "
-                  "its real atoms in the file, or a structure-free fit in the other program "
+                  "check its atoms in the file, or a structure-free fit in the other program "
                   "(FullProf Jbt = 2, GSAS's Le Bail extraction); ranks neither")),
     Row("rietx.io.projects.fullprof.from_structure.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("EXPORT_FIELD_NOT_WRITTEN's words for a .pcr background: set one in "

@@ -557,12 +557,9 @@ def _extracted():
 
 @pytest.mark.parametrize("program, name", [("fullprof", "FullProf"), ("gsas", "GSAS")])
 def test_a_phase_fitted_without_a_structure_is_named(program, name):
-    """Its atoms go out as if the fit had used them, a placeholder included,
-    and the other program computes the peak intensities from them."""
-    from rietx.schemas.structure import lebail_scaffold
-
-    scaffold = lebail_scaffold("P m -3 m", [4.0, 4.0, 4.0, 90.0, 90.0, 90.0],
-                               name="bare").phases[0]
+    """Its atoms go out as if the fit had used them, and the other program
+    computes the peak intensities from them. A phase with only the placeholder
+    atom is refused before this (``tests/test_cell_only_phase.py``)."""
     marked = _cubic("Mn", intensities="pawley").phases[0]
     table = _cubic("Mn", intensities="extracted",
                    extracted_intensities=_extracted()).phases[0]
@@ -571,12 +568,11 @@ def test_a_phase_fitted_without_a_structure_is_named(program, name):
     fitted.name = "fitted"
     d = []
     with collecting() as losses:
-        _written(program, rx.Structure(phases=[fitted, scaffold, marked, table]), d)
+        _written(program, rx.Structure(phases=[fitted, marked, table]), d)
     (note,) = _free_notes(d)
-    assert note.where == [f"phases.{i}.intensities" for i in (1, 2, 3)]
-    assert "'bare', 'syn' and 'table', which rietx fits without a structure" in note.message
+    assert note.where == [f"phases.{i}.intensities" for i in (1, 2)]
+    assert "'syn' and 'table', which rietx fits without a structure" in note.message
     assert f"{name} computes them from the atoms in the file" in note.message
-    assert note.message.endswith("The atom written for 'bare' is a placeholder.")
     assert name in note.suggestion
     assert ("Peak intensities", "computed from the atoms") in [
         (loss.setting, loss.instead) for loss in losses]

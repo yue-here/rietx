@@ -264,9 +264,9 @@ FullProf also has polynomial and Chebyshev backgrounds, and the writer does not 
 Before you refine in FullProf, set a background there: your own points, or one of its polynomials.
 `Nba` in the file is the number of points, so change it with them, or set it to the polynomial's code.
 
-A phase fitted without a structure (Pawley, Le Bail or extracted intensities) is written with the atoms the model holds, which may be only a placeholder.
-`EXPORT_FIELD_NOT_WRITTEN` names such a phase, with or without an `instrument=`, when it is marked in `Phase.intensities` or holds only the placeholder atom.
-A phase with atoms of its own that you fitted with `mode="pawley"` or `mode="lebail"` is not named, because the structure does not record the mode.
+A phase fitted without a structure is written with the atoms the model holds, and FullProf computes its peak intensities from them.
+`EXPORT_FIELD_NOT_WRITTEN` names such a phase, with or without an `instrument=`, when `Phase.intensities` is `"pawley"` or `"extracted"`.
+A phase you fitted with `mode="pawley"` or `mode="lebail"` is not named, because the structure does not record the mode.
 
 FullProf's `Occ` is a site's occupancy times its multiplicity over the general position's (FullProf manual, p. 102).
 rietx's reader takes `Occ` as the fully occupied value, so by default a partly occupied site is refused.
