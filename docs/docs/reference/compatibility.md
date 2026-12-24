@@ -154,7 +154,8 @@ to move are declared rather than left to be inferred:
   modulated is not decided, and adding it may change their shape.
 - Magnetic structure *determination* is provisional as a subsystem.
   `solve_magnetic` and the answer it returns (`rietx.strategy.magnetic`:
-  `MagneticSolution`, `MagneticTrial`, `MomentMinimum`, `MomentRow`) are listed in
+  `MagneticSolution`, `MagneticTrial`, `MomentMinimum`, `MomentRow`; `rietx.strategy.left_out`:
+  `RivalDifference`, `ReflectionDifference`) are listed in
   [API: techniques](api-techniques.md). The *chain* is settled (a propagation vector, candidate
   models per k, one trial refinement per powder-equivalence class, a ranked
   list with an abstention) and the criterion is not: it is a ΔBIC

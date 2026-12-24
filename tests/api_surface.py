@@ -230,6 +230,10 @@ PROVISIONAL_MODULES: dict[str, str] = {
         "criterion is not, and the rungs still to come change what a trial "
         "refines and add a branch this release abstains on."
     ),
+    "rietx.strategy.left_out": (
+        "the comparison solve_magnetic puts on each MagneticTrial "
+        "(RivalDifference): it moves with the answer that carries it."
+    ),
     "rietx.io.projects": (
         "the foreign-refinement readers and the registry over them "
         "(read_project_model, read_topas_inp, read_fullprof_pcr, and the "
