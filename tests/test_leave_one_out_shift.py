@@ -26,9 +26,9 @@ import rietx as rx
 from rietx.crystallography import rotation
 from rietx.crystallography.bodies import place_body_atoms
 from rietx.joint import _shift_from_answer
+from rietx.report.layer2 import compare_freed
 from rietx.schemas.plan import CLOSING_WINDOW_TOL
 from rietx.strategy.staged import RefinementPlan, Stage
-
 from tests import test_body_torsions as twist
 from tests import test_refit_settings as lab6
 from tests import test_site_multiplicity_kept as mirror
@@ -172,6 +172,24 @@ def test_a_site_that_landed_on_a_mirror_keeps_its_directions_in_the_refits():
         # two draws of one specimen: the start was 0.005 off, tens of esds
         assert row.value < 3.0, row.message
         assert f"no shift is read: {site}.dof.1." in row.message
+
+
+def test_a_freed_torsion_is_judged_by_the_angle_it_turned():
+    """``compare_freed``, the same reading across two fits: the twist freed
+    from 27° lands at 30°, and its t-ratio read 0.0 beside a ΔBIC of +635."""
+    pattern = twist._synthesize(twist._structure(30.0))
+    fits = []
+    for globs in ([], [twist.TWIST]):
+        ref = rx.Refinement(twist._structure(27.0), twist.INS.model_copy(deep=True),
+                            history=False)
+        ref.fit(pattern, plan=_plan("phases.*.scale", "instrument.background.*", *globs),
+                telemetry=False)
+        fits.append(ref)
+    (row,) = compare_freed(*fits).freed
+    turned = fits[1].structure.phases[0].rigid_bodies[0].torsions[0].angle - 27.0
+    assert turned == pytest.approx(3.0, abs=0.2)
+    assert row.value - row.held_at == pytest.approx(turned)
+    assert row.t_ratio == pytest.approx(turned / row.esd)
 
 
 def test_an_angle_is_compared_modulo_its_turn():

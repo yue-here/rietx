@@ -4784,19 +4784,23 @@ class ParameterTable:
         increment axes, or a torsion's angle difference taken into
         (−180, 180] (degrees).  Every commit zeroes those rows, so a fit from
         ``start``'s answer has to be read off the anchors: by value both fits
-        read 0 whatever the body did (WP-2418).
+        read 0 whatever the body did (WP-2418).  A body only one of the two
+        tables has gets no row.
         """
         from ..crystallography import rotation
         from .bodies import wrap_degrees
 
+        blocks = {bbase: block for bbase, _, block in self._bodies}
         out: dict[str, float] = {}
-        for (bbase, _, now), (_, _, was) in zip(self._bodies, start._bodies,
-                                                strict=True):
+        for bbase, _, was in start._bodies:
+            now = blocks.get(bbase)
+            if now is None:
+                continue
             omega = np.asarray(rotation.vector_from_matrix(now.r0 @ was.r0.T))
             out.update(zip(was.rotation_paths(bbase),
                            (float(v) for v in was.axes.T @ omega), strict=True))
-            out.update(zip(self._anchored_torsions[bbase],
-                           (wrap_degrees(v) for v in now.phi0 - was.phi0), strict=True))
+            out.update((q, wrap_degrees(b - a)) for q, a, b in zip(
+                start._anchored_torsions[bbase], was.phi0, now.phi0))
         return out
 
     @property
