@@ -1,6 +1,6 @@
 # WP-1933 — the CIF module beyond the structure block: the pattern block, the multi-block layout, and the validation hook
 
-Milestone: unscheduled · Status: 🔄 2026-12-22 — a cell item left out is filled from the space group or refused (PR #2499; a magCIF waits for Mike), and the GUI says so (2026-12-23); C-e waits on 1918's I-c; #752's reading settled by Claude 2026-11-16, unbuilt
+Milestone: unscheduled · Status: 🔄 2026-12-24 — two space-group symbols that contradict each other are refused where nothing settles them (#2548; its PR merges after #2474); a cell item left out is filled from the space group or refused (PR #2499; a magCIF waits for Mike), and the GUI says so (2026-12-23); C-e waits on 1918's I-c; #752's reading settled by Claude 2026-11-16, unbuilt
 Track: Coming from another code
 Depends on: 1319 (#756, #752)
 Priority: P2 2026-10-09 — was P3 until 1319 landed the registry, number rule and structure block it builds on; #756's later chunks, a named user waiting
@@ -31,6 +31,8 @@ practice: two statements of one fact contradict each other, the rule this packag
 already follows for a cell angle past `CIF_ANGLE_CORRECT_MAX_DEG`; the type is read
 by spglib, so no threshold is chosen. The occupancy null's 1.0 is the dictionary's
 default (core 2.4.5, DDL1), not a new judgement.
+Refusing two H-M symbols that contradict each other (#2548) is Yue's ruling of 2026-12-24.
+It sets no threshold: the two are compared by the tabulated settings each can name.
 
 - **C-d, the pdCIF pattern block** (C-W2). The raw `_pd_meas_*` loop of every
   measured point, su in parentheses, weights with 0 on excluded points, d-spacing,
@@ -172,34 +174,10 @@ and alert lists are in 1319's Context.
 
 ### Inherited
 
-- **2026-12-24, from the issue triage in PR #2595 (#2548, a bug): a CIF whose two H-M tags name different
-  settings is read from `_space_group_name_H-M_alt`, and nothing says so.** Checked at `0b6208092` (Windows, `[dev]`)
-  on a minimal diamond block with no operator loop and no Hall symbol. `_alt` `F d -3 m:1` beside the
-  older `_symmetry_space_group_name_H-M` `F d -3 m:2` reads as `:1`, and the swap reads as `:2`.
-  `P n m a` beside `P b n m`, `R -3 m:H` beside `R -3 m:R`, and `P n n n:1` beside `F d -3 m` each
-  read as `_alt` says, with no diagnostic. A bare `F d -3 m` beside `:2` takes the `:2`, as it should.
-  Where the file lists its operators, they decide the setting (run on diamond), so that file reads right.
-  *What is in flight:* PR #2474 (Mike's) already refuses this disagreement where the file spells
-  `_alt` with a dot, and only where no operators and no Hall symbol state the setting
-  (`_compare_symbols`). PR #2499, merged, refuses it where a missing cell value needs the group
-  (`_HM_TAGS`). The case left is the two undotted tags. Mike says a small PR follows; it extends
-  `_compare_symbols` and needs #2474 first.
-  *The fence it needs:* the issue proposes refusing any such file. A file with operators reads right
-  today, so the refusal keeps #2474's condition.
-  *Ruled by Yue, 2026-12-24 (stated on #2548):* refuse a file whose two symbols contradict each
-  other, but only where it gives no operators and no Hall symbol that settle the setting; the message
-  names both. *Built on #2474's sync branch, for a file that spells either symbol with a dot:*
-  `_symbol_settled` picks the symbol the operators or Hall symbol bear out, so one item stated twice
-  as two symbols reads too, and an operator loop or Hall symbol that names no tabulated setting
-  settles nothing. Two undotted symbols whose operators bear out the older one now read as well;
-  they were refused as operators against `_alt` (#913). *Left:* the refusal of two undotted symbols
-  with nothing to settle them. It is the `not dotted[0]` return in `_compare_symbols`.
-  *Practice, read 2026-12-24:* GSAS-II's CIF importer takes the older tag first and cctbx takes
-  `_alt` first. Neither compares the two, so they can read one such file in two different groups.
-
 - **2026-12-23, on PR #2474 (Mike's, open), which fixes the entry below: a file that states one item
   under both its names, with values that really differ, is refused, and the error names both.**
-  *Two H-M symbols are the exception since 2026-12-24:* operators or a Hall symbol settle them (above).
+  *Two H-M symbols are the exception since 2026-12-24:* operators or a Hall symbol settle them (that day's
+  handover entry).
   *Settled by Claude, and not ruled by Yue,* who had said that day "resolve anything you're sure of,
   and bring any real decisions to me as full briefs". *Grounds:* the dictionary lists the old name as
   an alias, so the file states one item twice, and CIF does not allow that. rietx has nothing to pick
@@ -328,6 +306,54 @@ the NAC + CaF₂ file reads back with its su.
 - Toby, B. H. (2006), ITC Vol. G ch. 3.3 and 4.2 — the pdCIF block layout and items.
 
 ## Handover log
+
+### 2026-12-24 — a CIF whose two space-group symbols contradict each other is refused (#2548, ghostshift runner)
+
+A CIF can state its space group's symbol twice, under a newer and an older tag. Where the two named
+different groups or settings, rietx read the newer one and said nothing. Where the newer one was wrong,
+so was the structure. It now refuses the file and names both symbols. It still reads the file where the
+symmetry operators or a Hall symbol say which is right, and two spellings of one setting never clash.
+
+- *Ruled by Yue, 2026-12-24.* The options were "A. Refuse, but only when no operators or Hall symbol
+  settle it. The message names both symbols, and you delete the wrong one. Some files that open today
+  would stop. B. Warn and keep the newer symbol. C. Do nothing." Yue answered **"2A"** (2 is the
+  question's number). The same answer covers PR #2474's refusal where the newer tag is dotted.
+- *Built* on #2474's sync branch, so it merges after it. `cif._compare_symbols` holds the one rule for
+  both spellings of both tags. The return that read two undotted symbols in silence is gone.
+- *What counts as agreeing.* `_hm_settings` gives the settings a symbol can name, and two symbols that
+  share one agree. Three kinds of spelling would have been refused wrongly, and are widened: an e-glide
+  symbol (`C m m e` is `C m m a` and `C m m b`), a trigonal symbol without its `1` (`P 3 2`), and two
+  names of one operator list (`C c c a:1`, `C c c b:1`). The first was found by `/code-review high`.
+  A test writes each of gemmi's settings six ways and finds no clash.
+- *One reading changed.* `P 21/m` beside an older `P 1 1 21/m` read as `P 1 21/m 1`. The symbol that
+  names the setting is now read, as #2474 does for a dotted tag. Where both tags are undotted, `alt`
+  stays if operators or a Hall symbol decide, or if the cell's angles contradict the other symbol.
+- *Measured* (Windows, Python 3.12, gemmi 0.7.5). A grid of 43 symbol pairs, four tag spellings and
+  seven cases (nothing; operators, a Hall symbol or a number for either symbol): 1204 files. No file with
+  operators or a Hall symbol reads differently. 54 undotted files that read before are refused, 18 with
+  nothing else and 36 with a number alone. The 23 CIFs in the repository read as before; 5 state both
+  symbols and none contradicts. This PC holds no other CIFs, so how often real files clash is unmeasured.
+- *Callers.* `Structure.from_cif` raises. The GUI's file preview and its new-project route show the
+  reader's sentence with a 4xx status (tested). No other module reads a CIF's structure.
+- *Settled by Claude.* (1) A space-group number does not settle it, even between two groups of which it
+  names one. Grounds: the ruling names operators and the Hall symbol alone, and the core dictionary
+  says those two define a setting. The alternative reads the symbol whose group has that number.
+  (2) `P n m a` beside `P b n m` is refused, although the dictionary lets the newer tag hold an
+  unconventional setting. Grounds: the ruling, since the atoms are in one setting and nothing says
+  which. #2474 had a test that read this file where only the older tag was dotted; it is removed.
+  (3) Cell angles do not settle it either, on the ruling's words. (4) The symbol that names the setting
+  is read without a diagnostic, since the file states it; the alternative warns. (5) No line in
+  `docs/rulings.md`, whose own rule keeps a ruling about one WP's options in that WP.
+- *Checked by `decision-check`.* It picked the same on (1), (2) and (4), and had seen the code, so it was
+  not blind. It would bring (2) to Yue unless the question said "settings". Issue #2548, which he
+  ruled on, is titled "name different settings", so (2) stands on the ruling.
+- *Not changed.* A magnetic CIF's ordinary symbols are not compared. That path is Mike's.
+- *Practice, read 2026-12-24:* GSAS-II's CIF importer takes the older tag first and cctbx takes `_alt`
+  first. Neither compares the two, so they can read one such file in two different groups.
+- *Verification.* @@GATES@@ `tests.reader_output` and `tests.audit_delta` report no change. No
+  diagnostic code, so no skill row, help entry or audit row; the generality judge had nothing to read.
+
+**Next.** Merge #2474, then this PR. Then C-e, once WP-1918's I-c lands, or C-g.
 
 ### 2026-12-23 — a weight column that looks like esds is read and reported (PR #2558, ghostshift runner)
 
