@@ -474,10 +474,12 @@ def _titled(fit, size, title: str) -> tuple[raster.Frame, list[tuple], int, floa
             under = long - strip
             w = max(1, round(frame.width * under / h))
             em, lines, strip = laid(w)
-    if under < 1:
-        raise ValueError(f"size {size!r} has no room for a structure under its title")
     if under != h:
-        frame = fit((w, under))
+        try:
+            frame = fit((w, under))
+        except ValueError as e:
+            raise ValueError(
+                f"size {size!r} has no room for a structure under its title") from e
     at = [(text, w / 2, (TITLE_AIR + (k + 0.5) * TITLE_LINE) * em)
           for k, text in enumerate(lines)]
     return (replace(frame, height=frame.height + strip, y0=frame.y0 + strip / frame.ppa),

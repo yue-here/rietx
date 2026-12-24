@@ -1549,19 +1549,19 @@ def test_pad_zero_crops_to_the_ink_and_keeps_every_map():
     right.  YBa₂Cu₃O₇ without its cell at 1000 px: 35 and 53 px of margin at
     the default, 3 at ``pad=0`` (a line's half-width and a pixel, measured)."""
     g = s3.build(structure_from_cif(str(DATA / "cod_9007744.cif")))
-    loose = render_structure(g, view=[4, 1, 0], cell=False, background=None)
-    tight = render_structure(g, view=[4, 1, 0], cell=False, background=None, pad=0)
+    loose = render_structure(g, view=[4, 1, 0], size=1000, cell=False, background=None)
+    tight = render_structure(g, view=[4, 1, 0], size=1000, cell=False, background=None, pad=0)
     _save(tight, "pad_ybco_0")
     assert loose.recipe["pad"] == render.FIT_PAD and tight.recipe["pad"] == 0
     assert min(_margins(loose.image)) > 30 and max(_margins(tight.image)) <= 4
-    assert max(tight.image.shape[:2]) == max(loose.image.shape[:2]) == render.DEFAULT_SIZE
+    assert max(tight.image.shape[:2]) == max(loose.image.shape[:2]) == 1000
     assert tight.pixels_per_angstrom > 1.1 * loose.pixels_per_angstrom
     pos = np.array([g["atoms"][a["index"]]["pos"] for a in tight.atoms])
     xy = np.array([[a["x"], a["y"]] for a in tight.atoms])
     assert np.allclose(tight.to_px(pos), xy, atol=1e-9)
     again = render_structure(g, **json.loads(json.dumps(tight.recipe)))
     assert np.array_equal(again.image, tight.image)
-    default = render_structure(g, view=[4, 1, 0], cell=False, background=None,
+    default = render_structure(g, view=[4, 1, 0], size=1000, cell=False, background=None,
                                pad=render.FIT_PAD)
     assert np.array_equal(default.image, loose.image)
 

@@ -147,7 +147,9 @@ The review page put items 1 to 3 to Yue as four questions, with pictures side by
 [the page](https://github.com/yue-here/rietx-review/blob/a558c678fb73d79f8120a0bf15835c9a76b1d391/2419/README.md),
 pushed 2026-12-23. The shift lead reports that on 2026-12-24 he answered a brief naming the picks
 below with "Figures all your call". So the four are settled by Claude on that delegation, and no
-value is his own choice. He sees the effect on saved files before the branch merges.
+value is his own choice. He then saw the saved files side by side, before and after, light
+and dark, and the shift lead relays his answer of the same day: "Figures look good". That approves
+how the figures look. The four values stay settled by Claude.
 
 - **Question 1, item 1:** 300 dpi. The other options were 150 and 600.
 - **Question 2, item 2:** 7.6 in and 11 pt, heights following the content. The other options were
@@ -336,7 +338,9 @@ a test shows on a stand-in.
 
 - **2026-12-24, the defaults** — A figure nobody sized is 7.6 in wide, 11 pt and 300 dpi.
   `src/rietx/viz/_page.py` holds the three numbers. `render_structure` takes `style=`, `title=` and
-  the shared `dpi`. Branch `wp2419-figure-defaults`, no PR: Yue sees the pictures first.
+  the shared `dpi`. Branch `wp2419-figure-defaults`, no PR yet. Yue
+  saw the before and after pictures and said "Figures look good" (2026-12-24, relayed by the shift
+  lead).
   - *What moves for a caller who sets nothing:* the peak-list, candidate and validation figures go
     from 11 in to 7.6 in, `plot_trajectory` from 8 in, and all of them from 150 to 300 dpi and to the
     open frame. `plot_result` and `plot_pattern` draw the same pixels (compared on
