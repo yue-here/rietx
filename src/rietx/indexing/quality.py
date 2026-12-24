@@ -437,10 +437,9 @@ def assess_peak_list(peaks: PeakList, *,
     bar, because at 4.9° 2θ a 0.02° assumed σ is 0.8 % of the angle.  That set has
     a published M(20) of **197**.  ``relative_sigma_q_median`` is still
     reported, so the caller sees the figure — it simply does not get a vote.
-    ``PEAK_SIGMA_ASSUMED`` names the assumed σ only where a caller runs
-    :func:`~rietx.indexing.diagnostics.peak_diagnostics` on the list, as the
-    GUI's peak editor does.  Neither this function, ``PeakList.from_positions``
-    nor ``index_pattern`` emits it.
+    ``PEAK_SIGMA_ASSUMED`` names the assumed σ.  ``index_pattern`` and
+    :func:`~rietx.indexing.diagnostics.peak_diagnostics` emit it; neither this
+    function nor ``PeakList.from_positions`` does.
     """
     from .diagnostics import quality_diagnostics
 

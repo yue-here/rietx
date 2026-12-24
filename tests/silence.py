@@ -1841,6 +1841,27 @@ def _short_list(n: int) -> list:
         np.linspace(20.0, 60.0, n), 1.5405929)).diagnostics
 
 
+def _coarse_list(esd: float) -> list:
+    """``assess_peak_list``'s diagnostics for forty lines of measured σ ``esd``."""
+    import numpy as np
+
+    from rietx.indexing.quality import assess_peak_list
+    from rietx.schemas.indexing import PeakList
+
+    peaks = PeakList.from_positions(np.linspace(15.0, 130.0, 40), 1.5405929,
+                                    two_theta_esd=esd)
+    return assess_peak_list(peaks.model_copy(update={"source": "fitted"})).diagnostics
+
+
+def _assumed_sigma(source: str) -> list:
+    """``assumed_sigma_diagnostics`` for one list under each ``source``."""
+    from rietx.indexing.diagnostics import assumed_sigma_diagnostics
+    from rietx.schemas.indexing import PeakList
+
+    peaks = PeakList.from_positions([21.4, 30.4, 37.4], 1.5405929)
+    return assumed_sigma_diagnostics(peaks.model_copy(update={"source": source}))
+
+
 def _volume_small_fires() -> list:
     return _volume_diagnostics(10.0, None)
 
@@ -2348,6 +2369,12 @@ SILENCE: dict[str, Pair] = {
         _unsupported_fires, _unsupported_silent, "tests/test_modulus_interval.py"),
     "PARAMETRIC_OUT_OF_RANGE": Pair(
         _parametric_range_fires, _parametric_range_silent, "tests/test_parametric_series.py"),
+    "PEAK_POSITION_PRECISION": Pair(
+        functools.partial(_coarse_list, 0.5), functools.partial(_coarse_list, 0.005),
+        "tests/test_indexing_quality.py"),
+    "PEAK_SIGMA_ASSUMED": Pair(
+        functools.partial(_assumed_sigma, "positions"),
+        functools.partial(_assumed_sigma, "fitted"), "tests/test_indexing_quality.py"),
     "PATTERN_INTENSITY_NOT_COUNTS": Pair(
         _not_counts_fires, _not_counts_silent, "tests/test_readers_robust.py"),
     "PATTERN_SUB_POISSON": Pair(

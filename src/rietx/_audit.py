@@ -3369,9 +3369,11 @@ ROWS: tuple[Row, ...] = (
         evidence=("fires at warning exactly when a fitted list's median sigma(Q)/Q is over "
                   "MAX_RELATIVE_SIGMA_Q (its own row), states both numbers, and goes with "
                   "the position_precision_low caveat, which caps every candidate and refutes "
-                  "none; the search runs either way. At info it says that a list of "
-                  "positions carries an assumed sigma, until answer 7 on #1059 gives that "
-                  "one code"),
+                  "none; the search runs either way. A list of positions never raises it: "
+                  "its sigma is assumed, which PEAK_SIGMA_ASSUMED says"),
+        response="warning",
+        responds=("read the candidates as a shortlist and re-pick with the instrument "
+                  "declared, or measure more counts, before choosing between close cells"),
         grounds=("Ruled by Mike on PR #1059 (answer 4, 2026-12-23): \"Coarse lines (the "
                  "σ(Q)/Q arm): search, and cap with a caveat that names the number.\""),
         approved="2026-12-23"),
@@ -3379,9 +3381,17 @@ ROWS: tuple[Row, ...] = (
         evidence=("a statement about the run: fires exactly when detection offered seeds with "
                   "no local maximum, and counts them; delta BIC decided each, with its own row")),
     Row("PEAK_SIGMA_ASSUMED", "code", tier=1, ambiguity=1,
-        evidence=("a statement about the run: peak_diagnostics raises it exactly when the "
-                  "list is positions without a pattern, so every sigma(2theta) is the assumed "
-                  "one; index_pattern does not call that yet (Mike's answer 7, #1059)")),
+        evidence=("a statement about the run: raised exactly when the list came as "
+                  "positions, so no fit measured its sigma(2theta), and states the median "
+                  "it carries, a caller's own included. peak_diagnostics and index_pattern "
+                  "raise it from one function. A cell's esds follow that sigma with the "
+                  "shift allowance added in quadrature (measured, a cubic list)"),
+        response="warning",
+        responds="do not quote a cell esd as measured until a fit to the pattern gives the sigma",
+        grounds=("Ruled by Mike on PR #1059 (answer 7, 2026-12-23): \"`index_pattern` says "
+                 "it, once, under one code. Quote the σ that the list carries, since a "
+                 "caller can pass their own, and say that the cell's esds rest on it.\""),
+        approved="2026-12-23"),
     Row("PEAK_UNRESOLVED_SHOULDER", "code"),
     Row("PEAK_UNRESOLVED_SPLIT", "code"),
     Row("PEAK_WIDTH_CAPPED", "code"),
@@ -13853,10 +13863,9 @@ ROWS: tuple[Row, ...] = (
     Row("PEAK_WIDTH_NOT_POSITIVE.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("arithmetic: names a bound, a square or max(x, 0) as ways to keep the "
                   "width positive; picks none")),
-    Row("PEAK_POSITION_PRECISION.suggestion", "suggestion", tier=1, ambiguity=1, value=2,
+    Row("PEAK_POSITION_PRECISION.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=("arithmetic: sigma(Q)/Q falls with more counts and at higher angle, and a "
-                  "default instrument at the pick widened every esd, so a coarse list names "
-                  "those; an assumed sigma is replaced by a fit to the pattern")),
+                  "default instrument at the pick widened every esd, so it names those")),
     Row("PEAK_SHOULDER_SEEDED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence="arithmetic: names the argument that turns the seeds off"),
     Row("PEAK_SIGMA_ASSUMED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
@@ -14455,9 +14464,7 @@ RESPONSE_BASELINE: tuple[str, ...] = (
     "PEAK_KALPHA2_RESIDUAL",
     "PEAK_LIST_TOO_SHORT",
     "PEAK_NOT_SEPARABLE",
-    "PEAK_POSITION_PRECISION",
     "PEAK_SHOULDER_SEEDED",
-    "PEAK_SIGMA_ASSUMED",
     "PEAK_UNRESOLVED_SHOULDER",
     "PEAK_UNRESOLVED_SPLIT",
     "PEAK_WIDTH_CAPPED",

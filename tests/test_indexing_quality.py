@@ -22,7 +22,10 @@ import numpy as np
 import pytest
 
 from rietx.crystallography.symmetry import generate_reflections
-from rietx.indexing.diagnostics import quality_diagnostics
+from rietx.indexing.diagnostics import (
+    assumed_sigma_diagnostics,
+    quality_diagnostics,
+)
 from rietx.indexing.quality import (
     _LAUE_ORBIT_FACTOR,
     _MAX_CENTRING,
@@ -444,9 +447,9 @@ def test_an_assumed_sigma_is_never_read_as_a_coarse_measurement():
 
     assert report.relative_sigma_q_median > MAX_RELATIVE_SIGMA_Q  # still reported
     assert not positions_coarse(report)                           # but has no vote
-    # the caller is still told: the figure has its own diagnostic, and every line
-    # carries the flag that says where its σ came from
-    assert "PEAK_POSITION_PRECISION" in {d.code for d in report.diagnostics}
+    # every line carries the flag that says where its σ came from, and
+    # index_pattern says it (test_an_assumed_sigma_is_said_once_…)
+    assert "PEAK_POSITION_PRECISION" not in {d.code for d in report.diagnostics}
     assert all("sigma_assumed" in p.flags for p in assumed.peaks)
 
     # …and the identical list with a *measured* σ of the same size is coarse
@@ -474,12 +477,26 @@ def test_enough_lines_is_system_dependent():
             20 / dof >= MIN_LINES_PER_DOF)
 
 
-def test_assumed_sigma_is_reported_as_unmeasured():
-    report = assess_peak_list(_peak_list(WIDE))
-    assert report.source == "positions"
-    d = next(x for x in report.diagnostics if x.code == "PEAK_POSITION_PRECISION")
-    assert "were assumed" in d.message
-    assert "pick_peaks" in d.suggestion
+def test_an_assumed_sigma_is_said_once_and_quoted_from_the_list():
+    """Mike's answer 7 on #1059: ``index_pattern`` says the σ was assumed, once
+    and under one code, quoting the σ the list carries, since a caller can pass
+    their own.  Both of its returns say it, and a fitted list draws nothing."""
+    from rietx.indexing import index_pattern
+    from rietx.indexing.engines import SearchSpec
+
+    cubic = np.degrees(2 * np.arcsin(LAM / (2 * 4.1566 / np.sqrt(
+        np.array([1.0, 2.0, 3.0, 4.0, 5.0, 6.0])))))
+    searched = index_pattern(_peak_list(cubic, esd=0.0125),
+                             spec=SearchSpec(systems=("cubic",)))
+    refused = index_pattern(_peak_list(cubic[:3], esd=0.0125))
+    assert searched.engines_run and not refused.engines_run
+    for result in (searched, refused):
+        said = [d for d in result.diagnostics if "assumed" in d.code.lower()]
+        assert [d.code for d in said] == ["PEAK_SIGMA_ASSUMED"]
+        assert "0.0125°" in said[0].message and "esds" in said[0].message
+        assert "pick_peaks" in said[0].suggestion
+        assert "PEAK_POSITION_PRECISION" not in {d.code for d in result.diagnostics}
+    assert assumed_sigma_diagnostics(_fitted(cubic, esd=0.0125)) == []
 
 
 def test_report_round_trips_through_json():

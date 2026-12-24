@@ -5056,14 +5056,12 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         ),
     ),
     "PEAK_POSITION_PRECISION": HelpEntry(
-        title="Line positions coarse, or their σ assumed",
+        title="Line positions too coarse",
         description=(
-            "As a warning, the fitted positions are too coarse to tell close cells apart, "
-            "and the message gives the median σ(Q)/Q. The search runs and every "
-            "candidate is capped at medium. A coarse position comes from a wide or weak "
-            "peak, or from an instrument left undeclared at the pick. As information, the "
-            "list came as positions without a pattern, so σ(2θ) is the assumed one and "
-            "nothing is capped for it."
+            "The fitted positions are too coarse to tell close cells apart, and the "
+            "message gives the median σ(Q)/Q. The search runs and every candidate is "
+            "capped at medium. A coarse position comes from a wide or weak peak, or from "
+            "an instrument left undeclared at the pick."
         ),
         anchor="reference/peaks.html#enough-lines-and-precise-enough",
     ),
@@ -5078,9 +5076,10 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "PEAK_SIGMA_ASSUMED": HelpEntry(
         title="Position uncertainties were assumed",
         description=(
-            "Some or all lines carry an assumed σ(2θ) rather than a fitted one, which is "
-            "what a list of bare positions produces. Downstream gates treat the "
-            "precision as unmeasured."
+            "The list came as positions without a pattern, so no fit measured σ(2θ). The "
+            "message gives the σ the list carries, which is 0.02° unless you passed your "
+            "own. The esds of every cell the search reports rest on it and on the shift "
+            "allowance added to it. Pick the peaks from the pattern to measure it."
         ),
     ),
     "PEAK_UNRESOLVED_SHOULDER": HelpEntry(

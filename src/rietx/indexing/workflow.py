@@ -889,6 +889,7 @@ def index_pattern(peaks: PeakList | None = None, *,
     from ..schemas.indexing import IndexingResult
     from .consensus import CONSENSUS_CHECK_TOP, apply_gate, checked_indices, consensus
     from .diagnostics import (
+        assumed_sigma_diagnostics,
         candidate_diagnostics,
         contamination_diagnostics,
         index_diagnostics,
@@ -954,6 +955,7 @@ def index_pattern(peaks: PeakList | None = None, *,
     # which lines the search will not read, said on the result too: with the
     # peaks picked here the list itself is never handed back (WP-2007)
     left_out = contamination_diagnostics(peaks)
+    assumed_sigma = assumed_sigma_diagnostics(peaks)
     spec = spec or SearchSpec()
     preset_name = DEFAULT_SEARCH_PRESET if preset is None else preset
     ran_preset = preset_name
@@ -1063,7 +1065,7 @@ def index_pattern(peaks: PeakList | None = None, *,
             wavelength=peaks.wavelength, n_usable_lines=len(peaks.usable()),
             validated=False, provenance=provenance, preset=ran_preset,
             formula=formula, temperature=checked_at,
-            diagnostics=left_out + list(quality.diagnostics))
+            diagnostics=assumed_sigma + left_out + list(quality.diagnostics))
         out = result.model_copy(update={
             "diagnostics": list(result.diagnostics)
             + index_diagnostics(result)})
@@ -1356,7 +1358,8 @@ def index_pattern(peaks: PeakList | None = None, *,
         validated=validated, wavelength=peaks.wavelength,
         n_usable_lines=len(peaks.usable()), provenance=provenance,
         preset=ran_preset, formula=formula, temperature=checked_at,
-        diagnostics=left_out + list(quality.diagnostics) + outcome.diagnostics
+        diagnostics=assumed_sigma + left_out + list(quality.diagnostics)
+        + outcome.diagnostics
         + retry_diagnostics + _pair_shift_diagnostics(quality))
     out = result.model_copy(update={
         "diagnostics": list(result.diagnostics)

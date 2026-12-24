@@ -278,3 +278,8 @@ every candidate carries the new capping caveat ``position_precision_low``;
 line left unindexed whatever count the caller declared; ``fom_panel_reduced``
 already caps it.  ``INDEX_DATA_INSUFFICIENT`` now fires under four lines only.
 A list of five lines or more with positions under the bar is unchanged.
+
+Also 1.15 (#1059, answer 7): ``index_pattern`` raises ``PEAK_SIGMA_ASSUMED`` on a
+list that came as positions, once, quoting the median σ(2θ) the list carries.
+``PEAK_POSITION_PRECISION`` no longer says it; that code is the coarse-list
+warning alone.

@@ -105,15 +105,7 @@ def peak_diagnostics(peaks: PeakList, detection: Detection | None = None,
             suggestion=("Extend the 2θ range or count for longer until "
                         f"{PEAK_MIN_USABLE_LINES} lines are usable.")))
 
-    if peaks.source == "positions":
-        out.append(Diagnostic(
-            level="warning", code="PEAK_SIGMA_ASSUMED",
-            message=("Every σ(2θ) in this list is an assumed value, so any "
-                     "per-line weighting downstream weights every line equally."),
-            where=[f"{len(peaks.peaks)} lines"],
-            suggestion=("Run rietx.indexing.pick_peaks(data, instrument) on the "
-                        "pattern, if you have it, to replace them with fitted "
-                        "values.")))
+    out += assumed_sigma_diagnostics(peaks)
 
     shoulders = [p for p in peaks.peaks if "unresolved_shoulder" in p.flags]
     if shoulders:
@@ -226,6 +218,29 @@ def peak_diagnostics(peaks: PeakList, detection: Detection | None = None,
 #: The flag each ghost search writes, the search's key, and the line's name.
 _GHOST_FLAGS = (("ghost_kbeta", "kbeta", "Kβ"),
                 ("ghost_tungsten", "tungsten_la", "W Lα"))
+
+
+def assumed_sigma_diagnostics(peaks) -> list[Diagnostic]:
+    """``PEAK_SIGMA_ASSUMED``, on a list whose σ(2θ) no fit measured.
+
+    :func:`peak_diagnostics` and :func:`~rietx.indexing.index_pattern` both call
+    it, so the two say it in the same words (Mike, #1059 answer 7).  It quotes
+    the σ the list carries, since a caller can pass their own to
+    ``PeakList.from_positions``.
+    """
+    if peaks.source != "positions" or not peaks.peaks:
+        return []
+    median = float(np.median([p.two_theta_esd for p in peaks.peaks]))
+    return [Diagnostic(
+        level="warning", code="PEAK_SIGMA_ASSUMED",
+        message=("No fit measured σ(2θ) for this list, which was given as "
+                 f"positions. The σ(2θ) it carries has a median of "
+                 f"{median:.4g}°. The esds of any cell indexed from the list "
+                 "rest on that σ and on the shift allowance added to it."),
+        where=[f"{len(peaks.peaks)} lines"],
+        suggestion=("Run rietx.indexing.pick_peaks(data, instrument) on the "
+                    "pattern, if you have it, to replace them with fitted "
+                    "values."))]
 
 
 def contamination_diagnostics(peaks: PeakList) -> list[Diagnostic]:
@@ -731,17 +746,6 @@ def quality_diagnostics(report: DataQualityReport, peaks: PeakList,
                      "to tell apart. Every candidate is capped at medium."),
             where=where_range + list(missing),
             suggestion=suggestion))
-    elif report.source == "positions" and np.isfinite(report.relative_sigma_q_median):
-        # an assumed σ only: a fitted list's precision is DataQualityReport's own
-        # fields, and a message on every list tells no list from another (WP-2007)
-        out.append(Diagnostic(
-            level="info", code="PEAK_POSITION_PRECISION",
-            message=(f"All σ values were assumed: the median σ(2θ) is "
-                     f"{report.sigma_two_theta_median:.4f}°, and the median "
-                     f"σ(Q)/Q is {report.relative_sigma_q_median:.2e}."),
-            where=where_range,
-            suggestion=("Re-pick from the pattern with rietx.pick_peaks to "
-                        "replace the assumed σ with a fitted one.")))
 
     shift = report.shift
     if shift is not None and shift.source == "measured" and shift.best:
