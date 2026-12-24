@@ -1236,14 +1236,15 @@ _DDLM_NAMES: dict[str, tuple[str, ...]] = {
     **{f"_cell.{n}": (f"_cell_{n}",) for n in (
         "length_a", "length_b", "length_c",
         "angle_alpha", "angle_beta", "angle_gamma")},
-    "_space_group.name_H-M_alt": ("_space_group_name_H-M_alt",),
-    "_space_group.name_H-M_full": ("_symmetry_space_group_name_H-M",),
     "_space_group.name_Hall": ("_space_group_name_Hall",
                                "_symmetry_space_group_name_Hall"),
     "_space_group.IT_number": ("_space_group_IT_number",
                                "_symmetry_Int_Tables_number"),
+    # before the symbols: two that contradict may mend the list (_mend_operators)
     "_space_group_symop.operation_xyz": ("_space_group_symop_operation_xyz",
                                          "_symmetry_equiv_pos_as_xyz"),
+    "_space_group.name_H-M_alt": ("_space_group_name_H-M_alt",),
+    "_space_group.name_H-M_full": ("_symmetry_space_group_name_H-M",),
     **{f"_atom_site.{n}": (f"_atom_site_{n}",) for n in (
         "label", "type_symbol", "fract_x", "fract_y", "fract_z", "occupancy",
         "U_iso_or_equiv", "B_iso_or_equiv", "Wyckoff_symbol",
@@ -1287,7 +1288,14 @@ def _states_nothing(token: str) -> bool:
     return gemmi.cif.as_string(token).strip() in ("", "?", ".")
 
 
-def _hm_settings(token: str) -> set[str]:
+#: The letter ICSD writes after a symbol with two origins, and gemmi's name for
+#: it: ``S`` is the origin at the site of highest symmetry (choice 1) and ``Z``
+#: the one at the inversion centre (choice 2).  ``topas._SG_SUFFIX`` holds the
+#: same two, since TOPAS takes them from there.
+_ORIGIN_LETTERS = {"S": ":1", "Z": ":2"}
+
+
+def _hm_settings(token: str, *, every: bool = False) -> set[str]:
     """The tabulated settings an H-M token can name.
 
     P4(2)/mnm is an older print of P42/mnm.  gemmi's table holds the short
@@ -1295,13 +1303,47 @@ def _hm_settings(token: str) -> set[str]:
     the axes the short form (``P n m a``) leaves out: a twofold beside a plane,
     and in a cubic symbol the fourfold too.  A monoclinic symbol keeps its one
     twofold (``C 1 21/c 1`` is not ``C 1 c 1``).
+
+    These are the settings gemmi reads the symbol as.  ``every`` adds those it
+    could have meant, for :func:`_symbols_contradict`: ``C2`` is ``C 1 2 1`` and
+    also ``C 1 1 2``, ``P 3 2`` is P32 and also P321 or P312 less an axis written
+    ``1``, and ``C m m e`` is ``C m m a`` and also ``C m m b``.  It names two
+    settings of one operator list (``C c c a:1``, ``C c c b:1``) alike, and reads
+    an origin letter (:data:`_ORIGIN_LETTERS`).
     """
     symbol = re.sub(r"\((\d)\)", r"\1", gemmi.cif.as_string(token).strip())
     known = _named_settings(symbol)
     if not known and (" -3" in symbol or symbol.count("/") > 1):
-        known = _named_settings(
-            re.sub(r"(?<= )(?:21?|4[1-3]?(?=/\w -3))/(?=\w)", "", symbol))
-    return set(known)
+        symbol = re.sub(r"(?<= )(?:21?|4[1-3]?(?=/\w -3))/(?=\w)", "", symbol)
+        known = _named_settings(symbol)
+    if not every:
+        return set(known)
+    if not known and symbol[-1:] in _ORIGIN_LETTERS:
+        symbol = symbol[:-1].rstrip() + _ORIGIN_LETTERS[symbol[-1]]
+        known = _named_settings(symbol)
+    if not known:
+        return set()
+    parts = symbol.lower().split()
+    plain, _, origin = "".join(parts).partition(":")
+    numbers = {sg.number for sg in known.values()}
+    glides = re.compile(re.escape(plain).replace("e", "[abce]"))
+    settings = list(known.values())
+    for sg in gemmi.spacegroup_table():
+        short = [part.lower() for part in sg.hm.split() if part != "1"]
+        if (short == parts
+                or sg.crystal_system_str() == "monoclinic" and "".join(short) == plain
+                or "e" in plain and sg.number in numbers and origin in ("", sg.ext)
+                and glides.fullmatch("".join(sg.hm.lower().split()))):
+            settings.append(sg)
+    if not origin:
+        settings += [gemmi.SpaceGroup(f"{sg.hm}:2") for sg in settings if sg.ext == "1"]
+    return {gemmi.find_spacegroup_by_ops(sg.operations()).xhm() for sg in settings}
+
+
+def _symbols_contradict(first: str, second: str) -> bool:
+    """Whether two H-M tokens each name a tabulated setting and can share none."""
+    one, two = (_hm_settings(token, every=True) for token in (first, second))
+    return bool(one and two) and not one & two
 
 
 def _one_statement(ddlm: str, a: str, b: str) -> str | None:
@@ -1324,6 +1366,8 @@ def _one_statement(ddlm: str, a: str, b: str) -> str | None:
         if ddlm == "_space_group.name_Hall":
             known = [_hall_operations(t) for t in (x, y)]
             same = known[0] == known[1]
+        elif _symbols_contradict(a, b):
+            return None
         else:
             known = [_hm_settings(t) for t in (a, b)]
             same = bool(known[0] & known[1])
@@ -1348,7 +1392,7 @@ def _one_statement(ddlm: str, a: str, b: str) -> str | None:
     return b if says_more[1] > says_more[0] else a
 
 
-def _settled_setting(block) -> gemmi.SpaceGroup | None:
+def _settled_setting(block, *, hall_only: bool = False) -> gemmi.SpaceGroup | None:
     """The tabulated setting the block's operators state, or else its Hall symbol.
 
     ``None`` where neither names one, since gemmi then builds from the H-M
@@ -1364,7 +1408,8 @@ def _settled_setting(block) -> gemmi.SpaceGroup | None:
         return []
 
     try:
-        ops = [gemmi.Op(v) for v in stated("_space_group_symop.operation_xyz")]
+        ops = [] if hall_only else [
+            gemmi.Op(v) for v in stated("_space_group_symop.operation_xyz")]
         found = gemmi.find_spacegroup_by_ops(gemmi.GroupOps(ops)) if ops else None
     except (RuntimeError, ValueError):
         found = None
@@ -1376,24 +1421,135 @@ def _settled_setting(block) -> gemmi.SpaceGroup | None:
     return found
 
 
-def _symbol_settled(block, first: str, second: str) -> str | None:
+def _symbol_settled(block, first: str, second: str) -> tuple[str | None, str]:
     """Which of two H-M tokens that contradict each other the operators or Hall
-    symbol bear out, or ``None`` where the file states neither.
+    symbol bear out, or ``None`` where the file states neither, and why its
+    operators settle nothing where it lists some.
 
     The maintainer's ruling of 2026-12-24 (issue #2548): such a file is refused
     only where nothing in it settles the setting.  The setting decides, then the
     group's number.  Where the file's operators bear out neither token the
-    ``first`` is kept, for :func:`_refuse_operators_against_symbol` to judge.
+    ``first`` is kept, for :func:`_refuse_operators_against_symbol` to judge, or
+    the ``second`` where gemmi cannot name the first (``F d -3 m S``).
     """
+    if _symbols_contradict(first, second) and (
+            why := _mend_operators(block, first, second)):
+        return None, why
     setting = _settled_setting(block)
     if setting is None:
-        return None
+        return None, ""
     for matches in (lambda sg: sg.xhm() == setting.xhm(),
                     lambda sg: sg.number == setting.number):
         for token in (first, second):
             if any(matches(gemmi.SpaceGroup(name)) for name in _hm_settings(token)):
-                return token
-    return first
+                return token, ""
+    return first if _hm_settings(first) else second, ""
+
+
+def _mend_operators(block, first: str, second: str) -> str:
+    """Complete, in the block, a faulty operator list that settles which of two
+    contradicting H-M tokens is right, or say why it settles nothing.
+
+    gemmi finds no group in a list without ``x,y,z``, with an operator twice or
+    with a blank row, and the primitive group in one that lost a centring
+    translation.  The operators are multiplied out here, and the list is
+    completed where the group is a setting one token names, no other reading of
+    the fault is left, and no setting the tokens name fits the cell better
+    (:func:`_cell_misfit`).  Another reading is open where the list has to be
+    multiplied out, or has two faulty rows or one operator: it could be the
+    other token's list cut short, which generates a subgroup, or that list with
+    one operator wrong, which generates a supergroup.
+
+    A Hall symbol that names a setting decides before a faulty list, which is
+    then dropped.  A file whose symbols agree never comes here: its faulty list
+    is ignored and the symbol read, with no message, since the maintainer
+    declined that diagnostic on 2026-11-02 (issue #913).
+    """
+    ddlm = "_space_group_symop.operation_xyz"
+    tags = (ddlm, *_DDLM_NAMES[ddlm])
+
+    def blank(token):                  # quoted twice too, as _unusable_statements
+        return _states_nothing(token) or _states_nothing(token.strip("'\" "))
+
+    def operator(token):
+        """``x,x,z``, ``h,k,l`` and ``a,b,c`` parse, and are none."""
+        try:
+            op = gemmi.Op(gemmi.cif.as_string(token)).wrap()
+        except (RuntimeError, ValueError):
+            return None
+        real = "x" in op.triplet() and abs(op.det_rot()) == gemmi.Op.DEN ** 3
+        return op if real else None
+
+    columns = [column for tag in tags
+               if not all(map(blank, column := list(block.find_values(tag))))]
+    if not columns:
+        return ""
+    lists = [{token if (op := operator(token)) is None else op.triplet(): op
+              for token in column if not blank(token)} for column in columns]
+    ops = lists[0]
+    why = next((f"{token} is not a symmetry operator"
+                for token, op in ops.items() if op is None), "")
+    closed = {} if why else _closure(ops)
+    group = gemmi.find_spacegroup_by_ops(gemmi.GroupOps(list(closed.values())))
+    if group is not None and len(columns[0]) == len(ops) == len(closed):
+        return ""
+    if _settled_setting(block, hall_only=True) is not None:
+        for tag in tags:
+            block.find_values(tag).erase()
+        return ""
+    if any(other.keys() != ops.keys() for other in lists):
+        return "the file holds another list, which differs"
+    if why or group is None:
+        return why or "they generate no tabulated setting"
+    named = [_hm_settings(token, every=True) for token in (first, second)]
+    if not any(group.xhm() in settings for settings in named):
+        return f"they generate {group.xhm()!r}, which no symbol in the file names"
+    if (len(closed) > len(ops.keys() | {"x,y,z"}) or len(columns[0]) > len(ops) + 1
+            or len(closed) == 1):
+        for name in sorted(named[1] if group.xhm() in named[0] else named[0]):
+            other = {op.wrap().triplet() for op in gemmi.SpaceGroup(name).operations()}
+            if closed.keys() < other or (other < closed.keys()
+                                         and len(ops.keys() - other) < 2):
+                return f"they could be a faulty list of {group.xhm()!r} or of {name!r}"
+    misfit = _cell_misfit(group, block)
+    for name in named[0] | named[1]:
+        other = _cell_misfit(gemmi.SpaceGroup(name), block)
+        if other != misfit and other[0] <= misfit[0] and other[1] <= misfit[1]:
+            return (f"they generate {group.xhm()!r}, which the cell fits less well "
+                    f"than another setting the file names")
+    for tag in tags:
+        block.find_values(tag).erase()
+    loop = block.init_loop("", [tags[1]])
+    for triplet in closed:
+        loop.add_row([gemmi.cif.quote(triplet)])
+    return ""
+
+
+def _closure(ops: dict[str, gemmi.Op]) -> dict[str, gemmi.Op]:
+    """The group ``ops`` generate, by triplet, or nothing where they pass the 192
+    operations of the largest space group."""
+    group, new = {"x,y,z": gemmi.Op("x,y,z")}, ops
+    while new:
+        group |= new
+        if len(group) > 192:
+            return {}
+        products = [(a * b).wrap() for a in group.values() for b in ops.values()]
+        new = {op.triplet(): op for op in products if op.triplet() not in group}
+    return group
+
+
+def _cell_misfit(sg, block) -> tuple[float, float]:
+    """How far the cell a block states is from what ``sg`` asks: the largest
+    difference of an angle (degrees) and of a length (Å), of any size."""
+    stated = {name: value for name, tag in _CELL_TAGS.items()
+              if not math.isnan(value := gemmi.cif.as_number(block.find_value(tag) or "?"))}
+    cons = cell_constraints(sg)
+    off = {name: abs(stated[name] - fixed)
+           for name, fixed in cons.fixed_angles.items() if name in stated}
+    off |= {name: abs(stated[name] - stated[root]) for name, root in cons.ties.items()
+            if name in stated and root in stated}
+    return tuple(max((size for name, size in off.items() if (name in "abc") == lengths),
+                     default=0.0) for lengths in (False, True))
 
 
 def _join_split_loops(block) -> None:
@@ -1435,9 +1591,8 @@ def _compare_symbols(block, path: str, spelled: dict[str, str]) -> None:
 
     Two symbols that share no setting contradict each other.  Operators or a
     Hall symbol then decide which is read (:func:`_symbol_settled`): the
-    dictionary lets ``alt`` name an unconventional setting.  With neither, a
-    dotted ``alt`` is refused.  An undotted one is read without a word, which
-    is issue #2548 and still to be built (WP-1933).
+    dictionary lets ``alt`` name an unconventional setting.  With neither, the
+    file is refused, however its tags are spelled.
     """
     columns = [block.find_values(tag) for tag in _HM_TAGS]
     if any(len(c) != 1 or _states_nothing(c[0]) for c in columns):
@@ -1445,9 +1600,10 @@ def _compare_symbols(block, path: str, spelled: dict[str, str]) -> None:
     alt, full = (c[0] for c in columns)
     known = [_hm_settings(token) for token in (alt, full)]
     dotted = [tag.lower() in spelled for tag in _HM_TAGS]
-    if all(known) and not known[0] & known[1]:
-        read = _symbol_settled(block, alt, full)
-        if read is None and not dotted[0]:
+    contradict, why = _symbols_contradict(alt, full), ""
+    if contradict or all(known) and not known[0] & known[1]:
+        read, why = _symbol_settled(block, alt, full)
+        if read is None and not contradict and not dotted[0]:
             return
     elif any(known) and any(dotted):
         read = _one_statement("_space_group.name_H-M_alt", alt, full)
@@ -1455,10 +1611,19 @@ def _compare_symbols(block, path: str, spelled: dict[str, str]) -> None:
         return
     if read is None:
         tags = [spelled.get(tag.lower(), tag) for tag in _HM_TAGS]
+        unusable = _unusable_statements(block, spelled)
+        if why:                        # of the first list; a second may be whole
+            unusable = [f"{unusable[0]} ({why})", *(
+                said for said in unusable[1:] if not said.startswith("lists"))]
         raise ValueError(
             f"{path}: {tags[0]} {alt} and {tags[1]} {full} name different space "
-            f"groups or settings, and no operators or Hall symbol say which the "
-            f"atoms are in, so the file is not read; delete the one that is wrong")
+            f"groups or settings, and " + (
+                f"the file does not settle which is right: it "
+                f"{' and '.join(unusable)}. So it is not read; correct that, or "
+                f"delete the symbol that is wrong" if unusable else
+                "nothing in the file settles which is right (its symmetry "
+                "operators or a Hall symbol would), so it is not read; delete "
+                "the one that is wrong, or correct it"))
     if read != alt:
         columns[0][0] = full
         spelled[_HM_TAGS[0].lower()] = spelled.get(_HM_TAGS[1].lower(), _HM_TAGS[1])
@@ -1533,7 +1698,7 @@ def _read_ddlm_names(block, path: str, *, magnetic: bool = False) -> dict[str, s
                     continue
                 read = value if null(held) else _one_statement(ddlm, held, value)
                 if read is None and ddlm.startswith("_space_group.name_H-M"):
-                    read = _symbol_settled(block, held, value)
+                    read, _ = _symbol_settled(block, held, value)
                 if read is None:
                     what = f"{value} against {held}" + (
                         f" in row {k + 1}" if len(ours) > 1 else "")
@@ -1932,7 +2097,9 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
     group of another type than the symbol's (a lost centring, a lost
     generator), the file is refused naming both groups (issue #913); another
     setting or origin of the symbol's group reads in the loop's setting, as
-    before.  A coordinate written ``.`` or ``?`` is refused by site and tag, and
+    before.  Two H-M symbols that name different groups or settings are refused
+    naming both, unless operators or a Hall symbol settle the setting (issue
+    #2548).  A coordinate written ``.`` or ``?`` is refused by site and tag, and
     an impossible cell number (a length of 0) by tag.  A cell item the file
     leaves out, or writes ``.`` or ``?``, is filled where its space group ties or
     fixes it, and ``diagnostics`` receives one ``CIF_CELL_FILLED_FROM_SYMMETRY``;
