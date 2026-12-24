@@ -224,7 +224,14 @@ definition otherwise. The WP says which bar was used.
   - *Not generalised.* A scope per phase for `local`, which is the real fix behind the warning.
     `min` and `max` written as equations (`min = 0.5*6;` reads 0.5). The `mod_x 2 @ 0.001 = …;`
     form. Edits in a loop's body, though the reader expands `for xdds` elsewhere.
-  - *Measured* (Windows, `[dev]` venv, main `2b8bb31a3` merged in). MEASURED
+  - *Measured* (Windows 11, `[dev]` venv). The fast selection, on this branch with main
+    `2b8bb31a3` merged in: 23401 passed, 633 skipped, 44 xfailed. Main `3d8f381bc` was merged after
+    it (#2611 touches the TOPAS writer), and the fast selection was not run again. On that tree the
+    TOPAS, project-reader, pattern-reader, recipe, export, silence and audit files with slow rows
+    give 3581 passed, 1 skipped, 4 xfailed. The help, skill, manual and docs files give 529 passed, 1 skipped.
+    The 23 added tests took 2.9 s in total. A synthetic file of 3000 equations and 1500 sites reads
+    in 1.5 s, and in 2.9 s on main. `tests.reader_output` exits 0. The nightly was not started on the
+    branch: the shift lead starts it after the branch is synced.
   - *Settled by Claude, checked blind by a decision-check agent (2026-12-24).* The equation wins with
     no warning when the two numbers differ, on § 2.9; this reverses the earlier Claude call that the
     written number wins. A written result under an equation the reader cannot evaluate is used without
