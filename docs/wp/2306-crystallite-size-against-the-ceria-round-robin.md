@@ -1,6 +1,6 @@
 # WP-2306 — Crystallite size, validated against the IUCr ceria size-strain round robin
 
-Milestone: unscheduled · Status: 🔄
+Milestone: unscheduled · Status: 🔄 2026-12-24
 Track: The fit has no reference
 Depends on: 2010 (the feature registry and the `reference_kind` join, PR #1266)
 Priority: P3 2026-11-23 — a validation row over published data; changes no number a user gets, but gives the size side of microstructure its first independent referent
