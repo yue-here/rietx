@@ -12,7 +12,7 @@ fraction and window slack its last stage recorded, read off the nearest stage
 node at or above the head as ``refine.replay`` reads a stage node's. Replay
 compiles any other node at the defaults; the preview walks up to the stage
 instead, so an applied slider keeps the cut the fit ran at. A fit that ended
-on a closing stage (``lab_calibrate``, a Pawley series) draws at its 0.1 %,
+on a closing stage (``instrument_calibrate``, a Pawley series) draws at its 0.1 %,
 a default fit at the declared stages' 2 %, and a tree with no stage at the
 2 % a default fit will use. So at the head's values the preview draws the
 fit's own curve and Rwp, bit for bit on both shipped examples, and a slider

@@ -54,7 +54,7 @@ Rietveld refinement locally fits a model you already believe. Check each row bef
 | Requirement | How |
 |---|---|
 | Every crystalline phase is modelled | `rx.Structure.from_cif` per phase, joined as `rx.Structure(phases=[*a.phases, *b.phases])`. |
-| The starting cell is within ~1 % | the CIF, or `rx.index_pattern` (§7d). Peak windows are fixed per stage, so a peak further off is out of reach; the report answers `reindex_or_recheck_cell` |
+| The starting cell is within ~1 % | the CIF, or `rx.index_pattern` (§7d). Peak windows are fixed per stage, so a peak further off is out of reach and reads as `unmatched_obs` |
 | The wavelength is right | the file header, an instrument file (api-io), or `rx.Instrument.bragg_brentano(radiation=...)`: `"CrKa"`, `"FeKa"`, `"CoKa"`, `"CuKa"`, `"MoKa"`, `"AgKa"`, suffix `1` for Kα1 only. No fit detects a wrong one. Never hand-enter a textbook value (§8.11) |
 | The geometry is right | `rx.Instrument.bragg_brentano`, or `rx.Instrument.debye_scherrer` for a capillary. Aberrations are per geometry; hand-built: `unstated` |
 | Intensities are raw counts | `rx.read_pattern` reads the file's esd column. Wrong weights make every esd wrong |
@@ -76,8 +76,8 @@ Free parameters in groups, cumulatively, each group converged before the next (M
 | `mccusker_default` | after a held Pawley profile (rule 4), and to reset a fit gone wrong: scale, background, zero, cell, widths |
 | `mccusker_structural` | the same, then coordinates, Biso and ADPs, declared PO, extinction, roughness. The worked default (§10) |
 | `lab_bragg_brentano` | zero and sample displacement free together (rule 5), with Kα2 ratio and axial S/L. Only where something outside the fit pins one of the two |
-| `lab_calibrate` | `fit(plan=)` only: a standard, its certified cell held; then `rx.save_instrument_profile` |
-| `lab_sample_refine` | a specimen after `rx.load_instrument_profile`, the only plan whose size and strain are the sample's |
+| `instrument_calibrate` | `fit(plan=)` only: a standard, its certified cell held; then `rx.save_instrument_profile` |
+| `sample_refine` | a specimen after `rx.load_instrument_profile`, the only plan whose size and strain are the sample's |
 | `pawley_default` | `mode="pawley"`: cell, zero and widths; one free intensity per reflection |
 
 **Pawley** (`mode="pawley"`) fits the profile without a structure, so a structure error cannot reach the widths. It also gives a cell, or intensities for structure solution. Where reflections crowd, check its cell against a structure (judging.md §2). Prefer it to Le Bail (`mode="lebail"`). On broad Lorentzian lines a Le Bail fit can stop far above the minimum with `usable` True (a lab NIST SRM 660c pattern).
@@ -139,7 +139,7 @@ Judge in this order. Act on each warning `ref.summary(deliverable=…)` prints i
 | Microstructure | `result.microstructure`: size (Å), Δd/d, `size_agreement`; the report's `separable`; `SIZE_UNUSUALLY_SMALL`, `STRAIN_UNUSUALLY_LARGE`, `BOUND_HIT` | `separable` is not `False` and the readings agree. Quote the size as an order of magnitude with its `scherrer_k`. `False` asks for a wider 2θ range |
 | Structure | all of §4, plus `report.texture`, `report.strain`, restraint tension, ADP positive-definiteness, `report.identifiability.exchanges` | the three stop conditions (§10), with every `exchangeable` row swapped (rule 13) |
 | Cell | `report.identifiability.exchanges` with zero, displacement | exchanges settled (rule 13); an absolute only against a standard |
-| Calibration | instrument terms; the certified cell held | the cell never freed (`lab_calibrate`, rule 5) |
+| Calibration | instrument terms; the certified cell held | the cell never freed (`instrument_calibrate`, rule 5) |
 
 Before you execute one of `report.suggested_actions`, verify it with `rx.report.predict_then_verify(ref, data, action)` or on a history branch (§9). Treat a capped confidence as an open question, and never run a vetoed action.
 

@@ -23,7 +23,7 @@ That fit must be a Rietveld fit, because the observed magnitudes are the data pa
 import rietx as rx
 
 ref = rx.Refinement(structure, instrument)
-ref.fit(data)
+ref.fit(data, plan="mccusker_default")
 maps = rx.fourier_maps(ref, phase=0)
 for peak in maps.difference.peaks[:5]:
     print(peak.xyz, peak.height, peak.significance, peak.nearest_atom, peak.nearest_distance)

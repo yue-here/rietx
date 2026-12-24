@@ -11,6 +11,7 @@ import threading
 
 import pytest
 
+from rietx._http import LocalServer
 from rietx.gui import GuiSession
 from tests.test_gui_server import _start
 
@@ -127,7 +128,7 @@ def test_a_link_on_another_sites_page_opens_the_window(page, start):
         def log_message(self, *args):
             pass
 
-    other = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Notebook)
+    other = LocalServer(("127.0.0.1", 0), Notebook)
     threading.Thread(target=other.serve_forever, daemon=True).start()
     try:
         for name in ("link", "bare"):
