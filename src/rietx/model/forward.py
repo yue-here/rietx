@@ -653,6 +653,29 @@ def _pinning_expansion_point():
         _MEMO_PIN.reset(token)
 
 
+#: The model whose forward Ω planes are kept while the block runs, and the
+#: planes, one entry a layout: (layout, inputs, Ω).  See :func:`_holding_planes`.
+_HELD_PLANES: ContextVar[tuple | None] = ContextVar("_HELD_PLANES", default=None)
+
+
+@contextmanager
+def _holding_planes(model: "CompiledModel"):
+    """``model``'s forward Ω is drawn once per set of inputs inside the block.
+
+    For an at-rest reader that evaluates one model at one state several times:
+    the report draws its curve for the misfit, for the width arms and twice for
+    the Le Bail gap, and only the intensities differ.  Input equality decides,
+    as in :meth:`CompiledModel._memo`, so a hit is the array a miss would have
+    built.  The planes go when the block ends, since they are the largest
+    arrays the model draws.
+    """
+    token = _HELD_PLANES.set((model, {}))
+    try:
+        yield
+    finally:
+        _HELD_PLANES.reset(token)
+
+
 class _MemoSlot:
     """One memo slot: the pinned expansion point and the recent keys.
 
@@ -3923,6 +3946,28 @@ class CompiledModel:
         """
         self._need_box(box, "_omega_batch")
         self._need_tail(tail, "_omega_batch")
+        held = _HELD_PLANES.get()
+        if (held is None or held[0] is not self or nodes is not None
+                or spell != compiled.SPELL_FORWARD):
+            return self._draw_omega(lay, pos, w1, w2, finite, sl, hl, spell,
+                                    box, tail, nodes)
+        inputs = (pos, w1, w2, finite, sl, hl, box, tail)
+        entry = held[1].get(id(lay))
+        if entry is not None and all(
+                (a is None) == (b is None)
+                and (a is None or np.array_equal(a, b, equal_nan=True))
+                for a, b in zip(entry[1], inputs, strict=True)):
+            return entry[2]
+        omega = self._draw_omega(lay, *inputs[:6], spell, box, tail, None)
+        omega.flags.writeable = False      # shared by every later hit
+        held[1][id(lay)] = (lay, inputs, omega)
+        return omega
+
+    def _draw_omega(self, lay: "BatchLayout", pos: np.ndarray,
+                    w1: np.ndarray, w2: np.ndarray, finite: np.ndarray,
+                    sl: float, hl: float, spell: int, box: np.ndarray | None,
+                    tail: np.ndarray | None, nodes: dict | None) -> np.ndarray:
+        """:meth:`_omega_batch`, drawn."""
         omega = np.zeros((len(lay.i0), lay.w_max))
         shape_of = (self._profile if spell == compiled.SPELL_FORWARD
                     else self._profile_basis)
@@ -3940,8 +3985,12 @@ class CompiledModel:
         fast = (self.shape != "voigt" and not self.box
                 and self.inst_tail is None and compiled.enabled())
         srows = lay.buckets.get(0, np.zeros(0, dtype=np.int64))
+        # a kernel writes inside each row's window alone, so only the numpy
+        # expression leaves a pad tail to zero
+        padded = False
         if len(srows) and not (fast and compiled.omega_symmetric(
                 omega, lay.x, srows, pos, w1, w2, lay.width, spell)):
+            padded = True
             omega[srows] = basis(lay.x[srows] - pos[srows, None],
                                  w1[srows, None], w2[srows, None], srows, 1)
         for n, rows_b in lay.buckets.items():
@@ -3952,6 +4001,7 @@ class CompiledModel:
             if fast and compiled.omega_fcj(omega, lay.x, rows_b, w1, w2,
                                            lay.width, phi_all, om_all, spell):
                 continue
+            padded = True
             for a in range(0, len(rows_b), _BASES_CHUNK_ROWS):
                 rs = rows_b[a:a + _BASES_CHUNK_ROWS]
                 s = slice(a, a + _BASES_CHUNK_ROWS)
@@ -3959,7 +4009,8 @@ class CompiledModel:
                 x3 = lay.x[rs][:, None, :] - phi[:, :, None]
                 omega[rs] = _node_mix(
                     om, basis(x3, w1[rs, None, None], w2[rs, None, None], rs, 2))
-        np.multiply(omega, lay.mask, out=omega)
+        if padded:
+            np.multiply(omega, lay.mask, out=omega)
         if not finite.all():
             omega[~finite] = 0.0
         return omega
@@ -5188,6 +5239,7 @@ class CompiledModel:
                 rest = rest - self.phase_component(ip, values)
         net = np.asarray(xp.maximum(rest, 0.0))
         terms = self._partition_terms(values, owners)
+        nets = [[net[line.channel] for line in lines] for lines in terms]
         intens = [np.asarray(self.phases[ip].hkl_intensity, dtype=np.float64)
                   for ip in owners]
         area = np.concatenate([
@@ -5212,21 +5264,28 @@ class CompiledModel:
                 for line, curve in zip(lines, counts[-1], strict=True):
                     np.add.at(y_bragg, line.channel, curve)
             new_vectors = []
-            for vec, lines, curves in zip(vectors, terms, counts, strict=True):
+            for vec, lines, curves, shares in zip(vectors, terms, counts, nets,
+                                                  strict=True):
                 num = np.zeros_like(vec)
                 den = np.zeros_like(vec)
-                for line, curve in zip(lines, curves, strict=True):
-                    # each reflection takes its share of net out of the total
+                for line, taken, there in zip(lines, curves, shares, strict=True):
+                    # each reflection takes its share of net out of the total,
+                    # in place of the curve, which nothing reads after this
                     denom = y_bragg[line.channel]
                     good = denom > 1e-12
-                    taken = np.divide(curve, denom, out=np.zeros_like(curve),
-                                      where=good) * net[line.channel]
+                    if good.all():
+                        taken /= denom
+                        mass = line.w_line * line.mass
+                    else:
+                        np.divide(taken, denom, out=taken, where=good)
+                        taken[~good] = 0.0
+                        mass = np.where(np.logical_or.reduceat(good, line.start),
+                                        line.w_line * line.mass, 0.0)
+                    taken *= there
                     num[line.first] += (
                         np.add.reduceat(taken, line.start) if tol > 0.0
                         else [taken[i0:i1].sum() for i0, i1 in line.spans])
-                    den[line.first] += np.where(
-                        np.logical_or.reduceat(good, line.start),
-                        line.w_line * line.mass, 0.0)
+                    den[line.first] += mass
                 new_vectors.append(np.maximum(
                     np.divide(num, den, out=vec.copy(), where=den > 0.0),
                     LEBAIL_INTENSITY_FLOOR))

@@ -227,8 +227,10 @@ class _Drawn:
     """
 
     def __init__(self, model: CompiledModel, values: dict[str, float], ip: int,
-                 y_calc: np.ndarray | None = None):
+                 y_calc: np.ndarray | None = None, *, heights_only: bool = False):
         cp = model.phases[ip]
+        #: no width is fitted on this drawing, so no slope is drawn for one
+        self.heights_only = heights_only
         lay = self.lay = cp.batch
         self.model = model
         self.apertures = (values["instrument.geometry.axial_sl"],
@@ -282,7 +284,10 @@ class _Drawn:
         re-derivation here would have to duplicate the smear, the width
         combination and the shape dispatch, and could drift from them."""
         step = 1e-6
-        return (self.omega(width + step) - omega) / step
+        out = self.omega(width + step)
+        out -= omega
+        out /= step
+        return out
 
     def planes(self, width: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         """(Ω, ∂Ω/∂Λ) per row, at a strain coefficient Λ per reflection."""
@@ -295,13 +300,14 @@ class _Drawn:
         return self.target - self.sw * accumulate_planes(
             len(self.sw), [(self.lay, [(coef, omega)])])
 
-    def normal(self, planes: tuple[np.ndarray, np.ndarray], amp: np.ndarray,
-               jac: np.ndarray | None, resid: np.ndarray
+    def normal(self, planes: tuple[np.ndarray, np.ndarray | None],
+               amp: np.ndarray, jac: np.ndarray | None, resid: np.ndarray
                ) -> tuple[np.ndarray, np.ndarray]:
         """(JᵀJ, Jᵀr) over the group amplitudes, then the width parameters.
 
         ``jac`` is ∂Λ_k/∂p_j per reflection, or ``None`` where the parameters
-        are the groups' own Λ.  Built a block of grid points at a time from
+        are the groups' own Λ.  Without a slope the width rows are zero, and
+        the amplitudes' block is the same bits.  Built a block of grid points at a time from
         the peaks whose windows reach it.
         """
         lay, ng = self.lay, self.n_group
@@ -324,6 +330,8 @@ class _Drawn:
                 lo, hi = max(i0, c0), min(int(lay.i1[j]), c1)
                 scale = self.intensity[j] * self.sw[lo:hi]
                 columns[g, lo - c0:hi - c0] += scale * omega[j, lo - i0:hi - i0]
+                if d_omega is None:
+                    continue
                 wide = (amp[row_group[j]] * scale) * d_omega[j, lo - i0:hi - i0]
                 if jac is None:
                     columns[n_here + g, lo - c0:hi - c0] += wide
@@ -342,12 +350,15 @@ class _Drawn:
         return (np.diag(at.normal[0])[self.n_group:] / share)[self.group]
 
 
-def drawn_phases(model: CompiledModel, values: dict[str, float]) -> list[_Drawn]:
-    """Every phase drawn once, for the strain and texture arms to share."""
+def drawn_phases(model: CompiledModel, values: dict[str, float], *,
+                 heights_only: bool = False) -> list[_Drawn]:
+    """Every phase drawn once, for the strain and texture arms to share, or
+    for the texture arm alone (``heights_only``), which reads no width."""
     if model.mode != "rietveld" or is_tof_model(model):
         return []
     y_calc = model.evaluate(values)
-    return [_Drawn(model, values, ip, y_calc) for ip in range(len(model.phases))]
+    return [_Drawn(model, values, ip, y_calc, heights_only=heights_only)
+            for ip in range(len(model.phases))]
 
 
 class _Trial:
@@ -369,9 +380,9 @@ class _Trial:
     @cached_property
     def normal(self) -> tuple[np.ndarray, np.ndarray]:
         """(JᵀJ, Jᵀr) over the group amplitudes, then the groups' own Λ."""
-        return self.drawn.normal(
-            (self.omega, self.drawn.slope(self.width, self.omega)), self.amp,
-            None, self.resid)
+        slope = (None if self.drawn.heights_only
+                 else self.drawn.slope(self.width, self.omega))
+        return self.drawn.normal((self.omega, slope), self.amp, None, self.resid)
 
     def projected(self, jac: np.ndarray | None) -> tuple[np.ndarray, np.ndarray]:
         """:attr:`normal` over the amplitudes and a model's own parameters,

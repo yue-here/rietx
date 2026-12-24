@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import numpy as np
 
+from ..model.forward import _holding_planes
 from ..schemas.pattern import TOF_NOT_EVALUATED, PatternData
 from ..schemas.results import RefinementResult, require_two_theta_grid
 from .apply import RECIPES, Recipe, describe_action, recipe, stage_for
@@ -430,6 +431,28 @@ def build_report(result: RefinementResult, *, model=None, values=None,
     precision, and each precision alone misreads a measured case
     (:func:`_reading_models`), so the report would be wrong without saying so.
     """
+    return _built(result, rung=False, model=model, values=values, plan=plan,
+                  free_paths=free_paths, structure=structure,
+                  instrument=instrument, held=held, top_n=top_n,
+                  min_peak_sigma=min_peak_sigma, covariance=covariance,
+                  instrument_y_refined=instrument_y_refined,
+                  position_nulls=position_nulls)
+
+
+def _built(result: RefinementResult, *, rung: bool, model=None, values=None,
+           plan=None, free_paths: list[str] | None = None,
+           structure=None, instrument=None, held: list[str] | None = None,
+           top_n: int = 15, min_peak_sigma: float = LAYER0_PEAK_SIGMA,
+           covariance: tuple | None = None,
+           instrument_y_refined: bool | None = None,
+           position_nulls=None) -> FitReport:
+    """:func:`build_report`'s own work.
+
+    ``rung`` builds the report a stage trajectory projects
+    (:meth:`~.schemas.FitReport.for_stage`) without the strain and satellite
+    arms.  No ``StageReport`` field, action or summary line reads either, and
+    they are more than half of what a report costs.
+    """
     if (model is not None and model.mode != "pawley"
             and (structure is None or instrument is None)):
         missing = " and ".join(name for name, arg in (("structure=", structure),
@@ -557,44 +580,52 @@ def build_report(result: RefinementResult, *, model=None, values=None,
 
     misfit, shapes = _reading_models(model, structure, instrument)
     nominal_axial = _nominal_axial(shapes, structure, instrument, values)
-    attributions = attribute_regions(misfit, values, report.regions,
-                                     shapes=shapes, axial_bases=nominal_axial)
-    report.attribution = attributions
-    # March-Dollase texture and Stephens anisotropic strain are computed before
-    # the maturity gate: an uncorrected intensity or width *direction* is a
-    # common *cause* of an immature fit, so these must still speak when the rest
-    # of Layer 1 abstains.
-    drawn = drawn_phases(shapes, values)
-    report.texture = analyse_texture(shapes, values, drawn=drawn)
+    # ``model`` is evaluated up to four times at these values, below and in
+    # the Le Bail gap: its profiles are drawn for the first and kept
+    with _holding_planes(model):
+        attributions = attribute_regions(misfit, values, report.regions,
+                                         shapes=shapes, axial_bases=nominal_axial)
+        report.attribution = attributions
+        # March-Dollase texture and Stephens anisotropic strain are computed
+        # before the maturity gate: an uncorrected intensity or width
+        # *direction* is a common *cause* of an immature fit, so these must
+        # still speak when the rest of Layer 1 abstains.  The two share one
+        # drawing where they read one model
+        shared = shapes is model and not rung
+        drawn = drawn_phases(shapes, values, heights_only=not shared)
+        report.texture = analyse_texture(shapes, values, drawn=drawn)
+        if not rung:
+            report.strain = analyse_strain(
+                model, values, instrument_y_refined=instrument_y_refined,
+                drawn=drawn if shared else None)
+        # The Le Bail gap is measured, never linearised, so it too speaks on
+        # both branches (None outside Rietveld mode — absent for cause).
+        report.lebail_gap = lebail_gap(model, values,
+                                       rwp_rietveld=result.statistics.rwp)
     # phases carrying the spherical-harmonics texture (WP-1960), whose
     # remedy for a leftover single-axis signature is the order, never a
     # March-Dollase block the schema would refuse beside it
     harmonic = frozenset(ip for ip, cp in enumerate(model.phases)
                          if cp.tex_basis is not None)
-    report.strain = analyse_strain(model, values,
-                                   instrument_y_refined=instrument_y_refined,
-                                   drawn=drawn if shapes is model else None)
-    # The satellite arm (WP-1326) is computed here, on the same terms and for
-    # the same reason as texture and strain: intensity the model puts nowhere
-    # is a *cause* of an immature fit, so the arm must still speak when the
-    # rest of Layer 1 abstains — and "might this be magnetic?" is precisely
-    # the question a reader asks of a neutron pattern with unindexed low-angle
-    # peaks.  It is model-free in the same sense they are: positions only.
-    sat_ticks = np.asarray([t for positions in result.ticks.values()
-                            for t in positions], dtype=np.float64)
-    # every positive residual peak by height alone, not Layer 0's list: the
-    # arm sorts them itself so one radius decides both the tick test and the
-    # satellite test (``report/satellites.py``'s docstring has the measurement)
-    tt_res = require_two_theta_grid(result, "build_report()")
-    resid = _resid_norm(result)
-    peak_idx = residual_peak_indices(resid, min_peak_sigma=min_peak_sigma)
-    report.satellites = analyse_satellites(
-        model, values, residual_two_theta=tt_res[peak_idx], ticks=sat_ticks,
-        structure=structure, residual_height_over_sigma=resid[peak_idx])
-    # The Le Bail gap is measured, never linearised, so it too speaks on both
-    # branches (None outside Rietveld mode — absent for cause).
-    report.lebail_gap = lebail_gap(model, values,
-                                   rwp_rietveld=result.statistics.rwp)
+    if not rung:
+        # The satellite arm (WP-1326) is computed here, on the same terms and
+        # for the same reason as texture and strain: intensity the model puts
+        # nowhere is a *cause* of an immature fit, so the arm must still speak
+        # when the rest of Layer 1 abstains — and "might this be magnetic?" is
+        # precisely the question a reader asks of a neutron pattern with
+        # unindexed low-angle peaks.  It is model-free in the same sense they
+        # are: positions only.
+        sat_ticks = np.asarray([t for positions in result.ticks.values()
+                                for t in positions], dtype=np.float64)
+        # every positive residual peak by height alone, not Layer 0's list: the
+        # arm sorts them itself so one radius decides both the tick test and the
+        # satellite test (``report/satellites.py``'s docstring has the measurement)
+        tt_res = require_two_theta_grid(result, "build_report()")
+        resid = _resid_norm(result)
+        peak_idx = residual_peak_indices(resid, min_peak_sigma=min_peak_sigma)
+        report.satellites = analyse_satellites(
+            model, values, residual_two_theta=tt_res[peak_idx], ticks=sat_ticks,
+            structure=structure, residual_height_over_sigma=resid[peak_idx])
 
     reason = maturity_gate(result.statistics.rwp, attributions)
     if reason is not None:
