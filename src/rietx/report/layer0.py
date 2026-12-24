@@ -417,7 +417,7 @@ def _census_summary(n_total: int, kept: list, rest: list, peaks: list, *,
                     f"{sum(r.chi2_share for r in rest):.0%}")
     summary += ".\n"
     if not peaks:
-        return summary + f"No residual peak stands {min_peak_sigma:g}σ clear."
+        return summary + f"No residual peak is listed at {min_peak_sigma:g}σ."
     top = peaks[0]
     at = (f"{top.tof:.0f} µs" if isinstance(top, TOFResidualPeak)
           else f"{top.two_theta:.2f}°")
@@ -440,10 +440,12 @@ def _nearest(sorted_values: np.ndarray, to: np.ndarray) -> np.ndarray:
 def _nearest_reflection(at: np.ndarray, result: RefinementResult, drawn,
                         where: str) -> list[dict]:
     """For each residual position in ``at``, the fields of a row that name the
-    reflection nearest it.
+    line nearest it, the first where two share a position.
 
-    The reflections are ``result.ticks``, so a row and the tick marks cannot
-    disagree, less the declared extra peaks, which are no reflection.
+    The lines are ``result.ticks``, so a row and the tick marks cannot
+    disagree.  A declared extra peak is one of them, under its reserved key
+    with no indices: left out, a residual on it would read as far from every
+    line.  Its width is the caller's own parameter, so its offset is ``None``.
     ``drawn`` is ``(tick position, place, FWHM)`` of every line the model
     draws: ``place`` is where a line stands for this purpose, and ``None``
     leaves the ticks where they are and the offset unmeasured.  ``where``
@@ -453,8 +455,6 @@ def _nearest_reflection(at: np.ndarray, result: RefinementResult, drawn,
     hkls: list[list[int] | None] = []
     ticks: list[float] = []
     for name, positions in (result.ticks or {}).items():
-        if name == EXTRA_TICK_KEY:
-            continue
         rows = result.tick_hkl.get(name) or [None] * len(positions)
         names += [name] * len(positions)
         hkls += rows
@@ -462,11 +462,13 @@ def _nearest_reflection(at: np.ndarray, result: RefinementResult, drawn,
     if not ticks or not len(at):
         return [{} for _ in at]
     place = np.asarray(ticks, dtype=np.float64)
+    phases = np.asarray([name != EXTRA_TICK_KEY for name in names])
     fwhm = None
     if drawn is not None and len(drawn[0]):
         order = np.argsort(drawn[0], kind="stable")
         line = order[_nearest(drawn[0][order], place)]
-        place, fwhm = drawn[1][line], drawn[2][line]
+        place = np.where(phases, drawn[1][line], place)
+        fwhm = np.where(phases, drawn[2][line], 0.0)
     order = np.argsort(place, kind="stable")
     out = []
     for x, j in zip(at, order[_nearest(place[order], at)], strict=True):

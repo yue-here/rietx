@@ -99,13 +99,14 @@ The list passes no verdict on any entry, and a peak near a reflection is not exp
 |---|---|---|
 | `ResidualPeak.two_theta` | its position, in degrees | where to look |
 | `ResidualPeak.height_over_sigma` | its height in units of the local esd: positive where the observed curve is above the calculated one, negative where it is below | how large the misfit is there, and which curve is higher |
-| `ResidualPeak.phase`, `ResidualPeak.hkl` | the reflection nearest it, over every phase and emission line | which line to look at first |
+| `ResidualPeak.phase`, `ResidualPeak.hkl` | the reflection nearest it, over every phase and emission line; `"(extra)"` and `None` where a [declared extra peak](../guides/holder.md) is nearest | which line to look at first |
 | `ResidualPeak.reflection_two_theta` | where the fit draws that reflection, in degrees | |
-| `ResidualPeak.reflection_offset_fwhm` | (peak − reflection) / that reflection's drawn FWHM, negative below it; `None` in a report built without the compiled model | a misfit of position, width or shape leaves peaks within a few widths of a line; a foreign line can fall anywhere |
+| `ResidualPeak.reflection_offset_fwhm` | (peak − reflection) / that reflection's drawn FWHM, negative below it; `None` for a declared extra peak, and in a report built without the compiled model | a misfit of position, width or shape leaves peaks within a few widths of a line; a foreign line can fall anywhere |
 | `ResidualPeak.flank` | a `FlankEvidence` on every positive entry; `None` on a negative one | where the peak sits against the peaks the model draws |
 
 Entries are at least five channels apart, and a broad feature can give several.
 The length of the list is no count of missing peaks or phases.
+A report saved with thresholds before 1.37 opens with the rows its own rule chose, which left out a peak above the curve within 0.08° of a reflection, and with no reflection named.
 On the NAC Rietveld fit it holds 114 entries, 67 above the curve and 47 below.
 All but 10 lie within three widths of a reflection, and the largest of those 10 is 11 esds.
 On the Pawley fit before it, which has no CaF₂, the three largest entries are the CaF₂ lines at 12.30, 7.52 and 14.43°, each over 100 esds.

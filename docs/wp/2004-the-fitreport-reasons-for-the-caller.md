@@ -311,9 +311,8 @@ open under the same track; neither tiers a gate.
 - [x] Three of the four items under "Defects found, not fixed" in the 2026-12-23 (latest) entry: the
       strain screen's unconverged solve, the texture axis at the grid's end, and the planted-texture
       measurement (2026-12-24).
-- [ ] The fourth: the impurity match window in line widths. Measured and built on branch
-      `wp2004-match-window`. It waits for Yue, since it changes what every report lists (the
-      2026-12-24 entry).
+- [x] The fourth: the match window in line widths. Gone instead: the report lists every residual
+      peak and matches none (2026-12-24, fifth, part two). Branch `wp2004-match-window` is superseded.
 - [x] The strain verdict's three limits (`STRAIN_MIN_R2`, `STRAIN_MIN_ANISOTROPY`,
       `STRAIN_MIN_REFLECTIONS`): removed with `StrainAnalysis.detected` (the 2026-12-24 entry, fifth).
 - [x] The impurity rows (`IMPURITY_*`, `SHIFT_*`): gone with their suggestion (ruled 2026-12-24, that date's
@@ -346,7 +345,7 @@ split) and the version bump's diff.
 
 ## Handover log
 
-### 2026-12-24 (fifth) — the strain reading gives its numbers and no verdict (ghostshift runner, branch `wp2004-numbers-no-cutoff`)
+### 2026-12-24 (fifth) — the strain reading and the residual peaks give numbers and no verdict (ghostshift runner, branch `wp2004-numbers-no-cutoff`)
 
 On 2026-12-24 Yue asked of another cut-off in the report "Is this a call we need to make?" The shift lead settled this one
 **by Claude under the 2026-11-16 ruling** (docs/rulings.md § Triggers): a verdict drawn from a tuned threshold becomes a
@@ -388,17 +387,56 @@ There noise alone reaches 10 in 0.5 % of phases at six patterns, 3 % at nine and
 
 `generality-review` held the three removals, the field and four of the five rows. It called `_GAIN_TOL`'s text weak, since one sentence
 contradicted the next, so the stops were tightened again on this tree over 32 patterns: `delta_bic` moves by at most 1.8 where it is over 30
-and 0.05 under, and every fit settles. **It would send the Report tab's line to Yue**: whether "prints nowhere new" means the place or the
-occasion is a reading of his ruling, and the line is a visual question too. The branch carries the line as the lead asked, and it goes
-to him with the look at the peak list.
+and 0.05 under, and every fit settles. It would have sent the Report tab's line to Yue. `docs/rulings.md`
+(2026-11-21, "prints nowhere new") settles it: the tab printed a strain line before, for a detected phase, so the numbers replace that line.
+They now print for a settled phase that was not detected too: `main` prints no strain line on the NAC fit, and this branch prints two.
 
-**Gates** (Windows, `[dev]`, two workers, other suites running). The touched and tree-wide fast files: 3543 passed, 2 skipped, 1 failed. The failure was the generated
+**Gates of the strain part** (Windows, `[dev]`, two workers, other suites running). The touched and tree-wide fast files: 3543 passed, 2 skipped, 1 failed. The failure was the generated
 validation page, edited while they ran. Fifteen of those files run again on the final tree: 2131 passed, 1 skipped. The slow report rows: 25 passed, 1 failed.
 `test_n1_window_ties_and_no_reachable_state_is_quiet` finds no exchange row for a held parameter, and it fails the same way on
 `main` at `3295e46ee`, without this branch. Vitest: 1311 passed. `tests.reader_output` is unchanged. The full suite did not run.
 
-**Next.** The list of unexplained peaks (part two of this branch) is on hold: Yue asked whether the report needs to suggest missed peaks at all.
-`TextureAnalysis.detected` is left alone. It drives `refine_preferred_orientation`, so treating it alike removes that suggestion.
+**Part two: the residual peaks.** Yue asked of the 0.08° match window "Is this a call we need to make?", then answered "Your call on E. Yes
+on the question, but double check your reasoning first". So this part is **settled by Claude at Yue's word**. It starts from
+`wp2004-peak-list-ruled`, merged here, and stays in thresholds 1.37.
+
+- **`FitReport.unmatched` is `FitReport.residual_peaks`**: every residual peak that stands 5σ from zero and beyond the residual beside it, above
+  the calculated curve and below, largest first. The name is the one the satellite evidence already counts by (`n_residual_peaks`). Each
+  row names the nearest reflection and its distance in that reflection's drawn FWHM. `match_tol_deg` and `match_tol_us` are gone.
+- **The precedent is SHELXL**, whose difference-map list holds both signs sorted on absolute height, with the nearest atoms and distances, and judges
+  none (`docs/practice.md`, the manual read 2026-12-24).
+- **The holder guide's 17σ steel line is listed again.** It lies 0.03° from a Kα2 tick, so the window called it matched. The guide shows its row.
+- On the eight standards of `rietx compare` the list goes from 219 rows to 370, 186 of them above the curve. NAC, fitted as `rietx compare` does, goes from 86 to 115, and its report
+  from 137 to 170 kB. No other field of those eight reports moved. A NAC Pawley fit without CaF₂ has the three CaF₂ lines on top, each over 100σ.
+- **No indexing answer moved.** `indexing/workflow.py` counts by its old rule in its own function, and the positions are identical on the eight.
+  `EXTRA_PEAK_ON_REFLECTION` and the satellite search keep their code.
+- A stored report opens with its old rows, signed by their kind and with no reflection named. `report.unmatched` raises and names the new field.
+
+**Settled by Claude, checked blind 2026-12-24** (`decision-check`, nine calls):
+- One list with a signed height, no cap, the same 5σ rule for a dip, the nearest reflection by 2θ, `flank` kept, and `match_tol_deg` removed outright.
+  The alternatives were two lists, a cap of 20 as SHELXL has, a dip per tick, nearest by widths, and a deprecation. The checker picked the same.
+  It called nearest-by-2θ a lean: a sharp line can be named where a broad one of another phase explains the residual.
+- **Its fact changed one pick.** A declared extra peak can be the nearest line, under `"(extra)"` with no hkl. It was left out at first, and a residual
+  on a holder line then read as far from every line.
+- The summary's count of peaks on a drawn flank goes. Yue ruled that sentence on 2026-11-02, and it qualified "match no reflection", which is gone.
+- The old stage counts read `None` from a stored rung, since they counted by another rule.
+- **One pick differs in judgement.** `summary(deliverable="phase_id")` keeps its count line, now "residual peaks above the calculated curve". The checker leans to
+  dropping it, since the report's own sentence above it carries the number. It stays because the lead asked for the counts where the old ones printed.
+
+**Waits on someone:**
+- **Yue, the look before the merge:** the Report tab's table and grey badge, and the marks `plot_for_vlm` draws under the baseline. Full-height lines covered the NAC
+  pattern, 68 of them. The names go with it. The `LAYER0_PEAK_SIGMA` row keeps his date for the 5σ above the curve. Its use on the dips is
+  settled by Claude and waits for his approval of the PR.
+- **Mike, the bank's half:** `tof_unmatched` is `tof_residual_peaks`, its window of 0.4 FWHM is gone, and its peaks still ask for height alone. The trigger sends
+  a time-of-flight call to him, so this branch does not merge before his answer.
+
+`generality-review` asked for four changes, all made: the skill's phase-ID row no longer looks only far from a reflection, a report stored before 1.37 gives
+no stage counts, the row says the dips were counted and not tested on a planted fault, and an empty list no longer says "clear" on a bank. `LAYER0_MATCH_TOL_DEG` stays
+unaudited. Its two readers left are Mike's indexing count and the `EXTRA_PEAK_ON_REFLECTION` note, so its value is owed by whoever audits those.
+
+@@GATES@@
+
+**Next.** `TextureAnalysis.detected` is left alone. It drives `refine_preferred_orientation`, so treating it alike removes that suggestion.
 
 ### 2026-12-24 (fourth) — the last rows that are neither Mike's nor waiting (ghostshift runner, branch `wp2004-last-rows`)
 

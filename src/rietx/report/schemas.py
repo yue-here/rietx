@@ -253,13 +253,15 @@ class ResidualPeak(Base):
 
     ``height_over_sigma`` is positive where the observed curve is above the
     calculated one and negative where it is below.  The four fields after it
-    name the nearest reflection of ``result.ticks`` (every emission line, no
-    declared extra peak): the phase, as that tick row is keyed; its Miller
-    indices, with the satellite order appended where it has one; its drawn
-    position; and how far the peak lies from it in that reflection's drawn
-    FWHM, negative below it.  All four are ``None`` where no phase has a
-    reflection, and the offset is also ``None`` on a report built without the
-    compiled model, which holds the widths.
+    name the nearest reflection of ``result.ticks`` (every emission line; one
+    of them where two share the position): the phase, as that tick row is
+    keyed; its Miller indices, with the satellite order appended where it has
+    one; its drawn position; and how far the peak lies from it in that
+    reflection's drawn FWHM, negative below it.  Where a declared extra peak is
+    nearest, ``phase`` is its tick key, ``"(extra)"``, with no indices and no
+    offset.  All four are ``None`` where nothing has a tick, and the offset is
+    also ``None`` on a report built without the compiled model, which holds the
+    widths.
 
     ``flank`` is ``None`` where it was not measured: every peak below the
     calculated curve, and a row built outside :func:`.layer0.build_layer0`.
@@ -1991,11 +1993,15 @@ class FitReport(Base):
         A projection computed *from* the report, never beside it — the
         :meth:`~rietx.schemas.indexing.IndexingResult.evidence` pattern one
         contract over — so the rung and the report it came from cannot
-        disagree about what the fit said at that state.
+        disagree about what the fit said at that state.  The two peak counts
+        are ``None`` on a report stored before thresholds 1.37, whose rows
+        another rule chose.
         """
         active = [a for a in self.suggested_actions if a.active]
         bg = self.background
-        peaks = [*self.residual_peaks, *self.tof_residual_peaks]
+        heights = [p.height_over_sigma
+                   for p in [*self.residual_peaks, *self.tof_residual_peaks]]
+        every = tuple(map(int, self.thresholds_version.split("."))) >= (1, 37)
         return StageReport(
             stage=stage,
             rwp=self.rwp,
@@ -2006,8 +2012,10 @@ class FitReport(Base):
             actions=active[:max_actions],
             n_actions_omitted=max(0, len(active) - max_actions),
             n_actions_vetoed=len(self.suggested_actions) - len(active),
-            n_positive_residual_peaks=sum(p.height_over_sigma > 0 for p in peaks),
-            n_negative_residual_peaks=sum(p.height_over_sigma < 0 for p in peaks),
+            n_positive_residual_peaks=(
+                sum(h > 0 for h in heights) if every else None),
+            n_negative_residual_peaks=(
+                sum(h < 0 for h in heights) if every else None),
             lebail_gap_ratio=None if self.lebail_gap is None
             else self.lebail_gap.ratio,
             lebail_gap_settled=None if self.lebail_gap is None

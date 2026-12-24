@@ -8582,15 +8582,16 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         title="Nearest reflection's phase",
         description=(
             "The phase whose reflection is drawn nearest the peak, as `result.ticks` "
-            "names it. Near does not mean that the reflection explains the peak. `None` "
-            "where no phase has a reflection."
+            "names it, or `(extra)` for a peak declared on the instrument. Where two "
+            "reflections share a position, one is named. Near does not mean that the "
+            "reflection explains the peak. `None` where nothing has a tick."
         ),
     ),
     "ResidualPeak.hkl": HelpEntry(
         title="Nearest reflection",
         description=(
             "That reflection's Miller indices, with the satellite order after them where "
-            "it has one."
+            "it has one. `None` for a declared extra peak."
         ),
     ),
     "ResidualPeak.reflection_two_theta": HelpEntry(
@@ -8604,8 +8605,8 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "The peak's position minus the reflection's, divided by that reflection's "
             "drawn width at half maximum. Negative below the reflection. A misfit of "
             "position, width or shape leaves peaks within a few widths of a line, and a "
-            "foreign line can fall anywhere. `None` in a report built without the "
-            "compiled model, which holds the widths."
+            "foreign line can fall anywhere. `None` for a declared extra peak, and in a "
+            "report built without the compiled model, which holds the widths."
         ),
         anchor="reference/report.html#residual-peaks",
     ),
@@ -8615,8 +8616,9 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "Where a peak above the calculated curve sits against the peaks the model draws. "
             "`on_flank` says the observed curve rises from it into a drawn peak with "
             "no valley as deep as `build_report`'s `min_peak_sigma` (default 5σ), so "
-            "the data do not resolve the two. Five causes leave "
-            "such a shoulder. A shape or asymmetry misfit leaves one on most strong "
+            "the data do not resolve the two. With an `offset_fwhm` near 0 the "
+            "peak is on the line's own top, which is drawn too weak or too broad. "
+            "Off the top, five causes leave such a shoulder. A shape or asymmetry misfit leaves one on most strong "
             "lines, on one side, at a similar offset in FWHM: compare "
             "`lines_with_lobe` with `lines_as_strong`. A lobe under the detection "
             "level is not counted, so a low count does not rule a shape misfit out. "

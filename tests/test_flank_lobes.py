@@ -380,6 +380,23 @@ def test_every_residual_peak_is_listed_with_its_nearest_reflection():
     assert {p.reflection_offset_fwhm for p in alone} == {None}
 
 
+def test_a_declared_extra_peak_can_be_the_nearest_line():
+    """A residual on a declared holder line names that line, not a reflection
+    many widths away, and has no width to count in."""
+    structure, ins, data = _truth()
+    result, model, values = _result_for(structure, ins, data)
+    ticks = np.asarray(result.ticks["LaB6"])
+    at = float(0.5 * (ticks[2] + ticks[3]))
+    tt, sig = np.asarray(result.two_theta), result.sig()
+    y = np.asarray(result.y_calc) + 40.0 * sig * _gauss(tt, at + 0.02, 0.05)
+    result = result.model_copy(update={
+        "y_obs": y.tolist(), "ticks": {**result.ticks, "(extra)": [at]}})
+    top = rx.build_report(result, model=model, values=values, instrument=ins,
+                          structure=structure).residual_peaks[0]
+    assert (top.phase, top.hkl, top.reflection_two_theta) == ("(extra)", None, at)
+    assert top.reflection_offset_fwhm is None
+
+
 def test_a_saved_report_with_the_old_list_still_opens():
     """The old rows keep position, height and flank, with the side on the
     height's sign; what they never held is ``None``, and the old counts, made
@@ -402,6 +419,10 @@ def test_a_saved_report_with_the_old_list_still_opens():
         (9000.0, -6.0)]
     with pytest.raises(AttributeError, match="residual_peaks"):
         report.unmatched
+    assert report.for_stage("s").n_positive_residual_peaks == 1
+    # a report stamped before the rule changed has rows another rule chose
+    older = report.model_copy(update={"thresholds_version": "1.36"}).for_stage("s")
+    assert older.n_positive_residual_peaks is older.n_negative_residual_peaks is None
     stage = report.for_stage("s").model_dump(mode="json")
     for key in ("n_positive_residual_peaks", "n_negative_residual_peaks"):
         stage.pop(key)
