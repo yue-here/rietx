@@ -67,7 +67,6 @@ from ..crystallography.lattice import cell_volume, d_spacings, direct_metric_ten
 from ..crystallography.structure_factor import structure_factors_ab
 from ..crystallography.symmetry import expand_positions, reflection_orbits, resolve_group
 from ..optimize.statistics import measured_mask
-from ..schemas.pattern import is_tof_model
 
 if TYPE_CHECKING:
     from ..model.forward import CompiledModel
@@ -228,10 +227,6 @@ def fourier_maps_from_model(model: CompiledModel, values: dict[str, float],
         raise ValueError(
             "a Fourier map needs the structural model's partition of the data; "
             f"this model's mode is {model.mode!r}, which carries no phases")
-    if is_tof_model(model):
-        raise NotImplementedError(
-            "a Fourier map of a time-of-flight bank is not built: its counts are "
-            "not yet shared out among the reflections (yue-here/rietx issue #193)")
     phase = _phase_index(phase, len(model.phases), structure)
     cp = model.phases[phase]
     if cp.mode != "rietveld" or cp.f2_table is not None:
@@ -354,12 +349,20 @@ def _on_data(model: CompiledModel, values: dict[str, float], ip: int) -> np.ndar
     at 1 % of the primary puts reflections to half its d_min on the data with
     nothing but noise to weigh them by.  A monochromator box widens the line's
     top by its own width.
+
+    A time-of-flight bank has one line and no box, and its peak carries four
+    widths where a scan's carries two, so position is read as the first slot
+    and the widths as every slot between it and the intensity
+    (``statistics._reflection_peaks``' reading).  Both are in µs there, as the
+    grid is.
     """
     peaks = model.phase_peaks(ip, values)
-    pos, gamma, eta, _ = peaks[0]
-    boxes = model.box_widths(values, peaks)
-    return measured_mask(model.tt, pos, np.asarray(model.peak_fwhm(gamma, eta))
-                         + (0.0 if boxes is None else np.asarray(boxes[0])))
+    pos, *widths, _ = peaks[0]
+    fwhm = np.asarray(model.peak_fwhm(*widths))
+    boxes = model.box_widths(values, peaks) if getattr(model, "box", False) else None
+    if boxes is not None:
+        fwhm = fwhm + np.asarray(boxes[0])
+    return measured_mask(model.grid, pos, fwhm)
 
 
 def _phase_index(phase: int | None, n: int, structure: Structure) -> int:
