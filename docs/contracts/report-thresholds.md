@@ -507,6 +507,11 @@ suggested from the same trend at the same confidence, its ``alternatives`` and
 rationale without the action left out.  The trend and its coefficients are
 unchanged, and no threshold moved.
 
+1.34 → 1.35 (WP-2004): ``StrainAnalysis.separable`` and
+``STRAIN_MAX_GRAM_CONDITION`` (1000) are removed; ``gram_condition`` is the
+number it judged.  A stored report opens without the field.  No other
+threshold moved.
+
 1.14 → 1.15 (WP-2081, the maintainer's ruling of 2026-11-16): 1.9's
 ``SEQUENTIAL_WIDTH_GROWTH`` is removed with its three thresholds, so a
 series raises no finding about a width that grew.  The width trajectory

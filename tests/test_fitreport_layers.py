@@ -1629,6 +1629,28 @@ def test_final_jacobian_is_undamped(truth):
         np.max(np.abs(outcome.jac - fresh)))
 
 
+def test_the_exchange_floor_names_no_partner_that_supplies_nothing(truth, monkeypatch):
+    """``EXCHANGE_MIN_LOADING`` decides who may be named a partner.  With no
+    floor a zero shift is the partner of a Biso it supplies next to nothing
+    of (WP-2004).  A floor three times lower or higher names the same ones."""
+    from rietx.optimize import identifiability
+
+    structure, ins, data = truth
+    start = ins.model_copy(deep=True)
+    start.geometry.sample_displacement.value = -0.02
+    named = {}
+    for floor in (0.0, 0.015, 0.05, 0.15):
+        monkeypatch.setattr(identifiability, "EXCHANGE_MIN_LOADING", floor)
+        ref = rx.Refinement(structure, start, history=False)
+        ref.fit(data, plan="mccusker_default")
+        evidence = ref.report().identifiability
+        named[floor] = {r.held: r.partner for r in evidence.exchanges if r.partner}
+    assert named[0.05] and named[0.015] == named[0.05] == named[0.15]
+    spurious = set(named[0.0]) - set(named[0.05])
+    assert spurious and not any("geometry" in held or "zero" in held
+                                for held in spurious), spurious
+
+
 def test_e2_converged_report_carries_the_exchange(truth):
     """The WP-1053 E2 miss, closed: the baseline preset absorbs a planted
     −0.02 mm displacement into a compensating zero (χ²_red ≈ 1.01, spike

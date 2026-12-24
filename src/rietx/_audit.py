@@ -508,7 +508,6 @@ OTHER_RECORD_FIELDS: frozenset[str] = frozenset({
     "rietx.report.schemas.StrainAnalysis.narrowest_over_esd",
     "rietx.report.schemas.StrainAnalysis.phase_index",
     "rietx.report.schemas.StrainAnalysis.r2",
-    "rietx.report.schemas.StrainAnalysis.separable",
     "rietx.report.schemas.StrainAnalysis.settled",
     "rietx.schemas.indexing.IndexingResult.candidates",
     "rietx.schemas.indexing.IndexingResult.diagnostics",
@@ -9777,7 +9776,23 @@ ROWS: tuple[Row, ...] = (
         grounds=("An internal split whose test asserts the identity; invariant under B10 "
                  "option 2 (ruled 2026-10-19)."),
         approved="2026-10-19"),
-    Row("rietx.optimize.identifiability.EXCHANGE_MIN_LOADING", "constant", value=0.05),
+    Row("rietx.optimize.identifiability.EXCHANGE_MIN_LOADING", "constant", tier=3, value=0.05,
+        evidence=("ours: a fitted path supplying under 5 % of the held column's norm is left out of "
+                  "ExchangeRow.partners. It decides two things more: which path the report may name "
+                  "as the partner, and which rows Refinement.summary's cell deliverable prints. "
+                  "With no floor the zero or the displacement is named as the partner of U, X and Y "
+                  "on five of the eight standards of rietx compare, at loadings of 0.006 and under. "
+                  "The partners it does name there load 0.34 or more, so 0.015 and 0.15 name the "
+                  "same ones. The cell deliverable prints the same rows at 0.015, held by no test. Fails: a held "
+                  "column whose cell loadings all fall under the floor leaves that printout with its r2, "
+                  "and stays in Identifiability.exchangeability. Fluorapatite's smallest listed cell loading is 0.06, and at "
+                  "0.15 it would lose three rows (the zero, U and V). Development data (Windows, 2026-12-24, WP-2004). "
+                  "tests/test_fitreport_layers.py::"
+                  "test_the_exchange_floor_names_no_partner_that_supplies_nothing"),
+        grounds=("Reports only, and no refiner would call a column that supplies nothing a "
+                 "partner. Dissent: a refiner who wants every loading; r2 beside the list says how "
+                 "much of the column the whole span supplies."),
+        approved="2026-12-24", approved_by="checked"),
     Row("rietx.optimize.identifiability.SOFT_MODES_K", "constant", tier=1, value=3,
         evidence=("cap on what a report lists (generality.md § The rule, tier 1): a fit's "
                   "Identifiability.soft_modes keeps the three smallest eigenvalues of the unit-column "
@@ -9788,7 +9803,24 @@ ROWS: tuple[Row, ...] = (
                   "RefinementResult.for_pattern then drops the modes made of other patterns' rows, so "
                   "the count is the whole fit's, not a view's. No verdict reads a mode since the "
                   "summary sentence went (WP-2004)")),
-    Row("rietx.optimize.identifiability.SOFT_MODE_MIN_LOADING", "constant", value=0.1),
+    Row("rietx.optimize.identifiability.SOFT_MODE_MIN_LOADING", "constant", tier=3, value=0.1,
+        evidence=("ours: a component holding under 1 % of a unit eigenvector is not listed, and "
+                  "1 - sum of squares says how much was left out in all, at most 0.03 over the "
+                  "three softest modes of each of the eight standards of rietx compare and of 145 joint fits. It decides one "
+                  "thing more: RefinementResult.for_pattern keeps a mode by its listed paths, so a "
+                  "pattern's view leaves out a mode in which its own and the shared paths each hold "
+                  "under 1 %. On those joint fits, of 2 to 5 patterns (this suite's own, mostly synthetic LaB6) some view "
+                  "leaves out a mode in 129, and with no floor in none, since rounding couples every "
+                  "path. At 0.03 the views keep more modes in 8 of the 145, and at 0.3 fewer in 3. "
+                  "Fails: a mode with every component under the floor, which takes over 100 free "
+                  "parameters, lists none and leaves every view. Development data (Windows, "
+                  "2026-12-24, WP-2004). tests/test_joint_report.py::"
+                  "test_a_mode_a_view_leaves_out_holds_little_of_its_paths"),
+        grounds=("A listing choice, bounded by the arithmetic above; no finding reads a mode. "
+                 "Dissent: a refiner of many patterns whose shared column enters a mode weakly. "
+                 "The joint result keeps the mode and leaves that column off it, where 1 - sum of "
+                 "squares shows the gap."),
+        approved="2026-12-24", approved_by="checked"),
     Row("rietx.optimize.identifiability.TOP_CORRELATIONS_K", "constant", value=5),
     Row("rietx.optimize.least_squares._CHAIN_RANK_RTOL", "constant", tier="invariant",
         value=1e-10,
@@ -11491,7 +11523,6 @@ ROWS: tuple[Row, ...] = (
         approved="2026-12-23"),
     Row("rietx.report.schemas.SHIFT_PAIR_WINDOW_DEG", "constant", value=1.0),
     Row("rietx.report.schemas.SHIFT_TICK_PROXIMITY_FWHM", "constant", value=1.0),
-    Row("rietx.report.schemas.STRAIN_MAX_GRAM_CONDITION", "constant", value=1000.0),
     Row("rietx.report.schemas.STRAIN_MIN_ANISOTROPY", "constant", value=1.3),
     Row("rietx.report.schemas.STRAIN_MIN_R2", "constant", value=0.5),
     Row("rietx.report.schemas.STRAIN_MIN_REFLECTIONS", "constant", value=6),
@@ -11627,7 +11658,24 @@ ROWS: tuple[Row, ...] = (
         grounds=("A fit cut short reports that it was and gives no verdict, so the cap bounds the "
                  "wait and decides no finding. Dissenter: none found."),
         approved="2026-12-24", approved_by="checked"),
-    Row("rietx.report.strain._QUOTABLE_WEIGHT_FRAC", "constant", value=0.01),
+    Row("rietx.report.strain._QUOTABLE_WEIGHT_FRAC", "constant", tier=3, value=0.01,
+        evidence=("ours: a reflection holding its width under 1 % as hard as the best-held one "
+                  "informs the fit and is not named as the broadest or narrowest direction. It "
+                  "decides which two directions anisotropy quotes. It has a part in whether the "
+                  "instrument's Y is counted in, since the arm does that where a nameable direction, "
+                  "or the isotropic strain, reads zero width; that moves r2 and so can move "
+                  "`detected`. Taken at 0.003 and 0.03 on the 8 standards of rietx compare as fitted "
+                  "and 24 patterns with strain planted in four of them, r2 and `detected` "
+                  "change on none. Three planted corundum patterns name another direction and their ratio "
+                  "moves by 4 to 10 %. With no floor, on those and 359 more patterns, the 3 esds asked of "
+                  "a width (STRAIN_WIDTH_SIGMA) lose 14 of 350 ratios, and six rows count Y in, three of "
+                  "which read a planted 4 at 1.6 to 2.3 instead of 3.4 to 3.7. Development data (Windows, 2026-12-24, WP-2004). "
+                  "tests/test_strain_arm_planted.py::test_the_naming_floor_moves_no_verdict"),
+        grounds=("Reports only: it picks what is named and, through Y, which widths are read. The "
+                 "directions, the ratio and instrument_y_included are on the record. Dissent: a refiner who wants the "
+                 "extremes over every allowed direction refines the block and draws its strain "
+                 "surface."),
+        approved="2026-12-24", approved_by="checked"),
     Row("rietx.report.tof_banks.LEAVE_ONE_OUT_MAX_ITER", "constant", tier=3, value=10,
         evidence=("ours, a runaway guard: one stage, no closing stage, 40 residual "
                   "evaluations (10 x NFEV_PER_ITERATION) per leave-one-out refit. On the "
@@ -15494,8 +15542,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.indexing.workflow.index_pattern:validate",
     "rietx.io.projects.fullprof._MAGNETIC_MATCH_ATOL",
     "rietx.io.projects.fullprof._OCCUPANCY_RTOL",
-    "rietx.optimize.identifiability.EXCHANGE_MIN_LOADING",
-    "rietx.optimize.identifiability.SOFT_MODE_MIN_LOADING",
     "rietx.optimize.identifiability.TOP_CORRELATIONS_K",
     "rietx.refine.MAGNETIC_TICK_PURITY",
     "rietx.refine.PAWLEY_UNRESOLVED_REL",
@@ -15514,11 +15560,9 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.report.schemas.OFF_REGION_DW_LOW",
     "rietx.report.schemas.SHIFT_PAIR_WINDOW_DEG",
     "rietx.report.schemas.SHIFT_TICK_PROXIMITY_FWHM",
-    "rietx.report.schemas.STRAIN_MAX_GRAM_CONDITION",
     "rietx.report.schemas.STRAIN_MIN_ANISOTROPY",
     "rietx.report.schemas.STRAIN_MIN_R2",
     "rietx.report.schemas.STRAIN_MIN_REFLECTIONS",
-    "rietx.report.strain._QUOTABLE_WEIGHT_FRAC",
     "rietx.schemas.indexing.INDEX_MIN_INDEXED_FRACTION",
     "rietx.schemas.indexing.MAX_RELATIVE_SIGMA_Q",
     "rietx.schemas.indexing.PAIR_CLUSTER_HALF_WIDTH_DEG",
