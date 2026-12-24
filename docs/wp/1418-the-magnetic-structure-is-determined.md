@@ -1219,9 +1219,11 @@ MAGNDATA magCIF entries serve the round-trip and span tests with no pattern.
       diagnostic. Names, defaults and diagnostics are Mike's (magnetic path).
       Added 2026-12-20 by the issue triage, which found the box the
       2026-10-21 entry asked for missing.
-- [ ] #2467: `solve_magnetic` refuses, or refits for, a `data` that is not the pattern the
-      nuclear fit saw; #2457: the k step's reasons name an untested k = 0 (Inherited,
-      2026-12-22; the choices are Mike's).
+- [x] #2467: `solve_magnetic` refuses a `data` that is not the pattern the nuclear fit
+      saw, and #2485: it keeps every phase of that fit in every trial and reference
+      (2026-12-24 entry).
+- [ ] #2457: the k step's reasons name an untested k = 0 (Inherited, 2026-12-22; the
+      choice is Mike's).
 - [ ] Manual Part 2: the projection operator, the return-vector phase, the
       powder-equivalence criterion, each with a *Source* line; Part 1 chapter
       under the magnetic one.
@@ -1267,6 +1269,36 @@ no magnetic model declared.
 - The full register with DOIs is issue #256's comment of 2026-09-06.
 
 ## Handover log
+
+### 2026-12-24 — a solve keeps every phase of the nuclear fit, and refuses another pattern (issues #2485 and #2467)
+
+A nuclear fit with a sample can or an impurity in it can now be solved. The other phases stay in
+every trial and in the nuclear reference, so their peaks no longer read as misfit that hides a
+small moment. A pattern that is not the one the nuclear fit used is refused before any fit runs.
+
+*Done, #2485.* `_with_phase` builds every trial and reference structure: the magnetic phase
+restated in its group, every other phase kept at its own index and refined as the plan says,
+alike in all of them. ΔBIC charges, and the solution reports, the solved phase's moments only.
+`tie_to_parent` holds that phase's cell and no other's. A Le Bail or Pawley fit of several phases
+is refused by the names of the others. A tie or named variable, which no trial ever carried, is
+now named in a caveat.
+
+*Done, #2467.* One `ValueError` compares the fitted channels and their counts, exactly. It names
+`data.excluded_regions`, now and in the fit, where only the channels left out differ, and says to
+refit the nuclear model over the pattern and solve. σ is not compared.
+
+*Measured,* on synthetic patterns only. #2485's own script: solved at ΔBIC 361, 0.304(3) μ_B for
+a true 0.3, the reference's GoF 3.00 against the nuclear fit's 3.00 (10.49 before). The reporter's
+240 two-phase patterns (eight impurities at 10 and 30 % of the strongest peak, five moments from 0
+to 1 μ_B, three seeds): all 192 with a moment solve on the true class, and none of the 48 without
+one has a supported class. With one phase, seven solves (k = 0, k = (0, 0, ½), two sites, no
+moment, tied cells, a caller's plan) are identical to the last digit, printed table included.
+
+*Limits.* A k ≠ 0 trial still refuses an anisotropic displacement block on the solved phase
+(`magnetic_supercell`). No pattern with three phases, and none with a carried phase whose peaks
+all lie under the magnetic phase's, was tried.
+
+*Next:* the three-word support row, a separate change on the same verb.
 
 ### 2026-12-23 — a plan that frees a moment's variable is not told its moment is held, and a decimal k has one reading (PR #2543, issues #2510 and #1851)
 

@@ -291,7 +291,7 @@ solution.write_magcifs("candidates/")
 
 | Argument | Default | Sets |
 |---|---|---|
-| `phase` | 0 | the phase to solve |
+| `phase` | 0 | the index of the phase to solve; every other phase of the nuclear fit is kept in every trial |
 | `sites`, `species` | every site whose species is a magnetic form-factor key; a site whose species is a bare element that could carry a moment is refused until `ion` states it | the sites that carry a moment, by label or by species |
 | `ion`, `g` | the site's species where the form-factor table carries it; g = 2 for a 3d or 4d ion and the free-ion g for a 4f or 5f ion the species states | the form-factor key and Landé g, one value or a mapping from label or species (one `ion` is read only for the sites `sites` or `species` names, and with neither it is refused where the species of a site taken that way states another ion); a g it had to assume is reported as [`LANDE_G_ASSUMED`](diagnostics-structures.md#lande_g_assumed) |
 | `k` | chosen from the satellite evidence | the propagation vector, when a single crystal has given it |
@@ -302,7 +302,7 @@ solution.write_magcifs("candidates/")
 | `tie_width` | 6.0 | the ΔBIC gap below which two classes are tied |
 | `generator` | `zone_boundary_candidates` | the candidate k set |
 | `nuclear_group` | `"parent"` | the group a k ≠ 0 supercell's atom positions refine under |
-| `tie_to_parent` | `False` | hold a k ≠ 0 trial's cell at the parent's and tie together the child Biso of one parent atom, in the trial and its reference, reported as [`SOLVE_B_TIED_PER_PARENT_SITE`](diagnostics-structures.md#solve_b_tied_per_parent_site) |
+| `tie_to_parent` | `False` | hold the magnetic phase's cell at the parent's in a k ≠ 0 trial, another phase's still refining, and tie together the child Biso of one parent atom, in the trial and its reference, reported as [`SOLVE_B_TIED_PER_PARENT_SITE`](diagnostics-structures.md#solve_b_tied_per_parent_site) |
 | `cif_dir` | `None` | a directory to write one magCIF per refined class into |
 
 ### Steps
@@ -314,6 +314,8 @@ solution.write_magcifs("candidates/")
 
 A candidate with more free amplitudes always reaches a lower Rwp, so ordering by Rwp orders by freedom.
 The ranking is `MagneticTrial.delta_bic` against a nuclear reference refined under the same stages minus the moment paths, so the two models differ only by the moment block.
+Every phase of the nuclear fit is in that reference and in every trial, at its own index, refined as the plan says and alike in all of them.
+A sample can or an impurity therefore keeps its peaks, which would otherwise be misfit that a small moment cannot outweigh.
 The added parameters, `MagneticTrial.n_moment_parameters`, are the rank of the moment rows the trial leaves free, taken over all its sites together before any fit.
 A direction a stage held is charged; amplitudes the powder cannot see are not, nor is a moment row the caller's plan never frees (named in `MagneticSolution.caveats`).
 The −n<sub>added</sub>·ln N term of ΔBIC charges every extra amplitude {cite}`schwarz1978`, so a nested set of groups reaching one profile ranks smallest group first.
@@ -359,6 +361,11 @@ On a synthetic two-site orthorhombic pattern the larger modulus's esd falls from
 A `plan` you pass keeps its own `closing_window_tol` for every fit, the winner's included.
 
 `solve_magnetic` refuses a pattern that is not constant-wavelength neutron, a refinement that has not fitted, a phase that already declares a magnetic space group, and a phase that declares a propagation vector.
+It refuses a pattern the nuclear fit did not use, comparing the fitted channels and their counts, and names `data.excluded_regions` where only the channels left out differ.
+Refit the nuclear model over the changed pattern, then solve.
+It refuses a Le Bail or Pawley fit of several phases by the names of the others, because a trial computes every phase's intensities from its atoms.
+At k ≠ 0 a solved phase with an anisotropic displacement block on any atom is refused in every class, with that reason on `MagneticTrial.refusal`; refit it with an isotropic Biso first.
+A tie or named variable of the nuclear refinement is not carried into the trials, and `MagneticSolution.caveats` names each one.
 Everything else, such as no unexplained intensity or a tie at the top, is reported.
 
 The nuclear model it starts from is the one in the refinement you hand it, fitted without a moment.
