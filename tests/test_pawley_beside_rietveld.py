@@ -399,6 +399,24 @@ def test_an_absent_phase_under_pawley_lines_is_held_and_named(stored, refined):
     assert result.qpa.phases[2].support_sigma > 100
 
 
+def test_an_eigensolve_that_fails_leaves_the_screen_and_keeps_the_fit(monkeypatch):
+    """The reading is taken after the solve, so a LAPACK failure in it (issue
+    #225's class) must not lose the answer."""
+    import rietx.refine as refine_module
+
+    def fails(*args):
+        raise np.linalg.LinAlgError("Eigenvalues did not converge")
+
+    ref = Refinement(*_models(a_lab6=4.1580))
+    monkeypatch.setattr(refine_module, "marginal_rows", fails)
+    result = _run(ref, _pattern(), _PAWLEY_ONLY)
+    assert result.status == "converged"
+    model = ref._model
+    table = ParameterTable(ref.structure, ref.instrument)
+    screen = model.phase_support(table.decode(table.x0()))
+    assert result.qpa.phases[1].support_sigma == pytest.approx(screen[1], rel=1e-9)
+
+
 def test_a_present_phase_under_pawley_lines_is_said_to_be_undetermined():
     """Si is in the specimen and wholly under the Pawley phase's lines.  It is
     held like an absent one, since the data cannot tell the two apart, and

@@ -3297,7 +3297,10 @@ def _answer_significance(model: CompiledModel, table: ParameterTable,
             # no step from a non-finite residual (WP-2048): the screen stands
             unfitted, resid = [], None
         if mixed:
-            jac, resid = marginal_rows(jac, resid, len(th))
+            try:
+                jac, resid = marginal_rows(jac, resid, len(th))
+            except np.linalg.LinAlgError:
+                return out  # no covariance (issue #225): the screen stands
         column_reach = table.column_reach()
         for ip in seen:
             columns = [c for c in _significance_columns(
