@@ -314,11 +314,15 @@ open under the same track; neither tiers a gate.
 - [ ] The fourth: the impurity match window in line widths. Measured and built on branch
       `wp2004-match-window`. It waits for Yue, since it changes what every report lists (the
       2026-12-24 entry).
-- [ ] The constants those four held: the strain rows (`STRAIN_*`), and the impurity rows
+- [ ] The strain verdict's three limits (`STRAIN_MIN_R2`, `STRAIN_MIN_ANISOTROPY`,
+      `STRAIN_MIN_REFLECTIONS`): built on branch `wp2004-strain-verdict`, waiting for Yue (the
+      2026-12-24 entry, fourth). The other two strain rows are settled there.
+- [ ] The constants those four held: the impurity rows
       (`IMPURITY_*`, `SHIFT_*`), measured again in the new match window. Start from the tails of
       strong 11-BM lines, which read as foreign (the 2026-12-24 entry).
-- [ ] `EXCHANGE_MIN_LOADING` and `SOFT_MODE_MIN_LOADING`: decide the partner and the pattern view
-      off every loading, so each floor only lists.
+- [x] `EXCHANGE_MIN_LOADING` and `SOFT_MODE_MIN_LOADING` (2026-12-24, fourth). Deciding off every
+      loading was refuted: it names partners that supply nothing, and it leaves no mode out of any
+      pattern's view. Both floors stay, tier 3.
 - [ ] Skill: none here. List each `references/judging.md` (5 546 words) and
       `diagnostics-reading.md` row that names a demoted gate, for 2008 (DESIGN.md § Rules,
       3; the record § Decisions, the skill's role).
@@ -343,6 +347,51 @@ split) and the version bump's diff.
   J. Appl. Cryst. 32, 36–50; Kass & Raftery (1995); Schwarz (1978).
 
 ## Handover log
+
+### 2026-12-24 (fourth) — the last rows that are neither Mike's nor waiting (ghostshift runner, branch `wp2004-last-rows`)
+
+Seven of the 179 unaudited rows were left to settle, and not about 30. Four are settled here, so the baseline is 175. The
+other three are the strain verdict's limits. Their replacement is built and measured on branch
+`wp2004-strain-verdict`, on top of this one, and it waits for Yue (172 with it). Everything below is development data,
+measured on Windows with `[dev]`.
+
+| Row | What it decides | Verdict |
+|---|---|---|
+| `EXCHANGE_MIN_LOADING` (0.05) | which fitted path is named as the partner of a held one, and which rows the cell printout has | kept, tier 3. With no floor, five of eight standards name the zero or displacement as the partner of a width it supplies nothing of |
+| `SOFT_MODE_MIN_LOADING` (0.1) | which paths of a soft combination are listed, and so which combinations a pattern's view of a joint fit keeps | kept, tier 3 |
+| `_QUOTABLE_WEIGHT_FRAC` (0.01) | which directions the strain screen may name | kept, tier 3. Without it 14 of 350 ratios are lost and three planted at 4 read 1.6 to 2.3 |
+| `STRAIN_MAX_GRAM_CONDITION` (1000) | `StrainAnalysis.separable` | both removed; `gram_condition` is the number. `THRESHOLDS_VERSION` 1.35 |
+
+**A test that patches a default argument's constant tests nothing.** `soft_modes(..., min_loading=SOFT_MODE_MIN_LOADING)`
+binds the value at import. Branch `wp2004-report-rows-rest` patched the module's name and read "the views keep the same
+modes at 0.03, 0.1 and 0.3". Patched where it is bound, 8 of 145 joint fits keep more modes at 0.03 and 3 keep fewer at 0.3.
+The row says so, and the new test patches the default.
+
+**Set aside.** Every other row on the list belongs to someone else:
+- Mike's: every indexing, peak-fit and magnetic row. Four look otherwise by name. `OFF_REGION_CHI2_RED_HIGH` and
+  `OFF_REGION_DW_LOW` are read only by a time-of-flight bank's sentence (`layer0.py`).
+  `io.projects.fullprof._OCCUPANCY_RTOL` is read only in `magnetic_reading`. `TOP_CORRELATIONS_K` caps the list that the
+  moment-pair evidence searches (`report/__init__.py`, `sequential.py`), so a pair at |ρ| ≥ 0.95 that ranks sixth is missed.
+- Yue's, still open: the overlapped Pawley intensities, the narrow hump, dead channels, the ionic species and the two CIF
+  numbers. `CUTOFF_MIN_DEG` (1.0°) is also `dead_channels`' `max_run_deg`, so his dead-channel answer covers it too.
+- `wp2004-peak-list-ruled`'s: `IMPURITY_*`, `SHIFT_*` and `LAYER0_MATCH_TOL_DEG` (the match window is still open).
+
+**Settled by Claude, checked blind 2026-12-24** (tier-3 rows on the judge's `holds`; a report field under the delegation of
+2026-11-22):
+- Both loading floors stay. The alternative was to list every loading.
+- The naming floor stays. The checker leaned the same way and asked for the run without it, which is in the table above. Its third
+  option, extremes only among widths 3 esds from zero, would name a wider one as the narrowest.
+- `separable` goes. The alternative was the unsourced 1000 at tier 3.
+
+`generality-review` held three rows and called the exchange floor weak for want of a failing case, which it now has.
+
+**The strain verdict** (branch `wp2004-strain-verdict`, one commit and its fix). `detected` asks a ΔBIC of 10 with Hamilton's test in
+place of an r² of 0.5, a ratio of 1.3 and six reflections, as the texture screen does. The blind checker sent it to Yue under
+the trigger of 2026-11-16. The judge read no trigger, since no action or warning reads the field. The stricter reading stands.
+**It is the strain part of `wp2004-report-rows-rest`**, with one change: the scatter the evidence is read against is never under the
+pattern's own noise. So that branch owes only its impurity part, which `wp2004-peak-list-ruled` lands.
+
+**Gates**: GATES_HERE
 
 ### 2026-12-24 (third) — the clash table: which statements of a report read one misfit (ghostshift runner, branch `wp2004-clash-table`)
 

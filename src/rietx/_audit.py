@@ -9740,9 +9740,10 @@ ROWS: tuple[Row, ...] = (
                   "With no floor the zero or the displacement is named as the partner of U, X and Y "
                   "on five of the eight standards of rietx compare, at loadings of 0.006 and under. "
                   "The partners it does name there load 0.34 or more, so 0.015 and 0.15 name the "
-                  "same ones. The cell deliverable prints the same rows at 0.015. Fails: at 0.15 "
-                  "it would lose three on fluorapatite (the zero, U and V), whose cell edges load 0.06 to "
-                  "0.13. Development data (Windows, 2026-12-24, WP-2004). "
+                  "same ones. The cell deliverable prints the same rows at 0.015, held by no test. Fails: a held "
+                  "column whose cell loadings all fall under the floor leaves that printout with its r2, "
+                  "and stays in Identifiability.exchangeability. Fluorapatite's smallest listed cell loading is 0.06, and at "
+                  "0.15 it would lose three rows (the zero, U and V). Development data (Windows, 2026-12-24, WP-2004). "
                   "tests/test_fitreport_layers.py::"
                   "test_the_exchange_floor_names_no_partner_that_supplies_nothing"),
         grounds=("Reports only, and no refiner would call a column that supplies nothing a "
@@ -9762,10 +9763,10 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.optimize.identifiability.SOFT_MODE_MIN_LOADING", "constant", tier=3, value=0.1,
         evidence=("ours: a component holding under 1 % of a unit eigenvector is not listed, and "
                   "1 - sum of squares says how much was left out in all, at most 0.03 over the "
-                  "three softest modes of each of the eight standards of rietx compare. It decides one "
+                  "three softest modes of each of the eight standards of rietx compare and of 145 joint fits. It decides one "
                   "thing more: RefinementResult.for_pattern keeps a mode by its listed paths, so a "
                   "pattern's view leaves out a mode in which its own and the shared paths each hold "
-                  "under 1 %. On 145 joint fits of 2 to 5 patterns (this suite's own, mostly synthetic LaB6) some view "
+                  "under 1 %. On those joint fits, of 2 to 5 patterns (this suite's own, mostly synthetic LaB6) some view "
                   "leaves out a mode in 129, and with no floor in none, since rounding couples every "
                   "path. At 0.03 the views keep more modes in 8 of the 145, and at 0.3 fewer in 3. "
                   "Fails: a mode with every component under the floor, which takes over 100 free "
@@ -11627,8 +11628,8 @@ ROWS: tuple[Row, ...] = (
                   "a width (STRAIN_WIDTH_SIGMA) lose 14 of 350 ratios, and six rows count Y in, three of "
                   "which read a planted 4 at 1.6 to 2.3 instead of 3.4 to 3.7. Development data (Windows, 2026-12-24, WP-2004). "
                   "tests/test_strain_arm_planted.py::test_the_naming_floor_moves_no_verdict"),
-        grounds=("Reports only: it picks what is named, and the directions, the ratio and "
-                 "instrument_y_included are on the record. Dissent: a refiner who wants the "
+        grounds=("Reports only: it picks what is named and, through Y, which widths are read. The "
+                 "directions, the ratio and instrument_y_included are on the record. Dissent: a refiner who wants the "
                  "extremes over every allowed direction refines the block and draws its strain "
                  "surface."),
         approved="2026-12-24", approved_by="checked"),
