@@ -4070,6 +4070,15 @@ class Refinement:
             tree, node.id if fit is None else fit.id, data,
             esds=None if fit is None else "all" if covariance else "recorded")
         result.node_id = node.id
+        # a step with no recorded esd had none to lose
+        result._derived_esds_lost = (
+            fit is not None and covariance and bool(fit.metrics.stderr)
+            and (measured is None or bool(measured.withheld)))
+        if result._derived_esds_lost and result.qpa is not None and any(
+                q.weight_fraction_stderr is None for q in result.qpa.phases):
+            result.qpa.esd_basis = (
+                "a blank or absent esd is not known. The fit's correlations could "
+                "not be computed again at this step of the history")
         recorded = None if fit is None else fit.metrics.statistics
         fits_step = fit is not None and _fits_the_step(fit, model)
         filed = result.statistics
@@ -4091,8 +4100,7 @@ class Refinement:
             # its regions as they were: a project changes the list in place
             "drawn_on": data.model_copy(
                 update={"excluded_regions": list(data.excluded_regions)}),
-            # every esd of the step was found again, or nobody has looked yet
-            "esds_whole": measured is not None and not measured.withheld,
+            # its esds of several parameters have not been looked for yet
             "esds_due": fit is not None and not covariance}
 
     def _take_answer(self, drawn: tuple) -> None:
@@ -4137,7 +4145,7 @@ class Refinement:
                 and self.history._fit_behind(self._head_id or "head") is not None:
             data = self._fit_pattern
             self._recompute_answer(data)
-            if (why := self._cannot_write(esds=False)) is not None:
+            if (why := self._cannot_write()) is not None:
                 self._invalidate_fit()
                 raise RuntimeError(why)
             # a caller here holds one set of numbers, the ones a file states
@@ -4153,32 +4161,28 @@ class Refinement:
         if (why := self._cannot_write()) is not None:
             raise RuntimeError(why)
 
-    def _cannot_write(self, *, esds: bool = True) -> str | None:
+    def _cannot_write(self) -> str | None:
         """Why no file may state the answer on hand, or ``None`` (WP-1990).
 
         The one gate of every file built from a result, here and in the window.
         A fit's own answer passes.  One computed again from a step passes where
-        a fit gave the step's values, it was drawn on the channels that fit
-        counted, and, for a file that states them, every esd was found again.
-        A file must not state a number the step did not have.
+        a fit gave the step's values and it was drawn on the channels that fit
+        counted: a file must not state a number the step did not have.  An esd
+        that was not found again stops no file.  It is absent there, and the
+        file says it is not known (``RefinementResult._derived_esds_lost``).
         """
         answer = self._answer or {}
         if not answer.get("from_node"):
             return None
         step = f"step {self.result_.node_id}"
-        again = ("refine from it. That adds a step, and values may move slightly")
         if not answer["fitted"]:
             return (f"{step} was never fitted: its curve is calculated at its "
                     "values. Refine from it first")
         if not answer["fits_step"]:
             return (f"{step} was fitted over other points than this project fits "
                     "now, so its Rwp is not this curve's. The excluded regions "
-                    f"have probably changed since: put them back, or {again}")
-        if esds and not (answer["esds_whole"] or answer["esds_due"]):
-            return (f"{step} keeps each parameter's esd and not their "
-                    "correlations, which could not be computed again here, so the "
-                    "esds of volumes, distances and weight fractions would be "
-                    f"missing. To write this file, {again}")
+                    "have probably changed since: put them back, or refine from "
+                    "it. That adds a step, and values may move slightly")
         return None
 
     def _file_result(self) -> RefinementResult:

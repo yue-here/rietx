@@ -259,14 +259,15 @@ _EXPORT_MODEL_ONLY = frozenset({"instrument_profile", "script"}) | _EXPORT_FOREI
 #: the history.  Every other export of a fit asks ``Refinement._cannot_write``.
 _EXPORT_AT_A_STEP = frozenset({"reflections"})
 
-#: Exports of a fit that state an esd of several parameters (a cell volume, a
-#: distance, a weight fraction), beside the HTML report, which states none.
-_EXPORT_STATES_ESDS = frozenset({"cif", "qpa", "result_json"})
-
 #: Exports of the last **series** answer rather than of a fit (WP-2243 task 12).
 #: A series runs beside the project's own fit, so its gate is a completed
 #: series.  The project's result plays no part in it.
 _EXPORT_SERIES = frozenset({"series_table"})
+
+#: Every other kind states a fit's numbers, and one gate serves them all
+#: (:meth:`GuiSession._unwritable`).
+_EXPORT_OF_A_FIT = (frozenset(EXPORT_DEFAULTS) - _EXPORT_MODEL_ONLY
+                    - _EXPORT_AT_A_STEP - _EXPORT_SERIES)
 
 #: The series coordinates a file's header can supply: each
 #: ``PatternData.metadata`` key a reader records
@@ -5091,9 +5092,9 @@ class GuiSession:
         how = self._how
         payload["how"] = how[1] if how is not None and how[0] is res else None
         payload["fitted"] = self._is_fit(res)
-        payload["unwritable"] = {
-            kind: why for kind in ("html", *sorted(_EXPORT_STATES_ESDS))
-            if (why := self._unwritable(kind, res)) is not None}
+        why = self._unwritable(res)
+        payload["unwritable"] = ({} if why is None else
+                                 dict.fromkeys(sorted(_EXPORT_OF_A_FIT), why))
         payload["esds_due"] = bool(
             (self._need_project().refinement._answer or {}).get("esds_due"))
         # read through x(): a result with no curve, or a bank's, holds None
@@ -5124,13 +5125,13 @@ class GuiSession:
         tree = self._need_project().history
         return res.node_id is None or tree._fit_behind(res.node_id) is not None
 
-    def _unwritable(self, kind: str, res) -> str | None:
-        """Why no file of ``kind`` may state ``res``, or ``None``: the
-        package's own gate (``Refinement._cannot_write``)."""
+    def _unwritable(self, res) -> str | None:
+        """Why no file may state ``res`` as a fit's, or ``None``: the package's
+        own gate (``Refinement._cannot_write``)."""
         ref = self._need_project().refinement
         if ref.result_ is not res:
             return "the step on screen has changed. Try again"
-        why = ref._cannot_write(esds=kind in _EXPORT_STATES_ESDS)
+        why = ref._cannot_write()
         return None if why is None else why[0].upper() + why[1:]
 
     def result_whole(self, query: dict) -> dict:
@@ -6242,8 +6243,8 @@ class GuiSession:
             self._find_esds()
         if kind in _EXPORT_AT_A_STEP:
             self._need_result()
-        elif kind not in _EXPORT_MODEL_ONLY and kind not in _EXPORT_SERIES:
-            self._need_own_fit(kind)
+        elif kind in _EXPORT_OF_A_FIT:
+            self._need_own_fit()
         if kind == "script" and not isinstance(body.get("script"), str):
             raise GuiError("a script export carries the script's text as `script`",
                            where=["script"])
@@ -6500,11 +6501,11 @@ class GuiSession:
                            code="NO_RESULT", status=409)
         return result
 
-    def _need_own_fit(self, kind: str):
+    def _need_own_fit(self):
         """:meth:`_need_fit`, refused where the step cannot vouch for the file
         (:meth:`_unwritable`)."""
         result = self._need_fit()
-        why = self._unwritable(kind, result)
+        why = self._unwritable(result)
         if why is not None:
             raise GuiError(why, code="NO_RESULT", status=409)
         return result

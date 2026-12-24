@@ -4063,14 +4063,13 @@ def test_checkout_moves_the_working_state_and_branch_names_the_fork(
     assert client.post("/api/history/checkout", {"node_id": "n9999"})[0] == 404
 
 
-#: What each export states that a step drawn from the history can lack (WP-2406,
-#: WP-1990): esds of several parameters, an Rwp over the channels drawn, both, or
-#: ``None``.
+#: Whether each export states a fit's numbers, so that a step drawn from the
+#: history can fail to vouch for it (WP-2406, WP-1990).
 EXPORTS_OF_A_STEP = {
-    "cif": "both", "qpa": "both", "result_json": "both", "html": "rwp",
-    "reflections": None, "instrument_profile": None, "script": None,
-    "topas": None, "fullprof": None, "gsas2": None, "gsas": None,
-    "series_table": None,
+    "cif": True, "qpa": True, "result_json": True, "html": True,
+    "reflections": False, "instrument_profile": False, "script": False,
+    "topas": False, "fullprof": False, "gsas2": False, "gsas": False,
+    "series_table": False,
 }
 
 
@@ -4163,19 +4162,24 @@ def test_every_export_says_what_it_needs_of_a_step():
 
 @pytest.mark.parametrize("kind", sorted(EXPORTS_OF_A_STEP))
 def test_a_step_drawn_from_the_history_writes_only_what_it_can_support(exports_at, kind):
-    """A fit writes every file.  Its step drawn again refuses the ones that state
-    esds or an Rwp it cannot vouch for, and a step no fit gave refuses the same."""
+    """A fit writes every file.  Its step drawn over other channels refuses the
+    ones that state its numbers, and a step no fit gave refuses the same.  An esd
+    that was not found again is said to be unknown, in the file."""
     assert exports_at["fit"][kind][0] == 200, exports_at["fit"][kind]
     states = EXPORTS_OF_A_STEP[kind]
     (esds, said), (other, channels), (unfitted, why) = (
         exports_at[at][kind] for at in ("no esds", "other channels", "edited"))
-    assert (esds == 409) == (states == "both"), said
-    assert (other == 409, unfitted == 409) == (states is not None,) * 2
-    if esds == 409:
-        assert "correlations" in said and "refine from it" in said
+    assert esds == 200, said
+    assert (other == 409, unfitted == 409) == (states,) * 2
+    if kind in ("cif", "qpa"):
+        words = " ".join(said.split())
+        assert "is not known" in words and "is not known" not in exports_at["fit"][kind][1]
+        if kind == "cif":
+            assert re.search(r"_cell_length_a \d+\.\d+\(\d+\)", words)
+            assert re.search(r"_cell_volume \d+\.\d+ ", words)
     elif kind in ("reflections", "html"):
         assert said == exports_at["fit"][kind][1]
-    if states is not None:
+    if states:
         assert "put them back, or refine from it" in channels
         assert "never fitted" in why
 

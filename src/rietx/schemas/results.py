@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any, ClassVar, Literal
 
 import numpy as np
-from pydantic import Field, model_validator
+from pydantic import Field, PrivateAttr, model_validator
 
 from .._about import DIST_NAME
 from ..purposes import PURPOSES
@@ -870,7 +870,9 @@ class QuantitativePhaseAnalysis(Base):
     #: taken with the background and every other parameter held drops the
     #: scales' correlations with them, which moves an esd by ×0.71 to ×1.15 in
     #: both directions (WP-1072).  ``None`` is not "measured": a fraction with
-    #: no esd carries ``weight_fraction_stderr`` ``None`` either way.
+    #: no esd carries ``weight_fraction_stderr`` ``None`` either way.  At a
+    #: step drawn from the history it says when an esd the fit had is not known
+    #: there (WP-1990).
     esd_basis: str | None = None
     #: The physical covariance of the scales the fractions were formed from
     #: (WP-2073, the follow-up on #1477), rows and columns in
@@ -3181,6 +3183,13 @@ class RefinementResult(Base):
     # Quantitative phase analysis (weight fractions); computed for Rietveld
     # fits, None for Le Bail (its scales are degenerate).
     qpa: QuantitativePhaseAnalysis | None = None
+
+    # A step of the history keeps each parameter's esd and not their
+    # correlations.  True where those could not all be computed again, so an
+    # ``stderr`` of ``None`` on a volume, a distance or a fraction may be one
+    # the fit had: a file states it as not known (WP-1990).  Private, since it
+    # is a fact of the drawing and no document stores a drawn result.
+    _derived_esds_lost: bool = PrivateAttr(default=False)
 
     # Structure-sensitive agreement indices, one row per phase (WP-1069) —
     # see :class:`PhaseAgreement`.  Empty outside Rietveld mode, where the
