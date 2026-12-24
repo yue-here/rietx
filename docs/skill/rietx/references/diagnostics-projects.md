@@ -19,8 +19,8 @@ A project reader emits its codes at *import*, into a list you pass in
 reader emits its own at the read (`read_recipe`, `Recipe.diagnostics`). If you
 do not pass a list the finding for a project import is still on the model —
 `model.coverage.reported`, `model.skipped_blocks`, `species_raw` — but nothing
-is raised. The two writers take the same list (`write_topas_inp(...,
-diagnostics=[])`) for the one `_SPECIES_WRITTEN_NEUTRAL` row each emits.
+is raised. The writers take the same list (`write_topas_inp(...,
+diagnostics=[])`).
 So the question a project reader answers is not "is my fit wrong"
 but **"is the model I just imported the model that file describes"**, asked
 before a fit; the recipe reader answers a related but distinct question
@@ -65,8 +65,8 @@ arrives by moving its row rather than by growing a reader.
 | `FULLPROF_LIMITS_NOT_APPLIED` | (info — same reader, same channel) Assume every `Nre` limit became a bound. The reader sets a limit as `min`/`max` only where FullProf's mapping holds (a cell entry rietx refines, a `Biso`, March `r`); one diagnostic per limit that did not map says why (a scale or occupancy, a coordinate or moment that refines through DOFs, no instrument or background built, `r` or `W` at 0, a multiplier other than +1, `IBOUND = 1`). The file's value is inside it. `rietx.io.projects.fullprof.limit_readings(model)` lists every limit's landing. Set a bound by hand where the parameter must stay inside it |
 | `FULLPROF_BINDING_LIMIT_NOT_APPLIED` | (warning — same reader, same channel) The same, but the file's value sits on (or past) the limit: FullProf clamps in least squares, so a value on the limit is a refinement that ended against it, and a value past it is one FullProf, rerun on the file, would hold at the limit. Either way the built parameter is free to leave. Hold it inside the limit, or compare the fits knowing they differ there |
 | `EXPORT_SETTING_CHANGED` | (warning — from a writer called with `strict=False`, which needs `diagnostics=[]`) Assume the file states the whole model. `where` names a setting written as its closest equivalent or left out. Set it in the other program before comparing its numbers |
-| `EXPORT_FIELD_NOT_WRITTEN` | (warning — from `write_fullprof_pcr` or `write_gsas_exp` at either `strict`: pass `diagnostics=[]`) The file leaves out what `where` names. Follow the suggestion first |
 | `EXPORT_NOT_READ_BACK` | (info — same writers, same channel) The other program computes the same pattern from the file; rietx's own reader of that format does not read it back (a partial occupancy as FullProf's `Occ`, dispersion off). Keep the rietx project as the record |
+| `EXPORT_FIELD_NOT_WRITTEN` | (warning — from `write_fullprof_pcr` or `write_gsas_exp` at either `strict`) The file leaves out what `where` names. Follow the suggestion first |
 | `FULLPROF_SPECIES_WRITTEN_NEUTRAL` | (warning — from the FullProf `.pcr` **writer**, X-ray files only: pass `write_fullprof_pcr(..., diagnostics=[])`) The `.pcr` twin of `TOPAS_SPECIES_WRITTEN_NEUTRAL`: the `Typ` is the neutral element (`FE` for `Fe+`). A neutron file keys b on the element for every ion, so it substitutes nothing and never fires |
 | `FULLPROF_RHOMBOHEDRAL_RESTATED` | (warning — same writer, same channel) Assume the phase was already in hexagonal axes. FullProf reads `R -3 c` as hexagonal whatever the cell says, so the file has the hexagonal cell of the same lattice, every cell edge and coordinate held and the scale divided by 9. Free what you mean to refine; the ties between the old parameters are not stated |
 | `FULLPROF_LIMITS_NOT_WRITTEN` | (info — same writer, same channel) Assume every bound reached the file. A free cell entry's or `Biso`'s two-sided bound becomes an `Nre` limit; this names one that could not (held, one-sided, a cell entry the space group ties or fixes, or a rhombohedral cell restated). Read back, that parameter is unbounded |
