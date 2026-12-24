@@ -10,15 +10,18 @@ with the occupancy unchanged: 10 O per cell in place of 12, χ²_red 23 and
 O1 Biso -1.6 on noise-free data.
 """
 import dataclasses
+import warnings
 from pathlib import Path
 
 import numpy as np
 import pytest
 
 import rietx as rx
+from rietx.gui.session import GuiSession
 from rietx.model.forward import WINDOW_MIN_DEG, compile_model, orbit_split_of
 from rietx.refine import _multiplicity_kept_diagnostics
 from rietx.schemas.plan import CLOSING_WINDOW_TOL
+from rietx.strategy.parameter_interval import _named_here
 from rietx.viz.plots import plot_result
 
 P = rx.Parameter
@@ -468,17 +471,21 @@ def test_a_collapse_leaves_the_same_directions_free(truth, freed, kept):
 
 
 def test_a_support_hold_is_kept_under_the_models_names(truth, monkeypatch):
-    """The next call lifts the last stage's hold on a table of its own."""
-    record = rx.Refinement._record_free_paths
+    """The next call lifts the last stage's hold on a table of its own.  A
+    profile's refits keep it held, by the hold's rule."""
+    run = rx.Refinement._run_stage
 
-    def holding(self, table):
+    def holding(self, *args, **kw):
+        out = run(self, *args, **kw)
         self._held = [DOF + "2"]
-        record(self, table)
+        return out
 
-    monkeypatch.setattr(rx.Refinement, "_record_free_paths", holding)
-    ref, _, _ = _named_fit(truth, rx.Stage("y", ["phases.*.scale", DOF + "1"]))
+    monkeypatch.setattr(rx.Refinement, "_run_stage", holding)
+    ref, res, _ = _named_fit(truth, rx.Stage("y", ["phases.*.scale", DOF + "1"]))
     assert ref._held == [DOF + "1"]                 # z, on the mirror
     assert _dofs(ref._free_paths) == ["1"]
+    res.stages[-1].held = [DOF + "2"]
+    assert _named_here(ref, res, "phases.0.scale") == ("phases.0.scale", [DOF + "1"])
 
 
 def test_a_recorded_stage_names_what_its_parent_names(truth):
@@ -500,6 +507,42 @@ def test_a_recorded_stage_names_what_its_parent_names(truth):
     ref.checkout(root)
     res = ref.cherry_pick(z, truth)                 # z, onto the general site
     assert _dofs(p.path for p in res.parameters) == ["2"]
+
+
+def test_a_cherry_pick_reads_the_atoms_numbers_first(truth):
+    """An atom added ahead of the site renumbers every path on it, and an atom
+    removed takes its paths with it."""
+    ref, _, _ = _named_fit(truth, rx.Stage(
+        "xy", ["phases.*.scale", DOF + "0", DOF + "1", "phases.0.atoms.0.biso"]))
+    node, (phase,) = ref.history.head, ref.structure.phases
+    a, bs, o1, o2 = phase.atoms
+
+    def atoms(*kept):
+        ref.checkout(node)
+        ref.edit(structure=rx.Structure(phases=[phase.model_copy(
+            update={"atoms": [x.model_copy(deep=True) for x in kept]})]))
+        with warnings.catch_warnings(record=True) as said:
+            warnings.simplefilter("always")
+            ref.cherry_pick(node, truth)
+        return ref.history[ref.history.head].action.turn_on, [
+            str(w.message) for w in said if "does not have" in str(w.message)]
+
+    new = a.model_copy(update={"label": "New"})
+    assert atoms(new, a, bs, o1, o2) == (
+        ["phases.*.scale", "phases.0.atoms.3.dof.0", "phases.0.atoms.1.biso"], [])
+    turn_on, (said,) = atoms(bs, o1, o2)
+    assert turn_on == ["phases.*.scale", "phases.0.atoms.1.dof.0"]
+    assert "phases.0.atoms.0.biso" in said
+
+
+def test_the_plan_panel_reads_a_stage_after_a_collapse(truth):
+    """The window matches a node to its plan stage by the paths both name."""
+    stages = [rx.Stage("y", ["phases.*.scale", DOF + "1"]), rx.Stage("z", [DOF + "2"])]
+    ref, _, _ = _named_fit(truth, *stages)
+    tree = ref.history
+    assert None not in GuiSession._aligned_rwp(tree, tree.head, stages)
+    other = [stages[0], rx.Stage("z", [DOF + "0"])]
+    assert GuiSession._aligned_rwp(tree, tree.head, other)[1] is None
 
 
 def test_an_interval_is_the_named_directions(truth):

@@ -7236,8 +7236,25 @@ class Refinement:
         if node.parents:
             moves = numbering_moves(tree[node.parents[0]].state.structure,
                                     self.structure)
-            if moves:
+            if moves or moves.atoms:
                 action = action.model_copy(deep=True)
+                if moves.atoms:
+                    # an atom added or removed since gives its neighbours other
+                    # numbers, read first and once for the whole action, as
+                    # ``_carry_twin_moves`` reads the registers (#1264)
+                    named = [*action.turn_on, *action.turn_off]
+                    gone = [p for p in named if moves.renumber(p) is None]
+                    for field in ("turn_on", "turn_off"):
+                        setattr(action, field, [
+                            new for p in getattr(action, field)
+                            if (new := moves.renumber(p)) is not None])
+                    if gone:
+                        warnings.warn(
+                            f"{node.id} names {len(gone)} path(s) on an atom or "
+                            f"phase this model does not have, and they were "
+                            f"dropped: {_name_paths(gone)}.",
+                            UserWarning, stacklevel=2)
+                    moves = moves.in_new_numbering()
                 for site, notes in carry_action_constraints(action, moves).items():
                     self._say_on_site(site, notes, self._twin_findings)
         return self.run_stage(data, _recorded_stage(action, "cherry-pick"),
@@ -7303,6 +7320,21 @@ class Refinement:
         if wanted:
             table.set_vary(wanted, True)
         return table
+
+    def _write_back_stage(self, table: ParameterTable) -> None:
+        """Write a solved stage's values back, and carry its free set forward.
+
+        ``_held`` keeps ``table``'s names through both.  :meth:`_write_back`
+        carries it with the other registers, which is right for a table built
+        from the models as they stand, but here the free set and the next
+        stage's lift read it against ``table``, and the end of the call puts
+        it in the models' numbering (:meth:`_in_model_numbering`).  Carried
+        here too, a held z read as y and was dropped (WP-2418).
+        """
+        held = list(self._held)
+        self._write_back(table)
+        self._held = held
+        self._record_free_paths(table)
 
     def _record_free_paths(self, table: ParameterTable) -> None:
         """Carry the **declared** free set forward — the current hold included.
@@ -9185,8 +9217,7 @@ class Refinement:
                 raise
 
             assert model is not None and outcome is not None
-            self._write_back(table)
-            self._record_free_paths(table)
+            self._write_back_stage(table)
             # after the last stage alone: between stages the hold is lifted on
             # this same table, by its own names
             self._held = self._in_model_numbering(table, self._held)
@@ -9570,8 +9601,7 @@ class Refinement:
                 # live monitoring (viz.live.LiveSession): rewrite the snapshot
                 sink.write_snapshot(model, table, outcome, stage.name)
             if tree is not None:
-                self._write_back(table)
-                self._record_free_paths(table)
+                self._write_back_stage(table)
                 action = NodeAction(
                     kind="stage", name=stage.name, turn_on=list(stage.turn_on),
                     turn_off=list(stage.turn_off),
@@ -9932,8 +9962,7 @@ class Refinement:
                 diagnostics.append(stop_diag)
 
             self._model = model
-            self._write_back(table)
-            self._record_free_paths(table)
+            self._write_back_stage(table)
             self._held = self._in_model_numbering(table, self._held)
 
             stage_result = StageResult(

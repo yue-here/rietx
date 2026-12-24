@@ -77,7 +77,7 @@ import math
 import re
 
 from .._writer import ProjectInUseError
-from ..crystallography.twins import numbering_moves
+from ..crystallography.twins import carry_constraints, numbering_moves
 from ..optimize.cancel import RefinementCancelled
 from ..schemas.interval import (
     PARAMETER_INTERVAL_BRACKET_GROWTH,
@@ -235,7 +235,9 @@ def _named_here(refinement, result, path: str) -> tuple[str | None, list[str]]:
     The result's rows keep the site DOF numbering the fit started with, and a
     refit's table is numbered from where the fit ended.  On a site that landed
     on a mirror the result's ``dof.1`` is y and the refit's is z (WP-2418).
-    ``None`` for a direction the site no longer has on its own.
+    ``None`` for a direction the site no longer has on its own.  A held row is
+    carried as a hold, so one the position couples with a free direction stays
+    held in every refit.
     """
     held = list(result.stages[-1].held) if result.stages else []
     live = refinement._answer_covariance
@@ -243,7 +245,7 @@ def _named_here(refinement, result, path: str) -> tuple[str | None, list[str]]:
         return path, held
     moves = numbering_moves(live[1].numbered_from, refinement.structure)
     return (moves[path].path if path in moves else path,
-            refinement._in_model_numbering(live[1], held))
+            carry_constraints(moves, holds=held)[0])
 
 
 def _bounded_end(result, row, lo: float, hi: float) -> tuple[int, float] | None:
