@@ -47,6 +47,7 @@ Two parameters of the same unresolved direction keep the solver's ρ, which is n
 A Pawley fit's matrix is the solver's own, so a ρ against an unresolved direction is set by rounding there.
 
 The matrix is on the result only: a history node does not carry it, because 300 parameters make 45 150 numbers.
+Its size grows with the square of the parameter count: over 1000 parameters it takes 0.3 s to build and adds 10 MB to the result's JSON (random numbers, macOS arm64), which a joint fit of some hundred patterns reaches.
 
 A joint fit carries the matrix of the joint solve, with each pattern's own rows spelled `pattern.<h>.`, as in `pattern.1.instrument.zero_shift`, and the shared rows as a single fit spells them.
 `RefinementResult.for_pattern` gives its view the block over that pattern's own rows and the shared ones, spelled as the view's `parameters` are.

@@ -1011,16 +1011,25 @@ def test_a_joint_fit_of_one_pattern_twice_is_the_single_fit():
 
 
 @pytest.mark.parametrize("layout", ["dense", "blocked"])
-def test_a_joint_correlation_matrix_reads_the_rows_a_restraint_adds(layout):
+def test_a_joint_correlation_matrix_reads_the_rows_a_restraint_adds(layout, monkeypatch):
     """Gaussian size, Gaussian strain and W are one flat direction of any
     pattern (1/cos²θ = 1 + tan²θ), which restraints on the first two settle.
     A single fit's covariance holds the restraint rows, so each of its pairs is
     a number.  The joint fit resolved its matrix on the data rows alone and
     blanked every pair of the triple that its own covariance determined
     (WP-1990, #1475).  One pattern twice at weight ½ is the single fit, so the
-    shared rows' correlations are the single fit's too."""
-    from rietx.optimize import blocked
+    shared rows' correlations are the single fit's too, and so is the softest
+    mode, which read as flat on the data rows alone."""
+    from rietx.optimize import blocked, statistics
 
+    counts = []
+    count = statistics.error_columns
+
+    def counted(live, col_maps=None):
+        counts.append(count(live, col_maps))
+        return counts[-1]
+
+    monkeypatch.setattr(statistics, "error_columns", counted)
     pattern = synthesize_rutile()
     size, strain = "phases.0.gauss_size", "phases.0.gauss_strain"
     plan = RefinementPlan(stages=[Stage("widths", [
@@ -1049,6 +1058,14 @@ def test_a_joint_correlation_matrix_reads_the_rows_a_restraint_adds(layout):
     assert None not in both.lower
     # measured 2026-12-23, macOS arm64: 1.3e-8 apart (dense), 2.6e-8 (blocked)
     assert both.rho(size, strain) == pytest.approx(one.rho(size, strain), abs=1e-6)
+    # the resolution cut counts the shared columns and one pattern's own, not
+    # both patterns', whichever layout the solve took (#1475, round 4)
+    assert len(both.paths) > len(one.paths)
+    assert counts[-1] == len(one.paths)
+    # 3.4e-5 in both, against 6e-13 on the data rows (2026-12-24, macOS arm64)
+    soft, joint_soft = (r.identifiability.soft_modes[0].eigenvalue for r in (single, joint))
+    assert soft > 1e-6
+    assert joint_soft == pytest.approx(soft, rel=1e-3)
 
 
 def test_a_joint_stage_weights_its_restraints_by_its_cw():

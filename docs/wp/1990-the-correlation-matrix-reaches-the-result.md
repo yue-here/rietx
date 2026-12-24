@@ -163,6 +163,31 @@ disagree.
 
 ## Handover log
 
+- **2026-12-24** (review round 4 of PR #1475) — a joint fit of many patterns
+  keeps the correlations its data determine: the test for "the data cannot
+  resolve this" no longer gets looser with every pattern added.
+
+  *Done.* (1) `statistics.error_columns` gives the *n* of
+  `resolved_correlation`'s cut: the shared columns plus the largest single
+  pattern's own, from the joint table's column maps in both layouts. Two
+  patterns' own columns never share a row (each pattern's data, penalty and
+  restraint rows are written on its own map, and a shared restraint is held
+  once, on shared columns), so that count bounds the error; the maintainer
+  proposed it. A single fit is unchanged. (2) A joint fit's soft modes read
+  every row, as a single fit's do. (3) `JointRefinement.report`'s docstring no
+  longer says the report carries the matrix.
+
+  *Measured* (macOS arm64). Brucite's closing Jacobian repeated as the blocks
+  of a joint one, the three Biso shared: at 40 patterns (763 free) the old
+  count blanked 81 002 of 181 503 pairs, the new one none, and the flat
+  width triple of every pattern stays blank. This is a constructed Jacobian; no
+  40-pattern fit was run. Restrained rutile, softest joint mode: 6.0e-13
+  before, 3.43e-5 after, the single fit's value.
+
+  *Open.* The Pawley matrix, as below: its own pull request, with the
+  `HIGH_CORRELATION` rows before and after on brucite and the pairs inside one
+  discarded direction blanked.
+
 - **2026-12-23** (our own review before the merge, PR #1475) — a joint fit
   with a soft restraint now reports the correlations the restraint settles,
   and a parameter the data never see is left blank instead of reading as
