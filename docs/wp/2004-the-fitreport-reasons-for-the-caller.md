@@ -348,7 +348,7 @@ split) and the version bump's diff.
 
 ## Handover log
 
-### 2026-12-24 (fifth, while batching, ghostshift runner) — the strain screen's second stop was too loose
+### 2026-12-24 (fifth, while batching, ghostshift runner) — the strain screen's second stop is looser than its row said
 
 `r2` is the share of a pattern's width misfit that one anisotropic strain explains. The screen stops the fit
 under its divisor once one more step is predicted to gain little (`_GAIN_SHARE`). The row said that held r2
@@ -357,14 +357,19 @@ to 0.005 of itself. It does not, because the last step's gain is not all that is
 
 | `_GAIN_SHARE` | r2 too high by at most | fits over 0.01 | `detected` changed | trial patterns drawn |
 |---|---|---|---|---|
-| 0.005, as merged in PR #2612 | 0.060 | 16 | 0 | 2 104 |
+| **0.005**, as merged in PR #2612 | 0.060 | 16 | 0 | 2 104 |
 | 0.002 | 0.060 | 13 | 0 | 2 328 |
-| **0.0005** | 0.020 | 5 | 0 | 2 667 |
+| 0.0005 | 0.020 | 5 | 0 | 2 667 |
 | 0, no such stop | the reference | the reference | the reference | 3 457 |
 
 142 fits: the eight standards, 24 patterns made from four of them, 110 simulated of LaMnO₃, fluorapatite and
-acridine. Development data, Windows. **Settled by Claude under *Arithmetic accuracy*:** 0.0005. The alternative
-was to keep 0.005 and correct the row, since no verdict moved.
+acridine. Development data, Windows. The row now says this. The value stays for the moment.
+
+**To do: `_GAIN_SHARE` to 0.0005.** Claude's pick under *Arithmetic accuracy*, since r2 is read to two decimals. It was
+built and taken back on the same day: `tests/audit_delta.py` passes a changed number only on an approval dated after
+the last one, which is 2026-12-24 too. So it can land from 2026-12-25 with a new date, a line in
+`docs/contracts/report-thresholds.md` (r2 can fall by up to 0.054) and a run of the slow strain rows. No `detected` moved
+on the 142.
 
 **Open: the other stop on acridine.** `_GAIN_TOL` ends both width fits. On 26 simulated acridine patterns r2 reads up to
 0.067 higher than with both stops 100 times tighter. 23 of those tighter fits reach the cap of 100 steps

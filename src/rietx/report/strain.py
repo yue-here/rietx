@@ -128,10 +128,10 @@ _QUOTABLE_WEIGHT_FRAC = 0.01
 _GAIN_TOL = 0.1
 
 #: The same, for the fit whose fall in χ² is only ``r2``'s divisor, as a share
-#: of that fall.  It is what one more step is predicted to gain and no bound on
-#: what is left, so it sits ten times under half of ``r2``'s second decimal: at
-#: 0.005 a slow solve left ``r2`` up to 0.060 high, and here up to 0.02.
-_GAIN_SHARE = 0.0005
+#: of that fall: half of ``r2``'s second decimal.  It is what one more step is
+#: predicted to gain and no bound on what is left: a slow solve leaves ``r2`` up
+#: to 0.060 high, and at 0.0005 it would be 0.020 (WP-2004).
+_GAIN_SHARE = 0.005
 
 #: Steps one solve may take before the row reads ``settled=False``.  A runaway
 #: guard, never the stop.

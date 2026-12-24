@@ -11643,22 +11643,23 @@ ROWS: tuple[Row, ...] = (
                  "Dissent: a refiner who wants the widths themselves settled refines a Stephens "
                  "block, whose stop this is not."),
         approved="2026-12-24", approved_by="checked"),
-    Row("rietx.report.strain._GAIN_SHARE", "constant", tier=3, value=0.0005,
-        evidence=("ours, a numerical setting: r2 is read to two decimals, and half of the second "
-                  "is 0.005. The stop reads what one more step is predicted to gain, so it aims at "
-                  "that error and does not bound it, and the value is ten times smaller. "
+    Row("rietx.report.strain._GAIN_SHARE", "constant", tier=3, value=0.005,
+        evidence=("ours, a numerical setting: half of the second decimal r2 is read to. It stops the "
+                  "one fit whose fall in chi2 is only r2's divisor. The stop reads what one more "
+                  "step is predicted to gain, so it aims at that error and does not bound it. "
                   "Against no such stop, on 142 fits (the 8 standards of rietx compare, 24 patterns "
                   "made from four of them, and 110 simulated ones of LaMnO3, fluorapatite and "
-                  "acridine), r2 is at most 0.02 high, over 0.01 on 5, and no "
-                  "`detected` changes. At 0.005 it was up to 0.060 high and over 0.01 on 16. "
-                  "It costs a quarter more trial patterns than 0.005, and no stop costs 64 % more. "
+                  "acridine), r2 is up to 0.060 high, over 0.01 on 16, all of them made or "
+                  "simulated, and no `detected` changes. No stop draws 64 % more trial patterns. "
                   "Fails: a solve that gains slowly stops early and r2 reads high, so a phase "
-                  "within 0.02 of STRAIN_MIN_R2 can change its verdict, and _GAIN_TOL's stop adds to it. Development data (Windows, "
-                  "2026-12-24, WP-2004). The test holds both stops on CPD brucite: "
-                  "tests/test_strain_arm_planted.py::"
+                  "within 0.06 of STRAIN_MIN_R2 can change its verdict, and _GAIN_TOL's stop adds "
+                  "to it. At 0.0005 it is 0.020 high at most, for 27 % more trial patterns (WP-2004 "
+                  "holds the change). Development data (Windows, 2026-12-24, WP-2004). The test "
+                  "holds both stops on CPD brucite: tests/test_strain_arm_planted.py::"
                   "test_the_verdict_does_not_depend_on_the_stop"),
-        grounds=("Arithmetic accuracy (DESIGN-RULES Rule 5), as for _GAIN_TOL. It moves no fitted "
-                 "value. Dissenter: none found."),
+        grounds=("Arithmetic accuracy (DESIGN-RULES Rule 5): the verdict holds on every fit read, "
+                 "and the share is read more finely than this holds it on slow solves. It moves no "
+                 "fitted value. Dissenter: none found."),
         approved="2026-12-24", approved_by="checked"),
     Row("rietx.report.strain._MAX_STEPS", "constant", tier=3, value=100,
         evidence=("ours, a runaway guard: the most steps a width fit took was 18 over the 28 "
