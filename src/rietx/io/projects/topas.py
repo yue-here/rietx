@@ -408,8 +408,8 @@ class TopasPhase:
     #: because no dependency here parses one, and the group then has to come
     #: from ``to_structure(magnetic_symmetry=...)``.
     mag_space_group: str | None = None
-    #: How the scale and each cell key were stated (name and equation), as
-    #: :attr:`TopasSite.stated`.
+    #: How the scale, ``weight_percent`` and each cell key were stated (name and
+    #: equation), as :attr:`TopasSite.stated`.
     stated: dict = field(default_factory=dict)
 
 
@@ -2694,6 +2694,25 @@ _EVALUATES = ("it takes + - * / ^, parentheses, Pi and Ln, Exp, Sqrt, Sin, Cos, 
               "Tan, ArcTan and Abs")
 
 
+def _rests_on_request(read: _Read | None, symbols: dict[str, float]) -> bool:
+    """Whether ``read`` has no value and a ``: 0`` stands after its equation, or
+    after that of a parameter with no value which it reaches."""
+    if read is None or read.value is not None:
+        return False
+    if read.asked:
+        return True
+    unresolved = getattr(symbols, "unresolved", {})
+    seen: set[str] = set()
+    stack = list(_named(read.expr or ""))
+    while stack:
+        if (name := stack.pop()) in unresolved and name not in seen:
+            if unresolved[name].asked:
+                return True
+            seen.add(name)
+            stack.extend(_named(unresolved[name].expr or ""))
+    return False
+
+
 def _why_unresolved(read: _Read | None, symbols: dict[str, float],
                     getters: dict[str, float] | None = None) -> str:
     """The sentences a refusal adds when a stated equation did not resolve:
@@ -2715,7 +2734,7 @@ def _why_unresolved(read: _Read | None, symbols: dict[str, float],
     undeclared: set[str] = set()
     cycles: list[list[str]] = []
     unevaluated: set[str] = set()
-    asked = read.asked
+    walked: set[str] = set()        # each declaration once, however often named
 
     def unknown_call(expr: str, m: re.Match) -> bool:
         """Whether ``m`` is a function, or cannot be told from one."""
@@ -2735,7 +2754,6 @@ def _why_unresolved(read: _Read | None, symbols: dict[str, float],
 
     def walk(expr: str, chain: list[str]) -> bool:
         """Whether ``expr`` reaches a missing name or a cycle."""
-        nonlocal asked
         found = False
         for m in _EQUATION_NAME.finditer(expr):
             name = m.group()
@@ -2748,9 +2766,10 @@ def _why_unresolved(read: _Read | None, symbols: dict[str, float],
                     cycles.append(cycle)
                 found = True
             elif name in unresolved:
-                asked = asked or unresolved[name].asked
-                if not walk(unresolved[name].expr, chain + [name]):
+                if name not in walked and not walk(unresolved[name].expr,
+                                                   chain + [name]):
                     unevaluated.add(name)
+                walked.add(name)
                 found = True
             else:
                 undeclared.add(name)
@@ -2781,7 +2800,7 @@ def _why_unresolved(read: _Read | None, symbols: dict[str, float],
     return ((f" Its equation '{stated}'" if ";" in stated else f" '{stated}'")
             + " does not resolve: " + "; ".join(parts) + "."
             + (" The 0 after an equation asks TOPAS to write the value there, "
-               "so it is no value." if asked else "")
+               "so it is no value." if _rests_on_request(read, symbols) else "")
             + " Write the value as a number in place of the equation, or remove "
               "the equation.")
 
@@ -3391,7 +3410,8 @@ def _emission_lines(active: str, masked: str,
     at all.
 
     ``refuse_request(keyword, read, line)`` is :func:`read_topas_inp`'s refusal
-    of an equation with a ``: 0`` after it and no value.
+    of an equation with no value and a ``: 0`` after it, or after that of a
+    parameter it names.
     """
     starts = [m.start() for m in re.finditer(r"\bla\b", masked)]
     lines = []
@@ -3707,10 +3727,11 @@ def _cell_reads(cell_scan: str, symbols: dict[str, float]
         for line in cell_scan.split("\n"):
             if re.search(rf"\b{key}\b", line):
                 read = _read(key, line, symbols)
-                # An edge whose equation has only a `: 0` is stated and has no
-                # value: it is kept as None, since a block that states a cell is
-                # one `to_structure` refuses to drop.
-                if read is not None and (read.value is not None or read.asked):
+                # An edge whose equation, or a parameter's behind it, has only a
+                # `: 0` is stated and has no value: it is kept as None, since a
+                # block that states a cell is one `to_structure` refuses to drop.
+                if read is not None and (read.value is not None
+                                         or _rests_on_request(read, symbols)):
                     out[key] = read.value
                     break
     return out
@@ -3720,7 +3741,8 @@ def _unsettled(said, phases) -> dict[str, list[str]]:
     """Each doubt a slot was read under, with the values it bears on."""
     out: dict[str, list[str]] = {sentence: [] for sentence in said}
     for phase in phases:
-        slots = [(f"phases.{phase.name}.{'scale' if k == 'scale' else f'cell.{k}'}", r)
+        slots = [(f"phases.{phase.name}."
+                  + (k if k in ("scale", "weight_percent") else f"cell.{k}"), r)
                  for k, r in phase.stated.items()]
         for i, site in enumerate(phase.sites):
             slots += [(f"phases.{phase.name}.sites.{i}.{k}", r)
@@ -3755,14 +3777,15 @@ def read_topas_inp(path: str | Path, *,
     (:func:`_symmetry_reproduces`). A value read from a parameter an
     ``existing_prm`` changes in a way this reader could not follow, or from one
     the file gives several values, appends one ``TOPAS_VALUE_UNSETTLED`` quoting
-    the statement. All of this happens whether or not a list is
+    the statement, as does a ``weight_percent`` with a bare ``: 0`` after an
+    equation this reader cannot evaluate, which is read as absent. All of this happens whether or not a list is
     passed — the model is the same — so ``diagnostics`` makes it *visible*, it
     does not change what is built.
 
     The channel is the **report** arm of "report or refuse, never drop", not a
     way to turn a refusal into a silent drop. A stated-but-unreadable key still
-    **refuses** here, a bare ``: 0`` after an equation being no value
-    (:func:`_read_tail`), and :func:`to_structure` still refuses to build a
+    **refuses** here where the model uses it, a bare ``: 0`` after an equation
+    being no value (:func:`_read_tail`), and :func:`to_structure` still refuses to build a
     ``Structure`` that omits a cell-bearing skipped block while other phases build
     (the weight fractions would no longer sum) — that refusal must hold whether
     or not a caller passed a list, so it is not routed through the channel.
@@ -3825,8 +3848,9 @@ def read_topas_inp(path: str | Path, *,
 
     def refuse_request(keyword: str, read: _Read | None, line: str) -> None:
         """Refuse an equation this reader cannot evaluate behind a bare ``: 0``,
-        for a keyword that reads as absent where nothing is written after it."""
-        if read is not None and read.value is None and read.asked:
+        its own or that of a parameter it names, for a keyword that reads as
+        absent where nothing is written after it."""
+        if _rests_on_request(read, symbols):
             raise TopasInpError(
                 f"{path}: cannot read {keyword} from line: {line!r} — the file "
                 f"states {keyword} and this reader could not resolve its "
@@ -4182,8 +4206,16 @@ def read_topas_inp(path: str | Path, *,
             if cread is not None and not _GET.search(cread.expr or ""):
                 phase.stated[key] = cread
         if read := _read("weight_percent", chunk, symbols):
-            refuse_request("weight_percent", read,
-                           _line_stating(chunk, "weight_percent", read))
+            if _rests_on_request(read, symbols):
+                # TOPAS's own answer, which nothing here builds from: absent and
+                # said, where a slot the model uses refuses.
+                read = replace(read, doubt=(
+                    f"`{_line_stating(chunk, 'weight_percent', read)}` states a "
+                    f"weight_percent that was read as no value, because this "
+                    f"reader cannot evaluate the equation and the 0 after it asks "
+                    f"TOPAS to write the value there",))
+                symbols.said.update(dict.fromkeys(read.doubt))
+            phase.stated["weight_percent"] = read
             phase.weight_percent = read.value
 
         # Sites are split token-wise, not per line (WP-1118): TOPAS is
@@ -4436,9 +4468,9 @@ def read_topas_inp(path: str | Path, *,
                 level="warning", code="TOPAS_VALUE_UNSETTLED",
                 message=f"{path}: {sentence}.",
                 suggestion="Run the file in TOPAS with `: 0` after the equation "
-                           "and read the output file, or replace the equation "
-                           "with its value as a number, which drops any tie it "
-                           "states.",
+                           "of each value named in `where` and read the output "
+                           "file, or write each value as a number in place of "
+                           "its equation or name, which drops any tie it states.",
                 where=where))
         for raw, (canonical, where) in species_rewrites.items():
             diagnostics.append(Diagnostic(

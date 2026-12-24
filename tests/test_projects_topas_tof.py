@@ -925,6 +925,33 @@ def test_a_dataset_reads_the_files_parameters_and_edits(
     assert said == []
 
 
+def test_a_request_is_not_answered_with_another_datasets_number(tmp_path):
+    """The second dataset's own `local` has no value, so its bank is refused and
+    is not read with the first dataset's 20."""
+    shape = _LAW_SHAPE.format(width="3 D_spacing").replace("!a0, 20", "!a0, = q;")
+    model = read_topas_inp(_inp(tmp_path, "prm k 2\n" + "".join(
+        _HEAD + f"\nlocal !q {q}\n" + _PHASE + shape
+        for q in ("20", "= If(k > 1, 3, 2);: 0"))))
+    first, second = model.tof_banks.values()
+    assert first.refused == [] and first.profile["alpha0"].value > 0
+    assert "it calls If, " in dict(second.refused)["TOF_Exponential"]
+
+
+@pytest.mark.parametrize("written", ["", ": 0"])
+def test_a_datasets_own_law_is_not_in_doubt(tmp_path, written):
+    """`w` is a number in one dataset and a law in the next, and each dataset
+    reads its own, so nothing is said of it."""
+    diags: list = []
+    model = read_topas_inp(_inp(tmp_path, "".join(
+        _HEAD + f"\nlocal !w {w}\n" + _PHASE + _LAW_SHAPE.format(width="w")
+        for w in ("5", f"= 3 D_spacing;{written}"))), diagnostics=diags)
+    assert "TOPAS_VALUE_UNSETTLED" not in [d.code for d in diags]
+    _, plain = _bank(tmp_path, phase=_PHASE + _LAW_SHAPE.format(width="3 D_spacing"))
+    second = list(model.tof_banks.values())[1]
+    assert second.refused == []
+    assert second.profile["sig1"].value == plain.profile["sig1"].value
+
+
 _ZERO_IS_NO_VALUE = "The 0 after an equation asks TOPAS to write the value there, so it is no value."
 
 

@@ -196,11 +196,13 @@ Neither is one that names a parameter edited further down.
 A `: 0` after an equation is no value.
 It asks TOPAS to write one there, and TOPAS replaces it at the next run (§ 2.9).
 Where the reader cannot evaluate the equation, it refuses the file and names the line, the equation and what stopped it.
-`TopasInpError` is raised at the read for an occupancy, B, a coordinate, a U<sup>ij</sup>, a moment, a cell, a scale, a `weight_percent` or an emission line.
+`TopasInpError` is raised at the read for an occupancy, B, a coordinate, an anisotropic displacement, a moment, a cell, a scale or an emission line.
 A profile, a radius or a time-of-flight term is refused by `to_instrument` or `to_tof_refinement`, and the structure still reads.
+A `weight_percent` is read as no value, because no rietx model is built from it.
 Run the file in TOPAS and read the output file, or write the value in place of the equation.
 
-A value resting on an edit left out, or on a parameter with several values, is still read, and [`TOPAS_VALUE_UNSETTLED`](diagnostics-projects.md#topas_value_unsettled) names it with the statement it came from.
+A value resting on an edit left out, or on a parameter with several values, is still read.
+In both cases, and for that `weight_percent`, [`TOPAS_VALUE_UNSETTLED`](diagnostics-projects.md#topas_value_unsettled) names the value and the statement it came from.
 
 ## TOPAS constraints as ties
 

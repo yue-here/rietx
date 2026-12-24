@@ -5150,7 +5150,8 @@ def _with_equation(slots, equation, written):
 
 
 @pytest.mark.parametrize("equation, why", _UNREADABLE)
-@pytest.mark.parametrize("slot", [s for s in _WRITTEN_SLOTS if s != "prm"] + ["la"])
+@pytest.mark.parametrize("slot", [s for s in _WRITTEN_SLOTS
+                                  if s not in ("prm", "weight_percent")] + ["la"])
 def test_a_request_the_reader_cannot_answer_refuses(tmp_path, slot, equation, why):
     """Yue, 2026-12-24: "Topas: refuse. Let the user remove/refactor it
     themselves". It read as 0 with a warning. Every keyword that takes the tail
@@ -5164,11 +5165,10 @@ def test_a_request_the_reader_cannot_answer_refuses(tmp_path, slot, equation, wh
     assert f"Its equation '= {equation};: 0' does not resolve: " in msg
     assert why in msg and msg.endswith(_ZERO_IS_NO_VALUE + " " + _REMEDY)
     plain = _with_equation(slots, equation, "")
-    if slot in ("la", "lo", "weight_percent"):
-        # these three read as absent with nothing after the equation
+    if slot in ("la", "lo"):
+        # these two read as absent with nothing after the equation
         model, said = _said(tmp_path, "prm k 1.7", **plain)
         assert model.wavelength in (None, 1.5) and said == []
-        assert model.phases[0].weight_percent is None
         return
     with pytest.raises(TopasInpError) as bare:
         _said(tmp_path, "prm k 1.7", **plain)
@@ -5189,6 +5189,37 @@ def test_a_request_behind_a_parameter_refuses_where_it_is_used(tmp_path, equatio
     assert model.phases[0].sites[1].beq == 0.4 and said == []
     model, said = _said(tmp_path, prms, b="beq = 2 p;: 0.62000")
     assert model.phases[0].sites[1].beq == 0.62 and said == []
+
+
+@pytest.mark.parametrize("keyword, cell", [
+    ("la", "a 3.9\n lam ymin_on_ymax 0.001 la = p; lo 1.5 lh 0.5"),
+    ("lo", "a 3.9\n lam ymin_on_ymax 0.001 la 1 lo = 2 p; lh 0.5")])
+@pytest.mark.parametrize("through", [False, True])
+def test_a_request_behind_a_parameter_is_never_read_as_absent(
+        tmp_path, keyword, cell, through):
+    """These two read as absent with nothing after the equation, so the
+    ``: 0`` is looked for on the parameter too, at any depth."""
+    prms = "prm k 1.7\nprm p = If(k > 1, 0.9, 0.8);: 0"
+    if through:
+        prms = prms.replace("prm p", "prm r") + "\nprm p = r;"
+    with pytest.raises(TopasInpError, match=f"cannot read {keyword} from line") as err:
+        _said(tmp_path, prms, cell=cell)
+    assert str(err.value).endswith(_ZERO_IS_NO_VALUE + " " + _REMEDY)
+    _, said = _said(tmp_path, prms.replace(": 0", ""), cell=cell)
+    assert said == []
+
+
+@pytest.mark.parametrize("prm, equation", [
+    ("", "If(k > 1, 90, 80);: 0"), ("prm p = If(k > 1, 90, 80);: 0", "p;")])
+def test_a_weight_percent_with_no_value_is_absent_and_said(tmp_path, prm, equation):
+    """No rietx model is built from ``weight_percent``, TOPAS's own answer, so
+    the file stays readable and the warning says why the number is missing."""
+    model, said = _said(tmp_path, f"prm k 1.7\n{prm}",
+                        cell=f"a 3.9 weight_percent = {equation}")
+    assert model.phases[0].weight_percent is None
+    (d,) = said
+    assert f"weight_percent = {equation}" in d.message and "no value" in d.message
+    assert d.where == [f"phases.{model.phases[0].name}.weight_percent"]
 
 
 @pytest.mark.parametrize("card, slot", [
@@ -5219,12 +5250,30 @@ def test_a_request_in_the_profile_refuses_the_instrument(tmp_path, card, slot, t
     assert equation in msg and _ZERO_IS_NO_VALUE + " " + _REMEDY in msg
 
 
-def test_a_skipped_block_keeps_the_edge_it_states(tmp_path):
+def test_a_reason_walks_each_declaration_once(tmp_path):
+    """Each parameter names the next twice, so a walk along every path would
+    take 2^200 steps, at the read, for a profile the structure does not use."""
+    from rietx.io.projects.topas import to_instrument
+
+    n = 200
+    chain = "\n".join(f"prm d{i} = d{i + 1} + d{i + 1};" for i in range(n))
+    model, _ = _said(tmp_path, f"prm k 1.7\n{chain}\nprm d{n} = If(k > 1, 3, 2);: 0\n"
+                     "TCHZ_Peak_Type(pku, d0, pkv, 0, !pkw, 0.003, !pkx, 0, pky, 0, "
+                     "!pkz, 0)")
+    assert model.phases[0].cell["a"] == 3.9
+    with pytest.raises(ValueError, match=f"d{n} is declared as .* it calls If, "):
+        to_instrument(model, rx.Instrument.bragg_brentano(radiation="CuKa"))
+
+
+@pytest.mark.parametrize("prm, edge", [
+    ("", "= If(k > 1, 4, 5);: 0"), ("prm p = If(k > 1, 4, 5);: 0\n", "= p;")])
+def test_a_skipped_block_keeps_the_edge_it_states(tmp_path, prm, edge):
     """A block with no ``space_group`` is not read as a phase, so its equation
     refuses nothing. The edge is still listed: a block that states a cell is one
     `to_structure` does not drop in silence."""
-    text = ("prm k 1.7\n" + _EQ_PHASE.format(cell="a 3.9", a="", b="", ox="0", occ="1")
-            + 'str\n  phase_name "Q"\n  a = If(k > 1, 4, 5);: 0\n')
+    text = ("prm k 1.7\n" + prm
+            + _EQ_PHASE.format(cell="a 3.9", a="", b="", ox="0", occ="1")
+            + f'str\n  phase_name "Q"\n  a {edge}\n')
     model = read_topas_inp(_inp(tmp_path, "skipped.inp", text))
     (block,) = model.skipped_blocks
     assert block.cell == {"a": None} and "carrying a cell (a)" in str(block)

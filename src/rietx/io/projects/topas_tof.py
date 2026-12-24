@@ -828,7 +828,13 @@ def _read_bank(k, constructs, span, bodies, in_file,
     for n in [n for n, r in span_reads.items() if afar & {n, *r.refs}
               and n in file_reads and n not in file_symbols.several]:
         del span_reads[n]
-    reads = {**file_reads, **span_reads}
+    # A `: 0` this dataset leaves unanswered is not another dataset's number:
+    # where the file gives the name several, the file's read is no read of it
+    # here.
+    reads = {**{n: r for n, r in file_reads.items()
+                if n not in file_symbols.several
+                or not (n in span_laws and span_laws[n].asked)},
+             **span_reads}
 
     def table():
         """Every parameter this dataset sees, its own declaration first."""
@@ -850,6 +856,7 @@ def _read_bank(k, constructs, span, bodies, in_file,
     for n in _topas._over_d_spacing(exprs):
         names[n] = exprs[n]
         own = span_symbols if n in span_reads or n in span_laws else file_symbols
+        names.doubts.pop(n, None)
         if n in own.several | own.edited and n in own.doubts:
             names.doubts[n] = own.doubts[n]
     # A declaration whose equation reaches `D_spacing` has no value until a

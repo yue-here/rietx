@@ -6358,12 +6358,15 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         title="A TOPAS value was read that may not be the one TOPAS uses",
         description=(
             "The message quotes the statement in the file and the number the reader "
-            "used. There are two causes. An `existing_prm` changes a parameter in a way "
+            "used. There are three causes. An `existing_prm` changes a parameter in a way "
             "the reader does not follow, such as inside a loop, so the change was left "
             "out. Or the file gives one parameter several values, as a `local` may have "
-            "one for each phase, and the reader used the first. Run the file in TOPAS with a `: 0` after the equation "
-            "and read the output file, where the value stands in place of the `0`. You can "
-            "also replace the equation with its value, which drops any tie it states."
+            "one for each phase, and the reader used the first. Or a `weight_percent` has a "
+            "bare `: 0` after an equation the reader cannot evaluate, and it was read as no "
+            "value. Run the file in TOPAS with a `: 0` after the equation of each value the "
+            "warning lists, and read the output file, where the value stands in place of the "
+            "`0`. You can also write the value as a number in place of its equation or name, "
+            "which drops any tie it states."
         ),
     ),
     "VARIABLE_NOT_FREED": HelpEntry(
