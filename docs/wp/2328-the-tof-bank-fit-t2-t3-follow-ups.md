@@ -1,6 +1,6 @@
 # WP-2328 — the time-of-flight bank fit's T-2/T-3 follow-ups: the size unit, and what the reviews left
 
-Milestone: unscheduled · Status: 🔄 2026-12-22 — a bank mixture's weight fractions are pinned (PR #2107); the post-fit verbs are PR #2135; the hump's stored unit waits on Yue; Layer 0 is Mike's PR #2253; the TOFSource refusals remain
+Milestone: unscheduled · Status: 🔄 2026-12-24 — a bank mixture's weight fractions are pinned (PR #2107); the post-fit verbs are PR #2135; the hump's stored unit waits on Yue; Layer 0 is Mike's PR #2253; the TOFSource refusals remain; the grid refusal's wording (#2173) is PR #2627
 Track: The specimen is not an angle, and the neutron follow-through
 Depends on: — (#1548, merged 2026-12-01: the bank fit these come from)
 Priority: P2 2026-12-24 — was P3: two silent wrong numbers on a path few fits run, a curve beside an excluded region (#2594) and a TOPAS width law read as a constant (#2587)
@@ -364,6 +364,14 @@ unit, and each other task is ticked or declined with its reason.
 
 ## Handover log
 
+- **2026-12-24** — ghostshift runner, PR #2627 (WP-1816's branch, own commit). The refusal of a
+  reflection list too large to hold no longer prints a wavelength and an angle that a
+  time-of-flight user never set, and it says how to get past it.
+  *Done.* The #2173 task, ticked. `symmetry._grid_reach` leaves the pair out at 2θ_max = 180°, where
+  d_min is λ/2 and the pair repeats it. `HKL_GRID_FIX` carries the causes and the narrower
+  range to all three refusals. A bank of a 30 Å cell reaching 0.19 Å is refused without
+  "λ=", and compiles once cropped (`tests/test_forward_tof.py`). *Open with Mike:* the wording
+  on a bank. *Next.* The two P2 wrong numbers, #2594 and #2587.
 - **2026-12-23** — A time-of-flight bank's report now says where the fit is wrong. It lists the
   peaks no reflection explains and the regions that hold the misfit, in µs. Before, it declined
   to. That closes the Layer 0 task. Four more follow-ups of the bank fit merged from outside the
