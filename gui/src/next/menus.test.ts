@@ -272,7 +272,7 @@ describe("the Parameters panel's menus", () => {
       const was = fold.getAttribute("aria-expanded");
       symbol().click();
       await settle();
-      expect(document.querySelector("[role=dialog] h2")!.textContent).toContain("space group of fluorapatite");
+      expect(document.querySelector("[role=dialog] h2")!.textContent).toContain("space group of phase 'fluorapatite'");
       expect(fold.getAttribute("aria-expanded")).toBe(was);
     });
 

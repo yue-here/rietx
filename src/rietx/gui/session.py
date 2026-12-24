@@ -7826,7 +7826,7 @@ def _named_structure(ref, atoms: dict) -> Structure:
             elif text != stored[j].label:
                 if any(a.label == text for a in stored) \
                         or text in renamed.get(i, {}).values():
-                    raise GuiError(f"Another atom of {ref.structure.phases[i].name} "
+                    raise GuiError(f"Another atom of phase {ref.structure.phases[i].name!r} "
                                    f"is called {text}.", where=where)
                 renamed.setdefault(i, {})[stored[j].label] = text
             atom[key] = text

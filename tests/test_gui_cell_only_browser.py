@@ -62,7 +62,7 @@ def test_a_drag_previews_the_curve_without_it_and_says_so(served, browser):
     title = page.locator(".gtitle").first
     page.locator("section.model").get_by_role("tab", name="Interactive", exact=True).click()
     page.wait_for_selector("section.model .interactive .slider")
-    assert "No atoms" not in title.inner_text()     # nothing is calculated yet
+    assert "no atoms" not in title.inner_text()     # nothing is calculated yet
 
     track = page.locator("section.model .interactive .slider input[type=range]").first
     box = track.bounding_box()
@@ -71,8 +71,8 @@ def test_a_drag_previews_the_curve_without_it_and_says_so(served, browser):
     page.mouse.down()
     page.mouse.move(box["x"] + box["width"] * 0.7, y, steps=5)
     page.mouse.up()
-    page.wait_for_function("() => document.querySelector('.gtitle')?.textContent.includes('No atoms')")
-    assert "No atoms in suspected" in title.inner_text()
+    page.wait_for_function("() => document.querySelector('.gtitle')?.textContent.includes('no atoms')")
+    assert "Phase 'suspected' has no atoms" in title.inner_text()
     assert "Its reflection ticks alone are drawn" in title.get_attribute("title")
     # the whole line is on screen at this window's width
     assert title.evaluate("(e) => e.scrollWidth <= e.clientWidth")
@@ -83,6 +83,6 @@ def test_a_drag_previews_the_curve_without_it_and_says_so(served, browser):
 
     # Revert takes the preview away, and the words with it
     page.get_by_role("button", name="Revert", exact=True).click()
-    page.wait_for_function("() => !document.querySelector('.gtitle')?.textContent.includes('No atoms')")
+    page.wait_for_function("() => !document.querySelector('.gtitle')?.textContent.includes('no atoms')")
     assert not errors, errors
     page.close()

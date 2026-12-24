@@ -58,6 +58,7 @@
   import { ApiError } from "../api";
   import { exportFigure, type ExportKind } from "../lib/exports";
   import { isShortcutTarget } from "../lib/palette";
+  import { phasesNamed } from "../lib/paramtree";
   import {
     curveColors, curveToggles, dataOnlyHidden, isDataOnly, LENS_HEIGHT, LENS_WIDTH, mergeRegions,
     normalizeRegion,
@@ -360,7 +361,8 @@
     && (!candidate || hidden.includes("candidate")));
   const pct = (x: number | null | undefined) => (x == null ? "" : `${(x * 100).toFixed(2)} %`);
   /** The phases the calculated curve leaves out, for the title line. */
-  const noAtomsText = $derived(noAtoms.length ? `No atoms in ${noAtoms.join(", ")}` : "");
+  const noAtomsText = $derived(noAtoms.length
+    ? `P${phasesNamed(noAtoms).slice(1)} ${noAtoms.length > 1 ? "have" : "has"} no atoms` : "");
   const noAtomsTip = $derived(noAtomsText && (previewing || fitShown) && !nav
     ? `. ${noAtomsText}. ${noAtoms.length > 1 ? "Their" : "Its"} reflection ticks alone are drawn.` : "");
   /** The whole title line as its tooltip, since the title is what gives way

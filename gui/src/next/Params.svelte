@@ -63,7 +63,7 @@
   import { paramKey, resolve, type HelpCorpus } from "../lib/help";
   import { drawnU, editText, expText, numParts, slotWidth, slotsFor, type NumParts,
            type Slots } from "../lib/numslot";
-  import { buildTree, MATRIX, phaseTitle, triState, type AtomRow, type Group, type Line,
+  import { buildTree, MATRIX, phasesNamed, phaseTitle, triState, type AtomRow, type Group, type Line,
            type Section } from "../lib/paramtree";
   import type { AtomNames, ParamsDraft, VariableSpec } from "../lib/recovery";
   import { asGlob, editState, matches, panelRows, selection,
@@ -1165,7 +1165,7 @@
       .filter((r) => !r.checked).map((r) => ({
         id: `${i}:${r.id}`, disabled: r.disabled || r.dimmed, title: r.title,
         label: methods.length === 1 ? `Fit by ${r.label}`
-          : `Fit ${structure?.phases?.[i]?.name ?? `phase ${i}`} by ${r.label}` })));
+          : `Fit ${phasesNamed([phaseTitle(structure?.phases?.[i]?.name, i)])} by ${r.label}` })));
   }
   export function runMenuRow(id: string) {
     const [phase, , method] = id.split(":");
