@@ -44,6 +44,10 @@ describe("space-group typesetting (WP-2126)", () => {
       { kind: "text", text: " [unnamed in this cell]" }]);
     expect(typesetSpaceGroup("R -3 m:R [unnamed in 2a,b,c]").slice(-2)).toEqual([
       { kind: "ext", text: ":R" }, { kind: "text", text: " [unnamed in 2a,b,c]" }]);
+    // gemmi reads the PDB's H32 as R 3 2:H, so a label may carry it
+    expect(typesetSpaceGroup("H32 [unnamed in this cell]")).toEqual([
+      { kind: "italic", text: "H" }, { kind: "digit", text: "3" }, { kind: "digit", text: "2" },
+      { kind: "text", text: " [unnamed in this cell]" }]);
     expect(typesetSpaceGroup("[unnamed in 2a,b,c]")).toEqual([
       { kind: "text", text: "[unnamed in 2a,b,c]" }]);
   });
@@ -51,6 +55,9 @@ describe("space-group typesetting (WP-2126)", () => {
   it("prints a group given as its number upright, never as a screw axis (WP-2221)", () => {
     for (const number of ["2", "62", "225"]) {
       expect(typesetSpaceGroup(number)).toEqual([{ kind: "text", text: number }]);
+      // the label `Phase`'s refusal suggests for a list the number does not generate
+      expect(typesetSpaceGroup(`${number} [unnamed in this cell]`)).toEqual([
+        { kind: "text", text: number }, { kind: "text", text: " [unnamed in this cell]" }]);
     }
   });
 

@@ -59,7 +59,7 @@ export function spaced(symbol: string): string {
   const out = main.replace(/-\d|\d+|[A-Za-z]/g, (piece, at: number) => {
     if (!/^\d\d/.test(piece)) return `${piece} `;
     const next = main[at + piece.length] ?? "";
-    const lone = (piece === "32" && main[0] === "R")   // R 3 2, never a 3_2 axis
+    const lone = (piece === "32" && /^[RH]/.test(main))   // R 3 2 (H32 to the PDB), never a 3_2 axis
       || (piece === "31" && /[a-z]/.test(next));       // P 3 1 m
     const run = lone ? piece.split("").join(" ")
       : (next !== "/" && RUNS[piece])                  // P 1 21/c 1
@@ -71,14 +71,19 @@ export function spaced(symbol: string): string {
 
 export function typesetSpaceGroup(symbol: string | null | undefined): SgToken[] {
   const label = (symbol ?? "").trim();
-  if (/^\d+$/.test(label)) return [{ kind: "text", text: label }];
   // the bracket form is `crystallography.symmetry.split_group_label`'s
   const bracket = /^(.*?)\s*(\[[^\]]+\])$/.exec(label);
   if (bracket) {
-    const head = typesetSymbol(spaced(bracket[1]));
+    const head = typesetHead(bracket[1], spaced);
     return [...head, { kind: "text", text: (head.length ? " " : "") + bracket[2] }];
   }
-  return typesetSymbol(label);
+  return typesetHead(label);
+}
+
+/** What stands before any bracket: a group's number upright, or its symbol. */
+function typesetHead(head: string, respell = (s: string) => s): SgToken[] {
+  if (/^\d+$/.test(head)) return [{ kind: "text", text: head }];
+  return typesetSymbol(respell(head));
 }
 
 function typesetSymbol(symbol: string): SgToken[] {

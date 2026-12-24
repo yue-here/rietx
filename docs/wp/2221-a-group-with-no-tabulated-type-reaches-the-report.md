@@ -253,9 +253,17 @@ present.
   names such as `C 2 2 2a`, named in the vitest. In the browser at 1440 and 1920 px "trigonal" and
   the right-hand controls are whole, with 144 px free between them at 1440. At
   1000 px and below "trigonal" is cut first, which is the header's rule.
-  @@GATES@@
+  Vitest 1317 passed and svelte-check 0 errors, on the final sources. On a local build, not
+  committed, seven browser files (layout, inventory, shell marks, phase name, start, panel width,
+  tooltip): 101 passed, 10 skipped. They ran before the review's two fixes, which reach no label
+  those files draw. `test_gui_server`, `test_textdoc` and five sibling files: 397 passed, 2 failed.
+  The two are the stale-dist checks, since main's bot rebuilds the dist; under CI's
+  `RIETX_STALE_DIST=skip` that file gives 11 passed, 6 skipped. `tests.reader_output` is
+  unchanged (exit 0). The fast suite was not run: the diff touches `gui/src` and `docs/` only.
 
-  *Review (step 6).* @@REVIEW@@
+  *Review (step 6).* `/code-review high --fix` found two and fixed both. A number before a bracket
+  (`62 [unnamed in this cell]`) still drew the screw axis, and `H32`, the PDB's name for R 3 2, drew
+  a 3_2 axis it does not have.
 
   *Generality.* Not dispatched. No `_audit` row changed, and the added table shapes text only.
 
