@@ -1,6 +1,6 @@
 # WP-2419 — one set of rules for every figure function
 
-Milestone: unscheduled · Status: 🔄 2026-12-24 — the shared keywords, `annotate=`, `ax=` and the test are built; the default dpi, page and type, and `style=` and `title=` on `render_structure`, wait for Yue
+Milestone: unscheduled · Status: 🔄 2026-12-24 — built, with one default page, type and resolution; the file as wide as `figsize` says (item 9) is left
 Track: Render what the fit already knows
 Depends on: 1318 soft (adds `plot_strain_surface`, the first function with `annotate=`)
 Priority: P3 2026-12-23 — a workaround covers it: each figure draws today, and a caller learns each function's keywords from its own docstring
@@ -25,7 +25,7 @@ haven't worked on this yet, so have a think about that."
 The shift lead answered the same day with a brief that proposed the rules below. Yue replied
 "yes on any clear calls". The brief had called one shared set of rules a clear call, and the
 name `annotate` a lean. Yue then said "go on both" to two names, `annotate` being one. So the
-rules and the name are ruled. The section *What is still open* is not.
+rules and the name are ruled. The section *What was open* was not.
 
 ### The rules, as ruled
 
@@ -138,15 +138,25 @@ The survey is in `docs/practice.md` § The keywords a library's figure functions
   dots per inch and no axes. It is outside the rules, and the test lists it as such with this
   reason. The words it does share, `path` and `weighted`, mean what they mean on `plot_result`.
 - **`render_structure`** returns an image. `path` already agrees, apart from its extra formats.
-  `size=` in pixels is its page size, and `background=` its ground. *What is still open*,
+  `size=` in pixels is its page size, and `background=` its ground. *What was open*,
   item 3, has the rest.
 
-### What is still open
+### What was open
 
-**For Yue, with pictures side by side:** [the review page](https://github.com/yue-here/rietx-review/blob/a558c678fb73d79f8120a0bf15835c9a76b1d391/2419/README.md),
-pushed 2026-12-23. Items 1 and 2 change what every user gets from a call with no arguments, and
-the looks of a figure are his. The page asks item 3 as two questions, its 3 and 4. Until he
-answers, each lean below is a proposal.
+The review page put items 1 to 3 to Yue as four questions, with pictures side by side:
+[the page](https://github.com/yue-here/rietx-review/blob/a558c678fb73d79f8120a0bf15835c9a76b1d391/2419/README.md),
+pushed 2026-12-23. The shift lead reports that on 2026-12-24 he answered a brief naming the picks
+below with "Figures all your call". So the four are settled by Claude on that delegation, and no
+value is his own choice. He sees the effect on saved files before the branch merges.
+
+- **Question 1, item 1:** 300 dpi. The other options were 150 and 600.
+- **Question 2, item 2:** 7.6 in and 11 pt, heights following the content. The other options were
+  the old mix, and 7.0 in with 9 pt.
+- **Question 3, item 3:** `style="dark"` beside `background=`. Given both, the ground is
+  `background`'s and the colours are `style`'s, as `ax=` with `style=` does on the others.
+- **Question 4, item 3:** `title=`, drawn only when asked.
+
+The text of items 1 to 3 is as it was put to him.
 
 1. **Which `dpi` becomes the one default.** Today it is 300 on two functions, 150 on six and 140
    on one. Lean: 300. Measured on the NAC fit (`plot_result`, 7.6 in page, median of five runs on
@@ -163,7 +173,7 @@ answers, each lean below is a proposal.
    [published rule](https://platform.claude.com/docs/en/build-with-claude/vision-coordinates) a
    high-resolution model shrinks that to 2361 × 1568 and reads it for 4760 tokens, against 2752
    at today's 140. A standard one sees 1350 × 896 for 1568 tokens at either. So the montage needs
-   no exception from rule 1.
+   no exception from rule 1. *(Reversed in the build: the log's entry on the defaults.)*
 2. **Which page and type size become the default.** `figsize=None` means "this figure's own page"
    on every function. Lean: 7.6 in and 11 pt, as `plot_result` has it. The other two on the page
    are today's mix and 7.0 in with 9 pt. The smallest type on `plot_candidates` (fluorapatite,
@@ -279,23 +289,22 @@ No other program's code is ported.
       literal over 11, so a call with no arguments is unchanged by this commit. On light those
       figures open no style (`_ground_context` returns a null context), so their tick and axis
       type is matplotlib's own. `_ground_context` scales those too.
-- [ ] Those figures move to `_style_context(plt, style, font_size)`, which brings the open frame.
-      This changes how a default figure looks, so it waits on item 2.
+- [x] Those figures move to `_style_context(plt, style, font_size)`, which brings the open frame.
 - [x] `plot_candidates` wraps each row's sentence to a page the caller set, before its own page narrows. At 7.6 in
       and 11 pt the longest of the five fluorapatite rows takes three lines, and unwrapped the
       saved figure came out 17.5 in wide. The row's height follows from the number of lines, about
       0.85 in for three, so the figure is 6.3 in tall for five rows (5.3 today). The line above it
       and the one above `plot_validation` wrap too. Test: no text ends outside the page.
-- [ ] The ruled `dpi`, page and type defaults, in one commit of their own. A line for users says
+- [x] The `dpi`, page and type defaults, read from `viz/_page.py`. A line for users says
       what changed. `docs/docs/make_figures.py` saves at its own 200 dpi, so a new `dpi` moves no
-      figure of the manual. A new page or type size redraws `nac-fit`, `nac-pattern` and
-      `strain-surface`. No page of the manual shows an indexing figure.
+      figure of the manual. A new page or type size would redraw `nac-fit`, `nac-pattern`
+      and `strain-surface`, which already had these. No page of the manual shows an indexing figure.
 - [ ] The file is as wide as `figsize` says (item 9), after Yue has seen the default fit both ways.
 - [x] `path=` on `plot_indexing` (item 8). `path` becomes optional on `plot_for_vlm`.
 - [x] `ax=` on the single-panel functions (items 6 and 7). Test: drawn into the second of two
       axes, each leaves the first, the page size and the global `rcParams` untouched.
-- [ ] `render_structure` takes what item 3 rules, and the shared `dpi` (item 10). With a title, the
-      `atoms` and `letters` positions move down by its strip, the SVG writes it as shapes, and a
+- [x] `render_structure` takes what item 3 settled, and the shared `dpi` (item 10). With a title, the
+      `atoms` and `letters` positions move down by its strip, the SVG writes it as text, and a
       `.pov` or `.glb` path refuses it.
 - [x] Manual: `docs/docs/reference/figures.md` has one table of the shared keywords.
 - [x] Skill: the generated `api.md` and `api-figure.md` carry the new signatures. One sentence
@@ -324,6 +333,31 @@ a test shows on a stand-in.
   notebook's dark copy), WP-1318 (`annotate=`, the first).
 
 ## Handover log
+
+- **2026-12-24, the defaults** — A figure nobody sized is 7.6 in wide, 11 pt and 300 dpi.
+  `src/rietx/viz/_page.py` holds the three numbers. `render_structure` takes `style=`, `title=` and
+  the shared `dpi`. Branch `wp2419-figure-defaults`, no PR: Yue sees the pictures first.
+  - *What moves for a caller who sets nothing:* the peak-list, candidate and validation figures go
+    from 11 in to 7.6 in, `plot_trajectory` from 8 in, and all of them from 150 to 300 dpi and to the
+    open frame. `plot_result`, `plot_pattern` and the structure figure draw the same pixels
+    (compared on one Windows PC). The strain figure draws the same picture at twice the dots. A
+    structure PNG now records 300 dpi, so its 1000 px are placed at 3.3 in.
+  - *Settled by Claude, on a documented limit:* `plot_for_vlm` keeps 12.8 in and 140 dpi. The review
+    page had said it would follow the shared number. At 300 it is 3840 px wide. The
+    [vision guide](https://platform.claude.com/docs/en/build-with-claude/vision), read 2026-12-24,
+    refuses more than 3000 px in a request of over 20 images and scales a picture down to 2576 px or
+    less. The 140 dates from v0.2 and rests on no measurement of ours. Its type did move to 11 pt.
+  - *Settled by Claude, by looking:* a legend sits on a patch of the ground, because at 11 pt a
+    dotted line ran through its words. A panel of `plot_trajectory` names its axis by the last part
+    of the path, since the whole path stands above the panel.
+  - *Settled by Claude:* a title sits inside `size=`, so an image keeps the pixels asked for. The
+    alternative was a taller image. The strokes gained °, Å, and sub- and superscript digits. A
+    character they lack raises in a title, where it used to draw "?".
+  - *Found by the test:* the notebook's dark copy gave a transparent edge the alpha of its patch, so
+    a legend with no edge got a dark one. `_darkened` now leaves a transparent colour transparent.
+  - *The manual:* no committed figure changes, since `nac-fit`, `nac-pattern` and `strain-surface`
+    already had this page and type, and the script saves at its own 200 dpi.
+  - *Next:* item 9 alone, which moves the default fit's right edge, so Yue sees it before and after.
 
 - **2026-12-24, the build** — Every figure function takes the shared keywords, and the five that
   draw one panel take `ax=`. A call that sets nothing draws the pixels it drew at `bcd5ba139`:
