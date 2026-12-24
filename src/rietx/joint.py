@@ -4451,8 +4451,8 @@ class JointRefinement:
         joint esd.  Each refit is one stage, capped at
         ``tof_banks.LEAVE_ONE_OUT_MAX_ITER``, under the settings ``plan`` (the
         fit's) ended on: on other windows each shift would carry the peak
-        tails between the two (8-10 joint esds on three identical patterns at
-        1e5 counts, #2607).  Its
+        tails between the two (about 5 joint esds on three patterns of one
+        specimen at 1e5 counts, 0.5 on the same windows, #2607).  Its
         events go to ``stream`` stamped ``refit="leave_one_out"`` and
         ``left_out``, the dropped pattern's index; ``cancel`` stops it and
         every refit after it, keeping the answer, each such pattern's row

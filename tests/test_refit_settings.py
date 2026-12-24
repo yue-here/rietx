@@ -263,7 +263,8 @@ def test_a_leave_one_out_refit_runs_on_the_answers_windows(data):
     """Three patterns of one specimen: leaving one out names no compromise.
 
     Before, after a fit with a closing stage each refit ran on wider-cut
-    windows, and leaving out any one moved a shared row by 8 to 10 joint esds.
+    windows, and leaving out any one moved a shared row by 4.7 to 5.5 joint
+    esds; now 0.3 to 0.6.
     """
     y = np.asarray(rx.Refinement(*_models(), history=False).predict(TT))
     patterns = [rx.PatternData(
@@ -276,7 +277,7 @@ def test_a_leave_one_out_refit_runs_on_the_answers_windows(data):
                                         closing_window_tol=1e-3))
     rows = [d for d in res.diagnostics if d.code == "BANK_LEAVE_ONE_OUT"]
     assert len(rows) == 3
-    assert all(d.value is not None and d.value < 4.0 for d in rows), \
+    assert all(d.value is not None and d.value < 2.0 for d in rows), \
         [d.message for d in rows]
 
 

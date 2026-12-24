@@ -104,7 +104,14 @@ A second `run_stage` with nothing freed after a collapse returns the same Rwp.
   - A refined oxygen coordinate had no interval (both sides `"error"`) and now reads −1.96, +1.96
     esd. A rigid body's origin read −0.95, +2.00 and a torsion −1.00, +1.00, each with
     `"threshold"` on both sides. Both now read −1.96, +1.96.
+  - Leaving one of three patterns of one specimen out of a joint fit with a closing stage: the
+    largest shift was 4.7 to 5.5 joint esds and is now 0.3 to 0.6.
   - Nine mutations of the new code each fail at least one new test.
+  - Fast suite on the final tree, main at c6972defa merged: 24132 passed, 644 skipped, 44 expected
+    failures. After it only a docstring, a test's bound and these texts changed. One new skip: the
+    doubled-esd test on the measured blank, whose own share of σ does not double. Slow rows of 18 gate files: 132 passed,
+    11 skipped, 6 expected failures, so no acceptance value moved. `tests.reader_output`: no change.
+  - The 22 added tests cost 53 s in that run, most of it nine settings of one simulated pattern.
 
   *Settled by Claude*, each checked blind by the `decision-check` agent, which picked the same.
   - `evaluate` measures the model as the fit did, on the grounds of its own docstring and of
