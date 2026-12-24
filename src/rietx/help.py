@@ -8497,9 +8497,9 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
     "SeriesResult.steps": HelpEntry(
         title="Steps between patterns",
         description=(
-            "Every parameter's change between consecutive patterns, in esds of the "
-            "later fit, largest first: the path, the two patterns, the signed step and "
-            "its size in esds, which is `None` where the later fit measured no esd. A "
+            "Every parameter's change between consecutive patterns, in combined esds "
+            "of the two fits, largest first: the path, the two patterns, the signed step "
+            "and its size in esds, which is `None` where either fit measured no esd. A "
             "step may be a phase transition, a sample shift, a beam dump or a wrong "
             "model, and only the sample history can say which; rietx enforces no "
             "threshold on it. A symmetry-mode refinement across the step is what "

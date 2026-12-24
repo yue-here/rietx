@@ -5478,8 +5478,8 @@ ROWS: tuple[Row, ...] = (
                   "§ Decisions)")),
     Row("rietx.schemas.sequential.SeriesResult.steps", "action", tier=1, ambiguity=3,
         evidence=("arithmetic: every refined path's step between consecutive accepted "
-                  "patterns over the later fit's esd, largest first and no threshold "
-                  "(sequential.py _series_steps); it replaced SEQUENTIAL_DISCONTINUITY and its "
+                  "patterns over the two fits' combined esd, sqrt(s1^2 + s2^2), "
+                  "largest first and no threshold (sequential.py _series_steps); it replaced SEQUENTIAL_DISCONTINUITY and its "
                   "5x-median-and-3-sigma threshold. The summary prints one line naming the "
                   "largest and the field (2003-batch/batch.md, C4, settled by Claude "
                   "2026-10-26; its row written with C6's, ruled by the maintainer 2026-11-03)")),

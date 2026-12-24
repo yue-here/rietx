@@ -511,7 +511,8 @@ A code about how a pattern was measured, listed in `rietx.sequential.NOT_A_SERIE
 
 `SeriesResult.steps` lists every refined path's change between consecutive patterns, one `SeriesStep` each.
 `SeriesStep.path` names the parameter, `SeriesStep.labels` and `SeriesStep.indices` name the pair, earlier first, and `SeriesStep.step` is the signed change, later minus earlier.
-`SeriesStep.size_esd` is that step over the later pattern's esd, and `None` where the later fit measured none.
+`SeriesStep.size_esd` is that step over the two patterns' combined esd, $\sqrt{\sigma_1^2 + \sigma_2^2}$, and `None` where either fit measured none.
+Each esd already carries its fit's Bérar-Lelann factor, so on noise alone fewer steps pass 2 esd than the 4.6 % of a normal distribution.
 The list is sorted by the size's magnitude, largest first, with the `None` rows last.
 The summary prints the first row in its trajectory block.
 

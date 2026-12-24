@@ -163,7 +163,7 @@ export interface SeriesStep {
   indices: [number, number];
   /** later minus earlier, signed, in the path's own unit */
   step: number;
-  /** `step` over the later pattern's esd, signed; `null` where that esd is missing */
+  /** `step` over the two patterns' combined esd, signed; `null` where either esd is missing */
   size_esd: number | null;
   /** the same pair refitted cold over `step`; `null` where it was not re-measured */
   cold_ratio: number | null;

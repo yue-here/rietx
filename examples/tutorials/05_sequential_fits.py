@@ -294,7 +294,7 @@ series_jump
 
 # %% [markdown]
 # The trajectory block names the largest step in [`series_jump.steps`](https://rietx.org/docs/stable/reference/series.html#steps-between-patterns).
-# That list holds every parameter's step between neighbouring patterns, in esds of the later fit, largest first.
+# That list holds every parameter's step between neighbouring patterns, in combined esds of the two fits, largest first.
 # The cubic cell ties b and c to a, so the three step together.
 
 # %%

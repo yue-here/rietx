@@ -46,7 +46,7 @@ With no standard, calibrate on patterns of the series you choose, and hold what 
 SeriesResult: 7 pattern(s), rietveld, direction=forward
   diagnostics: none
   trajectory (T (K)):
-    largest step phases.0.cell.a 1302.0σ at p001→p002 (series.steps)
+    largest step phases.0.cell.a 911.5σ at p002→p003 (series.steps)
     most frequent per-pattern codes: CAPILLARY_OFFSET_UNAVAILABLE on instrument.geometry.goniometer_radius_mm 7 of 7, FLOOR_HIT on phases.0.gauss_strain 7 of 7, FLOOR_HIT on phases.0.lor_size 7 of 7, … (series.code_counts)
     [1/7] p000 x=300 converged Rwp=0.0409 (background alone 0.9639)
     [2/7] p001 x=400 converged Rwp=0.0410 (background alone 0.9637)
