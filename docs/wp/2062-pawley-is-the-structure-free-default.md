@@ -864,7 +864,9 @@ lines of its own is still seen on those lines.
 already absorbed whatever the stored scale left under their lines, so the reading was of the stored
 value. It is now marginal over them: `statistics.marginal_rows` projects their columns out of the
 other columns and out of the residual, and the existing readers run on what is left. A column that
-keeps no more than `PINV_RCOND` of its square is absorbed and reads 0σ. There is no new constant.
+keeps under 2·√`PINV_RCOND` (6.3e-8) of its length is absorbed and reads 0σ. That is where the
+covariance itself stops telling two directions apart, derived as `SCALE_B_SEPARATION_FLOOR` is; rounding
+leaves 1e-16. There is no new constant.
 
 *Why the 15th session read 152σ and the probe did not.* In the 15th session's case both cells were equal and
 fixed, so the hidden scale's column lay exactly in the Pawley span. The pseudo-inverse drops such a
@@ -887,7 +889,7 @@ unless said):
 column inside the Pawley span, runs from 0.0002 to 1 for a hidden absent phase, whose cell wanders. It
 is 0.99 for a phase visible at 12.8σ, so no threshold separates the two.
 
-*Settled by Claude* under those measurements and Rule 1, not yet checked blind: (a). It replaces the 15th
+*Settled by Claude* under those measurements and Rule 1: (a). A blind `decision-check` agreed. It replaces the 15th
 session's item 1. The two reasons given there do not hold: the 152σ was the dropped direction, and
 another Rietveld phase's scale is left out because the hold could land on a phase that is there, while
 a Pawley phase is never held.
@@ -903,17 +905,51 @@ beside Pawley NAC reads 586σ over 2-24° and 646σ over 2-50°. Given a wrong c
 *What is left.* La/I in the CsCl arrangement under a body-centred Pawley phase, absent and stored at 1, where it
 carries 93 % of the Pawley phase's intensity: 7 of 24 fits still read over 3σ (highest 14), and 4 of 24
 with the scale refined (highest 102, the Pawley phase having walked off). At 0.3 or less, none of 24. The old
-reading was wrong on all 24.
+reading was wrong on all 24. Through whole plans with the scale held, 14 of 32 are held at 93 % and 16 of 32
+with three times that stored, more than the pattern holds, so the Pawley intensities stop at zero. The old
+reading held none of either. (At `ba821f1aa` these were 18 and 32: the start hold below costs this.) For La/Ag, less like its parent, all 32 are held at both.
+
+*The start of each later stage* (found by an independent review of this PR at `ba821f1aa`). A stage held a phase at its
+start when the previous answer read it under 3σ. The new reading sees a mostly covered phase only on its weak
+clear lines. While its cell is 0.05 % off they miss their peaks, so the phase read low, its cell was held, and no
+later stage could find it. Beside a Pawley phase the start hold now takes the larger of the stage-start screen and the
+previous answer (`_start_support`), so it holds a phase only when both call it unseen. The answer still
+judges by the new reading alone. `mccusker_default`, La/Ag over its Pawley parent:
+
+| fits held at the end | main | `ba821f1aa` | now |
+|---|---|---|---|
+| present, cell 0.04 to 0.06 % off, scale refined (24) | 4 | 22 | 6 |
+| present, cell 0.08 to 0.1 % off, scale held at 2 % of the true one (24) | 5 | 22 | 0 |
+| absent, scale refined, La/I, La/Pd and La/Cu (48) | 34 | 47 | 45 |
+| absent, scale refined, La/Ag (16) | not run | not run | 16 |
+| absent, scale held at 0 to 3 times the reference, La/Ag (160) | not run | not run | 160 |
+
+*The six.* Each one's scale refined to under 3σ while the cell was off, so the screen holds it too. Main
+holds four of them for the same reason and freed the other two because its reading rose to 4.0 and 5.7σ at the last answer.
+Freeing the cell of a phase with no intensity is the flat direction the hold exists for, so this stays. The
+review's own patch dropped the previous reading only where the stage refines the scale. It leaves the
+second row as it was, so it was widened. The price is a second solve in each stage for an absent phase. A series of eight
+patterns, the phase growing in, fading out or never there (two seeds), read it at 3.8σ and over wherever it was present and at
+3.0σ or under elsewhere.
 
 *Siblings.* The refined scale's reading had the older, weaker form (up to 320σ on a hidden phase)
 and is fixed by the same call. Clean, read in the code: esds, `HIGH_CORRELATION`, `FLAT_DIRECTION`,
 discarded directions and the QPA esds take the covariance with the intensities in it; a series
 copies each pattern's reading; a joint fit refuses a Pawley phase beside Rietveld ones. Left, still
-read with the intensities held: the stage-start line screen, which only chooses what to hold before
-the solve; `soft_modes`; the background and roughness absorption tables; and the scale-B separation
+read with the intensities held: the stage-start screen, which only chooses what to hold before
+the solve (above); `soft_modes`; the background and roughness absorption tables; and the scale-B separation
 test. For the last, a phase over 26-48° beside Pawley lines refined to a scale of 0.0004(8274) and B
 of −4.6(15671) with no hold. The same fit with both phases from structures did the same, so the
 gap is not Pawley's. `FLAT_DIRECTION` fired on both.
+
+*Rank and size.* With reflections that merge exactly, a restraint row for a line off the data, and a tetragonal
+cell within 1e-10 to 1e-5 of cubic, the share of the scale's column that is left equals an SVD's to 4 decimals and
+nothing is amplified. The full matrix's pseudo-inverse still returns its false esd when the cells coincide. On 1500
+intensities over 48 000 points the projection now takes 90 MB beside the 582 MB Jacobian; copying the block took
+629 MB. It costs a few seconds there, most of it the normal matrix and its eigensolve, and that stays.
+
+*Filed in [WP-2073](2073-the-qpa-record-says-what-its-fraction-rests-on.md)*: a scale no stage refines keeps
+its weight fraction whatever the reading, and the same absorption happens under another Rietveld phase, in 1.14.0 too.
 
 *Fits with no Pawley phase are unchanged.* Fifteen test files (750 tests) were run on main's source and on
 this branch with every result and every significance reading hashed: 1096 distinct records, equal in
@@ -922,7 +958,9 @@ both.
 *Tests.* In `tests/test_pawley_beside_rietveld.py`, the test that pinned the old reading (257σ) and the old
 message's test are replaced by tests of the hidden phase (absent and present), of weak clear lines
 against the full-matrix solution, and of a failed eigensolve; two in `tests/test_covariance_scaling.py`.
-On main's source eight of the cases fail. `/code-review high` found one fault, fixed: a failed
+On main's source eight of those cases fail.
+Three more cover the start hold: a present phase off its cell and an absent one, each through a whole plan, and the
+rule itself. On `ba821f1aa` the present cases and the rule's test fail. `/code-review high` found one fault, fixed: a failed
 eigensolve in the projection would have lost a finished fit.
 
 *Gates* (worktree `.venv`, `[dev,jax]`, win32/x86-64, 6 workers, `not slow`). The 17 files that touch the
@@ -932,7 +970,7 @@ eigensolve test's own patch target; corrected, its file passes, 26. Ruff, Vale (
 and PONKCS rows, slow ones included, and the backend matrix: 368 passed, 168 skipped (no torch). No fast or
 full suite: CI runs the first. *Generality*: `_audit.py` is untouched and no heuristic is added.
 
-*Next*: a blind check of the pick, then the 15th session's list.
+*Next*: the 15th session's list.
 
 ### 2026-12-23 (16th session) — the empty-phase refusal names the route for a bare cell
 

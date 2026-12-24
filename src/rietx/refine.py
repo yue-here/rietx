@@ -2471,7 +2471,8 @@ def _hold_unsupported_phases(model: CompiledModel, table: ParameterTable,
     whenever its conditional z passes while the marginal one does not, and
     the stage then chases the noise, collapses it, restores it and solves
     again.  A plan's free set only grows, so the marginal z here is no larger
-    to first order.
+    to first order.  Beside a Pawley phase a phase is held only when both
+    call it unseen (:func:`_start_support`, WP-2062).
 
     The reading was taken where the previous answer stood, and three things
     can move a phase off it before this stage starts.  A stage seed writes a
@@ -2509,7 +2510,8 @@ def _hold_unsupported_phases(model: CompiledModel, table: ParameterTable,
     if prior is not None:
         # one plan, one structure: the two vectors index the same phases
         support = _start_support(support, prior, set(table.moving_paths),
-                                 seeded_phases)
+                                 seeded_phases,
+                                 beside_pawley=bool(_phases_beside_pawley(model, True)))
     held = _unsupported_phase_paths(model, table, support, sigma=sigma,
                                     tried=tried)
     reach = _reach_beyond_self(table, held)
@@ -2519,7 +2521,7 @@ def _hold_unsupported_phases(model: CompiledModel, table: ParameterTable,
 
 
 def _start_support(screen: np.ndarray, prior, moving: set[str],
-                   seeded_phases) -> np.ndarray:
+                   seeded_phases, *, beside_pawley: bool = False) -> np.ndarray:
     """A stage's starting reading: the screen beside the previous answer's.
 
     The smaller of the two, as :func:`_hold_unsupported_phases` gives the
@@ -2529,7 +2531,22 @@ def _start_support(screen: np.ndarray, prior, moving: set[str],
     a real phase stored low was held at every start and released at every
     answer, a second solve per stage.  A seeded phase's prior is dropped
     (``inf``), and then the screen stands.
+
+    **Beside a Pawley phase it is the larger**, so a phase is held at the start
+    only when both call it unseen (WP-2062).  The prior there is marginal over
+    the Pawley intensities, so it sees a mostly covered phase through its few
+    clear lines alone.  While its cell is still off those lines miss their
+    peaks, and the prior is low for a phase that is there.  A low prior then
+    says that the phase is not found yet, and holding the cell on it is what
+    stops the next stage finding it: 0.05 % off, 22 of 24 such fits kept the
+    cell held to the end of ``mccusker_default``.  The screen says whether the
+    phase's columns have a gradient to refine on, and the answer judges what
+    they found.  An absent phase pays a second solve per stage for it.
     """
+    if beside_pawley:
+        prior = np.array(prior, dtype=np.float64)
+        prior[list(seeded_phases)] = 0.0
+        return np.maximum(np.asarray(screen, dtype=np.float64), prior)
     prior = np.array(prior, dtype=np.float64)
     prior[list(seeded_phases)] = np.inf
     out = np.minimum(np.asarray(screen, dtype=np.float64), prior)
@@ -3218,9 +3235,12 @@ def _answer_significance(model: CompiledModel, table: ParameterTable,
     so its lines keep a carrier whatever this one reads.  With its
     intensities held, they had already absorbed what the stored scale left
     under their lines, and the reading was of the stored value: an absent
-    phase wholly under Pawley lines read up to 88σ.  Now it reads as noise
-    does, present or absent, since the data cannot tell the two apart.  A
-    phase with lines in the clear is read on those lines.
+    phase wholly under Pawley lines read up to 88σ.  Now it usually reads as
+    noise does, present or absent, since the data cannot tell the two apart.
+    A phase with lines in the clear is read on those lines, so its reading
+    falls with the overlap.  The limit is a stored scale that alone draws
+    most of what the Pawley phase draws: at 93 % of it, 7 of 24 absent phases
+    still read over 3σ.
 
     ``sigma`` is the threshold the readers will compare against: the plan's
     ``phase_support_sigma``, or :data:`~rietx.model.forward.PHASE_SUPPORT_SIGMA`

@@ -75,6 +75,21 @@ The 1b docs recipe rests on one synthetic family and says so.
 
 ### Inherited
 
+- **2026-12-24, from [2062](2062-pawley-is-the-structure-free-default.md) (PR #2606): an absent phase whose
+  scale no stage refines can take a large weight fraction, in plain Rietveld fits.** Two parts, neither fixed there.
+  (i) A phase read as unseen keeps the fraction its handed-in scale implies (`refine._unmeasured_phases` withholds
+  only a held scale or a phase with no line). `PHASE_UNCONSTRAINED` stands beside it. Withholding it changes
+  released output, so it needs its own decision.
+  (ii) The reading itself can be wrong. `refine._answer_significance` steps an unrefined scale with the other
+  phases' scales held. A phase on nearly the same cell has by then given up the intensity the stored scale
+  took, so the step barely moves. Measured on main (`c8badf043`; `mccusker_default`, simulated, four seeds a row): a CsCl-type phase
+  (La/I, La/Pd, La/Ag) that is not in the pattern, over its body-centred parent, with its scale held by the
+  user. Stored at 0.3 of a real amount it reads 55 to 64σ, takes 26 to 29 wt%, and nothing warns, Rwp/Rexp 1.02. At
+  0.1 it reads 18 to 21σ and takes 9 to 10 wt%. At 0.02 it reads 3.6 to 4.3σ, or 1.0 to 3.0σ and held with its cell 0.2 % off.
+  With both scales refined it goes to zero and is named (La/Ag, two seeds). The same reading shipped in 1.14.0 (WP-2320).
+  Letting a Pawley phase's intensities move fixed the Pawley case; here that could hold a phase that is
+  there, since either of two such phases can call the other's intensity its own (`_significance_columns`).
+
 - **2026-11-16, from [1340](1340-qpa-on-a-molar-basis.md).** `PhaseQuantity` now
   carries `mole_fraction` (per unit cell), `mole_fraction_formula_unit` (per
   formula unit, `None` on every row unless every measured phase's Z is

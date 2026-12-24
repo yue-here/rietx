@@ -462,6 +462,7 @@ A variable driving two phases is held only while the data can see neither of the
 
 A hold on an invisible phase is decided per stage.
 Each stage of a plan after the first also reads the previous stage's answer, and holds again from the start a phase that answer could not see.
+Beside a phase fitted by Pawley, the phase must also fail the screen, because a mostly covered phase can read low only until its cell has refined.
 `Refinement.run_stage`, `Refinement.cherry_pick` and the GUI's stage-by-stage path have no previous answer, so they decide from the screen alone.
 If the phase appears while a stage solves, the stage lifts the hold, solves a second time, and lists the parameters in `StageResult.released`.
 It never solves a third time.
@@ -476,8 +477,9 @@ Where no stage refines the scale, as in a plan of your own that frees none or wi
 The test then reads the scale the data give: one least-squares step from the stage's answer with the scale freed.
 `PHASE_UNCONSTRAINED` says when its reading took that scale.
 Beside a phase fitted by Pawley, the test lets the Pawley intensities move with the scale, refined or not.
-They can draw any line they cover, so a phase whose lines all lie under Pawley lines reads as unseen whether or not it is in the specimen.
-A phase with lines in the clear is read on those lines.
+They can draw any line they cover, so a phase whose lines all lie under Pawley lines usually reads as unseen, present in the specimen or not.
+An absent phase can still read as seen when its fixed scale gives it about as much intensity as the Pawley phase has.
+A phase with lines in the clear is read on those lines, so its significance falls as the overlap grows.
 The default is {{ PHASE_SUPPORT_SIGMA }}.
 A higher number holds more phases, and `None` skips the significance test:
 

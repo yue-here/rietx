@@ -401,6 +401,63 @@ def test_an_absent_phase_under_pawley_lines_is_held_and_named(stored, refined):
     assert result.qpa.phases[2].support_sigma > 100
 
 
+def _ordered_over_parent(off: float, scale: float, *, absent: bool = False,
+                         mode: str = "pawley") -> tuple[Structure, Instrument]:
+    """The La/Ag phase over its Pawley parent, every cell free, the ordered
+    phase's cell ``off`` (relative) from the one the data were drawn with."""
+    host = _alloy("host", [("La", 0.0)], "I m -3 m", 3e-4)
+    host.intensities = mode
+    ordered = _alloy("ordered", [("La", 0.0), ("Ag", 0.5)], "P m -3 m", scale,
+                     a=4.2 * (1.0 + off))
+    for phase in (host, ordered):
+        phase.cell.a.vary = True
+    return Structure(phases=[host] if absent else [host, ordered]), _models()[1]
+
+
+@pytest.mark.parametrize("off, stored, held_scale", [
+    (4e-4, 1.0, False), (-5e-4, 1.0, False), (8e-4, 0.02, True)])
+def test_a_plan_finds_a_mostly_covered_phase_whose_cell_starts_off(
+        off, stored, held_scale):
+    """Until the ``cell`` stage has run, the weak clear lines miss their peaks
+    and the phase reads under 3σ.  Held at the next stage's start on that
+    reading, its cell never refined and it was called unseen to the end of the
+    plan: 22 of 24 fits with the scale refined (WP-2062)."""
+    pattern = _drawn(*_ordered_over_parent(0.0, 3e-4, mode="structure"), 1)
+    ref = Refinement(*_ordered_over_parent(off, stored * 3e-4))
+    if held_scale:
+        ref.hold("phases.1.scale")
+    result = ref.fit(pattern, mode="rietveld", plan="mccusker_default")
+    _save(result, f"pawley_over_ordered_plan_{off:g}.png")
+    assert result.stages[-1].held == []
+    assert _held_or_unseen(result)[-1:] != ["PHASE_UNCONSTRAINED"]
+    assert result.qpa.phases[1].support_sigma > 6
+    assert ref.structure.phases[1].cell.a.value == pytest.approx(4.2, rel=3e-4)
+
+
+@pytest.mark.parametrize("stored, held_scale", [(0.3, False), (0.3, True), (1.0, True)])
+def test_an_absent_covered_phase_is_held_at_the_end_of_a_plan(stored, held_scale):
+    """The start hold asks less beside a Pawley phase, so each stage may free
+    the absent phase.  Each answer then puts its cell back and holds it."""
+    pattern = _drawn(*_ordered_over_parent(0.0, 0.0, absent=True, mode="structure"), 1)
+    ref = Refinement(*_ordered_over_parent(4e-4, stored * 3e-4))
+    if held_scale:
+        ref.hold("phases.1.scale")
+    result = ref.fit(pattern, mode="rietveld", plan="mccusker_default")
+    assert "phases.1.cell.a" in result.stages[-1].held
+    assert result.qpa.phases[1].support_sigma < 3
+    assert "PHASE_UNCONSTRAINED" in {d.code for d in result.diagnostics}
+    assert ref.structure.phases[1].cell.a.value == pytest.approx(4.2 * (1 + 4e-4), rel=1e-12)
+
+
+def test_the_start_hold_asks_both_readings_beside_a_pawley_phase():
+    start = sys.modules[Refinement.__module__]._start_support
+    screen, prior = [10.0, 1.0, 1.0, 1.0], [1.0, 10.0, 1.0, 10.0]
+    moving = {f"phases.{ip}.scale" for ip in range(4)}
+    np.testing.assert_array_equal(start(screen, prior, moving, {3}), [1, 1, 1, 1])
+    np.testing.assert_array_equal(
+        start(screen, prior, moving, {3}, beside_pawley=True), [10, 10, 1, 1])
+
+
 def test_an_eigensolve_that_fails_leaves_the_screen_and_keeps_the_fit(monkeypatch):
     """The reading is taken after the solve, so a LAPACK failure in it (issue
     #225's class) must not lose the answer."""
