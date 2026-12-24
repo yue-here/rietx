@@ -63,7 +63,6 @@ from ..schemas.fraction import (
     FractionProfile,
     FractionProfilePoint,
 )
-from .staged import Stage
 
 #: The phase's isotropic width terms, in the order a default profile scans
 #: them.  A Stephens block (``microstrain.dof.*``) is not an axis: it locks
@@ -240,14 +239,11 @@ def profile_fraction(refinement, data, phase: int | str, *,
                 point = dict(axis=axis, value=value, fwhm=f, admissible=False)
                 try:
                     trial.set_values({axis: value})
-                    # under the plan settings the caller's fit ran with
-                    # (``Refinement._plan_settings``, WP-2002 B1), stopped on
-                    # the solver's 1e-9 as an interval refit is (WP-2317):
+                    # under the settings the caller's fit ended on, stopped
+                    # on the solver's 1e-9 as an interval refit is (WP-2317):
                     # a profile compares χ² between refits
-                    r = trial.run_stage(data, Stage(f"profile:{axis}", []),
-                                        telemetry=False,
-                                        **{**trial._plan_settings,
-                                           "shift_over_esd_tol": None})
+                    r = trial._run_refit(data, f"profile:{axis}",
+                                         to_minimum=True)
                 except _writer.ProjectInUseError:
                     raise             # says nothing about this point
                 except Exception as exc:  # an unmeasurable point, not a crash

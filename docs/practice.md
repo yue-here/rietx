@@ -258,7 +258,7 @@ Surveyed 2026-10-26 for WP-2052 (issue #1088); the GSAS-II lines re-read 2026-11
 
 | Program | When a site's multiplicity is decided | Status |
 |---|---|---|
-| rietx | once per `fit()` or `run_stage()`, from the coordinates the call starts at; every stage compile and the closing compile reuse it, and `SITE_MULTIPLICITY_KEPT` names a site the returned coordinates would recount | checked (source) |
+| rietx | at the first `fit()` or `run_stage()`, from the coordinates the call starts at; every stage compile and the closing compile reuse it, later calls on the same `Refinement` keep it until an edit, a checkout or a change to the atom's coordinates or occupancy (WP-2418), and `SITE_MULTIPLICITY_KEPT` names a site the returned coordinates would recount | checked (source) |
 | GSAS-II | once, at setup: `Amul` is read from the stored atom record (`GSASIIstrIO.py:1762`) and the structure factor weights every operation by `Mult·frac/nOps` (`GSASIIstrMath.py:1279`); it is rewritten only when the user edits or transforms the atom. Because every operation is summed at that weight, a site that leaves a special position keeps `Mult·frac` atoms per cell; rietx gives such a site its full orbit at its occupancy, as it did before WP-2052, and only a rigid body's pose reaches that case | checked (source), 5.8.4 |
 | TOPAS, FullProf, RIETAN-FP, BGMN, MAUD, EasyDiffraction | | not checked |
 
@@ -544,10 +544,10 @@ So the programs match an *observed* peak list to calculated lines, inside indexi
 fixed angular or sin²θ window. None scales the window with the peak width, and none flags a
 difference-curve peak after a Rietveld fit. rietx's `unmatched_obs` has no direct precedent.
 The programs leave the difference curve to the person reading it. So rietx lists every
-residual peak and records what that reader looks at: whether a valley separates the peak
+residual peak that stands 5σ above zero and above the residual on both its sides, and records what that reader looks at: whether a valley separates the peak
 from the calculated peak beside it, how far out it sits in that peak's FWHM, and whether the
-other strong lines carry the same lobe. It names no cause for an unresolved shoulder, and
-suggests no impurity phase for one (WP-1977, ruled 2026-11-01).
+other strong lines carry the same lobe. It names no cause for an unresolved shoulder
+(WP-1977, ruled 2026-11-01), and suggests no added phase for any peak (WP-2004, ruled 2026-12-24).
 
 ## Sequential refinement
 
@@ -2021,6 +2021,14 @@ reports. It is general and needs no argument naming a per-pattern variable.
 - **Errors.** Stan gives line and column, Python and muParser a position, and the rest a message.
 - **Units.** Only the model-exchange formats (CellML mandatory, SBML and Modelica optional) check
   them. No fitting program surveyed does.
+
+**A penalty written as a formula** (WP-1995, 2026-12-24, from the rows above). GSAS-II's general
+restraint is a formula with a target and an esd, and its term is ((calc − obs)/esd)², the form of
+its bond restraints. TOPAS's `penalty` is added to χ² as written, so the user writes the square,
+and TOPAS rescales it unless `pen_weight` is given. FullProf has soft distance and angle
+restraints and none on a formula (recall). The literature's term is "restraint" (Waser 1963;
+McCusker et al. 1999 § 8), and "penalty" is TOPAS's keyword and the statistician's word for the
+same term. rietx takes GSAS-II's form and its name table, since both match the restraints it had.
 
 Not reached: the SBML and CellML specification pages, Mantid's error output, and TOPAS's lexing of
 a signed literal.

@@ -195,7 +195,8 @@ carries no closing keyword by design, so #212 is closed by hand once
       `None` where an esd is, rows summing to zero) and
       `FitReport.unidentified_phase`, a projection of the evidence
       `layer0_actions` words its `add_impurity_phase` from
-      (`layer2._impurity_evidence`).
+      (`layer2._impurity_evidence`). *2026-12-24:* removed before any release,
+      with that suggestion (WP-2004).
 - [x] Tests: the probe above as a regression, a synthetic two-phase series
       where the ratio decides the partition, cross-backend agreement for the
       new partials (`tests/test_cross_backend.py`); obs/calc/diff PNGs to

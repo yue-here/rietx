@@ -2698,7 +2698,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "The file states a site multiplicity that differs from the one its "
             "coordinates give under the stated space group. Rounding in the coordinates "
-            "does not explain the gap. The atom count follows the coordinates, and so do "
+            "does not explain the gap, and the column does not hold the order of the site "
+            "symmetry, which some files write there. The atom count follows the coordinates, and so do "
             "the cell contents, the density and every weight fraction. Check the space "
             "group setting and the site against the source."
         ),
@@ -4840,6 +4841,17 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "supply the esds."
         ),
     ),
+    "PATTERN_MAY_BE_PEAK_LIST": HelpEntry(
+        title="A peak list may have been read as a scan",
+        description=(
+            "The file has a peak list's suffix, `.pks` or `.udi`, and holds plain columns "
+            "of numbers, so it was read as a measured scan. Its positions are not evenly "
+            "spaced, as a scan's normally are. A peak list has one row for each reflection, "
+            "and a refinement against it means nothing even where Rwp looks reasonable. Open "
+            "the file and see which it is. The positions of a peak list go to "
+            "`rietx.index_pattern`. A scan measured with a changing step can be used as it is."
+        ),
+    ),
     "PATTERN_NET_HAS_BACKGROUND": HelpEntry(
         title="A net intensity column still carries background",
         description=(
@@ -5890,7 +5902,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "full orbit at the next compile and is not reported. The usual case is a half-occupied general atom, written as "
             "a split pair across a mirror, that the data do not resolve: the fit stops "
             "on the mirror. The result, its statistics and its weight fractions use the "
-            "fitted count. Later compiles, the next fit among them, use the fresh one. "
+            "fitted count, and so do later calls on the same `Refinement` until an "
+            "edit, a checkout or a change to its coordinates or occupancy. A new "
+            "`Refinement`, a replay, a written CIF and a later joint fit use the fresh one. "
             "The message gives the atoms per cell both ways. The suggestion gives the "
             "occupancy that keeps the fitted content on the special position, and the "
             "distance that keeps the site counted as split."
@@ -6358,14 +6372,15 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         title="A TOPAS value was read that may not be the one TOPAS uses",
         description=(
             "The message quotes the statement in the file and the number the reader "
-            "used. There are three causes. An equation could not be evaluated, and the "
-            "number after it is a `0`, which only asks TOPAS to write the value there. "
-            "An `existing_prm` changes a parameter in a way the reader does not follow, "
-            "such as inside a loop, so the change was left out. Or the file gives one "
-            "parameter several values, as a `local` may have one for each phase, and the "
-            "reader used the first. Run the file in TOPAS with a `: 0` after the equation "
-            "and read the output file, where the value stands in place of the `0`. You can "
-            "also replace the equation with its value, which drops any tie it states."
+            "used. There are three causes. An `existing_prm` changes a parameter in a way "
+            "the reader does not follow, such as inside a loop, so the change was left "
+            "out. Or the file gives one parameter several values, as a `local` may have "
+            "one for each phase, and the reader used the first. Or a `weight_percent` has a "
+            "bare `: 0` after an equation the reader cannot evaluate, and it was read as no "
+            "value. Run the file in TOPAS with a `: 0` after the equation of each value the "
+            "warning lists, and read the output file, where the value stands in place of the "
+            "`0`. You can also write the value as a number in place of its equation or name, "
+            "which drops any tie it states."
         ),
     ),
     "VARIABLE_NOT_FREED": HelpEntry(
@@ -7488,7 +7503,7 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         description=(
             "Each soft restraint's deviation from its target in units of its σ, and "
             "the pooled restraint χ². A large deviation is a restraint fighting the "
-            "data, however good Rwp looks. `None` when no phase declared restraints."
+            "data, however good Rwp looks. `None` when the model declared none."
         ),
     ),
     "RefinementResult.geometry": HelpEntry(
@@ -8610,8 +8625,7 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "correlation length are the published physical case (Rodríguez-Carvajal 1993); "
             "one hkl class under anisotropic size broadening does the same on "
             "nuclear lines. A foreign line is a lone shoulder that "
-            "fits none of these. The report suggests no impurity phase for a row on "
-            "a flank. A row the data resolve keeps the suggestion. `None` means not "
+            "fits none of these. `None` means not "
             "measured: every `unmatched_calc` row."
         ),
         anchor="reference/report.html#unmatched-peaks",
@@ -8790,16 +8804,9 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         title="Pattern conditioning",
         description=(
             "The condition number of those coefficients' patterns over the reflections "
-            "read. Large means the patterns resemble one another. `None` where too few "
+            "read. Large means the patterns resemble one another, so the ratio and the "
+            "directions stand and the single coefficients do not. `None` where too few "
             "reflections had leverage to read."
-        ),
-    ),
-    "StrainAnalysis.separable": HelpEntry(
-        title="Patterns resolved",
-        description=(
-            "Whether the reflections tell the individual coefficients apart. False leaves "
-            "the ratio and the directions standing, and the single coefficients not worth "
-            "quoting."
         ),
     ),
     "StrainAnalysis.detected": HelpEntry(
