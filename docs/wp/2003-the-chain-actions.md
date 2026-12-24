@@ -224,7 +224,7 @@ which Yue decided on 2026-11-29.
   rule that a homeless task folds into an open WP first). The threshold and what the reader
   sees are the maintainer's calls.
 
-- **2026-12-07, from the issue triage (issue #1556 § 3).** Next item 2's "size a step over
+- *(Done 2026-12-24, the newest entry.)* **2026-12-07, from the issue triage (issue #1556 § 3).** Next item 2's "size a step over
   the combined esd √(σ₁²+σ₂²)" is the change #1556 § 3 measured. Checked against the tree at
   `cbd3f05d1`: `_series_steps` still divides by the later pattern's esd alone
   (`sequential.py`, its docstring). The reporter's synthetic LaB₆ ramp, 7 patterns × 150
@@ -430,6 +430,47 @@ summary).
 - Root CLAUDE.md § Series.
 
 ## Handover log
+
+### 2026-12-24 — a step is sized over both patterns' esds (ghostshift runner, branch `tof-peaks-1224`, on stack 13)
+
+**Done** (#1556 § 3). `SeriesStep.size_esd` is the step over √(σ₁² + σ₂²), and `None` where either esd is missing, as `DirectionGap.gap_esd` is.
+
+**Measured.** 150 noise-only LaB₆ series of 7 patterns, 9 900 steps, truth constant.
+
+| the step over | past 2 | past 3 | standard deviation |
+|---|---|---|---|
+| the later esd | 5.4 % | 0.42 % | 1.05 |
+| the combined esd (now) | 0.7 % | 0 | 0.74 |
+| the later esd, no Bérar-Lelann factor | 14.0 % | 2.6 % | 1.34 |
+| the combined esd, no Bérar-Lelann factor | 3.4 % | 0.15 % | 0.95 |
+
+A normal variable passes 2 on 4.6 %. The old size came near that by two errors that cancel: an esd √2 too small for a difference, and a Bérar-Lelann factor of 1.28 on residuals that are nearly white.
+So the reported size is now conservative on white noise. That is the factor's doing and holds for every esd rietx reports.
+
+**Correlation between neighbours does not matter here.** The errors of neighbours correlate at |ρ| ≤ 0.04, and a chain with no warm start gives the same to within 0.002. With the zero shift and the
+profile held at one calibration the cell's errors correlate at +0.88. That error is common to both patterns and cancels in the step.
+
+**On the series in the tree:**
+
+| series | past 2 | past 3 | past 5 |
+|---|---|---|---|
+| LaB₆ ramp (synthetic, 78 steps) | 22 → 18 | 18 → 18 | 18 → 18 |
+| the same with one frame 1.5 % larger | 24 → 20 | 20 → 19 | 18 → 18 |
+| CuCr₂O₄, 17 patterns (measured, 400 steps) | 16 → 15 | 15 → 14 | 14 → 14 |
+
+A step out of a badly measured pattern changes most. On the test ramp a blank frame's cell has an esd 240 times its neighbours'. The step out of it read 1 180 esd and led the list, and now reads 4.9.
+
+On the three series no step appears and none loses its size. The two that leave the 3 esd list are a background coefficient (3.6 to 2.6) and CuCr₂O₄'s `a` between OH_04 and OH_09 (3.3 to 2.2). The order near the top changes.
+
+**Found, not fixed.** On this Windows machine tutorial 05's jumped series keeps its 800 K pattern as a `warm` fit at `max_iter` and Rwp 0.910, on the base tree and at `038cf5189` too. The committed
+notebook shows `warm_staged` and Rwp 0.0405 there. The background alone reaches 0.964, so the fit beats it and `_passed_over` lets it stand. The ladder does not climb on `max_iter`.
+So tutorial 05's committed outputs still print the old step sizes. Rebuild it on the machine that built it: `python examples/tutorials/build.py 05_sequential_fits`.
+
+**Settled by Claude, checked blind.** The combined reported esd, with no size where one is missing (Rule 5, *Convention*: `gap_esd`). Neighbours count as independent, said in one place, the
+`_series_steps` docstring, with the family it was measured on. The checker agreed on both. `verify_steps=k` reads the same list, so it can refit different pairs.
+
+*Next*: rebuild tutorial 05, and decide whether the ladder should climb on `max_iter` where the attempt barely beats the background (the 800 K pattern above). C2 question 3 left `max_iter` out for a
+fit stopped at a good answer, which this is not.
 
 ### 2026-12-23 — a code placed in its own pattern is one row of the series tally (PR #2558, ghostshift runner)
 

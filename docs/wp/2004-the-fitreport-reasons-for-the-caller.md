@@ -123,7 +123,7 @@ open under the same track; neither tiers a gate.
   given two results raises `AttributeError: 'RefinementResult' object has no attribute 'result_'`,
   where it wants refinements. `UnmatchedPeak.flank` is `None` on `unmatched_calc` rows, and skill
   rule 10 writes `flank.on_flank` without saying so.
-- **2026-12-04, from WP-2334 (a pattern with no counts is refused by name): a
+- *(Done 2026-12-24, the eleventh entry.)* **2026-12-04, from WP-2334 (a pattern with no counts is refused by name): a
   Layer-0 region with no counts reports a local Rwp of 0.0.** `report/layer0.py`
   (`build_layer0`, the `local_rwp = ... if denom > 0 else 0.0` line) gives a region
   whose channels all hold zero counts `Region.local_rwp = 0.0`, which reads as a
@@ -345,6 +345,37 @@ split) and the version bump's diff.
 
 ## Handover log
 
+### 2026-12-24 (eleventh) — a bank lists its residual peaks as a scan does (ghostshift runner, branch `tof-peaks-1224`, on stack 13)
+
+**Ruled by Mike on issue #2584, 2026-12-24.** A bank's list takes the form of a scan's: `tof_residual_peaks`, with the signed height, the nearest reflection
+and the distance to it in drawn widths. `tof_unmatched`, `kind` and `match_tol_us` are gone. None of the three was in a release.
+
+**Done.**
+- `summary(report=build_report(result))` and `plot_for_vlm(result)` printed a list that never ran as zero. A report built from the result alone now lists the same
+  peaks at the same heights as `Refinement.report()`. The top of a drawn line is not on the result, so `reflection_tof` and `reflection_offset_fwhm` are `None` there and no region is cut.
+- `Region.local_rwp` and `TOFRegion.local_rwp` are `None` where every count in the region is zero. They read 0.0. The montage prints "no counts" and the GUI a dash.
+
+**Measured, on synthetic banks alone.** The tree holds no measured bank, so this says nothing about a real one.
+- Both sides against height alone, on a broad misfit with no foreign line: 4-8 rows a pattern against 220-360.
+- Planted foreign lines over 8σ, found by height and then by both sides: 434 and 412. The same bank with symmetric lines gives 527 and 510. A bank with a slow decay gives
+  342 and 309, and its symmetric twin 452 and 427. The lines lost sit 1.5-2 widths from a stronger misfit, and each keeps its region.
+  So the rule costs a bank 5-10 % and a symmetric twin 3-6 %. The line shape makes it somewhat dearer and does not make it wrong.
+- The reflection named without the model is the one named with it on 97-99 % of rows.
+
+**Settled by Claude, checked blind in one batch of eight with the step calls of WP-2003.**
+- A bank's list asks a peak to stand clear on both its sides, as a scan's does (one reader for both reports). Mike's words name the form and not this rule, so it goes to them with the losses above.
+  A scan lost 1 planted line of 416 by the same rule (Rule 5, *Convention*).
+- Without the model the row names the reflection nearest in flight time, and the unmeasured position and distance are `None` (Rule 4). Also for Mike.
+- No region is cut without the model. Mike's floor under a region is in drawn widths, which the result does not hold.
+- A report a development build stored under `tof_unmatched` is refused. A migration was written and removed: the checker leaned against code for a shape no release wrote. Mike may hold such a file, so the draft asks.
+- `plot_for_vlm`'s title keys only what is drawn. The checker found the second half, the key to marks on a fit with none.
+- "no counts" in the montage's title and a dash in the GUI, the page's sign for a missing number.
+
+**Gates** (Windows, `[dev]`, five workers, other runners beside them), for this entry and WP-2003's of the same day. The slow report and bank rows with the CuCr₂O₄ ramp: 975 passed, 9 skipped, 1 xfailed.
+The touched, tree-wide and docs fast files: 2 359 passed, 12 skipped. Vitest: 1 325 passed. Not run: the full suite. `tests.reader_output` is unchanged against stack 13.
+
+*Next*: Mike's answer to the draft, which the lead holds. The GUI's bank rows are WP-2328's task.
+
 ### 2026-12-24 (tenth) — a report draws nothing twice (ghostshift runner, branch `report-cost`, on `wp2004-numbers-no-cutoff`)
 
 No number of a report moved. 63 captured fits were reported on the tree before (`2e31b5fc7`) and after, and all 279 744 fields are
@@ -497,7 +528,7 @@ on the question, but double check your reasoning first". So this part is **settl
 - **Yue, the look before the merge:** the Report tab's table and grey badge, with the names. The marks `plot_for_vlm` draws under the
   baseline are approved ("Go for 1-3", item 1, 2026-12-24); full-height lines covered the NAC pattern, 68 of them. The `LAYER0_PEAK_SIGMA` row keeps his date for the 5σ above the curve. Its use on the dips is
   settled by Claude and waits for his approval of the PR.
-- **Mike, the bank's half.** The question is on issue #2584 (2026-12-24) and has no answer yet. So stack 12 restores the bank's list as `main` has it: `tof_unmatched`,
+- *(Answered 2026-12-24: Mike ruled the same form for a bank, built in the eleventh entry.)* **Mike, the bank's half.** The question is on issue #2584 (2026-12-24). So stack 12 restores the bank's list as `main` has it: `tof_unmatched`,
   `TOFUnmatchedPeak` with `kind` and `match_tol_us`, the window of 0.4 FWHM, and the summary's count of observed peaks that match no reflection. If Mike agrees, the
   change is the bank half of commit `81bc9b507`'s branch: one list of every residual peak, with the nearest reflection and its distance. The stage counts
   `n_positive_residual_peaks` and `n_negative_residual_peaks` read the bank's two kinds meanwhile, and `plot_for_vlm` marks the unmatched peaks under the baseline.

@@ -108,6 +108,15 @@ describe("the Report tab", () => {
     expect(rows).toEqual([["31.500°", "−12σ", "LaB6 (2 1 1)", "+0.5 FWHM"],
       ["44.660°", "+9σ", "", ""]]);
   });
+  it("prints a dash for the Rwp of a region with no counts", async () => {
+    report.mockResolvedValueOnce({ apply: APPLY, report: { ...REPORT, regions: [
+      REPORT.regions[0], { ...REPORT.regions[0], two_theta_lo: 40, two_theta_hi: 41, local_rwp: null }] } } as any);
+    open();
+    await settle();
+    const rwp = [...document.querySelectorAll(".rtable.regions tbody tr")]
+      .map((tr) => text(tr.querySelectorAll("td")[2]));
+    expect(rwp).toEqual(["20.0 %", "—"]);
+  });
   it("prints a width ratio only where the report quotes one", async () => {
     const row = { settled: true, r2: 0.871, delta_bic: 41.6, n_reflections_used: 23,
       anisotropy: null, broadest_hkl: null, narrowest_hkl: null };

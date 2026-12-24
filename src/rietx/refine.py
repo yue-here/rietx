@@ -11230,12 +11230,11 @@ class Refinement:
         result = self.result_
         lines = [f"  deliverable: {deliverable}"]
         if deliverable == "phase_id":
-            if result.axis == "tof":
-                n_obs = sum(u.kind == "unmatched_obs" for u in report.tof_unmatched)
-                lines.append(f"    unmatched obs peaks: {n_obs}")
-            else:
-                n_above = sum(p.height_over_sigma > 0 for p in report.residual_peaks)
-                lines.append(f"    residual peaks above the calculated curve: {n_above}")
+            # a bank's rows are in tof_residual_peaks (#1978)
+            n_above = sum(p.height_over_sigma > 0
+                          for p in [*report.residual_peaks,
+                                    *report.tof_residual_peaks])
+            lines.append(f"    residual peaks above the calculated curve: {n_above}")
             if report.lebail_gap is not None:
                 lines.append(f"    lebail_gap ratio: {report.lebail_gap.ratio:.2f}")
             else:
@@ -12354,7 +12353,7 @@ def _guard_diagnostics(guard) -> list[Diagnostic]:
                         "off the pattern, and free it in a stage. Until then "
                         "do not report these peak parameters as measured."
                         if finding.detail else
-                        # a bank's census is FitReport.tof_unmatched (#1978),
+                        # a bank's list is FitReport.tof_residual_peaks (#1978),
                         # and the width comparison asks the hump question
                         # directly (#1548 round 6)
                         "Add a second phase for a real unindexed line, or "

@@ -57,7 +57,7 @@ Two chains that agree in cost can share one wrong answer, which no comparison of
 
 ## Check a step against two independent fits
 
-`series.steps` lists every parameter's step between consecutive patterns, in esds of the later fit, largest first.
+`series.steps` lists every parameter's step between consecutive patterns, in combined esds of the two fits, largest first.
 It calls no step a jump, because a large one may be a transition, a sample shift, a beam dump or a wrong model, and only the sample's history can say which.
 A step is either in the data or made by the chain, and the size cannot tell which.
 `verify_steps=k` refits the two patterns of each of the k pairs with the largest steps from your starting model, each on its own, and reports the step they give.
@@ -71,10 +71,10 @@ This replaces the 700 K pattern with one whose cell is 1.5 % larger:
 
 <!-- output of examples/guides/path.py -->
 ```text
-phases.0.cell.a p003->p004  +0.06454  15,811 esd  cold pair 1.00x
-phases.0.cell.b p003->p004  +0.06454  15,811 esd  cold pair 1.00x
-phases.0.cell.c p003->p004  +0.06454  15,811 esd  cold pair 1.00x
-phases.0.cell.a p004->p005  -0.06040  -14,109 esd  cold pair 1.00x
+phases.0.cell.a p003->p004  +0.06454  11,062 esd  cold pair 1.00x
+phases.0.cell.b p003->p004  +0.06454  11,062 esd  cold pair 1.00x
+phases.0.cell.c p003->p004  +0.06454  11,062 esd  cold pair 1.00x
+phases.0.cell.a p004->p005  -0.06040  -10,211 esd  cold pair 1.00x
 p000  cold
 p001  warm
 p002  warm

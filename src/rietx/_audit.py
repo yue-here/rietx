@@ -5480,8 +5480,8 @@ ROWS: tuple[Row, ...] = (
                   "§ Decisions)")),
     Row("rietx.schemas.sequential.SeriesResult.steps", "action", tier=1, ambiguity=3,
         evidence=("arithmetic: every refined path's step between consecutive accepted "
-                  "patterns over the later fit's esd, largest first and no threshold "
-                  "(sequential.py _series_steps); it replaced SEQUENTIAL_DISCONTINUITY and its "
+                  "patterns over the two fits' combined esd, sqrt(s1^2 + s2^2), "
+                  "largest first and no threshold (sequential.py _series_steps); it replaced SEQUENTIAL_DISCONTINUITY and its "
                   "5x-median-and-3-sigma threshold. The summary prints one line naming the "
                   "largest and the field (2003-batch/batch.md, C4, settled by Claude "
                   "2026-10-26; its row written with C6's, ruled by the maintainer 2026-11-03)")),
@@ -11146,9 +11146,14 @@ ROWS: tuple[Row, ...] = (
                  "the valley and the drawn peak of the flank test. A dissenter exists: a refiner "
                  "hunting a trace phase would list every maximum; build_report has "
                  "min_peak_sigma=, which lowers both bars. Nothing records the maxima left out; the "
-                 "residual itself is on the result. The satellite search and a time-of-flight "
-                 "bank ask the height alone, and so does the indexing validation; those are "
-                 "Mike's and not ruled on here."),
+                 "residual itself is on the result. The satellite search and the indexing "
+                 "validation ask the height alone; those are Mike's and not ruled on here. A "
+                 "time-of-flight bank's list asks for both sides since 2026-12-24: Mike ruled that "
+                 "it takes the form of a scan's (issue #2584), and Claude read the bar as part of "
+                 "the form. On synthetic banks with a misfit the bar leaves out 10 % of the planted "
+                 "lines over 8 esds that height lists where the decay is slow (33 of 342), against "
+                 "6 % (25 of 452) where the lines are symmetric and as wide; on a hump it lists 4 "
+                 "to 8 rows above the curve where height lists 220 to 360."),
         approved="2026-12-24"),
     Row("rietx.report.layer0.TOF_REGION_GAP_CHANNELS", "constant", tier=3, value=20.0,
         evidence=("ours, inherited and untested on a bank: lines and residual peaks at most "
@@ -11635,8 +11640,8 @@ ROWS: tuple[Row, ...] = (
                  "silent' (2026-12-23, WP-2004 brief 2, a value judgement). A dissenter exists: a "
                  "statistician would report every estimate with its uncertainty, and so does the "
                  "record, since the withheld reading stays on FitReport.attribution. The failure "
-                 "prints the shift and the radius. The magnetic path, the satellite match and a time-of-flight bank's "
-                 "match read the same number, and are not ruled on here."),
+                 "prints the shift and the radius. The magnetic path and the satellite match "
+                 "read the same number, and are not ruled on here."),
         approved="2026-12-23"),
     Row("rietx.report.strain._C", "constant", tier=1, value=5.729577951308232e-05,
         evidence=("arithmetic: (180/pi)*1e-6, the unit factor of "

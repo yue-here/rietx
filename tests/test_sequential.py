@@ -2892,25 +2892,31 @@ def test_an_inert_parameter_steps_by_zero_esds():
     steps = _series_steps(real)
     # the signed step the verification ratio divides by (WP-1305)
     assert steps[0].step == pytest.approx(4.15962 - 4.15661)
-    assert steps[0].size_esd == pytest.approx((4.15962 - 4.15661) / 1e-5)
+    assert steps[0].size_esd == pytest.approx(
+        (4.15962 - 4.15661) / (1e-5 * np.sqrt(2.0)))
     # …and the pair it is between, as fields (WP-1469, issue #481)
     assert steps[0].labels == ("p1", "p2")
     assert steps[0].indices == (1, 2)
 
 
 def test_steps_sort_largest_first_and_an_unmeasured_size_last():
-    """Every consecutive pair is a row, sized by the *later* fit's esd, in
-    descending magnitude whatever its sign, and a step against no esd has no
-    size rather than an infinite one."""
+    """Every consecutive pair is a row, sized by the two fits' *combined* esd
+    (#1556), in descending magnitude whatever its sign, and a step with no esd
+    on either side has no size rather than an infinite one."""
     series = _synthetic_series("phases.0.cell.a",
                                [4.0, 4.001, 4.0, 4.0005, 4.0035],
-                               [1e-4, 1e-4, 2e-4, None, 1e-3])
+                               [3e-4, 4e-4, 3e-4, None, 1e-3])
     steps = _series_steps(series)
-    assert [s.indices for s in steps] == [(0, 1), (1, 2), (3, 4), (2, 3)]
-    assert steps[0].size_esd == pytest.approx(0.001 / 1e-4)
-    assert steps[1].size_esd == pytest.approx(-0.001 / 2e-4)
-    assert steps[2].size_esd == pytest.approx(0.003 / 1e-3)
-    assert steps[3].size_esd is None and steps[3].step == pytest.approx(5e-4)
+    assert [s.indices for s in steps] == [(0, 1), (1, 2), (2, 3), (3, 4)]
+    assert steps[0].size_esd == pytest.approx(0.001 / 5e-4)
+    assert steps[1].size_esd == pytest.approx(-0.001 / 5e-4)
+    # an esd missing on the later side, and on the earlier one
+    assert steps[2].size_esd is None and steps[2].step == pytest.approx(5e-4)
+    assert steps[3].size_esd is None and steps[3].step == pytest.approx(3e-3)
+    # the same step reads the same whichever side is the better measured
+    ends = [_series_steps(_synthetic_series("phases.0.cell.a", [4.0, 4.001], sd))
+            for sd in ([1e-4, 1e-3], [1e-3, 1e-4])]
+    assert ends[0][0].size_esd == pytest.approx(ends[1][0].size_esd)
     # one pattern is no step at all
     assert _series_steps(_synthetic_series("phases.0.cell.a", [4.0], [1e-4])) == []
 
@@ -2940,14 +2946,17 @@ _RAMP_SD[3] = 1.6e-3
 
 
 def test_a_quarantined_frame_has_no_step():
-    """A diverged pattern's two steps are not rows, and the planted one behind
-    it ranks first.  A high Rwp alone drops nothing since WP-2003 removed the
-    fence it was keyed on: the blank's steps lead, to be read beside its GoF
-    and Rexp."""
+    """A diverged pattern's two steps are not rows.  A high Rwp alone drops
+    nothing since WP-2003 removed the fence it was keyed on, so a converged
+    blank keeps both.  Its cell has a wide esd, and each step reads against it:
+    over the later pattern's esd alone (#1556) the step out of the blank read
+    1180 esd and hid the planted one."""
     path = "phases.0.cell.a"
     for kept in ({}, {"above": {3}}):
         steps = _series_steps(_fenced_series(path, _RAMP_A, _RAMP_SD, **kept))
-        assert "p3" in steps[0].labels
+        assert steps[0].labels == ("p5", "p6")
+        blank = [s for s in steps if "p3" in s.labels]
+        assert [abs(s.size_esd) for s in blank] == pytest.approx([4.86, 4.52], abs=0.01)
     steps = _series_steps(_fenced_series(path, _RAMP_A, _RAMP_SD, diverged={3}))
     assert not [s for s in steps if "p3" in s.labels]
     assert len(steps) == 7

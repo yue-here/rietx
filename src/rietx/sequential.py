@@ -34,8 +34,8 @@ none of which alters a fitted value:
     did not run, so no gap in ``SeriesResult.direction_gaps`` was measured.
 
 **A step is a record, never a fence** (WP-2003).  ``SeriesResult.steps``
-lists every refined path's change between consecutive patterns in esds of the
-later fit, largest first, with no threshold: a jump may be a transition, a
+lists every refined path's change between consecutive patterns in combined
+esds of the two fits, largest first, with no threshold: a jump may be a transition, a
 sample shift, a beam dump or a wrong model, and only the sample's history can
 say which, so the package names none (the ``SEQUENTIAL_DISCONTINUITY`` scan it
 replaces did, from a 5×-median-and-3σ threshold no measurement set).  The same
@@ -3573,8 +3573,15 @@ def _series_steps(series: SeriesResult,
     sample's history, which nothing here can see, so every step is listed and
     none is called a jump.
 
-    A step's size is its signed change over the **later** pattern's esd
-    (``size_esd``), ``None`` where that esd is ``None`` or not positive — a
+    A step's size is its signed change over the two patterns' combined esd,
+    √(σ₁² + σ₂²) (``size_esd``), the esd of a difference of two independent
+    fits and the one ``DirectionGap.gap_esd`` uses.  Neighbours count
+    as independent: a converged warm start leaves no trace (their errors
+    correlate at |ρ| ≤ 0.04 over 150 noise-only LaB₆ series, warm or not), and
+    an error a held calibration gives both patterns cancels in the difference.
+    On those series 14 % of the steps passed 2 esd over the later esd and
+    3.4 % over the combined one, before each esd takes its Bérar-Lelann factor
+    (1.28 there), and 5.4 % and 0.7 % after it.  The size is ``None`` where either esd is ``None`` or not positive: a
     missing esd is a direction the data did not measure, and a step against
     it has no size rather than an infinite one.  A step under the
     trajectory's noise floor (:data:`NOISE_FLOOR_REL`) has size 0: the
@@ -3639,8 +3646,9 @@ def _series_steps(series: SeriesResult,
         adjacent = np.diff(idx) == 1
         for k in np.flatnonzero(kept[:-1] & kept[1:] & adjacent):
             step = float(signed[k])
-            esd = float(sd[k + 1])
-            if not (np.isfinite(step) and np.isfinite(esd) and esd > 0.0):
+            esd = float(np.hypot(sd[k], sd[k + 1]))
+            if not (np.isfinite(step) and np.isfinite(esd)
+                    and sd[k] > 0.0 and sd[k + 1] > 0.0):
                 size = None
             elif abs(step) <= floor:
                 size = 0.0

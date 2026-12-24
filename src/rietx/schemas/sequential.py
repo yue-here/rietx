@@ -674,10 +674,10 @@ class SeriesStep(Base):
     #: path: :attr:`cold_ratio` divides by it, and two magnitudes divided
     #: would call a cold pair that stepped the other way a reproduction.
     step: float
-    #: :attr:`step` over the **later** pattern's esd of the path, signed.
-    #: ``None`` where that esd is ``None`` (a direction the fit did not
-    #: measure) or not positive: a step against no esd has no size in esds,
-    #: and 0 or ∞ would each read as one.  Written by
+    #: :attr:`step` over the two patterns' combined esd of the path,
+    #: √(σ₁² + σ₂²), signed.  ``None`` where either esd is ``None`` (a
+    #: direction the fit did not measure) or not positive: a step against no
+    #: esd has no size in esds, and 0 or ∞ would each read as one.  Written by
     #: ``sequential._series_steps`` on every row; the list sorts ``None``
     #: after every number.
     size_esd: float | None = None

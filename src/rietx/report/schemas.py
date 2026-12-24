@@ -189,7 +189,9 @@ MATURITY_MIN_EXPLAINED_FRACTION = 0.4
 class Region(Base):
     two_theta_lo: float
     two_theta_hi: float
-    local_rwp: float
+    #: Rwp over the region's channels; ``None`` where every count there is
+    #: zero, since Rwp divides by the counts
+    local_rwp: float | None
     chi2_share: float          # fraction of total Σw·Δ² inside this region
     max_abs_delta_over_sigma: float
     n_reflections: int
@@ -236,7 +238,7 @@ class FlankEvidence(Base):
     lines_as_strong: int | None
     lines_with_lobe: int | None
     #: The drawn peak's flight time and width, in µs, on a time-of-flight
-    #: row (:class:`TOFUnmatchedPeak`, #1978).  There ``peak_two_theta`` and
+    #: row (:class:`TOFResidualPeak`, #1978).  There ``peak_two_theta`` and
     #: ``peak_fwhm_deg`` are ``None`` and these two take their place, ``None``
     #: on the same terms.  ``None`` on every angular row.
     peak_tof: float | None = None
@@ -288,29 +290,21 @@ class TOFRegion(Base):
 
     tof_lo: float
     tof_hi: float
-    local_rwp: float
+    local_rwp: float | None
     chi2_share: float
     max_abs_delta_over_sigma: float
     n_reflections: int
 
 
-class TOFUnmatchedPeak(Base):
-    """One Layer-0 peak-accounting row of a time-of-flight bank (#1978).
+class TOFResidualPeak(Base):
+    """One peak of a time-of-flight bank's difference curve (#1978).
 
-    Its position is a flight time in µs, and the list is
-    ``FitReport.tof_unmatched``.  ``kind`` is ``"unmatched_obs"``, a peak above
-    the calculated curve that no reflection matches, or ``"unmatched_calc"``,
-    the observed curve below the calculated one at a reflection.
-    ``height_over_sigma`` is positive in both.  A residual peak is matched when a reflection of the model lies within
-    ``match_tol_us`` of it, whether or not it has calculated intensity.
-    The distance is taken from the top of that reflection's drawn
-    profile, and ``match_tol_us`` is :data:`VALIDITY_RADIUS_FWHM` times its
-    FWHM, the radius the satellite arm already matches within on a scan, or
-    half a channel where that is wider.  A fixed window in µs would be too
-    wide at short flight times and too narrow at long ones, since a bank's
-    widths grow with the flight time.  ``match_tol_us`` is the radius of
-    the reflection that came nearest to matching, counted in its own radii;
-    ``None`` where the model has no reflection at all.
+    :class:`ResidualPeak` with its positions as flight times in µs; the list
+    is ``FitReport.tof_residual_peaks``.  ``reflection_tof`` is the top of the
+    nearest reflection's drawn profile, which the two exponentials put late or
+    early of its flight time, and the offset is counted from there.  A report
+    built without the compiled model names the reflection nearest in flight
+    time, and both are ``None``.
 
     ``flank`` is :class:`FlankEvidence` with the drawn peak in
     ``peak_tof``/``peak_fwhm_us``; ``None`` on the same terms as on
@@ -319,8 +313,10 @@ class TOFUnmatchedPeak(Base):
 
     tof: float
     height_over_sigma: float
-    kind: str
-    match_tol_us: float | None
+    phase: str | None = None
+    hkl: list[int] | None = None
+    reflection_tof: float | None = None
+    reflection_offset_fwhm: float | None = None
     flank: FlankEvidence | None = None
 
 
@@ -1654,10 +1650,8 @@ class StageReport(Base):
     n_actions_vetoed: int = 0
     #: how many of the report's residual peaks lie above the calculated curve,
     #: and how many below.  Counts, not positions, which
-    #: :attr:`FitReport.residual_peaks` lists.  On a time-of-flight bank they
-    #: count :attr:`FitReport.tof_unmatched`, whose rows leave out what a
-    #: reflection explains.  ``None`` on a report stored before thresholds
-    #: 1.37, which counted other rows
+    #: :attr:`FitReport.residual_peaks` lists.  ``None`` on a report stored
+    #: before thresholds 1.37, which counted other rows
     n_positive_residual_peaks: int | None = None
     n_negative_residual_peaks: int | None = None
     #: ``lebail_gap.ratio`` — structural-vs-profile triage (None outside
@@ -1882,15 +1876,15 @@ class FitReport(Base):
     #: 0.08° of a tick and the troughs away from one
     residual_peaks: list[ResidualPeak] = Field(default_factory=list)
     #: Layer 0 on a time-of-flight bank (#1978): the regions and the
-    #: unmatched-peak census in µs, since ``regions`` and ``residual_peaks``
-    #: name their positions in degrees and stay empty on a bank.  Filled when the
-    #: report is built with the compiled model (``Refinement.report()`` passes
-    #: it), because the matching radius is read off the widths the fit drew;
-    #: empty on every angular report, and on a bank report built from the
-    #: result alone, which then says so in ``abstained_reason``.
+    #: residual peaks in µs, since ``regions`` and ``residual_peaks`` name
+    #: their positions in degrees and stay empty on a bank.  Both are empty
+    #: on every angular report.  The regions are cut around the lines the
+    #: compiled model drew (``Refinement.report()`` passes it), so a bank
+    #: report built from the result alone has none and says so in
+    #: ``abstained_reason``.  It lists the residual peaks (#2584).
     #: ``n_regions_total`` counts the regions of whichever list is filled.
     tof_regions: list[TOFRegion] = Field(default_factory=list)
-    tof_unmatched: list[TOFUnmatchedPeak] = Field(default_factory=list)
+    tof_residual_peaks: list[TOFResidualPeak] = Field(default_factory=list)
     #: the satellite arm (WP-1326): per phase, whether the unexplained
     #: intensity indexes as satellites of an enumerated candidate set of
     #: propagation vectors.  Empty when no compiled model was supplied — the
@@ -1998,13 +1992,12 @@ class FitReport(Base):
         contract over — so the rung and the report it came from cannot
         disagree about what the fit said at that state.  The two peak counts
         are ``None`` on a report stored before thresholds 1.37, whose rows
-        another rule chose.  On a bank they count ``tof_unmatched`` by its
-        ``kind``.
+        another rule chose.
         """
         active = [a for a in self.suggested_actions if a.active]
         bg = self.background
-        above = [p.height_over_sigma > 0 for p in self.residual_peaks]
-        above += [u.kind == "unmatched_obs" for u in self.tof_unmatched]
+        heights = [p.height_over_sigma
+                   for p in [*self.residual_peaks, *self.tof_residual_peaks]]
         every = tuple(map(int, self.thresholds_version.split("."))) >= (1, 37)
         return StageReport(
             stage=stage,
@@ -2017,9 +2010,9 @@ class FitReport(Base):
             n_actions_omitted=max(0, len(active) - max_actions),
             n_actions_vetoed=len(self.suggested_actions) - len(active),
             n_positive_residual_peaks=(
-                sum(above) if every else None),
+                sum(h > 0 for h in heights) if every else None),
             n_negative_residual_peaks=(
-                len(above) - sum(above) if every else None),
+                sum(h < 0 for h in heights) if every else None),
             lebail_gap_ratio=None if self.lebail_gap is None
             else self.lebail_gap.ratio,
             lebail_gap_settled=None if self.lebail_gap is None

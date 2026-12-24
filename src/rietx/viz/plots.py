@@ -1688,15 +1688,13 @@ def plot_for_vlm(result: RefinementResult, report=None, *, n_regions: int = 4,
     delta = y_obs - y_calc
 
     # the list the report filled, in the abscissa plotted: a bank's regions and
-    # unmatched peaks are in ``tof_*``, in µs (#1978)
+    # residual peaks are in ``tof_*``, in µs (#1978)
     if result.axis == "tof":
         regions = [(r.tof_lo, r.tof_hi, r) for r in report.tof_regions]
-        peaks = [u.tof for u in report.tof_unmatched if u.kind == "unmatched_obs"]
-        marked = "observed peaks no reflection matches"
+        peaks = [p.tof for p in report.tof_residual_peaks if p.height_over_sigma > 0]
     else:
         regions = [(r.two_theta_lo, r.two_theta_hi, r) for r in report.regions]
         peaks = [p.two_theta for p in report.residual_peaks if p.height_over_sigma > 0]
-        marked = "residual peaks above the curve"
     regions = sorted(regions, key=lambda t: -t[2].chi2_share)[:n_regions]
     n_cols = max(len(regions), 1)
     residual_ink, region_ink = _VLM_INK[style]
@@ -1726,9 +1724,14 @@ def plot_for_vlm(result: RefinementResult, report=None, *, n_regions: int = 4,
             ax.axvline(at, ymax=0.04, color=hue["unmatched"], lw=0.9)
         s = result.statistics
         if annotate:
+            # the key names what is drawn: a bank's report built from the
+            # result alone cuts no region (#2584), a clean fit marks no peak
+            key = ", ".join(text for text, drawn in (
+                ("shaded = worst regions", regions),
+                ("marks below = residual peaks above the curve", peaks)) if drawn)
             heads.append(ax.set_title(
-                f"{result.mode}: Rwp={s.rwp:.4f}, GoF={s.gof:.2f}; "
-                f"shaded = worst regions, marks below = {marked}"))
+                f"{result.mode}: Rwp={s.rwp:.4f}, GoF={s.gof:.2f}"
+                + (f"; {key}" if key else "")))
         ax.set_ylabel("intensity")
         _legend(ax)             # the title is set by now, or absent
         # the panel's name in rietx.help.DIAGNOSTIC_VIEWS, which a diagnostic's
@@ -1758,10 +1761,12 @@ def plot_for_vlm(result: RefinementResult, report=None, *, n_regions: int = 4,
             axr.plot(tt[m], delta[m] - 0.15 * span, "-", lw=0.8, color=hue["index_diff"])
             ends = (f"{r_lo:.0f}-{r_hi:.0f} " + chr(956) + "s"
                     if result.axis == "tof" else f"{r_lo:.2f}-{r_hi:.2f}°")
+            local = ("no counts" if region.local_rwp is None
+                     else f"local Rwp={region.local_rwp:.3f}")
             if annotate:
                 heads.append(axr.set_title(
                     f"R{i + 1}: {ends}\n"
-                    f"local Rwp={region.local_rwp:.3f}, "
+                    f"{local}, "
                     f"{region.chi2_share:.0%} of χ², "
                     f"max|Δ/σ|={region.max_abs_delta_over_sigma:.0f}"))
 
