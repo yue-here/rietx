@@ -34,6 +34,7 @@ import gemmi
 import numpy as np
 import pytest
 
+from rietx.crystallography.representation import wave_candidates
 from rietx.crystallography.representation.order_parameter import ORDER_PARAMETER_KINDS
 from rietx.crystallography.representation.wave_candidates import candidate_groups
 from rietx.crystallography.superspace import (
@@ -515,6 +516,24 @@ def test_a_site_within_tolerance_of_a_special_position_is_split_as_that_position
     assert all(o.multiplicity == 1 for x in near for o in x.orbits[0])
 
 
+@pytest.mark.parametrize("x", [(1e-4, 0, 0), (0.7e-4, 0, 0)])
+def test_a_split_orbit_is_the_one_its_position_and_tolerance_give(x):
+    """A site between a half and one ``SITE_TOL`` off the fourfold axis snaps onto a
+    mirror, and the snapped position is close enough to the axis to snap again.  Read
+    at the record's ``tol``, it stays the orbit that was counted."""
+    snaps_again = False
+    for c in candidate_groups("P 4/m m m", "(0,0,γ)", lambdas=LAMBDA, kind="magnetic",
+                              sites=[x]).groups:
+        for o in c.orbits[0]:
+            def read(**tol):
+                w = allowed_waves(c.group, o.position, space_group="P 4/m m m",
+                                  harmonic=1, kind="magnetic", **tol)
+                return len(w.orbit), w.n_free
+            assert read(tol=o.tol) == (o.multiplicity, o.counts[1])
+            snaps_again |= read() != (o.multiplicity, o.counts[1])
+    assert snaps_again
+
+
 # -- an irrep that cannot be built -------------------------------------------------
 
 def test_a_line_whose_irreps_all_build_reads_complete():
@@ -544,7 +563,7 @@ def test_p4m_lists_what_can_be_built_and_names_what_cannot(kind):
 def test_a_partial_list_cannot_be_read_as_a_complete_one():
     c = candidate_groups("P 4/m", "(0,0,γ)", lambdas=LAMBDA, kind="magnetic", sites=[])
     assert not c.complete and "INCOMPLETE" in repr(c)
-    with pytest.raises(ValueError, match=r"incomplete: 2 irrep.*0\+1j.*Read \.built"):
+    with pytest.raises(ValueError, match=r"incomplete: 2 irrep.*little\.rotations.*0\+1j.*Read \.built"):
         c.groups
     for read in (iter, len, lambda x: x[0]):
         with pytest.raises(TypeError):
@@ -694,13 +713,48 @@ def test_a_3d_group_and_q_in_place_of_a_superspace_group_is_refused(not_a_group)
                       kind="magnetic")
 
 
+def test_a_candidate_in_place_of_its_group_is_pointed_at_the_group():
+    """The candidates are records around the group: the refusal names the attribute to
+    pass, and does not explain what is wrong with a 3D group."""
+    found = candidate_groups("P 4", "(0,0,γ)", lambdas=LAMBDA, kind="magnetic", sites=[])
+    for given, fix in ((found.groups[0], r"pass its \.group"),
+                       (found, r"\.groups\[i\]\.group"),
+                       (found.groups, r"\.groups\[i\]\.group")):
+        with pytest.raises(TypeError, match=fix) as refusal:
+            allowed_waves(given, (0.1, 0.2, 0.3), space_group="P 4", harmonic=1,
+                          kind="magnetic")
+        assert "3D space group" not in str(refusal.value)
+
+
 def test_one_position_as_sites_or_a_bare_harmonic_is_refused_by_name():
-    with pytest.raises(TypeError, match="not one position"):
-        candidate_groups("C m c m", "(0,β,0)", lambdas=[Fraction(696, 1000)],
-                         kind="magnetic", sites=COLIN_HO)
+    for one in (COLIN_HO, np.array(COLIN_HO), (Fraction(1, 2), Fraction(0), Fraction(0))):
+        with pytest.raises(TypeError, match="not one position"):
+            candidate_groups("C m c m", "(0,β,0)", lambdas=[Fraction(696, 1000)],
+                             kind="magnetic", sites=one)
     with pytest.raises(TypeError, match="harmonics is a sequence"):
         candidate_groups("C m c m", "(0,β,0)", lambdas=[Fraction(696, 1000)],
                          kind="magnetic", sites=[COLIN_HO], harmonics=2)
+
+
+#: Not one position: two under one label, too few numbers, and values that are not
+#: finite (a NaN image equals nothing, itself included, so the orbit walk cannot end).
+NOT_A_POSITION = [[(0, 0, 0), (0.5, 0.5, 0.5)], (0.1, 0.2), (np.nan, 0, 0), (np.inf, 0, 0),
+                  (None, 0, 0), ("x", 0, 0)]
+
+
+@pytest.mark.parametrize("bad", NOT_A_POSITION, ids=repr)
+def test_a_site_that_is_not_three_finite_numbers_is_refused_by_name(bad, monkeypatch):
+    def walk(*args, **kwargs):
+        raise AssertionError("the orbit walk was reached")
+    found = candidate_groups("P 4", "(0,0,γ)", lambdas=LAMBDA, kind="magnetic", sites=[])
+    monkeypatch.setattr(wave_candidates, "site_orbit", walk)
+    monkeypatch.setattr(cs, "_coset_images", walk)
+    with pytest.raises(ValueError, match="site 'Fe' .*three finite numbers"):
+        candidate_groups("P 4", "(0,0,γ)", lambdas=LAMBDA, kind="magnetic",
+                         sites={"Fe": bad})
+    with pytest.raises(ValueError, match="site .*three finite numbers"):
+        allowed_waves(found.groups[0].group, bad, space_group="P 4", harmonic=1,
+                      kind="magnetic")
 
 
 def test_a_named_orbit_may_be_any_iterable():

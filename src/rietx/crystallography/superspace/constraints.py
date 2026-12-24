@@ -89,6 +89,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from fractions import Fraction
 
+import gemmi
 import numpy as np
 
 from ..._nearmiss import check_choice
@@ -293,12 +294,29 @@ def _fixed_basis(actions: list[np.ndarray], trace: dict | None = None) -> np.nda
 def _require_group(group) -> SuperspaceGroup:
     if isinstance(group, SuperspaceGroup):
         return group
-    raise TypeError(
-        f"group must be a SuperspaceGroup (an operator list), not "
-        f"{type(group).__name__}: a 3D space group and q leave free the relative "
-        f"phases the k -> -k operations fix. Build the group with "
-        f"SuperspaceGroup.from_operations(q, ops), or take one from "
-        f"candidate_groups(space_group, q, ...)")
+    what = f"group must be a SuperspaceGroup (an operator list), not {type(group).__name__}"
+    if isinstance(getattr(group, "group", None), SuperspaceGroup):
+        raise TypeError(f"{what}: pass its .group")
+    source = ("Build the group with SuperspaceGroup.from_operations(q, ops), or take one "
+              "from candidate_groups(space_group, q, ...).groups[i].group")
+    if isinstance(group, (str, gemmi.SpaceGroup)) or (
+            isinstance(group, tuple) and group and isinstance(group[0], (str, gemmi.SpaceGroup))):
+        what += (": a 3D space group and q leave free the relative phases the k -> -k "
+                 "operations fix")
+    raise TypeError(f"{what}. {source}")
+
+
+def _require_position(site, name: str) -> np.ndarray:
+    """``site`` as one fractional position, refused by ``name`` when it is not three
+    finite numbers (a NaN image matches nothing, so the orbit walk would not end)."""
+    try:
+        x = np.asarray(site, dtype=float)
+    except (TypeError, ValueError):
+        x = np.empty(0)
+    if x.shape != (3,) or not np.isfinite(x).all():
+        raise ValueError(f"{name} is one fractional position, three finite numbers, "
+                         f"not {site!r}")
+    return x
 
 
 def _require_harmonic(harmonic) -> int:
@@ -371,7 +389,6 @@ def _match_orbit(images: np.ndarray, named, centring: np.ndarray, tol: float) ->
     must be a member, no two may be centring-equivalent, and the named ones
     and their centring images must cover the orbit.
     """
-    named = [np.asarray(p, dtype=float).reshape(3) for p in named]
     taken: list[int] = []
     covered: set[int] = set()
     for p in named:
@@ -442,9 +459,9 @@ def allowed_waves(group, site, *, space_group, harmonic: int, kind: str,
 
     Returns an :class:`AllowedWaves`: the representative's free (cos, sin)
     basis and every orbit member's map.  The orbit is ``group``'s, which is a
-    part of the site's orbit under ``space_group`` where the group is smaller.  Built from Perez-Mato, Ribeiro,
-    Petříček & Aroyo (2012), *J. Phys.: Condens. Matter* **24**, 163201,
-    eqs (5)-(7), in the lattice basis of :mod:`.operators` (module docstring).
+    part of the site's orbit under ``space_group`` where the group is smaller.
+    Built from Perez-Mato, Ribeiro, Petříček & Aroyo (2012), *J. Phys.:
+    Condens. Matter* **24**, 163201, eqs (5)-(7), in the lattice basis of :mod:`.operators` (module docstring).
 
     The setting check trusts ``space_group`` to be the setting the site's
     coordinates are written in: no test on a point can see its setting.  The
@@ -460,6 +477,9 @@ def allowed_waves(group, site, *, space_group, harmonic: int, kind: str,
             raise TypeError(f"transform must be a SuperspaceTransform, not "
                             f"{type(transform).__name__}")
         g = g.transformed(transform)
+    site = _require_position(site, "site")
+    named = None if orbit is None else [_require_position(p, "a position named in orbit")
+                                        for p in orbit]
     _check_setting(g, space_group)
 
     ops, r_nu, stab, images, keep = _site_frame(g, site, tol)
@@ -468,8 +488,6 @@ def allowed_waves(group, site, *, space_group, harmonic: int, kind: str,
 
     centring = np.array(sorted({tuple(float(t) for t in cen.translation)
                                 for cen in g.centerings}))
-    named = None if orbit is None else [np.asarray(p, dtype=float).reshape(3)
-                                        for p in orbit]
     order = list(range(len(images))) if named is None else _match_orbit(
         images, named, centring, tol)
     members = []

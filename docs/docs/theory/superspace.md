@@ -289,7 +289,7 @@ irreps give are listed with the number of free parameters each allows on each
 site. A group smaller than the parent splits a site's orbit into several.
 Each split orbit has its own free coefficients, so the list gives a
 representative position, a multiplicity and a count for each one, and their
-total. On $P4/mmm$ along $(0,0,\gamma)$, a moment on the general position has
+total. The position comes with the tolerance to read it back at. On $P4/mmm$ along $(0,0,\gamma)$, a moment on the general position has
 6 free parameters at $n = 1$ where the group keeps all 16 positions in one
 orbit. It has 48 where the group splits them into eight orbits of two.
 

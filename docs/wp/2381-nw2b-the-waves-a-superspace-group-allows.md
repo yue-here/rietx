@@ -193,7 +193,8 @@ refused.
   compared between candidates. Before, a group that splits a site's orbit was credited with the
   parameters of one part only: on P4/mmm (0, 0, γ), a moment on the general position, n = 1, all
   eleven groups read 6. The totals are 6 (four groups), 12 (three), 24 (three) and 48 (one), and
-  each split orbit now has its position, multiplicity and own count. They were checked against
+  each split orbit now has its position, multiplicity, own count and the tolerance to read the
+  position back at (a snapped position can snap again at the default). They were checked against
   `allowed_waves` summed over orbits found from the group's operations and against the group's
   mean character, on five lines (P4/mmm at two, P4, P6, Pnma), five sites, three kinds, n = 1
   and 2. Second, one irrep that cannot be built no longer refuses the whole line: the result is

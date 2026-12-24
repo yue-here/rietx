@@ -18,6 +18,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from numbers import Real
 
 import numpy as np
 
@@ -28,6 +29,7 @@ from ..superspace.constraints import (
     _hits,
     _require_harmonic,
     _require_kind,
+    _require_position,
     _site_frame,
 )
 from ..superspace.operators import SuperspaceGroup
@@ -44,9 +46,12 @@ from .incommensurate import (
 class SplitOrbit:
     """One orbit of a candidate group inside a site's parent orbit.
 
-    ``position`` is a representative, a member of the parent orbit in [0, 1);
-    pass it to :func:`rietx.crystallography.superspace.constraints.allowed_waves`
-    for this orbit's waves.  ``multiplicity`` is the orbit's number of
+    ``position`` is a representative, a member of the parent orbit in [0, 1).
+    For this orbit's waves pass it to
+    :func:`rietx.crystallography.superspace.constraints.allowed_waves` with
+    ``tol=orbit.tol``, the site tolerance the orbit was read at: the position is
+    already snapped, and at the default tolerance one close to a higher
+    special position can snap again, onto another orbit.  ``multiplicity`` is the orbit's number of
     positions in the parent's cell, and ``counts`` maps a harmonic to the
     orbit's number of free real parameters (:attr:`.AllowedWaves.n_free`).
     """
@@ -54,6 +59,7 @@ class SplitOrbit:
     position: np.ndarray
     multiplicity: int
     counts: Mapping
+    tol: float
 
 
 @dataclass(frozen=True, eq=False)
@@ -146,7 +152,7 @@ def _reasons(left_out: Sequence[LeftOutIrrep]) -> str:
     for x in left_out:
         chi = ", ".join(f"{complex(np.round(c, 4) + 0.0):.4g}" for c in x.characters)
         by_reason.setdefault(x.reason, []).append(f"{x.irrep_dimension}-dimensional ({chi})")
-    return "; ".join(f"characters {', '.join(names)}: {why}"
+    return "; ".join(f"characters, in the order of little.rotations, {', '.join(names)}: {why}"
                      for why, names in by_reason.items())
 
 
@@ -172,7 +178,7 @@ def _split_orbits(group: SuperspaceGroup, parent: SiteOrbit, ns: Sequence[int],
         counts = {n: int(_fixed_basis([_action(ops[k], n, r_nu, kind)
                                        for k in stab]).shape[0]) for n in ns}
         out.append(SplitOrbit(position=np.array(r_nu), multiplicity=len(images),
-                              counts=counts))
+                              counts=counts, tol=_COINCIDENCE_TOL))
     return tuple(out)
 
 
@@ -208,7 +214,8 @@ def candidate_groups(space_group, q, *, lambdas, kind: str, sites,
     A site stands for its whole orbit under ``space_group``, which a smaller
     candidate group splits.  :attr:`WaveCandidate.counts` is the total over
     that parent orbit; :attr:`WaveCandidate.orbits` lists each split orbit
-    with a representative position, its multiplicity and its own counts.
+    with a representative position, its multiplicity, its own counts and the
+    tolerance to read it back at.
     """
     kind = _require_kind(kind)
     if isinstance(harmonics, (int, np.integer)):
@@ -219,15 +226,17 @@ def candidate_groups(space_group, q, *, lambdas, kind: str, sites,
         labelled = dict(sites)
     else:
         seq = list(sites)
-        if seq and all(isinstance(x, (int, float, np.integer, np.floating)) for x in seq):
+        if seq and all(isinstance(x, Real) for x in seq):
+            one = tuple(float(x) for x in seq)
             raise TypeError(f"sites is a mapping label -> position or a sequence of "
-                            f"positions, not one position {tuple(seq)!r}; pass "
-                            f"[{tuple(seq)!r}]")
+                            f"positions, not one position {one!r}; pass [{one!r}]")
         labelled = dict(enumerate(seq))
+    positions = {label: _require_position(pos, f"site {label!r}")
+                 for label, pos in labelled.items()}
     parity = "magnetic" if kind == "magnetic" else "displacive"
     irreps = line_irreps(space_group, q, lambdas)
-    parents = {label: site_orbit(as_group(space_group), np.asarray(pos, dtype=float))
-               for label, pos in labelled.items()}
+    parents = {label: site_orbit(as_group(space_group), pos)
+               for label, pos in positions.items()}
     built, left_out = [], []
     for irrep in irreps:
         try:
