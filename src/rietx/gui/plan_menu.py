@@ -20,7 +20,9 @@ Each group has one test, read off the project's own model:
   bar, 2026-12-18: "only when certain". A neutron source (CW or TOF) is
   certain. The schema states no synchrotron, so nothing else is. A single
   X-ray wavelength that ``background.identify_anode`` does not match greys
-  nothing: it may be a Ga or In metal-jet, or a W tube.
+  nothing: it may be a Ga or In metal-jet, or a W tube. The calibration and
+  the sample fit that follows it serve every constant wavelength (WP-2358), so
+  only a time-of-flight bank greys them.
 - *series*: fewer than two patterns are staged under Series. The Series panel
   needs two before it runs.
 - *magnetic*: no atom carries a magnetic moment, so the moments both plans
@@ -52,8 +54,8 @@ PLAN_GROUPS: dict[str, str] = {
     "profile_only": "general",
     "pawley_default": "general",
     "lab_bragg_brentano": "lab",
-    "lab_calibrate": "lab",
-    "lab_sample_refine": "lab",
+    "instrument_calibrate": "lab",
+    "sample_refine": "lab",
     "series_sample_refine": "series",
     "magnetic_structural": "magnetic",
     "magnetic_width": "magnetic",
@@ -81,6 +83,10 @@ def unavailable(name: str, *, instrument: Instrument, structure: Structure,
     two short sentences: what the plan is for, then what the project has.
     """
     group = PLAN_GROUPS[name]
+    if name in ("instrument_calibrate", "sample_refine"):
+        if instrument.source.kind == "neutron_tof":
+            return "For one wavelength. This project's source is a time-of-flight bank."
+        return None
     if group == "lab":
         why = _not_a_tube(instrument)
         if why:

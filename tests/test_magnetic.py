@@ -1857,6 +1857,8 @@ def test_a_flat_rotation_across_two_angles_is_held_and_named():
     assert row.unmeasured_directions == ["azimuth"]
     assert "about [1, 1, 1] (crystal axes)" in row.note, row.note
     assert "cone of equally good ones" in row.note
+    # no parent_cell, so its own cell's wording and its own name (WP-2221 (a))
+    assert row.phase == ref.structure.phases[0].name
 
 
 def test_a_held_azimuth_is_not_charged_by_compare_freed():

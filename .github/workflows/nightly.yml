@@ -57,6 +57,13 @@ on:
 
 env:
   MPLBACKEND: Agg
+  # With gui.yml's switch on, the GUI dist is main's (WP-1313).  A branch that
+  # edits gui/ never carries its own build, and a slow run started by a merge
+  # begins before `publish` commits one, so both skip test_gui_dist.py's
+  # freshness tests as ci.yml does.  A whole run on main still fails on a stale
+  # dist: it is the release gate (docs/RELEASING.md step 4), and release.yml
+  # packages whatever dist the tag holds.
+  RIETX_STALE_DIST: ${{ vars.GUI_DIST_PUBLISH == 'on' && (github.ref != 'refs/heads/main' || inputs.scope == 'slow') && 'skip' || 'fail' }}
 
 jobs:
   full:

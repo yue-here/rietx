@@ -463,6 +463,24 @@ one measures only the angle to its unique axis {cite}`shirane1959`; those are
 moment direction a flat direction of the least-squares problem
 ({ref}`sec-moment-dofs`).
 
+### When the data support a moment
+
+The support test of the [moment tables](../reference/magnetic.md) is a ratio, except on a mixed-occupancy position.
+Refine a moment against a pattern above the ordering temperature and the modulus has nowhere to go, because |F<sub>m</sub>|² ∝ m² and the only way to lower χ² is to remove the magnetic intensity.
+Where it stops depends on the rest of the model, so a small value is not a measurement.
+On the Cr<sub>2</sub>WO<sub>6</sub> tutorial pattern at 150 K, refined from the ideal trirutile positions with the protocol in `tests/test_acceptance_magnetic.py`, the modulus stops at 0.059 μ<sub>B</sub> with an esd of 0.39, so `supported` is false.
+At 4 K the same model gives 2.125 ± 0.045 μ<sub>B</sub>, a ratio of 47, and `supported` is true.
+
+On a position two magnetic atoms share it is a likelihood ratio.
+After the fit, rietx refits a copy with Σ occ·m held at 0 and reads
+
+Δχ²(0) = [χ²(M = 0) − χ²<sub>fit</sub>] / (χ²<sub>red</sub>·f²) > 9 = `MOMENT_SUPPORT_SIGMA`²
+
+(`COSITED_SUPPORT_DELTA_CHI2`; {cite}`hamilton1965`), with f the Bérar-Lelann factor.
+It is not an exact 3σ point: on |M| = 0 the null is a χ̄² mixture {cite}`self1987`. Calibrated on synthetic positions only; not yet validated.
+A refit a full profile cut below the fit withholds the verdict; the note says where to refit from.
+A flagged position's profile interval is on |Σ occ·m|, not on either modulus.
+
 ### The magnetic component's own width
 
 Everything above adds $p^2\langle|F_\perp|^2\rangle$ to

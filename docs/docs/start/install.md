@@ -212,7 +212,7 @@ the same picture to the bit.
 ## Checking an install
 
 Ask the package rather than a table that goes stale. `capabilities()` reports
-the versions, the backends, the plans, the modes, the anodes, the pattern
+the versions, the backends, the plans, the modes, the anodes, the certified standards, the pattern
 formats it can open, and the feature flags. For each backend it reports whether
 the optional dependency imports *here*:
 
