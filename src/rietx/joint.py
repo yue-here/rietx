@@ -51,6 +51,11 @@ import numpy as np
 from . import runs
 from ._nearmiss import check_choice, refuse_retired
 from .backend.api import backend_dtype_note
+from .crystallography.standards import (
+    restate_own_width,
+    standard_width_diagnostics,
+    with_own_width,
+)
 from .crystallography.structure_factor import phase_orbit_split
 from .crystallography.twins import merge_site_twins
 from .history.events import _attach_progress, as_event_stream
@@ -77,6 +82,7 @@ from .optimize.least_squares import (
     _joint_restraint_shared,
     _longest_line_wavelength,
     _multi_closures,
+    _refuse_joint_preview,
     covariance_estimates,
     rechart_outcome,
     run_multi_least_squares,
@@ -264,6 +270,7 @@ from .schemas.results import (
 )
 from .schemas.structure import BANK_SIZE_UNITS, Structure
 from .sequential import _SeriesStream
+from .strategy.calibration import check_calibrant, settle_joint_wavelengths
 from .strategy.refit import _all_at_once, check_staged
 from .strategy.staged import (
     BACKGROUND_ABSORPTION_GUARD,
@@ -286,6 +293,7 @@ from .strategy.staged import (
     check_resolution_supported,
     check_stephens_positive,
     check_texture_positive,
+    current_preset,
     outcome_discarded_directions,
     pressed_tied_paths,
     resolve_plan,
@@ -328,6 +336,10 @@ ABSENT = "absent"
 #: source, so each belongs to the pattern, never to the fit.
 DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
     # -- per pattern: the pattern's radiation -------------------------------
+    "_joint_standard_widths": (
+        (SPECIMEN,), "joint-only (WP-2358): standard_width_diagnostics, told once "
+                     "for a shared size and by pattern for one declared per "
+                     "pattern"),
     "_dispersion_diagnostics": (
         (PATTERN,), "f'/f'' is keyed on this pattern's source kind and λ"),
     "_resonant_absorber_diagnostics": (
@@ -1899,8 +1911,15 @@ def _column_starts(mt, keep: list[int]) -> list[Structure]:
     the new list will have: a bank's K/L whenever a bank is kept, else
     the first kept scan's.  Every copy gets the one value, its window and the
     column's unit name, which the constructor renames per arm.
+
+    The copies drop a standard's certificate (WP-2358).  With it the
+    constructor would write the size again on those copies whose value still
+    matches their own record, a last digit from the others, and refuse them.
     """
     starts = [copy.deepcopy(mt.structures[h]) for h in keep]
+    for start in starts:
+        for phase in start.phases:
+            phase._own_width = None
     paths = sorted(set().union(*(set(sc) for sc in mt.value_scales)))
     if not paths:
         return starts
@@ -1993,10 +2012,14 @@ class JointRefinement:
         # twin sites meet the merge here, once per distinct structure so a
         # shared one stays shared, and are said on the first result (#1007)
         self._twin_findings: list[Diagnostic] = []
+        sharing = SharingMap(per_histogram=list(declare.per_pattern),
+                             shared=list(declare.shared))
+        starts = _with_own_widths(starts, instruments, sharing)
         merged = {id(s): merge_site_twins(s, diagnostics=self._twin_findings)
                   for s in {id(s): s for s in starts}.values()}
         starts = [merged[id(s)] for s in starts]
-        structure = starts[0] if isinstance(structure, Structure) else starts
+        structure = (starts[0] if isinstance(structure, Structure) and len(merged) == 1
+                     else starts)
         for start in {id(s): s for s in starts}.values():
             _judge_magnetic_groups(start)       # a caller's statement (issue #597)
         # No axis refusal here (T-5): ``MultiParameterTable`` registers a
@@ -2006,11 +2029,11 @@ class JointRefinement:
         # :func:`~rietx.schemas.pattern.require_matched_axis` naming the
         # pattern.
         self.mtable = MultiParameterTable(
-            structure, instruments,
-            sharing=SharingMap(per_histogram=list(declare.per_pattern),
-                               shared=list(declare.shared)),
+            structure, instruments, sharing=sharing,
             parametric=list(declare.parametric) or None,
             coordinates=coordinates, variables=variables)
+        for placed, start in zip(self.mtable.structures, starts, strict=True):
+            restate_own_width(placed, start)
         _hold_declared(self.mtable, declare)
         # a "centroid" phase shared in part has no one origin restraint:
         # refused here, before any stage runs (WP-2029)
@@ -2036,6 +2059,10 @@ class JointRefinement:
         #: by the time the result is built there is nothing left to compare to.
         self._declared_wavelengths: list[list[float]] = [
             _declared_wavelengths(ins) for ins in self.mtable.instruments]
+        #: what the running fit says of a wavelength its calibration held, and a
+        #: tube's fixed ones (``Refinement._tube_wavelength``)
+        self._wavelength_note: Diagnostic | None = None
+        self._tube_wavelength: frozenset[str] = frozenset()
         self.result_: RefinementResult | None = None
         #: the last fit's result, which :meth:`refit` restarts from and which
         #: a verb's edit leaves in place when it clears ``result_``
@@ -2448,8 +2475,9 @@ class JointRefinement:
 
         :meth:`Refinement.use_preset <rietx.refine.Refinement.use_preset>` on
         the joint table: a parameter already set keeps its setting, and
-        ``lab_calibrate`` is refused.  Returns the rows it changed.
+        ``instrument_calibrate`` is refused.  Returns the rows it changed.
         """
+        preset = current_preset(preset)
         check_choice("preset", preset, tuple(PLAN_PRESETS))
         if not _is_flags_alone(preset):
             raise ValueError(
@@ -2717,6 +2745,10 @@ class JointRefinement:
         # claims nothing and swaps nothing (WP-2015)
         plan = (self._plan_from_flags(mode) if plan is None
                 else resolve_plan(plan, mode, self._shared_geometry()))
+        for structure in self.mtable.structures:
+            check_calibrant(plan, structure, mode)
+        plan, self._wavelength_note, self._tube_wavelength = (
+            settle_joint_wavelengths(plan, self.mtable))
         for stage in plan.stages:
             refuse_retired_scope([*stage.turn_on, *stage.turn_off],
                                  f"JointRefinement.fit(), stage {stage.name!r}")
@@ -2742,6 +2774,8 @@ class JointRefinement:
         weights = [1.0] * n if weights is None else list(weights)
         if len(weights) != n or any(w <= 0 for w in weights):
             raise ValueError("weights must be one positive number per pattern")
+        # before a run is recorded or an event emitted (WP-1949)
+        _refuse_joint_preview(events)
 
         stream = _attach_progress(as_event_stream(events), progress)
         # beside the caller's stream, never inside it, and once per job
@@ -4220,9 +4254,13 @@ class JointRefinement:
             stage_results, mt, self._origin_stages)
         # a glob the caller's hold outranked, said once for the fit (WP-2103)
         diagnostics = diagnostics + _hold_diagnostics(
-            stage_results, origin={mt._canonical(h, p)
+            stage_results, skip={*self._tube_wavelength,
+                                 *(mt._canonical(h, p)
                                    for h, t in enumerate(mt.tables)
-                                   for p in t.origin_holds})
+                                   for p in t.origin_holds)})
+        if self._wavelength_note is not None:
+            diagnostics = [*diagnostics, self._wavelength_note]
+        diagnostics = diagnostics + _joint_standard_widths(mt)
         # a stage's budget is spent by the one joint solve (FIT)
         diagnostics = diagnostics + _max_iter_diagnostics(stage_results)
         diagnostics = diagnostics + _slow_descent_diagnostics(stage_results)
@@ -5504,6 +5542,53 @@ def _parametric_unseen_diagnostics(mtable, unseen: dict[str, frozenset[int]]
                      f"(patterns {shown}{more}). There the value and its esd are "
                      f"the equation's, {whence}"),
             suggestion=advice))
+    return out
+
+
+def _with_own_widths(starts: list[Structure], instruments: list[Instrument],
+                     sharing: SharingMap) -> list[Structure]:
+    """Each pattern's start with its certified standards' sizes written.
+
+    A shared size is written once, in the unit the shared column is stated in: a
+    time-of-flight bank's where one is listed, and otherwise pattern 0's
+    (``params.multi._mixed_size_scales``).  A size the caller declared per
+    pattern is written at each pattern's own wavelength.  Patterns that shared
+    a structure still do where nothing sets them apart.
+    """
+    column = next((ins for ins in instruments if ins.source.kind == "neutron_tof"),
+                  instruments[0]).source
+    made: dict[tuple[int, int | None], Structure] = {}
+    out = []
+    for h, (start, ins) in enumerate(zip(starts, instruments)):
+        own = {ip: ins.source for ip, phase in enumerate(start.phases)
+               if phase._own_width is not None
+               and not sharing.is_shared(f"phases.{ip}.lor_size")}
+        key = (id(start), h if own else None)
+        if key not in made:
+            made[key] = with_own_width(start, column, own)
+        out.append(made[key])
+    # one per pattern or fewer: the caller's own count is checked by the table
+    return out + starts[len(out):]
+
+
+def _joint_standard_widths(mtable) -> list[Diagnostic]:
+    """``STANDARD_WIDTH_HELD`` over a joint fit: a shared size once, a pattern's own each.
+
+    The shared one is quoted from the pattern whose unit the column is in
+    (:func:`_with_own_widths`).
+    """
+    banks = [h for h, ins in enumerate(mtable.instruments)
+             if ins.source.kind == "neutron_tof"]
+    first = banks[0] if banks else 0
+    out: list[Diagnostic] = []
+    for h, structure in enumerate(mtable.structures):
+        shared = {ip for ip in range(len(structure.phases))
+                  if mtable.sharing.is_shared(f"phases.{ip}.lor_size")}
+        if h == first:
+            out += standard_width_diagnostics(structure, phases=shared)
+        out += standard_width_diagnostics(
+            structure, scope=f"pattern.{h}.",
+            phases=set(range(len(structure.phases))) - shared)
     return out
 
 

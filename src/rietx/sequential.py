@@ -184,8 +184,9 @@ import math
 import numbers
 import re
 import warnings
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
+from itertools import combinations
 from pathlib import Path
 from typing import Any, Literal
 
@@ -195,7 +196,7 @@ from . import runs
 from ._nearmiss import check_choice, refuse_retired
 from .backend.api import backend_dtype_note
 from .crystallography.adp import U_NAMES
-from .crystallography.symmetry import resolve_group
+from .crystallography.symmetry import resolve_group, site_stabilizer_indices, site_twin_merge
 from .crystallography.twins import (
     CoordinateSnapshot,
     _fixed_by_symmetry,
@@ -208,9 +209,11 @@ from .crystallography.twins import (
     restraint_images_moved_message,
     restraints_dropped_message,
 )
+from .crystallography.wyckoff import adp_basis, coordinate_basis, stabilizer_rotations
 from .history.events import EventStream, _attach_progress, as_event_stream
 from .history.store import holds_a_log
 from .history.tree import RefinementTree
+from .optimize import lapack
 from .optimize.cancel import RefinementCancelled
 from .optimize.least_squares import DEFAULT_SOLVER, NFEV_PER_ITERATION, SOLVERS
 from .params.vector import VAR_PREFIX, ParameterTable, is_variable_path
@@ -254,6 +257,7 @@ from .schemas.structure import (
     Structure,
     repeated_labels,
 )
+from .strategy.calibration import check_calibrant, settle_wavelength
 from .strategy.parameter_interval import attach_stationary_intervals
 from .strategy.refit import (
     RETIRED_FIT_KEYWORDS,
@@ -300,6 +304,21 @@ NOISE_FLOOR_REL = 1e-9
 #: ``STAGE_WINDOWS_STALE`` (WP-2047) is the same kind: a stage outgrowing the
 #: windows it was solved on is about where it started, not the model.
 NOT_A_SERIES_FINDING = frozenset({"FROZEN_COMPILE_STALE", "STAGE_WINDOWS_STALE"})
+
+#: Per-pattern codes :func:`_code_counts` counts on no path.  The rule for a
+#: member: its ``where`` says *where in that one pattern* the affected points
+#: sit (a 2θ or flight-time span, or a line of the file) and names no
+#: parameter.  Such a position usually differs from file to file, so counted on
+#: it, one property of every file (a background subtracted before export, say)
+#: splits into rows of "1 of N".  The positions stay on each entry's own
+#: diagnostic, which is where to read a gap that every pattern shares, such as
+#: a dead detector module.  A code whose ``where`` names a column of the file is
+#: no member, since the column is the same in every file, and
+#: ``PATTERN_SIGMA_NONPOSITIVE`` on ``sigma`` (no σ in the file is usable) keeps
+#: that path, apart from the points it excludes.
+PLACED_IN_ITS_PATTERN = frozenset({
+    "GSAS_BANK_COMMENTED", "PATTERN_DEAD_CHANNELS", "PATTERN_INTENSITY_NOT_COUNTS",
+    "PATTERN_ROWS_DROPPED", "PATTERN_SIGMA_NONPOSITIVE", "PATTERN_X_AXIS_IMPLAUSIBLE"})
 
 #: ``Diagnostic.level`` as an ordering, so a summary of many occurrences can
 #: carry the worst one rather than a fixed level of its own.
@@ -393,6 +412,8 @@ class _SeriesStream(EventStream):
         super().__init__()          # no path, no callback: the inner one has both
         self._inner = inner
         self._stamp = stamp
+        # the solvers ask the stream they are handed, which is this one
+        self._preview = getattr(inner, "preview", False)
         # Forwarded by *assignment* rather than by a method, so that
         # ``refine._snapshot_sinks``'s ``hasattr`` test keeps telling the truth:
         # a plain ``EventStream`` inner takes no snapshot, and a wrapper that
@@ -410,10 +431,14 @@ class _SeriesStream(EventStream):
         if target is not None:
             self.write_snapshot = target.write_snapshot
 
-    def emit(self, kind: str, **data: Any) -> None:
+    def emit(self, kind: str, *, preview: dict | None = None,
+             **data: Any) -> None:
         # the stamp first, so a future event field named ``series_*`` would
         # override it rather than be silently dropped
-        self._inner.emit(kind, **{**self._stamp, **data})
+        if preview is None:
+            self._inner.emit(kind, **{**self._stamp, **data})
+        else:
+            self._inner.emit(kind, preview=preview, **{**self._stamp, **data})
         self.n_written += 1
 
 
@@ -791,14 +816,28 @@ def _carry_into(structure: Structure, instrument: Instrument,
     """
     previous = _values_onto(source, structure)
     table = ParameterTable(structure, instrument)
+    # a certified standard's size is written for each pattern's own wavelength
+    # when its ``Refinement`` is built, so the last pattern's is not carried.
+    # One the caller's ``constrain`` hook freed or set there is the caller's,
+    # and carries as any other value does
+    certified = {f"phases.{ip}.lor_size"
+                 for ip, pair in enumerate(zip(structure.phases, source[0].phases))
+                 if all(p._own_width is not None and p._own_width.stands_on(p)
+                        for p in pair)}
 
     def named(path: str) -> bool:
-        return any(fnmatch.fnmatchcase(path, g) for g in carry)
+        return path not in certified and any(fnmatch.fnmatchcase(path, g) for g in carry)
 
     for e in table.entries:
         value = previous.get(e.path)
         if value is not None and named(e.path):
             e.value = value
+    # the certificate goes with the size it no longer sets: beside a carried
+    # zero it would read as a size still to be written
+    for ip, phase in enumerate(structure.phases):
+        path = f"phases.{ip}.lor_size"
+        if path in previous and named(path):
+            phase._own_width = None
     # a rigid body carries its record, the quaternion and the origin, never
     # its increment (WP-1805): the increment reads zero on a fresh table
     orientations = {f"phases.{ip}.rigid_bodies.{b}": body.orientation
@@ -858,17 +897,17 @@ def _constrain_in_declared_numbering(ref: Refinement, declared: Structure,
     ``dof.2`` does not exist).  The hook's literal paths would then refuse,
     or name another direction in silence (#1014, round 5).
 
-    So where a site's numbering differs from the declared one, the hook runs
-    with that site's coordinates (and tensor) at their declared values, merged
-    as pattern one's construction merges them, and the warm values are put back
-    after it.  A tie the hook declared is carried through the renumbering
-    exactly as every ``Refinement`` verb carries it
+    So where a site's numbering differs from the declared one, the hook is
+    lent that site at a position numbered as declared (:func:`_lent_site`),
+    merged as pattern one's construction merges it, and the pattern's own
+    position is put back after it.  A tie the hook declared is carried through
+    the renumbering exactly as every ``Refinement`` verb carries it
     (``Refinement._carry_twin_moves``), and one that cannot follow is named on
     the site's ``SITE_TWINS_MERGED`` (or ``SITE_DOFS_RENUMBERED``) finding.
     Where nothing renumbered the hook runs on the model as built, as it always
     did.
 
-    **The hook is lent copies, and only their values are taken back.**  A
+    **The hook is lent copies, and only what it changed is taken back.**  A
     refine setting lives on the ``Parameter`` (WP-2341), and the verbs write
     values and settings into it in place.  Putting the warm objects back whole
     dropped the hook's fix, so a held coordinate refined with nothing saying
@@ -877,13 +916,19 @@ def _constrain_in_declared_numbering(ref: Refinement, declared: Structure,
     pattern's own settings, and :func:`_as_hook_left` puts what it set on the
     warm site.
 
-    A coordinate or U^ij *value* the hook wrote on such a site is not kept: it
-    was a step from the declared site, not from this pattern's.  The site's
-    finding says so, and ``prepare`` is where a value is set.  A tied site is
-    passed over, since a tie moves its coordinate by itself and
-    :func:`_reanchor_carried` settles where it starts.  A site the hook
-    replaced through ``Refinement.edit`` and moved keeps the hook's
-    coordinates.
+    **A value the hook wrote wins**, as one written anywhere else in a series
+    does (:func:`_keep_held_values`), whichever route wrote it: the coordinate
+    or U^ij that reads differently after the hook is taken to the warm site,
+    and the others keep their warm values.  One the site's position does not
+    allow is dropped and named on the site's finding, never raised, since a
+    raise in the hook ends the series.  A ``dof.k`` is a step from the
+    coordinate the hook reads on ``ref``, here as in every ``set_values``, and
+    the hook is lent the warm coordinates wherever the declared numbering
+    allows, so a step along z on a site merged onto a y mirror starts from
+    this pattern's own z.  A coordinate that had to read as declared starts
+    from there.  What a tie adds to a coordinate is not a value
+    the hook wrote: the tie adds it again on the warm site, and
+    :func:`_reanchor_carried` settles where that starts.
     """
     declared = merge_site_twins(declared)
     moves = numbering_moves(declared, ref.structure)
@@ -891,35 +936,30 @@ def _constrain_in_declared_numbering(ref: Refinement, declared: Structure,
         constrain(index, ref)
         return
     warm = ref.structure
-    sites: dict[tuple[int, str], tuple[Atom, Atom, Atom]] = {}  # lent, as lent, warm
+    sites: dict[tuple[int, str], tuple[Atom, Atom]] = {}       # as lent, warm
+    lent: dict[tuple[int, str], dict[str, Any]] = {}
     for old_site, new_site in moves.sites.items():
         _, io, _, jo = old_site.split(".")
         _, i, _, jn = new_site.split(".")
         w_atom = warm.phases[int(i)].atoms[int(jn)]
-        lent = _lent_site(declared.phases[int(io)], int(jo), w_atom)
-        sites[int(i), w_atom.label] = (lent, lent.model_copy(deep=True), w_atom)
-    ref.structure = _with_site_fields(warm, {
-        key: {f: getattr(lent, f) for f in _SITE_FIELDS}
-        for key, (lent, _, _) in sites.items()})
+        was = _lent_site(declared.phases[int(io)], int(jo), w_atom)
+        sites[int(i), w_atom.label] = (was, w_atom)
+        own = was.model_copy(deep=True)
+        lent[int(i), w_atom.label] = {f: getattr(own, f) for f in _SITE_FIELDS}
+    ref.structure = _with_site_fields(warm, lent)
     constrain(index, ref)
     hooked = ref.structure
     back: dict[tuple[int, str], dict[str, Any]] = {}
     said: dict[str, list[str]] = {}
-    for (i, label), (lent, was, w_atom) in sites.items():
+    for (i, label), (was, w_atom) in sites.items():
         phase = hooked.phases[i]
         at = [j for j, a in enumerate(phase.atoms) if a.label == label]
         if len(at) != 1:
             continue
         now, site = phase.atoms[at[0]], f"phases.{i}.atoms.{at[0]}"
-        old, new = _site_values(was), _site_values(now)
-        if now.x is not lent.x and any(new[c] != old[c] for c in "xyz"):
-            continue
         notes: list[str] = []
-        back[i, label] = _as_hook_left(phase, now, was, w_atom, notes)
-        lost = [n for n, v in new.items() if v != old.get(n, v)]
-        if lost and not any(t.startswith(f"{site}.") for t in ref._ties):
-            notes.append(f"the value the constrain hook gave {', '.join(lost)} was not "
-                         f"kept, set it in prepare= instead")
+        back[i, label] = _as_hook_left(phase, now, was, w_atom,
+                                       _added_by_ties(ref, site), notes)
         if notes:
             said[site] = notes
     ref.structure = _with_site_fields(hooked, back)
@@ -937,47 +977,145 @@ def _site_values(atom: Atom) -> dict[str, float]:
 
 
 def _lent_site(phase: Phase, j: int, warm: Atom) -> Atom:
-    """A copy of declared atom ``j`` under ``warm``'s refine settings, for the hook.
+    """A copy of ``warm`` whose DOFs number as those of declared atom ``j``, for the hook.
 
-    A setting the declared position cannot take (``vary=True`` where symmetry
-    allows no freedom) is cleared on the copy, or its table would refuse.
+    It keeps the warm coordinates but for the fewest that must read as
+    declared to give the site its declared symmetry: PbSO₄'s O5 merged onto
+    y = ¼ is lent its warm x and z with the declared y.  The tensor is the
+    warm one, projected where the declared position allows less, and a setting
+    that position cannot take (``vary=True`` where symmetry allows no freedom)
+    is cleared on the copy, or its table would refuse.
     """
-    atom = phase.atoms[j].model_copy(deep=True)
-    for c in "xyz":
-        getattr(atom, c).vary = getattr(warm, c).vary
-    if atom.aniso is not None and warm.aniso is not None:
-        for u in U_NAMES:
-            getattr(atom.aniso, u).vary = getattr(warm.aniso, u).vary
+    group = resolve_group(phase.space_group, phase.symmetry_operations)
+    cell = phase.cell.lengths_angles()
+    stated = np.array([getattr(phase.atoms[j], c).value for c in "xyz"])
+    symmetry = site_stabilizer_indices(group, stated)
+    lent = stated
+    for swapped in (list(c) for n in (1, 2) for c in combinations(range(3), n)):
+        xyz = np.array([getattr(warm, c).value for c in "xyz"])
+        xyz[swapped] = stated[swapped]
+        if (site_stabilizer_indices(group, xyz) == symmetry
+                and site_twin_merge(group, cell, xyz) is None):
+            lent = xyz
+            break
+    atom = warm.model_copy(deep=True)
+    for c, v in zip("xyz", lent, strict=True):
+        getattr(atom, c).value = float(v)
     return _on_its_position(phase, atom, [])
 
 
+def _added_by_ties(ref: Refinement, site: str) -> dict[str, float | None]:
+    """What the user's ties put on each coordinate and U^ij of ``site``, by field name.
+
+    A coordinate's is a displacement, since its DOF is a step; a U^ij's is
+    ``None``, since its DOF is absolute and the tie writes the whole value.
+    """
+    tied = [p for p in ref._ties if p.startswith((f"{site}.dof.", f"{site}.adp."))]
+    if not tied:
+        return {}
+    table = ref._working_table()
+    value = {e.path: e.value for e in table.entries}
+    out: dict[str, float | None] = {}
+    for path in tied:
+        if path in table.anchored_dof_paths:
+            for coord, coeff in table._anchored_dofs[path]:
+                name = coord.rpartition(".")[2]
+                out[name] = (out.get(name) or 0.0) + coeff * value[path]
+        else:
+            out.update((u.rpartition(".")[2], None)
+                       for u in table._setting_sources.get(path, ()))
+    return out
+
+
 def _as_hook_left(phase: Phase, now: Atom, was: Atom, warm: Atom,
-                  notes: list[str]) -> dict[str, Any]:
+                  tied: Mapping[str, float | None], notes: list[str]) -> dict[str, Any]:
     """``warm``'s :data:`_SITE_FIELDS` with what the hook set on the lent site.
 
     ``was`` is the lent site before the hook and ``now`` after it.  Every
-    ``Parameter`` field but the value that the hook changed (the refine
-    setting, a bound) is taken over, and a site it left alone goes back as it
-    was, bit for bit.  A setting the warm position cannot take is cleared as a
-    merge clears it, and said in ``notes``.
+    ``Parameter`` field the hook changed (the value, the refine setting, a
+    bound) is taken over, and a site it left alone goes back as it was, bit
+    for bit.  ``tied`` is :func:`_added_by_ties`', which is not the hook's
+    writing.  A value or a setting the warm position cannot take is dropped
+    or cleared, and said in ``notes``.
     """
-    def carried(new: Parameter, old: Parameter, onto: Parameter) -> Parameter:
+    old, new = _site_values(was), _site_values(now)
+    wrote = {n: v for n, v in new.items() if n in old
+             and (added := tied.get(n, 0.0)) is not None
+             and abs(v - added - old[n]) > _HELD_TOL}
+    value = _site_values(warm)
+    if wrote:
+        group = resolve_group(phase.space_group, phase.symmetry_operations)
+        rotations = stabilizer_rotations(group, [value[c] for c in "xyz"])
+        lost: list[str] = []
+        for names, basis in ((tuple("xyz"), coordinate_basis), (U_NAMES, adp_basis)):
+            if any(n in wrote for n in names):
+                lost += _take_written(value, names, basis(rotations), wrote)
+        if lost:
+            gave = ", ".join(f"{n} = {wrote[n]:.6g}" for n in lost)
+            notes.append(f"the constrain hook's {gave} was not kept, because the "
+                         f"site's position does not allow it")
+
+    def carried(new: Parameter, old: Parameter, onto: Parameter, value: float) -> Parameter:
         diff = {f: getattr(new, f) for f in Parameter.model_fields
                 if f != "value" and getattr(new, f) != getattr(old, f)}
+        if value != onto.value:
+            diff["value"] = value
         return onto.model_copy(update=diff) if diff else onto
 
     update: dict[str, Any] = {
-        c: carried(getattr(now, c), getattr(was, c), getattr(warm, c)) for c in "xyz"}
+        c: carried(getattr(now, c), getattr(was, c), getattr(warm, c), value[c])
+        for c in "xyz"}
     if (now.aniso is None) != (was.aniso is None):
         update["aniso"] = now.aniso
-    elif now.aniso is not None and warm.aniso is not None:
+    elif now.aniso is not None:
         update["aniso"] = warm.aniso.model_copy(update={
-            u: carried(getattr(now.aniso, u), getattr(was.aniso, u), getattr(warm.aniso, u))
+            u: carried(getattr(now.aniso, u), getattr(was.aniso, u),
+                       getattr(warm.aniso, u), value[u])
             for u in U_NAMES})
     atom = warm.model_copy(update=update)
     if any(getattr(atom, f) != getattr(warm, f) for f in _SITE_FIELDS):
         atom = _on_its_position(phase, atom, notes)
     return {f: getattr(atom, f) for f in _SITE_FIELDS}
+
+
+#: What two coordinates, or two U^ij (Å²), may differ by and be one value here:
+#: the rounding of a table's decode, far under what any refinement resolves.
+_HELD_TOL = 1e-9
+
+
+def _take_written(value: dict[str, float], names: Sequence[str], basis: np.ndarray,
+                  wrote: Mapping[str, float]) -> list[str]:
+    """Move ``value`` along ``basis`` onto what the hook ``wrote``; returns what it cannot hold.
+
+    ``basis`` is the site symmetry's allowed directions over ``names``.  A
+    name the symmetry couples to a written one follows it (y with x on
+    (x, 2x, z)), and every other keeps its value exactly.  Of two written
+    values the position cannot hold together, the first in ``names`` is kept.
+    """
+    directions = np.asarray(basis, dtype=np.float64).reshape(-1, len(names))
+    start = np.array([value[n] for n in names])
+    step = np.zeros(len(names))
+    held: list[int] = []
+    lost: list[str] = []
+    for i, n in enumerate(names):
+        if n not in wrote:
+            continue
+        rows = [*held, i]
+        want = np.array([wrote[names[r]] for r in rows]) - start[rows]
+        trial = np.zeros(len(names))
+        if len(directions):
+            theta = lapack.lstsq(directions[:, rows].T, want)[0]
+            trial = theta @ directions
+        if np.max(np.abs(trial[rows] - want)) <= _HELD_TOL:
+            held, step = rows, trial
+        else:
+            lost.append(n)
+    for i, n in enumerate(names):
+        if i in held:
+            value[n] = wrote[n]
+        elif abs(step[i]) > _HELD_TOL:
+            value[n] = float(start[i] + step[i])
+    return lost
 
 
 def _on_its_position(phase: Phase, atom: Atom, notes: list[str]) -> Atom:
@@ -1676,7 +1814,11 @@ class SequentialRefinement:
             ``Refinement`` is built, which renumbers its DOFs; the hook still
             runs against the declared numbering, and what it declared follows
             the renumbering as every verb's constraints do (a finding names
-            what moved or was dropped; #1014, round 5).  The *atom* number is
+            what moved or was dropped; #1014, round 5).  A coordinate or U^ij
+            the hook writes there wins over the warm start, by ``set_values``
+            or by ``edit``, and a ``dof.k`` is a step from the coordinate the
+            hook reads on ``ref``.  One the merged position does not allow is
+            dropped and named on the same finding.  The *atom* number is
             the built model's: a `prepare` that removes or reorders atoms
             changes it, so a hook beside one finds its atom by label, as
             ``[a.label for a in ref.structure.phases[0].atoms].index("O3")``
@@ -1771,8 +1913,17 @@ class SequentialRefinement:
         if x is not None and x_label == "index":
             x_label = "x"
         base_plan: RefinementPlan | _FlagPlan
+        self._wavelength_note = None
         if plan is not None:
             base_plan = resolve_plan(plan, mode, self.instrument.geometry.kind)
+            # asked once, of the models every pattern starts from, so the series
+            # says it once and every pattern runs one plan
+            check_calibrant(base_plan, self.structure, mode)
+            # (a tube's fixed line stays in the plan, and each pattern's own fit
+            # settles what it says of it)
+            base_plan, self._wavelength_note, _ = settle_wavelength(
+                base_plan, ParameterTable(self.structure, self.instrument),
+                self.instrument)
             check_staged(staged, base_plan)
         else:
             base_plan = _FlagPlan()
@@ -1914,6 +2065,8 @@ class SequentialRefinement:
         diagnostics = [d for e in entries
                        for d in (_reseed_diagnostics(e) + _unrecovered_diagnostics(e, walk))]
         diagnostics += [_series_pattern_failed_diagnostic(f) for f in failures]
+        if self._wavelength_note is not None:
+            diagnostics.append(self._wavelength_note)
         cancelled = cancel is not None and bool(cancel)
         if cancelled:
             diagnostics.append(_cancelled_diagnostic(len(entries), len(patterns)))
@@ -3487,7 +3640,8 @@ def _code_counts(series: SeriesResult) -> list[SeriesCodeCount]:
     The codes are an open vocabulary, so this counts whatever fired and needs
     no edit when a new code lands.  The one declared exception is a code about
     how a pattern was measured rather than about the model
-    (:data:`NOT_A_SERIES_FINDING`).  A path is read into the series numbering
+    (:data:`NOT_A_SERIES_FINDING`).  A code whose ``where`` is a position in its
+    own pattern is counted on no path (:data:`PLACED_IN_ITS_PATTERN`).  A path is read into the series numbering
     (:func:`_where_in_series_numbering`), so one atom's code is one count
     whatever each pattern's model numbers it.  The level is the worst any
     occurrence carried, in both directions: an error is not reported as a
@@ -3504,7 +3658,8 @@ def _code_counts(series: SeriesResult) -> list[SeriesCodeCount]:
         for d in entry.diagnostics:
             if d.code in NOT_A_SERIES_FINDING:
                 continue
-            for p in (d.where or [""]):
+            placed = d.code in PLACED_IN_ITS_PATTERN and d.where != ["sigma"]
+            for p in ([""] if placed or not d.where else d.where):
                 key = (d.code, _where_in_series_numbering(entry, p))
                 if key not in seen:
                     seen.add(key)

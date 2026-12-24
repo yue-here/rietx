@@ -17,7 +17,7 @@ are read on the peak list, not on a `RefinementResult`.
 | `INDEX_PANEL_REDUCED` | Treat an absent figure as zero, or compute your own M on fewer lines and quote it as M₂₀. Each absent member is named with its reason on `quality.fom_undefined`. The `fom_panel_reduced` caveat (capping) is what carries the confidence cap. |
 | `PEAK_SIGMA_ASSUMED` | Quote a precision, or weight lines by 1/σ². Re-pick from the pattern if you have it. **You may still index it**: the σ(Q)/Q abstention does not run on such a list. |
 | `PEAK_NOT_SEPARABLE` | Treat the flagged component as a line, as noise, or remove it from the model (that displaces the real line beside it). It is excluded from `usable()`. If many fire, suspect a **mis-declared instrument profile** (undeclared axial divergence reproduces it). |
-| `PEAK_POSITION_PRECISION` | (info/warning) Ignore it when choosing a tolerance: it bounds every tolerance downstream. |
+| `PEAK_POSITION_PRECISION` | Quote an esd from this search as measured: every σ was assumed. Re-pick from the pattern. |
 | `INDEX_SHIFT_DETECTED` | Absorb the shift into the cell. Free the instrument parameter the named template points to (`zero_shift`, `sample_displacement`, `sample_transparency`). |
 | `INDEX_SHIFT_MODEL_AMBIGUOUS` | Pick one cause from this data. The cell is safe to `prediction_spread_deg`. |
 | `PEAK_KALPHA2_ALIAS` | Assume the dropped candidates were noise. One pattern cannot tell a genuine coincident line from an alias. |
@@ -68,7 +68,7 @@ positions.
   was measured: instrument convolved with sample. A Williamson-Hall intercept
   from raw widths is a floor set by the diffractometer (1355 Å on that
   fluorapatite, where the instrument dominates), not a crystallite size.
-  Calibrate the instrument on a standard first (`lab_calibrate`,
+  Calibrate the instrument on a standard first (`instrument_calibrate`,
   `save_instrument_profile`), or refine the sample-broadening terms and read
   `rietx.model.microstructure`, which reports each mechanism with an esd and
   says whether the two are separable. State K and whether β is FWHM or integral
@@ -94,7 +94,6 @@ picks a cell or names the top candidate's caveats: read each candidate's own.
 | Code | What it means you must not do |
 |---|---|
 | `INDEX_PREDICTED_BUT_ABSENT` | Keep this candidate; it caps, never refutes, and at `info` (every such line above the first twenty) it caps nothing. Inside the first twenty lines the lattice predicts lines no extinction could remove where the picker's envelope shows nothing: an oversized cell, which M₂₀ cannot see. `supercell_refuted` is what refutes. **Do not check this with Rwp**; the explanation gives the counts and the case |
-| `INDEX_IMPURITY_LINES` | Read it as one thing. The count says which (Measured: 23 unmatched lines on LaB6 with the metric 1 % off, the table in `indexing/workflow.py`). A multi-phase pattern is not indexed: a second phase means subtracting the solved one first. |
 | `INDEX_BRAVAIS_AMBIGUOUS` | Refine in the higher symmetry because it was reported. Refine in the stated system and *test* the higher one, never the reverse. A disagreement between gemmi and spglib is information, not a bug. |
 | `INDEX_VOLUME_TOO_SMALL` | Quote the cell before checking the wavelength and `min_volume`, or drop it as refuted; it caps, never refutes. The one-atom primitive cell of fcc Cu or bcc Fe is about 11.8 Å³, under the 15 Å³ floor. |
 | `INDEX_VOLUME_TOO_LARGE` | Quote the cell before checking the peak list for missed weak lines, or drop it as refuted; it caps, never refutes. A true cell lands here when fewer than about half its lines were picked. |
@@ -103,7 +102,6 @@ picks a cell or names the top candidate's caveats: read each candidate's own.
 | `INDEX_VALIDATION_FAILED` | (warning — on the candidate's `pawley.diagnostics`) Read this candidate's validation numbers as a judgement, in either direction: `pawley.rwp` is inf and its `status` is `failed`. A run whose validations all fail this way is telling you about the setup, not the cells. |
 | `INDEX_BUDGET_EXHAUSTED` | Read the answer as covering the requested search. `systems_searched` + `search_complete` distinguish three states: searched (present, `True`), truncated (present, `False`) and not reached (absent; the diagnostic's `where` names them). Candidates whose validation never ran read `not_validated` (capping), never `validation_failed` (refuting). Units run system-major (WP-1042), so a binding ceiling cuts trailing low-symmetry *systems* for every engine equally, and a candidate from a completed system keeps all its finders. A user cancellation never writes this code |
 | `INDEX_SINGLE_ENGINE` | (info) Read `low` as "refuted". Re-run with the default engine set for a gradeable answer. |
-| `INDEX_CELL_SYSTEMATIC_UNQUANTIFIED` | Quote a Bragg-Brentano cell to its esd. (Measured: the goniometer radius alone carries **≈ ±85 ppm** that no esd reports, because the data cannot identify it; Rwp moves 0.029 points across 180–320 mm) |
 | `INDEX_CANDIDATES_TRUNCATED` | (info) Read the reported list as everything the search produced. Its pool clause is a flag rather than a count. `where` lists the units with a full pool and each `engine:system` whose own first cell is not in the list; the last clause names the second kind. The cap cuts cells one engine found alone first. Raising `max_candidates` raises the pool with it, and the cost is the validation fits. |
 | `INDEX_PRIOR_USED` | (info; a warning when a prior lay outside the axis box, naming the value to pass) Read the answer as unsteered. A candidate whose `found_by` is `["prior"]` alone is stated-and-unconfirmed: treat it as your own hypothesis checked against the lines, not as a finding (WP-1045). |
 

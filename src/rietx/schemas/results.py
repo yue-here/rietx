@@ -1696,13 +1696,18 @@ class StageResult(Base):
     #: that build a ``StageResult``.
     window_loss: float | None = None
     #: the ``window_loss`` this stage's first solve ended on, where it passed
-    #: ``recorded_window_tol(window_area_tol)`` and the stage was compiled
-    #: again at that answer and solved once more from it (WP-2317 R7).  The
+    #: ``recorded_window_tol(window_area_tol)`` and the stage was solved once
+    #: more (WP-2317 R7): compiled again at that answer and solved from it, or,
+    #: in a Rietveld fit where that answer fitted no better than the stage's
+    #: start on windows sized from what it frees, solved from its start on the
+    #: uniform slack.
+    #: The history node tells the two apart: ``NodeAction.movement_slack`` is
+    #: ``False`` after a restart of a stage a later one refits.  The
     #: stage sizes its windows' movement slack from the position parameters it
     #: can move, and this refit is what bounds a movement past them; the
     #: record's ``window_loss``, cost and iterations are then the second
-    #: solve's answer, the first solve's starting cost and both solves'
-    #: iterations.  ``None`` where no window refit ran (a Pawley regroup
+    #: solve's answer, the starting cost of the first solve (of the second
+    #: after a restart) and both solves' iterations.  ``None`` where no window refit ran (a Pawley regroup
     #: alone re-solves with this ``None`` and ``pawley_regrouped`` set): the
     #: first loss was within the tolerance (``window_loss`` says by how much), the stage declared its own
     #: ``window_slack_deg``, it stopped on a non-finite model, or it ran in a
@@ -3650,8 +3655,8 @@ class RefinementResult(Base):
         line (WP-2037).
 
         Not the full view — ``Refinement.summary()`` adds the rows that need
-        the compiled model (Layer 1's summary sentence, the next suggestion,
-        a deliverable's rows, the plan and held paths) around this one, in
+        the compiled model (Layer 1's summary sentence, a deliverable's rows,
+        the plan and held paths) around this one, in
         the order the agent skill §10's stop conditions declare.  This
         is what a caller holding only the result — the return value of
         ``fit()``, or one read back from a project — can print without it.

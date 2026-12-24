@@ -263,8 +263,9 @@ def test_a_trial_carries_the_callers_declarations_with_or_without_history():
         assert trial is not ref and trial.structure is not ref.structure
         assert set(trial._ties) == set(ref._ties) == {"phases.1.lor_size"}
         assert set(trial._variables) == set(ref._variables) == {"w"}
-        fixed = [ref._working_table().paths_with_setting(False),
-                 trial._working_table().paths_with_setting(False)]
+        # beside the tube's two wavelengths, which its name fixes
+        fixed = [[p for p in r._working_table().paths_with_setting(False)
+                  if not p.startswith("instrument.source.")] for r in (ref, trial)]
         assert fixed[0] == fixed[1] == ["phases.0.cell.a"]
 
 

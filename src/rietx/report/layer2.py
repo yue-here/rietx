@@ -291,21 +291,51 @@ def compare_freed(restricted, full) -> FreedComparison:
     absolute in both fits.  The t-ratio is then right whichever model each
     fit started from.
 
+    ΔBIC charges the parameters ``full`` adds as stated
+    (``FreedComparison.n_charged``), whatever a stage held.  A stage that
+    finds a freed column flat holds it (``StageResult.held``) and drops it from
+    the solver's count, so charging the count would favour whichever fit held
+    a column by ln N_eff (WP-2018, pair C22).  A freed column ``full`` held is
+    listed in ``freed`` with no t-ratio.  A held moment component is the
+    exception, neither charged nor listed (:func:`_stage_held`).
+
     Issue #270 is why the pair travels together.  On four ~49 500-channel
     fits of one occupancy, raw-N ΔBIC read +36 to +211 while each fit's own
     esd put the occupancy within 0.76-1.89σ of zero (pre-1.6 esds: the
     run-sum factor, which #674 replaced).
 
     Raises :class:`ValueError` when the two fits are not nested: different
-    channel counts, intensities or modes, a path ``restricted`` frees that
-    ``full`` does not, nothing added, or a free count that moved by other than
-    the added paths (a Pawley intensity block whose reflection list changed).
+    channel counts, intensities or modes, a path ``restricted`` frees or held
+    that ``full`` neither frees nor held, nothing added, or a free count that
+    moved by other than the free paths (a Pawley intensity block whose
+    reflection list changed).
     """
     for name, ref in (("restricted", restricted), ("full", full)):
         if ref.result_ is None:
             raise RuntimeError(f"run a fit on the {name} refinement before comparing")
     held = {row.path: row.value for row in restricted.parameters()}
     return _freed_comparison(restricted.result_, held, full)
+
+
+def _stage_held(result: RefinementResult) -> list[str]:
+    """The columns ``result``'s last stage held although they had been freed.
+
+    ``StageResult.held``, and the runaway cell ``StageResult.cell_reset`` put
+    back and held for the second solve.  A cell put back after that solve
+    stayed free, so it is in the solver's count already and not here.
+
+    A held moment component is left out, so it is not charged.  Most are
+    directions no powder pattern determines, such as a uniaxial moment's
+    azimuth, and ``solve_magnetic`` does not charge those (WP-2018, Q14 as
+    amended on #2273).  It does charge the moment of a phase too weak to see,
+    which telling apart here needs that function's rank count.
+    """
+    if not result.stages:
+        return []
+    last = result.stages[-1]
+    free = {p.path for p in result.parameters if p.vary}
+    return [p for p in dict.fromkeys((*last.held, *(last.cell_reset or ())))
+            if p not in free and ".moment." not in p]
 
 
 def _freed_comparison(restricted: RefinementResult, held: dict[str, float],
@@ -331,27 +361,42 @@ def _freed_comparison(restricted: RefinementResult, held: dict[str, float],
             f"the fits ran in {restricted.mode!r} and {fr.mode!r} mode, so "
             "neither model is the other with parameters added")
     free_r = {p.path for p in restricted.parameters if p.vary}
+    free_f = {p.path for p in fr.parameters if p.vary}
     added = [p for p in fr.parameters if p.vary and p.path not in free_r]
-    dropped = sorted(free_r - {p.path for p in fr.parameters if p.vary})
+    # each model as stated: its free columns and those its last stage held
+    stated_r = free_r.union(_stage_held(restricted))
+    held_f = _stage_held(fr)
+    held_added = [p for p in held_f if p not in stated_r]
+    n_charged = len(free_f - stated_r) + len(held_added)
+    # a column the restricted fit held is one it states, so a fuller fit that
+    # never freed it is no superset: charging the added paths alone would
+    # favour the fit that held by ln N_eff
+    dropped = sorted(stated_r - free_f.union(held_f))
     if dropped:
         raise ValueError(
             f"not nested: the restricted fit frees {dropped[0]!r}"
             + (f" and {len(dropped) - 1} more" if len(dropped) > 1 else "")
+            + ("" if dropped[0] in free_r else " (its last stage held it)")
             + " and the fuller one does not")
     # the solver's own count, as compare_rivals takes it: ``parameters`` also
     # carries tied rows, which are not free columns
     n_added = fs.n_free_parameters - rs.n_free_parameters
-    if n_added <= 0 or not added:
+    if n_charged <= 0:
         raise ValueError(
             f"the fuller fit frees {fs.n_free_parameters} parameters against "
+            f"{rs.n_free_parameters}, and each one it adds the restricted fit "
+            "had freed and held, so there is nothing added to compare"
+            if added else
+            f"the fuller fit frees {fs.n_free_parameters} parameters against "
             f"{rs.n_free_parameters}, so there is nothing added to compare")
-    if n_added != len(added):
+    if n_added != len(free_f) - len(free_r):
         # only an off-table block moves the count without a path: a Pawley
         # intensity set whose reflection list the freed parameter changed
         raise ValueError(
-            f"the free count moved by {n_added} while {len(added)} paths were "
-            "added, so an off-table block changed size between the fits and "
-            "neither count is the parameters the fuller model added")
+            f"the free count moved by {n_added} while the free paths moved by "
+            f"{len(free_f) - len(free_r)}, so an off-table block changed size "
+            "between the fits and neither count is the parameters the fuller "
+            "model added")
 
     table = ParameterTable(full.structure, full.instrument)
     relative = table.anchored_dof_paths
@@ -359,15 +404,19 @@ def _freed_comparison(restricted: RefinementResult, held: dict[str, float],
     # Candidates are the DOF's own coordinate rows, never any single-term
     # tie naming it: a user tie of another DOF onto this one is relative too
     through = {}
-    if any(p.path in relative for p in added):
-        ties = {row.path: row.tie for row in full.parameters()}
+    rows = {row.path: row for row in full.parameters()}
+    if any(p in relative for p in (*(q.path for q in added), *held_added)):
+        ties = {path: row.tie for path, row in rows.items()}
         for dof in relative:
             for path, _ in table._anchored_dofs[dof]:
                 tie = ties.get(path)
                 if (tie is not None and len(tie.terms) == 1
                         and tie.terms[0][0] == dof):
                     through.setdefault(dof, (path, tie.terms[0][1]))
-    values = {p.path: p.value for p in fr.parameters}
+    # a held column and its ties are not in the result (WP-1999); the working
+    # table stands where the fit left them
+    values = {path: row.value for path, row in rows.items()}
+    values.update((p.path, p.value) for p in fr.parameters)
 
     def held_at(p) -> float | None:
         if p.path not in relative:
@@ -409,6 +458,11 @@ def _freed_comparison(restricted: RefinementResult, held: dict[str, float],
                                     esd=p.stderr, t_ratio=t,
                                     at_bound=p.at_bound,
                                     t_reason=t_reason(p, start)))
+    for path in held_added:
+        freed.append(FreedParameter(
+            path=path, held_at=held_at(rows[path]), value=values[path],
+            t_reason="the fuller fit's last stage held it "
+                     "(StageResult.held or cell_reset), so it did not refine"))
     # ``Statistics.chi2`` is reduced, over N − P, and the two P differ by
     # n_added: its ratio would carry (N − P_f)/(N − P_r), about −n_added of
     # ΔBIC at raw N.  delta_bic wants the sums.
@@ -417,14 +471,15 @@ def _freed_comparison(restricted: RefinementResult, held: dict[str, float],
     ordered = _chi2_ordered(restricted, fr)
     short = _comparison_unconverged(
         restricted.status, fr.status, chi2_r, chi2_f, ordered,
-        where=[p.path for p in added])
+        where=[p.path for p in freed])
     return FreedComparison(
-        freed=freed, n_added=n_added, n_points=rs.n_points,
+        freed=freed, n_added=n_added, n_charged=n_charged,
+        n_points=rs.n_points,
         chi2_restricted=chi2_r, chi2_full=chi2_f,
         esd_inflation=rs.esd_inflation, n_effective=n_eff,
-        delta_bic=delta_bic(chi2_r, chi2_f, rs.n_points, n_added,
+        delta_bic=delta_bic(chi2_r, chi2_f, rs.n_points, n_charged,
                             n_effective=n_eff),
-        delta_bic_raw_n=delta_bic(chi2_r, chi2_f, rs.n_points, n_added),
+        delta_bic_raw_n=delta_bic(chi2_r, chi2_f, rs.n_points, n_charged),
         status_restricted=restricted.status, status_full=fr.status,
         chi2_ordered=ordered,
         n_identified=sum(1 for q in freed
@@ -994,7 +1049,7 @@ def resolution_limited_action(abstained_kind: str | None
             "counting; if it is the specimen's (nanocrystalline size "
             "broadening), no re-measurement sharpens it, and the remedy is "
             "fewer free parameters and restraints. A standard's instrument "
-            "profile (lab_calibrate) is what separates the two"),
+            "profile (instrument_calibrate) is what separates the two"),
         parameter_paths=[])]
 
 
@@ -1160,7 +1215,7 @@ def _instrument_width_action(trend: TrendAnalysis,
 
     Confidence is half the leading sample action's — the same runner-up
     discount ``_trend_actions`` applies — for a protocol reason: instrument
-    widths belong to a calibration standard (``lab_calibrate``), so on an
+    widths belong to a calibration standard (``instrument_calibrate``), so on an
     unknown the sample terms are the first reading, and this is the one to
     reach for when they leave the trend standing.
     """
@@ -1331,7 +1386,7 @@ def apply_strategy_veto(actions: list[SuggestedAction], plan, *,
     shift and the displacement's cos θ shift are near-degenerate (Rowles
     2021; McCusker et al. 1999, the comment on ``_GEOMETRY_SWAPS``), so the
     zero stays at the instrument's value; a zero that is wrong is calibrated
-    on a standard (``lab_calibrate``), not freed beside the displacement on
+    on a standard (``instrument_calibrate``), not freed beside the displacement on
     the sample.  ``geometry`` is the declared ``Geometry.kind``;
     a plan's glob counts only on ``bragg_brentano``, the one geometry whose
     table can free the displacement, while ``free_paths`` is the table's
@@ -1379,7 +1434,7 @@ def apply_strategy_veto(actions: list[SuggestedAction], plan, *,
                     "frees: on Bragg-Brentano a constant zero shift and the "
                     "displacement's cos θ shift are near-degenerate, so the "
                     "zero stays at the instrument's value; if that value is "
-                    "wrong, calibrate it on a standard (the lab_calibrate "
+                    "wrong, calibrate it on a standard (the instrument_calibrate "
                     "plan)")
                 break
     return actions
@@ -1441,7 +1496,7 @@ def predict_then_verify(refinement, data, action: SuggestedAction, *,
     passes = observed > min_improvement * abs(before)
     try:
         comparison = _freed_comparison(restricted, held, trial)
-    except ValueError:      # nothing newly freed, or a stage hold moved
+    except ValueError:      # nothing added: each path was already free or held
         comparison = None
     ordered = _chi2_ordered(restricted, result)
     accepted, short = _judged(passes, restricted.status, result.status, ordered,

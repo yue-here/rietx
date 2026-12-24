@@ -143,6 +143,48 @@ def _listed_twice_silent() -> list:
                      .format(extra="Ni2 Ni 0.5 0.5 0.0001 0.481\n"))
 
 
+def _parent_contradicted(edit: str | None) -> list:
+    """A displacive child whose group is tabulated, written with its parent and
+    read back: ``edit`` is the parent symbol put in the file (``None`` keeps the
+    one written; ``"-"`` removes the parent items)."""
+    import tempfile
+    from pathlib import Path
+
+    from tests import test_cif_parent as parent
+
+    with tempfile.TemporaryDirectory() as tmp:
+        path = parent._write(parent._named_child(), Path(tmp) / "c.cif")
+        if edit == "-":
+            parent._without_parent(path)
+        elif edit is not None:
+            parent._edit(path, **{parent.SYMBOL: f"'{edit}'"})
+        return parent._read(path)[1]
+
+
+def _parent_contradicted_fires() -> list:
+    """The parent written as ``P m m m``, which lacks the glides the child keeps."""
+    return _parent_contradicted("P m m m")
+
+
+def _parent_contradicted_silent() -> list:
+    """The parent as written (it fits), and the file with no parent items."""
+    return _parent_contradicted(None) + _parent_contradicted("-")
+
+
+def _cell_filled_fires() -> list:
+    """Rutile without its b: read as a and said (``cif.py``'s ``_fill_cell``)."""
+    from tests.test_cif_cell_filled import RUTILE, cif
+
+    return _read_cif(cif("P 42/m n m", RUTILE, without=("b",)))
+
+
+def _cell_filled_silent() -> list:
+    """The same rutile stating all six."""
+    from tests.test_cif_cell_filled import RUTILE, cif
+
+    return _read_cif(cif("P 42/m n m", RUTILE))
+
+
 def _cell_tie_fires() -> list:
     """A cubic b printed 5.64101 beside a = 5.641: one value within the file's
     digits, read as a and said (``cif.py``'s ``_correct_cell_ties``)."""
@@ -612,6 +654,20 @@ def _weight_unusable_fires() -> list:
     return _weight_read([-w if i == 2 else w for i, w in enumerate(_W)])
 
 
+def _weight_esd_fires() -> list:
+    """The same column holding √y, the esd of each count."""
+    from tests.test_readers import _Y
+
+    return _weight_read([y ** 0.5 for y in _Y])
+
+
+def _weight_esd_silent() -> list:
+    """The same column holding 1/σ²."""
+    from tests.test_readers import _Y
+
+    return _weight_read([1.0 / y for y in _Y])
+
+
 def _weight_unusable_silent() -> list:
     """The same column, all positive: read as 1/σ²."""
     from tests.test_readers import _W
@@ -750,6 +806,26 @@ def _width_held_silent() -> list:
     return (_width_held({}, {})
             + _width_held({"instrument.profile.y": ["phases.0.lor_strain"]}, {})
             + _width_held({}, None))
+
+
+def _wavelength_held(**source) -> list:
+    """``WAVELENGTH_HELD``'s decision on a standard whose cell is as ``source`` says."""
+    import rietx as rx
+    from rietx.params.vector import ParameterTable
+    from rietx.strategy.calibration import settle_wavelength
+
+    structure = rx.Structure.from_standard("SRM 640g")
+    structure.phases[0].cell.a.vary = source.get("cell")
+    instrument = (rx.Instrument.bragg_brentano(radiation="CuKa") if source.get("tube")
+                  else rx.Instrument.debye_scherrer(0.4124))
+    note = settle_wavelength(rx.RefinementPlan.instrument_calibrate(),
+                             ParameterTable(structure, instrument), instrument).note
+    return [note] if note else []
+
+
+def _wavelength_held_silent() -> list:
+    """The cell fixed, and a tube's wavelength against an open cell."""
+    return _wavelength_held(cell=False) + _wavelength_held(tube=True)
 
 
 def _reseed(**escalation) -> list:
@@ -2046,8 +2122,12 @@ SILENCE: dict[str, Pair] = {
     "BANK_SIGMA_SUSPECT": Pair(
         lambda: _sigma_scatter(2.0), lambda: _sigma_scatter(1.0),
         "report/tof_banks.sigma_suspect on a stub bank"),
+    "CIF_CELL_FILLED_FROM_SYMMETRY": Pair(
+        _cell_filled_fires, _cell_filled_silent, "tests/test_cif_cell_filled.py"),
     "CIF_CELL_TIE_CORRECTED": Pair(
         _cell_tie_fires, _cell_tie_silent, "tests/test_cell_ties.py"),
+    "CIF_PARENT_CONTRADICTED": Pair(
+        _parent_contradicted_fires, _parent_contradicted_silent, "tests/test_cif_parent.py"),
     "CIF_SITE_LISTED_TWICE": Pair(
         _listed_twice_fires, _listed_twice_silent, "tests/test_cif_sites_coincide.py"),
     "CIF_SITE_MULTIPLICITY_DISAGREES": Pair(
@@ -2116,6 +2196,8 @@ SILENCE: dict[str, Pair] = {
     "VARIABLE_NOT_FREED": Pair(
         _not_freed_fires, _not_freed_silent,
         "tests/test_tie_expression.py, tests/test_parametric_expression.py"),
+    "WAVELENGTH_HELD": Pair(
+        _wavelength_held, _wavelength_held_silent, "tests/test_instrument_calibrate.py"),
     "INSTRUMENT_WIDTH_HELD": Pair(
         _width_held_fires, _width_held_silent, "tests/test_width_twin_hold.py"),
     "PATTERN_COLUMNS_IGNORED": Pair(
@@ -2138,6 +2220,8 @@ SILENCE: dict[str, Pair] = {
         lambda: (_held_moment("magnetic_structural")
                  + _held_moment("mccusker_structural", moment=False)),
         "tests/test_magnetic_structural_preset.py"),
+    "PATTERN_WEIGHT_SCALES_AS_ESD": Pair(
+        _weight_esd_fires, _weight_esd_silent, "tests/test_readers.py"),
     "PATTERN_WEIGHT_UNUSABLE": Pair(
         _weight_unusable_fires, _weight_unusable_silent, "tests/test_readers.py"),
     "QPA_INTENSITY_FACTOR": Pair(

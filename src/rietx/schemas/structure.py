@@ -26,7 +26,14 @@ import re
 from collections.abc import Sequence
 from typing import Any, ClassVar, Literal
 
-from pydantic import Field, ValidationInfo, field_validator, model_validator
+from pydantic import (
+    Field,
+    PrivateAttr,
+    ValidationInfo,
+    field_serializer,
+    field_validator,
+    model_validator,
+)
 
 from .common import (
     SCHEMA_VERSION,
@@ -1932,6 +1939,11 @@ class Phase(_InheritsDeclaredDefaults):
     lor_strain: Parameter = Field(
         default_factory=lambda: Parameter(value=0.0, min=0.0, unit="deg")
     )
+    # A certified standard's stated size (``crystallography.standards.OwnWidth``),
+    # which ``with_own_width`` there writes as ``lor_size`` once a wavelength is
+    # known.  Private, so no document stores it: a dump made before that warns
+    # (``Structure._dump_phases``).  ``None`` on every other phase.
+    _own_width: Any = PrivateAttr(default=None)
     # WP-1343.  The **magnetic** component's own extra Lorentzian broadening,
     # in the same deg-2θ units and under the same two laws as the pair above:
     # ``magnetic_lor_size`` as 1/cosθ (Scherrer, with the magnetic coherence
@@ -2465,7 +2477,12 @@ class Phase(_InheritsDeclaredDefaults):
     @model_validator(mode="after")
     def _nonempty(self) -> "Phase":
         if not self.atoms:
-            raise ValueError(f"phase {self.name!r} has no atoms")
+            raise ValueError(
+                f"phase {self.name!r} has no atoms. For a Pawley or Le Bail fit "
+                "of a cell with no structure, "
+                "rietx.schemas.structure.lebail_scaffold(space_group, (a, b, c, "
+                "alpha, beta, gamma)) builds the Structure: it holds one "
+                "placeholder atom, which those fits keep fixed")
         return self
 
     @model_validator(mode="after")
@@ -2632,6 +2649,16 @@ class Structure(Base):
     """
 
     phases: list[Phase]
+
+    @field_serializer("phases", mode="wrap")
+    def _dump_phases(self, phases, handler):
+        """The phases as stored, warning where a standard's size is not yet on them."""
+        if any(getattr(p, "_own_width", None) is not None for p in phases):
+            from ..crystallography.standards import warn_unwritten_width
+
+            warn_unwritten_width(phases)
+        return handler(phases)
+
     #: The schema this model's refine settings were written under (WP-2341,
     #: D3).  A stored model without one, or older than
     #: :data:`~rietx.schemas.common.VARY_SETTING_SINCE`, has every ``vary``
@@ -2792,6 +2819,40 @@ class Structure(Base):
                                   nuclear_group=nuclear_group,
                                   diagnostics=diagnostics)
 
+    @classmethod
+    def from_standard(cls, name: str, *, own_width: bool = True) -> "Structure":
+        """A certified standard as a one-phase structure, its cell fixed.
+
+        ``name`` is the certificate's own, such as ``"SRM 640c"`` (silicon) or
+        ``"SRM 660c"`` (LaB6); ``capabilities().standards`` lists them with
+        each certified cell, its uncertainty and the certificate read.  An
+        unknown name is refused with the list, and so is ``"SRM 674b"``, a set
+        of four powders: name one, ``"SRM 674b CeO2"``.
+
+        Every length and angle is fixed at the certified value for 22.5 °C, so
+        no plan refines it.  Nothing corrects it for the scan's temperature.
+
+        The crystallite size and strain the certificate states are fixed too,
+        so a calibration does not give the standard's own width to the
+        instrument, and the result names them (``STANDARD_WIDTH_HELD``).
+        ``lor_strain`` is set here.  ``lor_size`` depends on the wavelength and
+        is set when the structure meets an instrument, in
+        :class:`~rietx.Refinement` or :class:`~rietx.JointRefinement`; a copy
+        dumped before then loses it, with a warning.  NIST gives both as
+        information values, without an uncertainty for the size.
+        ``own_width=False`` leaves both at zero and to the plan, as for any
+        other structure.  So do SRM 640g and 676a, whose certificates state
+        neither, and SRM 674b: its certificate gives crystallite sizes that its
+        own line list contradicts, so they are quoted in
+        ``capabilities().standards`` and not applied.
+
+        The displacement parameters start at the package's default and refine.
+        For a standard of your own, build a :class:`Structure` and fix its cell.
+        """
+        from ..crystallography.standards import structure_from_standard
+
+        return structure_from_standard(name, own_width=own_width)
+
     def to_cif(self, path: str | os.PathLike[str]) -> None:
         """Write each phase as a CIF block: the crystal, and nothing about the specimen.
 
@@ -2800,6 +2861,14 @@ class Structure(Base):
         sample-broadening, extinction and preferred-orientation fields
         (``lor_size``, ``magnetic_lor_strain``, ``extinction`` …) are not CIF
         items and are not written, so ``from_cif`` returns them at their defaults.
+
+        A child with no moment (a displacive distortion) stated in its own group is
+        written as a nuclear structure naming its parent, and reads back without
+        its mode amplitudes.  A magnetic supercell phase
+        that holds ``parent_cell`` because its group has no tabulated type in its
+        axes is written, and ``from_cif`` refuses it.  ``model_dump_json`` is the
+        export that keeps everything: the parent, k, the amplitudes and the
+        specimen fields.
         """
         from ..crystallography.cif import structure_to_cif
 

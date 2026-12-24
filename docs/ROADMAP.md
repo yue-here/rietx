@@ -621,8 +621,8 @@ scope creep. Each item names what fenced it.
   issue #349, filed as v2+ by its author): a `rietx.navigate` subpackage on
   `indexing`'s pattern, the GPL reference implementation a test oracle only.
   Its three small asks — `PhaseQuantity.element_counts` exported, a
-  weight-fraction covariance, `FitReport.unidentified_phase` — sit in 1942
-  beside #212, which wants the same field.
+  weight-fraction covariance, `FitReport.unidentified_phase` — landed with 1942
+  (2026-12-23, PR #1642).
 - **I/O.** Rietica and XND readers (#196); an RMCProfile export and PDF /
   total-scattering analysis, X-ray and neutron (#192); VESTA import/export
   (#195).
