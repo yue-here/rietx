@@ -1139,6 +1139,22 @@ ROWS: tuple[Row, ...] = (
                  'says so.'),
         response='info',
         responds='note that no UNI number is recorded for the magnetic group; nothing to do'),
+    Row("CIF_OPERATORS_COMPLETED", "code", tier=1, ambiguity=1,
+        response="info",
+        responds=("compare the space group with the source of the file: the operators it "
+                  "lists generate that group, and some were missing, repeated or blank"),
+        evidence=("arithmetic: group closure in exact twelfths. The dictionary says a list "
+                  "must hold every operator (cif_core _space_group_symop.operation_xyz), so the "
+                  "loop is faulty, and it is completed only where one fault leaves one "
+                  "reading: the closure is a tabulated setting with the number and the "
+                  "centring of one of the file's H-M symbols, and, where it has to be "
+                  "multiplied out, no setting of a named group contains it or is contained in "
+                  "it, since a list cut short generates a subgroup of the true group and one "
+                  "wrong operator a supergroup. Dissenting refiner: none, as the group is the "
+                  "one the listed operators generate; a list that leaves two groups open is "
+                  "not completed (WP-1933, issue #2548; tests/test_cif_ddlm_names.py). "
+                  "Practice: gemmi 0.7.5 finds no group and falls back on the symbol; GSAS-II, "
+                  "TOPAS and FullProf not checked.")),
     Row("CIF_PARENT_NOT_KEPT", "code", tier=1, ambiguity=1,
         evidence=("a record of a value not carried: a nuclear file states "
                   "_parent_space_group.name_H-M_alt or .child_transform_Pp_abc (cif_mag.dic "
@@ -14320,6 +14336,10 @@ ROWS: tuple[Row, ...] = (
     Row("CIF_MAGNETIC_SYMMFORM.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=('arithmetic: on disagreement only, asks that the operator loop and the '
                   'symmform be checked against each other; ranks neither (magcif.py:2036-2038)')),
+    Row("CIF_OPERATORS_COMPLETED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+        evidence=("arithmetic: the group follows from the operators the file lists, so a "
+                  "source that gives another group shows an operator to be wrong; names "
+                  "the comparison and the loop to correct")),
     Row("CIF_PARENT_CONTRADICTED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=("arithmetic: names the three statements to check against the source, "
                   "the space group, the parent's symbol and the transform, and picks none "

@@ -2649,6 +2649,18 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "database does not recognise."
         ),
     ),
+    "CIF_OPERATORS_COMPLETED": HelpEntry(
+        title="Incomplete list of symmetry operators completed",
+        description=(
+            "A CIF lists every symmetry operator of its space group. This file leaves "
+            "some out (often x,y,z), repeats one or has a blank row. The operators "
+            "it lists generate the group of one of its Hermann-Mauguin symbols, so the "
+            "reader completed the list and read the structure in that setting. The "
+            "message says what was wrong with the list and names the space group. "
+            "Nothing is wrong if that is the space group of the source. Where the "
+            "list could also be a longer one cut short, the reader leaves it as it is."
+        ),
+    ),
     "CIF_PARENT_NOT_KEPT": HelpEntry(
         title="Parent structure named in the file, not kept",
         description=(

@@ -384,6 +384,116 @@ def test_symbols_that_contradict_are_read_where_the_file_settles_them(
             assert diagnostics == []
 
 
+def _operators(symbol: str) -> list[str]:
+    return [op.triplet() for op in gemmi.SpaceGroup(symbol).operations()]
+
+
+def _generators(symbol: str) -> list[str]:
+    """The operators of ``symbol`` in order, less those the earlier ones give."""
+    kept: list[gemmi.Op] = []
+    for op in map(gemmi.Op, _operators(symbol)):
+        if op.triplet() not in cifmod._closure(kept):
+            kept.append(op.wrap())
+    return [op.triplet() for op in kept]
+
+
+#: One fault each in a list of operators, as a hand-edited file shows it
+_FAULTY = {
+    "x,y,z left out": lambda ops: ops[1:],
+    "x,y,z twice": lambda ops: ops + ops[:1],
+    "one twice": lambda ops: ops + ops[-1:],
+    "all twice": lambda ops: ops + ops,
+    "a blank row": lambda ops: ops + ["?"],
+    "the last left out": lambda ops: ops[:-1],
+}
+_COMPLETED = "CIF_OPERATORS_COMPLETED"
+_LOOP_TAGS = ("_symmetry_equiv_pos_as_xyz", "_space_group_symop_operation_xyz",
+              "_space_group_symop.operation_xyz")
+
+
+@pytest.mark.parametrize("fault", [*_FAULTY, "generators"])
+@pytest.mark.parametrize("symbols", [
+    ("P n m a", "P b n m"), ("F d -3 m:1", "F d -3 m:2"), ("C 1 2/c 1", "I 1 2/a 1"),
+    ("P 1 21/c 1", "P 1 21/n 1")], ids=" ".join)
+def test_a_faulty_operator_list_still_settles_two_symbols(tmp_path, symbols, fault):
+    """Review of PR #2614: such a list was thrown away and the file refused, with
+    a message that asked for operators."""
+    for order in (symbols, symbols[::-1]):
+        for symbol, tag in zip(symbols * 2, _LOOP_TAGS):
+            ops = (_generators(symbol) if fault == "generators"
+                   else _FAULTY[fault](_operators(symbol)))
+            structure, diagnostics = _read(
+                tmp_path, _two_symbols((_ALT1, _OLD), order, _loop(tag, ops)))
+            assert _group(structure) == symbol
+            assert [d.code for d in diagnostics] == [_COMPLETED]
+            assert tag in diagnostics[0].message and repr(symbol) in diagnostics[0].message
+
+
+@pytest.mark.parametrize("fault", [*_FAULTY, "generators"])
+@pytest.mark.parametrize("symbol, listed", [
+    ("P n m a", "P b n m"), ("F d -3 m", "F d -3 m:2"), ("F d -3 m:1", "F d -3 m:2"),
+    ("C m 2 m", "C m 2 m")])
+def test_a_faulty_operator_list_decides_for_one_symbol_too(tmp_path, symbol, listed, fault):
+    """As the whole list does.  The symbol's own setting was read, or for ``C m 2 m``
+    less its last operator ``P m 2 m``, and nothing said so."""
+    ops = (_generators(listed) if fault == "generators"
+           else _FAULTY[fault](_operators(listed)))
+    structure, diagnostics = _read(tmp_path, _two_symbols(
+        (_ALT1,), (symbol,), _loop(_LOOP_TAGS[0], ops)))
+    assert _group(structure) == listed
+    assert [d.code for d in diagnostics] == [_COMPLETED]
+
+
+def test_a_centring_translation_left_out_is_put_back(tmp_path):
+    """gemmi reads the primitive group from what is left."""
+    ops = _operators("C m 2 m")
+    ops.remove("x+1/2,y+1/2,z")
+    structure, _ = _read(tmp_path, _two_symbols(
+        (_ALT1,), ("C m 2 m",), _loop(_LOOP_TAGS[0], ops)))
+    assert _group(structure) == "C m 2 m"
+
+
+@pytest.mark.parametrize("symbols, ops", [
+    # half of P n m a's list, or P 21 21 21's generators
+    (("P n m a", "P 21 21 21"), ["x,y,z", "-x+1/2,-y,z+1/2", "-x,y+1/2,-z"]),
+    # P 2 2 2's list with one sign lost, or P m m m's generators
+    (("P 2 2 2", "P m m m"), ["x,y,z", "-x,-y,z", "-x,y,-z", "x,y,-z"]),
+    # P -1's second line overwritten, or P 1's line twice
+    (("P -1", "P 1"), ["x,y,z", "x,y,z"]),
+    # generators of neither
+    (("P n m a", "P b n m"), ["-x,-y,-z", "y,x,z"]),
+    (("P n m a", "P b n m"), ["x,y,z", "x,x,z"]),
+    (("P n m a", "P b n m"), ["x,y,z", "x+y,y,z"]),
+    (("P n m a", "P b n m"), ["x,y,z", "nonsense"]),
+])
+@pytest.mark.parametrize("tags", [(_ALT1, _OLD), (_ALT, _FULL)])
+def test_an_operator_list_that_leaves_the_group_open_is_refused_for_that(
+        tmp_path, tags, symbols, ops):
+    """The refusal says the list is there and unusable, never that it is missing."""
+    for pair in (symbols, symbols[::-1]):
+        with pytest.raises(ValueError, match="name different space groups") as refusal:
+            _read(tmp_path, _two_symbols(tags, pair, _loop(_LOOP_TAGS[0], ops)))
+        assert f"it lists operators in {_LOOP_TAGS[0]} that this reader cannot use" in str(
+            refusal.value)
+        assert "would)" not in str(refusal.value)
+
+
+def test_an_operator_list_of_another_group_leaves_one_symbol_as_it_reads(tmp_path):
+    """Issue #913 declined to refuse a list that is no group."""
+    structure, diagnostics = _read(tmp_path, _two_symbols(
+        (_ALT1,), ("P n m a",), _loop(_LOOP_TAGS[0], _operators("P 1 21/c 1")[1:])))
+    assert _group(structure) == "P n m a" and diagnostics == []
+
+
+def test_a_completed_list_keeps_the_loops_other_columns(tmp_path):
+    ops = _operators("P b n m")[1:]
+    loop = ("loop_\n_symmetry_equiv_pos_site_id\n_symmetry_equiv_pos_as_xyz\n"
+            + "".join(f"{k} '{op}'\n" for k, op in enumerate(ops, 2)))
+    structure, (note,) = _read(tmp_path, _two_symbols((_ALT1,), ("P n m a",), loop))
+    assert _group(structure) == "P b n m"
+    assert "1 missing (x,y,z)" in note.message
+
+
 @pytest.mark.parametrize("extra", [
     "", "_space_group_name_Hall 'nonsense'\n",
     _loop("_space_group_symop_operation_xyz", ["nonsense"]),
@@ -392,7 +502,7 @@ def test_symbols_that_contradict_are_read_where_the_file_settles_them(
                                   (_ALT, _FULL), (_ALT1, _OLD), (_ALT1, _FULL)])
 def test_symbols_that_contradict_are_refused_where_nothing_settles_them(
         tmp_path, tags, extra):
-    with pytest.raises(ValueError, match="delete the one that is wrong") as refusal:
+    with pytest.raises(ValueError, match="delete the (one|symbol) that is wrong") as refusal:
         _read(tmp_path, _two_symbols(tags, ("P n m a", "P b n m"), extra))
     assert "'P n m a'" in str(refusal.value) and "'P b n m'" in str(refusal.value)
 
@@ -487,6 +597,47 @@ def test_a_bare_undotted_symbol_the_cell_answers_stays_as_it_read(
     for name, angle in zip(("alpha", "beta", "gamma"), angles):
         text = text.replace(f"_cell_angle_{name} 90", f"_cell_angle_{name} {angle}")
     assert _group(_read(tmp_path, text)[0]) == read
+
+
+@pytest.mark.parametrize("tags", _EVERY_SPELLING)
+@pytest.mark.parametrize("alt, legacy, read", [
+    ("P 21/m", "P 1 1 21/m", "P 1 21/m 1"), ("P 21/c", "P 21/c 1 1", "P 1 21/c 1"),
+    ("C 2/c", "C 1 1 2/c", "C 1 2/c 1"), ("P 21/n", "P 1 1 21/n", "P 1 21/n 1")])
+@pytest.mark.parametrize("beta", ["90.002", "90.05(1)", "90.08", "100"])
+def test_the_one_angle_off_90_says_which_axis_is_unique(tmp_path, tags, alt, legacy, read, beta):
+    """The older symbol fixes β, so reading it put a stated 90.05° back to 90°."""
+    text = _two_symbols(tags, (alt, legacy)).replace("_cell_angle_beta 90",
+                                                    f"_cell_angle_beta {beta}")
+    structure, diagnostics = _read(tmp_path, text)
+    assert _group(structure) == read and diagnostics == []
+    assert structure.phases[0].cell.beta.value == float(beta.split("(")[0])
+
+
+def test_two_angles_off_90_say_nothing_of_the_unique_axis(tmp_path):
+    text = _two_symbols((_ALT1, _OLD), ("P 21/m", "P 1 1 21/m"))
+    for name in ("beta", "gamma"):
+        text = text.replace(f"_cell_angle_{name} 90", f"_cell_angle_{name} 90.05")
+    assert _group(_read(tmp_path, text)[0]) == "P 1 1 21/m"
+
+
+@pytest.mark.parametrize("tags", _EVERY_SPELLING)
+def test_the_origin_letter_of_icsd_names_the_origin(tmp_path, tags):
+    """``S`` is origin 1 and ``Z`` origin 2, and gemmi knows neither."""
+    for letter, origin in (("S", 1), ("Z", 2)):
+        for symbol in (f"F d -3 m {letter}", f"Fd-3m{letter}"):
+            for other in ("F d -3 m", f"F d -3 m:{origin}", symbol):
+                for pair in ((symbol, other), (other, symbol)):
+                    structure, diagnostics = _read(tmp_path, _two_symbols(tags, pair))
+                    assert _group(structure) == f"F d -3 m:{origin}" and diagnostics == []
+            for pair in ((symbol, f"F d -3 m:{3 - origin}"),
+                         (f"F d -3 m:{3 - origin}", symbol)):
+                with pytest.raises(ValueError, match="nothing in the file settles"):
+                    _read(tmp_path, _two_symbols(tags, pair))
+
+
+def test_an_origin_letter_is_read_only_after_a_symbol_with_two_origins():
+    for symbol in ("P 21/m S", "R -3 m Z", "P n m a Z", "S", "", "F d -3 m:2"):
+        assert cifmod._plain_origin(symbol) == symbol
 
 
 def test_an_operator_list_under_its_own_label_is_kept(tmp_path):
