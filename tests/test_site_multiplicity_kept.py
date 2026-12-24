@@ -415,3 +415,102 @@ def test_a_rejected_warm_refit_keeps_the_count(truth, collapsed, monkeypatch):
     with pytest.raises(rx.RefinementCancelled):
         ref.fit(truth, plan=ref._last_plan, telemetry=False, cancel=token)
     assert len(ref._split_now()[0][O1][0]) == 8
+
+
+# -- the names of a collapsed site's freedoms ------------------------------
+#
+# The toy's O1 has x, y, z as ``dof.0-2`` off the mirror and x, z as
+# ``dof.0-1`` on it, so a name kept across the collapse can be another
+# direction's.  Freed by name here: ``dof.*`` frees the same rows either way.
+
+DOF = f"phases.0.atoms.{O1}.dof."
+
+
+def _named_fit(data, *stages, noise=False):
+    if noise:
+        data = rx.PatternData(
+            two_theta=GRID.tolist(),
+            intensity=np.random.default_rng(3).poisson(
+                np.asarray(data.intensity)).astype(float).tolist())
+    ref = rx.Refinement(rx.Structure(phases=[_toy(0.27, occ=0.5, free=None)]),
+                        _instrument())
+    res = ref.fit(data, plan=rx.RefinementPlan(stages=list(stages)),
+                  telemetry=False)
+    assert abs(ref.structure.phases[0].atoms[O1].y.value - 0.25) < 5e-5
+    return ref, res, data
+
+
+def _dofs(paths):
+    return [p[len(DOF):] for p in paths if p.startswith(DOF)]
+
+
+@pytest.mark.parametrize("freed, kept", [
+    ("1", []),              # y alone: one name before and after, z on the mirror
+    ("01", ["0"]),          # x and y, z held: the review's case
+    ("12", ["1"]),          # y and z: z is the direction that stays
+    ("012", ["0", "1"])])
+def test_a_collapse_leaves_the_same_directions_free(truth, freed, kept):
+    """Before, ``dof.1`` was kept for the next call, which freed z for it."""
+    ref, _, _ = _named_fit(truth, rx.Stage(
+        "named", ["phases.*.scale", *(DOF + k for k in freed)]))
+    fitted, z = ref.history.head, ref.structure.phases[0].atoms[O1].z.value
+    assert _dofs(ref._free_paths) == kept
+    assert _dofs(ref.history[fitted].state.free_paths) == kept
+    # a refit the package runs, the caller's next stage, and one from a checkout
+    assert _dofs(ref._trial(record=False)._working_table().free_paths) == kept
+    for _ in range(2):
+        again = ref.run_stage(truth, rx.Stage("again", []), telemetry=False)
+        assert _dofs(p.path for p in again.parameters) == kept
+        if "1" not in kept:
+            assert ref.structure.phases[0].atoms[O1].z.value == z
+        ref.checkout(fitted)
+        assert _dofs(ref._free_paths) == kept
+
+
+def test_a_support_hold_is_kept_under_the_models_names(truth, monkeypatch):
+    """The next call lifts the last stage's hold on a table of its own."""
+    record = rx.Refinement._record_free_paths
+
+    def holding(self, table):
+        self._held = [DOF + "2"]
+        record(self, table)
+
+    monkeypatch.setattr(rx.Refinement, "_record_free_paths", holding)
+    ref, _, _ = _named_fit(truth, rx.Stage("y", ["phases.*.scale", DOF + "1"]))
+    assert ref._held == [DOF + "1"]                 # z, on the mirror
+    assert _dofs(ref._free_paths) == ["1"]
+
+
+def test_a_recorded_stage_names_what_its_parent_names(truth):
+    """A stage's node reads the numbering of the state it acted on, and a
+    cherry-pick reads it into the numbering of the state it runs from."""
+    ref, _, _ = _named_fit(
+        truth, rx.Stage("y", ["phases.*.scale", DOF + "1"]),
+        rx.Stage("z", [DOF + "2"]), rx.Stage("y again", [DOF + "1"]))
+    root, y, z, y_again = ref.history.order
+    assert [_dofs(ref.history[n].action.turn_on) for n in (y, z, y_again)] == [
+        ["1"], ["1"], []]
+    ref.checkout(y)
+    held = ref.structure.phases[0].atoms[O1].z.value
+    res = ref.cherry_pick(y, truth)                 # y, onto the mirror
+    assert _dofs(p.path for p in res.parameters) == []
+    assert ref.structure.phases[0].atoms[O1].z.value == held
+    (said,) = [d for d in res.diagnostics if d.code == "SITE_DOFS_RENUMBERED"]
+    assert "turn_on on phases.0.atoms.2.dof.1 was dropped" in said.message
+    ref.checkout(root)
+    res = ref.cherry_pick(z, truth)                 # z, onto the general site
+    assert _dofs(p.path for p in res.parameters) == ["2"]
+
+
+def test_an_interval_is_the_named_directions(truth):
+    """z's row is ``dof.2`` in the result and ``dof.1`` in each refit.  Before,
+    it was refused as gone, and y's row was answered from z's refits."""
+    ref, res, data = _named_fit(truth, rx.Stage(
+        "all", ["phases.*.scale", DOF + "*", "phases.*.atoms.*.biso"]), noise=True)
+    row = res.parameter(DOF + "2")
+    iv = ref.profile_interval(data, DOF + "2")
+    assert iv.path == DOF + "2"
+    assert (iv.lower - row.value) / row.stderr == pytest.approx(-1.96, rel=0.04)
+    assert (iv.upper - row.value) / row.stderr == pytest.approx(1.96, rel=0.04)
+    with pytest.raises(ValueError, match="moved its site onto a special position"):
+        ref.profile_interval(data, DOF + "1")
