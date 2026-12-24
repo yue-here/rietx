@@ -2293,7 +2293,9 @@ def _stage_lines(stages: list[StageResult] | None, max_shift_over_esd: float | N
     once, on the fit as a whole.
     """
     if stages is None:
-        return ["  stages: not recorded at a step of the history"]
+        shift = ("" if max_shift_over_esd is None else
+                 f"; the last one's max|Δθ|/esd={max_shift_over_esd:.3f}")
+        return [f"  stages: not recorded at a step of the history{shift}"]
     lines = []
     for i, s in enumerate(stages):
         ftol = f"{s.ftol:.0e}" if s.ftol is not None else "solver default"

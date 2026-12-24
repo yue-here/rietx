@@ -4050,29 +4050,54 @@ class Refinement:
         ``esds_due``: a window draws the curve first and asks again.
         """
         self._take_answer(self._drawn_answer(data, covariance=covariance))
+        self._fit_pattern = data
 
     def _drawn_answer(self, data: PatternData, *, covariance: bool = True) -> tuple:
-        """The head's answer as :meth:`_take_answer` reads it, nothing changed here."""
+        """The head's answer as :meth:`_take_answer` reads it, nothing changed here.
+
+        Two sets of agreement numbers describe a fitted step, and they can
+        differ.  ``result_`` takes the recorded ones, which History lists.
+        ``file_statistics`` are the drawn curve's own, which a file with that
+        curve in it states (:meth:`_file_result`): a fit's result is measured
+        on one more compile at its answer (:meth:`_final_compile`), and a
+        replay is that compile.
+        """
         tree = self._require_history()
-        node = tree["head"]
+        # this refinement's own head: a branch shares the tree and not the head
+        node = tree[self._head_id or "head"]
         fit = tree._fit_behind(node.id)
         result, model, table, measured, held = _replay_parts(
             tree, node.id if fit is None else fit.id, data,
             esds=None if fit is None else "all" if covariance else "recorded")
         result.node_id = node.id
-        if fit is not None:
-            result.statistics = fit.metrics.statistics.model_copy()
+        recorded = None if fit is None else fit.metrics.statistics
+        fits_step = fit is not None and _fits_the_step(fit, model)
+        filed = result.statistics
+        if recorded is not None:
+            if not fits_step:
+                filed = recorded.model_copy()
+            # the solve's, which an evaluation has none of
+            filed.max_shift_over_esd = recorded.max_shift_over_esd
+            result.statistics = recorded.model_copy()
         else:
             # no fit stands behind these values, and the model is stated as
             # ``evaluate`` states it
             result.diagnostics = (
                 _model_diagnostics(self.structure, self.instrument, self._mode)
                 + result.diagnostics + standard_width_diagnostics(self.structure))
-        return result, model, table, measured, held, fit is not None and not covariance
+        return result, model, table, measured, held, {
+            "fitted": fit is not None, "fits_step": fits_step,
+            "file_statistics": filed,
+            # its regions as they were: a project changes the list in place
+            "drawn_on": data.model_copy(
+                update={"excluded_regions": list(data.excluded_regions)}),
+            # every esd of the step was found again, or nobody has looked yet
+            "esds_whole": measured is not None and not measured.withheld,
+            "esds_due": fit is not None and not covariance}
 
     def _take_answer(self, drawn: tuple) -> None:
         """Make :meth:`_drawn_answer`'s answer the one on hand."""
-        result, model, table, measured, held, due = drawn
+        result, model, table, measured, held, facts = drawn
         # an edit in another thread may have moved the head while this compiled,
         # and dropped the result this would put back beside its values
         if self._head_id != result.node_id:
@@ -4084,15 +4109,85 @@ class Refinement:
         self._answer = self._freeze_answer() | {
             "from_node": True,
             "held": held,
-            "instrument_y_refined": _y_refined_in(self.history, result.node_id),
-            # every esd of the step was found again, or nobody has looked yet
-            "esds_whole": measured is not None and not measured.withheld,
-            "esds_due": due}
-        # the frozen models carry their esds, as after a fit: the CIF's cell,
-        # coordinates and displacements read them there
+            "instrument_y_refined": _y_refined_in(self.history, result.node_id)} | facts
+        # the models carry their esds, as after a fit: the CIF reads them off
+        # the frozen pair, and an instrument profile or a GSAS-II phase file
+        # off the working one, whose own table writes its own values back
         _apply_esds(table, result.parameters, self._answer["structure"],
                     self._answer["instrument"])
+        _apply_esds(ParameterTable(self.structure, self.instrument),
+                    result.parameters, self.structure, self.instrument)
+        # and what a fit leaves of its pattern, for the CIF's loop and summary()
+        self._sigma_from_file = facts["drawn_on"].sigma is not None
+        self._excluded_regions = list(facts["drawn_on"].excluded_regions)
         self.result_ = result
+
+    def _have_answer(self) -> bool:
+        """Whether a fit's answer is on hand, computed again after a move.
+
+        A checkout empties ``result_``, since a step keeps no curve.  Where the
+        step still holds a fit's values its answer can be computed again on the
+        pattern of the last fit (or the project's), so :meth:`report` and the
+        writers call this and answer as they did after the fit.  It is not done
+        in :meth:`checkout`: most moves want the values alone.  Raises where the
+        answer would describe other points than the step fitted.
+        """
+        if self.result_ is None and self.history is not None \
+                and self._fit_pattern is not None \
+                and self.history._fit_behind(self._head_id or "head") is not None:
+            data = self._fit_pattern
+            self._recompute_answer(data)
+            if (why := self._cannot_write(esds=False)) is not None:
+                self._invalidate_fit()
+                raise RuntimeError(why)
+            # a caller here holds one set of numbers, the ones a file states
+            self.result_ = self._file_result()
+            if self._answer_covariance is not None:
+                self._answer_covariance = (self.result_, *self._answer_covariance[1:])
+        return self.result_ is not None
+
+    def _need_file_answer(self) -> None:
+        """Raise unless a file may state the answer on hand (:meth:`_cannot_write`)."""
+        if not self._have_answer():
+            raise RuntimeError("call fit() first")
+        if (why := self._cannot_write()) is not None:
+            raise RuntimeError(why)
+
+    def _cannot_write(self, *, esds: bool = True) -> str | None:
+        """Why no file may state the answer on hand, or ``None`` (WP-1990).
+
+        The one gate of every file built from a result, here and in the window.
+        A fit's own answer passes.  One computed again from a step passes where
+        a fit gave the step's values, it was drawn on the channels that fit
+        counted, and, for a file that states them, every esd was found again.
+        A file must not state a number the step did not have.
+        """
+        answer = self._answer or {}
+        if not answer.get("from_node"):
+            return None
+        step = f"step {self.result_.node_id}"
+        again = ("refine from it. That adds a step, and values may move slightly")
+        if not answer["fitted"]:
+            return (f"{step} was never fitted: its curve is calculated at its "
+                    "values. Refine from it first")
+        if not answer["fits_step"]:
+            return (f"{step} was fitted over other points than this project fits "
+                    "now, so its Rwp is not this curve's. The excluded regions "
+                    f"have probably changed since: put them back, or {again}")
+        if esds and not (answer["esds_whole"] or answer["esds_due"]):
+            return (f"{step} keeps each parameter's esd and not their "
+                    "correlations, which could not be computed again here, so the "
+                    "esds of volumes, distances and weight fractions would be "
+                    f"missing. To write this file, {again}")
+        return None
+
+    def _file_result(self) -> RefinementResult:
+        """``result_`` as a file states it: the agreement numbers are those of
+        the curve in it (:meth:`_drawn_answer`).  A fit's own is itself."""
+        filed = (self._answer or {}).get("file_statistics")
+        if filed is None or filed == self.result_.statistics:
+            return self.result_
+        return self.result_.model_copy(update={"statistics": filed})
 
     def _require_history(self) -> RefinementTree:
         if self.history is None:
@@ -9776,7 +9871,7 @@ class Refinement:
         """
         table = ParameterTable(self.structure, self.instrument)
         if two_theta is None:
-            if self._model is None:
+            if self._model is None and not self._have_answer():
                 raise RuntimeError(
                     "predict() with no grid evaluates on the grid the last fit "
                     "ran on, and this Refinement has not been fitted. Pass the "
@@ -9820,7 +9915,7 @@ class Refinement:
         mode = self._mode
         _refuse_without_atoms(self.structure, mode, "predict()")
         structure_free = _frees_intensities(phase_modes(self.structure, mode))
-        if structure_free and self._model is None:
+        if structure_free and self._model is None and not self._have_answer():
             raise RuntimeError(
                 f"{mode} intensities are extracted by a fit, not computed from "
                 "the structure, so there is nothing to evaluate before one has "
@@ -9863,7 +9958,7 @@ class Refinement:
         """
         table = ParameterTable(self.structure, self.instrument)
         if two_theta is None:
-            if self._model is None:
+            if self._model is None and not self._have_answer():
                 raise RuntimeError(
                     "background() with no grid reads the grid the last fit "
                     "ran on, and this Refinement has not been fitted. Pass "
@@ -10008,7 +10103,7 @@ class Refinement:
         """
         from .report import build_report
 
-        if self._model is None or self.result_ is None:
+        if not self._have_answer():
             raise RuntimeError("call fit() first")
         if plan is not None:
             # read as the fit that made the result read it: a preset name
@@ -10148,7 +10243,7 @@ class Refinement:
         only the result prints ``str(result)`` for the rows that need no
         model — see :meth:`~rietx.schemas.results.RefinementResult.__str__`.
         """
-        if self._model is None or self.result_ is None:
+        if not self._have_answer():
             raise RuntimeError("call fit() first")
         if deliverable is not None:
             # refused before the report is built, the expensive half of this call
@@ -10303,6 +10398,9 @@ class Refinement:
         before a plan has run.  The GUI's Console quotes it (WP-2227)."""
         plan = self._last_plan
         how = self._refit_how
+        if (self._answer or {}).get("from_node"):
+            # the plan on hand is the last run's, which need not be this step's
+            return "plan: not recorded at a step of the history"
         if plan is None:
             return None
         if how == "single" and self._refit_plan is not None:
@@ -10366,6 +10464,9 @@ class Refinement:
         if ridge:
             counts += (", " if counts else "") + \
                 f"{len(ridge)} scale-B inseparable (WP-1534)"
+        if last is None and (kept := (self._answer or {}).get("held")):
+            # a step drawn from the history finds its held paths, not each why
+            counts += (", " if counts else "") + f"{len(kept)} held by the stage"
         lines.append(f"    held: {counts or 'none'}")
         if self._excluded_regions:
             ranges = ", ".join(f"{lo:.2f}-{hi:.2f}°" for lo, hi in self._excluded_regions)
@@ -10420,18 +10521,23 @@ class Refinement:
         atoms that are not bonded is measured on demand (WP-1815).
 
         **Answered while the last fit's covariance is live.**  After
-        :meth:`fit` or :meth:`run_stage`, the values are that answer's and the
+        :meth:`fit` or :meth:`run_stage`, and at a fitted step moved to since
+        (whose covariance is computed again), the values are that answer's and the
         esds are J·Cov·Jᵀ through its covariance — the one its parameter esds
         were read off, the Bérar-Lelann factor already in it, so nothing here
         multiplies again and a row the table lists carries the numbers
         ``result_.geometry`` does.  The covariance is never serialized, so with
-        no live fit (before one, after an edit, a checkout or a replay) the
+        no live fit (before one, after an edit or a replay) the
         values are the current model's and every esd is ``None``.  ``None`` in
         Le Bail and Pawley mode and with no phase, as for the table.
         """
         from .crystallography.structure_factor import compile_phase_sites
         from .model.geometry import geometry_from_sites, request_table
 
+        try:
+            self._have_answer()
+        except RuntimeError:
+            pass    # a step fitted over other points: the values, with no esd
         live = self._answer_covariance
         if (live is not None and self._model is not None
                 and live[0] is self.result_ and self._answer is not None):
@@ -10519,7 +10625,7 @@ class Refinement:
                 "a pattern, ref.reflection_table(two_theta_limits=(low, high)) "
                 "lists what the atoms give. With no argument the rows are the "
                 "last fit's, under its own mode.")
-        if self._model is None or self.result_ is None:
+        if not self._have_answer():
             raise RuntimeError(
                 "reflection_table() with no argument lists the last fit's "
                 "rows, and this Refinement has not been fitted. To list them "
@@ -10611,14 +10717,13 @@ class Refinement:
         from .io.cif.blocks import write_document
         from .io.exporters import refinement_cif_doc
 
-        if self.result_ is None:
-            raise RuntimeError("call fit() first")
+        self._need_file_answer()
         # the models frozen with the result, as the reflection loop below reads
         # them: a later cancelled fit moves the live ones and keeps this result
         answer = self._answer
         structure = self.structure if answer is None else answer["structure"]
         instrument = self.instrument if answer is None else answer["instrument"]
-        write_document(refinement_cif_doc(self.result_, structure,
+        write_document(refinement_cif_doc(self._file_result(), structure,
                                           instrument, pattern=self._fit_pattern,
                                           reflections=self.reflection_table()), path)
 
@@ -10627,7 +10732,9 @@ class Refinement:
         (crystalline-only caveat included)."""
         from .io.exporters import write_qpa_table
 
-        if self.result_ is None or self.result_.qpa is None:
+        if self._have_answer() and self.result_.qpa is not None:
+            self._need_file_answer()
+        else:
             raise RuntimeError("no QPA on this result (Rietveld fits only)")
         write_qpa_table(self.result_.qpa, path, **kw)
 
@@ -10675,7 +10782,7 @@ class Refinement:
         from .schemas.structure import ExtractedIntensities
 
         verb = "Refinement.extracted_phase()"
-        if self._model is None or self.result_ is None or self._answer is None:
+        if not self._have_answer():
             raise RuntimeError(f"{verb}: call fit() first")
         ip = self._phase_index(phase, verb)
         cp = self._model.phases[ip]
@@ -10756,9 +10863,9 @@ class Refinement:
         from .optimize.qpa import calibrated_cell_mass, phase_zmv
 
         verb = "Refinement.calibrate_cell_mass()"
+        have = self._have_answer()
         live = self._answer_covariance
-        if (self._model is None or self.result_ is None or self._answer is None
-                or live is None or live[0] is not self.result_):
+        if not have or live is None or live[0] is not self.result_:
             raise RuntimeError(f"{verb}: needs the covariance of a fit; call "
                                "fit() first")
         ia = self._phase_index(phase, verb)
@@ -17209,9 +17316,20 @@ def _replay_parts(tree: RefinementTree, node_id: str, data: PatternData, *,
         _restore_lebail(state.reflections, model)
 
     measured = record = significance = None
+    # the model the step's solve ran on, where it can be compiled again: what
+    # its esds and σ were read off, and a Pawley result's own curve
+    solved = model
+    if esds and (esds == "all" or model.pawley is not None
+                 or getattr(instrument.background, "fixed_sigma", None) is not None):
+        solved = _solved_model(tree, node, data, table) or model
+        if model.pawley is not None:
+            model = solved
+        # as _final_compile: a result divides by its solve's σ
+        model.sigma = solved.sigma
     if esds:
         record, significance, measured = _step_record(
-            node, model, table, covariance=esds == "all")
+            node, solved, table, covariance=esds == "all")
+        model.origin = solved.origin
         earlier, began = _earlier_records(tree, node)
     if esds and model.pawley is not None:
         # each intensity's esd is on the step already
@@ -17273,13 +17391,64 @@ def _replay_parts(tree: RefinementTree, node_id: str, data: PatternData, *,
         # which parameters stand in for each other, off the same Jacobian and
         # through the screens a solve's own is read by.  No step stores it
         guard = GuardReport()
-        measure_screens(guard, table, measured, model, scan_exchangeability=True,
+        measure_screens(guard, table, measured, solved, scan_exchangeability=True,
                         absent=measured.withheld)
         result.identifiability = _identifiability(guard)
     result.node_id = node.id
     result.tree_id = tree.header.tree_id
     return result, model, table, measured, [] if record is None else [
         *record.held, *record.cell_reset]
+
+
+def _solved_model(tree: RefinementTree, node: HistoryNode, data: PatternData,
+                  table: ParameterTable) -> CompiledModel | None:
+    """The model a step's stage solved on, compiled again, or ``None`` (WP-1990).
+
+    A stage freezes its windows and node counts at the values it starts from,
+    which are its parent step's, and a Le Bail stage divides the intensities
+    there before it solves.  The step's recorded R_wp and R_exp say
+    whether this is that model: a stage that seeded a value, or was solved
+    twice from values between, started somewhere no step holds.
+    """
+    if node.parent is None or node.action.kind != "stage":
+        return None
+    began, action, state = tree[node.parent].state, node.action, node.state
+    then = node.metrics.statistics
+    if then is None or len(began.structure.phases) != len(state.structure.phases):
+        return None
+    try:
+        model = _compile_for(
+            began.structure.model_copy(deep=True),
+            began.instrument.model_copy(deep=True), data, mode=state.mode,
+            limits=state.two_theta_limits, moving_paths=set(table.moving_paths),
+            restraint_weight_scale=action.restraint_weight_scale,
+            window_slack=action.window_slack_deg,
+            window_area_tol=recorded_window_tol(action.window_area_tol),
+            movement_slack=action.movement_slack,
+            lorentz_window_tol=action.lorentz_window_tol)
+        flat = {id(cp): None if cp.hkl_intensity is None else cp.hkl_intensity.copy()
+                for cp in model.phases}
+        if state.reflections:
+            _restore_lebail(state.reflections, model)
+        values = table.decode(table.x0())
+        now = compute_statistics(model.y_obs, model.evaluate(values), model.sigma,
+                                 n_free=then.n_free_parameters or 0)
+    except (ValueError, KeyError, IndexError):
+        return None     # values the parent cannot compile at under these flags
+    if not (_fits_the_step(node, model)
+            and math.isclose(now.rwp, then.rwp, rel_tol=1e-9)):
+        return None
+    if state.mode == "lebail":
+        # the stage divided the intensities once before its solve and once
+        # after, and a step keeps the second: the solve's are the first
+        for cp in model.phases:
+            if cp.hkl_intensity is not None:
+                cp.hkl_intensity = flat[id(cp)]
+        _restore_lebail(began.reflections, model)
+        start = ParameterTable(began.structure, began.instrument)
+        model.lebail_update(start.decode(start.x0()), n_cycles=action.lebail_cycles,
+                            tol=action.lebail_tol)
+    return model
 
 
 def _step_record(node: HistoryNode, model: CompiledModel, table: ParameterTable, *,
@@ -17476,10 +17645,8 @@ def _bounds_from_step(result: RefinementResult, table: ParameterTable,
         result.qpa.phases[ip].conditional_on = None
 
 
-def _step_fit_range(node: HistoryNode, data: PatternData, model: CompiledModel,
-                    table: ParameterTable, theta: np.ndarray,
-                    result: RefinementResult, structure: Structure) -> FitRange | None:
-    """The step's ``fit_range``, where this compile fits the channels the step did.
+def _fits_the_step(node: HistoryNode, model: CompiledModel) -> bool:
+    """Whether ``model`` was compiled on the channels the step's fit counted.
 
     A node records no excluded region, and the project's may have changed since.
     R_exp is √((N − P)/Σwy²), so the step's own gives Σwy² over the channels it
@@ -17488,10 +17655,17 @@ def _step_fit_range(node: HistoryNode, data: PatternData, model: CompiledModel,
     """
     then = node.metrics.statistics
     if then is None or then.n_points != model.n_points:
-        return None
+        return False
     swyo2 = float(np.sum((model.y_obs / model.sigma) ** 2))
     dof = max(then.n_points - (then.n_free_parameters or 0), 1)
-    if not math.isclose(dof / then.rexp ** 2, swyo2, rel_tol=1e-9):
+    return math.isclose(dof / then.rexp ** 2, swyo2, rel_tol=1e-9)
+
+
+def _step_fit_range(node: HistoryNode, data: PatternData, model: CompiledModel,
+                    table: ParameterTable, theta: np.ndarray,
+                    result: RefinementResult, structure: Structure) -> FitRange | None:
+    """The step's ``fit_range``, where this compile fits the channels the step did."""
+    if not _fits_the_step(node, model):
         return None
     return _fit_range(data, node.state.two_theta_limits, model, table.decode(theta),
                       result, structure)
