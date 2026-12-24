@@ -81,9 +81,7 @@ File menu and Settings, and the action bar under the model.
 takes back the pending edits first, newest first. After them it takes back
 applied edits and refinement runs, one at a time. Each step checks out the node
 before the edit or the run, so the project goes back to where it stood. `⇧⌘Z`
-checks the later node out again. Setting the 2θ range or an excluded region is a
-step of its own. After you exclude a region and refine, the first `⌘Z` takes back the
-fit and leaves the region out, and the second puts the region back. Nothing leaves the history. At a merge, `⌘Z`
+checks the later node out again. Nothing leaves the history. At a merge, `⌘Z`
 goes to the node the merge was made on. A move you make in History is not
 undone. `⌘Z` steps back from the node History moved to.
 
@@ -841,17 +839,12 @@ the two values, `Δ` and `Δ %`. Each side is printed at its own family's number
 of decimal places, and the percentage is taken against the first value. A
 filter box narrows the rows, a menu at the top chooses the node compared
 against, and `×` goes back to the details. Only Rwp is coloured for direction:
-a parameter difference has no good direction, and colouring one would be a
-claim. In a narrow window the comparison takes the list's place.
+a parameter difference has no good direction. In a narrow window the comparison takes the list's place.
 
 `Make current` draws [the node it moves to](gui-menus.md#a-node-you-move-to). It also
-puts back the excluded regions, the 2θ range and the fit mode the node was made
-under, and the next run uses them. `Branch from here…` does the same. The status bar
-and the Console say what changed, such as `Excluded regions put back: none.` The plan
-stays as it is. A node made by rietx 1.14 or earlier does not record its excluded
-regions, so the project's stay, and the line says so. The
+puts back the node's excluded regions, 2θ range and fit mode. The
 history is append-only, so exploring it cannot lose anything: making an old node
-current deletes nothing, and the newer nodes stay in the tree.
+current deletes nothing.
 
 ### When to branch
 

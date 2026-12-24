@@ -234,6 +234,16 @@ parameters`.
 node keeps its values and no curve, so the curve is computed again. That took about
 0.1 s on the shipped examples.
 
+`Make current` and `Branch from here…` also put back the excluded regions, the 2θ range
+and the fit mode the node was made under, and the next run uses them. The status bar
+and the Console say what changed, such as `Excluded regions put back: none.` The plan
+stays as it is. A node made by rietx 1.14 or earlier does not record its excluded
+regions, so the project's stay, and the line says so.
+
+`⌘Z` takes back one thing at a time. Setting the range or a region is a step of its
+own. After you exclude a region and refine, the first `⌘Z` takes back the fit and
+leaves the region out. The second puts the region back.
+
 At a node that ran a fit you see its fit, titled `Last fit`, with the Rwp and the
 esds it recorded. A node keeps no covariance. A file or a report that states the esd
 of a weight fraction, a cell volume, a distance or an angle therefore computes it
