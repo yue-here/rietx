@@ -62,8 +62,12 @@ PyInstaller follows imports into the optional `jax` and `torch` backends whereve
 ## Set the kernel threads
 
 The compiled kernels split their work across `min(8, cpu_count)` threads.
-An application that already runs fits in parallel, one per process or one per thread of its own, sets `RIETX_COMPILED_THREADS=1` so the two layers do not compete for the same cores.
-Set it before the first fit: the pool is built once per process.
+An application that runs several fits at once gives each its own process and leaves this setting alone.
+Four different fits side by side on a 24-thread Windows desktop took 14 to 15 s with the default and 22 to 30 s with one kernel thread each.
+Fits that share one process queue for Python's interpreter lock, so they gain little from running together.
+Set numpy's own threads to one per process instead, through `OPENBLAS_NUM_THREADS`, `MKL_NUM_THREADS` and `OMP_NUM_THREADS`.
+`RIETX_COMPILED_THREADS` changes the kernel count where a host must cap it.
+Set all of these before the first fit, because the kernel pool is built once per process.
 
 ## See also
 
