@@ -65,6 +65,12 @@ class StepCovariance:
     subspace: object | None
     esd_inflation: float | None
     background_esd: np.ndarray | None
+    #: the table's columns, its test of each moment angle and the length of a
+    #: Pawley block, as :class:`~.least_squares.LSQOutcome` spells them, for
+    #: ``strategy.staged.measure_screens``
+    jac: np.ndarray
+    moment_angle_tests: list | None
+    n_aux: int
     #: the free columns whose esd did not match the record, now absent
     withheld: list[str]
 
@@ -214,4 +220,7 @@ def covariance_at(model, table, recorded: dict[str, float],
                           correlation=read.unc.correlation, subspace=subspace,
                           esd_inflation=statistics.esd_inflation,
                           background_esd=curve,
+                          jac=read.at.jac[:, :len(free)],
+                          moment_angle_tests=read.unc.moment_angle_tests,
+                          n_aux=len(read.at.x) - len(free),
                           withheld=[free[c] for c in read.bad])

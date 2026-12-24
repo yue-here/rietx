@@ -56,6 +56,24 @@ def _derived(result) -> dict[str, float]:
     return {k: v for k, v in out.items() if v}
 
 
+def _screens(result) -> dict[str, float]:
+    """Every number of ``result.identifiability``, under the paths it is about."""
+    found = result.identifiability
+    out = {f"{table} {path}": r2
+           for table in ("background_absorption", "extra_peak_absorption",
+                         "roughness_absorption")
+           for path, r2 in getattr(found, table).items()}
+    out |= {f"rho {c.path_a} {c.path_b}": c.rho for c in found.top_correlations}
+    out |= {f"mode {i}": m.eigenvalue for i, m in enumerate(found.soft_modes)}
+    return out | {f"exchange {r.held}": r.r2 for r in found.exchangeability}
+
+
+def _same_screens(again, fit) -> None:
+    """To 1e-3 of an R², a ρ or an eigenvalue, each of which is at most of
+    order 1: the windows of a step and of its fit differ, and nothing else."""
+    assert _screens(again) == pytest.approx(_screens(fit), abs=1e-3)
+
+
 def _redrawn(ref, data, node_id):
     ref.checkout(node_id)
     assert ref.result_ is None
@@ -70,17 +88,23 @@ def _same(again: dict, fit: dict) -> None:
 
 
 @pytest.fixture(scope="module")
-def mixture():
-    """Two phases, fitted in four stages, with each stage's own derived esds."""
+def fitted_in_stages():
+    """Two phases, fitted in four stages, with each stage's own result."""
     data = synthesize(extra_phases=[_second_phase()])
     structure, ins = perturbed_models()
     structure.phases.append(_second_phase())
     ref = rx.Refinement(structure, ins)
     fits = {}
     for name, turn_on in STAGES:
-        result = ref.run_stage(data, rx.StageSpec(name=name, turn_on=turn_on))
-        fits[ref._head_id] = _derived(result)
+        fits[ref._head_id] = ref.run_stage(data, rx.StageSpec(name=name, turn_on=turn_on))
     return ref, data, fits
+
+
+@pytest.fixture(scope="module")
+def mixture(fitted_in_stages):
+    """:func:`fitted_in_stages` with each stage's derived esds."""
+    ref, data, fits = fitted_in_stages
+    return ref, data, {node_id: _derived(fit) for node_id, fit in fits.items()}
 
 
 def test_a_move_gives_every_step_the_esds_its_fit_had(mixture):
@@ -91,6 +115,21 @@ def test_a_move_gives_every_step_the_esds_its_fit_had(mixture):
     # the fixture reaches each kind of derived number the page or a file shows
     for kind in ("wt", "V", "bonds", "size"):
         assert any(k.startswith(kind) for k in last), kind
+
+
+def test_a_move_gives_every_step_the_screens_its_fit_had(fitted_in_stages):
+    """The background's share of each scale and Biso among them (WP-2005)."""
+    ref, data, fits = fitted_in_stages
+    for node_id, fit in fits.items():
+        free = _redrawn(ref, data, node_id)
+        _same_screens(free, fit)
+        assert free.statistics == ref.history[node_id].metrics.statistics
+    names = _screens(fit)
+    for kind in ("background_absorption phases.0.atoms", "rho", "mode 2", "exchange"):
+        assert any(k.startswith(kind) for k in names), kind
+    evidence = ref.report().background
+    assert evidence.worst_absorption == max(
+        ref.result_.identifiability.background_absorption.values())
 
 
 def test_a_move_writes_no_step_and_changes_no_value(mixture):
@@ -114,6 +153,13 @@ def test_an_esd_the_step_does_not_confirm_is_absent(mixture):
         result = _redrawn(ref, data, node_id)
         assert all(q.weight_fraction_stderr is None for q in result.qpa.phases)
         assert not ref._answer["esds_whole"]
+        # nor is what the background could take of that scale, and what reads
+        # every column is not measured
+        found = result.identifiability
+        assert set(found.background_absorption) == {
+            p for p in fits[node_id] if p.startswith("row phases.") for p in [p[4:]]
+            if p.endswith((".scale", ".biso"))} - {"phases.1.scale"}
+        assert not (found.top_correlations or found.soft_modes or found.exchangeability)
         volumes = {f"V {v.phase_index}": v.stderr for v in result.cell_volumes}
         _same(volumes, {k: v for k, v in fits[node_id].items() if k.startswith("V ")})
     finally:
@@ -142,6 +188,20 @@ def test_a_step_on_a_bound():
     _same(_derived(_redrawn(ref, data, ref._head_id)), _derived(fit))
 
 
+def test_a_background_the_step_does_not_confirm_is_no_measure_of_absorption(mixture):
+    """One coefficient off, and the span every share is read on is in doubt."""
+    ref, data, fits = mixture
+    node_id = list(fits)[-1]
+    recorded = ref.history[node_id].metrics.stderr
+    kept = recorded["instrument.background.c0"]
+    recorded["instrument.background.c0"] = 1.05 * kept
+    try:
+        assert _redrawn(ref, data, node_id).identifiability is None
+        assert ref.report().background.worst_absorption is None
+    finally:
+        recorded["instrument.background.c0"] = kept
+
+
 def test_pawley_intensities_keep_their_esds():
     data = synthesize()
     structure, ins = perturbed_models()
@@ -151,6 +211,7 @@ def test_pawley_intensities_keep_their_esds():
     again = _redrawn(ref, data, ref._head_id)
     np.testing.assert_allclose(ref._model.pawley.stderr, own, rtol=1e-12)
     _same(_derived(again), _derived(fit))
+    _same_screens(again, fit)
     band = np.array(fit.y_background_esd, dtype=float)
     np.testing.assert_allclose(np.array(again.y_background_esd, dtype=float), band, rtol=0.01)
 
@@ -183,4 +244,4 @@ def test_a_python_checkout_and_replay_answer_as_before(mixture):
     ref.checkout(node_id)
     assert ref.result_ is None
     result = rx.replay(ref.history, node_id, data)
-    assert not _derived(result)
+    assert not _derived(result) and result.identifiability is None

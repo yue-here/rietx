@@ -256,10 +256,12 @@ from .strategy.staged import (
     PLAN_INFO,
     PLAN_PRESETS,
     STRAIN_SEED_PPM,
+    GuardReport,
     RefinementPlan,
     Stage,
     check_guards,
     current_preset,
+    measure_screens,
     plan_from_flags,
     refit_later,
     resolve_plan,
@@ -4036,9 +4038,10 @@ class Refinement:
         the esds the step recorded (:mod:`rietx.optimize.step_covariance`).
         So the weight fractions, the volumes, the distances and :meth:`report`
         carry the esds they had after the fit, and one the check refuses is
-        absent.  A node that only freed, held or tied a parameter still holds
-        its fit's values, so it is given that fit's result.  Writes nothing,
-        and no node.
+        absent.  The same Jacobian gives ``result_.identifiability``, which no
+        node stores either.  A node that only freed, held or tied a parameter
+        still holds its fit's values, so it is given that fit's result.  Writes
+        nothing, and no node.
 
         ``covariance=False`` leaves that part out and marks the answer
         ``esds_due``: a window draws the curve first and asks again.
@@ -13657,6 +13660,20 @@ def _refined_rows(table: ParameterTable, theta: np.ndarray, *, guard,
     return params, stderr_phys
 
 
+def _identifiability(guard) -> Identifiability | None:
+    """What ``guard`` screened, or ``None`` where it screened nothing."""
+    if guard is None:
+        return None
+    found = Identifiability(
+        background_absorption=dict(guard.measured_background_absorption),
+        extra_peak_absorption=dict(guard.measured_extra_peak_absorption),
+        roughness_absorption=dict(guard.measured_roughness_absorption),
+        top_correlations=list(guard.measured_top_correlations),
+        soft_modes=list(guard.measured_soft_modes),
+        exchangeability=list(guard.measured_exchangeability))
+    return found if any(value for _, value in found) else None
+
+
 def _build_result(model: AnyCompiledModel, table: ParameterTable,
                   theta: np.ndarray, *,
                   mode: Mode, status: str, stage_results: list[StageResult],
@@ -13950,20 +13967,7 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
     # same numbers the guards screened, carried whole rather than as the
     # fired subset — the FitReport's background and identifiability sections
     # quote them.
-    identifiability = None
-    if guard is not None and (guard.measured_background_absorption
-                              or guard.measured_extra_peak_absorption
-                              or guard.measured_roughness_absorption
-                              or guard.measured_top_correlations
-                              or guard.measured_soft_modes
-                              or guard.measured_exchangeability):
-        identifiability = Identifiability(
-            background_absorption=dict(guard.measured_background_absorption),
-            extra_peak_absorption=dict(guard.measured_extra_peak_absorption),
-            roughness_absorption=dict(guard.measured_roughness_absorption),
-            top_correlations=list(guard.measured_top_correlations),
-            soft_modes=list(guard.measured_soft_modes),
-            exchangeability=list(guard.measured_exchangeability))
+    identifiability = _identifiability(guard)
 
     return RefinementResult(
         status=status, mode=mode,
@@ -17102,8 +17106,9 @@ def _replay_parts(tree: RefinementTree, node_id: str, data: PatternData, *,
     :meth:`Refinement._recompute_answer` keeps for the report.
 
     ``esds="recorded"`` puts the step's own esd on each row.  ``"all"`` computes
-    the covariance again too (WP-1990), so every esd built from it is there, and
-    returns it last; ``None`` where it was not asked for or not measured."""
+    the covariance again too (WP-1990), so every esd built from it is there,
+    screens the same Jacobian for ``identifiability``, and returns the covariance
+    last; ``None`` where it was not asked for or not measured."""
     node = tree[node_id]
     expected = tree.header.data_fingerprint
     if expected:
@@ -17239,6 +17244,13 @@ def _replay_parts(tree: RefinementTree, node_id: str, data: PatternData, *,
             row.stderr_uncorrected = _uncorrected(
                 row.stderr, None if measured is None or measured.withheld
                 else measured.esd_inflation)
+    if measured is not None:
+        # which parameters stand in for each other, off the same Jacobian and
+        # through the screens a solve's own is read by.  No step stores it
+        guard = GuardReport()
+        measure_screens(guard, table, measured, model, scan_exchangeability=True,
+                        absent=measured.withheld)
+        result.identifiability = _identifiability(guard)
     result.node_id = node.id
     result.tree_id = tree.header.tree_id
     return result, model, table, measured

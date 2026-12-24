@@ -492,9 +492,11 @@ class Identifiability(Base):
 
     This carrier exists because these statistics cannot be recovered from a
     stored result.  J is an N×P array that is never serialized (a history node
-    stores state, not curves), so anything read off it has to be screened at
-    fit time or lost — unlike Rwp or a residual, which any consumer can
-    recompute from the arrays already here.
+    stores state, not curves), so a result read back from a file has only what
+    was screened when it was made — unlike Rwp or a residual, which any
+    consumer can recompute from the arrays already here.  A window that moves
+    to a history step has the step's state and the pattern, so it takes the
+    Jacobian again and screens that (WP-1990).
 
     It arrived **additive and defaulted**, which under the rule of the day left
     ``SCHEMA_VERSION`` where it was — the events rule of WP-1043 one rank over,
@@ -532,8 +534,11 @@ class Identifiability(Base):
     residual's θ carries the intensity block and the fitted span the scan
     projects onto is not the table's — see the scan's docstring).  Absent
     (``None`` on the result) ⇔ nothing measured it — a ``replay`` of a
-    history node (evaluate-only, no solve).  Read ``None`` as "not measured
-    here", never as "no degeneracy".
+    history node (evaluate-only, no solve), or a step whose recorded esds its
+    Jacobian does not reproduce.  Where only some of them come back, the three
+    absorption tables keep the rows that rest on those, and the other three
+    are empty.  Read ``None`` as "not measured here", never as "no
+    degeneracy".
 
     A joint fit (WP-1341) screens each pattern's own rows, so its
     ``background_absorption``, ``extra_peak_absorption`` and

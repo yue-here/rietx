@@ -4035,6 +4035,11 @@ def test_checkout_moves_the_working_state_and_branch_names_the_fork(
     whole = client.get("/api/result/whole")[1]
     assert whole["node_id"] == head_before and whole["statistics"]["rwp"] == recorded
     assert whole["qpa"]["phases"][0]["weight_fraction_stderr"] is not None
+    # and so is the report's share of a structural parameter that the
+    # background could take, which no step stores
+    evidence = client.get("/api/report")[1]["report"]["background"]
+    assert evidence["worst_absorption"] == max(
+        whole["identifiability"]["background_absorption"].values())
     result = client.get("/api/result")[1]["result"]
     assert (result["esds_due"], result["covariance"]) == (False, True)
     drawn = _packed(client, "/api/result/curves").arrays["y_calc"]

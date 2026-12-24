@@ -716,6 +716,12 @@ def test_the_roughness_screen_reaches_a_single_and_a_joint_result():
     assert all(0.0 <= v <= 1.0 for v in table.values()), table
     again = type(result).model_validate_json(result.model_dump_json())
     assert again.identifiability.roughness_absorption == table
+    # and the fit's step, drawn again in a window, measures the same (WP-1990)
+    kept = rx.Refinement(*inputs(rough()))
+    kept.fit(data, plan=plan, telemetry=False)
+    kept._recompute_answer(data)
+    assert kept.result_.identifiability.roughness_absorption == pytest.approx(
+        table, abs=1e-3)
     assert screen(None).identifiability.roughness_absorption == {}
 
     structure, plain = inputs(None)

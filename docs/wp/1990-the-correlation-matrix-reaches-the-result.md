@@ -116,6 +116,43 @@ disagree.
 
 ## Handover log
 
+- **2026-12-24, a history step's screens** — on branch `history-step-identifiability`, from the ninth
+  stack (ghostshift runner, unattended; no PR, it joins the next stack). WP-2005 removed
+  `BACKGROUND_ABSORPTION` and `ROUGHNESS_ABSORPTION`, whose rows a step kept, and left their numbers on
+  `Identifiability`, which no step stores. So after a move the report gave no share at all.
+  - **Done.** A move's result has `identifiability` again: `measure_screens`, split out of
+    `check_guards`, reads the Jacobian `covariance_at` already takes. The stored format is unchanged.
+  - **Settled by Claude: recompute, never store.** The grounds are the 2026-12-23 entry's: a node keeps
+    state. The alternative adds about 2 kB (median; 8.5 kB at most) to a node of about 10 kB, changes the format,
+    and leaves every older file without the number. An old file gives it now.
+  - **Where an esd is not confirmed** (`RECORD_AGREEMENT`), an R² of that column, or on a block that holds
+    it, is left out. The worst pairs, the soft modes and the exchange scan are then all empty, since each
+    ranks or spans every column. None of them is ever a default.
+  - **Measured on** 424 fitted steps of the suite's own fits, each against what its own stage had
+    screened (development data). Of the 372 whose fit
+    had shares, 361 have every one back, each within 0.0072 of the fit's R². The other 11 have none: an
+    intermediate stage of a round-robin mixture or of brucite, a background coefficient of it unconfirmed. No
+    last step lost its shares. ρ came back within 0.006, an exchange R² within 0.0012.
+  - **Cost**, Windows, other suites running, median of nine: 31 ms on a synthetic two-phase pattern, 66 ms on
+    fluorapatite and 366 ms on NAC (59 498 points), where the redraw takes 172, 448 and 1157 ms. The
+    exchange scan's own Jacobian is most of it. Paid once per move, by the first report, file or script that states an esd.
+  - **What the window shows.** The Report tab prints no number of `identifiability`, at the fit or after a
+    move, so it reads the same as before, checked in the built page. The number is in what
+    `/api/report` and `live.result()` return. Showing it in the tab would be a visual question.
+  - **What a move still loses**, compared field by field on a Rietveld, a Pawley and a Le Bail fit. A joint
+    fit keeps no history and has no move.
+    - `stages`: they describe a run.
+    - `fit_range`: a step does not record the excluded regions.
+    - `at_bound`: `None`. The step's `BOUND_HIT` and `FLOOR_HIT` rows name the same parameters.
+    - `qpa.phases[].conditional_on`: `None`. The step does not record every hold of the stage.
+    - `StrainAnalysis.instrument_y_refined`: `None`.
+    - The rows a fit adds after its last step is written, in the surveyed fits `PAWLEY_OFF_DATA_RIDGED`,
+      `DISPERSION_NEGLECTED`, `PHASE_UNCONSTRAINED`, `CONSTRAINT_ACTIVE`, `STAGE_MAX_ITER`,
+      `SPACE_GROUP_SETTING_ASSUMED` and `SITE_SNAPPED_TO_SPECIAL_POSITION`. The Pawley one matters most: it
+      names the intensities the restraint set, and after a move nothing does. The model could give it again.
+      The class wants one answer, so none was patched alone.
+  - **Next:** that class, as a task of its own.
+
 - **2026-12-23, a history step's covariance (PR #2590)** — the second task only. PR #1475 holds the
   others and says it leaves this one. After Accept, `Make current`, Go back or `⌘Z` the refined
   CIF, the phase fractions, the result, the report and a script's `live.result()` have every esd the

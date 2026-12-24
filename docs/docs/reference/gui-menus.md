@@ -241,6 +241,12 @@ again at the node's values, and no fit runs. Each parameter's esd must come back
 within 1 % of the one the fit recorded. Where one does not, whatever depends on it
 has no esd. That happens mostly after a Le Bail fit.
 
+The report's evidence on correlated parameters is computed with them: the strongest
+correlations, the softest combinations, and the share of each scale and displacement
+parameter that the background could take. Where an esd did not come back, the
+correlations and the combinations are left out, and so is each share that rests on
+that parameter.
+
 A node that only edited a value was never fitted. Its curve is
 calculated at the node's values, and the graph calls it `Current values`. Its Rwp
 says how far those values are from the data. Once you apply another edit there, the
