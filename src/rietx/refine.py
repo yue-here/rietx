@@ -3733,6 +3733,13 @@ class Refinement:
             "phase_support_sigma": PHASE_SUPPORT_SIGMA,
             "window_area_tol": None,
             "shift_over_esd_tol": SHIFT_OVER_ESD_TOL}
+        #: the stage the last ``fit`` or ``run_stage`` ended on, as its caller
+        #: declared it (a plan's closing stage copies its last one's settings).
+        #: What a plan setting cannot say is on the stage alone: its window
+        #: slack, its c_w, its ``ftol``.  A refit compared with that fit runs
+        #: under them (``report.distortion._fit_one_stage``).  Set and carried
+        #: beside ``_plan_settings``; ``None`` before any fit.
+        self._answer_stage: Stage | None = None
 
         # history state
         self.history: RefinementTree | None = None
@@ -4341,6 +4348,7 @@ class Refinement:
         # and the settings the last fit ran under, so a trial's refits hold
         # an absent phase by the caller's rule (WP-2002, B1)
         ref._plan_settings = dict(self._plan_settings)
+        ref._answer_stage = self._answer_stage
         # and the orbit split of the call in flight, if any (WP-2052): a trial
         # made inside a fit (a profile-interval refit, a stage report's
         # verification) refits at the multiplicity the answer it is measured
@@ -8715,6 +8723,7 @@ class Refinement:
                 # the test the answer stage ran, not the plan's field: a last
                 # stage declaring its own ftol ran none (WP-2317 R6)
                 "shift_over_esd_tol": plan.stage_shift_tols()[-1]}
+            self._answer_stage = dataclasses.replace(plan.run_stages()[-1])
             _apply_esds(table, self.result_.parameters, self.structure,
                         self.instrument)
             self._answer_covariance = (self.result_, table, outcome.theta,
@@ -9520,6 +9529,7 @@ class Refinement:
                                    "phase_support_sigma": phase_support_sigma,
                                    "window_area_tol": window_area_tol,
                                    "shift_over_esd_tol": shift_over_esd_tol}
+            self._answer_stage = dataclasses.replace(stage)
             _apply_esds(table, rows, self.structure, self.instrument)
             if self._statistics_only:
                 return _ProfileRefit(

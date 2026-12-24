@@ -35,6 +35,7 @@ a retest does not converge                      its status is on the record; rep
 
 from __future__ import annotations
 
+import dataclasses
 import functools
 import json
 
@@ -54,6 +55,7 @@ from rietx.report import (
     DistortionUntested,
     compare_freed,
 )
+from rietx.schemas.plan import CLOSING_WINDOW_TOL
 from rietx.schemas.structure import Structure
 from rietx.strategy.magnetic import SOLVE_TIE_DELTA_BIC
 from tests import test_distortion_totals as T
@@ -266,6 +268,111 @@ def test_each_row_copies_compare_freeds_statuses_and_each_results_last_shift(
     short = ref.distortion_block_tests(data, hold=[key], reduced_retest=False).tests[0]
     assert short.status_restricted == "max_iter"
     assert short.status_full == "converged"
+
+
+# --------------------------------------------------------------------------
+# 1b. a refit runs under the settings of the fit it is read against
+# --------------------------------------------------------------------------
+
+@functools.cache
+def srtio3_null():
+    """(statement, instrument, pattern) of SrTiO₃'s I 4/m c m child with no tilt in the truth."""
+    unseeded, seeded, inst, tt = family("S_R")
+    y = T.predict(unseeded.phase, inst, tt)
+    sigma = np.sqrt(np.maximum(y, 1.0))
+    z = np.random.default_rng([901, 1]).normal(size=len(tt))
+    return seeded, inst, rx.PatternData(two_theta=tt.tolist(), intensity=(y + sigma * z).tolist(),
+                                        sigma=sigma.tolist())
+
+
+def _null_ref():
+    seeded, inst, data = srtio3_null()
+    ref = rx.Refinement(Structure(phases=[seeded.phase]), inst.model_copy(deep=True), history=False)
+    for path, source, coeff, _ in seeded.biso_ties:
+        ref.tie(path, {source: coeff})
+    return ref, data
+
+
+_WIDER = {"window_slack_deg": 0.5}
+
+
+@SYN
+@pytest.mark.parametrize("last, closing, by_stage", [
+    ({}, None, False), (_WIDER, None, False), ({}, CLOSING_WINDOW_TOL, False),
+    (_WIDER, None, True), ({}, CLOSING_WINDOW_TOL, True)],
+    ids=["default", "slack", "closing", "run_stage-slack", "run_stage-closing"])
+def test_a_block_that_is_not_there_costs_its_charge_whatever_windows_the_fit_used(
+        last, closing, by_stage):
+    """The truth has no tilt, so holding its one mode at 0 loses nothing: ΔBIC is minus
+    ln N_eff plus a χ²₁ draw, below 0 on any windows.
+
+    Revert: a refit on the default windows read against a fit on wider ones counts the
+    peak tails between the two as the tilt's (+38 for the slack, +110 for the closing
+    stage).  The default case is the one no revert moves.
+    """
+    ref, data = _null_ref()
+    stages = [rx.Stage("scale", ["phases.0.scale", "instrument.background.*"]),
+              rx.Stage("all", FREE, **last)]
+    if by_stage:
+        ref.fit(data, plan=rx.RefinementPlan(stages=stages[:1]), telemetry=False)
+        ref.run_stage(data, stages[1], window_area_tol=closing, telemetry=False)
+    else:
+        ref.fit(data, plan=rx.RefinementPlan(stages=stages, closing_window_tol=closing),
+                telemetry=False)
+    out = ref.distortion_block_tests(data, reduced_retest=False)
+    (row,) = out.tests
+    assert (row.m, row.status_full, row.status_restricted) == (1, "converged", "converged")
+    assert row.delta_bic < 0.0
+    assert row.lambda_p > 0.05
+
+
+@SYN
+def test_every_setting_of_the_fits_last_stage_reaches_the_refit(monkeypatch):
+    """Field by field, so a field added to ``Stage`` or ``RefinementPlan`` is carried or
+    named here.  Revert: a stage built from its name and paths alone drops eight."""
+    ref, data = _null_ref()
+    last = rx.Stage("all", FREE, max_iter=150, ftol=1e-7, lebail_cycles=7, lebail_tol=1e-5,
+                    seed=0.1, strain_seed=5.0, restraint_weight_scale=2.0, window_slack_deg=0.4,
+                    turn_off=["instrument.profile.v"], lorentz_window_tol=0.01,
+                    tie_axial_ratios="auto")
+    plan = rx.RefinementPlan(stages=[last], correlation_guard=0.9, phase_support_sigma=None,
+                             shift_over_esd_tol=0.05)
+    result = ref.fit(data, plan=plan, telemetry=False)
+    seen = []
+    original = rx.Refinement.fit
+
+    def spy(self, *args, **kw):
+        seen.append(kw["plan"])
+        return original(self, *args, **kw)
+    monkeypatch.setattr(rx.Refinement, "fit", spy)
+    free = [p.path for p in result.parameters if p.vary]
+    assert "instrument.profile.v" not in free
+    RD._fit_one_stage(ref._trial(record=False), data, free, mode="rietveld", limits=None,
+                      name="restricted")
+    (sent,) = seen
+    (stage,) = sent.stages
+    # what a refit from an answer sets for itself
+    own = {"name": "restricted", "turn_on": free, "turn_off": [], "seed": 0.0,
+           "strain_seed": 0.0, "tie_axial_ratios": False}
+    for f in dataclasses.fields(rx.Stage):
+        assert getattr(stage, f.name) == own.get(f.name, getattr(last, f.name)), f.name
+    # a stage with its own ftol runs no shift test, and a one-stage plan has no
+    # stage for the intermediate tolerances or the Le Bail passes to act on
+    ran = {"stages": [stage], "shift_over_esd_tol": None, "closing_window_tol": None}
+    inert = {"intermediate_ftol", "intermediate_lorentz_window_tol", "lebail_passes"}
+    for f in dataclasses.fields(rx.RefinementPlan):
+        if f.name not in inert:
+            assert getattr(sent, f.name) == ran.get(f.name, getattr(plan, f.name)), f.name
+
+
+@SYN
+def test_a_capped_fit_does_not_cap_its_refits(monkeypatch):
+    """A fit stopped at two iterations is what a restart exists to finish."""
+    ref, data = _null_ref()
+    ref.fit(data, plan=rx.RefinementPlan(stages=[rx.Stage("all", FREE, max_iter=2)]),
+            telemetry=False)
+    row = ref.distortion_block_tests(data, reduced_retest=False).tests[0]
+    assert row.status_restricted == "converged"
 
 
 # --------------------------------------------------------------------------

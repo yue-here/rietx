@@ -40,6 +40,7 @@ from __future__ import annotations
 import math
 import time
 from collections.abc import Iterable
+from dataclasses import replace
 
 import numpy as np
 
@@ -589,12 +590,36 @@ def _free_paths(result) -> list[str]:
 
 
 def _fit_one_stage(ref, data, free: Iterable[str], *, mode, limits, name: str):
+    """Refit ``ref`` in one stage freeing ``free``, under the settings of the fit it came from.
+
+    Each χ² here is read against that fit's, so both must be measured alike:
+    the stage keeps every field of the one that fit ended on
+    (``Refinement._answer_stage``: window slack, c_w, ``ftol``, Le Bail
+    cycles), and the plan its settings and its closing windows.  A refit on
+    the default slack against a fit on 0.5° counted the peak tails between
+    the two as the held block's.  Three things are this refit's own.  It
+    starts at an answer, so it seeds and ties nothing.  Its free set is
+    literal, so nothing is left to turn off.  And its iteration cap is never
+    under the default: a cap is a runaway guard, and a restart has to finish
+    what a capped fit did not.
+    """
+    from ..model.forward import recorded_window_tol
     from ..strategy.staged import RefinementPlan, Stage
 
-    # the caller's fit's last-stage stop (``Refinement._plan_settings``,
-    # WP-2317 R6): the row reads this refit against that fit
-    plan = RefinementPlan(stages=[Stage(name=name, turn_on=list(free))],
-                          shift_over_esd_tol=ref._plan_settings["shift_over_esd_tol"])
+    default = Stage(name=name, turn_on=list(free))
+    ran = ref._answer_stage or default
+    stage = replace(ran, name=name, turn_on=default.turn_on, turn_off=[], seed=0.0,
+                    strain_seed=0.0, tie_axial_ratios=False,
+                    max_iter=max(ran.max_iter, default.max_iter))
+    settings = ref._plan_settings
+    # a fit that ended on a closing stage is followed on that stage's windows,
+    # and any other on the declared ones, where a closing stage adds nothing
+    area = recorded_window_tol(settings["window_area_tol"])
+    plan = RefinementPlan(
+        stages=[stage], correlation_guard=settings["correlation_guard"],
+        phase_support_sigma=settings["phase_support_sigma"],
+        shift_over_esd_tol=settings["shift_over_esd_tol"],
+        closing_window_tol=None if area == recorded_window_tol(None) else area)
     return ref.fit(data, mode=mode, plan=plan, two_theta_limits=limits, telemetry=False)
 
 
@@ -829,7 +854,9 @@ def distortion_block_tests(refinement, data, *, hold=None,
     ``refinement`` has been fitted on ``data`` with the blocks' amplitudes
     free.  Each held set gets one restricted refit: its amplitudes set to 0,
     everything else the full fit freed free again, from the full optimum, one
-    stage.  The row reads it against the full fit through
+    stage, under the settings of the last stage that fit ran (its window slack
+    and closing windows among them), so both χ² are read on the same windows.
+    The row reads it against the full fit through
     :func:`~rietx.report.compare_freed` (:func:`block_comparison` for the
     numbers), and carries both fits' statuses and last shifts,
     ``chi2_ordered``, and the held set's collinearity with the rest of the fit
