@@ -4227,9 +4227,10 @@ ROWS: tuple[Row, ...] = (
         response="warning",
         responds=("decide whether the site is one atom on the special position or a split "
                   "pair before quoting a weight fraction, a density or the site's occupancy "
-                  "from a later compile or the next fit"),
+                  "from a new Refinement, a replay or a written CIF"),
         evidence=("arithmetic: reports the freeze beside it, which keeps the orbit split a "
-                  "call started with for every stage and its closing compile, as GSAS-II "
+                  "call started with for every stage and its closing compile, and between "
+                  "calls on one Refinement until the user edits the atom (WP-2418), as GSAS-II "
                   "keeps a site's multiplicity (GSASIIstrIO.py:1762, Amul read once from the "
                   "atom record; GSASIIstrMath.py:1279, Mult*frac/nOps) (WP-2052, #1088). "
                   "Which reading the site is (one atom on the position, or a split pair) is "
