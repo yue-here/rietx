@@ -3332,7 +3332,7 @@ def measure_screens(report: GuardReport, table, outcome, model=None, *,
     free = table.free_paths
     if len(free) < 2:
         return None
-    gone = [i for i, p in enumerate(free) if p in set(absent)]
+    gone = [i for i, p in enumerate(free) if p in absent]
     corr = None
     if outcome.correlation is not None:
         corr = np.asarray(outcome.correlation)
