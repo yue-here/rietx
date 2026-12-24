@@ -13,7 +13,7 @@ split into instrument ⊕ sample terms — see ``profiles.caglioti``):
    transparency (properties of the mounted sample, reset to 0 on load).
 3. **Refine the sample** — :func:`load_instrument_profile` returns an
    ``Instrument`` with every stored parameter ``vary=False``; run the
-   ``lab_sample_refine`` plan, which frees only the four sample broadening
+   ``sample_refine`` plan, which frees only the four sample broadening
    terms (lor_size, lor_strain, gauss_size, gauss_strain), displacement,
    cell, scale/background and Biso.
 
@@ -220,7 +220,7 @@ def _calibration_parameters(ins: Instrument):
 
     Every stored parameter but the sample displacement and transparency,
     which refine per sample and arrive left to the plan (``vary=None``), so
-    ``lab_sample_refine``'s displacement stage still frees them.
+    ``sample_refine``'s displacement stage still frees them.
     """
     per_sample = {id(p) for p in _per_sample_parameters(ins)}
     for p in _iter_parameters(ins):

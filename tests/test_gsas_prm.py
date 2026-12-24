@@ -1171,7 +1171,7 @@ def test_the_bank_count_is_read_at_its_column(tmp_path):
 
 
 def _calibrated() -> rx.Instrument:
-    """A instrument shaped like a converged `lab_calibrate`, doublet and all."""
+    """A instrument shaped like a converged `instrument_calibrate`, doublet and all."""
     inst = rx.Instrument.debye_scherrer(wavelength=1.5405929, polarization=0.99)
     inst.source.lines.append(rx.EmissionLine(
         wavelength=1.5444274, weight=rx.Parameter(value=0.5, min=0.0, max=2.0)))

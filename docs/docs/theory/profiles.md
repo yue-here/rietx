@@ -164,9 +164,9 @@ width would have to be wrong for one technique or the other.
 
 rietx therefore reports rather than bounds. A fit that frees $U$, $V$ or $W$ on
 a pattern where $\Gamma_L$ exceeds $\Gamma_G$ at more than half the fitted
-points gets a `RESOLUTION_UNCONSTRAINED` diagnostic. "Predominantly" is a
-comparison between two computed widths, so no calibrated constant enters. The
-workflow that implements the paper's remedy is in Part 1: calibrate on a
+points gets a `RESOLUTION_UNCONSTRAINED` diagnostic. The paper prints no number
+for "predominantly". Reading it as a majority of the points is rietx's own choice.
+The workflow that implements the paper's remedy is in Part 1: calibrate on a
 standard with its certified cell held fixed, save the profile, and load it
 before the sample fit.
 
@@ -620,7 +620,14 @@ W(\xi) \;=\; \operatorname{clip}\bigl(s + h - \xi,\; 0,\; 2\min(s, h)\bigr),
 {source}`rietx.model.profiles.fcj`
 
 $W$ is unchanged when $s$ and $h$ swap values, so no pattern can tell the two
-ratios apart. The lab plans refine $s$ and hold $h$ at the value you set.
+ratios apart. The lab plans refine $s$ and hold $h$ at the value you set. Where
+$h$ is 0, no slit height is declared, and they refine one number with $h = s$.
+{eq}`prof-fcj-weight` is then a triangle over $[0, 2s]$, the shape GSAS-II draws
+from its single `SH/L`. Holding $h$ at 0 instead leaves a uniform weight over
+$[0, s]$. Its second moment matches the triangle's at $\sqrt{2}$ times the tied
+$s$, so S/L refines about that much too large.
+
+{source}`rietx.model.forward.axial_tie_fits`
 
 As a density in $2\varphi$, the aberration diverges like
 $1/\sqrt{2\theta - 2\varphi}$ at the Bragg position. Naive sampling fails on

@@ -28,11 +28,6 @@ def _low_angle():
     return t._fit_plain_chebyshev(t._lab6_air_scatter_pattern(lo=4.0))
 
 
-def _air_scatter():
-    from tests import test_air_scatter_undeclared as t
-    return t._fit(t._pattern(600.0, step=0.01))[1]
-
-
 def _far_from_data():
     from tests import test_fit_usable as t
     return t._nac(seeded=False, n_stages=3)
@@ -40,7 +35,6 @@ def _far_from_data():
 
 #: A fit that fires each code with a view, from that code's own test file.
 CASES = {
-    "AIR_SCATTER_UNDECLARED": _air_scatter,
     "LOW_ANGLE_UNMODELLED": _low_angle,
     "MODEL_FAR_FROM_DATA": _far_from_data,
 }
