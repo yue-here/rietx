@@ -836,9 +836,6 @@ class MagneticSolution:
                         + f" at {r.two_theta:.2f} deg ({r.left_out:.4g})"
                         for r in d.reflections[:3])
                 rows.append(line)
-            rows.append("    a small number does not show that the cut was "
-                        "harmless: a line every class gets wrong in the same "
-                        "way is not in it")
         if self.nuclear_rwp is not None:
             line = f"  nuclear reference: Rwp {self.nuclear_rwp:.5f}"
             if self.nuclear_r_magnetic is not None:

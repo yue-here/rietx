@@ -344,7 +344,8 @@ def test_the_solve_reports_it_beside_each_rival_and_ranks_nothing_by_it(
     text = str(s)
     assert "40 channels were left out of the fit" in text
     assert "(0 1 0) at 17.9" in text
-    assert "does not show that the cut was harmless" in text
+    # the caveat lives in RivalDifference and the manual, not in every printout
+    assert "harmless" not in text
 
     # a failure is a caveat, and the ranking is the same without the number
     def broken(*_a, **_k):
