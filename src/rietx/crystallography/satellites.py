@@ -44,8 +44,8 @@ cannot depend on a tolerance.  Only the d-spacings are floating point.
 pluggable generator** (issue #257 A1).  :func:`zone_boundary_candidates` is
 the default WP-1326 fixes — the points where k ≡ −k on the phase's own
 lattice ({0, ½}³ minus the origin on a P lattice, the classes of L*/2L* on a
-centred one), plus the two third-order points on a hexagonal or trigonal
-lattice — reduced to one representative per **star**, since every arm of a star generates the identical
+centred one), plus the two third-order points on a hexagonal P lattice
+— reduced to one representative per **star**, since every arm of a star generates the identical
 satellite list.  A successor that scans the special points and lines of the
 Brillouin zone (Wills, A. S. (2009). *Z. Kristallogr. Suppl.* **30**, 39;
 Hinuma, Y., Pizzi, G., Kumagai, Y., Oba, F. & Tanaka, I. (2017). *Comput.
@@ -1375,8 +1375,11 @@ class KCandidate:
 #: drops into the report arm without touching it.
 CandidateGenerator = Callable[[object], Sequence[KCandidate]]
 
-#: The third-order points WP-1326 adds on a hexagonal or trigonal lattice, in
-#: conventional reciprocal coordinates.  Two literals rather than a rule, and
+#: The third-order points WP-1326 adds on a hexagonal P lattice, in
+#: conventional reciprocal coordinates: K and H, which are points of symmetry
+#: of that lattice alone (Bradley & Cracknell 1972, Table 3.6; Hinuma et al.
+#: 2017, Tables 84-86).  On an R lattice they are not, in either setting
+#: (ruled by Mike on #1688, WP-2221).  Two literals rather than a rule, and
 #: that is the WP's choice: this rung enumerates, it does not search.
 _TRIGONAL_POINTS = ((Fraction(1, 3), Fraction(1, 3), Fraction(0)),
                     (Fraction(1, 3), Fraction(1, 3), Fraction(1, 2)))
@@ -1466,12 +1469,27 @@ def _order_two_kvectors(space_group) -> tuple[KVector, ...]:
     return tuple(sorted(classes))
 
 
-def zone_boundary_candidates(space_group) -> tuple[KCandidate, ...]:
+def zone_boundary_candidates(space_group, *,
+                             parent: tuple[str, str] | None = None,
+                             ) -> tuple[KCandidate, ...]:
     """The enumerated candidate set WP-1326 fixes — the default generator.
 
     The points where k ≡ −k on the phase's **own** lattice
     (:func:`_order_two_kvectors`), plus (⅓, ⅓, 0) and (⅓, ⅓, ½) on a hexagonal
-    or trigonal lattice, reduced to **one representative per star**.  The star
+    P lattice, reduced to **one representative per star**.  Those two are the
+    K and H points, points of symmetry of the hexagonal P lattice only
+    (Bradley, C. J. & Cracknell, A. P. (1972). *The Mathematical Theory of
+    Symmetry in Solids*, Table 3.6; Hinuma et al. 2017, Tables 84-86).  An R
+    group gets neither, in either setting, so ``:H``, ``:R`` and a child of
+    either list the same stars, T, L and F (ruled by Mike on #1688).  The
+    lattice is read from the tabulated setting, never from the crystal system,
+    which takes in the R lattice too.
+
+    ``parent`` is a child's ``(Phase.parent_cell.space_group,
+    Phase.parent_cell.transform)``.  Given, the lattice is the **parent's**,
+    and its K and H are carried into the child's axes through (P, p): a
+    reciprocal vector transforms as k′ = k·P.  An operation list in axes no
+    tabulated setting has, given no parent, gets neither point.  The star
     reduction is not a convenience: every arm of a star generates the
     identical satellite list (the enumeration merges over the whole Laue
     group), so keeping all of them would put exact ties in a ranking that is
@@ -1495,10 +1513,11 @@ def zone_boundary_candidates(space_group) -> tuple[KCandidate, ...]:
     (WP-1335).  The tuple and its candidates are immutable.
     """
     sg = _resolve(space_group)
-    key = (("hall", sg.hall) if isinstance(sg, gemmi.SpaceGroup) else ("ops", sg))
+    key = (("hall", sg.hall) if isinstance(sg, gemmi.SpaceGroup) else ("ops", sg),
+           parent)
     held = _ZONE_BOUNDARY_CACHE.get(key)
     if held is None:
-        held = _ZONE_BOUNDARY_CACHE[key] = _zone_boundary_candidates(sg)
+        held = _ZONE_BOUNDARY_CACHE[key] = _zone_boundary_candidates(sg, parent)
     return held
 
 
@@ -1507,7 +1526,36 @@ def zone_boundary_candidates(space_group) -> tuple[KCandidate, ...]:
 _ZONE_BOUNDARY_CACHE: dict[tuple, tuple[KCandidate, ...]] = {}
 
 
-def _zone_boundary_candidates(sg) -> tuple[KCandidate, ...]:
+def _hexagonal_p_points(sg, parent) -> list[KVector]:
+    """K and H in ``sg``'s axes where the lattice is hexagonal P, else none.
+
+    The lattice letter is the tabulated setting's (``hm``'s first letter): an
+    R group reads ``R`` in both settings, where gemmi's centring type reads
+    ``P`` on rhombohedral axes.  With ``parent`` the setting is the parent's
+    and the points are mapped by its (P, p).
+    """
+    if parent is not None:
+        from .magnetic.operators import parse_transform
+
+        setting = gemmi.SpaceGroup(parent[0])
+        p_matrix, _ = parse_transform(parent[1])
+    else:
+        try:
+            setting = sg.closest_type if isinstance(sg, OperatorGroup) else sg
+        except ValueError:
+            return []
+        p_matrix = None
+    if setting is None or setting.hm[0] != "P" or \
+            setting.crystal_system_str() not in ("hexagonal", "trigonal"):
+        return []
+    if p_matrix is None:
+        return list(_TRIGONAL_POINTS)
+    return [tuple(sum((k[j] * p_matrix[j][i] for j in range(3)), Fraction(0))
+                  for i in range(3))
+            for k in _TRIGONAL_POINTS]
+
+
+def _zone_boundary_candidates(sg, parent=None) -> tuple[KCandidate, ...]:
     stars: dict[frozenset[KVector], KVector] = {}
     for kk in _order_two_kvectors(sg):
         arms = frozenset(star(sg, kk))
@@ -1515,15 +1563,12 @@ def _zone_boundary_candidates(sg) -> tuple[KCandidate, ...]:
         if held is None or _shortest_spelling_key(kk) < _shortest_spelling_key(held):
             stars[arms] = kk
     raw: list[KVector] = sorted(stars.values())
-    # (⅓, ⅓, ·) is K/H only on a tabulated setting's axes.  An operation list's
-    # own crystal system is basis-free (issue #1688), so read the setting: an
-    # unnamed child's axes are no tabulated setting's, and there it is no point.
-    try:
-        setting = sg.closest_type if isinstance(sg, OperatorGroup) else sg
-    except ValueError:
-        setting = None
-    if setting is not None and setting.crystal_system_str() in ("hexagonal", "trigonal"):
-        raw.extend(_TRIGONAL_POINTS)
+    # (⅓, ⅓, ·) is K/H only on a hexagonal P lattice (ruled by Mike on #1688).
+    # A parent's K or H carried into a child that lost the parent's
+    # translations (a √3 × √3 cell) can land on the child's reciprocal
+    # lattice, k ≡ 0, where every satellite sits on a nuclear line.
+    raw.extend(kk for kk in _hexagonal_p_points(sg, parent)
+               if not equivalent_kvectors(sg, kk, (0, 0, 0)))
     out: list[KCandidate] = []
     seen: set[frozenset[KVector]] = set()
     for kk in raw:

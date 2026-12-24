@@ -71,7 +71,9 @@ measuring, and drop a pair one of these changes dissolved, saying why.
   the shift lead):* it goes in as built. *Grounds:* a parameter the fuller model states is part of
   that model even where the data could not move it, no threshold moves, and only a caller who asks
   for the check meets it. A blind check picked the same, as a lean. *The alternative:* count only what
-  the solver moved, as `main` did. *Next:* demote the warning `RIGID_BODY_MISFIT` to a field.
+  the solver moved, as `main` did.
+  *Next, built 2026-12-23:* the warning `RIGID_BODY_MISFIT` is gone, with its two thresholds and
+  `BodyMisfitRow.fires`. The row's numbers are what a caller reads.
 
 - **From WP-2002 (2026-10-21, 5th session, PR #1085).** The closing stage meets every per-stage action, measured by WP-2002's test lanes. `AIR_SCATTER_UNDECLARED` scores lower under it only because its fixture is drawn at the 2 % windows (redrawn at 1e-3, every claim holds). The stopped-early `BOUND_HIT` case and the interval's short-of-minimum case no longer occur, since the closing stage carries the fit to its minimum. `HOLD_BLOCKED_PLAN`, `STAGE_PATH_UNKNOWN` and `HIGH_CORRELATION` name the closing stage. A per-stage finding repeated on the same paths is now reported once, the latest (`refine._run_plan`). Under TRF the closing stage stops CPD brucite where one S_HKL esd collapses (t = -268), LM unaffected.
 - **From WP-2002 (2026-10-21, PR #1085).** C20 measured: the Suortti roughness seed, 0.3 against 0, leaves Biso, the scale and b within 2.7e-3 of an esd on five lab patterns from three laboratories (`tests/test_seed_invariance.py`), but Pitschke's c under the same literal is not invariant (zincite lands in the turned-over regime from 0). C18 measured in part: the absent-phase hold flips between `intermediate_ftol` 1e-6 and 1e-9 on cpd-1a with zircon declared, under LM (`docs/wp/2002-batch/waiting.md` § B7). Polish both orderings to a fixed point from one common start: LaB6's polish fixed points are not unique.
@@ -1089,6 +1091,33 @@ Every pair in `2002-batch/clashes.md` has a measured row or a stated reason it w
 
 ## Handover log
 
+- **2026-12-23 (the rigid-body warning becomes numbers)** — `check_rigid_bodies` no longer warns that
+  the data reject a body. It returns the numbers the warning was built from, and the manual says how
+  to read them. Built on PR #2523, on the branch `wp2018-rigid-body-misfit-field`, with no pull
+  request yet.
+  - *Removed.* `RIGID_BODY_MISFIT`, `MISFIT_ALPHA`, `MISFIT_BIC`, the keywords `alpha` and
+    `bic_threshold`, and `BodyMisfitRow.fires`, whose `True` was the same verdict. *Grounds:* the
+    2026-11-16 trigger in `docs/rulings.md`, which says a demotion to a field is not brought.
+  - *Nothing was in the message alone*, so no field is added. `f_statistic` and `p_value` are now
+    `None` where Hamilton's test has no degree of freedom. They were 0 and 1, and a p-value of 1
+    reads as a body the data accept.
+  - *The tests keep the bars*, p < 1e-3 and ΔBIC > 10, as their own (`tests/test_body_misfit.py`,
+    `rejected`). The deposited acridine body must now also have a negative ΔBIC.
+  - *Judge* (`generality-review`): the four removed rows hold. Its corrections to the manual's text
+    are in. It notes that the field has no `rietx.help` entry. None is added, since
+    `FreedComparison` and `SplitSiteTest`, the sibling comparisons, have none either.
+  - *Checked blind on 2026-12-23*, and the check agreed with the call. It named two gaps, closed
+    the same day. (1) `alpha` and `bic_threshold` are refused before any refit, naming `p_value` and
+    `delta_bic` (`_nearmiss.refuse_retired`). `row.fires` raises Python's own `AttributeError`: the
+    package has no form for a removed attribute. (2) `report.delta_bic` returns `None` where either
+    χ² is not positive. It returned 0, which reads as no preference.
+  - *The other callers of `delta_bic`.* `compare_freed`, `suggest`, the distortion block test, the
+    magnetic trials and the subgroup audit pass the `None` to their fields. The readers of those
+    fields take the branch they took at 0, with one exception: the distortion test's reduced-child
+    retest took a block at 0 and leaves an undefined one alone. The peak fitter publishes no ΔBIC and still keeps no
+    component on an undefined one. `ExtinctionCandidate.delta_bic` stays a number. The ranking and
+    the GUI's table sort on it, its 0.0 is documented as the unfitted state beside `screened`, and
+    a class reaches a χ² of 0 only by fitting a measured pattern exactly.
 - **2026-12-23** — A second reader checked the five calls of PR #2523 without seeing the picks, and
   picked the same on all five. The first check had seen them. The code is unchanged.
   - *Blind check* (`decision-check`, on a checkout without the change). (1) A second count beside

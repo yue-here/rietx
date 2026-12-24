@@ -241,7 +241,7 @@ rietx separates the instrument's width from the sample's.
 The instrument carries Caglioti U, V and W and the Lorentzian X and Y.
 Each phase carries its own size and strain terms, which add to the instrument's.
 Calibrate the instrument on a standard with its certified cell held, save it, and load it for each sample.
-The `lab_calibrate` and `lab_sample_refine` plans do the two halves.
+The `instrument_calibrate` and `sample_refine` plans do the two halves.
 [About parameters](../concepts/parameters.md#instrument-and-specimen) explains the split.
 
 TOPAS's `CS_L` and `Strain_L` macros state a size and a strain.

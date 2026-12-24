@@ -80,7 +80,8 @@ Layer 2 turns the readings into `SuggestedAction` objects.
 Each has a kind, a confidence between 0 and 1, the reasoning, and the parameters it would free.
 When the evidence fits more than one kind, the action lists the alternatives.
 Most kinds free parameters in a new stage.
-One asks for the cell to be re-indexed, and the rest are advice: add an impurity phase, make the background more flexible or less, or collect better data.
+The rest are advice: add an impurity phase, make the background less flexible, or collect better data.
+Two kinds are only ever alternatives, re-indexing the cell and making the background more flexible.
 
 A suggestion changes nothing by itself.
 `rietx.report.predict_then_verify` tries one on a branch of the refinement and accepts it if χ² falls by more than 1 %.

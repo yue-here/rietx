@@ -134,7 +134,7 @@ def analyse_moments(model, values, structure=None, *,
         msites = getattr(cp, "magnetic", None)
         if msites is None:
             continue
-        phase_name = (structure.phases[ip].name if structure is not None
+        phase_name = (_phase_label(structure.phases[ip]) if structure is not None
                       else f"phases.{ip}")
         cell = tuple(values[f"phases.{ip}.cell.{k}"]
                      for k in ("a", "b", "c", "alpha", "beta", "gamma"))
@@ -148,7 +148,7 @@ def analyse_moments(model, values, structure=None, *,
     cosited = cosited_moments(model, values, esd or {}, covariance,
                               nulls=nulls)
     if cosited:
-        out = _fold_cosited(out, cosited, conditional or {})
+        out = _fold_cosited(out, cosited, conditional or {}, structure)
     if correlations:
         out = _pair_degenerate_moments(
             out, correlations, {r.path: float(values[r.path]) for r in out},
@@ -431,7 +431,7 @@ def _coefficient_jacobian(d: np.ndarray) -> np.ndarray:
 
 def _fold_cosited(rows: list[MomentEvidence],
                   cosited: list[CositedMoment],
-                  conditional: dict) -> list[MomentEvidence]:
+                  conditional: dict, structure=None) -> list[MomentEvidence]:
     """Mark each co-sited row with its group and the moment per position.
 
     Each atom's own modulus stays on its row (still what a magCIF writes per
@@ -464,9 +464,11 @@ def _fold_cosited(rows: list[MomentEvidence],
                     f"the powder measures the moment per position, "
                     f"|sum occ*m| = {number} μ_B (form factors at Q -> 0), "
                     f"not each modulus on its own.{tail}")
-            check = conditional.get(p.rsplit(".moment.", 1)[0])
+            site = p.rsplit(".moment.", 1)[0]
+            check = conditional.get(site)
             if check is not None and c.supported:   # no moment, no direction
-                note += f" Of its direction: {_conditional_note(check)}."
+                axis = _site_axis_phrase(check.axis, structure, site)
+                note += f" Of its direction: {_conditional_note(check, axis)}."
             i = by_path[p]
             updated[i] = updated[i].model_copy(update={
                 "cosited_with": others, "cosited_magnitude": c.magnitude,
@@ -787,12 +789,13 @@ def _modulus_line(path: str, row, withheld) -> str | None:
     return line
 
 
-def _conditional_note(check) -> str:
+def _conditional_note(check, axis: str) -> str:
     """What a flat rotation the caller left free makes of a row's angles and of
-    the numbers beside them (#1576 Q6), off the round's own record."""
+    the numbers beside them (#1576 Q6), off the round's own record.  ``axis`` is
+    the rotation's axis as :func:`_axis_phrase` states it."""
     psi = math.degrees(math.asin(min(max(check.sin_psi, 0.0), 1.0)))
     return (f"the powder average does not determine the rotation of the "
-            f"moment about {_axis_text(check.axis)} (crystal axes) on this "
+            f"moment about {axis} on this "
             f"site, and the fit left it free as the caller set the angles, "
             f"so the angle the stationary-angle test left out ended where "
             f"sliding along that rotation stops, {psi:.2f}° from the axis, "
@@ -807,6 +810,106 @@ def _axis_text(axis) -> str:
     u = np.asarray(axis, dtype=np.float64)
     shown = u / float(u[int(np.argmax(np.abs(u)))])
     return f"[{', '.join(f'{c:.3g}' for c in shown)}]"
+
+
+def _axis_phrase(axis, cell=None, parent=None) -> str:
+    """The direction a magnetic text names, with the frame it is stated in.
+
+    A phase without a ``parent_cell`` keeps its own unit axes.  One with it is
+    stated as the parent's lattice direction first and this cell's beside it
+    (ruled by Mike on #1688, (a) 2 and 3: one rule for the moment's note,
+    ``MOMENT_ANGLE_STATIONARY`` and ``MOMENT_ANGLE_FLAT_ROTATION``).  The two
+    vectors keep one sense, the parent's largest entry positive.
+    """
+    if parent is None:
+        return f"{_axis_text(axis)} (crystal axes)"
+    child = _lattice_direction(axis, cell)
+    in_parent = _parent_direction(child, parent.transform)
+    lead = _largest(in_parent)
+    child = child * math.copysign(1.0, lead)
+    return (f"{_uvw(in_parent / lead)} of the {parent.space_group} parent "
+            f"({_uvw(child / abs(_largest(child)))} in this cell)")
+
+
+def _site_phase(structure, site: str):
+    """The phase holding ``site`` (``phases.i.atoms.j``), or ``None``."""
+    head, _, rest = site.partition(".")
+    index = rest.split(".", 1)[0]
+    if structure is None or head != "phases" or not index.isdigit():
+        return None
+    return structure.phases[int(index)] if int(index) < len(structure.phases) else None
+
+
+def _site_axis_phrase(axis, structure, site: str) -> str:
+    """:func:`_axis_phrase` with the frame read off the site's own phase."""
+    phase = _site_phase(structure, site)
+    parent = getattr(phase, "parent_cell", None)
+    return _axis_phrase(axis, None if parent is None else phase.cell.lengths_angles(),
+                        parent)
+
+
+def _stationary_direction(structure, site: str, passed, rows, held) -> str | None:
+    """Where a passing round put ``site``'s moment, as a sentence, or ``None``.
+
+    Only for a phase with a ``parent_cell``: elsewhere the finding names the
+    direction by its angle's value alone, as it always has (#1688, (a) 3).
+    The direction is the moment at the round's ``stationary_at``, with an angle
+    the round did not move where the fit left it.  The sentence says which that
+    is: held (in ``held``) because the data cannot see it, fitted (it has a
+    row), or not refined by the stage at all (it has none).  ``structure``
+    holds the fit's moments, so the frame and the angles are rebuilt from it,
+    and each angle then moves by the round's own step, ``stationary_at`` less
+    the fitted value.  The rebuilt angles may be another image of the same
+    moment, (θ, φ) against (−θ, φ + π): the azimuth's step is the same in every
+    image and the polar step changes sign with θ.  ``None`` too where the round moved a
+    variable, or where the site's other angle is tied: the round's record does
+    not say which angles follow the columns it moved.
+    """
+    from ..crystallography.magnetic.moments import (
+        dofs_from_moment,
+        moment_frame,
+        moment_from_dofs,
+    )
+    from ..params.vector import is_variable_path
+
+    phase = _site_phase(structure, site)
+    if getattr(phase, "parent_cell", None) is None:
+        return None
+    if any(is_variable_path(p) for p in passed.paths):
+        return None
+    atom = phase.atoms[int(site.rsplit(".", 1)[1])]
+    if atom.moment is None:
+        return None
+    cell = phase.cell.lengths_angles()
+    frame = moment_frame(phase.magnetic_symmetry.group().allowed_moment_basis(
+        (atom.x.value, atom.y.value, atom.z.value)), cell)
+    dofs = dofs_from_moment(frame, cell, atom.moment.values())
+    if len(dofs) < 2 or not dofs[0]:
+        return None
+    dofs[0] = 1.0
+    other_angle = ""
+    for k in range(1, len(dofs)):
+        path = f"{site}.moment.dof{k}"
+        row, at = rows.get(path), passed.stationary_at.get(path)
+        if path not in passed.paths:
+            if row is not None and not row.vary:
+                return None  # tied, so it may have moved with the round
+            other_angle = (", the other angle held and not measured" if path in held
+                           else ", the other angle at its fitted value"
+                           if row is not None
+                           else ", the other angle not refined by this stage")
+            continue
+        if row is None or at is None:
+            return None
+        step = at - row.value
+        if len(dofs) == 3 and k == 1:
+            # the same image has θ equal modulo π, the other −θ modulo π
+            same, other = (abs(math.remainder(row.value - t, math.pi))
+                           for t in (dofs[1], -dofs[1]))
+            step = step if same <= other else -step
+        dofs[k] += step
+    text = _axis_phrase(moment_from_dofs(frame, dofs), cell, phase.parent_cell)
+    return f" On {site} that direction is {text}{other_angle}."
 
 
 def _caller_action(stage, path: str, mover: str | None) -> str:
@@ -849,7 +952,7 @@ def _fired_paths(passed, fired) -> list[str]:
             if p in movers or p.rsplit(".moment.", 1)[0] in sites]
 
 
-def _flat_rotation_head(stage, passed, fired) -> str:
+def _flat_rotation_head(stage, passed, fired, structure=None) -> str:
     """``MOMENT_ANGLE_FLAT_ROTATION``'s opening (#1576 Q6, ruled by Mike
     2026-11-18): the passing round's angles on the firing sites did not
     reach a direction the pattern is even about, because a rotation the
@@ -869,9 +972,9 @@ def _flat_rotation_head(stage, passed, fired) -> str:
         psi = math.degrees(math.asin(min(max(c.sin_psi, 0.0), 1.0)))
         actions = "; ".join(_caller_action(stage, p, m) for p, m in c.angles.items())
         parts.append(
-            f"on {c.site} the rotation of the moment about {_axis_text(c.axis)} "
-            f"(crystal axes), which the powder average cannot see (Shirane "
-            f"1959, Acta Cryst. 12, 282), lies in the span of the free angles "
+            f"on {c.site} the rotation of the moment about "
+            f"{_site_axis_phrase(c.axis, structure, c.site)}, which the powder "
+            f"average cannot see (Shirane 1959, Acta Cryst. 12, 282), lies in the span of the free angles "
             f"(overlap {c.overlap:.6f}) and moves the moment there (psi "
             f"{psi:.2f} deg from the axis, sin psi {c.sin_psi:.3g}): {actions}")
     others = ""
@@ -908,7 +1011,8 @@ def _stationary_level() -> float:
 
 def moment_angle_stationary_diagnostics(stage, parameters=None, *,
                                         withheld=None,
-                                        positions=None) -> list[Diagnostic]:
+                                        positions=None,
+                                        structure=None) -> list[Diagnostic]:
     """``MOMENT_ANGLE_STATIONARY`` (info): the moment angles a stage's
     covariance left out at a direction the pattern is even about (WP-1929):
     one the site symmetry fixes, or one the powder average cannot tell from
@@ -945,6 +1049,11 @@ def moment_angle_stationary_diagnostics(stage, parameters=None, *,
     determined, so it is quoted by its position, once per group, with the
     position's verdict, profile interval or pointer (:func:`_position_note`),
     and its angles are no direction where the position is not supported.
+
+    ``structure`` is the fitted structure.  With it, a phase that states its
+    cell through a parent (``Phase.parent_cell``) has each direction named as
+    the parent's lattice direction first and this cell's beside it
+    (:func:`_axis_phrase`, :func:`_stationary_direction`).
     """
     from ..optimize.least_squares import STATIONARY_ANGLE_LEVEL
 
@@ -958,7 +1067,7 @@ def moment_angle_stationary_diagnostics(stage, parameters=None, *,
             if p not in passed.paths]
     fired = [c for c in (passed.flat_rotation or []) if c.fired]
     if fired:
-        message = _flat_rotation_head(stage, passed, fired)
+        message = _flat_rotation_head(stage, passed, fired, structure)
     else:
         message = (
             f"{', '.join(passed.paths)} {'sits' if k == 1 else 'sit'} at a "
@@ -1007,6 +1116,13 @@ def moment_angle_stationary_diagnostics(stage, parameters=None, *,
                      f"{_rad(interval.lower)} to {_rad(interval.upper)}, "
                      f"{'includes' if inside else 'excludes'} the direction.")
         message += line
+    # a held ``vars.X`` stops the angle it drives, which only the reach names
+    held = set(getattr(stage, "held", None) or []).union(
+        *(getattr(stage, "held_reach", None) or {}).values())
+    for site in dict.fromkeys(p.rsplit(".moment.", 1)[0] for p in passed.paths
+                              if ".moment." in p):
+        if f"{site}.moment.dof0" not in unsupported:
+            message += _stationary_direction(structure, site, passed, rows, held) or ""
     if unsupported:
         names = ", ".join(m for m in moduli if m in unsupported)
         message += (f" The data do not support the moment of {names} "
@@ -1197,6 +1313,93 @@ def moment_unsupported_diagnostics(parameters, cosited=()) -> list[Diagnostic]:
         suggestion=_unsupported_suggestion(bool(rows), bool(groups)))]
 
 
+def _parent_of(structure, ip: int):
+    """The phase's ``parent_cell`` record, or ``None``."""
+    if structure is None or ip >= len(structure.phases):
+        return None
+    return getattr(structure.phases[ip], "parent_cell", None)
+
+
+def _system_of_bns(bns) -> str | None:
+    """The crystal system of the type a BNS number leads with, or ``None``.
+
+    ``bns_number`` is metadata a magCIF states as text, so a value that does
+    not lead with an IT number (1-230) names no system rather than raising.
+    """
+    import gemmi
+
+    try:
+        number = int(str(bns).split(".")[0])
+    except ValueError:
+        return None
+    sg = gemmi.find_spacegroup_by_number(number) if 1 <= number <= 230 else None
+    return sg.crystal_system_str() if sg is not None else None
+
+
+def _phase_label(phase) -> str:
+    """The phase as a moment row names it (ruled by Mike on #1688, (a) 1).
+
+    A phase stating its cell through a parent is named by the parent's
+    tabulated setting and the transform, and its magnetic group by the BNS
+    number, each with its own crystal system: the system read from the child's
+    operators is the parent's, and the magnetic group's can differ (BNS 2.7,
+    P_S-1, is triclinic under a trigonal parent).  The magnetic group's system
+    is that of the space-group type its BNS number leads with.  A phase without
+    ``parent_cell`` keeps its own name.
+    """
+    parent = getattr(phase, "parent_cell", None)
+    if parent is None:
+        return phase.name
+    from ..crystallography.symmetry import get_spacegroup
+
+    text = (f"{phase.name}: child of {parent.space_group} "
+            f"({get_spacegroup(parent.space_group).crystal_system_str()}) by "
+            f"({parent.transform})")
+    block = getattr(phase, "magnetic_symmetry", None)
+    bns = getattr(block, "bns_number", None) if block is not None else None
+    if bns:
+        system = _system_of_bns(bns)
+        text += (f", magnetic group BNS {bns}"
+                 + (f" ({system})" if system else ""))
+    return text
+
+
+def _lattice_direction(unit_axis, cell) -> np.ndarray:
+    """A direction in magCIF unit-axis components as a lattice direction [uvw].
+
+    The components multiply a/|a|, b/|b|, c/|c|, so the lattice coordinates
+    are each divided by its edge.  :func:`_axis_phrase` scales it.
+    """
+    return np.asarray(unit_axis, dtype=np.float64) / np.asarray(cell[:3], dtype=np.float64)
+
+
+def _parent_direction(child_uvw, transform: str) -> np.ndarray:
+    """The child's lattice direction [uvw] in the parent's axes: x = P·x′.
+
+    The transform's columns are the child's axes in the parent's, so a direct
+    lattice vector's coordinates go back through P itself (International
+    Tables for Crystallography, Vol. A (2016), §1.5.1.2).
+    """
+    from ..crystallography.magnetic.operators import parse_transform
+
+    p_matrix, _ = parse_transform(transform)
+    return np.array([[float(c) for c in row] for row in p_matrix]) @ np.asarray(
+        child_uvw, dtype=np.float64)
+
+
+def _largest(x: np.ndarray) -> float:
+    """The entry of largest magnitude, the first of any equal to rounding, so
+    the sense of [1, -1, 0] does not turn on the last bit."""
+    size = np.abs(x)
+    return float(x[int(np.argmax(size >= size.max() * (1.0 - 1e-6)))])
+
+
+def _uvw(x) -> str:
+    """``[1, 1, 1]``: four decimals on a vector scaled to 1, no negative zero
+    and no rounding residue printed as an entry."""
+    return "[" + ", ".join(f"{round(float(c), 4) + 0.0:.4g}" for c in x) + "]"
+
+
 def _rad(x: float) -> str:
     """An angle in radians to four decimals, with no negative zero."""
     return f"{round(x, 4) + 0.0:.4f}"
@@ -1265,16 +1468,14 @@ def _row(model, values, ip, j, cp, msites, phase_name, cell, held_set,
         # and only the turned case makes the polar esd an esd of the angle
         # to the axis.
         u = np.asarray(flat_axes[site], dtype=np.float64)
-        shown = u / float(u[int(np.argmax(np.abs(u)))])
         g = unit_metric(cell)
         m = np.asarray(components, dtype=np.float64)
         denom = math.sqrt(max(float(u @ g @ u) * float(m @ g @ m), 0.0))
         psi = (math.degrees(math.acos(min(abs(float(u @ g @ m)) / denom, 1.0)))
                if denom > 0.0 else float("nan"))
         axis_text = (f"the rotation of the moment about "
-                     f"[{', '.join(f'{c:.3g}' for c in shown)}] (crystal "
-                     f"axes) on this site, which this frame splits across "
-                     f"polar and azimuth")
+                     f"{_axis_phrase(u, cell, _parent_of(structure, ip))} on this "
+                     f"site, which this frame splits across polar and azimuth")
         if site in turned:
             note = (f"the powder average does not determine {axis_text}; the "
                     f"moment was turned about that axis — a move the data "
@@ -1295,7 +1496,9 @@ def _row(model, values, ip, j, cp, msites, phase_name, cell, held_set,
         # stationary-angle test's point is not a symmetry direction; read
         # off the round's own record, in the shape of the "held where the
         # stage found it" branch above
-        note = _conditional_note(conditional[site])
+        note = _conditional_note(
+            conditional[site],
+            _axis_phrase(conditional[site].axis, cell, _parent_of(structure, ip)))
     elif unmeasured:
         note = (f"the powder average does not determine "
                 f"{', '.join(unmeasured)} on this site; "

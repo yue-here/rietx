@@ -53,9 +53,7 @@ from .layer2 import (
     estimate_delta_chi2,
     hamilton_justified,
     layer0_actions,
-    note_background_crosstalk,
     predict_then_verify,
-    reindex_action,
     resolution_limited_action,
     suggest_actions,
     texture_actions,
@@ -196,10 +194,8 @@ __all__ = [
     "layer0_actions",
     "lebail_gap",
     "maturity_gate",
-    "note_background_crosstalk",
     "predict_then_verify",
     "recipe",
-    "reindex_action",
     "replica_scan",
     "residual_peak_indices",
     "resolution_limited_action",
@@ -634,11 +630,7 @@ def build_report(result: RefinementResult, *, model=None, values=None,
         # Abstain from *parameter-level* statements: keep the per-region
         # evidence, publish no trends.  Model-free actions (an unindexed peak
         # is unindexed regardless of maturity — and is a common reason for it)
-        # still stand, and the veto still applies to them.  Since WP-1054 the
-        # position-family pointer stands here too: validity-radius failures
-        # are exactly the evidence abstention rests on, and before it the one
-        # state that most needed reindex_or_recheck_cell was the one state
-        # that could not receive it.
+        # still stand, and the veto still applies to them.
         kind, extra = abstention_flavour(result.statistics.rwp, attributions)
         if extra is not None:
             reason += " " + extra
@@ -646,20 +638,16 @@ def build_report(result: RefinementResult, *, model=None, values=None,
         report.abstained_kind = kind
         actions = layer0_actions(report.unmatched, attributions, ticks=ticks,
                                  geometry=model.geometry_kind)
-        reindex = reindex_action(attributions, geometry=model.geometry_kind)
-        if reindex is not None:
-            actions.append(reindex)
         # the one action whose remedy is the beamline, emitted exactly on the
         # abstention flavour that names the data as the limit (WP-1106)
         actions += resolution_limited_action(report.abstained_kind)
         actions += texture_actions(report.texture, harmonic_phases=harmonic)
-        # the background hypotheses stand here for the same reason texture
-        # does: their evidence never linearised anything, and an over-flexible
-        # or over-stiff background is a *cause* of an immature fit
+        # the background hypothesis stands here for the same reason texture
+        # does: its evidence never linearised anything, and an over-flexible
+        # background is a *cause* of an immature fit
         actions += background_actions(report.background)
         actions = cap_texture_crosstalk(actions, report.texture,
                                         report.unmatched)
-        actions = note_background_crosstalk(actions, report.background)
         if plan is not None or free_paths is not None:
             actions = apply_strategy_veto(actions, plan, free_paths=free_paths,
                                           geometry=model.geometry_kind)
@@ -701,12 +689,10 @@ def build_report(result: RefinementResult, *, model=None, values=None,
         action.expected_delta_chi2 = predicted
     # texture and background actions join after the Δχ² stamp: their evidence
     # is per-reflection or whole-pattern, not the gated region attribution the
-    # estimate covers — and off-region misfit is by definition outside every
-    # region the estimate sums over
+    # estimate covers
     actions += texture_actions(report.texture, harmonic_phases=harmonic)
     actions += background_actions(report.background)
     actions = cap_texture_crosstalk(actions, report.texture, report.unmatched)
-    actions = note_background_crosstalk(actions, report.background)
     if plan is not None or free_paths is not None:
         actions = apply_strategy_veto(actions, plan, free_paths=free_paths,
                                       geometry=model.geometry_kind)

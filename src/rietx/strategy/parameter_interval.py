@@ -638,7 +638,8 @@ def attach_stationary_intervals(refinement, data, *, cancel=None) -> None:
             row.interval = interval
     (rebuilt,) = moment_angle_stationary_diagnostics(stage, result.parameters,
                                                      withheld=withheld,
-                                                     positions=positions)
+                                                     positions=positions,
+                                                     structure=refinement.fitted_structure)
     diagnostics = list(result.diagnostics)
     # the finding is MOMENT_ANGLE_FLAT_ROTATION where the round's own
     # flat-rotation guard fired (#1576 Q6), and either way one per stage
