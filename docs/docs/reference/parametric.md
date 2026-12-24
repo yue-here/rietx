@@ -496,7 +496,7 @@ print(series.summary(deliverable="series", parametric=result))
 
 [`PARAMETRIC_OUT_OF_RANGE`](diagnostics-series.md#parametric_out_of_range) is a warning on `RefinementResult.diagnostics`, one per declaration, when the fitted coefficients put the target outside its own `min` or `max` on some pattern.
 `where` names each such pattern's `pattern.<h>.` path, and `value` counts them.
-It fires under TRF and for an `"expression"` equation, since the default LM driver holds a linear equation's target inside its range.
+It fires under TRF, for an `"expression"` equation, and for a linear one that started outside its range and ended there.
 The result's rows keep the equation's value, and that pattern's model holds the bound the value crossed.
 Do not quote the target there as a measurement.
 Narrow the subset to where the equation holds, lower the polynomial's order, or declare a design basis that stays inside the range.
