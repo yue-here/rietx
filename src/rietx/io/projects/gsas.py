@@ -2092,7 +2092,8 @@ def from_structure(structure: Structure, *, title: str = "",
             left_out += [f"{at}.{path}" for path in paths]
             here.append(what)
         if here:
-            named.append(f"{', '.join(here)} of {phase.name!r}")
+            words = " and ".join(filter(None, [", ".join(here[:-1]), here[-1]]))
+            named.append(f"the {words} of {phase.name!r}")
     if left_out:
         not_written(
             diagnostics, where=left_out, file=".EXP",

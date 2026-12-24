@@ -463,7 +463,7 @@ def test_gsas_names_each_histogram_term_it_drops(tmp_path, fields, words, where,
     (note,) = _not_written(d)
     assert note.level == "warning"
     assert sorted(note.where) == sorted(f"phases.0.{w}" for w in where)
-    assert note.message.startswith(f"The .EXP does not state {words} of 'syn'. ")
+    assert note.message.startswith(f"The .EXP does not state the {words} of 'syn'. ")
     assert "nothing stands in" in note.message and "GSAS" in note.suggestion
     assert dialog in [loss.setting for loss in losses]
     rx.write_gsas_exp(_cubic("Mn"), tmp_path / "b.EXP")
@@ -481,8 +481,8 @@ def test_gsas_names_every_term_of_every_phase_in_one_note(tmp_path):
     (note,) = _not_written(d)
     assert note.where == ["phases.0.lor_size", "phases.0.extinction",
                           "phases.1.gauss_size"]
-    assert ("sample broadening, extinction of 'syn'; sample broadening of 'other'"
-            in note.message)
+    assert ("the sample broadening and extinction of 'syn'; the sample broadening "
+            "of 'other'" in note.message)
 
 
 @pytest.mark.parametrize("phase", [

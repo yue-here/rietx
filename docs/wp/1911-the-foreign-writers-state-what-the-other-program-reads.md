@@ -1,6 +1,6 @@
 # WP-1911 — the foreign writers state what the other program reads: the setting, the scale, the free set
 
-Milestone: unscheduled · Status: 🔄 2026-12-22 — PR #2481 gives the `.prm` `ZERO` refusal a way through (#2458); Parts B-D wait on the maintainer's decisions
+Milestone: unscheduled · Status: 🔄 2026-12-24 — the FullProf and GSAS writers name what their files leave out (#2582); Parts B-D wait on the maintainer's decisions
 Track: Coming from another code
 Depends on: — (#713 soft: the P1 restatement Part D builds on)
 Priority: P3 2026-12-01 — was P2: #1853's silent wrong file is fixed by PR #1930; the rest waits on the maintainer's decisions
@@ -214,7 +214,8 @@ a `tests/data/README.md` row.
 ### Inherited
 
 - **2026-12-24, from the issue triage in PR #2595 (#2582), corrected the same day: `write_fullprof_pcr` writes a
-  fitted background as a flat line held at height 10, and a Python caller is not told.** Checked at
+  fitted background as a flat line held at height 10, and a Python caller is not told.**
+  *Built 2026-12-24: `EXPORT_FIELD_NOT_WRITTEN` (§ Handover log).* Checked at
   `0b6208092` (Windows, `[dev]`): a Chebyshev fit at about 240 counts writes `5.0 10.0 0.0` and
   `155.0 10.0 0.0`, with `diagnostics` empty. The third number is the codeword, and 0 holds the point.
   So FullProf does not refine this background: it stays flat at 10 until the user frees or replaces
@@ -608,6 +609,13 @@ land alone before the transform exists.
 - [x] #2458: the refusal of a non-zero `ZERO` gives both readings and the way through, and the
       false "no real file" sentence goes (Inherited, 2026-12-22). The test follows the message on
       `gsas2_bt1_cu311.inst` with `profile_set=3`. *(2026-12-22, PR #2481)*
+- [x] #2582: `write_fullprof_pcr` names the background it replaces and `write_gsas_exp` the
+      sample broadening, preferred orientation, texture and extinction it leaves out, at either
+      `strict` *(2026-12-24)*
+- [ ] What the other writers still drop without a word (the 2026-12-24 entry has the measurement):
+      a phase's or an instrument's peak equations in every foreign writer, the restraints
+      everywhere but the GSAS-II phase CIF, an instrument's refine flags, and an instrument passed
+      to `write_topas_inp` with no `pattern=`
 - [ ] #732 items 7 and 9: the TOPAS writer's hkl-table output, and a
       March-Dollase preferred orientation, which it names and does not write
 - [ ] Tests: per writer and per fact, an oracle reading the written file the
@@ -654,6 +662,57 @@ land alone before the transform exists.
   keywords (specification only, per ATTRIBUTION.md).
 
 ## Handover log
+
+- **2026-12-24** (ghostshift runner, #2582 only, PR #PRNUM). A FullProf file written from a fit
+  does not hold the fitted background. It holds a flat one at height 10 that FullProf does not
+  refine, and until now only the GUI's export window said so. The writer now tells a Python caller
+  too, whether or not it is asked to be strict. The GSAS experiment file does the same for a
+  phase's sample broadening, preferred orientation, texture and extinction. No written file
+  changes, and nothing is refused that was not refused before.
+  - Done:
+    - One new warning code, `EXPORT_FIELD_NOT_WRITTEN`, raised by one helper,
+      `export_loss.not_written`, that both writers call. It says what the file does not state, what
+      stands in its place, whether that is held, and what to do in the other program.
+    - `.pcr`: named when `instrument=` is given and its background is not a manual one.
+    - `.EXP`: one note per file, naming each of the four terms that is away from its off state, by
+      phase. A stored `lor_strain` under a Stephens block is not named, since rietx ignores it. The
+      GUI's list now reads the same rows, so a texture whose coefficients are all 0 left that list.
+    - The docstring sentence that called the background "the receiving program's to refine" is
+      gone, because the file holds it.
+    - Audit rows, help entry, skill row, two manual pages, release note, a silence pair, 23 tests in `tests/test_export_loss.py`.
+  - Measured: 11 ways of calling eight writers (the six foreign ones, `Structure.to_cif` and
+    `save_instrument_profile`), against 29 features of a structure and 23 of an instrument, changed
+    one at a time, at both `strict` values. A feature is dropped without a word when the bytes and
+    the diagnostics both stay the same.
+    - `write_gsas2_phase_cif`, `write_gsas_prm`, `write_gsas2_instprm` and the TOPAS writer name
+      what they lose under their own codes (`GSAS2_CIF_FIELD_NOT_WRITTEN` and its siblings).
+      Those codes keep their names here: renaming a published code is a break nobody asked for.
+    - What a format never holds for any model stays silent, as WP-2006 § Rulings 9 has it: the
+      phase scale and refine flags in a phase CIF, the background in an `.instprm` and a `.prm`.
+    - `to_cif` and `save_instrument_profile` have no diagnostics channel, so they can name nothing.
+      Neither was given one.
+    - The probe did not cover a rigid body, a table, stored extracted intensities, a λ/n harmonic,
+      a magnetic phase, or a parameter's bounds apart from its refine flag. The writers of results
+      (`write_refinement_cif`, the reflection, fraction and recipe tables) were not probed.
+  - Found and not built, since #2582's settlement does not cover them:
+    - **A phase's peak equation** (`Phase.peak_equations`, such as a Lorentzian width written as an
+      equation) is dropped without a word by TOPAS, FullProf, GSAS and GSAS-II's CIF. So is an
+      instrument's `shift` equation, by TOPAS, FullProf, the `.prm` and the `.instprm`. The other
+      program then computes other peak widths or positions. An instrument's `tail_extent` equation
+      is refused or named. This is the one that matters, and it probably wants a refusal under
+      `strict=True`, as the peak tail gets.
+    - **Restraints** (a phase's and the structure's) are named only by the GSAS-II CIF.
+    - **`write_topas_inp(instrument=)` with no `pattern=`** reads the instrument for the scale and
+      the extinction, and drops its zero shift, displacement, background and axial divergence
+      without a word.
+    - **An instrument's refine flags** are dropped without a word by `write_topas_inp` when no
+      `free=` is given and by `write_fullprof_pcr`, which also holds a freed occupancy. The `.prm`
+      and `.instprm` writers name theirs.
+    - `GSAS2_CIF_FIELD_NOT_WRITTEN` also fires for a preferred orientation at r = 1 and a texture
+      whose coefficients are all 0, where nothing is lost.
+  - Next: the maintainer's decisions on Parts B to D. Writing the fitted background itself is a
+    possible later feature. FullProf takes points, or a Chebyshev series (`Nba = -5`), and either
+    needs the pattern's 2θ range, which the writer is not given.
 
 - **2026-12-22** (ghostshift runner, #2458 only, PR #2481). A GSAS instrument file whose zero
   offset is not zero is still refused, and the refusal now tells the user what to do. It gives the
