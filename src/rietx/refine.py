@@ -7303,11 +7303,28 @@ class Refinement:
         :meth:`_prepare_table` frees the whole list in one ``set_vary`` call
         (WP-2355), which tests rows in entry order whatever order the list is
         in, so the cell is freed before λ is tested
-        (``ParameterTable._cell_is_free``).
+        (``ParameterTable._cell_is_free``).  In the models' numbering, which a
+        site that landed on a special position no longer shares with ``table``
+        (:meth:`_in_model_numbering`).
         """
         held = set(self._held)
-        self._free_paths = [e.path for e in table.entries
-                            if e.vary or e.path in held]
+        self._free_paths = self._in_model_numbering(
+            table, [e.path for e in table.entries if e.vary or e.path in held])
+
+    def _in_model_numbering(self, table: ParameterTable,
+                            paths: Iterable[str]) -> list[str]:
+        """Free ``paths`` of ``table``, as a table built from the models now names them.
+
+        A fit keeps one table for all its stages, and its rows keep the site
+        DOF numbering of the coordinates it was built from.  On a site that
+        ended on a mirror, the table's ``dof.1`` is still y where the models'
+        is z, so a name stored for the next call is read through the
+        renumbering first (:func:`~.crystallography.twins.carry_constraints`):
+        a direction the position fixes is dropped, and one it couples with
+        another stays free only if both were (WP-2418).
+        """
+        moves = numbering_moves(table.numbered_from, self.structure)
+        return carry_constraints(moves, free_paths=paths)[2]
 
     @contextmanager
     def _abandon_on_cancel(self, cancel, stage_name: str, completed: list, stream):
@@ -9156,6 +9173,9 @@ class Refinement:
             assert model is not None and outcome is not None
             self._write_back(table)
             self._record_free_paths(table)
+            # after the last stage alone: between stages the hold is lifted on
+            # this same table, by its own names
+            self._held = self._in_model_numbering(table, self._held)
             # the result's curves and statistics from a compile at the values
             # it returns, never the last stage's start-of-stage one (#272)
             model, recompiled, curves = self._final_compile(
@@ -9895,6 +9915,7 @@ class Refinement:
             self._model = model
             self._write_back(table)
             self._record_free_paths(table)
+            self._held = self._in_model_numbering(table, self._held)
 
             stage_result = StageResult(
                 name=stage.name, status=outcome.status, n_iterations=outcome.n_iterations,
