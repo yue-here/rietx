@@ -301,7 +301,15 @@ site onto a special position, a later `profile_interval` counts the site again a
 It is older than this work and is one caller of WP-2418's defect, so its fix was declined here and
 the finding is in that WP's `### Inherited`.
 
-*Gates.* GATES
+*Gates* (the same Windows machine and venv). The fast suite ran once, on main `c8badf043` merged in
+(`bf5741774`): 22406 passed, 633 skipped, 36 xfailed in 48:41 with five workers. No test was added.
+One was renamed and now asks for the interval, 27.8 s in that run, so both counts should match main's.
+Main's own count was not measured. The magnetic, moment and interval tests with their slow rows ran on
+the second commit: 1870 passed, 1 skipped, 6 xfailed in 51:52. Three of those files ran again on
+the merged tree: 40 passed. The audit, help, manual, API and skill tests: 893 passed, 1 skipped,
+and two failures from edits made during the run, which pass on the committed tree. The lint steps
+pass, Vale gives no error, and `tests.reader_output` exits 0. The shift lead starts the branch's slow
+suite after the last sync.
 
 *Next:* nothing here. Mike's answer on the flat-rotation angle is WP-1327's.
 
