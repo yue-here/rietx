@@ -41,7 +41,9 @@ Two figures keep a page of their own.
 `plot_for_vlm` is 12.8 in wide with four regions, at 140 dpi, because a vision model reads it and scales a larger image down.
 
 A long line wraps to stay on the page, and the rows of `plot_candidates` make room for theirs.
-The names in the margin of `plot_result` and `plot_pattern` can still run past the page, and the file is then wider than `figsize` says.
+A legend stands above its panel, where it covers no mark.
+A file from `plot_result`, `plot_pattern` or `plot_strain_surface` is cropped to its ink, so its width differs from `figsize`: the NAC fit saves 7.1 in wide.
+The names in the margin can also run past the page, and that file is wider.
 
 A figure of one panel also takes `ax=`, your own matplotlib axes to draw in:
 
@@ -63,7 +65,8 @@ The page is then yours: `figsize=`, `dpi=` and `path=` raise beside `ax=`, and s
 A notebook shows your figure as it is, without the dark copy rietx adds to its own.
 
 `render_structure` returns an image, so `size=` in pixels is its page and it takes no `figsize=` or `font_size=`.
-Its `dpi=` only records a printed size in the file: the default 1000 px at 300 dpi prints 3.3 in wide.
+The default long side is 2280 px, the 7.6 in page at 300 dpi.
+Its `dpi=` only records a printed size in the file.
 `style="dark"` draws on the ground the other dark figures have, and `background=` sets another.
 
 ## The fit figure
@@ -197,7 +200,7 @@ Every view is fitted to the frame, and the projection is parallel.
 
 ### Size and resolution
 
-`size=` is the long side in pixels, 1000 by default, or a `(width, height)` pair.
+`size=` is the long side in pixels, 2280 by default, or a `(width, height)` pair.
 Line widths and letters grow with it, as they do in the GUI's export, so a larger picture is the same figure at a higher resolution.
 `dpi=` goes into the PNG's `pHYs` chunk, or sets the SVG's printed size.
 It is 300 by default, so a 17 cm figure is `size=2008`.
@@ -478,7 +481,7 @@ periodicity: framework 3, one octahedron 0
 
 ## What the figure reports
 
-An image costs a model reading it about width × height / 750 tokens: 213 at 400 px and 1333 at 1000 px.
+An image costs a model reading it about width × height / 750 tokens: 213 at 400 px and 1333 at 1000 px, so give a picture that a model reads its own `size=`.
 `StructureFigure.report` holds the numbers a look would give, so a program can judge a picture without looking at it.
 There is no quality score: the report is evidence, and the judgement is the reader's.
 

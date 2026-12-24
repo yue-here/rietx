@@ -339,22 +339,29 @@ a test shows on a stand-in.
   the shared `dpi`. Branch `wp2419-figure-defaults`, no PR: Yue sees the pictures first.
   - *What moves for a caller who sets nothing:* the peak-list, candidate and validation figures go
     from 11 in to 7.6 in, `plot_trajectory` from 8 in, and all of them from 150 to 300 dpi and to the
-    open frame. `plot_result`, `plot_pattern` and the structure figure draw the same pixels
-    (compared on one Windows PC). The strain figure draws the same picture at twice the dots. A
-    structure PNG now records 300 dpi, so its 1000 px are placed at 3.3 in.
+    open frame. `plot_result` and `plot_pattern` draw the same pixels (compared on
+    one Windows PC). The strain figure draws the same picture at twice the dots. The structure
+    picture draws 2280 px on its long side, from 1000, and its PNG records 300 dpi.
+  - *The structure picture's size, on the shift lead's bar of 2 s:* one width for every figure means
+    7.6 in at 300 dpi. On this 24-thread PC a render took 0.5 s at 2280 px against 0.2 s at 1000, for
+    NAC (173 atoms drawn) and for LaB6 (116). With the file it took 0.7 to 0.9 s. A notebook cell
+    takes 1.7 to 1.9 s more for its light and dark pictures, against 0.5 s, and shows them 760 px
+    wide, as it does a fit. A model reading the default picture pays more tokens, so the manual says
+    to give such a picture its own `size=`.
   - *Settled by Claude, on a documented limit:* `plot_for_vlm` keeps 12.8 in and 140 dpi. The review
     page had said it would follow the shared number. At 300 it is 3840 px wide. The
     [vision guide](https://platform.claude.com/docs/en/build-with-claude/vision), read 2026-12-24,
     refuses more than 3000 px in a request of over 20 images and scales a picture down to 2576 px or
     less. The 140 dates from v0.2 and rests on no measurement of ours. Its type did move to 11 pt.
-  - *Settled by Claude, by looking:* a legend sits on a patch of the ground, because at 11 pt a
-    dotted line ran through its words. A panel of `plot_trajectory` names its axis by the last part
+  - *Settled by Claude, by looking:* a legend stands above its panel in one or two rows. Inside, at
+    11 pt, it crossed the marks or hid them. Region labels on the montage that would print over each
+    other are stacked. A panel of `plot_trajectory` names its axis by the last part
     of the path, since the whole path stands above the panel.
   - *Settled by Claude:* a title sits inside `size=`, so an image keeps the pixels asked for. The
     alternative was a taller image. The strokes gained °, Å, and sub- and superscript digits. A
     character they lack raises in a title, where it used to draw "?".
-  - *Found by the test:* the notebook's dark copy gave a transparent edge the alpha of its patch, so
-    a legend with no edge got a dark one. `_darkened` now leaves a transparent colour transparent.
+  - *Found by the test:* the notebook's dark copy gave a transparent edge the alpha of its patch,
+    so an edge that was not there appeared. `_darkened` now leaves a transparent colour transparent.
   - *The manual:* no committed figure changes, since `nac-fit`, `nac-pattern` and `strain-surface`
     already had this page and type, and the script saves at its own 200 dpi.
   - *Next:* item 9 alone, which moves the default fit's right edge, so Yue sees it before and after.

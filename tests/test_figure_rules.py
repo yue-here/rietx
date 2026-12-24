@@ -428,6 +428,50 @@ def test_a_figure_nobody_sized_is_the_shared_page(drawn, name):
     assert set().union(*_sizes(out).values()) == {_page.FONT_SIZE}
 
 
+def _legends_clear(fig) -> int:
+    """How many legends ``fig`` has, each off every panel, title and edge."""
+    fig.draw_without_rendering()
+    legends = [(ax, ax.get_legend()) for ax in fig.axes if ax.get_legend() is not None]
+    for ax, legend in legends:
+        box = legend.get_window_extent()
+        assert box.x0 >= 0 and box.x1 <= fig.bbox.width and box.y1 <= fig.bbox.height
+        assert box.height < 2.5 * 1.6 * _page.FONT_SIZE * fig.dpi / 72       # two rows
+        # marks are clipped to their panel, so off every panel is off every mark
+        for other in fig.axes:
+            assert not box.overlaps(other.bbox), (ax.get_title(), "a legend lies on a panel")
+        for loc in ("left", "center", "right"):
+            title = {"left": ax._left_title, "center": ax.title, "right": ax._right_title}[loc]
+            assert not title.get_text() or not box.overlaps(title.get_window_extent())
+    return len(legends)
+
+
+@pytest.mark.parametrize("name", [n for n in DRAW if n != "render_structure"])
+@pytest.mark.parametrize("annotate", [True, False])
+def test_a_legend_covers_no_mark(drawn, name, annotate):
+    """At 11 pt a legend inside the panel hid the lines behind it."""
+    found = [_legends_clear(f) for f in _figures(DRAW[name](drawn, annotate=annotate)).values()]
+    if name in ("plot_peak_list", "plot_candidates", "plot_validation", "plot_indexing",
+                "plot_for_vlm"):
+        assert all(found), found
+
+
+def test_the_legend_check_sees_a_legend_on_a_panel():
+    import matplotlib.pyplot as plt
+
+    fig, ax = plt.subplots()
+    ax.plot([0, 1], [0, 1], label="a line")
+    ax.legend(loc="upper right")
+    with pytest.raises(AssertionError, match="lies on a panel"):
+        _legends_clear(fig)
+    plt.close(fig)
+
+
+def test_a_structure_picture_is_as_wide_as_the_page():
+    """Its default is pixels, so it is the page's width at the default dpi."""
+    size = inspect.signature(viz.render_structure).parameters["size"].default
+    assert size == _page.PIXELS == round(_page.WIDTH * _page.DPI)
+
+
 def test_labels_closer_than_their_width_are_stacked():
     """Fluorapatite's two worst regions lie 1.1° apart, where ``R1`` and
     ``R2`` printed over each other on the montage."""

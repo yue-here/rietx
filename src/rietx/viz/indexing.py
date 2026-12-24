@@ -493,8 +493,8 @@ def plot_validation(validation, result=None, *, path: str | Path | None = None,
             ax.set_yticks([])
             ax.spines["left"].set_visible(False)
             ax.set_xlabel(r"2$\theta$ (deg)")
-            _legend(ax)
             head = ax.set_title(_headed(title, annotate and _validation_title(validation)))
+            _legend(ax)
             if not own_figure:
                 _in_the_callers(ax, head)
                 return ax.figure
@@ -526,8 +526,8 @@ def plot_validation(validation, result=None, *, path: str | Path | None = None,
             ax.plot([], [], ls=":", lw=0.8, color=hue["unmatched"],
                     label=f"unmatched observed ({len(unmatched)})")
         ax.set_ylabel("intensity")
-        _legend(ax)
         head = ax.set_title(_headed(title, annotate and _validation_title(validation)))
+        _legend(ax)
 
         axd.plot(tt, (y_obs - y_calc) / result.sig(), "-", lw=0.6, color=hue["index_diff"])
         axd.axhspan(-3, 3, color=hue["band"], alpha=0.15, lw=0)

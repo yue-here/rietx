@@ -690,11 +690,27 @@ def _paged_context(plt, style: str, font_size: float, ax=None):
         yield
 
 
-def _legend(ax, loc: str = "upper right") -> None:
-    """The legend of a figure :func:`_paged_context` draws, on a patch of the
-    panel's ground: a mark behind the words stays visible and they stay legible."""
-    ax.legend(loc=loc, frameon=True, framealpha=0.85, edgecolor="none",
-              facecolor=ax.get_facecolor())
+def _legend(ax) -> None:
+    """The legend of a figure :func:`_paged_context` draws, above the axes in as
+    few rows as fit, with the axes' own title over it.
+
+    Never inside: at the body size it covers marks on any pattern that reaches
+    its corner.  Called after the title is set, since that is what moves."""
+    handles, labels = ax.get_legend_handles_labels()
+    cell, room = ax.get_subplotspec(), ax.bbox.width
+    if cell is not None and cell.is_first_col() and cell.is_last_col():
+        room = max(room, 0.88 * ax.figure.bbox.width)    # nothing stands beside it
+    for columns in range(len(labels), 0, -1):
+        legend = ax.legend(handles, labels, loc="lower center", bbox_to_anchor=(0.5, 1.0),
+                           ncols=columns, frameon=False, borderaxespad=0.2, borderpad=0.2,
+                           columnspacing=1.4, handlelength=1.6)
+        box = legend.get_window_extent()
+        if box.width <= room:
+            break
+    above = (box.y1 - ax.bbox.y1) * 72.0 / ax.figure.dpi + 5.0
+    for loc in ("left", "center", "right"):
+        if text := ax.get_title(loc=loc):
+            ax.set_title(text, loc=loc, pad=above)
 
 
 def _wrapped(fig, text: str, size: float, room: float) -> str:
@@ -966,7 +982,10 @@ def plot_result(result: RefinementResult, *,
 
     ``figsize``/``font_size`` are the exposure surface: build the figure at the
     width it will be read at rather than scaling it afterwards.  The defaults
-    suit a report column or a screen at roughly 7.6 in.  ``dpi`` is high enough
+    suit a report column or a screen at roughly 7.6 in.  A file written here is
+    cropped to its ink, so it is narrower than ``figsize`` by the empty margin,
+    0.5 in for a fit with two phases at the default page, and wider where a name
+    in the margin runs past the page.  ``dpi`` is high enough
     that the type and the reflection marks do not fringe on a retina display;
     a ``.svg`` or ``.pdf`` ``path`` sidesteps the question entirely.
 
@@ -1668,7 +1687,7 @@ def plot_for_vlm(result: RefinementResult, report=None, *, n_regions: int = 4,
                 f"{result.mode}: Rwp={s.rwp:.4f}, GoF={s.gof:.2f}; "
                 f"shaded = worst regions, dotted = unmatched observed peaks"))
         ax.set_ylabel("intensity")
-        _legend(ax)
+        _legend(ax)             # the title is set by now, or absent
         # the panel's name in rietx.help.DIAGNOSTIC_VIEWS, which a diagnostic's
         # ``view`` points at (WP-1133)
         ax.set_gid("plot_for_vlm.overview")
@@ -1829,8 +1848,6 @@ def plot_trajectory(series, paths, *, mark_diagnostics: bool = True,
                     ax.plot(x[blind_ix], value[blind_ix], "x", ms=7,
                             color=hue["held"], mew=1.2, ls="none",
                             label="no verdict")
-                if held_ix or blind_ix:
-                    _legend(ax, "best")
                 onset = getattr(traj, "onset", None)
                 if onset is not None and onset.x is not None:
                     ax.axvspan(onset.bracket[0], onset.bracket[1],
@@ -1853,6 +1870,8 @@ def plot_trajectory(series, paths, *, mark_diagnostics: bool = True,
             # the title over the panel has the whole path, longer than its height
             ax.set_ylabel(name.split(".")[-1])
             heads.append(ax.set_title(f"{name}{flag}", loc="left"))
+            if ax.get_legend_handles_labels()[1]:
+                _legend(ax)
         axes[-1, 0].set_xlabel(series.x_label)
         if title is not None:
             heads.append(fig.suptitle(title))

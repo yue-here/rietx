@@ -22,6 +22,8 @@ FONT_SIZE = 11.0
 #: A saved PNG's pixels per inch, high enough that the type and the reflection
 #: marks do not fringe on a high-density screen.
 DPI = 300
+#: The long side of a picture sized in pixels: the page's width at that density.
+PIXELS = round(WIDTH * DPI)
 
 
 def check_annotate(annotate) -> None:

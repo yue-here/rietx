@@ -26,7 +26,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .._page import DPI, check_annotate
+from .._page import DPI, FONT_SIZE, PIXELS, WIDTH, check_annotate
 from ..theme import TOKENS
 from . import cut, glyphs, raster, rings, scene3d, vector, views
 from . import report as rp
@@ -47,15 +47,14 @@ CANVAS_CSS_PX = 507.0
 FIT_PAD = 0.05
 #: The GUI's a, b, c: ``--text-sm``, in CSS px.
 LETTER_EM_CSS = 11.5
-#: The title's em, in CSS px: 11 pt at the 100 dpi and half width a notebook
-#: shows a figure at, so it is the size of the fit figure's type beside it.
-TITLE_EM_CSS = 15.5
+#: The title's em, in CSS px: the other figures' type, on the page they share.
+TITLE_EM_CSS = FONT_SIZE / 72.0 * DPI * CANVAS_CSS_PX / PIXELS
 #: A title's line pitch, in ems, and the air over and under the lines.
 TITLE_LINE, TITLE_AIR = 1.4, 0.4
 #: An outline is this wide, in CSS px, when ``outline=True`` (D9).
 OUTLINE_CSS = 1.0
 #: The default long side: an agent looking at its own picture.
-DEFAULT_SIZE = 1000
+DEFAULT_SIZE = PIXELS
 #: The default antialiasing: samples along each side of a pixel.
 DEFAULT_SUPERSAMPLE = 2
 MAX_SUPERSAMPLE = 4
@@ -154,9 +153,11 @@ class StructureFigure:
     def _repr_png_(self) -> tuple[bytes, dict]:
         """The picture, so a notebook cell holding a figure shows it (WP-1544).
 
-        Drawn at half its pixel width, as a fit figure is, so the default
-        1000 px raster is a sharp 500 CSS px on a HiDPI screen.  The width
-        alone, so a narrow output column scales it whole (WP-1957).
+        Drawn at half its pixel width, as a fit figure is, and never wider than
+        one: the default picture takes the 760 CSS px of a figure's 7.6 in
+        page.  What a cell stores is twice the width it shows, sharp on a HiDPI
+        screen.  The width alone is given, so a narrow output column scales it
+        whole (WP-1957).
 
         An opaque picture is palette-quantised as a fit figure is
         (:data:`NOTEBOOK_COLOURS`): the FAP view down c is 185 kB in
@@ -166,7 +167,8 @@ class StructureFigure:
         full colour either way.  Without pillow (an install made with
         ``--no-deps``) the picture is shown in full colour too, as this
         module's own encoder needs nothing."""
-        width = {"width": self.image.shape[1] // 2}
+        shown = min(self.image.shape[1] // 2, round(100 * WIDTH))
+        width = {"width": shown}
         if self.image[..., 3].min() < 255:
             return _png_bytes(self.image, None), width
         import io
@@ -176,7 +178,12 @@ class StructureFigure:
         except ImportError:
             return _png_bytes(self.image, None), width
 
-        palette = Image.fromarray(self.image[..., :3]).quantize(
+        picture = Image.fromarray(self.image[..., :3])
+        if picture.width > 2 * shown + 1:
+            picture = picture.resize(
+                (2 * shown, round(picture.height * 2 * shown / picture.width)),
+                Image.Resampling.LANCZOS)
+        palette = picture.quantize(
             colors=NOTEBOOK_COLOURS, method=Image.Quantize.MEDIANCUT,
             dither=Image.Dither.NONE)
         out = io.BytesIO()
