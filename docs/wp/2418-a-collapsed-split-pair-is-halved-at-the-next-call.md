@@ -51,7 +51,7 @@ A second `run_stage` with nothing freed after a collapse returns the same Rwp.
 
 ## Handover log
 
-- **2026-12-24** — ghostshift runner, PR #PRNUM.
+- **2026-12-24** — ghostshift runner, PR #2629.
   A profile interval compares refits with the fit they follow, and the refits ran on other peak
   windows, another restraint weight or another σ whenever the plan had set one. The difference was
   read as the parameter's, so an interval could be seven times too wide and a zero shift of 0 could
