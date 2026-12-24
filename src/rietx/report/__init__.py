@@ -12,6 +12,7 @@ from __future__ import annotations
 import numpy as np
 
 from ..model.forward import _holding_planes
+from ..schemas.common import phase_modes
 from ..schemas.pattern import TOF_NOT_EVALUATED, PatternData
 from ..schemas.results import RefinementResult, require_two_theta_grid
 from .apply import RECIPES, Recipe, describe_action, recipe, stage_for
@@ -324,6 +325,24 @@ def _nominal_axial(shapes, structure, instrument, values):
     at["instrument.geometry.axial_sl"] = NOMINAL_AXIAL_APERTURE
     at["instrument.geometry.axial_hl"] = NOMINAL_AXIAL_APERTURE
     return twin.derivative_bases(at)
+
+
+def _fixed_by_mode(structure, mode) -> frozenset[str]:
+    """Which of ``"scale"`` and ``"biso"`` no phase can refine in this mode.
+
+    Read per phase, so a Pawley phase beside a Rietveld one names neither, and
+    a pattern of extracted-|F|² phases (PONKCS) names ``biso`` alone
+    (:func:`rietx.refine.mode_fixed_path`).
+    """
+    from ..refine import mode_fixed_path
+
+    if structure is None or not structure.phases:
+        return frozenset()
+    modes = phase_modes(structure, mode)
+    path = {"scale": "phases.{}.scale", "biso": "phases.{}.atoms.0.biso"}
+    return frozenset(name for name, spelling in path.items()
+                     if all(mode_fixed_path(spelling.format(i), modes)
+                            for i in range(len(modes))))
 
 
 def _widths_at_floor(structure, values) -> frozenset[str]:
@@ -675,7 +694,8 @@ def _built(result: RefinementResult, *, rung: bool, model=None, values=None,
                               capillary_offsets_held=(
                                   model.geometry_kind == "debye_scherrer"
                                   and not model.radius_mm),
-                              widths_at_floor=_widths_at_floor(structure, values))
+                              widths_at_floor=_widths_at_floor(structure, values),
+                              fixed_by_mode=_fixed_by_mode(structure, model.mode))
     predicted = estimate_delta_chi2(result, attributions)
     for action in actions:
         action.expected_delta_chi2 = predicted

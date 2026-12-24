@@ -312,6 +312,70 @@ def test_a_width_at_its_floor_is_not_suggested_to_narrow_lines(
     assert ("try the sample terms first" in profile.rationale) == (len(expected) > 1)
 
 
+@pytest.mark.parametrize("fixed, expected", [
+    ((), {"refine_biso": ["increase_background_flexibility", "refine_scale"],
+          "refine_scale": ["refine_biso"]}),
+    # an extracted-|F|² phase refines its scale and has no atoms to move
+    (("biso",), {"refine_scale": []}),
+    # Le Bail and Pawley fix both
+    (("scale", "biso"), {}),
+])
+def test_an_intensity_the_mode_fixes_is_not_suggested(fixed, expected):
+    """WP-2004: the trend is planted, since no Le Bail or Pawley fit in the
+    suite leaves one large enough to be read."""
+    from rietx.report.layer2 import suggest_actions
+    from rietx.report.schemas import TrendAnalysis, TrendTemplate
+
+    trend = TrendAnalysis(
+        observable="intensity", n_regions_used=8, misfit_share=0.5, separable=True,
+        templates=[TrendTemplate(name=name, coefficient=0.5, stderr=0.002, r2=r2)
+                   for name, r2 in (("sin2_over_lambda2", 0.95), ("constant", 0.9))])
+    actions = suggest_actions([], [trend], rwp=0.1, fixed_by_mode=fixed)
+    assert {a.kind: a.alternatives for a in actions} == expected
+
+
+def test_what_the_mode_fixes_is_read_per_phase():
+    from types import SimpleNamespace
+
+    from rietx.report import _fixed_by_mode
+
+    def of(mode, *declared):
+        return _fixed_by_mode(SimpleNamespace(phases=[
+            SimpleNamespace(name=str(i), intensities=d)
+            for i, d in enumerate(declared)]), mode)
+
+    assert of("rietveld", "structure") == frozenset()
+    assert of("lebail", "structure") == of("pawley", "structure") == {"scale", "biso"}
+    assert of("rietveld", "pawley") == {"scale", "biso"}
+    assert of("rietveld", "pawley", "structure") == frozenset()    # the second can
+    assert of("rietveld", "extracted") == of("rietveld", "extracted", "pawley") == {"biso"}
+    assert _fixed_by_mode(None, "lebail") == frozenset()
+
+
+def test_a_lebail_report_plans_no_held_intensity(monkeypatch):
+    """``build_report`` hands the fit's mode over: one large planted trend is
+    acted on in Rietveld and not in Le Bail."""
+    import rietx.report as report_pkg
+    from rietx.report.schemas import TrendAnalysis, TrendTemplate
+
+    trend = TrendAnalysis(
+        observable="intensity", n_regions_used=8, misfit_share=0.5, separable=True,
+        templates=[TrendTemplate(name="constant", coefficient=0.5, stderr=0.002, r2=0.95)])
+    monkeypatch.setattr(report_pkg, "analyse_trends", lambda *a, **k: [trend])
+    structure, ins, data = _truth()
+    offered = {}
+    for mode in ("rietveld", "lebail"):
+        ref = rx.Refinement(structure, ins)
+        ref.fit(data, mode=mode, plan=rx.RefinementPlan(stages=[
+            rx.Stage("bkg", ["instrument.background.*"])]))
+        report = ref.report()
+        assert report.layer1_available, report.abstained_reason
+        assert report.trends == [trend]
+        offered[mode] = {a.kind for a in report.suggested_actions}
+    assert "refine_scale" in offered["rietveld"]
+    assert not offered["lebail"] & {"refine_scale", "refine_biso"}
+
+
 def test_the_widths_at_their_floor_are_read_off_the_fitted_values():
     from types import SimpleNamespace
 

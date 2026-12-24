@@ -246,6 +246,7 @@ open under the same track; neither tiers a gate.
   (`tests/test_multi_histogram.py`, Rwp 0.042) offered both. At `d3ee6cddd` that fit offers
   neither, and nor did eleven variants of its plan and mode, so a test has to plant the trend. It
   is the sibling of the displacement task below, which is keyed by geometry.
+  *Fixed 2026-12-24:* neither is emitted, nor named as an alternative, where the mode fixes it in every phase.
 
 ## Non-goals
 
@@ -353,6 +354,11 @@ the function, the argument and the fix, through `refine.require_refinement`, whi
 shares. A result cannot be honoured: the value a parameter was held at is in the refinement's table only.
 Settled by Claude, with a blind check: refuse, and fix the class at once (Rule 4, § *A new API*). `solve_magnetic` and
 `distortion_block_tests` open with the same bare read and are left as they are, because both areas are Michael's.
+
+Layer 2 no longer suggests a scale or a Biso the intensity mode fixes in every phase (`suggest_actions(fixed_by_mode=)`, read per
+phase through `mode_fixed_path`, so an extracted-|F|² phase keeps its scale). The trend stays on the report. No fit in the suite
+leaves such a trend, so the tests plant one. Settled by Claude, with a blind check that agreed: it is the case of a width at its
+floor, a parameter that cannot give what the trend asks. A veto would say the plan covers it, which is untrue.
 
 ### 2026-12-24 (tenth) — a report draws nothing twice (ghostshift runner, branch `report-cost`, on `wp2004-numbers-no-cutoff`)
 
