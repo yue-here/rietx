@@ -1,6 +1,6 @@
 # WP-2381 — The Fourier waves a (magnetic) superspace group allows, per site, harmonic and kind
 
-Milestone: unscheduled · Status: 🔄 2026-12-22 — claimed by @mustachefeeling; built in draft #2470
+Milestone: unscheduled · Status: 🔄 2026-12-24 — claimed by @mustachefeeling; every task built in draft #2470
 Track: Data and metadata in, a structure out
 Depends on: 1992 (the groups it reads, merged as PR #1060)
 Priority: P3 2026-12-17 — library code with a contributor ready to build it; the waves on `Atom` and the magnetic structure factor read it, and the modulated track stays behind ROADMAP § v2+
@@ -15,8 +15,10 @@ displacement, a polar vector; `occupational` for an occupation, a scalar), it re
 real (cos, sin) Fourier coefficients the group allows on
 the site's representative. It also returns, for every member of the site's orbit, those
 coefficients as a linear map of the free parameters. Beside it sits the list of
-candidate groups the builder applies to: for a parent, a line of q and a kind, every
-group the irreps give, each with its per-site parameter counts and no pick.
+candidate groups the builder applies to: for a parent, a line of q and a kind, the
+groups the irreps give, each with its parameter counts on every orbit a site's parent orbit
+splits into, and no pick. An irrep that cannot be built is named, and the list then says it is
+incomplete.
 
 ## Context
 
@@ -37,7 +39,7 @@ first moment number from an incommensurate fit needs this builder and the magnet
 
 **Files:** two new modules and the tests, plus one section in
 `docs/docs/theory/superspace.md`. The builder is `src/rietx/crystallography/superspace/constraints.py`.
-The candidate list (`candidate_groups`, `WaveCandidate`) is
+The candidate list (`candidate_groups`, returning a `CandidateGroups` of `WaveCandidate`s) is
 `src/rietx/crystallography/representation/wave_candidates.py`, because it reads
 `representation/incommensurate.py` (`line_irreps`, `line_order_parameter`,
 `n1_superspace_group`, `isotropy_superspace_groups`) and
@@ -115,19 +117,19 @@ operator list would feed (#2330), and nothing here builds d > 1.
 
 ## Tasks
 
-- [ ] The builder: group (operator list) + site + n + kind → the representative's free
+- [x] The builder: group (operator list) + site + n + kind → the representative's free
       (cos, sin) basis and every orbit member's coefficient map; setting and orbit
       refusals by name.
-- [ ] The candidate list (in `representation/wave_candidates.py`): parent + line + kind → every group `line_irreps` with
+- [x] The candidate list (in `representation/wave_candidates.py`): parent + line + kind → the groups `line_irreps` with
       `n1_superspace_group` or `isotropy_superspace_groups` gives, each with per-site,
-      per-harmonic counts; no pick.
-- [ ] The rank cut: reuse or a new audited row (Context § Arithmetic).
-- [ ] Manual: a section in `docs/docs/theory/superspace.md` with the invariance equation
+      per-harmonic counts over the split orbits; each irrep left out named; no pick.
+- [x] The rank cut: reuse or a new audited row (Context § Arithmetic).
+- [x] Manual: a section in `docs/docs/theory/superspace.md` with the invariance equation
       and its `{source}` line naming the new function, cited through `references.bib`
       (`perezmato2012` and `stokes2022` are there; add the others the section cites).
-- [ ] Tests (`tests/test_superspace_constraints.py`): the acceptance rows below and their
+- [x] Tests (`tests/test_superspace_constraints.py`): the acceptance rows below and their
       planted arms.
-- [ ] Skill: none expected while the package stays unexported; say why at handover.
+- [x] Skill: none expected while the package stays unexported; say why at handover.
 
 ## Acceptance
 
@@ -150,7 +152,10 @@ Published cases, each a check that can fail:
 5. **Odd and even harmonics:** under a group containing {1′|000½}, an axial kind has an
    empty basis at every even n, and a polar or scalar kind at every odd n.
 6. **Candidates:** for Cmcm at (0, β, 0) the list holds the four groups `main` builds
-   today, and Colin et al.'s group is `equivalent` to exactly one of them.
+   today, and Colin et al.'s group is `equivalent` to exactly one of them. On P4/mmm at
+   (0, 0, γ) a moment on the general position (n = 1) has totals from 6 to 48, equal to a count
+   made from the group's operations without the list. On P4/m at (0, 0, γ) the list holds the
+   groups of the two real irreps, names the two conjugate ones, and reads incomplete.
 7. **A ¼ internal shift:** Perez-Mato et al. 2012's Cr pair, I4221′(00γ)q00s and its
    q̄00s partner (Table 6, eqs (32)–(35), Table 7), read on the site at n = 1, 2 and 3 for
    both hands: (M₁ sin, −M₁ cos) and (M₃ sin, M₃ cos) as printed, n = 2 empty, the q̄
@@ -184,19 +189,20 @@ refused.
 
 ## Handover log
 
-- **2026-12-17** — created by the contributor, as owner of the machinery, from #678's
-  superspace row and the 2026-12-17 post (ask 2). A reader now has the half
-  of that row that WP-1992 left out written down: the builder that turns a superspace group
-  into the Fourier coefficients a site may carry, with six published cases that can fail.
-  No open WP owns it: WP-1992 (✅) left it out by name, and WP-1418's Inherited entry
-  records the M-11 split, not the build. Checked against `main` at `dce392764`: no
-  allowed-subspace function exists under `superspace/` or `representation/`. Next: the
-  builder and the Fig. 4 row first.
-- **2026-12-22** — draft PR yue-here/rietx#2470 implements this WP. Measured there:
-  acceptance row 3's "four parameters" holds after the moments are restricted to y (p. 21),
-  so row 3 is amended and a ¼-shift row (7) added, since no printed P4 or P6₃ table was
-  held. `kind` takes `magnetic`, `displacive` and `occupational`, following
-  `ORDER_PARAMETER_KINDS`. Next: Yue's answer to #678 ask 2, then the draft leaves draft.
+- **2026-12-24** — two faults in `candidate_groups` are fixed (PR #2470), so its counts can be
+  compared between candidates. Before, a group that splits a site's orbit was credited with the
+  parameters of one part only: on P4/mmm (0, 0, γ), a moment on the general position, n = 1, all
+  eleven groups read 6. The totals are 6 (four groups), 12 (three), 24 (three) and 48 (one), and
+  each split orbit now has its position, multiplicity and own count. They were checked against
+  `allowed_waves` summed over orbits found from the group's operations and against the group's
+  mean character, on five lines (P4/mmm at two, P4, P6, Pnma), five sites, three kinds, n = 1
+  and 2. Second, one irrep that cannot be built no longer refuses the whole line: the result is
+  a `CandidateGroups` whose `left_out` names each such irrep and why, and whose `groups` raises
+  while anything is missing (`built` holds the rest). P4/m (0, 0, γ) gives two groups and names
+  the two conjugate irreps. A line where none can be built (P2₁/c at (½, β, ½)) is still
+  refused. Both choices are @mustachefeeling's (2026-12-23). Skill: none, the package stays
+  unexported. Next: building the paired irreps (their order parameter spans both) is not planned
+  here; the PR waits on the answer to #678 ask 2 before it leaves draft.
 - **2026-12-23** — the two numbers the builder chose are recorded here, and both are tagged in
   `superspace/constraints.py`; their evidence is in their `_audit.py` rows (tier 1 each).
   `PROJECTOR_RANK_CUT` = 0.5: the stabiliser's Reynolds projector is idempotent, so any cut
@@ -206,4 +212,17 @@ refused.
   magnitude-ratio pivot rule was tried first and dropped: it returned two bases for one span.
   Also on this date, #2470 takes these two WP files over from draft #2333. Next: decide how
   `candidate_groups` counts a parent site that splits into several orbits, and what it does when one
-  irrep of a line cannot be built.
+  irrep of a line cannot be built (both done 2026-12-24).
+- **2026-12-22** — draft PR yue-here/rietx#2470 implements this WP. Measured there:
+  acceptance row 3's "four parameters" holds after the moments are restricted to y (p. 21),
+  so row 3 is amended and a ¼-shift row (7) added, since no printed P4 or P6₃ table was
+  held. `kind` takes `magnetic`, `displacive` and `occupational`, following
+  `ORDER_PARAMETER_KINDS`. Next: Yue's answer to #678 ask 2, then the draft leaves draft.
+- **2026-12-17** — created by the contributor, as owner of the machinery, from #678's
+  superspace row and the 2026-12-17 post (ask 2). A reader now has the half
+  of that row that WP-1992 left out written down: the builder that turns a superspace group
+  into the Fourier coefficients a site may carry, with six published cases that can fail.
+  No open WP owns it: WP-1992 (✅) left it out by name, and WP-1418's Inherited entry
+  records the M-11 split, not the build. Checked against `main` at `dce392764`: no
+  allowed-subspace function exists under `superspace/` or `representation/`. Next: the
+  builder and the Fig. 4 row first.

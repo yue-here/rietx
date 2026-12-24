@@ -1,6 +1,6 @@
 # WP-2380 — The forward seam: every reflection row of a phase, labelled by harmonic, one contribution per scattering kind
 
-Milestone: unscheduled · Status: 🔄 2026-12-17 — claimed by @mustachefeeling; the build merged as #2337 (2026-12-22), bit-identical on every fixture; the close-out is owed
+Milestone: unscheduled · Status: 🔄 2026-12-24 — claimed by @mustachefeeling; the build merged as #2337 (2026-12-22), bit-identical on every fixture; every task is done, ready for the maintainer to close
 Track: Data and metadata in, a structure out
 Depends on: — (main only; 1993 soft, its (h k l m) rows (#2300) are the first real-q rows the block will carry)
 Priority: P3 2026-12-17 — library machinery with a contributor building it; the modulation schema and both modulated structure factors of #678
@@ -142,28 +142,28 @@ a contribution, so neither the row list nor `compile_model`'s branches are re-cu
 
 ## Tasks
 
-- [ ] Baseline: capture `main`'s outputs (y_calc per phase and line, per-row |F|² for each
+- [x] Baseline: capture `main`'s outputs (y_calc per phase and line, per-row |F|² for each
       kind, the component draws, the analytic Jacobian) for every fixture family named
       under Acceptance, from a second worktree at the base commit, into the session's
       scratch directory. Record the base commit and the per-family counts in the
       handover. Never `git stash`.
-- [ ] The row block on `CompiledPhase`: the harmonic label per row (0 on every main
+- [x] The row block on `CompiledPhase`: the harmonic label per row (0 on every main
       row), the contribution list (nuclear always; magnetic where `magnetic_wanted`),
       and the width slot per (row, contribution). Both tracks fill it in
       `compile_model`, and "at most one of the two branches runs" becomes an assertion
       in the fill.
-- [ ] `_nuclear_f2`, `_magnetic_f2`, `_total_f2` and the structural-column mask read
+- [x] `_nuclear_f2`, `_magnetic_f2`, `_total_f2` and the structural-column mask read
       the block. The dispatch is per row, in the same arithmetic order, and satellites
       stay exactly zero.
-- [ ] `phase_peaks(component=…)` and `mag_split` read the width slot. WP-1343's split is
+- [x] `phase_peaks(component=…)` and `mag_split` read the width slot. WP-1343's split is
       unchanged.
-- [ ] The refusals are reached through the block's fill (`magnetic_wanted`'s dispatch,
+- [x] The refusals are reached through the block's fill (`magnetic_wanted`'s dispatch,
       `MAGNETIC_SOURCE_KINDS`; `refuse_moment_model_with_k` is unchanged in the schema
       and asserted in the fill), with their messages byte for byte.
-- [ ] Tests (`tests/test_forward_seam.py`, new): the negative arm per fixture family
+- [x] Tests (`tests/test_forward_seam.py`, new): the negative arm per fixture family
       against the baseline, by `np.array_equal`; the positive arms below, each run on
       the base commit first to show it fails there.
-- [ ] Skill: none expected (no user-facing change); say why at handover.
+- [x] Skill: none expected (no user-facing change); say why at handover.
 
 ## Acceptance
 
@@ -206,15 +206,11 @@ The fast suite runs once, on the final tree (`tests/CLAUDE.md` § Running).
 
 ## Handover log
 
-- **2026-12-17** — created by the contributor, as owner of the machinery, from the
-  definition on #678 with its two corrections of 2026-12-17. A reader now has the seam
-  the modulation chunks wait for written down as a WP, with a scope (two source files, no schema,
-  no public name), an acceptance that can fail both ways, and what it unblocks. No open
-  WP owns the seam: WP-1326 and WP-1327 built the two tracks it joins, WP-1343 the
-  family it reads, and WP-1993 the rows rather than their intensity. Checked against
-  `main` at `dce392764` (line numbers above). Next: the baseline capture, then the
-  build as its own draft PR off `main`.
-
+- **2026-12-24** — every task is ticked against #2337 as merged, and nothing is left to build. The
+  baseline was `main` at `dce392764`: 927 tests of the named families, 542 of them with forward
+  outputs, and no digest differed on either tier (127 902 compared on the compiled tier, 128 802
+  with `RIETX_COMPILED=0`). Skill: none, no user-facing name changed. *Next:* the maintainer
+  closes this WP.
 - **2026-12-22** — the build merged as #2337 at `bfabd95d689fb7e9253682a1204fa555398dd92c`
   (2026-12-22T19:43Z; `src/rietx/model/forward.py` and the new `tests/test_forward_seam.py`, no
   schema change and no public name). Every reflection row of a phase now sits in one row block, with
@@ -234,3 +230,11 @@ The fast suite runs once, on the final tree (`tests/CLAUDE.md` § Running).
   Skill: none, since no user-facing name changed. Next: the modulation schema and both modulated structure factors build on the seam; a
   contribution that reads anything beyond the structural columns owes the memo and the Jacobian
   dispatch described in `RowContribution`'s docstring.
+- **2026-12-17** — created by the contributor, as owner of the machinery, from the
+  definition on #678 with its two corrections of 2026-12-17. A reader now has the seam
+  the modulation chunks wait for written down as a WP, with a scope (two source files, no schema,
+  no public name), an acceptance that can fail both ways, and what it unblocks. No open
+  WP owns the seam: WP-1326 and WP-1327 built the two tracks it joins, WP-1343 the
+  family it reads, and WP-1993 the rows rather than their intensity. Checked against
+  `main` at `dce392764` (line numbers above). Next: the baseline capture, then the
+  build as its own draft PR off `main`.

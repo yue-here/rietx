@@ -5,8 +5,9 @@ structure, a harmonic n ≥ 1 and a kind, :func:`allowed_waves` returns the real
 (cos, sin) Fourier coefficients the group allows on the site's representative,
 and for every member of the site's orbit those coefficients as a linear map of
 the free parameters.  :func:`rietx.crystallography.representation.wave_candidates.candidate_groups`
-lists, for a parent space group, a line of q and a kind, every group the
-line's small irreps give, each with its per-site counts; it lives on the
+lists, for a parent space group, a line of q and a kind, the groups the
+line's small irreps give, each with its counts on every orbit a site's parent
+orbit splits into, and names any irrep it could not build; it lives on the
 representation side, since ``superspace/`` imports nothing from there.
 
 The rule
@@ -440,7 +441,8 @@ def allowed_waves(group, site, *, space_group, harmonic: int, kind: str,
     of :func:`rietx.crystallography.symmetry.site_orbit`.
 
     Returns an :class:`AllowedWaves`: the representative's free (cos, sin)
-    basis and every orbit member's map.  Built from Perez-Mato, Ribeiro,
+    basis and every orbit member's map.  The orbit is ``group``'s, which is a
+    part of the site's orbit under ``space_group`` where the group is smaller.  Built from Perez-Mato, Ribeiro,
     Petříček & Aroyo (2012), *J. Phys.: Condens. Matter* **24**, 163201,
     eqs (5)-(7), in the lattice basis of :mod:`.operators` (module docstring).
 

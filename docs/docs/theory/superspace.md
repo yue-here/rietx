@@ -284,8 +284,21 @@ other hand. A site and a group
 in different settings are refused unless a transformation between them is
 given.
 
-For a parent group, a line of $\mathbf{q}$ and a kind, every group the small
-irreps give is listed with the number of free parameters it allows on each
-site. The list is not ranked.
+For a parent group, a line of $\mathbf{q}$ and a kind, the groups the small
+irreps give are listed with the number of free parameters each allows on each
+site. A group smaller than the parent splits a site's orbit into several.
+Each split orbit has its own free coefficients, so the list gives a
+representative position, a multiplicity and a count for each one, and their
+total. On $P4/mmm$ along $(0,0,\gamma)$, a moment on the general position has
+6 free parameters at $n = 1$ where the group keeps all 16 positions in one
+orbit. It has 48 where the group splits them into eight orbits of two.
+
+Some irreps are not built: those that an operation taking $\mathbf{k}$ to
+$-\mathbf{k}$ pairs with a different irrep, as inversion does with the two
+complex irreps of $P4/m$ along $(0,0,\gamma)$, and those whose intertwiner
+between the two arms squares to the wrong sign, as on $P\bar4$ along
+$(0,0,\gamma)$. Each is named with its reason, and the list is then marked
+incomplete. A line where no irrep can be built is refused. The list is not
+ranked.
 
 {source}`rietx.crystallography.representation.wave_candidates.candidate_groups`

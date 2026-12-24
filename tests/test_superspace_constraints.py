@@ -30,6 +30,7 @@ import itertools
 import re
 from fractions import Fraction
 
+import gemmi
 import numpy as np
 import pytest
 
@@ -352,7 +353,7 @@ def row_section() -> list[str]:
               for qq in ("1/4", "3/4")]
     for sg, q, sites in SECTION_LINES:
         for c in candidate_groups(sg, q, lambdas=[Fraction(2917, 10000)], kind="magnetic",
-                                  sites=[]):
+                                  sites=[]).groups:
             groups.append((sg, c.group, sites))
     for sg, g, sites in groups:
         for site, n, kind in itertools.product(sites, (1, 2, 3), WAVE_KINDS):
@@ -376,12 +377,14 @@ def test_a_published_row_comes_out_as_printed(name):
 def test_the_cmcm_candidates_hold_colins_group_once_and_pick_none():
     c = candidate_groups("C m c m", "(0,β,0)", lambdas=[Fraction(696, 1000)],
                          kind="magnetic", sites={"Ho": COLIN_HO}, harmonics=(1, 2))
+    assert c.complete and not hasattr(c, "best")
+    c = c.groups
     assert len(c) == 4
     colin = group("(0,β,0)", COLIN)
     hits = [i for i, x in enumerate(c) if equivalent(x.group, colin)]
     assert len(hits) == 1
     assert c[hits[0]].counts[("Ho", 1)] == 4 and c[hits[0]].counts[("Ho", 2)] == 0
-    assert isinstance(c, tuple) and not hasattr(c, "best")
+    assert isinstance(c, tuple)
     for x in c:
         assert x.irrep_dimension == 1 and x.order_parameter_dimension is None
         assert x.characters.shape == (len(x.little.rotations),)
@@ -389,10 +392,10 @@ def test_the_cmcm_candidates_hold_colins_group_once_and_pick_none():
 
 def test_the_candidates_on_a_line_hold_each_printed_group_in_its_setting():
     pnma = candidate_groups("P n m a", "(0,β,0)", lambdas=[Fraction(375, 1000)],
-                            kind="magnetic", sites=FE_4C[:1])
+                            kind="magnetic", sites=FE_4C[:1]).groups
     assert sum(same_in_setting(x.group, group("(0,β,0)", PNMA_000S)) for x in pnma) == 1
     c2c = candidate_groups("C 1 2/c 1", "(0,β,0)", lambdas=[Fraction(78, 100)],
-                           kind="magnetic", sites={"Fe": FE_4E})
+                           kind="magnetic", sites={"Fe": FE_4E}).groups
     for delta, count in (("0", 2), ("1/2", 4)):
         hit = [x for x in c2c if same_in_setting(x.group, group("(0,β,0)", nafe(delta)))]
         assert len(hit) == 1 and hit[0].counts[("Fe", 1)] == count
@@ -400,9 +403,158 @@ def test_the_candidates_on_a_line_hold_each_printed_group_in_its_setting():
 
 def test_a_multidimensional_irrep_gives_one_candidate_per_direction_class():
     c = candidate_groups("P 4/m m m", "(0,0,γ)", lambdas=[Fraction(1, 7)],
-                         kind="magnetic", sites=[(0, 0, 0)])
+                         kind="magnetic", sites=[(0, 0, 0)]).groups
     multi = [x for x in c if x.irrep_dimension > 1]
     assert multi and all(x.order_parameter_dimension >= 1 for x in multi)
+
+
+# -- a parent orbit the group splits ---------------------------------------------
+
+LAMBDA = [Fraction(2917, 10000)]
+#: Parent groups with the special positions of :data:`SPLIT_SITES`.  P 4/m m m at
+#: (1/2,0,γ) has a second arm, (0,1/2,γ), so every group on it halves an orbit.
+SPLIT_LINES = [("P 4/m m m", "(0,0,γ)"), ("P 4", "(0,0,γ)"), ("P 6", "(0,0,γ)"),
+               ("P n m a", "(0,β,0)"), ("P 4/m m m", "(1/2,0,γ)")]
+SPLIT_SITES = {"general": (0.17, 0.31, 0.23), "origin": (0, 0, 0), "mirror": (0.17, 0.25, 0.23),
+               "edge": (0.5, 0, 0.29), "threefold": (1 / 3, 2 / 3, 0.11)}
+
+
+def _images(ops, x) -> np.ndarray:
+    """The distinct images of ``x`` modulo the lattice, by a plain walk."""
+    out: list[np.ndarray] = []
+    for r, v in ops:
+        p = np.asarray(r, dtype=float) @ np.asarray(x, dtype=float) + v
+        if not any(np.all(np.abs(p - o - np.round(p - o)) < 1e-9) for o in out):
+            out.append(p)
+    return np.array(out)
+
+
+def _basic_ops(g: SuperspaceGroup) -> list:
+    return [(o.rotation, np.array([float(t) for t in o.translation]))
+            for o in g.all_operations()]
+
+
+def _parent_orbit(sg: str, x) -> np.ndarray:
+    return _images([(np.array(op.rot) / op.DEN, np.array(op.tran) / op.DEN)
+                    for op in gemmi.SpaceGroup(sg).operations()], x)
+
+
+def _split_by_hand(g: SuperspaceGroup, orbit: np.ndarray) -> list[np.ndarray]:
+    """``orbit`` cut into the orbits of the group's own operations."""
+    left = list(orbit)
+    parts = []
+    while left:
+        part = _images(_basic_ops(g), left[0])
+        inside = [any(np.all(np.abs(p - o - np.round(p - o)) < 1e-9) for o in part)
+                  for p in left]
+        assert sum(inside) == len(part)
+        parts.append(part)
+        left = [p for p, i in zip(left, inside) if not i]
+    return parts
+
+
+def _invariants_by_character(g: SuperspaceGroup, orbit: np.ndarray, n: int, kind: str) -> float:
+    """The dimension of the invariant fields on ``orbit`` as the mean character
+    of the group on them: no split, no representative and no rank."""
+    ops = g.all_operations()
+    total = 0.0
+    for o in ops:
+        r = np.asarray(o.rotation, dtype=float)
+        v = np.array([float(t) for t in o.translation])
+        t = {"magnetic": o.theta * round(np.linalg.det(r)) * np.trace(r),
+             "displacive": np.trace(r), "occupational": 1.0}[kind]
+        for p in orbit:
+            d = r @ p + v - p
+            if np.all(np.abs(d - np.round(d)) < 1e-9):
+                a = 2 * np.pi * n * (float(o.delta) + float(np.dot(o.m, p)))
+                total += (1 + o.epsilon) * np.cos(a) * t
+    return total / len(ops)
+
+
+@pytest.mark.parametrize("kind", WAVE_KINDS)
+@pytest.mark.parametrize("sg, q", SPLIT_LINES)
+def test_the_split_orbits_make_up_the_parent_orbit_and_their_counts_the_total(sg, q, kind):
+    """Each candidate's orbits partition the parent orbit, and its total is the
+    count made without ``candidate_groups``: ``allowed_waves`` summed over the
+    orbits the group's own operations give, and the mean character."""
+    for c in candidate_groups(sg, q, lambdas=LAMBDA, kind=kind, sites=SPLIT_SITES,
+                              harmonics=(1, 2)).groups:
+        for label, x in SPLIT_SITES.items():
+            orbit = _parent_orbit(sg, x)
+            split = c.orbits[label]
+            assert sum(o.multiplicity for o in split) == len(orbit)
+            parts = _split_by_hand(c.group, orbit)
+            assert sorted(o.multiplicity for o in split) == sorted(map(len, parts))
+            held = np.concatenate([_images(_basic_ops(c.group), o.position) for o in split])
+            assert len(_images([(np.eye(3), h) for h in held], np.zeros(3))) == len(orbit)
+            np.testing.assert_allclose(split[0].position, np.asarray(x, dtype=float) % 1.0)
+            for n in (1, 2):
+                by_hand = sum(allowed_waves(c.group, part[0], space_group=sg, harmonic=n,
+                                            kind=kind).n_free for part in parts)
+                assert c.counts[(label, n)] == by_hand == sum(o.counts[n] for o in split)
+                assert _invariants_by_character(c.group, orbit, n, kind) == pytest.approx(
+                    by_hand, abs=1e-9)
+
+
+def test_the_p4mmm_totals_run_from_6_to_48():
+    """The case that showed the fault: each group read 6, the count of the given
+    position's own orbit."""
+    c = candidate_groups("P 4/m m m", "(0,0,γ)", lambdas=LAMBDA, kind="magnetic",
+                         sites={"x": SPLIT_SITES["general"]}).groups
+    assert sorted((x.counts[("x", 1)], len(x.orbits["x"])) for x in c) == (
+        [(6, 1)] * 4 + [(12, 2)] * 3 + [(24, 4)] * 3 + [(48, 8)])
+    assert all(o.counts == {1: 6} for x in c for o in x.orbits["x"])
+
+
+def test_a_site_within_tolerance_of_a_special_position_is_split_as_that_position():
+    near = candidate_groups("P 4/m m m", "(0,0,γ)", lambdas=LAMBDA, kind="magnetic",
+                            sites=[(3e-5, -2e-5, 1e-5)]).groups
+    exact = candidate_groups("P 4/m m m", "(0,0,γ)", lambdas=LAMBDA, kind="magnetic",
+                             sites=[(0, 0, 0)]).groups
+    assert [x.counts for x in near] == [x.counts for x in exact]
+    assert all(o.multiplicity == 1 for x in near for o in x.orbits[0])
+
+
+# -- an irrep that cannot be built -------------------------------------------------
+
+def test_a_line_whose_irreps_all_build_reads_complete():
+    for sg, q in SPLIT_LINES:
+        c = candidate_groups(sg, q, lambdas=LAMBDA, kind="magnetic", sites=[])
+        assert c.complete and c.left_out == () and c.groups is c.built
+        assert "complete" in repr(c) and "INCOMPLETE" not in repr(c)
+
+
+@pytest.mark.parametrize("kind", WAVE_KINDS)
+def test_p4m_lists_what_can_be_built_and_names_what_cannot(kind):
+    """Inversion pairs the two conjugate irreps (fourfold characters ±i) of P 4/m
+    along (0,0,γ); the two real ones (±1) give a group each."""
+    c = candidate_groups("P 4/m", "(0,0,γ)", lambdas=LAMBDA, kind=kind,
+                         sites=[SPLIT_SITES["general"]])
+
+    def fourfold(x):
+        i = [np.array_equal(r, [[0, -1, 0], [1, 0, 0], [0, 0, 1]])
+             for r in x.little.rotations].index(True)
+        return complex(np.round(x.characters[i], 9))
+
+    assert {fourfold(x) for x in c.built} == {1, -1} and len(c.built) == 2
+    assert {fourfold(x) for x in c.left_out} == {1j, -1j} and len(c.left_out) == 2
+    assert all("different small irrep" in x.reason for x in c.left_out)
+
+
+def test_a_partial_list_cannot_be_read_as_a_complete_one():
+    c = candidate_groups("P 4/m", "(0,0,γ)", lambdas=LAMBDA, kind="magnetic", sites=[])
+    assert not c.complete and "INCOMPLETE" in repr(c)
+    with pytest.raises(ValueError, match=r"incomplete: 2 irrep.*0\+1j.*Read \.built"):
+        c.groups
+    for read in (iter, len, lambda x: x[0]):
+        with pytest.raises(TypeError):
+            read(c)
+
+
+def test_a_line_with_no_irrep_that_can_be_built_is_refused():
+    with pytest.raises(NotImplementedError, match="none of the line's 2 small irreps"):
+        candidate_groups("P 1 21/c 1", "(1/2,β,1/2)", lambdas=LAMBDA, kind="magnetic",
+                         sites=[SPLIT_SITES["general"]])
 
 
 # -- planted faults ------------------------------------------------------------
@@ -587,7 +739,7 @@ def _gap(lines) -> dict:
     for sg, q in lines:
         for kind in WAVE_KINDS:
             for c in candidate_groups(sg, q, lambdas=[Fraction(2917, 10000)], kind=kind,
-                                      sites=[]):
+                                      sites=[]).groups:
                 for site, n in itertools.product(GAP_SITES, (1, 2, 3, 4)):
                     ops, r_nu, stab, _, _ = cs._site_frame(c.group, site, cs.SITE_TOL)
                     trace: dict = {}
@@ -650,7 +802,7 @@ def test_the_basis_does_not_depend_on_which_orthonormal_basis_the_svd_returns():
     its column by the last bit."""
     spans = [np.array([[1, 0, 2, 0, 0, 0], [0, 0, 0, 1, 0, 2]], dtype=float)]
     for c in candidate_groups("P 63/m m c", "(0,0,γ)", lambdas=[Fraction(2917, 10000)],
-                              kind="magnetic", sites=[]):
+                              kind="magnetic", sites=[]).groups:
         for site in ((0.17, 0.34, 0.25), (0.5, 0, 0), (1 / 3, 2 / 3, 0.25)):
             w = allowed_waves(c.group, site, space_group="P 63/m m c", harmonic=1,
                               kind="magnetic")
