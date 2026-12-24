@@ -30,6 +30,7 @@
     actionRows, diagnosticTone, headline, orderDiagnostics, predictionNote,
     underNote, worstRegions, zoomWindow, type Applied, type FitDiagnostic,
   } from "../lib/report";
+  import { formatHkl } from "../lib/peaks";
   import { num } from "../lib/table";
   import type { LineKind } from "./console";
 
@@ -374,8 +375,13 @@
       {#each (report.texture ?? []).filter((t: any) => t.detected) as t (t.phase_index)}
         <p>Texture: phase {t.phase_index + 1}{t.best_axis ? ` along ${t.best_axis.join("")}` : ", axis not settled"}, <span class="mono">{#if t.best_axis}r = {num(t.march_coefficient).toFixed(3)}{", "}{/if}R² {num(t.r2).toFixed(2)}</span></p>
       {/each}
-      {#each (report.strain ?? []).filter((s: any) => s.detected) as s (s.phase_index)}
-        <p>Strain: phase {s.phase_index + 1} directional{#if s.anisotropy !== null}{" "}by <span class="mono">{num(s.anisotropy).toFixed(2)}×</span>{:else if s.broadest_hkl}, broadest along {s.broadest_hkl.join("")}{/if}</p>
+      <!-- the numbers alone, where the width fits reached their minima: whether
+           a phase's widths are directional is the reader's to say (WP-2004) -->
+      {#each (report.strain ?? []).filter((s: any) => s.settled && s.delta_bic !== null) as s (s.phase_index)}
+        <p>Strain: phase {s.phase_index + 1},
+          {#if s.broadest_hkl}<Help for="result_fields:StrainAnalysis.anisotropy">broadest</Help> {formatHkl(s.broadest_hkl)}{#if s.anisotropy !== null}{" "}over narrowest {formatHkl(s.narrowest_hkl)} <span class="mono">{num(s.anisotropy).toFixed(2)}×</span>{/if},{/if}
+          <Help for="result_fields:StrainAnalysis.r2">R²</Help> <span class="mono">{num(s.r2).toFixed(2)}</span>,
+          <Help for="result_fields:StrainAnalysis.delta_bic">ΔBIC</Help> <span class="mono">{num(s.delta_bic).toFixed(0)}</span>, {s.n_reflections_used} reflections</p>
       {/each}
     </details>
   {/if}

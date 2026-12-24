@@ -361,20 +361,20 @@ It fits three descriptions of the phase's strain width to the pattern, each with
 | Field | Is | Reads as |
 |---|---|---|
 | `StrainAnalysis.phase_index` | which phase | |
-| `StrainAnalysis.detected` | true when the fits settled, `delta_bic` is {{ STRAIN_DELTA_BIC }} or more, and Hamilton's test {cite}`hamilton1965` agrees | the evidence for directional widths is very strong, so a Stephens block is worth trying; `anisotropy` says how large the effect is. A wrong cell or zero can read as direction, so settle the peak positions first |
-| `StrainAnalysis.delta_bic` | the evidence for the Stephens block over one isotropic width, each d-spacing's width one observation | above 10 is very strong on Kass and Raftery's (1995) scale; `None` where nothing was read |
+| `StrainAnalysis.delta_bic` | the evidence for the Stephens block over one isotropic width, each d-spacing's width one observation | above 10 is very strong on Kass and Raftery's (1995) scale; `anisotropy` says how large the effect is. A wrong cell or zero can read as direction, so settle the peak positions first. With one d-spacing more than `n_patterns`, noise alone passes 10 in up to 9 phases of 100. `None` where nothing was read |
 | `StrainAnalysis.anisotropy` | the fitted ratio of the broadest to the narrowest strain width | reads as "widths along (0 0 l) are 3.4 times those along (h k 0)"; `None` when no two reflections contrast, or when either width lies under 3 of its esds, where the data do not tell it from zero |
 | `StrainAnalysis.narrowest_over_esd` | the narrowest width over its esd | under 3 no ratio is quoted; the esd is the width fit's own and leaves out what that fit holds, such as the instrument's widths |
 | `StrainAnalysis.broadest_hkl`, `StrainAnalysis.narrowest_hkl` | the two directions | each is `None` when its width lies under 3 of its esds, and the narrowest wherever `anisotropy` is; a satellite informs the fit and is never named |
 | `StrainAnalysis.instrument_y_included` | whether the widths read include `instrument.profile.y` | true when the phase's own widths reached zero along a quotable direction and Y is positive, so the phase alone gave no ratio. `instrument_y_refined` says what the ratio then means. `None` when fewer than two quotable directions were read |
 | `StrainAnalysis.instrument_y_refined` | whether a stage of this refinement refined that Y | true: Y holds the specimen's strain, as when a plan frees Y and not `lor_strain`, together with any instrumental tan θ width. False: Y is the value the fit was given; one held from a standard is instrument width alone, so a ratio read with it is a lower bound on the specimen's. `None` when the report was built without the fit's record |
 | `StrainAnalysis.r2` | the share of the width variation the block explains, against an isotropic-strain baseline: the fall in χ² it buys, over the fall a width of its own for every reflection buys | answers "how much of the width variation is directional", not "how much of it is strain"; a specimen uniformly too broad scores near zero, and belongs to `instrument.profile.y` and the phase's `lor_strain` |
-| `StrainAnalysis.settled` | whether the three width fits reached their minima | false: the numbers are where a fit ran out of steps, and `detected` is false whatever they say; `None` where nothing was read |
+| `StrainAnalysis.settled` | whether the three width fits reached their minima | false: the numbers are where a fit ran out of steps; `None` where nothing was read |
 | `StrainAnalysis.n_reflections_used` | reflections the model draws with some intensity | unless they lie at more d-spacings than `n_patterns`, nothing is read, and `r2` and `gram_condition` are `None` |
 | `StrainAnalysis.n_patterns` | the number of independent Stephens coefficients in the phase's Laue class | what a declared block would refine |
 | `StrainAnalysis.gram_condition` | the conditioning of those patterns over the sampled reflections | a large value leaves the ratio and the directions standing while the per-pattern breakdown does not, so refine the block and read the fit, and do not quote coefficients |
 
-Refining a `Phase.microstrain` block does not turn `StrainAnalysis.detected` false.
+No field says whether the widths are directional: that follows from the numbers together and from what you know of the specimen.
+Refining a `Phase.microstrain` block does not take them to zero.
 The block makes the model and the analysis agree, because the anisotropy is still there and is now modelled.
 No suggestion follows from it.
 

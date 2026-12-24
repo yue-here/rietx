@@ -125,11 +125,6 @@ TEXTURE_MIN_REFLECTIONS = 4
 #: difference above 10 "very strong" evidence.
 TEXTURE_DELTA_BIC = 10.0
 
-#: The same lead for the strain screen (:mod:`.strain`): of the Laue-allowed
-#: Stephens widths over one isotropic strain, before a phase's widths are called
-#: directional.
-STRAIN_DELTA_BIC = 10.0
-
 #: How many of its own esds a fitted strain width must stand from zero before it
 #: is named, the number :data:`~rietx.schemas.plan.PHASE_SUPPORT_SIGMA` asks of a
 #: phase's scale.
@@ -863,14 +858,13 @@ class TextureAnalysis(Base):
 class StrainAnalysis(Base):
     """Stephens anisotropic-strain (directional width) diagnostic, per phase.
 
-    ``detected`` says the evidence that the phase's widths depend on hkl, and
-    not only on 2θ as the size/strain trend templates have it, is very strong:
-    ``delta_bic``, the Laue-allowed Stephens widths over one isotropic strain,
-    is at least :data:`STRAIN_DELTA_BIC`, and Hamilton's test agrees where the
-    phase has few lines.  It says nothing of how large the effect is, nor of
-    what share of the width variation it explains (``r2``): a ratio of 1.1 can
-    be detected on a good pattern.  ``anisotropy`` is the fitted
-    broadest/narrowest Λ ratio with
+    Three numbers say whether the phase's widths depend on hkl, and not only on
+    2θ as the size/strain trend templates have it.  No field turns them into a
+    yes or a no.  ``delta_bic`` is the evidence for the Laue-allowed Stephens
+    widths over one isotropic strain, ``r2`` the share of the width variation
+    they explain, and ``anisotropy`` how large the effect is: a ratio of 1.1
+    can stand on strong evidence on a good pattern.  ``anisotropy`` is the
+    fitted broadest/narrowest Λ ratio with
     ``broadest_hkl``/``narrowest_hkl`` naming the directions, so the finding
     reads as "widths along (00l) are 3.4× those along (hk0)".  A direction is
     named only where its width stands 3 of its esds from zero
@@ -903,11 +897,11 @@ class StrainAnalysis(Base):
     ``r2`` and ``gram_condition`` are ``None`` when the phase had too few
     reflections with leverage to read at all.
 
-    Refining a ``microstrain`` block does not make ``detected`` go False, it
+    Refining a ``microstrain`` block does not take the numbers to zero, it
     makes the two agree (the anisotropy is still there — it is now modelled).
-    Another fault can read as direction: 7 of 168 fits with a wrong zero or cell
-    planted, and 11 of 356 with some other fault (WP-2004).  No suggestion
-    rests on this field.
+    Another fault can read as direction: ``delta_bic`` passed 10 on 7 of 168
+    fits with a wrong zero or cell planted, and on 11 of 356 with some other
+    fault (WP-2004).  No suggestion rests on this row.
 
     ``r2`` is measured against an **isotropic-strain** baseline, so it answers
     "how much of the width variation is directional", not "how much of it is
@@ -915,7 +909,7 @@ class StrainAnalysis(Base):
     to ``lor_strain`` instead.  It is the fall in χ² the Laue-allowed patterns
     buy over one isotropic strain, as a share of the fall a width per
     reflection buys (WP-2004).  ``settled`` is False when one of those fits
-    ran out of steps, and ``detected`` is then False whatever the numbers say;
+    ran out of steps, and the numbers are then where it stopped;
     ``None`` where nothing was read.  ``n_patterns`` is the Laue class's number of
     independent S_HKL.  ``gram_condition`` is the scale-normalised condition
     number of those patterns over the sampled reflections: where it is large
@@ -933,18 +927,18 @@ class StrainAnalysis(Base):
     narrowest_over_esd: float | None = None
     n_patterns: int = 0
     gram_condition: float | None = None
-    detected: bool = False
     instrument_y_included: bool | None = None
     instrument_y_refined: bool | None = None
     settled: bool | None = None
 
     @model_validator(mode="before")
     @classmethod
-    def _drop_separable(cls, value: Any) -> Any:
-        """Open a report stored while the verdict had a field here (before
-        WP-2004).  ``gram_condition``, the number it read, stays."""
-        if isinstance(value, dict) and "separable" in value:
-            value = {k: v for k, v in value.items() if k != "separable"}
+    def _drop_verdicts(cls, value: Any) -> Any:
+        """Open a report stored while two verdicts had fields here (before
+        WP-2004).  The numbers they read stay."""
+        if isinstance(value, dict):
+            value = {k: v for k, v in value.items()
+                     if k not in ("separable", "detected")}
         return value
 
 

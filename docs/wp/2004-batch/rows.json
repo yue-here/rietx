@@ -605,8 +605,8 @@
   "where": "src/rietx/report/schemas.py:141",
   "tier": 3,
   "class": "S",
-  "route": "removed 2026-12-24; detected reads STRAIN_DELTA_BIC",
-  "evidence": "the row of STRAIN_DELTA_BIC",
+  "route": "removed 2026-12-24 with StrainAnalysis.detected; the numbers stay",
+  "evidence": "the WP's entry of 2026-12-24 (fifth)",
   "applied": true
  },
  {
@@ -615,8 +615,8 @@
   "where": "src/rietx/report/schemas.py:140",
   "tier": 3,
   "class": "S",
-  "route": "removed 2026-12-24; detected reads STRAIN_DELTA_BIC",
-  "evidence": "the row of STRAIN_DELTA_BIC",
+  "route": "removed 2026-12-24 with StrainAnalysis.detected; the numbers stay",
+  "evidence": "the WP's entry of 2026-12-24 (fifth)",
   "applied": true
  },
  {
@@ -625,8 +625,8 @@
   "where": "src/rietx/report/schemas.py:142",
   "tier": 3,
   "class": "S",
-  "route": "removed 2026-12-24; detected reads STRAIN_DELTA_BIC",
-  "evidence": "the row of STRAIN_DELTA_BIC",
+  "route": "removed 2026-12-24 with StrainAnalysis.detected; the numbers stay",
+  "evidence": "the WP's entry of 2026-12-24 (fifth)",
   "applied": true
  },
  {

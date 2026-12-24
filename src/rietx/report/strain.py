@@ -58,12 +58,14 @@ specimen whose widths are fine, or wrong but isotropically wrong, scores ~0.
 ``delta_bic`` is the same comparison as evidence, with each d-spacing's width as
 one observation: n·ln[(χ²_iso − χ²_free)/(χ²_Stephens − χ²_free)] − (p − 1)·ln n
 for n d-spacings and p patterns, the denominator held to n − p times the
-pattern's own χ² per point (:func:`evidence`).  ``detected`` asks
-:data:`~.schemas.STRAIN_DELTA_BIC` of it, with Hamilton's test
-(:func:`.layer2.hamilton_justified`) beside it, since on a few lines chance
-reaches the ΔBIC too.  Until WP-2004 it asked an r² of one half, a ratio of 1.3
-and six reflections.  A row whose solves did not reach their minima
-(``settled`` False) gives its numbers and no verdict.
+pattern's own χ² per point (:func:`evidence`).  With one d-spacing more than the
+patterns, noise alone takes it past 10 in 0.4 % of phases at six patterns, 3 % at
+nine and 9 % at fifteen, and with two or more in under 0.1 %.
+
+No field says whether the widths are directional.  Until WP-2004 ``detected``
+did, on an r² of one half, a ratio of 1.3 and six reflections: a reader who
+knows the specimen weighs the numbers better than a limit does.  ``settled``
+False marks numbers whose solves did not reach their minima.
 
 ``anisotropy`` is read off the Stephens fit, where both its widths are seen.
 
@@ -110,8 +112,8 @@ from ..optimize import lapack, lm
 from ..optimize.statistics import PINV_RCOND, _psd_pinv, covariance_from_factors
 from ..schemas.pattern import is_tof_model
 from ..strategy.staged import STRAIN_SEED_PPM
-from .layer2 import delta_bic, hamilton_justified
-from .schemas import STRAIN_DELTA_BIC, STRAIN_WIDTH_SIGMA, StrainAnalysis
+from .layer2 import delta_bic
+from .schemas import STRAIN_WIDTH_SIGMA, StrainAnalysis
 
 #: (180/π)·10⁻⁶ — the constant of ``stephens.strain_width_deg``, from which
 #: each trial width is built
@@ -572,9 +574,8 @@ def _square_esds(drawn: _Drawn, fit: _Widths) -> np.ndarray:
 
 
 def evidence(gain: float, scatter: float, noise: float, n_width: int,
-             n_pattern: int) -> tuple[float | None, bool]:
-    """ΔBIC (Schwarz 1978) for the Stephens widths over one isotropic strain,
-    and whether it is very strong with Hamilton's (1965) test agreeing.
+             n_pattern: int) -> float | None:
+    """ΔBIC (Schwarz 1978) for the Stephens widths over one isotropic strain.
 
     ``gain`` is the χ² the ``n_pattern`` patterns buy over one strain, and
     ``scatter`` what a width per d-spacing still buys over them.  Each of the
@@ -583,10 +584,7 @@ def evidence(gain: float, scatter: float, noise: float, n_width: int,
     that overlap determine few of their widths, and the rest scatter by nothing.
     """
     left = max(scatter, (n_width - n_pattern) * noise)
-    bic = delta_bic(gain + left, left, n_width, n_pattern - 1)
-    return bic, bool(bic is not None and bic >= STRAIN_DELTA_BIC
-                     and hamilton_justified(gain + left, left, n_width, 1,
-                                            n_pattern - 1))
+    return delta_bic(gain + left, left, n_width, n_pattern - 1)
 
 
 def analyse_strain(model: CompiledModel, values: dict[str, float], *,
@@ -594,7 +592,7 @@ def analyse_strain(model: CompiledModel, values: dict[str, float], *,
                    instrument_y_refined: bool | None = None,
                    drawn: list[_Drawn] | None = None
                    ) -> list[StrainAnalysis]:
-    """Detect directional (Stephens) width misfit, one result per phase.
+    """Measure directional (Stephens) width misfit, one result per phase.
 
     Runs whether or not the phase already carries a ``microstrain`` block: with
     one, the question becomes "is there anisotropy *left*", which is how the
@@ -697,12 +695,10 @@ def analyse_strain(model: CompiledModel, values: dict[str, float], *,
         most = iso.chi2 - min(free.chi2, fitted.chi2)
         r2 = (iso.chi2 - fitted.chi2) / most if most > 0.0 else 0.0
         gain = iso.chi2 - fitted.chi2
-        bic, strong = evidence(gain, most - gain, free.chi2 / len(free.at.resid),
-                               n_width, len(basis))
-        settled = iso.settled and fitted.settled and free.settled
-        # a solve that did not reach its minimum has no verdict to give
-        common |= dict(r2=r2, delta_bic=bic, settled=settled,
-                       detected=settled and strong)
+        common |= dict(
+            r2=r2, settled=iso.settled and fitted.settled and free.settled,
+            delta_bic=evidence(gain, most - gain, free.chi2 / len(free.at.resid),
+                               n_width, len(basis)))
         if len(idx) < 2:
             # one quotable direction is no contrast at all: a pattern whose
             # leverage sits on a single peak cannot say anything about

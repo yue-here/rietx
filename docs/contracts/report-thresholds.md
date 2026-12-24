@@ -512,13 +512,13 @@ unchanged, and no threshold moved.
 number it judged.  A stored report opens without the field.  No other
 threshold moved.
 
-1.35 → 1.36 (WP-2004): ``StrainAnalysis.detected`` asks ``STRAIN_DELTA_BIC``
-(10) and Hamilton's test, in place of ``STRAIN_MIN_R2`` (0.5),
-``STRAIN_MIN_ANISOTROPY`` (1.3) and ``STRAIN_MIN_REFLECTIONS`` (6), which are
-removed.  A ratio under 1.3 can be detected, and a few lines read far less
-often as direction by chance.  ``StrainAnalysis.delta_bic`` is new.  On the
-eight standards of ``rietx compare`` ``detected`` turns True on the 11-BM LaB₆
-capillary pattern and nowhere else.
+1.35 → 1.36 (WP-2004): ``StrainAnalysis.detected`` is removed, with the three
+limits it read: ``STRAIN_MIN_R2`` (0.5), ``STRAIN_MIN_ANISOTROPY`` (1.3) and
+``STRAIN_MIN_REFLECTIONS`` (6).  The numbers it judged stay, and
+``StrainAnalysis.delta_bic`` is new: the evidence for the Stephens widths over
+one isotropic strain.  A phase of fewer than six reflections is now read where
+they lie at more d-spacings than its Laue class has patterns.  A stored report
+opens without the field.
 
 1.14 → 1.15 (WP-2081, the maintainer's ruling of 2026-11-16): 1.9's
 ``SEQUENTIAL_WIDTH_GROWTH`` is removed with its three thresholds, so a

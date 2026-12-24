@@ -202,7 +202,7 @@ const OWN_FORMAT: Record<string, [number, string]> = {
   "next/lastrun.ts": [4, "the last run's Rwp, its time and its largest shift in esd"],
   "next/plan.ts": [1, "Rwp"],
   "next/readout.ts": [1, "the hover readout's places"],
-  "next/Report.svelte": [25, "the report's statistics and template coefficients"],
+  "next/Report.svelte": [27, "the report's statistics and template coefficients"],
   "next/rxplot.mjs": [3, "axis tick labels"],
   "next/Scans.svelte": [1, "a point count"],
   "next/Series.svelte": [7, "a 2θ range, progress, GoF and point counts"],

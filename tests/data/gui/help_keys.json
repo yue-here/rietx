@@ -669,7 +669,6 @@
   "result_fields:StrainAnalysis.anisotropy",
   "result_fields:StrainAnalysis.broadest_hkl",
   "result_fields:StrainAnalysis.delta_bic",
-  "result_fields:StrainAnalysis.detected",
   "result_fields:StrainAnalysis.gram_condition",
   "result_fields:StrainAnalysis.instrument_y_included",
   "result_fields:StrainAnalysis.instrument_y_refined",

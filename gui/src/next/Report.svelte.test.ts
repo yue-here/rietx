@@ -96,16 +96,22 @@ describe("the Report tab", () => {
     expect(text(document.body)).toContain("Texture: phase 2, axis not settled, R² 0.94");
   });
   it("prints a width ratio only where the report quotes one", async () => {
-    const row = { detected: true };
+    const row = { settled: true, r2: 0.871, delta_bic: 41.6, n_reflections_used: 23,
+      anisotropy: null, broadest_hkl: null, narrowest_hkl: null };
     report.mockResolvedValueOnce({ apply: APPLY, report: { ...REPORT, strain: [
-      { ...row, phase_index: 0, anisotropy: 3.41, broadest_hkl: [0, 0, 2] },
-      { ...row, phase_index: 1, anisotropy: null, broadest_hkl: [0, 4, 0] },
-      { ...row, phase_index: 2, anisotropy: null, broadest_hkl: null }] } } as any);
+      { ...row, phase_index: 0, anisotropy: 3.41, broadest_hkl: [0, 0, 2], narrowest_hkl: [1, 1, 0] },
+      { ...row, phase_index: 1, broadest_hkl: [0, 4, 0], delta_bic: -12.3, r2: 0.04 },
+      { ...row, phase_index: 2 },
+      { ...row, phase_index: 3, settled: false },
+      { ...row, phase_index: 4, settled: null, r2: null, delta_bic: null }] } } as any);
     open();
     await settle();
-    expect(text(document.body)).toContain("Strain: phase 1 directional by 3.41×");
-    expect(text(document.body)).toContain("Strain: phase 2 directional, broadest along 040");
-    expect(text(document.body)).toContain("Strain: phase 3 directional");
+    const lines = [...document.querySelectorAll("p")].map((p) => text(p))
+      .filter((line) => line.startsWith("Strain:"));
+    expect(lines).toEqual([
+      "Strain: phase 1, broadest (0 0 2) over narrowest (1 1 0) 3.41×, R² 0.87, ΔBIC 42, 23 reflections",
+      "Strain: phase 2, broadest (0 4 0), R² 0.04, ΔBIC -12, 23 reflections",
+      "Strain: phase 3, R² 0.87, ΔBIC 42, 23 reflections"]);
   });
   it("reads nothing while hidden, and reads once it shows", async () => {
     const { props } = open({ shown: false });

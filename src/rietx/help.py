@@ -8730,7 +8730,10 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "The evidence for the Stephens patterns over one isotropic strain, as a "
             "difference in the Bayesian information criterion (BIC), each d-spacing's "
             "width counting as one observation. Kass & Raftery (1995) call a difference "
-            "above 10 very strong. `None` where nothing was read."
+            "above 10 very strong. How large the effect is, `anisotropy` says. A wrong cell "
+            "or zero can read as direction, so settle the peak positions first. With one "
+            "d-spacing more than `n_patterns`, noise alone passes 10 in up to 9 phases of "
+            "100. `None` where nothing was read."
         ),
         anchor="reference/report.html#directional-strain",
     ),
@@ -8741,7 +8744,7 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "widths include a Y held from a standard it is a lower bound "
             "(`instrument_y_refined`). `None` where no two reflections contrast, or where "
             "either width lies under 3 of its esds, so the data do not tell it from zero. "
-            "`None` does not mean the specimen is isotropic: read `detected`. On simulated "
+            "`None` does not mean the specimen is isotropic: read `delta_bic`. On simulated "
             "patterns with a planted ratio of 2 it read up to 1.5 times that, and up to 5.6 "
             "times on weaker strain with the profile refined too."
         ),
@@ -8786,17 +8789,6 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "reflections had leverage to read."
         ),
     ),
-    "StrainAnalysis.detected": HelpEntry(
-        title="Widths are directional",
-        description=(
-            "Whether the evidence for directional widths is very strong: `delta_bic` at 10 "
-            "or more, with Hamilton's test agreeing, on fits that settled. How large the "
-            "effect is, `anisotropy` says. A wrong cell or zero can read as direction, so "
-            "settle the peak positions first. Refining a Stephens block does not turn it "
-            "False. False does not mean the specimen is isotropic."
-        ),
-        anchor="reference/report.html#directional-strain",
-    ),
     "StrainAnalysis.instrument_y_included": HelpEntry(
         title="Read with Y",
         description=(
@@ -8824,8 +8816,8 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         title="Width fits settled",
         description=(
             "Whether the width fits behind the row reached their minima. False: one ran out "
-            "of steps, so the numbers are where it stopped and `detected` is False whatever "
-            "they say. `None` where too few reflections had intensity to read."
+            "of steps, so the numbers are where it stopped. `None` where too few "
+            "reflections had intensity to read."
         ),
         anchor="reference/report.html#directional-strain",
     ),
