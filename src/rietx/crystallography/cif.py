@@ -2065,7 +2065,10 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
 
     small = build()
     if not small.sites:
-        raise ValueError(f"no atom sites found in {path}")
+        raise ValueError(
+            f"no atom sites found in {path}. For a Le Bail or Pawley fit of its "
+            "cell alone, rietx.schemas.structure.lebail_scaffold(space_group, "
+            "(a, b, c, alpha, beta, gamma)) builds the Structure")
     filled = _fill_cell(path, source, small, magnetic=_magnetic_content(text),
                         spelled=file_tags)
     if filled:

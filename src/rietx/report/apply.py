@@ -24,25 +24,18 @@ sometimes with a phase index in them (texture), and a second copy here could
 disagree with the rationale printed beside it.
 
 **Not every kind is a button, and each non-button says why in its own terms.**
-Four of the eighteen are advice, and none of them for want of effort:
+Two of the sixteen are advice, and neither for want of effort:
 
 * ``add_impurity_phase`` — nothing is named yet, so there is nothing to free.
   Identifying the phase is the work, and adding it is an ``edit_model``.
-* ``collect_better_data`` — there is no verb; the fit is saying the pattern is
-  the limit.
-* ``increase_background_flexibility`` / ``decrease_background_flexibility`` —
-  these change what the background can *absorb* rather than which parameters
+* ``increase_background_flexibility`` —
+  this changes what the background can *absorb* rather than which parameters
   move.  A Chebyshev term, a knot spacing or a ``lambda_smooth`` is a property
   of the model, not a member of ``turn_on``, so there is no glob a stage could
-  carry and the edit is an ``edit_model`` move.  What changed in WP-1055 is the
-  *evidence*, not the kind: a more flexible background lowers Rwp while biasing
-  ADPs up and scales (hence QPA fractions) down, and until then the statistic
-  that detects it — the block projection R² of
-  :func:`~rietx.optimize.statistics.background_absorption` — reached a caller
-  only as the ``BACKGROUND_ABSORPTION`` diagnostic, so these notes could name
-  an edit whose effect the report could not show.  It is now
-  ``FitReport.background``, which gave the ``decrease`` kind its emitter
-  (:func:`~rietx.report.layer2.background_actions`).
+  carry and the edit is an ``edit_model`` move.  Its effect on the structural
+  parameters is ``FitReport.background`` (WP-1055).  The opposite kind went
+  with WP-2005: following its advice moved neither the absorption nor the
+  value it named.
 
 ``increase_background_flexibility`` and ``reindex_or_recheck_cell`` are no longer
 suggested on their own (WP-2004): each names a rival in another action's
@@ -128,11 +121,6 @@ RECIPES: dict[ActionKind, Recipe] = {
              "two_theta_range), then add it to the structure — that is an "
              "edit_model move, and the search for a candidate is not something "
              "this report can do for you."),
-    "collect_better_data": Recipe(
-        kind="collect_better_data", how="advice",
-        note="no parameter can be freed for this one: the fit is saying the "
-             "pattern itself is the limit — count longer, use a narrower "
-             "receiving slit, or re-mount the specimen."),
     "increase_background_flexibility": Recipe(
         kind="increase_background_flexibility", how="advice",
         note="this changes what the background can absorb, not which parameters "
@@ -140,17 +128,8 @@ RECIPES: dict[ActionKind, Recipe] = {
              "of the model, not a member of turn_on, so add one yourself and "
              "re-run. A more flexible background lowers Rwp while biasing ADPs "
              "up and scales (hence QPA fractions) down, so read "
-             "report.background.worst_absorption afterwards (and the "
-             "BACKGROUND_ABSORPTION diagnostic, which fires on the same number) "
-             "before believing the improvement."),
-    "decrease_background_flexibility": Recipe(
-        kind="decrease_background_flexibility", how="advice",
-        note="the safe direction of the same model edit, and still an edit rather "
-             "than a stage: fewer Chebyshev terms, a larger P-spline "
-             "lambda_smooth, coarser knots, or hold a measured blank "
-             "additively. Expect Rwp to get worse — that is what stiffening a "
-             "background costs, and an unbiased ADP is what it buys; "
-             "report.background.worst_absorption is where you see it bought."),
+             "report.background.worst_absorption afterwards, before believing "
+             "the improvement."),
 }
 
 

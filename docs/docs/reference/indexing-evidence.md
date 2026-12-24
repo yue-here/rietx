@@ -160,7 +160,8 @@ It returns a dict of figures, in drawing order:
 - `"validation"`: the validation-fit panel for `candidates[candidate]`.
 
 For the validation panel, pass `validation=` a pair from `rietx.indexing.validate_by_pawley` with `with_result=True` to draw a fit already in hand, or `data` and `instrument` to run that fit, or neither to draw the stored positions-only panel when the candidate carries one.
-`path=` saves each figure as `{path}_{name}.png`, and `style="dark"` draws all three dark.
+`path="nac.png"` writes `nac_peaks.png`, `nac_candidates.png` and `nac_validation.png`, and the suffix picks the format.
+The other keywords are [the ones every figure shares](figures.md#the-keywords-every-figure-shares), and each applies to all three figures.
 A wrong cell that scores well usually looks wrong at once, which is why the picture is part of the answer.
 
 ## From a candidate to a phase

@@ -186,21 +186,24 @@ class RefinedParameter(Base):
     when 1.9.0's parametric fits already carried equation-set rows that an empty
     list would have called measured.
 
-    **``interval`` is the profile interval of a moment angle the fit left out
-    of its covariance, or of that site's modulus** (WP-2002, B2; WP-2060).
-    The stationary-angle test (``StageResult.moment_angle_tests``, WP-1929)
-    takes such an angle's column out, so its ``stderr`` stays ``None``.  The
-    data still determine the angle through curvature, so the fit computes its
-    95 % profile interval (:class:`~rietx.schemas.interval.ParameterInterval`,
-    the answer ``Refinement.profile_interval`` returns) and stores it here.
-    The modulus of each such site gets one too, because its ``stderr``, kept
-    on the row, assumes the angles sit on the direction (ruled by Mike on
-    #1075, 2026-11-04).  One writer: ``parameter_interval.attach_stationary_intervals``,
-    which ``fit`` and ``run_stage`` call for every angle the answer-producing
-    stage left out.  ``None`` says no interval is quoted: any other row, a
-    joint fit (which has no profile verb), a package-internal trial, a fit
-    cancelled while its intervals ran, a result stored before the field, and
-    a modulus whose profile found the data χ² a whole cut below the fit, which
+    **``interval`` is the profile interval of a moment's modulus beside an
+    angle the fit left out of its covariance** (WP-2060).  The stationary-angle
+    test (``StageResult.moment_angle_tests``, WP-1929) takes such an angle's
+    column out.  The modulus's ``stderr``, kept on the row, then assumes the
+    angles sit on the direction, so the fit computes its 95 % profile interval
+    (:class:`~rietx.schemas.interval.ParameterInterval`, the answer
+    ``Refinement.profile_interval`` returns) and stores it here (ruled by Mike
+    on #1075, 2026-11-04).  One writer:
+    ``parameter_interval.attach_stationary_intervals``, which ``fit`` and
+    ``run_stage`` call after the answer-producing stage.  ``None`` says no
+    interval was computed or none is quoted, never that the row needs none:
+    the angle itself, whose ``stderr`` is ``None`` too and whose interval
+    ``Refinement.profile_interval`` computes on request (WP-2354, ruled by
+    Mike on #1075, 2026-12-10; a result 1.10 to 1.14 wrote carries it here, and
+    so does an angle under ``MOMENT_ANGLE_FLAT_ROTATION``),
+    any other row, a joint fit (which has no profile verb), a package-internal
+    trial, a fit cancelled while its intervals ran, a result stored before the
+    field, and a modulus whose profile found the data χ² a whole cut below the fit, which
     ``MOMENT_ANGLE_STATIONARY`` reports with the lowest point instead.
 
     **``stderr_uncorrected`` is the esd other programs print** (WP-2002, B4).
@@ -283,22 +286,6 @@ class Statistics(Base):
     :class:`PatternResult`'s own statistics leave it ``None`` and
     :meth:`RefinementResult.for_pattern` carries the joint figure onto
     its view, beside the joint stages it prints.
-
-    ``identifiability_clause`` is the report's identifiability sentence,
-    verbatim — the same string ``build_report`` appends to
-    ``FitReport.summary``, rendered once by
-    :func:`~rietx.report.identifiability.identifiability_clause` and written
-    to both places in the same build (the pair is pinned bit-identical by
-    test).  ``build_report`` is its **only** writer — a declared
-    cross-document write (WP-1108): the sentence is report contract
-    (``report_thresholds_version``), so no fit-time code writes it and a fit
-    alone leaves it ``None``.  ``None`` covers both "no report was built"
-    and "nothing crossed a comment threshold" — the honest empty state,
-    never a verdict — and per-pattern statistics have no writer (the
-    clause is whole-fit).  It is delivered here, beside the numbers, because
-    measured agent consumers pipe the JSON response to a file and grep the
-    statistics block back, and the summary string is what those greps drop
-    (WP-1065's 2-of-12; the placement round, WP-1107).
     """
 
     rwp: float
@@ -312,7 +299,21 @@ class Statistics(Base):
     n_points: int
     n_free_parameters: int
     max_shift_over_esd: float | None = None
-    identifiability_clause: str | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _drop_identifiability_clause(cls, value: Any) -> Any:
+        """Open a document stored while the exchange sentence had a field here
+        (WP-1108 to WP-2004).
+
+        The report no longer writes that sentence.  Its numbers are on
+        ``FitReport.identifiability.exchanges``, and rebuilding the report
+        gives them, so the stored copy is dropped rather than refused under
+        ``extra="forbid"``.
+        """
+        if isinstance(value, dict) and "identifiability_clause" in value:
+            value = {k: v for k, v in value.items() if k != "identifiability_clause"}
+        return value
 
 
 class DataSupportShell(Base):
@@ -512,12 +513,8 @@ class Identifiability(Base):
     ``background_absorption`` maps each screened structural path to the block
     projection R² of its Jacobian column onto the background column span
     (:func:`~rietx.optimize.statistics.background_absorption`).  **Every**
-    screened pair is here, not only those over
-    ``BACKGROUND_ABSORPTION_GUARD``: a fired/not-fired bit is a verdict, while
-    0.46-against-0.08 is evidence, and the guard's diagnostic already carries
-    the verdict.  The numbers are the *same measurement* the guard decided on,
-    not a second one — so the report's background section and the
-    ``BACKGROUND_ABSORPTION`` diagnostic can never quote different numbers.
+    screened pair is here and no threshold reads one (WP-2005); the report's
+    background section quotes these numbers.
 
     ``top_correlations``, ``soft_modes`` and ``exchangeability`` (WP-1056) are
     the parameter-space evidence measured at the same point, by
@@ -541,8 +538,9 @@ class Identifiability(Base):
     history node (evaluate-only, no solve).  Read ``None`` as "not measured
     here", never as "no degeneracy".
 
-    A joint fit (WP-1341) screens each pattern's own rows,
-    so its ``background_absorption`` and ``extra_peak_absorption`` keys are
+    A joint fit (WP-1341) screens each pattern's own rows, so its
+    ``background_absorption``, ``extra_peak_absorption`` and
+    ``roughness_absorption`` keys are
     ``pattern.<h>.``-scoped, shared paths included, and
     :meth:`RefinementResult.for_pattern` hands one pattern's view its own
     rows, unscoped: a declared peak is one instrument's (WP-2028).
@@ -557,10 +555,8 @@ class Identifiability(Base):
     background_absorption: dict[str, float] = Field(default_factory=dict)
     #: The same statistic asked of the component seam's *other* member
     #: (WP-1103): R² of each screened structural column on the span of the
-    #: **declared sharp peaks**.  Evidence only — no threshold fires on it,
-    #: because the 0.25 above was measured for background blocks and nothing
-    #: has measured what separates a healthy declared peak from a parasitic
-    #: one.  ``EXTRA_PEAK_ON_REFLECTION`` carries the verdict this number is
+    #: **declared sharp peaks**.  Evidence only: no threshold fires on it.
+    #: ``EXTRA_PEAK_ON_REFLECTION`` carries the verdict this number is
     #: evidence beside, and it is a *positional* test rather than a
     #: correlational one.
     #:
@@ -568,6 +564,14 @@ class Identifiability(Base):
     #: one block or the other, never both, by its declared aggregate.  Empty
     #: when no peak component is declared or freed.
     extra_peak_absorption: dict[str, float] = Field(default_factory=dict)
+    #: R² between surface roughness and the displacement parameters
+    #: (:func:`~rietx.optimize.statistics.roughness_absorption`, WP-2005),
+    #: once the scale and the background have taken what they can: each
+    #: roughness parameter on the displacement block's span, and each
+    #: displacement parameter on the roughness block's.  Evidence only, with
+    #: no threshold; the esd of either already carries the overlap.  Empty
+    #: when no roughness parameter, or no displacement parameter, is free.
+    roughness_absorption: dict[str, float] = Field(default_factory=dict)
     top_correlations: list[CorrelationPair] = Field(default_factory=list)
     soft_modes: list[SoftMode] = Field(default_factory=list)
     exchangeability: list[ExchangeRow] = Field(default_factory=list)
@@ -606,6 +610,10 @@ class PhaseQuantity(Base):
     symbol), the counts ``cell_mass`` was weighed from.  It is the refined
     model's composition, never a declared or nominal one.  ``None`` on a row
     no QPA pass wrote (an older document).
+
+    A phase that states a cell and no atoms has no composition: it has no
+    fraction, and ``cell_mass``, ``zmv``, ``z``, ``z_source``, ``molar_mass``
+    and ``element_counts`` are ``None``.
 
     **Mole fractions** (WP-1340), on two bases that each say which in their
     name.  ``mole_fraction`` is per **unit cell**, from S·V renormalised over
@@ -664,9 +672,9 @@ class PhaseQuantity(Base):
     z: int | None = None                            # formula units per cell (display)
     z_source: Literal["composition", "declared", "unresolved"] | None = None
     molar_mass: float | None = None                 # M, g/mol per formula unit
-    cell_mass: float                                # Z·M, g/mol per unit cell
+    cell_mass: float | None                         # Z·M, g/mol per unit cell; None: no atoms
     cell_volume: float                              # V, Å³
-    zmv: float                                       # cell_mass · V
+    zmv: float | None                                # cell_mass · V
     #: atoms per unit cell by element symbol at the refined occupancies;
     #: written by ``optimize.qpa.compute_qpa`` from the Z·M·V pass, None on a
     #: row it did not write
@@ -1468,9 +1476,9 @@ class MomentAngleTest(Base):
     χ²_red·f².  The angles pass when it is at most ``cut``, the 95 % point of
     the χ̄² mixture for ``len(paths)`` one-sided directions (Self & Liang,
     1987; Shapiro, 1985).  Their columns then leave the covariance, so each
-    has no esd, and their values stand.  On a single fit each such angle's
-    row carries its profile interval instead (``RefinedParameter.interval``,
-    WP-2002).
+    has no esd, and their values stand.  On a single fit
+    ``Refinement.profile_interval`` computes such an angle's interval on
+    request (WP-2354).
 
     ``paths`` are free columns.  A caller's ``vars.X`` driving only moment
     angles is one of them.  The angles it drives share its verdict.
@@ -2148,6 +2156,27 @@ class Radiation(Base):
     dispersion: list[list[dict[str, tuple[float, float]]]] | None = None
 
 
+class LowAngleResidual(Base):
+    """The residual of a fit below its first reflection (WP-2005, issue #1219).
+
+    No reflection of any phase, emission line or declared peak reaches these
+    channels, so what is left there is the background's, or signal the model
+    does not hold.  A high ratio has several causes: air scatter, a beam-stop
+    tail, a real diffuse component.  Nothing here says which.
+    """
+
+    #: 2θ in degrees of the lowest reflection the data can see
+    first_reflection: float
+    #: the channels read lie below this 2θ in degrees: ``first_reflection``
+    #: less two of its instrumental FWHM
+    below: float
+    #: how many fitted channels lie there; a mean over a few is noisy
+    n_channels: int
+    #: the mean squared weighted residual over those channels, over the whole
+    #: pattern's reduced χ² (``Statistics.chi2``)
+    chi2_ratio: float
+
+
 class PatternResult(Base):
     """One pattern's slice of a joint refinement.
 
@@ -2212,6 +2241,11 @@ class PatternResult(Base):
     #: this pattern's own :attr:`RefinementResult.air_scatter_chi2_share`, on
     #: its own background and counts (WP-2005); ``for_pattern`` swaps it in.
     air_scatter_chi2_share: float | None = None
+    #: this pattern's own :attr:`RefinementResult.roughness_depression`
+    roughness_depression: float | None = None
+    #: this pattern's own :attr:`RefinementResult.low_angle_residual`
+    #: (WP-2005); ``for_pattern`` swaps it in.
+    low_angle_residual: "LowAngleResidual | None" = None
     restraints: "RestraintReport | None" = None
     #: this pattern's own R_Bragg/R_F — the partition is of *these* counts
     phase_agreement: list[PhaseAgreement] = Field(default_factory=list)
@@ -3188,6 +3222,21 @@ class RefinementResult(Base):
     #: :attr:`PatternResult.air_scatter_chi2_share`), or a result recorded
     #: before the field.  One writer: ``refine._build_result``.
     air_scatter_chi2_share: float | None = None
+    #: the largest fraction of intensity the refined surface roughness removes
+    #: at any reflection (``refine._roughness_depression``), whatever its size:
+    #: near zero, the data had nothing to say about it (WP-2005).  ``None``
+    #: where no roughness model is declared
+    roughness_depression: float | None = None
+
+    #: The fit's residual over the channels below its first reflection
+    #: (:class:`LowAngleResidual`).  No threshold reads it and it asserts no
+    #: verdict: it replaces the removed ``LOW_ANGLE_UNMODELLED`` code's number
+    #: (WP-2005, DESIGN-RULES Rule 1).  ``None`` is "not measured here": no
+    #: channel lies below the boundary, no reflection carries intensity, a
+    #: time-of-flight bank, a joint fit (each pattern has its own,
+    #: :attr:`PatternResult.low_angle_residual`), or a result recorded before
+    #: the field.  One writer: ``refine._build_result``.
+    low_angle_residual: LowAngleResidual | None = None
 
     # Soft-restraint summary (bond/angle/value deviations, pooled restraint χ²);
     # present only when a phase declared restraints (Rietveld-only), None
@@ -3551,6 +3600,9 @@ class RefinementResult(Base):
                                 for a in hr.phase_agreement]
         view.qpa = hr.qpa.model_copy(deep=True) if hr.qpa is not None else None
         view.air_scatter_chi2_share = hr.air_scatter_chi2_share
+        view.roughness_depression = hr.roughness_depression
+        view.low_angle_residual = (hr.low_angle_residual.model_copy()
+                                   if hr.low_angle_residual is not None else None)
         view.absorption = (hr.absorption.model_copy(deep=True)
                            if hr.absorption is not None else None)
         view.restraints = (hr.restraints.model_copy(deep=True)
@@ -3587,8 +3639,8 @@ class RefinementResult(Base):
                 return any(path.startswith(prefix) or not path.startswith("pattern.")
                            for path in paths)
 
-            # this pattern's background and declared-peak screens, as a
-            # single fit spells them (WP-1341, WP-2028): the joint result
+            # this pattern's background, declared-peak and roughness screens,
+            # as a single fit spells them (WP-1341, WP-2028): the joint result
             # scopes every row pattern.<h>..  The joint matrix's tables are
             # the fit's, one measurement of what was solved, so a view keeps
             # each entry that touches its own rows or a shared one, whole, its
@@ -3599,6 +3651,7 @@ class RefinementResult(Base):
             view.identifiability = ident.model_copy(update={
                 "background_absorption": mine(ident.background_absorption),
                 "extra_peak_absorption": mine(ident.extra_peak_absorption),
+                "roughness_absorption": mine(ident.roughness_absorption),
                 "top_correlations": [
                     c.model_copy(update={"path_a": spelt(c.path_a),
                                          "path_b": spelt(c.path_b)})

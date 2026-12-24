@@ -85,7 +85,7 @@ from ..schemas.common import EDIT_CANDIDATE, phase_modes
 from ..schemas.instrument import Instrument
 from ..schemas.plan import PlanSpec, StageSpec
 from ..schemas.results import require_two_theta_grid
-from ..schemas.structure import Structure, label_segment_fault
+from ..schemas.structure import Structure, is_scaffold_phase, label_segment_fault
 from ..strategy.refit import WARM_REFIT_STAGE, _all_at_once, _collapse, check_staged
 from ..strategy.staged import (
     CLOSING_STAGE_NAME,
@@ -317,6 +317,7 @@ class GuiSession:
                  solver: str = DEFAULT_SOLVER, state_dir: str | Path | None = None) -> None:
         self._lock = threading.RLock()
         self._cond = threading.Condition(self._lock)
+        self._finding_esds = threading.Lock()
         self.project = project
         self.backend = backend
         self.solver = solver
@@ -2416,6 +2417,11 @@ class GuiSession:
                            where=["phase"]) from None
         except ValueError as exc:
             raise GuiError(str(exc), where=["probability"]) from None
+        if is_scaffold_phase(structure.phases[int(phase)]):
+            # said here: the drawing's module imports no schema (WP-1505)
+            built["note"] = ". ".join(x for x in (
+                "This phase states a cell and no atoms; the atom drawn is a "
+                "placeholder", built["note"]) if x)
         # the planar rings ride with the drawing they were found on, for the
         # drawer's "fill planar rings" (WP-1548); a ring is the server's to find
         # as a polyhedron is, and the walk is bounded (rings.MAX_RING_DEGREE)
@@ -5060,7 +5066,9 @@ class GuiSession:
         to a step whose values were edited, and its curve was calculated at
         them (WP-2406).  ``redrawn`` is true where the result was computed
         again from a node, a fit's own included, so no file that states its
-        esds or Rwp is written (:meth:`_need_own_fit`).
+        Rwp is written.  ``esds_due`` is true while its esds of several
+        parameters are not computed: the first export, report or
+        :meth:`result_whole` that states them does it (:meth:`_find_esds`).
         """
         from ..report.schemas import MATURITY_MAX_RWP
 
@@ -5075,6 +5083,10 @@ class GuiSession:
         payload["how"] = how[1] if how is not None and how[0] is res else None
         payload["fitted"] = self._is_fit(res)
         payload["redrawn"] = self._redrawn(res)
+        due = bool((self._need_project().refinement._answer or {}).get("esds_due"))
+        payload["esds_due"] = due
+        # an export computes them itself, so a due one is offered
+        payload["covariance"] = due or self._has_covariance(res)
         # read through x(): a result with no curve, or a bank's, holds None
         # here, and len(None) raised (#1548 review, item 13); the range is a
         # 2θ range, so a bank's flight times are never quoted under it
@@ -5105,8 +5117,16 @@ class GuiSession:
 
     def _redrawn(self, res) -> bool:
         """Whether ``res`` was computed again from its node, by no fit here."""
-        live = self._need_project().refinement._answer_covariance
-        return live is None or live[0] is not res
+        ref = self._need_project().refinement
+        return ref.result_ is not res or bool((ref._answer or {}).get("from_node"))
+
+    def _has_covariance(self, res) -> bool:
+        """Whether every esd of ``res`` is a fit's own: one ran here, or the
+        step's covariance was computed again and gave each of them (WP-1990)."""
+        ref = self._need_project().refinement
+        live = ref._answer_covariance
+        return (live is not None and live[0] is res
+                and (ref._answer or {}).get("esds_whole", True))
 
     def result_whole(self, query: dict) -> dict:
         """The last result as ``RefinementResult`` dumps it, curves included.
@@ -5117,6 +5137,7 @@ class GuiSession:
         gave, whose recomputed result would read ``converged`` (WP-2406).
         """
         self.agents_project(query.get("project", [None])[0])
+        self._find_esds()
         return self.agents_fit().model_dump(mode="json")
 
     def result_curves(self) -> Packed:
@@ -5232,6 +5253,7 @@ class GuiSession:
         self._require_idle(writes=False)
         p = self._need_project()
         self._need_result()
+        self._find_esds()
         try:
             return p.refinement.report(plan=plan or self._effective_plan())
         except RuntimeError as exc:
@@ -5429,9 +5451,32 @@ class GuiSession:
             with warnings.catch_warnings():
                 warnings.simplefilter("ignore")
                 try:
-                    p.refinement._recompute_answer(p.data)
+                    p.refinement._recompute_answer(p.data, covariance=False)
                 except (ValueError, RuntimeError):
                     pass
+
+    def _find_esds(self) -> None:
+        """Compute the drawn step's covariance, once, when something states an
+        esd of several parameters (WP-1990).
+
+        Off the redraw, since on a mixture of four phases it added about half
+        of what the curve costs and no panel shows one.  The lock is not held while it runs, so a
+        step taken meanwhile does not wait, and drops this answer.
+        """
+        ref = self._need_project().refinement
+        with self._finding_esds:
+            if not (ref._answer or {}).get("esds_due"):
+                return
+            res = ref.result_
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                try:
+                    drawn = ref._drawn_answer(self._need_project().data)
+                except (ValueError, RuntimeError):
+                    return
+            with self._cond:
+                if self._state == "idle" and ref.result_ is res:
+                    ref._take_answer(drawn)
 
     def history_propose(self, body: dict) -> dict:
         """Add steps made in a copy of this project as a branch, head unmoved.
@@ -6185,6 +6230,8 @@ class GuiSession:
                            f"available: {sorted(EXPORT_DEFAULTS)}",
                            code="NOT_FOUND", status=404)
         series = self._need_series_answer() if kind in _EXPORT_SERIES else None
+        if kind not in _EXPORT_MODEL_ONLY and kind not in _EXPORT_SERIES:
+            self._find_esds()
         res = (None if kind in _EXPORT_MODEL_ONLY or kind in _EXPORT_SERIES
                else self._need_result() if kind in _EXPORT_AT_A_STEP
                else self._need_own_fit(kind))
@@ -6196,7 +6243,7 @@ class GuiSession:
             # them; a Pawley phase that keeps its own is written from those
             # (WP-2393).  Le Bail's phases carry no scale to state
             bare = [ph.name for ph in p.refinement.structure.phases
-                    if method_mod.needs_atoms(ph)]
+                    if is_scaffold_phase(ph)]
             if bare or p.doc.mode == "lebail":
                 what = (f"phase {', '.join(map(repr, bare))} has" if bare
                         else "a Le Bail project has")
@@ -6445,16 +6492,16 @@ class GuiSession:
         return result
 
     def _need_own_fit(self, kind: str):
-        """:meth:`_need_fit`, refused where the fit was drawn again from its node.
+        """:meth:`_need_fit`, refused where a node cannot vouch for the file.
 
-        A node keeps each parameter's own esd and no covariance.  Its CIF had no
-        su on the cell, volume and distances and said that nothing refined them,
-        and the fractions' table and the result left theirs out.  A node also
-        does not say which channels its Rwp counted, which the HTML report would
-        print over today's (WP-2406).
+        A node does not say which channels its Rwp counted, which the HTML
+        report would print over today's (WP-2406).  It keeps no covariance
+        either.  A move computes it again (WP-1990), and where that did not
+        give the fit's own esds, a CIF, the fractions' table and the result
+        would leave out the esds of volumes, distances and fractions.
         """
         result = self._need_fit()
-        if self._redrawn(result):
+        if self._redrawn(result) and (kind == "html" or not self._has_covariance(result)):
             lacks = ("does not keep which points its Rwp counted" if kind == "html" else
                      "keeps no covariance, so the esds of volumes, distances and "
                      "weight fractions cannot be written")
