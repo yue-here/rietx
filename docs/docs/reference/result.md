@@ -309,6 +309,20 @@ They are counted from what the compiled instrument carried, so they are there on
 `0` means none was declared.
 `None` means nothing was counted: a joint fit, which has one count per pattern, or a result recorded before the field existed.
 
+### Hump widths
+
+`RefinementResult.hump_width_ratios` holds each declared hump's fitted width divided by the instrument's peak width at the hump's position.
+Both are full widths at half maximum, and the instrument's leaves out every phase's size and strain broadening.
+The table is keyed by the hump's width parameter, such as `instrument.extra_components.0.fwhm`.
+
+The scattering a hump stands for is usually many peak widths wide.
+A value near 1 is as sharp as a reflection, and the hump may sit on a line of a phase you have not declared.
+rietx sets no limit, because a real feature can be a few peak widths wide.
+
+An entry is `None` where the instrument's width cannot be evaluated at that angle.
+The table is empty where no hump is declared, and `None` on a time-of-flight bank, where [`HUMP_TOO_NARROW`](diagnostics-corrections.md#hump_too_narrow) reports a narrow hump.
+A joint fit has one table per pattern, on `PatternResult.hump_width_ratios`.
+
 ## Restraint report
 
 If the fit carried soft restraints, `RefinementResult.restraints` is a `RestraintReport`.

@@ -623,8 +623,8 @@ Most presets free `instrument.background.*` in their first stage, and that patte
 `mccusker_structural` frees declared components in its `extra_components` stage, and nothing in the package adds one.
 `save_instrument_profile` leaves them out, because a component belongs to the specimen and its holder.
 
-A hump that refines narrower than {{ HUMP_MIN_WIDTH_MULT }} times the instrumental width at its position raises [`HUMP_TOO_NARROW`](diagnostics-corrections.md#hump_too_narrow).
-At that width it is a reflection with no cell behind it, and its parameters cannot be quoted.
+`RefinementResult.hump_width_ratios` holds each hump's fitted width divided by the instrumental width at its position ([Hump widths](result.md#hump-widths)).
+On a time-of-flight bank a hump narrower than {{ HUMP_MIN_WIDTH_MULT }} instrumental widths raises [`HUMP_TOO_NARROW`](diagnostics-corrections.md#hump_too_narrow) instead.
 
 :::{note}
 Before 1.4.0 the field was `background_peaks` and the class `BackgroundPeak`.

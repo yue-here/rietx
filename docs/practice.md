@@ -496,7 +496,8 @@ axes and adds that test: an axis is named when the next trails by more than 10 i
 ## A background peak that narrows onto a line
 
 Surveyed 2026-12-24 for WP-2005, on `HUMP_TOO_NARROW` (a background peak narrower than four
-instrument widths). The question: does a program let the user add a broad background peak, does the
+instrument widths). Since WP-2004 the warning is a time-of-flight bank's alone, and a scan's
+ratio is `RefinementResult.hump_width_ratios`. The question: does a program let the user add a broad background peak, does the
 user set its limits, and does anything warn when its width falls to a sharp line's?
 
 | Program | Broad background peak | Limits | A warning about its width |

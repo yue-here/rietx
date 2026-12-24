@@ -2281,6 +2281,9 @@ class PatternResult(Base):
     air_scatter_chi2_share: float | None = None
     #: this pattern's own :attr:`RefinementResult.roughness_intensity_decrease`
     roughness_intensity_decrease: float | None = None
+    #: this pattern's own :attr:`RefinementResult.hump_width_ratios`, against
+    #: its own instrument (WP-2004); ``for_pattern`` swaps it in.
+    hump_width_ratios: dict[str, float | None] | None = None
     #: this pattern's own :attr:`RefinementResult.low_angle_residual`
     #: (WP-2005); ``for_pattern`` swaps it in.
     low_angle_residual: "LowAngleResidual | None" = None
@@ -3286,6 +3289,18 @@ class RefinementResult(Base):
     #: where no roughness model is declared
     roughness_intensity_decrease: float | None = None
 
+    #: Each declared hump's FWHM over the instrument's FWHM at its position,
+    #: keyed by the hump's ``fwhm`` path (``refine._hump_width_ratios``).  Near
+    #: 1 the hump is as sharp as a reflection.  No threshold reads it: it
+    #: replaces what ``HUMP_TOO_NARROW`` said of an angle-scanned pattern
+    #: (WP-2004, DESIGN-RULES Rule 1).  An entry is ``None`` where the
+    #: instrument's width is not evaluable at that angle, and ``{}`` is no hump
+    #: declared.  ``None`` is "not asked here": a time-of-flight bank, which
+    #: keeps that code, a joint fit (each pattern has its own,
+    #: :attr:`PatternResult.hump_width_ratios`), or a result recorded before
+    #: the field.  One writer: ``refine._build_result``.
+    hump_width_ratios: dict[str, float | None] | None = None
+
     #: The fit's residual over the channels below its first reflection
     #: (:class:`LowAngleResidual`).  No threshold reads it and it asserts no
     #: verdict: it replaces the removed ``LOW_ANGLE_UNMODELLED`` code's number
@@ -3673,6 +3688,8 @@ class RefinementResult(Base):
         view.qpa = hr.qpa.model_copy(deep=True) if hr.qpa is not None else None
         view.air_scatter_chi2_share = hr.air_scatter_chi2_share
         view.roughness_intensity_decrease = hr.roughness_intensity_decrease
+        view.hump_width_ratios = (None if hr.hump_width_ratios is None else
+                                  dict(hr.hump_width_ratios))
         view.low_angle_residual = (hr.low_angle_residual.model_copy()
                                    if hr.low_angle_residual is not None else None)
         view.overlap_groups = (None if hr.overlap_groups is None else

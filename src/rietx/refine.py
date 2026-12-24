@@ -111,6 +111,7 @@ from .model.origin import (
 )
 from .model.peak_equations import WIDTH_TARGETS
 from .model.profiles.caglioti import (
+    _MIN_GAMMA_G2,
     gaussian_fwhm,
     lorentzian_fwhm,
 )
@@ -11508,17 +11509,12 @@ def _guard_diagnostics(guard) -> list[Diagnostic]:
                         "do not report these peak parameters as measured."
                         if finding.detail else
                         # a bank's census is FitReport.tof_unmatched (#1978),
-                        # not the Layer 0 report this sentence names on a scan,
                         # and the width comparison asks the hump question
                         # directly (#1548 round 6)
                         "Add a second phase for a real unindexed line, or "
                         "compare the hump's width in µs with the narrowest "
                         "reflection near it in the pattern. Do not report "
-                        "these peak parameters as measured."
-                        if finding.bank else
-                        "Add a second phase for a real unindexed line, or read "
-                        "the unmatched-peak report in the FitReport's Layer 0. "
-                        "Do not report these peak parameters as measured."),
+                        "these peak parameters as measured."),
         ))
     return out
 
@@ -14201,6 +14197,7 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
         data_support=support,
         air_scatter_chi2_share=_air_scatter_chi2_share(model, values, y_calc, stats),
         roughness_intensity_decrease=_roughness_intensity_decrease(model, values),
+        hump_width_ratios=_hump_width_ratios(model, values),
         low_angle_residual=_low_angle_residual(model, values, y_calc, stats, ticks,
                                                tick_support),
         overlap_groups=_overlap_group_rows(model),
@@ -17059,6 +17056,44 @@ def _roughness_intensity_decrease(model: CompiledModel,
         return None
     return float(1.0 - np.min(np.asarray(
         model._roughness_factor(positions, values))))
+
+
+def _hump_width_ratios(model: CompiledModel, values: dict[str, float]
+                       ) -> dict[str, float | None] | None:
+    """Each declared hump's FWHM over the instrument's FWHM at its position,
+    keyed by the hump's ``fwhm`` path, or ``None`` on a time-of-flight bank.
+
+    Written as :attr:`RefinementResult.hump_width_ratios`, and per pattern of
+    a joint fit as :attr:`PatternResult.hump_width_ratios`.  Until WP-2004
+    ``HUMP_TOO_NARROW`` compared it with 4 on a scan; nothing here compares it
+    with a bar.  A bank keeps that code, in µs
+    (:func:`~rietx.strategy.staged.check_hump_width`).
+
+    The instrument's width is :meth:`CompiledModel.instrument_fwhm_deg`, U, V,
+    W, X and Y with no phase's size or strain: how narrow a real reflection
+    can be at that angle.  It is a real width only while the Caglioti
+    quadratic Γ_G² = U·tan²θ + V·tanθ + W is not negative.  Where it is,
+    ``gaussian_fwhm`` clamps Γ_G² to ``caglioti._MIN_GAMMA_G2`` (≈ (1e-4°)²)
+    and the total is that floor or a leftover X, Y.  A ratio to it would read
+    as thousands of widths, so such a hump's entry is ``None``;
+    ``RESOLUTION_NOT_POSITIVE`` names the defect.  An instrument with no width
+    at all sits on the same floor and gives ``None`` too.
+    """
+    if _is_tof(model):
+        return None
+    # Ten times the floor's own √: a decade above the numerical floor (1e-4°)
+    # and a decade below the finest real resolution (~1e-2° at a synchrotron).
+    floor = 10.0 * _MIN_GAMMA_G2 ** 0.5
+    ratios: dict[str, float | None] = {}
+    for position, _height, fwhm in model.component_paths:
+        t = math.tan(math.radians(0.5 * values[position]))
+        gaussian_variance = ((values["instrument.profile.u"] * t
+                              + values["instrument.profile.v"]) * t
+                             + values["instrument.profile.w"])
+        gamma = float(model.instrument_fwhm_deg(values[position], values))
+        ratios[fwhm] = (float(values[fwhm]) / gamma
+                        if gaussian_variance >= 0.0 and gamma > floor else None)
+    return ratios
 
 
 def _roughness_regime_diagnostics(model: CompiledModel,

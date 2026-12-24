@@ -616,6 +616,7 @@ OTHER_RECORD_FIELDS: frozenset[str] = frozenset({
     "rietx.schemas.sequential.SeriesEntry.absorption",
     "rietx.schemas.sequential.SeriesEntry.air_scatter_chi2_share",
     "rietx.schemas.sequential.SeriesEntry.diagnostics",
+    "rietx.schemas.sequential.SeriesEntry.hump_width_ratios",
     "rietx.schemas.sequential.SeriesEntry.index",
     "rietx.schemas.sequential.SeriesEntry.label",
     "rietx.schemas.sequential.SeriesEntry.low_angle_residual",
@@ -5638,6 +5639,14 @@ ROWS: tuple[Row, ...] = (
                   "reflections, with no threshold and no verdict; None where no roughness is "
                   "declared; replaces the removed 1 % arm of ROUGHNESS_UNCONSTRAINED "
                   "(tests/test_surface_roughness.py)")),
+    Row("rietx.schemas.results.RefinementResult.hump_width_ratios", "action", tier=1,
+        ambiguity=3,
+        evidence=("arithmetic: each declared hump's fitted FWHM over the instrument's FWHM at its "
+                  "position (U, V, W, X, Y, no phase width); no threshold and no verdict, since a "
+                  "real feature three widths wide and a hump on an impurity line give the same "
+                  "ratio; an entry is None where the Gaussian resolution is negative or every "
+                  "width is zero, the table None on a TOF bank; replaces the angle-scanned half of "
+                  "HUMP_TOO_NARROW under DESIGN-RULES Rule 1 (tests/test_extra_components.py)")),
     Row("rietx.schemas.results.RefinementResult.low_angle_residual", "action", tier=1,
         ambiguity=3,
         evidence=("arithmetic: the mean squared weighted residual over the channels below the "
@@ -12095,10 +12104,8 @@ ROWS: tuple[Row, ...] = (
                   "constant's comment); outside practice's range, which floors only the pole "
                   "(TOPAS 1e-6, MAUD 1e-7, FullProf 1e-10; docs/practice.md); the same "
                   "dead-column reason as EXTRA_PEAK_FWHM_MIN, whose WP-2350 walk measured the "
-                  "pole-only floor ending silent in 5 of 8 runs; a hump at its floor is also "
-                  "named by HUMP_TOO_NARROW; fails on a fine scan, where 0.1 deg is 100 "
-                  "channels at 11-BM's 0.001 deg step and binds before HUMP_TOO_NARROW (about "
-                  "0.02 deg) can fire, and on a time-of-flight bank, where it reads as 0.1 us, "
+                  "pole-only floor ending silent in 5 of 8 runs; fails on a fine scan, where 0.1 deg is 100 "
+                  "channels at 11-BM's 0.001 deg step, and on a time-of-flight bank, where it reads as 0.1 us, "
                   "below the underflow on channels tens of us wide (the generality-review "
                   "judge, 2026-12-09)"),
         grounds=("Kept as it stands by the maintainer's ruling of 2026-12-13 on WP-2350's "

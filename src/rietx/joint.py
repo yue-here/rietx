@@ -161,6 +161,7 @@ from .refine import (
     _harmonic_diagnostics,
     _held_scale_phases,
     _hold_diagnostics,
+    _hump_width_ratios,
     _instrument_at_defaults,
     _instrument_held,
     _instrument_width_held_diagnostics,
@@ -3963,12 +3964,9 @@ class JointRefinement:
             # an instrument stating no geometry has every geometry-specific
             # correction off, per pattern like the line above (WP-2015)
             diags.extend(_geometry_unstated_diagnostics(model))
-            # A declared background peak narrowing toward the resolution is a
-            # disguised Bragg peak here exactly as in a single fit — and the
-            # joint path is the only one that never ran the check.  Per
-            # pattern (each keeps its own background and peaks), reported
-            # through this pattern's diagnostics like everything else the
-            # joint fit measures per pattern (HUMP_TOO_NARROW).
+            # A bank's hump narrowing toward its resolution, per pattern (each
+            # keeps its own background and peaks), reported through this
+            # pattern's diagnostics (HUMP_TOO_NARROW).
             narrow = check_hump_width(table, model)
             if narrow:
                 diags.extend(_guard_diagnostics(
@@ -4039,6 +4037,7 @@ class JointRefinement:
                 air_scatter_chi2_share=_air_scatter_chi2_share(
                     model, values, y_calc, stats),
                 roughness_intensity_decrease=_roughness_intensity_decrease(model, values),
+                hump_width_ratios=_hump_width_ratios(model, values),
                 low_angle_residual=_low_angle_residual(
                     model, values, y_calc, stats, ticks, tick_support),
                 overlap_groups=_overlap_group_rows(model),

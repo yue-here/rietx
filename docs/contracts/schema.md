@@ -1440,3 +1440,9 @@ Also in 0.64 (WP-2004): ``RefinementResult.overlap_groups``,
 of ``OverlapGroup`` (``hkl``, ``phase_index``, ``intensity``, ``stderr``) after a Pawley
 fit.  Additive and defaulted to ``None``, the 0.25 → 0.26 rule.  An older build refuses a
 result carrying the key.
+
+Also in 0.64 (WP-2004): ``RefinementResult.hump_width_ratios``,
+``PatternResult.hump_width_ratios`` and ``SeriesEntry.hump_width_ratios`` are new, each a
+map from a declared hump's ``fwhm`` path to its width in instrument peak widths.  Additive
+and defaulted to ``None``, the 0.25 → 0.26 rule.  An older build refuses a result carrying
+the key.

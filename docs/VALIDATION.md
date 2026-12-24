@@ -2114,11 +2114,9 @@ The single-pattern refinable wavelength, on NIST SRM 640c silicon at APS 11-BM, 
 
 **Claims:** the fitted term is a *background* term -- its width comes from disorder and not from the goniometer -- and describing it returns precision to the structural parameters rather than moving them
 
-**Referenced to:** the instrumental FWHM at the peak's own position from CompiledModel.instrument_fwhm_deg -- the same function check_hump_width (HUMP_MIN_WIDTH_MULT) measures against, called rather than re-derived, so the two stay equal if a later revision frees the Lorentzian X/Y this protocol holds at zero -- and the peak-free arm's own esds.  The refined *position* is deliberately NOT referenced to the halo: a symmetric Gaussian over 2-50 deg also absorbs the residual direct-beam rise, so it lands at 4.16(9) deg where the envelope reads 4.98 deg, and the band here is wide enough to say so
+**Referenced to:** the instrumental FWHM at the peak's own position from CompiledModel.instrument_fwhm_deg -- the same function RefinementResult.hump_width_ratios divides by, called rather than re-derived, so the two stay equal if a later revision frees the Lorentzian X/Y this protocol holds at zero -- and the peak-free arm's own esds.  The refined *position* is deliberately NOT referenced to the halo: a symmetric Gaussian over 2-50 deg also absorbs the residual direct-beam rise, so it lands at 4.16(9) deg where the envelope reads 4.98 deg, and the band here is wide enough to say so
 
-**Measured:** FWHM 5.607(223) deg against an instrumental 0.00347 deg at 4.162 deg -- 1618x, where the guard is 4x and the bar here 1000x; Biso(Si) esd falls 6.4x and lambda's 6.3x while neither value moves by 0.12 of the wider esd.  1.9.0 read 5.567(220) at 4.178 deg, 1608x, 6.5x and 6.4x, and 0.11
-
-**Diagnostics:** `HUMP_TOO_NARROW` asserted *absent*
+**Measured:** FWHM 5.607(223) deg against an instrumental 0.00347 deg at 4.162 deg -- 1618x, against a bar here of 1000x; Biso(Si) esd falls 6.4x and lambda's 6.3x while neither value moves by 0.12 of the wider esd.  1.9.0 read 5.567(220) at 4.178 deg, 1608x, 6.5x and 6.4x, and 0.11
 
 #### `test_the_chebyshev6_arm_relaxes_the_peak_onto_the_envelope`
 
@@ -2128,9 +2126,9 @@ The single-pattern refinable wavelength, on NIST SRM 640c silicon at APS 11-BM, 
 
 **Referenced to:** this package's own two peak arms under the one protocol: the Chebyshev-3 arm, whose short polynomial cannot take the residual direct-beam rise, against the Chebyshev-6 arm, whose can.  Not referenced to any external number -- the halo's position is separate evidence (the blank and the envelope)
 
-**Measured:** the peak moves from 4.16(9) deg / 5.61(22) deg with three Chebyshev terms onto the envelope at 5.238(31) deg and narrows to 1.92(8) deg with six, while Rwp moves only 0.082134 -> 0.076711; zero HIGH_CORRELATION or HUMP_TOO_NARROW in either arm.  1.9.0 read 4.18(9) / 5.57(22), 5.245(32) and 1.94(8), Rwp 0.082503 -> 0.077152
+**Measured:** the peak moves from 4.16(9) deg / 5.61(22) deg with three Chebyshev terms onto the envelope at 5.238(31) deg and narrows to 1.92(8) deg with six, while Rwp moves only 0.082134 -> 0.076711; zero HIGH_CORRELATION in either arm.  1.9.0 read 4.18(9) / 5.57(22), 5.245(32) and 1.94(8), Rwp 0.082503 -> 0.077152
 
-**Diagnostics:** `HIGH_CORRELATION` asserted *absent*, `HUMP_TOO_NARROW` asserted *absent*
+**Diagnostics:** `HIGH_CORRELATION` asserted *absent*
 
 #### `test_a_measured_blank_beats_the_polynomial_and_the_fitted_hump`
 

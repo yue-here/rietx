@@ -174,7 +174,7 @@ class SeriesEntry(Base):
     #: pattern carries no magnetic term at all — and never "no moment was
     #: found".
     magnetic: list[MomentEvidence] = Field(default_factory=list)
-    #: Seven records copied from this pattern's own
+    #: Eight records copied from this pattern's own
     #: :class:`~rietx.schemas.results.RefinementResult` by
     #: :func:`rietx.sequential._entry_from_result` (WP-2005).  Each holds the
     #: number a removed warning used to restate, so without them
@@ -186,6 +186,7 @@ class SeriesEntry(Base):
     microstructure: list[PhaseMicrostructure] = Field(default_factory=list)
     air_scatter_chi2_share: float | None = None
     roughness_intensity_decrease: float | None = None
+    hump_width_ratios: dict[str, float | None] | None = None
     low_angle_residual: LowAngleResidual | None = None
     overlap_groups: list[OverlapGroup] | None = None
     diagnostics: list[Diagnostic] = Field(default_factory=list)
