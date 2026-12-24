@@ -132,14 +132,27 @@ def test_a_move_gives_every_step_the_screens_its_fit_had(fitted_in_stages):
         ref.result_.identifiability.background_absorption.values())
 
 
+def _without_esds(doc):
+    if isinstance(doc, dict):
+        return {k: _without_esds(v) for k, v in doc.items() if k != "stderr"}
+    return [_without_esds(v) for v in doc] if isinstance(doc, list) else doc
+
+
 def test_a_move_writes_no_step_and_changes_no_value(mixture):
     ref, data, fits = mixture
     node_id = list(fits)[-1]
     ref.checkout(node_id)
-    before = (list(ref.history.order), ref.structure.model_dump(), ref.instrument.model_dump())
+
+    def state():
+        return (list(ref.history.order), _without_esds(ref.structure.model_dump()),
+                _without_esds(ref.instrument.model_dump()))
+    before = state()
     ref._recompute_answer(data)
-    assert (list(ref.history.order), ref.structure.model_dump(),
-            ref.instrument.model_dump()) == before
+    assert state() == before
+    # the working models take the step's esds, as a fit leaves them there: an
+    # instrument profile is written from them
+    recorded = ref.history[node_id].metrics.stderr
+    assert ref.structure.phases[0].scale.stderr == recorded["phases.0.scale"]
 
 
 def test_an_esd_the_step_does_not_confirm_is_absent(mixture):
@@ -152,7 +165,9 @@ def test_an_esd_the_step_does_not_confirm_is_absent(mixture):
     try:
         result = _redrawn(ref, data, node_id)
         assert all(q.weight_fraction_stderr is None for q in result.qpa.phases)
-        assert not ref._answer["esds_whole"]
+        assert result._derived_esds_lost
+        # and the files say so of the esds they leave out
+        assert "is not known" in result.qpa.esd_basis
         # nor is what the background could take of that scale, and what reads
         # every column is not measured
         found = result.identifiability
@@ -233,7 +248,7 @@ def test_a_cancelled_fit_leaves_the_last_finished_step_with_its_esds():
     recorded = ref.history[node_id].metrics.stderr
     assert {r.path: r.stderr for r in result.parameters if r.stderr} == {
         p: e for p, e in recorded.items() if e}
-    assert result.cell_volumes[0].stderr > 0.0 and ref._answer["esds_whole"]
+    assert result.cell_volumes[0].stderr > 0.0 and not result._derived_esds_lost
 
 
 def test_a_python_checkout_and_replay_answer_as_before(mixture):

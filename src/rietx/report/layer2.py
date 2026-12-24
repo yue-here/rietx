@@ -308,11 +308,18 @@ def compare_freed(restricted, full) -> FreedComparison:
     channel counts, intensities or modes, a path ``restricted`` frees or held
     that ``full`` neither frees nor held, nothing added, or a free count that
     moved by other than the free paths (a Pawley intensity block whose
-    reflection list changed).
+    reflection list changed).  Raises :class:`RuntimeError` for a refinement
+    with no fit on hand, a step drawn from its history included (WP-1990).
     """
     for name, ref in (("restricted", restricted), ("full", full)):
         if ref.result_ is None:
             raise RuntimeError(f"run a fit on the {name} refinement before comparing")
+        if ref.result_.stages is None:
+            # the charge and the order of the costs are read off the last stage
+            raise RuntimeError(
+                f"the {name} refinement is at a step of its history, which does "
+                "not record what its stage held or its cost. Refine from it "
+                "before comparing")
     held = {row.path: row.value for row in restricted.parameters()}
     return _freed_comparison(restricted.result_, held, full)
 

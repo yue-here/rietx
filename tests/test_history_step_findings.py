@@ -17,6 +17,7 @@ import rietx as rx
 from rietx.refine import Refinement, replay
 from tests.test_absent_phase import _absent_phase_inputs
 from tests.test_pawley import FAP_CIF, _fap_instrument, fap_series
+from tests.test_pawley_beside_rietveld import _drawn, _ordered_over_parent
 from tests.test_refine_synthetic import perturbed_models, synthesize
 from tests.test_step_covariance import STAGES, _plan, _redrawn
 
@@ -130,6 +131,24 @@ def test_intensities_the_restraint_set_are_named_after_a_move():
     again = _codes(_redrawn(ref, data, ref._head_id))
     for code in ("PAWLEY_OFF_DATA_RIDGED", "PAWLEY_OVERLAP_UNRESOLVED"):
         assert again.get(code) == codes.get(code), code
+
+
+def test_a_phase_held_as_unseen_stays_unseen_on_the_step():
+    """The absent phase is hidden under Pawley lines, with its scale held by the
+    caller.  The first solve read it at 0.3σ, so its cell was put back and held.
+    At the values the second solve left it reads 7σ, and a step that quoted this
+    number lost ``PHASE_UNCONSTRAINED`` and called the phase seen (WP-2062)."""
+    data = _drawn(*_ordered_over_parent(0.0, 0.0, absent=True, mode="structure"), 1)
+    ref = rx.Refinement(*_ordered_over_parent(4e-4, 0.3 * 3e-4))
+    ref.hold("phases.1.scale")
+    fit = ref.fit(data, mode="rietveld", plan="mccusker_default")
+    again = _redrawn(ref, data, ref._head_id)
+    assert _codes(fit)["PHASE_UNCONSTRAINED"] == [["phases.1.cell.a"]]
+    assert _codes(again)["PHASE_UNCONSTRAINED"] == [["phases.1.cell.a"]]
+    # the step knows the reading was under the threshold, and no more
+    assert fit.qpa.phases[1].support_sigma < again.qpa.phases[1].support_sigma < 3.0
+    assert again.qpa.phases[0].support_sigma == pytest.approx(
+        fit.qpa.phases[0].support_sigma, rel=1e-3)
 
 
 def test_one_stage_and_its_step_state_the_same_model():
