@@ -195,7 +195,7 @@ definition otherwise. The WP says which bar was used.
 
 - **2026-12-24** — A TOPAS input file that states its instrument profile as a `TCHZ_Peak_Type` call
   now reads into rietx with no hand translation. Michael Gaultois's PR #1646 merged on 2026-12-24
-  through #2598. Entry from that merge round, docs only. Every task here is done, and
+  through #2598. Entry from that merge round, docs only (PR #2600). Every task here is done, and
   the file stays open for one item that is not about the profile.
   - *Answered since the entries below.* What TOPAS does with a negative Gaussian variance is
     measured: it takes the absolute value. Mike compared three zero-cycle TOPAS 6 runs. With the

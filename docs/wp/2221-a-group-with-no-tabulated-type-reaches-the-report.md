@@ -202,11 +202,11 @@ present.
 
 - **2026-12-24** — A magnetic phase stated through its parent now has its moment directions named
   in the parent's axes on `main`. PR #2404 merged on 2026-12-24 through #2598. Entry from that
-  merge round, docs only.
+  merge round, docs only (PR #2600).
   - *Asked of Mike,* on [#1688](https://github.com/yue-here/rietx/issues/1688#issuecomment-8019018042):
-    whether the phase's own name stays in front of his sentence, and whether the azimuth line of
+    whether the phase's own name stays in front of the ruled sentence, and whether the azimuth line of
     `Refinement.summary(deliverable="magnetic")` follows the same rule. This replaces the draft in
-    the entry below. Each text it quotes was printed from the NiO `R -3 m:R` fit of
+    the entry below. Each text it quotes was printed from the NiO `R -3 m:R` fits in
     `tests/test_unnamed_group_report.py`. On that fit the summary's line reads "azimuth held about
     [0.408, -0.707, -0.707]", where the note names [1, 1, 1] of the parent.
   - *Next:* the maintainer's answer on the GUI's line for an unnamed group (the entry below), then

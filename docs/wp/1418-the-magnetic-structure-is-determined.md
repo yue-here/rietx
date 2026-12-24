@@ -1278,7 +1278,7 @@ Someone with a neutron pattern whose nuclear model leaves peaks unexplained can 
 magnetic propagation vectors would explain them. The answer is a ranked list. Each row says how
 likely a match that good would be by accident. The search never picks one, because peak positions
 alone cannot confirm a propagation vector: a refinement does that. Michael Gaultois's PR #1912
-merged on 2026-12-24 through #2598. Entry from that merge round, docs only.
+merged on 2026-12-24 through #2598. Entry from that merge round, docs only (PR #2600).
 
 - *Done.* `rietx.indexing.ksearch.search_kvector` scores the 1/64 grid and returns a
   `KSearchResult` ranked by adjusted p under Boole's bound. `best_or_none()` is `None` on every
