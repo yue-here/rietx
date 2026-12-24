@@ -2745,8 +2745,15 @@ programs' own scripting interfaces draw a figure was not checked.
 | pymatgen `get_plot` (a calculated powder pattern) | `ax=None`: a new figure | fixed, 16 × 10 | `annotate_peaks="compact"`; `None` drops the hkl labels | the axes | checked (source), [`core.py`](https://github.com/materialsproject/pymatgen/blob/349ab92fdd819c52a5f55a5226ab8dd958fe07af/src/pymatgen/analysis/diffraction/core.py) |
 
 Resolution: matplotlib 3.11.2 draws and saves at 100 dots per inch unless told (checked (source),
-`rcParamsDefault`). The notes for authors of the IUCr journals ask at least 600 for a bitmap, and
-a figure width under 8.8 cm for one column (from a search summary; the notes were not read).
+`rcParamsDefault`), on a 6.4 × 4.8 in page with 10 pt type. What journals ask of a figure, read
+2026-12-23:
+
+| Publisher | One column, two columns | Type | Dots per inch in a bitmap | Read |
+|---|---|---|---|---|
+| IUCr | 8.85 cm, not found | about 8 pt | 400 in colour, 600 in monochrome or grey | search summary of [the artwork guide](https://journals.iucr.org/j/services/help/artwork/guide.html), which refuses an automatic reader |
+| ACS | up to 3.33 in, up to 7 in | at least 4.5 pt | 300 in colour, 600 in grey, 1200 in black and white | page summary, [author guidelines](https://researcher-resources.acs.org/publish/author_guidelines?coden=jacsat), appendix 2 |
+| Elsevier | 90 mm, 190 mm | 7 pt | 300 for halftones, 500 for combinations, 1000 for line art | page summary, [sizing](https://www.elsevier.com/about/policies-and-standards/author/artwork-and-media-instructions/artwork-sizing) and [types](https://www.elsevier.com/about/policies-and-standards/author/artwork-and-media-instructions/artwork-types) |
+| Nature | 89 mm, 183 mm | 5 to 7 pt | 300 for photographs; PDF, EPS or AI preferred | page summary, [specifications](https://research-figure-guide.nature.com/figures/preparing-figures-our-specifications/) and [export](https://research-figure-guide.nature.com/figures/building-and-exporting-figure-panels/) |
 
 **What it adds up to.** One axis divides the functions: whether the figure belongs to the caller
 or to the function. A function of the first sort takes `ax=` as a keyword and touches nothing

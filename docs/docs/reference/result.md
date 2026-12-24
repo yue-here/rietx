@@ -431,8 +431,8 @@ print(ref.summary(deliverable="qpa"))
 ```
 
 A figure takes a title only when you ask for one.
-`RefinementResult.plot` (`rietx.viz.plots.plot_result`), `PatternData.plot` and `SeriesResult.plot` (`rietx.viz.plots.plot_trajectory`) accept `title=`, which draws your words above the figure in the panel's own type.
-Without it no title is drawn.
+`RefinementResult.plot` (`rietx.viz.plots.plot_result`), `PatternData.plot`, `SeriesResult.plot` (`rietx.viz.plots.plot_trajectory`) and every other matplotlib figure accept `title=`, which draws your words above the figure in the panel's own type.
+Without it no title of yours is drawn.
 For a paper the caption is the title, and the fit statistics stay a corner annotation either way.
 A notebook cell or a batch of thirty patterns has no caption, and that is where the keyword belongs:
 
@@ -441,8 +441,8 @@ A notebook cell or a batch of thirty patterns has no caption, and that is where 
 result.plot(path="p03.png", title="pattern 3 of 30, 250 °C")
 ```
 
-`plot_for_vlm` refuses `title=` by name.
-Its panel titles are the evidence the vision model reads, and a title prefixed to them would push those numbers further along the line.
+On `plot_for_vlm` your title has a line of its own above the montage, because the panel titles are the evidence the vision model reads.
+`annotate=False` takes the fit statistics off the figure, for a caption that gives them ([The keywords every figure shares](figures.md#the-keywords-every-figure-shares)).
 
 `plot=` writes `plot_for_vlm` to that path and names it on the last line.
 It draws the regions the text names, with their numbers in the panel titles, so the picture confirms the text rather than standing in for it:

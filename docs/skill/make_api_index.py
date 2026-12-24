@@ -195,7 +195,9 @@ SECTIONS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     ),
     (
         "Export and plots",
-        "Files and figures. `rx.format_su` renders a value with its esd as "
+        "Files and figures. Every `plot_*` takes `path`, `style`, `title`, `figsize`, "
+        "`font_size`, `dpi` and `annotate=False` (no text about the result); one of a "
+        "single panel takes `ax=`. `rx.format_su` renders a value with its esd as "
         "`1.2345(12)`; `plot_for_vlm` is the montage §5 allows as a check on a "
         "conclusion already reached from numbers. A file for another program "
         "is written by `api-io.md`'s writers. A picture of the structure is `rx.viz.render_structure`, and of a "
