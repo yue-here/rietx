@@ -1303,7 +1303,8 @@ class PawleyValidation(Base):
     #: for the count.  Written by ``index_pattern``; reported only
     predicted_but_absent_excess_in_window: float | None = None
     #: observed peaks with no calculated reflection nearby — impurity content, or
-    #: a wrong cell.  Layer 0's ``unmatched_obs``.  Compare it between
+    #: a wrong cell.  Layer 0's ``unmatched_obs``, asked for its height alone
+    #: (``build_layer0(stands_clear=False)``).  Compare it between
     #: candidates only: a correct cell reads from 0 to tens on a real pattern.
     #: For a second phase read the candidate's ``unindexed_two_theta``.
     #: ``None`` when the check did not run, as for ``predicted_but_absent``

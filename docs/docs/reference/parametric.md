@@ -46,7 +46,7 @@ Pin the variable at values either side, refit everything else, and read where χ
 decl = rx.Declaration(parametric=equations)
 best = refine_joint(patterns, structure, instruments, plan="mccusker_default",
                     coordinates=coords, variables=variables, declare=decl)
-row = next(p for p in best.parameters if p.path == "vars.Tc")
+row = best.parameter("vars.Tc")
 st = best.statistics
 cut = 4.0 * st.chi2 / (st.n_points - st.n_free_parameters) * st.esd_inflation ** 2
 profile = {}
@@ -394,8 +394,10 @@ The default LM driver holds each pattern's target inside its own `min` and `max`
 A target the answer leaves on a bound is named in the `CONSTRAINT_ACTIVE` finding, as `parametric equation '<name>' (<target> bounds)`.
 Each pattern whose target sits on its bound also gets a `FLOOR_HIT` or `BOUND_HIT` warning, with `where` naming that pattern's `pattern.<h>.` path, as a free parameter on its bound does.
 TRF takes no such constraint, and neither does an `"expression"` equation, which is not linear in its variables.
-There a target can leave its range.
+LM also drops it for a pattern whose target starts out of bounds.
+Then a target can leave its range.
 The fit then finishes and carries `PARAMETRIC_OUT_OF_RANGE`, below.
+[The guide on limits](../guides/limit.md#guide-limit-equation) shows a formula that holds.
 
 ## Fitting a declaration
 
@@ -494,7 +496,7 @@ print(series.summary(deliverable="series", parametric=result))
 
 [`PARAMETRIC_OUT_OF_RANGE`](diagnostics-series.md#parametric_out_of_range) is a warning on `RefinementResult.diagnostics`, one per declaration, when the fitted coefficients put the target outside its own `min` or `max` on some pattern.
 `where` names each such pattern's `pattern.<h>.` path, and `value` counts them.
-It fires under TRF and for an `"expression"` equation, since the default LM driver holds a linear equation's target inside its range.
+It fires under TRF, for an `"expression"` equation, and for a linear one that started outside its range and ended there.
 The result's rows keep the equation's value, and that pattern's model holds the bound the value crossed.
 Do not quote the target there as a measurement.
 Narrow the subset to where the equation holds, lower the polynomial's order, or declare a design basis that stays inside the range.

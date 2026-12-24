@@ -1351,6 +1351,25 @@ merged on 2026-12-24 through #2598. Entry from that merge round, docs only (PR #
   K3, real k, which Mike proposed on 2026-12-17 (#795) to split into its machinery and its ranking.
   M-8 stays unticked until both are in.
 
+### 2026-12-23 — a solve says how far its rival models differ in the channels a fit left out (PR #2546, issue #2542)
+
+A cut can hold the line that decides between two magnetic models. After a solve on a cut
+pattern, a user now reads for each rival how far its calculated pattern is from the leading
+one's, in the channels left out and in those fitted, with the lines that differ most
+(`MagneticTrial.from_leader`). No rank, ΔBIC or verdict moves.
+
+*Measured.* LaMnO₃ at 50 K (BT-1, public), Pnma against Pn′ma′: with the tutorial's deciding
+pair also cut, 32.8–35.0°, the sum is 3427 left out and 723 fitted; with the same width cut
+beside it, 77 and 3898. σ in a cut comes from the fitted channels. With 4° windows hidden on
+five public patterns (two BT-1, two HB-2A, one 11-BM), the median of the file's σ² over that
+rule's was 0.98–1.01.
+
+*Ruled by Mike,* 2026-12-23: the names `RivalDifference` and `ReflectionDifference` stay.
+
+*Left.* No number where no class is eligible to lead, and runner-up propagation vectors are not
+compared. A declared hump, a measured blank's line or a background of only a few counts makes
+the sum too large.
+
 ### 2026-12-23 — round 7 on #1725: an untested position is not called unmagnetised, and the position interval's refit moves (PR #1725)
 
 `solve_magnetic` no longer says a result looks like an unmagnetised pattern when a mixed position

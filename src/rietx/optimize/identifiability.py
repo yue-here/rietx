@@ -62,7 +62,9 @@ SOFT_MODES_K = 3
 #: or drops a mode by its listed loadings, so there the floor decides
 SOFT_MODE_MIN_LOADING = 0.10
 
-#: partner loadings below this magnitude are omitted from an exchange row
+#: partner loadings below this magnitude are omitted from an exchange row.  It
+#: also decides whom the report may name as the partner, and which rows the
+#: summary's cell deliverable prints
 EXCHANGE_MIN_LOADING = 0.05
 
 #: The held-parameter families the scan projects — the aberration and scale

@@ -626,7 +626,7 @@ def _firing_report():
             "exchangeable": True}]},
         "summary": ("3 misfit regions; the top 3 carry 90% of χ².\n"
                     + ARCHIVED_CLAUSE),
-        "suggested_actions": [{"kind": "add_impurity_phase",
+        "suggested_actions": [{"kind": "refine_biso",
                                "confidence": 0.9, "execution": "advice"}],
     }, ARCHIVED_CLAUSE
 
@@ -808,7 +808,7 @@ def test_shim_strips_execution_when_the_condition_says_so(tmp_path,
     monkeypatch.setattr("tests.eval_report_agent.run_refine.run_request", lambda request: stub)
     response = run_episode(edir)
     actions = response["report"]["suggested_actions"]
-    assert actions == [{"kind": "add_impurity_phase", "confidence": 0.9}]
+    assert actions == [{"kind": "refine_biso", "confidence": 0.9}]
 
 
 # ----------------------------------------------------------------------

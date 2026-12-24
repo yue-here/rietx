@@ -620,9 +620,9 @@ scope creep. Each item names what fenced it.
   make next (PICIP, Ritchie et al. 2025, *J. Chem. Inf. Model.* 65, 13226;
   issue #349, filed as v2+ by its author): a `rietx.navigate` subpackage on
   `indexing`'s pattern, the GPL reference implementation a test oracle only.
-  Its three small asks — `PhaseQuantity.element_counts` exported, a
-  weight-fraction covariance, `FitReport.unidentified_phase` — landed with 1942
-  (2026-12-23, PR #1642).
+  Of its asks, `PhaseQuantity.element_counts` and a
+  weight-fraction covariance landed with 1942 (2026-12-23, PR #1642). The
+  third, `FitReport.unidentified_phase`, went (WP-2004).
 - **I/O.** Rietica and XND readers (#196); an RMCProfile export and PDF /
   total-scattering analysis, X-ray and neutron (#192); VESTA import/export
   (#195).

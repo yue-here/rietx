@@ -34,7 +34,7 @@ from ..schemas.structure import Phase
 # Any change a consumer could observe bumps the last component by one, and
 # its note in ``docs/contracts/report-thresholds.md`` says what changed — no
 # classification, no digest (WP-1117).
-THRESHOLDS_VERSION = "1.34"
+THRESHOLDS_VERSION = "1.36"
 
 #: WP-1343 — the ``MAGNETIC_WIDTH_UNMODELLED`` family.  The statistic is the
 #: centre-versus-tails sign split of the *weighted* residual at a phase's
@@ -133,9 +133,6 @@ TEXTURE_DELTA_BIC = 10.0
 #: escape, one model down); ``STRAIN_MIN_REFLECTIONS`` the floor on
 #: intensity-bearing reflections — the effective floor is one more than the
 #: Laue class's pattern count, so a triclinic phase needs sixteen.
-#: ``STRAIN_MAX_GRAM_CONDITION`` is the scale-normalised Gram condition beyond
-#: which the individual patterns are reported unresolved: the headline
-#: "directional by N×" survives that, the per-pattern breakdown does not.
 #: ``STRAIN_WIDTH_SIGMA`` is how many of its own esds a fitted width must stand
 #: from zero before it is named, the number
 #: :data:`~rietx.schemas.plan.PHASE_SUPPORT_SIGMA` asks of a phase's scale.
@@ -144,28 +141,7 @@ TEXTURE_DELTA_BIC = 10.0
 STRAIN_MIN_R2 = 0.5
 STRAIN_MIN_ANISOTROPY = 1.3
 STRAIN_MIN_REFLECTIONS = 6
-STRAIN_MAX_GRAM_CONDITION = 1e3
 STRAIN_WIDTH_SIGMA = 3.0
-
-#: Abstained-branch honesty (WP-1054), measured on the LaB₆ misfit-injection
-#: fixtures (tests/test_fitreport_layers.py), 2026-08-12.
-#: A strong unmatched observed peak with an ``unmatched_calc`` partner within
-#: this window is a *displaced pair* (the model's line beside the observed one),
-#: not an impurity candidate — consulted only when validity-radius failures
-#: exist.  Measured pair distances on the +0.4 % cell state: 0.12–0.82°;
-#: a genuinely foreign line sat 1.05–1.18° from any partner.
-SHIFT_PAIR_WINDOW_DEG = 1.0
-#: An unmatched observed peak within this many (pattern-median) FWHM of a
-#: calculated position is shape/position misfit of that reflection, not a new
-#: line — the broad-peak regime, where the fixed 0.08° matching tolerance is
-#: far smaller than the peak itself.  Measured: residual lobes at 0.1–0.5 FWHM
-#: from their tick on broad data; a genuine impurity at 12–14 FWHM.
-SHIFT_TICK_PROXIMITY_FWHM = 1.0
-#: ``add_impurity_phase`` confidence when *every* strong unmatched peak matches
-#: the position-error evidence — below every impurity call that rests on a
-#: foreign peak (0.4 up), because on that evidence the phase is the less likely
-#: explanation.
-IMPURITY_SHIFT_CAP = 0.3
 
 #: Le Bail gap (WP-1057), the structural-vs-profile triage statistic:
 #: the share of the ratio that the gap's partition may predict it has still to
@@ -243,8 +219,7 @@ class FlankEvidence(Base):
     The data then do not resolve the residual from the peak.  A shape or
     asymmetry misfit, an unmodelled Kα2, a split of the line by lower symmetry,
     a class of lines drawn narrower than it is and a foreign line all look like
-    that, and the evidence here is what separates them (``rietx.help.explain("UnmatchedPeak.flank")``).  Layer 2
-    suggests no impurity phase for such a row.
+    that, and the evidence here is what separates them (``rietx.help.explain("UnmatchedPeak.flank")``).
 
     ``peak_two_theta`` and the four fields after it are ``None`` where no
     drawn peak lies uphill of the residual, and ``on_flank`` is then False.
@@ -295,28 +270,6 @@ class UnmatchedPeak(Base):
     # "unmatched_calc" (the observed curve below the calculated one at a tick)
     kind: str
     flank: FlankEvidence | None = None
-
-
-class UnidentifiedPhase(Base):
-    """Layer 0's impurity evidence as numbers; ``FitReport.unidentified_phase``.
-
-    The counts the ``add_impurity_phase`` action states in its rationale, read
-    from the same computation (``layer2.unidentified_phase``), so a program
-    need not parse the prose.  ``present`` is whether Layer 0 emitted that
-    action at all: some strong unmatched observed peak survives the
-    small-shift region test.  ``n_foreign`` counts those the position-error
-    evidence does not account for; ``n_shift_matched`` counts those it does
-    (they sit near a calculated position or pair with a missing calculated
-    line).  ``present`` with ``n_foreign == 0`` is the capped call, where a
-    wrong cell or zero error is the likelier reading than a new phase.
-    ``strongest_two_theta`` (degrees) is the strongest counted peak, foreign
-    ones first, the position the action names; ``None`` when nothing counted.
-    """
-
-    present: bool
-    n_foreign: int
-    n_shift_matched: int
-    strongest_two_theta: float | None = None
 
 
 class TOFRegion(Base):
@@ -843,11 +796,6 @@ class TextureAnalysis(Base):
     1 is platy or needle, the sense depending on geometry — see
     :mod:`rietx.model.preferred_orientation`.  ``r2`` is the leader's.
     ``n_reflections_used`` counts reflections at one position once.
-    ``caveat``, when set, names evidence elsewhere in the report that can
-    manufacture this signature (currently: strong unmatched observed peaks —
-    un-modelled intensity raises the fitted heights it overlaps, so an
-    impurity can read as texture); a detection carrying a caveat is still a
-    measurement of the residual, but not of the specimen.
     """
 
     phase_index: int
@@ -857,14 +805,14 @@ class TextureAnalysis(Base):
     n_reflections_used: int = 0
     detected: bool = False
     candidates: list[TextureCandidate] = Field(default_factory=list)
-    caveat: str | None = None
 
     @model_validator(mode="before")
     @classmethod
-    def _drop_runner_up(cls, value: Any) -> Any:
-        """Open a report stored while the second axis had two fields here (before
-        WP-2004).  A row of ``candidates`` needs a ΔBIC, which it did not hold."""
-        gone = {"runner_up_axis", "runner_up_r2"}
+    def _drop_removed_fields(cls, value: Any) -> Any:
+        """Open a report stored before WP-2004.  The second axis had two fields
+        here, and a row of ``candidates`` needs a ΔBIC, which they did not hold.
+        ``caveat`` named the impurity suggestion, which is gone."""
+        gone = {"runner_up_axis", "runner_up_r2", "caveat"}
         if isinstance(value, dict) and gone & value.keys():
             value = {k: v for k, v in value.items() if k not in gone}
         return value
@@ -924,9 +872,9 @@ class StrainAnalysis(Base):
     reflection buys (WP-2004).  ``settled`` is False when one of those fits
     ran out of steps, and ``detected`` is then False whatever the numbers say;
     ``None`` where nothing was read.  ``n_patterns`` is the Laue class's number of
-    independent S_HKL, and ``separable`` says whether those patterns are
-    individually resolved over the sampled reflections: when it is False the
-    ratio and the directions still stand but the per-pattern breakdown does
+    independent S_HKL.  ``gram_condition`` is the scale-normalised condition
+    number of those patterns over the sampled reflections: where it is large
+    the ratio and the directions still stand but the per-pattern breakdown does
     not, so refine the block and read the fit, do not quote coefficients.
     """
 
@@ -939,11 +887,19 @@ class StrainAnalysis(Base):
     narrowest_over_esd: float | None = None
     n_patterns: int = 0
     gram_condition: float | None = None
-    separable: bool = False
     detected: bool = False
     instrument_y_included: bool | None = None
     instrument_y_refined: bool | None = None
     settled: bool | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _drop_separable(cls, value: Any) -> Any:
+        """Open a report stored while the verdict had a field here (before
+        WP-2004).  ``gram_condition``, the number it read, stays."""
+        if isinstance(value, dict) and "separable" in value:
+            value = {k: v for k, v in value.items() if k != "separable"}
+        return value
 
 
 # ----------------------------------------------------------------------
@@ -965,20 +921,21 @@ ActionKind = Literal[
     "refine_biso",
     "refine_preferred_orientation",
     "refine_scale",
-    "add_impurity_phase",
     "increase_background_flexibility",
-    "reindex_or_recheck_cell",
 ]
 
 #: Kinds a stored report may name and no build emits any more (WP-2004,
 #: WP-2005).  Opening the report drops the suggestion: the numbers behind it
 #: are fields of the same document.
-_REMOVED_KINDS = frozenset({"collect_better_data",
-                            "decrease_background_flexibility"})
+_REMOVED_KINDS = frozenset({"add_impurity_phase",
+                            "collect_better_data",
+                            "decrease_background_flexibility",
+                            "reindex_or_recheck_cell"})
 
 
 def _drop_removed_kinds(value: Any, field: str) -> Any:
-    """``value`` with the suggestions of a removed kind left out of ``field``.
+    """``value`` with the suggestions of a removed kind left out of ``field``,
+    and out of the ``alternatives`` of the suggestions that stay.
 
     An ``abstained_kind`` of ``resolution_limited`` reads ``unreadable``, the
     kind such a layer has had since WP-2004; ``regions`` says which check failed.
@@ -988,18 +945,24 @@ def _drop_removed_kinds(value: Any, field: str) -> Any:
     rows = value.get(field) if isinstance(value, dict) else None
     if not isinstance(rows, list):
         return value
-    kept = [a for a in rows
-            if not (isinstance(a, dict) and a.get("kind") in _REMOVED_KINDS)]
-    return value if len(kept) == len(rows) else {**value, field: kept}
+    kept = []
+    for a in rows:
+        if isinstance(a, dict):
+            if a.get("kind") in _REMOVED_KINDS:
+                continue
+            others = a.get("alternatives")
+            if isinstance(others, list) and _REMOVED_KINDS.intersection(others):
+                a = {**a, "alternatives": [k for k in others
+                                           if k not in _REMOVED_KINDS]}
+        kept.append(a)
+    return {**value, field: kept}
 
 
 #: How a kind is carried out.  ``stage`` — one ``run_stage`` over the action's
-#: globs.  ``index`` — a long-running search, not a stage, and the only kind
-#: whose availability is a build feature.  ``advice`` — no verb; the note says
-#: what to do instead.  The kind→``How`` mapping lives in ``report/apply.py``
+#: globs.  ``advice`` — no verb; the note says what to do instead.  The kind→``How`` mapping lives in ``report/apply.py``
 #: (``RECIPES``, the one authority); this module only names the vocabulary so
 #: :class:`SuggestedAction` can carry it typed.
-How = Literal["stage", "index", "advice"]
+How = Literal["stage", "advice"]
 
 
 class SuggestedAction(Base):
@@ -1660,9 +1623,9 @@ class StageReport(Base):
     #: suggestions the strategy veto marked inactive — what the plan you are
     #: running already covers
     n_actions_vetoed: int = 0
-    #: Layer-0 peak accounting: observed peaks no tick explains (the impurity
-    #: signature) and lines the observed curve falls below.  Counts,
-    #: not positions — ``actions[].two_theta_range`` carries the where
+    #: Layer-0 peak accounting: observed peaks no tick explains and lines the
+    #: observed curve falls below.  Counts, not positions, which
+    #: :attr:`FitReport.unmatched` lists
     n_unmatched_obs: int = 0
     n_unmatched_calc: int = 0
     #: ``lebail_gap.ratio`` — structural-vs-profile triage (None outside
@@ -1917,11 +1880,6 @@ class FitReport(Base):
     #: channels to read residuals from — its carrier-derived fields are
     #: individually None when the fit did not measure them.
     identifiability: IdentifiabilityEvidence | None = None
-    #: the impurity evidence behind ``add_impurity_phase`` as numbers, written
-    #: by ``build_report`` from ``layer2.unidentified_phase`` (the computation
-    #: ``layer0_actions`` reads).  None when that pass did not run (no
-    #: compiled model supplied), never "no unidentified phase"
-    unidentified_phase: UnidentifiedPhase | None = None
     summary: str = ""
 
     # -- Layer 1

@@ -1009,6 +1009,11 @@ def test_a_stage_that_frees_every_cell_says_it_declined_lambda(cu_mixture):
     # every cell moves, so there is no fixed cell to explain
     assert "Phase " not in found[0].message
     assert "HOLD_BLOCKED_PLAN" not in {d.code for d in result.diagnostics}
+    # asked for its row, the result gives that reason, not a hold of the caller's
+    with pytest.raises(KeyError) as no_row:
+        result.parameter(WL)
+    assert "WAVELENGTH_NOT_FREED" in str(no_row.value)
+    assert "set to stay fixed" not in str(no_row.value)
 
 
 def test_a_held_but_unseen_standard_is_flagged_not_trusted():

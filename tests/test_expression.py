@@ -255,6 +255,16 @@ def test_random_trees_round_trip_and_match_complex_step():
     assert checked > 300
 
 
+@pytest.mark.parametrize("text, path", [
+    ("2*phases.0.cell.a", "phases.0.cell.a"), ("phases.*.scale + 1", "phases.*.scale"),
+    ("vars.q", "vars.q"), ("a.5", None), ("a.5*b.c", "b.c"), ("a*b.c", "b.c")])
+def test_a_dotted_path_is_named_and_a_missing_operator_is_not_one(text, path):
+    with pytest.raises(ExpressionError) as err:
+        parse(text)
+    assert err.value.dot_path == path
+    assert err.value.code == ("syntax" if path else "implied_multiplication")
+
+
 @pytest.mark.parametrize("x", [0.0, 1e-8, -1e-8, 0.05, 0.0999, 0.1, 0.5, 3.0, 9.99,
                                10.0, 25.0, -12.0])
 def test_debye_derivative_matches_complex_step(x):

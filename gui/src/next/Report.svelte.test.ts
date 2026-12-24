@@ -96,7 +96,7 @@ describe("the Report tab", () => {
     expect(text(document.body)).toContain("Texture: phase 2, axis not settled, R² 0.94");
   });
   it("prints a width ratio only where the report quotes one", async () => {
-    const row = { detected: true, separable: true };
+    const row = { detected: true };
     report.mockResolvedValueOnce({ apply: APPLY, report: { ...REPORT, strain: [
       { ...row, phase_index: 0, anisotropy: 3.41, broadest_hkl: [0, 0, 2] },
       { ...row, phase_index: 1, anisotropy: null, broadest_hkl: [0, 4, 0] }] } } as any);

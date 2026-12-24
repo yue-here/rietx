@@ -313,8 +313,8 @@ in fp32. Three properties set that asymmetry.
 
 The FitReport reads the converged state in three layers. Layer 0 is model-free:
 cumulative-χ² breakpoints localise where misfit lives {cite}`david2004`, and
-unindexed peaks are flagged against the tick positions of every emission line
-(an impurity must clear {{ IMPURITY_SIGMA }}σ). Layer 1 attributes per-region
+unindexed peaks are listed against the tick positions of every emission line.
+Layer 1 attributes per-region
 misfit to profile shape derivatives. Each region passes four gates: local-χ²
 significance, a local R² showing the shape basis explains the region's misfit,
 resolvability on the scale-normalised Gram, and a validity radius. A global

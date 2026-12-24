@@ -65,6 +65,7 @@ from .. import _about, _writer, runs
 from ..capabilities import capabilities as _capabilities
 from ..crystallography.neutron import b_coh
 from ..crystallography.scattering import normalize_species
+from ..crystallography.twins import carry_constraints, numbering_moves
 from ..help import help_registry as _help_registry
 from ..history.events import EventStream
 from ..history.tree import INSTRUMENT_FILE_NOTE, STRUCTURE_FILE_NOTE, FilesRead, model_read_from
@@ -2160,12 +2161,33 @@ class GuiSession:
                 break
             node = run[k]
             if (node.action.name != stage.name
-                    or list(node.action.turn_on) != list(stage.turn_on)
-                    or list(node.action.turn_off) != list(stage.turn_off)):
+                    or not cls._same_globs(tree, run[0], node, stage)):
                 break
             stats = node.metrics.statistics
             out[k] = None if stats is None else float(stats.rwp)
         return out
+
+    @staticmethod
+    def _same_globs(tree, first, node, stage) -> bool:
+        """Whether ``node`` records ``stage``'s frees and fixes.
+
+        A node names a site's coordinate freedoms as the state it acted on
+        numbers them, and the plan as the state the run began from does.  So a
+        site an earlier stage moved onto a special position is read through
+        that renumbering before the two are called different (WP-2418).
+        """
+        recorded = list(node.action.turn_on), list(node.action.turn_off)
+        if recorded == (list(stage.turn_on), list(stage.turn_off)):
+            return True
+        if not (first.parents and node.parents):
+            return False
+        began, acted_on = (tree[n.parents[0]].state for n in (first, node))
+        moves = numbering_moves(began.structure, acted_on.structure)
+        if not moves:
+            return False
+        fixes, _, frees, _ = carry_constraints(
+            moves, holds=stage.turn_off, free_paths=stage.turn_on)
+        return recorded == (frees, fixes)
 
     # ------------------------------------------------------------------
     # the text document (WP-1009)
@@ -5244,14 +5266,13 @@ class GuiSession:
         must not be two answers.
         """
         report = self._report_object(plan)
-        # both hoisted: ``_held`` rebuilds a ParameterTable and ``_indexing`` probes
-        # every optional dependency's import, and a report carries a dozen actions
-        held, indexing = self._held(), _indexing()
+        # hoisted: ``_held`` rebuilds a ParameterTable, and a report carries a
+        # dozen actions
+        held = self._held()
         # the stored plan, whose two settings an applied stage runs at
         stored = self._need_project().doc.plan
         return {"report": report.model_dump(mode="json"),
-                "apply": [describe_action(a, held=held, indexing=indexing,
-                                          plan=stored)
+                "apply": [describe_action(a, held=held, plan=stored)
                           for a in report.suggested_actions]}
 
     def _held(self) -> dict[str, str]:
@@ -5295,7 +5316,7 @@ class GuiSession:
         kind = _need(body, "kind")
         report = self._report_object(body.get("plan"))
         action = _pick_action(report, kind, body.get("paths"))
-        why = refusal(action, held=self._held(), indexing=_indexing())
+        why = refusal(action, held=self._held())
         if why:
             raise GuiError(
                 f"{kind} cannot be applied here: {why}", code="ACTION_NOT_APPLICABLE",
@@ -6985,16 +7006,6 @@ def _locate(message: str, text: str) -> dict:
                 return {"line": n, "message": message, "where": path,
                         "text": line.rstrip()}
     return {"line": 0, "message": message, "where": "", "text": ""}
-
-
-def _indexing() -> bool:
-    """Whether this build has an indexing engine — a *derived* predicate.
-
-    Read through ``capabilities()`` rather than by importing ``index``, so the one
-    action whose availability is a build feature turns on by itself when WP-1024
-    lands and nothing here has to be edited (WP-1007's rule).
-    """
-    return bool(_capabilities().features.get("indexing"))
 
 
 def _pick_action(report, kind: str, paths: Any = None):

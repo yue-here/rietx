@@ -1574,6 +1574,63 @@ def test_a_pks_of_numeric_rows_is_a_scan_from_its_eighth(tmp_path, rows, opens):
             rx.read_pattern(p)
 
 
+def _said_a_peak_list(path):
+    found: list = []
+    rx.read_pattern(path, diagnostics=found)
+    return [d for d in found if d.code == "PATTERN_MAY_BE_PEAK_LIST"]
+
+
+#: A cubic cell's first lines, a = 4.05 Å at Cu Kα1, printed to two decimals.
+_CUBIC_LINES = (38.47, 44.72, 65.10, 78.23, 82.43, 99.08, 112.05, 116.57, 137.46)
+
+
+@pytest.mark.parametrize("suffix", [".pks", ".udi"])
+def test_a_bare_peak_list_that_opens_as_a_scan_is_named(tmp_path, suffix):
+    """Nine reflections as plain numbers: enough rows to open, and nothing in the
+    file but the spacing says it is not a scan."""
+    p = tmp_path / f"cubic{suffix}"
+    p.write_text("".join(f"{t:.2f} {1000 // (i + 1)}\n"
+                         for i, t in enumerate(_CUBIC_LINES)), encoding="utf-8")
+    [d] = _said_a_peak_list(p)
+    assert d.level == "warning" and d.where == ["two_theta"]
+    assert d.value == pytest.approx(137.46 - 116.57)
+    assert "index_pattern" in d.suggestion
+    # the same rows under a scan's own suffix are not doubted: no name says so
+    q = tmp_path / "cubic.xy"
+    q.write_bytes(p.read_bytes())
+    assert _said_a_peak_list(q) == []
+
+
+@pytest.mark.parametrize("step, fmt", [
+    (0.02, "{:.2f}"),
+    (0.013, "{:.2f}"),        # a step finer than its printing: 0.01 and 0.02 alternate
+    (0.0131303, "{:.4f}"),    # a PIXcel step
+    (0.02, "{:.10f}"),        # single precision, printed past what it holds
+    (0.02, "{:g}"),
+])
+def test_a_scan_named_pks_is_not_called_a_peak_list(tmp_path, step, fmt):
+    x = np.float32(10.0) + np.arange(4000, dtype=np.float32) * np.float32(step)
+    p = tmp_path / "scan.pks"
+    rows, last = [], None
+    for i, v in enumerate(x):
+        text = fmt.format(float(v))
+        if text != last:                  # a repeat is another check's business
+            rows.append(f"{text} {500 + i % 7}\n")
+        last = text
+    p.write_text("".join(rows), encoding="utf-8")
+    assert _said_a_peak_list(p) == []
+
+
+def test_the_even_step_bound_is_two_units_of_the_last_place():
+    """A position is off by half a unit, a step by one, two steps by two."""
+    from rietx.io.formats.peaklist import uneven_steps
+
+    assert not uneven_steps(np.array([10.0, 10.02, 10.06]))   # 0.02 against 0.04
+    assert uneven_steps(np.array([10.0, 10.02, 10.07]))       # 0.02 against 0.05
+    assert uneven_steps(np.array([10.0, 20.0, 40.0]))         # whole tens, printed to 1
+    assert not uneven_steps(np.array([10.0, 11.3]))           # one step differs from nothing
+
+
 # ---------------------------------------------------------- total scattering
 #: Synthetic files in the header shapes of the three writers (issue #1240).
 #: Numbers are made up; the shapes are the writers' own output layouts, and
