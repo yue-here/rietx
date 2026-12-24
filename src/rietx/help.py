@@ -5623,9 +5623,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "The structure declares restraints, and this fit left them out. A restraint "
             "acts where the peak intensities are calculated from the structure. Le Bail and "
-            "Pawley refine the intensities instead and hold the atoms, so these rows had "
-            "nothing to act on and the answer is the same without them. A Rietveld fit of "
-            "the same structure applies them."
+            "Pawley refine the intensities instead and hold the atoms. No row left out here "
+            "names a parameter this fit moved. A Rietveld fit of the same structure applies "
+            "them."
         ),
     ),
     "RESTRAINT_ON_REFINED_PATH_NOT_APPLIED": HelpEntry(
@@ -5634,8 +5634,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "The structure declares a restraint on a parameter such as a cell edge or a "
             "width, and this fit refined that parameter with no restraint on it. Le Bail and "
             "Pawley fits leave out every declared restraint. Do not quote the value as "
-            "restrained. Fit in Rietveld mode to apply the row, or hold the parameter at the "
-            "value you know."
+            "restrained. Fit in Rietveld mode, with the phase's intensities calculated from its "
+            "structure, to apply the row, or hold the parameter at the value you know."
         ),
     ),
     "RESTRAINT_BODY_CONTACTS_UNCHECKED": HelpEntry(

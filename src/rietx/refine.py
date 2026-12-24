@@ -14947,16 +14947,15 @@ def _answer_diagnostics(model: CompiledModel, table: ParameterTable,
         out += _restraint_pairs_stale_diagnostics(structure, since)
         out += _body_contacts_unchecked_diagnostics(structure, since)
     out += _restraints_not_applied_diagnostics(
-        structure, model.mode, _moved_paths(table, stages))
+        structure, model.mode, _moved_paths(table, (p for s in stages for p in s.freed)))
     return out
 
 
-def _moved_paths(table: ParameterTable, stages: list[StageResult]) -> set[str]:
-    """Every path a stage of this run could move, its ties and variables' too:
-    what is free now, and what an earlier stage freed and a later one fixed."""
+def _moved_paths(table: ParameterTable, freed: Iterable[str]) -> set[str]:
+    """Every path a run could move, its ties and variables' too: what is free
+    now, and what a stage ``freed`` and a later one fixed again."""
     reach = table.entry_reach()
-    return set(table.moving_paths).union(
-        *(reach.get(p, [p]) for s in stages for p in s.freed))
+    return set(table.moving_paths).union(*(reach.get(p, [p]) for p in freed))
 
 
 def _restraints_not_applied_diagnostics(structure: Structure, mode: Mode,
@@ -14977,7 +14976,7 @@ def _restraints_not_applied_diagnostics(structure: Structure, mode: Mode,
     holds nothing in any mode and is left out.
     """
     dropped: list[tuple[str, int]] = []
-    named: dict[str, list[str]] = {}
+    unheld: dict[str, list[str]] = {}
     lists = [(f"phases.{ip}.restraints", phase.restraints) for ip, (phase, pm)
              in enumerate(zip(structure.phases, phase_modes(structure, mode), strict=True))
              if pm in ("lebail", "pawley")]
@@ -14994,7 +14993,7 @@ def _restraints_not_applied_diagnostics(structure: Structure, mode: Mode,
                      if isinstance(r, ExpressionRestraint) else [])
             hit = sorted(set(names) & set(moved))
             if hit:
-                named[f"{path}.{k}"] = hit
+                unheld[f"{path}.{k}"] = hit
     if not dropped:
         return []
     total = sum(n for _, n in dropped)
@@ -15003,19 +15002,21 @@ def _restraints_not_applied_diagnostics(structure: Structure, mode: Mode,
     message = (f"{total} declared restraint {rows} did not act on this fit: {said}. A "
                "restraint acts only where the intensities are calculated from the "
                "structure, and Le Bail and Pawley refine them instead.")
-    if not named:
+    if not unheld:
         return [Diagnostic(
             level="info", code="RESTRAINTS_NOT_APPLIED",
             where=[path for path, _ in dropped], value=float(total), message=message)]
-    paths = sorted({p for hit in named.values() for p in hit})
+    paths = sorted({p for hit in unheld.values() for p in hit})
     return [Diagnostic(
         level="warning", code="RESTRAINT_ON_REFINED_PATH_NOT_APPLIED",
-        where=[*named, *paths], value=float(total),
+        where=[*unheld, *paths], value=float(total),
         message=(message + " " + "; ".join(
-            f"{row} names {', '.join(hit)}" for row, hit in named.items())
+            f"{row} names {', '.join(hit)}" for row, hit in unheld.items())
             + ", which this fit refined without it."),
-        suggestion=("Fit in mode='rietveld' to apply the rows, or hold the named "
-                    "parameters at the values you know (Refinement.hold)."))]
+        suggestion=("Fit with every phase's intensities calculated from its structure "
+                    "(mode='rietveld', Phase.intensities='structure') to apply the rows, "
+                    "or hold the named parameters at the values you know "
+                    "(Refinement.hold)."))]
 
 
 #: A Le Bail pass that lowers Rwp by no more than this fraction, or raises it by

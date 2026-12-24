@@ -67,11 +67,15 @@ def test_a_joint_fit_names_them_once(pattern):
     structure, ins, data = pattern
     structure = structure.model_copy(deep=True)
     structure.phases[0].restraints = [EDGE]
-    result = rx.refine_joint([data, data], structure, [ins, ins.model_copy(deep=True)],
-                             mode="pawley", plan=_plan("instrument.background.*", CELL))
-    [d] = _found(result)
-    assert (d.level, d.where) == ("warning", ["phases.0.restraints.0", CELL])
-    assert not any(_found(p) for p in result.patterns)
+    # a cell a later stage fixes again was refined all the same
+    stages = [rx.Stage("cell", ["instrument.background.*", CELL]),
+              rx.Stage("fixed", ["instrument.background.*"], turn_off=[CELL])]
+    for plan in (_plan("instrument.background.*", CELL), rx.RefinementPlan(stages=stages)):
+        result = rx.refine_joint([data, data], structure, [ins, ins.model_copy(deep=True)],
+                                 mode="pawley", plan=plan)
+        [d] = _found(result)
+        assert (d.level, d.where) == ("warning", ["phases.0.restraints.0", CELL])
+        assert not any(_found(p) for p in result.patterns)
 
 
 def test_a_rietveld_fit_applies_them_and_says_nothing(pattern):

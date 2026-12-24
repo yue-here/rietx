@@ -173,6 +173,7 @@ from .refine import (
     _low_angle_residual,
     _max_iter_diagnostics,
     _merge_unresolved,
+    _moved_paths,
     _multiplicity_kept_diagnostics,
     _names_entries,
     _non_finite_diagnostic,
@@ -3688,8 +3689,10 @@ class JointRefinement:
                              self.mtable.structures[0], stale_since),
                          *_restraints_not_applied_diagnostics(
                              self.mtable.structures[0], mode,
-                             set().union(*(t.moving_paths for t in
-                                           self.mtable.tables)))]
+                             set().union(*(_moved_paths(t, (
+                                 p.removeprefix(f"pattern.{h}.")
+                                 for s in stage_results for p in s.freed))
+                                 for h, t in enumerate(self.mtable.tables))))]
         # an intensity model reads the screen alone (``_joint_answer_significance``
         # returns it unmeasured), so the result does not call it decided, the
         # single fit's rule (``StageResult.significance``)

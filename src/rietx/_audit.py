@@ -3950,7 +3950,7 @@ ROWS: tuple[Row, ...] = (
                   "current value, moves no value and gates nothing (WP-1942)"),
         scope=("qpa",)),
     Row("RESTRAINTS_NOT_APPLIED", "code", tier=1, ambiguity=1, response="info",
-        responds=("nothing for this fit: every row left out names only parameters it held; a "
+        responds=("nothing for this fit: no row left out names a parameter it moved; a "
                   "Rietveld fit of the same structure applies them"),
         evidence=("arithmetic: compile_model builds a restraint row only for a phase fitted "
                   "from its structure, and Structure.restraints only in a Rietveld fit, so the "
@@ -3958,8 +3958,8 @@ ROWS: tuple[Row, ...] = (
                   "gates nothing (WP-2005)")),
     Row("RESTRAINT_ON_REFINED_PATH_NOT_APPLIED", "code", tier=1, ambiguity=1,
         response="warning",
-        responds=("before quoting the cell or width the row names as restrained, refit in "
-                  "mode='rietveld' or hold it at the value you know"),
+        responds=("before quoting the cell or width the row names as restrained, refit with the "
+                  "intensities calculated from the structure, or hold it at the value you know"),
         evidence=("arithmetic: RESTRAINTS_NOT_APPLIED's fact, where a value, linear or "
                   "expression row left out names a path the run could move "
                   "(ParameterTable.moving_paths over its stages), so the declared row would "
@@ -4461,7 +4461,8 @@ ROWS: tuple[Row, ...] = (
                   "(two new families and a second cpd-1a start); read on every stage at 1x it "
                   "reports cpd-1a alone, whose profile stage loses 43 times its fraction; under "
                   "the schedule before WP-2045 the chain no longer runs away (cpd-1b's warm fit "
-                  "ends at axial_sl 0.0010, 554 in November); in November only: LaB6 +1 % loses "
+                  "ends at axial_sl 0.0010, 554 in November), so no real fit named here fires the "
+                  "shipped rule on this tree; in November only: LaB6 +1 % loses "
                   "its scale in its first stage and "
                   "records no loss at all; at 0.5x on every stage it also reports every cpd-1a and "
                   "LaB6 protocol fit, which reach their answers (profile stages at 0.66x and "
@@ -5444,8 +5445,9 @@ ROWS: tuple[Row, ...] = (
                   "on it one property of every file read as rows of 1 of N; WP-2373). It replaces SEQUENTIAL_PERSISTENT_FINDING, whose "
                   "half cut and five-pattern minimum had no measurement behind them and kept "
                   "planted's FLOOR_HIT, 63 of 248, silent. The summary prints one line naming "
-                  "three rows, the worst level first and the largest count within a level, and the "
-                  "field; the reading is its help entry "
+                  "three rows and the field, the worst level first and the largest count within a "
+                  "level (since 2026-12-24, settled by Claude under generality.md's Attention "
+                  "rule; C6 ruled the top counts); the reading is its help entry "
                   "(2003-batch/batch.md, C6, ruled by the maintainer 2026-11-03)")),
     Row("rietx.schemas.sequential.SeriesResult.direction_gaps", "action", tier=1, ambiguity=3,
         evidence=("arithmetic: under direction='both', every path's forward-minus-backward value "
@@ -5674,8 +5676,10 @@ ROWS: tuple[Row, ...] = (
                   "Kα2/Kα1 weight at KA2_RATIO; since 2026-12-24 a goniometer radius at "
                   "BRAGG_BRENTANO_RADIUS_MM where the fit has a specimen displacement, the one "
                   "number that rests on it: at 150 mm the displacement read 150/217.5 of its "
-                  "value and the cell and Rwp the same, WP-2369), read off the table's held "
-                  "entries, so a refined value is never listed (WP-2015). A wrong K moved a refined Biso by 12 sigma "
+                  "value and the cell and Rwp the same, WP-2369; B9's recommendation has the "
+                  "result record the radius too, 2002-batch/batch.md, and the grounds here name "
+                  "the first three facts alone), read off the table's held entries and the "
+                  "radius off the model, so a refined value is never listed (WP-2015). A wrong K moved a refined Biso by 12 sigma "
                   "at near-unchanged Rwp (WP-1311 item 2); the 0.99 is one facility's "
                   "(APS 11-BM). Read off values, so a caller who typed the same number is "
                   "listed too, which the field's docstring says"),
@@ -12412,7 +12416,8 @@ ROWS: tuple[Row, ...] = (
                   "15.6 on fluorite's lor_strain, the width twin hold's cost (WP-2002, a strict "
                   "xfail); without the closing stage (closing_window_tol=None) 0.150 on FAP, "
                   "0.008 on NAC, 0.184 on LaB6 and 14.8 on cpd-1a, past a 1e-12 "
-                  "noise floor of 2e-6, so start-dependent without it on FAP and LaB6 (WP-2017 "
+                  "noise floor of 2e-6, so start-dependent without it on FAP and LaB6, and on "
+                  "cpd-1a behind it too, which the grounds do not say (WP-2017 "
                   "group M, 2026-11-16, re-run 2026-12-23, Linux x86_64, "
                   "docs/wp/2017-batch/remeasured_20261223.md; the grounds quote November); the "
                   "Atom.biso default, also read by "
@@ -15208,7 +15213,7 @@ ROWS: tuple[Row, ...] = (
     Row("LINEAR_RESTRAINT_STALE.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence="arithmetic: names the two remedies (rebuild the row from the refined occupancies, or hold them) and picks neither"),
     Row("RESTRAINT_ON_REFINED_PATH_NOT_APPLIED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
-        evidence=("arithmetic: names the two calls that hold the value in force (a Rietveld fit, "
+        evidence=("arithmetic: names the two ways to hold the value (a fit from the structure, "
                   "which builds the row, or a hold) and picks neither")),
     Row("RESTRAINT_BODY_CONTACTS_UNCHECKED.suggestion", "suggestion", tier=1, ambiguity=1,
         value=1,
