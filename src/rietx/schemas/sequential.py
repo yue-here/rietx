@@ -150,14 +150,19 @@ class BodyOrientation(Base):
     #: none to a finite esd.
     covariance: list[list[float]] | None = None
     #: the :attr:`SeriesEntry.index` the turn is measured from: the first
-    #: accepted pattern of this chain in series order (a quarantined pattern
-    #: is never one).  ``None`` where the chain accepted none.
+    #: accepted pattern of this chain in series order whose
+    #: :attr:`covariance` is not ``None`` (a quarantined pattern is never
+    #: one), or the first accepted where the chain has no such pattern.
+    #: ``None`` where the chain accepted none.
     reference: int | None = None
     #: the angle (degrees) of the smallest rotation taking the reference
     #: pattern's orientation to this one, |Log(R·R_refᵀ)|: unsigned, and with
     #: no axis, so a body that turns out and back reads a rise and a fall.  For a linear body
     #: the angle between the two lines, since a turn about its own line moves
-    #: no atom.  0.0 on the reference.  ``None`` where :attr:`reference` is.
+    #: no atom.  0.0 on the reference.  ``None`` where :attr:`reference` is,
+    #: and where this pattern did not measure an orientation its reference
+    #: did (its phase is absent, say): the quaternion is then the start
+    #: model's or a neighbour's, carried.
     turn: float | None = None
     #: its esd (degrees): √(uᵀΣu + uᵀΣ_ref u), u the turn's unit axis and Σ,
     #: Σ_ref the two patterns' :attr:`covariance` (two fits of two patterns,
@@ -256,7 +261,7 @@ class SeriesEntry(Base):
     #: Each rigid body's orientation on **this pattern** (WP-1811), one
     #: :class:`BodyOrientation` per body in ``Phase.rigid_bodies`` order,
     #: phase by phase: the quaternion kept continuous along the chain, the
-    #: turn from the chain's first accepted pattern with its esd, and each
+    #: turn from the chain's first accepted pattern to measure it, and each
     #: torsion's angle.  The body's ``…rotation.k`` and ``…twist`` rows in
     #: :attr:`parameters` are increments a commit zeroes and read 0.0 here,
     #: so this is where the orientation along a series is read.  Empty on a

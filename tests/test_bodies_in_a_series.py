@@ -25,7 +25,12 @@ import numpy as np
 import pytest
 
 from rietx.crystallography import rotation
-from rietx.crystallography.bodies import add_body, body_line, body_rotations
+from rietx.crystallography.bodies import (
+    add_body,
+    body_line,
+    body_rotations,
+    place_body_atoms,
+)
 from rietx.schemas.common import Parameter
 from rietx.schemas.results import RefinedParameter
 from rietx.schemas.sequential import (
@@ -34,7 +39,7 @@ from rietx.schemas.sequential import (
     SeriesResult,
     TorsionAngle,
 )
-from rietx.schemas.structure import AnisoU, Atom, BodyTorsion, Phase, ZLine
+from rietx.schemas.structure import AnisoU, Atom, BodyTorsion, Cell, Phase, ZLine
 from rietx.sequential import (
     SequentialRefinement,
     _body_elements,
@@ -562,3 +567,72 @@ def test_a_body_gap_path_is_refused_as_a_trajectory_with_its_reader(row):
     for read in (series.trajectory, series.resolve_trajectory):
         with pytest.raises(KeyError, match=r"SeriesEntry\.bodies.*body_trajectory"):
             read(f"{BODY}.{row}")
+
+
+# ------------------------------------------- an orientation nothing measured
+def _with_a_second_phase(q, *, body_scale=None, **kw):
+    s = body_structure(q, **kw)
+    s.phases.append(Phase(
+        name="cubic", space_group="P m -3 m",
+        cell=Cell(**{k: Parameter(value=v) for k, v in zip(
+            ("a", "b", "c", "alpha", "beta", "gamma"), (4.1,) * 3 + (90.0,) * 3,
+            strict=True)}),
+        atoms=[Atom(label="Cs", species="Cs", x=Parameter(value=0.0),
+                    y=Parameter(value=0.0), z=Parameter(value=0.0))],
+        scale=Parameter(value=3e-3, min=0.0, transform="softplus")))
+    if body_scale is not None:
+        s.phases[0].scale.value = body_scale
+    return s
+
+
+def test_a_pattern_without_the_bodys_phase_measures_no_turn():
+    """The body's phase appears on pattern 1 and never turns; the start model
+    is 5° off.  Pattern 0 holds the start model's orientation, so measuring
+    from it gave the body the start model's 5° as a turn on every later
+    pattern.  The reference is pattern 1, pattern 0 has no turn and no gap
+    row, and the turn after the onset is none within its esd."""
+    patterns = [synthesize(_with_a_second_phase(Q_TRUE, body_scale=scale), seed=10 + k)
+                for k, scale in enumerate((0.0, None, None))]
+    start = _with_a_second_phase(_turned(Q_TRUE, 5.0, (1, 0, 0)), origin=(0.312, 0.42, 0.27))
+    result = SequentialRefinement(start, INS).fit(patterns, plan=PLAN, direction="both")
+    for chain in (result, result.backward):
+        rows = [e.body() for e in chain.entries]
+        assert rows[0].covariance is None and rows[1].covariance is not None
+        assert [r.reference for r in rows] == [1, 1, 1]
+        assert rows[0].turn is None and rows[0].turn_esd is None
+        assert rows[1].turn == 0.0
+        assert rows[2].turn < 3.0 * rows[2].turn_esd
+        assert chain.body_trajectory().positions == [1, 2]
+    assert [g.index for g in result.direction_gaps
+            if g.path == f"{BODY}.orientation"].count(0) == 0
+    assert {g.index for g in result.direction_gaps
+            if g.path == f"{BODY}.orientation"} == {1, 2}
+
+
+def test_an_occupancy_a_hook_sets_is_the_one_an_element_compares():
+    """The declared ring is all carbon at occupancy 1; ``prepare`` sets one
+    ring atom to 0.3, which no fit refines.  The hook also starts the backward
+    chain half a turn about the C–Br line away, in the false minimum with the
+    0.3 on the wrong side.  Read off the declared values the half turn swapped
+    the two atoms and the chains agreed; they are half a turn apart."""
+    def emptied(s):
+        s.phases[0].atoms[1].occ.value = 0.3
+        return s
+    r = np.asarray(rotation.matrix_from_quaternion(np.asarray(Q_TRUE)))
+    walked: list[int] = []
+
+    def prepare(index, data, structure, instrument):
+        emptied(structure)
+        walked.append(index)
+        if walked[-2:] == [1, 1]:           # the backward chain's first pattern
+            structure.phases[0].rigid_bodies[0].orientation = tuple(
+                float(v) for v in _turned(Q_TRUE, 180.0, r @ [1.0, 0.0, 0.0]))
+            structure.phases[0] = place_body_atoms(structure.phases[0])
+    patterns = [synthesize(emptied(body_structure(Q_TRUE)), seed=5 + k) for k in range(2)]
+    result = SequentialRefinement(body_structure(_turned(Q_TRUE, 1.0, (1, 0, 0))), INS).fit(
+        patterns, plan=PLAN, prepare=prepare, direction="both")
+    assert result.backward.entries[1].statistics.rwp > 3 * result.entries[1].statistics.rwp
+    gaps = [g for g in result.direction_gaps if g.path == f"{BODY}.orientation"]
+    assert len(gaps) == 2, walked
+    for g in gaps:
+        assert g.gap > 170.0 and g.element == (1.0, 0.0, 0.0, 0.0), walked

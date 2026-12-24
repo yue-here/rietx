@@ -486,8 +486,8 @@ Read the orientation from `SeriesEntry.bodies`.
 | Member | Holds |
 |---|---|
 | `BodyOrientation.quaternion` | the orientation (w, x, y, z), its sign kept continuous with the previous accepted pattern's |
-| `BodyOrientation.reference` | the index of the chain's first accepted pattern, where the turn is 0 |
-| `BodyOrientation.turn` | the smallest angle in degrees from the reference's orientation to this one, unsigned; between the two lines for a linear body |
+| `BodyOrientation.reference` | the index of the chain's first accepted pattern that measured the orientation, where the turn is 0 |
+| `BodyOrientation.turn` | the smallest angle in degrees from the reference's orientation to this one, unsigned; between the two lines for a linear body; `None` on a pattern that did not measure the orientation, such as one without the body's phase |
 | `BodyOrientation.turn_esd` | its esd, from both patterns' rotation covariances; `None` on the reference |
 | `BodyOrientation.covariance` | the 3 × 3 covariance of a turn applied on the left, in rad², from the last stage |
 | `BodyOrientation.torsions` | one `TorsionAngle` per declared torsion: `TorsionAngle.name`, `TorsionAngle.angle` in degrees, kept continuous across ±180°, and its esd `TorsionAngle.stderr` |
@@ -594,7 +594,7 @@ It is the only check that separates a measured trajectory from an ordering artef
 On the round-robin series the nine paths past 3 esds were all peak-shape terms, such as `lor_size`, `gauss_strain` and `instrument.profile.x`, and none was a cell parameter or a scale.
 A parameter near zero with an esd near zero can show thousands of esds with no physical size, so read the two values.
 
-A rigid body gets one row per pattern, its path the body's followed by `.orientation`.
+A rigid body gets one row per pattern on which both chains measured its orientation, its path the body's followed by `.orientation`.
 Its `DirectionGap.gap` is the smallest angle in degrees between the two chains' orientations over the body's proper point group, and `DirectionGap.element` is the element that gave it, as a body-frame quaternion, `(1, 0, 0, 0)` for the identity.
 Its `DirectionGap.forward` and `DirectionGap.backward` are each chain's `BodyOrientation.turn` from its own reference, so their difference is not the gap.
 Where the element relabels atoms, their rows are compared under the same relabelling, and `DirectionGap.backward_path` names the backward chain's atom.

@@ -1544,11 +1544,18 @@ def _orient_along(entries: Sequence[SeriesEntry],
     """Complete every body row of one chain along it, in place (WP-1811).
 
     In series order, whichever way the chain walked: the first accepted
-    pattern (``_rejected`` false) is the reference and keeps the stored sign;
-    every later row's quaternion takes the sign with q · q_prev ≥ 0 against
-    the previous accepted pattern, and each torsion angle the representative
-    nearest the previous accepted one.  A quarantined pattern gets its sign
-    and its turn, and is no one's previous.
+    pattern (``_rejected`` false) keeps the stored sign; every later row's
+    quaternion takes the sign with q · q_prev ≥ 0 against the previous
+    accepted pattern, and each torsion angle the representative nearest the
+    previous accepted one.  A quarantined pattern gets its sign, and is no
+    one's previous.
+
+    The reference is the first accepted pattern that measured the orientation
+    (:attr:`BodyOrientation.covariance` not ``None``), and only a pattern that
+    measured it gets a turn: a body whose phase the pattern does not show
+    holds the start model's orientation, or a neighbour's.  A chain that
+    measured it on no accepted pattern (its last stage frees no rotation) has
+    its first accepted pattern as the reference and a turn on every row.
     """
     ordered = sorted(entries, key=lambda e: e.index)
 
@@ -1557,7 +1564,9 @@ def _orient_along(entries: Sequence[SeriesEntry],
 
     for key in dict.fromkeys(_body_key(r.path, r.name) for e in ordered for r in e.bodies):
         rows = [(e, row_of(e, key)) for e in ordered if row_of(e, key) is not None]
-        ref = next(((e, r) for e, r in rows if not _rejected(e)), None)
+        accepted = [(e, r) for e, r in rows if not _rejected(e)]
+        ref = next((er for er in accepted if er[1].covariance is not None),
+                   accepted[0] if accepted else None)
         prev_q, prev_t = None, {}
         for e, r in rows:
             q = np.asarray(r.quaternion, dtype=np.float64)
@@ -1578,6 +1587,8 @@ def _orient_along(entries: Sequence[SeriesEntry],
                 # 0 by definition, never Log(R·Rᵀ)'s rounding
                 r.turn, r.turn_esd = 0.0, None
                 continue
+            if r.covariance is None and ref[1].covariance is not None:
+                continue            # carried or declared here, not measured
             phi = _turn_between(r.quaternion, ref[1].quaternion, lines.get(key))
             r.turn = math.degrees(float(np.linalg.norm(phi)))
             esd = _turn_esd(phi, r.covariance, ref[1].covariance)
@@ -1614,32 +1625,46 @@ def _body_elements(structure: Structure) -> dict[tuple[str, str], tuple]:
     return out
 
 
-def _swaps_like_atoms(perm: Sequence[int], atoms: list[str], declared: list[dict],
+def _body_atoms(structure: Structure, entry: SeriesEntry,
+                row: BodyOrientation) -> list[Atom]:
+    """The atoms of ``row``'s body in the pattern's own fitted ``structure``,
+    in the body's atom order (WP-1811)."""
+    path = (entry.pattern_paths or {}).get(row.path, row.path)
+    phase = structure.phases[int(path.split(".")[1])]
+    body = next(b for b in phase.rigid_bodies if b.name == row.name)
+    by_label = {a.label: a for a in phase.atoms}
+    return [by_label[label] for label in body.atoms]
+
+
+def _swaps_like_atoms(perm: Sequence[int], atoms: list[str],
+                      held: tuple[list[dict], list[dict]],
                       forward: SeriesEntry, backward: SeriesEntry) -> bool:
     """Whether every atom pair an element swaps is one atom twice (WP-1811).
 
     ``body_rotations`` matches species and place, and two carbons at
     different occupancies are not one atom: swapping them makes another
     crystal.  A quantity both chains report for both atoms is compared by the
-    relabelled atom rows; one no fit reports stands at its ``declared`` value,
-    which has to agree; one reported for some of the four is compared by no
-    row, so the element is refused.
+    relabelled atom rows; one no fit reports stands at the value each chain's
+    model ``held`` (forward, backward), and the forward chain's atom j has to
+    agree with the backward chain's atom perm[j]; one reported for some of the
+    four is compared by no row, so the element is refused.
     """
     for j, k in enumerate(perm):
         if j == k:
             continue
-        for name, value in declared[j].items():
+        for name, value in held[0][j].items():
             reported = [e.value(f"{atoms[a]}.{name}") is not None
                         for e in (forward, backward) for a in (j, k)]
             if all(reported):
                 continue
-            if any(reported) or not math.isclose(value, declared[k][name]):
+            if any(reported) or not math.isclose(value, held[1][k][name]):
                 return False
     return True
 
 
 def _orientation_gaps(forward: SeriesResult, backward: SeriesResult,
-                      bodies: dict[tuple[str, str], tuple]
+                      bodies: dict[tuple[str, str], tuple],
+                      models: tuple[dict[int, Structure], dict[int, Structure]] | None = None
                       ) -> tuple[list[DirectionGap], dict[int, dict[str, tuple[str, tuple]]]]:
     """Each body's orientation and torsion rows of ``direction_gaps`` (WP-1811).
 
@@ -1648,11 +1673,17 @@ def _orientation_gaps(forward: SeriesResult, backward: SeriesResult,
     backward one times g (:func:`_turn_between`), ±q being one rotation; the
     first such element wins a tie, so the identity wins one.  An element that
     swaps two atoms the model tells apart is left out
-    (:func:`_swaps_like_atoms`).  The row's gap is
-    that angle in degrees, never negative, its size the gap over its esd along
+    (:func:`_swaps_like_atoms`), read off ``models``, each chain's fitted
+    structures by pattern index, since a ``prepare`` hook or an earlier stage
+    can move a value the declared structure still holds; without them the
+    declared values stand.  The row's gap is that angle in degrees, never
+    negative, its size the gap over its esd along
     the turn's axis (:func:`_turn_esd`), 0 where the gap is exactly 0.  Each
     torsion gets a row on ``…torsions.t.angle``, taken modulo 360°, since an
-    element fixes every torsion (``body_rotations``).
+    element fixes every torsion (``body_rotations``).  A pattern on which a
+    chain did not measure the orientation (:func:`_orient_along` gave it no
+    turn) gets no orientation row, nor one for a torsion without an esd in
+    both chains.
 
     The second return is, per pattern index, the atom prefixes the element
     relabels, ``phases.i.atoms.j`` → (``phases.i.atoms.perm[j]``, the
@@ -1675,9 +1706,19 @@ def _orientation_gaps(forward: SeriesResult, backward: SeriesResult,
             # compared by the identity alone, its atoms unrelabelled
             line, elements, atoms, declared = bodies.get(
                 key, (None, [(np.eye(3), (), (1.0, 0.0, 0.0, 0.0))], [], []))
+            held = (declared, declared)
+            if models is not None and atoms:
+                fitted = [_body_atoms(m[e.index], e, r) for m, e, r in
+                          ((models[0], fe, fr), (models[1], be, br))]
+                held = tuple([{"occ": a.occ.value, "biso": a.biso.value} for a in side]
+                             for side in fitted)
+                if any(len(side) != len(atoms) or any(
+                        a.aniso is not None or a.moment is not None for a in side)
+                       for side in fitted):
+                    elements = elements[:1]
             best = None
             for g, perm, gq in elements:
-                if not _swaps_like_atoms(perm, atoms, declared, fe, be):
+                if not _swaps_like_atoms(perm, atoms, held, fe, be):
                     continue
                 phi = _turn_between(fr.quaternion, br.quaternion, line, g)
                 theta = float(np.linalg.norm(phi))
@@ -1687,19 +1728,22 @@ def _orientation_gaps(forward: SeriesResult, backward: SeriesResult,
             esd = _turn_esd(phi, fr.covariance, br.covariance)
             size = (0.0 if theta == 0.0 else
                     None if esd is None else theta / esd)
-            rows.append(DirectionGap(
-                path=f"{fr.path}.orientation", label=fe.label, index=fe.index,
-                forward=fr.turn if fr.turn is not None else 0.0,
-                backward=br.turn if br.turn is not None else 0.0,
-                gap=math.degrees(theta), gap_esd=size,
-                forward_rung=fe.rung, backward_rung=be.rung, element=gq))
+            measured = not any(r.reference is not None and r.turn is None
+                               for r in (fr, br))
+            if measured:
+                rows.append(DirectionGap(
+                    path=f"{fr.path}.orientation", label=fe.label, index=fe.index,
+                    forward=fr.turn if fr.turn is not None else 0.0,
+                    backward=br.turn if br.turn is not None else 0.0,
+                    gap=math.degrees(theta), gap_esd=size,
+                    forward_rung=fe.rung, backward_rung=be.rung, element=gq))
             if any(j != k for j, k in enumerate(perm)):
                 relabel.setdefault(fe.index, {}).update(
                     {atoms[j]: (atoms[k], gq) for j, k in enumerate(perm) if j != k})
             tb = {t.name: t for t in br.torsions}
             for j, tf in enumerate(fr.torsions):
                 t = tb.get(tf.name)
-                if t is None:
+                if t is None or not (measured or (tf.stderr and t.stderr)):
                     continue
                 gap = float(_angle_difference(tf.angle - t.angle, 360.0))
                 both = (None if tf.stderr is None or t.stderr is None
@@ -2484,7 +2528,8 @@ class SequentialRefinement:
             else:
                 series.direction_gaps, coverage = _direction_gaps(
                     series, back, relative, angles, dihedrals,
-                    bodies=_body_elements(self.structure))
+                    bodies=_body_elements(self.structure),
+                    models=(self._structures, self._back_structures))
                 # and each pattern's two costs, once per pattern beside the
                 # gaps (WP-1453, option 1)
                 series.direction_costs = _direction_costs(series, back)
@@ -4496,7 +4541,8 @@ def _direction_gaps(forward: SeriesResult,
                     relative: frozenset[str] = frozenset(),
                     angles: frozenset[str] = frozenset(),
                     dihedrals: frozenset[str] = frozenset(), *,
-                    bodies: dict[tuple[str, str], tuple] | None = None
+                    bodies: dict[tuple[str, str], tuple] | None = None,
+                    models: tuple[dict[int, Structure], dict[int, Structure]] | None = None
                     ) -> tuple[list[DirectionGap], list[Diagnostic]]:
     """Every path's gap between the forward and backward chains, largest first.
 
@@ -4555,7 +4601,7 @@ def _direction_gaps(forward: SeriesResult,
     out: list[DirectionGap] = []
     relabel: dict[int, dict[str, tuple[str, tuple]]] = {}
     if bodies:
-        out, relabel = _orientation_gaps(forward, backward, bodies)
+        out, relabel = _orientation_gaps(forward, backward, bodies, models)
     back_at = {e.index: e for e in backward.entries}
     # which patterns the comparison can reach at all: a pattern one chain
     # has no entry for is compared on no path (WP-1333)
