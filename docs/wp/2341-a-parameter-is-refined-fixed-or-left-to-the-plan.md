@@ -1086,6 +1086,23 @@ measured number.
 
 ## Handover log
 
+### 2026-12-24 (second, ghostshift runner) — the exchange scan reads a fixed row again
+
+PR #PRNUM. `report.identifiability.exchanges` is where a reader learns that a parameter held in the fit
+could have carried what a refined one carries. PR #2464 made `vary=False` a hold. The scan frees each
+held parameter for one Jacobian, and `ParameterTable.set_vary` declines a hold. So every row the caller
+fixed left the list: by `set_vary(path, False)`, on the model, or by a loaded calibration.
+
+- **Found by** the nightly on `e2f6ed889`. On the SRM 660c window cut at 56°, the zero shift and the
+  sample displacement fit equally well. With the displacement refined and the zero fixed at 0, the zero's
+  row was gone (R² 0.99999, the displacement 19.8 esd from 0). Before #2464, and in 1.14.0, it was there.
+  The test missed it until 2026-12-24 because its old assertion was also met by the transparency's row.
+- **Done.** The scan lifts the hold for its one evaluation and puts it back, as the phase support test
+  does. No fitted number moves. A row the caller fixed and one the plan never frees now read the same
+  numbers, which is the test. `Refinement.hold` rows appear too. 1.14.0 left them out.
+- **Siblings read.** `suggest` leaves a fixed row out on purpose (A9). `compare_rivals` refuses one and
+  names `set_vary(path, None)`. `held_shift_over_esd` already lifts the hold. A joint fit has no scan.
+
 ### 2026-12-24 (ghostshift runner) — a change of basis keeps each refine setting
 
 PR #2597, for the non-magnetic half of issue #2574. `change_basis` and `standard_setting` used to
