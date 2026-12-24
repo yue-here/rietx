@@ -233,6 +233,17 @@ def test_a_cycle_on_the_cap_that_meets_the_tolerance_is_settled(pattern, cap):
     assert _newton_partition(last_meets, start, 2, 1e-3, mass, a, data, [], None)[1:] == (2, True)
 
 
+def test_the_partitions_hessian_is_the_same_in_blocks(monkeypatch):
+    """The block of points it is summed over regroups one sum (WP-2004)."""
+    forward = sys.modules["rietx.model.forward"]
+    whole, run, _ = _solve(100_000, 1e-7)
+    for block in (7, 10**9):
+        monkeypatch.setattr(forward, "_PARTITION_BLOCK", block)
+        x, again, _ = _solve(100_000, 1e-7)
+        assert again == run
+        np.testing.assert_allclose(x, whole, rtol=1e-9)
+
+
 def test_the_likelihood_never_falls_across_a_pass():
     """Each pass from one start is the previous answer and one more step."""
     seen = [_objective(_solve(cap, 1e-30)[0]) for cap in range(1, 40)]

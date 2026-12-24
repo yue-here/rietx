@@ -34,7 +34,7 @@ from ..schemas.structure import Phase
 # Any change a consumer could observe bumps the last component by one, and
 # its note in ``docs/contracts/report-thresholds.md`` says what changed — no
 # classification, no digest (WP-1117).
-THRESHOLDS_VERSION = "1.32"
+THRESHOLDS_VERSION = "1.33"
 
 #: WP-1343 — the ``MAGNETIC_WIDTH_UNMODELLED`` family.  The statistic is the
 #: centre-versus-tails sign split of the *weighted* residual at a phase's
@@ -136,10 +136,16 @@ TEXTURE_DELTA_BIC = 10.0
 #: ``STRAIN_MAX_GRAM_CONDITION`` is the scale-normalised Gram condition beyond
 #: which the individual patterns are reported unresolved: the headline
 #: "directional by N×" survives that, the per-pattern breakdown does not.
+#: ``STRAIN_WIDTH_SIGMA`` is how many of its own esds a fitted width must stand
+#: from zero before it is named, the number
+#: :data:`~rietx.schemas.plan.PHASE_SUPPORT_SIGMA` asks of a phase's scale.
+#: *(Chosen: WP-2004, 2026-12-24 — of the width and not its square, since a
+#: pattern answers near zero in proportion to a Lorentzian width)*
 STRAIN_MIN_R2 = 0.5
 STRAIN_MIN_ANISOTROPY = 1.3
 STRAIN_MIN_REFLECTIONS = 6
 STRAIN_MAX_GRAM_CONDITION = 1e3
+STRAIN_WIDTH_SIGMA = 3.0
 
 #: Abstained-branch honesty (WP-1054), measured on the LaB₆ misfit-injection
 #: fixtures (tests/test_fitreport_layers.py), 2026-08-12.
@@ -871,8 +877,7 @@ class StrainAnalysis(Base):
     ``broadest_hkl``/``narrowest_hkl`` naming the directions, so the finding
     reads as "widths along (00l) are 3.4× those along (hk0)".  A direction is
     named only where its width stands 3 of its esds from zero
-    (:data:`~rietx.schemas.plan.PHASE_SUPPORT_SIGMA`, the rule for a phase the
-    data cannot see), and the ratio needs both.  Where the narrowest width
+    (:data:`STRAIN_WIDTH_SIGMA`, the number asked of a phase's scale), and the ratio needs both.  Where the narrowest width
     does not, ``detected`` tests the broadest against the upper end of the
     narrowest's 3 esds instead.  ``narrowest_over_esd`` is the narrowest
     width over its esd, the number the 3 is compared with.  The esds are the

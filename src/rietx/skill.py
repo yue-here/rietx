@@ -36,6 +36,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ._about import DIST_NAME
+from ._nearmiss import did_you_mean
 
 #: The skill's directory name.  The specification requires ``name:`` in the
 #: frontmatter to equal the directory it sits in, and both are the distribution
@@ -184,7 +185,9 @@ def read(section: str | None = None) -> str:
     path = root / "references" / f"{section}.md"
     if not path.is_file():
         raise KeyError(
-            f"no section {section!r}; try one of {', '.join(sections())}"
+            "; ".join(filter(None, [f"no section {section!r}",
+                                    did_you_mean(section, sections(), n=1),
+                                    f"the sections are {', '.join(sections())}"]))
         )
     return path.read_text(encoding="utf-8")
 
@@ -228,8 +231,10 @@ def install(
     unknown = [a for a in agents if a not in HARNESSES_BY_NAME]
     if unknown:
         raise KeyError(
-            f"unknown harness {unknown}; known: "
-            f"{', '.join(sorted(HARNESSES_BY_NAME))}"
+            "; ".join(filter(None, [
+                f"unknown harness {unknown}",
+                *(did_you_mean(a, HARNESSES_BY_NAME, n=1) for a in unknown),
+                f"known: {', '.join(sorted(HARNESSES_BY_NAME))}"]))
         )
 
     source = _require_path()
