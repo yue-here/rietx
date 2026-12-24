@@ -1355,36 +1355,32 @@ def test_plain_atoms_count_what_the_name_test_counted(state):
         if fnmatch.fnmatch(p, STRUCTURAL_PARAMETER_GLOB)]
 
 
-@pytest.mark.parametrize("dead", [(60, 61), (600, 601), (1235, 1236),
-                                  tuple(range(600, 610)), tuple(range(600, 620))])
-def test_the_repair_cap_decides_no_run(monkeypatch, dead):
-    """``_DEAD_REPAIR_PASSES`` is a numerical setting: twice the passes find
-    the same runs."""
-    from rietx.background import diagnostics
-
-    tt, y, sig = _arrays(_monitor_normalised(dead=dead))
-    runs = diagnostics.dead_channels(tt, y, sig)
-    monkeypatch.setattr(diagnostics, "_DEAD_REPAIR_PASSES",
-                        2 * diagnostics._DEAD_REPAIR_PASSES)
-    assert diagnostics.dead_channels(tt, y, sig) == runs
-
-
-@pytest.mark.parametrize("floor", [0.0, 0.02])
-@pytest.mark.parametrize("deg", [2.0, 10.0, 30.0])
-def test_the_repair_cap_decides_no_run_in_a_long_empty_stretch(
-        monkeypatch, floor, deg):
-    """The same over a stretch 2 to 30° long under 300 counts that reads all
-    zeros, or one count in fifty channels.  A shadow that counts about one a
-    channel is outside the claim: the cap moves its pieces (WP-2337)."""
-    from rietx.background import diagnostics
-
+def _shadow(level: float, deg: float, floor: float):
+    """A flat scan at ``level`` counts whose middle ``deg`` count ``floor``."""
     tt = np.arange(5.0, 120.0, 0.05)
-    mean = np.where(np.abs(tt - 60.0) < deg / 2, floor, 300.0)
+    mean = np.where(np.abs(tt - 60.0) < deg / 2, floor, level)
     y = np.random.default_rng(4).poisson(mean).astype(float)
-    sig = np.sqrt(np.maximum(y, 1.0))
-    runs = diagnostics.dead_channels(tt, y, sig)
-    if floor == 0.0:
-        assert len(runs) == 1
-    monkeypatch.setattr(diagnostics, "_DEAD_REPAIR_PASSES",
-                        2 * diagnostics._DEAD_REPAIR_PASSES)
-    assert diagnostics.dead_channels(tt, y, sig) == runs
+    return tt, y, np.sqrt(np.maximum(y, 1.0))
+
+
+@pytest.mark.parametrize("deg", [2.0, 10.0, 30.0])
+def test_a_long_empty_stretch_is_one_run(deg):
+    from rietx.background.diagnostics import dead_channels
+
+    runs = dead_channels(*_shadow(300.0, deg, 0.0))
+    assert len(runs) == 1
+    assert runs[0].two_theta_max - runs[0].two_theta_min == pytest.approx(
+        deg, abs=0.11)
+
+
+@pytest.mark.parametrize("level, deg, floor", [
+    (3000.0, 3.0, 1.0), (40000.0, 3.0, 1.0), (40000.0, 5.0, 0.3),
+    (40000.0, 10.0, 1.0)])
+def test_these_long_shadows_are_not_quoted_in_pieces(level, deg, floor):
+    """A long low stretch that counted now and then is declined.  Six passes
+    of the level's repair left it unsettled and named 7 to 14 pieces of these
+    (WP-2337); the repair now runs until it stops changing.  Not every shadow
+    is declined: under 300 counts one can still be named in pieces."""
+    from rietx.background.diagnostics import dead_channels
+
+    assert dead_channels(*_shadow(level, deg, floor)) == []

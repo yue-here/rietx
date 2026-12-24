@@ -425,17 +425,6 @@ AIR_GAIN_CHEBYSHEV_TERMS = 4
 #: below zero is withheld first.
 DEAD_LEVEL_WINDOW_DEG = ENVELOPE_WINDOW_DEG
 
-#: How many times :func:`dead_channels` re-derives which channels to withhold
-#: from its level estimate before taking the mask as settled.  Each pass walks
-#: the mask one median-window further into a long dropout, so the cap bounds a
-#: dropout this converges on at roughly that many windows; past it the run is
-#: declined by the length test anyway, which is the outcome the cap exists to
-#: reach *cleanly* rather than to avoid.  Not a tuning: on every fixture and
-#: every synthetic dead cell measured the mask settles on pass 2 or 3.  A
-#: shadow of 2° or more that still counts about one a channel can need more,
-#: and there the cap can move which pieces are named (WP-2337).
-_DEAD_REPAIR_PASSES = 6
-
 
 class ContaminationFlag(Base):
     """One line of a contamination finding that is **joint across parents**.
@@ -1309,7 +1298,12 @@ def dead_channels(
     # flagged.  Iterating on the repaired series walks the mask inward until
     # it stops growing — without it a 1.9° dropout left the level collapsed
     # across its middle, which made every later test read the wrong number
-    # there rather than decline.
+    # there rather than decline.  A withheld channel stays withheld, so each
+    # round adds one or is the last, and no cap is needed.  A dead cell under
+    # 1° settles in two rounds.  A shadow of 2° or more can take hundreds, at
+    # worst 4 s on 57 500 points, and a cap of 6 stopped short there and
+    # quoted pieces of it.  Under a level of a few thousand counts a settled
+    # shadow is still quoted in pieces (WP-2337).
     # ``mode="reflect"`` here, not ``"nearest"`` (WP-1415, measured on #274's
     # real file rather than the synthetic above): a run that sits at the
     # *literal* last channels of the array — D1B's trailing pair is exactly
@@ -1337,10 +1331,11 @@ def dead_channels(
         repaired = counts.copy()
         repaired[suspect] = np.interp(
             tt[suspect], tt[~suspect], counts[~suspect])
-    for _ in range(_DEAD_REPAIR_PASSES):
+    while True:
         coarse = median_filter(repaired, size=width, mode="reflect")
         with np.errstate(invalid="ignore"):
-            found = fill | ((coarse > 0) & (counts < level_fraction * coarse))
+            found = suspect | (
+                (coarse > 0) & (counts < level_fraction * coarse))
         if found.all() or not found.any() or np.array_equal(found, suspect):
             break
         suspect = found

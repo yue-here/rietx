@@ -6138,14 +6138,6 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.background.diagnostics._DEAD_INTERVAL_DECIMALS", "constant", tier=1, value=3,
         evidence=("arithmetic: the decimals a message quotes an interval to; the interval is "
                   "widened outward to them, so it contains the run at any value")),
-    Row("rietx.background.diagnostics._DEAD_REPAIR_PASSES", "constant", tier=1, value=6,
-        evidence=("a numerical setting: the cap of a fixed-point loop that settles on pass 2 or 3 "
-                  "on every fixture and synthetic dead cell measured (WP-1415); each pass repairs "
-                  "about one 3 deg window. tests/test_data_support.py::"
-                  "test_the_repair_cap_decides_no_run and its long-stretch twin double it and find "
-                  "the same runs, for dead cells up to 2 deg and empty stretches up to 30 deg. "
-                  "Not so for a shadow of 2 to 30 deg that counts 0.1 to 3 a channel under 300: "
-                  "there the cap can move which pieces are named (WP-2337)")),
     Row("rietx.background.diagnostics._W_LA1", "constant", tier=1, value=1.47638,
         evidence=("physics: tabulated emission wavelength, Bearden (1967) Rev. Mod. Phys. 39, 78 "
                   "(docstring)")),

@@ -246,6 +246,32 @@ npm --prefix gui test && npm --prefix gui run check
 
 ## Handover log
 
+- **2026-12-24, later** — the cap on the level's repair is gone (a ghostshift runner, branch
+  `chores-1224`). `dead_channels` withholds suspect channels from its level and takes the level
+  again. It stopped after six rounds, and doubling that changed which runs it named, so tier 1 was
+  wrong. It now runs until nothing changes. A withheld channel stays withheld, so it must end, and a
+  plain fixed point gave the same runs on every planted case. The constant and its audit row are
+  deleted, which answers the doubt in the entry below.
+
+  *Measured* (Windows, `[dev]`), old against new. All 119 bundled patterns answer the same, 66 of
+  them with a σ column. So do 1 872 planted patterns with a dead cell under 1° or an empty gap up to
+  30°, 432 with a dead cell between peaks or on one, and 432 with one inside a brighter shadow.
+  Shadows of 2 to 30° counting 0.02 to 10 a channel do change. Each row below is 540 planted
+  patterns, half with peaks.
+
+  | Level, counts | Patterns with a warning | Pieces named | Most in one pattern |
+  |---|---|---|---|
+  | 300 | 351 → 308 | 2 825 → 2 846 | 44 → 42 |
+  | 3 000 | 388 → 218 | 2 850 → 923 | 38 → 23 |
+  | 40 000 | 401 → 82 | 2 861 → 130 | 40 → 10 |
+
+  Those pieces were parts of stretches the 1° limit declines. So fewer shadows are hinted at, and an
+  interior one can now pass in silence. Under 300 counts they are still named in pieces. All of this
+  is on planted data. The slowest call was 0.6 s at 5 750 points or fewer and 3.8 s at 57 500, on
+  deep shadows only.
+  The `generality-review` agent: the deletion holds. It asked that the loss be stated, and it asked
+  for the dead cells near a peak and inside a shadow.
+
 - **2026-12-24** — a detector gap longer than 1° is now named (a ghostshift runner, branch
   `dead-gap-long`). A file with a σ column whose gap between detector modules was filled with 0, -1
   or -2 at a small σ got no warning above 1° of 2θ, or one naming only the gap's first points. The
