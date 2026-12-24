@@ -1304,3 +1304,17 @@ def test_plain_atoms_count_what_the_name_test_counted(state):
     assert structural_free_paths(table) == [
         p for p in table.free_paths
         if fnmatch.fnmatch(p, STRUCTURAL_PARAMETER_GLOB)]
+
+
+@pytest.mark.parametrize("dead", [(60, 61), (600, 601), (1235, 1236),
+                                  tuple(range(600, 610)), tuple(range(600, 620))])
+def test_the_repair_cap_decides_no_run(monkeypatch, dead):
+    """``_DEAD_REPAIR_PASSES`` is a numerical setting: twice the passes find
+    the same runs."""
+    from rietx.background import diagnostics
+
+    tt, y, sig = _arrays(_monitor_normalised(dead=dead))
+    runs = diagnostics.dead_channels(tt, y, sig)
+    monkeypatch.setattr(diagnostics, "_DEAD_REPAIR_PASSES",
+                        2 * diagnostics._DEAD_REPAIR_PASSES)
+    assert diagnostics.dead_channels(tt, y, sig) == runs

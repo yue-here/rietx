@@ -11460,9 +11460,8 @@ def _constraint_diagnostics(stage_name: str, outcome) -> list[Diagnostic]:
     # every restart, and the constraint set it all the same (WP-2005).
     advice = []
     if any(label.endswith(".microstrain") for label in bare):
-        advice.append("The STEPHENS_STRAIN_NOT_POSITIVE protocol row "
-                      "applies to the strain cone, although that guard stays "
-                      "silent while the default LM driver holds the cone.")
+        advice.append("The strain coefficients sit on the edge of what a "
+                      "variance allows, so the constraint set part of them.")
     if any(label.startswith("instrument.profile (") for label in bare):
         advice.append("At some reflection the data asked for no Gaussian "
                       "width (the Γ_G² floor, 1e-8 deg²), so U, V, W and the "
@@ -14323,8 +14322,8 @@ def _dispersion_diagnostics(structure: Structure,
         level="info", code="DISPERSION_NEGLECTED",
         value=None if unknown else max(effects.values()),
         message="Anomalous scattering is off. " + " ".join(says),
-        suggestion=("Restore it with Dispersion()." if not unknown else
-                    f"Supply f' and f'' for {', '.join(unknown)} through "
+        suggestion=("To restore it, set Dispersion()." if not unknown else
+                    f"To restore it, supply f' and f'' for {', '.join(unknown)} through "
                     "Dispersion(overrides=...): Dispersion() alone is refused "
                     "where the table has no value."),
     )]
@@ -14410,8 +14409,11 @@ def _resonant_absorber_diagnostics(structure: Structure,
     )]
     # The second consequence, and a second code (WP-2005): how much of the beam
     # the specimen eats is a different question from whether b is complex.
-    strong = {s: v for s, v in flagged.items()
-              if v >= RESONANT_ABSORBER_SEVERE_BARN}
+    # Silent once the caller has declared the specimen's absorption.
+    geometry = instrument.geometry
+    declared = getattr(geometry, "mu_r", None) or getattr(geometry, "mu_t", None)
+    strong = {} if declared else {s: v for s, v in flagged.items()
+                                  if v >= RESONANT_ABSORBER_SEVERE_BARN}
     if strong:
         named = ", ".join(f"{s} {v:.0f} barn" for s, v in
                           sorted(strong.items(), key=lambda kv: -kv[1]))
@@ -14950,8 +14952,9 @@ def _data_support_diagnostics(support, model: CompiledModel) -> list[Diagnostic]
                 level="warning", code="DATA_SUPPORT_LOW", message=message,
                 suggestion=(
                     "Hold the least determined parameters (start from the "
-                    "report's identifiability section), restrain the geometry, "
-                    "or extend the 2θ range."),
+                    "report's identifiability section) or extend the 2θ range. "
+                    "Restraints support the fit too, and this count of "
+                    "reflections does not see them."),
             ))
         else:
             # meets the paper's minimum, so it asks the reader for nothing
@@ -15062,6 +15065,12 @@ def _first_reflection_fwhm(model: CompiledModel, values: dict[str, float],
     return first_tick, fwhm
 
 
+#: How far below the first reflection :func:`_low_angle_residual`'s region ends,
+#: in that reflection's FWHM.  Two keep the peak's own flank out: a Lorentzian
+#: has 1/17 of its height left there.
+LOW_ANGLE_EDGE_FWHM = 2.0
+
+
 def _low_angle_residual(model: CompiledModel, values: dict[str, float],
                         y_calc, stats, ticks: dict[str, list[float]],
                         support: dict[str, list[float]] | None = None
@@ -15101,7 +15110,7 @@ def _low_angle_residual(model: CompiledModel, values: dict[str, float],
     if first is None:
         return None
     first_tick, fwhm = first
-    below = first_tick - 2.0 * fwhm
+    below = first_tick - LOW_ANGLE_EDGE_FWHM * fwhm
     mask = model.tt < below
     n = int(mask.sum())
     if n == 0 or not stats.chi2 > 0.0:
@@ -15537,7 +15546,8 @@ def _max_iter_diagnostics(stage_results: list[StageResult]) -> list[Diagnostic]:
                     " stopped on their iteration budgets.")),
         where=[],
         suggestion="Fit again from this answer, or raise max_iter on the "
-                   "stage.",
+                   "stage. If it stops on its budget again, free fewer "
+                   "parameters at once.",
     )]
 
 

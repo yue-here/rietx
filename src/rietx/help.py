@@ -4384,8 +4384,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "absorbs over 2500 barn per atom at 1.798 Å, so a specimen a few tenths of "
             "a millimetre thick can stop most of the beam. An absorption the model does "
             "not carry is read as a smaller scale and a displacement parameter that is "
-            "too low. Declare the specimen's µR or µt on the geometry. A sample made "
-            "with a weakly absorbing isotope avoids the problem."
+            "too low. Declare the specimen's µR or µt on the geometry, which also ends this "
+            "warning. A sample made with a weakly absorbing isotope avoids the problem. "
+            "Other strong absorbers, such as ¹⁰B and ¹⁶⁴Dy, are not checked."
         ),
     ),
     "OCCUPANCY_ABOVE_ONE": HelpEntry(
@@ -5729,7 +5730,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "A stage ran out of iterations before it converged. The result reports the "
             "status of the last stage only, so it can read as converged while an earlier "
-            "stage did not. Fit again from the answer, or raise max_iter on that stage."
+            "stage did not. Fit again from the answer, or raise max_iter on that stage. "
+            "A stage that keeps stopping there frees parameters the data cannot tell "
+            "apart, so free fewer at once."
         ),
     ),
     "STAGE_NOT_FINITE": HelpEntry(

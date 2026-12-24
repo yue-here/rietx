@@ -380,6 +380,16 @@ def test_a_resonant_absorber_is_named_rather_than_silently_tabulated():
     assert yb[0].level == "info"
 
 
+def test_a_declared_absorption_ends_the_strong_absorber_warning():
+    """The warning asks for µR or µt, so it goes once either is there."""
+    from rietx.refine import _resonant_absorber_diagnostics  # noqa: PLC0415
+
+    neutron = rx.Instrument.constant_wavelength_neutron(1.5406)
+    neutron.geometry.mu_r = 0.8
+    assert [d.code for d in _resonant_absorber_diagnostics(_one_species("Gd"), neutron)
+            ] == ["NEUTRON_RESONANT_ABSORBER"]
+
+
 def test_the_strong_absorber_line_sits_in_a_gap_of_the_table():
     """1000 barn picks four elements, and so does any line from 100 to 2500, so
     the number decides nothing (WP-2005)."""
