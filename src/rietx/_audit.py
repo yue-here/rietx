@@ -11013,12 +11013,13 @@ ROWS: tuple[Row, ...] = (
                   "(examples/guides/holder.py: a 17-esd steel line at 44.65 deg, still the worst "
                   "region). Tests: "
                   "test_background_auto.py::test_stiff_background_reports_the_misfit_between_"
-                  "the_peaks, test_flank_lobes.py::test_noise_on_a_hump_is_no_peak"),
+                  "the_peaks, test_flank_lobes.py::test_noise_on_a_hump_is_no_peak, "
+                  "::test_a_line_on_a_stronger_misfits_shoulder_keeps_its_region"),
         grounds=("The maintainer chose option 1, 5 esds above the residual beside the peak as well "
                  "as above zero (2026-12-24, 'I. 1.'). It decides which residual maxima "
-                 "FitReport.unmatched lists and which of them get a region, so it moves the "
-                 "off-region numbers of the background and what Layer 1 reads, its abstention "
-                 "included. By height alone it also sets how deep an unmatched_calc dip is, and "
+                 "FitReport.unmatched lists. By height alone it sets which of them get a region, "
+                 "so it moves the off-region numbers of the background and what Layer 1 reads, "
+                 "its abstention included, and also how deep an unmatched_calc dip is, and "
                  "the valley and the drawn peak of the flank test. A dissenter exists: a refiner "
                  "hunting a trace phase would list every maximum, which "
                  "build_layer0(stands_clear=False) does; build_report has only min_peak_sigma=, "

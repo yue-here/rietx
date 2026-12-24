@@ -518,8 +518,8 @@ and ``TextureAnalysis.caveat``.  A texture suggestion is no longer capped
 beside unmatched peaks.  A stored report that names a removed kind opens
 without it.  On a scan a residual peak must also stand ``LAYER0_PEAK_SIGMA``
 (5) above the residual on both its sides, where height above zero was enough,
-so ``FitReport.unmatched`` lists fewer ``unmatched_obs`` rows and the regions,
-which are cut around these peaks, move with it.  The 5 did not move.  A bank's
+so ``FitReport.unmatched`` lists fewer ``unmatched_obs`` rows.  The regions are
+cut around every residual maximum over 5, as before.  The 5 did not move.  A bank's
 list, the satellite search, ``match_tol_deg`` and the indexing validation's
 count (``build_layer0(stands_clear=False)``) are unchanged.
 

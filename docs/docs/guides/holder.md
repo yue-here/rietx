@@ -130,7 +130,7 @@ The report shows where a line is ignored and that declaring it removes the misfi
 
 <!-- output of examples/guides/holder.py -->
 ```text
-ignored   worst region 44.4-44.9°, 12% of χ²; unmatched peaks between 44.3 and 45.1°: []
+ignored   worst region 44.4-45.0°, 12% of χ²; unmatched peaks between 44.3 and 45.1°: []
 declared  worst region 31.5-32.5°, 10% of χ²; unmatched peaks between 44.3 and 45.1°: []
 ```
 
