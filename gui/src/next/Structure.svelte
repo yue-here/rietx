@@ -154,6 +154,11 @@
   let atomsShown = $state(true);
   let polyFormulas = $state(new Map<string, boolean>());
   let depthCue = $state(false);
+  /** ambient occlusion (WP-1538): off by default, and session-local like the
+   *  depth cue; the renderer builds its depth maps once a scene */
+  let ambientOcclusion = $state(false);
+  /** said once a tick of the box, or a slider would say it at every step */
+  let occlusionRefused = false;
   let planarRings = $state(false);
   let transparent = $state(false);
 
@@ -264,6 +269,7 @@
     renderer = createRenderer(canvas);
     unsupported = renderer === null;
     renderer?.setDepthCue(untrack(() => depthCue));
+    renderer?.setAmbientOcclusion(untrack(() => ambientOcclusion));
     const observer = typeof ResizeObserver === "undefined"
       ? null : new ResizeObserver(() => schedule());
     observer?.observe(canvas);
@@ -335,6 +341,10 @@
   function paint() {
     if (!renderer || !scene || !canvas) return;
     renderer.draw(view, background());
+    if (!occlusionRefused && renderer.occlusionFailed()) {
+      occlusionRefused = true;
+      say("comment", "# drawn without ambient occlusion: the GPU has no room for its depth maps (64 MB)");
+    }
     placeLabels();
   }
 
@@ -840,6 +850,14 @@
           schedule();
         }} title={depthCue ? "Draw far atoms as strongly as near ones" : "Fade the atoms further away"} />
         Depth cue</label>
+      <label class="check"><input type="checkbox" checked={ambientOcclusion}
+        onchange={(e) => {
+          ambientOcclusion = (e.currentTarget as HTMLInputElement).checked;
+          occlusionRefused = false;
+          renderer?.setAmbientOcclusion(ambientOcclusion);
+          schedule();
+        }} title={ambientOcclusion ? "Draw atoms without the shading where they crowd together" : "Darken atoms where others crowd close around them"} />
+        Ambient occlusion</label>
       <label class="check"><input type="checkbox" checked={planarRings}
         onchange={(e) => (planarRings = (e.currentTarget as HTMLInputElement).checked)}
         title={planarRings ? "Leave flat rings open" : "Fill flat rings with colour"} />

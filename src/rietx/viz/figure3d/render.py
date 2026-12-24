@@ -732,6 +732,7 @@ def render_structure(structure, phase: int = 0, *, mode: str = "ball", view="ope
                      hidden=(), boundary: bool = True, cell: bool = True, polyhedra=None,
                      axis_labels: bool = True, atom_labels: bool = False,
                      outline: bool = False, depth_cue: bool = False,
+                     ambient_occlusion: bool = False,
                      planar_rings=False, faces=(), background="white", pad: float = FIT_PAD,
                      path=None, dpi: float | None = None,
                      annotate: bool = True) -> StructureFigure:
@@ -794,7 +795,18 @@ def render_structure(structure, phase: int = 0, *, mode: str = "ball", view="ope
     the drawn atoms to the rearmost, where it is ``scene.LOOK["fog_max"]`` of
     the way there, as the GUI's toggle does (WP-1548).  It needs an opaque
     ``background``, there being no colour to fade toward over a transparent
-    one.  ``planar_rings=True`` fills each ring of five or six bonded atoms
+    one.  ``ambient_occlusion=True`` darkens each atom and stick by the
+    share of ambient light that cannot reach it, each direction weighed by
+    its cosine with the surface normal, read from 64 depth maps of the
+    scene's atoms and sticks (WP-1538): the ambient term scales by the
+    unoccluded share and the key light keeps its own.  Nothing limits how
+    far away a neighbour may be, so the more is drawn the darker its middle:
+    in a block of cells an atom inside can come out as dark as the dimmed
+    images outside the cell.  The cell frame and the translucent faces neither
+    cast nor receive it.  Off by default; the GUI viewer's ``Drawing…``
+    choices have the same toggle.  It draws on the numpy path, tens of times slower than the
+    plain picture, and an ``.svg`` or a scene file refuses it.
+    ``planar_rings=True`` fills each ring of five or six bonded atoms
     lying within ``rings.PLANAR_RING_TOLERANCE`` (0.1 Å) of one plane as a
     translucent face, grey (``scene.FILL_COLOR``) or in the colour given
     instead of ``True``.  Flat is all it claims: from coordinates the package
@@ -817,10 +829,10 @@ def render_structure(structure, phase: int = 0, *, mode: str = "ball", view="ope
     camera and light, for a ray tracer to draw with shadows
     (:mod:`.scene3d`).  Render the ``.pov`` at the figure's size,
     ``povray +W<width> +H<height>``; a ``.glb`` opens in Blender with its
-    camera.  ``outline``, ``depth_cue``, ``supersample`` and ``dpi`` set how
-    the picture is drawn and are refused with a scene, as is a scene with
-    nothing in it (every species hidden and ``cell=False``), which glTF cannot
-    hold.  The array, ``atoms``, ``letters`` and ``report`` are the PNG's
+    camera.  ``outline``, ``depth_cue``, ``ambient_occlusion``,
+    ``supersample`` and ``dpi`` set how the picture is drawn and are refused
+    with a scene, as is a scene with nothing in it (every species hidden and
+    ``cell=False``), which glTF cannot hold.  The array, ``atoms``, ``letters`` and ``report`` are the PNG's
     whatever the suffix.  ``annotate`` is shared with the other figure
     functions and changes nothing here, since the picture carries no text about
     a result; ``axis_labels`` and ``atom_labels`` switch the letters it has.
@@ -844,15 +856,19 @@ def render_structure(structure, phase: int = 0, *, mode: str = "ball", view="ope
     if suffix in SCENES:
         drawn_only = [name for name, asked in (
             ("outline=", bool(outline)), ("depth_cue=", bool(depth_cue)),
-            ("supersample=", s != DEFAULT_SUPERSAMPLE), ("dpi=", dpi is not None)) if asked]
+            ("supersample=", s != DEFAULT_SUPERSAMPLE), ("dpi=", dpi is not None),
+            ("ambient_occlusion=", ambient_occlusion is True)) if asked]
         if drawn_only:
             one = len(drawn_only) == 1
             them = "it" if one else "them"
             raise ValueError(f"{', '.join(drawn_only)} {'sets' if one else 'set'} how the "
                              f"picture is drawn, and a {suffix} scene does not carry {them}: "
                              f"leave {them} at the default, and let the ray tracer draw "
-                             "edges and depth (POV-Ray's fog, Blender's mist), antialias "
-                             "and set the resolution")
+                             + ("edges and depth (POV-Ray's fog) and occlusion (set "
+                                "RIETX_RADIOSITY to on in the .pov)" if suffix == ".pov" else
+                                "edges, depth (Blender's mist) and occlusion (Blender's "
+                                "ambient occlusion)")
+                             + ", antialias and set the resolution")
     if (isinstance(pad, bool) or not isinstance(pad, (int, float, np.integer, np.floating))
             or not 0 <= pad < 0.5):
         raise ValueError(f"pad {pad!r}: the share of each side left empty, from 0 "
@@ -868,6 +884,12 @@ def render_structure(structure, phase: int = 0, *, mode: str = "ball", view="ope
         raise ValueError("depth_cue=True fades toward the background, and "
                          "background=None has no colour to fade toward; "
                          "give an opaque background")
+    if not isinstance(ambient_occlusion, bool):
+        raise ValueError(f"ambient_occlusion {ambient_occlusion!r}: True or False")
+    if ambient_occlusion and suffix == ".svg":
+        raise ValueError("ambient_occlusion=True darkens pixels from depth maps, and an "
+                         ".svg has no vector form of per-pixel darkening: write a .png "
+                         "for the occluded picture, or leave ambient_occlusion at False")
     if not isinstance(planar_rings, (bool, str)):
         raise ValueError(f"planar_rings {planar_rings!r}: True, False or a colour "
                          "'#rrggbb'")
@@ -1001,8 +1023,10 @@ def render_structure(structure, phase: int = 0, *, mode: str = "ball", view="ope
         if span is not None:
             shift = float(R[2] @ np.asarray(scene["center"], dtype=np.float64))
             fog = (span[0] + shift, span[1] + shift, sc.LOOK["fog_max"], bg)
+    # the maps are the scene's and hold no view (WP-1538 D5)
+    maps = raster.occlusion_maps(scene) if ambient_occlusion else None
     image = raster.draw(scene, R, frame, supersample=s, background=bg, text=strokes,
-                        outline=ol, fog=fog)
+                        outline=ol, fog=fog, occlusion=maps)
     atoms = []
     for a in scene["atoms"]:
         c = R @ np.asarray(a["pos"], dtype=np.float64)
@@ -1078,7 +1102,8 @@ def render_structure(structure, phase: int = 0, *, mode: str = "ball", view="ope
         "max_atoms": max_atoms, "exaggeration": exaggeration, "stick": stick,
         "hidden": hidden_asked, "boundary": boundary, "cell": cell, "polyhedra": polyhedra,
         "axis_labels": asked_axis_labels, "atom_labels": atom_labels, "outline": outline,
-        "depth_cue": depth_cue, "planar_rings": planar_rings,
+        "depth_cue": depth_cue, "ambient_occlusion": ambient_occlusion,
+        "planar_rings": planar_rings,
         "faces": faces,
         "background": background, "pad": pad, "dpi": dpi,
         "annotate": annotate}.items()}
