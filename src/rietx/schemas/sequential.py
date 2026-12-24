@@ -21,12 +21,15 @@ from __future__ import annotations
 
 import math
 import re
+import warnings
+from collections import Counter
 from pathlib import Path
 from typing import ClassVar, Literal
 
 from pydantic import Field, model_validator
 
-from .._nearmiss import check_choice
+from .._nearmiss import check_choice, did_you_mean
+from .._norow import HOLD_CODES, no_such_name
 from ..report.schemas import MomentEvidence
 from .common import Base, Diagnostic, Mode, Provenance
 from .results import (
@@ -526,6 +529,29 @@ class QPATrajectory(Trajectory):
 _NAMED_PATH = re.compile(r"^phases\.(\d+)(?:\.atoms\.(\d+))?(?=\.|$)")
 
 
+def _own_path(entry: SeriesEntry, path: str) -> str | None:
+    """The series path ``path`` as ``entry``'s own diagnostics spell it.
+
+    A diagnostic's ``where`` keeps the pattern's numbering, and
+    :attr:`SeriesEntry.pattern_paths` records it only for paths with a row, so
+    a path with none is read through a row of the same atom or phase.  ``None``
+    where another phase or atom has the number in that pattern.
+    """
+    moved = entry.pattern_paths or {}
+    m = _NAMED_PATH.match(path)
+    if m is None:
+        return path
+    # the atom's own prefix first, then its phase's
+    for depth in (4, 2) if m.group(2) is not None else (2,):
+        head, tail = path.split(".")[:depth], path.split(".")[depth:]
+        for series_path, own in moved.items():
+            if series_path.split(".")[:depth] == head:
+                return ".".join([*own.split(".")[:depth], *tail])
+        if any(own.split(".")[:depth] == head for own in moved.values()):
+            return None
+    return path
+
+
 def _unservable(series: "SeriesResult", path: str) -> str:
     """Why ``path`` reaches no pattern, and what the caller could have meant.
 
@@ -535,6 +561,9 @@ def _unservable(series: "SeriesResult", path: str) -> str:
     QPA phases (a phase can have an agreement index and no weight fraction —
     QPA needs Z and a molar mass and a structure R does not).
     """
+    from ..help import help_key_for
+    from ..params.vector import is_literal_path
+
     if path.startswith("qpa."):
         known = sorted({r.name for e in series.entries
                         if e.qpa is not None for r in e.qpa.phases})
@@ -550,9 +579,23 @@ def _unservable(series: "SeriesResult", path: str) -> str:
         known = series.agreement_phases()
         what = "carries an agreement index"
     else:
+        known = series.paths()
+        held = Counter(d.code for e in series.entries for d in e.diagnostics
+                       if d.code in (*HOLD_CODES, "HOLD_BLOCKED_PLAN")
+                       and _own_path(e, path) in d.where)
+        # a real name's nearest row is another parameter, often another phase's,
+        # so only a name that can be wrong is offered one
+        real = (is_literal_path(path) and help_key_for(path) not in (None, "vars.*")
+                and no_such_name(path, known, len(series.phase_names or ())) is None)
+        hint = "" if held or real else did_you_mean(path, known, n=1)
         return (f"no pattern in this series carries {path!r}: it is not a "
                 f"refined parameter of any entry (available: "
-                f"{', '.join(series.paths()[:6])}…)")
+                f"{', '.join(known[:6])}…)"
+                + "".join(f"; {code} names it in {n} of {len(series.entries)} patterns"
+                          for code, n in held.items())
+                + ("; each fit kept it, or what it is tied to, fixed, or the model "
+                   "has no such parameter" if real and not held else "")
+                + (f"; {hint}" if hint else ""))
     prefix, _, phase = path.partition(".")
     return (f"no pattern in this series carries {path!r}: no phase named "
             f"{phase!r} {what} here"
@@ -1274,8 +1317,29 @@ class SeriesResult(Base):
         gap in a trajectory is a real thing (a phase that was not in the model
         yet, a stage that did not run) and inventing a value for it would be
         exactly the confident-wrong-singleton failure the FitReport gates
-        against.
+        against.  A parameter no pattern has a row for gives an empty
+        trajectory and a ``UserWarning`` saying why.  A path that names no
+        parameter raises ``KeyError`` with the nearest one (WP-2422).
         """
+        return self._lookup(path)
+
+    def _lookup(self, path: str) -> Trajectory:
+        """:meth:`trajectory`'s body, called by both public verbs so the
+        warning points at the line that called either."""
+        traj = self._points(path)
+        if traj.positions or not self.entries:
+            return traj
+        if self.is_derived_path(path):
+            raise KeyError(f"{path!r} names a derived curve, which "
+                           "SeriesResult.resolve_trajectory() reads.")
+        if wrong := no_such_name(path, self.paths(), len(self.phase_names or ())):
+            raise KeyError(wrong)
+        warnings.warn(_unservable(self, path), UserWarning, stacklevel=3)
+        return traj
+
+    def _points(self, path: str) -> Trajectory:
+        """:meth:`trajectory` without its warning, for a caller that judges an
+        empty one itself."""
         traj = Trajectory(path=path, x_label=self.x_label)
         traj.phase, traj.atom = self._names_of(path)
         for i, (e, xv) in enumerate(zip(self.entries, self.x, strict=True)):
@@ -1508,7 +1572,7 @@ class SeriesResult(Base):
                     return self.magnetic_trajectory(name or None)
                 return self.agreement_trajectory(name,
                                                  metric=prefix.rstrip("."))
-        return self.trajectory(path)
+        return self._lookup(path)
 
     def is_derived_path(self, path: str) -> bool:
         """Whether the dot-path ``path`` names a *derived* curve rather than a refined
@@ -1666,7 +1730,8 @@ class SeriesResult(Base):
         resolved: dict[str, dict[int, tuple[float, float | None]]] = {}
         with_esd: list[bool] = []
         for p in paths:
-            traj = self.resolve_trajectory(p)
+            traj = (self.resolve_trajectory(p) if self.is_derived_path(p)
+                    else self._points(p))
             if not traj.positions and self.entries:
                 raise ValueError(_unservable(self, p))
             resolved[p] = {pos: (v, s) for pos, v, s

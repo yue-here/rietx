@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from .. import _writer
-from .._nearmiss import check_choice
+from .._nearmiss import check_choice, did_you_mean
 from ..crystallography.twins import (
     carry_action_constraints,
     carry_state_constraints,
@@ -790,8 +790,9 @@ class RefinementTree:
             return self.refs[key]
         if key in self.nodes:
             return key
-        raise KeyError(f"unknown node or ref {key!r}; "
-                       f"known refs: {sorted(self.refs)}")
+        hint = did_you_mean(key, [*self.refs, *self.nodes], n=1)
+        raise KeyError(f"unknown node or ref {key!r}; known refs: "
+                       f"{sorted(self.refs)}" + (f"; {hint}" if hint else ""))
 
     def __getitem__(self, key: str) -> HistoryNode:
         return self.nodes[self.resolve(key)]
