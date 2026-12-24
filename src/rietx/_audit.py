@@ -3404,7 +3404,12 @@ ROWS: tuple[Row, ...] = (
                   '(tests/test_recipe.py::test_a_non_zero_z_is_refused_and_a_zero_one_is_dropped, '
                   '::test_a_wide_hump_gamma_is_refused_and_a_narrow_one_dropped, '
                   '::test_refinement_cycles_is_dropped_with_a_reason, '
-                  '::test_a_named_refinement_algorithm_is_dropped_at_info)'),
+                  '::test_a_named_refinement_algorithm_is_dropped_at_info). A sixth site, at '
+                  'warning (WP-2421): a field the reader never asked for whose name is close '
+                  'to one it asked for and did not find, by _nearmiss.near_misses; none of the '
+                  'unread fields of the two committed recipes fires it '
+                  '(tests/test_stored_words.py::'
+                  'test_every_recipe_field_that_is_read_is_missed_when_misspelt)'),
         grounds=('Each is a field the model cannot hold or an identity, reported by the '
                  'reader-repair rule.'),
         response='info',
