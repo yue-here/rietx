@@ -2740,9 +2740,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "the positive Gaussian instrument width, and the bounds of a tied parameter or "
             "of a parametric equation's target. The optimum therefore sits on "
             "or near the edge of the allowed region. The values are admissible but not "
-            "measured. A tied parameter held on its own limit also gets a BOUND_HIT or "
-            "FLOOR_HIT warning that names it. Start from a different seed and quote the "
-            "values only if they survive."
+            "measured: the constraint set them. A tied parameter held on its own limit "
+            "also gets a BOUND_HIT or FLOOR_HIT warning that names it."
         ),
     ),
     "COVARIANCE_DIRECTION_DISCARDED": HelpEntry(
@@ -5800,9 +5799,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "A stage ran out of iterations before it converged. The result reports the "
             "status of the last stage only, so it can read as converged while an earlier "
-            "stage did not. The parameters freed in that stage are probably degenerate. "
-            "Free fewer at once, or look for a correlation or a bound hit in the same "
-            "stage. More iterations do not find a different minimum."
+            "stage did not. Fit again from the answer, or raise max_iter on that stage."
         ),
     ),
     "STAGE_NOT_FINITE": HelpEntry(

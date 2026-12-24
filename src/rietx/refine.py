@@ -11491,23 +11491,24 @@ def _constraint_diagnostics(stage_name: str, outcome) -> list[Diagnostic]:
     by = getattr(outcome, "truncated_by", None) or {}
     which = "; ".join(f"{label}: {k}" for label, k in sorted(by.items()))
     bare = [re.sub(r"^pattern\.\d+ ", "", label) for label in by]
-    suggestion = ("Vary the starting seed and quote the values only if they "
-                  "survive.")
+    # No "restart, and quote what survives": a width on its floor survives
+    # every restart, and the constraint set it all the same (WP-2005).
+    advice = []
     if any(label.endswith(".microstrain") for label in bare):
-        suggestion += (" The STEPHENS_STRAIN_NOT_POSITIVE protocol row "
-                       "applies to the strain cone, although that guard stays "
-                       "silent while the default LM driver holds the cone.")
+        advice.append("The STEPHENS_STRAIN_NOT_POSITIVE protocol row "
+                      "applies to the strain cone, although that guard stays "
+                      "silent while the default LM driver holds the cone.")
     if any(label.startswith("instrument.profile (") for label in bare):
-        suggestion += (" At some reflection the data asked for no Gaussian "
-                       "width (the Γ_G² floor, 1e-8 deg²), so U, V, W and the "
-                       "phase's Gaussian size and strain describe that floor.")
+        advice.append("At some reflection the data asked for no Gaussian "
+                      "width (the Γ_G² floor, 1e-8 deg²), so U, V, W and the "
+                      "phase's Gaussian size and strain describe that floor.")
     return [Diagnostic(
         level="info", code="CONSTRAINT_ACTIVE",
         message=(f"The bounded-LM driver held {n} step(s) on a linear "
                  f"inequality constraint"
                  + (f" ({which})" if which else "")
                  + f" in stage {stage_name!r}."),
-        suggestion=suggestion,
+        suggestion=" ".join(advice) or None,
     )]
 
 
@@ -14808,9 +14809,8 @@ def _far_from_data_diagnostics(model: CompiledModel, y_calc, y_bkg,
         message=f"Rwp = {stats.rwp:.1%}.{share}",
         where=[],
         suggestion="Do not read the status, the parameter values or their "
-                   "esds. Check the cell (it must lie within about 1 % of "
-                   "the true one), the wavelength, the zero shift and the "
-                   "2θ range, then re-index if the cell is in doubt.",
+                   "esds. Check the cell, the wavelength, the zero shift and "
+                   "the 2θ range, then re-index if the cell is in doubt.",
     )]
 
 
@@ -15071,7 +15071,7 @@ def _data_support_diagnostics(support, model: CompiledModel) -> list[Diagnostic]
         out.append(Diagnostic(
             level="warning", code="PATTERN_UNDERSAMPLED",
             message=(
-                f"The median fitted peak spans {steps:.1f} steps across its "
+                f"The median resolved peak spans {steps:.1f} steps across its "
                 f"FWHM ({n_measured} peaks), below the {STEPS_PER_FWHM_MIN:g} "
                 "the guidelines ask for."),
             suggestion=("Re-collect at a step near FWHM/5 if the intensities "
@@ -15716,8 +15716,8 @@ def _max_iter_diagnostics(stage_results: list[StageResult]) -> list[Diagnostic]:
                     if len(hit) == 1 else
                     " stopped on their iteration budgets.")),
         where=[],
-        suggestion="Free fewer parameters at once, or check the diagnostics "
-                   "for a correlation or bound hit in the same stage.",
+        suggestion="Fit again from this answer, or raise max_iter on the "
+                   "stage.",
     )]
 
 
