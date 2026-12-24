@@ -2698,7 +2698,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "The file states a site multiplicity that differs from the one its "
             "coordinates give under the stated space group. Rounding in the coordinates "
-            "does not explain the gap. The atom count follows the coordinates, and so do "
+            "does not explain the gap, and the column does not hold the order of the site "
+            "symmetry, which some files write there. The atom count follows the coordinates, and so do "
             "the cell contents, the density and every weight fraction. Check the space "
             "group setting and the site against the source."
         ),
@@ -4838,6 +4839,17 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "factor for the whole pattern, a channel width can vary along it. The fit "
             "runs, but quote no esds or χ² from it unless you re-export in counts or "
             "supply the esds."
+        ),
+    ),
+    "PATTERN_MAY_BE_PEAK_LIST": HelpEntry(
+        title="A peak list may have been read as a scan",
+        description=(
+            "The file has a peak list's suffix, `.pks` or `.udi`, and holds plain columns "
+            "of numbers, so it was read as a measured scan. Its positions are not evenly "
+            "spaced, as a scan's normally are. A peak list has one row for each reflection, "
+            "and a refinement against it means nothing even where Rwp looks reasonable. Open "
+            "the file and see which it is. The positions of a peak list go to "
+            "`rietx.index_pattern`. A scan measured with a changing step can be used as it is."
         ),
     ),
     "PATTERN_NET_HAS_BACKGROUND": HelpEntry(
