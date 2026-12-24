@@ -154,8 +154,9 @@ and have no free factor to measure, so this file's old list named them without c
 - **M.** Since WP-2012 LaB₆'s Biso row passes (`tests/test_staged_start_invariance.py`). cpd-1a's
   reads 15.68 plain esd on zincite's `lor_strain`, a strict xfail, the twin hold's cost.
 - **N.** 2002's § The hand rows that stay lists them.
-- **O.** Neither set has a stated domain. The interval runs automatically on every moment angle
-  the stationary test leaves out, 20-32 refits an angle, and the grid on every `profile_fraction`
+- **O.** Neither set has a stated domain. The interval runs automatically on the modulus beside
+  each moment angle the stationary test leaves out, 22-36 refits each, and since WP-2354 on the angle
+  itself only where a flat rotation was left free, and the grid on every `profile_fraction`
   call. The bars are in `tests/test_window_domain.py`. `PARAMETER_INTERVAL_BRACKET_GROWTH` can
   choose between crossings where window recompiles give several.
 - **P.** At the closing stage's windows the margin errs 0.186 σ and 0.124 σ at the last points of

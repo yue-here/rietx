@@ -452,8 +452,8 @@ def test_e2_one_json_call_names_the_cause(truth):
       parameter that carries the error is not even in ``result.parameters``
       (the vary-or-tie filter: ``sample_displacement`` was never freed).  What
       it *does* say is WP-1056's: ``zero_shift`` stands ~128σ from zero and is
-      exchangeable with the held displacement — a stated ambiguity, not a
-      cause;
+      the held displacement's column lies inside the free span — two numbers,
+      not a cause;
     * the **first rung** of the same call's trajectory resolves it: over
       18–125° the cosθ template fits at R² ≈ 1.00 and ``refine_sample_``
       ``displacement`` comes back at ~0.997, because at that state the two are
@@ -487,7 +487,7 @@ def test_e2_one_json_call_names_the_cause(truth):
         p["path"] for p in out["result"]["parameters"]]
     exchange = next(e for e in out["report"]["identifiability"]["exchanges"]
                     if e["held"] == "instrument.geometry.sample_displacement")
-    assert exchange["exchangeable"] is True
+    assert exchange["r2"] > 0.99
     assert exchange["partner"] == "instrument.zero_shift"
     assert exchange["partner_significance"] > 100.0
 

@@ -506,9 +506,21 @@ RIETAN-FP's `NAUTO=2` and MAUD's wizard also order the stages for the user
 
 ### Inherited
 
-- **2026-12-24, from the issue triage in PR #2595 (#2574, a bug, and its other half in #2585): a function that
-  rebuilds a phase does not carry the refine setting over.** Two failures, one mechanism. Checked at `0b6208092` (Windows, `[dev]`),
-  each function given a phase with every setting `None`, `False` or `True`:
+- **2026-12-24, what is left of #2574** (from the issue triage in PR #2595, narrowed by PR #2597): a function
+  that rebuilds a phase does not carry the refine setting over. `change_basis` and
+  `standard_setting` now do. Three places still do not:
+  1. `magnetic_supercell` (`crystallography/carrier.py::_restated`, and the cell in
+     `magnetic/supercell.py`) returns every parameter undecided, so a parameter the caller fixed on
+     the parent is freed on the child. That is its documented rule, and
+     `test_magnetic_supercell_carrier.py::test_vary_flags_stay_the_plans_call` pins it. Carrying the
+     setting there fails that test and two of `test_magnetic_supercell.py`. *Mike's*, with
+     `solve_magnetic` (#2585, filed on WP-1418).
+  2. `representation/distortion.py` builds amplitudes and strains as undecided, whatever the
+     child's coordinates and cell were set to. So a coordinate the caller fixed can move with its
+     amplitude (read, not run). *Mike's.*
+  3. `symmetry.restate_in_hexagonal_axes` holds every coordinate and cell edge. Only the FullProf and
+     GSAS-II writers call it, and their warning says so. Carrying the setting would change the
+     refinement codes in the written file, so it needs a check in each program.
 
   | function | cell and coordinates | Biso, occupancy |
   |---|---|---|
@@ -1073,6 +1085,45 @@ measured number.
   (the package's per-stage hold).
 
 ## Handover log
+
+### 2026-12-24 (ghostshift runner) — a change of basis keeps each refine setting
+
+PR #2597, for the non-magnetic half of issue #2574. `change_basis` and `standard_setting` used to
+return every coordinate, cell parameter and U^ij fixed. A plan then refused to refine a cell
+nobody had fixed. Each number now keeps its setting: undecided, fixed or refine.
+
+- **The rule.** Where the new axes only relabel the old ones, each number keeps its own setting.
+  Where they mix axes, the numbers mixed together share one, by `schemas.common.combined_setting`:
+  fixed if any was fixed, else refined if any was set to refine, else undecided. One helper,
+  `setting._carried_settings`, does the cell, the coordinates and the tensors.
+- **Why the whole group shares it.** Reading only the numbers a new one is computed from would let a
+  fixed one move. With x′ = x − z and z′ = z, x fixed fixes x′. But x is x′ + z′, so a free z′ moves
+  it. The cost is that a free number mixed with a fixed one becomes fixed too.
+- **Symmetry.** A flag on a tied edge, or on an angle or coordinate symmetry fixes, is not read. The
+  parameter table does not read it either.
+- **Bounds.** A box on a cell parameter now goes with its axis where the axes are only relabelled or
+  multiplied. It used to be dropped always, which did no harm while the parameter came back fixed.
+  Where axes mix it is still dropped, and the docstring says so.
+- **Tied edges.** Edges or angles the new setting ties share one setting and the intersection of
+  their boxes (`setting._shared_by_ties`), after an independent review of the PR. A fix or a box could
+  land on the edge that follows, which a fit never reads. Two cases did: P 4/m m m given as
+  operations with the four-fold axis along a and only `c` fixed, and a hexagonal cell restated on
+  a + b, −a. Left as it is: a 90° angle fixed in such an operation list of a primitive C cell can
+  still fix a and b too.
+- **Settled by Claude under the module's own contract:** `restate_phase_in_p1` still fixes the cell
+  and every atom, whatever the original's settings. The issue names it among the functions to
+  change. Its docstring rules that "freeing a copy would refine a different model", since the ties
+  that made the copies one parameter are not stated in P1. Measured on synthetic rutile, all undecided,
+  under `mccusker_structural`: the original has 16 free parameters and GoF 1.05. Its P1 copy with the settings carried has
+  41 free, 16 of them with no esd, GoF 1.57 and γ = 89.993°.
+- **A hole in that contract, closed.** The P1 copy's tensors and moments came back undecided, so a
+  plan refined them even where the caller had fixed the original. They are now fixed.
+- **Checked.** 19 of the 23 new cases, in `test_crystallography_setting.py` and `test_magnetic_p1.py`,
+  fail on main's source. The other four start from everything fixed, which main returned anyway.
+  With the change both files pass (110, and five more for the tied edges, three failing without that step). One test moves every parameter the
+  new phase leaves free, at random, over four space groups and seven changes of basis, and finds
+  that nothing the caller fixed moves. Reader output is unchanged.
+- **Not done:** the three places under § Inherited. Issue #2574 stays open for them.
 
 ### 2026-12-23 (follow-up, ghostshift runner): a value a series hook writes wins on a merged site
 
