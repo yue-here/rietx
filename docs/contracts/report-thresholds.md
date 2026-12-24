@@ -523,12 +523,33 @@ and ``TextureAnalysis.caveat``.  A texture suggestion is no longer capped
 beside unmatched peaks.  A stored report that names a removed kind opens
 without it.  On a scan a residual peak must also stand ``LAYER0_PEAK_SIGMA``
 (5) above the residual on both its sides, where height above zero was enough,
-so ``FitReport.unmatched`` lists fewer ``unmatched_obs`` rows.  The regions are
-cut around every residual maximum over 5, as before.  The 5 did not move.  A bank's
-list, the satellite search, ``match_tol_deg`` and the indexing validation's
-count (``build_layer0(stands_clear=False)``) are unchanged.
+and the regions are cut around every residual maximum over 5, as before.  The
+5 did not move.  A bank's list, the satellite search and the indexing validation's
+count keep height alone.
 
-1.36 → 1.37 (WP-2004): ``PAWLEY_OVERLAP_UNRESOLVED`` is removed with
+1.36 → 1.37 (WP-2004): ``StrainAnalysis.detected`` is removed, with the three
+limits it read: ``STRAIN_MIN_R2`` (0.5), ``STRAIN_MIN_ANISOTROPY`` (1.3) and
+``STRAIN_MIN_REFLECTIONS`` (6).  The numbers it judged stay, and
+``StrainAnalysis.delta_bic`` is new: the evidence for the Stephens widths over
+one isotropic strain.  A phase of fewer than six reflections is now read where
+they lie at more d-spacings than its Laue class has patterns.  A stored report
+opens without the field.
+
+Also in 1.37 (settled by Claude at the maintainer's word of 2026-12-24):
+``FitReport.unmatched`` (``UnmatchedPeak``) becomes ``residual_peaks``
+(``ResidualPeak``), and ``tof_unmatched`` becomes ``tof_residual_peaks``.  The
+list holds every residual peak of either sign, largest first, where it held
+the positive ones with no tick within 0.08° and the troughs within 0.08° of
+one.  ``height_over_sigma`` is signed, so ``kind`` goes.  Each row names its
+nearest reflection and the distance in that reflection's drawn FWHM.
+``build_report`` and ``Refinement.report`` lose ``match_tol_deg``, and a
+bank's row loses ``match_tol_us``.  ``StageReport.n_unmatched_obs`` and
+``n_unmatched_calc`` become ``n_positive_residual_peaks`` and
+``n_negative_residual_peaks``.  A stored report opens with its old rows,
+signed by their kind and with no reflection named; a stored rung's two counts
+read ``None``, since they counted by the old rule.
+
+Also in 1.37: ``PAWLEY_OVERLAP_UNRESOLVED`` is removed with
 ``rietx.refine.PAWLEY_UNRESOLVED_REL`` (0.3), the relative esd above which it
 named a group of overlapping Pawley reflections.  Every group is now a row of
 ``RefinementResult.overlap_groups``, with its summed intensity and the esd of

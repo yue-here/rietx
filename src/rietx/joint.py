@@ -3010,7 +3010,7 @@ class JointRefinement:
         compile at the answer (:meth:`_final_compiles`, WP-1421), as a single
         fit's do.  Read off the last stage's own compile, a stage that
         broadened the peaks left their tails cut at windows sized where it
-        started, and Layer 0 read the cut as unmatched peaks (WP-1341).
+        started, and Layer 0 read the cut as residual peaks (WP-1341).
         """
         from .report import build_report
 
@@ -3696,7 +3696,7 @@ class JointRefinement:
         ``Refinement._final_compile``'s rule, one runner over (WP-1421): each
         stage's compile froze its windows and FCJ node counts at the values
         the stage started from, so a last stage that broadened the peaks left
-        their tails cut, and the joint report read the cut as unmatched peaks
+        their tails cut, and the joint report read the cut as residual peaks
         (WP-1341: 44 and 27 on the WP-1131 size pair, 0 and 0 here).  Built
         with the last stage's own discrete settings and nothing else changed.
         The solve, the covariance, every esd, the weights (the solve's σ,

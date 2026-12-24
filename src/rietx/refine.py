@@ -10419,11 +10419,11 @@ class Refinement:
         result = self.result_
         lines = [f"  deliverable: {deliverable}"]
         if deliverable == "phase_id":
-            # a bank's rows are in tof_unmatched (#1978), a scan's in unmatched
-            n_unmatched_obs = sum(1 for u in [*report.unmatched,
-                                              *report.tof_unmatched]
-                                  if u.kind == "unmatched_obs")
-            lines.append(f"    unmatched obs peaks: {n_unmatched_obs}")
+            # a bank's rows are in tof_residual_peaks (#1978)
+            n_above = sum(p.height_over_sigma > 0
+                          for p in [*report.residual_peaks,
+                                    *report.tof_residual_peaks])
+            lines.append(f"    residual peaks above the calculated curve: {n_above}")
             if report.lebail_gap is not None:
                 lines.append(f"    lebail_gap ratio: {report.lebail_gap.ratio:.2f}")
             else:
@@ -11525,7 +11525,7 @@ def _guard_diagnostics(guard) -> list[Diagnostic]:
                         "off the pattern, and free it in a stage. Until then "
                         "do not report these peak parameters as measured."
                         if finding.detail else
-                        # a bank's census is FitReport.tof_unmatched (#1978),
+                        # a bank's list is FitReport.tof_residual_peaks (#1978),
                         # and the width comparison asks the hump question
                         # directly (#1548 round 6)
                         "Add a second phase for a real unindexed line, or "
@@ -13709,10 +13709,10 @@ def _tick_rows(model: CompiledModel, structure: Structure,
     # the reported background, a peak joins this list, and the destination is
     # read from `model.components.COMPONENT_AGGREGATE` rather than inferred.
     #
-    # Without it Layer 0's `unmatched_obs` reports every declared peak as an
-    # unindexed impurity — the Kα2-ticks lesson one rank over, and the same
-    # failure: a peak the model *does* put intensity at, reported as
-    # unexplained because nothing wrote it down.
+    # Without it a reader of the ticks (the figures, the indexing count, the
+    # satellite search) takes every declared peak for a line the model lacks,
+    # the Kα2-ticks lesson one rank over: a peak the model *does* put
+    # intensity at, read as unexplained because nothing wrote it down.
     #
     # No zero-shift is added, unlike a phase's: the centre is the *apparent*
     # position by declaration and carries its own aberrations (see
@@ -13723,7 +13723,7 @@ def _tick_rows(model: CompiledModel, structure: Structure,
     #
     # Accepted wrinkle, recorded rather than special-cased: Layer 0's
     # `Region.n_reflections` counts ticks, so these inflate that count in their
-    # own regions.  It is right for segmentation and for the unmatched logic,
+    # own regions.  It is right for segmentation,
     # and mislabelled as a count of reflections.
     extra_ticks = model.extra_peak_tick_positions(values)
     if extra_ticks:

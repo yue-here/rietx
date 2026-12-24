@@ -368,14 +368,14 @@ _RESULT_TYPE_LEADS = {
     "SeriesResult": (
         "What a sequential refinement returns: one entry per pattern, and what the "
         "chain found about the series as a whole."),
-    "UnmatchedPeak": (
-        "One row of `FitReport.unmatched`: a residual peak with no calculated tick "
-        "near it, or a calculated line with no intensity under it."),
-    "TOFUnmatchedPeak": (
-        "One row of `FitReport.tof_unmatched`: an `UnmatchedPeak` of a "
+    "ResidualPeak": (
+        "One row of `FitReport.residual_peaks`: a peak of the difference curve, and "
+        "the reflection nearest it."),
+    "TOFResidualPeak": (
+        "One row of `FitReport.tof_residual_peaks`: a `ResidualPeak` of a "
         "time-of-flight bank, in µs."),
     "FlankEvidence": (
-        "An `unmatched_obs` row's `flank`: where the residual peak sits against the "
+        "A positive row's `flank`: where the residual peak sits against the "
         "peaks the model draws."),
     "StrainAnalysis": (
         "One phase's row of `FitReport.strain`: whether its peak widths depend on "
@@ -388,7 +388,7 @@ _RESULT_TYPE_LEADS = {
 #: `diagnostics-series.md`'s naming.
 RESULT_FIELD_PAGES = {
     "result-fields.md": (
-        "RefinementResult", "StageResult", "UnmatchedPeak", "TOFUnmatchedPeak",
+        "RefinementResult", "StageResult", "ResidualPeak", "TOFResidualPeak",
         "FlankEvidence", "StrainAnalysis"),
     "result-fields-series.md": ("SeriesEntry", "SeriesResult"),
 }

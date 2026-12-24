@@ -3832,7 +3832,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "phase. Both widths are in µs. A hump given no width keeps the 5.0 default, "
             "read there as 5 µs, and this reports that too. The factor of 4 is applied "
             "unmeasured on a bank, so compare the hump's width with the reflections near it "
-            "yourself. A bank's unmatched peaks are in `FitReport.tof_unmatched`. An "
+            "yourself. A bank's residual peaks are in `FitReport.tof_residual_peaks`. An "
             "angle-scanned pattern gets no such warning: "
             "`RefinementResult.hump_width_ratios` holds its humps' widths."
         ),
@@ -7163,7 +7163,7 @@ SEARCH_FIELD_HELP: dict[str, HelpEntry] = {
 #: record what a fit *did*: ``StageResult``, ``SeriesEntry`` and
 #: ``RefinementResult`` are the action-record types the generality record's
 #: § Acceptance names, and ``SeriesResult`` is where WP-2003's demoted step
-#: statistic lands.  ``UnmatchedPeak`` and ``FlankEvidence`` are the report's
+#: statistic lands.  ``ResidualPeak`` and ``FlankEvidence`` are the report's
 #: rows WP-1977 put evidence on in place of a suggestion, the seat the
 #: generality record's § Demotion names for a statistic with its meaning.
 #: ``StrainAnalysis`` is here because its ratio means two things, and two of
@@ -7172,7 +7172,7 @@ SEARCH_FIELD_HELP: dict[str, HelpEntry] = {
 #: standard library at its top.
 RESULT_FIELD_TYPES: tuple[str, ...] = (
     "RefinementResult", "StageResult", "SeriesEntry", "SeriesResult",
-    "UnmatchedPeak", "TOFUnmatchedPeak", "FlankEvidence", "StrainAnalysis")
+    "ResidualPeak", "TOFResidualPeak", "FlankEvidence", "StrainAnalysis")
 
 #: One entry per field of every type in :data:`RESULT_FIELD_TYPES`, keyed
 #: ``"<Type>.<field>"`` (WP-2037).  A number in a result field costs nothing
@@ -8603,38 +8603,62 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "`backward`, which carries none of its own."
         ),
     ),
-    # ---------------------------------------------------------- UnmatchedPeak
-    "UnmatchedPeak.two_theta": HelpEntry(
+    # ---------------------------------------------------------- ResidualPeak
+    "ResidualPeak.two_theta": HelpEntry(
         title="Position",
-        description="Where the residual peak or trough sits, in degrees 2θ.",
+        description="Where the peak of the difference curve sits.",
         unit="deg",
     ),
-    "UnmatchedPeak.height_over_sigma": HelpEntry(
+    "ResidualPeak.height_over_sigma": HelpEntry(
         title="Height",
         description=(
-            "How far the residual stands above (`unmatched_obs`) or below "
-            "(`unmatched_calc`) the calculated curve there, in units of the local esd."
+            "Observed minus calculated at the peak, in units of the local esd: "
+            "positive where the observed curve is above the calculated one, negative "
+            "where it is below."
         ),
+        anchor="reference/report.html#residual-peaks",
     ),
-    "UnmatchedPeak.kind": HelpEntry(
-        title="Above or below the calculated curve",
+    "ResidualPeak.phase": HelpEntry(
+        title="Nearest reflection's phase",
         description=(
-            "`unmatched_obs`: an observed peak with no calculated tick within 0.08°. "
-            "`unmatched_calc`: a place at a calculated line where the observed curve "
-            "falls below the calculated one. A line drawn at a wrong position or "
-            "width leaves one with its whole intensity there, so it is no sign by "
-            "itself that the line is weak or absent."
+            "The phase whose reflection is drawn nearest the peak, as `result.ticks` "
+            "names it, or `(extra)` for a peak declared on the instrument. Where two "
+            "reflections share a position, one is named. Near does not mean that the "
+            "reflection explains the peak. `None` where nothing has a tick."
         ),
-        anchor="reference/report.html#unmatched-peaks",
     ),
-    "UnmatchedPeak.flank": HelpEntry(
+    "ResidualPeak.hkl": HelpEntry(
+        title="Nearest reflection",
+        description=(
+            "That reflection's Miller indices, with the satellite order after them where "
+            "it has one. `None` for a declared extra peak."
+        ),
+    ),
+    "ResidualPeak.reflection_two_theta": HelpEntry(
+        title="Nearest reflection's position",
+        description="Where the fit draws that reflection, on whichever emission line is nearest.",
+        unit="deg",
+    ),
+    "ResidualPeak.reflection_offset_fwhm": HelpEntry(
+        title="Distance to the nearest reflection",
+        description=(
+            "The peak's position minus the reflection's, divided by that reflection's "
+            "drawn width at half maximum. Negative below the reflection. A misfit of "
+            "position, width or shape leaves peaks within a few widths of a line, and a "
+            "foreign line can fall anywhere. `None` for a declared extra peak, and in a "
+            "report built without the compiled model, which holds the widths."
+        ),
+        anchor="reference/report.html#residual-peaks",
+    ),
+    "ResidualPeak.flank": HelpEntry(
         title="Against the drawn peaks",
         description=(
-            "Where an `unmatched_obs` peak sits against the peaks the model draws. "
+            "Where a peak above the calculated curve sits against the peaks the model draws. "
             "`on_flank` says the observed curve rises from it into a drawn peak with "
             "no valley as deep as `build_report`'s `min_peak_sigma` (default 5σ), so "
-            "the data do not resolve the two. Five causes leave "
-            "such a shoulder. A shape or asymmetry misfit leaves one on most strong "
+            "the data do not resolve the two. With an `offset_fwhm` near 0 the "
+            "peak is on the line's own top, which is drawn too weak or too broad. "
+            "Off the top, five causes leave such a shoulder. A shape or asymmetry misfit leaves one on most strong "
             "lines, on one side, at a similar offset in FWHM: compare "
             "`lines_with_lobe` with `lines_as_strong`. A lobe under the detection "
             "level is not counted, so a low count does not rule a shape misfit out. "
@@ -8649,38 +8673,49 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "one hkl class under anisotropic size broadening does the same on "
             "nuclear lines. A foreign line is a lone shoulder that "
             "fits none of these. `None` means not "
-            "measured: every `unmatched_calc` row."
+            "measured: every peak below the calculated curve."
         ),
-        anchor="reference/report.html#unmatched-peaks",
+        anchor="reference/report.html#residual-peaks",
     ),
-    # ---------------------------------------------------------- TOFUnmatchedPeak
-    "TOFUnmatchedPeak.tof": HelpEntry(
+    # ---------------------------------------------------------- TOFResidualPeak
+    "TOFResidualPeak.tof": HelpEntry(
         title="Position",
-        description="Where the residual peak or trough sits, as a flight time.",
+        description="Where the peak of the difference curve sits, as a flight time.",
         unit="µs",
     ),
-    "TOFUnmatchedPeak.height_over_sigma": HelpEntry(
+    "TOFResidualPeak.height_over_sigma": HelpEntry(
         title="Height",
-        description="As `UnmatchedPeak.height_over_sigma`, in units of the local esd.",
+        description="As `ResidualPeak.height_over_sigma`, in units of the local esd.",
     ),
-    "TOFUnmatchedPeak.kind": HelpEntry(
-        title="Which side is missing",
+    "TOFResidualPeak.phase": HelpEntry(
+        title="Nearest reflection's phase",
         description=(
-            "As `UnmatchedPeak.kind`, with `match_tol_us` in place of the 0.08°."
+            "As `ResidualPeak.phase`: the phase whose reflection is drawn nearest the peak."
         ),
     ),
-    "TOFUnmatchedPeak.match_tol_us": HelpEntry(
-        title="Matching radius",
+    "TOFResidualPeak.hkl": HelpEntry(
+        title="Nearest reflection",
         description=(
-            "How near the top of a reflection's drawn profile had to be. `None` "
-            "where the model has no reflection."
+            "As `ResidualPeak.hkl`: the Miller indices of the nearest reflection."
         ),
+    ),
+    "TOFResidualPeak.reflection_tof": HelpEntry(
+        title="Nearest reflection's position",
+        description="The top of that reflection's drawn profile, as a flight time.",
         unit="µs",
     ),
-    "TOFUnmatchedPeak.flank": HelpEntry(
+    "TOFResidualPeak.reflection_offset_fwhm": HelpEntry(
+        title="Distance to the nearest reflection",
+        description=(
+            "The peak's position minus `reflection_tof`, divided by that reflection's "
+            "drawn width, as `ResidualPeak.reflection_offset_fwhm`."
+        ),
+        anchor="reference/report.html#on-a-time-of-flight-bank",
+    ),
+    "TOFResidualPeak.flank": HelpEntry(
         title="Against the drawn peaks",
         description=(
-            "As `UnmatchedPeak.flank`, with the drawn peak in `peak_tof` and "
+            "As `ResidualPeak.flank`, with the drawn peak in `peak_tof` and "
             "`peak_fwhm_us`."
         ),
         anchor="reference/report.html#on-a-time-of-flight-bank",
@@ -8742,8 +8777,7 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         title="Lines with a lobe",
         description=(
             "How many of those carry an `on_flank` row on the same side, this one "
-            "included. A lobe within 0.08° of a tick, or under the detection level, "
-            "is no row and is not counted. "
+            "included. A lobe under the detection level is no row and is not counted. "
             "`None` where `on_flank` is False."
         ),
     ),
@@ -8767,8 +8801,8 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
     "StrainAnalysis.n_reflections_used": HelpEntry(
         title="Reflections used",
         description=(
-            "Reflections the model draws with some intensity. Under six, or under one more "
-            "than `n_patterns`, nothing is read."
+            "Reflections the model draws with some intensity. Unless they lie at more "
+            "d-spacings than `n_patterns`, nothing is read."
         ),
     ),
     "StrainAnalysis.r2": HelpEntry(
@@ -8780,6 +8814,19 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "zero. `None` where too few reflections had leverage to read."
         ),
     ),
+    "StrainAnalysis.delta_bic": HelpEntry(
+        title="Evidence for direction",
+        description=(
+            "The evidence for the Stephens patterns over one isotropic strain, as a "
+            "difference in the Bayesian information criterion (BIC), each d-spacing's "
+            "width counting as one observation. Kass & Raftery (1995) call a difference "
+            "above 10 very strong. How large the effect is, `anisotropy` says. A wrong cell "
+            "or zero can read as direction, so settle the peak positions first. Where "
+            "`n_reflections_used` is only one above `n_patterns`, noise alone passes 10 in 3 "
+            "phases of 100 at nine patterns and 9 at fifteen. `None` where nothing was read."
+        ),
+        anchor="reference/report.html#directional-strain",
+    ),
     "StrainAnalysis.anisotropy": HelpEntry(
         title="Broadest over narrowest",
         description=(
@@ -8787,7 +8834,7 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "widths include a Y held from a standard it is a lower bound "
             "(`instrument_y_refined`). `None` where no two reflections contrast, or where "
             "either width lies under 3 of its esds, so the data do not tell it from zero. "
-            "`None` does not mean the specimen is isotropic: read `detected`. On simulated "
+            "`None` does not mean the specimen is isotropic: read `delta_bic`. On simulated "
             "patterns with a planted ratio of 2 it read up to 1.5 times that, and up to 5.6 "
             "times on weaker strain with the profile refined too."
         ),
@@ -8832,17 +8879,6 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "reflections had leverage to read."
         ),
     ),
-    "StrainAnalysis.detected": HelpEntry(
-        title="Widths are directional",
-        description=(
-            "Whether `r2`, `anisotropy` and the reflection count all clear their "
-            "thresholds, on fits that settled. It describes the specimen, so refining a Stephens block does not "
-            "turn it False. Where the narrowest width is not seen, the broadest is tested "
-            "against the upper end of the narrowest's 3 esds. False does not mean the "
-            "specimen is isotropic."
-        ),
-        anchor="reference/report.html#directional-strain",
-    ),
     "StrainAnalysis.instrument_y_included": HelpEntry(
         title="Read with Y",
         description=(
@@ -8870,8 +8906,8 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         title="Width fits settled",
         description=(
             "Whether the width fits behind the row reached their minima. False: one ran out "
-            "of steps, so the numbers are where it stopped and `detected` is False whatever "
-            "they say. `None` where too few reflections had intensity to read."
+            "of steps or met a number that is not finite, so the numbers are where it stopped. `None` where too few "
+            "reflections had intensity to read."
         ),
         anchor="reference/report.html#directional-strain",
     ),

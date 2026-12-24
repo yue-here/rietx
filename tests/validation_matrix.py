@@ -1259,9 +1259,10 @@ CLAIMS: tuple[Claim, ...] = (
         "test_acceptance_qpa_roundrobin",
         "test_flank_lobes_name_their_peak",
         "qarr", ("characterisation",),
-        "on each of the eight weighed three-phase mixtures, every unmatched "
-        "observed peak within 0.5° of a strong reflection says it sits "
-        "unresolved on a drawn peak (UnmatchedPeak.flank)",
+        "on each of the eight weighed three-phase mixtures, every residual "
+        "peak above the curve, over 0.08° from any tick and within 0.5° of a "
+        "strong reflection, says it sits "
+        "unresolved on a drawn peak (ResidualPeak.flank)",
         reference="**no accuracy band is claimed**.  The reference is the "
                   "weighing: each mixture holds exactly the three modelled "
                   "phases, so no such peak is a foreign line.  0.5° and a "
@@ -1638,10 +1639,10 @@ CLAIMS: tuple[Claim, ...] = (
     Claim(
         "test_acceptance_stephens", "test_corundum_is_reported_isotropic",
         "qarr", ("characterisation", "ceiling"),
-        "the control: an isotropic specimen must be reported isotropic, and "
-        "must never leave the cone",
-        reference="the Layer-1 strain diagnostic's own verdict (not "
-                  "detected, R^2 < 0.5) plus the derived pattern count for "
+        "the control: an isotropic specimen must show no evidence of widths "
+        "that depend on direction, and must never leave the cone",
+        reference="the Layer-1 strain diagnostic's own numbers (delta-BIC under "
+                  "0, R^2 < 0.5) plus the derived pattern count for "
                   "R-3c; the anisotropy ratio of an insignificant fit carries "
                   "no bar since WP-2002, having been a runaway guard at 6",
         measured="R^2 = 0.079, anisotropy at its 1e6 cap, 4 patterns, 64 "

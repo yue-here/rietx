@@ -1584,8 +1584,8 @@ def plot_for_vlm(result: RefinementResult, report=None, *, n_regions: int = 4,
     density for annotated redundancy: a full-pattern overview, a Δ/σ panel
     (model error in noise units — flat ±3 band means done), and the worst-N
     misfit regions auto-zoomed from the FitReport, each titled with its exact
-    numbers so the model reads text, not pixels.  Unmatched observed peaks
-    are marked explicitly.
+    numbers so the model reads text, not pixels.  Residual peaks above
+    the calculated curve are marked under the overview.
 
     PNG only, high contrast — JPEG's block artifacts shred one-pixel peak
     outlines and difference curves, which is precisely the evidence a VLM is
@@ -1621,13 +1621,13 @@ def plot_for_vlm(result: RefinementResult, report=None, *, n_regions: int = 4,
     delta = y_obs - y_calc
 
     # the list the report filled, in the abscissa plotted: a bank's regions and
-    # unmatched peaks are in ``tof_*``, in µs (#1978)
+    # residual peaks are in ``tof_*``, in µs (#1978)
     if result.axis == "tof":
         regions = [(r.tof_lo, r.tof_hi, r) for r in report.tof_regions]
-        unmatched = [(u.tof, u.kind) for u in report.tof_unmatched]
+        peaks = [p.tof for p in report.tof_residual_peaks if p.height_over_sigma > 0]
     else:
         regions = [(r.two_theta_lo, r.two_theta_hi, r) for r in report.regions]
-        unmatched = [(u.two_theta, u.kind) for u in report.unmatched]
+        peaks = [p.two_theta for p in report.residual_peaks if p.height_over_sigma > 0]
     regions = sorted(regions, key=lambda t: -t[2].chi2_share)[:n_regions]
     n_cols = max(len(regions), 1)
     scale = font_size / BASE
@@ -1655,14 +1655,15 @@ def plot_for_vlm(result: RefinementResult, report=None, *, n_regions: int = 4,
                                           ax.get_ylim()[1] * 0.95),
                             ha="center", fontsize=9 * scale, fontweight="bold",
                             color=region_ink)
-        for at, kind in unmatched:
-            if kind == "unmatched_obs":
-                ax.axvline(at, color=hue["unmatched"], lw=0.8, ls=":", alpha=0.8)
+        # under the baseline: a strong pattern has one at most lines, and drawn
+        # full height they cover the data
+        for at in peaks:
+            ax.axvline(at, ymax=0.04, color=hue["unmatched"], lw=0.9)
         s = result.statistics
         if annotate:
             heads.append(ax.set_title(
                 f"{result.mode}: Rwp={s.rwp:.4f}, GoF={s.gof:.2f}; "
-                f"shaded = worst regions, dotted = unmatched observed peaks",
+                f"shaded = worst regions, marks below = residual peaks above the curve",
                 fontsize=10 * scale))
         ax.set_ylabel("intensity")
         ax.legend(loc="upper right", fontsize=8 * scale, frameon=False)

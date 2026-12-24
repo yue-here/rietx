@@ -48,7 +48,7 @@ the line screen (`predicted_but_absent`, the windowed uncancellable count) and
 **refuted** by the generalised supercell check; the whole-profile fit — **Pawley**,
 since one Le Bail pass stalls (WP-2011) — stays **mandatory for the forward direction**
 (`unmatched_observed`, Rwp for a reader; `freeze_profile` is off, measured in
-`validation_plan`). Layer 0's `unmatched_calc` **cannot** serve (a phantom costs it
+`validation_plan`). A dip below the curve at a tick **cannot** serve (a phantom costs it
 ~nothing, so it fires on the truth about as often as on a doubled cell; `workflow.py`'s
 docstring), nor `unmatched_observed` as a caveat (its level is the *specimen's*, so
 comparative only, WP-1041). **The validation fit holds

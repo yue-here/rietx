@@ -26,9 +26,10 @@ Each `Diagnostic` has a level, a code, a message with the numbers behind it, the
 Layer 0 makes no assumption about the model being right.
 It gives the agreement indices and the cumulative χ² along the pattern, whose steep stretches show where the misfit lies (David 2004).
 It cuts the pattern into regions around peak clusters and ranks them by their share of χ².
-It lists observed peaks no calculated reflection accounts for, and calculated reflections the observed curve falls below.
-An observed peak must stand {{ LAYER0_PEAK_SIGMA }} esds above the calculated curve, and as far above the residual on both its sides, to be listed.
-Each listed observed peak also says whether it sits on the flank of a calculated peak, with no valley as deep as {{ LAYER0_PEAK_SIGMA }} esds between them.
+It lists the peaks of the difference curve, above it and below, largest first.
+A peak must stand {{ LAYER0_PEAK_SIGMA }} esds from the calculated curve, and as far beyond the residual on both its sides, to be listed.
+Each entry names the nearest calculated reflection and says how many of its widths away the peak lies.
+Each peak above the curve also says whether it sits on the flank of a calculated peak, with no valley as deep as {{ LAYER0_PEAK_SIGMA }} esds between them.
 The data do not resolve such a shoulder from its peak, and five causes leave one: a misfit of the peak's shape, an unmodelled Kα2 line, a symmetry lower than the model's, a class of lines drawn narrower than it is, and a foreign line.
 A class drawn too narrow leaves a lobe on both sides of each line of that class and on no other line.
 Magnetic satellites of a structure with a short correlation length are the published physical case (Rodríguez-Carvajal 1993).
@@ -36,8 +37,8 @@ The entry carries the evidence that separates them, and a line of a measured bla
 
 Layer 0 can say where the misfit is and how much of χ² it carries.
 It cannot say why.
-Its unmatched-peak list has one entry per local maximum of the residual.
-A broad unindexed feature can give several entries, so the length of the list is not a count of peaks.
+Its list of residual peaks holds what a reader of the difference curve would look at, and names no entry as foreign.
+A broad feature can give several entries, so the length of the list is not a count of missing peaks.
 
 ## Layer 1: what the misfit looks like
 

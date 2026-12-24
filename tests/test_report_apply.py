@@ -46,7 +46,11 @@ from rietx.report.apply import (
     stage_for,
     unreachable,
 )
-from rietx.report.schemas import ActionKind, SuggestedAction
+from rietx.report.schemas import (
+    THRESHOLDS_VERSION,
+    ActionKind,
+    SuggestedAction,
+)
 from rietx.schemas.instrument import BackgroundChebyshev
 from tests.test_project import _write_xye
 from tests.test_refine_synthetic import (
@@ -265,9 +269,10 @@ def test_a_trajectory_rung_keeps_the_ranked_head_and_counts_the_rest(n_active):
     active = [_action(k) for k in kinds[:n_active]]
     vetoed = [_action("refine_cell", vetoed_by="already refined")]
     report = SimpleNamespace(
+        thresholds_version=THRESHOLDS_VERSION,
         suggested_actions=active[:2] + vetoed + active[2:], rwp=0.1, gof=1.0,
-        summary="", abstained_reason=None, abstained_kind=None, unmatched=[],
-        tof_unmatched=[],
+        summary="", abstained_reason=None, abstained_kind=None, residual_peaks=[],
+        tof_residual_peaks=[],
         lebail_gap=None, background=None)
     rung = FitReport.for_stage(report, "s")
     kept = min(n_active, TRAJECTORY_MAX_ACTIONS)

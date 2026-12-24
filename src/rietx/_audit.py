@@ -501,7 +501,7 @@ OTHER_RECORD_FIELDS: frozenset[str] = frozenset({
     "rietx.report.schemas.DistortionBlockTests.untested",
     "rietx.report.schemas.StrainAnalysis.anisotropy",
     "rietx.report.schemas.StrainAnalysis.broadest_hkl",
-    "rietx.report.schemas.StrainAnalysis.detected",
+    "rietx.report.schemas.StrainAnalysis.delta_bic",
     "rietx.report.schemas.StrainAnalysis.gram_condition",
     "rietx.report.schemas.StrainAnalysis.instrument_y_refined",
     "rietx.report.schemas.StrainAnalysis.n_patterns",
@@ -11179,34 +11179,36 @@ ROWS: tuple[Row, ...] = (
                   "height above the higher of the two valleys beside it "
                   "(scipy.signal.find_peaks). Asking 5 of both, measured 2026-12-24 on "
                   "development data against height alone: an LaB6 pattern under a background too "
-                  "stiff for it, with no foreign line, goes from 146 rows to 3; the 11-BM NAC "
-                  "Rietveld fit from 53 to 1, and its Pawley fit without CaF2 from 84 to 6, five "
-                  "of them the CaF2 lines; the eight standards of rietx compare from 186 to 36 "
+                  "stiff for it, with no foreign line, goes from 146 peaks to 3 over 0.08 deg from "
+                  "every tick; so counted, the 11-BM NAC Rietveld fit goes from 53 to 1, and its "
+                  "Pawley fit without CaF2 from 84 to 6, five of them the CaF2 lines; the eight standards of rietx compare from 186 to 36 "
                   "together (CPD round robin corundum, zincite, fluorite and brucite, one "
                   "laboratory; NIST SRM 660c; the GSAS-II LabData fluorapatite; 11-BM NAC and "
                   "LaB6). Of 416 foreign lines planted in the round robin four, SRM 660c and NAC "
                   "and listed by height, one is lost, 8 esds high on a badly fitted brucite. No "
                   "other prominence was tried. On a simulated hump 9 esds high and 1 200 channels "
                   "wide, height lists 194 noise maxima and both sides 6 (mean of 200 seeds). "
-                  "Fails: a weak foreign line on the shoulder of a strong misfit drops off the "
-                  "list, and so does the Cu Ka2 image of a line whose Ka1 image sits on a tick "
-                  "(examples/guides/holder.py: a 17-esd steel line at 44.65 deg, still the worst "
-                  "region). Tests: "
+                  "The list now holds every such peak, near a tick or not, and every dip as "
+                  "deep: 370 rows on the eight standards, 186 above the curve and 184 below, where it "
+                  "held 219. The dips were counted, not tested on a planted fault; "
+                  "the 17-esd steel line of examples/guides/holder.py, 0.03 deg from a Ka2 tick, "
+                  "is on it. Fails: a weak foreign line on the shoulder of a strong misfit drops "
+                  "off the list. Tests: "
                   "test_background_auto.py::test_stiff_background_reports_the_misfit_between_"
                   "the_peaks, test_flank_lobes.py::test_noise_on_a_hump_is_no_peak, "
                   "::test_a_line_on_a_stronger_misfits_shoulder_keeps_its_region"),
         grounds=("The maintainer chose option 1, 5 esds above the residual beside the peak as well "
                  "as above zero (2026-12-24, 'I. 1.'). It decides which residual maxima "
-                 "FitReport.unmatched lists. By height alone it sets which of them get a region, "
-                 "so it moves the off-region numbers of the background and what Layer 1 reads, "
-                 "its abstention included, and also how deep an unmatched_calc dip is, and "
+                 "FitReport.residual_peaks lists. The dips are asked the same of the negated residual "
+                 "(settled by Claude at the maintainer's word, 2026-12-24), and get no region. By "
+                 "height alone it sets which maxima get a region, so it moves the off-region numbers "
+                 "of the background and what Layer 1 reads, its abstention included, and also "
                  "the valley and the drawn peak of the flank test. A dissenter exists: a refiner "
-                 "hunting a trace phase would list every maximum, which "
-                 "build_layer0(stands_clear=False) does; build_report has only min_peak_sigma=, "
-                 "which lowers both bars. Nothing records the maxima left out; the "
+                 "hunting a trace phase would list every maximum; build_report has "
+                 "min_peak_sigma=, which lowers both bars. Nothing records the maxima left out; the "
                  "residual itself is on the result. The satellite search and a time-of-flight "
-                 "bank ask the height alone, and so does the indexing validation "
-                 "(stands_clear=False); those are Mike's and not ruled on here."),
+                 "bank ask the height alone, and so does the indexing validation; those are "
+                 "Mike's and not ruled on here."),
         approved="2026-12-24"),
     Row("rietx.report.layer0.TOF_REGION_GAP_CHANNELS", "constant", tier=3, value=20.0,
         evidence=("ours, inherited and untested on a bank: lines and residual peaks at most "
@@ -11224,7 +11226,7 @@ ROWS: tuple[Row, ...] = (
                  "and rank, and which channels the off-region numbers of BackgroundEvidence "
                  "read, so it moves the summary's count of regions and can decide whether its "
                  "sentence on misfit outside the regions prints; that sentence names line "
-                 "flanks beside the background. No fit result and no unmatched-peak row moves. "
+                 "flanks beside the background. No fit result and no residual-peak row moves. "
                  "A refiner who counts in FWHM would choose differently: above 20 channels per "
                  "FWHM a lone line's region is narrower than its FWHM, and somewhat below that "
                  "it still cuts off the flanks. A floor of 2 drawn FWHM each side of a line, "
@@ -11589,18 +11591,12 @@ ROWS: tuple[Row, ...] = (
                  "the ratio are on FitReport.trends. The indexing shift fit reads the same number, "
                  "which is Mike's and not ruled on here."),
         approved="2026-12-23"),
-    Row("rietx.report.schemas.STRAIN_MIN_ANISOTROPY", "constant", value=1.3),
-    Row("rietx.report.schemas.STRAIN_MIN_R2", "constant", value=0.5),
-    Row("rietx.report.schemas.STRAIN_MIN_REFLECTIONS", "constant", value=6),
     Row("rietx.report.schemas.STRAIN_WIDTH_SIGMA", "constant", tier=3, value=3.0,
         evidence=("3 sigma, = PHASE_SUPPORT_SIGMA by test, asked of a fitted strain width: a "
                   "width that fails is not named and no ratio is quoted. Of 48 simulated patterns "
                   "with an axis planted at ratio 2 (three structures, development data), it "
                   "withholds 6 of 47 ratios, all on acridine, 1.9 to 14 times too large; the 41 "
-                  "kept read 0.99 to 1.5 times. Where only the narrowest fails, `detected` tests "
-                  "the broadest against the upper end of the narrowest's 3 esds: 93 of 1 400 "
-                  "isotropic patterns read directional, 118 before the rule, and 1 736 of 2 000 "
-                  "with an axis planted, on 8 to 11 lines, not fitted. "
+                  "kept read 0.99 to 1.5 times. "
                   "Fails, held by no test: on 28 patterns of weaker strain with the "
                   "profile refined, ratios with the narrowest width at 5 to 38 esds still read "
                   "1.7 to 5.6 times too large, since the esd leaves out the held instrument "
@@ -11690,10 +11686,10 @@ ROWS: tuple[Row, ...] = (
         evidence=("a numerical setting: the fall in chi2, in units of the reduced chi2, a width "
                   "fit may predict it has still to come when it stops. Its use sets it: r2 is one "
                   "fall in chi2 over another, noise alone makes the divisor about one unit per "
-                  "reflection, and r2 is read to two decimals against STRAIN_MIN_R2. Against a "
+                  "reflection, and r2 is read to two decimals. Against a "
                   "stop 100 times tighter, on 28 patterns (the 8 standards of rietx compare as "
                   "fitted, and 20 with one Stephens coefficient raised 12 times), r2 moves by at "
-                  "most 0.002 and no `detected` changes on the 27 where both stops settle. The "
+                  "most 0.002 on the 27 where both stops settle. The "
                   "28th, fluorapatite, runs out of steps at the tighter one. A ratio moves by at "
                   "most 1 %, and by 6 % on one, brucite with a wide direction added. Fails: under "
                   "about ten reflections the second decimal is not held, since the divisor is then "
@@ -11701,8 +11697,8 @@ ROWS: tuple[Row, ...] = (
                   "at the tighter stop, and 23 of those run out of steps, so how far r2 is from "
                   "its minimum there is not known. The gain is predicted at the step's own "
                   "damping, so a solve whose steps are all refused also reads settled. All are development data (Windows, "
-                  "2026-12-24, WP-2004). The test holds both stops on CPD brucite: "
-                  "tests/test_strain_arm_planted.py::test_the_verdict_does_not_depend_on_the_stop"),
+                  "2026-12-24, WP-2004). "
+                  "tests/test_strain_arm_planted.py::test_the_numbers_do_not_depend_on_the_stop"),
         grounds=("Arithmetic accuracy (DESIGN-RULES Rule 5): the share is held as accurately as "
                  "it is read on the 27 patterns where both stops settle, and the report spends no wait past that. It moves no fitted value. "
                  "Dissent: a refiner who wants the widths themselves settled refines a Stephens "
@@ -11715,23 +11711,26 @@ ROWS: tuple[Row, ...] = (
                   "Against no such stop, on 142 fits (the 8 standards of rietx compare, 24 patterns "
                   "made from four of them, and 110 simulated ones of LaMnO3, fluorapatite and "
                   "acridine), r2 is up to 0.060 high, over 0.01 on 16, all of them made or "
-                  "simulated, and no `detected` changes. No stop draws 64 % more trial patterns. "
-                  "Fails: a solve that gains slowly stops early and r2 reads high, so a phase "
-                  "within 0.06 of STRAIN_MIN_R2 can change its verdict, and _GAIN_TOL's stop adds "
-                  "to it. At 0.0005 it is 0.020 high at most, for 27 % more trial patterns (WP-2004 "
+                  "simulated. No stop draws 64 % more trial patterns. The same fit sets the scatter "
+                  "delta_bic is read against. With both stops 100 times tighter, on 32 patterns (the "
+                  "8 standards, and strain planted in four of them), delta_bic moves by at most 1.8 "
+                  "where it is over 30 and 0.05 where it is under, and crosses 10 on none. "
+                  "Fails: a solve that gains slowly stops early and r2 reads high, and _GAIN_TOL's "
+                  "stop adds to it. At 0.0005 it is 0.020 high at most, for 27 % more trial patterns (WP-2004 "
                   "holds the change). Development data (Windows, 2026-12-24, WP-2004). The test "
                   "holds both stops on CPD brucite: tests/test_strain_arm_planted.py::"
-                  "test_the_verdict_does_not_depend_on_the_stop"),
-        grounds=("Arithmetic accuracy (DESIGN-RULES Rule 5): the verdict holds on every fit read, "
-                 "and the share is read more finely than this holds it on slow solves. It moves no "
+                  "test_the_numbers_do_not_depend_on_the_stop"),
+        grounds=("Arithmetic accuracy (DESIGN-RULES Rule 5): "
+                 "the share is read more finely than this holds it on slow solves. It moves no "
                  "fitted value. Dissenter: none found."),
         approved="2026-12-24", approved_by="checked"),
     Row("rietx.report.strain._MAX_STEPS", "constant", tier=3, value=100,
-        evidence=("ours, a runaway guard: the most steps a width fit took was 18 over the 28 "
-                  "patterns _GAIN_TOL's row names (development data, 2026-12-24, WP-2004). A fit that reaches it leaves "
-                  "StrainAnalysis.settled False and the row's detected False "
-                  "(tests/test_strain_arm_planted.py::test_a_fit_cut_short_has_no_verdict, cap 3)"),
-        grounds=("A fit cut short reports that it was and gives no verdict, so the cap bounds the "
+        evidence=("ours, a runaway guard: the most steps a width fit took was 18 over 28 "
+                  "patterns, the 8 standards as fitted and 20 with one Stephens coefficient raised "
+                  "12 times (development data, 2026-12-24, WP-2004). A fit that reaches it leaves "
+                  "StrainAnalysis.settled False "
+                  "(tests/test_strain_arm_planted.py::test_a_fit_cut_short_says_so, cap 3)"),
+        grounds=("A fit cut short reports that it was, so the cap bounds the "
                  "wait and decides no finding. Dissenter: none found."),
         approved="2026-12-24", approved_by="checked"),
     Row("rietx.report.strain._QUOTABLE_WEIGHT_FRAC", "constant", tier=3, value=0.01,
@@ -11739,14 +11738,14 @@ ROWS: tuple[Row, ...] = (
                   "informs the fit and is not named as the broadest or narrowest direction. It "
                   "decides which two directions anisotropy quotes. It has a part in whether the "
                   "instrument's Y is counted in, since the arm does that where a nameable direction, "
-                  "or the isotropic strain, reads zero width; that moves r2 and so can move "
-                  "`detected`. Taken at 0.003 and 0.03 on the 8 standards of rietx compare as fitted "
-                  "and 24 patterns with strain planted in four of them, r2 and `detected` "
-                  "change on none. Three planted corundum patterns name another direction and their ratio "
+                  "or the isotropic strain, reads zero width; that moves r2 and "
+                  "delta_bic. Taken at 0.003 and 0.03 on the 8 standards of rietx compare as fitted "
+                  "and 24 patterns with strain planted in four of them, r2 "
+                  "changes on none and delta_bic crosses 10 on none. Three planted corundum patterns name another direction and their ratio "
                   "moves by 4 to 10 %. With no floor, on those and 359 more patterns, the 3 esds asked of "
                   "a width (STRAIN_WIDTH_SIGMA) lose 14 of 350 ratios, and six rows count Y in, three of "
-                  "which read a planted 4 at 1.6 to 2.3 instead of 3.4 to 3.7. Development data (Windows, 2026-12-24, WP-2004). "
-                  "tests/test_strain_arm_planted.py::test_the_naming_floor_moves_no_verdict"),
+                  "which read a planted 4 at 1.6 to 2.3 instead of 3.4 to 3.7; delta_bic crosses 10 on none. Development data (Windows, 2026-12-24, WP-2004). "
+                  "tests/test_strain_arm_planted.py::test_the_naming_floor_moves_no_evidence"),
         grounds=("Reports only: it picks what is named and, through Y, which widths are read. The "
                  "directions, the ratio and instrument_y_included are on the record. Dissent: a refiner who wants the "
                  "extremes over every allowed direction refines the block and draws its strain "
@@ -15624,9 +15623,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.report.schemas.MOMENT_SUPPORT_SIGMA",
     "rietx.report.schemas.OFF_REGION_CHI2_RED_HIGH",
     "rietx.report.schemas.OFF_REGION_DW_LOW",
-    "rietx.report.schemas.STRAIN_MIN_ANISOTROPY",
-    "rietx.report.schemas.STRAIN_MIN_R2",
-    "rietx.report.schemas.STRAIN_MIN_REFLECTIONS",
     "rietx.schemas.indexing.INDEX_MIN_INDEXED_FRACTION",
     "rietx.schemas.indexing.MAX_RELATIVE_SIGMA_Q",
     "rietx.schemas.indexing.PAIR_CLUSTER_HALF_WIDTH_DEG",

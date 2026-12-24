@@ -897,7 +897,7 @@ instrument profile the model came from, until you undo that step. Each
 changes the next fit, so it shows before any fit. `Fit diagnostics` lists the result's own. Errors come first and
 open in full. Every other row folds to its code, paths and the purposes it is a
 warning under. Then come `Suggestions`, `Worst regions` and
-`Unmatched peaks`. A 2θ in any of them frames that window on the Pattern
+`Residual peaks`. A 2θ in any of them frames that window on the Pattern
 graph. Trends, attribution, texture and strain sit under `Advanced`.
 
 - A suggestion with no `Apply` button is still a suggestion. Four of the action

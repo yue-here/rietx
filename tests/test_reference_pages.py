@@ -158,11 +158,11 @@ def test_the_result_field_pages_show_every_field_under_its_type():
 
 @pytest.mark.parametrize("pages", [
     {"result-fields.md": ("RefinementResult", "StageResult", "SeriesEntry",
-                          "SeriesResult", "UnmatchedPeak", "FlankEvidence"),
+                          "SeriesResult", "ResidualPeak", "FlankEvidence"),
      "elsewhere.md": ("StageResult",)},
     {"result-fields.md": ("RefinementResult",)},
     {"result-fields.md": ("RefinementResult", "StageResult", "SeriesEntry",
-                          "SeriesResult", "UnmatchedPeak", "FlankEvidence"),
+                          "SeriesResult", "ResidualPeak", "FlankEvidence"),
      "elsewhere.md": ("NoSuchResult",)},
 ])
 def test_a_result_type_shown_twice_or_nowhere_raises(monkeypatch, pages):
@@ -181,11 +181,11 @@ def test_a_result_type_with_no_lead_raises(monkeypatch):
 
 
 @pytest.mark.parametrize("pages", [
-    {"result-fields.md": ("RefinementResult", "StageResult", "UnmatchedPeak",
-                          "TOFUnmatchedPeak", "FlankEvidence", "StrainAnalysis"),
+    {"result-fields.md": ("RefinementResult", "StageResult", "ResidualPeak",
+                          "TOFResidualPeak", "FlankEvidence", "StrainAnalysis"),
      "result-fields-series.md": ("SeriesResult",)},
-    {"result-fields.md": ("RefinementResult", "StageResult", "UnmatchedPeak",
-                          "TOFUnmatchedPeak", "FlankEvidence", "StrainAnalysis", "SeriesEntry"),
+    {"result-fields.md": ("RefinementResult", "StageResult", "ResidualPeak",
+                          "TOFResidualPeak", "FlankEvidence", "StrainAnalysis", "SeriesEntry"),
      "result-fields-series.md": ("SeriesEntry", "SeriesResult")},
 ], ids=["a type on no page", "a type on two pages"])
 def test_a_result_type_not_on_exactly_one_page_raises(monkeypatch, pages):

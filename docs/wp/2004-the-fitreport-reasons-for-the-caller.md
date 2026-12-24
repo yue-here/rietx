@@ -311,12 +311,10 @@ open under the same track; neither tiers a gate.
 - [x] Three of the four items under "Defects found, not fixed" in the 2026-12-23 (latest) entry: the
       strain screen's unconverged solve, the texture axis at the grid's end, and the planted-texture
       measurement (2026-12-24).
-- [ ] The fourth: the impurity match window in line widths. Measured and built on branch
-      `wp2004-match-window`. It waits for Yue, since it changes what every report lists (the
-      2026-12-24 entry).
-- [ ] The strain verdict's three limits (`STRAIN_MIN_R2`, `STRAIN_MIN_ANISOTROPY`,
-      `STRAIN_MIN_REFLECTIONS`): built on branch `wp2004-strain-verdict`, waiting for Yue (the
-      2026-12-24 entry, fourth). The other two strain rows are settled there.
+- [x] The fourth: the match window in line widths. Gone instead: the report lists every residual
+      peak and matches none (2026-12-24, eighth, part two). Branch `wp2004-match-window` is superseded.
+- [x] The strain verdict's three limits (`STRAIN_MIN_R2`, `STRAIN_MIN_ANISOTROPY`,
+      `STRAIN_MIN_REFLECTIONS`): removed with `StrainAnalysis.detected` (the 2026-12-24 entry, eighth).
 - [x] The impurity rows (`IMPURITY_*`, `SHIFT_*`): gone with their suggestion (ruled 2026-12-24, that
       date's fifth entry).
 - [x] `EXCHANGE_MIN_LOADING` and `SOFT_MODE_MIN_LOADING` (2026-12-24, fourth). Deciding off every
@@ -346,6 +344,125 @@ split) and the version bump's diff.
   J. Appl. Cryst. 32, 36–50; Kass & Raftery (1995); Schwarz (1978).
 
 ## Handover log
+
+### 2026-12-24 (eighth) — the strain reading and the residual peaks give numbers and no verdict (ghostshift runner, branch `wp2004-numbers-no-cutoff`)
+
+On 2026-12-24 Yue asked of another cut-off in the report "Is this a call we need to make?" The shift lead settled this one
+**by Claude under the 2026-11-16 ruling** (docs/rulings.md § Triggers): a verdict drawn from a tuned threshold becomes a
+field, and demoting one is not brought. The branch starts from `wp2004-last-rows` and takes in `wp2004-strain-verdict`,
+whose statistic stays and whose yes or no does not.
+
+- **`StrainAnalysis.detected` is removed**, with `STRAIN_MIN_R2`, `STRAIN_MIN_ANISOTROPY`, `STRAIN_MIN_REFLECTIONS` and
+  `STRAIN_DELTA_BIC`, the bar that was to replace them. `anisotropy`, `r2`, `n_reflections_used` and the new `delta_bic` stay.
+  Nothing but the Report tab read the verdict. `THRESHOLDS_VERSION` 1.36. A stored report opens without the field.
+- **The Report tab's Advanced section** prints one line per phase whose width fits settled: the broadest and narrowest
+  directions with their ratio, R², ΔBIC and the reflection count. Its three terms open the help entries. No word says directional.
+- The unaudited baseline is 172.
+
+**What `delta_bic` was measured to do** (development data, Windows; moved here from the removed row). It counts each d-spacing's
+width once and reads the scatter about the Stephens patterns as never under the pattern's own χ² per point.
+
+| Fits | `delta_bic` ≥ 10 | the old limits |
+|---|---|---|
+| 2 600 simulated isotropic patterns of few lines | 1 | 104 |
+| 1 600 with a direction planted on 9 to 11 lines | 845 | 1 338 |
+| 5 standards' model patterns with counting noise, ratio 1 / 1.1 / 1.2 / 1.4 / 2 / 4 | 0 of 15 / 13 of 24 / 22 of 24 / 24 of 24 / 18 of 18 / 18 of 18 | 2 of 24 at 1.2 |
+| the same with each pattern's own misfit kept | 0 of 5 / 0 of 8 / 3 of 8 / 5 of 8 / 5 of 6 / 5 of 6 | 1 of 5 at ratio 1 |
+| 168 with a wrong zero or cell | 7 | 14 |
+| 356 with another fault | 11 | 21 |
+
+Hamilton's test stood beside it on all of these and changed none. It mattered at one d-spacing more than the patterns only.
+There noise alone reaches 10 in 0.5 % of phases at six patterns, 3 % at nine and 9 % at fifteen, and in under 0.1 % with two or more to spare
+(4 million draws a cell). The help entry and the manual say so.
+
+**Settled by Claude, checked blind 2026-12-24** (`decision-check`, five calls, the same pick on each):
+- The tab prints the line for every settled phase, in the collapsed section the old line was in. The alternatives were no line,
+  under the 2026-11-21 ruling's "prints nowhere new", or a line above some ΔBIC, which rebuilds the limit. The checker read
+  "nowhere new" as the place, and the place existed (a lean).
+- A row whose fits ran out of steps keeps its numbers beside `settled` False and prints nothing. No fit has been seen to do it.
+- `delta_bic` is reported where noise alone can reach 10, and its help says where. The alternatives were `None` there, a p-value, or a
+  new count of d-spacings. The checker noted that `n_reflections_used` is that count in the low classes, where it matters.
+- The six-reflection floor goes. One d-spacing more than the patterns is the first that can disagree with them.
+- `STRAIN_WIDTH_SIGMA` stays: a ratio over a width not told from zero has no upper limit.
+
+`generality-review` held the three removals, the field and four of the five rows. It called `_GAIN_TOL`'s text weak, since one sentence
+contradicted the next, so the stops were tightened again on this tree over 32 patterns: `delta_bic` moves by at most 1.8 where it is over 30
+and 0.05 under, and every fit settles. It would have sent the Report tab's line to Yue. `docs/rulings.md`
+(2026-11-21, "prints nowhere new") settles it: the tab printed a strain line before, for a detected phase, so the numbers replace that line.
+They now print for a settled phase that was not detected too: `main` prints no strain line on the NAC fit, and this branch prints two.
+
+**Gates of the strain part** (Windows, `[dev]`, two workers, other suites running). The touched and tree-wide fast files: 3543 passed, 2 skipped, 1 failed. The failure was the generated
+validation page, edited while they ran. Fifteen of those files run again on the final tree: 2131 passed, 1 skipped. The slow report rows: 25 passed, 1 failed.
+`test_n1_window_ties_and_no_reachable_state_is_quiet` finds no exchange row for a held parameter, and it fails the same way on
+`main` at `3295e46ee`, without this branch. Vitest: 1311 passed. `tests.reader_output` is unchanged. The full suite did not run.
+
+**Part two: the residual peaks.** Yue asked of the 0.08° match window "Is this a call we need to make?", then answered "Your call on E. Yes
+on the question, but double check your reasoning first". So this part is **settled by Claude at Yue's word**. It starts from
+`wp2004-peak-list-ruled`, merged here, and stays in thresholds 1.37.
+
+- **`FitReport.unmatched` is `FitReport.residual_peaks`**: every residual peak that stands 5σ from zero and beyond the residual beside it, above
+  the calculated curve and below, largest first. The name is the one the satellite evidence already counts by (`n_residual_peaks`). Each
+  row names the nearest reflection and its distance in that reflection's drawn FWHM. `match_tol_deg` and `match_tol_us` are gone.
+- **The precedent is SHELXL**, whose difference-map list holds both signs sorted on absolute height, with the nearest atoms and distances, and judges
+  none (`docs/practice.md`, the manual read 2026-12-24).
+- **The holder guide's 17σ steel line is listed again.** It lies 0.03° from a Kα2 tick, so the window called it matched. The guide shows its row.
+- On the eight standards of `rietx compare` the list goes from 219 rows to 370, 186 of them above the curve. NAC, fitted as `rietx compare` does, goes from 86 to 115, and its report
+  from 137 to 170 kB. No other field of those eight reports moved. A NAC Pawley fit without CaF₂ has the three CaF₂ lines on top, each over 100σ.
+- **No indexing answer moved.** `indexing/workflow.py` counts by its old rule in its own function, and the positions are identical on the eight.
+  `EXTRA_PEAK_ON_REFLECTION` and the satellite search keep their code.
+- A stored report opens with its old rows, signed by their kind and with no reflection named. `report.unmatched` raises and names the new field.
+
+**Settled by Claude, checked blind 2026-12-24** (`decision-check`, nine calls):
+- One list with a signed height, no cap, the same 5σ rule for a dip, the nearest reflection by 2θ, `flank` kept, and `match_tol_deg` removed outright.
+  The alternatives were two lists, a cap of 20 as SHELXL has, a dip per tick, nearest by widths, and a deprecation. The checker picked the same.
+  It called nearest-by-2θ a lean: a sharp line can be named where a broad one of another phase explains the residual.
+- **Its fact changed one pick.** A declared extra peak can be the nearest line, under `"(extra)"` with no hkl. It was left out at first, and a residual
+  on a holder line then read as far from every line.
+- The summary's count of peaks on a drawn flank goes. Yue ruled that sentence on 2026-11-02, and it qualified "match no reflection", which is gone.
+- The old stage counts read `None` from a stored rung, since they counted by another rule.
+- **One pick differs in judgement.** `summary(deliverable="phase_id")` keeps its count line, now "residual peaks above the calculated curve". The checker leans to
+  dropping it, since the report's own sentence above it carries the number. It stays because the lead asked for the counts where the old ones printed.
+
+**Waits on someone:**
+- **Yue, the look before the merge:** the Report tab's table and grey badge, and the marks `plot_for_vlm` draws under the baseline. Full-height lines covered the NAC
+  pattern, 68 of them. The names go with it. The `LAYER0_PEAK_SIGMA` row keeps his date for the 5σ above the curve. Its use on the dips is
+  settled by Claude and waits for his approval of the PR.
+- **Mike, the bank's half:** `tof_unmatched` is `tof_residual_peaks`, its window of 0.4 FWHM is gone, and its peaks still ask for height alone. The trigger sends
+  a time-of-flight call to him, so this branch does not merge before his answer.
+
+`generality-review` asked for four changes, all made: the skill's phase-ID row no longer looks only far from a reflection, a report stored before 1.37 gives
+no stage counts, the row says the dips were counted and not tested on a planted fault, and an empty list no longer says "clear" on a bank. `LAYER0_MATCH_TOL_DEG` stays
+unaudited. Its two readers left are Mike's indexing count and the `EXTRA_PEAK_ON_REFLECTION` note, so its value is owed by whoever audits those.
+
+**Gates of part two** (Windows, `[dev]`, two workers), on the tree with the region fix of `wp2004-peak-list-ruled` (`f1b4fe6a0`) merged in. The touched and tree-wide
+fast files: 3 624 passed, 10 skipped, 2 xfailed and 1 failed, the tutorial of a sequential fit, whose kernel died. It passes alone. The slow rows: 55 passed and 1 failed,
+`test_n1_window_ties_and_no_reachable_state_is_quiet` again. Vitest, before the merge: 1 312 passed. The regions and the off-region numbers equal `main`'s on the eight
+standards and on brucite as the GUI fits it. `tests.reader_output` changes one line: the SRM 660c printout reads 34 residual peaks, where the branch before it read 6 with no reflection and `main` 12.
+
+Three rows of the Report tab's browser files failed and 66 passed, on a scratch build of the page. `test_every_row_of_the_section_is_reached[fresh]` ran into a timeout and passes alone.
+`test_no_control_on_the_rebuilt_page_moves_the_layout` tried to press the strain line's help terms inside the closed Advanced section, at both widths. The sweep counted a
+control in a closed section as shown. It now asks the browser whether the control is visible, and both widths pass. The committed build of the page is not rebuilt here, and the
+full suite did not run.
+
+**Open: misfit below the curve gets no region of its own.** The regions are cut around the ticks and the residual maxima over 5σ, as on `main`.
+The shift lead left it so on 2026-12-24, and Layer 1 has to be measured before it is weighed again. The numbers so far, on saved fits
+(development data, Windows; eight standards, and brucite twice):
+
+- *Seeding the dips over 5σ too* raises the χ² inside regions by 1 to 4 points on seven fits, from 60 to 70 % on the LaB₆ capillary and from 19 to 28 % on
+  fluorite. Of the 15 regions the report keeps, only fluorite's gain rows with no reflection, eight at 0.5 to 1.4 % of χ² each.
+- It moves the off-region χ² and Durbin-Watson on every fit, and it can move Layer 1, which reads each region. That was not measured.
+- *Broad misfit under 5σ stays outside either way.* Humps 2° wide were planted on zincite's calculated pattern with counting noise, where no reflection is near:
+
+| Hump | A region covers its centre | χ² per point outside the regions | Durbin-Watson outside |
+|---|---|---|---|
+| none | no | 0.99 | 2.00 |
+| +3σ | no | 1.04 | 1.89 |
+| -3σ | no | 1.11 | 1.79 |
+| -8σ | no | 1.78 | 1.11 |
+
+  A hump that no region holds shows in the off-region numbers alone.
+
+**Next.** `TextureAnalysis.detected` is left alone. It drives `refine_preferred_orientation`, so treating it alike removes that suggestion.
 
 ### 2026-12-24 (seventh) — four calls that were never the package's to make (ghostshift runner, branch `wp2004-our-call`)
 

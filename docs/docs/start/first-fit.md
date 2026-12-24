@@ -186,7 +186,7 @@ a Le Bail fit can stop far from the minimum and still report itself usable
 there.
 
 There is a second reason to run one. A Pawley report flags observed peaks the
-model does not account for, so an impurity phase shows up as unmatched peaks at
+model does not account for, so an impurity phase shows up as residual peaks at
 positions you can identify, before it can distort a structural refinement by
 being absorbed into a background or a width.
 

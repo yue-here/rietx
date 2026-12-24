@@ -98,7 +98,7 @@ By hand, for a pair `compare_freed` refuses as not nested, remember that
 `rx.report.delta_bic`, and pass `n_effective=`. The reduced pair costs about
 one unit of raw-N ΔBIC per added parameter.
 
-## §4b — `unmatched_calc` answers in Rietveld mode only
+## §4b — A missing line shows in Rietveld mode only
 
 Le Bail and Pawley clip each intensity at zero, so a predicted line with
 nothing under it is assigned nothing. `PawleyValidation.predicted_but_absent`

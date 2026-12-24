@@ -28,8 +28,8 @@ caps at ``"medium"`` and ``INDEX_NOT_VALIDATED`` fires — the *result* abstains
 rather than one field being quietly downgraded.
 
 **The plan's detector for (3) was measured wrong, and the replacement is
-measured.**  WP-1024's plan named Layer 0's ``unmatched_calc`` — its
-strong-negative-residual count — as ``predicted_but_absent``.  It cannot serve,
+measured.**  WP-1024's plan named Layer 0's strong-negative-residual
+count (``unmatched_calc`` in the fit report until WP-2004) as ``predicted_but_absent``.  It cannot serve,
 and the reason is structural rather than a threshold: Le Bail extraction sets each
 reflection's intensity from ``max(y_obs − y_bkg, 0)``, so a reflection predicted
 where there is nothing is assigned ~nothing and produces **no negative residual
@@ -38,7 +38,7 @@ to detect**.  A Pawley intensity at such a position refines to the same nothing
 WP-2011).  What the detector then finds is 5σ noise excursions that happen to
 sit near a tick.  Measured on a synthetic LaB₆ pattern (Poisson noise, 15-145° 2θ
 at 0.02°, the protocol ``tests/test_indexing_consensus.py`` pins),
-``unmatched_calc`` fired on **19 of the certified cell's own 28 reflections** and
+that count fired on **19 of the certified cell's own 28 reflections** and
 on 84 of a doubled cell's 153 — 68 % against 55 %, no more often on the wrong
 cell, so it does not separate them at all.  :func:`absent_reflections` asks the question directly instead — is there net
 intensity above the *fitted* background at this position? — and separates them
@@ -207,6 +207,33 @@ def validation_size(candidate: CellCandidate, wavelength: float,
                                                       candidate.centring)
     return len(generate_reflections(symbol, candidate.cell, wavelength, hi,
                                     lo).hkl)
+
+
+def _unmatched_observed(result) -> list[float]:
+    """° 2θ of each observed peak with no calculated reflection nearby.
+
+    A positive residual peak, asked for its height alone
+    (``report.layer0.residual_peak_indices``), with no tick within
+    ``LAYER0_MATCH_TOL_DEG``.  This is the count's own rule: the fit report
+    lists every residual peak and matches none (WP-2004), and its second
+    condition, that a peak stand clear of the residual beside it, about halves
+    this count on real patterns, for right cells and wrong.
+    """
+    from ..report.layer0 import (
+        LAYER0_MATCH_TOL_DEG,
+        LAYER0_PEAK_SIGMA,
+        residual_peak_indices,
+    )
+
+    tt = require_two_theta_grid(result, "validate_by_pawley()")
+    resid = (np.asarray(result.y_obs) - np.asarray(result.y_calc)) / result.sig()
+    at = tt[residual_peak_indices(resid, min_peak_sigma=LAYER0_PEAK_SIGMA)]
+    ticks = np.concatenate([np.asarray(v, dtype=np.float64)
+                            for v in result.ticks.values()] or [np.zeros(0)])
+    if not len(ticks):
+        return [float(t) for t in at]
+    return [float(t) for t in at
+            if np.min(np.abs(ticks - t)) > LAYER0_MATCH_TOL_DEG]
 
 
 def absent_reflections(two_theta: np.ndarray, y_obs: np.ndarray,
@@ -529,7 +556,6 @@ def validate_by_pawley(candidate: CellCandidate, data: PatternData,
     not_screened = False
     from ..optimize.cancel import RefinementCancelled
     from ..refine import Refinement
-    from ..report.layer0 import build_layer0
     from .peaks import predicted_fwhm
 
     structure = structure_from_candidate(candidate, space_group=space_group)
@@ -625,12 +651,7 @@ def validate_by_pawley(candidate: CellCandidate, data: PatternData,
         absent_hkl = [(int(r.h), int(r.k), int(r.l))
                       for r, b in zip(rows, bad, strict=True) if b]
 
-    # the count asks a residual peak for its height alone, as it always has: the
-    # report's second condition (WP-2004) about halves real patterns' counts,
-    # for right cells and wrong, and what the count should read is Mike's
-    layer0 = build_layer0(result, stands_clear=False)
-    unmatched = [u.two_theta for u in layer0.unmatched
-                 if u.kind == "unmatched_obs"]
+    unmatched = _unmatched_observed(result)
     validation = PawleyValidation(
         rwp=float(result.statistics.rwp), gof=float(result.statistics.gof),
         space_group=symbol, n_reflections=len(rows),

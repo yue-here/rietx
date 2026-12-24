@@ -248,8 +248,8 @@ class Statistics(Base):
 
     Per-fit only: ``n_iterations`` is on :class:`~rietx.schemas.sequential.SeriesEntry`
     (a series has one count per pattern, not one pooled figure here), and an
-    unmatched-peak count is the report's — ``FitReport.unmatched`` (rows) or
-    ``StageReport.n_unmatched_obs``/``n_unmatched_calc`` (counts), never here.
+    residual-peak count is the report's — ``FitReport.residual_peaks`` (rows) or
+    ``StageReport.n_positive_residual_peaks`` (a count), never here.
 
     ``rwp_background_subtracted`` re-evaluates Rwp with the background removed
     from both y_obs and y_calc, which Toby recommends as the more meaningful

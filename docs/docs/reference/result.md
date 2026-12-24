@@ -402,7 +402,7 @@ It stays under 80 lines on a five-stage fit.
 [A first fit in Python](../start/first-fit.md) shows one.
 
 `Refinement.summary()`, called after `Refinement.fit` on the session that ran it, prints more, because a session holds the compiled model.
-It shows the same stage and diagnostic rows, then the report's misfit summary: the worst regions by χ² share, the unmatched-peak count, and the serial correlation as Durbin-Watson with the esd inflation it causes.
+It shows the same stage and diagnostic rows, then the report's misfit summary: the worst regions by χ² share, the residual-peak count, and the serial correlation as Durbin-Watson with the esd inflation it causes.
 Then comes the protocol run: the plan, every held path grouped by why, the excluded ranges, the fit range against the file's where a limit or an excluded region cut channels (`RefinementResult.fit_range`), N points against N reflections and the σ source.
 The agreement indices come last, with a named visual check:
 
@@ -417,7 +417,7 @@ A predicted better fit is not evidence of a better value, and only someone who k
 
 `deliverable=` adds the rows one purpose decides on, because the report will not infer your purpose.
 It also decides which diagnostics print in full: the errors and the warnings for that purpose, with every other row on one line.
-`"phase_id"` adds the unmatched observed peaks and the Le Bail gap ratio.
+`"phase_id"` adds the count of residual peaks above the calculated curve and the Le Bail gap ratio.
 `"qpa"` adds the worst entry of `background.absorption` and the weight fractions with esds.
 `"structure"` adds `identifiability.exchangeability`.
 `"cell"` adds each phase's refined cell with its esds and volume, then the rows of `identifiability.exchangeability` that name a cell path.

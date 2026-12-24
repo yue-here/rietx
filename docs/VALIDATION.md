@@ -1188,7 +1188,7 @@ Quantitative phase analysis against weighed truth, at tolerances referenced to w
 
 `characterisation` · dataset `qarr`
 
-**Claims:** on each of the eight weighed three-phase mixtures, every unmatched observed peak within 0.5° of a strong reflection says it sits unresolved on a drawn peak (UnmatchedPeak.flank)
+**Claims:** on each of the eight weighed three-phase mixtures, every residual peak above the curve, over 0.08° from any tick and within 0.5° of a strong reflection, says it sits unresolved on a drawn peak (ResidualPeak.flank)
 
 **Referenced to:** **no accuracy band is claimed**.  The reference is the weighing: each mixture holds exactly the three modelled phases, so no such peak is a foreign line.  0.5° and a strong line's tenth of the tallest are the test's own scope, set by the lobes WP-1977 measured at 0.15-0.38°
 
@@ -1452,9 +1452,9 @@ Anisotropic strain, and the matrix's canonical inadmissibility result — an imp
 
 `characterisation` `ceiling` · dataset `qarr`
 
-**Claims:** the control: an isotropic specimen must be reported isotropic, and must never leave the cone
+**Claims:** the control: an isotropic specimen must show no evidence of widths that depend on direction, and must never leave the cone
 
-**Referenced to:** the Layer-1 strain diagnostic's own verdict (not detected, R^2 < 0.5) plus the derived pattern count for R-3c; the anisotropy ratio of an insignificant fit carries no bar since WP-2002, having been a runaway guard at 6
+**Referenced to:** the Layer-1 strain diagnostic's own numbers (delta-BIC under 0, R^2 < 0.5) plus the derived pattern count for R-3c; the anisotropy ratio of an insignificant fit carries no bar since WP-2002, having been a runaway guard at 6
 
 **Measured:** R^2 = 0.079, anisotropy at its 1e6 cap, 4 patterns, 64 reflections, at chi2_red 2.65119: the width twin hold (#1113) keeps the instrument's Y, a reflection's specimen width clips to zero, and the ratio is infinite (lor_size 0.015).  1.9.0 read R^2 0.11 and 1.49x at 2.65202 (lor_size 0.043), and the closing stage (#1085) alone gave 4.52x, so the ratio rides the Lorentzian split's flat direction; never leaves the cone at any seed
 

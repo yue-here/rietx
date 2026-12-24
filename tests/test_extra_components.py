@@ -1778,9 +1778,9 @@ def _holder_fit(area=900.0, centre=43.55, *, declare=True, free=True,
 def test_declared_peaks_reach_the_tick_list_under_one_reserved_key():
     """Clause 2's destination, end to end.
 
-    Layer 0 reads `ticks` to decide what is unindexed, so a declared peak that
-    is not in it is reported as an impurity by a fit that put intensity there
-    on purpose — the Kα2-ticks bug one member over.  Every emission line's
+    The figures, the satellite search and the indexing count read `ticks` for
+    what the model draws, so a declared peak that is not in it reads as a line
+    the model lacks, the Kα2-ticks bug one member over.  Every emission line's
     image is listed, for exactly that reason.
     """
     result, _truth = _holder_fit()
@@ -1796,9 +1796,8 @@ def test_a_joint_fit_writes_the_same_reserved_key_as_a_single_one():
     """The tick list has two result builders, and both owe clause 2's
     destination.
 
-    A declared peak missing from a joint fit's ticks is reported as an
-    unindexed impurity by every pattern's Layer 0 — the identical failure
-    the test above pins for a single pattern.  `joint.JointRefinement`
+    A declared peak missing from a joint fit's ticks reads as a line the model
+    lacks in every pattern, the identical failure the test above pins for a single pattern.  `joint.JointRefinement`
     had its own tick builder until WP-2028 task 7; both paths now call
     `refine._tick_rows`, which reads `CompiledModel.extra_peak_tick_positions`,
     so they cannot disagree about where the images fall.
@@ -2373,20 +2372,16 @@ def test_a_declared_peak_on_a_predicted_line_is_named_as_a_degeneracy():
     assert area.value > 0.0
 
 
-def test_the_match_tolerance_is_layer_zeros_own_constant():
+def test_the_match_tolerance_is_one_constant_for_both_its_readers():
     """Two consumers of one question must not answer it with two numbers.
 
-    A component inside Layer 0's tolerance is a component Layer 0 would have
-    matched to that reflection, so the diagnostic has to use Layer 0's number
-    and not a second one that happens to be similar.
+    ``EXTRA_PEAK_ON_REFLECTION`` and the indexing validation's count both ask
+    whether a peak lies on a predicted position, and read one name for it
+    (the indexing side: ``test_the_validation_counts_unmatched_peaks_by_its_own_rule``).
     """
-    import inspect
+    from rietx.report import layer0
 
-    from rietx.report.layer0 import LAYER0_MATCH_TOL_DEG, build_layer0
-
-    assert LAYER0_MATCH_TOL_DEG == 0.08
-    sig = inspect.signature(build_layer0)
-    assert sig.parameters["match_tol_deg"].default == LAYER0_MATCH_TOL_DEG
+    assert layer0.LAYER0_MATCH_TOL_DEG == 0.08
 
 
 def test_the_evidence_channel_never_refuses_a_declared_peak():

@@ -543,9 +543,22 @@ Surveyed 2026-11-01 for WP-1977, on when Layer 0 should call a residual peak uni
 
 So the programs match an *observed* peak list to calculated lines, inside indexing, with a
 fixed angular or sin²θ window. None scales the window with the peak width, and none flags a
-difference-curve peak after a Rietveld fit. rietx's `unmatched_obs` has no direct precedent.
-The programs leave the difference curve to the person reading it. So rietx lists every
-residual peak that stands 5σ above zero and above the residual on both its sides, and records what that reader looks at: whether a valley separates the peak
+difference-curve peak after a Rietveld fit. The programs leave the difference curve to the
+person reading it.
+
+Single-crystal refinement does list its residual peaks, and that list is the precedent for
+rietx's. SHELXL, checked 2026-12-24 in its HTML manual
+(<https://shelx.uni-goettingen.de/shelxl_html.php>), searches the difference map after every
+refinement. `PLAN` prints the highest peaks, 20 by default, with the nearest unique atoms and
+their distances. With a negative `FMAP` code the list holds both signs, sorted on the absolute
+height, and the final summary gives the highest maximum and the deepest minimum. It names no
+peak an atom or an artefact.
+
+So `FitReport.residual_peaks` lists every residual peak of either sign that stands 5σ from
+zero and beyond the residual on both its sides, largest first, with the nearest reflection
+and the distance to it in that reflection's drawn FWHM. It does not cap the list and sorts no
+row into matched and unmatched (WP-2004). For a peak above the curve it also records what the
+person reading it looks at: whether a valley separates the peak
 from the calculated peak beside it, how far out it sits in that peak's FWHM, and whether the
 other strong lines carry the same lobe. It names no cause for an unresolved shoulder
 (WP-1977, ruled 2026-11-01), and suggests no added phase for any peak (WP-2004, ruled 2026-12-24).
