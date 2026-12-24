@@ -177,7 +177,7 @@ class is checked exactly as above, and an element of G carries it onto each
 conjugate. In a centrosymmetric parent a chiral class
 holds both enantiomorphs, since an improper operation of G carries one onto
 the other: in Fd3̄m's cubic cell one class of index 8 holds four P4₃32 and
-four P4₁32, each enantiomorph with its own checked (P, p).
+four P4₁32, both with a checked (P, p) of their own.
 
 The counts for the cells the tests pin: Pm3̄m has 98 subgroups in 33 classes in
 its own cell (the subgroups of m3̄m), 1199 in 694 in the a + c, 2b, −a + c cell
