@@ -1909,10 +1909,55 @@ def _state_pawley_mixed():
     return model, table, {}
 
 
+def _state_pawley_modulated():
+    """WP-2420: a modulation vector's free components λ beside the cell.
+
+    λ is a new parameter for the derivative path: it moves a row's index
+    H + m·q before the cell turns the index into d, and it moves no main
+    reflection.  No other row here frees one.  The line ``(α,0,γ)`` on a
+    C-centred monoclinic cell gives two components, each with a column of its
+    own, and the oblique cell couples both to β.
+    """
+    import rietx as rx
+
+    P = rx.Parameter
+    structure = rx.Structure(phases=[rx.Phase(
+        name="mod", space_group="C 1 2/m 1",
+        cell=rx.Cell(a=P(value=7.0), b=P(value=5.0), c=P(value=6.0),
+                     alpha=P(value=90.0), beta=P(value=105.0), gamma=P(value=90.0)),
+        atoms=[rx.Atom(label="Ti", species="Ti", x=P(value=0.0), y=P(value=0.0),
+                       z=P(value=0.0), biso=P(value=0.4))],
+        scale=P(value=1.0),
+        modulation=rx.Modulation(
+            vectors=[rx.ModulationVector(
+                line="(α,0,γ)", lambdas=[P(value=0.23), P(value=0.31)])],
+            satellite_orders=(1,)))])
+    instrument = rx.Instrument.constant_wavelength_neutron(2.4, fwhm_deg=0.3)
+    grid = np.arange(10.0, 80.0, 0.05)
+    pattern = PatternData(two_theta=grid.tolist(),
+                          intensity=(50.0 + 0.0 * grid).tolist())
+    table = ParameterTable(structure, instrument)
+    table.set_vary(["*"], False)
+    lambdas = "phases.0.modulation.vectors.0.lambdas."
+    for path in ("phases.0.cell.a", "phases.0.cell.b", "phases.0.cell.c",
+                 "phases.0.cell.beta", lambdas + "0", lambdas + "1",
+                 "instrument.zero_shift", "instrument.profile.w"):
+        assert table.set_vary([path], True), path
+    model = compile_model(structure, instrument, pattern, mode="pawley",
+                          moving_paths=set(table.moving_paths),
+                          window_area_tol=WINDOW_AREA_TOL)
+    satellite = model.phases[0].reflections.is_satellite
+    assert satellite.any() and not satellite.all()
+    model.lebail_update(table.decode(table.x0()), n_cycles=3)
+    model.build_pawley_restraint()
+    return model, table, {}
+
+
 CONFIGS = {"families": _state_families,
            "manual_background": _state_manual_background,
            "pawley_merged": _state_pawley_merged,
            "pawley_mixed": _state_pawley_mixed,
+           "pawley_modulated": _state_pawley_modulated,
            "pawley_penalty": _state_pawley_penalty,
            "peak_equations": _state_peak_equations,
            "peak_equations_wavelength": _state_peak_equations_wavelength,
@@ -2018,6 +2063,7 @@ CONFIG_PARAMS = [
     _config("toy_pawley"),
     _config("pawley_merged"),
     _config("pawley_mixed"),
+    _config("pawley_modulated"),
     _config("pawley_penalty"),
     _config("toy_rich"),
     _config("toy_restraints"),
