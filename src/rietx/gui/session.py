@@ -85,7 +85,12 @@ from ..schemas.common import EDIT_CANDIDATE, phase_modes
 from ..schemas.instrument import Instrument
 from ..schemas.plan import PlanSpec, StageSpec
 from ..schemas.results import require_two_theta_grid
-from ..schemas.structure import Structure, is_scaffold_phase, label_segment_fault
+from ..schemas.structure import (
+    Structure,
+    fitted_without_atoms,
+    is_scaffold_phase,
+    label_segment_fault,
+)
 from ..strategy.refit import WARM_REFIT_STAGE, _all_at_once, _collapse, check_staged
 from ..strategy.staged import (
     CLOSING_STAGE_NAME,
@@ -886,6 +891,10 @@ class GuiSession:
             # the atoms another program's file would state
             "has_atoms": not any(map(method_mod.needs_atoms,
                                      p.refinement.structure.phases)),
+            # the phases a Rietveld fit refuses, which add nothing to a
+            # calculated curve and keep their ticks
+            "without_atoms": fitted_without_atoms(p.refinement.structure,
+                                                  p.doc.mode),
             # What the readers repaired or assumed on the read this session
             # holds (WP-1522): the pattern reader's (a reversed scan, dropped
             # rows, a scaled intensity) and the history reader's (a declared
@@ -5316,7 +5325,7 @@ class GuiSession:
         """One node's calculated curve, for Compare (WP-2211), and its
         difference from the data in esd, drawn under it (WP-2398).
 
-        Through :func:`refine.replay`, which compiles the node's own model at
+        Through :func:`refine.replay`'s recompute, which compiles the node's own model at
         its own values, 2θ range and extracted intensities, so it answers a
         node the working table cannot express. A preview at the node's values
         draws the same curve only for a node with the head's paths, no moved
@@ -5325,11 +5334,12 @@ class GuiSession:
         on the node's 2θ range, which can differ from the head's, so a client
         places it by 2θ. The excluded regions are the project's current ones:
         a node records none of its own, so a region excluded since it ran
-        leaves a gap in its curve.
+        leaves a gap in its curve.  A phase with a cell and no atoms adds
+        nothing to it, as in the preview, where ``replay`` itself refuses.
         """
         import numpy as np
 
-        from ..refine import replay
+        from ..refine import _replay_parts
 
         self._require_idle(writes=False)
         p = self._need_project()
@@ -5338,7 +5348,7 @@ class GuiSession:
         except KeyError as exc:
             raise GuiError(str(exc), code="NOT_FOUND", status=404) from None
         try:
-            res = replay(p.history, node, p.data)
+            res, _model = _replay_parts(p.history, node, p.data)
         except ValueError as exc:
             raise GuiError(str(exc), code="MODEL_REFUSED") from None
         try:

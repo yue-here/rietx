@@ -128,7 +128,7 @@ Calling `Refinement.fit` with that plan gives the same answer, but it writes his
 In Le Bail and Pawley mode the intensities are still extracted at the current cell and profile, because nothing else supplies them.
 Under Pawley the intensity block is free during that extraction, so `Statistics.n_free_parameters` counts it.
 
-A phase that states a cell and no atoms has no intensities in Rietveld mode, so `Refinement.evaluate`, `Refinement.predict` and every fit refuse it by name.
+A phase that states a cell and no atoms has no intensities in Rietveld mode, so `Refinement.evaluate`, `Refinement.predict`, `replay` and every fit refuse it by name.
 Pass `mode="pawley"` or `mode="lebail"`, or call `Refinement.reflection_table` with the pattern for the positions alone.
 A phase whose scale is 0 and fixed (`vary=False`) is let through, since it adds nothing to the curve and draws its tick marks.
 
