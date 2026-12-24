@@ -1410,3 +1410,6 @@ the placeholder carbon's.  An older build refuses a row holding the ``None``.
 
 Also in 0.64 (#1059): ``IndexCaveat`` gains ``position_precision_low``.  An
 older build refuses an ``IndexingResult`` carrying it.
+``CellCandidate.engines_unfinished`` is new, a list of the engines that never
+finished searching the cell's crystal system, defaulted to ``None`` ("not
+recorded").

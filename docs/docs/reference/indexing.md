@@ -299,6 +299,7 @@ Printing a result gives the run line, one block per candidate with its grade and
 | `CellCandidate.shift_template`, `CellCandidate.shift_coefficient`, `CellCandidate.shift_esd` | the shift column refitted with the cell, its amplitude in ° 2θ and its esd; `None`, 0 and 0 when none was |
 | `CellCandidate.fom` | the figure-of-merit panel, one `FigureOfMerit` per member |
 | `CellCandidate.found_by` | the engines that reached this lattice, sorted, with `"prior"` for a checked prior |
+| `CellCandidate.engines_unfinished` | the engines that never finished searching this cell's crystal system, so their absence from `found_by` says nothing; `None` when not recorded |
 | `CellCandidate.ambiguity` | the lattices this data cannot tell from this one, as `AmbiguityPartner` entries |
 | `CellCandidate.supercell_checks` | one `SupercellCheck` per reported candidate this one is a superlattice of; `[]` when there is none, `None` when never asked |
 | `CellCandidate.bravais` | the two opinions on the lattice symmetry, a `BravaisOpinion`, or `None` when gemmi or spglib refused the cell |

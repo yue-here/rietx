@@ -479,7 +479,8 @@ def consensus(results: Sequence[EngineResult], peaks: PeakList, *,
               top: int = CONSENSUS_CHECK_TOP,
               cancel=None, ambiguity: bool = True,
               priors: Sequence[EngineCandidate] = (),
-              screen=None) -> ConsensusOutcome:
+              screen=None,
+              requested: Sequence[str] = ()) -> ConsensusOutcome:
     """Merge, rank, classify and enumerate ambiguity — everything but validation.
 
     Order matters and it is the WP's: reduce and merge (so ``found_by`` is
@@ -506,6 +507,10 @@ def consensus(results: Sequence[EngineResult], peaks: PeakList, *,
     ``screen`` is the run's :class:`~rietx.indexing.screen.PatternScreen`
     (C3), handed to :func:`supercell_checks`; built from the peak list when
     ``None``.
+
+    ``requested`` names the engines the caller asked for, so an engine the
+    clock never let start is on each candidate's ``engines_unfinished`` too;
+    empty reads the engines in ``results``.
 
     ``priors`` (WP-1045) are checked prior cells (finder ``"prior"``, from
     ``priors.build_prior_candidates``).  They join the *merge* — a prior that
@@ -636,7 +641,11 @@ def consensus(results: Sequence[EngineResult], peaks: PeakList, *,
                               n_unindexed=trim, q_match=q_match,
                               search=driven)
             for c in tail]
+    finished = {r.engine: r.search_complete for r in results}
     for cand in out.candidates:
+        cand.engines_unfinished = [
+            name for name in requested or finished
+            if not finished.get(name, {}).get(cand.system, False)]
         cand.bravais = bravais_opinion(cand.cell, cand.centring,
                                        cell_esd=np.asarray(cand.cell_esd))
     if ambiguity:

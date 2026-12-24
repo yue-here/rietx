@@ -1253,7 +1253,8 @@ def index_pattern(peaks: PeakList | None = None, *,
     # unasked
     outcome = consensus(results, peaks, spec=spec, quality=quality, top=top,
                         cancel=run_cancel, priors=prior_cands,
-                        ambiguity=False, screen=pattern_screen)
+                        ambiguity=False, screen=pattern_screen,
+                        requested=names)
     if len(names) == 1:
         outcome.diagnostics.append(single_engine_diagnostic(names[0]))
     if prior_reports:

@@ -1404,6 +1404,13 @@ class CellCandidate(Base):
     #: residue a second-phase pass would index next.  Same writer and the same
     #: ``None`` as :attr:`n_search_unindexed`
     unindexed_two_theta: list[float] | None = None
+    #: the engines asked for that never finished searching this cell's crystal
+    #: system: stopped inside it, or never reached it.  Such an engine missing
+    #: from ``found_by`` is no evidence against the cell (Mike, #1059 answer
+    #: 5).  ``[]`` when every engine finished; it moves no rank and no grade.
+    #: Written by :func:`~rietx.indexing.consensus.consensus`; ``None`` = not
+    #: recorded
+    engines_unfinished: list[str] | None = None
     chi2_red: float = 0.0
     shift_template: str | None = None
     shift_coefficient: float = 0.0
