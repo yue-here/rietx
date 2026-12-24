@@ -7139,13 +7139,14 @@ ROWS: tuple[Row, ...] = (
                   "positions took 16-53 s (Pnma to Fddd) and scoring it 0.6-11 s, the most "
                   "for a 285-peak misfit residue under +- 0.12 deg windows; no default "
                   "search of the three cells' clean, random and misfit lists or of Fddd was "
-                  "cut"),
+                  "cut. Non-standard settings (2026-12-22): C -1 and I -1 hold 262 147 k, "
+                  "F 1 2/m 1 266 305 and F -1 524 291, so a default search there is cut"),
         grounds=("Sets where a search larger than the count stops, so which k are ranked "
                  "and how many the bound counts; a cut fires K_SEARCH_CUT. A count, so one "
                  "input gives one answer under any load (search_kvector:budget). 137 312 is "
                  "rietx's own, chosen so that the default grid of every space group in its "
-                 "standard setting is never cut; untested beyond the standard settings "
-                 "(non-standard settings' grids were not counted), and no real-data list was "
+                 "standard setting is never cut; a non-standard setting with a larger grid "
+                 "is cut, and budget=\"full\" searches it whole. No real-data list was "
                  "run. Provisional: checked again when the grid's denominator or the strata "
                  "enumeration changes, or when the multi-k machinery lands; "
                  "tests/test_indexing_ksearch.py holds it equal to the largest "
@@ -7204,7 +7205,9 @@ ROWS: tuple[Row, ...] = (
                   "0.25 and on 5 of 180 at 0.4 (all on R-3c, one grid step from the planted "
                   "k); clean satellites on P2_1/c cleared 20/20 at 0.25 and 0/20 at 0.4; at "
                   "position scatter 0.15-0.25 FWHM 0.25 ranked the planted k first on up to "
-                  "2 fewer seeds of 20 and matched about one fewer peak; "
+                  "2 fewer seeds of 20 and matched about one fewer peak; the P2_1/c cell "
+                  "decides the choice, since 1 against 5 of 180 is a small difference; no "
+                  "factor below 0.25 was measured; "
                   "tests/test_indexing_ksearch.py pins one R-3c seed both ways"),
         grounds=("Moves which peaks a k matches, so its score and adjusted p; recorded as "
                  "KSearchResult.radius and overridden by radius=. 0.25 is rietx's own, "
@@ -12654,7 +12657,8 @@ ROWS: tuple[Row, ...] = (
                  "k scored, so a cut can add a clear as well as lose one. The count's value is "
                  "K_SEARCH_BUDGET_K's (137 312), provisional: checked again when the grid's "
                  "denominator or the strata enumeration changes, or when the multi-k machinery "
-                 "lands; untested beyond the standard settings, and no real-data list was "
+                 "lands; it cuts the larger grid of some non-standard settings (that row "
+                 "names them), where budget=\"full\" is the way out; no real-data list was "
                  "run. Ruled by Mike on PR #1912."),
         approved="2026-12-17"),
     Row("rietx.indexing.ksearch.search_kvector:nuclear_fwhm", "default", tier="caller",
