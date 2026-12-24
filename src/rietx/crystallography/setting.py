@@ -288,6 +288,11 @@ def _cell_groups(blocks: list[int]) -> dict:
             **{n: key(*axes) for n, axes in _ANGLE_AXES.items()}}
 
 
+def _moving(names, basis) -> set[str]:
+    """The components a site-symmetry basis (one row per allowed direction) moves."""
+    return {n for k, n in enumerate(names) if any(row[k] != 0 for row in basis)}
+
+
 def _carried_settings(owner, old_groups: dict, new_groups: dict, moves: set, ties=None) -> dict:
     """Each new parameter's refine setting, from the old parameters it is mixed with (WP-2341).
 
@@ -449,7 +454,7 @@ def change_basis(phase, P, p=(0, 0, 0), *, allow_inversion: bool = False):
         x[x >= 1.0 - 1e-12] = 0.0
         settings = _carried_settings(
             atom, dict(zip("xyz", old_blocks)), dict(zip("xyz", new_blocks)),
-            {c for k, c in enumerate("xyz") if any(row[k] != 0 for row in coordinate_basis(site))})
+            _moving("xyz", coordinate_basis(site)))
         update = {c: _moved(getattr(atom, c), v, settings[c])
                   for c, v in zip("xyz", x, strict=True)}
         if atom.aniso is not None:
@@ -457,9 +462,7 @@ def change_basis(phase, P, p=(0, 0, 0), *, allow_inversion: bool = False):
             u_new = voigt_from_tensor((Qf @ ustar @ Qf.T) / np.outer(astar_new, astar_new))
             groups = [{n: tuple(sorted(blocks[m] for m in axes)) for n, axes in _U_AXES.items()}
                       for blocks in (old_blocks, new_blocks)]
-            settings = _carried_settings(
-                atom.aniso, *groups,
-                {n for k, n in enumerate(_U_AXES) if any(row[k] != 0 for row in adp_basis(site))})
+            settings = _carried_settings(atom.aniso, *groups, _moving(_U_AXES, adp_basis(site)))
             update["aniso"] = AnisoU(**{n: _moved(getattr(atom.aniso, n), v, settings[n])
                                         for n, v in zip(_U_AXES, np.asarray(u_new).tolist())})
         atoms.append(atom.model_copy(update=update))
