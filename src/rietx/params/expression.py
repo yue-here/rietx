@@ -215,8 +215,8 @@ class _Tok:
 
 
 #: a parameter's path written in a formula, ``phases.0.cell.a`` or a glob over
-#: such paths; ``a.5`` is a missing operator, so one later part is a word
-_DOT_PATH = re.compile(r"[A-Za-z_]\w*(?=[\w.*]*\.[A-Za-z_])(?:\.(?:\w+|\*))+", re.ASCII)
+#: such paths; ``a.5`` is a missing operator, so a later part must be a word
+_DOT_PATH = re.compile(r"[A-Za-z_]\w*(?:\.(?:\w+|\*))+", re.ASCII)
 
 
 def _tokenize(text: str) -> list[_Tok]:
@@ -256,7 +256,8 @@ def _tokenize(text: str) -> list[_Tok]:
             i = j
             continue
         if c.isascii() and (c.isalpha() or c == "_"):
-            if (path := _DOT_PATH.match(text, i)) is not None:
+            path = _DOT_PATH.match(text, i)
+            if path is not None and re.search(r"\.[A-Za-z_]", path[0]):
                 raise ExpressionError(
                     "syntax", f"{path[0]} is a dotted path, and a name in a "
                     "formula has no dots", text, i, dot_path=path[0])
