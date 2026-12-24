@@ -66,6 +66,7 @@ Each guide's fits are a script in `examples/guides/`, run by the test suite, and
 ## Several radiations
 
 - [How to fit an X-ray and a neutron pattern together](joint.md) refines one structure against both with `JointRefinement`, and refines the neutron wavelength.
+- [How to scan one parameter of a joint fit](scan.md) reads χ² along a grid of values, and checks an esd against it.
 
 ```{toctree}
 :hidden:
@@ -98,6 +99,7 @@ Check a series for path dependence <path>
 Refine a cell edge as a function of temperature <equation>
 Refine cell edges as Einstein functions of temperature <formula>
 Fit an X-ray and a neutron pattern together <joint>
+Scan one parameter of a joint fit <scan>
 Refine a magnetic moment on a known magnetic structure <magnetic>
 Refit the nuclear model with the moment present <moment>
 ```

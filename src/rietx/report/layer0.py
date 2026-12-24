@@ -322,6 +322,8 @@ def too_stiff(bg: BackgroundEvidence) -> bool:
     Both halves are required and the schema comment says why: the magnitude is
     σ-scaled and the Durbin-Watson d is not, so a pattern whose esds are
     merely mis-scaled cannot fire this on its own.
+
+    Read by a time-of-flight bank's summary line alone (WP-2004).
     """
     return (bg.off_region_chi2_reduced >= OFF_REGION_CHI2_RED_HIGH
             and bg.off_region_durbin_watson is not None
@@ -330,7 +332,7 @@ def too_stiff(bg: BackgroundEvidence) -> bool:
 
 def background_clause(bg: BackgroundEvidence, *,
                       tof: bool = False) -> str | None:
-    """The summary lines (one per failure mode), or None when neither fires.
+    """The summary's background lines, or None when there is nothing to say.
 
     A threshold here decides whether the summary *comments*, never whether the
     section publishes: :class:`~rietx.report.schemas.BackgroundEvidence` is
@@ -338,11 +340,14 @@ def background_clause(bg: BackgroundEvidence, *,
     newsworthy without firing on every lab pattern — is published and never
     quoted here (the schema docstring has the measurement).
 
-    ``tof`` is a time-of-flight bank's report (#1978).  Its regions are
-    cut by :data:`TOF_REGION_GAP_CHANNELS` with no floor in µs, so on a fine
-    grid the flanks of a lone line lie outside its region, and the off-region
-    sentence names them beside the background.  The numbers and the
-    thresholds are the scan's.
+    A scan's misfit between its regions has no line (WP-2004): the sentence
+    was a verdict on two thresholds set on one LaB6 fixture.  Its four numbers
+    are the section's ``off_region_*`` fields.
+
+    ``tof`` is a time-of-flight bank's report (#1978), which keeps its line.
+    Its regions are cut by :data:`TOF_REGION_GAP_CHANNELS` with no floor in
+    µs, so on a fine grid the flanks of a lone line lie outside its region,
+    and the line names them beside the background.
     """
     parts: list[str] = []
     if too_flexible(bg):
@@ -351,20 +356,15 @@ def background_clause(bg: BackgroundEvidence, *,
             f"{bg.worst_absorption_path} (block projection R²).\n"
             f"ADPs, scales and any QPA fractions from this fit are biased, "
             f"and the bias lowers Rwp.")
-    if too_stiff(bg):
-        where, reading = (
-            ("Outside the regions",
-             f"On a bank a region reaches {TOF_REGION_GAP_CHANNELS / 2:.0f} "
-             "channels past a line, so this can be the flanks of wider "
-             "lines, a misfit background, or both.")
-            if tof else ("Between the peak regions",
-                         "No region entry covers this misfit."))
+    if tof and too_stiff(bg):
         parts.append(
-            f"{where} the residual is systematic "
+            f"Outside the regions the residual is systematic "
             f"(χ²_red={bg.off_region_chi2_reduced:.1f} over "
             f"{bg.off_region_points} channels, Durbin-Watson "
             f"d={bg.off_region_durbin_watson:.2f} where 2 is uncorrelated).\n"
-            f"{reading}")
+            f"On a bank a region reaches {TOF_REGION_GAP_CHANNELS / 2:.0f} "
+            f"channels past a line, so this can be the flanks of wider "
+            f"lines, a misfit background, or both.")
     return "\n".join(parts) if parts else None
 
 

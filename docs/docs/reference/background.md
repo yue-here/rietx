@@ -34,7 +34,6 @@ It does not make the penalty's cost independent of the counts: on a well-counted
 The air term is absent unless you declare it, for example with `Parameter(value=1e-3, min=0.0)`, or `auto_background` does.
 `auto_background` declares it only when the pattern diagnostics report the rise.
 Absent, it has no parameter name, so no plan can free it.
-A P-spline fit without it reports [`AIR_SCATTER_UNDECLARED`](diagnostics-corrections.md#air_scatter_undeclared) when its own residual says the term would have lowered χ².
 
 `BackgroundPSpline.for_range` builds uniform knots over a 2θ range, about `knot_step_deg` apart (default 5°), with no air term.
 

@@ -401,9 +401,9 @@ In the diamond structure of Si and Ge, a reflection on all-odd indices has its s
 | `Harmonic.wavelength_factor` | `float` | derived | 1/n, the factor on the fundamental wavelength |
 
 The weight starts at 1 %, below every value reported for a real beamline, so the fit has to move it to reach one.
-A weight that refines far above a few per cent says the peaks it fills are not harmonic peaks, and [`HARMONIC_FRACTION`](diagnostics-corrections.md#harmonic_fraction) reports it at `warning` above 15 %.
+A weight that refines far above a few per cent says the peaks it fills are not harmonic peaks.
 Free the weights with `instrument.source.lines.*.weight` once the profile and the scale are settled, never in the first stage.
-[`HARMONIC_FRACTION`](diagnostics-corrections.md#harmonic_fraction) reports the refined fraction.
+The refined weight, with its esd, is the fraction of the fundamental, and [`HARMONIC_HELD`](diagnostics-corrections.md#harmonic_held) says when it was never freed.
 
 `Source.harmonics_supported` and `NeutronSource.harmonics_supported` say whether a radiation accepts a declaration at all: `False` and `True`.
 The refusal reads them, and so does `RadiationCapability.harmonic_contamination`, the answer `capabilities().radiations` gives.

@@ -2131,6 +2131,41 @@ class MultiParameterTable:
         self.apply_to_models()
         return list(spec)
 
+    def tie_axial_ratios(self) -> dict[str, str]:
+        """Tie H/L to S/L in every pattern that declares no slit height (WP-2012).
+
+        ``Stage.tie_axial_ratios`` for a joint stage.  Each pattern's own pair decides
+        (:func:`~rietx.model.forward.axial_tie_fits`), since each instrument
+        has its own slit; a ratio the patterns share is one row, so there every
+        pattern must allow it.  Returns ``{tied row: the row it follows}``.
+        """
+        from ..model.forward import AXIAL_PATHS, axial_tie_fits
+
+        sl, hl = AXIAL_PATHS
+        fits = [h for h, table in enumerate(self.tables) if axial_tie_fits(table)]
+        if self.sharing.is_shared(hl):
+            whole = len(fits) == self.n_patterns and self.sharing.is_shared(sl)
+            rows = {hl: sl} if whole else {}
+        else:
+            rows = {self._canonical(h, hl): self._canonical(h, sl) for h in fits}
+        if rows:
+            self.tie({t: ([(s, 1.0)], 0.0) for t, s in rows.items()})
+        return rows
+
+    def axial_ties(self) -> dict[str, str]:
+        """The standing ties of H/L to S/L as one number, by joint row name.
+
+        What :meth:`tie_axial_ratios` makes, or a caller's own of the same form.
+        ``leave_one_out`` makes them again on each refit (WP-2012).
+        """
+        from ..model.forward import AXIAL_PATHS
+
+        sl, hl = AXIAL_PATHS
+        return {t: spec.terms[0][0] for t, spec in self.user_ties.items()
+                if _unscoped(t) == hl and spec.expression is None
+                and spec.const == 0.0 and len(spec.terms) == 1
+                and _unscoped(spec.terms[0][0]) == sl and spec.terms[0][1] == 1.0}
+
     def tie_expression(self, target: str, text: str) -> str:
         """Set ``target`` by a formula over named variables (WP-2118's ``expression=``).
 

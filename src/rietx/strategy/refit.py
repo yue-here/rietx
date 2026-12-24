@@ -121,7 +121,11 @@ def _collapse(plan: RefinementPlan) -> RefinementPlan:
                                      else Stage.lebail_tol),
                       seed=0.0,
                       strain_seed=max((s.strain_seed for s in plan.stages),
-                                      default=0.0))],
+                                      default=0.0),
+                      # a tie one stage makes holds from there on, so the one
+                      # stage standing for all of them makes it (WP-2012)
+                      tie_axial_ratios=next((s.tie_axial_ratios for s in plan.stages
+                                             if s.tie_axial_ratios), False))],
         correlation_guard=plan.correlation_guard,
         # inert, the lone warm stage being the last declared one, which
         # converges whether or not a closing stage follows (WP-2045: at 1e-6

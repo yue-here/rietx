@@ -297,7 +297,9 @@ def test_a_malformed_calibrant_is_refused_before_any_work(pattern, monkeypatch,
 # the names it replaces
 # ----------------------------------------------------------------------
 def test_on_a_tube_it_reproduces_the_plan_it_replaces_bit_for_bit():
-    """``lab_calibrate`` as it stood, written out: the same stages with no λ."""
+    """``lab_calibrate`` as it stood, written out: the same stages with no λ.
+
+    The axial tie is WP-2012's, and both plans ask for it."""
     from rietx.schemas.plan import CLOSING_WINDOW_TOL
     from rietx.strategy.staged import _DISPLACEMENT_GLOBS
 
@@ -309,7 +311,8 @@ def test_on_a_tube_it_reproduces_the_plan_it_replaces_bit_for_bit():
         rx.Stage("profile", ["instrument.profile.u", "instrument.profile.v",
                              "instrument.profile.x", "instrument.profile.y"]),
         rx.Stage("lines_axial", ["instrument.source.lines.*.weight",
-                                 "instrument.geometry.axial_sl"]),
+                                 "instrument.geometry.axial_sl"],
+                 tie_axial_ratios="auto"),
         rx.Stage("biso", list(_DISPLACEMENT_GLOBS))])
     structure, _ = truth()
     structure.phases[0].cell.a.vary = False

@@ -83,6 +83,21 @@ merge.
 
 ### Inherited
 
+- **2026-12-24, from the issue triage in PR #2595 (#2573, a silent wrong number): λ freed alone in a second
+  `fit` is calibrated against cells the first `fit` measured with it.** Checked at `0b6208092` (Windows, `[dev]`)
+  on synthetic Si + CeO₂, λ started 300 ppm low and every cell undecided. The first `fit` moves both
+  cells to −299 and −300 ppm. The second frees λ alone and returns it unmoved, −300.0 ppm at an esd of
+  0.5 ppm, and `WAVELENGTH_CALIBRATION` says "The shift is taken against the held cell". Two controls:
+  the same second call with `plan="instrument_calibrate"` leaves λ alone and says why
+  (`WAVELENGTH_HELD`), and after `set_values` puts the true cells back λ lands at −0.2 ppm.
+  So only a hand-written plan is exposed. PR #1575 already refuses such a cell as a standard inside
+  one `fit` and across `run_stage` calls; what it lacks is the memory from one `fit` to the next.
+  *Lean, for the session after #1575 merges:* carry that memory on the `Refinement` until the caller
+  restates the cell (`set_values`, `vary=False`), and let λ stay put with #1575's record. It is the same
+  rule over a longer span. A standard fitted alone, whose cell nobody refined, keeps refining λ.
+  The cell's own `stderr` cannot serve as the memory: `set_values` leaves it in place (measured). A
+  reopened project needs the same answer, so say where the memory is stored.
+
 - **2026-12-23, from WP-2358.** `strategy/calibration.py` `_cells_not_fixed` reads which cells
   the caller fixed, by the 2026-12-23 ruling: a hold or `vary=False` counts, an undecided cell
   does not. Only `instrument_calibrate` asks it, and it wants every phase's cell fixed. That is an
@@ -163,6 +178,8 @@ planted value in both plan shapes. The flat arms are refused. No stage drops
   - *Found, not changed.* A cell that nobody fixed and no stage frees still pulls λ, and the finding does not
     name it. With Si fixed, CeO₂ free and an undecided Ni cell 1000 ppm off, λ comes out 42 ppm high and
     `WAVELENGTH_CALIBRATION` names Si alone.
+  - *A second merge the same day* (`main` at `1be2cdb5f3`) met no rule of this WP. `change_basis` now keeps an
+    undecided cell undecided (#2597), so the limit below that #2574 recorded no longer holds.
 - **2026-12-23 (the maintainer's rule, and the merge with the refine setting of #2464)**
   - *Ruled* on PR #1575: beside a free cell only a cell the caller fixed (`vary=False`, which
     `hold` writes) pins the scale; an undecided one (`vary=None`) does not, and λ stays where it
