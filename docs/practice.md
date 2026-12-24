@@ -3561,6 +3561,33 @@ open window.
   own feature). So a person reviews a whole piece of work, with its reason.
 - No source compares live edits with offers on the same task (searched, none found).
 
+### Telling an agent what the person is looking at
+
+Surveyed 2026-12-23 for WP-2401. How a program gives an agent the person's current view, so
+"this" needs no name. Read, not run.
+
+| Program | What the agent gets | When it is sent | What the person sees and controls |
+|---|---|---|---|
+| Claude Code in VS Code ([guide](https://code.claude.com/docs/en/vs-code-guide.md), read again 2026-12-23) | the selected text and the open file's path | with each prompt, by default; a queued prompt keeps the selection it was sent with | the prompt box shows how many lines are selected. An X beside the count drops that selection, and the count returns when the person selects different text. Two settings, Attach Selection and Attach Open File, turn each off for good |
+| Zed ([agent panel](https://zed.dev/docs/ai/agent-panel), search result only) | the selection | when the person adds it, by a key or a menu | what they added |
+| Cursor (two forum threads, [124752](https://forum.cursor.com/t/is-there-a-way-to-disable-adding-active-tab-to-every-chat/124752) and [133878](https://forum.cursor.com/t/please-stop-automatically-adding-tab/133878), search result only) | the name of the open tab | with each chat | people ask for a switch, and no reply seen names one |
+| claudecode.nvim, the same protocol ([PROTOCOL.md](https://github.com/coder/claudecode.nvim/blob/main/PROTOCOL.md)) | file, text, start and end of the selection | a message at each change, after 100 ms at rest (checked (source)); two tools also read it, one for the active editor and one for the last selection | nothing in the protocol |
+| VS Code Copilot ([context](https://code.visualstudio.com/docs/copilot/chat/copilot-chat-context)) | the selection | when the person writes `#selection` | the words they typed |
+| Blender, a community MCP server | the selected objects, the active one and the mode | when the agent asks | not read; search result only |
+
+- **The page or editor reports, and the server keeps the last report.** An agent then reads it
+  when it needs it.
+- **A selection goes by its name or place in the document**, with the range beside it.
+- **They differ on a selection the person has moved away from.** claudecode.nvim has a tool for
+  each reading.
+- **A program that sends the view unasked says so on screen, and lets the person drop one
+  selection or turn it off.** Claude Code does all three. Programs that wait for the person to
+  attach a selection need none. Cursor's users ask for the switch it lacks.
+- **No shared term** for the whole of what is on screen was found. "Selection" and "open file"
+  name its parts.
+- rietx does as Claude Code does (WP-2401).
+- Not checked: ChimeraX, ParaView, GSAS-II, and Jupyter past its third-party extensions.
+
 ### Approving an agent's changes, or letting them through
 
 Surveyed 2026-12-19 for WP-2392, from each product's own pages. All of it was read; none is

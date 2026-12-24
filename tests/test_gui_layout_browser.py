@@ -1638,6 +1638,8 @@ def test_a_manual_background_is_edited_on_the_plot_and_moves_nothing(browser, tm
             page.wait_for_timeout(100)
         assert moved[k] > added[k] and len(moved) == len(added), (added, moved)
         page.wait_for_selector('[aria-label="Background point"]')
+        page.wait_for_timeout(600)  # the page's own wait (WP-2401)
+        assert client.get("/api/agent/wait_for_reply?look=1")[1]["view"]["selected"] == [f"instrument.background.h{k}"]
         _frames(page, 4)
         page.locator('[aria-label="Background point"] button', has_text="Held").click()
         page.wait_for_function(

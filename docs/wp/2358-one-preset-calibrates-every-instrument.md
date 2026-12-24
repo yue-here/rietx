@@ -247,7 +247,9 @@ belongs to WP-2324, and no neutron acceptance is in scope here.
   one the caller fixed. An undecided cell does not, and λ then stays put. WP-2148 builds it.
 - **The axial ratios (design point 2).** Settled by Claude 2026-12-09 under the
   maintainer's 2026-11-30 ruling on #1910 (WP-2012): S/L = H/L tied where no slit
-  height is declared, a declared one held. The build waits on WP-2012's tie channel.
+  height is declared, a declared one held. Built 2026-12-24: WP-2012's
+  `Stage.tie_axial_ratios="auto"`, asked for by the plan's `lines_axial` stage. The
+  maintainer named the option on 2026-12-23.
 - **The LaB6 acceptance gate (settled 2026-12-22, handover log).** Brought 2026-12-09 with the measurements; see the
   handover entry.
 
@@ -262,14 +264,6 @@ belongs to WP-2324, and no neutron acceptance is in scope here.
   rietx calibrates by whole-pattern fit.
 - Refining the polarisation fraction.
 - Neutron line shapes: WP-2324.
-
-### Inherited
-
-- **2026-12-23, from WP-2012.** The plan channel this WP waits on is built:
-  `Stage.tie_axial_ratios="auto"` ties H/L to S/L where H/L is 0, and does nothing where a height is
-  declared. A stage of `instrument_calibrate` asks for it the way `lab_calibrate`'s
-  `lines_axial` does. The maintainer named the option on 2026-12-23.
-  *Done 2026-12-24*, by the merge in PR #2592: `lines_axial` of `instrument_calibrate` asks for it.
 
 ## Tasks
 

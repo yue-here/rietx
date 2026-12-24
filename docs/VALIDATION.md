@@ -1980,7 +1980,7 @@ The instrument_calibrate preset as a user runs it, on two APS 11-BM standards wi
 
 **Referenced to:** the scan header's 0.412359 A, whose uncertainty is not stated, and XND 1.42's +41.4 +- 0.9 ppm from it on the same scan under its own asymmetry function.  The mismatch is reported and not judged; the pin is on rietx's own value, for drift
 
-**Measured:** +18.5 ppm from the header, esd 9.1 ppm, FCJ asymmetry with S/L refined and H/L 0, 1.997-49.996 deg; Rwp 0.0896, GoF 1.47
+**Measured:** +30.3 ppm from the header, esd 7.3 ppm, FCJ asymmetry with S/L = H/L refined, 1.997-49.996 deg; Rwp 0.0905, GoF 1.49.  With H/L held at 0: +18.5, esd 9.1, Rwp 0.0896
 
 #### `test_the_wavelength_from_lanthanum_hexaboride`
 
@@ -1990,7 +1990,7 @@ The instrument_calibrate preset as a user runs it, on two APS 11-BM standards wi
 
 **Referenced to:** the .prm's 0.4131280 A, which the beamline calibrated on SRM 660a, so the row compares two programs' answers on one standard.  The mismatch is reported and not judged; the pin is on rietx's own value, for drift
 
-**Measured:** -10.0 ppm from the .prm, esd 1.3 ppm, FCJ asymmetry with S/L refined and H/L 0, 3-60 deg; Rwp 0.0808, GoF 1.32
+**Measured:** -7.1 ppm from the .prm, esd 1.1 ppm, FCJ asymmetry with S/L = H/L refined, 3-60 deg; Rwp 0.0810, GoF 1.33.  With H/L held at 0: -10.0, esd 1.3, Rwp 0.0808
 
 ### `tests/test_acceptance_si640c.py`
 
