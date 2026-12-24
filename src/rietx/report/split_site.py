@@ -41,8 +41,8 @@ Schulz compare:
 * **Held as a split site.**  An atom two or more of whose own images lie
   closer than the pattern's d_min (λ_min/(2 sin θ_max) over the fitted
   range), clustered about a special position, whose images hold at most one
-  atom between them (occupancy × k ≤ 1, to the reader's
-  ``cif.OCCUPANCY_TOLERANCE``).  Its alternative is one atom
+  atom between them (occupancy × k ≤ 1, to k roundings of the second decimal,
+  half of ``cif.OCCUPANCY_TOLERANCE`` each).  Its alternative is one atom
   on that position, carrying the cluster's whole content and the cluster's
   second moment, (1/k)·Σ(R·U*·Rᵀ + δδᵀ) over the position's site-symmetry
   operations, anisotropic.  d_min is the cut because at d = d_min the last
@@ -139,9 +139,10 @@ def _merged(phase: Phase, j: int, split_ops, d_min: float):
     if k < 2 or k * centre.multiplicity != len(rot) or k != len(near):
         return None
     # images that together hold more than one atom are atoms in contact (a
-    # peroxide O-O across an inversion centre), not one site's disorder; the
-    # slack is the reader's for two sites filling a position
-    if atom.occ.value * k > 1.0 + OCCUPANCY_TOLERANCE:
+    # peroxide O-O across an inversion centre), not one site's disorder.  The
+    # reader's slack is two roundings of an occupancy, and here one occupancy is
+    # counted k times: 1/6 printed 0.17 fills six images with 1.02
+    if round(atom.occ.value * k - 1.0, 9) > k * OCCUPANCY_TOLERANCE / 2:
         return None
     p = _nearest(centre.position, x)
     _, all_rot, all_tran = _group_arrays(group_key(sg))

@@ -84,6 +84,8 @@ def _rocksalt(**kw) -> Phase:
     (lambda: _eq("lor_fwhm", "wavelength/cos(theta)", wavelength=0.1),
      "that name is the reflection's"),
     (lambda: _eq("lor_fwhm", "if(h == 0, a, 0)*tan(th)", a=0.1), "reflection names are"),
+    (lambda: _eq("lor_fwhm", "phases.0.lor_size/cos(theta)"),
+     "declare 'lor_size' in `coefficients`"),
     (lambda: _eq("lor_fwhm", "a*harmonic(3, 0)", a=0.1), "l is even and at least 2"),
     (lambda: _eq("lor_fwhm", "a*orbit_mean(orbit_mean(l^2))", a=0.1),
      "orbit_mean() inside orbit_mean()"),
