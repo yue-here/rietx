@@ -346,6 +346,16 @@ def test_freeing_an_occupancy_the_coefficients_read_is_reported(separate_pattern
     assert not [d for d in quiet.diagnostics if d.code == "LINEAR_RESTRAINT_STALE"]
 
 
+def test_a_small_move_prints_two_numbers_that_differ():
+    """At four figures this read "1 -> 1" (WP-2005)."""
+    from tests.silence import _linear_stale
+
+    (d,) = _linear_stale(1.0 - 3e-6)
+    assert "phases.0.atoms.0.occ 1 -> 0.999997)" in d.message
+    (d,) = _linear_stale(0.9)
+    assert "phases.0.atoms.0.occ 1 -> 0.9)" in d.message
+
+
 def test_an_occupancy_an_earlier_stage_moved_is_still_reported(separate_pattern):
     """The row is compared with the values, not with the last stage's free set:
     an occupancy refined in stage 1 and held in stage 2 is still stale."""

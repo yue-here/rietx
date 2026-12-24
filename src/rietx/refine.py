@@ -17786,23 +17786,26 @@ def _linear_stale_diagnostics(structure: Structure, values: dict) -> list[Diagno
     Nothing is changed; the finding says so, once per row, naming each
     occupancy with its declared and current value.
     """
+    from ._display import moved
+
     out: list[Diagnostic] = []
     for k, r in enumerate(structure.restraints):
         if not (isinstance(r, LinearRestraint) and r.weight > 0.0):
             continue
-        moved = sorted(p for p, v in r.occupancies.items()
+        stale = sorted(p for p, v in r.occupancies.items()
                        if p in values and not math.isclose(
                            float(values[p]), v, rel_tol=1e-12, abs_tol=1e-12))
-        if not moved:
+        if not stale:
             continue
         name = f"restraints.{k}" + (f" ({r.label})" if r.label else "")
         out.append(Diagnostic(
             level="warning", code="LINEAR_RESTRAINT_STALE",
-            where=[f"restraints.{k}", *moved],
+            where=[f"restraints.{k}", *stale],
             message=(f"The linear restraint {name} has coefficients computed from "
                      f"occupancies that have since moved ("
-                     + ", ".join(f"{p} {r.occupancies[p]:.4g} -> {float(values[p]):.4g}"
-                                 for p in moved)
+                     + ", ".join(
+                         "{} {} -> {}".format(p, *moved(r.occupancies[p], float(values[p])))
+                         for p in stale)
                      + "), so the fit was held to a row for the occupancies it was "
                        "declared at."),
             suggestion=("Rebuild the row with elemental_ratio_restraint from the "
@@ -17829,6 +17832,7 @@ def _body_contacts_unchecked_diagnostics(structure: Structure,
     an anti-bump row is never searched, and a torsion that did not move
     cannot have folded anything the caller did not start from.
     """
+    from ._display import moved
     from .model.restraints import body_own_rows
     from .params.bodies import wrap_degrees
 
@@ -17843,10 +17847,10 @@ def _body_contacts_unchecked_diagnostics(structure: Structure,
         turned_in: dict[str, list] = {}
         for body in phase.rigid_bodies:
             was = before.get(body.name, {})
-            moved = [(t.name, was[t.name], t.angle) for t in body.torsions
+            turns = [(t.name, was[t.name], t.angle) for t in body.torsions
                      if t.name in was and wrap_degrees(t.angle) != was[t.name]]
-            if moved:
-                turned_in[body.name] = moved
+            if turns:
+                turned_in[body.name] = turns
         # the row count reads every row's image, so it runs only where a
         # torsion turned
         if not turned_in:
@@ -17855,8 +17859,9 @@ def _body_contacts_unchecked_diagnostics(structure: Structure,
             if name not in turned_in:
                 continue
             body = next(b for b in phase.rigid_bodies if b.name == name)
-            moved = turned_in[name]
-            turned = ", ".join(f"{t} {a:.1f}° → {b:.1f}°" for t, a, b in moved)
+            turns = turned_in[name]
+            turned = ", ".join("{} {}° → {}°".format(t, *moved(a, b, ".1f"))
+                               for t, a, b in turns)
             held = ("the anti-bump list has no row between two atoms of the "
                     "body's own molecule" if rows == 0 else
                     f"the anti-bump list holds {rows} row(s) inside the body's "
@@ -17865,9 +17870,9 @@ def _body_contacts_unchecked_diagnostics(structure: Structure,
             out.append(Diagnostic(
                 level="warning", code="RESTRAINT_BODY_CONTACTS_UNCHECKED",
                 where=[f"{phase.name} {label}" for label in body.atoms],
-                value=float(len(moved)),
+                value=float(len(turns)),
                 message=(f"phase {phase.name!r}, rigid body {name!r}: "
-                         f"{len(moved)} torsion(s) turned during the run "
+                         f"{len(turns)} torsion(s) turned during the run "
                          f"({turned}), and {held}, so contacts inside the "
                          "molecule are not checked."),
                 suggestion=("read the distances between the body's own atoms "

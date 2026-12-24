@@ -619,3 +619,13 @@ def test_ipython_text_plain_stays_short(fap, name):
     bundle, _ = formatters.DisplayFormatter().format(fap[name])
     assert len(bundle["text/plain"]) < 10_000
     assert "two_theta=" not in bundle["text/plain"], "the str view, not pydantic's repr"
+
+
+def test_two_numbers_said_to_differ_print_apart():
+    from rietx._display import moved
+
+    assert moved(0.5, 0.6) == ("0.5", "0.6")                  # no digit added
+    assert moved(0.5, 0.50000123) == ("0.5", "0.500001")
+    assert moved(12.3, 12.301, ".1f") == ("12.300", "12.301")
+    assert moved(1.0, 1.0) == ("1", "1")
+    assert len(set(moved(0.1, 0.09999999999999998))) == 2
