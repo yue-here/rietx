@@ -9,11 +9,11 @@ cannot claim, and why that layer abstains rather than guessing:
 * the cumulative-χ² curve vs 2θ, whose steps localise the regions where the
   model fails (David, 2004, J. Res. NIST 109);
 * per-region local Rwp / χ² share over peak-cluster regions segmented from the
-  union of calculated tick positions and observed/residual peaks (so an
-  unindexed impurity peak still gets a region);
+  union of calculated tick positions and every residual maximum over 5σ (so an
+  unindexed impurity peak still gets a region, on a stronger misfit's shoulder
+  too, where the unmatched-peak list leaves it out);
 * unmatched-peak lists: residual peaks with no calculated reflection nearby
-  (impurity / missing-phase candidates, each with where it sits against the
-  peaks the model draws) and calculated reflections with no observed
+  (each with where it sits against the peaks the model draws) and calculated reflections with no observed
   intensity.
 
 All quantities are 1/σ²-weighted; both Δ and Δ/σ views are reported.
@@ -84,7 +84,8 @@ def _channel_numbers(x: np.ndarray) -> np.ndarray:
 
 
 def residual_peak_indices(resid_norm: np.ndarray, *,
-                          min_peak_sigma: float) -> np.ndarray:
+                          min_peak_sigma: float,
+                          stands_clear: bool = False) -> np.ndarray:
     """Indices of the positive residual peaks — one definition, two readers.
 
     :func:`build_layer0` keeps the ones with no calculated tick within
@@ -95,8 +96,15 @@ def residual_peak_indices(resid_norm: np.ndarray, *,
     them by its own radius rather than by ``match_tol_deg`` (that module's
     docstring says why).  Factored out rather than repeated so the two cannot
     disagree about what a peak is.
+
+    ``stands_clear`` asks the peak to rise ``min_peak_sigma`` σ above the
+    residual on both its sides too, which a scan's Layer 0 does.  Where a stiff
+    background leaves a broad hump over 5σ, height alone makes a peak of every
+    noise maximum on it: 146 on one LaB₆ pattern with no foreign line, against
+    3 (WP-2004).  The satellite arm and the bank's Layer 0 read height alone.
     """
-    peaks, _ = find_peaks(resid_norm, height=min_peak_sigma, distance=5)
+    peaks, _ = find_peaks(resid_norm, height=min_peak_sigma, distance=5,
+                          prominence=min_peak_sigma if stands_clear else None)
     return peaks
 
 
@@ -351,6 +359,12 @@ def background_clause(bg: BackgroundEvidence) -> str | None:
 #: window: it measures a row this window has already listed.
 LAYER0_MATCH_TOL_DEG = 0.08
 
+#: How far a residual peak must stand, in esds, both above zero and above the
+#: residual on each side of it (:func:`residual_peak_indices`), to be listed on
+#: a scan.  *(Chosen: WP-2004, 2026-12-24 — both, over the height above zero
+#: alone)*
+LAYER0_PEAK_SIGMA = 5.0
+
 
 #: How a time-of-flight bank's misfit regions are cut (#1978): lines and
 #: residual peaks at most this many channels apart share a region, and a
@@ -421,9 +435,16 @@ def _census_summary(n_total: int, kept: list, rest: list, obs: list, *,
 
 def build_layer0(result: RefinementResult, *, top_n: int = 15,
                  match_tol_deg: float = LAYER0_MATCH_TOL_DEG,
-                 min_peak_sigma: float = 5.0, model=None,
+                 min_peak_sigma: float = LAYER0_PEAK_SIGMA,
+                 stands_clear: bool = True, model=None,
                  values: dict[str, float] | None = None) -> FitReport:
     """Layer 0 only.  :func:`rietx.build_report` adds Layers 1-2 on top.
+
+    On a scan a residual peak stands ``min_peak_sigma`` σ above zero and above
+    the residual on both its sides; ``stands_clear=False`` asks the height
+    alone, as the indexing validation does.  The regions are cut around every
+    residual maximum of that height either way, so a peak the list leaves out
+    still lies in one.
 
     On a time-of-flight bank the regions and the census run in µs into
     ``tof_regions`` and ``tof_unmatched`` when ``model`` (the compiled bank
@@ -463,8 +484,12 @@ def build_layer0(result: RefinementResult, *, top_n: int = 15,
     # --- region segmentation from calc ticks ∪ residual peaks
     ticks = np.concatenate([np.asarray(v) for v in result.ticks.values()]) if result.ticks else np.array([])
     resid_norm = delta / sigma
-    peaks_obs = residual_peak_indices(resid_norm, min_peak_sigma=min_peak_sigma)
-    all_pos = np.concatenate([ticks, tt[peaks_obs]]) if len(peaks_obs) else ticks
+    peaks_obs = residual_peak_indices(resid_norm, min_peak_sigma=min_peak_sigma,
+                                      stands_clear=stands_clear)
+    # height alone: a maximum on a stronger misfit's shoulder is not listed,
+    # and its χ² still belongs to a region (WP-2004)
+    over = residual_peak_indices(resid_norm, min_peak_sigma=min_peak_sigma)
+    all_pos = np.concatenate([ticks, tt[over]]) if len(over) else ticks
     median_step = float(np.median(np.diff(tt)))
     regions_bounds = _segment_regions(tt, all_pos, gap_deg=max(20 * median_step, 0.15))
 
@@ -497,7 +522,9 @@ def build_layer0(result: RefinementResult, *, top_n: int = 15,
         unmatched.append(UnmatchedPeak(
             two_theta=float(tt[i]), height_over_sigma=float(resid_norm[i]),
             kind="unmatched_obs", flank=flank[i]))
-    # calc reflections with no observed intensity: strong negative residual peak
+    # the observed curve below the calculated one at a line.  A line drawn at a
+    # wrong position or width leaves this with its whole intensity there (62 %
+    # of 42 288 such rows, WP-2004's clash table), so it is no missing line
     peaks_neg, _ = find_peaks(-resid_norm, height=min_peak_sigma, distance=5)
     for i in peaks_neg:
         if len(ticks) and np.min(np.abs(ticks - tt[i])) <= match_tol_deg:

@@ -97,7 +97,8 @@ got.torsions[0].angle, got.torsions[0].stderr
 
 The answer has esds while the last fit's covariance is still live, which is from the end of `Refinement.fit` or `Refinement.run_stage` to the next edit.
 The esds come from the covariance the fit's parameter esds were read off, with the Bérar-Lelann factor already in it, so a row the table lists carries the same numbers in both.
-With no live fit, before one, after an edit or a checkout, the values are the current model's and every esd is `None`.
+After a checkout to a fitted node, the covariance is computed again at the node's values.
+With no live fit, before one or after an edit, the values are the current model's and every esd is `None`.
 The verb returns `None` in Le Bail and Pawley mode, as the result does.
 
 A distance prints on one line, such as `Ca1–O5  2.3898(50) Å  5_565` from the fluorapatite tutorial fit.
@@ -210,6 +211,7 @@ The background then falls while the high-angle intensities grow, and Rwp hardly 
 `RefinementResult.y_background_esd` shows how firmly the data fix the curve: the esd of `RefinementResult.y_background` at each channel, in counts.
 It is equation {eq}`est-background`, from the data rows alone and marginal over every other free parameter, the intensities included.
 [The background curve of a Pawley fit](../theory/esds.md#the-background-curve-of-a-pawley-fit) derives it.
+In the GUI it is [the band of the Background graph](#pawley-band).
 
 Read it against the observed intensity over the high-angle end of the range, where reflections crowd most:
 
@@ -245,6 +247,20 @@ Two failures pass it.
 
 An element is `None` where a direction the data do not fix reaches that channel, because such a channel's esd is undetermined, never small.
 The whole field is `None` outside a Pawley fit, on a joint fit, where no free parameter reaches the background, and where no covariance was computed.
+
+(pawley-band)=
+### Its band in the GUI
+
+On a Pawley fit the shaded band of the [Background graph](gui-guide.md#the-background) is this esd, times the number chosen at `Band`.
+On every other fit the band also counts a P-spline's stiffness as evidence.
+Around a background that has sunk under crowded peaks, such a band stays narrow, because the stiffness still holds the sunken curve steady.
+Where an element is `None` the band has a gap.
+
+Only a finished fit measures it, and the project does not store it.
+There is no band after a changed value, a hold, a new fit range or a cancelled fit, and none in a reopened project or at a step reopened from the History tab.
+Until the next Refine draws it, the graph's title line says `No band yet`.
+A term held but not yet applied takes the band away too, and releasing the term brings it back.
+A window that only watches draws none.
 
 ## Size and strain
 

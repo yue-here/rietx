@@ -629,6 +629,8 @@ def ascending(x: Any, intensity: Any, sigma: Any = None, *,
                                                     call, not the reader's
     non-constant step               neither         nothing — SRM 660c is 24
                                                     stitched regions and legal
+                                                    (``read_pattern`` reports it
+                                                    in a ``.pks`` or ``.udi``)
     ==============================  ==============  ==========================
 
     The non-monotone refusal names the ``scan`` option **only for a format that

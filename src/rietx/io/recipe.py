@@ -1794,8 +1794,11 @@ def write_recipe_tables(refinement, out_dir: str | Path, *,
     ``dummy.gpx`` and ``dummy.lst`` are GSAS-II artefacts, and a project in
     this package is a ``.rex`` directory (:class:`rietx.Project`).
     """
+    from ..refine import Refinement
     from ..schemas.results import require_two_theta_grid
 
+    if isinstance(refinement, Refinement) and refinement._have_answer():
+        refinement._need_file_answer()
     result = getattr(refinement, "result_", None)
     if result is None:
         raise RuntimeError(

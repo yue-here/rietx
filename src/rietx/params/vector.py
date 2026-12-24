@@ -60,6 +60,7 @@ from ..crystallography.symmetry import (
     rotation_matrices,
     site_orbit,
 )
+from ..crystallography.twins import coordinate_snapshot
 from ..crystallography.wyckoff import (
     adp_basis,
     adp_projection,
@@ -1538,6 +1539,11 @@ class ParameterTable:
         #: wavelength is refused here, in ``__init__``, like every other
         #: symmetry-of-the-problem refusal.
         self._joint = joint
+        #: the coordinates this table's site DOFs were numbered from.  A fit
+        #: solves every stage on one table, so a site it lands on a special
+        #: position leaves the models numbered differently from these rows
+        #: (``Refinement._in_model_numbering``, WP-2418)
+        self.numbered_from = coordinate_snapshot(structure)
         self.entries: list[Entry] = []
         #: phase base path → the Stephens DOF vector of the *unit* isotropic
         #: limit (1 ppm), kept so :meth:`seed_stephens` can put a freed block
@@ -5155,9 +5161,9 @@ class ParameterTable:
         """Clear the hold on each held entry at ``paths``, returning them.
 
         For a measurement that frees a held row and fixes it again before it
-        returns, the support test's alone (WP-2320); :meth:`_restore_holds`
-        puts each hold back.  Nothing is rebuilt, since only ``set_vary``
-        reads the flag.
+        returns: the support test's (WP-2320) and the exchange scan's;
+        :meth:`_restore_holds` puts each hold back.  Nothing is rebuilt, since
+        only ``set_vary`` reads the flag.
         """
         lifted = [e for e in self.entries if e.path in paths and e.held]
         for e in lifted:

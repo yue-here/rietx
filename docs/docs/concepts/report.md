@@ -26,14 +26,13 @@ Each `Diagnostic` has a level, a code, a message with the numbers behind it, the
 Layer 0 makes no assumption about the model being right.
 It gives the agreement indices and the cumulative χ² along the pattern, whose steep stretches show where the misfit lies (David 2004).
 It cuts the pattern into regions around peak clusters and ranks them by their share of χ².
-It lists observed peaks no calculated reflection accounts for, and calculated reflections with no observed peak.
-An observed peak must stand {{ LAYER0_PEAK_SIGMA }} esds above the calculated curve to be listed.
+It lists observed peaks no calculated reflection accounts for, and calculated reflections the observed curve falls below.
+An observed peak must stand {{ LAYER0_PEAK_SIGMA }} esds above the calculated curve, and as far above the residual on both its sides, to be listed.
 Each listed observed peak also says whether it sits on the flank of a calculated peak, with no valley as deep as {{ LAYER0_PEAK_SIGMA }} esds between them.
 The data do not resolve such a shoulder from its peak, and five causes leave one: a misfit of the peak's shape, an unmodelled Kα2 line, a symmetry lower than the model's, a class of lines drawn narrower than it is, and a foreign line.
 A class drawn too narrow leaves a lobe on both sides of each line of that class and on no other line.
 Magnetic satellites of a structure with a short correlation length are the published physical case (Rodríguez-Carvajal 1993).
 The entry carries the evidence that separates them, and a line of a measured blank counts as a calculated peak.
-Layer 2 suggests an impurity phase only for a peak above {{ IMPURITY_SIGMA }} esds that the data resolve from every calculated peak.
 
 Layer 0 can say where the misfit is and how much of χ² it carries.
 It cannot say why.
@@ -83,8 +82,7 @@ Layer 2 turns the readings into `SuggestedAction` objects.
 Each has a kind, a confidence between 0 and 1, the reasoning, and the parameters it would free.
 When the evidence fits more than one kind, the action lists the alternatives.
 Most kinds free parameters in a new stage.
-One is advice: add an impurity phase.
-Two kinds are only ever alternatives, re-indexing the cell and making the background more flexible.
+One kind is only ever an alternative, making the background more flexible.
 
 A suggestion changes nothing by itself.
 `rietx.report.predict_then_verify` tries one on a branch of the refinement and accepts it if χ² falls by more than 1 %.

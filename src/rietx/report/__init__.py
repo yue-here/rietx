@@ -27,6 +27,7 @@ from .identifiability import (
 )
 from .layer0 import (
     LAYER0_MATCH_TOL_DEG,
+    LAYER0_PEAK_SIGMA,
     background_clause,
     build_layer0,
     lebail_gap,
@@ -40,17 +41,14 @@ from .layer1 import (
 )
 from .layer2 import (
     apply_strategy_veto,
-    cap_texture_crosstalk,
     compare_freed,
     compare_rivals,
     delta_bic,
     estimate_delta_chi2,
     hamilton_justified,
-    layer0_actions,
     predict_then_verify,
     suggest_actions,
     texture_actions,
-    unidentified_phase,
 )
 from .localisation import (
     cumulative_chi2,
@@ -100,7 +98,6 @@ from .schemas import (
     TOFUnmatchedPeak,
     TrendAnalysis,
     TrendTemplate,
-    UnidentifiedPhase,
     UnmatchedPeak,
     VerificationOutcome,
 )
@@ -147,7 +144,6 @@ __all__ = [
     "TOFUnmatchedPeak",
     "TrendAnalysis",
     "TrendTemplate",
-    "UnidentifiedPhase",
     "UnmatchedPeak",
     "VerificationOutcome",
     "analyse_moments",
@@ -165,7 +161,6 @@ __all__ = [
     "block_comparison",
     "build_layer0",
     "build_report",
-    "cap_texture_crosstalk",
     "compare_freed",
     "compare_rivals",
     "cumulative_chi2",
@@ -177,7 +172,6 @@ __all__ = [
     "distortion_blocks",
     "estimate_delta_chi2",
     "hamilton_justified",
-    "layer0_actions",
     "lebail_gap",
     "maturity_gate",
     "predict_then_verify",
@@ -332,6 +326,25 @@ def _nominal_axial(shapes, structure, instrument, values):
     return twin.derivative_bases(at)
 
 
+def _widths_at_floor(structure, values) -> frozenset[str]:
+    """The sample widths no phase can make any smaller.
+
+    A phase with a Stephens block is left out for ``lor_strain``: the block
+    replaces that width, so the stored value draws nothing.  With no phase left
+    to ask, nothing is claimed.
+    """
+    if structure is None:
+        return frozenset()
+    out = set()
+    for name in ("lor_size", "lor_strain"):
+        room = [values[f"phases.{i}.{name}"] > getattr(phase, name).min
+                for i, phase in enumerate(structure.phases)
+                if not (name == "lor_strain" and phase.microstrain is not None)]
+        if room and not any(room):
+            out.add(name)
+    return frozenset(out)
+
+
 def _twin(model, structure, instrument, window_area_tol):
     """``model`` compiled again at ``window_area_tol`` on its own grid: the
     same channels, σ, moment frames and orbit split (WP-2052), and its Le Bail
@@ -358,7 +371,7 @@ def build_report(result: RefinementResult, *, model=None, values=None,
                  plan=None, free_paths: list[str] | None = None,
                  structure=None, instrument=None, held: list[str] | None = None,
                  top_n: int = 15, match_tol_deg: float = LAYER0_MATCH_TOL_DEG,
-                 min_peak_sigma: float = 5.0,
+                 min_peak_sigma: float = LAYER0_PEAK_SIGMA,
                  covariance: tuple | None = None,
                  instrument_y_refined: bool | None = None,
                  position_nulls=None) -> FitReport:
@@ -585,27 +598,16 @@ def build_report(result: RefinementResult, *, model=None, values=None,
     report.lebail_gap = lebail_gap(model, values,
                                    rwp_rietveld=result.statistics.rwp)
 
-    ticks = [t for positions in result.ticks.values() for t in positions]
-    # Layer 0's impurity evidence as numbers, from the computation both
-    # branches' layer0_actions call words (same unmatched, attributions and
-    # ticks), so the record and the action agree on every branch
-    report.unidentified_phase = unidentified_phase(report.unmatched,
-                                                   attributions, ticks=ticks)
     reason = maturity_gate(result.statistics.rwp, attributions)
     if reason is not None:
         # Abstain from *parameter-level* statements: keep the per-region
-        # evidence, publish no trends.  Model-free actions (an unindexed peak
-        # is unindexed regardless of maturity — and is a common reason for it)
-        # still stand, and the veto still applies to them.
+        # evidence, publish no trends.  The texture suggestion rests on no
+        # linearisation, so it still stands, and the veto still applies to it.
         kind = ("immature" if result.statistics.rwp > MATURITY_MAX_RWP
                 else "unreadable")
         report.abstained_reason = reason
         report.abstained_kind = kind
-        actions = layer0_actions(report.unmatched, attributions, ticks=ticks,
-                                 geometry=model.geometry_kind)
-        actions += texture_actions(report.texture, harmonic_phases=harmonic)
-        actions = cap_texture_crosstalk(actions, report.texture,
-                                        report.unmatched)
+        actions = texture_actions(report.texture, harmonic_phases=harmonic)
         if plan is not None or free_paths is not None:
             actions = apply_strategy_veto(actions, plan, free_paths=free_paths,
                                           geometry=model.geometry_kind)
@@ -622,14 +624,15 @@ def build_report(result: RefinementResult, *, model=None, values=None,
     # this report exists to refuse.  Read off the width trend's own verdict
     # rather than recomputed — one statistic, two readers.
     _attach_separability(report)
-    actions = suggest_actions(attributions, report.trends, report.unmatched,
-                              rwp=result.statistics.rwp, ticks=ticks,
+    actions = suggest_actions(attributions, report.trends,
+                              rwp=result.statistics.rwp,
                               geometry=model.geometry_kind,
                               wavelength=model.wavelength,
                               axial_off=nominal_axial is not None,
                               capillary_offsets_held=(
                                   model.geometry_kind == "debye_scherrer"
-                                  and not model.radius_mm))
+                                  and not model.radius_mm),
+                              widths_at_floor=_widths_at_floor(structure, values))
     predicted = estimate_delta_chi2(result, attributions)
     for action in actions:
         action.expected_delta_chi2 = predicted
@@ -637,7 +640,6 @@ def build_report(result: RefinementResult, *, model=None, values=None,
     # is per-reflection or whole-pattern, not the gated region attribution the
     # estimate covers
     actions += texture_actions(report.texture, harmonic_phases=harmonic)
-    actions = cap_texture_crosstalk(actions, report.texture, report.unmatched)
     if plan is not None or free_paths is not None:
         actions = apply_strategy_veto(actions, plan, free_paths=free_paths,
                                       geometry=model.geometry_kind)
