@@ -3506,6 +3506,19 @@ def _refuse_without_atoms(structure: Structure, mode: Mode, verb: str, *,
            "pass mode='pawley', which refines the intensities"))
 
 
+def _draw_without_atoms(model: CompiledModel, structure: Structure) -> None:
+    """Hold |F|² at zero on each Rietveld phase that states a cell and no atoms.
+
+    For the readers that draw a model nobody is fitting: the GUI's preview and
+    a recorded step's curve.  A fit refuses the phase
+    (:func:`_refuse_without_atoms`).  Here it adds nothing to the curve, and its
+    reflections keep their positions, which come from the cell.
+    """
+    for cp, phase in zip(model.phases, structure.phases, strict=True):
+        if cp.mode == "rietveld" and needs_atoms(phase):
+            cp.f2_table = np.zeros(len(cp.reflections), dtype=np.float64)
+
+
 def _snapshot_sinks(*candidates) -> list:
     """The objects a completed stage hands its picture to.
 
@@ -4141,6 +4154,10 @@ class Refinement:
         # this refinement's own head: a branch shares the tree and not the head
         node = tree[self._head_id or "head"]
         fit = tree._fit_behind(node.id)
+        if fitted_without_atoms(node.state.structure, node.state.mode):
+            # a fit made before such a phase was refused measured its
+            # placeholder, which this curve does not draw
+            fit = None
         result, model, table, measured, held = _replay_parts(
             tree, node.id if fit is None else fit.id, data,
             esds=None if fit is None else "all" if covariance else "recorded")
@@ -10893,7 +10910,7 @@ class Refinement:
         if cp.mode != "pawley" or cp.hkl_intensity is None:
             raise ValueError(
                 f"{verb}: phase {self.structure.phases[ip].name!r} was fitted from "
-                f"{'held extracted intensities' if cp.f2_table is not None else 'its structure'}, "
+                f"{'held extracted intensities' if self.structure.phases[ip].intensities == 'extracted' else 'its structure'}, "
                 "so the fit extracted no intensities for it.  Fit it with "
                 "intensities='pawley' first")
         if cp.reflections.satellite_order is not None:
@@ -17402,7 +17419,12 @@ def replay(tree: RefinementTree, node_id: str, data: PatternData) -> RefinementR
     Strictly evaluate-only: it never calls ``lebail_update``, which mutates
     the extracted intensities in place — inspecting a checkpoint must not
     change it.
+
+    A node whose Rietveld model holds a phase that states a cell and no atoms
+    is refused, as :meth:`Refinement.evaluate` refuses it.
     """
+    state = tree[node_id].state
+    _refuse_without_atoms(state.structure, state.mode, "replay()")
     return _replay_parts(tree, node_id, data)[0]
 
 
@@ -17518,6 +17540,7 @@ def _replay_parts(tree: RefinementTree, node_id: str, data: PatternData, *,
     if state.reflections:
         # _restore_lebail skips a phase fitted from its structure (WP-2321)
         _restore_lebail(state.reflections, model)
+    _draw_without_atoms(model, structure)
 
     measured = record = significance = None
     # the model the step's solve ran on, where it can be compiled again: what

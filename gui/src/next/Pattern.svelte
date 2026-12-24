@@ -94,6 +94,7 @@
     onui = () => {},
     preview = null,
     previewError = "",
+    noAtoms = [],
     compared = null,
     live = null,
     onview = () => {},
@@ -155,6 +156,8 @@
     preview?: PreviewAnswer | null;
     /** the preview route's refusal, in its own words */
     previewError?: string;
+    /** the phases with a cell and no atoms, which a calculated curve leaves out */
+    noAtoms?: readonly string[];
     /** the curves each fetch drew, which the sliders' ranges are measured from */
     oncurves?: (curves: Curves | null) => void;
     /** the History tab's compared node: its number and step, and its curve on its
@@ -356,14 +359,18 @@
     && (!live || hidden.includes("live"))
     && (!candidate || hidden.includes("candidate")));
   const pct = (x: number | null | undefined) => (x == null ? "" : `${(x * 100).toFixed(2)} %`);
+  /** The phases the calculated curve leaves out, for the title line. */
+  const noAtomsText = $derived(noAtoms.length ? `No atoms in ${noAtoms.join(", ")}` : "");
+  const noAtomsTip = $derived(noAtomsText && (previewing || fitShown) && !nav
+    ? `. ${noAtomsText}. ${noAtoms.length > 1 ? "Their" : "Its"} reflection ticks alone are drawn.` : "");
   /** The whole title line as its tooltip, since the title is what gives way
    *  (B1); a refused preview's reason is said there, in the route's words. */
   const titleTip = $derived(nav?.together?.length ? nav.together.map((m) => m.name).join(", ")
     : nav ? `${nav.name}, ${nav.sub}`
-    : previewing ? "Preview, not refined"
+    : previewing ? `Preview, not refined${noAtomsTip}`
     : previewError ? `${title}. Preview refused: ${previewError}`
     : (held as Window | null)?.stale ? `${title}, fitted over other channels`
-    : fitShown && howText ? `${title}. ${howText}` : title);
+    : `${title}${fitShown && howText ? `. ${howText}` : ""}${noAtomsTip}`);
 
   // -- the chart ---------------------------------------------------------
 
@@ -1529,6 +1536,7 @@
         <b class="pv">Preview, not refined</b>
         <span class="stat">Rwp <span class="num">{pct(preview?.curves?.header?.rwp)}</span>{#if stats?.rwp != null},
           {midline(base)} <span class="num">{pct(stats.rwp)}</span>{/if}</span>
+        {#if noAtomsText}<span>{noAtomsText}</span>{/if}
       {:else if nav}
         <!-- a series member: ‹ › step the one selection every view shares,
              then its name and the prototype's line (round 12, call 2) -->
@@ -1552,6 +1560,7 @@
         <!-- how the fit ran (WP-2227): one stage, or in stages and why -->
         {#if howText}<span class="how">{howText}</span>{/if}
       {/if}
+      {#if fitShown && noAtomsText}<span>{noAtomsText}</span>{/if}
       {#if held && !held.raw && immature}<span class="bad">Not a fit yet</span>{/if}
       {#if held?.stale}<span>fitted over other channels</span>{/if}
       {/if}

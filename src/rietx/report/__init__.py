@@ -350,7 +350,7 @@ def _twin(model, structure, instrument, window_area_tol):
     same channels, σ, moment frames and orbit split (WP-2052), and its Le Bail
     intensities."""
     from ..model.forward import compile_model, orbit_split_of
-    from ..refine import _carry_lebail
+    from ..refine import _carry_lebail, _draw_without_atoms
 
     grid = PatternData(two_theta=model.tt.tolist(), intensity=model.y_obs.tolist(),
                        sigma=model.sigma.tolist())
@@ -364,6 +364,7 @@ def _twin(model, structure, instrument, window_area_tol):
             twin_cp.magnetic.frames = list(cp.magnetic.frames)
     if model.mode == "lebail":
         _carry_lebail(model, twin)
+    _draw_without_atoms(twin, structure)
     return twin
 
 
