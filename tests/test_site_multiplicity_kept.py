@@ -16,8 +16,10 @@ import numpy as np
 import pytest
 
 import rietx as rx
+from rietx.history.tree import RefinementTree
 from rietx.model.forward import WINDOW_MIN_DEG, compile_model, orbit_split_of
-from rietx.refine import _multiplicity_kept_diagnostics
+from rietx.params.vector import ParameterTable
+from rietx.refine import _multiplicity_kept_diagnostics, replay
 from rietx.schemas.plan import CLOSING_WINDOW_TOL
 from rietx.viz.plots import plot_result
 
@@ -243,3 +245,103 @@ def test_the_one_atom_reading_is_offered_only_where_it_fits():
     assert [d.where for d in found] == [[f"phases.0.atoms.{O1}"]]
     assert "occupancy 2" not in found[0].suggestion
     assert "8 atoms per cell" in found[0].suggestion
+
+
+# ------------------------------------------------ the step in the history
+#
+# A step stores no orbit split.  The step its fit started from has the atom
+# off the mirror, and that is where the count is read (WP-1990).
+
+
+def _refined_split_pair(data, history=True, occ=0.5, y=0.27,
+                        closing=CLOSING_WINDOW_TOL):
+    ref = rx.Refinement(rx.Structure(phases=[_toy(y, occ=occ, free=True)]),
+                        _instrument(), history=history)
+    return ref, ref.fit(data, telemetry=False, plan=rx.RefinementPlan(
+        stages=[ALL], closing_window_tol=closing))
+
+
+def _said(result) -> list[tuple]:
+    return [(d.code, d.level, tuple(d.where)) for d in result.diagnostics
+            if d.code.startswith("SITE_")]
+
+
+def _undated(path: Path) -> list[str]:
+    return [line for line in path.read_text(encoding="utf-8").splitlines()
+            if "creation_date" not in line and "datetime" not in line]
+
+
+@pytest.mark.parametrize("closing", [CLOSING_WINDOW_TOL, None])
+def test_a_step_that_kept_its_split_is_drawn_and_written_as_its_fit(
+        truth, tmp_path, closing):
+    """Before, a return drew 24.1 % beside a recorded 7e-8 %, and the CIF was written."""
+    log = tmp_path / "h.jsonl"
+    ref, fit = _refined_split_pair(truth, log, closing=closing)
+    assert "SITE_MULTIPLICITY_KEPT" in [d.code for d in fit.diagnostics]
+    ref.write_cif(tmp_path / "fit.cif")
+    node = fit.node_id
+
+    def is_the_fit(result):
+        assert result.statistics.rwp == fit.statistics.rwp
+        assert result.y_calc == fit.y_calc
+        assert _said(result) == _said(fit)
+
+    is_the_fit(replay(ref.history, node, truth))
+    is_the_fit(replay(RefinementTree.load(log), node, truth))
+    branch = ref.branch(node)
+    branch._fit_pattern = truth
+    for at in (ref, branch):
+        at.checkout(node)
+        assert at.result_ is None
+        at.write_cif(tmp_path / "step.cif")
+        is_the_fit(at.result_)
+        assert _fitted_oxygen(at) == pytest.approx(12.0)
+        # the direction off the mirror is free as it was, so its esd is there
+        assert {p.path: p.stderr for p in at.result_.parameters} == {
+            p.path: p.stderr for p in fit.parameters}
+        assert _undated(tmp_path / "step.cif") == _undated(tmp_path / "fit.cif")
+
+
+def test_each_step_of_separate_calls_keeps_its_own_count(truth):
+    """The third call starts on the mirror and counts 4 there, so its step does."""
+    ref = rx.Refinement(rx.Structure(phases=[_toy(0.27, occ=0.5, free=None)]),
+                        _instrument())
+    ran = {}
+    for stage in (rx.Stage("scale", ["phases.*.scale"]), ALL,
+                  rx.Stage("biso", ["phases.*.atoms.*.biso"]), ALL):
+        res = ref.run_stage(truth, stage, telemetry=False)
+        ran[res.node_id] = (res.statistics.rwp, _fitted_oxygen(ref))
+    assert [round(o, 6) for _, o in ran.values()] == [12.0, 12.0, 10.0, 10.0]
+    for node, (rwp, oxygen) in ran.items():
+        assert replay(ref.history, node, truth).statistics.rwp == pytest.approx(
+            rwp, rel=1e-9)
+        ref.checkout(node)
+        ref.report()
+        assert _fitted_oxygen(ref) == pytest.approx(oxygen)
+
+
+def test_a_step_whose_site_a_return_merges_is_drawn_as_fitted_and_writes_no_file(
+        tmp_path):
+    """A full atom fitted 2e-4 off the mirror counts 16 O.  A return moves it there."""
+    twin = rx.Structure(phases=[_toy(0.27)])
+    twin.phases[0].atoms[O1].y.value = 0.2502       # past the construction gate
+    grid = rx.PatternData(two_theta=GRID.tolist(), intensity=[1.0] * len(GRID))
+    table = ParameterTable(twin, _instrument())
+    y = compile_model(twin, _instrument(), grid).evaluate(table.decode(table.x0()))
+    data = rx.PatternData(two_theta=GRID.tolist(), intensity=np.asarray(y).tolist())
+    log = tmp_path / "h.jsonl"
+    ref, fit = _refined_split_pair(data, log, occ=1.0, y=0.255)
+    assert fit.statistics.rwp < 1e-8 and _fitted_oxygen(ref) == pytest.approx(16.0)
+    assert 5e-5 < abs(ref.structure.phases[0].atoms[O1].y.value - 0.25) < 5e-4
+    for tree in (ref.history, RefinementTree.load(log)):
+        # 47 % at 12 O; what is left is the 2e-4 the merge moved the atom by
+        assert replay(tree, fit.node_id, data).statistics.rwp < 1e-4
+    ref.checkout(fit.node_id)
+    with pytest.raises(RuntimeError, match="fitted with O1 a little off"):
+        ref.write_cif(tmp_path / "step.cif")
+    ref._recompute_answer(data)
+    assert {"SITE_TWINS_MERGED", "SITE_MULTIPLICITY_KEPT"} <= {
+        d.code for d in ref.result_.diagnostics}
+    # its directions are numbered again, so no esd of an old one is quoted
+    assert [p.stderr for p in ref.result_.parameters
+            if p.path.startswith(f"phases.0.atoms.{O1}.dof.")] == [None, None]

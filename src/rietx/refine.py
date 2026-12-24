@@ -19,8 +19,8 @@ from datetime import UTC, datetime
 from functools import wraps
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
-from types import SimpleNamespace
-from typing import TYPE_CHECKING, Literal
+from types import MappingProxyType, SimpleNamespace
+from typing import TYPE_CHECKING, Literal, NamedTuple
 
 import numpy as np
 
@@ -55,7 +55,13 @@ from .crystallography.structure_factor import (
     _multiplicity_kept_diagnostics,
     phase_orbit_split,
 )
-from .crystallography.symmetry import reflection_label, reflection_label_row
+from .crystallography.symmetry import (
+    reflection_label,
+    reflection_label_row,
+    resolve_group,
+    rotation_matrices,
+    site_orbit,
+)
 from .crystallography.twins import (
     NumberingMoves,
     carry_constraints,
@@ -4140,7 +4146,7 @@ class Refinement:
         # this refinement's own head: a branch shares the tree and not the head
         node = tree[self._head_id or "head"]
         fit = tree._fit_behind(node.id)
-        result, model, table, measured, held = _replay_parts(
+        result, model, table, measured, held, merged = _replay_parts(
             tree, node.id if fit is None else fit.id, data,
             esds=None if fit is None else "all" if covariance else "recorded")
         result.node_id = node.id
@@ -4170,6 +4176,7 @@ class Refinement:
                 + result.diagnostics + standard_width_diagnostics(self.structure))
         return result, model, table, measured, held, {
             "fitted": fit is not None, "fits_step": fits_step,
+            "merged": sorted(merged),
             "file_statistics": filed,
             # its regions as they were: a project changes the list in place
             "drawn_on": data.model_copy(
@@ -4257,6 +4264,14 @@ class Refinement:
                     "now, so its Rwp is not this curve's. The excluded regions "
                     "have probably changed since: put them back, or refine from "
                     "it. That adds a step, and values may move slightly")
+        if answer["merged"]:
+            atoms = " and ".join(
+                self.structure.phases[int(p.split(".")[1])].atoms[
+                    int(p.split(".")[3])].label for p in answer["merged"])
+            return (f"{step} was fitted with {atoms} a little off a special "
+                    "position, where its images count more than once. Going to "
+                    "the step put it on that position, so the model is not the "
+                    "one the fit measured. Refine from it first")
         return None
 
     def _file_result(self) -> RefinementResult:
@@ -17471,14 +17486,15 @@ def replay(tree: RefinementTree, node_id: str, data: PatternData) -> RefinementR
 def _replay_parts(tree: RefinementTree, node_id: str, data: PatternData, *,
                   esds: Literal["recorded", "all"] | None = None,
                   ) -> tuple[RefinementResult, CompiledModel, ParameterTable,
-                             StepCovariance | None, list[str]]:
+                             StepCovariance | None, list[str], frozenset[str]]:
     """:func:`replay`'s answer with the model it compiled, which
     :meth:`Refinement._recompute_answer` keeps for the report.
 
     ``esds="recorded"`` puts the step's own esd on each row.  ``"all"`` computes
     the covariance again too (WP-1990), so every esd built from it is there,
     screens the same Jacobian for ``identifiability``, and returns the covariance
-    last; ``None`` where it was not asked for or not measured."""
+    with it; ``None`` where it was not asked for or not measured.  The held paths
+    follow, then the sites :func:`_fitted_sites` found merged since the fit."""
     node = tree[node_id]
     expected = tree.header.data_fingerprint
     if expected:
@@ -17505,7 +17521,8 @@ def _replay_parts(tree: RefinementTree, node_id: str, data: PatternData, *,
     require_matched_axis(data, "replay()", instrument=instrument)
     require_intensity_basis(data, "replay()")
     require_counts(data, "replay()", two_theta_limits=state.two_theta_limits)
-    table = ParameterTable(structure, instrument)
+    sites = _fitted_sites(tree, node, state, structure, data)
+    table = ParameterTable(structure, instrument, site_positions=sites.positions)
     for name, prm in state.variables.items():
         # ``Refinement._declare_variables`` one rank down, and for its reason:
         # a named variable (WP-1119) has no model field, so a table rebuilt
@@ -17569,17 +17586,8 @@ def _replay_parts(tree: RefinementTree, node_id: str, data: PatternData, *,
     # and Q2, and a declared capture slack) and its c_w.  At the defaults the
     # curve would be a different model from the one the stage solved.  Every
     # other kind of node carries the defaults.
-    action = node.action
-    model = _compile_for(structure, instrument, data, mode=state.mode,
-                         limits=state.two_theta_limits,
-                         moving_paths=set(table.moving_paths),
-                         restraint_weight_scale=action.restraint_weight_scale,
-                         window_slack=action.window_slack_deg,
-                         window_area_tol=recorded_window_tol(action.window_area_tol),
-                         movement_slack=action.movement_slack,
-                         # a coarse stage's node is re-measured on the windows
-                         # it ran on, not on the answer tolerance's (issue #193)
-                         lorentz_window_tol=action.lorentz_window_tol)
+    model = _compile_step(node, structure, instrument, data, table,
+                          orbit_split=sites.split)
     if state.reflections:
         # _restore_lebail skips a phase fitted from its structure (WP-2321)
         _restore_lebail(state.reflections, model)
@@ -17590,7 +17598,8 @@ def _replay_parts(tree: RefinementTree, node_id: str, data: PatternData, *,
     solved = model
     if esds and (esds == "all" or model.pawley is not None
                  or getattr(instrument.background, "fixed_sigma", None) is not None):
-        solved = _solved_model(tree, node, data, table) or model
+        solved = _solved_model(tree, node, data, table,
+                               orbit_split=sites.split) or model
         if model.pawley is not None:
             model = solved
         # as _final_compile: a result divides by its solve's σ
@@ -17604,6 +17613,9 @@ def _replay_parts(tree: RefinementTree, node_id: str, data: PatternData, *,
         # each intensity's esd is on the step already
         model.pawley.stderr = _recorded_pawley_stderr(state.reflections, model)
     theta = table.x0() if measured is None else measured.theta
+    if sites.split is not None:
+        # the finding the fit gave of these sites, which its step does not hold
+        twins = twins + _multiplicity_kept_diagnostics(structure, orbit_split_of(model))
     again: list[Diagnostic] = []
     absorption: dict = {}
     if record is not None:
@@ -17616,8 +17628,14 @@ def _replay_parts(tree: RefinementTree, node_id: str, data: PatternData, *,
             structure, instrument.model_copy(deep=True))
         if skipped is not None:
             absorption = {"mu_r_source": source, "mu_r_skipped": skipped}
+        # read at the start of the fit, as the fit reads them, for a site it kept
+        stated = structure.model_copy(deep=True) if sites.positions else structure
+        for ip, phase in enumerate(stated.phases):
+            for j, atom in enumerate(phase.atoms):
+                if (at := sites.positions.get(f"phases.{ip}.atoms.{j}")) is not None:
+                    atom.x.value, atom.y.value, atom.z.value = map(float, at)
         again = [d for d in (
-            _model_diagnostics(structure, instrument, state.mode)
+            _model_diagnostics(stated, instrument, state.mode)
             + _answer_diagnostics(model, table, structure, [*earlier, record],
                                   origins=[(record.name, model.origin)],
                                   since=_anti_bump_start_phases(
@@ -17644,7 +17662,10 @@ def _replay_parts(tree: RefinementTree, node_id: str, data: PatternData, *,
         withheld = _cell_runaway_withheld(table, (
             p for d in node.diagnostics if d.code == "CELL_RUNAWAY" for p in d.where))
         for row in result.parameters:
+            # and a merged site's directions are numbered again since the fit
+            site, _, direction = row.path.partition(".dof.")
             row.stderr = (None if row.path in withheld
+                          or (direction and site in sites.merged)
                           else node.metrics.stderr.get(row.path))
             # the factor is this solve's only where every esd is
             row.stderr_uncorrected = _uncorrected(
@@ -17666,11 +17687,141 @@ def _replay_parts(tree: RefinementTree, node_id: str, data: PatternData, *,
     result.node_id = node.id
     result.tree_id = tree.header.tree_id
     return result, model, table, measured, [] if record is None else [
-        *record.held, *record.cell_reset]
+        *record.held, *record.cell_reset], sites.merged
+
+
+def _compile_step(node: HistoryNode, structure: Structure, instrument: Instrument,
+                  data: PatternData, table: ParameterTable | None, *,
+                  orbit_split: list | None) -> AnyCompiledModel:
+    """``structure`` and ``instrument`` compiled at the settings ``node`` ran at.
+
+    ``table`` gives the parameters that can move, ``None`` making no claim, and
+    ``orbit_split`` is :func:`_fitted_sites`'.
+    """
+    action, state = node.action, node.state
+    return _compile_for(structure, instrument, data, mode=state.mode,
+                        limits=state.two_theta_limits,
+                        moving_paths=None if table is None else set(table.moving_paths),
+                        restraint_weight_scale=action.restraint_weight_scale,
+                        window_slack=action.window_slack_deg,
+                        window_area_tol=recorded_window_tol(action.window_area_tol),
+                        movement_slack=action.movement_slack,
+                        orbit_split=orbit_split,
+                        # a coarse stage's node is re-measured on the windows
+                        # it ran on, not on the answer tolerance's (issue #193)
+                        lorentz_window_tol=action.lorentz_window_tol)
+
+
+class _FittedSites(NamedTuple):
+    """How a step's fit read each site, where its own coordinates say another."""
+
+    #: ``compile_model``'s ``orbit_split``, ``None`` to decide it afresh
+    split: list | None = None
+    #: ``ParameterTable``'s ``site_positions``
+    positions: Mapping[str, np.ndarray] = MappingProxyType({})
+    #: the sites a merge has put exactly on their position since the fit
+    merged: frozenset[str] = frozenset()
+
+
+#: A shift onto a special position under this (fractional) is rounding: a merge
+#: of a site's own images writes the position itself, and a solver stops short.
+_ON_POSITION = 1e-12
+
+
+def _fitted_sites(tree: RefinementTree, node: HistoryNode, state: RefinementState,
+                  structure: Structure, data: PatternData) -> _FittedSites:
+    """The site multiplicities and freedoms the fit behind ``node`` used (WP-1990).
+
+    A fit reads each site's orbit and its free directions once, at its start
+    (:meth:`Refinement._decide_orbit_split`), and keeps them where an atom lands
+    on a special position (``SITE_MULTIPLICITY_KEPT``).  Read afresh there, a
+    half-occupied atom counts half as often and the curve is another model's.
+    A step does not say what its fit used, and the step that fit started from
+    does: that is a stage's parent, or the parent of a stage before it, since a
+    plan writes one step per stage.  So only a site now on a special position,
+    which an earlier step has off it, is asked about.
+
+    Those steps can disagree where separate calls follow one another.  The one
+    taken gives the Rwp the step recorded, on the windows its stage solved on.
+    Nothing is judged against a threshold: the nearest is taken.
+    """
+    def _xyz(atom) -> np.ndarray:
+        return np.array([atom.x.value, atom.y.value, atom.z.value], dtype=np.float64)
+
+    # a set_vary or set_tie step still holds its fit's values and model
+    fit = node if node.metrics.statistics is not None else None
+    fresh: dict[tuple[int, int], tuple[int, bool]] = {}
+    for ip, (phase, kind) in enumerate(zip(
+            structure.phases, phase_modes(structure, state.mode), strict=True)):
+        if kind != "rietveld":
+            continue
+        sg = resolve_group(phase.space_group, phase.symmetry_operations)
+        order = len(rotation_matrices(sg))
+        for j, atom in enumerate(phase.atoms):
+            orbit = site_orbit(sg, _xyz(atom))
+            if orbit.multiplicity < order:
+                fresh[ip, j] = (orbit.multiplicity,
+                                orbit.shift < _ON_POSITION)
+    if not fresh or (fit is None and (fit := tree._fit_behind(node.id)) is None):
+        return _FittedSites()
+
+    def read_at(start: HistoryNode) -> dict[tuple[int, int], int]:
+        """Each such site's count at ``start``, where that is more than now."""
+        out = {}
+        phases = start.state.structure.phases
+        for (ip, j), (count, _) in fresh.items():
+            if ip >= len(phases) or j >= len(phases[ip].atoms):
+                continue
+            was = _xyz(phases[ip].atoms[j])
+            if np.array_equal(was, _xyz(structure.phases[ip].atoms[j])):
+                continue
+            sg = resolve_group(phases[ip].space_group, phases[ip].symmetry_operations)
+            if (then := site_orbit(sg, was).multiplicity) > count:
+                out[ip, j] = then
+        return out
+
+    starts: list[tuple[dict, HistoryNode]] = []
+    step = fit
+    while step.action.kind == "stage" and step.parent is not None:
+        step = tree[step.parent]
+        more = read_at(step)
+        if all(more != seen for seen, _ in starts):
+            starts.append((more, step))
+    if not any(more for more, _ in starts):
+        return _FittedSites()
+
+    def split_at(start: HistoryNode) -> list:
+        return [phase_orbit_split(p) for p in start.state.structure.phases]
+
+    def misfit(start: HistoryNode) -> float:
+        began = tree[fit.parent].state
+        try:
+            model = _compile_step(fit, began.structure, began.instrument, data, None,
+                                  orbit_split=split_at(start))
+            if state.reflections:   # a Pawley phase beside this one
+                _restore_lebail(state.reflections, model)
+            table = ParameterTable(structure, state.instrument)
+            now = compute_statistics(
+                model.y_obs, model.evaluate(table.decode(table.x0())), model.sigma,
+                n_free=fit.metrics.statistics.n_free_parameters or 0)
+        except (ValueError, KeyError, IndexError):
+            return math.inf
+        return abs(now.rwp - fit.metrics.statistics.rwp)
+
+    more, start = (starts[0] if len(starts) == 1 else
+                   min(starts, key=lambda found: misfit(found[1])))
+    if not more:
+        return _FittedSites()
+    base = {site: f"phases.{site[0]}.atoms.{site[1]}" for site in more}
+    merged = frozenset(base[site] for site in more if fresh[site][1])
+    return _FittedSites(split_at(start), {
+        path: _xyz(start.state.structure.phases[ip].atoms[j])
+        for (ip, j), path in base.items() if path not in merged}, merged)
 
 
 def _solved_model(tree: RefinementTree, node: HistoryNode, data: PatternData,
-                  table: ParameterTable) -> CompiledModel | None:
+                  table: ParameterTable, *,
+                  orbit_split: list | None = None) -> CompiledModel | None:
     """The model a step's stage solved on, compiled again, or ``None`` (WP-1990).
 
     A stage freezes its windows and node counts at the values it starts from,
@@ -17686,15 +17837,10 @@ def _solved_model(tree: RefinementTree, node: HistoryNode, data: PatternData,
     if then is None or len(began.structure.phases) != len(state.structure.phases):
         return None
     try:
-        model = _compile_for(
-            began.structure.model_copy(deep=True),
-            began.instrument.model_copy(deep=True), data, mode=state.mode,
-            limits=state.two_theta_limits, moving_paths=set(table.moving_paths),
-            restraint_weight_scale=action.restraint_weight_scale,
-            window_slack=action.window_slack_deg,
-            window_area_tol=recorded_window_tol(action.window_area_tol),
-            movement_slack=action.movement_slack,
-            lorentz_window_tol=action.lorentz_window_tol)
+        model = _compile_step(
+            node, began.structure.model_copy(deep=True),
+            began.instrument.model_copy(deep=True), data, table,
+            orbit_split=orbit_split)
         flat = {id(cp): None if cp.hkl_intensity is None else cp.hkl_intensity.copy()
                 for cp in model.phases}
         if state.reflections:
