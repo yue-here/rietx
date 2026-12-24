@@ -297,8 +297,8 @@ Milestone session 5 holds, as its row states, with the two trials' counts record
 
 The person now answers Claude's offer in the window's History tab, beside the steps it changes. An
 offer made again after a decline or a Go back shows there as waiting, with its new title and reason.
-Written by a ghostshift runner, draft PR #2550. The branch now holds WP-2417's (draft PR #2593), and
-through it WP-2401's (#2537), so those two merge first.
+Written by a ghostshift runner, draft PR #2550. The branch now holds WP-2417's (draft PR #2593),
+so that one merges first.
 
 *Done.* The add-on's answers and its refusals name the History tab. The server reads every answer
 with `attached.proposal_answer`, so an emptied one counts as none. The window's sentence for an offer
@@ -309,7 +309,15 @@ and the Table, nothing of the old answer is left, and in the Graph it comes out 
 *Measured.* The six fresh Claudes of 2026-12-23, on the words as they stood then: from the fit at
 Rwp 9.09 %, 4 of 4 offered the right fit unasked, and 4 of 4 offered it again after Go back. At the good
 fit (7.02 %), Opus offered nothing and Sonnet made one needless offer. The wording was tightened
-after that and **has not been tested on a Claude since**. @@GATES@@
+after that and **has not been tested on a Claude since**.
+
+The fast suite, browser files included, on `f9932f9e5` (`[dev]` venv plus playwright, macOS arm64,
+Python 3.12): 22 636 passed, 590 skipped, 36 expected failures and 3 failures. One is a case that
+times the page, and its whole file passed in three of four later runs (the fourth failed on a
+button's colour). Two are the plan menu's order, which main changed with WP-2358's calibration plan.
+CI skips browser tests, so main does not show it. This branch does not touch that menu. CI's lint
+steps pass, Vale with 0 errors, and `svelte-check` with 0. Vitest: 1315 of 1316 passed, and the
+last, a 5 s timeout, passed alone.
 
 *Settled here, not checked blind.* A new reason is written to the step's label as well as to its
 `proposed` note, except where the person has put a note of their own on that step. Their note then
