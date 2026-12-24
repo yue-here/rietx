@@ -311,7 +311,7 @@ def test_an_ion_between_is_nearer_than_the_neutral_atom():
     def off(label: str, ion: str) -> float:
         return float(np.sqrt(np.mean((f0(label, stol) / f0(ion, stol) - 1.0) ** 2)))
 
-    between, past_and_farther = 0, 0
+    between, past, past_and_farther = 0, 0, 0
     for element, held in charges.items():
         for q, ion in held.items():
             same_sign = [p for p in held if p * q > 0 and p != q]
@@ -320,10 +320,11 @@ def test_an_ion_between_is_nearer_than_the_neutral_atom():
                 nearest = held[max(inner, key=abs)]
                 assert off(nearest, ion) < off(element, ion), (ion, nearest)
             if outer := [p for p in same_sign if abs(p) > abs(q)]:
+                past += 1
                 past_and_farther += (off(held[min(outer, key=abs)], ion)
                                      >= off(element, ion))
-    assert between >= 30
-    assert past_and_farther == 19
+    assert between == 38
+    assert (past_and_farther, past) == (33, 38)
 
 
 def test_diagnostics_silent_for_a_tabulated_ion():

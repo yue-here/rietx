@@ -966,9 +966,10 @@ at zero angle in the median. Past sinθ/λ = 0.25 Å⁻¹ it is off by 0.5 % in 
 most (V⁵⁺).
 
 So rietx keeps the neutral atom, as GSAS-II does, and warns. It names a tabulated ion only where one
-lies between the neutral atom and the ion asked for. Left out in turn, every tabulated ion with such
-a neighbour was nearer the neighbour's f₀ than the neutral atom's, over 0.1 to 0.6 Å⁻¹. The next ion
-*past* it was often farther: Mn²⁺ is nearer neutral Mn than Mn³⁺.
+lies between the neutral atom and the ion asked for. Left out in turn, each of the 38 tabulated ions
+with such a neighbour was nearer the neighbour's f₀ than the neutral atom's, over sinθ/λ = 0.1 to
+0.6 Å⁻¹. The next ion *past* it was farther than the neutral atom for 33 ions of 38: Mn²⁺ is nearer
+neutral Mn than Mn³⁺.
 
 ## A magCIF in a non-standard orientation
 

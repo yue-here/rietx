@@ -13551,8 +13551,8 @@ ROWS: tuple[Row, ...] = (
         evidence=("arithmetic: names SpeciesFallback.nearer_ion, the table's nearest ion between "
                   "the neutral atom and the named one, or says the table has none.  Each "
                   "tabulated ion left out in turn: the ion between was nearer its f0 than the "
-                  "neutral atom over s = 0.1-0.6 /A in every pair, and one past it was farther "
-                  "in 19 (tests/test_species_fallback.py::"
+                  "neutral atom over s = 0.1-0.6 /A in 38 pairs of 38, and one past it was farther "
+                  "in 33 of 38 (11 of 38 from s = 0) (tests/test_species_fallback.py::"
                   "test_an_ion_between_is_nearer_than_the_neutral_atom), so one past it is "
                   "never offered")),
     Row("SPECIMEN_ABSORPTION_TOF.suggestion", "suggestion", tier=1, ambiguity=1, value=1,

@@ -279,8 +279,8 @@ class SpeciesFallback:
         neutral atom and the named ion: ``Fe3+`` for ``Fe4+``, and ``None``
         for ``S6+``, whose element has no tabulated ion.  An ion past the
         named one is never offered.  Leaving each tabulated ion out in turn,
-        an ion between was nearer than the neutral atom every time over
-        s = 0.1 to 0.6 Å⁻¹, and an ion past it was farther in 19 pairs
+        an ion between was nearer than the neutral atom in 38 pairs of 38
+        over s = 0.1 to 0.6 Å⁻¹, and an ion past it was farther in 33 of 38
         (WP-2005; ``tests/test_species_fallback.py``).
         """
         sign = "+" if self.charge > 0 else "-"
