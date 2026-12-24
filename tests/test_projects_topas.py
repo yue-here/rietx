@@ -5380,6 +5380,12 @@ def test_an_equation_with_no_end_does_not_swallow_the_file(tmp_path):
     still read."""
     model, _ = _said(tmp_path, "prm k 1.7", cell="a 3.9\n  r_bragg = 2\n  scale 0.01")
     assert model.phases[0].scale == 0.01 and len(model.phases[0].sites) == 3
+    model, _ = _said(tmp_path, "", cell="a 3.9\n  r_bragg = 2\n  scale 0.01\n  b 4 max 5;")
+    phase = model.phases[0]
+    assert (phase.scale, phase.cell["b"]) == (0.01, 4) and len(phase.sites) == 3
+    # an equation that is not whole goes on, whatever its next name is
+    model, _ = _said(tmp_path, "prm scale 2", cell="a = 1.9 +\n  scale 1;")
+    assert model.phases[0].cell["a"] == 3.9
 
 
 @pytest.mark.parametrize("cards, where, words", [
@@ -5399,6 +5405,28 @@ def test_a_value_in_no_form_the_reader_knows_is_said(tmp_path, cards, where, wor
     assert d.where == ([f"phases.{model.phases[0].name}.{where}"] if where else [])
 
 
+def test_two_phases_with_the_same_unread_scale_are_both_named(tmp_path):
+    text = "".join(_EQ_PHASE.format(cell="a 3.9\n  scale Foo(3)", a="", b="", ox="0",
+                                    occ="1").replace('phase_name "', f'phase_name "{n}')
+                   for n in "AB")
+    said = []
+    model = read_topas_inp(_inp(tmp_path, "s.inp", text), diagnostics=said)
+    (d,) = [d for d in said if d.code == "TOPAS_VALUE_UNSETTLED"]
+    assert len(model.phases) == 2
+    assert d.where == [f"phases.{p.name}.scale" for p in model.phases]
+
+
+def test_a_card_after_an_unquoted_name_is_still_read(tmp_path):
+    """The unquoted value runs to the next card and hides none."""
+    site = "  site A x 0.1 y 0.2 z 0.3 occ Ni 1\n"
+    model = read_topas_inp(_inp(
+        tmp_path, "s.inp", "str phase_name Foo space_group P1\n  a 3.9\n" + site
+        + 'str\n  space_group "P 1"\n  phase_name Bar prm q 0.02 scale = q;\n  a 4\n'
+        + site))
+    assert model.skipped_blocks == []
+    assert [(p.space_group, p.scale) for p in model.phases] == [("P1", None), ("P 1", 0.02)]
+
+
 @pytest.mark.parametrize("after", ["", "ADPs_Keep_PD", "Keep_Atom_Within_Box(2)"])
 def test_an_occupancy_left_out_is_one_without_a_word(tmp_path, after):
     """The word after the species is the site's own macro, and no occupancy."""
@@ -5411,6 +5439,11 @@ def test_an_occupancy_left_out_is_one_without_a_word(tmp_path, after):
     ("a 3.9 min = 0.5*6; max = 2*2;", {"a": (3.0, 4.0)}),
     ("a @ 3.9`_0.001 max 4", {"a": (None, 4.0)}),
     ("a 3.9 b 4.1 min 4 max 4.2", {"b": (4.0, 4.2)}),
+    ("a 3.9 min 3.8; max 4;", {"a": (3.8, 4.0)}),
+    ("a 3.9 min = 1.9*2;: 3.80000 max = 2*2;: 0", {"a": (3.8, 4.0)}),
+    ("a 3.9 min = If(1 > 2, 3, 3.8);: 3.80000 max 4", {"a": (3.8, 4.0)}),
+    ("a 3.9\n  prm q 0.5 min 0 max 1", {}),
+    ("a 3.9 local q = 0.5; min 0 max 1", {}),
     ("a 3.9 min = Val - 0.1; max = Val + 0.1;", {})])
 def test_a_limit_belongs_to_the_edge_before_it(tmp_path, line, limits):
     """``0.5*6`` read as 0.5, and ``a`` took the limits of ``b``."""

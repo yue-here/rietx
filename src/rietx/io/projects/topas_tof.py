@@ -747,7 +747,9 @@ def read_tof_banks(stripped: str, active: str, time_of_flight: dict,
 
     ``unplaced`` is the reader's ``existing_prm`` edits it cannot place, and
     ``said`` its list of the values it could not settle, added to here."""
-    quoted = re.sub(r'"[^"\n]*"', lambda m: _topas._blank(m.group()), active)
+    # The quote marks stay: without them a `phase_name` reads as unquoted, and
+    # the mask blanks the cards after it on its line as its value.
+    quoted = re.sub(r'"([^"\n]*)"', lambda m: f'"{_topas._blank(m[1])}"', active)
     bodies = {}
     # macros whose body may not be the one the file runs: defined twice, or
     # holding a conditional, neither of which is resolved in ``stripped``

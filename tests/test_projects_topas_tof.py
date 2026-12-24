@@ -878,6 +878,21 @@ def test_a_law_reads_its_equation_and_its_edits(tmp_path, head, width):
     assert plain.profile["sig1"].value > 0 and bank.refused == plain.refused
 
 
+@pytest.mark.parametrize("opened", [
+    '  str\n    phase_name "P" {card}\n    space_group "P m -3 m"\n',
+    '  str\n    phase_name "P"\n    space_group "P m -3 m" {card}\n',
+    '  STR(Pm-3m, "P") {card}\n'])
+def test_a_card_after_a_quoted_name_is_still_read(tmp_path, opened):
+    """The card stands on the line of the name or the space group."""
+    rest = _PHASE.split('"P m -3 m"\n')[1]
+    width, others = _SHAPE.split("\n", 1)
+    _, plain = _bank(tmp_path)
+    _, bank = _bank(tmp_path, phase=opened.format(card=width.strip()) + rest + others)
+    assert bank.refused == plain.refused == [] and bank.profile == plain.profile
+    _, bank = _bank(tmp_path, phase=opened.format(card="lor_fwhm 0.2") + rest + _SHAPE)
+    assert [c for c, _ in bank.refused] == ["lor_fwhm"]
+
+
 def test_a_name_in_a_law_is_never_a_keyword(tmp_path):
     """A parameter may be spelled like any keyword the bank's reader looks for,
     those it refuses included."""

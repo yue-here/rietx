@@ -3602,16 +3602,23 @@ def _excise_macro_defs(text: str) -> str:
 _CELL_LINE_START = re.compile(r"(?m)^[ \t]*(?:al|be|ga|a|b|c)\b")
 
 
-#: What a scan for equations meets: a comparison, which is no ``=``, and what
-#: ends or outlives an equation.
-_EQUATION_TOKEN = re.compile(r"[<>=!]=|[=;(){}]")
+#: What a scan for equations meets: a comparison, which is no ``=``, what ends or
+#: outlives an equation, and a line opening with a keyword and its value.
+_EQUATION_TOKEN = re.compile(
+    r"[<>=!]=|[=;(){}]|\n[ \t]*(?:prm|local|existing_prm|site|occ|str|xdd|"
+    + "|".join(sorted(map(re.escape, {*_coverage.PHASE_SCOPE, *_DECLARING_KEYWORDS,
+                                      *_ADP_KEYS, *_MOMENT_KEYS}),
+                      key=len, reverse=True))
+    + r")[ \t]+[@!]?[\w.\"]")
 
 
 def _equation_spans(text: str) -> list[tuple[int, int]]:
     """Where each equation's text stands in ``text``, between its ``=`` and its
     ``;``. ``text`` has its strings blanked. An ``=`` that no ``;`` answers
     before a brace, the parenthesis around it or the next ``=`` opens none, so
-    one missing ``;`` does not swallow the cards after it."""
+    one missing ``;`` does not swallow the cards after it. Nor does one whose
+    text is already whole where the next line opens with a card: ``scale 0.02``
+    under ``= 2`` is a scale, and under ``= 2 *`` a product."""
     spans: list[tuple[int, int]] = []
     start, depth = None, 0
     for m in _EQUATION_TOKEN.finditer(text):
@@ -3620,6 +3627,10 @@ def _equation_spans(text: str) -> list[tuple[int, int]]:
             start, depth = m.end(), 0
         elif start is None:
             continue
+        elif token[0] == "\n":
+            before = text[start:m.start()].rstrip()
+            if depth == 0 and before and before[-1] not in "+-*/^%,<>=&|?:":
+                start = None
         elif token in "{}":
             start = None
         elif token == "(":
@@ -3645,6 +3656,16 @@ def _one_line_equations(text: str) -> str:
     return "".join([*out, text[at:]])
 
 
+#: The value of a ``space_group`` or ``phase_name``: the string where it is
+#: quoted. An unquoted one runs to the end of its line, or to a keyword or a
+#: library macro that is read wherever it stands, so ``phase_name Foo scale
+#: 0.01`` still states a scale.
+_NAMING_VALUE = re.compile(
+    r'\b(?:space_group|phase_name)[ \t]+("[^"\n]*"|[^"\n]+?(?=["\n]|\Z|[ \t]+(?:'
+    r"(?:phase_name|space_group|mag_space_group|scale|weight_percent|prm|local"
+    rf"|existing_prm)\b|{_MACRO_CALL.pattern})))")
+
+
 def _outside_equations(text: str) -> str:
     """``text`` with its strings, its ``space_group`` and ``phase_name`` values
     and the text of its equations blanked, offset-for-offset: where a keyword is
@@ -3656,19 +3677,18 @@ def _outside_equations(text: str) -> str:
         out += [masked[at:start], _blank(masked[start:end])]
         at = end
     masked = "".join([*out, masked[at:]])
-    # The value is blanked over the span the reader's own regex takes, which is
-    # the string where it is quoted and the rest of the line where it is not.
-    for m in re.finditer(r'\b(?:space_group|phase_name)[ \t]+("[^"\n]*"|[^"\n]+)', text):
+    for m in _NAMING_VALUE.finditer(text):
         if masked[m.start()] == text[m.start()]:            # not in an equation
             masked = masked[:m.start(1)] + _blank(m[1]) + masked[m.end():]
     return masked
 
 
-#: One attribute of the value before it, with the write-back tick and ``_esd``
-#: that may stand between. ``min`` and ``max`` are the two read.
+#: One attribute of the value before it, with the write-back tick, the ``_esd``
+#: and the ``;`` that may stand between (``min 3.61; max 3.66;``), and the number
+#: TOPAS wrote after its equation. ``min`` and ``max`` are the two read.
 _ATTRIBUTE = re.compile(
-    rf"`?(?:_[^\s;{{}}]*)?\s*\b(?P<kw>min|max|del|update|stop_when|val_on_continue)\b"
-    rf"(?P<value>\s*(?:=[^;]*;|{_NUM}`?))")
+    rf"`?(?:_[^\s;{{}}]*)?\s*(?:;\s*)?\b(?P<kw>min|max|del|update|stop_when|val_on_continue)\b"
+    rf"(?P<value>\s*(?:=[^;]*;(?:\s*:\s*{_NUM}`?)?|{_NUM}`?))")
 
 #: The keywords that take one value, bar ``occ``, whose next word is a species.
 _VALUE_KEYWORDS = (*(k for k in _DECLARING_KEYWORDS if k not in ("prm", "local", "occ")),
@@ -3945,6 +3965,7 @@ def read_topas_inp(path: str | Path, *,
     # offset with `active`, so a slice of one indexes the other. The mask is the
     # invariant that keeps a token-oriented scan honest; see `_masked`.
     masked = _masked(active)
+    outside = _outside_equations(active)
     model = TopasModel(path=str(path))
     # The declarations, whole: the values every resolver takes, and the refine
     # flag a value resolved *through* one of them has to inherit (`_symbol_reads`).
@@ -4080,6 +4101,7 @@ def read_topas_inp(path: str | Path, *,
         chunk = active[opener.end():end]
         mchunk = masked[opener.end():end]      # the same span of THE masked text
         cmask = _blank_sites(mchunk)           # and of the cell scan's
+        located = outside[opener.end():end]    # equations and strings blank only
         name = _stated_text("phase_name", r'"?([^"\n]+)', chunk, mchunk)
         sg = _stated_text("space_group", r'"?([^"\n]+)', chunk, mchunk)
         # A *magnetic* space group used to raise here, because rietx had no
@@ -4255,10 +4277,12 @@ def read_topas_inp(path: str | Path, *,
             # are part of the author's model: without them a phase the data
             # cannot see is a flat direction and its cell runs away.
             # They are read off the attributes that follow this value, so the
-            # next key's on the same line are not this one's.
+            # next key's on the same line are not this one's. A `prm` between
+            # them has to be seen, as its `min` is its own, and the cell mask
+            # blanks it.
             limits: dict[str, float | None] = {}
             at += len(orig) - len(read.rest)
-            while m := _ATTRIBUTE.match(cmask, at):
+            while m := _ATTRIBUTE.match(located, at):
                 at = m.end()
                 if m["kw"] not in ("min", "max") or m["kw"] in limits:
                     continue
@@ -4329,8 +4353,9 @@ def read_topas_inp(path: str | Path, *,
                 f"states. A phase that states no scale at all is a different "
                 f"fact and keeps that seed.{why(read)}")
         if read is None and re.search(r"\bscale\b", mchunk):
-            unvalued[_no_value("scale", _line_stating(chunk, mchunk, "scale", None),
-                               "absent")] = [f"phases.{phase.name}.scale"]
+            unvalued.setdefault(
+                _no_value("scale", _line_stating(chunk, mchunk, "scale", None),
+                          "absent"), []).append(f"phases.{phase.name}.scale")
         phase.scale = read.value if read else None
         if read is not None and read.vary is not None:
             phase.vary["scale"] = read.vary
@@ -4539,7 +4564,7 @@ def read_topas_inp(path: str | Path, *,
     # a reason to expand the loop (`_bears_on_the_model`): left where it is
     # written it is still met here, unattributed, and reported rather than
     # refused for a target TOPAS would not have found.
-    for m in _MACRO_CALL.finditer(_outside_equations(active)):
+    for m in _MACRO_CALL.finditer(outside):
         owner = next((name for start, end, name in phase_spans
                       if start <= m.start() < end), "")
         covered.setdefault(m.group(1), set()).add(owner)
