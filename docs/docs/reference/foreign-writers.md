@@ -18,6 +18,10 @@ TOPAS writes `@` or `!`, or a name where a tie needs one and after a fit.
 FullProf writes one codeword number per free parameter, and a tied value shares its source's number.
 GSAS writes `Y` on the cell record and its `X`, `U` and `F` letters on a site's.
 
+No file states a restraint or a rigid body.
+Neither moves the calculated pattern, so no writer refuses one, and each names what it leaves out in `diagnostics`.
+A rigid body's atoms are written one by one, where the body puts them.
+
 Every writer refuses a phase that states a cell and no atoms, because its one atom is a placeholder the other program would calculate from.
 
 ```python
@@ -214,7 +218,8 @@ A term with no TOPAS statement here is refused by name rather than dropped:
 - a background other than the Chebyshev and P-spline ones;
 - a polarisation K outside 1/2 to 1, which has no `LP_Factor` angle;
 - a capillary offset;
-- an absorption correction (`mu_r`, `mu_t`) or surface roughness;
+- an absorption correction, or surface roughness. The correction is on where you state `mu_r` or `mu_t`, where rietx works one out from `capillary_radius_mm` or `thickness_mm`, and on every flat plate in transmission. A `mu_r` of 0 turns it off;
+- a [peak equation](#sec-peak-equations), on a phase or on the instrument;
 - a λ/n harmonic, and a declared extra component;
 - a phase with both a magnetic-only width and extinction, since rietx's one Sabine factor on the summed |F|² has no two-`str` statement in TOPAS.
 
@@ -230,10 +235,19 @@ The file states no f′ or f″, for one emission line or for several.
 TOPAS computes with its own.
 rietx gives a Kβ line its own pair ([One structure factor per emission line](#int-per-line)), and what TOPAS gives it has not been checked.
 
-A `str` written without `instrument=` does not state a phase's magnetic-only widths, its extinction, a preferred orientation with r ≠ 1 or a spherical-harmonics texture.
+A `str` written without `instrument=` does not state a phase's magnetic-only widths, its extinction, a preferred orientation with r ≠ 1, a spherical-harmonics texture or a peak equation.
 TOPAS then computes the phase without them.
 [`TOPAS_FIELD_NOT_WRITTEN`](diagnostics-projects.md#topas_field_not_written) names each one.
-A whole input writes the extinction and the magnetic-only widths, so it names only the preferred orientation and the texture.
+A whole input writes the extinction and the magnetic-only widths, so it names only the preferred orientation and the texture, with the restraints and rigid bodies.
+
+With `instrument=` and no `pattern=` the file is the `str` blocks with their peak shape, for a pattern you already have in TOPAS.
+A line in its header says what else it does not hold: the data, the wavelengths, the background, the polarisation, the zero shift, the displacement, the transparency, the axial divergence and the calculation step.
+`TOPAS_FIELD_NOT_WRITTEN` names each of these that is away from its off state, and an absorption correction, a surface roughness, a harmonic, an extra component or a peak equation on the instrument.
+Pass `pattern=` to write the ones TOPAS has a statement for.
+
+The refine flags are the stored `Parameter.vary` ones, or the fit's own under `free=`, and those of the instrument's parameters are written too.
+`TOPAS_FIELD_NOT_WRITTEN` names a flag that the file cannot state, such as a wavelength's or a March-Dollase r's.
+TOPAS holds that parameter at its value.
 
 The writer also refuses what the `.inp` grammar cannot carry: a phase name with a double quote or a line break, a site label or species with whitespace or a single quote (which opens a TOPAS comment), and a non-finite value.
 
@@ -303,6 +317,7 @@ Refused by name, because the file would state a different profile from rietx's:
 - a specimen displacement or transparency away from Bragg-Brentano, and a capillary offset;
 - absorption and surface roughness;
 - a declared extra component, such as a hump or a peak;
+- a [peak equation](#sec-peak-equations), on a phase or on the instrument;
 - a spherical-harmonics texture, and extinction;
 - an anisotropic site, because `to_structure` declines to assume FullProf's convention for the anisotropic β values on the way in.
 
@@ -315,6 +330,9 @@ With `strict=False` and `diagnostics=[]` the writer writes the file anyway and n
 - a zero shift without `write_zero_shift=True` is written as zero;
 - every other term on the list is left out.
 
+A `.pcr` written here gives codewords to the phase scales and the structure alone.
+[`EXPORT_FIELD_NOT_WRITTEN`](diagnostics-projects.md#export_field_not_written) names any other free parameter, such as a width or the zero shift, and FullProf holds it until you free it there.
+
 These stay refused under `strict=False`: a first line of weight 0, a negative second weight (a negative `Ratio` is FullProf's flag for a second U, V, W block), and a non-finite wavelength, weight or width.
 A blank phase name, a line break in a name, a comment marker (`!`, `#` or `<--`) in a name, label or species, and whitespace in a label or species are refused, since each would shift every later field of the positional file.
 
@@ -325,6 +343,7 @@ The instrument, the wavelengths, the profile and background coefficients, the ex
 Neither are a phase's sample broadening, preferred orientation and extinction, which GSAS keeps with a histogram.
 GSAS keeps a texture with the phase, and this writer does not write those records.
 [`EXPORT_FIELD_NOT_WRITTEN`](diagnostics-projects.md#export_field_not_written) names each of those four that the structure carries, with its value where it is one number.
+It names a peak equation too, since rietx does not translate one into GSAS's terms.
 It also names a phase marked `"pawley"` or `"extracted"`, as the FullProf writer does.
 
 A `.EXP` is read by column rather than by token.
@@ -362,7 +381,7 @@ No single symbol satisfies both, so each tag carries the spelling its own reader
 
 [`GSAS2_CIF_SETTING_IN_OPERATORS`](diagnostics-projects.md#gsas2_cif_setting_in_operators) names a phase whose symbol is ambiguous.
 No phase CIF states the refine flags, the phase scale or the sample broadening, so a GSAS-II project built from one starts with its own.
-[`GSAS2_CIF_FIELD_NOT_WRITTEN`](diagnostics-projects.md#gsas2_cif_field_not_written) names what else the structure carries and the CIF cannot state: a Stephens block, a preferred orientation, a texture, extinction or restraints.
+[`GSAS2_CIF_FIELD_NOT_WRITTEN`](diagnostics-projects.md#gsas2_cif_field_not_written) names what else the structure carries and the CIF cannot state: a Stephens block, a preferred orientation, a texture, extinction, restraints, a rigid body or a peak equation.
 A structure with none of these writes without it.
 
 GSAS-II keeps an isotope as a per-type choice in the phase's General data, which no CIF tag reaches, and its importer reads `7Li` as hydrogen and says so only on its console.
@@ -392,13 +411,13 @@ A whole input, with the data beside it from the first to the last fitted point.
 
 - Exact: the phases, cells, sites and refine flags with their ties; the emission lines; the zero shift; on Bragg-Brentano, the displacement and the transparency; the Chebyshev and P-spline backgrounds; the TCHZ widths and the sample broadening (Technical Reference § 5.2); axial divergence; extinction; excluded regions inside the range.
 - Approximate: an exact Voigt, as the TCHZ pseudo-Voigt with the same widths; a polarisation K outside 1/2 to 1, as the nearest `LP_Factor`; an ion rietx's table lacks, as the neutral atom rietx computes.
-- Left out: a Stephens strain block, a monochromator box, a peak tail, any other background, a displacement or transparency away from Bragg-Brentano, a capillary offset, absorption, surface roughness, a harmonic, an extra component, a preferred orientation with r ≠ 1 and a texture.
+- Left out: a Stephens strain block, a monochromator box, a peak tail, any other background, a displacement or transparency away from Bragg-Brentano, a capillary offset, absorption, surface roughness, a harmonic, an extra component, a peak equation, a preferred orientation with r ≠ 1 and a texture; the restraints and rigid bodies; the refine flag of a wavelength or a March-Dollase r.
 
 ### An export to FullProf
 
 - Exact: the phases, cells, sites, B and refine flags as codewords; two emission lines and their ratio; the zero shift; the widths as TCH pseudo-Voigt (`Npr = 7`); on Bragg-Brentano, the displacement and the transparency as `SyCos` and `SySin` (FullProf manual, equations 3.37 and 3.38); the polarisation as `Rpolarz` (equation 3.26); a March-Dollase preferred orientation; rietx's anomalous dispersion; a bound on a free lattice parameter or B as a hard limit.
 - Approximate: axial divergence, as `S_L` and `D_L`, which FullProf computes its own way; an exact Voigt, as TCH pseudo-Voigt; an anisotropic site, as its isotropic B; more than two emission lines, as the first two; an ion rietx's table lacks, as the neutral atom rietx computes; a rhombohedral cell, on hexagonal axes with every value held; the peak intensities of a phase fitted without a structure, which FullProf computes from its atoms.
-- Left out: the fitted 2θ range and the excluded regions; any background but a manual one, in whose place the file holds two points at height 10; a harmonic; a displacement or transparency away from Bragg-Brentano; a capillary offset; absorption; surface roughness; an extra component; a monochromator box; a peak tail; a Stephens strain block; extinction; a texture; a bound on a held parameter (manual p. 126).
+- Left out: the fitted 2θ range and the excluded regions; any background but a manual one, in whose place the file holds two points at height 10; a harmonic; a displacement or transparency away from Bragg-Brentano; a capillary offset; absorption; surface roughness; an extra component; a monochromator box; a peak tail; a Stephens strain block; extinction; a texture; a peak equation; the restraints and rigid bodies; the refine flags of the widths, the preferred orientation and the instrument; a bound on a held parameter (manual p. 126).
 
 A partly occupied site is written as `Occ` = occupancy × m/M (manual p. 102), and dispersion turned off as f′ = f″ = 0.
 FullProf computes both as rietx does, so the window does not list them.
@@ -410,7 +429,7 @@ A phase CIF and an `.instprm` beside it.
 
 - Exact: the phases, cells and sites, with B, and an anisotropic site as `Uani`; the setting, stated three ways; the wavelengths and the doublet ratio; the polarisation; the zero shift; the widths `U`, `V`, `W`, `X` and `Y`; the geometry.
 - Approximate: axial divergence, as one `SH/L` where S/L and H/L differ; an `SH/L` below 0.002, which GSAS-II floors there; an exact Voigt, whose widths are written and whose shape is not; an ion rietx's table lacks, as the neutral atom rietx computes; a rhombohedral cell, on hexagonal axes with every value held.
-- Left out: a geometry the project does not state, which GSAS-II fills in from the number of wavelengths; the fitted 2θ range and the excluded regions; the refine flags, the phase scale and the sample broadening, which a CIF cannot state; a Stephens strain block, a preferred orientation, a texture, extinction and restraints; the background, absorption, the displacement and the transparency, which an `.instprm` has no items for; a monochromator box, a peak tail and an extra component.
+- Left out: a geometry the project does not state, which GSAS-II fills in from the number of wavelengths; the fitted 2θ range and the excluded regions; the refine flags, the phase scale and the sample broadening, which a CIF cannot state; a Stephens strain block, a preferred orientation, a texture, extinction, a peak equation, restraints and rigid bodies; the background, absorption, the displacement and the transparency, which an `.instprm` has no items for; a monochromator box, a peak tail and an extra component.
 
 ### An export to GSAS
 
@@ -418,4 +437,4 @@ A `.EXP` with no histogram and a `.prm` beside it.
 
 - Exact: the phases, cells and sites, with `Uiso` from B to about seven significant figures; the cell and coordinate refine flags; two emission lines and their ratio; the polarisation; the widths as `PRCF` type 3; S/L and H/L.
 - Approximate: the zero shift, as `ICONS` `ZERO` in centidegrees, the unit GSAS-II reads (`GSASIIfiles.py`, 5.8.4), which GSAS itself has not confirmed; a cell or coordinate group whose flags disagree, freed whole; an exact Voigt, whose widths are written and whose shape is not; more than two emission lines, as the first two; an ion rietx's table lacks, as the neutral atom rietx computes; the peak intensities of a phase fitted without a structure, which GSAS computes from its atoms.
-- Left out: the fitted 2θ range and the excluded regions; the phase scale, the sample broadening, a preferred orientation and extinction, which GSAS keeps per histogram; a texture, which GSAS keeps with the phase; the background; the displacement, the transparency and absorption; a monochromator box, a peak tail and an extra component; the instrument's refine flags.
+- Left out: the fitted 2θ range and the excluded regions; the phase scale, the sample broadening, a preferred orientation and extinction, which GSAS keeps per histogram; a texture, which GSAS keeps with the phase; a peak equation, restraints and rigid bodies; the background; the displacement, the transparency and absorption; a monochromator box, a peak tail and an extra component; the instrument's refine flags.
