@@ -247,15 +247,16 @@ An angle that passes keeps its value, has no esd, and is named by [`MOMENT_ANGLE
 | `MomentAngleTest.half_widths` | on a passing round, each angle's distance either side of that direction at which χ², everything else held, rises by χ²<sub>red</sub>·f² |
 | `MomentAngleTest.flat_rotation` | on a passing round, each site's flat-rotation check (theory page above) |
 
-Such an angle carries its profile interval in place of an esd ([How to quote a parameter that ended on its bound](../guides/interval.md)).
-After the last stage, a single-pattern fit runs `Refinement.profile_interval` for each angle the test left out, stepping from its half-width, and stores the answer on the row as `RefinedParameter.interval`.
-`MOMENT_ANGLE_STATIONARY` then gives each angle's distance from the direction and says whether the interval includes it.
-Where it does, the data cannot tell the moment from one along that direction.
+`MOMENT_ANGLE_STATIONARY` gives each angle's distance from the direction.
+The fit computes no interval for the angle, so its row reads `None` for both `stderr` and `interval`.
+To quote the angle, call `Refinement.profile_interval` with its path ([How to quote a parameter that ended on its bound](../guides/interval.md)).
+The call steps from the angle's half-width and costs 20-32 refits.
+Where the interval includes the direction, `MomentAngleTest.stationary_at`, the data cannot tell the moment from one along it.
 For a phase that states its cell through a parent (`Phase.parent_cell`), both findings name the direction, and the axis of a flat rotation, as the parent's lattice direction first with this cell's beside it.
 They leave the direction out where the round moved a variable of yours, or where the site's other angle is tied.
 
-The modulus of each such site gets its profile interval too, on its own row.
-Its esd stays on the row, and it assumes the angles sit on the direction.
+The modulus of each such site has an esd, which assumes the angles sit on the direction.
+So after the last stage, a single-pattern fit computes the modulus's profile interval and stores it on the row as `RefinedParameter.interval`, beside the esd.
 On a two-site test set a weak modulus's esd covered the truth 82 % of the time at a nominal 95 %, and its profile interval 93-98 % (issue #1075).
 The message quotes each modulus by its interval.
 Where the profile found the data χ² below the fit, the message gives the drop and says the interval is measured from the fit.
@@ -263,7 +264,7 @@ Where that drop reaches the interval's own cut, the fit did not reach its minimu
 The row then keeps no interval, and the message gives the lowest point and says to refit from it.
 A site whose modulus the data do not support (`MOMENT_UNSUPPORTED`) is profiled too, but the message does not read its angles as a direction.
 
-The refits run on a copy, so the history gains no node, and only a fit whose test passed pays for them: 20-32 refits an angle, 2.6-16.7 s on the two-site test fits of 0.2-1.2 s, and 22-36 refits a modulus, 2.5-11.8 s each.
+The refits run on a copy, so the history gains no node, and only a fit whose test passed pays for them: 22-36 refits a modulus, 2.5-11.8 s each on the two-site test fits of 0.2-1.2 s.
 A sequential series pays it once a pattern, on the attempt it keeps.
 A joint fit computes no interval, and its rows read `None`.
 

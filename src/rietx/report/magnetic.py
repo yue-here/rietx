@@ -285,7 +285,6 @@ def moment_pair_diagnostics(rows: list[MomentEvidence]) -> list[Diagnostic]:
 #: Why an interval side has no end, in the words the finding prints
 #: (:data:`~rietx.schemas.interval.IntervalStop`).
 _STOP_WORDS = {
-    "period": "still inside the threshold half a turn away, so not determined",
     "refits": "its refit budget ran out",
     "error": "a refit failed",
 }
@@ -299,12 +298,7 @@ def flagged_moduli(paths) -> list[str]:
     finding and :func:`~rietx.strategy.parameter_interval.attach_stationary_intervals`
     read, so the moduli profiled are the moduli quoted (WP-2060).
     """
-    return list(dict.fromkeys(_modulus_of(p) for p in paths))
-
-
-def _modulus_of(path: str) -> str:
-    """The modulus DOF of the moment block ``path`` belongs to."""
-    return path.rsplit(".dof", 1)[0] + ".dof0"
+    return list(dict.fromkeys(p.rsplit(".dof", 1)[0] + ".dof0" for p in paths))
 
 
 def _missing_ends(interval) -> list[str]:
@@ -579,8 +573,9 @@ def _flat_rotation_head(stage, passed, fired, structure=None) -> str:
         f"{100 * _stationary_level():g} %. "
         f"{'Its column' if k == 1 else 'Their columns'} left the covariance, "
         f"so {'it carries' if k == 1 else 'they carry'} no esd. The values "
-        f"are kept. Each profile interval quoted here"
-        f"{' for ' + ', '.join(blamed) if rest else ''} is conditional on the "
+        f"are kept. A profile interval of "
+        f"{', '.join(blamed)}, or of the modulus beside "
+        f"{'it' if b == 1 else 'them'}, is conditional on the "
         f"rotation being left where the caller left it: below, the direction "
         f"is that point.")
 
@@ -609,10 +604,11 @@ def moment_angle_stationary_diagnostics(stage, parameters=None, *,
 
     ``parameters`` is the result's rows.  Each left-out angle is quoted with
     its distance from the direction, the fitted value against the round's
-    ``stationary_at``, and with its profile interval where its row carries one
-    (``RefinedParameter.interval``, WP-2002): the ends, and whether they
-    include the direction.  An angle with no interval on its row says so,
-    since a joint fit, an internal trial and a cancelled run compute none.
+    ``stationary_at``.  No fit profiles an angle (WP-2354, ruled by Mike on
+    #1075, 2026-12-10), so the finding names
+    :meth:`~rietx.refine.Refinement.profile_interval` as the call that does.
+    An angle the round found no curvature for (no half-width) is left out of
+    that pointer, because the call has no scale to step in and refuses it.
 
     **Each of these sites' moduli is quoted by its interval** (WP-2060, ruled
     by Mike on #1075).  Its esd assumes the angles sit on the direction, and
@@ -620,9 +616,11 @@ def moment_angle_stationary_diagnostics(stage, parameters=None, *,
     stopped, so the finding no longer tells a reader to quote the moment
     along the direction.  ``withheld`` maps a modulus to the profile
     :func:`modulus_profile_withheld` held back, which the finding quotes by
-    its lowest point and a pointer to refit, never by the esd.  An angle on a
-    site whose modulus is unsupported (:func:`moment_supported`) is not read
-    as a direction: with no moment, an angle points nowhere the data see.
+    its lowest point and a pointer to refit, never by the esd.  A modulus with
+    no interval gets the pointer too, since a joint fit, an internal trial and
+    a cancelled run compute none.  An angle on a site whose modulus is
+    unsupported (:func:`moment_supported`) is not read as a direction: with no
+    moment, an angle points nowhere the data see.
 
     ``structure`` is the fitted structure.  With it, a phase that states its
     cell through a parent (``Phase.parent_cell``) has each direction named as
@@ -662,32 +660,17 @@ def moment_angle_stationary_diagnostics(stage, parameters=None, *,
     moduli = [m for m in flagged_moduli(passed.paths) if m in rows or m in withheld]
     unsupported = {m for m in moduli if m in rows
                    and moment_supported(abs(rows[m].value), rows[m].stderr) is False}
-    without = []
+    # no fit profiles an angle (WP-2354), so each one the verb can step from
+    # is in the pointer below
+    without = [p for p in passed.paths if p in passed.half_widths]
     for path in passed.paths:
         row, at = rows.get(path), passed.stationary_at.get(path)
         if row is None or at is None:
-            without.append(path)
             continue
         distance = row.value - at
-        line = (f" {path} is {_rad(abs(distance))} rad "
-                f"({abs(math.degrees(distance)):.2f} deg) from the direction "
-                f"at {_rad(at)}.")
-        interval = row.interval
-        if interval is None:
-            without.append(path)
-        elif interval.lower is None or interval.upper is None:
-            line += (f" Its {100 * interval.level:g} % profile interval has "
-                     f"{' and '.join(_missing_ends(interval))}.")
-        elif _modulus_of(path) in unsupported:
-            # condition 1: no moment, so no direction to include or exclude
-            line += (f" Its {100 * interval.level:g} % profile interval is "
-                     f"{_rad(interval.lower)} to {_rad(interval.upper)}.")
-        else:
-            inside = interval.lower <= at <= interval.upper
-            line += (f" Its {100 * interval.level:g} % profile interval, "
-                     f"{_rad(interval.lower)} to {_rad(interval.upper)}, "
-                     f"{'includes' if inside else 'excludes'} the direction.")
-        message += line
+        message += (f" {path} is {_rad(abs(distance))} rad "
+                    f"({abs(math.degrees(distance)):.2f} deg) from the direction "
+                    f"at {_rad(at)}.")
     # a held ``vars.X`` stops the angle it drives, which only the reach names
     held = set(getattr(stage, "held", None) or []).union(
         *(getattr(stage, "held_reach", None) or {}).values())
@@ -743,23 +726,24 @@ def moment_angle_stationary_diagnostics(stage, parameters=None, *,
                 "moment onto the axis's meridian and holds the azimuth "
                 "(StageResult.moment_turned). To keep your choice, quote each "
                 "angle and modulus by its profile interval and say that it is "
-                "conditional on the rotation being left where you left it."))]
+                "conditional on the rotation being left where you left it. "
+                "Refinement.profile_interval(data, path) computes an angle's."))]
     return [Diagnostic(
         level="info", code="MOMENT_ANGLE_STATIONARY", where=list(passed.paths),
         value=passed.statistic, message=message,
-        suggestion=("Quote each of these angles by its profile interval "
-                    "(RefinedParameter.interval), not by an esd. Where the "
+        suggestion=("Quote each of these sites' moduli by its profile interval "
+                    "(RefinedParameter.interval), not by its esd. Where the "
+                    "message withholds a modulus's interval, refit from the "
+                    "value it gives before quoting the modulus. To quote one of "
+                    "these angles, ask for its interval with "
+                    "Refinement.profile_interval(data, path): a fit computes "
+                    "none, because each costs tens of refits. Where the "
                     "interval includes that direction, the data cannot "
                     "tell the moment from one along it. One angle tested alone "
                     "nearly always lands here, because it passed the test below "
                     "the interval's cut. Where an interval excludes the "
                     "direction, the data measure that tilt, so quote the angle "
-                    "with its interval. Quote each of these sites' moduli by "
-                    "its interval too, not by its esd. Where the message "
-                    "withholds a modulus's interval, refit from the value it "
-                    "gives before quoting the modulus. A modulus with no "
-                    "interval on a single fit gets one from "
-                    "Refinement.profile_interval(data, path)."))]
+                    "with its interval."))]
 
 
 def moment_supported(modulus: float, sigma: float | None) -> bool | None:
@@ -1008,8 +992,8 @@ def _row(model, values, ip, j, cp, msites, phase_name, cell, held_set,
                 f"site, and the fit left it free as the caller set the angles, "
                 f"so the angle the stationary-angle test left out ended where "
                 f"sliding along that rotation stops, {psi:.2f}° from the axis, "
-                f"not at a direction the symmetry fixes; its interval and the "
-                f"modulus's are conditional on that choice "
+                f"not at a direction the symmetry fixes; a profile interval "
+                f"of it or of the modulus is conditional on that choice "
                 f"(MOMENT_ANGLE_FLAT_ROTATION)")
     elif unmeasured:
         note = (f"the powder average does not determine "

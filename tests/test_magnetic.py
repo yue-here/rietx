@@ -2045,8 +2045,8 @@ def test_a_flat_rotation_the_caller_left_free_is_no_symmetry_direction(
     powder cannot tell from its mirror image.  Now the round's flat-rotation
     check fires (sin ψ = sin 27.84°, the rotation in the free span to
     roundoff), ``MOMENT_ANGLE_FLAT_ROTATION`` replaces that claim and names
-    the axis, ψ and the caller's act, the intervals are still quoted and
-    called conditional, and nothing the fit reports moves.
+    the axis, ψ and the caller's act, the modulus's interval is still quoted
+    and called conditional, and nothing the fit reports moves.
     """
     import rietx as rx
 
@@ -2092,7 +2092,9 @@ def test_a_flat_rotation_the_caller_left_free_is_no_symmetry_direction(
     assert "conditional" in finding.message
     rows = {p.path: p for p in result.parameters}
     assert rows[f"{base}.dof1"].stderr is None
-    assert rows[f"{base}.dof1"].interval is not None
+    # the angle's interval is the caller's to ask for (WP-2354)
+    assert rows[f"{base}.dof1"].interval is None
+    assert f"No profile interval was computed for {base}.dof1." in finding.message
     assert rows[f"{base}.dof0"].interval is not None
     row = ref.report().magnetic[0]
     assert row.unmeasured_directions == []
@@ -2348,7 +2350,8 @@ def test_a_round_over_two_sites_blames_only_the_site_that_fired():
     assert finding.message.startswith(f"{a} sits where its column vanishes, but not")
     assert (f"{b} sits at a direction the pattern is even about"
             in finding.message)
-    assert f"Each profile interval quoted here for {a} is conditional" in finding.message
+    assert (f"A profile interval of {a}, or of the modulus beside it, is conditional"
+            in finding.message)
 
 
 @pytest.mark.parametrize("columns, fires", [("one", False), ("two", True)])

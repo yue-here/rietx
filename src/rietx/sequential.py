@@ -2460,9 +2460,9 @@ class SequentialRefinement:
                 # the interval the rungs declined (_fit_one), on the one kept:
                 # it moves no value, so the ladder's choice is unchanged, and it
                 # lands before the entry copies the rows.  Its failure costs the
-                # pattern nothing: the fit is finished, so an angle it did not
+                # pattern nothing: the fit is finished, so a modulus it did not
                 # reach keeps no interval and the finding says none was
-                # computed, as attach_stationary_intervals does per angle
+                # computed, as attach_stationary_intervals does per modulus
                 try:
                     attach_stationary_intervals(best_ref, data, cancel=cancel)
                 except Exception:   # noqa: BLE001 - the package's own extra
@@ -2663,8 +2663,8 @@ class SequentialRefinement:
             if instrument.geometry.axial_hl.value == carried:
                 ref._carried_axial_hl = carried
         # A rung is a bet the ladder may discard, and a verify refit is read
-        # for one value: neither pays the moment angles' profile interval,
-        # 20-32 refits an angle.  The chain attaches it once, to the attempt
+        # for one value: neither pays a moment modulus's profile
+        # interval, 22-36 refits each.  The chain attaches it once, to the attempt
         # it keeps (WP-2003, X10).
         ref._auto_intervals = False
         # The wavelength is a property of the beamline, declared once for the
