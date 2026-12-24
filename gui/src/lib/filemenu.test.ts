@@ -150,6 +150,10 @@ describe("the File menu", () => {
     const why = exportBlocked(k, { ...ready, redrawn: true });
     if (needsTheFit) expect(why).toMatch(kind === "html" ? /which points the Rwp counted/ : /no covariance/);
     else expect(why).toBeUndefined();
+    // the covariance is computed again for the file, so only the report waits (WP-1990)
+    const again = exportBlocked(k, { ...ready, redrawn: true, covariance: true });
+    if (kind === "html") expect(again).toMatch(/which points the Rwp counted/);
+    else expect(again).toBeUndefined();
     expect(exportBlocked(k, { ...ready, redrawn: true, unfitted: true }))
       .toBe(needsTheFit ? "Run a fit first" : undefined);
   });

@@ -158,7 +158,11 @@
     if (item.checked === undefined || item.radio) onclose();
   }
 
+  /** The person has pressed a key or the pointer in the open menu, so focus is theirs. */
+  let theirs = false;
+
   function keydown(event: KeyboardEvent) {
+    theirs = true;
     const target = event.target as HTMLElement | null;
     if (event.key === "ArrowRight" && target?.dataset.sub) {
       const item = items.find((e): e is MenuItem => isItem(e) && e.id === target.dataset.sub);
@@ -184,12 +188,17 @@
   }
 
   function away(event: MouseEvent) {
+    theirs = true;
     const target = event.target as Node | null;
     if (target && (el?.contains(target) || subEl?.contains(target) || anchor?.contains(target))) return;
     onclose();
   }
 
+  // on the first row, again when rows arrive above it: the plan menu opens
+  // before the server has named its plans, and focus left on the row under
+  // them has Tab walk away from every plan
   $effect(() => {
+    if (!items.length || theirs) return;
     el?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus({ preventScroll: true });
   });
 </script>

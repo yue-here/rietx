@@ -54,7 +54,7 @@ for c in arm.candidates[:3]:
 | `SatelliteCandidate.star_size` | arms of the star of k | |
 | `SatelliteCandidate.minus_k_distinct` | whether −k is a second vector | false when 2k is a reciprocal-lattice vector; the test respects centring. in the default candidate set only (⅓ ⅓ 0) and (⅓ ⅓ ½) on a hexagonal lattice are true, since 2k is not a lattice vector there |
 
-The candidate set is enumerated, not searched: the zone-boundary vectors where k ≡ −k on the phase's own lattice (2k a reciprocal-lattice vector), plus (⅓ ⅓ 0) and (⅓ ⅓ ½) on a hexagonal or trigonal lattice, one per star.
+The candidate set is enumerated, not searched: the zone-boundary vectors where k ≡ −k on the phase's own lattice (2k a reciprocal-lattice vector), plus (⅓ ⅓ 0) and (⅓ ⅓ ½) on a hexagonal P lattice, one per star. These two are the K and H points, which an R lattice does not have in either setting. A child that states its cell through a parent (`Phase.parent_cell`) takes them from the parent, carried into its own axes.
 On a primitive lattice those are {0, ½}³ without the origin; on a centred one they are not, and F adds the X points (1 0 0), (0 1 0) and (0 0 1).
 An incommensurate k is outside it, and so is any commensurate k it does not list, so a good pattern can score nothing.
 `solve_magnetic` takes another candidate set through `generator=`.
@@ -71,6 +71,7 @@ A k = 0 structure and a nuclear misfit then look alike, and a pattern of the sam
 On an X-ray pattern, intensity at G ± k is a superstructure reflection, at the same positions and with a different meaning.
 
 To test a candidate, declare it as `Phase.propagation_vector` and refine in Le Bail or Pawley mode, where the satellites become reflections that can take intensity, and whether they do is the measurement.
+To rank a grid of k first, call `rietx.indexing.ksearch.search_kvector`.
 
 ### Forbidden lattice points
 
@@ -189,7 +190,7 @@ print(row.magnitude, row.magnitude_esd, row.supported, row.unmeasured_directions
 
 | Field | Is | Reads as |
 |---|---|---|
-| `MomentEvidence.phase`, `MomentEvidence.atom` | which site | the labels you gave, which may repeat across phases |
+| `MomentEvidence.phase`, `MomentEvidence.atom` | which site | the labels you gave, which may repeat across phases. A phase that states its cell through a parent (`Phase.parent_cell`) is named with the parent's setting, the transform and its magnetic group's BNS number, each with its crystal system |
 | `MomentEvidence.path` | the name of the site's modulus, a `phases.*.atoms.*.moment.dof0` parameter | the key to the same number in `RefinementResult.parameters` |
 | `MomentEvidence.ion` | the form-factor key in force | |
 | `MomentEvidence.magnitude`, `MomentEvidence.magnitude_esd` | the refined modulus and its esd, μ<sub>B</sub> | the esd is copied from `RefinementResult.parameters`, Bérar-Lelann inflated like every esd; `None` when the block did not refine |
@@ -250,6 +251,8 @@ Such an angle carries its profile interval in place of an esd ([How to quote a p
 After the last stage, a single-pattern fit runs `Refinement.profile_interval` for each angle the test left out, stepping from its half-width, and stores the answer on the row as `RefinedParameter.interval`.
 `MOMENT_ANGLE_STATIONARY` then gives each angle's distance from the direction and says whether the interval includes it.
 Where it does, the data cannot tell the moment from one along that direction.
+For a phase that states its cell through a parent (`Phase.parent_cell`), both findings name the direction, and the axis of a flat rotation, as the parent's lattice direction first with this cell's beside it.
+They leave the direction out where the round moved a variable of yours, or where the site's other angle is tied.
 
 The modulus of each such site gets its profile interval too, on its own row.
 Its esd stays on the row, and it assumes the angles sit on the direction.
@@ -407,7 +410,7 @@ The nuclear model it starts from is the one in the refinement you hand it, fitte
 | `KTrialSummary.n_refined` | how many of this k's classes refined |
 | `SubgroupAudit.bns_number`, `SubgroupAudit.label` | which subgroup |
 | `SubgroupAudit.n_moment_parameters` | its charged moment count, as a trial's |
-| `SubgroupAudit.delta_bic_over_winner` | ΔBIC with the winner as the restricted model; positive favours the subgroup, `None` when it refused |
+| `SubgroupAudit.delta_bic_over_winner` | ΔBIC with the winner as the restricted model; positive favours the subgroup, `None` when it refused or where either χ² is not positive |
 | `SubgroupAudit.status`, `SubgroupAudit.refusal` | `"refined"` or `"refused"`, and why |
 
 ### Trials
@@ -427,7 +430,7 @@ The nuclear model it starts from is the one in the refinement you hand it, fitte
 | `MagneticTrial.fit_status`, `MagneticTrial.reference_status` | the trial fit's status and its nuclear reference's, after the continuations | anything but `"converged"` lists the trial and leaves it out of the ranking |
 | `MagneticTrial.stopped_short` | which of the two stopped short, in words | `None` when both converged |
 | `MagneticTrial.rwp`, `MagneticTrial.gof` | the trial's own agreement | context, never the ranking key |
-| `MagneticTrial.delta_bic` | the ranking quantity | positive favours the magnetic model |
+| `MagneticTrial.delta_bic` | the ranking quantity | positive favours the magnetic model; `None` on a refused class, and where either χ² is not positive |
 | `MagneticTrial.r_magnetic` | the magnetic-only R | read against `MagneticSolution.nuclear_r_magnetic` |
 | `MagneticTrial.n_moment_parameters`, `MagneticTrial.n_free_parameters` | the moment parameters the ΔBIC charges, held rows included, and the whole free count | `None` on a refused trial |
 | `MagneticTrial.moments` | one `MomentRow` per site with a moment | |

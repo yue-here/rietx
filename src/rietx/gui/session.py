@@ -102,7 +102,17 @@ from . import method as method_mod
 from . import named_plans, series_store, symmetry
 from . import recovery as recovery_mod
 from . import series as series_mod
-from .agent import CHANNELS, AgentDesk, narrower, offered_settings, proposal_of, turns
+from .agent import (
+    AGENT_VIEW,
+    CHANNELS,
+    CHOSEN,
+    VIEW_OFF,
+    AgentDesk,
+    narrower,
+    offered_settings,
+    proposal_of,
+    turns,
+)
 from .attached import (
     MADE_BY_NOTE,
     PERSON,
@@ -307,6 +317,7 @@ class GuiSession:
                  solver: str = DEFAULT_SOLVER, state_dir: str | Path | None = None) -> None:
         self._lock = threading.RLock()
         self._cond = threading.Condition(self._lock)
+        self._finding_esds = threading.Lock()
         self.project = project
         self.backend = backend
         self.solver = solver
@@ -314,6 +325,8 @@ class GuiSession:
         # theme this session writes (WP-1429): a reader resolving a different
         # directory is a bug that looks like the choice not sticking
         self.state_dir = theme.state_dir(state_dir)
+        #: the app's settings where they could not be written, which still hold
+        self._unsaved_ui: dict | None = None
         #: staged uploads (WP-1014).  Session-scoped on purpose: a token is only
         #: meaningful to the process that issued it, and the directory goes away
         #: with :meth:`close` rather than accumulating in a temp dir.
@@ -1220,6 +1233,8 @@ class GuiSession:
         keys — and an unreadable or hand-mangled file is an empty one, never an
         error, because no setting here is worth refusing to start over.
         """
+        if self._unsaved_ui is not None:
+            return {"ui": dict(self._unsaved_ui)}
         try:
             raw = json.loads((self.state_dir / "settings.json").read_text(encoding="utf-8"))
         except (OSError, ValueError):
@@ -1251,13 +1266,17 @@ class GuiSession:
                 ui[key] = value
         try:
             self.state_dir.mkdir(parents=True, exist_ok=True)
-            (self.state_dir / "settings.json").write_text(
-                json.dumps({"ui": ui}, indent=2), encoding="utf-8")
+            # moved into place whole, as `theme.set_theme_choice` does: half a
+            # file reads as no settings, so as leave to look at the screen
+            path = self.state_dir / "settings.json"
+            temporary = path.with_name(path.name + ".tmp")
+            temporary.write_text(json.dumps({"ui": ui}, indent=2), encoding="utf-8")
+            _writer._once_closed(lambda: temporary.replace(path))
+            self._unsaved_ui = None
         except OSError:
-            # a read-only home costs the *persistence*, not the choice: the
-            # client applied it before it asked, exactly as `_remember` treats
-            # an unwritable recent list
-            pass
+            # a read-only home costs the *persistence*, not the choice, which
+            # this process keeps
+            self._unsaved_ui = ui
         return {"ui": ui}
 
     # ------------------------------------------------------------------
@@ -3301,7 +3320,8 @@ class GuiSession:
 
     def _state_frame_locked(self) -> dict:
         return {"state": self._state, "run": dict(self._run),
-                "agent": {"mode": self._agent_mode, "n": self._agent_n},
+                "agent": {"mode": self._agent_mode, "n": self._agent_n,
+                          "attached": self._desk.attached},
                 # set once another program has the project or its files moved
                 # under this window, which has stopped writing (WP-2397)
                 "stopped": self._stopped,
@@ -5037,7 +5057,9 @@ class GuiSession:
         to a step whose values were edited, and its curve was calculated at
         them (WP-2406).  ``redrawn`` is true where the result was computed
         again from a node, a fit's own included, so no file that states its
-        esds or Rwp is written (:meth:`_need_own_fit`).
+        Rwp is written.  ``esds_due`` is true while its esds of several
+        parameters are not computed: the first export, report or
+        :meth:`result_whole` that states them does it (:meth:`_find_esds`).
         """
         from ..report.schemas import MATURITY_MAX_RWP
 
@@ -5052,6 +5074,10 @@ class GuiSession:
         payload["how"] = how[1] if how is not None and how[0] is res else None
         payload["fitted"] = self._is_fit(res)
         payload["redrawn"] = self._redrawn(res)
+        due = bool((self._need_project().refinement._answer or {}).get("esds_due"))
+        payload["esds_due"] = due
+        # an export computes them itself, so a due one is offered
+        payload["covariance"] = due or self._has_covariance(res)
         # read through x(): a result with no curve, or a bank's, holds None
         # here, and len(None) raised (#1548 review, item 13); the range is a
         # 2θ range, so a bank's flight times are never quoted under it
@@ -5082,8 +5108,16 @@ class GuiSession:
 
     def _redrawn(self, res) -> bool:
         """Whether ``res`` was computed again from its node, by no fit here."""
-        live = self._need_project().refinement._answer_covariance
-        return live is None or live[0] is not res
+        ref = self._need_project().refinement
+        return ref.result_ is not res or bool((ref._answer or {}).get("from_node"))
+
+    def _has_covariance(self, res) -> bool:
+        """Whether every esd of ``res`` is a fit's own: one ran here, or the
+        step's covariance was computed again and gave each of them (WP-1990)."""
+        ref = self._need_project().refinement
+        live = ref._answer_covariance
+        return (live is not None and live[0] is res
+                and (ref._answer or {}).get("esds_whole", True))
 
     def result_whole(self, query: dict) -> dict:
         """The last result as ``RefinementResult`` dumps it, curves included.
@@ -5094,6 +5128,7 @@ class GuiSession:
         gave, whose recomputed result would read ``converged`` (WP-2406).
         """
         self.agents_project(query.get("project", [None])[0])
+        self._find_esds()
         return self.agents_fit().model_dump(mode="json")
 
     def result_curves(self) -> Packed:
@@ -5209,6 +5244,7 @@ class GuiSession:
         self._require_idle(writes=False)
         p = self._need_project()
         self._need_result()
+        self._find_esds()
         try:
             return p.refinement.report(plan=plan or self._effective_plan())
         except RuntimeError as exc:
@@ -5406,9 +5442,32 @@ class GuiSession:
             with warnings.catch_warnings():
                 warnings.simplefilter("ignore")
                 try:
-                    p.refinement._recompute_answer(p.data)
+                    p.refinement._recompute_answer(p.data, covariance=False)
                 except (ValueError, RuntimeError):
                     pass
+
+    def _find_esds(self) -> None:
+        """Compute the drawn step's covariance, once, when something states an
+        esd of several parameters (WP-1990).
+
+        Off the redraw, since on a mixture of four phases it added about half
+        of what the curve costs and no panel shows one.  The lock is not held while it runs, so a
+        step taken meanwhile does not wait, and drops this answer.
+        """
+        ref = self._need_project().refinement
+        with self._finding_esds:
+            if not (ref._answer or {}).get("esds_due"):
+                return
+            res = ref.result_
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                try:
+                    drawn = ref._drawn_answer(self._need_project().data)
+                except (ValueError, RuntimeError):
+                    return
+            with self._cond:
+                if self._state == "idle" and ref.result_ is res:
+                    ref._take_answer(drawn)
 
     def history_propose(self, body: dict) -> dict:
         """Add steps made in a copy of this project as a branch, head unmoved.
@@ -5704,28 +5763,71 @@ class GuiSession:
         """The person's note to their agent, with what they are looking at.
 
         ``two_theta`` is the range the graph is zoomed to, left out at full
-        scale.  The step they stand at goes with it.
+        scale.  The step they stand at goes with it.  A range they withhold
+        from the agent is withheld here too (WP-2401).
         """
         text = str(_need(body, "text")).strip()
         if not text:
             raise GuiError("the note is empty", where=["text"])
-        view = body.get("two_theta")
-        if view is not None:
-            # a zoom's ends are pixel arithmetic (32.739999999999995); a
-            # thousandth of a degree is under any step a diffractometer takes
-            view = _pair(view, "two_theta")
-            if len(view) != 2 or not all(
-                    isinstance(v, (int, float)) and not isinstance(v, bool)
-                    and math.isfinite(v) for v in view):
-                raise GuiError(f"'two_theta' takes two numbers, got {list(view)!r}",
-                               where=["two_theta"])
-            view = [round(v, 3) for v in view]
+        view = _zoom(body.get("two_theta"))
         with self._cond:
             p = self._need_project()
+            if not self._agent_may_look() or view == self._desk.withheld.get("two_theta"):
+                view = None
             self._desk.send("note", len(p.history), text=text, two_theta=view,
                             node=p.refinement._head_id)
             self._agent_changed()
             return self.agent()
+
+    def agent_view(self, body: dict) -> dict:
+        """What the person has on screen, as their page says it (WP-2401).
+
+        ``view`` holds the graph and :data:`~rietx.gui.agent.CHOSEN`, or is
+        ``None`` from a page being closed.  It is kept in memory for ``attach``
+        to read, and is in no file.  ``project`` is the one the page shows,
+        since a page can still be saying what it showed before another was
+        opened.  ``page`` names the browser tab: one that closes withdraws its
+        own view, and never what another tab said since.  ``withhold`` is the
+        person's ×, for what this view has chosen (:meth:`AgentDesk.shows`).
+        The answer is what an agent would read now, which is what the window
+        tells the person.
+        """
+        if "view" not in body:
+            raise GuiError("missing 'view' (an object, or null when the page closes)",
+                           where=["view"])
+        view = body["view"]
+        if view is not None:
+            names = {"graph", *CHOSEN}
+            if not isinstance(view, dict) or set(view) != names:
+                raise GuiError(f"'view' is null, or an object of {sorted(names)}",
+                               where=["view"])
+            peak, selected = view["selected_peak"], view["selected"]
+            for name in ("graph", "pattern_label"):
+                if not isinstance(view[name], str | None):
+                    raise GuiError(f"{name!r} is a string or null", where=[name])
+            if not isinstance(selected, list) or not all(
+                    isinstance(path, str) for path in selected):
+                raise GuiError("'selected' is a list of paths", where=["selected"])
+            if peak is not None and not _is_number(peak):
+                raise GuiError("'selected_peak' is a 2theta or null",
+                               where=["selected_peak"])
+            view = {**view, "two_theta": _zoom(view["two_theta"])}
+        with self._cond:
+            self.agents_project(_need(body, "project"))
+            self._desk.shows(view, body.get("page"), withhold=body.get("withhold") is True)
+            return {"view": self._agent_sees()}
+
+    def _agent_may_look(self) -> bool:
+        """The person's setting, read at each use: another window of theirs may
+        have changed it.  Anything but absent or ``true`` keeps the view back."""
+        return self.settings()["ui"].get(AGENT_VIEW, True) is True
+
+    def _agent_sees(self) -> dict | None:
+        """What an agent may read of the screen: the one place that answers it."""
+        if self._agent_may_look():
+            return self._desk.view
+        self._desk.view = None  # nor told of it when the setting is on again
+        return VIEW_OFF
 
     def agent_wait_for_reply(self, query: dict, *,
                    gone: Callable[[], bool] = lambda: False) -> dict:
@@ -5733,7 +5835,9 @@ class GuiSession:
 
         ``seconds`` is how long to wait for something, at most
         :data:`~rietx.gui.attached.WAIT_MAX`.  ``look=1`` answers at once and
-        leaves it all unread: :func:`attach` asks so.  ``gone`` says whether the
+        leaves it all unread: :func:`attach` asks so, and it is told what is on
+        the person's screen.  No other route tells it, so nobody reads the
+        screen without the window saying an agent is attached (WP-2401).  ``gone`` says whether the
         caller has left.  A coding agent's shell ends a long command, and a
         note handed to a dead one would be marked read and reach nobody.
         """
@@ -5744,7 +5848,7 @@ class GuiSession:
                 desk.attached = True
                 self._agent_changed()
             if query.get("look"):
-                return {"items": desk.unread()}
+                return {"items": desk.unread(), "view": self._agent_sees()}
             try:
                 seconds = float((query.get("seconds") or ["0"])[0])
             except ValueError:
@@ -6117,6 +6221,8 @@ class GuiSession:
                            f"available: {sorted(EXPORT_DEFAULTS)}",
                            code="NOT_FOUND", status=404)
         series = self._need_series_answer() if kind in _EXPORT_SERIES else None
+        if kind not in _EXPORT_MODEL_ONLY and kind not in _EXPORT_SERIES:
+            self._find_esds()
         res = (None if kind in _EXPORT_MODEL_ONLY or kind in _EXPORT_SERIES
                else self._need_result() if kind in _EXPORT_AT_A_STEP
                else self._need_own_fit(kind))
@@ -6377,16 +6483,16 @@ class GuiSession:
         return result
 
     def _need_own_fit(self, kind: str):
-        """:meth:`_need_fit`, refused where the fit was drawn again from its node.
+        """:meth:`_need_fit`, refused where a node cannot vouch for the file.
 
-        A node keeps each parameter's own esd and no covariance.  Its CIF had no
-        su on the cell, volume and distances and said that nothing refined them,
-        and the fractions' table and the result left theirs out.  A node also
-        does not say which channels its Rwp counted, which the HTML report would
-        print over today's (WP-2406).
+        A node does not say which channels its Rwp counted, which the HTML
+        report would print over today's (WP-2406).  It keeps no covariance
+        either.  A move computes it again (WP-1990), and where that did not
+        give the fit's own esds, a CIF, the fractions' table and the result
+        would leave out the esds of volumes, distances and fractions.
         """
         result = self._need_fit()
-        if self._redrawn(result):
+        if self._redrawn(result) and (kind == "html" or not self._has_covariance(result)):
             lacks = ("does not keep which points its Rwp counted" if kind == "html" else
                      "keeps no covariance, so the esds of volumes, distances and "
                      "weight fractions cannot be written")
@@ -7075,6 +7181,26 @@ def _pair(value, where: str) -> tuple:
         raise GuiError(f"'{where}' takes [lo, hi] pairs, got {value!r}",
                        where=[where])
     return tuple(value)
+
+
+def _is_number(v) -> bool:
+    return (isinstance(v, (int, float)) and not isinstance(v, bool)
+            and math.isfinite(v))
+
+
+def _zoom(value) -> list[float] | None:
+    """The 2theta range a page is zoomed to, or ``None`` at full scale.
+
+    A zoom's ends are pixel arithmetic (32.739999999999995); a thousandth of a
+    degree is under any step a diffractometer takes.
+    """
+    if value is None:
+        return None
+    ends = _pair(value, "two_theta")
+    if len(ends) != 2 or not all(map(_is_number, ends)):
+        raise GuiError(f"'two_theta' takes two numbers, got {list(ends)!r}",
+                       where=["two_theta"])
+    return [round(v, 3) for v in ends]
 
 
 def _need(body: dict, key: str):

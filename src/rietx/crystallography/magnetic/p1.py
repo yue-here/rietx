@@ -37,7 +37,8 @@ arm of the tests.
   *J. Appl. Cryst.* **35**, 477, on the handling of anisotropic displacement
   parameters under a symmetry operation).
 
-**Every parameter of the restatement is held.**  The copies are one value each:
+**Every parameter of the cell and the atoms is held** (``vary=False``), whatever
+its setting on the original.  The copies are one value each:
 the ties that made them one parameter (a site symmetry, an operator relation,
 the cell's metric constraints) are not stated in P1, so freeing a copy would
 refine a different model.  The restatement is for checking and export, and a
@@ -92,7 +93,7 @@ def _image_aniso(aniso: AnisoU, rot: np.ndarray, cell) -> AnisoU:
     scale = astar[:, None] * astar[None, :]
     ustar = tensor_from_voigt(aniso.values()) * scale
     rotated = rot @ ustar @ rot.T
-    return AnisoU.from_values(voigt_from_tensor(rotated / scale))
+    return AnisoU.from_values(voigt_from_tensor(rotated / scale), vary=False)
 
 
 def _unique(label: str, taken: set[str]) -> str:
@@ -180,7 +181,7 @@ def restate_phase_in_p1(phase: Phase, *, name: str | None = None,
             if axial is not None:
                 m = axial[k] @ np.asarray(atom.moment.values())
                 update["moment"] = Moment.from_values(
-                    m, atom.moment.ion, g=atom.moment.g)
+                    m, atom.moment.ion, g=atom.moment.g, vary=False)
             atoms.append(atom.model_copy(update=update))
 
     held_cell = phase.cell.model_copy(update={

@@ -16,6 +16,7 @@ import fnmatch
 import functools
 import math
 import re
+import warnings
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Literal
@@ -38,8 +39,10 @@ from ..schemas.plan import (
     PHASE_SUPPORT_SIGMA,
     SHIFT_OVER_ESD_TOL,
     PlanSpec,
+    TieAxialRatios,
     check_closing_window_tol,
     check_shift_over_esd_tol,
+    check_tie_axial_ratios,
     default_closing_window_tol,
     is_magnetic_width_path,  # noqa: F401  re-exported beside the default it serves
 )
@@ -110,7 +113,7 @@ def _dataclass_attr_hint(cls: type, name: str) -> AttributeError:
     hint = did_you_mean(name, fields)
     if hint:
         msg = f"{plain}; {hint}"
-    elif len(fields) <= 12:
+    elif len(fields) <= 15:
         msg = f"{plain}; its fields are {fields}"
     else:
         msg = plain
@@ -227,9 +230,29 @@ class Stage:
     #: last declared stage and for the closing stage when the plan has one).
     #: The exponential wings and the Gaussian extent are never loosened by it,
     #: and a constant-wavelength pattern or a Gaussian-branch bank ignores it.
-    #: Frozen at stage compile like every other window input.  Last of the
-    #: fields, so a stage built positionally reads as it always did.
+    #: Frozen at stage compile like every other window input.  After the
+    #: fields it was added beside, so a stage built positionally reads as it
+    #: always did.
     lorentz_window_tol: float | None = None
+    #: ``"auto"``: refine the two FCJ axial ratios as **one number**, H/L
+    #: following S/L, from this stage on, where no slit height is declared
+    #: (WP-2012).  Not declared is H/L at 0: a receiving slit of no height
+    #: passes no signal, so 0 is only ever the default (the maintainer's
+    #: ruling of 2026-11-30).  The tie is made only where S/L refines and H/L
+    #: is the plan's to move: a ratio the caller fixed, set to refine (H/L),
+    #: held or tied keeps what the caller said
+    #: (:func:`~rietx.model.forward.axial_tie_fits`).  It then joins the
+    #: refinement's own ties, so later stages, a second fit, ``parameters()``
+    #: and ``untie`` all see it, and ``StageResult.tied`` records the stage
+    #: that made it.  ``False`` leaves the pair as it is.
+    #:
+    #: Tied, the pair is GSAS-II's single ``SH/L``, which its Fortran splits
+    #: into equal halves (``pypowder.for:146`` passes SH/L/2 as both).  Held at
+    #: 0 instead, H/L leaves S/L to carry the whole asymmetry with a different
+    #: shape: S/L comes out near √2 too large, and the zero, the displacement
+    #: and the Lorentzian widths move to cover the rest (#1910).  Last of the
+    #: fields, for the positional rule above.
+    tie_axial_ratios: TieAxialRatios = False
 
     def __post_init__(self) -> None:
         # Refused where the stage is built, so before any compile, history
@@ -243,6 +266,7 @@ class Stage:
                 "solver no evaluation to make; a stage takes at least one "
                 "iteration. To read the model at its current values without "
                 "fitting it, call ref.evaluate(data).")
+        check_tie_axial_ratios(self.tie_axial_ratios)
 
     def __getattr__(self, name: str):
         if name in _PYDANTIC_SURFACE:
@@ -288,7 +312,11 @@ _ROUGHNESS_STAGE = (
           seed=ROUGHNESS_SEED),
 )
 
-#: The microstrain, in ppm of ΔM/M, that ``lab_sample_refine`` puts an all-zero
+#: λ of the primary line, as ``instrument_calibrate`` lists it.  The other
+#: lines are locked to it, so no plan names one.
+PRIMARY_WAVELENGTH = "instrument.source.lines.0.wavelength"
+
+#: The microstrain, in ppm of ΔM/M, that ``sample_refine`` puts an all-zero
 #: Stephens block at before solving (``Stage.strain_seed``): the width's square
 #: root has unbounded slope at zero, so some start is forced.  It is also where
 #: a stage that names no ``strain_seed`` moves a block that starts it outside
@@ -302,9 +330,9 @@ _ROUGHNESS_STAGE = (
 STRAIN_SEED_PPM = 1000.0
 
 #: The specimen's own broadening, freed in one stage by the two presets that
-#: hold the instrument's widths (``lab_sample_refine``,
+#: hold the instrument's widths (``sample_refine``,
 #: ``series_sample_refine``).  The Stephens block is freed here and not after,
-#: for the reason ``lab_sample_refine`` states beside its use.
+#: for the reason ``sample_refine`` states beside its use.
 _SAMPLE_PROFILE_GLOBS = ["phases.*.lor_size", "phases.*.lor_strain",
                          "phases.*.gauss_size", "phases.*.gauss_strain",
                          "phases.*.microstrain.dof.*"]
@@ -589,7 +617,9 @@ class RefinementPlan:
         It frees every glob any declared stage freed, in first-seen order,
         and takes the last declared stage's discrete settings (iterations, Le
         Bail cycles, c_w, window slack, its own ``ftol``), so a schedule's end
-        state is what it re-solves.  It seeds nothing: a row back on its floor
+        state is what it re-solves.  A tie of the axial pair needs no carrying
+        over, since the stage that made it left it on the table
+        (``Stage.tie_axial_ratios``).  It seeds nothing: a row back on its floor
         at the answer is where the data put it.  Its window fraction is
         :attr:`closing_window_tol`, which :meth:`stage_window_tols` carries.
         It does **not** take the last stage's ``lorentz_window_tol``: the
@@ -858,9 +888,13 @@ class RefinementPlan:
         Sample transparency stays fixed (free it explicitly for low-absorbing
         samples).
 
-        **H/L stays at its declared value** (WP-2012): the FCJ weight is
+        **The axial pair refines as one number** (WP-2012).  The FCJ weight is
         symmetric under S/L ↔ H/L, so two free ratios have two mirrored
-        minima and a fit reports whichever it reached as two measurements."""
+        minima and a fit reports whichever it reached as two measurements.
+        Where no receiving-slit height is declared (H/L at 0), H/L follows
+        S/L, as GSAS-II's single SH/L does (``Stage.tie_axial_ratios``, the
+        maintainer's ruling of 2026-11-30).  A declared H/L stays at its value
+        and S/L refines alone."""
         return cls(stages=[
             Stage("scale_bkg", ["phases.*.scale", "instrument.background.*"]),
             Stage("zero_disp", ["instrument.zero_shift",
@@ -870,25 +904,41 @@ class RefinementPlan:
             Stage("profile", ["instrument.profile.u", "instrument.profile.v",
                               "instrument.profile.x", "instrument.profile.y"]),
             Stage("lines_axial", ["instrument.source.lines.*.weight",
-                                  "instrument.geometry.axial_sl"]),
+                                  "instrument.geometry.axial_sl"],
+                  tie_axial_ratios="auto"),
             *_ROUGHNESS_STAGE,
         ])
 
     @classmethod
-    def lab_calibrate(cls) -> "RefinementPlan":
-        """Calibrate the instrument on a **certified line-profile standard**
-        (NIST SRM 660c LaB6): the certified cell is *held fixed* — that is
-        what pins the dispersion axis and decorrelates the otherwise-sloppy
-        {zero (const), displacement (cosθ), cell (tanθ)} triple — while zero,
-        displacement, the resolution function, the Kα2 ratio and the axial
-        ratio S/L refine.  Export the result with ``save_instrument_profile``;
-        refine unknowns against it with the ``lab_sample_refine`` plan.
+    def instrument_calibrate(cls) -> "RefinementPlan":
+        """Calibrate the instrument on a **certified standard**, any radiation.
 
-        **H/L stays at its declared value**, the receiving slit's height over
-        the goniometer radius (WP-2012, the maintainer's ruling of
+        The standard's certified cell is *held fixed* — that is what pins the
+        dispersion axis and decorrelates the otherwise-sloppy {zero (const),
+        displacement (cosθ), cell (tanθ)} triple — while zero, displacement,
+        the resolution function, the Kα2 ratio and the axial ratio S/L refine.
+        ``rx.Structure.from_standard("SRM 660c")`` builds one that way.
+        Export the result with ``save_instrument_profile``; refine unknowns
+        against it with the ``sample_refine`` plan.
+
+        **The wavelength refines beside the zero where a monochromator set
+        it.**  It stays where the instrument fixes it, as an anode's name
+        does.  It also stays where a phase's cell is not fixed, and in a joint
+        fit unless its own ``vary`` is ``True`` (``WAVELENGTH_HELD``).  A
+        refined one is reported as ``WAVELENGTH_CALIBRATION``.  A copy of this
+        plan with another ``max_iter`` or tolerance decides the same way; one
+        whose stages free something else is your own plan and runs as given
+        (:func:`~rietx.strategy.calibration.settle_wavelength`).
+
+        **A declared H/L stays at its value**, the receiving slit's height
+        over the goniometer radius (WP-2012, the maintainer's ruling of
         2026-11-01).  The FCJ weight is symmetric under S/L ↔ H/L, so a
-        pattern cannot tell the two apart; left at 0 it gives a one-ratio
-        model, close to GSAS-II's single SH/L.
+        pattern cannot tell the two apart.  With none declared (H/L at 0),
+        H/L follows S/L and one number refines (``Stage.tie_axial_ratios``, his
+        ruling of 2026-11-30).  That is GSAS-II's model: its single SH/L goes
+        to its FCJ routine as two equal halves (``pypowder.for:146``).  H/L
+        held at 0 is not: it puts S/L near √2 too large, and the zero, the
+        displacement and the Lorentzian widths move to cover the rest.
 
         **No roughness stage here, deliberately.**  A certified line-profile
         standard is a carefully prepared specimen, and this plan's job is to
@@ -909,17 +959,33 @@ class RefinementPlan:
         return cls(closing_window_tol=CLOSING_WINDOW_TOL, shift_over_esd_tol=None, stages=[
             Stage("scale_bkg", ["phases.*.scale", "instrument.background.*"]),
             Stage("zero_disp", ["instrument.zero_shift",
-                                "instrument.geometry.sample_displacement"]),
+                                "instrument.geometry.sample_displacement",
+                                PRIMARY_WAVELENGTH]),
             Stage("profile_w", ["instrument.profile.w"]),
             Stage("profile", ["instrument.profile.u", "instrument.profile.v",
                               "instrument.profile.x", "instrument.profile.y"]),
             Stage("lines_axial", ["instrument.source.lines.*.weight",
-                                  "instrument.geometry.axial_sl"]),
+                                  "instrument.geometry.axial_sl"],
+                  tie_axial_ratios="auto"),
             Stage("biso", list(_DISPLACEMENT_GLOBS)),
         ])
 
     @classmethod
     def lab_sample_refine(cls) -> "RefinementPlan":
+        """The old name of :meth:`sample_refine`, which it raises naming (WP-2358)."""
+        return PLAN_PRESETS[current_preset("lab_sample_refine")]()
+
+    @classmethod
+    def lab_calibrate(cls) -> "RefinementPlan":
+        """The old name of :meth:`instrument_calibrate`, which it returns (WP-2358).
+
+        It warns (:data:`DEPRECATED_PRESETS`).
+        """
+        _warn_deprecated("lab_calibrate")
+        return cls.instrument_calibrate()
+
+    @classmethod
+    def sample_refine(cls) -> "RefinementPlan":
         """Refine a *sample* against a **calibrated, frozen instrument**
         (the calibrate-on-standard → freeze → refine-sample workflow; see
         ``rietx.io.instrument_profile``).
@@ -954,7 +1020,7 @@ class RefinementPlan:
         name is the maintainer's, 2026-12-05).
 
         It frees the scale and background, the specimen displacement, the
-        cell, then the specimen's own broadening (``lab_sample_refine``'s
+        cell, then the specimen's own broadening (``sample_refine``'s
         ``disp`` and ``sample_profile`` stages).  It frees no other
         ``instrument.`` path: not the zero shift, the five profile terms, the
         axial ratios or the emission-line weights.  A path no stage frees
@@ -963,7 +1029,7 @@ class RefinementPlan:
         instrument stays where the calibration put it.
 
         The displacement is freed because it is a property of the mount, not
-        the instrument (``lab_sample_refine``'s reason): a calibration on a
+        the instrument (``sample_refine``'s reason): a calibration on a
         standard measured the standard's mount, and a heating stage moves the
         specimen's height with temperature.  On a capillary the glob matches
         nothing, since the capillary geometry locks it.  No displacement
@@ -1121,14 +1187,49 @@ PLAN_PRESETS = {
         "mccusker_structural": RefinementPlan.mccusker_structural,
         "magnetic_structural": RefinementPlan.magnetic_structural,
         "lab_bragg_brentano": RefinementPlan.lab_bragg_brentano,
-        "lab_calibrate": RefinementPlan.lab_calibrate,
-        "lab_sample_refine": RefinementPlan.lab_sample_refine,
+        "instrument_calibrate": RefinementPlan.instrument_calibrate,
+        "sample_refine": RefinementPlan.sample_refine,
         "series_sample_refine": RefinementPlan.series_sample_refine,
         "profile_only": RefinementPlan.profile_only,
         "pawley_default": RefinementPlan.pawley_default,
         "magnetic_width": RefinementPlan.magnetic_width,
     }.items()
 }
+
+#: A preset's old name -> the name it runs as, with a warning (WP-2358 R2).
+#: Not in :data:`PLAN_PRESETS`, so no menu or ``capabilities()`` offers it.
+DEPRECATED_PRESETS: dict[str, str] = {"lab_calibrate": "instrument_calibrate"}
+
+#: A preset's old name -> the name to write.  It is refused, naming that one
+#: (WP-2358 R4, by the ruling of 2026-11-23 on renames).
+RENAMED_PRESETS: dict[str, str] = {"lab_sample_refine": "sample_refine"}
+
+#: Both, for a stored document, which always opens: a reader maps an old name
+#: and says nothing, since nobody is writing it now.
+STORED_PRESET_NAMES: dict[str, str] = {**DEPRECATED_PRESETS, **RENAMED_PRESETS}
+
+
+def _warn_deprecated(name: str) -> None:
+    warnings.warn(f"the plan preset {name!r} is now "
+                  f"{DEPRECATED_PRESETS[name]!r}, which this call runs; the old "
+                  "name will be removed", FutureWarning, stacklevel=3)
+
+
+def current_preset(name: str) -> str:
+    """The preset ``name`` stands for today: itself, unless it is an old name.
+
+    An old name in :data:`DEPRECATED_PRESETS` warns, and one in
+    :data:`RENAMED_PRESETS` is refused.  Every verb that takes a preset's name
+    reads it through here.
+    """
+    if name in RENAMED_PRESETS:
+        raise ValueError(f"the plan preset {name!r} is renamed: write "
+                         f"{RENAMED_PRESETS[name]!r}")
+    if name in DEPRECATED_PRESETS:
+        _warn_deprecated(name)
+        return DEPRECATED_PRESETS[name]
+    return name
+
 
 #: (preset name, mode) -> the preset :func:`resolve_plan` runs in its place.
 #: Data, so the manual's plan page can say what each name runs as without a
@@ -1231,6 +1332,7 @@ def resolve_plan(plan: "RefinementPlan | PlanSpec | str", mode: Mode,
             f"({', '.join(repr(n) for n in sorted(PLAN_PRESETS))}), a "
             "RefinementPlan or a PlanSpec. To run one stage of your own "
             "without a plan, call ref.run_stage(data, rx.Stage('mine', [...])).")
+    plan = current_preset(plan)
     name = _MODE_SUBSTITUTES.get((plan, mode), plan)
     try:
         built = PLAN_PRESETS[name]()
@@ -1276,7 +1378,7 @@ PLAN_INFO: dict[str, PlanInfo] = {
             "A known structure after a Pawley fit of the same data has set "
             "the profile. Hold that profile with `Refinement.hold`, or this "
             "plan frees its widths and zero shift again. On a calibrated "
-            "instrument, use `lab_sample_refine` instead. Return to this plan "
+            "instrument, use `sample_refine` instead. Return to this plan "
             "whenever a structural refinement has gone wrong, because it "
             "converges the parameters everything else depends on."),
     ),
@@ -1320,8 +1422,9 @@ PLAN_INFO: dict[str, PlanInfo] = {
             "Bragg-Brentano flat-plate order. The specimen displacement joins "
             "the zero shift. The transparency stays fixed. The axial "
             "(Finger-Cox-Jephcoat) ratio S/L refines with the emission-line "
-            "weights. H/L stays at the value you set, because swapping the two "
-            "ratios leaves the pattern unchanged."),
+            "weights. Swapping S/L and H/L leaves the pattern unchanged, so "
+            "only one number refines. Where H/L is 0 it follows S/L. An H/L "
+            "you set stays at its value."),
         modes=("rietveld",),
         when_to_use=(
             "A lab pattern where something outside the fit pins the zero shift "
@@ -1334,27 +1437,32 @@ PLAN_INFO: dict[str, PlanInfo] = {
             "refines specimen and instrument effects together, so read the "
             "correlation guards before quoting a width."),
     ),
-    "lab_calibrate": PlanInfo(
-        title="Lab: calibrate on a standard",
+    "instrument_calibrate": PlanInfo(
+        title="Calibrate the instrument on a standard",
         description=(
-            "Step 1 of the two-step lab workflow. It refines the instrument "
-            "profile and the position corrections on a line-position standard "
-            "with its certified lattice parameters held fixed. Holding them "
-            "fixed decorrelates the zero shift, the specimen displacement and "
-            "the lattice parameters from one another. Of the two axial ratios "
-            "only S/L refines. Set H/L to the receiving slit's height over the "
-            "goniometer radius first, because swapping the two ratios leaves "
-            "the pattern unchanged. It ends with the closing stage, because "
-            "every later fit inherits the calibration's error."),
-        modes=("rietveld",),
+            "Step 1 of two: calibrate, then refine samples. It refines the zero "
+            "shift, the specimen displacement and the instrument's peak widths "
+            "on a standard whose certified cell you fixed, as "
+            "`Structure.from_standard` does. With a typed wavelength it "
+            "refines that too, against the fixed cell. A tube's wavelength "
+            "stays put. So does one beside a cell you left unfixed, and the "
+            "result says so. Swapping the axial ratios S/L and H/L leaves the "
+            "pattern unchanged, so only one number refines. If you know the "
+            "receiving slit's height, set H/L to it over the goniometer radius "
+            "first, and S/L refines alone. Where H/L is 0 it follows S/L. It ends "
+            "with the closing stage, because every later fit inherits the "
+            "calibration's error."),
+        modes=("rietveld", "pawley"),
         when_to_use=(
             "A standard (LaB6, Si or corundum), once per instrument "
-            "configuration. Follow it with `save_instrument_profile`."),
+            "configuration, in the laboratory or on a synchrotron. For a "
+            "standard whose atoms you do not know, use Pawley mode. Follow it "
+            "with `save_instrument_profile`."),
     ),
-    "lab_sample_refine": PlanInfo(
-        title="Lab: refine a specimen",
+    "sample_refine": PlanInfo(
+        title="Refine a sample on a calibrated instrument",
         description=(
-            "Step 2 of the two-step lab workflow. The instrument profile stays "
+            "Step 2 of two, after a calibration. The instrument profile stays "
             "at its calibrated values. Only the specimen's own broadening "
             "refines (size and strain, isotropic or Stephens-anisotropic). It "
             "combines with the instrument's by adding Gaussian variances and "
@@ -1379,7 +1487,7 @@ PLAN_INFO: dict[str, PlanInfo] = {
         when_to_use=(
             "A series measured on an unchanged instrument, such as a "
             "temperature ramp. Calibrate the "
-            "instrument first, on a standard with `lab_calibrate` or on chosen "
+            "instrument first, on a standard with `instrument_calibrate` or on chosen "
             "patterns of the series, and pass the calibrated instrument to "
             "`refine_sequential`. The widths stay free so that a change in the "
             "specimen has somewhere to go. The esds are conditional on the "
@@ -2512,6 +2620,17 @@ GAUSSIAN_RESOLUTION_PATHS = ("instrument.profile.u", "instrument.profile.v",
                              "instrument.profile.w")
 
 
+#: The share of fitted points at which the pattern is "predominantly
+#: Lorentzian" for :func:`check_resolution_supported`: more than this fraction
+#: of the points have Γ_L > Γ_G.  McCusker et al. (1999) print no number, so
+#: the half (a majority) is rietx's reading of "predominantly"; the maintainer
+#: approved it at tier 3 on 2026-12-12.  The named alternative is the
+#: pseudo-Voigt fraction η > 0.5, which would warn on 4 of the 8 ``rietx
+#: compare`` reference fits instead of 1, NAC among them, where U, V and W come
+#: out physical.  *(Chosen: WP-2005, 2026-12-12 — the majority reading.)*
+RESOLUTION_LORENTZIAN_MAJORITY = 0.5
+
+
 def check_resolution_supported(table, model) -> list[GuardFinding]:
     """U, V, W refined on a pattern whose peaks are predominantly Lorentzian.
 
@@ -2532,8 +2651,10 @@ def check_resolution_supported(table, model) -> list[GuardFinding]:
     What the paper makes testable is *character*, and "predominantly" is a
     comparison rather than a constant: the pattern is predominantly Lorentzian
     where Γ_L exceeds Γ_G, and predominantly so where that holds at more than
-    half the fitted points.  No free constant enters, which is why this guard
-    has no tunable of its own.
+    half the fitted points.  One constant enters, the half
+    (:data:`RESOLUTION_LORENTZIAN_MAJORITY`): the paper prints no number, so
+    "predominantly" read as a majority of the points is rietx's own reading,
+    approved at tier 3 on 2026-12-12.
 
     Fires only on terms this table can actually **move**.  Held at a measured
     instrumental profile they are exactly what the paper prescribes, so
@@ -2579,7 +2700,7 @@ def check_resolution_supported(table, model) -> list[GuardFinding]:
         return []
 
     lorentzian = lo > g
-    if lorentzian.sum() * 2 <= tt.size:      # not predominantly, so no claim
+    if lorentzian.sum() <= RESOLUTION_LORENTZIAN_MAJORITY * tt.size:  # not predominantly, so no claim
         return []
     share = float(np.median(g / (g + lo))) if np.all(g + lo > 0.0) else 0.0
     return [GuardFinding.unsupported_resolution(

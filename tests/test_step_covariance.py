@@ -1,0 +1,186 @@
+"""A history step's covariance, computed again at its stored values (WP-1990).
+
+The reference value of every test here is the esd the fit itself reported, so
+this verifies.  A step that cannot reproduce it must answer with nothing.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+import pytest
+
+import rietx as rx
+from rietx.optimize.cancel import CancelToken
+from rietx.optimize.step_covariance import RECORD_AGREEMENT
+from tests.test_absent_phase import _absent_phase_inputs
+from tests.test_refine_synthetic import perturbed_models, synthesize
+from tests.test_schemas import make_lab6
+
+pytestmark = pytest.mark.xdist_group("step-covariance")
+
+#: every kind of parameter whose correlations a derived number needs
+STAGES = [
+    ("scales", ["phases.*.scale", "instrument.background.*"]),
+    ("cells", ["phases.*.cell.*", "instrument.zero_shift"]),
+    ("widths", ["instrument.profile.w", "phases.1.lor_size"]),
+    ("sites", ["phases.0.atoms.*.dof.*", "phases.0.atoms.*.biso"]),
+]
+
+
+def _plan(stages=STAGES) -> rx.PlanSpec:
+    return rx.PlanSpec(stages=[rx.StageSpec(name=n, turn_on=t) for n, t in stages])
+
+
+def _second_phase():
+    other = make_lab6().phases[0]
+    other.name = "larger cell"
+    for edge in (other.cell.a, other.cell.b, other.cell.c):
+        edge.value = 4.72
+    other.scale.value = 4e-4
+    other.lor_size.value = 0.02
+    return other
+
+
+def _derived(result) -> dict[str, float]:
+    """Every esd of ``result`` that needs two parameters, or states one again."""
+    out = {f"row {r.path}": r.stderr for r in result.parameters}
+    if result.qpa is not None:
+        out |= {f"wt {q.name}": q.weight_fraction_stderr for q in result.qpa.phases}
+    out |= {f"V {v.phase_index}": v.stderr for v in result.cell_volumes or []}
+    if result.geometry is not None:
+        out |= {f"{kind} {i}": r.stderr
+                for kind in ("bonds", "angles", "contacts")
+                for i, r in enumerate(getattr(result.geometry, kind, None) or [])}
+    for m in result.microstructure or []:
+        out |= {f"size {m.phase_index} {t.path}": t.esd for t in m.terms}
+    return {k: v for k, v in out.items() if v}
+
+
+def _redrawn(ref, data, node_id):
+    ref.checkout(node_id)
+    assert ref.result_ is None
+    ref._recompute_answer(data)
+    return ref.result_
+
+
+def _same(again: dict, fit: dict) -> None:
+    assert again.keys() == fit.keys()
+    for name, esd in fit.items():
+        assert again[name] == pytest.approx(esd, rel=RECORD_AGREEMENT), name
+
+
+@pytest.fixture(scope="module")
+def mixture():
+    """Two phases, fitted in four stages, with each stage's own derived esds."""
+    data = synthesize(extra_phases=[_second_phase()])
+    structure, ins = perturbed_models()
+    structure.phases.append(_second_phase())
+    ref = rx.Refinement(structure, ins)
+    fits = {}
+    for name, turn_on in STAGES:
+        result = ref.run_stage(data, rx.StageSpec(name=name, turn_on=turn_on))
+        fits[ref._head_id] = _derived(result)
+    return ref, data, fits
+
+
+def test_a_move_gives_every_step_the_esds_its_fit_had(mixture):
+    ref, data, fits = mixture
+    for node_id, fit in fits.items():
+        _same(_derived(_redrawn(ref, data, node_id)), fit)
+    last = list(fits.values())[-1]
+    # the fixture reaches each kind of derived number the page or a file shows
+    for kind in ("wt", "V", "bonds", "size"):
+        assert any(k.startswith(kind) for k in last), kind
+
+
+def test_a_move_writes_no_step_and_changes_no_value(mixture):
+    ref, data, fits = mixture
+    node_id = list(fits)[-1]
+    ref.checkout(node_id)
+    before = (list(ref.history.order), ref.structure.model_dump(), ref.instrument.model_dump())
+    ref._recompute_answer(data)
+    assert (list(ref.history.order), ref.structure.model_dump(),
+            ref.instrument.model_dump()) == before
+
+
+def test_an_esd_the_step_does_not_confirm_is_absent(mixture):
+    """One column's record is moved 5 %.  What it reaches goes, and only that."""
+    ref, data, fits = mixture
+    node_id = list(fits)[-1]
+    recorded = ref.history[node_id].metrics.stderr
+    kept = recorded["phases.1.scale"]
+    recorded["phases.1.scale"] = 1.05 * kept
+    try:
+        result = _redrawn(ref, data, node_id)
+        assert all(q.weight_fraction_stderr is None for q in result.qpa.phases)
+        assert not ref._answer["esds_whole"]
+        volumes = {f"V {v.phase_index}": v.stderr for v in result.cell_volumes}
+        _same(volumes, {k: v for k, v in fits[node_id].items() if k.startswith("V ")})
+    finally:
+        recorded["phases.1.scale"] = kept
+
+
+def test_a_step_that_held_a_phase_it_could_not_see():
+    """``free_paths`` lists the held cell; the covariance is taken without it."""
+    structure, ins = _absent_phase_inputs()
+    data = synthesize()
+    ref = rx.Refinement(structure, ins)
+    fit = ref.fit(data, plan=_plan(STAGES[:2]))
+    assert any(p.startswith("phases.1.cell") for s in fit.stages for p in s.held)
+    again = _redrawn(ref, data, ref._head_id)
+    _same(_derived(again), _derived(fit))
+
+
+def test_a_step_on_a_bound():
+    data = synthesize()
+    structure, ins = perturbed_models()
+    ins.profile.x.value = 1e-3
+    ins.profile.x.max = 2e-3  # the truth is wider
+    ref = rx.Refinement(structure, ins)
+    fit = ref.fit(data, plan=_plan([*STAGES[:2], ("lorentz", ["instrument.profile.x"])]))
+    assert next(r for r in fit.parameters if r.path == "instrument.profile.x").at_bound
+    _same(_derived(_redrawn(ref, data, ref._head_id)), _derived(fit))
+
+
+def test_pawley_intensities_keep_their_esds():
+    data = synthesize()
+    structure, ins = perturbed_models()
+    ref = rx.Refinement(structure, ins)
+    fit = ref.fit(data, mode="pawley", plan="pawley_default")
+    own = np.array(ref._model.pawley.stderr)
+    again = _redrawn(ref, data, ref._head_id)
+    np.testing.assert_allclose(ref._model.pawley.stderr, own, rtol=1e-12)
+    _same(_derived(again), _derived(fit))
+    band = np.array(fit.y_background_esd, dtype=float)
+    np.testing.assert_allclose(np.array(again.y_background_esd, dtype=float), band, rtol=0.01)
+
+
+def test_a_cancelled_fit_leaves_the_last_finished_step_with_its_esds():
+    data = synthesize()
+    structure, ins = perturbed_models()
+    ref = rx.Refinement(structure, ins)
+    token = CancelToken()
+
+    def stop(event):
+        if event["kind"] == "stage_start" and event["data"]["index"] == 3:
+            token.cancel()
+
+    with pytest.raises(rx.RefinementCancelled) as stopped:
+        ref.fit(data, plan=_plan(), events=stop, cancel=token)
+    node_id = stopped.value.node_id
+    result = _redrawn(ref, data, node_id)
+    recorded = ref.history[node_id].metrics.stderr
+    assert {r.path: r.stderr for r in result.parameters if r.stderr} == {
+        p: e for p, e in recorded.items() if e}
+    assert result.cell_volumes[0].stderr > 0.0 and ref._answer["esds_whole"]
+
+
+def test_a_python_checkout_and_replay_answer_as_before(mixture):
+    """A script pays for no Jacobian it did not ask for: a checkout leaves no
+    result, and ``replay`` gives the curve with no esd."""
+    ref, data, fits = mixture
+    node_id = list(fits)[-1]
+    ref.checkout(node_id)
+    assert ref.result_ is None
+    result = rx.replay(ref.history, node_id, data)
+    assert not _derived(result)

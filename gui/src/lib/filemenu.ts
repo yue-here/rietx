@@ -105,6 +105,8 @@ export type MenuState = {
   unfitted?: boolean;
   /** the drawn curve was computed again from the history, a fit's own included */
   redrawn?: boolean;
+  /** …and the covariance its esds need is at hand, or not looked for yet (WP-1990) */
+  covariance?: boolean;
   nPhases: number;
   /** what the project does, `project.method`: "mixed" when some phases are Pawley */
   method: string;
@@ -247,7 +249,7 @@ export function exportBlocked(k: ExportKind, s: MenuState): string | undefined {
   // the writers state atoms, and none has a form for extracted intensities
   if ("program" in k && s.method === "lebail") return "Needs a Rietveld project";
   if ("program" in k && !s.hasAtoms) return "A phase has a cell and no atoms";
-  if (s.redrawn) return REDRAWN[k.kind];
+  if (s.redrawn && (k.kind === "html" || !s.covariance)) return REDRAWN[k.kind];
   return undefined;
 }
 

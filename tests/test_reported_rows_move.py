@@ -102,18 +102,18 @@ def test_a_held_phase_leaves_no_trajectory_point():
 # ----------------------------------------------------------------------
 @pytest.fixture(scope="module")
 def certified_fit():
-    """``lab_calibrate`` on LaB6 with its cell held, as a calibration runs."""
+    """``instrument_calibrate`` on LaB6 with its cell held, as a calibration runs."""
     structure, ins = perturbed_models()
     ref = Refinement(structure, ins, history=False)
     ref.hold("phases.0.cell.*")
-    result = ref.fit(synthesize(), plan="lab_calibrate")
+    result = ref.fit(synthesize(), plan="instrument_calibrate")
     OUT.mkdir(exist_ok=True)
     result.plot(OUT / "reported_rows_held_certified_cell.png")
     return ref, result
 
 
 def test_a_held_certified_cell_reports_no_cell_row(certified_fit):
-    """``lab_calibrate`` on a standard whose cell is held: no cell row at all.
+    """``instrument_calibrate`` on a standard whose cell is held: no cell row at all.
 
     Before WP-1999 ``a`` was absent and ``b`` and ``c`` were present at the
     certified value, which read as if the fit had measured two edges of a
@@ -154,7 +154,7 @@ def test_the_cif_still_states_every_row_the_answer_dropped(certified_fit, tmp_pa
             if f"phases.0.atoms.{j}.{axis}" not in reported:
                 dropped += 1
                 assert "(" not in text, (atom.label, axis, text)
-    assert dropped == 6    # no stage of lab_calibrate frees a site DOF
+    assert dropped == 6    # no stage of instrument_calibrate frees a site DOF
     # a refined quantity still carries its su into the file
     refined = [p for p in result.parameters if p.vary and p.stderr is not None]
     assert refined, "the calibration refined nothing"

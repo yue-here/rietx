@@ -107,7 +107,10 @@ def test_every_wp1326_k_is_bit_identical_through_the_exact_path():
     ``harmonics=(1,)`` is ``satellite_d_spacings`` for that k, bit for bit,
     on every k the WP-1326 fixtures generate satellites at, and the line the
     k is declared on (x, y or z) changes nothing."""
-    assert len(RATIONAL_CASES) == 133, len(RATIONAL_CASES)
+    # 132 since WP-2221: R -3 c:H no longer lists (⅓, ⅓, ½), which is H of a
+    # hexagonal P lattice only (ruled by Mike on #1688); its (⅓, ⅓, 0) stays
+    # through NAMED_K
+    assert len(RATIONAL_CASES) == 132, len(RATIONAL_CASES)
     for i, (symbol, cell, lam, (lo, hi), kk) in enumerate(RATIONAL_CASES):
         for axis in range(3):
             line, values = _on_axis(kk, axis)
