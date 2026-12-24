@@ -128,7 +128,7 @@ def _cut(refinement) -> tuple[float, float | None]:
 
 def _key(project) -> tuple:
     r = project.refinement
-    return (r._head_id, _cut(r), project.doc.mode,
+    return (r._head_id, _cut(r), r._answer_split is not None, project.doc.mode,
             None if project.doc.two_theta_limits is None
             else tuple(project.doc.two_theta_limits),
             tuple(map(tuple, project.data.excluded_regions)))
@@ -169,7 +169,9 @@ def _base(project) -> _Base:
     if structure_free and r.history is not None and r._head_id is not None:
         lebail = list(r.history[r._head_id].state.reflections)
     cut = key[1]
-    model = _compile(project, r.structure, r.instrument, lebail, cut)
+    # at the site counts the next fit starts from (WP-2418)
+    model = _compile(project, r.structure, r.instrument, lebail, cut,
+                     r._split_now())
     values = table.decode(table.x0())
     base = _Base(key=key, table=table, stored=[e.value for e in table.entries],
                  values=values, model=model, positions=_positions(model, values),

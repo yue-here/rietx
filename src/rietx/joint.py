@@ -3730,7 +3730,7 @@ class JointRefinement:
         # the patterns share one set of coordinates, so the shared
         # structure's sites are asked once, as the opening findings are
         kept = _multiplicity_kept_diagnostics(self.mtable.structures[0],
-                                              orbit_split_of(fresh[0]))
+                                              orbit_split_of(fresh[0]), joint=True)
         return fresh, kept, curves
 
     def _attach_joint_origin(self, models, weights) -> list:

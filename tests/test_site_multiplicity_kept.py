@@ -148,6 +148,9 @@ def test_a_joint_fit_keeps_the_split_too(truth):
     assert res.statistics.chi2 < 1e-6
     kept = [d for d in res.diagnostics if d.code == "SITE_MULTIPLICITY_KEPT"]
     assert [d.where for d in kept] == [[f"phases.0.atoms.{O1}"]]
+    # the next joint fit decides afresh, and the message says so
+    assert "A later fit" in kept[0].message
+    assert "later calls on this Refinement" not in kept[0].message
 
 
 @pytest.mark.parametrize(("occ", "delta", "o_per_cell"), [
@@ -344,3 +347,32 @@ def test_an_edit_and_a_checkout_decide_the_split_again(truth):
     assert len(ref._split_now()[0][O1][0]) == 4
     twin.checkout(twin.history.head)
     assert len(twin._split_now()[0][O1][0]) == 4
+
+
+def test_rows_over_a_range_and_weight_fractions_read_the_fits_count(
+        truth, collapsed):
+    """Both compile the current model.  Counted afresh, |F|² of (101) read
+    1381.68 where the fit's own row says 717.63."""
+    ref, res = collapsed
+    fitted = {(r.h, r.k, r.l): r.f_squared for r in ref.reflection_table()}
+    rows = ref.reflection_table(two_theta_limits=(20.0, 60.0))
+    assert rows
+    for r in rows:
+        assert r.f_squared == pytest.approx(fitted[r.h, r.k, r.l], rel=1e-9)
+    assert ref.qpa(truth).phases[0].zmv == pytest.approx(
+        res.qpa.phases[0].zmv, rel=1e-9)
+
+
+def test_the_window_s_preview_draws_the_fit_s_count(truth, collapsed):
+    """The curve under a slider starts from the drawn fit, not at 10 O."""
+    from types import SimpleNamespace
+
+    from rietx.gui import preview
+
+    class Project(SimpleNamespace):
+        __hash__ = object.__hash__          # the preview's cache is keyed on it
+
+    ref, _ = collapsed
+    base = preview._base(Project(refinement=ref, data=truth, doc=SimpleNamespace(
+        mode="rietveld", two_theta_limits=None)))
+    assert len(orbit_split_of(base.model)[0][O1][0]) == 8

@@ -103,6 +103,14 @@ A second `run_stage` with nothing freed after a collapse returns the same Rwp.
     one atom at occupancy 1 on the mirror, would hold twice the atoms. The cost: an occupancy
     nudged from 0.50 to 0.45 recounts a pair still meant as split.
 
+  *Generality* (the judge's verdicts; its two wording faults and the GUI preview's recount were
+  fixed after it). `SITE_MULTIPLICITY_KEPT`: holds. `refit_stage` and `REFIT_CARRIES`: holds, tier 1.
+  `Refinement._split_now`: weak. It asked for a full atom that collapses and for a message when an
+  occupancy edit changes the count.
+  - Answer: a full atom did not collapse. Started at y = 0.27 and at 0.262 it stops at 0.2563, where
+    its doubled scattering holds it off the mirror, before and after this change. The count is kept
+    whatever the occupancy, as GSAS-II keeps its own. The message now names an occupancy change.
+
   *Gotchas.*
   - The +1.65 at 0.5° is a window step. One peak's 2 % window loses one channel when the refit
     recompiles at the pinned cell, and χ² steps by 1.8 against a threshold of 6.2. With
@@ -119,7 +127,9 @@ A second `run_stage` with nothing freed after a collapse returns the same Rwp.
   - `report/body_misfit.py` compares two refits only with each other. Indexing, extinction and the
     workflow runs have protocols of their own.
   - A series' next pattern, `replay`, a checkout and the CIF writer still count a collapsed site
-    afresh, which is the last task. A joint fit decides its split at each call.
+    afresh, which is the last task. A joint fit decides its split at each call, and its message says
+    so. A fit with a Pawley phase beside Rietveld ones keeps the count and reports no finding, since
+    its closing compile is skipped.
   - A joint fit does not read `Stage.window_slack_deg` and does not say so. No refusal was added.
 
   *Next.* Yue decides the last task, a stored field on the history node. Nothing else is open here.
