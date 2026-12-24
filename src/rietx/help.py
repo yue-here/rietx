@@ -2203,16 +2203,6 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "site becomes Fe3). No position, occupancy or displacement changes."
         ),
     ),
-    "BACKGROUND_ABSORPTION": HelpEntry(
-        title="The background can imitate a refined parameter",
-        description=(
-            "The background is flexible enough to reproduce most of the effect of a "
-            "structural parameter, such as a scale or a displacement parameter. The fit "
-            "can then trade intensity between them, and Rwp still improves. The scales, "
-            "displacement parameters and phase fractions come out biased. Stiffen the "
-            "background, or hold a measured blank fixed."
-        ),
-    ),
     "BACKGROUND_ORDER_AT_CAP": HelpEntry(
         title="Background order stopped at its limit",
         description=(

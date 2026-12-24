@@ -510,12 +510,8 @@ class Identifiability(Base):
     ``background_absorption`` maps each screened structural path to the block
     projection R² of its Jacobian column onto the background column span
     (:func:`~rietx.optimize.statistics.background_absorption`).  **Every**
-    screened pair is here, not only those over
-    ``BACKGROUND_ABSORPTION_GUARD``: a fired/not-fired bit is a verdict, while
-    0.46-against-0.08 is evidence, and the guard's diagnostic already carries
-    the verdict.  The numbers are the *same measurement* the guard decided on,
-    not a second one — so the report's background section and the
-    ``BACKGROUND_ABSORPTION`` diagnostic can never quote different numbers.
+    screened pair is here and no threshold reads one (WP-2005); the report's
+    background section quotes these numbers.
 
     ``top_correlations``, ``soft_modes`` and ``exchangeability`` (WP-1056) are
     the parameter-space evidence measured at the same point, by
@@ -555,10 +551,8 @@ class Identifiability(Base):
     background_absorption: dict[str, float] = Field(default_factory=dict)
     #: The same statistic asked of the component seam's *other* member
     #: (WP-1103): R² of each screened structural column on the span of the
-    #: **declared sharp peaks**.  Evidence only — no threshold fires on it,
-    #: because the 0.25 above was measured for background blocks and nothing
-    #: has measured what separates a healthy declared peak from a parasitic
-    #: one.  ``EXTRA_PEAK_ON_REFLECTION`` carries the verdict this number is
+    #: **declared sharp peaks**.  Evidence only: no threshold fires on it.
+    #: ``EXTRA_PEAK_ON_REFLECTION`` carries the verdict this number is
     #: evidence beside, and it is a *positional* test rather than a
     #: correlational one.
     #:

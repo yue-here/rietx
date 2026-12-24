@@ -421,6 +421,15 @@ fitted number moved.
 ``ROUGHNESS_MIN_DEPRESSION`` and fires only on a correction that ended exactly
 off.
 
+1.28 → 1.29 (WP-2005): ``BACKGROUND_ABSORPTION`` is removed with its 0.25
+(``BACKGROUND_ABSORPTION_GUARD``), and with it the summary's sentence on a
+background that can reproduce a structural parameter and the suggestion
+``decrease_background_flexibility``, which leaves ``ActionKind``.
+``Identifiability.background_absorption`` and
+``BackgroundEvidence.worst_absorption`` keep every number.  A stored report
+that names the kind, or ``collect_better_data``, opens without that
+suggestion.  No fitted number moved.
+
 1.28 → 1.29 (WP-2004, the maintainer's ruling of 2026-12-23): twelve limits
 that chose when the report printed a verdict sentence are removed with the
 sentences.  The numbers they read stay.  ``ExchangeFinding.exchangeable``,

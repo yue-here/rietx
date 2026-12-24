@@ -701,8 +701,6 @@ RENDERINGS = [
      "instrument.zero_shift ~ instrument.geometry.sample_displacement (ρ=+1.000)"),
     (GuardFinding.correlation("a", "b", -0.9912), "a ~ b (ρ=-0.991)"),
     (GuardFinding.at_bound("phases.0.atoms.0.biso"), "phases.0.atoms.0.biso"),
-    (GuardFinding.background_absorption("phases.0.atoms.1.biso", 0.4612),
-     "phases.0.atoms.1.biso (R²=0.46)"),
     (GuardFinding.roughness_absorption(
         "instrument.geometry.surface_roughness.b", 0.9481),
      "instrument.geometry.surface_roughness.b (R²=0.95)"),
@@ -726,8 +724,8 @@ def test_findings_carry_paths_and_a_number_instead_of_prose():
     assert rho.paths == ("a", "b") and rho.value == pytest.approx(-0.9912)
     bound = GuardFinding.at_bound("x")
     assert bound.paths == ("x",) and bound.value is None  # no number to report
-    r2 = GuardFinding.background_absorption("p", 0.46)
-    assert r2.code == "BACKGROUND_ABSORPTION" and r2.value == pytest.approx(0.46)
+    r2 = GuardFinding.roughness_absorption("p", 0.46)
+    assert r2.code == "ROUGHNESS_ABSORPTION" and r2.value == pytest.approx(0.46)
 
 
 def test_diagnostics_keep_their_messages_and_gain_their_paths():

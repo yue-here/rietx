@@ -11162,16 +11162,6 @@ def _guard_diagnostics(guard) -> list[Diagnostic]:
                         "the unmatched-peak report in the FitReport's Layer 0. "
                         "Do not report these peak parameters as measured."),
         ))
-    for finding in guard.background_correlations:
-        msg = str(finding)
-        out.append(Diagnostic(
-            level="warning", code="BACKGROUND_ABSORPTION",
-            where=list(finding.paths), value=finding.value,
-            message=f"The background can reproduce most of {msg}.",
-            suggestion="Stiffen the background (fewer Chebyshev terms, a "
-                       "larger P-spline lambda_smooth, coarser knots), or hold "
-                       "a measured blank additively.",
-        ))
     for finding in guard.roughness_correlations:
         msg = str(finding)
         rough = any("surface_roughness" in p for p in finding.paths)

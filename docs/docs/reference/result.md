@@ -229,7 +229,7 @@ Rwp and the residual differ, because anyone can recompute them from the arrays a
 
 | Field | Is | Reads as |
 |---|---|---|
-| `Identifiability.background_absorption` | dot-path → the block projection R² of that structural column onto the background column span | how much of a parameter the background could imitate; every screened path is listed, including those under the guard threshold, and these are the numbers the [`BACKGROUND_ABSORPTION`](diagnostics-refinement.md#background_absorption) diagnostic decided on |
+| `Identifiability.background_absorption` | dot-path → the block projection R² of that structural column onto the background column span | how much of a parameter the background could imitate; every screened path is listed, with no threshold |
 | `Identifiability.extra_peak_absorption` | the same R², onto the span of the declared sharp peaks | how much of a parameter a declared peak could imitate; evidence only, with no threshold, and empty when no peak is declared or freed |
 | `Identifiability.top_correlations` | the pairs with the largest \|ρ\|, each a `CorrelationPair`, worst first | which two refined parameters moved together |
 | `Identifiability.soft_modes` | the softest directions of the scale-normalised normal matrix, each a `SoftMode` | the same problem where it involves three parameters or more, which no pairwise list can show |

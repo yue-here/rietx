@@ -266,7 +266,6 @@ from .schemas.structure import BANK_SIZE_UNITS, Structure
 from .sequential import _SeriesStream
 from .strategy.refit import _all_at_once, check_staged
 from .strategy.staged import (
-    BACKGROUND_ABSORPTION_GUARD,
     PLAN_PRESETS,
     ROUGHNESS_ABSORPTION_GUARD,
     STRAIN_SEED_PPM,
@@ -603,11 +602,6 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
 #: never filled on this path (strain cone, resolution sign and support, Biso
 #: plausibility, flat directions), and a sixth (roughness absorption) neither.
 GUARD_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
-    "background_correlations": (
-        (PATTERN, FIT), "one pattern's Jacobian rows against its own "
-                          "background columns, scoped pattern.h; the top-level "
-                          "report carries the same findings, as it did before "
-                          "this table"),
     "roughness_correlations": (
         (PATTERN,), "a roughness model is one instrument's, screened on "
                       "that pattern's Jacobian rows as the background is"),
@@ -3838,7 +3832,6 @@ class JointRefinement:
         # pattern 0's by the microstructure block after it
         per_floors: list[set[str]] = []
         per_pattern: list[PatternResult] = []
-        top_bg: list[GuardFinding] = []
         absorption_table: dict[str, float] = {}
         peak_table: dict[str, float] = {}
         joint_unmeasured = _joint_unmeasured_phases(models, mt, stage_results)
@@ -3910,8 +3903,8 @@ class JointRefinement:
                       else np.asarray(outcome.jac)[j0:j1][:, cm])
                 screened = background_absorption(
                     jh, table.free_paths, model.peak_component_prefixes())
-                # every screened pair, kept as evidence beside the verdicts
-                # below (``Identifiability``'s rule), scoped like them
+                # every screened pair, kept as evidence and scoped to its
+                # pattern (``Identifiability``'s rule)
                 absorption_table.update(
                     {f"pattern.{h}.{p}": r2 for p, r2 in screened.items()})
                 # the declared-peak screen on the same rows (WP-2028, #1205's
@@ -3921,18 +3914,10 @@ class JointRefinement:
                     {f"pattern.{h}.{p}": r2 for p, r2 in extra_peak_absorption(
                         jh, table.free_paths,
                         model.peak_component_prefixes()).items()})
-                for path, r2 in sorted(screened.items(), key=lambda kv: -kv[1]):
-                    if r2 > BACKGROUND_ABSORPTION_GUARD:
-                        # ``pattern.h.<path>`` is this surface's own addressing —
-                        # the same prefix ``RefinedParameter.path`` uses for a
-                        # per-pattern parameter — so the finding's paths stay
-                        # resolvable against the result a client is holding.
-                        finding = GuardFinding.background_absorption(
-                            f"pattern.{h}.{path}", r2)
-                        top_bg.append(finding)
-                        diags.extend(_guard_diagnostics(
-                            GuardReport(background_correlations=[finding])))
-                # the roughness twin, per pattern only (GUARD_SCOPES)
+                # the roughness twin, per pattern only (GUARD_SCOPES).
+                # ``pattern.h.<path>`` is this surface's own addressing, the
+                # prefix ``RefinedParameter.path`` uses for a per-pattern
+                # parameter, so the finding's paths resolve on the result
                 rough = [GuardFinding.roughness_absorption(f"pattern.{h}.{path}", r2)
                          for path, r2 in sorted(roughness_absorption(
                              jh, table.free_paths,
@@ -4121,7 +4106,7 @@ class JointRefinement:
         parameters = self._parameters(at_bounds, per_esds, answer_runaway,
                                       outcome.esd_inflation)
         diagnostics = list(opening_diags) + self._top_diagnostics(
-            outcome, correlation_guard, top_bg, at_bounds, models)
+            outcome, correlation_guard, at_bounds, models)
         # which bank determined what, and whether the banks agree (T-5, FIT)
         diagnostics = diagnostics + self._bank_diagnostics(
             models, outcome, weights, per_ycalc, per_ybkg)
@@ -4634,11 +4619,11 @@ class JointRefinement:
                                              weights)
                 + tof_banks.reference_not_highest(models, mt))
 
-    def _top_diagnostics(self, outcome, correlation_guard, bg_scoped,
-                         at_bounds, models) -> list[Diagnostic]:
+    def _top_diagnostics(self, outcome, correlation_guard, at_bounds,
+                         models) -> list[Diagnostic]:
         mt = self.mtable
         free = mt.free_paths
-        report = GuardReport(background_correlations=bg_scoped)
+        report = GuardReport()
         # the specimen's three table-reading guards (GUARD_SCOPES: SPECIMEN),
         # asked of every pattern, since a structural path can be per
         # pattern (WP-1325): one finding per path, a per-pattern one

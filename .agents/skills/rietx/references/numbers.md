@@ -26,7 +26,7 @@ evidence, `parameter_paths` what it frees, and `execution` how it is carried out
   `refine_sample_size_broadening`, `refine_sample_strain_broadening`,
   `refine_axial_asymmetry`, `refine_preferred_orientation`.
 - **advice**, an edit that is yours, with `parameter_paths` empty by design:
-  `add_impurity_phase`, `decrease_background_flexibility`.
+  `add_impurity_phase`.
 - only ever in another action's `alternatives`: `reindex_or_recheck_cell` (a search
   over cells, §7d) and `increase_background_flexibility` (an edit).
 

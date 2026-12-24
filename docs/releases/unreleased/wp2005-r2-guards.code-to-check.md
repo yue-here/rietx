@@ -1,0 +1,4 @@
+- **`BACKGROUND_ABSORPTION` is gone, and the number it read stays** (WP-2005). No fitted number moved.
+  - It warned when the background could reproduce more than 25 % of a structural parameter's effect on the pattern. Read `result.identifiability.background_absorption`, which lists that share for every parameter screened. `report.background.worst_absorption` is the largest.
+  - The suggested action `decrease_background_flexibility` is gone, and so is the summary's sentence that the phase fractions and displacement parameters are biased. A stored report that names the action opens without it.
+  - `rietx.strategy.staged.BACKGROUND_ABSORPTION_GUARD`, `GuardFinding.background_absorption`, `GuardReport.background_correlations`, `rietx.report.too_flexible` and `rietx.report.background_actions` are gone.

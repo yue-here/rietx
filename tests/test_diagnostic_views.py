@@ -81,7 +81,7 @@ def test_the_view_is_looked_up_and_never_stored():
     assert again == d and again.view == d.view
 
 
-@pytest.mark.parametrize("code", ["HIGH_CORRELATION", "BACKGROUND_ABSORPTION",
+@pytest.mark.parametrize("code", ["HIGH_CORRELATION", "HUMP_TOO_NARROW",
                                   "A_CODE_NO_BUILD_RAISES"])
 def test_a_code_with_no_view_reads_none(code):
     assert Diagnostic(level="info", code=code, message="m").view is None

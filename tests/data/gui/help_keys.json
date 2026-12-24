@@ -24,7 +24,6 @@
   "diagnostics:ABSORPTION_MU_R_OUT_OF_RANGE",
   "diagnostics:ADP_NOT_POSITIVE_DEFINITE",
   "diagnostics:ATOM_LABELS_RENAMED",
-  "diagnostics:BACKGROUND_ABSORPTION",
   "diagnostics:BACKGROUND_ORDER_AT_CAP",
   "diagnostics:BACKGROUND_POINTS_HELD",
   "diagnostics:BACKGROUND_POINT_ABOVE_DATA",

@@ -28,7 +28,7 @@ views, in increasing order of how much they actually settle:
 
 Alongside them go the statistics **and the structured diagnostics**, because a
 variant can win panel 3 and still be inadmissible (`STEPHENS_STRAIN_NOT_POSITIVE`,
-`ROUGHNESS_UNCONSTRAINED`, `BACKGROUND_ABSORPTION` …).  See the agent skill
+`ROUGHNESS_UNCONSTRAINED`, `HUMP_TOO_NARROW` …).  See the agent skill
 §7-8 (`docs/skill/rietx/references/diagnostics.md` and `surprises.md`).
 
 The standards mirror the acceptance suites' protocols exactly — same phases,
@@ -649,8 +649,8 @@ def _with_hump(inputs: StandardInputs) -> None:
     across standards that share no 2θ range.  **None of these standards has a
     known hump**, which is what makes this variant informative in the honest
     direction: three free parameters over a background that is already right
-    should buy essentially nothing, and the panel that says so is
-    BACKGROUND_ABSORPTION plus HUMP_TOO_NARROW — not Rwp, which a
+    should buy essentially nothing, and what says so is
+    ``identifiability.background_absorption`` plus HUMP_TOO_NARROW — not Rwp, which a
     free peak can always improve.
 
     The stage is appended rather than merged into ``scale_bkg`` for the reason
@@ -888,7 +888,8 @@ VARIANTS: tuple[Variant, ...] = (
             _with_voigt),
     Variant("pspline", "+ P-spline background",
             "Penalised spline (8° knots) instead of Chebyshev-6. If Rwp improves "
-            "a lot, check BACKGROUND_ABSORPTION before believing it — a "
+            "a lot, read identifiability.background_absorption before "
+            "believing it — a "
             "background flexible enough to imitate peaks biases ADPs up and "
             "scales down while Rwp falls.",
             _with_pspline),
@@ -906,7 +907,8 @@ VARIANTS: tuple[Variant, ...] = (
             "One broad Gaussian (6° FWHM, a third of the way up the range) "
             "added on top of the standard's own background, freed in a late "
             "stage. None of these standards has a known hump, so the expected "
-            "answer is 'buys nothing': read BACKGROUND_ABSORPTION and "
+            "answer is 'buys nothing': read "
+            "identifiability.background_absorption and "
             "HUMP_TOO_NARROW, never Rwp — three free parameters "
             "with an unconstrained position improve Rwp whether or not there "
             "is anything there, which is why the width guard exists.",

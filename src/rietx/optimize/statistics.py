@@ -1003,14 +1003,8 @@ def extra_peak_absorption(jac: np.ndarray, free_paths: list[str],
     intensity, which is the shortcut a caller reaches for when they mean
     "ignore this bit" and declare a component instead of excluding a region.
 
-    Reported and **not thresholded**.  The 0.25 that fires
-    ``BACKGROUND_ABSORPTION`` was measured for background blocks — 0.01-0.03 for
-    a stiff background against 0.46 for a flexible one — and nothing has
-    measured what separates a healthy declared peak from a parasitic one.  A
-    threshold copied across would be a number wearing evidence it does not have,
-    so this ships as a number a reader judges, and the WP records the separation
-    it measured either way (root CLAUDE.md: a new correction ships with a record
-    field, never an Rwp comparison).
+    Reported and **not thresholded**: a number a reader judges, as the
+    background's is.
 
     ``peak_prefixes`` is the same set :func:`background_absorption` excludes, so
     the two statistics partition the declared components between them rather

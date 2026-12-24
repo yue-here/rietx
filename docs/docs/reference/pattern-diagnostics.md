@@ -107,8 +107,8 @@ Measured on an ILL D1B constant-wavelength neutron scan of Co₃O₄ (λ = 2.52 
 Each therefore carries about 3 000 times the weight of a live channel.
 Fitted with those two channels inside the range, a 12-term Chebyshev background is dragged through zero to reach them, and Rwp comes back at 0.087.
 With them excluded, the same refinement gives 0.0074.
-The fit with them in emits fourteen bound hits, a `BACKGROUND_ABSORPTION` for every phase and a `DATA_SUPPORT_LOW`.
-None of those is the cause.
+The fit with them in emits fourteen bound hits and a `DATA_SUPPORT_LOW`.
+Neither is the cause.
 
 :::{warning}
 This check needs the file's own σ column and answers nothing without it.

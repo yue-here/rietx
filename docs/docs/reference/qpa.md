@@ -233,8 +233,8 @@ It then reports a fraction with an ordinary esd, [`PHASE_UNCONSTRAINED`](diagnos
 
 Issue #1213 measured this on rietx's own simulated data.
 The specimen was LaB₆ alone, with a broad LaB₆ component the model lacked, and the model added a cubic perovskite whose lines lie within 0.3 % of LaB₆'s.
-The fit reported the absent perovskite at 17.7 ± 2.2 wt %, with [`BOUND_HIT`](diagnostics-refinement.md#bound_hit) and [`BACKGROUND_ABSORPTION`](diagnostics-refinement.md#background_absorption), and its profile reached an excess of 0.31 with the fit admissible.
-A real CaF₂ phase at 3 nm in the same family draws `BACKGROUND_ABSORPTION` too, and `BOUND_HIT` under the same bounds, so every single-fit rule the issue tested either fired on both or missed the absent phase.
+The fit reported the absent perovskite at 17.7 ± 2.2 wt %, with a [`BOUND_HIT`](diagnostics-refinement.md#bound_hit) and a high `Identifiability.background_absorption`, and its profile reached an excess of 0.31 with the fit admissible.
+A real CaF₂ phase at 3 nm in the same family reads as high, and draws `BOUND_HIT` under the same bounds, so every single-fit rule the issue tested either fired on both or missed the absent phase.
 
 The check that separated them is a rival model.
 Add a broad copy of the phase whose lines coincide (here a second LaB₆ phase with a small size seeded), free its scale and its size, and refit.

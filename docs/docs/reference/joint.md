@@ -466,10 +466,6 @@ A scale held in one pattern is named here and nowhere else while another pattern
 A pattern that sees no phase also holds its own zero shift and profile widths, which reach it only through phase peaks, and one more `PHASE_HELD_IN_PATTERNS` finding names those rows and patterns.
 `PHASE_UNCONSTRAINED` names a phase that no pattern sees, and `PHASE_HELD_IN_PATTERNS` is not raised for a phase held in every pattern.
 
-`BACKGROUND_ABSORPTION` is the one finding on both lists.
-It is raised on its pattern's list and repeated once on `RefinementResult.diagnostics`, where it keeps its `pattern.<h>.` path.
-Each copy is the same finding about one pattern, so count it once.
-
 The rule is written as data.
 `rietx.joint.DIAGNOSTIC_SCOPES` places the output of each function that writes diagnostics, and `rietx.joint.GUARD_SCOPES` each field of a `GuardReport`, each row with its reason.
 Rows marked absent are diagnostics a joint fit does not compute, each with its reason.
