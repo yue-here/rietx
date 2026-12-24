@@ -497,7 +497,9 @@ def build_layer0(result: RefinementResult, *, top_n: int = 15,
         unmatched.append(UnmatchedPeak(
             two_theta=float(tt[i]), height_over_sigma=float(resid_norm[i]),
             kind="unmatched_obs", flank=flank[i]))
-    # calc reflections with no observed intensity: strong negative residual peak
+    # the observed curve below the calculated one at a line.  A line drawn at a
+    # wrong position or width leaves this with its whole intensity there (62 %
+    # of 42 288 such rows, WP-2004's clash table), so it is no missing line
     peaks_neg, _ = find_peaks(-resid_norm, height=min_peak_sigma, distance=5)
     for i in peaks_neg:
         if len(ticks) and np.min(np.abs(ticks - tt[i])) <= match_tol_deg:

@@ -596,7 +596,7 @@ Each was found in a browser, and jsdom cannot see it.
 - **`expected_delta_chi2` is one number per report** (WP-1012): print it once, saying it
   bounds only the misfit inside the gated regions.
 - **The two `unmatched` kinds are opposite diagnoses** (WP-1012): an observed peak with no
-  reflection is an impurity; a calculated peak with no intensity is a mispositioned model.
+  reflection is an impurity; a calculated peak above the observed curve is a mispositioned or misshapen model.
 - **A checkout from the window draws the step it lands on, under the session's lock**
   (WP-2406, `GuiSession.history_checkout`), so no state frame names a head whose curve is
   not ready. `/api/result`'s `fitted` is false where no fit gave the values: the page names

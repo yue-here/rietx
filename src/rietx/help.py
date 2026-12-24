@@ -8508,11 +8508,13 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         ),
     ),
     "UnmatchedPeak.kind": HelpEntry(
-        title="Which side is missing",
+        title="Above or below the calculated curve",
         description=(
             "`unmatched_obs`: an observed peak with no calculated tick within 0.08°. "
-            "`unmatched_calc`: a calculated line with too little observed intensity "
-            "under it."
+            "`unmatched_calc`: a place at a calculated line where the observed curve "
+            "falls below the calculated one. A line drawn at a wrong position or "
+            "width leaves one with its whole intensity there, so it is no sign by "
+            "itself that the line is weak or absent."
         ),
         anchor="reference/report.html#unmatched-peaks",
     ),
