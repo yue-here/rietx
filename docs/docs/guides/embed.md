@@ -65,7 +65,7 @@ The compiled kernels split their work across `min(8, cpu_count)` threads.
 An application that already runs fits in parallel, one per process or one per thread of its own, sets `RIETX_COMPILED_THREADS=1` so the two layers do not compete for the same cores.
 Set it before the first fit: the pool is built once per process.
 
-numpy and SciPy have threads of their own for linear algebra.
+numpy and scipy have threads of their own for linear algebra.
 With OpenBLAS, which their Windows and Linux wheels carry, that is one per logical core.
 On a processor with 16 or more logical cores this can slow a large Pawley fit several times over, because the threads wait on one another.
 Set `OPENBLAS_NUM_THREADS=1` in the environment before Python starts to avoid it.
