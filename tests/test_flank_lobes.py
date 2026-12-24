@@ -132,6 +132,12 @@ def test_a_region_with_no_counts_has_no_local_rwp(tmp_path):
     titles = [ax.get_title() for ax in fig.axes]
     assert any("no counts, " in t.replace("\n", " ") for t in titles), titles
 
+    # a clean fit draws no region and no mark, and its title keys neither
+    clean = report.model_copy(update={"regions": [], "residual_peaks": []})
+    fig = plot_for_vlm(result, clean, path=str(tmp_path / "clean.png"))
+    assert "marks below" not in fig.axes[0].get_title()
+    assert "shaded" not in fig.axes[0].get_title()
+
 
 def test_a_line_on_a_stronger_misfits_shoulder_keeps_its_region():
     """WP-2004: such a line is not in the peak list, since the residual beside
@@ -459,18 +465,13 @@ def test_a_saved_report_with_the_old_list_still_opens():
 
     structure, ins, data = _truth()
     dumped = _report_for(structure, ins, data).model_dump(mode="json")
-    for key in ("residual_peaks", "tof_residual_peaks"):
-        dumped.pop(key)
+    dumped.pop("residual_peaks")
     dumped["unmatched"] = [
         {"two_theta": 30.1, "kind": "unmatched_obs", "height_over_sigma": 8.0},
         {"two_theta": 37.4, "kind": "unmatched_calc", "height_over_sigma": 11.0}]
-    dumped["tof_unmatched"] = [{"tof": 9000.0, "kind": "unmatched_calc",
-                                "height_over_sigma": 6.0, "match_tol_us": 4.0}]
     report = FitReport.model_validate(dumped)
     assert [(p.two_theta, p.height_over_sigma, p.phase)
             for p in report.residual_peaks] == [(37.4, -11.0, None), (30.1, 8.0, None)]
-    assert [(p.tof, p.height_over_sigma) for p in report.tof_residual_peaks] == [
-        (9000.0, -6.0)]
     with pytest.raises(AttributeError, match="residual_peaks"):
         report.unmatched
     assert report.for_stage("s").n_positive_residual_peaks == 1

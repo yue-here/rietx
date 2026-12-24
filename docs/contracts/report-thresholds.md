@@ -553,7 +553,8 @@ Also in 1.37 (Mike's ruling on issue #2584, 2026-12-24): a time-of-flight bank's
 (``TOFResidualPeak``), a list of the same form.  ``kind`` and ``match_tol_us``
 go, and no match radius is read on a bank.  A row stands 5 clear on both its
 sides, as a scan's does.  A report built from the result alone lists the peaks
-too, with ``reflection_tof`` and the offset ``None``.
+too, with ``reflection_tof`` and the offset ``None``.  No release wrote the old
+key, so a report a development build stored with it is refused.
 
 Also in 1.37 (WP-2004): ``Region.local_rwp`` and ``TOFRegion.local_rwp`` are
 ``None`` where every count in the region is zero.  They read 0.0, a perfect

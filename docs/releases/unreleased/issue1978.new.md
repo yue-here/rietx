@@ -5,3 +5,4 @@
   `summary()` names the worst regions in µs, and `plot_for_vlm` shades them and marks the residual peaks above the calculated curve.
   `build_report(result)`, without the compiled model, lists the residual peaks with no distance and cuts no regions, and says so in `abstained_reason`.
   Both fields are new and default to empty, so a report saved before them still loads.
+  The list takes the scan's form by Mike's ruling on #2584.

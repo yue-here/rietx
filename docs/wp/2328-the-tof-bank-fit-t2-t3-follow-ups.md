@@ -352,15 +352,14 @@ pull `alpha1` down.
       its own audit row, comparing gaps of 10, 20 and 40 channels. Ruled by Mike on PR #2253,
       2026-12-23. On a fine grid a region can be narrower than the line in it today.
 - [ ] The GUI's Report tab reads a bank's regions and peaks. `gui/src/next/Report.svelte` reads
-      `regions` and `unmatched`, which stay empty on a bank. The tab would show the summary's
-      count with no rows under it. Read `tof_regions` and `tof_unmatched` in µs. A row's click
+      `regions` and `residual_peaks`, which stay empty on a bank. The tab would show the summary's
+      count with no rows under it. Read `tof_regions` and `tof_residual_peaks` in µs. A row's click
       frames the window on the graph, so it needs the graph's axis in µs too. How it looks is
       Yue's (`docs/rulings.md` § Triggers, visual questions).
 - [ ] What PR #2253's review left. `_drawn_lines` evaluates every reflection's whole profile,
       those outside the range included: 3.6 s for 9275 reflections, against 1.2 s for one
-      evaluation of the pattern, on every `report()`. And two places print a census that never
-      ran as zero: `summary(report=build_report(result))` and `plot_for_vlm(result)` with no
-      report.
+      evaluation of the pattern, on every `report()` (#2583). *(The other half, #2584, landed
+      2026-12-24: a report built from the result alone lists its peaks. WP-2004's log.)*
 - [ ] What PR #2237's review left, both on the TOPAS reader and both silent. A `for xdds` loop
       hides the range of a dataset it cannot reach, so a law is not checked there. An end written
       `start_X = Xm;: 1000` reads as no end, where TOPAS printed 1000. *Open with Mike:* what to

@@ -942,24 +942,19 @@ _REMOVED_KINDS = frozenset({"add_impurity_phase",
 
 def _residual_peaks_from_unmatched(value: Any) -> Any:
     """``value`` with the rows a report before thresholds 1.37 stored under
-    ``unmatched`` and ``tof_unmatched`` read as residual peaks: the sign goes
-    on the height, where ``kind`` carried it, ``match_tol_us`` goes, and the
-    rows are ordered as the list is."""
-    if not isinstance(value, dict):
+    ``unmatched`` read as residual peaks: the sign goes on the height, where
+    ``kind`` carried it, and the rows are ordered as the list is."""
+    if not isinstance(value, dict) or "unmatched" not in value:
         return value
     value = dict(value)
-    for old, new in (("unmatched", "residual_peaks"),
-                     ("tof_unmatched", "tof_residual_peaks")):
-        rows = value.pop(old, None)
-        if rows is None or new in value:
-            continue
-        peaks = []
-        for row in rows:
-            row = {k: v for k, v in row.items() if k != "match_tol_us"}
-            if row.pop("kind", None) == "unmatched_calc":
-                row["height_over_sigma"] = -row["height_over_sigma"]
-            peaks.append(row)
-        value[new] = sorted(peaks, key=lambda p: -abs(p["height_over_sigma"]))
+    peaks = []
+    for row in value.pop("unmatched") or []:
+        row = dict(row)
+        if row.pop("kind", None) == "unmatched_calc":
+            row["height_over_sigma"] = -row["height_over_sigma"]
+        peaks.append(row)
+    value.setdefault("residual_peaks", sorted(
+        peaks, key=lambda p: -abs(p["height_over_sigma"])))
     return value
 
 

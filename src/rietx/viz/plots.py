@@ -1724,11 +1724,14 @@ def plot_for_vlm(result: RefinementResult, report=None, *, n_regions: int = 4,
             ax.axvline(at, ymax=0.04, color=hue["unmatched"], lw=0.9)
         s = result.statistics
         if annotate:
-            # a bank's report built from the result alone cuts no region (#2584)
-            shaded = "shaded = worst regions, " if regions else ""
+            # the key names what is drawn: a bank's report built from the
+            # result alone cuts no region (#2584), a clean fit marks no peak
+            key = ", ".join(text for text, drawn in (
+                ("shaded = worst regions", regions),
+                ("marks below = residual peaks above the curve", peaks)) if drawn)
             heads.append(ax.set_title(
-                f"{result.mode}: Rwp={s.rwp:.4f}, GoF={s.gof:.2f}; "
-                f"{shaded}marks below = residual peaks above the curve"))
+                f"{result.mode}: Rwp={s.rwp:.4f}, GoF={s.gof:.2f}"
+                + (f"; {key}" if key else "")))
         ax.set_ylabel("intensity")
         _legend(ax)             # the title is set by now, or absent
         # the panel's name in rietx.help.DIAGNOSTIC_VIEWS, which a diagnostic's
