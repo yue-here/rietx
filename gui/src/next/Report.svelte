@@ -317,7 +317,7 @@
             <tr onclick={() => frame(r.two_theta_lo, r.two_theta_hi)}>
               <td><button class="pick mono" title="Frame this window on the pattern">{range(r.two_theta_lo, r.two_theta_hi)}</button></td>
               <td class="num mono">{(num(r.chi2_share) * 100).toFixed(1)} %</td>
-              <td class="num mono">{(num(r.local_rwp) * 100).toFixed(1)} %</td>
+              <td class="num mono">{r.local_rwp === null ? "—" : `${(num(r.local_rwp) * 100).toFixed(1)} %`}</td>
               <td class="num mono">{num(r.max_abs_delta_over_sigma).toFixed(0)}</td>
               <td class="num mono">{r.n_reflections}</td>
             </tr>

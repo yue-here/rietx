@@ -524,8 +524,8 @@ beside unmatched peaks.  A stored report that names a removed kind opens
 without it.  On a scan a residual peak must also stand ``LAYER0_PEAK_SIGMA``
 (5) above the residual on both its sides, where height above zero was enough,
 and the regions are cut around every residual maximum over 5, as before.  The
-5 did not move.  A bank's list, the satellite search and the indexing validation's
-count keep height alone.
+5 did not move.  The satellite search and the indexing validation's count keep
+height alone.  A time-of-flight bank's list did too until its part of 1.37 below.
 
 1.36 → 1.37 (WP-2004): ``StrainAnalysis.detected`` is removed, with the three
 limits it read: ``STRAIN_MIN_R2`` (0.5), ``STRAIN_MIN_ANISOTROPY`` (1.3) and
@@ -537,7 +537,7 @@ opens without the field.
 
 Also in 1.37 (settled by Claude at the maintainer's word of 2026-12-24):
 ``FitReport.unmatched`` (``UnmatchedPeak``) becomes ``residual_peaks``
-(``ResidualPeak``).  A time-of-flight bank's ``tof_unmatched`` stays as it was.  The
+(``ResidualPeak``).  The
 list holds every residual peak of either sign, largest first, where it held
 the positive ones with no tick within 0.08° and the troughs within 0.08° of
 one.  ``height_over_sigma`` is signed, so ``kind`` goes.  Each row names its
@@ -547,6 +547,17 @@ nearest reflection and the distance in that reflection's drawn FWHM.
 ``n_negative_residual_peaks``.  A stored report opens with its old rows,
 signed by their kind and with no reflection named; a stored rung's two counts
 read ``None``, since they counted by the old rule.
+
+Also in 1.37 (Mike's ruling on issue #2584, 2026-12-24): a time-of-flight bank's
+``tof_unmatched`` (``TOFUnmatchedPeak``) becomes ``tof_residual_peaks``
+(``TOFResidualPeak``), a list of the same form.  ``kind`` and ``match_tol_us``
+go, and no match radius is read on a bank.  A row stands 5 clear on both its
+sides, as a scan's does.  A report built from the result alone lists the peaks
+too, with ``reflection_tof`` and the offset ``None``.
+
+Also in 1.37 (WP-2004): ``Region.local_rwp`` and ``TOFRegion.local_rwp`` are
+``None`` where every count in the region is zero.  They read 0.0, a perfect
+fit.  An older build refuses a report holding the ``None``.
 
 Also in 1.37: ``PAWLEY_OVERLAP_UNRESOLVED`` is removed with
 ``rietx.refine.PAWLEY_UNRESOLVED_REL`` (0.3), the relative esd above which it
