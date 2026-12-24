@@ -671,6 +671,23 @@ land alone before the transform exists.
 
 ## Handover log
 
+- **2026-12-24** (C-f, PR #2224, review round; still a draft until WP-1918's I-c). A supercell's
+  magCIF now names the parent setting its child transform is stated in. A parent typed as a bare
+  `P 4/n m m` was written bare, beside a transform in origin choice 1, and a program that takes the
+  bare symbol as choice 2 puts atoms off the parent's orbit.
+  - Done:
+    - `magnetic_supercell` records the setting it used (`P 4/n m m:1`) for a bare symbol with two
+      settings. A symbol with one setting, or one that names its setting, is kept as typed. A
+      project saved before this holds the bare symbol and still writes it bare.
+    - A k component with a trailing newline, or with a digit outside ASCII, is refused like any
+      other that is not a number. Before, the first split the loop row and the second wrote a file
+      gemmi cannot open.
+  - Measured, on synthetic parents read back with gemmi's operations: with the bare symbol taken as
+    choice 2, 24 of 36 child atoms are off the orbit for `P 4/n m m` at k = (0, 0, ½), 16 of 20 for
+    `P n n n` at (½, 0, 0), and 172 of 200 for `F d -3 m` at k = 0. With the setting written, none
+    is off for `P 4/n m m`.
+  - Next: unchanged, I-c first. What I-c needs from this writer is in the PR body.
+
 - **2026-12-24** (ghostshift runner, #2582 only, PR #2611). A FullProf file written from a fit
   does not hold the fitted background. It holds two points at height 10 that FullProf does not
   refine, and until now only the GUI's export window said so. The writer now tells a Python caller
