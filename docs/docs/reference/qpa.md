@@ -56,7 +56,7 @@ for row in result.qpa.phases:
 | `PhaseQuantity.molar_mass` | one formula unit's mass, in g/mol |
 | `PhaseQuantity.element_counts` | atoms per unit cell by element symbol, at the refined occupancies |
 | `PhaseQuantity.support_sigma` | how many esds from zero the phase's scale is, the number `PHASE_UNCONSTRAINED` decides on (on a joint fit, in this row's pattern, and the finding reads the largest) |
-| `PhaseQuantity.conditional_on` | the phase's paths the answer held at a handed-in value or left on a bound, its own scale included |
+| `PhaseQuantity.conditional_on` | the phase's paths the last stage held or left on a bound, and its own scale where that stage did not refine it |
 | `PhaseQuantity.cell_mass_calibration` | for a phase holding extracted intensities, the record of the calibration its cell mass came from; `None` where the cell mass is summed from the atoms |
 | `PhaseQuantity.particle_radius_um` | the particle radius you supplied, in µm, when the correction ran |
 | `PhaseQuantity.mu_cm` | the phase's linear attenuation coefficient µ, in cm⁻¹ |
@@ -72,9 +72,11 @@ On a joint fit each `PatternResult.qpa` row carries the reading in its own patte
 The joint `PHASE_UNCONSTRAINED` decides on the largest of those readings over the patterns, so a phase plain in one pattern and absent from another has a low `support_sigma` in one row while no finding fires.
 `PhaseQuantity.conditional_on` lists the phase's paths that the answer stage held (`StageResult.held`) and the phase's paths at a [`BOUND_HIT`](diagnostics-refinement.md#bound_hit).
 A width on its zero floor ([`FLOOR_HIT`](diagnostics-refinement.md#floor_hit)) is not listed, because zero width is the correction off.
-It also lists the phase's own `phases.N.scale` wherever the answer did not refine it, whether you held it, set `vary=False` or ran a plan that never freed it.
-A scale tied to a refined one is measured, so it is not listed.
-The fraction beside such a scale is computed from the value you gave, and the other phases' fractions follow it, because all of them sum to one.
+It also lists the phase's own scale wherever the answer did not refine it, whether you held it, set `vary=False` or ran a plan that never freed it.
+The fraction beside such a scale is computed from the value you gave, or from an earlier stage's where the plan turned the scale off again.
+The other phases' fractions follow it, because all of them sum to one.
+A scale tied to a refined one is not listed, because the fit moved it.
+The ratio in the tie is still yours, so two phases whose scales are tied to each other have the fractions that ratio gives.
 No esd in the table carries an error for that value.
 On simulated LaB₆ and silicon, silicon reads 88.1 ± 0.1 wt% with its scale refined and 78.8 ± 0.6 wt% with its scale held at half the true value.
 `PhaseQuantity.support_sigma` on such a row reads the scale the data would give, so it can be high while the value you gave is wrong.

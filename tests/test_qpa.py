@@ -1571,6 +1571,21 @@ def test_a_scale_on_its_bound_is_listed_and_a_lone_phases_scale_is_not():
     assert row.weight_fraction == 1.0 and row.conditional_on == []
 
 
+def test_a_variable_on_its_bound_is_followed_to_the_scale_it_drives():
+    """``BOUND_HIT`` names the variable alone; the row names the scale."""
+    data, s, ins = _i1213_case("real weak")
+    top = 1.2 * 0.4 * s.phases[1].scale.value
+    ref = Refinement(s, ins)
+    ref.add_variable("S", 0.4 * s.phases[1].scale.value, min=0.0, max=top)
+    ref.tie("phases.1.scale", "vars.S")
+    plan = _i1213_plan()
+    plan.stages[0].turn_on.append("vars.S")
+    result = ref.fit(data, plan=plan, telemetry=False)
+    assert "vars.S" in {p for d in result.diagnostics if d.code == "BOUND_HIT"
+                        for p in d.where}
+    assert [q.conditional_on for q in result.qpa.phases] == [[], ["phases.1.scale"]]
+
+
 def test_the_table_calls_no_absent_fraction_conditional():
     """A phase with no line in range has no fraction, and its own line says why;
     the paths the stage held of it stay on the row."""

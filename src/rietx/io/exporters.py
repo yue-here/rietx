@@ -409,8 +409,8 @@ def _qpa_caveats(qpa: QuantitativePhaseAnalysis) -> list[str]:
         # bound, so the support is quoted there by its field name, never as
         # that value's distance from zero
         lines.append(
-            "Fractions conditional on paths held at a handed-in value or on a "
-            "bound at the answer, so not measured there: "
+            "Fractions conditional on paths the last stage did not refine or "
+            "left on a bound, so not measured there: "
             + "; ".join(f"{q.name} ({', '.join(q.conditional_on)}"
                         + ("" if q.support_sigma is None else
                            f"; support_sigma={q.support_sigma:.2g}"

@@ -14287,7 +14287,7 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
             len(structure.phases),
             composed=_composed_phases(len(structure.phases),
                                       unmeasured_now | structure_free),
-            moving=set(table.moving_paths))
+            moving=set(table.moving_paths), reach=table.column_reach())
             if guard is not None or stage_results else None)
         qpa, qpa_diagnostics = _quantify_phases(
             table, theta, stderr_internal, correlation, structure, values, model,
@@ -16665,6 +16665,7 @@ def _phase_conditions(stage_results: list[StageResult] | None,
                       bound: Iterable[str], n_phases: int, *,
                       composed: Collection[int] = (),
                       moving: Collection[str] = (),
+                      reach: Mapping[str, Iterable[str]] | None = None,
                       hist: int | None = None,
                       where_of: Callable[[str], str] | None = None,
                       ) -> list[list[str]]:
@@ -16684,10 +16685,14 @@ def _phase_conditions(stage_results: list[StageResult] | None,
     **The scale is asked of** ``moving`` **(the table's ``moving_paths``), never
     of a hold or a flag**, so a user's hold, ``vary=False`` and a plan that never
     freed it read alike, and a scale tied to a refined one, directly or through a
-    variable, is measured and not listed.  It is listed only for a phase in
+    variable, is not listed: the fit moved it, and the tie's factor is the
+    caller's declaration.  It is listed only for a phase in
     ``composed`` (:func:`_composed_phases`): a scale the *package* held leaves its
     phase no fraction (WP-1958), a Pawley phase has none, and a lone phase's is
-    100 % whatever its scale.
+    100 % whatever its scale.  A bound path is followed through ``reach``
+    (:meth:`~rietx.params.vector.ParameterTable.column_reach`), so a variable on
+    its limit names the phases it drives, and a scale it drives by the scale's
+    own path.
 
     ``hist`` is the histogram a joint fit's record is read for (a scoped
     ``pattern.h.…`` path counts for ``h`` only, a bare one for every histogram),
@@ -16706,13 +16711,15 @@ def _phase_conditions(stage_results: list[StageResult] | None,
             m = _SCALE_PATH.match(name)
             if m and int(m.group(1)) not in scales:
                 continue
+            # a scale is listed as itself, whichever column drives it
+            shown = name if m else column
             parts = name.split(".")
             try:
                 ip = int(parts[parts.index("phases") + 1])
             except (IndexError, ValueError):
                 continue
             if 0 <= ip < n_phases:
-                bare = column
+                bare = shown
                 if bare.startswith("pattern."):
                     bare = bare[len("pattern."):].partition(".")[2]
                 out[ip].add(where_of(bare) if where_of else bare)
@@ -16722,7 +16729,7 @@ def _phase_conditions(stage_results: list[StageResult] | None,
         for path in sr.held:
             add(path, (path, *sr.held_reach.get(path, ())))
     for path in bound:
-        add(path, (path,), composed)
+        add(path, (path, *(reach or {}).get(path, ())), composed)
     for ip in composed:
         path = f"phases.{ip}.scale"
         if path not in moving:

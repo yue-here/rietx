@@ -3900,7 +3900,8 @@ class JointRefinement:
                                     for q in f.paths],
                     len(struct.phases),
                     composed=_composed_phases(len(struct.phases), joint_unmeasured[h]),
-                    moving=set(table.moving_paths), hist=h,
+                    moving=set(table.moving_paths),
+                    reach=_joint_column_reach(mt), hist=h,
                     where_of=lambda p, h=h: mt._canonical(h, p)))
                 if model.mode == "rietveld" else (None, []))
 
