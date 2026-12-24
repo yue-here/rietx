@@ -243,3 +243,91 @@ def test_the_one_atom_reading_is_offered_only_where_it_fits():
     assert [d.where for d in found] == [[f"phases.0.atoms.{O1}"]]
     assert "occupancy 2" not in found[0].suggestion
     assert "8 atoms per cell" in found[0].suggestion
+
+
+# ---------------------------------------------------------------------------
+# WP-2418: the count holds between the calls on one Refinement
+# ---------------------------------------------------------------------------
+def _rwp(res):
+    return res.statistics.rwp
+
+
+@pytest.fixture
+def collapsed(truth):
+    ref, res = _split_pair_fit(truth, [ALL])
+    assert abs(ref.structure.phases[0].atoms[O1].y.value - 0.25) < 5e-5
+    return ref, res
+
+
+def test_a_stage_after_a_collapse_starts_at_the_fits_answer(truth, collapsed):
+    """The WP's acceptance: a second stage that frees nothing returns the Rwp.
+
+    Before, the pair was read as one half-occupied atom on the mirror: 10 O per
+    cell in place of 12, and an Rwp of 0.175 in place of 7e-10.
+    """
+    ref, res = collapsed
+    again = ref.run_stage(truth, rx.Stage("again", []), telemetry=False,
+                          window_area_tol=CLOSING_WINDOW_TOL)
+    assert _fitted_oxygen(ref) == pytest.approx(12.0)
+    assert _rwp(again) == pytest.approx(_rwp(res), abs=1e-8)
+    # a second fit, and a stage after that one, keep it as well
+    refit = ref.fit(truth, plan=rx.RefinementPlan(
+        stages=[ALL], closing_window_tol=CLOSING_WINDOW_TOL), telemetry=False)
+    assert _fitted_oxygen(ref) == pytest.approx(12.0)
+    assert _rwp(refit) < 1e-6
+
+
+def test_what_reads_the_fitted_model_reads_its_count(truth, collapsed):
+    ref, res = collapsed
+    np.testing.assert_array_equal(ref.predict(GRID), np.asarray(res.y_calc))
+    assert _rwp(ref.evaluate(truth)) == pytest.approx(_rwp(res), abs=1e-12)
+    *_, model = ref._probe_state(ref._probe_table("rietveld"), truth,
+                                 "rietveld", None)
+    assert len(orbit_split_of(model)[0][O1][0]) == 8
+
+
+@pytest.mark.parametrize("path", ["phases.0.atoms.2.biso",
+                                  "phases.0.atoms.2.dof.1"])
+def test_an_interval_after_a_collapse_has_two_ends(truth, path):
+    """The reviewer's case (WP-2354): no refit came back to the fit's χ², so
+    both sides stopped on ``"error"``.  The second path is the coordinate off
+    the mirror itself, which each refit pins at another value."""
+    y = np.asarray(truth.intensity)
+    noisy = rx.PatternData(
+        two_theta=GRID.tolist(),
+        intensity=np.random.default_rng(3).poisson(y).astype(float).tolist())
+    ref, res = _split_pair_fit(noisy, [ALL])
+    assert _fitted_oxygen(ref) == pytest.approx(12.0)
+    if path not in {p.path for p in res.parameters if p.stderr}:
+        pytest.skip(f"{path} has no esd in this fit")
+    iv = ref.profile_interval(noisy, path)
+    assert (iv.lower_stop, iv.upper_stop) == ("threshold", "threshold")
+    assert iv.lower < iv.value < iv.upper
+
+
+def test_the_callers_statement_of_a_site_is_read_afresh(truth, collapsed):
+    """The suggestion's own remedy: one atom on the mirror at occupancy 1.
+
+    Kept at the fitted eight positions it would hold 8 O there.
+    """
+    ref, _ = collapsed
+    ref.set_values({f"phases.0.atoms.{O1}.occ": 1.0})
+    assert [len(r) for r, _ in ref._split_now()[0]][O1] == 4
+    ref.evaluate(truth)
+    model = ref._evaluated(truth, None, None)._model
+    assert len(orbit_split_of(model)[0][O1][0]) == 4
+
+
+def test_an_edit_and_a_checkout_decide_the_split_again(truth):
+    ref = rx.Refinement(rx.Structure(phases=[_toy(0.27, occ=0.5, free=True)]),
+                        _instrument())
+    ref.fit(truth, plan=rx.RefinementPlan(
+        stages=[ALL], closing_window_tol=CLOSING_WINDOW_TOL), telemetry=False)
+    assert ref._answer_split is not None
+    twin = ref.branch()
+    assert len(twin._split_now()[0][O1][0]) == 8
+    ref.edit(structure=ref.structure.model_copy(deep=True))
+    assert ref._answer_split is None
+    assert len(ref._split_now()[0][O1][0]) == 4
+    twin.checkout(twin.history.head)
+    assert len(twin._split_now()[0][O1][0]) == 4
