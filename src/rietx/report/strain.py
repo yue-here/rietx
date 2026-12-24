@@ -383,10 +383,18 @@ def _solve(drawn: _Drawn, amp: np.ndarray, par: np.ndarray, low: np.ndarray,
     floor = 1e-12 * float(drawn.target @ drawn.target)
     for _ in range(_MAX_STEPS):
         jtj, jtr = drawn.normal(planes, x[:ng], jac_of(x[ng:]), resid)
+        # a peak past the end of the pattern reaches it by the last of its
+        # tail, and as that peak narrows its column's square underflows.  The
+        # step solve divides by it, so such a column is made exactly zero,
+        # which the solve steps by zero
+        gone = np.diag(jtj) < np.finfo(np.float64).tiny / np.finfo(np.float64).eps
+        jtj[gone], jtj[:, gone], jtr[gone] = 0.0, 0.0, 0.0
         while True:
             step, side, _ = lm._trial_step(jtj, jtr, damp, x, low, high, rows,
                                            n_rows=len(resid), scale=None, check=None)
             gain = float(2.0 * jtr @ step - step @ jtj @ step)
+            if not np.isfinite(gain):   # no damping mends it: not a minimum
+                return _Widths(width_of(x[ng:]), x[:ng], x[ng:], chi2, False)
             if gain <= _GAIN_TOL * chi2 / len(resid) + floor:
                 return _Widths(width_of(x[ng:]), x[:ng], x[ng:], chi2, True)
             trial = lm._landed(step, side, x, low, high)

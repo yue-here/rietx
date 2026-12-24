@@ -440,3 +440,59 @@ def test_a_joint_fit_answers_for_each_patterns_own_y():
     ref.fit([data, data], plan=_plan((["phases.*.scale", f"pattern.1.{Y}"], []),
                                      (["phases.*.cell.*"], [f"pattern.1.{Y}"])))
     assert [ref.report(h).strain[0].instrument_y_refined for h in range(2)] == [False, True]
+
+
+# ---------------------------------------------------------------------------
+# the solve ends whatever its columns hold
+# ---------------------------------------------------------------------------
+
+
+class _TwoPeaks:
+    """What ``_solve`` asks of a pattern: two peaks a parameter apiece wide.
+
+    The second peak's columns are ``faint`` times the first's, as those of a
+    peak past the end of the pattern are.
+    """
+
+    n_group = 2
+    target = np.array([1.0, 2.0, 0.0, 0.0])
+
+    def __init__(self, faint: float):
+        self.columns = np.diag([1.0, faint, 1.0, faint])
+        self.width = np.zeros(2)
+
+    def planes(self, width):
+        self.width = width
+        return np.zeros((2, 4)), np.zeros((2, 4))
+
+    def residual(self, omega, amp):
+        return self.target - self.columns @ np.concatenate([amp, self.width])
+
+    def normal(self, planes, amp, jac, resid):
+        return self.columns.T @ self.columns, self.columns.T @ resid
+
+
+def _solve_two_peaks(faint: float):
+    return strain_mod._solve(
+        _TwoPeaks(faint), np.zeros(2), np.ones(2), np.zeros(2), lambda p: p, lambda p: None)
+
+
+@pytest.mark.parametrize("faint", [1e-20, 1e-100, 1e-155, 1e-160, 0.0])
+def test_a_peak_whose_column_underflows_does_not_stop_the_solve(faint):
+    """A held-profile fit of acridine put a peak past the end of the pattern,
+    and the squares of its columns fell to 1e-310.  Equilibration divided by
+    them, the step was NaN, and the report never returned."""
+    got = _solve_two_peaks(faint)
+    assert got.settled
+    assert got.amp[0] == pytest.approx(1.0, abs=0.01)     # the first damped step
+    assert np.isfinite(got.amp).all() and np.isfinite(got.par).all()
+
+
+def test_a_step_that_is_not_a_number_ends_the_solve_unsettled(monkeypatch):
+    """No damping mends one, so the solve says it reached no minimum."""
+    monkeypatch.setattr(
+        strain_mod.lm, "_trial_step",
+        lambda jtj, jtr, damp, x, *a, **k: (np.full(len(x), np.nan), np.zeros(len(x)), []))
+    got = _solve_two_peaks(1.0)
+    assert not got.settled
+    assert np.isfinite(got.amp).all()
