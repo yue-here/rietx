@@ -9183,10 +9183,11 @@ class Refinement:
         asks, since a move wants the values alone.  ``data`` serves a tree that
         holds no fitted pattern: without one a doubtful count stays due.
         """
-        if not isinstance(self._answer_split, str):
+        moved_to = self._answer_split       # read once: two windows may ask
+        if not isinstance(moved_to, str):
             return
         tree = self._require_history()
-        step = tree[self._answer_split]
+        step = tree[moved_to]
         while step.metrics.statistics is None:
             if step.parent is None or step.action.kind in NEW_MODEL_KINDS:
                 self._answer_split = None
