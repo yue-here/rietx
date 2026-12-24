@@ -38,6 +38,14 @@ tier did catch defects in authors' own runs and, after merging, in the nightly.
 5. Scale the checking agents to the risk of the change. The blind check is part of the
    decision funnel, so it goes to the maintainer.
 
+### Inherited
+
+- **2026-12-24, from the issue triage: #2588, a pointer.**
+  `test_a_proposal_waits_for_a_running_fit_and_then_asks[auto]` (`tests/test_gui_agent_modes.py`)
+  fails when the proposal arrives after 0.3 s. Reproduced at `0b6208092` with the issue's 0.5 s
+  delay. Another shift is fixing it (its claim is `browser-flakes-and-nightly-dist`), and the issue
+  holds a suggested fix. Nothing to do here once that merges.
+
 ## Tasks
 
 - [x] Record the practice (`docs/practice.md` § Merging and testing at agent volume)
