@@ -1,6 +1,6 @@
 # WP-2018 — The clash table: actions that read or move the same parameter, measured both ways
 
-Milestone: generality · Status: 🔄 2026-12-24 — the corundum seed row restated after a red nightly (PR #2459); follow-ups #2264 (`b6db23ca5`) and #2273 (`c371c4774`) merged: owed groups (4) text and one test, (5) the March-Dollase floor and the ΔBIC half of (6) (Q14) are on `main`; PRs #2268-#2271, which carry groups (1), (2), (3) and the Q6 half of (6), are merged; every live pair has a verdict, C35 and the ramp halves of C3 and C18 included, and `compare_freed` and the rigid-body check charge a held column (PR #2523); the WP is complete but for the bound beside an active row (#2507) and Mike's answer on the distortion block test (#1075)
+Milestone: generality · Status: 🔄 2026-12-24 — the corundum seed row restated after a red nightly (PR #2459); follow-ups #2264 (`b6db23ca5`) and #2273 (`c371c4774`) merged: owed groups (4) text and one test, (5) the March-Dollase floor and the ΔBIC half of (6) (Q14) are on `main`; PRs #2268-#2271, which carry groups (1), (2), (3) and the Q6 half of (6), are merged; every live pair has a verdict, C35 and the ramp halves of C3 and C18 included, and `compare_freed` and the rigid-body check charge a held column (PR #2523); the bound beside an active row (#2507) is built; the WP is complete but for Mike's answer on the distortion block test (#1075)
 Track: The audits
 Depends on: —
 Priority: P3 2026-10-20 — split from WP-2002 by the maintainer; 38 candidate pairs found and none measured, and one past clash (WP-1320) changed a design
@@ -64,6 +64,25 @@ measuring, and drop a pair one of these changes dissolved, saying why.
   multipliers together and read the bound's own. Report `at_bound=None` where more limits meet than
   there are columns. `profile_interval` takes the side from the finding's limit, since the sign of
   the residual cosine can point the other way. Issue #2507 stays open until it is built.
+  *Built 2026-12-24.* `lm._limits_holding` solves the multipliers of the limits and the rows
+  together, wherever a row on its face reaches a column on its limit. A limit that carries load in
+  every split of the gradient holds, one that carries none in any split does not, and one that
+  differs between splits reads `at_bound=None`. A row the limits already imply is left out, so X and
+  Y on their floors keep their own flags. The rows' share is taken out of
+  `LSQOutcome.residual_cosine`, so the sign of a `BOUND_HIT`'s `value` is the finding's limit, and
+  `profile_interval` reads the side from it with no new field on `Diagnostic`.
+  *Measured* (Windows, `[dev]`). The issue's 3000 random problems: 119 missed before, 0 after, and
+  none reported that does not hold. The issue's site: the three seeds that read `False` read `True`.
+  The acceptance, tutorial and example fits made 2830 solves, 386 with a held limit, and 15 changed
+  their active set. None went from `False` to `True`. Eleven went from `True` to `False`, all a phase's
+  `gauss_strain` or `gauss_size` on 0 beside a Γ_G² row, where the row carries the whole load. Four
+  became undetermined: `profile.x` in the series guide and tutorial 05, and `profile.w` twice in the
+  acridine test. *On finished results* (128, from the five files that hold 14 of the 15), no row's `at_bound`
+  changed, because `CONSTRAINT_ACTIVE` names those widths. Eleven `FLOOR_HIT` warnings that repeated
+  it are gone.
+  *Not fixed:* `profile_interval` finds no far end for a species in such a three-way tie. A probe
+  starts with the other two where the fit left them, so the tied one starts below its floor, and the
+  refit refuses it (`upper_stop="error"`).
 - **2026-12-23, on PR #2523: the rigid-body check counts the parameters that were held.** Its
   Hamilton test takes that count in the number of parameters added and in its denominator, so
   `RIGID_BODY_MISFIT` can fire where it did not. No case in the test suite does. The PR's own entry
