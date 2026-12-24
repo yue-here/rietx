@@ -68,7 +68,11 @@ from .model.forward import (
     recorded_window_tol,
     window_loss,
 )
-from .model.microstructure import floored_paths, microstructure_table
+from .model.microstructure import (
+    floored_paths,
+    microstructure_table,
+    undetermined_paths,
+)
 from .model.origin import check_joint_origin_sharing, check_origin_ties
 from .model.restraints import summarise_restraints
 from .optimize.blocked import BlockJacobian
@@ -201,6 +205,7 @@ from .refine import (
     _reported_support_sigma,
     _resolve_specimen_absorption,
     _resonant_absorber_diagnostics,
+    _restart_widths,
     _restore_phase_cells,
     _restore_user_holds,
     _restrained_scale_phases,
@@ -3465,6 +3470,7 @@ class JointRefinement:
                 # answer to re-measure and no second solve
                 stopped = outcome.non_finite is not None
                 released, collapsed, restored, m_turned = [], [], [], []
+                appeared = False
                 reframed: list[str] = []
                 support: list[np.ndarray] | None = None
                 support_held: list[str] = []
@@ -3484,6 +3490,7 @@ class JointRefinement:
                         models, self.mtable, list(support_hold), start_values,
                         held_reach=held_reach, reach=reach, sigma=phase_support_sigma,
                         support=support)
+                    appeared = bool(released)
                     held_reach.update(_joint_reach_beyond_self(collapsed, reach))
                     # the support hold's columns once the release and the
                     # collapse have acted, whose phases keep the reading the
@@ -3528,6 +3535,14 @@ class JointRefinement:
                 if reset_hold:
                     reset_hold = self.mtable.set_vary(reset_hold, False)
                 cell_reset = list(reset_hold)
+                if appeared:
+                    # the single runner's rule, per pattern (WP-2317): widths
+                    # refined while no phase was seen start over
+                    for h, (m, t) in enumerate(zip(models, self.mtable.tables,
+                                                   strict=True)):
+                        if _every_phase_unseen(m, unseen[h]):
+                            _restart_widths(t, start_values[h])
+                    self.mtable._rebuild_columns()
                 if released or collapsed or m_turned or reset_hold or reframed:
                     released_set = set(released)
                     held = list(dict.fromkeys(p for p in held + collapsed
@@ -4206,7 +4221,8 @@ class JointRefinement:
             mt, coefficients, stage_results)
         if stage_results:
             diagnostics = diagnostics + _constraint_diagnostics(
-                stage_results[-1].name, outcome)
+                stage_results[-1].name, outcome, _joint_column_reach(mt),
+                joint=True)
             # the answer-producing stage only: its covariance is the one every
             # reported esd is read off (WP-1333)
             diagnostics = diagnostics + _covariance_diagnostics(
@@ -4365,7 +4381,8 @@ class JointRefinement:
                 mt.structures[0], per_values[0],
                 wavelength=_longest_line_wavelength(models[0]),
                 esds=esd_hist0,
-                floors=per_floors[0], tof=_is_tof(models[0])),
+                floors=per_floors[0], tof=_is_tof(models[0]),
+                undetermined=undetermined_paths(mt.tables[0], esd_hist0)),
             # each pattern's background screen, ``pattern.<h>.``-scoped, so
             # ``for_pattern`` hands a report its own (WP-1341); ``None``
             # where nothing was screened, the single fit's empty state

@@ -1351,9 +1351,11 @@ class MicrostructureTerm(Base):
     * ``"no_wavelength"`` — a size needs a λ and the source declares none
       (never reaches a strain, which has no λ in it);
     * ``"not_measured"`` — the coefficient carries no esd, so ``value`` stands
-      and ``esd`` does not.  Three ways that happens and they are one answer
+      and ``esd`` does not.  Four ways that happens and they are one answer
       here: the parameter was never freed, its column measured nothing
-      (``ParameterTable.unmeasured_rows``), or the result came from ``replay``.
+      (``ParameterTable.unmeasured_rows``), the Gaussian width sits on its
+      floor, where the solve reports no esd (WP-2317), or the result came
+      from ``replay``.
 
     ``lower`` and ``upper`` are a **one-sided 95 % bound** on the reading,
     set where the data cannot tell the width from zero: the coefficient c
@@ -1890,7 +1892,9 @@ class StageResult(Base):
     #: and the stage solved a second time (once — never a third) with them
     #: free.  They refined in this stage, which is why they are not in
     #: :attr:`held`; the cost of both solves is in :attr:`n_iterations`, and
-    #: :attr:`cost_initial` is still the cost the stage started at.
+    #: :attr:`cost_initial` is still the cost the stage started at.  Where no
+    #: phase was seen at the stage's start, the second solve begins from the
+    #: instrument widths the stage started with (``refine._restart_widths``).
     released: list[str] = Field(default_factory=list)
     #: per three-DOF moment site whose azimuth this stage held as part of a
     #: flat **combination** of its two angles (issue #599) — a uniaxial powder

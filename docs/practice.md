@@ -227,6 +227,18 @@ is free from the current values, so a re-fit in one stage is what their users do
 
 Surveyed 2026-11-27 for WP-2317 (R5(c)), which replaced the GSAS-II, FullProf and TOPAS rows and added the last five.
 
+**When every step is rejected.** A solve can also stop because no step lowers χ², away from any
+minimum. The programs do not agree on what to call that. Surveyed 2026-12-23 for WP-2317.
+
+| Program | What it reports | Status |
+|---|---|---|
+| GSAS-II 5.8.4 | not converged: once λ passes 10 with χ² still rising, `HessianLSQ` returns `'Converged': False` (`GSASIImath.py:164-432`) | checked (source) |
+| RIETAN-FP 3.12 | "Too large Marquardt parameter", then the Powell check in the table above | checked (manual) |
+| MINPACK `lmder` | success (`info` = 2) once the trust radius is under `xtol`·‖x‖, tested after rejected steps too. Its cost test needs the actual and the predicted reduction both under `ftol` | checked (source, read through a summary) |
+| SciPy 1.18 `least_squares` | success under `xtol`, whatever the step's quality. Its `ftol` test needs the actual reduction to be over a quarter of the predicted one (`_lsq/common.py:705-717`) | checked (source) |
+| TOPAS, FullProf | not found | not checked |
+| rietx | `converged`, with `StageResult.termination` `slow_descent` or `exhausted_fp64`; only the first adds a diagnostic (`STAGE_SLOW_DESCENT`, info) | checked (source) |
+
 ### What a reported refinement is expected to show
 
 A test the field applies to the final cycle, separate from what stops a program.
@@ -303,7 +315,7 @@ Surveyed 2026-11-27 for WP-2317 (R4). What a program does when the computed widt
 
 | Program | How a width is kept positive | Derivative at the floor | Status |
 |---|---|---|---|
-| rietx | Γ_G² ≥ 1e-8 deg² (`caglioti._MIN_GAMMA_G2`) and Γ_L ≥ 0, held as linear inequalities inside the LM step at every reflection (WP-1938, WP-2153; `least_squares.gaussian_width_inequalities`). The by-value clamp stays as a backstop, and TRF reports `PEAK_WIDTH_NOT_POSITIVE` after the fit | the step cannot cross the floor, so the Jacobian stays that of the model actually computed | checked (source) |
+| rietx | Γ_G² ≥ 1e-8 deg² (`caglioti._MIN_GAMMA_G2`) and Γ_L ≥ 0, held as linear inequalities inside the LM step at every reflection (WP-1938, WP-2153; `least_squares.gaussian_width_inequalities`). The by-value clamp stays as a backstop, and TRF reports `PEAK_WIDTH_NOT_POSITIVE` after the fit | the step cannot cross the floor, so the Jacobian stays that of the model actually computed. On the floor itself the width columns take the root's tangent, read no closer than 1e-3 of the phase's largest Γ_G², and an esd that floor sets is absent (WP-2317, 2026-12-23) | checked (source) |
 | GSAS-II | clamp by value, per reflection | ignores the clamp: dσ²/dU = tan²θ etc. are taken unconditionally (`GSASIIstrMath.py:4493`), so a clamped reflection still reports a gradient for a width it does not have, and keeps pulling U, V, W | checked (source) |
 | MAUD | reset by value to 1e-7 | numerical derivatives (`leastSquares.derivativeStep` 5e-4) see a flat model while a step stays under the floor, so the column of a floored reflection is zero there (inferred from the source) | checked (source), derivative inferred |
 | FullProf | Γ_G set to 1e-10 with a message; the peaks vanish | not documented | ran (earlier survey); not re-confirmed on 2026-11-27 |
@@ -1704,7 +1716,8 @@ row says otherwise. The problem has three features, and each has its own literat
 
 **What it suggests.** Feature 1 is the crawl's mechanism as WP-2317's crawl runner
 measured it (2026-12-01, in progress), and practice offers two cures: step back from the face, or a
-positive floor as rietx's Gaussian width has. Feature 2 does not obviously cause the crawl.
+positive floor as rietx's Gaussian width has. A floor alone proved no cure: the Gaussian width froze
+fits on its own floor until its columns took the cone's tangent too (2026-12-23). Feature 2 does not obviously cause the crawl.
 The exact cone is cheap where it has the closed form above, but it is stricter than the
 rows at reflections, since it forbids σ² < 0 between them, so it would move fits. Feature 3
 confirms WP-1946's no-go: no field expects a smooth non-negative form to converge well at

@@ -1080,6 +1080,24 @@ def test_texture_floor_and_value_against_a_cost_rebuilt_at_r(texture_case):
         assert s == pytest.approx(s_r, rel=1e-12)
 
 
+def test_the_floor_s_rank_cut_does_not_follow_the_texture(nac):
+    """An extraction at a strong texture keeps every direction the data
+    measures (WP-1997).  NAC at a March-Dollase r of 0.15 spreads M's diagonal
+    over 1e15, and a cut on M itself kept 51 directions of 52: the floor read
+    2.2e-4 of itself above the untextured one.  D is invertible, so the two
+    are one number.  The intensities stay the minimum-norm ones."""
+    data, st, ins = nac
+    plain, _ = _texture_cost(st, ins, data, LIMITS, None)
+    strong, _ = _texture_cost(st, ins, data, LIMITS, ((1, 0, 0), 0.15))
+    # the cut on M itself drops a direction the data measures
+    unscaled = strong.c - strong.b @ np.linalg.lstsq(strong.dense(), strong.b, rcond=None)[0]
+    assert unscaled > plain.chi2_floor * (1 + 1e-5)
+    assert abs(strong.chi2_floor - plain.chi2_floor) <= 1e-12 * plain.chi2_floor
+    # the untextured M spans few enough decades for lstsq's own answer
+    least = np.linalg.lstsq(plain.dense(), plain.b, rcond=None)[0]
+    assert np.linalg.norm(plain.intensities - least) <= 1e-7 * np.linalg.norm(least)
+
+
 def test_the_texture_evaluation_refuses_by_name(nac):
     from rietx.schemas.structure import MARCH_R_MIN
     from rietx.solve.cost import TextureRefused

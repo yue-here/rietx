@@ -1240,13 +1240,18 @@ ROWS: tuple[Row, ...] = (
                   "comparison and rigid_body_misfit (WP-2220)")),
     Row("CONSTRAINT_ACTIVE", "code", tier=1, ambiguity=1,
         response="info",
-        responds=("note which width the floor held; the next fit's start decides whether it "
-                  "holds again"),
+        responds=("note which width the floor held, and quote a row in where without an esd; "
+                  "the next fit's start decides whether it holds again"),
         scope=('microstructure', 'calibration'),
         evidence=("arithmetic: counts the LM steps held against a built-in linear inequality "
-                  "(the Stephens cone, Gamma_G^2 >= 1e-8) in the final stage; fires exactly "
-                  "when the count is above zero; the inequalities are physics (a variance "
-                  "cannot be negative); gates nothing")),
+                  "(the Stephens cone, Gamma_G^2 >= 1e-8) in the final stage; fires where that "
+                  "count is above zero, or under either solver where _gauss_floor_columns "
+                  "withheld a Gaussian width's esd (WP-2317); the inequalities are physics (a variance "
+                  "cannot be negative); gates nothing. The "
+                  "two are one event, an answer resting on the width's floor, so they share "
+                  "a code: where lists the rows with no esd and value the largest ratio that "
+                  "withheld one. Info, where STEPHENS_ESD_UNAVAILABLE warns: these are the "
+                  "peak shape's nuisance terms in most fits (38 of 351 test fits)")),
     Row("COVARIANCE_DIRECTION_DISCARDED", "code", tier=1, ambiguity=1,
         evidence=("arithmetic: names the parameters sharing a direction the covariance build "
                   "dropped under PINV_RCOND (tier 1), a set no FLAT_DIRECTION pair already "
@@ -8157,6 +8162,37 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.model.profiles.caglioti.SCHERRER_K", "constant", tier=2, value=0.9,
         evidence=("Scherrer (1918); Langford & Wilson (1978) J. Appl. Cryst. 11, 102 (0.89 sphere "
                   "FWHM; docstring; not checked)")),
+    Row("rietx.model.profiles.caglioti._GAUSS_TANGENT_FLOOR", "constant", tier=3, value=0.001,
+        evidence=("WP-2317: gaussian_tangent_variance reads the slope of Gamma_G = "
+                  "sqrt(Gamma_G^2) at no less than this times the phase's largest Gamma_G^2 "
+                  "over its drawn reflections, floored at _MIN_GAMMA_G2, so a reflection on "
+                  "the width floor keeps a column the constrained step can follow. It moves "
+                  "a fit's path and never its chi2 at fixed parameters. Development data, "
+                  "macOS arm64, 2026-12-23. Lower edge: 1e-4 leaves CPD cpd-1d stopped at "
+                  "slow_descent, 0.083 joint esd^2 above the rest; 3e-4, 1e-3, 3e-3, 1e-2, "
+                  "3e-2 and 1e-1 reach one chi2 there to 3e-7 relative. Upper edge: 1e-1 ends "
+                  "Si 640c 1.9 joint esd^2 higher (V 0.75 esd), and 1e-4 to 3e-2 end it at "
+                  "main's chi2; a perturbed acridine start ends 0.63 higher at 1e-1, 0.08 at "
+                  "3e-2 and 0.02 at 1e-2. Corundum with reflections 20 deg past the data is cured at "
+                  "1e-4 to 3e-2. Main against 1e-3 over 351 distinct test fits: 25 end "
+                  "lower by over 0.01 joint esd^2 and 6 higher, 0.07 at most, two flat-pattern "
+                  "fits left out. Where it fails: CPD brucite sits in a valley no value "
+                  "reaches the end of (chi2 2.39252 at 1e-3, 2.39210 at 3e-2, 2.39109 at 1e-1, "
+                  "main 2.39267), and an esd resting on the floor is the floor's number, "
+                  "which least_squares._gauss_floor_columns leaves absent. A fixed floor in "
+                  "deg^2 is wrong: at 1e-5, a whole synchrotron Gamma_G^2, Si 640c ends 1.4 "
+                  "joint esd^2 higher. Three families that differ in resolution: the CPD "
+                  "round robin (lab), Si 640c (APS 11-BM) and acridine (NSLS X16C). 3e-4, 1e-3 "
+                  "and 1e-2 withhold the same esds on CPD 1a, 1d, 1e, 1f, 1h and brucite, and move no "
+                  "cell, Biso or scale by over 0.02 esd between them. The tangent costs reach from a "
+                  "far start at any value: simulated LaB6 with the cell 2 % low is found on 324 of "
+                  "400 noise draws, 326 at 1e-2 and 1e-4, against 338 on main's columns and 336 "
+                  "with the tangent in the plan's last stage alone. Held-out family: none measured"),
+        grounds=("A numerical setting in a derivative no refiner has a view on; rietx's own "
+                 "value, inside the window measured on lab and synchrotron data. The "
+                 "maintainer ruled the build on 2026-12-23 (WP-2317 R12); the value is "
+                 "the generality judge's to approve"),
+        approved="2026-12-23", approved_by="checked"),
     Row("rietx.model.profiles.caglioti._MIN_GAMMA_G2", "constant", tier=3, value=1e-08,
         evidence=("Gaussian-variance floor (WP-2002, 2026-10-21, tests/test_gaussian_width_floor.py): "
                   "max |dy|/sigma at fixed parameters 0 on SRM 660c, FAP and NAC and 4.8e-9 on cpd-1a; "
@@ -8728,7 +8764,13 @@ ROWS: tuple[Row, ...] = (
                   "f = 0.1, 0.01 and 0.001, a share of 0.67, 0.95 and 0.99; dof.3 reads 0.951, "
                   "0.925 and 0.920 (0.11, 0.15, 0.15). The share read at 0.1 is the lowest of "
                   "the three, and every f gives the same absent and kept esds. The maintainer's "
-                  "ruling states its line at the tenfold lowering. WP-2317 R11")),
+                  "ruling states its line at the tenfold lowering. WP-2317 R11. Second use: "
+                  "_gauss_floor_columns lowers the Gaussian width tangent's floor by it. There a "
+                  "floor-set esd can read below sqrt(f): the bound needs the reflections on and "
+                  "off the floor in separate channels, and overlapped ones partly cancel in the "
+                  "weakest direction. On CPD 1a, 1d, 1e, 1f, 1h and brucite f = 0.1 reads 0.13-0.21 on "
+                  "each withheld esd and f = 0.01 0.03-0.05; the esds kept read at least 0.985 "
+                  "at 0.1 and 0.84 at 0.01, so both give the same absent and kept esds")),
     Row("rietx.optimize.least_squares._FACE_TEST_MOVE", "constant", tier=3, value=0.05,
         evidence=("WP-2317 R11: the relative move of a Stephens column's esd, with the "
                   "tangent's floor lowered tenfold, past which STEPHENS_ESD_FACE_DEPENDENT "
@@ -8763,7 +8805,15 @@ ROWS: tuple[Row, ...] = (
                   "Development data, macOS arm64; two families (brucite, the user's data), "
                   "Stephens being a rare feature. Where it fails: an esd 45 % set by the floor "
                   "keeps its number, 55 % set has none, and nothing in the data marks the "
-                  "difference"),
+                  "difference. Second use (WP-2317, 2026-12-23): the Gaussian width columns "
+                  "under _GAUSS_TANGENT_FLOOR, which the 2026-12-05 ruling does not name; the "
+                  "line there waits on the maintainer. In the acceptance fits "
+                  "most such esds read 0.10-0.25 (the CPD mixtures, brucite). The rest spread "
+                  "across the line of 0.742 with no gap: CPD mixtures in chained series "
+                  "0.23-0.73 absent, 0.77 and up kept, and SRM 660c's U 0.60-0.70 "
+                  "absent. Its esd would be 1.9e-4 deg^2, main's 0.9e-4, and refits put its 95 % "
+                  "range 1.8e-3 below the value and 1.7e-4 above, which no symmetric esd "
+                  "describes"),
         grounds=("A reporting line no program has a view on (no program holds the cone, "
                  "docs/practice.md). The maintainer ruled option (c) of the R11 handover "
                  "brief (PR #2031) on 2026-12-05, which reads \"withhold an S esd once the "
@@ -10731,7 +10781,11 @@ ROWS: tuple[Row, ...] = (
                   "tests/test_solve_cost.py::test_chi2_does_not_depend_on_the_impurity_s_stored_scale "
                   "holds chi-squared unmoved over eight decades of a nuisance column's scale, "
                   "and :205-231 holds the cost to 1e-13 against an independent pinv at the "
-                  "same cut")),
+                  "same cut. The chi-squared floor's matrix takes it too: "
+                  "test_the_floor_s_rank_cut_does_not_follow_the_texture (WP-1997). That "
+                  "matrix is a difference, whose rounding reaches 7e-14 on the scaled diagonal; "
+                  "with a list 20 deg past the data real directions go down to 1e-11, "
+                  "ten times above the cut")),
     Row("rietx.solve.chemistry.OCCUPANCY_MAX_DENOMINATOR", "constant", tier=3, value=12,
         evidence=("#1016 review round 4 (2026-10-23), the maintainer's suggestion: q <= 12 "
                   "holds 1/2, 1/3, 1/4, 1/6, 1/8 and 1/12. No tool surveyed reads a printed "

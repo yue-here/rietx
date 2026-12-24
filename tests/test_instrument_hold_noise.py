@@ -243,7 +243,11 @@ def test_a_phase_whose_peaks_missed_keeps_its_instrument_free(lab6, monkeypatch,
     Without it the zero shift is held at ``zero``, and W joins it at
     ``profile_w``.  That stage's first windows drop 53 % and its answer fits no
     better than its start, so it starts over on the uniform slack (WP-2317,
-    2026-12-22) and holds both, as it did before R7 sized the windows."""
+    2026-12-22) and holds both, as it did before R7 sized the windows.
+
+    The control also leaves the widths where the held solve took them.  Put back
+    at the release (WP-2317, 2026-12-23), this draw reaches its cell without the
+    check too, and ``profile_w`` ends holding nothing."""
     data = _pattern(lab6, A_TRUE, seed=14)
 
     def run():
@@ -261,12 +265,13 @@ def test_a_phase_whose_peaks_missed_keeps_its_instrument_free(lab6, monkeypatch,
         assert not PEAK_ONLY & held[stage], stage
 
     no_check()
+    monkeypatch.setattr(_REFINE, "_restart_widths", lambda table, start: [])
     held = {s.name: set(s.held) for s in run().stages}
     assert "instrument.zero_shift" in held["zero"]
     assert {"instrument.zero_shift", "instrument.profile.w"} <= held["profile_w"]
 
 
-def test_the_tutorials_step_is_reached_warm(lab6, no_check):
+def test_the_tutorials_step_is_reached_warm(lab6, monkeypatch, no_check):
     """Tutorial 05's jump, under the tutorial's plan.  Without the check the
     warm rung fails, the ladder runs out at Rwp 1.04, and the pattern is
     quarantined.
@@ -278,7 +283,11 @@ def test_the_tutorials_step_is_reached_warm(lab6, no_check):
     slack from what it frees, misses the 2 % jump, and the re-solve from that
     answer ends at Rwp 0.95, so the ladder takes ``warm_staged`` (Rwp 0.0389).
     Before R7 the closed plan's closing stage rescued the warm rung (0.0390)
-    and the open plan took ``warm_staged``."""
+    and the open plan took ``warm_staged``.
+
+    The control also leaves the widths where the held solve took them: put back
+    at the release (WP-2317, 2026-12-23), this step is reached without the check
+    too."""
     a = [A_TRUE, 4.1566 * (1 + 5e-6 * 400) * 1.02]
     patterns = [_pattern(lab6, a[0], seed=14), _pattern(lab6, a[1], seed=15)]
 
@@ -294,6 +303,7 @@ def test_the_tutorials_step_is_reached_warm(lab6, no_check):
     _draw(runner.results_[1], "hold_noise_tutorial_step")
 
     no_check()
+    monkeypatch.setattr(_REFINE, "_restart_widths", lambda table, start: [])
     assert run()[1].entries[1].statistics.rwp > 0.9
 
 
@@ -318,7 +328,8 @@ def test_a_joint_fit_with_one_misplaced_and_one_blank_histogram(lab6, no_check):
     """The case nobody had measured.  Each pattern answers for itself: the
     blank one's zero shift and widths are held, the misplaced one's stay free
     and reach the peaks, and the shared cell comes home.  Without the check
-    both are held, the cell stops 7800 ppm short and Rwp is 0.92."""
+    both are held, no peak is found and the cell never comes home: it stops
+    7800 ppm short, or stays held with its phase, which reads 2.9σ (WP-2317)."""
     data = [_pattern(lab6, A_TRUE, seed=14), _pattern(lab6, A_TRUE, seed=3, scale=0.0)]
 
     def run():
@@ -341,7 +352,9 @@ def test_a_joint_fit_with_one_misplaced_and_one_blank_histogram(lab6, no_check):
     without = run()
     assert without.patterns[0].statistics.rwp > 0.9
     rows = {p.path: p for p in without.parameters}
-    assert abs(rows["phases.0.cell.a"].value / A_TRUE - 1.0) > 0.005
+    # a held cell is no measurement, so it has no row (WP-1301)
+    cell = rows.get("phases.0.cell.a")
+    assert cell is None or abs(cell.value / A_TRUE - 1.0) > 0.005
 
 
 # ---- a blank frame ----------------------------------------------------------
@@ -447,3 +460,64 @@ def test_the_hold_reads_p_with_the_pawley_block(monkeypatch):
     refine._residual_is_noise(model, table)
     assert model.pawley.n > 0
     assert seen == [len(table.free_paths) + model.pawley.n]
+
+
+# ---- widths refined while the cell was held ---------------------------------
+
+
+def _solve_starts(monkeypatch, module) -> list[tuple[str, dict]]:
+    """(stage, the values it starts from) of every solve, in order."""
+    name = ("run_least_squares" if module is _REFINE else "run_multi_least_squares")
+    real, starts = getattr(module, name), []
+
+    def spy(model, table, *args, **kw):
+        single = getattr(table, "tables", [table])[0]
+        starts.append((kw["stage"], {**single.decode(single.x0()),
+                                     "free": set(single.free_paths)}))
+        return real(model, table, *args, **kw)
+
+    monkeypatch.setattr(module, name, spy)
+    return starts
+
+
+@pytest.mark.parametrize("joint", [False, True], ids=["single", "joint"])
+def test_a_cell_freed_in_a_stage_starts_from_the_stages_own_widths(
+        lab6, monkeypatch, joint):
+    """With every peak missed the cell is held and the widths are free, and
+    they end where they make up for a wrong position: one reflection of no
+    width and the rest 0.5° wide, against 0.016° in the data.  The phase then
+    reads as seen and its cell is freed.  That solve starts from the widths
+    the stage started at, and keeps the zero shift it found (WP-2317)."""
+    module = sys.modules["rietx.joint"] if joint else _REFINE
+    starts = _solve_starts(monkeypatch, module)
+    data = _pattern(lab6, A_TRUE, seed=404)
+    model, instrument = _with_cell(lab6, A_TRUE / 1.02), _start_instrument()
+    if joint:
+        rx.JointRefinement([model], [instrument]).fit([data], plan="mccusker_default")
+    else:
+        rx.Refinement(model, instrument, history=False).fit(
+            data, plan="mccusker_default")
+    freed = [(a, b) for (stage, a), (then, b) in zip(starts, starts[1:], strict=False)
+             if stage == then and "phases.0.cell.a" in b["free"] - a["free"]]
+    assert freed
+    for before, after in freed:
+        for n in "uvwxy":
+            assert after[f"instrument.profile.{n}"] == before[f"instrument.profile.{n}"]
+        assert after["instrument.zero_shift"] != before["instrument.zero_shift"]
+
+
+def test_only_a_column_of_widths_alone_goes_back(lab6):
+    """A width the caller ties to something else keeps its value, and so does
+    the zero shift."""
+    from rietx.params.vector import ParameterTable
+
+    table = ParameterTable(_with_cell(lab6, A_TRUE), _start_instrument())
+    table.set_vary(["instrument.profile.*", "instrument.zero_shift"], True)
+    start = table.decode(table.x0())
+    theta = table.x0() + 1e-3
+    table.commit(theta)
+    moved = _REFINE._restart_widths(table, start)
+    now = table.decode(table.x0())
+    assert set(moved) <= _REFINE.INSTRUMENT_WIDTHS and "instrument.profile.w" in moved
+    assert all(now[p] == start[p] for p in moved)
+    assert now["instrument.zero_shift"] == start["instrument.zero_shift"] + 1e-3

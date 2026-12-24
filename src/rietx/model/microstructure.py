@@ -200,7 +200,9 @@ def microstructure_table(structure: Structure, values: dict[str, float], *,
                          esds: dict[str, float] | None = None,
                          floors: Collection[str] = (),
                          k: float = SCHERRER_K,
-                         tof: bool = False) -> list[PhaseMicrostructure]:
+                         tof: bool = False,
+                         undetermined: Collection[str] = ()
+                         ) -> list[PhaseMicrostructure]:
     """One :class:`PhaseMicrostructure` per phase, in phase order.
 
     ``values`` is a decoded parameter dict (the forward model's own), ``esds``
@@ -224,6 +226,10 @@ def microstructure_table(structure: Structure, values: dict[str, float], *,
     (``staged._at_zero_floor``), so a caller's floor that small reads as no
     broadening too.  Empty is "no test was recorded", and a coefficient then
     reads at zero only where it is stored as zero.
+
+    ``undetermined`` holds the paths the fit moved and gave no esd
+    (:func:`undetermined_paths`).  Such a term's value is no point reading, so
+    its agreement ratio is ``None``, as a bound's is.
 
     ``tof`` says the values came off a **time-of-flight bank**, where the size
     pair is stored as K/L in Å⁻¹ rather than as a width in deg 2θ
@@ -266,14 +272,23 @@ def microstructure_table(structure: Structure, values: dict[str, float], *,
         block = PhaseMicrostructure(
             phase_index=ip, phase_name=phase.name,
             wavelength=wavelength, scherrer_k=k, terms=terms)
-        block.size_agreement = _agreement(block, "gauss_size", "lor_size")
-        block.strain_agreement = _agreement(block, "gauss_strain", "lor_strain")
+        block.size_agreement = _agreement(block, "gauss_size", "lor_size",
+                                          undetermined)
+        block.strain_agreement = _agreement(block, "gauss_strain", "lor_strain",
+                                            undetermined)
         out.append(block)
     return out
 
 
+def undetermined_paths(table, esds: dict[str, float] | None) -> set[str]:
+    """The entries of ``table`` a fit moved and gave no esd, or none where it
+    formed no esds at all (``replay``, or a covariance that failed)."""
+    return {p for p in table.moving_paths if p not in esds} if esds else set()
+
+
 def _agreement(block: PhaseMicrostructure, numerator: str,
-               denominator: str) -> float | None:
+               denominator: str, undetermined: Collection[str] = ()
+               ) -> float | None:
     """Gaussian reading ÷ Lorentzian reading, or ``None`` if either is absent.
 
     WP-1131 Finding 5: rietx registers the Gaussian and Lorentzian halves of
@@ -285,12 +300,14 @@ def _agreement(block: PhaseMicrostructure, numerator: str,
     specimens and neither is quotable alone.
     ``None`` too where either term reads as a one-sided bound (WP-2232): its
     value is no point reading, and a ratio of it would read as a verdict.
+    So is a term the fit moved and gave no esd (``undetermined``, WP-2317).
     """
     top, bottom = block.term(numerator), block.term(denominator)
     if top is None or bottom is None:
         return None
     # a term read as a bound has no point reading to compare (WP-2232)
-    if any(t.lower is not None or t.upper is not None for t in (top, bottom)):
+    if any(t.lower is not None or t.upper is not None or t.path in undetermined
+           for t in (top, bottom)):
         return None
     if top.value is None or bottom.value is None or not bottom.value > 0.0:
         return None

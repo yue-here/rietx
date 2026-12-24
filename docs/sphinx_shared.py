@@ -79,7 +79,7 @@ from rietx.model.geometry import (
 )
 from rietx.model.microstructure import BOUND_QUANTILE
 from rietx.model.profiles.box import BOX_GL_ORDER, BOX_SERIES_RATIO
-from rietx.model.profiles.caglioti import _MIN_GAMMA_G2
+from rietx.model.profiles.caglioti import _GAUSS_TANGENT_FLOOR, _MIN_GAMMA_G2
 from rietx.model.profiles.fcj import (
     CLOSING_NODES_PER_FWHM,
     CLOSING_SKIP_EXTENT_FWHM_RATIO,
@@ -263,6 +263,9 @@ MYST_SUBSTITUTIONS = {
     "MAX_SHIFT_CONVERGED": MAX_SHIFT_CONVERGED,
     # the Γ_G² clamp, which is also the Caglioti W's floor and the LM rows' bound
     "MIN_GAMMA_G2": f"{_MIN_GAMMA_G2:.0e}",
+    # the fraction of a phase's largest Γ_G² a width column's slope is read no
+    # closer to the corner than (WP-2317)
+    "GAUSS_TANGENT_FLOOR": f"{_GAUSS_TANGENT_FLOOR:g}",
     # the fraction of the way to its face a step may take a Stephens cone row (WP-2317)
     "INTERIOR_FRACTION": INTERIOR_FRACTION,
     # the move of an S esd, with the tangent's floor lowered, that marks it (WP-2317 R11)

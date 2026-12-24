@@ -223,7 +223,8 @@ def _refined_row(refinement, result, path: str):
                      "minimum along it to profile from; free it and fit again")
 
 
-def _bounded_end(result, row, lo: float, hi: float) -> tuple[int, float]:
+def _bounded_end(result, row, lo: float, hi: float, step: float
+                 ) -> tuple[int, float]:
     """The side a flagged row's bound is on (−1 lower, +1 upper), and its end.
 
     Read off the finding that flagged the row, because the limit the stage
@@ -233,6 +234,7 @@ def _bounded_end(result, row, lo: float, hi: float) -> tuple[int, float]:
     ``BOUND_HIT``'s value is the residual cosine, positive where the solver
     still pushes the row down.  The end is the declared limit where the row
     sits on it, and the row's own value where the limit was the stage's.
+    ``step`` is the row's esd, or the scale read in its place.
     """
     side = None
     for d in result.diagnostics:
@@ -248,7 +250,7 @@ def _bounded_end(result, row, lo: float, hi: float) -> tuple[int, float]:
         side = 1 if hi - row.value < row.value - lo else -1
     declared = lo if side < 0 else hi
     on_it = (math.isfinite(declared)
-             and abs(row.value - declared) <= BOUND_HIT_ESD_FRAC * row.stderr)
+             and abs(row.value - declared) <= BOUND_HIT_ESD_FRAC * step)
     return side, (declared if on_it else row.value)
 
 
@@ -468,6 +470,13 @@ def profile_interval(refinement, data, path: str, *,
         # the scale to step in (WP-1929)
         step = _stationary_half_width(result, path)
     if step is None:
+        # so has a row whose esd a derivative's floor set, which the fit
+        # withholds (WP-2317).  That esd can be orders too large, so it is a
+        # step alone: the walk steps back in from a probe past the threshold
+        kept, withheld = getattr(refinement, "_withheld_esds", None) or (None, {})
+        if kept is result:
+            step = withheld.get(path)
+    if step is None:
         raise ValueError(
             f"{path!r} has no esd from the last fit, so there is no scale to step "
             "the profile in: the residual does not move along it, and a "
@@ -503,7 +512,7 @@ def profile_interval(refinement, data, path: str, *,
     on_floor = False
     if row.at_bound is not True and _sign_is_unseen(
             table, path, {p.path for p in result.parameters if p.vary}):
-        on_floor = abs(row.value) <= BOUND_HIT_ESD_FRAC * row.stderr
+        on_floor = abs(row.value) <= BOUND_HIT_ESD_FRAC * step
         if on_floor or row.value > 0.0:
             lo = max(lo, 0.0)
         else:
@@ -521,7 +530,7 @@ def profile_interval(refinement, data, path: str, *,
     if on_floor:
         ends[-1] = (0.0, "bound")
     elif one_sided:
-        side, end = _bounded_end(result, row, lo, hi)
+        side, end = _bounded_end(result, row, lo, hi, step)
         ends[side] = (end, "bound")
     # what the fit's answer stage held, kept held by every refit
     frozen = tuple(p for p in (result.stages[-1].held if result.stages else ())

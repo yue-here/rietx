@@ -1070,6 +1070,12 @@ Solve the GN step as a QP subject to T·θ ≥ 0 (active-set or ADMM).
   control never left the cone (the guard's ≤ 0 test was firing on the all-zero
   block), and the unconstrained driver leaves the cone only from the low seeds,
   not always.
+- **2026-12-23 (WP-2317)**: the constraint alone was not enough on either root. A width is the √ of
+  the constrained form, and a column differenced on the face no longer follows its row, so the
+  solve crawls or freezes there and reads `converged`. Both roots now take a tangent
+  with a floor relative to the phase's largest value: the Stephens strain since PR #1944, the
+  Gaussian width Γ_G since PR #2556. The second moved four acceptance fits on by 0.2 to 1.2 uncorrected
+  esd of the axial ratio.
 - **Verification**: on the two real round-robin patterns already in
   `test_acceptance_stephens.py` — cone satisfied at convergence on every
   reflection, and coefficients stable (within esd) across perturbed starts. The

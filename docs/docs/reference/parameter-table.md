@@ -433,9 +433,8 @@ Setting a value also clears the fitted curve and its statistics, which described
 
 A result carries its own view of the table.
 `RefinementResult.parameters` is a list of `RefinedParameter`, and a row appears if the fit could move its parameter.
-That is a parameter that varied, or one tied to a parameter that varied.
-A fixed parameter is absent rather than present with `vary=False`.
-So is a parameter tied only to fixed ones: a cubic `b` leaves with a fixed `a`, and a coordinate leaves while no stage frees its site's DOFs.
+That is one that varied, or one tied to it.
+A parameter tied only to fixed ones is absent, as they are: a cubic `b` leaves with a fixed `a`, and a coordinate leaves while no stage frees its site's DOFs.
 `RefinementResult.parameter` returns the row for one path.
 
 | Field | Holds |
@@ -469,14 +468,14 @@ A value resting on a bound the data push against is not a measurement, so do not
 A tied row is never tested, because it is not in the free vector the fit solves, and it can sit on its own declared bound while every source is interior.
 A result built without a fit behind it has nothing to report, so every row of a [`replay`](history.md) is `None`.
 A free scale or width on its floor of 0 is tested like any other bound, and an absent phase's scale reads `True` when the data push it onto that floor.
-It keeps its value and its esd, and so does every other row: no esd is computed as if the floored row were fixed.
+It keeps its value and its esd, bar a [Gaussian width](derived.md#a-width-the-data-cannot-tell-from-zero), and so does every other row: no esd is computed as if the floored row were fixed.
 A floor reports as `FLOOR_HIT` (a lower bound of 0, or W's floor) and any other bound as `BOUND_HIT`, because only the second can be widened.
 
 What counts as on a bound depends on the solver.
 Under the default `solver="lm"` a row is on its bound when it is in the solver's exact active set: it sits on the limit and the gradient there points out of the allowed range.
 Under `solver="trf"` a value only comes close, so a row is on its bound when it sits within a hundredth of its own esd of the limit and the residual still pushes it outward.
 The default solver takes that second test too when a stage frees more than 128 columns.
-Neither test reads the distance alone, so a wide `min=1e-14, max=1e14` written to mean "leave this alone" does not make a value read as pinned.
+Neither test reads the distance alone, so a wide `min=1e-14, max=1e14` does not make a value read as pinned.
 
 The flag and the two diagnostics come from one bound test, so they cannot disagree.
 Read the diagnostic for the list, and the flag when you are already iterating rows.
@@ -513,6 +512,8 @@ Any other row gets a two-sided interval, at 3.84 × χ²<sub>red</sub> × f² on
 Both are 95 % points, and `level` moves them.
 The two factors put the threshold on the scale of the esds, so on a quadratic profile a two-sided interval is the value ± 1.96 esd.
 
+A row whose esd the fit withheld, such as a Gaussian width on its floor, still has an interval.
+
 Each side steps out by 1, 2, 4, … esd until χ² passes the threshold, then solves for the end to a thousandth of an esd.
 A side that reaches the parameter's own limit first reports the limit as its end.
 Each pinned value is refitted until its χ² stops falling, up to four times, because a stage keeps the peak windows it sized when it started.
@@ -524,7 +525,7 @@ A fit must have run, and the path must have been free in it; a tied, locked or f
 |---|---|
 | `ParameterInterval.path` | the parameter profiled |
 | `ParameterInterval.value` | the fit's value, copied from its result row |
-| `ParameterInterval.stderr` | the fit's esd for it |
+| `ParameterInterval.stderr` | its esd, or `None` |
 | `ParameterInterval.at_bound` | the row's `at_bound`, copied |
 | `ParameterInterval.level` | the confidence level |
 | `ParameterInterval.one_sided` | whether the bound is one end |

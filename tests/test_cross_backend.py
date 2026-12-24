@@ -273,7 +273,8 @@ def _state_axial_one_zero():
     return _families_state(axial_hl=0.0)
 
 
-def _state_sharp_widths(*, uv: float = 1e-5, w_floor: float = 0.0):
+def _state_sharp_widths(*, uv: float = 1e-5, w_floor: float = 0.0,
+                        caglioti: tuple[float, float, float] | None = None):
     """11-BM's resolution with ``w`` an identity row on its floor (WP-1936).
 
     The peak chain differences each reflection's width, and a width is curved
@@ -287,6 +288,8 @@ def _state_sharp_widths(*, uv: float = 1e-5, w_floor: float = 0.0):
 
     ``uv`` and ``w_floor`` build the Caglioti tie instead (WP-1955): U = V = 0
     beside W on the Γ_G² floor, where every reflection's g2 *is* the floor.
+    ``caglioti`` gives U, V, W in full and frees the phase's Gaussian size and
+    strain beside them (:func:`_state_gauss_floor`).
     """
     structure = make_lab6()
     structure.phases[0].scale.value = 2e-4
@@ -295,6 +298,8 @@ def _state_sharp_widths(*, uv: float = 1e-5, w_floor: float = 0.0):
     profile = ins.profile
     profile.u.value, profile.v.value = uv, uv
     profile.w = Parameter(value=w_floor, min=w_floor, max=1.0, unit="deg^2")
+    if caglioti is not None:
+        profile.u.value, profile.v.value, profile.w.value = caglioti
     profile.x.value, profile.y.value = 2e-3, 1e-3
     tt = np.arange(5.0, 30.0, 0.001)
     rng = np.random.default_rng(3)
@@ -303,12 +308,30 @@ def _state_sharp_widths(*, uv: float = 1e-5, w_floor: float = 0.0):
     table = ParameterTable(structure, ins)
     table.set_vary(["*"], False)
     for path in ("phases.0.cell.a", "phases.0.atoms.0.biso",
-                 "instrument.zero_shift", "instrument.profile.*"):
+                 "instrument.zero_shift", "instrument.profile.*",
+                 *(["phases.0.gauss_*"] if caglioti is not None else [])):
         assert table.set_vary([path], True), path
     model = compile_model(structure, ins, pattern, mode="rietveld",
                           moving_paths=set(table.moving_paths),
                           window_area_tol=WINDOW_AREA_TOL)
     return model, table, {}
+
+
+def _state_gauss_floor():
+    """Reflections on and near the Gaussian width's floor (WP-2317).
+
+    U, V, W put the minimum of Γ_G² below zero at 26.9° 2θ, so the pattern
+    holds a reflection with Γ_G² below zero, one between zero and the width's
+    own floor, one between that and the tangent's floor
+    (``caglioti._GAUSS_TANGENT_FLOOR`` of the largest), and the rest above it.
+    :func:`test_the_gauss_floor_config_holds_every_kind_of_reflection` holds
+    each kind present.  Every column that moves Γ_G² is free: the three
+    Caglioti terms, the phase's two and the cell.
+
+    One emission line and one phase, so :func:`_on_the_tangent` has one array
+    of Γ_G² to linearise about.
+    """
+    return _state_sharp_widths(caglioti=(1.0e-2, -4.678318e-3, 5.468523e-4))
 
 
 def _state_families_tied():
@@ -1932,6 +1955,7 @@ CONFIGS = {"families": _state_families,
            "families_tail": _state_families_tail,
            "axial_one_zero": _state_axial_one_zero,
            "sharp_widths": _state_sharp_widths,
+           "gauss_floor": _state_gauss_floor,
            "families_tied": _state_families_tied,
            "families_variable": _state_families_variable,
            "expression": _state_expression,
@@ -1982,6 +2006,7 @@ CONFIG_PARAMS = [
     _config("peak_equation_tables"),
     _config("axial_one_zero"),
     _config("sharp_widths"),
+    _config("gauss_floor"),
     _config("families_tied"),
     _config("families_variable"),
     _config("expression"),
@@ -2064,6 +2089,48 @@ def _kink_paths(model, table) -> frozenset[str]:
     return KINK_PATHS if on_kink else frozenset()
 
 
+def _gauss_floor_squared(model, table) -> np.ndarray:
+    """Γ_G² of each reflection of ``gauss_floor`` at its expansion point, from
+    the Caglioti form and Scherrer's and Stokes & Wilson's angles."""
+    v = table.decode(table.x0())
+    phase = model.phases[0]
+    s = 0.5 * np.sqrt((np.asarray(phase.reflections.hkl, dtype=float) ** 2).sum(axis=1))
+    theta = np.arcsin(v["instrument.source.lines.0.wavelength"]
+                      * s / v["phases.0.cell.a"])
+    t = np.tan(theta)
+    return (v["instrument.profile.u"] * t**2 + v["instrument.profile.v"] * t
+            + v["instrument.profile.w"]
+            + v["phases.0.gauss_size"] / np.cos(theta) ** 2
+            + v["phases.0.gauss_strain"] * t**2)
+
+
+def _on_the_tangent(residual, model, table):
+    """``residual`` with Γ_G replaced by its tangent at the expansion point.
+
+    √Γ_G² has no slope to difference on its floor, so an ordinary difference
+    quotient is no oracle there.  The replacement is linear in Γ_G² and is
+    written here from the rule, with its two numbers as literals: the slope
+    1/(2√r), r no less than 1e-3 of the largest Γ_G² or 1e-8 deg², and none
+    where Γ_G² is not above zero.
+    """
+    from rietx.model import forward
+
+    g0 = _gauss_floor_squared(model, table)
+    r = np.maximum(g0, max(1e-3 * g0.max(), 1e-8))
+    slope = np.where(g0 > 0.0, 0.5 / np.sqrt(r), 0.0)
+    root = np.sqrt(np.maximum(g0, 1e-8))
+
+    def linearised(theta: np.ndarray) -> np.ndarray:
+        with pytest.MonkeyPatch.context() as mp:
+            mp.setattr(forward, "floored_sqrt", lambda g2: root + slope * (g2 - g0))
+            # a memoised width would be the root's
+            mp.setattr(forward.CompiledModel, "_memo",
+                       lambda self, cp, slot, key, build: build())
+            return residual(theta)
+
+    return linearised
+
+
 # ----------------------------------------------------------------------
 # methods
 # ----------------------------------------------------------------------
@@ -2091,6 +2158,8 @@ def _central_fd_jacobian(config, model, table, scale=1.0):
     independent of both the analytic chain and autodiff.  ``scale`` multiplies
     every column's step, for the Richardson oracle of the FD_STEP test."""
     residual = _make_residual(model, table)
+    if config == "gauss_floor":
+        residual = _on_the_tangent(residual, model, table)
     # the package's own typical sizes (WP-1936): at 1 a width on its floor
     # would be differenced across zero, where the Gaussian clamps
     typicals = np.ones(len(_theta(model, table)))
@@ -2257,6 +2326,25 @@ def test_jacobian_matches_analytic(method, config):
                     kink=_kink_paths(model, table),
                     what=f"{config}/{method} ")
 
+
+@pytest.mark.xdist_group("xb-gauss_floor")
+def test_the_gauss_floor_config_holds_every_kind_of_reflection():
+    """``gauss_floor`` compares nothing new unless its reflections sit where
+    the tangent and the root differ, so each kind is counted (WP-2317)."""
+    from rietx.model.profiles import caglioti
+
+    model, table = _state("gauss_floor")
+    values = table.decode(table.x0())
+    (g2, read_at), = model._gauss_tangent(0, values)
+    drawn, = model._drawn_masks(0)
+    np.testing.assert_allclose(g2, _gauss_floor_squared(model, table), atol=1e-15)
+    eps, face = caglioti._MIN_GAMMA_G2, caglioti._GAUSS_TANGENT_FLOOR * g2[drawn].max()
+    kinds = [g2 <= 0.0, (g2 > 0.0) & (g2 <= eps), (g2 > eps) & (g2 < face), g2 > face]
+    assert [int((k & drawn).sum()) for k in kinds] == [1, 1, 1, 27]
+    np.testing.assert_allclose(read_at, np.maximum(g2, face))
+    assert model.reads_gauss_floor(0, values)
+    sharp, plain = _state("sharp_widths")
+    assert not sharp.reads_gauss_floor(0, plain.decode(plain.x0()))
 
 @pytest.mark.parametrize("config, path", [
     ("magnetic", "phases.0.atoms.0.moment.dof0"),
@@ -2856,6 +2944,60 @@ def test_multi_histogram_stacked_jacobian_matches_analytic(method, mode, kind):
     _assert_columns(J_ref, J_test, labels,
                     rel_max=rel_max, cos_min=cos_min,
                     what=f"multi/{mode}/{kind}/{method} ")
+
+
+@pytest.mark.parametrize("backend", ["numpy", "jax", "torch"])
+def test_a_joint_fit_reads_the_gaussian_width_on_its_tangent(backend):
+    """WP-2317's rule in the stacked Jacobian: two patterns of one crystal,
+    each with reflections on the Gaussian width's floor.  A pattern's own
+    column is the single fit's on that pattern, and each traced backend's
+    stacked matrix is numpy's.  An ordinary difference quotient has no slope
+    to meet there, so the ``fd`` row has no part in it."""
+    from rietx.params.multi import MultiParameterTable
+    from tests.test_multi_histogram import perturbed_inputs, synthesize
+
+    if backend != "numpy":
+        pytest.importorskip(backend)
+    data = [synthesize(0.41390, 3.0, 24.0, scale=5e-4, zero=0.006,
+                       bkg=[40.0, -6.0, 1.5], seed=1),
+            synthesize(0.71070, 6.0, 46.0, scale=9e-4, zero=-0.010,
+                       bkg=[70.0, 5.0, -2.0], seed=2)]
+    structure, instruments = perturbed_inputs()
+    a = structure.phases[0].cell.a.value
+    for ins, lam in zip(instruments, (0.41390, 0.71070), strict=True):
+        # Γ_G² = U(tanθ − t₀)² + 5e-8, t₀ at (220): under 1e-3 of the largest
+        u, t0 = 1e-2, np.tan(np.arcsin(lam * np.sqrt(8.0) / (2.0 * a)))
+        ins.profile.u.value, ins.profile.v.value = u, -2 * u * t0
+        ins.profile.w = Parameter(value=u * t0**2 + 5e-8, min=0.0, max=1.0,
+                                  unit="deg^2")
+    mtable = MultiParameterTable(structure, instruments)
+    mtable.set_vary(["*"], False)
+    globs = ["phases.0.scale", "phases.0.cell.a", "phases.0.gauss_*",
+             "instrument.profile.u", "instrument.profile.v", "instrument.profile.w"]
+    assert mtable.set_vary(globs, True)
+    mtable.apply_to_models()
+    models = [compile_model(s, ins, d, mode="rietveld",
+                            moving_paths=set(t.moving_paths),
+                            window_area_tol=WINDOW_AREA_TOL)
+              for s, ins, d, t in zip(mtable.structures, mtable.instruments,
+                                      data, mtable.tables, strict=True)]
+    theta = mtable.x0()
+    assert all(m.reads_gauss_floor(0, t.decode(t.x0()))
+               for m, t in zip(models, mtable.tables, strict=True))
+    J = np.asarray(_multi_closures(models, mtable)[1](theta))
+    if backend != "numpy":
+        J_test = np.asarray(_multi_closures(models, mtable, backend=backend)[1](theta))
+        _assert_columns(J, J_test, list(mtable.free_paths), rel_max=REL_L2_MAX,
+                        cos_min=COSINE_MIN, what=f"joint floor/{backend} ")
+        return
+    row = 0
+    for h, (model, table) in enumerate(zip(models, mtable.tables, strict=True)):
+        single = _jacobian_for(model, table, "numpy")(table.x0())
+        cols = mtable.col_map(h)
+        np.testing.assert_allclose(J[row:row + len(single), cols], single,
+                                   rtol=1e-12, atol=1e-12 * np.abs(single).max())
+        row += len(single)
+    assert row == len(J)
 
 
 def test_multi_histogram_stacked_layout():

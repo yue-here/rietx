@@ -305,6 +305,29 @@ cancelled run returns what it has.
 
 ## Handover log
 
+- **2026-12-23** — PR #2556. The solve cost's χ² floor now cuts the rank of its overlap
+  matrix on columns scaled to unit length (`solve/cost.py::_floor_intensities`). Before, the cut
+  read unscaled columns, so a declared texture, which only rescales columns, could change how many
+  directions it kept. Raised by the runner on issue #2531 (list reflections further past the
+  data), whose wider list made three FAP rows of `tests/test_solve_cost.py` fail. Ghostshift runner.
+  - *Reach on main.* Only an extreme declared texture reaches it. NAC over the test's own limits
+    at a March-Dollase r of 0.15 lost one direction of 52, and its floor moved by 2.2e-4 of
+    itself. At r = 0.2 one trimmed range moved by 2.3e-4. FAP at r = 0.2, 0.3 and 2.5 moved by
+    up to 1.1e-10. Between r = 0.4 and 1.5, and on 60 random range ends at r = 0.6, nothing moved
+    above 1e-12. With the scaled cut every one of these agrees to 7e-15.
+  - *The claim that scaled columns make every row agree* holds for the rank. With the list
+    20° past the data, all FAP textures keep 242 directions, and the floors still spread by about
+    1e-10 of themselves (3e-4 before). Those are real directions the data barely measure, with
+    scaled eigenvalues of 1e-9 to 1e-11. So #2531 will still meet the 1e-12 bar of the three FAP
+    rows, and has to restate that bar rather than the cut.
+  - *The cut* is `NUISANCE_RCOND` (1e-12), already the module's own. Machine epsilon times N, as
+    `np.linalg.lstsq` takes it, was tried first and is too low: M₀ − V·Vᵀ cancels, and its
+    rounding reaches 7e-14 on the scaled diagonal.
+  - *Test.* `test_the_floor_s_rank_cut_does_not_follow_the_texture` fails with the old line put
+    back. `tests/test_solve*.py`: 319 passed (macOS arm64, `[dev]`, Python 3.12). No pinned
+    number moved. `intensities` stays the minimum-norm solution and has no reader in `src/`.
+  - No release note: the solver is not exported.
+
 - **2026-12-22** — PR #2108 taken over by a second ghostshift runner and brought up to main.
   The four solver defects of 12-07 and 12-08 all still occurred on main, so all four fixes
   stay. They now also hold for a search over several patterns, which main gained in PR #2460

@@ -408,6 +408,15 @@ def test_a_bound_has_no_point_reading_to_compare():
                                    "phases.0.gauss_size": lor ** 2})[0]
     assert bounded.term("gauss_size").lower is not None
     assert bounded.size_agreement is None
+    # nor has a term the fit moved and gave no esd (WP-2317); one it never
+    # moved keeps its ratio, as an instrument's fixed width does
+    esds, values = {"phases.0.lor_size": 0.01 * lor}, _phase_values(
+        lor_size=lor, gauss_size=lor ** 2)
+    for undetermined, ratio in (({"phases.0.gauss_size"}, None), (set(), 1.0)):
+        block, = microstructure_table(_one_phase(), values, wavelength=LAM_LONG,
+                                      esds=esds, undetermined=undetermined)
+        assert block.term("gauss_size").unavailable == "not_measured"
+        assert block.size_agreement == (ratio and pytest.approx(ratio, rel=1e-12))
 
 
 def test_no_bound_where_the_reading_itself_is_absent():

@@ -139,7 +139,8 @@ _CELL_KEYS = ("a", "b", "c", "alpha", "beta", "gamma")
 #: Eigenvalues of the equilibrated XᵀWX (unit diagonal) below this fraction of
 #: the largest are dropped from the pseudo-inverse: a nuisance column that is a
 #: linear combination of others (two coincident impurity reflections) carries
-#: no direction of its own.
+#: no direction of its own.  The χ² floor's M takes the same cut
+#: (:func:`_floor_intensities`).
 NUISANCE_RCOND = 1e-12
 
 Refusal = Literal["not_an_extraction", "rietveld", "unconverged", "poor",
@@ -470,6 +471,35 @@ def _low_rank_pinv(X: np.ndarray, w: np.ndarray) -> np.ndarray:
     return inv_d[:, None] * (Q[:, keep] / np.sqrt(lam[keep]))
 
 
+def _floor_intensities(M: np.ndarray, b: np.ndarray) -> np.ndarray:
+    """I = M⁺b, the minimum-norm intensities of the χ² floor.
+
+    M is scaled to unit diagonal before the rank cut, as in
+    :func:`_low_rank_pinv` and for the same reason: its diagonal goes as the
+    square of the factor folded into Ω, so on M itself the cut moved with the
+    texture.  NAC extracted at a March-Dollase r of 0.15 lost one measurable
+    direction, and its floor rose by 2.2e-4 of itself (WP-1997).  The cut is
+    :data:`NUISANCE_RCOND`, which clears the rounding of M = M₀ − V·Vᵀ on a
+    column the background nearly reproduces (7e-14 at most, with a 5° list).
+    The scaled solution is then taken off M's null space, which exact overlap
+    leaves, since scaling changes which solution has the least norm.
+    """
+    d = np.sqrt(np.maximum(np.diag(M), 0.0))
+    live = d > 0.0                      # a zero column has no intensity: 0
+    inv_d = 1.0 / d[live]
+    lam, Q = lapack.eigh(M[np.ix_(live, live)] * np.outer(inv_d, inv_d))
+    keep = lam > NUISANCE_RCOND * max(float(lam[-1]), 0.0)
+    x = inv_d * (Q[:, keep] @ ((Q[:, keep].T @ (inv_d * b[live])) / lam[keep]))
+    if not np.all(keep):
+        null = inv_d[:, None] * Q[:, ~keep]
+        # unit columns, so this rank decision does not depend on scale either
+        null = null / np.linalg.norm(null, axis=0)
+        x = x - null @ lapack.lstsq(null, x, rcond=None)[0]
+    out = np.zeros(len(b))
+    out[live] = x
+    return out
+
+
 def _dummy(species: str):
     from ..schemas.structure import Atom, Parameter
 
@@ -797,8 +827,7 @@ class SolveCost:
             V = np.asarray(wom.T @ X) @ L                     # ΩᵀWX·L
             b = b - V @ yx
             c = c - float(yx @ yx)
-        M = M0.toarray() - V @ V.T                            # once, for the floor
-        ip_sol, *_ = lapack.lstsq(M, b, rcond=None)
+        ip_sol = _floor_intensities(M0.toarray() - V @ V.T, b)  # once, for the floor
         cp = model.phases[phase]
         cell = _cell(values, phase)
         gstar = np.asarray(reciprocal_metric_tensor(*cell), dtype=np.float64)

@@ -925,7 +925,8 @@ def test_a_fit_on_the_face_reports_that_esd_absent_and_says_why(monkeypatch):
     ray, ends on the face.  The l⁴ coefficient and its S004 row carry no
     esd, and ``STEPHENS_ESD_UNAVAILABLE`` names both with the ratio.
     Turning the test off changes the esds alone: the answer is the same to
-    the bit."""
+    the bit.  The profile interval still answers for that row: it steps in the
+    withheld esd, where it once refused and said the data do not see it."""
     from rietx.optimize import least_squares as ls
 
     truth_coef = _brucite_coef(600.0)
@@ -938,9 +939,10 @@ def test_a_fit_on_the_face_reports_that_esd_absent_and_says_why(monkeypatch):
 
     def fit():
         start, start_inst = _injection_state(_brucite_coef(600.0))
-        return Refinement(start, start_inst, history=False).fit(data, plan=plan)
+        ref = Refinement(start, start_inst, history=False)
+        return ref, ref.fit(data, plan=plan)
 
-    result = fit()
+    ref, result = fit()
     rows = {p.path: p for p in result.parameters}
     l4 = f"phases.0.microstrain.dof.{_L4_ROW}"
     (finding,) = [d for d in result.diagnostics
@@ -952,9 +954,14 @@ def test_a_fit_on_the_face_reports_that_esd_absent_and_says_why(monkeypatch):
     assert rows["phases.0.microstrain.s004"].stderr is None
     assert all(rows[p].stderr is not None for p in rows
                if ".microstrain.dof." in p and p != l4)
+    interval = ref.profile_interval(data, l4)
+    assert interval.stderr is None and interval.n_refits > 0
+    # below the value the cone refuses every refit, so that side has no end
+    assert interval.upper_stop == "threshold" and interval.lower is None
+    assert rows[l4].value < interval.upper < 1.0       # measured 0.171, true 0
 
     monkeypatch.setattr(ls, "_face_esd_ratios", lambda *a, **k: None)
-    unmarked = fit()
+    _, unmarked = fit()
     assert [p.value for p in unmarked.parameters] == [p.value for p in result.parameters]
     assert unmarked.statistics.rwp == result.statistics.rwp
     assert {p.path: p.stderr for p in unmarked.parameters}[l4] > 0.0

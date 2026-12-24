@@ -185,7 +185,15 @@ from .preferred_orientation import (
     texture_term_weights,
 )
 from .profiles.box import box_width, pv_box, pv_box_basis, pv_box_derivs
-from .profiles.caglioti import _MIN_GAMMA_G2, gaussian_fwhm, lorentzian_fwhm
+from .profiles.caglioti import (
+    _GAUSS_FLOOR_FACTOR,
+    floored_sqrt,
+    gaussian_fwhm,
+    gaussian_fwhm_along,
+    gaussian_fwhm_squared,
+    gaussian_tangent_variance,
+    lorentzian_fwhm,
+)
 from .profiles.fcj import (
     fcj_extent_deg,
     fcj_live,
@@ -2273,7 +2281,7 @@ class CompiledModel:
 
     def _width_block(self, ip: int, values: dict[str, float],
                      tt_bragg_lines: list, aniso, *, magnetic: bool = False,
-                     d=None):
+                     d=None, tangent_at: dict[str, float] | None = None):
         """The (w₁, w₂) pair of every emission line, at the current widths.
 
         A phase's width equations (WP-2107) add where the built-in terms do:
@@ -2302,26 +2310,110 @@ class CompiledModel:
         The default branch is written out separately rather than adding an
         ``+ 0.0``, so that a phase with no magnetic component reaches the same
         expression it always did.
-        """
-        return [self._peak_widths(*self._line_fwhms(ip, values, tt_bragg, aniso,
-                                                    magnetic=magnetic, d=d))
-                for tt_bragg in tt_bragg_lines]
 
-    def _line_fwhms(self, ip: int, values: dict[str, float], tt_bragg, aniso, *,
-                    magnetic: bool = False, d=None):
-        """(Γ_G, Γ_L) of phase ip at one emission line: :meth:`_width_block`'s
-        arithmetic, which :meth:`peak_equation_partials` reads too."""
-        theta = 0.5 * tt_bragg  # Bragg angle drives the widths
+        ``tangent_at`` is a Jacobian column's expansion point: Γ_G is then read on
+        its tangent there (:meth:`_gauss_tangent`, WP-2317).  A traced backend
+        takes the same tangent at the values themselves, so its derivative is
+        the numpy column's and its value the plain one.
+        """
+        tangents = [None] * len(tt_bragg_lines)
+        if tangent_at is not None:
+            tangents = self._gauss_tangent(ip, tangent_at)
+        elif get_backend().name != "numpy":
+            g2 = [get_backend().stop_gradient(
+                      self._line_gauss_squared(ip, values, tt, d)[0])
+                  for tt in tt_bragg_lines]
+            tangents = list(zip(g2, gaussian_tangent_variance(
+                g2, self._drawn_masks(ip)), strict=True))
+        return [self._peak_widths(*self._line_fwhms(ip, values, tt_bragg, aniso,
+                                                    magnetic=magnetic, d=d,
+                                                    tangent=tangent))
+                for tt_bragg, tangent in zip(tt_bragg_lines, tangents, strict=True)]
+
+    def _drawn_masks(self, ip: int) -> list[np.ndarray]:
+        """Per emission line, which reflections of phase ip the pattern draws:
+        a frozen window holding a channel, the nuclear one or a magnetic
+        component's wider one, as ``gaussian_width_inequalities`` counts them."""
+        cp = self.phases[ip]
+        used = cp.win[:, :, 1] > cp.win[:, :, 0]
+        if cp.win_mag is not None:
+            used = used | (cp.win_mag[:, :, 1] > cp.win_mag[:, :, 0])
+        return list(used)
+
+    def _gauss_tangent(self, ip: int, base: dict[str, float]) -> list[tuple]:
+        """Per emission line, (Γ_G², the Γ_G² its slope is read at) of phase
+        ip at the expansion point ``base``, numpy.  Memoised: every column of
+        a Jacobian asks it of the same point."""
+        cp = self.phases[ip]
+        cell = self._phase_cell(ip, base)
+        lams = self.line_lambdas(base)
+
+        def cell_key():
+            return tuple(float(c) for c in cell) + tuple(float(x) for x in lams)
+
+        def build():
+            d, tt_lines = self._memo(cp, "cell", cell_key,
+                                     lambda: self._cell_block(cp, cell, lams))
+            g2 = [self._line_gauss_squared(ip, base, tt, d)[0] for tt in tt_lines]
+            return list(zip(g2, gaussian_tangent_variance(
+                g2, self._drawn_masks(ip)), strict=True))
+
+        return self._memo(cp, "gauss_tangent", lambda: (
+            cell_key(), *(float(base[q]) for q in self.gauss_paths(ip)),
+            self._peq_key(ip, base, WIDTH_TARGETS), _GAUSS_FLOOR_FACTOR.get()),
+            build)
+
+    @staticmethod
+    def gauss_paths(ip: int) -> tuple[str, ...]:
+        """The parameters of Γ_G² for phase ip, beside the angle's own."""
+        return ("instrument.profile.u", "instrument.profile.v",
+                "instrument.profile.w", f"phases.{ip}.gauss_size",
+                f"phases.{ip}.gauss_strain")
+
+    def reads_gauss_floor(self, ip: int, values: dict[str, float]) -> bool:
+        """Whether a drawn reflection of phase ip takes its Gaussian width's
+        derivative at the tangent's floor at ``values`` and has one to take."""
+        for (g2, read_at), used in zip(self._gauss_tangent(ip, values),
+                                       self._drawn_masks(ip), strict=True):
+            if np.any((np.asarray(g2) > 0.0) & (np.asarray(read_at) != g2) & used):
+                return True
+        return False
+
+    def _gauss_moves(self, ip: int, values: dict[str, float],
+                     base: dict[str, float]) -> bool:
+        """Whether phase ip's Γ_G² differs between two sets of values: one of
+        its parameters, the cell or a λ.  A phase with a width equation always
+        answers yes, since the equation may read anything a peak does."""
+        peq = self.phases[ip].peq
+        if peq is not None and peq.has(*WIDTH_TARGETS):
+            return True
+        pairs = [(values[q], base[q]) for q in self.gauss_paths(ip)]
+        pairs += zip(self._phase_cell(ip, values), self._phase_cell(ip, base),
+                     strict=True)
+        pairs += zip(self.line_lambdas(values), self.line_lambdas(base), strict=True)
+        return any(bool(np.any(a != b)) if type(a) is np.ndarray else a != b
+                   for a, b in pairs)
+
+    def _line_gauss_squared(self, ip: int, values: dict[str, float], tt_bragg, d):
+        """(Γ_G² before its floor, the width equations' term of Γ_L) of phase
+        ip at one emission line."""
         extra_g2 = extra_l = None
         peq = self.phases[ip].peq
         if peq is not None and peq.has(*WIDTH_TARGETS):
             extra_g2, extra_l = self._width_terms(ip, values, tt_bragg, d)
-        gam_g = gaussian_fwhm(theta, values["instrument.profile.u"],
-                              values["instrument.profile.v"],
-                              values["instrument.profile.w"],
-                              values[f"phases.{ip}.gauss_size"],
-                              values[f"phases.{ip}.gauss_strain"],
-                              extra_squared=extra_g2)
+        # the Bragg angle drives the widths
+        return gaussian_fwhm_squared(0.5 * tt_bragg,
+                                     *(values[q] for q in self.gauss_paths(ip)),
+                                     extra_squared=extra_g2), extra_l
+
+    def _line_fwhms(self, ip: int, values: dict[str, float], tt_bragg, aniso, *,
+                    magnetic: bool = False, d=None, tangent=None):
+        """(Γ_G, Γ_L) of phase ip at one emission line: :meth:`_width_block`'s
+        arithmetic, which :meth:`peak_equation_partials` reads too."""
+        theta = 0.5 * tt_bragg  # Bragg angle drives the widths
+        g2, extra_l = self._line_gauss_squared(ip, values, tt_bragg, d)
+        gam_g = (floored_sqrt(g2) if tangent is None
+                 else gaussian_fwhm_along(g2, *tangent))
         if magnetic:
             x_l = (values["instrument.profile.x"]
                    + values[f"phases.{ip}.lor_size"]
@@ -2352,8 +2444,9 @@ class CompiledModel:
         * ``shift`` adds to the drawn position, so ∂pos = ∂f.
         * ``lor_fwhm`` adds to Γ_L, so ∂Γ_L = ∂f.
         * ``gauss_fwhm_squared`` adds to Γ_G² before the floor, so
-          ∂Γ_G = ∂f/(2Γ_G), and 0 on the floor, where Γ_G is constant.
-          ``gauss_fwhm`` adds f², so ∂Γ_G = f·∂f/Γ_G.
+          ∂Γ_G = ∂f/(2√r) with r the Γ_G² the slope is read at
+          (:meth:`_gauss_tangent`), and 0 where Γ_G² is not above zero and
+          Γ_G constant.  ``gauss_fwhm`` adds f², so ∂Γ_G = f·∂f/√r.
         * Γ_G and Γ_L reach (w₁, w₂) through TCHZ's partials
           (:func:`~rietx.model.profiles.pseudovoigt.tch_gamma_eta_partials`)
           or the true Voigt's two divisions, which are linear.
@@ -2417,8 +2510,8 @@ class CompiledModel:
                 d_l = g
             else:
                 d_g2 = g if target == "gauss_fwhm_squared" else 2.0 * f * g
-                floored = gam_g == np.sqrt(_MIN_GAMMA_G2)
-                d_g = np.where(floored, 0.0, d_g2 / (2.0 * gam_g))
+                g2, read_at = self._gauss_tangent(ip, values)[il]
+                d_g = np.where(g2 > 0.0, d_g2 / (2.0 * np.sqrt(read_at)), 0.0)
             if self.shape == "voigt":
                 d_w1, d_w2 = fwhm_to_voigt_params(d_g, d_l)
             else:
@@ -3448,7 +3541,8 @@ class CompiledModel:
 
     def phase_peaks(self, ip: int, values: dict[str, float],
                     hkl_intensity: np.ndarray | None = None,
-                    *, component: int = 0
+                    *, component: int = 0,
+                    tangent_at: dict[str, float] | None = None
                     ) -> list[tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]]:
         """Per-line (positions, w₁, w₂, intensities) for phase ip.
 
@@ -3499,12 +3593,18 @@ class CompiledModel:
         reaches it and (n,) where none does.  Row k is bit for bit the
         one-column call at row k's values.  A plain dict is the K = 1 call,
         and the only form a traced backend sees.
+
+        ``tangent_at`` is given by a Jacobian column alone: the expansion point it
+        differences from.  The Gaussian widths are then read on their tangent
+        there (:func:`~.profiles.caglioti.gaussian_fwhm_along`, WP-2317), so
+        the peaks returned are the ones to difference and not to draw.
         """
         if type(values) is ColumnBatch and _COLUMN_BATCH.get() is not values:
             token = _COLUMN_BATCH.set(values)
             try:
                 return self.phase_peaks(ip, values, hkl_intensity,
-                                        component=component)
+                                        component=component,
+                                        tangent_at=tangent_at)
             finally:
                 _COLUMN_BATCH.reset(token)
         xp = get_backend()
@@ -3695,7 +3795,12 @@ class CompiledModel:
                     float(self.lor_strain_term(ip, values)),
                     self._peq_key(ip, values, WIDTH_TARGETS))
 
-        if component == 0:
+        if tangent_at is not None and self._gauss_moves(ip, values, tangent_at):
+            # the column's own widths, so never memoised
+            widths = self._width_block(ip, values, tt_bragg_lines, aniso,
+                                       magnetic=component == 1, d=d,
+                                       tangent_at=tangent_at)
+        elif component == 0:
             widths = self._memo(cp, "widths", width_key,
                                 lambda: self._width_block(ip, values,
                                                           tt_bragg_lines, aniso,

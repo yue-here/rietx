@@ -80,12 +80,28 @@ means; decide in size.
 from __future__ import annotations
 
 import math
+from contextvars import ContextVar
 
 import numpy as np
 
 from ...backend import get_backend
 
 _MIN_GAMMA_G2 = 1e-8  # deg²; keeps Γ_G real when U,V,W make the quadratic dip
+
+#: the fraction of a phase's largest Γ_G² below which a reflection's Gaussian
+#: width takes its derivative at this value (:func:`gaussian_tangent_variance`).
+#: Γ_G = √Γ_G² has a corner at its floor, and the slope there, 1/(2√ε) = 5000,
+#: holds for only 1e-8 deg² around the point.  Measured, not derived (WP-2317).
+#: 1e-4 leaves the CPD mixture cpd-1d stalled and 1e-1 ends the Si 640c fit
+#: 1.9 joint esd² higher; 3e-4 to 3e-2 do neither.
+#: *(Chosen: WP-2317, 2026-12-23 — 1e-3, inside that window.)*
+_GAUSS_TANGENT_FLOOR = 1e-3
+
+#: the multiplier on that floor, 1 except inside the one Jacobian
+#: ``least_squares._gauss_floor_columns`` takes at the answer.  A context
+#: variable, so a fit on another thread never reads the lowered floor.
+_GAUSS_FLOOR_FACTOR: ContextVar[float] = ContextVar(
+    "rietx_gauss_floor_factor", default=1.0)
 
 #: Scherrer constant for a **FWHM** and roughly isotropic crystallites
 #: (Scherrer, 1918, Nachr. Ges. Wiss. Göttingen, Math.-Phys. Kl. 1918, 98-100 —
@@ -350,11 +366,11 @@ def strain_coefficient_for_microstrain(microstrain: float) -> float:
 GAUSSIAN_VARIANCE_TO_FWHM_SQUARED = 8.0 * math.log(2.0)
 
 
-def gaussian_fwhm(theta_deg: np.ndarray, u: float, v: float, w: float,
-                  gauss_size: float = 0.0, gauss_strain: float = 0.0,
-                  extra_squared=None) -> np.ndarray:
-    """Γ_G(θ) from the Caglioti law + sample Gaussian size/strain variances;
-    input θ (NOT 2θ) in degrees.
+def gaussian_fwhm_squared(theta_deg: np.ndarray, u: float, v: float, w: float,
+                          gauss_size: float = 0.0, gauss_strain: float = 0.0,
+                          extra_squared=None) -> np.ndarray:
+    """Γ_G²(θ) before its floor, from the Caglioti law + sample Gaussian
+    size/strain variances; input θ (NOT 2θ) in degrees.
 
     ``extra_squared`` is a per-reflection term of Γ_G² (deg²) added before the
     floor, the place a peak equation's Gaussian width enters (WP-2107): a
@@ -371,12 +387,86 @@ def gaussian_fwhm(theta_deg: np.ndarray, u: float, v: float, w: float,
     g2 = g2 + gauss_size / (c * c)
     if extra_squared is not None:
         g2 = g2 + extra_squared
+    return g2
+
+
+def gaussian_fwhm(theta_deg: np.ndarray, u: float, v: float, w: float,
+                  gauss_size: float = 0.0, gauss_strain: float = 0.0,
+                  extra_squared=None) -> np.ndarray:
+    """Γ_G(θ) = √max(Γ_G², ε), Γ_G² from :func:`gaussian_fwhm_squared`."""
+    return floored_sqrt(gaussian_fwhm_squared(theta_deg, u, v, w, gauss_size,
+                                               gauss_strain, extra_squared))
+
+
+def floored_sqrt(g2):
+    """√max(Γ_G², ε)."""
+    xp = get_backend()
     # the floor as a select, never ``maximum`` (WP-1955): at U = V = 0 with W
     # on its floor, g2 sits on the floor exactly, and a traced backend's
     # ``maximum`` gives each side of that tie half the derivative.  The
     # feasible side is g2's own (LM holds Γ_G² ≥ the floor), so a tie selects
     # g2; ``g2 < floor`` also keeps a NaN g2 a NaN, as ``maximum`` did
     return xp.sqrt(xp.where(g2 < _MIN_GAMMA_G2, _MIN_GAMMA_G2, g2))
+
+
+def gaussian_tangent_variance(g2_lines: list, used_lines: list) -> list:
+    """Per emission line, the Γ_G² each reflection's derivative is read at.
+
+    A reflection's own, and no less than :data:`_GAUSS_TANGENT_FLOOR` of the
+    largest among the phase's reflections the pattern draws (``used_lines``,
+    frozen masks) or the width's own floor ε, whichever is larger.  The
+    largest is the phase's, over all its lines, so the floor follows the
+    instrument: a fixed one that suits a lab pattern is as large as a whole
+    synchrotron width.
+
+    ``_GAUSS_FLOOR_FACTOR`` lowers the floor for the esd test, for the
+    reflections that read it.  Their height above ε is what is kept, so one
+    lying on ε reads the lowered floor even where the floor is ε itself; the
+    solver holds a row on its face to ``lm._ON_FACE``, so that much above ε
+    is on it.
+    """
+    xp = get_backend()
+    top = None
+    for g2, used in zip(g2_lines, used_lines, strict=True):
+        if not len(used):
+            continue
+        m = xp.max(xp.where(xp.isfinite(g2) & xp.asarray(used), g2, 0.0))
+        top = m if top is None else xp.maximum(top, m)
+    face = (_MIN_GAMMA_G2 if top is None
+            else xp.maximum(_GAUSS_TANGENT_FLOOR * top, _MIN_GAMMA_G2))
+    f = _GAUSS_FLOOR_FACTOR.get()
+    if f == 1.0:
+        return [xp.where(g2 > face, g2, face) for g2 in g2_lines]
+    from ...optimize.lm import _ON_FACE
+
+    top_of_face = xp.maximum(face, _MIN_GAMMA_G2 + _ON_FACE)
+    return [xp.where(g2 > top_of_face, g2,
+                     xp.maximum(g2 - (1.0 - f) * _MIN_GAMMA_G2, f * face))
+            for g2 in g2_lines]
+
+
+def gaussian_fwhm_along(g2, g2_base, read_at):
+    """Γ_G at ``g2`` on the tangent taken at ``g2_base`` (WP-2317).
+
+        Γ_G = √max(Γ_G²₀, ε) + (Γ_G² − Γ_G²₀) / (2√read_at)
+
+    What a Jacobian column differences in place of Γ_G itself.  Γ_G² is linear
+    in U, V, W and the two sample terms, and its root is not: a difference
+    across a step is a secant, which near the floor is steeper or shallower
+    than the slope by an amount that varies from column to column.  The
+    solver's constrained step then holds a row the columns do not describe,
+    every step off the floor is refused, and the fit stops short of its
+    minimum.  Read this way each column stays proportional to its row of Γ_G²,
+    and ``read_at`` (:func:`gaussian_tangent_variance`) keeps it finite.
+
+    At ``g2 == g2_base`` it is :func:`gaussian_fwhm`'s value to the bit.  A
+    reflection whose Γ_G²₀ is zero or below is constant until its own Γ_G²
+    passes ε, as the width is.
+    """
+    xp = get_backend()
+    step = xp.where(g2_base > 0.0, g2 - g2_base,
+                    xp.where(g2 < _MIN_GAMMA_G2, 0.0, g2 - _MIN_GAMMA_G2))
+    return floored_sqrt(g2_base) + step / (2.0 * xp.sqrt(read_at))
 
 
 def lorentzian_negative_above(x_size: float, y_strain: float) -> float:

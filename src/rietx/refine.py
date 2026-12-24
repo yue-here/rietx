@@ -99,7 +99,11 @@ from .model.forward import (
 )
 from .model.forward_tof import CompiledTOFModel, compile_tof_model
 from .model.geometry import cell_volumes, fit_geometry_table
-from .model.microstructure import floored_paths, microstructure_table
+from .model.microstructure import (
+    floored_paths,
+    microstructure_table,
+    undetermined_paths,
+)
 from .model.origin import (
     CompiledOrigin,
     OriginPhaseRows,
@@ -2534,6 +2538,40 @@ def _start_support(screen: np.ndarray, prior, moving: set[str],
     return out
 
 
+#: The instrument's constant-wavelength peak widths, Γ_G² = U·tan²θ + V·tanθ + W
+#: and Γ_L = X/cosθ + Y·tanθ: what :func:`_restart_widths` puts back.
+INSTRUMENT_WIDTHS = frozenset(f"instrument.profile.{n}" for n in "uvwxy")
+
+
+def _restart_widths(table: ParameterTable, start_values: dict[str, float]) -> list[str]:
+    """Put the free instrument widths back where the stage found them, and
+    return the columns moved (WP-2317).
+
+    Called when a stage releases a phase and no phase was seen at its start.
+    The first solve then held every cell and left the widths free, which is how
+    a phase whose peaks missed climbs into view (WP-2049, WP-2086).  The widths
+    it ends on make up for a wrong position, so they say nothing about the
+    instrument.  Measured on simulated LaB₆ with its cell 2 % low: one
+    reflection ended at zero width and the others 0.5° wide, against 0.016° in
+    the data.  A second solve started there often stays there, with that one
+    reflection on a peak and the rest spread out as background.
+
+    The zero shift stays where the first solve took it.  Put back as well, the
+    second solve found the cell less often (WP-2317's handover, 2026-12-23).
+    A column that also moves something else, a shared ``vars.X`` say, stays.
+    """
+    walked = [p for p, reach in table.column_reach().items()
+              if (moved := {q for q in reach if not is_variable_path(q)})
+              and moved <= INSTRUMENT_WIDTHS]
+    by_path = {e.path: e for e in table.entries}
+    walked = [p for p in walked if by_path[p].value != start_values[p]]
+    for path in walked:
+        by_path[path].value = start_values[path]
+    if walked:
+        table.refresh_ties()
+    return walked
+
+
 def _escaped_cell_paths(table: ParameterTable, start_values: dict[str, float]
                         ) -> list[str]:
     """The free cell parameters outside ``CELL_SAFETY_FRACTION`` /
@@ -3663,6 +3701,10 @@ class Refinement:
         #: the result it was handed.  ``None`` until a fit returns, and dropped
         #: with ``result_``.
         self._answer_covariance: tuple | None = None
+        #: ``(result, {path: esd})``, the esds the answer stage withheld because
+        #: a derivative's floor set them (``LSQOutcome.withheld_esds``): the
+        #: scale :meth:`profile_interval` steps such a row in, never quoted.
+        self._withheld_esds: tuple | None = None
         #: what :meth:`report` and :meth:`reflection_table` read beside
         #: ``_model``, frozen with ``result_`` (:meth:`_freeze_answer`), and
         #: dropped with it.
@@ -7482,6 +7524,7 @@ class Refinement:
         released = (_released_phases(model, table, phase_held, support, held_reach,
                                      sigma=phase_support_sigma)
                     if phase_held else [])
+        appeared = bool(released)
         # A combination found by either question below is turned before the
         # re-solve, as at stage start (review of #624, item 1): a site held at
         # stage start as two flat *columns* (its modulus under the floor) can
@@ -7554,7 +7597,7 @@ class Refinement:
         cell_reset = list(reset_hold)
         if stopped:
             released, collapsed, late_turned, reset_hold = [], [], [], []
-            reframed = []
+            reframed, appeared = [], False
         if released or collapsed or late_turned or reset_hold or reframed:
             if collapsed:
                 # Restore before holding.  A phase whose scale is not 3σ from
@@ -7602,6 +7645,8 @@ class Refinement:
                 # from a value the data saw.
                 reset_hold = table.set_vary(reset_hold, False)
                 cell_reset = list(reset_hold)
+            if appeared and _every_phase_unseen(model, unseen):
+                _restart_widths(table, start_values)
             if released:
                 released_set = set(released)
                 table.set_vary(released, True)
@@ -8587,8 +8632,8 @@ class Refinement:
             if model.pawley is not None:
                 diagnostics.extend(_pawley_unresolved_diagnostics(model, self.structure))
                 diagnostics.extend(_pawley_off_data_diagnostics(model, self.structure))
-            diagnostics.extend(_constraint_diagnostics(plan.run_stages()[-1].name,
-                                                       outcome))
+            diagnostics.extend(_constraint_diagnostics(
+                plan.run_stages()[-1].name, outcome, table.column_reach()))
             diagnostics.extend(_strain_face_diagnostics(plan.run_stages()[-1].name,
                                                         outcome, table))
             diagnostics.extend(_degenerate_cell_diagnostics(
@@ -8651,6 +8696,7 @@ class Refinement:
                 "shift_over_esd_tol": plan.stage_shift_tols()[-1]}
             _apply_esds(table, self.result_.parameters, self.structure,
                         self.instrument)
+            self._withheld_esds = (self.result_, outcome.withheld_esds)
             self._answer_covariance = (self.result_, table, outcome.theta,
                                        outcome.stderr_internal,
                                        outcome.correlation,
@@ -9300,7 +9346,8 @@ class Refinement:
             if model.pawley is not None:
                 diagnostics.extend(_pawley_unresolved_diagnostics(model, self.structure))
                 diagnostics.extend(_pawley_off_data_diagnostics(model, self.structure))
-            diagnostics.extend(_constraint_diagnostics(stage.name, outcome))
+            diagnostics.extend(_constraint_diagnostics(stage.name, outcome,
+                                                       table.column_reach()))
             diagnostics.extend(_strain_face_diagnostics(stage.name, outcome, table))
             diagnostics.extend(_degenerate_cell_diagnostics(
                 [(stage.name, outcome.n_degenerate_cell_probes)]))
@@ -9458,6 +9505,7 @@ class Refinement:
                     status=outcome.status, statistics=stats,
                     stages=[stage_result],
                     node_id=self._head_id if tree is not None else None)
+            self._withheld_esds = (self.result_, outcome.withheld_esds)
             self._answer_covariance = (self.result_, table, outcome.theta,
                                        outcome.stderr_internal,
                                        outcome.correlation,
@@ -11412,8 +11460,11 @@ def _dedup_high_correlations(
     return out
 
 
-def _constraint_diagnostics(stage_name: str, outcome) -> list[Diagnostic]:
-    """`CONSTRAINT_ACTIVE` when the answer-producing stage pressed a constraint.
+def _constraint_diagnostics(stage_name: str, outcome,
+                            reach: dict[str, list[str]] | None = None, *,
+                            joint: bool = False) -> list[Diagnostic]:
+    """`CONSTRAINT_ACTIVE` when the answer-producing stage pressed a constraint,
+    or ended on the Gaussian width's floor and reports no esd there.
 
     Only the stage whose θ becomes the result is examined: earlier stages'
     counts are on their :class:`StageResult` rows, but a constrained step
@@ -11423,9 +11474,19 @@ def _constraint_diagnostics(stage_name: str, outcome) -> list[Diagnostic]:
     was active rather than merely declared, because an active face means the
     coefficients are admissible, not measured (WP-0601: they still span
     ~100 % across starting seeds under both drivers).
+
+    A Gaussian width's withheld esd (``LSQOutcome.width_floor_ratios``,
+    WP-2317) is said here once a fit, held step or none, since it is the same
+    event: the answer rests on that width's floor.  ``where`` lists every row
+    that carries none, ``reach`` (``column_reach``, the C) adding a tied one,
+    and ``value`` is the largest of the ratios that withheld them.  ``joint``
+    drops the pointer to ``profile_interval``, which a joint fit has not.
     """
     n = getattr(outcome, "n_constraint_truncations", 0)
-    if not n:
+    withheld = getattr(outcome, "width_floor_ratios", None) or {}
+    where = list(dict.fromkeys(
+        q for p in withheld for q in [p, *(reach or {}).get(p, [])]))
+    if not n and not withheld:
         return []
     # which block bound each step, by its label (WP-1938 D7): the Stephens
     # cone's end in ``.microstrain``, the Γ_G² floor's start with
@@ -11436,23 +11497,32 @@ def _constraint_diagnostics(stage_name: str, outcome) -> list[Diagnostic]:
     which = "; ".join(f"{label}: {k}" for label, k in sorted(by.items()))
     bare = [re.sub(r"^pattern\.\d+ ", "", label) for label in by]
     suggestion = ("Vary the starting seed and quote the values only if they "
-                  "survive.")
+                  "survive." if n else "")
     if any(label.endswith(".microstrain") for label in bare):
         suggestion += (" The STEPHENS_STRAIN_NOT_POSITIVE protocol row "
                        "applies to the strain cone, although that guard stays "
                        "silent while the default LM driver holds the cone.")
-    if any(label.startswith("instrument.profile (") for label in bare):
+    if withheld or any(label.startswith("instrument.profile (") for label in bare):
         suggestion += (" At some reflection the data asked for no Gaussian "
                        "width (the Γ_G² floor, 1e-8 deg²), so U, V, W and the "
                        "phase's Gaussian size and strain describe that floor.")
-    return [Diagnostic(
-        level="info", code="CONSTRAINT_ACTIVE",
-        message=(f"The bounded-LM driver held {n} step(s) on a linear "
-                 f"inequality constraint"
-                 + (f" ({which})" if which else "")
-                 + f" in stage {stage_name!r}."),
-        suggestion=suggestion,
-    )]
+    if withheld and not joint:
+        suggestion += (" Refinement.profile_interval(data, path) gives a row "
+                       "with no esd its 95 % interval, by refitting.")
+    message = [f"The bounded-LM driver held {n} step(s) on a linear "
+               f"inequality constraint" + (f" ({which})" if which else "")
+               + f" in stage {stage_name!r}."] if n else []
+    if withheld:
+        message.append(
+            f"{len(where)} Gaussian width parameter(s) carry no esd: they "
+            f"rest on the width's floor in stage {stage_name!r}, and an esd "
+            f"there would be the floor's number and not the data's. With the "
+            f"floor its derivative reads lowered tenfold it moved to "
+            f"×{max(withheld.values()):.2f} or less.")
+    return [Diagnostic(level="info", code="CONSTRAINT_ACTIVE",
+                       message=" ".join(message), where=where,
+                       value=max(withheld.values(), default=None),
+                       suggestion=suggestion.strip())]
 
 
 _STRAIN_ROW = re.compile(r"phases\.\d+\.microstrain\.")
@@ -13601,7 +13671,8 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
     # wavelength rather than abstaining on a coefficient it could not invert.
     microstructure = microstructure_table(
         structure, values, wavelength=_longest_line_wavelength(model),
-        esds=stderr_phys, floors=floors, tof=_is_tof(model))
+        esds=stderr_phys, floors=floors, tof=_is_tof(model),
+        undetermined=undetermined_paths(table, stderr_phys))
 
     # WP-1343: whether the magnetic peaks are broader than the profile drew
     # them, read off the converged residual's *shape* rather than from any

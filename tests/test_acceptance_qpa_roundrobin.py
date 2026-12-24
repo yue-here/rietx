@@ -386,6 +386,31 @@ def test_a_supported_trace_phase_is_never_held(sample1_results):
     assert not [d for d in result.diagnostics if d.code == "PHASE_UNCONSTRAINED"]
 
 
+#: χ² of the two fits below, halfway between where they stopped while the
+#: Gaussian width columns were secants (1.671232 and 2.392669) and where they
+#: end on the tangent (1.671217 and 2.392520; darwin/arm64, 2026-12-23).
+#: The gaps are 0.06 and 0.45 in Δχ² over χ²_red.
+WIDTH_FLOOR_CHI2 = {"cpd-1d": 1.671225, "cpd-2": 2.392600}
+
+
+def _reached_its_minimum(sample: str, result) -> None:
+    """The last stage stopped because its step was small and not because no
+    step was accepted, below the χ² the stalled fit was left at (WP-2317)."""
+    assert result.stages[-1].termination == "shift_over_esd"
+    assert result.statistics.chi2 < WIDTH_FLOOR_CHI2[sample]
+
+
+@pytest.mark.slow
+@pytest.mark.xdist_group("qpa-sample1")
+def test_a_fit_with_reflections_on_the_width_floor_reaches_its_minimum(
+        sample1_results):
+    """WP-2317: cpd-1d ends with three reflections on the Gaussian width's
+    floor.  Until its width columns were read on the tangent the last stage
+    held every step off that floor and stopped as ``slow_descent`` after 106
+    evaluations, 0.25 esd of the axial S/L from this answer."""
+    _reached_its_minimum("cpd-1d", sample1_results["cpd-1d"])
+
+
 @pytest.mark.slow
 @pytest.mark.xdist_group("qpa-sample1")
 def test_sample1_bias_has_the_dispersion_shape(sample1_results):
@@ -439,6 +464,8 @@ def test_sample2_brucite_march_dollase():
         plan=qpa_plan(biso_globs=biso, texture=True))
 
     assert result.status == "converged"
+    # it stopped as ``exhausted_fp64``, one esd of the axial S/L away
+    _reached_its_minimum("cpd-2", result)
     assert result.statistics.rwp < 0.18
     got = _fractions_pct(result)
     for name, w_true in WEIGHED["cpd-2"].items():

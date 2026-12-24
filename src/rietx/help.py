@@ -2767,7 +2767,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "or near the edge of the allowed region. The values are admissible but not "
             "measured. A tied parameter held on its own limit also gets a BOUND_HIT or "
             "FLOOR_HIT warning that names it. Start from a different seed and quote the "
-            "values only if they survive."
+            "values only if they survive. The finding also names each Gaussian width "
+            "that carries no esd because the answer rests on the width's floor: such an "
+            "esd would be the floor's number and not the data's."
         ),
     ),
     "COVARIANCE_DIRECTION_DISCARDED": HelpEntry(
@@ -7708,7 +7710,9 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         description=(
             "Paths held at the start of the stage and freed again within it, because "
             "their phase rose above support while the stage solved, which then solved "
-            "once more with them free. They refined, so they are not in `held`."
+            "once more with them free. They refined, so they are not in `held`. Where no "
+            "phase was seen at the stage's start, that solve starts from the instrument "
+            "widths the stage started with."
         ),
     ),
     "StageResult.moment_flat_axes": HelpEntry(

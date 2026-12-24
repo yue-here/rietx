@@ -98,6 +98,42 @@ Any other equation term is left out of the row. A joint fit builds
 each pattern's rows. TRF builds no rows, and neither does a reflection that
 starts under the clamp. The guard above stays the check for those.
 
+A reflection held there sits at a corner of $\Gamma_G = \sqrt{\Gamma_G^2}$.
+The slope of the root at the floor is 5000 per degree and holds for only
+{{ MIN_GAMMA_G2 }} deg² to either side, so a step computed from it predicts
+nothing. A width's Jacobian column therefore takes the tangent, with the slope
+read no closer to the corner than a set fraction of the phase's largest
+variance:
+
+```{math}
+:label: prof-caglioti-tangent
+
+\frac{\partial \Gamma_G}{\partial p} \;=\;
+\frac{1}{2\sqrt{r}}\,\frac{\partial \Gamma_G^2}{\partial p},
+\qquad
+r \;=\; \max\!\left(\Gamma_G^2,\; f \max_{hkl}\Gamma_G^2,\;
+\varepsilon\right)
+```
+
+{source}`rietx.model.profiles.caglioti.gaussian_tangent_variance`
+
+$f$ is {{ GAUSS_TANGENT_FLOOR }} and $\max_{hkl}$ runs over the phase's
+reflections on the data. $p$ is any parameter that moves $\Gamma_G^2$: $U$, $V$,
+$W$, $U_s$, $P$, a peak equation's coefficient, the cell or the wavelength. The
+calculated pattern uses the root itself, so $f$ changes the path of a fit and
+not the χ² of a given set of parameters. Without this rule four
+acceptance fits stopped short of their minimum, by 0.1 to 0.4 of the reported
+esd of the axial divergence ratio, and still read `converged`.
+
+An esd that rests on such a reflection rests on $f$, which is a convention. At
+the answer the fit takes the Jacobian once more with the floor lowered tenfold,
+the test {ref}`ch-microstructure` describes for the anisotropic strain. A
+width coefficient has no esd in the result (`stderr` is `None`) where the floor
+sets more than {{ FACE_ABSENT_SHARE_PCT }} % of the esd's variance. A joint fit
+does the same, and `CONSTRAINT_ACTIVE` names each such row. The widths
+themselves stand, and say that the data ask for no Gaussian width at those
+reflections.
+
 ```{math}
 :label: prof-caglioti-l
 
