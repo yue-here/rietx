@@ -474,8 +474,14 @@ two opens without them.  ``best_axis`` and
 that lead over no texture, and ``n_reflections_used`` counts coincident
 reflections once.  ``TEXTURE_AXIS_AMBIGUITY`` is removed, and so is
 ``TEXTURE_MIN_R2`` (0.5), which decided nothing once the evidence was asked
-for; the other ``TEXTURE_MIN_*`` did not move.  On the same eight standards
-``detected`` goes from True to False on brucite and nowhere else.
+for; the other ``TEXTURE_MIN_*`` did not move.  On the same eight standards ``detected`` goes from True to
+False on brucite and nowhere else.  Layer 0 matches a residual peak to a
+reflection within ``LAYER0_MATCH_FWHM`` (0.85) of the FWHM drawn there, where
+it used ``LAYER0_MATCH_TOL_DEG`` (0.08°) on every pattern; that angle is the
+window left for a report with no model.  ``UnmatchedPeak.match_tol_deg`` is
+new and ``build_report``'s ``match_tol_deg`` defaults to ``None``.
+``EXTRA_PEAK_ON_REFLECTION`` did not move.  On the same eight standards
+``add_impurity_phase`` goes from 0.3 to absent on brucite and nowhere else.
 
 1.31 → 1.32 (WP-2004): a strain ratio is quoted only between widths the data
 see.  Each fitted width now has an esd, from the Stephens fit's own

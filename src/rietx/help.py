@@ -8529,7 +8529,7 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
     "UnmatchedPeak.kind": HelpEntry(
         title="Which side is missing",
         description=(
-            "`unmatched_obs`: an observed peak with no calculated tick within 0.08°. "
+            "`unmatched_obs`: an observed peak with no calculated tick within `match_tol_deg`. "
             "`unmatched_calc`: a calculated line with too little observed intensity "
             "under it."
         ),
@@ -8562,6 +8562,17 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         ),
         anchor="reference/report.html#unmatched-peaks",
     ),
+    "UnmatchedPeak.match_tol_deg": HelpEntry(
+        title="Matching radius",
+        description=(
+            "How far from a line the peak could sit and still match it: 0.85 of the "
+            "FWHM the fit drew there. `build_report(match_tol_deg=)` sets a fixed "
+            "window instead, and a report built from the result alone uses 0.08°. "
+            "`None` where the model has no line."
+        ),
+        unit="deg",
+        anchor="reference/report.html#unmatched-peaks",
+    ),
     # ---------------------------------------------------------- TOFUnmatchedPeak
     "TOFUnmatchedPeak.tof": HelpEntry(
         title="Position",
@@ -8575,7 +8586,7 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
     "TOFUnmatchedPeak.kind": HelpEntry(
         title="Which side is missing",
         description=(
-            "As `UnmatchedPeak.kind`, with `match_tol_us` in place of the 0.08°."
+            "As `UnmatchedPeak.kind`, with `match_tol_us` in place of `match_tol_deg`."
         ),
     ),
     "TOFUnmatchedPeak.match_tol_us": HelpEntry(
@@ -8651,7 +8662,7 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         title="Lines with a lobe",
         description=(
             "How many of those carry an `on_flank` row on the same side, this one "
-            "included. A lobe within 0.08° of a tick, or under the detection level, "
+            "included. A lobe matched to a tick, or under the detection level, "
             "is no row and is not counted. "
             "`None` where `on_flank` is False."
         ),

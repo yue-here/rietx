@@ -121,6 +121,7 @@ from rietx.refine import (
     SCALE_B_SEPARATION_FLOOR,
 )
 from rietx.report.layer0 import (
+    LAYER0_MATCH_FWHM,
     LAYER0_MATCH_TOL_DEG,
     TOF_REGION_GAP_CHANNELS,
     build_layer0,
@@ -250,8 +251,9 @@ MYST_SUBSTITUTIONS = {
     # still derived, and a retuned clamp still moves the printed number.
     "ANGLE_LINEARISATION_LIMIT_DEG": f"{ANGLE_LINEARISATION_LIMIT_DEG:.1e}",
     "HUMP_MIN_WIDTH_MULT": HUMP_MIN_WIDTH_MULT,
-    # a declared peak this close to a predicted position sits on it, and the
-    # report matches an observed peak to a tick by the same distance
+    # a declared peak this close to a predicted position sits on it, and a
+    # report with no peak widths matches an observed peak to a tick by it
+    "LAYER0_MATCH_FWHM": LAYER0_MATCH_FWHM,
     "LAYER0_MATCH_TOL_DEG": LAYER0_MATCH_TOL_DEG,
     "BRINDLEY_MU_R_FENCE": BRINDLEY_MU_R_FENCE,
     "FRACTION_PROFILE_DCHI2": FRACTION_PROFILE_DCHI2,

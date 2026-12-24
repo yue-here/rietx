@@ -24,7 +24,7 @@ Three keywords set Layer 0, through either call:
 | Keyword | Default | Sets |
 |---|---|---|
 | `top_n` | 15 | how many misfit regions the report keeps, worst first |
-| `match_tol_deg` | {{ LAYER0_MATCH_TOL_DEG }} | how near a calculated position, in degrees 2θ, a residual peak must sit to count as matched; refused on a time-of-flight bank, whose radius is its own |
+| `match_tol_deg` | `None` | how near a calculated position a residual peak must sit to count as matched. `None` is {{ LAYER0_MATCH_FWHM }} of the FWHM drawn there, and a number is a fixed window in degrees 2θ; refused on a time-of-flight bank, whose radius is its own |
 | `min_peak_sigma` | {{ LAYER0_PEAK_SIGMA }} | how many esds a residual peak must stand from the calculated curve to be listed |
 
 Every report stamps `FitReport.thresholds_version`, the version of the gate thresholds it was built under ({{ THRESHOLDS_VERSION }} at this release).
@@ -92,21 +92,26 @@ On the NAC Rietveld fit 15 of 53 regions are kept, and they carry 74 % of χ².
 ### Unmatched peaks
 
 `FitReport.unmatched` holds `UnmatchedPeak` entries of two kinds.
-An `unmatched_obs` entry is a local maximum of Δ/σ at least {{ LAYER0_PEAK_SIGMA }} high, with no calculated tick within {{ LAYER0_MATCH_TOL_DEG }}°.
-An `unmatched_calc` entry is a local minimum of Δ/σ at least {{ LAYER0_PEAK_SIGMA }} deep within {{ LAYER0_MATCH_TOL_DEG }}° of a tick: a predicted reflection with too little intensity under it.
+An `unmatched_obs` entry is a local maximum of Δ/σ at least {{ LAYER0_PEAK_SIGMA }} high, with no calculated tick within {{ LAYER0_MATCH_FWHM }} of the FWHM drawn there.
+An `unmatched_calc` entry is a local minimum of Δ/σ at least {{ LAYER0_PEAK_SIGMA }} deep within the same distance of a tick: a predicted reflection with too little intensity under it.
 
 | Field | Is | Reads as |
 |---|---|---|
 | `UnmatchedPeak.two_theta` | its position, in degrees | where to look |
 | `UnmatchedPeak.height_over_sigma` | its height in units of the local esd | how strong the evidence is |
 | `UnmatchedPeak.kind` | `"unmatched_obs"` or `"unmatched_calc"` | which side is missing: an observed peak the model lacks, or a predicted line with no intensity under it |
+| `UnmatchedPeak.match_tol_deg` | the window the entry was judged by, in degrees 2θ; `None` where the model has no line | how close to a line it could have been |
 | `UnmatchedPeak.flank` | a `FlankEvidence` on every `unmatched_obs` entry; `None` on an `unmatched_calc` one | where the peak sits against the peaks the model draws |
+
+The window is Sparrow's limit {cite}`sparrow1916`: two equal Gaussian lines closer than {{ LAYER0_MATCH_FWHM }} of a FWHM show no dip between them, so the data cannot tell the residual peak from the line.
+A foreign line that close to a reflection by chance is hidden, and it happens more often where lines crowd: on 3 % of random positions in a capillary LaB₆ pattern and 43 % in a fluorapatite one.
+A report built from the result alone has no peak widths and matches within {{ LAYER0_MATCH_TOL_DEG }}°.
 
 Each entry is one local peak or trough of the residual, at least five channels from the next.
 A broad feature therefore gives a run of entries, and the length of the list measures extent, not the number of missing peaks or phases.
-On the NAC Rietveld fit the list holds 138 entries: 85 `unmatched_calc` and 53 `unmatched_obs`.
-Forty-eight of the 53 lie between 4.87° and 5.30°.
-The other five sit near 12.03°, 12.2° and 12.45°.
+On the NAC Rietveld fit the list holds 149 entries: 34 `unmatched_calc` and 115 `unmatched_obs`.
+Seventy-six of the 115 sit on the flank of a drawn peak.
+The other 39 all lie between 4.87° and 5.20°, one broad feature.
 Cluster the positions before counting anything.
 
 `unmatched_calc` is a Rietveld reading.

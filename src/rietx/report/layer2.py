@@ -759,9 +759,8 @@ def layer0_actions(unmatched: list[UnmatchedPeak],
       padded by ~1 FWHM (small shifts, the pre-1054 test — these are dropped
       silently, as ever: the position trend actions already name the cause);
     * it lies within :data:`SHIFT_TICK_PROXIMITY_FWHM` pattern-median FWHM of
-      a calculated position (broad peaks, where the 0.08° matching tolerance
-      is far smaller than the peak itself and every shape-misfit lobe reads
-      as "unmatched"); or
+      a calculated position (a shape misfit's lobe can stand further out than
+      the 0.85 FWHM Layer 0 matches within, and reads as "unmatched"); or
     * validity-radius failures exist and an ``unmatched_calc`` partner sits
       within :data:`SHIFT_PAIR_WINDOW_DEG` — a *displaced pair*: the observed
       line and the calculated line it walked away from (large shifts, where

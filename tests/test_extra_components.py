@@ -2366,19 +2366,17 @@ def test_a_declared_peak_on_a_predicted_line_is_named_as_a_degeneracy():
 
 
 def test_the_match_tolerance_is_layer_zeros_own_constant():
-    """Two consumers of one question must not answer it with two numbers.
-
-    A component inside Layer 0's tolerance is a component Layer 0 would have
-    matched to that reflection, so the diagnostic has to use Layer 0's number
-    and not a second one that happens to be similar.
-    """
-    import inspect
-
+    """The diagnostic asks Layer 0's question in degrees, the window Layer 0
+    itself uses where no model gives it a peak width.  Layer 0 reads widths
+    where it can (WP-2004); a warning's threshold waits for the maintainer."""
     from rietx.report.layer0 import LAYER0_MATCH_TOL_DEG, build_layer0
 
     assert LAYER0_MATCH_TOL_DEG == 0.08
-    sig = inspect.signature(build_layer0)
-    assert sig.parameters["match_tol_deg"].default == LAYER0_MATCH_TOL_DEG
+    result = _fit_with_peak(*_clean_lab6()[:3], make_peak(center=30.4, area=1.0),
+                            ["instrument.extra_components.0.area"])
+    bare = build_layer0(result).unmatched
+    fixed = build_layer0(result, match_tol_deg=LAYER0_MATCH_TOL_DEG).unmatched
+    assert bare == fixed
 
 
 def test_the_evidence_channel_never_refuses_a_declared_peak():
