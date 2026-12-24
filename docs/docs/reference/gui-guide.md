@@ -321,12 +321,11 @@ bonds and polyhedra. The view menu, `⋯`, holds `Reset view`, `Drawing…`,
 `Save image…` and `Copy image`.
 
 A phase with a cell and no atoms is drawn as its bare cell, and the title line
-says so.
+says `No atoms`. Parameters then lists none.
 
-The projection is parallel and there is no axis box, so the cell's own a, b, c
-edges are the frame of reference. Drag to rotate (a free trackball),
-`Shift`-drag or right-drag to pan, and scroll to zoom. Double-click resets the
-view. The status bar names the atom or bond under the pointer.
+The projection is parallel, and the cell's edges are the frame of reference.
+Drag to rotate, `Shift`-drag or right-drag to pan, and scroll to zoom.
+Double-click resets the view. The status bar names the atom or bond under the pointer.
 
 Click an atom to select it. Its bar holds `Show coordination`, which draws
 that atom's environment alone: its shell among every element, as Daams and
@@ -854,8 +853,7 @@ current deletes nothing.
 
 A Rietveld refinement is a sequence of decisions that are hard to unmake. Free
 the wrong thing early and the fit slides into a minimum that looks fine and is
-wrong, and by the time the difference curve says so you have made ten more
-decisions on top of it.
+wrong, and you make more decisions on top of it.
 
 Branching turns that into an experiment you can run twice:
 

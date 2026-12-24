@@ -582,7 +582,7 @@ def test_an_export_asks_the_phases_for_atoms(opened, built, tmp_path):
     # the drawing keeps the cell, and leaves the placeholder out
     drawn = session.structure3d(0)
     assert drawn["atoms"] == [] and drawn["edges"]
-    assert drawn["note"] == "This phase states a cell and no atoms"
+    assert drawn["note"] == "No atoms"
     # extracted intensities are the phase's own, and its atom still is not
     phases = session.project.refinement.structure.phases
     phases[-1] = phases[-1].model_copy(update={"intensities": "extracted"})
@@ -630,3 +630,12 @@ def test_the_route_refuses_mid_run_before_it_reads_the_body(opened, built):
     assert _state(session) == before
     out = route(session, {}, {"phase": 0, "method": "pawley"})
     assert out["api_call"] == "session.set_phase_method(0, 'pawley')"
+
+
+def test_the_structure_route_names_the_placeholder_and_no_other_atom(opened, built):
+    """The Parameters panel leaves the rows under these paths out (WP-2004)."""
+    session = opened(built)
+    assert session.structure()["placeholders"] == []
+    _adopt(session)
+    n = len(session.project.refinement.structure.phases)
+    assert session.structure()["placeholders"] == [f"phases.{n - 1}.atoms.0"]

@@ -477,8 +477,10 @@ hump's width over the instrument's. A real feature three widths wide and a hump 
 ratio, so the ratio alone names neither. A time-of-flight bank keeps the warning, which is Mike's to judge.
 
 **A phase with a cell and no atoms.** Every picture draws the bare cell, decided once in `gui/structure3d.build`. No colour, type or
-layout rule changed. Left for the maintainer to see: the colour key still has an `Atoms` box with nothing under it, the title line
-cuts the note at the default pane width, and Parameters still lists the placeholder's row. The preview leaves the phase out of the
+layout rule changed. Yue approved the rest on 2026-12-24 ("Go for 1-3", item 2), built in the stack that carries this entry: no
+`Atoms` box in the colour key, no row for the placeholder in Parameters, and the note "No atoms", which is never cut. `Add atom…`
+stays on the phase's menu, and the first atom added takes the placeholder's place. That last part is settled by Claude: appended
+beside it, the hidden carbon would have become a real one. The preview leaves the phase out of the
 curve (`gui-preview-cell-only`, WP-2358), and its title line now reads "Phase 'corundum' has no atoms". Five other sentences that
 held a bare phase name quote it the same way.
 

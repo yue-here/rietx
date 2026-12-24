@@ -771,7 +771,7 @@ def build(structure, phase: int = 0, *, probability: float = DEFAULT_PROBABILITY
     left_out = minor if disorder == "major" else set()
     sites, atoms, notes, every = _expand(ph, phase, sg, basis, astar, max_atoms, left_out)
     if bare:
-        notes.append("This phase states a cell and no atoms")
+        notes.append("No atoms")
     n_cell = len(atoms)
     # what the caps leave out, as numbers beside the words in ``note``: the
     # figure's report reads these and never parses ``note`` (#665)

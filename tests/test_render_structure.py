@@ -2598,7 +2598,7 @@ def test_a_cell_only_phase_renders_as_a_frame_in_the_frames_colour():
     nothing in it is the placeholder carbon's grey (WP-2004)."""
     figure = render_structure(
         lebail_scaffold("R -3 c", (4.7591, 4.7591, 12.9918, 90, 90, 120)))
-    assert figure.report.note == "This phase states a cell and no atoms"
+    assert figure.report.note == "No atoms"
     assert figure.atoms == []
     drawn = figure.image[figure.image[..., 3] > 0][:, :3].astype(int)
     drawn = drawn[(drawn < 250).any(axis=-1)]

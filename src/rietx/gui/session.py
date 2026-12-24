@@ -2268,11 +2268,17 @@ class GuiSession:
         Pawley it can be switched to, with the reason where it cannot
         (:func:`rietx.gui.method.choices`, WP-2393).  The history is walked
         only for a phase with no atoms.
+
+        ``placeholders`` holds the path of the one atom a phase with a cell and
+        no atoms stores, which is no atom of the specimen's.  The Parameters
+        panel leaves its rows out, and the first atom added takes its place.
         """
         p = self._need_project()
         structure = p.refinement.structure
         rows = symmetry.site_rows(structure)
         return {"structure": structure.model_dump(mode="json"),
+                "placeholders": [f"phases.{i}.atoms.0" for i, ph in enumerate(structure.phases)
+                                 if is_scaffold_phase(ph)],
                 "sites": rows,
                 "symmetry": symmetry.phase_summary(structure),
                 "causes": symmetry.held_causes(structure, rows),

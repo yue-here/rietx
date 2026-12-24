@@ -82,7 +82,7 @@ def test_a_cell_only_phase_is_drawn_as_its_bare_cell(extent):
     structure = lebail_scaffold("R -3 c", (4.7591, 4.7591, 12.9918, 90, 90, 120))
     geo = s3.build(structure, extent=extent)
     assert geo["sites"] == geo["atoms"] == geo["bonds"] == geo["polyhedra"] == []
-    assert geo["note"].startswith("This phase states a cell and no atoms")
+    assert geo["note"].startswith("No atoms")
     assert len(geo["edges"]) == 12 and len(geo["corners"]) == 8
     assert geo["cell"] == [4.7591, 4.7591, 12.9918, 90, 90, 120]
     assert len(structure.phases[0].atoms) == 1

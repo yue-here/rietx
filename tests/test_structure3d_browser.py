@@ -92,7 +92,7 @@ def _open(browser, url: str):
     page.on("request", lambda r: asked.append(r.url))
     page.goto(url)
     page.locator("section.graphs .tabs").get_by_role("tab", name="Structure", exact=True).click()
-    page.wait_for_selector(".structgraph .key")
+    page.wait_for_selector(".structgraph .gctl .segmented button:enabled")
     _first_drawing(page)
     page.asked = asked
     yield page
@@ -407,9 +407,15 @@ def test_the_python_renderer_draws_the_viewers_picture(request, case):
 
 
 def _rasterised(browser, path: Path) -> np.ndarray:
-    """An SVG file as chromium draws it at its own size, 8-bit RGB."""
-    w, h = (int(v) for v in re.search(r'width="(\d+)" height="(\d+)"',
-                                     path.read_text(encoding="utf-8")).groups())
+    """An SVG file as chromium draws it, one CSS pixel to one of its units, 8-bit
+    RGB.  A figure states its size in inches at 300 dpi, so a copy in pixels is
+    what is drawn; a bare scene is already in pixels."""
+    text = path.read_text(encoding="utf-8")
+    w, h = (int(v) for v in re.search(r'viewBox="0 0 (\d+) (\d+)"', text).groups())
+    text = re.sub(r'width="[\d.]+in" height="[\d.]+in"', f'width="{w}" height="{h}"', text,
+                  count=1)
+    path = path.with_name("in_pixels.svg")
+    path.write_text(text, encoding="utf-8")
     page = browser.new_page(viewport={"width": w, "height": h})
     try:
         page.goto(path.resolve().as_uri())
@@ -501,8 +507,11 @@ def test_a_cell_only_phase_is_the_bare_cell(browser, cell_only_gui):
     opened = _open(browser, cell_only_gui)
     page = next(opened)
     title = page.locator(".structgraph .gtitle")
-    assert title.inner_text().endswith("This phase states a cell and no atoms")
-    assert page.locator(".structgraph .key button.entry").count() == 0
+    note = title.get_by_text("No atoms", exact=True)
+    inside = """(e) => { const t = e.closest('.gtitle').getBoundingClientRect(), n = e.getBoundingClientRect();
+      return n.left >= t.left && n.right <= t.right + 0.5; }"""
+    assert note.evaluate(inside)
+    assert page.locator(".structgraph .key").count() == 0
     first = _picture(page)
     assert (first < 0.9).any()
     page.get_by_title("Look straight down c").click()
