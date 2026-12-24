@@ -152,7 +152,7 @@ from .optimize.statistics import (
     residual_is_noise,
     structure_r_factors,
 )
-from .params.expression import Expression
+from .params.expression import Expression, reading, variable_remedy
 from .params.multi import _unscoped
 from .params.vector import (
     _ROTATION_PATH,
@@ -5797,7 +5797,8 @@ class Refinement:
                 "DOF or a rigid-body increment), so a formula cannot set it "
                 "absolutely; set the quantity it moves by a parameter that is "
                 "absolute, or tie it linearly")
-        expr = Expression(text)
+        with reading(variable_remedy):
+            expr = Expression(text)
         if not expr.names:
             raise ValueError(
                 f"the expression {text!r} reads no variable, so it fixes "

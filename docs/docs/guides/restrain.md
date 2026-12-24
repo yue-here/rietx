@@ -38,6 +38,16 @@ In fluorapatite atom 2 is P3 and atoms 4 to 6 are the oxygens O5, O6 and O7.
 Each restraint adds one residual, √weight × (computed − target) / sigma, beside the residuals of the pattern {eq}`par-restraint`.
 The optional `weight` multiplies that residual and defaults to 1.
 
+Give the uncertainty of the outside knowledge.
+The fit weighs `sigma` against the pattern's counting errors alone.
+Afterwards it multiplies every esd by √χ² and by `Statistics.esd_inflation`, on restrained parameters too.
+Where the product of those two is near 1, nothing more is needed.
+Where it is well above 1, the pattern counts for more than its quoted esds say.
+Take the product from a fit without the restraint and divide `sigma` by it.
+On a simulated rutile pattern the product was 1.18, the pattern alone gave the cell volume an esd of 0.0034 Å³, and a second measurement gave 0.0020 Å³.
+The two combine to 0.0017 Å³.
+The divided `sigma` reproduced that esd, and the plain one gave 0.0019 Å³.
+
 The restraint residuals enter the covariance, so they shrink the esds of the parameters they touch.
 They are left out of Rwp, the Durbin-Watson statistic and the Bérar-Lelann esd correction, because they are not measurements of the pattern.
 
@@ -60,7 +70,8 @@ bond [2, 6] 1.526 -1.4
 angle [4, 2, 5] 110.834 +1.4
 ```
 
-`RefinementResult.restraints` holds one row per restraint, with the computed value and its deviation from the target in units of sigma.
+`RefinementResult.restraints.rows` holds one row per restraint, with the computed value and its deviation from the target in units of sigma.
+`RefinementResult.restraints` is `None` when the fit declared no restraint.
 The P3–O6 bond ends 3.3 sigma from its target, and its row is where that shows.
 Whether a deviation that size is a restraint fighting the data is your call: the row carries the number, and no diagnostic restates it.
 
@@ -204,13 +215,40 @@ A fit refuses the row before its first stage in three cases, naming the row and 
 A row whose every parameter the model fixes, such as a cubic cell's α, gives a warning and stays.
 No fit can change it, so it pulls nothing.
 
-A hinge such as `max(0, x)` lets the value pass its edge by a little, since it is soft.
-A smaller `sigma` leaves less.
 Avoid a formula whose slope is infinite where the fit will end, such as `sqrt(max(0, x))`: the fit stops there as `diverged`.
-A parameter of its own takes a hard limit through its `min` and `max`.
-The hinge is for a quantity that has none, such as a cell volume, or a parameter that [an equation sets](../reference/parametric.md) in a joint fit.
-
 Read the row in the report as kind `expression`, keyed by its place in the list, such as `restraints.0`.
+
+### Put a limit on a quantity
+
+Take the first of these three that can state the limit:
+
+1. The parameter's own `min` and `max`.
+   These are hard limits.
+   In a joint fit they also hold a target that a `"polynomial"`, `"constant"` or `"design"` [equation](../reference/parametric.md) sets, in every pattern.
+   The equation must start inside them: one that starts outside runs without the limit, and the result carries `PARAMETRIC_OUT_OF_RANGE`.
+2. A bound on a variable of the formula.
+   An `"expression"` equation does not hold its target's `min` and `max`, so write the formula with the limited value as one of its variables.
+   In `a600*exp(alpha*(T - 600))` the variable `a600` is the lattice parameter at 600 K.
+   With `max=3.6215` on `a600` and `min=0` on `alpha`, no pattern of a ramp that ends at 600 K passes 3.6215 Å.
+3. A restraint, for what no bound can state.
+   That is a product of parameters, such as the volume of a cell that is not cubic, or a limit that has an uncertainty of its own.
+
+A hinge such as `max(0, x)` is a soft limit, and `sigma` sets how far past it the value ends.
+Compare `sigma` with the esd the quantity has in a fit without the restraint.
+At a tenth of that esd, about 1 % of the excess over the limit is left.
+At several times that esd, almost all of it is left.
+
+On a simulated ramp the data put a lattice parameter at 3.6250 Å with an esd of 0.000008 Å, over a limit of 3.6215 Å:
+
+| `sigma` (Å) | Value at the answer (Å) | `computed` (Å) | `deviation_over_sigma` |
+|---|---|---|---|
+| 0.00005 | 3.62494 | 0.00344 | 69 |
+| 0.00001 | 3.62337 | 0.00187 | 187 |
+| 0.000001 | 3.62151 | 0.00001 | 10 |
+
+All three fits converge.
+Read `RestraintRow.computed`, the distance past the limit, to see whether the limit held.
+In a joint fit read it for each pattern, in `RefinementResult.patterns[k].restraints.rows`, since `RefinementResult.restraints` shows pattern 0 only.
 
 ## Make the restraints stiff early and relax them later
 

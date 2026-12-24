@@ -280,7 +280,7 @@ Its `stabiliser` gives the operations that leave given amplitudes unchanged, the
 
 A restraint adds a row to the residual and leaves the table as it is.
 It is an observation with an uncertainty, a distance, an angle or a value known from chemistry, and the parameters it touches stay free.
-Restraints are declared on `Phase.restraints`, or `Structure.restraints` for a sum or a formula, and [How to restrain a bond length or an angle](../guides/restrain.md) gives the procedure.
+They go on `Phase.restraints`, or on `Structure.restraints` for a sum or a formula ([How to restrain](../guides/restrain.md)).
 
 | Field | `BondRestraint` | `AngleRestraint` | `ValueRestraint` |
 |---|---|---|---|

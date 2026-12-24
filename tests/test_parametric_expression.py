@@ -92,6 +92,9 @@ def test_an_expression_equation_round_trips_through_json():
 @pytest.mark.parametrize("kw, fragment", [
     (dict(expression="zero_a + ("), "ends where an operand is expected"),
     (dict(expression="zero_a + grad*"), "operand"),
+    (dict(expression="2*phases.0.cell.c"), "give phases.0.cell.c its own equation"),
+    (dict(expression="zero_a + vars.grad"), "write grad, the variable's own name"),
+    (dict(expression="zero_a", where="table.T < 800"), "coordinate table's columns only"),
     (dict(expression=None), "needs expression"),
     (dict(terms=[[], ["T"]]), "expression basis takes no terms"),
     (dict(design=[[1.0]]), "expression basis takes no design"),

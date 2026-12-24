@@ -48,7 +48,14 @@ from ..schemas.structure import (
     Structure,
     ValueRestraint,
 )
-from .expression import RESERVED, Expression, ExpressionError, names_in
+from .expression import (
+    RESERVED,
+    Expression,
+    ExpressionError,
+    names_in,
+    reading,
+    variable_remedy,
+)
 from .parametric import (
     GlobExpansion,
     ResolvedParametric,
@@ -2197,7 +2204,8 @@ class MultiParameterTable:
         """
         if not isinstance(text, str):
             raise TypeError(f"expression must be text, got {type(text).__name__}")
-        expr = Expression(text)
+        with reading(variable_remedy):
+            expr = Expression(text)
         if not expr.names:
             raise ValueError(
                 f"the expression {text!r} reads no variable, so it fixes "

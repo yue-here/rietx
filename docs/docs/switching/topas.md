@@ -165,6 +165,8 @@ print([row.path for row in joint.parameters() if row.path.endswith("vars.b")])
 A `penalty` is an `ExpressionRestraint` ([How to restrain a formula](../guides/restrain.md#restrain-a-formula)), in a single fit and in a joint one.
 TOPAS adds the equation to χ² as written, and rietx squares its row.
 So `penalty = ((a - 7.30)/0.002)^2;` becomes `expression="a"`, `target=7.30` and `sigma=0.002`, with `paths={"a": "phases.0.cell.a"}`.
+A one-sided `penalty = If(a > 3.6215, ((a - 3.6215)/0.000001)^2, 0);` becomes `expression="max(0, a - 3.6215)"` and `sigma=0.000001`, with the same `paths`.
+Take the square out: a formula that keeps it is squared a second time, and no warning says so.
 TOPAS also scales its penalties against the data unless `pen_weight = 1;` fixes that, and rietx's `sigma` is never rescaled.
 
 Two things a TOPAS input does have no rietx spelling yet:

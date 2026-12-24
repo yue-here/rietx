@@ -101,7 +101,7 @@ Free parameters in groups, cumulatively, each group converged before the next (M
 
 5. **Free a group's second member only when something outside the fit pins the first.**
 6. **`HIGH_CORRELATION` (info) lists each pair above |ρ| = 0.98.** The data fix the pair better than either value, and each esd already carries it. Widening bounds does not help.
-7. **Constrain what chemistry makes one quantity**: `ref.tie_equal([paths])`, `ref.tie(path, source, scale=, offset=)` (`occ₁ = 1 − occ₀` is `scale=-1, offset=1`), `ref.untie`. Tie only values within their combined esds in the free fit, never judged by Rwp (judging.md § rule 7).
+7. **Constrain what chemistry makes one quantity**: `ref.tie_equal([paths])`, `ref.tie(path, source, scale=, offset=)` (`occ₁ = 1 − occ₀` is `scale=-1, offset=1`), `ref.untie`. Tie only values within their combined esds in the free fit, never judged by Rwp (judging.md § rule 7). An outside value with an uncertainty is a restraint: `rx.ExpressionRestraint`.
 
 `ref.set_vary(globs, False)` fixes a row in every fit (§8.25). It can refuse: read its return.
 

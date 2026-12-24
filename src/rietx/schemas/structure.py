@@ -842,8 +842,9 @@ class ExpressionRestraint(Base):
     ``sigma=0.002``.  ``label`` names the row for a reader; nothing reads it.
 
     A fit refuses, before any stage, a name that is no variable and no path
-    of the model, a formula whose every value the model fixes, and one whose
-    value or slope is not finite where the fit starts.
+    of the model, and a formula whose value or slope is not finite where the
+    fit starts.  A formula whose every value the model fixes is kept with a
+    warning, since no fit can change it.
     """
 
     expression: str
@@ -858,9 +859,10 @@ class ExpressionRestraint(Base):
     @model_validator(mode="after")
     def _formula_reads_its_paths(self) -> "ExpressionRestraint":
         """Refuse text that does not parse, and a ``paths`` map it does not match."""
-        from ..params.expression import RESERVED, Expression
+        from ..params.expression import RESERVED, Expression, reading
 
-        names = Expression(self.expression).names
+        with reading(self._path_remedy):
+            names = Expression(self.expression).names
         if not names:
             raise ValueError(
                 f"the expression {self.expression!r} reads no parameter, so it "
@@ -881,6 +883,18 @@ class ExpressionRestraint(Base):
         if not math.isfinite(self.target):
             raise ValueError("an expression restraint's target must be finite")
         return self
+
+    @staticmethod
+    def _path_remedy(path: str, name: str) -> str:
+        """What to write for a ``path`` spelled out in the formula."""
+        if path == f"vars.{name}":
+            return f"write {name}: a name that is no key of paths is the variable"
+        pattern = re.match(r"pattern\.\w+\.", path)
+        one = (path[pattern.end():] if pattern else path).replace("*", "0")
+        return (f"write a short name there and give its path, "
+                f"paths={{{name!r}: {one!r}}}"
+                + (" (one entry, not a glob)" if "*" in path else "")
+                + (". A joint fit reads it in each pattern" if pattern else ""))
 
     def _name_paths(self) -> dict[str, str]:
         """Each name of the expression, first use first, to the entry it reads."""

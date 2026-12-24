@@ -8,7 +8,7 @@ not read are placed by the rows alone, so two formulas have one root and two
 measurements of one variable have a weighted mean with its esd.  A cell edge
 the data do read lands where its own quadratic and the row's balance.  The
 hinge runs on a synthetic ramp whose cell follows an equation, the case the
-row exists for: an equation's target can carry no bound.
+row exists for: a formula equation does not hold its target's bounds.
 """
 
 from __future__ import annotations
@@ -91,6 +91,27 @@ def test_the_row_round_trips_beside_a_linear_one():
 def test_a_malformed_row_is_refused(kw, match):
     with pytest.raises(ValueError, match=match):
         ExpressionRestraint(**{"sigma": 1.0, **kw})
+
+
+@pytest.mark.parametrize("text, fix", [
+    ("max(0, phases.0.cell.a - 9.4)", "paths={'a': 'phases.0.cell.a'}"),
+    ("phases.0.atoms.1.biso", "paths={'biso': 'phases.0.atoms.1.biso'}"),
+    ("vars.mu - 1", "write mu: "),
+    ("phases.*.cell.a", "paths={'a': 'phases.0.cell.a'} (one entry, not a glob)"),
+    ("pattern.3.phases.0.cell.a", "paths={'a': 'phases.0.cell.a'}. A joint fit reads"),
+])
+def test_a_path_typed_in_the_formula_is_answered_with_the_paths_map(text, fix):
+    """The likeliest slip, since every sibling restraint takes a dot-path."""
+    with pytest.raises(ValueError, match="a name in a formula has no dots") as err:
+        _row(text)
+    assert fix in str(err.value)
+
+
+def test_the_paths_map_the_refusal_gives_is_accepted():
+    with pytest.raises(ValueError) as err:
+        _row("max(0, phases.0.cell.a - 9.4)")
+    assert f"paths={{'a': '{A0}'}}" in str(err.value)
+    assert _row("max(0, a - 9.4)", paths={"a": A0})._named_paths() == [A0]
 
 
 def test_a_row_naming_a_phase_the_structure_lacks_is_refused():
@@ -202,6 +223,37 @@ def test_a_cell_lands_where_the_data_and_the_row_balance(pattern):
     # the row is no observation: out of the count, and Rwp is the data's alone
     assert r.statistics.n_points == st.n_points
     assert r.statistics.rwp > st.rwp
+
+
+def test_a_sigma_over_the_esds_own_scaling_combines_two_measurements(pattern):
+    """What the guide's § Choose sigma says to give, where it matters.
+
+    The file's σ is half the scatter, so χ² is near 4 and every esd carries
+    F = √χ²·inflation.  The rows are weighed unscaled, and the whole covariance
+    is multiplied by F after.  So σ = u/F gives the inverse-variance mean of the
+    pattern's a₀ ± s and the outside a₀ + 3s ± s, with that mean's esd, and σ = u
+    leaves the outside value too light: 1/(1 + F²) of the way, not a half."""
+    y = np.asarray(pattern.intensity)
+    tight = PatternData(two_theta=pattern.two_theta, intensity=pattern.intensity,
+                        sigma=(0.5 * np.sqrt(np.maximum(y, 1.0))).tolist())
+
+    def edge(rows):
+        ref = _ref(rows)
+        ref.run_stage(tight, SCALES)
+        ref.run_stage(tight, CELLS)
+        r = ref.run_stage(tight, CELLS)
+        return next(p for p in r.parameters if p.path == A0), r.statistics
+
+    free, st = edge([])
+    F = np.sqrt(st.chi2) * st.esd_inflation
+    assert F > 1.8
+    s = free.stderr
+    known = {"paths": {"a": A0}, "target": free.value + 3 * s}
+    scaled, _ = edge([_row("a", s / F, **known)])
+    assert (scaled.value - free.value) / s == pytest.approx(1.5, abs=0.03)
+    assert scaled.stderr / s == pytest.approx(np.sqrt(0.5), rel=0.02)
+    plain, _ = edge([_row("a", s, **known)])
+    assert (plain.value - free.value) / s == pytest.approx(3 / (1 + F * F), abs=0.03)
 
 
 def test_a_trial_step_outside_the_domain_is_only_a_rejected_step(pattern):
@@ -401,6 +453,17 @@ def test_a_hinge_holds_an_equations_target_near_its_bound(ramp):
     from rietx.optimize.least_squares import _joint_restraint_rows
 
     assert [len(r) for r in _joint_restraint_rows(joint._models, joint.mtable)] == [1] * 4
+
+
+def test_a_loose_hinge_leaves_the_excess_and_its_row_says_how_much(ramp):
+    """σ against the edge's own unscaled esd s decides: σ²/(σ² + s²) of the
+    excess is left, so a σ of several s holds nothing and still converges."""
+    _, free = _joint([], ramp)
+    joint, loose = _joint([_row("max(0, a - 3.6215)", 5e-5, paths={"a": A0})], ramp)
+    excess, left = (_edges(r)[-1] - CAP for r in (free, loose))
+    assert left > 0.8 * excess
+    assert loose.patterns[3].restraints.rows[0].computed == pytest.approx(left, abs=1e-9)
+    assert loose.restraints.rows[0].computed == 0.0        # pattern 0's own row
 
 
 def test_a_hinge_with_room_to_spare_leaves_the_joint_fit_alone(ramp):

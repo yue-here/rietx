@@ -137,6 +137,7 @@ Each refusal names the place in the text with a caret, and gives the error code 
 | `exp` alone | `reserved` | A function is called. |
 | `exp(1, 2)`, `min(1)` | `arity` | Each function takes the arguments in {ref}`expr-functions`. |
 | `if(1, 2, 3)`, `x > 1` | `type` | A condition where a number is needed, or the other way round. |
+| `phases.0.cell.a` | `syntax` | A name has no dots. The message says how that formula reads a parameter: a restraint through its `paths`, a tie through a variable. |
 | `x = 1`, `x && y`, `(1 + 2` | `syntax` | `=` is not an operator, and `and`, `or` and `not` are words. |
 
 An expression is at most 4096 characters long, and nests at most 64 levels deep (`too_long`, `too_deep`).
