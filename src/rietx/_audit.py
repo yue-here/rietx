@@ -8941,15 +8941,7 @@ ROWS: tuple[Row, ...] = (
                   "lor_size) and background 2.1-5.1 esd (tests/test_window_domain.py); 1e-3 passes "
                   "at 1.2-3.5x fit time. Against: FAP's chi2 is 110 higher with converged tails; "
                   "GSAS-II 5.8.4 drops about 0.6 % of a pure Lorentzian (50 FWHM below, 75 "
-                  "above, getWidthsCW).  Second "
-                  "use (#2531), which the ruling below does not cover: how far a "
-                  "time-of-flight bank's Lorentzian tail lists a line past the data, in every "
-                  "stage and not only the ones that steer, a short-d line weighted by its d^4 "
-                  "Lorentz factor (tests/test_tof_list_reach.py); one "
-                  "synthetic cubic bank, gamma1 3.6 to 120 us/A, strongest peak 30 000 counts: "
-                  "a listed line leaves scale, cell and Biso within 0.23 esd of a list held to "
-                  "a tenth of it, and a strong line 7 to 11 FWHM past the long end, left off, "
-                  "moves scale and Biso up to 1.3 esd"),
+                  "above, getWidthsCW)"),
         grounds=("A numerical setting whose domain test fails over part of the domain it claims; "
                  "tier 3 under B10 option 2 (ruled 2026-10-19).  Ruled on 2026-10-21 (the sixth "
                  "round's Q1 and Q2): it stays for the declared stages, which only steer, and the "
@@ -9095,6 +9087,24 @@ ROWS: tuple[Row, ...] = (
                  "Ruling: #1548, the maintainer's tier-3 approvals of 2026-11-17 "
                  "(issuecomment-6963317985)."),
         approved="2026-11-17"),
+    Row("rietx.model.forward_tof.TOF_LIST_AREA_TOL", "constant", tier=3, value=0.02,
+        evidence=("the fraction of a Lorentzian peak's area, both sides together, left outside "
+                  "the reach at which a time-of-flight bank lists a line centred past its margin "
+                  "(#2531), so about 1 % lies beyond the side facing the data; a short-d line is "
+                  "weighted by its d^4 Lorentz factor (tests/test_tof_list_reach.py).  "
+                  "Measured 2026-12-24 as the shift of each free parameter against a list "
+                  "reaching to 1e-4, to first order, on six real banks: at most 0.46 esd, on one "
+                  "coordinate at the short end of POWGEN Mn3O4 (60 Hz, bank 2).  Simulated banks "
+                  "do worse: wide peaks with gamma1 = 11 us/A, 30 000 counts at the strongest "
+                  "peak and a strong line just past the reach leave the scale 0.43 to 0.55 % low, "
+                  "2.0 to 2.7 esd over four noise seeds, with two background terms, and about 0.1 "
+                  "esd off with three.  1 % is no better there; 0.5 % helps only where the tail is "
+                  "strong.  Against: a line at the bar is in or out, so a new fit started from an "
+                  "answer can drop a line that answer had.  Untested beyond these banks"),
+        grounds=("A numerical setting with no source of its own: 2 % is the scan windows' number "
+                 "(forward.WINDOW_AREA_TOL), whose approval does not cover how far a list "
+                 "reaches.  The bank windows' own 1e-4 would list an estimated 6 to 25 times the "
+                 "reflections on real instrument files.")),
     Row("rietx.model.forward_tof.WINDOW_MIN_US", "constant", tier=3, value=3.0,
         evidence=("absolute window half-width slack, movement headroom beside "
                   "WINDOW_SLACK_FRAC: windows are frozen per stage while TZERO moves inside "

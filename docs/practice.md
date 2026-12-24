@@ -146,7 +146,7 @@ fundamental-parameters route. GSAS-II models only the shift that transparency ca
 
 | Program | Margin |
 |---|---|
-| rietx | `REFLECTION_MARGIN_DEG` 0.5° each side; on a time-of-flight bank 4 × (3 µs or 0.2 % of the last flight time, the larger) each side, and past it any line whose own width and tail reach the data |
+| rietx | `REFLECTION_MARGIN_DEG` 0.5° each side; on a time-of-flight bank 4 × (3 µs or 0.2 % of the last flight time, the larger) each side, and past it any line whose own width and tail reach the data, a Lorentzian read out to where 2 % of its area is left (`TOF_LIST_AREA_TOL`) |
 | TOPAS | `extra_X_left`, `extra_X_right` 0.5° each side (checked (manual)) |
 | GSAS-II | none: a reflection must lie strictly inside the limits (checked (source)) |
 | RIETAN-FP | none: a reflection centred outside is dropped with its tails (ran) |

@@ -135,7 +135,6 @@ from ..schemas.structure import Phase, Structure
 from .absorption import cylinder_absorption
 from .extinction import sabine_extinction
 from .forward import (
-    WINDOW_AREA_TOL,
     CompiledPhase,
     Mode,
     background_curve,
@@ -224,6 +223,19 @@ INCIDENT_SPECTRUM_HOOK = "rietx.model.forward_tof.CompiledTOFModel.incident_spec
 #: recorded on ``StageResult``).  The number and its measurement are
 #: :data:`rietx.schemas.plan.INTERMEDIATE_LORENTZ_WINDOW_TOL`'s.
 TOF_WINDOW_AREA_TOL = 1e-4
+
+#: How far a bank reads a Lorentzian line to reach when it lists the lines
+#: centred past its margin (:func:`_line_reach`, #2531): to where this fraction
+#: of the area lies outside, both sides together, so 1 % on the side facing the
+#: data.  It sets which lines exist, and no window.
+#: :data:`TOF_WINDOW_AREA_TOL` here would make a Lorentzian about 1600 FWHM
+#: long and list 6 to 25 times the reflections on real banks' instrument files.
+#:
+#: The number is ours.  On real banks the lines it leaves off move no parameter
+#: by more than 0.46 esd.  On a simulated bank of wide peaks, a strong line
+#: just past the reach leaves the scale about 2 esd (0.5 %) off when the
+#: background has two free terms, and 0.1 esd with three; 1 % does no better.
+TOF_LIST_AREA_TOL = 2e-2
 
 #: How many e-foldings of each exponential wing a frozen window must hold —
 #: **derived** from the tolerance above rather than chosen beside it, so the
@@ -1270,8 +1282,8 @@ def _line_reach(src, phase: Phase, ip: int, d, share=1.0) -> tuple[np.ndarray, .
 
     The window arithmetic of :func:`compile_tof_model` at the stored values,
     on the back-to-back exponential profile (Von Dreele, Jorgensen & Windsor,
-    1982, *J. Appl. Cryst.* **15**, 581-589), with the Lorentzian component held to the scan's
-    :data:`~rietx.model.forward.WINDOW_AREA_TOL` and the movement slack always
+    1982, *J. Appl. Cryst.* **15**, 581-589), with the Lorentzian component held to
+    :data:`TOF_LIST_AREA_TOL` and the movement slack always
     the shipped one: a caller's ``window_slack_us`` widens windows and never
     changes which lines exist.  ``share`` is each line's intensity against one
     at the data's end: a line at 1 % of it may drop 100 times the fraction of
@@ -1291,7 +1303,7 @@ def _line_reach(src, phase: Phase, ip: int, d, share=1.0) -> tuple[np.ndarray, .
     fwhm_pv, eta, _s = tof_pseudovoigt_widths(np.sqrt(var), gam)
     resolution = (window_fwhm_mult_split(np.asarray(eta),
                                          2.0 * TOF_WINDOW_AREA_TOL / share,
-                                         WINDOW_AREA_TOL / share)
+                                         TOF_LIST_AREA_TOL / share)
                   * np.asarray(fwhm_pv))
     efolds = np.maximum(TAIL_EFOLDS + np.log(share), 0.0)
     return ok, pos, *_window_halves(alpha, beta, resolution,
@@ -1365,13 +1377,9 @@ def _generate_bank_reflections(src, phase: Phase, ip: int, cell: tuple,
     reach could enter or leave after the last solve, and the result's curve and
     χ² would be of a list its parameters were never fitted to.
 
-    **The Lorentzian reach is the scan's 2 %, not this arm's 1e-4.**  Held to
-    1e-4 a Lorentzian is about 1600 FWHM long.  Real banks' instrument files
-    would list 6 to 25 times the reflections, and up to 200 times with a 0.3 %
-    strain, and lines that far out entered what other code reads as the fitted
-    range.  The price, on a synthetic bank with
-    30 000 counts at the strongest peak: a strong line 7 to 11 FWHM past the
-    long end is still left off, and moves scale and Biso by up to 1.3 esd.
+    **The Lorentzian reach is** :data:`TOF_LIST_AREA_TOL`, not this arm's
+    window tolerance.  Lines listed up to 200 times as many, with a 0.3 %
+    strain, entered what other code reads as the fitted range.
 
     **At the short end a line counts for its share.**  The number of
     reflections grows as 1/d³ there, and each line's intensity falls with the
