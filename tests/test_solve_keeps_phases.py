@@ -21,6 +21,7 @@ import pytest
 import rietx as rx
 from rietx.crystallography.magnetic.isotropy import candidates
 from rietx.crystallography.magnetic.supercell import magnetic_supercell
+from rietx.io.exporters import refinement_cif_doc
 from rietx.schemas.common import Parameter
 from rietx.schemas.structure import Phase
 from tests import test_magnetic_k_trials as K
@@ -119,7 +120,7 @@ def test_the_magnetic_phase_may_be_listed_second(index):
     assert trial.n_moment_parameters == 3      # the class alone has three
 
 
-def test_the_descent_audit_restates_the_magnetic_phase_on_its_own_index():
+def test_the_descent_audit_restates_the_magnetic_phase_on_its_own_index(monkeypatch):
     """The perovskite's winner has no subgroup among its classes, so the audit
     is called here on a cubic pair that does: 12.62 inside 71.536."""
     cs = candidates("F m -3 m", (0, 0, 0), (0, 0, 0))
@@ -138,6 +139,14 @@ def test_the_descent_audit_restates_the_magnetic_phase_on_its_own_index():
                                  {}, plan, S.neutron(), data, None, M.SOLVE_TIE_DELTA_BIC, True)
     assert [(a.bns_number, a.status) for a in audits] == [("12.62", "refined")], audits
     assert audits[0].delta_bic_over_winner <= M.SOLVE_TIE_DELTA_BIC, note
+    assert "was held" not in note
+
+    # a trace phase one of the two fits did not see
+    held = iter([frozenset({"phases.0.cell.a", "phases.1.scale"}), frozenset()])
+    monkeypatch.setattr(M, "_held_at_the_end", lambda _result: next(held))
+    _a, note, _d = M._descend(cubic, trial, winner, [((sub.label,), sub, "Mn1")], sites,
+                              {}, plan, S.neutron(), data, None, M.SOLVE_TIE_DELTA_BIC, True)
+    assert "; phases.0.cell.a was held in the winner or in a subgroup's refit alone" in note
 
 
 @pytest.fixture(scope="module")
@@ -298,6 +307,80 @@ def test_a_tie_to_the_magnetic_phase_is_named_and_can_be_held(
         assert trial._structure.phases[int(target[7])].atoms[0].biso.value == held
 
 
+def test_a_cell_tie_of_a_supercell_solve_is_held_by_tie_to_parent(
+        supercell_with_impurity):
+    """At k ≠ 0 the magnetic cell is stated anew, so the caveat names what does
+    hold it there."""
+    _ref, data, _truth = supercell_with_impurity
+    ref = rx.Refinement(rx.Structure(phases=[aluminium(0.3), K.tetragonal()]), S.neutron())
+    ref.tie("phases.1.cell.c", "phases.0.cell.a", scale=4.2 / 4.05)
+    ref.fit(data, plan=PLAN)
+    solution = rx.solve_magnetic(ref, data, phase=1, tie_to_parent=True, sites=["Mn1"],
+                                 ion="Mn3+", k=(0, 0, "1/2"))
+    assert [c for c in solution.caveats if "phases.1.cell.c" in c
+            and "tie_to_parent=True holds its cell there" in c]
+    c = ref.fitted_structure.phases[1].cell.c.value
+    assert solution.best._structure.phases[1].cell.c.value == pytest.approx(2 * c, abs=1e-9)
+
+
+def test_a_variable_a_kept_tie_reads_through_another_is_kept(with_impurity):
+    """``vars.a`` is itself tied: its tie is kept with it, and one that no kept
+    tie reads goes."""
+    _ref, data = with_impurity
+    ref = rx.Refinement(rx.Structure(phases=[S.perovskite(), aluminium(1.0)]), S.neutron())
+    ref.add_variable("b", 0.4)
+    ref.add_variable("a", 0.4)
+    ref.tie("vars.a", "vars.b")
+    ref.tie("phases.1.atoms.0.biso", "vars.a")
+    ref.add_variable("mine", 0.4)
+    ref.tie("phases.0.atoms.0.biso", "vars.mine")
+    kept = M._carried_constraints(ref, 0)
+    assert set(kept.ties) == {"vars.a", "phases.1.atoms.0.biso"}
+    assert set(kept.variables) == {"a", "b"}
+    assert kept.dropped == ("phases.0.atoms.0.biso",)
+
+
+@pytest.mark.xdist_group("solve-keeps-phases")
+def test_a_kept_tie_is_not_called_a_glob_that_freed_nothing(with_impurity):
+    _ref, data = with_impurity
+    ref = _tied(data, lambda r: r.tie("instrument.profile.x", "instrument.profile.u",
+                                      scale=2.0))
+    solution = rx.solve_magnetic(ref, data, **KW)
+    assert solution.verdict == "solved", solution.reason
+    assert not [c for c in solution.caveats if "freed no parameter" in c]
+
+
+def test_a_carried_magnetic_phase_the_fit_has_moved_is_not_judged_again():
+    """The nuclear fit freed one of two group-related Biso, so the carried
+    phase no longer has its declared symmetry to the last digit."""
+    ordered = magnetic_supercell(K.tetragonal(), candidates(
+        "P 4/m m m", (0, 0, 0), (0, 0, "1/2"))[0], magnetic_species=["Mn1"],
+        ion={"Mn1": "Mn3+"}, magnitude=3.0).phase
+    data = pattern([magnetic_perovskite(3.0), ordered])
+    ref = rx.Refinement(rx.Structure(phases=[S.perovskite(), ordered]), S.neutron())
+    ref.fit(data, plan=rx.RefinementPlan(closing_window_tol=None, stages=[rx.Stage("one", [
+        "phases.*.scale", "instrument.background.c*", "phases.*.cell.*",
+        "phases.1.atoms.0.biso"])]))
+    solution = rx.solve_magnetic(ref, data, **KW)
+    assert solution.verdict == "solved", solution.reason
+    assert solution.best.bns_number == S.A_TYPE_BNS
+
+
+def test_the_reference_closes_as_its_trials_do():
+    """A tied magnetic width on the carried phase frees nothing in a trial, so
+    it settles no closing stage for the reference either."""
+    width, plan = "phases.1.magnetic_lor_size", rx.RefinementPlan(stages=[
+        rx.Stage("m", ["phases.*.scale", "phases.1.magnetic_lor_size"])])
+    pair = rx.Structure(phases=[magnetic_perovskite(3.0), magnetic_perovskite(3.0)])
+    ref = rx.Refinement(pair, S.neutron())
+    assert M._reference_closing(plan, plan, pair, S.neutron()).closing_window_tol is not None
+    ref.add_variable("w", 0.02)
+    ref.tie(width, "vars.w")
+    settled = M._reference_closing(plan, plan, pair, S.neutron(),
+                                   M._carried_constraints(ref, 0), 0)
+    assert settled.closing_window_tol is None
+
+
 @pytest.mark.xdist_group("solve-keeps-phases")
 def test_a_carried_row_set_to_refine_needs_a_plan_that_frees_it(with_impurity):
     """The rule every fit has: a ``True`` row no stage frees is refused by name."""
@@ -368,6 +451,8 @@ def test_a_classs_magcif_holds_the_magnetic_phase_alone(tmp_path, order):
     assert phase.magnetic_symmetry is not None
     assert max(map(abs, moment.values())) == pytest.approx(
         best.moments[0].magnitude, abs=1e-3)
+    with pytest.raises(ValueError, match="phase_index=2 names no phase; the structure has 2"):
+        refinement_cif_doc(best._result, best._structure, S.neutron(), phase_index=2)
 
 
 # ---------------------------------------------------------------------------

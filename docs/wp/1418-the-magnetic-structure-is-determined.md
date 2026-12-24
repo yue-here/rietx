@@ -1254,6 +1254,14 @@ to 1 μ_B, three seeds): all 192 with a moment solve on the true class, and none
 one has a supported class. With one phase, seven solves (k = 0, k = (0, 0, ½), two sites, no
 moment, tied cells, a caller's plan) are identical to the last digit, printed table included.
 
+*Decided,* both left to Mike by the two issues. (1) The other phases refine in each trial, under
+the stages the reference runs. Held at the nuclear fit's values instead, the same 240 patterns
+and 40 more with the magnetic phase second give the same verdict every time. For the true class,
+ΔBIC moves by at most 20 (of 726) and the moment by at most 0.84 esd. Refined is kept because the
+trial then differs from its reference by the moment alone, whatever stages the plan names. (2)
+Another pattern is refused, not refitted, since the nuclear model is the caller's to accept
+before a moment is read against it. Both are Rule 1's first kind.
+
 *Limits.* A k ≠ 0 trial still refuses an anisotropic displacement block on the solved phase
 (`magnetic_supercell`). A fit holds a phase it finds no support for, so a trace phase can be held
 in a trial and refined in the reference, or the reverse; a caveat names the rows. No pattern

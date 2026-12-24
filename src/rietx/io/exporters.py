@@ -1069,6 +1069,10 @@ def refinement_cif_doc(result: RefinementResult, structure: Structure,
     ``phase_index`` writes that phase's block alone, the fit and the pattern
     on it; ``None`` writes every phase's.
     """
+    if phase_index is not None and phase_index not in range(len(structure.phases)):
+        raise ValueError(f"refinement_cif_doc(): phase_index={phase_index} names no "
+                         f"phase; the structure has {len(structure.phases)}, "
+                         f"numbered from 0")
     if pattern is not None:
         require_matched_axis(pattern, "refinement_cif_doc()", instrument=instrument)
     doc = gemmi.cif.Document()
