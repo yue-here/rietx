@@ -362,6 +362,54 @@ def test_an_alt_symbol_in_an_unconventional_setting_is_read(tmp_path, extra):
     assert structure.phases[0].space_group == "P b n m"
 
 
+_ALT, _FULL, _OLD = ("_space_group.name_H-M_alt", "_space_group.name_H-M_full",
+                     "_symmetry_space_group_name_H-M")
+
+
+def _two_symbols(tags, symbols, extra: str = "") -> str:
+    return (_diamond("").split("_space_group_name")[0]
+            + "".join(f"{t} '{s}'\n" for t, s in zip(tags, symbols)) + extra
+            + "loop_\n_atom_site" + _diamond("").split("loop_\n_atom_site")[1])
+
+
+@pytest.mark.parametrize("tags", [
+    (_ALT, _OLD), ("_space_group_name_H-M_alt", _OLD),
+    (_ALT, "_space_group_name_H-M_alt"), (_FULL, _OLD), (_ALT, _FULL)],
+    ids=["dotted alt", "undotted alt", "alt twice", "full twice", "both dotted"])
+@pytest.mark.parametrize("symbols", [("F d -3 m:1", "F d -3 m:2"),
+                                     ("P n m a", "P b n m"),
+                                     ("F d -3 m:1", "F -4 3 m")],
+                         ids=["origin", "axes", "group"])
+def test_symbols_that_contradict_are_read_where_the_file_settles_them(
+        tmp_path, tags, symbols):
+    """Ruled 2026-12-24 (#2548): operators or a Hall symbol decide, under either
+    spelling, whichever symbol they bear out.  ``F -4 3 m`` is another group than
+    ``F d -3 m``, so the symbol handed on has to be the one that agrees."""
+    for symbol in symbols:
+        sg = gemmi.SpaceGroup(symbol)
+        ops = [op.triplet() for op in sg.operations()]
+        for extra in (_loop("_space_group_symop_operation_xyz", ops),
+                      _loop("_space_group_symop.operation_xyz", ops),
+                      f"_space_group_name_Hall '{sg.hall}'\n",
+                      f"_space_group.name_Hall '{sg.hall}'\n"):
+            structure, diagnostics = _read(tmp_path, _two_symbols(tags, symbols, extra))
+            assert _group(structure) == symbol
+            assert diagnostics == []
+
+
+@pytest.mark.parametrize("extra", [
+    "", "_space_group_name_Hall 'nonsense'\n",
+    _loop("_space_group_symop_operation_xyz", ["nonsense"]),
+], ids=["nothing", "a Hall symbol of no group", "operators that do not parse"])
+@pytest.mark.parametrize("tags", [(_ALT, _OLD), (_ALT, "_space_group_name_H-M_alt"),
+                                  (_FULL, _OLD), (_ALT, _FULL)])
+def test_symbols_that_contradict_are_refused_where_nothing_settles_them(
+        tmp_path, tags, extra):
+    with pytest.raises(ValueError, match="delete the one that is wrong") as refusal:
+        _read(tmp_path, _two_symbols(tags, ("P n m a", "P b n m"), extra))
+    assert "'P n m a'" in str(refusal.value) and "'P b n m'" in str(refusal.value)
+
+
 def test_a_quoted_placeholder_beside_a_value_is_not_a_second_value(tmp_path):
     structure, _ = _read(tmp_path, _diamond("").replace(
         "loop_", "_space_group.name_Hall '?'\n_cell.length_a '?'\nloop_", 1))

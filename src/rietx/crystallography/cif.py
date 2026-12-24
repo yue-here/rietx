@@ -1340,6 +1340,54 @@ def _one_statement(ddlm: str, a: str, b: str) -> str | None:
     return b if says_more[1] > says_more[0] else a
 
 
+def _settled_setting(block) -> gemmi.SpaceGroup | None:
+    """The tabulated setting the block's operators state, or else its Hall symbol.
+
+    ``None`` where neither names one, since gemmi then builds from the H-M
+    symbol.  Both spellings are looked up: this runs while
+    :func:`_read_ddlm_names` is still renaming.
+    """
+    def stated(ddlm):
+        for tag in (ddlm, *_DDLM_NAMES[ddlm]):
+            column = [gemmi.cif.as_string(v) for v in block.find_values(tag)
+                      if not _states_nothing(v)]
+            if column:
+                return column
+        return []
+
+    try:
+        ops = [gemmi.Op(v) for v in stated("_space_group_symop.operation_xyz")]
+        found = gemmi.find_spacegroup_by_ops(gemmi.GroupOps(ops)) if ops else None
+    except (RuntimeError, ValueError):
+        found = None
+    for symbol in stated("_space_group.name_Hall") if found is None else ():
+        try:
+            found = gemmi.find_spacegroup_by_ops(gemmi.symops_from_hall(symbol))
+        except (RuntimeError, ValueError):
+            pass
+    return found
+
+
+def _symbol_settled(block, first: str, second: str) -> str | None:
+    """Which of two H-M tokens that contradict each other the operators or Hall
+    symbol bear out, or ``None`` where the file states neither.
+
+    The maintainer's ruling of 2026-12-24 (issue #2548): such a file is refused
+    only where nothing in it settles the setting.  The setting decides, then the
+    group's number.  Where the file's operators bear out neither token the
+    ``first`` is kept, for :func:`_refuse_operators_against_symbol` to judge.
+    """
+    setting = _settled_setting(block)
+    if setting is None:
+        return None
+    for matches in (lambda sg: sg.xhm() == setting.xhm(),
+                    lambda sg: sg.number == setting.number):
+        for token in (first, second):
+            if any(matches(gemmi.SpaceGroup(name)) for name in _hm_settings(token)):
+                return token
+    return first
+
+
 def _join_split_loops(block) -> None:
     """Put a category stated in two loops, one under each name, into one loop.
 
@@ -1369,33 +1417,41 @@ def _join_split_loops(block) -> None:
 
 
 def _compare_symbols(block, path: str, spelled: dict[str, str]) -> None:
-    """Compare the two H-M items, where the file spells one of them dotted.
+    """Read the H-M symbol that says more, or that the operators bear out.
 
     ``name_H-M_alt`` and ``name_H-M_full`` (``_symmetry_space_group_name_H-M``)
     are two items, and gemmi reads the first alone.  So a dotted ``alt`` read
     beside the older tag would replace, without a word, the setting that tag
-    states.  The symbol that names fewer settings is read, and one no table
-    holds gives way to the other.  A dotted ``alt`` that shares no setting with
-    the other symbol is refused, unless operators or a Hall symbol state the
-    setting: the dictionary lets ``alt`` name an unconventional one.
+    states.  Where either is dotted, the symbol that names fewer settings is
+    read, and one no table holds gives way to the other.
+
+    Two symbols that share no setting contradict each other.  Operators or a
+    Hall symbol then decide which is read (:func:`_symbol_settled`): the
+    dictionary lets ``alt`` name an unconventional setting.  With neither, a
+    dotted ``alt`` is refused.  An undotted one is read without a word, which
+    is issue #2548 and still to be built (WP-1933).
     """
     columns = [block.find_values(tag) for tag in _HM_TAGS]
-    if not any(tag.lower() in spelled for tag in _HM_TAGS) or any(
-            len(c) != 1 or _states_nothing(c[0]) for c in columns):
+    if any(len(c) != 1 or _states_nothing(c[0]) for c in columns):
         return
     alt, full = (c[0] for c in columns)
     known = [_hm_settings(token) for token in (alt, full)]
+    dotted = [tag.lower() in spelled for tag in _HM_TAGS]
     if all(known) and not known[0] & known[1]:
-        if _HM_TAGS[0].lower() not in spelled or any(
-                not _states_nothing(v) for tag in (*_OPERATOR_TAGS, *_HALL_TAGS)
-                for v in block.find_values(tag)):
+        read = _symbol_settled(block, alt, full)
+        if read is None and not dotted[0]:
             return
+    elif any(known) and any(dotted):
+        read = _one_statement("_space_group.name_H-M_alt", alt, full)
+    else:
+        return
+    if read is None:
         tags = [spelled.get(tag.lower(), tag) for tag in _HM_TAGS]
         raise ValueError(
             f"{path}: {tags[0]} {alt} and {tags[1]} {full} name different space "
             f"groups or settings, and no operators or Hall symbol say which the "
             f"atoms are in, so the file is not read; delete the one that is wrong")
-    if any(known) and _one_statement("_space_group.name_H-M_alt", alt, full) != alt:
+    if read != alt:
         columns[0][0] = full
         spelled[_HM_TAGS[0].lower()] = spelled.get(_HM_TAGS[1].lower(), _HM_TAGS[1])
 
@@ -1405,7 +1461,9 @@ def _read_ddlm_names(block, path: str, *, magnetic: bool = False) -> dict[str, s
     DDL1 name, renaming it in the parsed block before anything reads it.
 
     A block that states an item under both spellings with different values is
-    refused, naming both, since the file does not say which it means.  Two
+    refused, naming both, since the file does not say which it means.  Two H-M
+    symbols are the exception where the file's operators or Hall symbol settle
+    the setting (:func:`_symbol_settled`).  Two
     tokens that mean one value are one statement (:func:`_one_statement`), and
     so are two operator lists that hold the same operations in any order.  A
     null (``?`` or ``.``) states nothing, so beside a value it is not a second
@@ -1466,6 +1524,8 @@ def _read_ddlm_names(block, path: str, *, magnetic: bool = False) -> dict[str, s
                 if null(value):
                     continue
                 read = value if null(held) else _one_statement(ddlm, held, value)
+                if read is None and ddlm.startswith("_space_group.name_H-M"):
+                    read = _symbol_settled(block, held, value)
                 if read is None:
                     what = f"{value} against {held}" + (
                         f" in row {k + 1}" if len(ours) > 1 else "")
@@ -1486,7 +1546,8 @@ def _read_ddlm_names(block, path: str, *, magnetic: bool = False) -> dict[str, s
         if not stated:
             spelled[aliases[0].lower()] = dotted.tag
             dotted.tag = aliases[0]
-    _compare_symbols(block, path, spelled)
+    if not magnetic:
+        _compare_symbols(block, path, spelled)
     return spelled
 
 
