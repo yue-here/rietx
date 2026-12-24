@@ -570,17 +570,21 @@ def test_the_gsas2_instrument_file_stays_silent_on_the_background(tmp_path):
 
 def _written(program, structure, diagnostics=None, strict=False):
     """The file ``program``'s writer makes of ``structure``."""
-    from rietx.io.projects import gsas
+    from rietx.io.projects import gsas, gsas2, topas
 
     diagnostics = [] if diagnostics is None else diagnostics
     if program == "fullprof":
         return from_structure(structure, instrument=_xray(1.54),
                               diagnostics=diagnostics, strict=strict)
+    if program == "gsas2":
+        return gsas2.from_structure(structure, diagnostics=diagnostics)
+    if program == "topas":
+        return topas.from_structure(structure, diagnostics=diagnostics)
     return gsas.from_structure(structure, diagnostics=diagnostics)
 
 
 def _free_notes(diagnostics):
-    return [n for n in _not_written(diagnostics) if n.where[0].endswith(".intensities")]
+    return [n for n in diagnostics if n.where and n.where[0].endswith(".intensities")]
 
 
 def _extracted():
@@ -588,8 +592,12 @@ def _extracted():
     return ExtractedIntensities(hkl=[(1, 0, 0)], f_squared=[1.0])
 
 
-@pytest.mark.parametrize("program, name", [("fullprof", "FullProf"), ("gsas", "GSAS")])
-def test_a_phase_fitted_without_a_structure_is_named(program, name):
+@pytest.mark.parametrize("program, name, code, advice", [
+    ("fullprof", "FullProf", CODE_NOT_WRITTEN, "Jbt = 3"),
+    ("gsas", "GSAS", CODE_NOT_WRITTEN, "no meaningful weight fraction"),
+    ("gsas2", "GSAS-II", "GSAS2_CIF_FIELD_NOT_WRITTEN", "no meaningful weight fraction"),
+    ("topas", "TOPAS", "TOPAS_FIELD_NOT_WRITTEN", "hkl_Is")])
+def test_a_phase_fitted_without_a_structure_is_named(program, name, code, advice):
     """Its atoms go out as if the fit had used them, and the other program
     computes the peak intensities from them. Each mark has its own note, since
     ``"pawley"`` refines the intensities and ``"extracted"`` holds them to reach
@@ -611,6 +619,7 @@ def test_a_phase_fitted_without_a_structure_is_named(program, name):
     assert "of 'syn', which rietx fits without a structure. " in pawley.message
     assert "of 'table', which rietx holds as |F|² extracted" in held.message
     for note in (pawley, held):
+        assert note.code == code
         assert f"{name} computes them from the atoms in the file" in note.message
         assert name in note.suggestion
     assert "check the phase's atoms" in pawley.suggestion
@@ -618,12 +627,12 @@ def test_a_phase_fitted_without_a_structure_is_named(program, name):
     # never the mode that frees the intensities
     assert "Jbt = 2" not in held.suggestion and " too" not in held.suggestion
     assert "Le Bail" not in held.suggestion and "Pawley" not in held.suggestion
-    assert ("Jbt = 3" if program == "fullprof" else "no meaningful weight fraction") in held.suggestion
+    assert advice in held.suggestion
     assert ("Peak intensities", "computed from the atoms") in [
         (loss.setting, loss.instead) for loss in losses]
 
 
-@pytest.mark.parametrize("program", ["fullprof", "gsas"])
+@pytest.mark.parametrize("program", ["fullprof", "gsas", "gsas2", "topas"])
 def test_a_phase_with_a_structure_of_its_own_is_not_named(program):
     """One carbon at the origin under its own label is a structure."""
     d = []
@@ -1000,6 +1009,26 @@ def test_a_topas_input_names_a_flag_it_cannot_write(tmp_path):
     assert note.code == "TOPAS_FIELD_NOT_WRITTEN"
     assert sorted(note.where) == ["instrument.source.lines.0.wavelength",
                                   "phases.0.preferred_orientation.r"]
+
+
+def test_a_bare_p1_list_names_the_flags_it_holds(tmp_path):
+    """``p1_expand=True`` alone writes every copy held; with ``scale=`` beside
+    it the copies refine as the model does, and nothing is held."""
+    from tests.test_projects_topas import _magnetic_phase
+
+    st = rx.Structure(phases=[_magnetic_phase("oblique", vary=True)])
+    st.phases[0].cell.a.vary = True
+
+    def note(**kw):
+        d = []
+        write_topas_inp(st, tmp_path / "a.inp", p1_expand=True, diagnostics=d, **kw)
+        return [n for n in d if "refine flag" in n.message]
+
+    (held,) = note()
+    assert held.code == "TOPAS_FIELD_NOT_WRITTEN"
+    assert "@" not in (tmp_path / "a.inp").read_text(encoding="utf-8")
+    assert {"phases.0.cell.a", "phases.0.atoms.0.moment.dof0"} <= set(held.where)
+    assert note(scale="rietx") == []
 
 
 def _harmonic():

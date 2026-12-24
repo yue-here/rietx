@@ -3286,7 +3286,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "A phase CIF has no tags for several optional phase corrections that this "
             "model carries: Stephens strain, preferred orientation, texture, extinction, "
-            "restraints, a rigid body or a peak equation. The message names those present. GSAS-II builds its project "
+            "restraints, a rigid body or a peak equation. Nor can it state peak intensities that "
+            "rietx refined or held without the atoms. The message names those present. GSAS-II builds its project "
             "without them, so the refinement you start there is not the protocol this "
             "model carries. Set them in GSAS-II before you compare results. No phase "
             "CIF states refine flags, the phase scale or sample broadening, so those "
@@ -6240,7 +6241,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "The TOPAS file does not state part of this model, and the message names "
             "it. A phase term, such as extinction, texture or a preferred orientation, "
             "changes the pattern TOPAS computes, so state it in TOPAS before you "
-            "compare. So does an instrument term, such as the zero shift, which is "
+            "compare. So do peak intensities that rietx refined or held without the atoms, and so does an instrument term, such as the zero shift, which is "
             "named when the file was written without the measured pattern. A flat plate in "
             "transmission has an intensity factor that no file states. Restraints, "
             "rigid bodies and refine flags do not move the calculated pattern, but "

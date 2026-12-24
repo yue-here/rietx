@@ -356,7 +356,7 @@ def flags_left_out(diagnostics: list | None, structure, paths, named, *,
 
 
 def intensities_not_written(diagnostics: list | None, structure, *, file: str,
-                            program: str) -> None:
+                            program: str, code: str = CODE_NOT_WRITTEN) -> None:
     """Name each phase whose peak intensities rietx does not take from its atoms.
 
     Such a phase is marked in ``Phase.intensities``, and each mark has its own
@@ -366,8 +366,10 @@ def intensities_not_written(diagnostics: list | None, structure, *, file: str,
     is ``Jbt = 3``: intensities held as a file gives them (``Irf = 2``) and the
     scale refined (``docs/practice.md`` § A structure-free phase beside a
     structural one).  The table is |F|² (:meth:`rietx.Refinement.extracted_phase`),
-    and which form a ``Jbt = 3`` file expects is not checked.  No GSAS
-    counterpart is known here.
+    and which form a ``Jbt = 3`` file expects is not checked.  TOPAS's is an
+    ``hkl_Is`` phase, whose weight fraction needs a cell mass and volume stated
+    (same section).  GSAS-II leaves a Pawley phase out of its mass fractions,
+    and no GSAS counterpart is known here.
 
     The phase has atoms of its own, since
     :func:`refuse_without_atoms` stopped one with only the placeholder.  The
@@ -386,8 +388,11 @@ def intensities_not_written(diagnostics: list | None, structure, *, file: str,
             {"FullProf": "In FullProf, give the phase the same intensities in a "
                          "reflection file, in the form FullProf reads, and "
                          "refine its scale (Jbt = 3 with Irf = 2).",
-             "GSAS": f"{check}. A fit without a structure there gives the phase "
-                     "no meaningful weight fraction."}[program]),
+             "TOPAS": "In TOPAS, give the phase the same intensities as an hkl_Is "
+                      "phase, in the form TOPAS reads, and refine its scale. A "
+                      "weight fraction there needs the cell mass and volume stated.",
+             }.get(program, f"{check}. A fit without a structure there gives the "
+                            "phase no meaningful weight fraction.")),
     }
     for kind, (how, suggestion) in kinds.items():
         phases = [(i, ph) for i, ph in enumerate(structure.phases)
@@ -397,10 +402,11 @@ def intensities_not_written(diagnostics: list | None, structure, *, file: str,
         where = [f"phases.{i}.intensities" for i, _ in phases]
         record(where, "Peak intensities", "computed from the atoms")
         names = and_list([repr(ph.name) for _, ph in phases])
-        not_written(
-            diagnostics, where=where, file=file,
-            what=f"the peak intensities of {names}, {how}",
-            instead=f"{program} computes them from the atoms in the file instead.",
+        _left_out(
+            diagnostics, code, where=where,
+            message=(f"The {file} does not state the peak intensities of {names}, "
+                     f"{how}. {program} computes them from the atoms in the file "
+                     f"instead."),
             suggestion=suggestion)
 
 

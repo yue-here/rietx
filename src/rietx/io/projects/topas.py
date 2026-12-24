@@ -6295,7 +6295,8 @@ def from_structure(structure: Structure, *,
     or untextured, unextinguished intensities than rietx does. A peak equation
     is not translated either. Pass
     ``diagnostics=`` a list to have each such term named,
-    ``TOPAS_FIELD_NOT_WRITTEN``, and with them the restraints, the rigid bodies
+    ``TOPAS_FIELD_NOT_WRITTEN``, and with them a phase whose intensities rietx
+    does not take from its atoms, the restraints, the rigid bodies
     (whose atoms are written where the body puts them) and any stored refine
     flag the file cannot state, such as a March r's (WP-1911). None of these keywords is read back by
     :func:`to_structure`; the reader reports them under ``coverage``.
@@ -6426,6 +6427,7 @@ def from_structure(structure: Structure, *,
                     or _flags_misstate_the_table(structure))
     if p1_expand == "auto" and not refined_path and not any_phase_needs_p1(structure):
         p1_expand = False    # nothing to restate: the plain form, as False writes it
+    stated = structure
     if p1_expand is True and not refined_path:
         from ...crystallography.magnetic.p1 import restate_in_p1
 
@@ -6438,6 +6440,7 @@ def from_structure(structure: Structure, *,
                                          data_name=data_name, p1_expand=p1_expand,
                                          diagnostics=diagnostics, names=names)
         return text
+    start = len(diagnostics) if diagnostics is not None else 0
     lines: list[str] = [f"' Written by {DIST_NAME}.io.projects.topas.write_topas_inp"]
     for phase in structure.phases:
         if '"' in phase.name:
@@ -6528,7 +6531,18 @@ def from_structure(structure: Structure, *,
         from ...crystallography.scattering import written_neutral_diagnostics
         diagnostics.extend(written_neutral_diagnostics(
             structure, code="TOPAS_SPECIES_WRITTEN_NEUTRAL", program="TOPAS"))
-        diagnostics.extend(_not_written_diagnostics(structure))
+        diagnostics.extend(_not_written_diagnostics(stated))
+        if stated is not structure:
+            # the restated copies are written held (WP-1911)
+            from .export_loss import flags_left_out
+            from .topas_refined import stored_rows
+
+            flags_left_out(diagnostics, stated,
+                           [r.path for r in stored_rows(stated) if r.vary],
+                           {w for d in diagnostics[start:] if d.level == "warning"
+                            for w in d.where},
+                           code="TOPAS_FIELD_NOT_WRITTEN", file=".inp",
+                           program="TOPAS")
     return "\n".join(lines) + "\n"
 
 
@@ -6673,9 +6687,17 @@ def _not_written_diagnostics(structure: Structure, *,
     per file; ``where`` names each term by its parameter-table path
     (``…preferred_orientation.r``, not the block).
     """
-    from .export_loss import PEAK_EQUATION, constraints_left_out, peak_equations, record
+    from .export_loss import (
+        PEAK_EQUATION,
+        constraints_left_out,
+        intensities_not_written,
+        peak_equations,
+        record,
+    )
 
     out: list[Diagnostic] = []
+    intensities_not_written(out, structure, code="TOPAS_FIELD_NOT_WRITTEN",
+                            file=".inp", program="TOPAS")
     constraints_left_out(out, structure, code="TOPAS_FIELD_NOT_WRITTEN",
                          file=".inp", program="TOPAS")
     where, named = [], []

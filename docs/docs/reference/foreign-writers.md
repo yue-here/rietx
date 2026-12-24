@@ -244,6 +244,7 @@ rietx gives a Kβ line its own pair ([One structure factor per emission line](#i
 A `str` written without `instrument=` does not state a phase's magnetic-only widths, its extinction, a preferred orientation with r ≠ 1, a spherical-harmonics texture or a peak equation.
 TOPAS then computes the phase without them.
 [`TOPAS_FIELD_NOT_WRITTEN`](diagnostics-projects.md#topas_field_not_written) names each one.
+It also names a phase whose `Phase.intensities` is `"pawley"` or `"extracted"`, in either kind of file, since TOPAS computes the peak intensities from the atoms in the file.
 A whole input writes the extinction and the magnetic-only widths, so it names only the preferred orientation and the texture, with the restraints and rigid bodies.
 
 With `instrument=` and no `pattern=` the file is the `str` blocks with their peak shape, for a pattern you already have in TOPAS.
@@ -388,6 +389,7 @@ No single symbol satisfies both, so each tag carries the spelling its own reader
 [`GSAS2_CIF_SETTING_IN_OPERATORS`](diagnostics-projects.md#gsas2_cif_setting_in_operators) names a phase whose symbol is ambiguous.
 No phase CIF states the refine flags, the phase scale or the sample broadening, so a GSAS-II project built from one starts with its own.
 [`GSAS2_CIF_FIELD_NOT_WRITTEN`](diagnostics-projects.md#gsas2_cif_field_not_written) names what else the structure carries and the CIF cannot state: a Stephens block, a preferred orientation, a texture, extinction, restraints, a rigid body or a peak equation.
+It also names a phase whose `Phase.intensities` is `"pawley"` or `"extracted"`, since GSAS-II computes the peak intensities from the atoms in the file.
 A structure with none of these writes without it.
 
 GSAS-II keeps an isotope as a per-type choice in the phase's General data, which no CIF tag reaches, and its importer reads `7Li` as hydrogen and says so only on its console.

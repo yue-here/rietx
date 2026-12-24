@@ -2042,7 +2042,7 @@ def from_structure(structure, *,
     scale and the sample broadening, so a GSAS-II project built from this file
     starts with its own.  What this model carries beyond that and loses (Stephens
     strain, preferred orientation, texture, extinction, restraints, a rigid
-    body, a peak equation) is named in
+    body, a peak equation, intensities rietx does not take from the atoms) is named in
     ``GSAS2_CIF_FIELD_NOT_WRITTEN``, which is silent for a model carrying none
     (WP-2006 Ruling 9).
     An isotope other than deuterium is refused by name
@@ -2304,7 +2304,10 @@ def _report_cif(structure, ambiguous: list[str],
                 name == "restraints" and structure.restraints):
             clauses.append(what)
     # the export dialog's lines (WP-2378), per phase
-    from .export_loss import PEAK_EQUATION, record
+    from .export_loss import PEAK_EQUATION, intensities_not_written, record
+
+    intensities_not_written(diagnostics, structure, file="phase CIF",
+                            program="GSAS-II", code="GSAS2_CIF_FIELD_NOT_WRITTEN")
     words = {"microstrain": "Anisotropic strain",
              "preferred_orientation": "Preferred orientation",
              "texture": "Spherical-harmonics texture",
