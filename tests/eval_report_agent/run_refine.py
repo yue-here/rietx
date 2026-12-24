@@ -21,7 +21,7 @@ prompt; it cannot un-strip a response:
   delivered action — response *shape*, not withholding, and inert when the
   report is withheld.  Its sibling, the placement arm, moved the
   identifiability sentence out of ``report.summary``.  The package stopped
-  writing that sentence in thresholds version 1.28, so a marker asking for
+  writing that sentence in thresholds version 1.29, so a marker asking for
   the arm is refused;
 - every call is appended to ``calls.jsonl`` (the record the scorer and the
   call count come from, never the agent's self-report), with the bulk curve
@@ -224,7 +224,7 @@ def run_episode(episode_dir: Path) -> dict:
         refusal = _refusal(
             "CONDITION_RETIRED",
             "the placement arm moved a sentence the package no longer writes "
-            "(thresholds version 1.28)")
+            "(thresholds version 1.29)")
     if refusal is None and _count_prior_calls(log_path) >= condition["max_calls"]:
         refusal = _refusal(
             "CALL_BUDGET_EXHAUSTED",

@@ -150,7 +150,7 @@ _TRAJECTORY_WORDS = ("trajectory", "rung")
 
 #: the WP-1056 exchange clause as **round 2 delivered it**, frozen on purpose.
 #: The record cannot change, WP-1063 reworded the sentence and thresholds
-#: version 1.28 removed it, so a miner that tracked the code would score the
+#: version 1.29 removed it, so a miner that tracked the code would score the
 #: old record zero and call that a finding
 CLAUSE_PHRASE = "exchangeable with the held"
 
