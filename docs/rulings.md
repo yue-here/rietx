@@ -195,6 +195,13 @@ Claude, and listed under **Settled for you**.
   A bare R symbol without its angles does not settle it, so that file stays refused.
   Source: [WP-1933](wp/1933-the-cif-module-beyond-the-structure-block.md).
 
+- **2026-12-24, Yue.** Going back in the history restores the state in full: "Essentially it
+  should behave as people expect with history (fully restoring the previous state)". His measure
+  is general software usage. He is not fully sure, since this is new for diffraction: "I'm not
+  100% though, since this is new territory for xrd". So each step stores its excluded regions, a
+  stored-format change, and Make current, checkout and branch put back its regions, 2θ range and
+  mode. Source: [WP-1990](wp/1990-the-correlation-matrix-reaches-the-result.md).
+
 ### Data and privacy
 
 - **2026-11-30, Yue.** Nothing that identifies an unpublished experiment goes public, nor a

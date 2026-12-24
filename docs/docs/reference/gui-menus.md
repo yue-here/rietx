@@ -261,9 +261,19 @@ curve in it, which can differ in the last digits from the one History lists. Whe
 esd did not come back, the refined CIF and the phase fractions say that it is not
 known, and in the result it is `null`.
 
-The refined CIF, the phase fractions, the result and the HTML report are refused where
-the excluded regions have changed since the node's fit, because its Rwp counts other
+The curve is drawn on the points the node's fit counted. After `⌘Z` the project can
+leave out other regions than that fit did. The title then says `fitted over other
+channels`.
+
+A node made by rietx 1.14 or earlier does not record its excluded regions. Where they
+have changed since its fit, the curve is drawn on today's points. The graph and the
+Report tab say `fitted over other channels` beside the Rwp. The refined CIF, the phase
+fractions, the result and the HTML report are refused, because that Rwp counts other
 points. The entry gives that reason. Put the regions back, or refine from the node.
+
+The same four are refused at a node whose fit left an atom a little off a special
+position, where going to the node put the atom on it. The model is then not the one
+the fit measured. Refine from the node to write them.
 
 A node that only edited a value was never fitted. Its curve is
 calculated at the node's values, and the graph calls it `Current values`. Its Rwp
@@ -271,11 +281,8 @@ says how far those values are from the data. Once you apply another edit there, 
 curve on screen is one node behind, and the title gives the number of the node it
 was drawn for.
 
-At a node that ran a fit every export is ready except the fit report. A node does not
-keep which points its Rwp counted, and the report prints that Rwp. Where some esds
-did not come back, the refined structure, the phase fractions and the result wait
-too. At a node that only edited a value, all four wait. To write a file that waits,
-refine from the node. Refining adds a node, and values may move slightly.
+At a node that only edited a value the same four files wait. To write a file that
+waits, refine from the node. Refining adds a node, and values may move slightly.
 
 The reflections, the instrument profile and the files for other programs stay open.
 The profile and the GSAS-II file then hold their values without esds.
