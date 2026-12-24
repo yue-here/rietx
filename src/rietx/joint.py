@@ -2958,11 +2958,12 @@ class JointRefinement:
         """
         raise NotImplementedError(
             "JointRefinement has no profile_interval: its search is not built "
-            "on the joint solve. Scan the row by hand: one joint fit per grid "
-            "value, each from a structure carrying that value, under a plan "
-            "whose stages do not free the row, and read each "
-            "result.statistics. The manual's joint refinement page has the "
-            "recipe (Profile scan).")
+            "on the joint solve. Scan the row by hand, one joint fit per grid "
+            "value: take best = refit(data), fix the row with "
+            "set_vary(path, False), then for each value call "
+            "set_values({path: value}) and refit(data, result=best), and "
+            "read each result.statistics. The manual's guide 'How to scan "
+            "one parameter of a joint fit' has the recipe.")
 
     def remove_variable(self, name: str | None = None):
         """Refused: :meth:`Refinement.remove_variable
@@ -4192,7 +4193,7 @@ class JointRefinement:
             # The rows carry no interval: the joint fit has no profile verb,
             # so the finding says none was computed (WP-2002)
             diagnostics = diagnostics + moment_angle_stationary_diagnostics(
-                stage_results[-1], parameters)
+                stage_results[-1], parameters, structure=mt.structures[0])
         # Every stage, not only the last one, exactly as the single-pattern
         # path sums it (``refine._degenerate_cell_diagnostics``): a degenerate
         # probe is a fact about the search and not about the final point.
@@ -6157,4 +6158,4 @@ def refine_joint(data: list[PatternData], structure: Structure | list[Structure]
     return ref.fit(data, mode=mode, plan=plan, two_theta_limits=two_theta_limits,
                    weights=weights,
                    events=events, cancel=cancel, telemetry=telemetry, label=label,
-                   progress=progress)
+                   progress=progress, staged=staged)
