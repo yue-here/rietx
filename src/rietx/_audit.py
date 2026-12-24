@@ -12801,7 +12801,7 @@ ROWS: tuple[Row, ...] = (
         evidence=("arithmetic: names the keyword that lifts the cap and the cost it carries, "
                   "and asks the data's range be confirmed first; picks no reading "
                   "(refine._judge_magnetic_reach)")),
-    Row("MAGNETIC_P1_CHECK_SKIPPED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+    Row("MAGNETIC_P1_CHECK_SKIPPED.suggestion", "suggestion", tier=1, ambiguity=1, value=2,
         evidence=("arithmetic: says nothing was found wrong and names a way to have the "
                   "comparison without changing the phase (validate.py _skipped), or points at "
                   "the forward model's own refusal (validate_as_read); picks nothing")),

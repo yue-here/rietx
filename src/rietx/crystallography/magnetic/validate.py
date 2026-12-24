@@ -172,7 +172,10 @@ def validate_magnetic_phase(phase, *, prefix: str = "phases.0",
     from .p1 import restate_phase_in_p1
 
     snapped = _comparable(phase)
-    p1 = restate_phase_in_p1(snapped)
+    # P 1 constrains no cell, so its list carries the cell's six numbers and not
+    # the record that derives them for the child's own group: that record's
+    # strains are counted for the group, and P 1 allows more of them
+    p1 = restate_phase_in_p1(snapped).model_copy(update={"parent_cell": None})
     out: list[Diagnostic] = []
     dmin = P1_CHECK_DMIN if dmin is None else float(dmin)
     if not (np.isfinite(dmin) and dmin > 0.0):
@@ -289,7 +292,7 @@ def _comparable(phase):
 
 
 def _on_its_groups_cell(phase, group):
-    """``phase`` with a cell exactly its group's, and no record that derives one.
+    """``phase`` with a cell exactly its group's, as a fit has it.
 
     The parameter table builds a tied length from its source and accepts a
     stored one up to 1e-5 off it, and a symmetry-fixed angle up to 1e-3° off.
@@ -297,30 +300,20 @@ def _on_its_groups_cell(phase, group):
     separates, and the two statements would differ by whole lines.  The cell is
     therefore read as :func:`~rietx.crystallography.metric.read_stated_cell`
     reads one stated for a group, and past the table's bands it raises, as at a
-    fit.  A cell derived through ``parent_cell`` has no band of its own (the
-    parent's is checked), so it is projected on the group's metric.
+    fit.  A cell stated through ``parent_cell`` is left alone: the table
+    refuses a stored one more than 1e-9 off what the parent gives.
     """
-    from ..metric import (
-        _cell_of,
-        metric_from_cell,
-        read_stated_cell,
-        reynolds_average,
-        rotations_of,
-    )
+    from ..metric import read_stated_cell
     from ..symmetry import CELL_NAMES
 
-    stated = phase.cell.lengths_angles()
-    if phase.parent_cell is None:
-        _metric, reading = read_stated_cell(group, stated, where="cell")
-        if not reading.moved:
-            return phase
-        read = reading.read
-    else:
-        read = _cell_of(reynolds_average(metric_from_cell(stated), rotations_of(group)))
-    cell = phase.cell.model_copy(update={
+    if phase.parent_cell is not None:
+        return phase
+    _metric, reading = read_stated_cell(group, phase.cell.lengths_angles(), where="cell")
+    if not reading.moved:
+        return phase
+    return phase.model_copy(update={"cell": phase.cell.model_copy(update={
         n: getattr(phase.cell, n).model_copy(update={"value": float(v)})
-        for n, v in zip(CELL_NAMES, read, strict=True)})
-    return phase.model_copy(update={"cell": cell, "parent_cell": None})
+        for n, v in zip(CELL_NAMES, reading.read, strict=True)})})
 
 
 def _all_held(node):
