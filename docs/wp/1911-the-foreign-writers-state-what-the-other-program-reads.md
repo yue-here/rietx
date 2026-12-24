@@ -699,7 +699,10 @@ land alone before the transform exists.
       other program too. An `"extracted"` phase holds measured intensities and refines the scale to
       reach a weight fraction, so FullProf's counterpart is `Jbt = 3` with `Irf = 2`
       (`docs/practice.md` § A structure-free phase beside a structural one). No GSAS counterpart
-      was found, and the note says a structure-free fit there gives no weight fraction. A
+      was found, though GSAS-I was not surveyed for one, and the note says a structure-free fit
+      there gives no meaningful weight fraction. The held table is |F|², with the multiplicity,
+      Lorentz-polarisation, absorption and roughness divided out (`Refinement.extracted_phase`).
+      Which form a `Jbt = 3` file expects is not checked. A
       phase fitted under `mode="pawley"` or `"lebail"` stays silent, because the `Structure` does
       not record the mode. A phase with only the placeholder atom needs no note. Measured at
       0cbabb6eb, one fitted by Pawley or Le Bail went out as a carbon atom at the origin with
@@ -751,7 +754,7 @@ land alone before the transform exists.
     entry above states the corrected version. A second look by the judge, at 7ddc0a0ca, passed four of
     the five rows. It found that an `"extracted"` phase got a `"pawley"` phase's advice, and that
     the manual's advice to change `Nba` alone would break a positional file. Both are corrected, and
-    the judge has not read the correction. An independent code review of the same commit found no bug.
+    the judge then passed the split row. An independent code review of the same commit found no bug.
   - Tests (Windows 11, Python 3.12, `[dev]`), targeted files only, no fast or full selection, on
     main c3626286e: 1425 passed, 1 skipped, 3 xfailed over 20 files (the FullProf and GSAS writers
     and their readers, the GUI file menu, the audit table, help, skill and manual). The slow

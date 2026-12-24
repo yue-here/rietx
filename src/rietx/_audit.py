@@ -14260,10 +14260,12 @@ ROWS: tuple[Row, ...] = (
                   "ranks neither. extracted (intensities held, scale refined for a "
                   "weight fraction, schemas/structure.ExtractedIntensities): FullProf's "
                   "Jbt = 3 with Irf = 2, constant relative intensities from a file and a "
-                  "refinable scale (its manual, by the first of those sections); for GSAS no "
-                  "counterpart was found, so it says to check the atoms and that a "
-                  "structure-free fit gives no weight fraction, since free intensities "
-                  "leave the scale undetermined")),
+                  "refinable scale (its manual, by the first of those sections); the form that "
+                  "file expects is not checked, and rietx's table is |F|². For GSAS no "
+                  "counterpart was found, and GSAS-I was not surveyed for this (that section "
+                  "covers GSAS-II only), so it says to check the atoms and that a "
+                  "structure-free fit gives no meaningful weight fraction, since free "
+                  "intensities leave the scale undetermined")),
     Row("rietx.io.projects.fullprof.from_structure.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("EXPORT_FIELD_NOT_WRITTEN's words for a .pcr background: set one in "
                   "FullProf, the user's own points or one of its polynomials (Nba, "

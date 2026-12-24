@@ -580,7 +580,7 @@ def test_a_phase_fitted_without_a_structure_is_named(program, name):
     assert pawley.where == ["phases.1.intensities"]
     assert held.where == ["phases.2.intensities"]
     assert "of 'syn', which rietx fits without a structure. " in pawley.message
-    assert "of 'table', which rietx holds at values extracted" in held.message
+    assert "of 'table', which rietx holds as |F|² extracted" in held.message
     for note in (pawley, held):
         assert f"{name} computes them from the atoms in the file" in note.message
         assert name in note.suggestion
@@ -589,7 +589,7 @@ def test_a_phase_fitted_without_a_structure_is_named(program, name):
     # never the mode that frees the intensities
     assert "Jbt = 2" not in held.suggestion and " too" not in held.suggestion
     assert "Le Bail" not in held.suggestion and "Pawley" not in held.suggestion
-    assert ("Jbt = 3" if program == "fullprof" else "no weight fraction") in held.suggestion
+    assert ("Jbt = 3" if program == "fullprof" else "no meaningful weight fraction") in held.suggestion
     assert ("Peak intensities", "computed from the atoms") in [
         (loss.setting, loss.instead) for loss in losses]
 

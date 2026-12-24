@@ -271,6 +271,8 @@ A phase whose `Phase.intensities` is `"pawley"` or `"extracted"` is written with
 `EXPORT_FIELD_NOT_WRITTEN` names such a phase, with or without an `instrument=`.
 rietx refines the intensities of a `"pawley"` phase, and FullProf's mode with refined intensities is `Jbt = 2`.
 It holds those of an `"extracted"` phase and refines the scale, which in FullProf is `Jbt = 3` with the intensities in a reflection file (`Irf = 2`).
+The held intensities are `Phase.extracted_intensities`: one |F|² per reflection on an arbitrary scale, with the multiplicity, the Lorentz-polarisation factor, the specimen absorption and the surface roughness divided out.
+Which form FullProf expects in a `Jbt = 3` file has not been checked, so look it up in its manual before you convert the table.
 A phase you fitted with `mode="pawley"` or `mode="lebail"` is not named, because the structure does not record the mode.
 
 FullProf's `Occ` is a site's occupancy times its multiplicity over the general position's (FullProf manual, p. 102).

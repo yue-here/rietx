@@ -187,7 +187,9 @@ def intensities_not_written(diagnostics: list | None, structure, *, file: str,
     free intensities would lose what the phase is for.  FullProf's counterpart
     is ``Jbt = 3``: intensities held as a file gives them (``Irf = 2``) and the
     scale refined (``docs/practice.md`` § A structure-free phase beside a
-    structural one).  No GSAS counterpart is known here.
+    structural one).  The table is |F|² (:meth:`rietx.Refinement.extracted_phase`),
+    and which form a ``Jbt = 3`` file expects is not checked.  No GSAS
+    counterpart is known here.
 
     The phase has atoms of its own, since
     :func:`refuse_without_atoms` stopped one with only the placeholder.  The
@@ -201,13 +203,13 @@ def intensities_not_written(diagnostics: list | None, structure, *, file: str,
         "pawley": ("which rietx fits without a structure",
                    f"{check}, or fit the phase without a structure there too."),
         "extracted": (
-            "which rietx holds at values extracted from another fit while the "
+            "which rietx holds as |F|² extracted from another fit while the "
             "scale refines",
             {"FullProf": "In FullProf, give the phase the same intensities in a "
-                         "reflection file and refine its scale (Jbt = 3 with "
-                         "Irf = 2).",
+                         "reflection file, in the form FullProf reads, and "
+                         "refine its scale (Jbt = 3 with Irf = 2).",
              "GSAS": f"{check}. A fit without a structure there gives the phase "
-                     "no weight fraction."}[program]),
+                     "no meaningful weight fraction."}[program]),
     }
     for kind, (how, suggestion) in kinds.items():
         phases = [(i, ph) for i, ph in enumerate(structure.phases)
