@@ -479,8 +479,8 @@ for; the other ``TEXTURE_MIN_*`` did not move.  On the same eight standards
 
 1.31 → 1.32 (WP-2004): a strain ratio is quoted only between widths the data
 see.  Each fitted width now has an esd, from the Stephens fit's own
-covariance.  A width under 3 of its esds from zero (``PHASE_SUPPORT_SIGMA``,
-an existing number) is not named, so ``StrainAnalysis.narrowest_hkl`` and
+covariance.  A width under 3 of its esds from zero (``STRAIN_WIDTH_SIGMA``,
+new, equal to ``PHASE_SUPPORT_SIGMA``) is not named, so ``StrainAnalysis.narrowest_hkl`` and
 ``anisotropy`` are ``None`` where the narrowest is, and ``broadest_hkl`` too
 where the broadest is.  ``narrowest_over_esd`` is new, the number the 3 is
 compared with.  Where the narrowest width alone is not seen, ``detected``

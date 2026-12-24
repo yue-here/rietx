@@ -58,10 +58,12 @@ specimen whose widths are fine, or wrong but isotropically wrong, scores ~0.
 row whose solves did not reach their minima (``settled`` False) gives its
 numbers and no verdict.
 
-A width is seen where it stands ``PHASE_SUPPORT_SIGMA`` (3) of its esds from
-zero, the package's rule for a phase (WP-1523).  The esds are the Stephens
+A width is seen where it stands ``STRAIN_WIDTH_SIGMA`` (3) of its esds from
+zero, the number the package asks of a phase's scale (WP-1523).  The width and
+not its square: near zero a peak answers in proportion to its Lorentzian width,
+so 3 of the square's esds would ask 6 of the width's.  The esds are the Stephens
 fit's own (:func:`_square_esds`).  A direction whose width is not seen is not
-named, and the ratio is not quoted: on simulated acridine such ratios read 1.5
+named, and the ratio is not quoted: on simulated acridine such ratios read 1.9
 to 14 times too large (WP-2004).  ``narrowest_over_esd`` is the number the 3 is
 compared with.  Where the narrowest alone is not seen, ``detected`` holds the
 ratio at the upper end of its 3 esds to ``STRAIN_MIN_ANISOTROPY`` instead.
@@ -98,13 +100,13 @@ from ..model.forward import CompiledModel, accumulate_planes
 from ..optimize import lapack, lm
 from ..optimize.statistics import PINV_RCOND, _psd_pinv, covariance_from_factors
 from ..schemas.pattern import is_tof_model
-from ..schemas.plan import PHASE_SUPPORT_SIGMA
 from ..strategy.staged import STRAIN_SEED_PPM
 from .schemas import (
     STRAIN_MAX_GRAM_CONDITION,
     STRAIN_MIN_ANISOTROPY,
     STRAIN_MIN_R2,
     STRAIN_MIN_REFLECTIONS,
+    STRAIN_WIDTH_SIGMA,
     StrainAnalysis,
 )
 
@@ -492,8 +494,8 @@ def _root_slope(width: np.ndarray, at_1: np.ndarray) -> np.ndarray:
 def _square_esds(drawn: _Drawn, fit: _Widths) -> np.ndarray:
     """The esd of Λ² per reflection, from a Stephens fit's own covariance.
 
-    Of Λ² and not Λ: the fit is linear in it, so its esd stays finite as a
-    width goes to zero.  The covariance is the package's, χ²_red times the
+    Of Λ² and not Λ: Λ² is linear in the Stephens coefficients, so its esd
+    stays finite as a width goes to zero.  The covariance is the package's, χ²_red times the
     pseudo-inverse of the normal matrix at unit diagonal
     (:func:`~rietx.optimize.statistics.normal_covariance`, whose docstring
     says why), built from the blocks :meth:`_Drawn.normal` sums, since the
@@ -640,15 +642,15 @@ def analyse_strain(model: CompiledModel, values: dict[str, float], *,
                 0.0 if width == 0.0 else float(2.0 * width ** 2 / esd2[i])
                 for i, width in ((lo_i, lo), (hi_i, hi)))
         common |= dict(narrowest_over_esd=lo_seen)
-        if hi_seen < PHASE_SUPPORT_SIGMA:
+        if hi_seen < STRAIN_WIDTH_SIGMA:
             # no strain width is seen in any direction
             out.append(StrainAnalysis(**common))
             continue
         hkl = cp.reflections.hkl
         common |= dict(broadest_hkl=tuple(int(v) for v in hkl[hi_i]))
-        if lo_seen < PHASE_SUPPORT_SIGMA:
+        if lo_seen < STRAIN_WIDTH_SIGMA:
             # the verdict's alone, never quoted: see the module docstring
-            ratio = hi / float(np.sqrt(lo ** 2 + PHASE_SUPPORT_SIGMA * esd2[lo_i]))
+            ratio = hi / float(np.sqrt(lo ** 2 + STRAIN_WIDTH_SIGMA * esd2[lo_i]))
         else:
             ratio = hi / lo
             common |= dict(anisotropy=ratio,

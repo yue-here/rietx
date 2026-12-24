@@ -386,7 +386,7 @@ fitted width sits near zero, so the quotient is large. The next paragraph answer
 
 *A ratio only between widths the data see* (2026-12-24, branch `strain-ratio-esd`). Every fitted width now has an
 esd, from the normal matrix of the Stephens fit, scaled and inverted as the package's own is. A width under 3 of its
-esds (`PHASE_SUPPORT_SIGMA`, WP-1523's rule for an unseen phase) is not named. The ratio needs both.
+esds (`STRAIN_WIDTH_SIGMA`, equal to `PHASE_SUPPORT_SIGMA`, WP-1523's number for an unseen phase) is not named. The ratio needs both.
 `StrainAnalysis.narrowest_over_esd` carries the number.
 
 | patterns | axis right, before → after | `detected` | ratio quoted | ratio over the true one |
@@ -411,6 +411,15 @@ Settled by Claude, each checked blind by the `decision-check` agent on 2026-12-2
 *What the esd does not cover.* It is the width fit's own, with the instrument's widths and the background held. On weaker
 strain with the profile refined, ratios with the narrowest width at 5 to 38 esds still read 1.7 to 5.6 times too large.
 The help entry of `anisotropy` says so.
+
+*Tried and dropped: 3 esds of the width's square* (2026-12-24). It asks 6 of the width's own, because a pattern near
+zero answers in proportion to a Lorentzian width and not to its square. On 1 400 isotropic patterns of 8 to 11 lines it lowers the false
+`detected` from 93 to 36, and on 2 000 with an axis planted the right ones from 1 736 to 1 545.
+
+*The width over its esd, against a refit with the width held at zero* (2026-12-24, 28 phases with the narrowest width at
+3 to 13 of its esds). The root of the rise in χ² over χ²_red is what the ratio should equal. Its median is 0.86 of it, from 0.42
+to 2.0. In five of the 28 the root is under 3, so there the esd is somewhat small. The square's ratio is half
+the width's by its definition, and lies further off.
 
 *Left as it is.* The arm folds the instrument's Y in only where a width is exactly zero. A width that is not zero and not
 seen could ask the same. It would change which column is read, so it needs its own measurement.

@@ -35,6 +35,7 @@ from rietx.params.vector import ParameterTable
 from rietx.report import strain as strain_mod
 from rietx.schemas.common import Parameter
 from rietx.schemas.instrument import BackgroundChebyshev
+from rietx.schemas.plan import PHASE_SUPPORT_SIGMA
 from rietx.viz.plots import plot_result
 
 DATA = Path(__file__).parent / "data"
@@ -271,6 +272,26 @@ def test_no_direction_is_named_where_no_width_is_seen(monkeypatch):
     assert row.r2 >= strain_mod.STRAIN_MIN_R2 and row.settled
     assert row.broadest_hkl is None and row.narrowest_hkl is None
     assert row.anisotropy is None and row.narrowest_over_esd == pytest.approx(0.1) and not row.detected
+
+
+@pytest.mark.parametrize(("over_esd", "named"), [(2.9, False), (3.1, True)])
+def test_a_width_is_named_at_three_of_its_esds(monkeypatch, over_esd, named):
+    """The number asked of a phase's scale, asked of the width and not of its
+    square: here the square stands at 1.45 and 1.55 of its own esds."""
+    assert strain_mod.STRAIN_WIDTH_SIGMA == PHASE_SUPPORT_SIGMA
+    model, values, _truth = _with_strain("corundum", (12.0, 1.0, 1.0, 1.0))
+
+    def esds(drawn, fit):
+        # σ(Λ²) = 2Λσ(Λ), every width but the narrow ones at 50 of its esds
+        return 2.0 * fit.width ** 2 / np.where(
+            fit.width > 1.5 * fit.width.min(), 50.0, over_esd)
+
+    monkeypatch.setattr(strain_mod, "_square_esds", esds)
+    (row,) = strain_mod.analyse_strain(model, values)
+    assert row.narrowest_over_esd == pytest.approx(over_esd)
+    # a detected row always names its direction: the Report tab prints it
+    assert row.broadest_hkl is not None and row.detected
+    assert (row.anisotropy is not None, row.narrowest_hkl is not None) == (named, named)
 
 
 def test_reflections_at_one_position_have_one_width():
