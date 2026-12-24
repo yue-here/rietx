@@ -1141,7 +1141,7 @@ def _normal_equations(J, r: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     # invariant 2: cond(JᵀJ) = cond(J)², so the normal equations are the one
     # step that can never run below fp64 whatever built the columns
     Jh = to_host_fp64(J)
-    return Jh.T @ Jh, -(Jh.T @ r)
+    return lapack.gram(Jh.T), -(Jh.T @ r)
 
 
 def _diagonal(A) -> np.ndarray:
