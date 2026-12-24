@@ -95,7 +95,7 @@ structural claim.
              Ten copies of it with a 100 ppm/step cell ramp through
              ``refine_sequential``: one cold fit then nine warm starts, which
              is the workflow the milestone's ~1 s/pattern target names.  Both
-             ``refit`` rungs are measured — see ``_trigger_series`` for why
+             ``staged`` rungs are measured — see ``_trigger_series`` for why
              the saving one of them is quoted for was never measured at this
              width.
 
@@ -503,7 +503,7 @@ class Setup:
     #: columns are measured on.  None for every ordinary case.
     patterns: list[rx.PatternData] | None = None
     #: series cases only — ``refine_sequential``'s first ladder rung.
-    refit: str = "single"
+    staged: bool | None = None
     #: series cases only — WP-1127's first-rung bound, **declared** rather than
     #: inherited so a row says which ladder produced its number (the dispersion
     #: rule, root CLAUDE.md).  ``None`` is the pre-WP-1127 ladder and, since
@@ -558,7 +558,7 @@ def _nac() -> Setup:
 
     data, structure, instrument = _nac_inputs()
     ref_lb = rx.Refinement(structure, instrument, history=False)
-    ref_lb.fit(data, mode="lebail", two_theta_limits=LIMITS)
+    ref_lb.fit(data, mode="lebail", plan="profile_only", two_theta_limits=LIMITS)
 
     structure2 = ref_lb.fitted_structure.model_copy(deep=True)
     instrument2 = ref_lb.fitted_instrument.model_copy(deep=True)
@@ -625,11 +625,11 @@ def _cpd_2() -> Setup:
         qpa_plan(biso_globs=biso, texture=True))
 
 
-def _cpd_series(refit: str = "single") -> Setup:
+def _cpd_series(staged: bool | None = None) -> Setup:
     """The IUCr round-robin sample-1 chain: eight real mixtures, one goniometer.
 
     **The counterexample family, and the reason it is a case** (WP-1127).  The
-    ladder's first rung is set by ``refit=``, and which rung is cheaper is a
+    ladder's first rung is set by ``staged=``, and which rung is cheaper is a
     property of the model rather than a constant: WP-0505 measured this very
     series at 838-904 iterations warm-collapsed against 1623 warm-staged, and
     WP-1110's agent round then hit the opposite side of the trade on a real
@@ -641,7 +641,7 @@ def _cpd_series(refit: str = "single") -> Setup:
     ``chained_all`` fixture runs — the same eight patterns, phases, instrument,
     ``seed_scales`` and ``qpa_plan()``, and the same default ``carry=("*",)``
     — so the protocol is the acceptance suite's and what varies here is only
-    ``refit``.  It is a **hostile** series on purpose: the composition swings
+    ``staged``.  It is a **hostile** series on purpose: the composition swings
     from 1 to 94 wt % across the set, which is where a naive carry was expected
     to hurt and measured not to.
 
@@ -668,15 +668,15 @@ def _cpd_series(refit: str = "single") -> Setup:
     seed_scales(structure, instrument, patterns[0])
     return Setup(
         f"IUCr round-robin sample-1 series (real): 8 mixtures, 1 to 94 wt % "
-        f"swing, refit={refit!r}",
+        f"swing, staged={staged!r}",
         patterns[0], structure, instrument, qpa_plan(), patterns=patterns,
-        refit=refit,
+        staged=staged,
         notes="per-pattern wall printed below; cpd-1a is the cold fit and "
               "1b-1h are warm starts")
 
 
 def _cpd_series_stages() -> Setup:
-    return _cpd_series(refit="stages")
+    return _cpd_series(staged=True)
 
 
 def _cpd_series_unbounded() -> Setup:
@@ -845,7 +845,7 @@ def _trigger() -> Setup:
               "0.02 is counting noise, not a fit quality claim")
 
 
-def _trigger_series(refit: str = "single") -> Setup:
+def _trigger_series(staged: bool | None = None) -> Setup:
     """Ten copies of the trigger case with a 100 ppm/step cell ramp.
 
     The workflow the milestone's ~1 s/pattern target names: one cold fit, then
@@ -855,8 +855,8 @@ def _trigger_series(refit: str = "single") -> Setup:
     asks.  Each pattern gets its own noise seed, so a warm start is fitting a
     genuinely different realisation rather than the same array again.
 
-    **Both ``refit`` rungs are cases**, because the saving they are quoted for
-    was never measured at this width.  ``refit="single"`` (the default)
+    **Both ``staged`` rungs are cases**, because the saving they are quoted for
+    was never measured at this width.  ``staged=None`` (the default)
     collapses the plan into one stage freeing the whole set, which WP-0505
     measured at 904 iterations against 1623 for the staged refit — on
     small-cell standards.  WP-1110's agent round hit the other side of that
@@ -873,15 +873,15 @@ def _trigger_series(refit: str = "single") -> Setup:
     structure, instrument = _trigger_cold(patterns[0])
     return Setup(
         f"trigger-shaped series (simulated): 10 patterns, 100 ppm/step ramp, "
-        f"refit={refit!r}",
+        f"staged={staged!r}",
         patterns[0], structure, instrument, qpa_plan(), patterns=patterns,
-        refit=refit,
+        staged=staged,
         notes="per-pattern wall printed below; pattern 0 is the cold fit and "
               "1-9 are warm starts")
 
 
 def _trigger_series_stages() -> Setup:
-    return _trigger_series(refit="stages")
+    return _trigger_series(staged=True)
 
 
 def _trigger_series_unbounded() -> Setup:
@@ -1121,17 +1121,17 @@ CASES: tuple[Case, ...] = (
     Case("cpd-1a", _cpd_1a, "7 251 pts, no FCJ, 3 phases — the small lab case"),
     Case("cpd-2", _cpd_2, "7 251 pts, no FCJ, 4 phases + texture — WP-1109's profile"),
     Case("cpd-series", _cpd_series,
-         "8 × cpd-1, warm-started, refit='single' — WP-0505's counterexample"),
+         "8 × cpd-1, warm-started, staged=None — WP-0505's counterexample"),
     Case("cpd-series-stages", _cpd_series_stages,
-         "the same real chain, refit='stages' — the other side of the trade"),
+         "the same real chain, staged=True — the other side of the trade"),
     Case("cpd-series-unbounded", _cpd_series_unbounded,
          "cpd-series without WP-1127's bound — inert here, so identical"),
     Case("trigger", _trigger,
          "4 165 pts, 1 188 pairs, 4 phases — the trigger-shaped cold fit (~50 s)"),
     Case("trigger-series", _trigger_series,
-         "10 × trigger, warm-started, refit='single' (the default collapse)"),
+         "10 × trigger, warm-started, staged=None (the default collapse)"),
     Case("trigger-series-stages", _trigger_series_stages,
-         "the same series, refit='stages' — the width-vs-stage-count trade"),
+         "the same series, staged=True — the width-vs-stage-count trade"),
     Case("trigger-series-unbounded", _trigger_series_unbounded,
          "trigger-series without WP-1127's bound — the pre-1127 'before'"),
     Case("bigcell-structural", _bigcell_structural,
@@ -1296,7 +1296,7 @@ def _run_series(setup: Setup, config: Config = CONFIGS[0]) -> Run:
         series = refine_sequential(setup.patterns,
                                    setup.structure.model_copy(deep=True),
                                    setup.instrument.model_copy(deep=True),
-                                   plan=setup.plan, refit=setup.refit,
+                                   plan=setup.plan, staged=setup.staged,
                                    first_rung_factor=setup.first_rung_factor,
                                    events=collect, **kwargs)
         wall = time.perf_counter() - t0

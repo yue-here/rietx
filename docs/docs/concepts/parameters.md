@@ -38,7 +38,7 @@ These are the usual reasons:
 - it is locked, like an angle the space group fixes or a coordinate on a fixed special position;
 - it is tied, and follows another parameter;
 - the mode fixes it, as a Le Bail or Pawley fit fixes the atoms;
-- you hold it with `Refinement.hold`.
+- you fixed it, with `vary=False` on the model or `Refinement.set_vary(path, False)`.
 
 An atom placed by a rigid body is held too, and so is a wavelength while the cell is free, since d = λ/(2 sin θ) fixes only their ratio.
 
@@ -56,7 +56,7 @@ The [profiles chapter](../theory/profiles.md#the-instrument--sample-width-split)
 The split only means something when the instrument is known.
 Calibrate it on a standard with a certified cell, and hold that cell while you do, so the cell cannot absorb the zero shift and the specimen displacement.
 Then load the calibrated instrument for each sample, with its parameters fixed, and refine only the sample's broadening.
-The `lab_calibrate` and `lab_sample_refine` [plan presets](../reference/plans.md) do the two halves.
+The `instrument_calibrate` and `sample_refine` [plan presets](../reference/plans.md) do the two halves.
 
 Which position corrections exist depends on the geometry.
 A flat plate has a specimen displacement, which goes as cos θ, and a transparency, which goes as sin 2θ.

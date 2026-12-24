@@ -1,13 +1,16 @@
 (guide-calibrate)=
 # How to calibrate an instrument on a standard and reuse it
 
-Refine a line-profile standard under `lab_calibrate` with its certified cell held, save the instrument with `rietx.save_instrument_profile`, and load it with `rietx.load_instrument_profile` for each sample measured on the same setup.
+Refine a line-profile standard under `instrument_calibrate` with its certified cell held, save the instrument with `rietx.save_instrument_profile`, and load it with `rietx.load_instrument_profile` for each sample measured on the same setup.
 
 A sample's peak width is the instrument's width combined with the sample's own.
 Over angle, each sample term follows the same shape as an instrument term, so a fit to the sample alone cannot tell them apart.
 A standard with little broadening of its own, such as NIST SRM 660c LaB₆, measures the instrument's half.
-Its certificate gives a domain size of about 0.8 µm, and `lab_calibrate` counts that broadening as the instrument's.
-A Lorentzian size read against that profile comes out too large, by about 4 % at 300 Å and 14 % at 1000 Å.
+Its certificate gives a domain size of about 0.8 µm.
+`rx.Structure.from_standard("SRM 660c")` builds the standard with its certified cell fixed, and holds the width of that size apart from the instrument's ([Certified standards](../reference/data.md#certified-standards)).
+The result names that width in the finding [`STANDARD_WIDTH_HELD`](../reference/diagnostics-structures.md#standard_width_held).
+A standard you build by hand carries no width of its own, so `instrument_calibrate` counts its broadening as the instrument's.
+A Lorentzian size read against that profile then comes out too large, by about 4 % at 300 Å and 14 % at 1000 Å.
 [The instrument ⊕ sample width split](../theory/profiles.md#the-instrument--sample-width-split) gives the equations.
 Tutorial 04 walks through the same steps one cell at a time.
 
@@ -16,6 +19,7 @@ Tutorial 04 walks through the same steps one cell at a time.
 No pattern that rietx ships pairs a standard with a sample from the same diffractometer, so this guide uses synthetic patterns.
 `examples/guides/_calibration_pair.py` computes a LaB₆ standard and a CeO₂ sample on two Cu Kα setups and adds Poisson noise.
 The sample has a crystallite size of 300 Å and a microstrain of 1.0 × 10⁻³, both Lorentzian.
+The synthetic standard has no broadening of its own, so the script builds its LaB₆ by hand.
 
 ```{literalinclude} ../../../examples/guides/calibrate.py
 :language: python
@@ -36,11 +40,11 @@ Each width term lies within one esd of the instrument that made the data.
 
 Hold the cell at the certificate's value.
 With the cell fixed, the peak positions measure the zero shift and the specimen displacement, which a free cell would absorb.
-`lab_calibrate` frees one group a stage: the scale and background, the zero shift and displacement, the width term W, the other four width terms, the emission-line weights and the axial-divergence ratio S/L, and the Biso.
-[Plan presets](../reference/plans.md#lab_calibrate) draws its stages.
+`instrument_calibrate` frees one group a stage: the scale and background, the zero shift and displacement, with the wavelength where the instrument leaves it open, the width term W, the other four width terms, the emission-line weights and the axial-divergence ratio S/L, and the Biso.
+[Plan presets](../reference/plans.md#instrument_calibrate) draws its stages.
 It then ends with the closing stage, which other presets leave off ([The closing stage](../reference/refinement.md#the-closing-stage)), because every fit that loads the calibrated profile inherits its error.
 
-`lab_calibrate` refines one of the two axial-divergence ratios, S/L, and holds the other, H/L, at the value you set.
+`instrument_calibrate` refines one of the two axial-divergence ratios, S/L, and holds the other, H/L, at the value you set.
 The two are interchangeable in the Finger-Cox-Jephcoat profile: swapping their values gives the same pattern to the last bit.
 Refined together on this standard, they came back as S/L 0.01542(87) and H/L 0.02476(78), the pattern's 0.025 and 0.015 exchanged.
 The exchanged pair gives the same pattern, so nothing in the data chose this order, and no finding names the pair.
@@ -90,8 +94,9 @@ The size and strain each lie within one esd of the values the sample was made wi
 `save_instrument_profile` writes the instrument as JSON and leaves out what belongs to one specimen: the background, the specimen displacement and transparency, surface roughness, absorption, and any declared humps or peaks.
 Give the loaded instrument a background of its own, and declare a holder line again if the sample needs one, as [How to fit a peak from the sample holder](holder.md) shows.
 
-`load_instrument_profile` returns every parameter fixed.
-`lab_sample_refine` frees the sample's scale, background, displacement, cell, the four sample-broadening terms and Biso, and leaves the zero shift and instrument widths alone.
+`load_instrument_profile` returns the calibration fixed, so no plan refines the zero shift or the instrument widths again.
+It leaves the specimen displacement and transparency to the plan, because they belong to each sample.
+`sample_refine` frees the sample's scale, background, displacement, cell, the four sample-broadening terms and Biso, and leaves the zero shift and instrument widths alone.
 The script asks for the closing stage on these fits too, because their size and strain are numbers to quote.
 Where the model declares them, it also frees anisotropic strain and surface roughness ([Plan presets](../reference/plans.md) draws each stage).
 Do not free the instrument widths on the sample, because the sample's own terms would then trade against them again.
@@ -124,6 +129,63 @@ With the narrower profile, the instrument width it misses appears as a Gaussian 
 Nothing in either fit says the profile is wrong.
 
 Measure the standard again whenever the slits, optics, wavelength or detector change, and keep each profile with the setup it describes.
+
+(calibrate-wavelength)=
+## Calibrate the wavelength at a synchrotron or a reactor
+
+A monochromator sets the wavelength there, so it is known only as well as someone measured it.
+An error in it moves every cell you refine by the same fraction.
+Give the instrument its wavelength as a number, and `instrument_calibrate` refines it against the standard's fixed cell.
+The scan here is SRM 640c silicon on beamline 11-BM, from the repository's `tests/data/`:
+
+```{literalinclude} ../../../examples/guides/calibrate.py
+:language: python
+:start-after: "# guide: wavelength start"
+:end-before: "# guide: wavelength end"
+```
+
+<!-- output of examples/guides/calibrate.py -->
+```text
+library standard  +19.0 ppm, esd 1.5  Rwp 0.0710
+```
+
+The wavelength lies 19 ppm above the one in the scan's header.
+That is 0.0001 Å on a 5.43 Å cell.
+
+The esd covers the counting noise and leaves out the peak-shape model.
+Axial divergence makes the low-angle peaks lopsided, and the model of that asymmetry decides where each peak's true position lies.
+XND, which models the asymmetry another way, finds +41 ppm on the same scan with an esd of 1 ppm.
+So treat a wavelength from one scan as good to a few tens of ppm, and compare it with the beamline's own history.
+
+If the standard's cell is not fixed, the wavelength stays where you put it, and the result carries the warning [`WAVELENGTH_HELD`](../reference/diagnostics-refinement.md#wavelength_held).
+The same holds for a standard mixed into a sample, whose cell is open, so calibrate on the standard alone.
+A joint fit refines only the wavelengths you set to refine with `vary=True`.
+
+You can change a stage's iteration limit or tolerance and the plan still makes this decision.
+A plan whose stages free other parameters is your own, and it refines every wavelength it lists that you left open.
+
+Save `beam.instrument` with `save_instrument_profile`, as above.
+`load_instrument_profile` returns the calibrated wavelength fixed.
+
+## Use a standard rietx does not list
+
+`rx.capabilities().standards` lists the NIST standards rietx carries.
+For any other, a cell and a space group are enough.
+`rietx.schemas.structure.lebail_scaffold` builds a phase without atoms, and Pawley refines the intensities the atoms would have given:
+
+```{literalinclude} ../../../examples/guides/calibrate.py
+:language: python
+:start-after: "# guide: own start"
+:end-before: "# guide: own end"
+```
+
+<!-- output of examples/guides/calibrate.py -->
+```text
+own cell, Pawley  +19.5 ppm, esd 1.4  Rwp 0.0692
+```
+
+The plan trusts the cell because its three lattice parameters are fixed.
+With a structure of your own, from a CIF or built by hand, fix its cell the same way and leave `mode` at its default.
 
 The full script is `examples/guides/calibrate.py`.
 

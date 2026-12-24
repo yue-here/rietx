@@ -177,7 +177,7 @@ describe("the window's one-column threshold (WP-2123)", () => {
 describe("the rebuilt frame's one-column threshold (WP-2231)", () => {
   it("is the sum of the two panels' floors", () => {
     expect(frameThreshold()).toBe(FRAME_MIN.graphs + FRAME_MIN.model);
-    expect(frameThreshold()).toBe(817);
+    expect(frameThreshold()).toBe(852);
     expect(frameStacks(frameThreshold() - 1)).toBe(true);
     expect(frameStacks(frameThreshold())).toBe(false);
   });
@@ -215,9 +215,9 @@ describe("the rebuilt frame's one-column threshold (WP-2231)", () => {
     expect(GRAPHS_MIN_BY_DENSITY.default).toBe(FRAME_MIN.graphs);
     expect(GRAPHS_MIN_BY_DENSITY.reading).toBeGreaterThan(FRAME_MIN.graphs);
     expect(GRAPHS_MIN_BY_DENSITY.compact).toBeLessThan(FRAME_MIN.graphs);
-    expect(frameThreshold(GRAPHS_MIN_BY_DENSITY.reading)).toBe(833);
-    expect(frameStacks(825, GRAPHS_MIN_BY_DENSITY.reading)).toBe(true);
-    expect(frameStacks(825)).toBe(false);
+    expect(frameThreshold(GRAPHS_MIN_BY_DENSITY.reading)).toBe(868);
+    expect(frameStacks(858, GRAPHS_MIN_BY_DENSITY.reading)).toBe(true);
+    expect(frameStacks(858)).toBe(false);
     const svelte = readFileSync(
       fileURLToPath(new URL("../next/Frame.svelte", import.meta.url)), "utf-8");
     expect(svelte).toContain("frameStacks(windowWidth, graphsMin, modelMin)");
@@ -225,15 +225,15 @@ describe("the rebuilt frame's one-column threshold (WP-2231)", () => {
     expect(svelte).toContain('setProperty("--frame-min-width", `${graphsMin}px`)');
   });
 
-  // the model's floor is the action bar's right-hand group at the stop's
+  // the model's floor is the action bar at its narrowest at the stop's
   // words (2026-12-17): at 360 px its Refine button left the panel
   it("takes the model's floor of the density in force", () => {
     expect(MODEL_MIN_BY_DENSITY.default).toBe(FRAME_MIN.model);
     expect(MODEL_MIN_BY_DENSITY.reading).toBeGreaterThan(FRAME_MIN.model);
     expect(MODEL_MIN_BY_DENSITY.compact).toBeLessThan(FRAME_MIN.model);
-    expect(frameThreshold(GRAPHS_MIN_BY_DENSITY.reading, MODEL_MIN_BY_DENSITY.reading)).toBe(856);
-    expect(frameStacks(850, GRAPHS_MIN_BY_DENSITY.reading, MODEL_MIN_BY_DENSITY.reading)).toBe(true);
-    expect(frameStacks(780, GRAPHS_MIN_BY_DENSITY.compact, MODEL_MIN_BY_DENSITY.compact)).toBe(false);
+    expect(frameThreshold(GRAPHS_MIN_BY_DENSITY.reading, MODEL_MIN_BY_DENSITY.reading)).toBe(890);
+    expect(frameStacks(882, GRAPHS_MIN_BY_DENSITY.reading, MODEL_MIN_BY_DENSITY.reading)).toBe(true);
+    expect(frameStacks(820, GRAPHS_MIN_BY_DENSITY.compact, MODEL_MIN_BY_DENSITY.compact)).toBe(false);
   });
 });
 

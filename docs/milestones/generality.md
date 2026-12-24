@@ -66,7 +66,10 @@ inherits `rcond`'s tier, the 2 is tiered on its own evidence).
    tested it, or the same choice made *by default* in an established Rietveld
    program. The programs are the seven rietx-bench runs: GSAS-II, FullProf, TOPAS,
    RIETAN-FP, BGMN, MAUD and EasyDiffraction (widened from the first three on
-   2026-10-21). A row resting on a program default names the programs it checked and what
+   2026-10-21). For indexing alone, DICVOL, ITO, TREOR and McMaille count too, where the
+   program makes the same choice and its manual or source has been read (ruled 2026-12-22,
+   WP-2007). A number that is part of a score there and a pass mark here is not the same
+   choice. A row resting on a program default names the programs it checked and what
    each does by default. The programs disagree, and a program that does otherwise by
    default (a dissenter) does not move a statistic, threshold or default off tier 2.
    Where they differ, rietx chooses by its design rules from inside the range of existing

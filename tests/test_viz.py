@@ -50,7 +50,7 @@ def fitted():
     pattern = synthesize()
     pattern.excluded_regions = [EXCLUDED]
     structure, ins = perturbed_models()
-    result = rx.Refinement(structure, ins, history=False).fit(pattern)
+    result = rx.Refinement(structure, ins, history=False).fit(pattern, plan="mccusker_default")
     return pattern, result
 
 
@@ -361,7 +361,8 @@ def test_a_result_names_the_radiation_its_fit_used(radiation, label):
     rule."""
     def preset():
         return rx.Instrument.bragg_brentano(radiation=radiation)
-    result = rx.Refinement(make_lab6(), preset(), history=False).fit(_lab6_on(preset()))
+    result = rx.Refinement(make_lab6(), preset(), history=False).fit(_lab6_on(preset()),
+                                                                     plan="mccusker_default")
     assert result.radiation.kind == "xray_cw"
     assert result.plot().get_axes()[0].get_xlabel() == label
     # the record survives a save
@@ -384,7 +385,9 @@ def test_a_synchrotron_or_refined_wavelength_is_stated_and_never_named(fitted):
     plan = rx.RefinementPlan(stages=[
         rx.Stage("scale", ["phases.0.scale", "instrument.background.*"]),
         rx.Stage("lam", ["instrument.source.lines.0.wavelength"])])
-    result = rx.Refinement(structure, rx.Instrument.bragg_brentano(radiation="CuKa1"),
+    tube = rx.Instrument.bragg_brentano(radiation="CuKa1")
+    tube.source.lines[0].wavelength.vary = None     # the anode's name fixed it
+    result = rx.Refinement(structure, tube,
                            history=False).fit(_lab6_on(true), plan=plan)
     (lam,) = result.radiation.wavelengths
     assert lam == result.parameter("instrument.source.lines.0.wavelength").value

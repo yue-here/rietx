@@ -44,6 +44,15 @@ _FLOATING_DIMENSION = {"1": 3, "m": 2, "2": 1, "mm2": 1, "3": 1, "3m": 1,
                        "4": 1, "4mm": 1, "6": 1, "6mm": 1}
 
 
+#: what naming the anode fixes on every instrument here (WP-2358)
+TUBE = {f"instrument.source.lines.{i}.wavelength" for i in range(2)}
+
+
+def _fixed(table) -> list[str]:
+    """The rows somebody fixed, beside the tube's wavelengths."""
+    return [p for p in table.paths_with_setting(False) if p not in TUBE]
+
+
 def _intensities_after_shift(sg, seed_xyz, shift, hkl):
     """|F|² of one general site's orbit after moving the site by ``shift``.
 
@@ -155,8 +164,8 @@ def test_a_hold_leaves_one_z_and_the_other_is_quoted_against_it():
     # the same fit quality, so nothing was lost by holding
     assert r_held.statistics.rwp == pytest.approx(r_free.statistics.rwp, rel=1e-2)
     # the default does nothing: a refinement never asked holds nothing
-    assert not rx.Refinement(rx.Structure(phases=[_zno()]), ins,
-                             history=False)._user_holds
+    fresh = rx.Refinement(rx.Structure(phases=[_zno()]), ins, history=False)
+    assert not _fixed(fresh._working_table())
 
 
 def test_a_non_polar_group_holds_nothing():
@@ -171,7 +180,8 @@ def test_a_non_polar_group_holds_nothing():
         atoms=[rx.Atom(label="La", species="La", x=P(value=0.05), y=P(value=0.25),
                        z=P(value=0.99), biso=P(value=0.5))])
     ref = rx.Refinement(rx.Structure(phases=[pnma]), ins, history=False)
-    assert ref.hold_floating_origin() == [] and not ref._user_holds
+    assert ref.hold_floating_origin() == []
+    assert not _fixed(ref._working_table())
 
 
 # ------------------------------------------------- the hold in the table (WP-1912)
@@ -207,7 +217,7 @@ def test_the_table_holds_the_first_atom_along_the_axis_and_a_glob_skips_it():
 def test_undeclared_the_table_is_the_one_it_always_was():
     off, on = _table(_zno()), _table(_declared(_zno()))
     assert not off.origin_holds and not off.origin_phases
-    assert not any(e.held for e in off.entries)
+    assert not any(e.held and e.path not in TUBE for e in off.entries)
     # the declaration changes one row, and only by holding it
     changed = [a.path for a, b in zip(off.entries, on.entries, strict=True)
                if a != b]
@@ -254,7 +264,7 @@ def test_a_hold_or_tie_of_the_callers_that_fixes_the_origin_adds_nothing():
     table = _table(_declared(_zno()))
     table.set_held(["phases.0.atoms.1.dof.0"], True)   # the caller holds O
     assert table.origin_holds == {}
-    assert [e.path for e in table.entries if e.held] == ["phases.0.atoms.1.dof.0"]
+    assert [e.path for e in table.entries if e.held and e.path not in TUBE] == ["phases.0.atoms.1.dof.0"]
     table.set_held(["phases.0.atoms.1.dof.0"], False)  # and lets it go
     assert table.origin_holds == {"phases.0.atoms.0.dof.0": (0, (0, 0, 1))}
     table.set_tie("phases.0.atoms.1.dof.0", AffineTie(terms=(), const=0.0))
@@ -283,7 +293,7 @@ def test_the_row_says_why_and_unhold_takes_the_declaration_back():
     assert o.origin_axis is None and o.refinable
     assert ref.unhold("phases.0.atoms.0.dof.0") == ["phases.0.atoms.0.dof.0"]
     assert ref.structure.phases[0].floating_origin is None
-    assert not any(r.held for r in ref.parameters())
+    assert not any(r.held and r.path not in TUBE for r in ref.parameters())
     with pytest.raises(ValueError, match="not held"):
         ref.unhold("phases.0.atoms.0.dof.0")
 
@@ -317,14 +327,12 @@ def test_unholding_a_callers_hold_leaves_the_declaration_standing():
 
 @pytest.mark.parametrize("freed_by", ["glob", "model"])
 @pytest.mark.parametrize("verb", ["unhold", "edit_none", "edit_centroid"])
-def test_every_take_back_of_the_origin_hold_leaves_the_dof_fixed(verb, freed_by):
-    """Review of 2026-10-13 (WP-2029 task 3): after ``unhold`` Zn's DOF read
-    ``vary=False``, after ``edit(floating_origin=None)`` ``vary=True``, where
-    a glob had freed it before the declaration.  Where the model's own flag
-    said ``vary=True``, both verbs freed it.  Taking the declaration back by
-    either verb now leaves it fixed.  Switching it to ``"centroid"`` moves
-    the fix to the stage's restraint, so Zn gets back what was asked for it,
-    which the restraint needs to slide the phase."""
+def test_every_take_back_of_the_origin_hold_gives_the_dof_its_setting(verb, freed_by):
+    """Review of 2026-10-13 (WP-2029 task 3): the three take-backs left Zn's
+    DOF in different states.  Since WP-2341 a DOF's refine setting is on the
+    model, and the origin fix outranks it only while declared, so every
+    take-back gives Zn its setting back: set to refine, by a glob or by the
+    model's own flag, it is free again under all three verbs."""
     ins = rx.Instrument.bragg_brentano(radiation="CuKa")
     structure = rx.Structure(phases=[_zno()])
     if freed_by == "model":
@@ -336,7 +344,7 @@ def test_every_take_back_of_the_origin_hold_leaves_the_dof_fixed(verb, freed_by)
     ref.hold_floating_origin()
     zn, o = "phases.0.atoms.0.dof.0", "phases.0.atoms.1.dof.0"
     rows = {r.path: r for r in ref.parameters()}
-    assert rows[zn].held and not rows[zn].vary and rows[o].vary
+    assert rows[zn].held and not rows[zn].free and rows[o].free
     if verb == "unhold":
         ref.unhold(zn)
     else:
@@ -344,8 +352,8 @@ def test_every_take_back_of_the_origin_hold_leaves_the_dof_fixed(verb, freed_by)
         edited.phases[0].floating_origin = None if verb == "edit_none" else "centroid"
         ref.edit(structure=edited)
     rows = {r.path: r for r in ref.parameters()}
-    assert not rows[zn].held and rows[zn].vary == (verb == "edit_centroid")
-    assert rows[o].vary   # what the caller freed stays free
+    assert not rows[zn].held and rows[zn].vary is True and rows[zn].free
+    assert rows[o].free   # what the caller set to refine stays free
 
 
 def test_an_edit_that_moves_the_origin_hold_gives_the_old_atom_back():
@@ -386,10 +394,10 @@ def test_one_unhold_over_a_callers_hold_and_the_origin_hold_is_one_node(
     assert "phases.0.cell.a" in node.action.name
     again = rx.Refinement.from_node(ref.history, ref.history.head)
     assert again.structure.phases[0].floating_origin is None
-    assert not any(r.held for r in again.parameters())
+    assert not any(r.held and r.path not in TUBE for r in again.parameters())
     # either release alone is still one node of its own kind
     ref.hold("phases.0.cell.a")
-    assert ref.history[ref.history.head].action.kind == "set_hold"
+    assert ref.history[ref.history.head].action.kind == "set_vary"
     before = len(ref.history)
     ref.unhold("phases.0.cell.a")
     assert len(ref.history) == before + 1
@@ -411,7 +419,8 @@ def test_the_parameters_panel_routes_treat_the_origin_hold_as_the_verbs_do(
     held row's padlock, never a checkbox, so the routes are three: a literal
     ``vary`` is refused with the verb's sentence and lands nothing; a bulk
     free's glob frees the rest and leaves the held DOF; the padlock's
-    ``hold: False`` takes the declaration back, the DOF coming back fixed."""
+    ``hold: False`` takes the declaration back, the DOF coming back with the
+    refine setting the bulk free wrote on it (WP-2341)."""
     from rietx.gui import GuiSession
     from rietx.gui.session import GuiError
 
@@ -435,12 +444,15 @@ def test_the_parameters_panel_routes_treat_the_origin_hold_as_the_verbs_do(
     assert refused.value.status == 400 and refused.value.where == [zn]
     assert project.refinement._head_id == head
     out = session.params_patch({"vary": {"phases.*.atoms.*.dof.*": True}})
-    assert out["changed"]["vary"] == {"phases.*.atoms.*.dof.*": [o]}
+    # the setting is written on Zn too (WP-2341), and the origin fix outranks
+    # it while the declaration stands
+    assert out["changed"]["vary"] == {"phases.*.atoms.*.dof.*": [zn, o]}
     assert rows(out)[zn]["held"] and not rows(out)[zn]["vary"]
     out = session.params_patch({"hold": {zn: False}})
     assert out["changed"]["hold"] == {zn: [zn]}
     assert project.refinement.structure.phases[0].floating_origin is None
-    assert not rows(out)[zn]["held"] and not rows(out)[zn]["vary"]
+    # the declaration gone, Zn takes the setting the bulk free wrote on it
+    assert not rows(out)[zn]["held"] and rows(out)[zn]["vary"]
     assert rows(out)[o]["vary"]
 
 
@@ -617,7 +629,9 @@ def test_a_tied_centroid_phase_is_accepted_where_something_fixes_the_pair():
     with pytest.raises(ValueError) as err:
         ref.unhold(o_a)
     _refused_fix(str(err.value), 0)
-    assert ref._user_holds == {o_a}
+    # the DOF's fix writes through to the coordinate it moves (WP-2341)
+    assert {r.path for r in ref.parameters() if r.vary is False} - TUBE == {
+        o_a, "phases.0.atoms.1.z"}
     ref = rx.Refinement(_tied_pair(None), ins)
     ref.tie(zn_b, zn_a)
     edited = ref.structure.model_copy(deep=True)
@@ -643,7 +657,8 @@ def test_an_unhold_ending_a_partners_fix_is_refused_whole():
         ref.unhold(["phases.0.atoms.0.biso", fix])
     _refused_fix(str(err.value), 0)
     assert "the edit is refused" not in str(err.value)
-    assert ref._user_holds == {"phases.0.atoms.0.biso"}
+    assert {r.path for r in ref.parameters() if r.vary is False} - TUBE == {
+        "phases.0.atoms.0.biso"}
     assert ref._head_id == head
     assert ref.structure.phases[1].floating_origin == "hold"
 
@@ -1012,7 +1027,8 @@ def test_a_non_polar_phase_fits_the_same_declared_or_not(phase):
 
 def test_a_declared_hold_over_a_free_set_is_neither_vanished_nor_refreed():
     """The restore of a declared free set skips the table's hold, as it skips
-    a user hold, and a released DOF comes back fixed."""
+    a user hold, and a released DOF comes back as its setting says: the glob
+    set every DOF to refine (WP-2341), so it comes back free."""
     import warnings
 
     ins = rx.Instrument.bragg_brentano(radiation="CuKa")
@@ -1023,11 +1039,11 @@ def test_a_declared_hold_over_a_free_set_is_neither_vanished_nor_refreed():
         ref.hold_floating_origin()
         rows = {r.path: r for r in ref.parameters()}
     assert rows["phases.0.atoms.0.dof.0"].held
-    assert not rows["phases.0.atoms.0.dof.0"].vary
-    assert rows["phases.0.atoms.1.dof.0"].vary
+    assert not rows["phases.0.atoms.0.dof.0"].free
+    assert rows["phases.0.atoms.1.dof.0"].free
     ref.unhold("phases.0.atoms.0.dof.0")
     zn = {r.path: r for r in ref.parameters()}["phases.0.atoms.0.dof.0"]
-    assert not zn.held and not zn.vary
+    assert not zn.held and zn.vary is True and zn.free
 
 
 # ------------------------------- the centroid restraint (WP-1912, F&S 1988)
@@ -1278,7 +1294,7 @@ def test_centroid_holds_nothing_and_slides_only_on_the_free_set():
     (there the row would be a structural restraint, the paper's hybrid)."""
     table = _table(_centroid(_zno()))
     assert table.origin_holds == {} and table.origin_unfixed == {}
-    assert not any(e.held for e in table.entries)
+    assert not any(e.held and e.path not in TUBE for e in table.entries)
     assert table.origin_slides() == {}
     table.set_vary(["phases.*.atoms.*.dof.*"], True)
     assert table.origin_slides() == {0: [(0, 0, 1)]}

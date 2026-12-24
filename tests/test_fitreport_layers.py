@@ -7,6 +7,8 @@ cause — and, just as importantly, that deliberately-collinear setups are
 reported as *unresolved* rather than as a confident wrong singleton.
 """
 
+import functools
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -653,8 +655,8 @@ def test_a_zero_suggestion_is_vetoed_beside_a_freed_displacement():
     # (#2267's review: it once said no Bragg-Brentano plan frees both)
     assert "near-degenerate" in free.vetoed_by
     assert "never both" not in free.vetoed_by
-    assert "lab_calibrate" in free.vetoed_by
-    for name in ("lab_sample_refine", "series_sample_refine"):
+    assert "instrument_calibrate" in free.vetoed_by
+    for name in ("sample_refine", "series_sample_refine"):
         [held] = apply_strategy_veto([zero()], resolve_plan(name, "rietveld"),
                                      geometry="bragg_brentano")
         assert held.vetoed_by == free.vetoed_by, name
@@ -934,6 +936,14 @@ def test_broad_peak_lobes_cap_impurity_without_reindex():
                     if a.kind == "add_impurity_phase")
     assert impurity.confidence <= IMPURITY_SHIFT_CAP, impurity
     assert impurity.alternatives[0] == "reindex_or_recheck_cell", impurity
+    # the record reads the capped call as numbers: present, none foreign
+    from rietx.report.layer2 import unidentified_phase
+    record = unidentified_phase(unmeasured, report.attribution, ticks=ticks)
+    assert record.present and record.n_foreign == 0, record
+    assert record.n_shift_matched >= 1
+    assert record.strongest_two_theta == impurity.two_theta_range[0]
+    # and on the report itself, where the flank rows count for nothing
+    assert report.unidentified_phase.present is False
 
     _plot_state(structure, perturbed, data, "wp1054_broad_zero_lobes")
 
@@ -974,10 +984,9 @@ def test_texture_crosstalk_cap_is_pinned_directly():
     rather than manufactured: the detection cannot outrank the impurity
     action that likely feeds it, the mechanism is stated in both the action
     and the analysis, and the evidence itself is preserved untouched."""
-    from rietx.report import cap_texture_crosstalk
+    from rietx.report import _stamped, cap_texture_crosstalk
     from rietx.report.layer2 import IMPURITY_SIGMA
     from rietx.report.schemas import (
-        TEXTURE_IMPURITY_MARGIN,
         SuggestedAction,
         TextureAnalysis,
         UnmatchedPeak,
@@ -998,8 +1007,10 @@ def test_texture_crosstalk_cap_is_pinned_directly():
     out = cap_texture_crosstalk(actions, [tex], unmatched)
     po = next(a for a in out if a.kind == "refine_preferred_orientation")
     imp = next(a for a in out if a.kind == "add_impurity_phase")
-    assert po.confidence == pytest.approx(
-        imp.confidence - TEXTURE_IMPURITY_MARGIN)
+    assert po.confidence == imp.confidence == 0.4
+    # the tie is broken by the order they were emitted in, the impurity first
+    assert [a.kind for a in _stamped(out)] == [
+        "add_impurity_phase", "refine_preferred_orientation"]
     assert po.alternatives[0] == "add_impurity_phase"
     assert "manufacture" in po.rationale
     assert tex.caveat and "manufacture" in tex.caveat
@@ -1067,7 +1078,7 @@ def _pore_proxy_data(seed=17):
 def test_pore_proxy_gap_and_contents_clause():
     """The WP-1057 headline scenario: a converged host fit over data whose
     scattering contents it lacks.  Measured (2026-11-02): Rwp 0.0403,
-    GoF 2.96, partition Rwp 0.0171 → ratio 2.36; intensity carries 82 % of
+    GoF 2.96, partition Rwp 0.0143 → ratio 2.82; intensity carries 82 % of
     χ² in 8 gated regions split 5+/3−, best angular template R² = 0.01.  The
     report must carry the gap and name the contents signature — and still
     invent no action, because none applies."""
@@ -1081,7 +1092,7 @@ def test_pore_proxy_gap_and_contents_clause():
     assert gap is not None
     assert gap.rwp_rietveld == pytest.approx(result.statistics.rwp, rel=1e-6)
     assert gap.rwp_lebail < gap.rwp_rietveld
-    assert gap.ratio > 2.0, gap                    # measured 2.36
+    assert gap.ratio > 2.0, gap                    # measured 2.82
     assert "Le Bail partition" in report.summary
     assert "intensity model carries the misfit" in report.summary
 
@@ -1253,6 +1264,122 @@ def test_lebail_gap_mechanics(truth):
 
     lb = compile_model(structure, ins, data, mode="lebail")
     assert lebail_gap(lb, values, rwp_rietveld=0.1) is None
+
+
+def _overlapped(stem, scale=1.0, occ=0.85):
+    """A P 2₁2₁2₁ cell with ``scale`` times the edges of one that puts 294
+    reflections in 10-80°, so most peaks overlap, fitted with one occupancy at
+    ``occ``: the misfit is all intensity."""
+    p = rx.Parameter
+    _, ins, _ = _truth()
+    sites = [("Ti1", "Ti", .12, .21, .33), ("O1", "O", .31, .42, .17),
+             ("O2", "O", .71, .13, .62), ("Si1", "Si", .55, .66, .81)]
+    phase = rx.Phase(
+        name="overlapped", space_group="P 21 21 21",
+        cell=rx.Cell(a=p(value=7.3 * scale), b=p(value=9.1 * scale),
+                     c=p(value=11.2 * scale),
+                     alpha=p(value=90.0), beta=p(value=90.0), gamma=p(value=90.0)),
+        atoms=[rx.Atom(label=label, species=species, x=p(value=x), y=p(value=y),
+                       z=p(value=z), biso=p(value=0.6))
+               for label, species, x, y, z in sites],
+        scale=p(value=3 * _truth()[0].phases[0].scale.value * scale**3),
+        lor_size=p(value=0.1, min=0.0))
+    truth = rx.Structure(phases=[phase])
+    tt = np.arange(10.0, 80.0, 0.02)
+    y = np.maximum(np.asarray(
+        rx.Refinement(truth, ins, history=False).predict(tt)), 1.0)
+    data = rx.PatternData(
+        two_theta=tt.tolist(), sigma=np.sqrt(y).tolist(),
+        intensity=np.random.default_rng(3).poisson(y).astype(float).tolist())
+    start = truth.model_copy(deep=True)
+    start.phases[0].atoms[0].occ.value = occ
+    ref = rx.Refinement(start, ins, history=False)
+    ref.fit(data, plan="mccusker_default", telemetry=False)
+    from rietx.viz.plots import plot_result
+    _OUT.mkdir(exist_ok=True)
+    plot_result(ref.result_, path=str(_OUT / f"{stem}.png"))
+    plot_result(ref.result_, path=str(_OUT / f"{stem}_zoom.png"),
+                two_theta_limits=(30.0, 45.0))
+    return ref
+
+
+@pytest.fixture(scope="module")
+def overlapped():
+    return _overlapped("wp2004_lebail_gap_overlapped")
+
+
+def _gap_and_fixed_point(ref, monkeypatch):
+    """The gap as shipped, and the same solve carried on to rounding."""
+    from rietx.report import lebail_gap
+
+    table = ParameterTable(ref.fitted_structure, ref.fitted_instrument)
+    values, rwp = table.decode(table.x0()), ref.result_.statistics.rwp
+    gap = lebail_gap(ref._model, values, rwp_rietveld=rwp)
+    monkeypatch.setattr(sys.modules["rietx.model.forward"],
+                        "LEBAIL_NEWTON_DECREMENT", 0.0)
+    return gap, lebail_gap(ref._model, values, rwp_rietveld=rwp, tol=1e-30,
+                           misfit_tol=0.0)
+
+
+def test_the_lebail_gap_is_the_settled_partitions(overlapped, monkeypatch):
+    """The gap's partition stops once its ratio has settled.  A fixed five
+    cycles, which the report ran until 2026-12-23, left this pattern's
+    intensities near their flat start: the ratio read 1.17 against 1.93, and the
+    summary said nothing of a structure that is wrong."""
+    from rietx.report import lebail_gap
+
+    report = overlapped.report()
+    gap = report.lebail_gap
+    assert "intensity model carries the misfit" in report.summary
+    assert gap.settled is True and gap.n_cycles > 5
+
+    model, rwp = overlapped._model, overlapped.result_.statistics.rwp
+    table = ParameterTable(overlapped.fitted_structure, overlapped.fitted_instrument)
+    values = table.decode(table.x0())
+    five = lebail_gap(model, values, rwp_rietveld=rwp, n_cycles=5, tol=0.0)
+    assert (five.n_cycles, five.settled) == (5, None)
+    assert five.ratio < LEBAIL_GAP_NOTABLE < gap.ratio
+
+    again, fixed_point = _gap_and_fixed_point(overlapped, monkeypatch)
+    assert again == gap
+    assert gap.ratio == pytest.approx(fixed_point.ratio, rel=5e-3)
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("occ", [1.0, 0.85])
+def test_the_gap_stops_within_its_bound_where_peaks_crowd(occ, monkeypatch):
+    """1 091 reflections, where the ratio settles long before the intensities
+    do: it is within 0.5 % of the settled value, for fewer cycles.  The bound is
+    measured and not proved, so a change to the solve is held to it here."""
+    ref = _overlapped(f"wp2004_lebail_gap_crowded_{occ}", scale=1.59, occ=occ)
+    gap, fixed_point = _gap_and_fixed_point(ref, monkeypatch)
+    assert gap.settled and fixed_point.settled
+    assert gap.ratio == pytest.approx(fixed_point.ratio, rel=5e-3)
+    assert gap.n_cycles < 0.8 * fixed_point.n_cycles
+
+
+def test_a_gap_cut_at_its_cap_says_so(overlapped, monkeypatch):
+    """A cut partition's ratio is not the gap, so both records that carry the
+    ratio say it was cut."""
+    import rietx.report as report_module
+
+    monkeypatch.setattr(report_module, "lebail_gap", functools.partial(
+        report_module.lebail_gap, n_cycles=6))
+    report = overlapped.report()
+    assert (report.lebail_gap.n_cycles, report.lebail_gap.settled) == (6, False)
+    assert report.for_stage("s").lebail_gap_settled is False
+
+
+def test_a_gap_at_a_state_with_no_numbers_ends(truth):
+    """The cap is far above what five cycles cost, so a state whose curve is
+    not finite must not run to it."""
+    from rietx.report import lebail_gap
+
+    structure, ins, data = truth
+    _, model, values = _result_for(structure, ins, data)
+    values = dict(values) | {"instrument.background.c0": float("nan")}
+    gap = lebail_gap(model, values, rwp_rietveld=float("nan"))
+    assert gap.n_cycles < 5
 
 
 # ----------------------------------------------------------------------
@@ -1560,10 +1687,9 @@ def test_clean_reference_stays_quiet_and_delta_r_calibrates(truth):
     assert row.partner_significance < 5.0    # … nothing riding it (1.6σ)
     assert not any(e.exchangeable for e in ev.exchanges)
     assert "exchangeable" not in report.summary
-    assert "unconstrained" not in report.summary   # softest mode 1.2e-02
     # no clause, no license field: None is the honest empty state (WP-1108)
     assert result.statistics.identifiability_clause is None
-    assert min(m.eigenvalue for m in ev.soft_modes) > 3e-3
+    assert min(m.eigenvalue for m in ev.soft_modes) > 3e-3   # measured 1.2e-02
     # the esd-qualifying trio is quoted together, raw
     assert ev.chi2_reduced == pytest.approx(result.statistics.chi2)
     assert ev.esd_inflation == pytest.approx(result.statistics.esd_inflation)
@@ -1572,14 +1698,43 @@ def test_clean_reference_stays_quiet_and_delta_r_calibrates(truth):
     assert ev.delta_r_intercept == pytest.approx(0.0, abs=0.02)
 
 
+def test_the_soft_mode_listing_accounts_for_what_it_leaves_out():
+    """A soft-mode listing is cut twice: three modes, and loadings above 0.1.
+    What each cut drops can be read off what is kept."""
+    from rietx.optimize.identifiability import (
+        SOFT_MODE_MIN_LOADING,
+        SOFT_MODES_K,
+        soft_modes,
+    )
+
+    rng = np.random.default_rng(5)
+    for n, mix in ((4, 0.9), (12, 0.5), (60, 0.2), (150, 0.0)):
+        jac = rng.standard_normal((400, n))
+        jac[:, 1:] += mix * 5 * jac[:, :1]          # collinear, then diffuse modes
+        paths = [f"p{i}" for i in range(n)]
+        listed = soft_modes(jac, paths)
+        # a column with no leverage adds no mode, so the count is of the others
+        dead = np.column_stack([jac, np.zeros(len(jac))])
+        assert len(soft_modes(dead, [*paths, "dead"], k=n + 1)) == n
+        every = soft_modes(jac, paths, k=n, min_loading=0.0)
+        assert len(listed) == SOFT_MODES_K and len(every) == n
+        eig = [m.eigenvalue for m in every]
+        assert [m.eigenvalue for m in listed] == eig[:SOFT_MODES_K]
+        assert min(eig[SOFT_MODES_K:]) >= listed[-1].eigenvalue
+        for short, whole in zip(listed, every, strict=False):
+            dropped = {p: v for p, v in whole.loadings.items() if p not in short.loadings}
+            assert all(abs(v) < SOFT_MODE_MIN_LOADING for v in dropped.values())
+            assert (1.0 - sum(v * v for v in short.loadings.values())
+                    == pytest.approx(sum(v * v for v in dropped.values()), abs=1e-12))
+
+
 def test_e8_short_window_reports_the_collinear_triangle():
     """The WP-1053 E8 miss, closed at the state that produced it: on 20–56°
     a plan that frees displacement instead of the planted zero converges
     (χ²_red 0.95, Rwp 0.0127) with displacement +0.037 against a truth of 0.
     The report now carries the whole triangle: fitted displacement 119σ from
     null but exchangeable with the held zero (R² = 1.0000), the
-    displacement↔cell soft mode, and the u/v/w combination below comment
-    threshold — the evidence for ``ambiguous`` in a *converged* report."""
+    displacement↔cell soft mode, and the u/v/w combination — the evidence for ``ambiguous`` in a *converged* report."""
     from rietx.strategy.staged import RefinementPlan, Stage
 
     structure, ins, data = _truth(lo=20.0, hi=56.0, seed=23)
@@ -1611,10 +1766,10 @@ def test_e8_short_window_reports_the_collinear_triangle():
                 if {"instrument.geometry.sample_displacement",
                     "phases.0.cell.a"} <= set(m.loadings)]
     assert triangle and triangle[0].eigenvalue < 0.1       # measured 5.8e-02
-    # the u/v/w family combination is below comment level on this window
-    # (measured 6.7e-04 against 1.2e-02 full-range) and earns the sentence
+    # the u/v/w family combination: 6.7e-04 on this window against 1.2e-02 on
+    # the full range, read off the field; the summary has no sentence for it
     assert min(m.eigenvalue for m in ev.soft_modes) < 3e-3
-    assert "unconstrained at" in report.summary
+    assert "unconstrained at" not in report.summary
     # **The identity of the worst pair is platform-robust; its magnitude is
     # not**, and the pre-WP-1110 bar of 0.99 sat inside the spread.  Measured
     # |rho| for u~v: 0.992821 on darwin/arm64, 0.983761 on CI's linux x86-64 —
@@ -1960,3 +2115,49 @@ def test_building_a_report_performs_no_fits(monkeypatch, displaced):
     report = ref.report()
     assert report.identifiability is not None      # it did build the section
     assert report.summary
+
+
+# -- FitReport.unidentified_phase (WP-1942, #349) ---------------------------
+
+
+def _layer0_impurity(report, result):
+    """The add_impurity_phase action layer0_actions gives on the report's own
+    inputs, or None: the surface the record must agree with."""
+    from rietx.report.layer2 import layer0_actions
+
+    ticks = [t for v in result.ticks.values() for t in v]
+    return next((a for a in layer0_actions(report.unmatched, report.attribution,
+                                           ticks=ticks)
+                 if a.kind == "add_impurity_phase"), None)
+
+
+def test_unidentified_phase_agrees_with_layer0_where_the_impurity_fires(truth):
+    structure, ins, data = truth
+    doped = _doped(data)
+    result, model, values = _result_for(structure, ins, doped)
+    report = build_report(result, model=model, values=values, instrument=ins,
+                          structure=structure)
+    record = report.unidentified_phase
+    action = _layer0_impurity(report, result)
+    assert action is not None and record.present
+    assert record.n_foreign >= 1
+    assert record.strongest_two_theta == action.two_theta_range[0]
+    assert abs(record.strongest_two_theta - 29.35) < 0.15
+    assert f"{record.n_foreign} observed peak(s)" in action.rationale
+    assert report.action("add_impurity_phase").two_theta_range[0] == \
+        record.strongest_two_theta
+
+
+def test_unidentified_phase_is_absent_where_the_impurity_does_not_fire(truth):
+    structure, ins, data = truth
+    result, model, values = _result_for(structure, ins, data)
+    report = build_report(result, model=model, values=values, instrument=ins,
+                          structure=structure)
+    assert _layer0_impurity(report, result) is None
+    assert "add_impurity_phase" not in _kinds(report, active_only=False)
+    record = report.unidentified_phase
+    assert record is not None and not record.present
+    assert (record.n_foreign, record.n_shift_matched) == (0, 0)
+    assert record.strongest_two_theta is None
+    # without the model the pass never runs: absent, not "no phase"
+    assert build_report(result).unidentified_phase is None

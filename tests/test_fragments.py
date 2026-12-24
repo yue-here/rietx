@@ -913,11 +913,74 @@ def test_the_writer_takes_the_best_conditioned_dihedral_reference():
     assert lines[4][4] == 180.0
     back = fr.from_zmatrix(lines)
     assert np.max(np.abs(_distances(back.xyz) - _distances(x))) < 5 * fr.COLLINEAR_TOL
-    # the same line written from the ill-conditioned triple, as a caller may
+    # the same line written from the ill-conditioned triple, as a caller may:
+    # its lines would rebuild a different molecule, so the call refuses
     refs = [tuple(line[1::2]) for line in lines]
     refs[5] = (2, 3, 4)
-    bad = fr.from_zmatrix(fr.to_zmatrix(f, refs=refs))
-    assert np.max(np.abs(_distances(bad.xyz) - _distances(x))) > 0.1
+    with pytest.raises(ValueError, match=r"^to_zmatrix: the lines up to 5 \(C\) put an "
+                                         r"atom 0\.\d+ Å from where it was measured\. Line 5's "
+                                         r"reference atoms 2 \(C\), 3 \(C\), 4 \(C\) are "
+                                         r"5\.8e-05° off a line, .*pass refs"):
+        fr.to_zmatrix(f, refs=refs)
+
+
+def test_a_reference_triple_that_mirrors_an_atom_is_refused():
+    """Seven atoms in a plane and one 1.5 Å above it.  The atoms on the x axis
+    are written exactly in line, so the triple 0, 1, 5 turns over by 180° and
+    the last atom comes back 1.5 Å below the plane: the mirror image, with
+    every distance kept to 1e-5 Å."""
+    x = np.array([[0, 0, 0], [2.08, 0, 0], [1, 2, 0], [3.6, -1.5e-6, 0], [6.56, -2e-7, 0],
+                  [9.46, -6e-7, 0], [12.37, 3.8e-6, 0], [1.52, 0, 1.5]])
+    refs = [(), (0,), (1, 0), (1, 0, 2), (3, 1, 2), (4, 3, 2), (5, 4, 2), (0, 1, 5)]
+    with pytest.raises(ValueError, match=r"the lines up to 7 \(C\) put an atom .*"
+                                         r"atoms 0 \(C\), 1 \(C\), 5 \(C\) are"):
+        fr.to_zmatrix(fr.Fragment(("C",) * 8, x), refs=refs)
+
+
+def test_given_references_pass_wherever_the_lines_rebuild_the_fragment():
+    """The refusal measures where the atoms land, not the triple's angle: with
+    no 0°/180° write before it, a triple 1e-5 of a radian off its line still
+    fixes the dihedral, so a cut on the angle would refuse an exact template."""
+    x = np.array([[0, 0, 0], [0, 0, 1.4], [1.4e-5, 0, 2.8], [1.1, 0.4, 3.3]])
+    f = fr.Fragment(("C",) * 4, x)
+    back = fr.from_zmatrix(fr.to_zmatrix(f, refs=[(), (0,), (1, 0), (2, 1, 0)]))
+    assert np.max(np.abs(_distances(back.xyz) - _distances(x))) < 1e-9
+
+
+def test_whatever_to_zmatrix_returns_rebuilds_the_fragment():
+    """Random fragments with atoms planted on or barely off a line, written from
+    random references: each call refuses or returns lines that keep every
+    distance.  Both outcomes occur, and every refusal for the loss names the
+    line's own three references."""
+    rng = np.random.default_rng(1)
+    kept = lost = 0
+    for _ in range(1500):
+        n = int(rng.integers(5, 9))
+        x = rng.normal(size=(n, 3)) * 1.5
+        for i in range(2, n - 1):
+            if rng.random() < 0.5:
+                a, b = rng.choice(i, 2, replace=False)
+                x[i] = (x[a] + (x[a] - x[b]) * rng.uniform(0.5, 1.2)
+                        + rng.normal(size=3) * 10 ** rng.uniform(-7, -5))
+        if _distances(x)[np.triu_indices(n, 1)].min() < 0.7:
+            continue
+        f = fr.Fragment(("C",) * n, x)
+        refs = [()] + [tuple(int(k) for k in rng.choice(i, min(i, 3), replace=False))
+                       for i in range(1, n)]
+        try:
+            lines = fr.to_zmatrix(f, refs=refs)
+        except ValueError as err:
+            m = re.search(r"lines up to (\d+) \(C\) put .* atoms (\d+) \(C\), (\d+) \(C\), "
+                          r"(\d+) \(C\)", str(err))
+            if m:
+                i, *triple = map(int, m.groups())
+                assert tuple(triple) == refs[i]
+                lost += 1
+            continue
+        kept += 1
+        assert np.max(np.abs(_distances(fr.from_zmatrix(lines).xyz)
+                             - _distances(x))) <= 2 * fr.ZMATRIX_REBUILD_TOL
+    assert kept > 100 and lost > 5
 
 
 # --- SMILES behind the rdkit extra (WP-1813, #1617) -------------------------

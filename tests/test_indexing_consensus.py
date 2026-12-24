@@ -324,25 +324,18 @@ def test_two_high_candidates_are_not_a_singleton():
 
     codes = {d.code for d in index_diagnostics(result)}
     assert "INDEX_MULTIPLE_SOLUTIONS" in codes
-    assert "INDEX_ABSTAINED" in codes
 
 
-def test_the_abstention_names_the_refuting_caveats_the_gate_uses():
-    """The suggestion's list of caveats to act on first is read off the gate's
-    own set, so it cannot keep naming one the gate moved to a cap (C3 moved
-    ``predicted_but_absent``)."""
+def test_only_an_empty_list_is_reported_as_no_cell():
+    """A listed candidate prints its own grade and caveats, so no diagnostic
+    judges the list; an empty one is an error (WP-2007)."""
     from rietx.indexing.diagnostics import index_diagnostics
-    from rietx.schemas.indexing import INDEX_REFUTING_CAVEATS
 
-    a, b = _candidate(TRUE_A), _candidate(2 * TRUE_A)
-    for cand in (a, b):
-        cand.confidence = "high"
-    text = next(d.suggestion for d in index_diagnostics(_result([a, b]))
-                if d.code == "INDEX_ABSTAINED")
-    refuting_part = text.split("(")[1].split(")")[0]
-    named = {w.strip() for w in refuting_part.split(",")}
-    assert named == INDEX_REFUTING_CAVEATS
-    assert "predicted_but_absent" not in refuting_part
+    listed = {d.code for d in index_diagnostics(_result([_candidate(TRUE_A)]))}
+    assert "INDEX_ABSTAINED" not in listed
+    (empty,) = [d for d in index_diagnostics(_result([]))
+                if d.code == "INDEX_ABSTAINED"]
+    assert empty.level == "error" and "search_complete" in empty.suggestion
 
 
 def test_an_ambiguous_winner_is_not_a_singleton():
@@ -1209,7 +1202,7 @@ def test_a_failed_check_reports_nothing_measured(lab6_pattern, monkeypatch):
                               validated=True, provenance=Provenance(package_version="t")))
     assert "Pawley check failed" in text and "reflections absent" not in text
     codes = {d.code for d in candidate_diagnostics(cand)}
-    assert not codes & {"INDEX_PREDICTED_BUT_ABSENT", "INDEX_IMPURITY_LINES"}
+    assert "INDEX_PREDICTED_BUT_ABSENT" not in codes
 
     matplotlib.use("Agg")
     fig = plot_validation(failed)
@@ -1363,7 +1356,7 @@ def test_a_peaks_only_run_abstains_by_declaration(cubic_peaks):
     assert top.confidence == "medium"
     assert top.confidence_caveats == ["not_validated"]
     codes = {d.code for d in result.diagnostics}
-    assert {"INDEX_NOT_VALIDATED", "INDEX_ABSTAINED"} <= codes
+    assert "INDEX_NOT_VALIDATED" in codes and "INDEX_ABSTAINED" not in codes
 
 
 def test_a_short_clean_list_is_searched_ranked_and_capped():

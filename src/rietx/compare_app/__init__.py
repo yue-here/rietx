@@ -35,7 +35,7 @@ import urllib.parse
 import webbrowser
 from pathlib import Path
 
-from .._http import LingeringClose
+from .._http import LingeringClose, LocalServer
 from ..viz import compare as cmp
 from ..viz import theme
 from ..viz.chart import CHART_DIR, CHART_FILES
@@ -210,7 +210,7 @@ def serve(data_dir: Path | None = None, *, port: int = DEFAULT_PORT,
           open_browser: bool = False) -> None:
     data_dir = Path(data_dir) if data_dir is not None else cmp.default_data_dir()
     state = _State(data_dir)
-    httpd = http.server.ThreadingHTTPServer(("127.0.0.1", port), _handler(state))
+    httpd = LocalServer(("127.0.0.1", port), _handler(state))
     url = f"http://127.0.0.1:{port}"
     available = [s.key for s in cmp.STANDARDS if s.available(data_dir)]
     print(f"rietx compare — {url}")

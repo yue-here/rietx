@@ -325,12 +325,10 @@ export interface Candidate {
 
 /**
  * One row of the adopt arm, parallel to the candidates (WP-2124).  Every row
- * can be adopted (Yue's ruling B, 2026-11-08): `picked` is whether
- * `best_or_none()` picks it, and `why` the sentence an adoption of any other
- * row writes into its history node, empty on the picked row.
+ * can be adopted (Yue's ruling B, 2026-11-08): `why` is the sentence an
+ * adoption of the row writes into its history node, its grade and caveats.
  */
 export interface AdoptVerdict {
-  picked: boolean;
   why: string;
 }
 

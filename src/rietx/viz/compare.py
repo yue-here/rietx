@@ -343,15 +343,16 @@ def _build_fap(data_dir: Path) -> StandardInputs:
     phase = structure.phases[0]
     phase.name = "fluorapatite"
     # the file's refine flags are not this standard's: the staged plan below
-    # frees parameters in order, and a stage's globs *add* to the free set
+    # frees parameters in order, so each is left to it (``None``; ``False``
+    # is a fix no stage frees, WP-2341)
     for name in ("a", "b", "c", "alpha", "beta", "gamma"):
         edge = getattr(phase.cell, name)
-        edge.vary = False
+        edge.vary = None
         if name in ("a", "b", "c"):
             edge.min = 1.0
     for atom in phase.atoms:
         for name in ("x", "y", "z", "occ", "biso"):
-            getattr(atom, name).vary = False
+            getattr(atom, name).vary = None
     phase.scale = _p(1e-3, min=0.0)
     phase.lor_size = _p(terms["LX"].degrees, min=0.0)
     phase.lor_strain = _p(terms["LY"].degrees, min=0.0)
@@ -634,8 +635,8 @@ def _with_fixed_curve_scale(inputs: StandardInputs) -> None:
         fixed_two_theta=tt.tolist(),
         fixed_intensity=baseline.tolist(),
         fixed_source="arPLS λ=1e7 baseline of this pattern (rietx compare)",
-        scale=Parameter(value=1.0, vary=True, min=0.0),
-        chebyshev=BackgroundChebyshev.with_terms(3, vary=True),
+        scale=Parameter(value=1.0, min=0.0),
+        chebyshev=BackgroundChebyshev.with_terms(3),
     )
 
 
@@ -786,7 +787,7 @@ def _with_stephens(inputs: StandardInputs) -> None:
     residual column), so a later stage would leave the isotropic width
     unrefined right up to the moment several correlated patterns turn on at
     once — the worst possible starting point.  See ``strategy/staged.py``'s
-    ``lab_sample_refine``, which is built the same way.
+    ``sample_refine``, which is built the same way.
     """
     for phase in inputs.structure.phases:
         if phase.microstrain is None:

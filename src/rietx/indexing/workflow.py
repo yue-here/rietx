@@ -780,6 +780,7 @@ def index_pattern(peaks: PeakList | None = None, *,
                   validate: bool = True,
                   check_top: int | None = None,
                   two_theta_limits: tuple[float, float] | None = None,
+                  flag_contamination: bool = True,
                   formula: str | None = None, temperature: float = 298.0,
                   events=None, cancel=None):
     """Find the unit cell, or say in the shape of the answer that it cannot be found.
@@ -790,6 +791,13 @@ def index_pattern(peaks: PeakList | None = None, *,
     ``"medium"`` and ``INDEX_NOT_VALIDATED`` fires, because the figure-of-merit
     panel is blind to three things only the profile shows
     (:func:`validate_by_pawley`).
+
+    ``flag_contamination`` is handed to :func:`~rietx.indexing.pick_peaks` when
+    the peaks are picked here: ``True`` leaves Kβ and tungsten Lα copies of the
+    strongest lines out of the search, and ``PEAK_CONTAMINATION_LINE`` on the
+    result names each one and its evidence.  Pass ``False`` when the beam
+    cannot carry those lines or a named line is real.  With ``peaks=`` the
+    choice was made when the list was picked, so ``False`` is refused.
 
     ``engines`` names which searches to run, from the **live registry**
     (``engines.engine_names()``); the default is all of them, and that default is
@@ -869,7 +877,11 @@ def index_pattern(peaks: PeakList | None = None, *,
     from ..schemas.common import Provenance
     from ..schemas.indexing import IndexingResult
     from .consensus import CONSENSUS_CHECK_TOP, apply_gate, checked_indices, consensus
-    from .diagnostics import candidate_diagnostics, index_diagnostics
+    from .diagnostics import (
+        candidate_diagnostics,
+        contamination_diagnostics,
+        index_diagnostics,
+    )
     from .engines import (
         DEFAULT_SEARCH_PRESET,
         INLIERS,
@@ -914,13 +926,23 @@ def index_pattern(peaks: PeakList | None = None, *,
         # Pawley validation below, so a TOF pattern handed in beside a
         # ready-made PeakList would still reach a whole-pattern fit.
         require_two_theta(data, "index_pattern()", instrument=instrument)
+    if peaks is not None and not flag_contamination:
+        raise ValueError(
+            "index_pattern: flag_contamination=False changes how peaks are "
+            "picked, and peaks= is already picked. Pass "
+            "pick_peaks(data, instrument, flag_contamination=False) as peaks=, "
+            "or leave peaks= out")
     if peaks is None:
         if data is None or instrument is None:
             raise ValueError(
                 "index_pattern needs a PeakList, or a data= + instrument= pair to "
                 "pick one from; it cannot index a pattern whose wavelength and "
                 "profile it does not know")
-        peaks = pick_peaks(data, instrument)
+        peaks = pick_peaks(data, instrument,
+                           flag_contamination=flag_contamination)
+    # which lines the search will not read, said on the result too: with the
+    # peaks picked here the list itself is never handed back (WP-2007)
+    left_out = contamination_diagnostics(peaks)
     spec = spec or SearchSpec()
     preset_name = DEFAULT_SEARCH_PRESET if preset is None else preset
     ran_preset = preset_name
@@ -1030,10 +1052,10 @@ def index_pattern(peaks: PeakList | None = None, *,
             wavelength=peaks.wavelength, n_usable_lines=len(peaks.usable()),
             validated=False, provenance=provenance, preset=ran_preset,
             formula=formula, temperature=checked_at,
-            diagnostics=list(quality.diagnostics))
+            diagnostics=left_out + list(quality.diagnostics))
         out = result.model_copy(update={
             "diagnostics": list(result.diagnostics)
-            + index_diagnostics(result, instrument)})
+            + index_diagnostics(result)})
         _emit_end(stream, out)
         return out
 
@@ -1319,11 +1341,11 @@ def index_pattern(peaks: PeakList | None = None, *,
         validated=validated, wavelength=peaks.wavelength,
         n_usable_lines=len(peaks.usable()), provenance=provenance,
         preset=ran_preset, formula=formula, temperature=checked_at,
-        diagnostics=list(quality.diagnostics) + outcome.diagnostics
+        diagnostics=left_out + list(quality.diagnostics) + outcome.diagnostics
         + retry_diagnostics + _pair_shift_diagnostics(quality))
     out = result.model_copy(update={
         "diagnostics": list(result.diagnostics)
-        + index_diagnostics(result, instrument)})
+        + index_diagnostics(result)})
     _emit_end(stream, out)
     return out
 
@@ -1331,11 +1353,8 @@ def index_pattern(peaks: PeakList | None = None, *,
 def _emit_end(stream, result) -> None:
     if stream is None:
         return
-    best = result.best_or_none()
     stream.emit("index_end", n_candidates=len(result.candidates),
                 confidence=[c.confidence for c in result.candidates],
-                abstained=best is None,
-                cell=list(best.cell) if best is not None else None,
                 validated=result.validated)
 
 

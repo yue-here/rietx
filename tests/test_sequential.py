@@ -175,7 +175,7 @@ def test_tied_cell_edges_travel_with_the_series(thermal_series):
 def test_series_axis_defaults_to_the_pattern_index(thermal_patterns):
     """No coordinate given ⇒ the axis is the index, and x_label says so."""
     structure, ins = _start_models()
-    series = refine_sequential(thermal_patterns[:2], structure, ins)
+    series = refine_sequential(thermal_patterns[:2], structure, ins, plan="mccusker_default")
     assert series.x_label == "index"
     assert series.x == [0.0, 1.0]
     assert series.labels == ["p000", "p001"]
@@ -311,7 +311,7 @@ def test_a_carry_pattern_matching_nothing_warns_before_the_first_fit():
                                          r"nothing for 'phases\.\*\.cel\.\*'"):
         # warned before any fit: the refusal one line later stops this one
         with pytest.raises(ValueError, match="reseed_factor"):
-            series.fit([_simulate(A0, seed=11)], reseed_factor=True)
+            series.fit([_simulate(A0, seed=11)], reseed_factor=True, plan="mccusker_default")
     assert _carry_findings(structure, instrument, ["*"]) == []
 
 
@@ -753,8 +753,8 @@ def test_a_held_shift_over_esd_is_the_refit_freeing_it(thermal_patterns):
     held zero shift beside the fit's own free set and the refit moves it by
     the predicted number of esds, read as the package's shift test reads an
     esd (χ²_red at no more than 1, no Bérar-Lelann factor), sign included.
-    Measured 0.9997-1.0000 up to 5e-4° off and 0.995 at 2e-3° off.  A held
-    path no fit could free (a cubic ``b``, tied to ``a``) reads ``None``."""
+    Measured 0.9997-1.0000 up to 5e-4° off and 0.995 at 2e-3° off.  A cubic
+    ``b`` follows ``a``, so the statistic has no row for it."""
     import warnings
 
     from rietx.strategy.staged import Stage
@@ -767,10 +767,10 @@ def test_a_held_shift_over_esd_is_the_refit_freeing_it(thermal_patterns):
     ref = rx.Refinement(structure, instrument)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        ref.hold([zero, "phases.0.cell.b"])
+        ref.hold(zero)
     first = ref.fit(data, plan="mccusker_default")
     predicted = ref._held_shift_over_esd(data)
-    assert predicted["phases.0.cell.b"] is None
+    assert "phases.0.cell.b" not in predicted
 
     ref.unhold([zero])
     refit = ref.run_stage(data, Stage(
@@ -802,15 +802,14 @@ def test_a_held_wavelength_beside_a_held_cell_is_scored(thermal_patterns):
 
 def test_a_refused_held_probe_reads_none_and_a_defect_raises(monkeypatch):
     """A probe the model refuses after the fit (a ``ValueError``) leaves each
-    held path in the model ``None`` and warns naming it; a held path the model
-    lacks stays out.  Any other exception is a defect and reaches the caller."""
+    held path in the model ``None`` and warns naming it.  Any other exception
+    is a defect and reaches the caller.  A fix lives on the model (WP-2341), so
+    no held path can outlive its row."""
     from rietx.sequential import _held_shift_over_esd
 
     structure, instrument = _start_models()
     ref = rx.Refinement(structure, instrument)
     ref.hold(["instrument.zero_shift"])
-    # a hold the model has since lost, as a ``prepare`` removing a phase leaves
-    ref._user_holds.add("phases.3.scale")
 
     def refuse(self, data):
         raise ValueError("singular probe")
@@ -1140,7 +1139,7 @@ def test_a_warm_refit_lifts_no_carried_floor_value():
     plan = rx.RefinementPlan.mccusker_structural()
     assert max(s.seed for s in plan.stages) > 0.0     # the plan does seed
     assert _collapse(plan).stages[0].seed == 0.0
-    stephens = rx.RefinementPlan.lab_sample_refine()
+    stephens = rx.RefinementPlan.sample_refine()
     assert max(s.strain_seed for s in stephens.stages) > 0.0
     assert _collapse(stephens).stages[0].strain_seed == max(
         s.strain_seed for s in stephens.stages)
@@ -1162,8 +1161,10 @@ def test_refit_single_agrees_with_refit_stages(thermal_patterns):
     different protocol.  The iteration counts are reported, never asserted:
     which one is cheaper is a measurement (see the WP acceptance)."""
     patterns = thermal_patterns[:4]
-    staged = refine_sequential(*(patterns, *_start_models()), refit="stages")
-    single = refine_sequential(*(patterns, *_start_models()), refit="single")
+    staged = refine_sequential(*(patterns, *_start_models()), staged=True,
+        plan="mccusker_default")
+    single = refine_sequential(*(patterns, *_start_models()), staged=None,
+        plan="mccusker_default")
 
     a_staged = np.asarray(staged.trajectory("phases.0.cell.a").value)
     a_single = np.asarray(single.trajectory("phases.0.cell.a").value)
@@ -1196,10 +1197,10 @@ def test_a_reseed_factor_is_finite_and_positive_or_refused(factor):
     non-finite or a non-positive factor is refused by name before any fit."""
     with pytest.raises(ValueError, match="reseed_factor"):
         SequentialRefinement(*_start_models()).fit(
-            [_simulate(A0, seed=1)], reseed_factor=factor)
+            [_simulate(A0, seed=1)], reseed_factor=factor, plan="mccusker_default")
     with pytest.raises(TypeError, match="reseed_factor"):
         SequentialRefinement(*_start_models()).fit(
-            [_simulate(A0, seed=1)], reseed_factor="1.25")
+            [_simulate(A0, seed=1)], reseed_factor="1.25", plan="mccusker_default")
 
 
 def test_better_prefers_convergence_then_rwp():
@@ -1216,7 +1217,7 @@ def test_reseed_records_both_fits_and_emits_a_diagnostic(thermal_patterns):
     still reported, and the iterations of both count against the series."""
     structure, ins = _start_models()
     series = SequentialRefinement(structure, ins).fit(
-        thermal_patterns[:3], reseed_factor=1.0)
+        thermal_patterns[:3], reseed_factor=1.0, plan="mccusker_default")
     assert len(series) == 3
     for entry in series:
         if entry.reseeded:
@@ -1251,7 +1252,7 @@ def test_a_well_behaved_series_reseeds_nothing(thermal_series):
 def test_the_ladder_is_the_rungs_in_order_and_never_repeats_one():
     """Three rungs from a collapsed warm refit, **two** from a staged one.
 
-    Under ``refit="stages"`` the first rung already *is* the staged plan from
+    Under ``staged=True`` the first rung already *is* the staged plan from
     the warm state, so the middle rung would re-run an identical plan from an
     identical starting point — a deterministic repeat the series would pay a
     whole fit for.
@@ -1670,20 +1671,20 @@ def test_a_truncated_attempt_loses_to_one_that_ran_to_completion():
 
 
 def test_the_bound_is_inert_under_refit_stages(thermal_patterns):
-    """Under ``refit="stages"`` the first rung *is* the answer plan.
+    """Under ``staged=True`` the first rung *is* the answer plan.
 
     Bounding it would truncate the fit rather than a bet, so the budget is
     never computed there — asserted through the escalation that the bound
     would otherwise force on a ``max_iter`` first rung. Five patterns, so the
     sample is complete and the bound would be armed if `refit` did not exclude
-    it; the same script under `refit="single"` escalates, one test up.
+    it; the same script under `staged=None` escalates, one test up.
     """
     structure, ins = _start_models()
     runner = _dictate(SequentialRefinement(structure, ins),
                       {**_SAMPLED,
                        "p004": [("max_iter", 0.10), ("converged", 0.10)]},
                       {"p004": [{"quick": "max_iter"}, {}]})
-    series = runner.fit(thermal_patterns[:5], plan=_CHEAP_WIDE, refit="stages",
+    series = runner.fit(thermal_patterns[:5], plan=_CHEAP_WIDE, staged=True,
                         first_rung_factor=_FACTOR)
     assert series[4].rungs_tried == ["warm_staged"]
 
@@ -2131,7 +2132,7 @@ def test_a_high_warm_gof_is_recorded_and_the_pattern_is_not_retried(
 @pytest.mark.parametrize("gof, kw", [
     (3.0, {}),
     (2.0, {"reseed": False}),
-    (2.0, {"refit": "stages"}),
+    (2.0, {"staged": True}),
 ])
 def test_the_warm_gof_ratio_is_recorded_whatever_the_ladder_does(
         thermal_patterns, gof, kw):
@@ -2139,7 +2140,7 @@ def test_the_warm_gof_ratio_is_recorded_whatever_the_ladder_does(
     gofs = {"p000": [1.0], "p001": [gof]}
     series = _dictate_gof(SequentialRefinement(structure, ins), gofs).fit(
         thermal_patterns[:2], plan=_CHEAP, **kw)
-    first = "warm_staged" if kw.get("refit") == "stages" else "warm"
+    first = "warm_staged" if kw.get("staged") else "warm"
     assert series[1].rungs_tried == [first]
     assert series[1].warm_gof_over_seed == pytest.approx(gof)
 
@@ -2188,26 +2189,27 @@ _W_A, _W_C = 3.25, 5.20
 
 
 def _w_phase(name, a, b, c, scale, strain):
+    # every row left to the plan (WP-2341): ``vary=False`` would fix it through _W_PLAN
     P = rx.Parameter
     hexa = name == "hex"
     atoms = [rx.Atom(label=s, species=sp,
-                     x=P(value=0.0 if not hexa else 1 / 3, vary=False),
-                     y=P(value=1 / 3 if not hexa else 2 / 3, vary=False),
-                     z=P(value=z, vary=False), occ=P(value=1.0, vary=False),
-                     biso=P(value=0.5, vary=False))
+                     x=P(value=0.0 if not hexa else 1 / 3),
+                     y=P(value=1 / 3 if not hexa else 2 / 3),
+                     z=P(value=z), occ=P(value=1.0),
+                     biso=P(value=0.5))
              for s, sp, z in (("Zn", "Zn2+", 0.0), ("O", "O2-", 0.375))]
-    cell = rx.Cell(a=P(value=a, vary=False, min=2.9, max=3.6),
-                   b=P(value=b, vary=False, min=2.9 if hexa else 5.0,
+    cell = rx.Cell(a=P(value=a, min=2.9, max=3.6),
+                   b=P(value=b, min=2.9 if hexa else 5.0,
                        max=3.6 if hexa else 6.2),
-                   c=P(value=c, vary=False, min=4.7, max=5.7),
-                   alpha=P(value=90.0, vary=False), beta=P(value=90.0, vary=False),
-                   gamma=P(value=120.0 if hexa else 90.0, vary=False))
+                   c=P(value=c, min=4.7, max=5.7),
+                   alpha=P(value=90.0), beta=P(value=90.0),
+                   gamma=P(value=120.0 if hexa else 90.0))
     return rx.Phase(name=name, space_group="P63mc" if hexa else "Cmc21", cell=cell,
-                    atoms=atoms, scale=P(value=scale, vary=False, min=0.0),
-                    lor_size=P(value=0.0, vary=False),
-                    lor_strain=P(value=strain, vary=False, min=0.0, max=0.5),
-                    gauss_size=P(value=0.0, vary=False),
-                    gauss_strain=P(value=0.0, vary=False))
+                    atoms=atoms, scale=P(value=scale, min=0.0),
+                    lor_size=P(value=0.0),
+                    lor_strain=P(value=strain, min=0.0, max=0.5),
+                    gauss_size=P(value=0.0),
+                    gauss_strain=P(value=0.0))
 
 
 def _w_hex(a, c, s, e):
@@ -2222,14 +2224,14 @@ def _w_instrument():
     P = rx.Parameter
     ins = rx.Instrument.bragg_brentano(radiation="CuKa", goniometer_radius_mm=240.0)
     ins.background = BackgroundChebyshev(coefficients=[
-        P(value=v, vary=False) for v in (300.0, 20.0, -10.0, 0, 0, 0)])
+        P(value=v) for v in (300.0, 20.0, -10.0, 0, 0, 0)])
     pr = ins.profile
-    pr.x, pr.y = (P(value=0.0, vary=False, min=0.0, max=1.0),
-                  P(value=0.0, vary=False, min=0.0, max=1.0))
-    pr.v = P(value=0.0, vary=False, min=-0.5, max=0.5)
-    pr.u = P(value=0.005, vary=False, min=-0.05, max=1.0)
-    pr.w = P(value=0.005, vary=False, min=0.0, max=1.0)
-    ins.geometry.sample_displacement = P(value=0.0, vary=False, min=-1.0, max=1.0)
+    pr.x, pr.y = (P(value=0.0, min=0.0, max=1.0),
+                  P(value=0.0, min=0.0, max=1.0))
+    pr.v = P(value=0.0, min=-0.5, max=0.5)
+    pr.u = P(value=0.005, min=-0.05, max=1.0)
+    pr.w = P(value=0.005, min=0.0, max=1.0)
+    ins.geometry.sample_displacement = P(value=0.0, min=-1.0, max=1.0)
     return ins
 
 
@@ -2257,7 +2259,7 @@ def test_issue_1214s_warm_fit_in_a_wrong_basin_is_recorded_at_twice_its_seed():
     arm64).  Since the maintainer's ruling of 2026-11-16 (WP-2080) nothing
     retries it: the record carries the ratio, about 2.0, and the kept attempt
     is the first rung, as before the issue was worked.  The rerun is
-    ``refit="stages"``."""
+    ``staged=True``."""
     p0 = _w_simulate([_w_hex(_W_A, _W_C, 1.0, 0.03),
                       _w_orth(_W_A + 0.005, _W_A - 0.003, _W_C - 0.01, 0.4, 0.05)],
                      seed=1)
@@ -2297,7 +2299,7 @@ def test_a_blank_frame_no_longer_reads_as_a_point_or_hides_a_step():
     series = SequentialRefinement(first.fitted_structure,
                                   first.fitted_instrument).fit(
         patterns, labels=[f"ramp_{k:03d}" for k in range(24)],
-        plan="mccusker_default", refit="stages", on_error="carry",
+        plan="mccusker_default", staged=True, on_error="carry",
         verify_steps=3)
 
     # gap 1: the blank's Rwp is the chain's highest over its median, a record
@@ -2456,7 +2458,7 @@ def test_the_step_ranks_first_and_the_value_is_left_alone(jump_patterns):
     and no row is re-measured unless the caller asks: ``cold_ratio`` stays
     ``None`` (WP-1003's absent-for-cause rule)."""
     structure, ins = _start_models()
-    series = refine_sequential(jump_patterns, structure, ins)
+    series = refine_sequential(jump_patterns, structure, ins, plan="mccusker_default")
     assert "SEQUENTIAL_DISCONTINUITY" not in [d.code for d in series.diagnostics]
     cell = [s for s in series.steps if s.path == "phases.0.cell.a"]
     assert len(cell) == 5                       # every consecutive pair
@@ -2476,7 +2478,8 @@ def test_verified_step_reproduces_a_real_step(jump_patterns):
     saw each other.  The fixture's step is injected into the *specimen*, so
     the honest answer is a ratio of 1."""
     structure, ins = _start_models()
-    series = refine_sequential(jump_patterns, structure, ins, verify_steps=3)
+    series = refine_sequential(jump_patterns, structure, ins, verify_steps=3,
+        plan="mccusker_default")
     step = next(s for s in series.steps
                 if s.path == "phases.0.cell.a" and s.indices == (2, 3))
     assert step.cold_ratio == pytest.approx(1.0, abs=0.1)
@@ -2496,7 +2499,7 @@ def test_verified_step_renders_for_inspection(jump_patterns):
     structure, ins = _start_models()
     runner = SequentialRefinement(structure, ins)
     series = runner.fit(jump_patterns, labels=[f"p{k}" for k in range(6)],
-                        verify_steps=1)
+                        verify_steps=1, plan="mccusker_default")
     out = Path(__file__).parent / "output"
     out.mkdir(exist_ok=True)
     plot_trajectory(series, [series.steps[0].path],
@@ -2512,8 +2515,9 @@ def test_verification_moves_no_fitted_value(jump_patterns):
     """The post-walk guarantee: a check that changed the answer would be a
     ladder rung, and the module docstring says why this cannot be one."""
     structure, ins = _start_models()
-    plain = refine_sequential(jump_patterns, structure, ins)
-    checked = refine_sequential(jump_patterns, structure, ins, verify_steps=3)
+    plain = refine_sequential(jump_patterns, structure, ins, plan="mccusker_default")
+    checked = refine_sequential(jump_patterns, structure, ins, verify_steps=3,
+        plan="mccusker_default")
     for a, b in zip(plain.entries, checked.entries, strict=True):
         assert a.rung == b.rung and a.status == b.status
         assert a.n_iterations == b.n_iterations
@@ -3203,7 +3207,7 @@ def test_forward_and_backward_chains_agree_on_a_clean_series(thermal_patterns):
     whichever neighbour it started from, so no parameter is path-dependent."""
     structure, ins = _start_models()
     series = refine_sequential(thermal_patterns[:5], structure, ins,
-                               direction="both")
+                               direction="both", plan="mccusker_default")
     assert series.direction == "both"
     # every gap is recorded, the cell's under the 3 esds the removed code read
     cell = [g for g in series.direction_gaps if g.path == "phases.0.cell.a"]
@@ -3377,7 +3381,7 @@ def test_one_tree_per_pattern_cross_linked(thermal_patterns, tmp_path):
     is N trees; the chain is recorded as notes on each root node."""
     structure, ins = _start_models()
     series = SequentialRefinement(structure, ins, history=tmp_path / "hist")
-    series.fit(thermal_patterns[:3], labels=["t0", "t1", "t2"])
+    series.fit(thermal_patterns[:3], labels=["t0", "t1", "t2"], plan="mccusker_default")
 
     for name in ("t0", "t1", "t2"):
         assert (tmp_path / "hist" / f"{name}.jsonl").exists()
@@ -3405,7 +3409,7 @@ def test_the_backward_pass_writes_its_own_logs(thermal_patterns, tmp_path):
     to ``<label>.backward.jsonl``."""
     structure, ins = _start_models()
     series = SequentialRefinement(structure, ins, history=tmp_path / "h")
-    series.fit(thermal_patterns[:2], labels=["a", "b"], direction="both")
+    series.fit(thermal_patterns[:2], labels=["a", "b"], direction="both", plan="mccusker_default")
 
     for name in ("a", "b"):
         forward = tmp_path / "h" / f"{name}.jsonl"
@@ -3430,7 +3434,7 @@ def test_a_rerun_into_a_used_history_directory_is_refused_before_any_fit(
     (hist / "a.jsonl").write_text("\n", encoding="utf-8")       # empty: holds no tree
     series = SequentialRefinement(structure, ins, history=hist)
     with pytest.raises(FileExistsError, match=r"\(b\.cold\.jsonl\)") as caught:
-        series.fit(thermal_patterns[:2], labels=["a", "b"])
+        series.fit(thermal_patterns[:2], labels=["a", "b"], plan="mccusker_default")
     assert str(hist) in str(caught.value)
     assert sorted(f.name for f in hist.iterdir()) == ["a.jsonl", "b.cold.jsonl", "bb.jsonl"]
 
@@ -3443,7 +3447,7 @@ def test_lebail_series_carries_extracted_intensities(thermal_patterns):
     carry them pattern to pattern rather than re-seeding flat every time."""
     structure, ins = _start_models()
     series = refine_sequential(thermal_patterns[:3], structure, ins,
-                               mode="lebail")
+                               mode="lebail", plan="mccusker_default")
     assert series.mode == "lebail"
     assert all(e.status == "converged" for e in series)
     assert all(e.qpa is None for e in series)      # Le Bail scales are degenerate
@@ -3459,13 +3463,15 @@ def test_argument_validation(thermal_patterns):
     structure, ins = _start_models()
     seq = SequentialRefinement(structure, ins)
     with pytest.raises(ValueError, match="at least one pattern"):
-        seq.fit([])
-    with pytest.raises(ValueError, match="unknown refit .nope.; refit takes"):
-        seq.fit(thermal_patterns[:1], refit="nope")
+        seq.fit([], plan="mccusker_default")
+    with pytest.raises(ValueError, match="staged"):
+        seq.fit(thermal_patterns[:1], staged="nope", plan="mccusker_default")
+    with pytest.raises(TypeError, match="staged=True for refit='stages'"):
+        seq.fit(thermal_patterns[:1], refit="stages", plan="mccusker_default")
     with pytest.raises(ValueError, match="unknown direction .sideways.; direction takes"):
-        seq.fit(thermal_patterns[:1], direction="sideways")
+        seq.fit(thermal_patterns[:1], direction="sideways", plan="mccusker_default")
     with pytest.raises(ValueError, match="x has 2 entries"):
-        seq.fit(thermal_patterns[:1], x=[1.0, 2.0])
+        seq.fit(thermal_patterns[:1], x=[1.0, 2.0], plan="mccusker_default")
     with pytest.raises(ValueError, match="unknown plan preset"):
         seq.fit(thermal_patterns[:1], plan="does_not_exist")
 
@@ -3931,7 +3937,7 @@ def test_a_carried_pawley_chain_runs_the_closing_stage(monkeypatch):
     from rietx.strategy.staged import PLAN_PRESETS
     from tests.test_pawley import FAP_CIF, _fap_instrument, fap_series
 
-    ran: list[float | None] = []
+    ran: list[float | str | None] = []
     real_fit = Refinement.fit
 
     def spy(self, data, *args, plan=None, **kw):
@@ -3943,7 +3949,9 @@ def test_a_carried_pawley_chain_runs_the_closing_stage(monkeypatch):
     loose = PLAN_PRESETS["pawley_default"]()
     loose.closing_window_tol = 5e-3
     for carry, plan, want in ((True, "pawley_default", CLOSING_WINDOW_TOL),
-                              (False, "pawley_default", None),
+                              # the plan's own "auto", which FAP's table, with no
+                              # magnetic width, settles to no closing stage
+                              (False, "pawley_default", "auto"),
                               (True, loose, 5e-3)):
         ran.clear()
         SequentialRefinement(rx.Structure.from_cif(str(FAP_CIF)), _fap_instrument(False),

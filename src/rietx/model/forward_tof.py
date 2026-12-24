@@ -121,6 +121,7 @@ from ..crystallography.symmetry import (
     D_RANGE_SLACK,
     MAX_HKL_GRID_POINTS,
     generate_reflections,
+    resolve_group,
 )
 from ..schemas.instrument import HUMP_FIELDS, Instrument, TOFSource
 from ..schemas.pattern import (
@@ -915,9 +916,7 @@ class CompiledTOFModel:
         else:
             # ⟨|F|²⟩ **before** the Lorentz factor and before the per-channel
             # spectrum and width factors ``phase_component`` applies.
-            f2 = structure_factors_squared(
-                cp.reflections.hkl, d, cp.sites,
-                *self._site_values(ip, values, cell))
+            f2 = self._nuclear_f2(ip, d, values, cell)
             mult = xp.asarray(cp.reflections.multiplicity, dtype=np.float64)
             intensity = (values[f"phases.{ip}.scale"] * mult * f2
                          * self.lorentz(d))
@@ -944,6 +943,22 @@ class CompiledTOFModel:
         if self.outside(ip).any():
             intensity = xp.where(gone, 0.0, intensity)
         return [(pos, alpha, beta, sigma, gamma, intensity)]
+
+    def _nuclear_f2(self, ip: int, d, values: dict[str, float], cell: tuple):
+        """⟨|F|²⟩ of every reflection of phase ``ip``: the one structure-factor
+        call :meth:`phase_peaks` multiplies into the intensity, and the one the
+        reflection table reads (issue #1985).
+
+        The name and signature are
+        :meth:`rietx.model.forward.CompiledModel._nuclear_f2`'s.  Nothing is
+        masked here, because a bank refuses both reasons the
+        constant-wavelength twin masks: a propagation vector and a magnetic
+        phase (:func:`compile_tof_model`).
+        """
+        cp = self.phases[ip]
+        return structure_factors_squared(
+            cp.reflections.hkl, d, cp.sites,
+            *self._site_values(ip, values, cell))
 
     def _site_values(self, ip: int, values: dict[str, float], cell: tuple):
         """(xyz, occ, biso, U^ij, a*) for the structure-factor call.
@@ -1363,8 +1378,9 @@ def _generate_bank_reflections(src, phase: Phase, ip: int, cell: tuple,
     # d_max = λ/(2 sin θ_min).  Handing it λ = 2·d_min with 2θ_max = 180°
     # reproduces exactly the d range wanted, with no second enumerator to keep
     # in step with this one.  No 2θ_min: the long end is finite.
-    refl = generate_reflections(phase.space_group, cell, 2.0 * near,
-                                two_theta_max=180.0)
+    refl = generate_reflections(
+        resolve_group(phase.space_group, phase.symmetry_operations), cell,
+        2.0 * near, two_theta_max=180.0)
     d = refl.d
     below = d < d_lo * (1.0 - D_RANGE_SLACK)
     above = d > d_hi * (1.0 + D_RANGE_SLACK)
@@ -1455,6 +1471,7 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
              "no 2θ axis to place them on. Use a Chebyshev background on a "
              "time-of-flight bank.")
     require_intensity_basis(pattern, "compile_tof_model()")
+    structure._refuse_unstated_moment_ions()
     _require(restraint_weight_scale >= 0.0,
              f"restraint_weight_scale must be >= 0 "
              f"(got {restraint_weight_scale})")
@@ -1516,6 +1533,13 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
              "constant-wavelength line (WP-2351), and a time-of-flight bank's "
              "line carries its own rise and decay exponentials (profile_tof). "
              "Remove the tail_extent equation.")
+    # a row on the structure's own list (WP-1942) is refused as a phase's is
+    _require(not structure.restraints,
+             f"compile_tof_model(): the structure's restraints list holds "
+             f"{len(structure.restraints)} soft restraint(s) across phases "
+             f"and this arm does not assemble the restraint rows yet, so the "
+             f"fit would not be held to them. Remove them from the structure "
+             f"being fitted (structure.restraints = []) to fit this bank.")
     for ip, phase in enumerate(structure.phases):
         _require(phase.preferred_orientation is None,
                  f"compile_tof_model(): phases.{ip} declares preferred "
@@ -1626,6 +1650,20 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
         why = (f"; {sigma_rule.n_nonpositive_excluded} of them were left out "
                "because their σ is zero or below (nonpositive_sigma='exclude'), "
                "so set nonpositive_sigma='poisson' or sigma=None to weight them")
+    if (tof_limits is not None and x_all.size
+            and (tof_limits[1] < x_all.min() or tof_limits[0] > x_all.max())):
+        # the public keyword is ``two_theta_limits``, and a caller who wrote
+        # degrees misses the bank altogether: say the unit and where the
+        # bank's channels are, so the next call can be written (#2135's
+        # review, item 5).  Asked of the window and not of the count: a window
+        # in µs that holds too few channels is already in the right unit, and
+        # what it needs is to be wider (#2175's review)
+        why += (f". On a time-of-flight bank two_theta_limits are flight "
+                f"times in µs, so {tuple(tof_limits)} was read as "
+                f"{tof_limits[0]:g} to {tof_limits[1]:g} µs, and this bank's "
+                f"channels run from {float(x_all.min()):g} to "
+                f"{float(x_all.max()):g} µs. Pass two_theta_limits in µs "
+                f"inside that range")
     _require(len(tof) >= 10, f"fewer than 10 points remain in the fit range{why}")
     tof_min, tof_max = float(tof[0]), float(tof[-1])
 
@@ -1690,6 +1728,12 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
     past_margin: list[np.ndarray] = []
     for ip, phase in enumerate(structure.phases):
         cell = phase.cell.lengths_angles()
+        # The phase's own operation list when it carries one, through the one
+        # place the choice is made (``resolve_group``): a child cell whose
+        # bracketed label no symbol generates has its absences and
+        # multiplicities in the list, as ``compile_model`` and the site orbits
+        # (``compile_phase_sites``) already read them.  ``None`` is the label's
+        # group, the same object as before.
         refl, past = _generate_bank_reflections(
             src, phase, ip, cell, d_lo, d_hi, tof_min, tof_max)
         # A time-of-flight bank scatters off the same nuclei a constant-

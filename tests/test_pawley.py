@@ -47,11 +47,12 @@ def test_pawley_matches_lebail_cell_on_clean_pattern():
     pattern = synthesize()
 
     s_lb, ins_lb = perturbed_models()
-    lebail = Refinement(s_lb, ins_lb, history=False).fit(pattern, mode="lebail")
+    lebail = Refinement(s_lb, ins_lb, history=False).fit(pattern, mode="lebail",
+                                                         plan="mccusker_default")
 
     s_pw, ins_pw = perturbed_models()
     ref = Refinement(s_pw, ins_pw)
-    pawley = ref.fit(pattern, mode="pawley")
+    pawley = ref.fit(pattern, mode="pawley", plan="mccusker_default")
 
     assert pawley.status == "converged"
     assert pawley.mode == "pawley"
@@ -112,7 +113,7 @@ def test_pawley_recovers_overlapped_sum_and_flags_split():
 
     s, ins = _overlapped_lab6(a=4.160, w=1e-2)  # perturbed start
     ref = Refinement(s, ins, history=False)
-    result = ref.fit(pattern, mode="pawley")
+    result = ref.fit(pattern, mode="pawley", plan="mccusker_default")
     model = ref._model
     pb = model.pawley
 
@@ -200,7 +201,7 @@ def test_an_unmerged_overlap_comes_back_flagged_with_its_split_unresolved(
     pattern, _, _ = _synth_overlapped()
     s, ins = _overlapped_lab6(a=4.160, w=1e-2)
     ref = Refinement(s, ins, history=False)
-    result = ref.fit(pattern, mode="pawley")
+    result = ref.fit(pattern, mode="pawley", plan="mccusker_default")
     pb = ref._model.pawley
     assert not pb.merged and pb.groups
     assert pb.restraint is None              # no row weighs the split
@@ -241,7 +242,7 @@ def test_an_exact_overlap_quotes_the_sum_with_the_merged_columns_esd(monkeypatch
     monkeypatch.setattr(fwd, "_lattice_merge_groups", lambda group, cp: [])
     s, ins = _overlapped_lab6(a=4.160, w=1e-2)
     ref = Refinement(s, ins, history=False)
-    result = ref.fit(pattern, mode="pawley")
+    result = ref.fit(pattern, mode="pawley", plan="mccusker_default")
     flagged = [dg for dg in result.diagnostics if dg.code == "PAWLEY_OVERLAP_UNRESOLVED"
                and "(2, 2, 1)" in " ".join(dg.where)]
     assert len(flagged) == 1
@@ -256,7 +257,7 @@ def test_an_exact_overlap_quotes_the_sum_with_the_merged_columns_esd(monkeypatch
     monkeypatch.undo()                     # back to the merging builder
     s, ins = _overlapped_lab6(a=4.160, w=1e-2)
     ref = Refinement(s, ins, history=False)
-    ref.fit(pattern, mode="pawley")
+    ref.fit(pattern, mode="pawley", plan="mccusker_default")
     group = [g for g in ref.snapshot().reflections[0].merged_groups
              if sorted(map(tuple, g.hkl)) == [(2, 2, 1), (3, 0, 0)]]
     assert len(group) == 1
@@ -316,7 +317,7 @@ def test_a_near_overlap_quotes_the_sum_with_its_esd_through_the_correlation(monk
 
     monkeypatch.setattr(lsq, "_guarded_covariance", keep)
     ref = Refinement(*models(), history=False)
-    result = ref.fit(pattern, mode="pawley")
+    result = ref.fit(pattern, mode="pawley", plan="mccusker_default")
     model, pb = ref._model, ref._model.pawley
     # the solve whose esds the answer carries, whatever ran after it
     (stderr, corr, subspace), = [(o[0], o[1], o[5]) for o in seen if o[0] is not None
@@ -403,7 +404,7 @@ def _unit_fit(pattern: PatternData, *, intensity_factor: float = 1.0,
             "intensity": (np.asarray(pattern.intensity) * intensity_factor).tolist(),
             "sigma": (np.asarray(pattern.sig()) * intensity_factor).tolist()})
     ref = Refinement(s, ins, history=False)
-    result = ref.fit(pattern, mode="pawley", **({} if plan is None else {"plan": plan}))
+    result = ref.fit(pattern, mode="pawley", plan="pawley_default" if plan is None else plan)
     return result, ref._model
 
 
@@ -551,7 +552,7 @@ def test_pawley_history_round_trip_restores_intensities_and_esds():
     pattern = synthesize()
     s, ins = perturbed_models()
     ref = Refinement(s, ins)
-    result = ref.fit(pattern, mode="pawley")
+    result = ref.fit(pattern, mode="pawley", plan="mccusker_default")
     tree = ref.history
 
     node = tree[tree.head]
@@ -587,6 +588,7 @@ def test_the_emission_line_columns_match_fd_under_an_intensity_model(mode):
     2026-10-20: 5e-10 and 3e-7 relative here, in all three modes)."""
     s, _ = _overlapped_lab6(w=8e-3)
     ins = Instrument.bragg_brentano(radiation="CuKa")
+    ins.source.lines[0].wavelength.vary = None     # the anode's name fixed it
     ins.profile.w.value = 8e-3
     ins.background = BackgroundChebyshev(
         coefficients=[Parameter(value=v) for v in (30.0, -4.0, 1.0)])
@@ -759,13 +761,13 @@ def test_a_pawley_profile_held_for_rietveld_keeps_a_wrong_structure_out_of_the_w
         return s, ins
 
     direct = Refinement(*wrong_structure(), history=False)
-    direct.fit(pattern, telemetry=False)
+    direct.fit(pattern, telemetry=False, plan="mccusker_default")
 
     ref = Refinement(*wrong_structure(), history=False)
-    ref.fit(pattern, mode="pawley", telemetry=False)
+    ref.fit(pattern, mode="pawley", telemetry=False, plan="mccusker_default")
     pawley_w = ref.instrument.profile.w.value
     ref.hold(["instrument.profile.*", "instrument.zero_shift"])
-    result = ref.fit(pattern, telemetry=False)
+    result = ref.fit(pattern, telemetry=False, plan="mccusker_default")
 
     assert result.status == "converged"
     assert ref.instrument.profile.w.value == pawley_w
@@ -781,7 +783,7 @@ def test_pawley_never_frees_structure_or_scale():
     pattern = synthesize()
     s, ins = perturbed_models()
     ref = Refinement(s, ins, history=False)
-    result = ref.fit(pattern, mode="pawley")
+    result = ref.fit(pattern, mode="pawley", plan="mccusker_default")
     freed = {p for stage in result.stages for p in stage.freed}
     assert not any(p.endswith(".scale") for p in freed)
     assert not any(".atoms." in p for p in freed)

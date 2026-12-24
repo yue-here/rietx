@@ -21,7 +21,7 @@ def test_each_vocabulary_is_read_from_its_own_file():
         ss.INIT: '__all__ = ["Refinement", "fit"]\n',
         "src/rietx/schemas/results.py": "class RefinementResult(Base): ...\nclass _Hidden: ...\n",
         ss.STAGED: ("PLAN_PRESETS = {n: f(b) for n, b in "
-                    "{'lab_calibrate': 1, 'profile_only': 2}.items()}\n"),
+                    "{'instrument_calibrate': 1, 'profile_only': 2}.items()}\n"),
         ss.HELP_MODULE: ("PARAMETER_HELP: dict[str, int] = {'phases.*.scale': 1}\n"
                          "STAGE_FIELD_HELP = {'turn_on': 2}\nOTHER = {'x': 3}\n"),
         ENGINE: _codes("CELL_RUNAWAY") + 'f(code="lowercase")\n',
@@ -29,7 +29,7 @@ def test_each_vocabulary_is_read_from_its_own_file():
     }
     assert ss.vocabulary(texts) == {
         "Refinement": {PUBLIC}, "fit": {PUBLIC}, "RefinementResult": {PUBLIC},
-        "lab_calibrate": {PLAN}, "profile_only": {PLAN},
+        "instrument_calibrate": {PLAN}, "profile_only": {PLAN},
         "phases.*.scale": {HELP}, "turn_on": {HELP}, "CELL_RUNAWAY": {CODE},
     }
 

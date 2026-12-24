@@ -45,7 +45,7 @@ McCusker et al. (1999) §4, p.42, give a rule of thumb. A peak is at background 
 
 | Program | Slack for movement | Why |
 |---|---|---|
-| rietx | on a stage a later stage refits, 3 FWHM for each position family it frees, shaped by its angle dependence, plus half a point step, at most 0.3° (`model/forward.py`, `WINDOW_MOVE_FWHM`, since WP-2317 R7); 0.3° (`WINDOW_MIN_DEG`) on the answer stage, in a joint fit and where a compile claims nothing | windows frozen per stage while zero, displacement and the cell move the peak; a stage that ends past its window fraction solves once more on fresh windows (checked (source)) |
+| rietx | on a stage a later stage refits, 3 FWHM for each position family it frees, shaped by its angle dependence, plus half a point step, at most 0.3° (`model/forward.py`, `WINDOW_MOVE_FWHM`, since WP-2317 R7); 0.3° (`WINDOW_MIN_DEG`) on the answer stage, in a joint fit and where a compile claims nothing | windows frozen per stage while zero, displacement and the cell move the peak; a stage that ends past its window fraction solves once more, on fresh windows from its answer, or from its start at 0.3° where a sized Rietveld stage fitted no better (checked (source)) |
 | GSAS-II, MAUD, RIETAN-FP, EasyDiffraction | none | the window is rebuilt every evaluation (checked (source) for GSAS-II and MAUD; RIETAN-FP ran) |
 | TOPAS | none stated | the peak buffer tracks positions through `Xo`; only shape changes trigger a rebuild (TR v5 §6.4, checked (manual)) |
 | FullProf | none stated | windows frozen for a run at `Wdt` × FWHM; no slack term is named in the manual (checked (manual)) |
@@ -197,6 +197,16 @@ centred outside the data. Pawley (1981), read 2026-12-04, says nothing about one
 
 None of the seven tests whether its answer depends on the path or the start, and none of
 their manuals discusses it.
+
+Outside diffraction, surveyed 2026-12-22 for WP-2341:
+
+| Program | What it does | Checked |
+|---|---|---|
+| ADMB (statistical models) | every parameter carries a phase number, the step at which it is freed; earlier ones stay free. With no number it is freed in phase 1, so unphased is simultaneous | manual: Getting Started Guide § 7.2.1 |
+| Stock Synthesis (fish-stock assessment, on ADMB) | the same, and a negative phase fixes a parameter. Advice is to free the overall scale first. "Bad phasing can lead to the estimation being trapped in a local minimum" | manual: "Guidance on Phases" |
+
+RIETAN-FP's manual calls `NAUTO = 2` "recommended in most cases" (§ on Le Bail input, and
+§17.3.17 for `NAUTO = 1`).
 
 Surveyed 2026-11-19 for WP-2224. The three programs without staging run one solve of whatever
 is free from the current values, so a re-fit in one stage is what their users do.
@@ -708,7 +718,7 @@ data point not used for refinement". It states no meaning for a null.
 
 | Program | What it does with the column |
 |---|---|
-| rietx | Reads it as 1/σ² when every entry is ≥ 0 and one is positive; a zero excludes its own point. Any negative or null entry drops the whole column to the Poisson σ (checked (source), `io/formats/pdcif.py`) |
+| rietx | Reads it as 1/σ² when every entry is ≥ 0 and one is positive; a zero excludes its own point. Any negative or null entry drops the whole column to the Poisson σ. A column that grows with the intensity, as esds do, is still read as 1/σ², with a warning since 2026-12-23 (#1449) (checked (source), `io/formats/pdcif.py`) |
 | GSAS-II 5.8.4 | `G2pwd_CIF.py:300-306` turns a null into a weight of 0 and passes a negative through unchecked. The line that would use the result, `w = np.array(vl)`, is commented out (`:334`). The weights come from the intensity's own su, else √y, whatever the weight column holds (checked (source); PyCifRW parses `?` and `.` as `None` and `-0.5` as itself, ran) |
 | MAUD 3.07 | `CIFDataFile.java:161, 219` sets each weight from √I and reads no weight or su column (checked (source) at tag v3.07) |
 | FullProf 8.20 | No pdCIF data input in the manual (checked (manual)) |
@@ -868,6 +878,25 @@ against GSAS-II's own reflection list (`docs/wp/2331-measure/`).
 | GSAS-II 5.8.4 | γ = Z + X·d + Y·d² in µs, exactly rietx's `gam0 + gam1·d + gam2·d²`; β gains beta-q/d²; σ² gains sig-q·d (γ to 8.6e-6 µs, GSAS-II's own residual size term; β and σ² to ≤ 2e-14 relative; checked (run)). Its function-3 profile and rietx's differ by up to 3.3e-3 of peak height where γ carries about 40 % of the width, at 0.27 Γ on the rising edge, with every width equal (checked (run)) |
 | FullProf, TOPAS, RIETAN-FP, BGMN, MAUD | Not checked |
 
+## A CIF that leaves out a cell item
+
+Surveyed 2026-12-22 for WP-1933. The question: a CIF states five of the six cell lengths and
+angles. Does the reader fill the sixth, and from what?
+
+The dictionary gives no value. The core dictionary 3.3.0 has no default for a cell length or
+angle. The DDL1 core 2.4.5 gave the angles 90°, and COMCIFS removed that from both dictionaries
+in 2018 (`cif_core` commit 43a467fff8, `DDL1-legacy-dictionaries` a2a4254a12), because "in practice
+the absence of a data name does not always mean that the default value is intended"
+(COMCIFS/cif_core issue 57).
+
+| Program | What it does with the file |
+|---|---|
+| rietx | Fills what the space group ties or fixes, also where the file writes `?` or `.`, and reports it (`CIF_CELL_FILLED_FROM_SYMMETRY`), and refuses a free item or an unsettled space group by name (WP-1933, ruled by Yue 2026-12-22). Before, gemmi's default cell of 1, 1, 1, 90, 90, 90 was read in silence |
+| GSAS-II 5.8.4 | Does not read it: a block without all six items is not a structure block (`imports/G2phase_CIF.py:98-104`). Checked by reading |
+| cctbx, master at 07a668314 | Fills what the space group ties or fixes (`uctbx.infer_unit_cell_from_symmetry`), and refuses a cell with a free length or angle missing (`iotbx/cif/builders.py:227-265`). An angle written `?` reads as 90°. Checked by reading |
+| gemmi 0.7.5 | Keeps its default cell and says nothing (`smcif.hpp:36-45`). Run and read |
+| TOPAS, FullProf, VESTA | Not checked |
+
 ## A magCIF in a non-standard orientation
 
 Surveyed 2026-11-01 for WP-1918's decision on the 91 untabulated orientations, by a research
@@ -995,7 +1024,7 @@ What the runs show (ran):
 - The FullProf row measures the cost of a cycle and nothing else. The driver's start and stage chain did not bring FullProf to a fit, and the cause was not traced. The same start took rietx's Le Bail to Rwp 0.0371.
 - A GSAS-II cycle costs 10-60 times rietx's here, and grows with the intensity count: 0.96-1.56 s a cycle at 367 variables on WP-2317's first probe (35 cycles in 33.7-54.6 s), 1.4-3.7 s at 806. A cProfile of one 64 s run puts 15 s in the SVD that inverts the dense normal matrix (111 calls) and 37 s in the profile and its derivatives, evaluated reflection by reflection in Python (`GSASIIstrMath.getPowderProfile`, `getPowderProfileDerv`, `GSASIIpwd.getFCJVoigt3`). rietx evaluates its profile in compiled kernels and appends the intensities to the step as their own bounded block (`model.forward.PawleyBlock`).
 - GSAS-II's Pawley has no positivity by default. On a simulated pattern with every true intensity positive, 40 % of its intensities ended negative. Its Rwp is still higher than rietx's, and its cell stayed within 40 ppm of a start 500 ppm off.
-- GSAS-II and TOPAS take the square root in Stephens' (1999) strain width unconstrained or clamped (§ Stephens anisotropic strain below). rietx alone holds the cone, as linear inequalities inside each LM step. With a Stephens block free, that step is one dense least-distance problem over every column, the intensities and their bounds included (`optimize.lm._solve_constrained_step`, read, not timed on this case).
+- GSAS-II and TOPAS take the square root in Stephens' (1999) strain width unconstrained or clamped (§ Stephens anisotropic strain below). rietx alone holds the cone, as linear inequalities inside each LM step. With a Stephens block free, that step eliminates the intensities no cone row reaches and solves a least-distance problem over the few columns left (`optimize.lm._solve_constrained_step`, WP-2315; a dense problem over every column until 2026-11-30, and again in 1.14 where reflections coincide).
 - No other program surveyed stops on the intensities themselves. GSAS-II stops on χ², FullProf on the shifts of the refined parameters, which in Le Bail excludes the intensities. rietx's shift test reads every free column, the Pawley intensities included.
 
 ### How a refinement with an extraction in every cycle ends
@@ -1334,6 +1363,50 @@ lists with one loss. A floor applied to every search before it runs is therefore
 al. 2004 and DICVOL91's advice). rietx drives with the strongest twenty from a low-angle pool
 and scores on every line (WP-1039), which keeps the convention's count and changes its order.
 
+## The search domain an indexing program starts from
+
+Read 2026-12-22 for WP-2007, after the ruling that indexing programs count as established practice
+for indexing ([generality.md](milestones/generality.md#the-rule)). DICVOL06 is the program's own input description, `dicvol.pdf`
+at psi.ch/lns-diffraction/LinuxEN, checked (manual). TREOR90 is its keyword list in the CCP14 mirror
+at cristal.org (`tutorial/crys/program/treor90.htm`), checked (manual).
+
+| Setting | DICVOL06 | TREOR90 | rietx |
+|---|---|---|---|
+| longest cell edge | AMAX, BMAX, CMAX 25 Å (card 3) | CEM 25 Å | `DEFAULT_MAX_D_AXIS` 25 Å, on d(100) |
+| largest volume | VOLMAX 2500 Å³ | VOL 2000 Å³ | the data's envelope, else 8000 Å³ |
+| largest base-line index | none: it searches the cell, not the indices | 2 for orthorhombic and monoclinic (OH1 to OL3, MH1 to ML4), 4 for cubic, tetragonal and hexagonal, each with a cap on the sum | `BASE_INDEX_MAX` 2, every system |
+| lines left unindexed | N_IMP, the user's, with no default stated | NIX 1, among the USE first lines, as its stop rule | `DEFAULT_N_UNINDEXED` 2 |
+| match window | EPS 0.03° 2θ | fixed in sin²θ (D1, D2, SSQTL) | 3σ, with an assumed 0.05° shift inside σ, so 0.15° or more on a laboratory pattern |
+
+Lattice symmetry read off a found cell takes a tolerance too, the obliquity of Le Page (1982).
+cctbx's `iotbx.lattice_symmetry` allows 3° by default (`--delta`), checked (source). DIALS allows 2°
+(`lattice_symmetry_max_delta`), checked (source). gemmi has no default, so a caller states one.
+rietx sweeps 0.5° to 3°. No source for its tightest value was found.
+
+The match window is not the same choice. rietx's assumed shift enters as a σ and is multiplied by
+`k_sigma`, so its window is over twice the widest fixed one in this table (ITO15's 0.06°).
+
+Three more programs, read 2026-12-23 for WP-2007. McMaille is its manual
+(`cristal.org/McMaille/McMaille-v4.html`, "BLACK BOX MODE"), checked (manual). GSAS-II is
+`GSASIIindex.py` and `GSASIIdataGUI.py:9857` at `ecf29b9f`, checked (source). TOPAS is chapter 23 of its
+Technical Reference, checked (manual). GSAS-II and TOPAS both build on Coelho (2003), as rietx's `svd` does.
+
+| Setting | McMaille 4, automatic | GSAS-II | TOPAS | rietx |
+|---|---|---|---|---|
+| shortest cell edge | Pmin 2 Å | 2.5 Å | `index_min_lp` 2.5 Å (2 in the keyword list) | `DEFAULT_MIN_D_AXIS` 2 Å, on d(100) |
+| smallest volume | Vmin 8 Å³ | the ladder starts at 25 Å³ | not stated | `DEFAULT_MIN_VOLUME` 15 Å³ |
+| largest volume | cubic no limit; trigonal, hexagonal, tetragonal 4000 Å³; orthorhombic, monoclinic 3000 Å³; triclinic 2000 Å³ | set by Nc/No | set by Nc/No | the data's envelope, else 8000 Å³ |
+| lines left unindexed | NIND 3 of 20 | none; M20 is divided by 1 + their number | none; M is divided by 1 + their number | `DEFAULT_N_UNINDEXED` 2 of 20 |
+| match window | columns 0.30° 2θ wide at 1.54 Å, scaled with λ | nearest line, none | nearest line; a line 0.05° away is an impurity (`index_max_th2_error`) | 3σ, as above; in `svd`'s last pass 0.05° (`IMPURITY_CUT_DEG`) |
+| calculated against observed lines | none | rung ends at Nc/No > 4, skipped below 1/3 | `index_max_Nc_on_No` 5 | `NC_NO_HI` 4, `NC_NO_LO` 1/3 |
+| volume step | random | ×1.1, ×1.025 in monoclinic and triclinic | `x_scaler`, 0.72 to 0.99 by system | `VOLUME_LADDER_RATIO` 1.1 |
+| monoclinic β | not stated | 90-140°, random starts | not stated | 90-130°, random starts (`ANGLE_LO`, `ANGLE_HI`) |
+| systems | all | the user ticks them | the user lists space groups | all seven |
+
+DICVOL06's β limits are 90° and 125° (card 3). TREOR90 leaves its own to the user (`MONO`).
+McMaille's 0.30° is the width of a column inside a score, where a line half covered earns half credit.
+It is not a pass mark, so it puts no program beside rietx's assumed-shift window of 0.15° or more.
+
 ## The doublet ratio and asymmetry a peak picker holds
 
 Surveyed 2026-11-06 for WP-2055, on whether `pick_peaks` should refine the Kα2/Kα1 ratio or
@@ -1361,7 +1434,7 @@ the axial apertures per pattern before fitting lines.
 So no program surveyed refines the doublet ratio of a peak fit by default. GSAS-II and
 WinPLOTR both offer it as a flag the user sets. Of the three programs read, GSAS-II alone
 applies a nonzero axial term by default. rietx refines the ratio only in a Rietveld plan that
-names it: the `lines_axial` stage of the `lab_bragg_brentano` and `lab_calibrate` presets, and
+names it: the `lines_axial` stage of the `lab_bragg_brentano` and `instrument_calibrate` presets, and
 of the round-robin QPA test's own plan. WP-2055 measured why the picker should not: on the 16 IUCr round-robin
 patterns the fitted ratio runs from 0 to 0.462 on one tube and one diffractometer, so it is
 absorbing profile shape, not measuring the tube.
@@ -3086,7 +3159,7 @@ Surveyed 2026-12-09 for WP-2358. The question: does any program ship a library o
 
 | Program | The library, in its own words | What an entry holds | Which step uses it | A user's own calibrant | Temperature | What the result records |
 |---|---|---|---|---|---|---|
-| rietx | None today. The user builds the phase and holds its cell with `Refinement.hold("phases.0.cell.*")`, then fits with `lab_calibrate` (examples/guides/calibrate.py:27-28). checked (source). | Whatever the user's phase holds. No certificate, uncertainty or use class. checked (source). | Instrument profile and zero on a powder pattern. checked (source). | Any CIF or Structure. checked (source). | None. checked (source). | A hold node in history, with no name for the standard. Inferred. |
+| rietx (since WP-2358) | `rx.Structure.from_standard("SRM 640c")`. Twelve NIST names: 640c to 640g, 660a, 660c, the four oxides of 674b, 676a (listed by `rx.capabilities().standards`). checked (source). | The certified cell with its uncertainty and temperature, the certificate and its uses, the atoms, and the size and strain the certificate states, held fixed on the phase. 674b's sizes are quoted and not applied, since its own line list contradicts them. checked (source), `src/rietx/data/nist_srm.json`. | The instrument profile, the zero and the wavelength, by `instrument_calibrate` on a powder pattern. checked (source). | A cell and a space group by Pawley, or any CIF or Structure, its cell fixed. checked (source). | None. The certificate's temperature is carried. checked (source). | The phase's name, its fixed cell, and the widths the certificate set (`STANDARD_WIDTH_HELD`). checked (source). |
 | GSAS-II 5.8.4 | Dictionary `Calibrants` (ImageCalibrants.py:61-85) with keys `'LaB6  SRM660'`, `660a` to `660c`; `'Si    SRM640c'` to `640f`; `'CeO2  SRM674b'`; `'Al2O3 SRM676a'`; `'MgO  @ 298K'`; `'Ni   @ 298K'`, `@ 80K`; `'NaCl @ 298K'`; `'Pt   @ 298K'`; `'Ag behenate'`; `'LaB6 & CeO2'`. checked (source). | A tuple: Bravais number, space group (may be empty), cell as six numbers, lines to skip, limits (dmin, pixel limit, cutoff), optional absent-line list (lines 5-28). No uncertainty, certificate or use class. | 2D image calibration: rings are drawn from the entry (GSASIIimage.py:1004-1040; GSASIIimgGUI.py:1616-1650). Powder calibration is separate: `DoCalibInst` fits Lam and Zero against d-calc from the user's own indexed peaks, with no entry (GSASIIpwd.py:2230; GSASIIpwdGUI.py:2605-2629). checked (source). | A file `UserCalibrants.py` with `Calibrants={...}` in the same tuple form, in the install directory or `~/.GSASII`. A duplicate key overrides (ImageCalibrants.py:44-56, 88-108; UserCalibrants.py.example). Minimum: Bravais number, cell, skip count, limits. checked (source). | None as a field. Temperature lives in the key text, and Ni at 80 K and 100 K are separate keys with separate cells. checked (source). | Only the key string `data['calibrant']`, plus skip and limits (GSASIIimgGUI.py:1616-1622). The cell is looked up again at run time. A missing key warns (GSASIIimage.py:1009). checked (source). |
 | pyFAI (main) | `CALIBRANT_FACTORY`: names of `.D` files in src/pyFAI/resources/calibration, about 40, among them `LaB6_SRM660a` to `660c`, `Si_SRM640` to `640e`, `alpha_Al2O3_SRM676a_2015`, `CeO2`, `Cr2O3`, `TiO2`, `ZnO`, `AgBh`. checked (source). | A `.D` text file. Comment header `# Calibrant:`, `# Cell:` (with space group), `# Ref:` (certificate name or URL), then one line per reflection: d in Å, `(h k l)`, multiplicity, relative intensity (calibrant_config.py:116-126). The code uses the d list. The cell is only a comment. No uncertainty or use class. checked (source). | 2D image geometry (pyFAI-calib2, Jupyter calibration). Not profile fitting. checked (source and manual), calibration.rst. | Three routes. A `.D` file by path (`Calibrant(filename)`, `calib2 -c FILE`). A d list in memory (`Calibrant(dspacing=[...])`). A cell, via `Cell.cubic(4.156826).save(name, doi=..., dmin=...)` or `.to_calibrant()` (cell.py:405-445; make_calibrant tutorial). Minimum: a d list, or a cell. The registry scans only the package directory. checked (source and manual). | None for standards. An optional `eos` field (thermal and pressure terms, 298 K reference) serves high-pressure materials (calibrant_config.py:48, 125). checked (source). | The `.poni` file may carry an extra key `Calibrant` (ponifile.py:71), read back by calib2 (app/calib2.py:395). A name or path, not the cell. checked (source). |
 | Dioptas | A drop-down. The manual names none except LaB6 in a figure caption. checked (manual). | Not stated. Inferred: pyFAI-style d lists. | 2D image calibration. checked (manual). | A text file of d-spacings in `dioptas/resources/calibrants`, seen after a restart. checked (manual). | Not mentioned. checked (manual). | Saves a pyFAI `.poni`. The manual says to choose the calibrant again after loading one. checked (manual). |
@@ -3096,7 +3169,7 @@ Surveyed 2026-12-09 for WP-2358. The question: does any program ship a library o
 | RIETAN-FP | No library. Section 3.11.3 advises Si (SRM 640d) mixed in, or SRM 640 or 660 alone, with its lattice parameters fixed "at a certificated value" while t0 to t3 refine. checked (manual). | An ordinary phase. checked (manual). | Zero and peak shift (3.11.3); line widths for size and strain analysis, kept as `instrument.gpd` (13.4.1, 13.4.2). checked (manual). | The same as any phase. checked (manual). | None stated. checked (manual). | Input and output files only. Inferred. |
 | TOPAS, BGMN, Profex | Not checked: no TOPAS Technical Reference or Profex manual on disk. Recall: no named calibrant library in TOPAS. Recall. | Not checked. | Instrument profile (fundamental parameters or measured). Recall. | A structure block or file. Recall. | Not checked. | Not checked. |
 
-The NIST certificate for SRM 660c (checked, manual, tsapps.nist.gov/srmext/certificates/660c.pdf) states the use as "calibration of diffraction line positions and line shapes". It certifies a = 0.415 682 6 nm, expanded uncertainty (k = 2) 0.000 008 nm, at 22.5 °C. NIST adjusted the refined value to 22.5 °C with the LaB6 thermal expansion of Sirota et al. Recall: SRM 640 (Si) is a line-position standard certified at 22.5 °C. SRM 674b (CeO2 and others) and 676a (Al2O3) are quantitative-analysis standards. SRM 1976 (Al2O3 plate) is an intensity standard.
+The NIST certificate for SRM 660c (checked, manual, tsapps.nist.gov/srmext/certificates/660c.pdf) states the use as "calibration of diffraction line positions and line shapes". It certifies a = 0.415 682 6 nm, expanded uncertainty (k = 2) 0.000 008 nm, at 22.5 °C. NIST adjusted the refined value to 22.5 °C with the LaB6 thermal expansion of Sirota et al. The certificates for SRM 640c to 640g and 660a, read 2026-12-23 (checked, manual, same site, superseded editions under `certificates/archives/`), state one use, line position and line shape, at 22.5 °C. SRM 674b (ZnO, TiO2, Cr2O3 and CeO2) and 676a (Al2O3) are internal standards for quantitative analysis, and their cells are certified at 22.5 °C too (2017 and 2012 revisions). GSAS-II's entry for 676a is 55 ppm below the certified a and 41 ppm below c. NIST fits a size-broadening term of the powder's own when it calibrates its diffractometer on 660c, and keeps it out of the instrument (640e certificate, p. 2). Recall: SRM 1976 (Al2O3 plate) is an intensity standard.
 
 ### Practice adds up to
 
@@ -3118,7 +3191,7 @@ Surveyed 2026-12-09 for WP-2358. The question: how an established program or bea
 
 | Program | What a calibration frees together | The standard's cell | Which standard serves λ, which the resolution | λ against zero or displacement | Who decides λ is refinable |
 |---|---|---|---|---|---|
-| rietx (today) | `lab_calibrate` frees, stage by stage: scale and background; zero and sample displacement; W; U, V, X, Y; emission-line weights and S/L; Biso. It never frees λ. The capillary offsets stay fixed unless a goniometer radius is declared and a plan frees them (checked (source), `strategy/staged.py`, `schemas/instrument.py`) | Never freed by the preset; a free λ beside a free cell is refused (checked (source), `ParameterTable.check_wavelength_against_cell`) | One plan for both jobs, with every Lorentzian width given to the instrument (checked (source)) | `HIGH_CORRELATION` and `FLAT_DIRECTION` report a pair the data cannot separate (checked (source)) | The user's plan. No preset frees λ (checked (source)) |
+| rietx (since WP-2358) | `instrument_calibrate` frees, stage by stage: scale and background; zero, sample displacement and λ; W; U, V, X, Y; emission-line weights and S/L; Biso. λ stays put where the instrument fixes it, as an anode's name does, or where the standard's cell is not fixed. The capillary offsets stay fixed unless a goniometer radius is declared and a plan frees them (checked (source), `strategy/staged.py`, `schemas/instrument.py`) | Never freed by the preset; a free λ beside a free cell is refused (checked (source), `ParameterTable.check_wavelength_against_cell`) | One plan for both jobs. Every Lorentzian width goes to the instrument, except the size and strain a library standard's certificate states, which stay on the phase (checked (source)) | `HIGH_CORRELATION` and `FLAT_DIRECTION` report a pair the data cannot separate (checked (source)) | The instrument and the cell. `instrument_calibrate` frees an undecided λ against a fixed cell (checked (source), `strategy/calibration.py`) |
 | GSAS-II 5.8.4 | Calibrate fits peak positions first: Lam, Zero and Shift (Bragg-Brentano) or DisplaceX/Y (Debye-Scherrer), each only if its flag is on. Then Gaussian U, V, W alone. Alpha and beta only for types A and B. X, Y and SH/L are not in this routine (checked (source), `GSASIIpwd.py:2279-2330, 2557-2600`) | Fixed. Peaks are indexed against the standard's cell and the d-spacings are held (checked (source), `:2235-2240`). The CW tutorial starts with the certified a = 4.15689 Å (SRM 660b) and later refines the lattice, saying this "should not be needed for a standard" (checked (web page)) | The help page says to fit the instrument terms "only to calibration materials" and not to refit them on samples (checked (manual), `help/powderinst.html:1605`). The tutorial uses LaB6 for the profile. No λ standard is named (checked (web page)) | A warning in the help only: "combining refinement of Lam (wavelength) and lattice parameter" may be unstable (checked (manual), `powderinst.html:1647`). `DoCalibInst` has no check (checked (source)). The Lam and Shift derivatives are different functions of 2θ, so the pair is separable on a wide range (inferred) | The user's flag. A single `Lam` gets a Refine box. A Kα1/Kα2 pair (`Lam1`, `Lam2`) has none. Every flag is False on load (checked (source), `GSASIIpwdGUI.py:2980-3009`, `GSASIIstrIO.py:3851`) |
 | TOPAS 9 | No calibration routine. The user writes an INP. `lo` is an equation, so `@` makes it refinable. `calculate_Lam` refits the reference wavelength to the peak of the emission profile (checked (manual), `lam` keyword, § 6) | The user's choice. The only calibration INP found, 11-BM's LaB6 fit, holds `cell_a` and `cell_volume` without `@` (checked (web page)) | Not stated in the manual. 11-BM's example fits LaB6 for the profile (checked (web page)) | Not discussed in the manual (not found: `Zero_Error`, `Specimen_Displacement` are listed in § 22.1.7 with no caveat) | The user. The 11-BM LaB6 INP holds `lo 0.413850` and refines `Zero_Error(@)`, `Strain_L/G`, `CS_L/G`, `beq`, scale; the page calls the file outdated (checked (web page)) |
 | FullProf | Zero, Sycos (displacement), Sysin (transparency), Lambda, each with its own codeword on one line; U, V, W, X, Y, Z; asymmetry. No sequence is prescribed (checked (manual), p. 83 of the PDF) | "Cell parameters should be fixed if wavelength is to be refined" (checked (manual), p. 83) | The manual says to refine "a standard pattern with no sample broadening" first and keep the result in a resolution file (checked (manual), p. 15). `readme_irf.inf` repeats this. Shipped IRFs for ID31, SNBL and SLS carry LaB6 profiles and the λ they were measured at (checked (shipped files)) | Cell versus λ only, as above. Zero against Sycos is not discussed (not found) | The user's codeword. "Only a single wavelength can be refined" (checked (manual), p. 83) |

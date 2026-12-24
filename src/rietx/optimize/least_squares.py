@@ -1901,7 +1901,8 @@ def _site_df2(table: ParameterTable, c: int, reach: list[str],
     U^ij, Biso and occupancy.  Each enters the pattern through |F_N|² alone,
     so only the intensity scalar moves.  ``grads`` is
     :meth:`CompiledModel.structural_f2_grads` at this θ, ``({j: ∂/∂xyz},
-    {j: ∂/∂U}, {j: ∂/∂B}, {j: ∂/∂occ})``.  The column's ∂|F|² is the sum over
+    {j: ∂/∂U}, {j: ∂/∂B}, {j: ∂/∂occ})``, with a leading emission-line axis,
+    which this keeps, where the phase's lines each have an |F|² (WP-2416).  The column's ∂|F|² is the sum over
     the site rows it moves of each row's gradient weighted by ∂p_q/∂θ_c,
     ``lj_cols[c]``, column c of the table's
     :meth:`~ParameterTable.local_jacobian` at θ as a dense vector (one
@@ -1931,9 +1932,9 @@ def _site_df2(table: ParameterTable, c: int, reach: list[str],
         elif name == "occ":
             g = g_occ[j]
         elif name in ("x", "y", "z"):
-            g = g_xyz[j][:, "xyz".index(name)]
+            g = g_xyz[j][..., "xyz".index(name)]
         else:
-            g = g_u[j][:, U_NAMES.index(name)]
+            g = g_u[j][..., U_NAMES.index(name)]
         term = w * g
         df2 = term if df2 is None else df2 + term
     return df2
@@ -1961,7 +1962,7 @@ def _site_columns(model: CompiledModel, bases: DerivativeBases,
     out = [np.zeros(model.n_points) if df2 is None else None for df2 in df2s]
     if not live:
         return out
-    block = np.stack([df2s[k] for k in live], axis=1)
+    block = np.stack([df2s[k] for k in live], axis=-1)
     dint = model.site_intensity_grad(ip, block, values)
     pp = bases.planes[ip]
     lay = pp.layout
@@ -2017,24 +2018,25 @@ def _site_reach_ok(ip: str, path: str, extra: list[str]) -> bool:
 def _moment_column(model: CompiledModel, table: ParameterTable,
                    bases: DerivativeBases, values: dict[str, float], c: int,
                    ip: int, reach: list[str],
-                   grads: dict[tuple[int, int], np.ndarray]) -> np.ndarray:
+                   grads: dict[tuple[int, int], np.ndarray],
+                   lj: sparse.csc_matrix) -> np.ndarray:
     """∂y/∂θ_c for a column moving moment DOFs of phase ip only (WP-1327):
     moduli and angles, alone or mixed.
 
     The moment enters only p²⟨|F_⊥|²⟩, so only the intensity scalar moves.
     ``grads`` is :meth:`CompiledModel.moment_f2_grads` for the phase at this
-    θ, one array per DOF; the column's ∂|F|² is their sum weighted by the
-    column's coefficients in C, so a tie or a named variable driving several
-    sites' DOFs is carried exactly (the DOFs are affine in θ, however
-    non-affine the moment is in them).  ``reach`` is every DOF path the
-    column moves, its own included; the dispatch has already checked that
-    nothing else is in it.
+    θ, one array per DOF; the column's ∂|F|² is their sum weighted by
+    ∂(DOF)/∂θ_c, read off ``lj``, the table's local Jacobian at this θ.  That
+    is C for an affine tie or a named variable driving several sites' DOFs.
+    A DOF a formula sets has no row in C, and read there its column was
+    identically zero, so the moment kept its start value (issue #2511).
+    ``reach`` is every DOF path the column moves, its own included; the
+    dispatch has already checked that nothing else is in it.
     """
-    C, _ = table.constraint_block()
     df2 = None
     for q in reach:
         m = _MOMENT_PATH.match(q)
-        w = float(C[table._paths[q], c])
+        w = float(lj[table._paths[q], c])
         if w == 0.0:
             continue
         term = w * grads[(int(m.group(2)), int(m.group(3)))]
@@ -2101,8 +2103,8 @@ def _moment_reach_ok(path: str, extra: list[str]) -> bool:
     and the branch sums those.  Anything else in the reach (a cell, a
     coordinate, another phase's moment) takes the peak-chain column.
     ``_moment_column`` needs nothing more for an angle than for a modulus: a
-    column is Σ_k C[k, c]·∂(p²⟨|F_⊥|²⟩)/∂d_k over the DOFs it reaches, the
-    DOFs are affine in θ however non-affine the moment is in an angle, and
+    column is Σ_k (∂d_k/∂θ_c)·∂(p²⟨|F_⊥|²⟩)/∂d_k over the DOFs it reaches,
+    however non-affine the moment is in an angle, and
     ``d_magnetic_f2_d_dofs`` returns every DOF's row.
 
     An angle column claimed here can still take the forward difference for
@@ -2375,7 +2377,7 @@ def _instrument_equation_column(model: CompiledModel, bases: DerivativeBases,
             _require_basis(pp.d_pos, path, "position")
             terms.append((coef, pp.d_pos))
         parts.append((lay, terms))
-    return _accumulate(len(model.tt), parts)
+    return _accumulate(model.n_points, parts)
 
 
 def _tail_equation_column(model: CompiledModel, bases: DerivativeBases,
@@ -2423,7 +2425,7 @@ def _tail_equation_column(model: CompiledModel, bases: DerivativeBases,
             _require_basis(pp.d_tail, path, "tail extent")
             terms.append((coef, pp.d_tail))
         parts.append((lay, terms))
-    return _accumulate(len(model.tt), parts)
+    return _accumulate(model.n_points, parts)
 
 
 def _axial_column(model: CompiledModel, bases: DerivativeBases,
@@ -3181,7 +3183,8 @@ def _make_jacobian(model: CompiledModel, table: ParameterTable):
     # its coefficients, so its closed form is Σₖ C[k, c]·(basis row k), read
     # off C — the one closed form that needs no ``own``.  Without it a
     # variable at c ≠ 1 fell to the FD fallback, which writes no penalty row
-    # (#801).  ``None`` for every other column.
+    # (#801).  ``None`` for every other column.  A coefficient a formula sets
+    # has no row in C, so ``bkg_weights`` reads such a column's at each θ.
     coef_c = table.constraint_block()[0].tocsc()
     bkg_mix = [np.array([[bkg_cols[q], coef_c[table._paths[q], c]]
                          for q in (path, *extra)])
@@ -3198,6 +3201,17 @@ def _make_jacobian(model: CompiledModel, table: ParameterTable):
                 else np.array([[bkg_cols[q], coef_c[table._paths[q], c]]
                                for q in (path, *extra) if q in bkg_cols])
                 for c, (path, extra, _) in enumerate(identities)]
+
+    derived = table.derived_paths()
+    #: per column reaching a background coefficient a formula sets, the table
+    #: rows of ``bkg_mix``'s or ``bkg_part``'s coefficients, in their order
+    bkg_formula = {c: [table._paths[q] for q in (path, *extra) if q in bkg_cols]
+                   for c, (path, extra, _) in enumerate(identities)
+                   if any(q in bkg_cols and q in derived for q in (path, *extra))}
+    #: per column a formula carries further, the rows the formula sets
+    formula_rows = {c: [table._paths[q] for q in (path, *extra) if q in derived]
+                    for c, (path, extra, _) in enumerate(identities)
+                    if any(q in derived for q in (path, *extra))}
 
     typicals = _fd_typicals(table, identities)
     hump_reach, peak_cols = _component_columns(model, table, identities)
@@ -3309,7 +3323,7 @@ def _make_jacobian(model: CompiledModel, table: ParameterTable):
                     ip, values, *(sorted(w) for w in struct_atoms[ip]))
             return struct_grads[ip]
 
-        # ∂p/∂θ at this θ, shared by the site and hump columns: C
+        # ∂p/∂θ at this θ, shared by the site, moment, background and hump columns: C
         # itself unless a derived row (a formula) sets one of their paths,
         # whose coefficient then moves with θ
         lj_now: list[sparse.csc_matrix] = []
@@ -3319,6 +3333,18 @@ def _make_jacobian(model: CompiledModel, table: ParameterTable):
                 lj_now.append(coef_c if not table.derived else table.local_jacobian(
                     np.asarray(theta_t, dtype=np.float64)).tocsc())
             return lj_now[0]
+
+        def bkg_weights(part: np.ndarray, c: int) -> tuple[np.ndarray, np.ndarray]:
+            """(design rows, ∂coefficient/∂θ_c) of the background a column moves."""
+            w = (part[:, 1] if c not in bkg_formula
+                 else get_lj()[bkg_formula[c], c].toarray().ravel())
+            return part[:, 0].astype(np.intp), w
+
+        def steep(c: int) -> bool:
+            """No finite slope at this θ in a formula the column drives, such as
+            ``sqrt(a)`` at a = 0: no closed form, so the forward difference."""
+            return c in formula_rows and not np.isfinite(
+                get_lj()[formula_rows[c], c].toarray()).all()
 
         # the site columns' ∂p/∂θ as dense vectors, one sparse read for them
         # all (a scalar index into a sparse matrix costs ~5 µs a call)
@@ -3335,10 +3361,12 @@ def _make_jacobian(model: CompiledModel, table: ParameterTable):
         site_pending: dict[int, list[tuple[int, np.ndarray | None]]] = {}
 
         for c, (path, extra, own) in enumerate(identities):
-            if bkg_mix[c] is not None:
+            if steep(c):
+                fd_cols.append(c)
+            elif bkg_mix[c] is not None:
                 # y is linear in the coefficient: ∂y/∂c_n = basis row; the
                 # penalty rows are linear too (√λ·D₂)
-                n, w = bkg_mix[c][:, 0].astype(np.intp), bkg_mix[c][:, 1]
+                n, w = bkg_weights(bkg_mix[c], c)
                 J[:n_data, c] = -sqrt_w * (w @ model.bkg_design[n])
                 if n_bkg_pen:
                     J[n_data:n_data + n_bkg_pen, c] = model.bkg_penalty[:, n] @ w
@@ -3386,7 +3414,7 @@ def _make_jacobian(model: CompiledModel, table: ParameterTable):
                 ip = int(mom.group(1))
                 col = -sqrt_w * _moment_column(
                     model, table, get_bases(), values, c, ip, [path, *extra],
-                    get_moment_grads(ip))
+                    get_moment_grads(ip), get_lj())
                 sites = _moment_angle_sites([path, *extra])
                 if sites is not None and _moment_angle_on_floor(
                         float(np.linalg.norm(col)),
@@ -3499,10 +3527,17 @@ def _make_jacobian(model: CompiledModel, table: ParameterTable):
                 h = fd_step(theta_t[c], typicals[c])
                 tp = theta_t.copy()
                 tp[c] += h
-                rp = sqrt_w * (model.y_obs - model.evaluate(table.decode(tp), intens))
+                moved = table.decode(tp)
+                rp = sqrt_w * (model.y_obs - model.evaluate(moved, intens))
                 J[:n_data, c] = (rp - r0) / h
-                if n_bkg_pen and bkg_part[c] is not None:
-                    n, w = bkg_part[c][:, 0].astype(np.intp), bkg_part[c][:, 1]
+                # a steep background-only column is ``bkg_mix``'s
+                part = bkg_part[c] if bkg_part[c] is not None else bkg_mix[c]
+                if n_bkg_pen and part is not None:
+                    n, w = bkg_weights(part, c)
+                    if not np.isfinite(w).all():          # steep: the same step's slope
+                        w = np.array([(moved[p] - values[p]) / h
+                                      for p in (identities[c][0], *identities[c][1])
+                                      if p in bkg_cols])
                     J[n_data:n_data + n_bkg_pen, c] = model.bkg_penalty[:, n] @ w
 
         if model.pawley is not None:
@@ -3596,8 +3631,11 @@ def strain_cone_inequalities(model: CompiledModel, table: ParameterTable,
     θ.  That is what makes it expressible to the bounded-LM driver
     and inexpressible to TRF.
 
-    Two cases are skipped rather than enforced, both deliberately:
+    Three cases are skipped rather than enforced, all deliberately:
 
+    * **a coefficient a formula sets** (``ParameterTable.derived_paths``), as
+      :func:`gaussian_width_inequalities` skips one: it is written after C, so
+      ``c`` would hold it at its start value while the solve moves it;
     * **no strain DOF free in this stage** — T is then identically zero, so the
       rows are a constant that the solver could never satisfy if it were
       already negative, and would silently freeze the step;
@@ -3631,7 +3669,8 @@ def strain_cone_outside(model: CompiledModel, table: ParameterTable,
 
 def _strain_cone_blocks(model: CompiledModel, table: ParameterTable
                         ) -> list["lm_mod.LinearInequality"]:
-    """Every phase's σ²(M) ≥ 0 rows that something free reaches, built
+    """Every phase's σ²(M) ≥ 0 rows that something free reaches, bar a phase
+    with a coefficient a formula sets, built
     whatever the start (:func:`strain_cone_inequalities`)."""
     from . import lm as lm_mod
 
@@ -3641,9 +3680,12 @@ def _strain_cone_blocks(model: CompiledModel, table: ParameterTable
         return []
     C, d = table.constraint_block()
     C = C.toarray()
+    derived = table.derived_paths()
     out: list[lm_mod.LinearInequality] = []
     for ip, cp in enumerate(model.phases):
         if cp.strain_monomials is None:
+            continue
+        if any(f"phases.{ip}.microstrain.{n}" in derived for n in S_NAMES):
             continue
         try:
             rows = [table._paths[f"phases.{ip}.microstrain.{n}"] for n in S_NAMES]
@@ -3670,8 +3712,9 @@ def texture_positivity_inequalities(model: CompiledModel, table: ParameterTable,
     follows the cell and a row must be a constant of the stage: a stage that
     frees the cell beside the coefficients holds P ≥ 0 to first order only,
     and ``TEXTURE_NOT_POSITIVE`` samples the answer.  Skipped as
-    :func:`strain_cone_inequalities` skips: nothing free in the direction, or
-    a start already outside.  C = 0 starts strictly inside, at P = 1.
+    :func:`strain_cone_inequalities` skips: a coefficient a formula sets,
+    nothing free in the direction, or a start already outside.  C = 0 starts
+    strictly inside, at P = 1.
     """
     from . import lm as lm_mod
 
@@ -3680,9 +3723,10 @@ def texture_positivity_inequalities(model: CompiledModel, table: ParameterTable,
     C, d = table.constraint_block()
     C = C.toarray()
     values = table.decode(x0)
+    derived = table.derived_paths()
     out: list[lm_mod.LinearInequality] = []
     for ip, cp in enumerate(model.phases):
-        if cp.tex_basis is None:
+        if cp.tex_basis is None or any(p in derived for p in cp.tex_paths):
             continue
         rows = [table._paths[p] for p in cp.tex_paths]
         cell = tuple(values[f"phases.{ip}.cell.{k}"]
@@ -4339,6 +4383,62 @@ def _free_values(table, theta: np.ndarray) -> list[float]:
     return table.free_values(theta)
 
 
+def _wants_preview(events) -> bool:
+    """Did the caller's stream ask for a preview on accepted ``eval`` events?
+
+    An attribute of the stream, never a ``fit`` argument (WP-1949): the
+    stream is what reaches the solver through every entry point, and it is
+    the one object that knows whether a callback is there to receive one.
+    """
+    return events is not None and bool(getattr(events, "preview", False))
+
+
+def _refuse_joint_preview(events) -> None:
+    """A joint fit refuses a preview rather than skipping it, so a viewer
+    waiting on one is told why none comes: its data rows are several
+    histograms', and no one grid draws them (WP-1949)."""
+    if _wants_preview(events):
+        raise ValueError(
+            "EventStream(preview=True) is not supported on a joint fit: its "
+            "residual stacks several histograms, and no one grid draws them. "
+            "Pass a stream without preview=True.")
+
+
+def _preview_builder(model: CompiledModel, table: ParameterTable):
+    """A function of (θ, r) returning one accepted ``eval``'s preview (WP-1949).
+
+    ``y_calc`` is read off the residual the driver already measured: the data
+    block leads the row layout (``model.rows``) and is ``(y_obs − y_calc)/σ``,
+    so ``y_obs − r·σ`` is the curve without a second evaluation.  ``values``
+    is every *moving* path, a decode of θ that holds the tied coordinates and
+    the cell as absolute values, so a viewer draws the atoms with no reset.
+    The grid and the path list are taken once, here, since both are frozen for
+    the stage.  The grid's key is the abscissa's own name, ``two_theta`` in
+    degrees or ``tof`` in µs on a time-of-flight bank, as a
+    ``RefinementResult`` names it.  In Le Bail mode the curve is the one the solve minimises, at
+    the intensities extracted before it (``_lebail_snapshot``); ``predict()``
+    reads the ones re-extracted after it, so the two differ by that update
+    (2.6e-4 of the maximum on the synthetic fixture, against 4.4e-6 in
+    Rietveld and 5e-20 in Pawley mode).
+    """
+    data_rows = row_layout.block(model, "data")
+    sigma = model.sigma
+    y_obs = model.y_obs
+    axis = "tof" if is_tof_model(model) else "two_theta"
+    grid = model.grid.view()
+    grid.flags.writeable = False
+    moving = table.moving_paths
+    n_table = len(table.free_paths)
+
+    def build(theta: np.ndarray, r: np.ndarray) -> dict:
+        decoded = table.decode(np.asarray(theta[:n_table], dtype=np.float64))
+        y_calc = y_obs - np.asarray(r[data_rows.start:data_rows.stop]) * sigma
+        return {axis: grid, "y_calc": y_calc,
+                "values": {p: decoded[p] for p in moving}}
+
+    return build
+
+
 def _cancel_check(cancel, stage: str):
     """A function raising :class:`RefinementCancelled` once ``cancel`` is set.
 
@@ -4372,14 +4472,17 @@ def _cancellable(residual, cancel, stage: str):
     return checked
 
 
-def _tracked(residual, tracker: _StepTracker, events, stage: str, table):
+def _tracked(residual, tracker: _StepTracker, events, stage: str, table,
+             preview=None):
     """``residual`` as the TRF path's accepted-point hook.
 
     Two jobs in a fixed order per call: emit the ``eval`` event measured
     against the incumbent, then let ``tracker`` accept.  ``table`` is what
-    :func:`_free_values` reads the event's ``values`` off.  One wrapper for
-    :func:`run_least_squares` and :func:`run_multi_least_squares`, and
-    ``__wrapped__`` lets ``inspect.unwrap`` reach the guard underneath.
+    :func:`_free_values` reads the event's ``values`` off.  ``preview`` is a
+    :func:`_preview_builder`, called on accepted evaluations only, or ``None``
+    (WP-1949).  One wrapper for :func:`run_least_squares` and
+    :func:`run_multi_least_squares`, and ``__wrapped__`` lets
+    ``inspect.unwrap`` reach the guard underneath.
     """
     counter = {"n": 0}
 
@@ -4388,13 +4491,17 @@ def _tracked(residual, tracker: _StepTracker, events, stage: str, table):
         cost = 0.5 * float(r @ r)
         if events is not None:
             counter["n"] += 1
+            accepted = bool(cost < tracker.best_cost)
             data = {"stage": stage, "n_eval": counter["n"], "cost": cost,
-                    "accepted": bool(cost < tracker.best_cost)}
+                    "accepted": accepted}
             if tracker.best is not None:
                 data["step_norm"] = float(np.linalg.norm(
                     np.asarray(theta, dtype=np.float64) - tracker.best))
             data["values"] = _free_values(table, theta)
-            events.emit("eval", **data)
+            if preview is not None and accepted:
+                events.emit("eval", preview=preview(theta, r), **data)
+            else:
+                events.emit("eval", **data)
         tracker.accept(theta, cost)
         return r
 
@@ -4404,7 +4511,7 @@ def _tracked(residual, tracker: _StepTracker, events, stage: str, table):
 
 def _lm_outcome(residual, jacobian, x0, lo, hi, *, max_nfev, ftol,
                 inequalities, events, stage: str, track=None, table=None,
-                normal_equations=None, cancel=None, shift_tol=None):
+                normal_equations=None, cancel=None, preview=None, shift_tol=None):
     """Run the bounded-LM driver, adapted to the scipy result shape.
 
     The two drivers are kept interchangeable at exactly this point: everything
@@ -4423,8 +4530,9 @@ def _lm_outcome(residual, jacobian, x0, lo, hi, *, max_nfev, ftol,
     derivative information, like scipy's finite-difference Jacobian calls, so
     they emit nothing and ``nfev`` leaves them out (WP-1953).
     ``normal_equations`` is the driver's own (:func:`.lm.minimize`), and
-    ``cancel`` is also read inside each step's bounded solve.  ``shift_tol``
-    is the driver's shift test (WP-2317), ``None`` for none.
+    ``cancel`` is also read inside each step's bounded solve.  ``preview`` is
+    :func:`_tracked`'s, fed the residual the driver hands ``on_trial``.
+    ``shift_tol`` is the driver's shift test (WP-2317), ``None`` for none.
     """
     from . import lm as lm_mod
 
@@ -4434,13 +4542,16 @@ def _lm_outcome(residual, jacobian, x0, lo, hi, *, max_nfev, ftol,
         track.accept(theta, cost)
 
     def trial_cb(theta: np.ndarray, cost: float, accepted: bool,
-                 lam: float, step_norm: float) -> None:
+                 lam: float, step_norm: float, r: np.ndarray) -> None:
         counter["n"] += 1
         data = {"stage": stage, "n_eval": counter["n"], "cost": cost,
                 "accepted": accepted, "step_norm": step_norm, "lam": lam}
         if table is not None:
             data["values"] = _free_values(table, theta)
-        events.emit("eval", **data)
+        if preview is not None and accepted:
+            events.emit("eval", preview=preview(theta, r), **data)
+        else:
+            events.emit("eval", **data)
 
     return lm_mod.minimize(residual, jacobian, x0, lo=lo, hi=hi,
                            max_nfev=max_nfev, ftol=ftol,
@@ -4829,13 +4940,29 @@ def _check_magnetic_width_compiled(model: CompiledModel,
     made — would split the draw for every plot and replay of a magnetic phase
     and cost the last two digits of a converged fit, since (a + b)·Ω and
     a·Ω + b·Ω are not the same doubles.
+
+    **A phase whose intensities are extracted never has the family**, whatever
+    was claimed, so its width reaches no row and moving it costs nothing.  Tied
+    to a Rietveld phase's width it follows a column that is live there, a legal
+    tie (issue #2512).  It is refused only where the column moves nothing else.
     """
+    unseen: dict[str, bool] = {}          # path -> the phase is Rietveld
     for path in table.moving_paths:
         m = _MAGNETIC_WIDTH_PATH.match(path)
         if m is None:
             continue
         ip = int(m.group(1))
         if ip < len(model.phases) and not model.mag_split(ip):
+            unseen[path] = model.phases[ip].mode == "rietveld"
+    if not unseen:
+        return
+    reach = table.column_reach()
+    for path, rietveld in unseen.items():
+        if not rietveld and all(
+                any(q not in unseen and not is_variable_path(q) for q in moved)
+                for moved in reach.values() if path in moved):
+            continue
+        if rietveld:
             raise ValueError(
                 f"{path} can move in this stage, but the model was compiled "
                 f"without the magnetic component's own frozen windows, so the "
@@ -4844,12 +4971,17 @@ def _check_magnetic_width_compiled(model: CompiledModel,
                 f"— compile_model(..., moving_paths=set(table.moving_paths)) "
                 f"— which is what fit() and every staged plan already pass, "
                 f"or seed the term off zero before compiling")
+        raise ValueError(
+            f"{path} can move in this stage, but its phase's intensities are "
+            f"extracted, so no magnetic component is drawn and its Jacobian "
+            f"column would be identically zero. Fix it, or tie it to the width "
+            f"of a phase refined by Rietveld")
 
 
 def _drive_single(model: CompiledModel, table: ParameterTable, residual, jacobian,
                   x0: np.ndarray, lo: np.ndarray, hi: np.ndarray, *, n_table: int,
                   n_aux: int, max_nfev: int, ftol: float, events, stage: str,
-                  tracker, backend: str, solver: str, cancel=None,
+                  tracker, backend: str, solver: str, cancel=None, preview=None,
                   shift_tol: float | None = None):
     """One driver run of :func:`run_least_squares`, either driver's result
     shape; a function of its own so that one ``try`` covers both drivers
@@ -4882,7 +5014,7 @@ def _drive_single(model: CompiledModel, table: ParameterTable, residual, jacobia
                           ftol=ftol, inequalities=ineqs, events=events, stage=stage,
                           track=tracker, table=table,
                           normal_equations=normal_equations, cancel=cancel,
-                          shift_tol=shift_tol)
+                          preview=preview, shift_tol=shift_tol)
     else:
         with lapack.scipy_trf():
             res = least_squares(residual, x0, jac=jacobian, bounds=(lo, hi), method="trf",
@@ -4952,6 +5084,10 @@ def run_least_squares(model: CompiledModel, table: ParameterTable,
     # check, so a stop requested during the test is honoured like any other
     probe = residual
     tracker = _StepTracker()
+    # what an accepted ``eval`` carries when the caller's stream asked for it
+    # (WP-1949); ``None`` leaves both drivers' emission exactly as it was
+    preview = (_preview_builder(model, table) if _wants_preview(events)
+               else None)
     if solver == "trf":
         # One wrapper, two jobs in a fixed order per call: emit the eval event
         # *measured against the incumbent*, then let the tracker accept.  scipy
@@ -4963,7 +5099,8 @@ def run_least_squares(model: CompiledModel, table: ParameterTable,
         # exceeds the radius, and rejections shrink it (WP-1113).  The LM
         # driver reports its trials through a real callback instead
         # (``_lm_outcome``), so it does not wrap the residual.
-        residual = _tracked(residual, tracker, events, stage, table)
+        residual = _tracked(residual, tracker, events, stage, table,
+                            preview=preview)
     n_table = len(table.free_paths)
     x0 = table.x0()
     lo, hi = table.bounds()
@@ -5007,7 +5144,7 @@ def run_least_squares(model: CompiledModel, table: ParameterTable,
                             n_table=n_table, n_aux=n_aux, max_nfev=max_nfev,
                             ftol=ftol, events=events, stage=stage,
                             tracker=tracker, backend=backend, solver=solver,
-                            cancel=cancel, shift_tol=shift_tol)
+                            cancel=cancel, preview=preview, shift_tol=shift_tol)
     except _NonFiniteJacobian as stop:
         return stopped("jacobian", stop.columns)
     if solver == "lm":
@@ -5495,6 +5632,7 @@ def run_multi_least_squares(models: list[CompiledModel],
     """
     if solver not in SOLVERS:
         raise ValueError(f"unknown solver {solver!r}; available: {', '.join(SOLVERS)}")
+    _refuse_joint_preview(events)   # the backstop; the fit refuses first
     lapack_start = lapack.retries()
     # dense below a size, blocked above it (WP-1325, ``blocked.choose_layout``)
     n_table = len(mtable.free_paths)
