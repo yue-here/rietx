@@ -32,7 +32,7 @@ from tests.test_watch_browser import _chromium  # noqa: E402
 
 GENERAL = ["Standard (profile only)", "Standard + structure", "Pawley whole-pattern",
            "Cell + profile, no structure"]
-LAB = ["Lab diffractometer (one pass)", "Lab: calibrate on a standard", "Lab: refine a specimen"]
+LAB = ["Lab diffractometer (one pass)", "Calibrate the instrument on a standard", "Refine a sample on a calibrated instrument"]
 SERIES = ["Series: refine each specimen"]
 MAGNETIC = ["Standard + structure + magnetic moments", "Magnetic broadening (three steps)"]
 
@@ -55,6 +55,36 @@ def _menu_rows(page) -> list[tuple[str, bool]]:
     rows = group.get_by_role("menuitemradio")
     return [(rows.nth(i).inner_text().strip(), rows.nth(i).get_attribute("aria-disabled") == "true")
             for i in range(rows.count())]
+
+
+def test_the_keyboard_starts_on_the_first_plan_however_late_the_plans_arrive(browser, tmp_path):
+    """A menu opened before the server had named the plans kept the keyboard on
+    the row under them, Save as new plan…, and Tab went on out of the menu."""
+    session = GuiSession(state_dir=tmp_path)
+    session.example_open({"name": "nac"})
+    httpd = _start(session)
+    page = browser.new_page(viewport={"width": 1440, "height": 900})
+    late = []
+    try:
+        _keep_no_edits(page)
+        page.route("**/api/plans", lambda route: late.append(route))
+        page.goto(httpd.link)
+        page.locator("section.model .tabs [role=tab]").filter(
+            has_text=re.compile(r"^Plan")).first.click()
+        page.locator("section[aria-label=plan] header button.mbtn").first.click()
+        focused = page.get_by_role("menu").locator(":focus")
+        assert focused.inner_text().strip() == "Save as new plan…"
+        page.unroute("**/api/plans")
+        for route in late:
+            route.continue_()
+        assert _menu_rows(page)[0][0] == GENERAL[0]
+        assert focused.inner_text().strip() == GENERAL[0]
+        page.keyboard.press("Tab")
+        assert focused.inner_text().strip() == GENERAL[1]
+    finally:
+        page.close()
+        httpd.shutdown()
+        session.close()
 
 
 @pytest.mark.parametrize("example, greyed", [

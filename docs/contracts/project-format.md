@@ -67,3 +67,9 @@ Yue's ruling of 2026-12-08, "Accept both": a project 1.13 or 1.14 wrote keeps
 the ``null`` it stored, ``Project.open`` rewrites nothing and reads no
 ``null`` as ``"auto"``, so such a ``magnetic_width`` project opens with the
 ``None`` it was saved with.
+
+Also in 1.8 (WP-2012), unreleased beside it: a persisted plan's stage gained
+``tie_axial_ratios``, ``false`` or ``"auto"``, and an older build's ``StageSpec``
+refuses the key.  A stored plan without the key keeps ``false``, so its
+``lines_axial`` stage holds an undeclared H/L at 0 as it did.  The ``.rxt``
+stage line takes ``tie_axial_ratios auto``.

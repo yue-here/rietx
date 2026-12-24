@@ -670,16 +670,13 @@ def test_e6_wrong_cell_applies_no_position_action(truth):
     finding here: ``reindex_or_recheck_cell`` was emitted only by the mature
     branch (``far and rwp > 0.2``), so the abstained report surfaced
     ``add_impurity_phase`` at 0.9 alone — the phantom-phase invitation a real
-    model consumed in WP-1053's pilot.  **WP-1054 is the fix of that
-    finding**, and this test now pins the fixed behaviour: the shared emitter
-    (``layer2.reindex_action``, on widespread validity failure — measured
-    here 11 of 15 misfitting regions, count fraction 0.73) emits the reindex
-    pointer on the abstained branch, top-ranked at 0.4, carrying the whole
-    position family in ``alternatives``; the impurity call is capped at 0.3
-    because every strong unmatched peak pairs with a missing calculated line
-    (32 displaced pairs measured at 0.12–0.82°).  Both are non-stage kinds
-    (``index``/``advice``), so the loop still selects nothing and stops — but
-    the hand-back now points a caller at re-indexing, not at a phantom phase.
+    model consumed in WP-1053's pilot.  WP-1054 capped the
+    impurity call at 0.3, because every strong unmatched peak pairs with a
+    missing calculated line (32 displaced pairs measured at 0.12–0.82°), and
+    put re-indexing first among its ``alternatives``.  The separate re-index
+    suggestion it added fired on right cells too, and is gone (WP-2004,
+    #2456).  The impurity call is advice, so the loop selects nothing and
+    stops, and what it hands back names the cell as the rival.
 
     Baseline (recorded, not asserted — the contrast is the point): the blunt
     ``mccusker_default`` cell stage *rescues* this start — a → 4.156604
@@ -711,12 +708,9 @@ def test_e6_wrong_cell_applies_no_position_action(truth):
             "an abstained report emitted a position action")
     assert episode.stop_reason == "no_action", episode.stop_reason
 
-    # the WP-1052 finding, fixed by WP-1054: the abstained report leads with
-    # the reindex pointer, and the loop's hand-back names it
+    # the hand-back is the capped impurity call, which names the cell first
     final = episode.final_report
-    assert _actions_in_order(final)[0] == "reindex_or_recheck_cell", (
-        _actions_in_order(final))
-    assert episode.top_blocked_nonstage() == "reindex_or_recheck_cell", (
+    assert episode.top_blocked_nonstage() == "add_impurity_phase", (
         episode.rounds[-1].blocked)
     impurity = final.action("add_impurity_phase")
     assert impurity.confidence <= IMPURITY_SHIFT_CAP, impurity

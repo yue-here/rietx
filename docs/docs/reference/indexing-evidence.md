@@ -201,4 +201,5 @@ Once a lattice is established, which reflections are systematically absent is th
 ### The way back from a refinement
 
 A refinement's report can send you here.
-When Layer 2 finds peak offsets beyond the linearisation radius across most of the misfitting regions, it suggests `reindex_or_recheck_cell`, and the move that suggestion asks for is an indexing search: pick the peaks and index the same pattern ([The fit report](report.md#layer-2)).
+An `add_impurity_phase` suggestion names `reindex_or_recheck_cell` among its alternatives, because a wrong cell also leaves peaks that no reflection explains.
+To test that reading, pick the peaks and index the same pattern ([The fit report](report.md#layer-2)).

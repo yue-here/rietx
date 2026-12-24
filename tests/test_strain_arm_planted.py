@@ -318,3 +318,87 @@ def test_a_joint_fit_answers_for_each_patterns_own_y():
     ref.fit([data, data], plan=_plan((["phases.*.scale", f"pattern.1.{Y}"], []),
                                      (["phases.*.cell.*"], [f"pattern.1.{Y}"])))
     assert [ref.report(h).strain[0].instrument_y_refined for h in range(2)] == [False, True]
+
+
+# ---------------------------------------------------------------------------
+# the step limits: each reached by a case
+# ---------------------------------------------------------------------------
+
+
+def _full_height_solves(monkeypatch, model) -> list[int]:
+    """The widths of the extraction's own solves, 2 for a shared step."""
+    widths: list[int] = []
+    real = strain_mod.lapack.lstsq
+
+    def counted(a, b, rcond=None):
+        if np.shape(a)[0] == len(model.tt):
+            widths.append(np.shape(a)[1])
+        return real(a, b, rcond=rcond)
+
+    monkeypatch.setattr(strain_mod.lapack, "lstsq", counted)
+    return widths
+
+
+def test_one_step_is_held_at_each_limit_of_the_width():
+    """Each side of ``_bounded`` on its own: up by ``_STEP_BROADEN_FWHM``
+    reaches, down by ``_STEP_NARROW_FWHM``, and never below the floor."""
+    current, reach = np.full(5, 0.2), np.full(5, 0.1)
+    floor = np.array([-1.0, -1.0, 0.18, -1.0, -1.0])
+    step = np.array([9.0, -9.0, -9.0, 0.03, -0.03])
+    want = [0.2 + 0.1 * strain_mod._STEP_BROADEN_FWHM,
+            0.2 - 0.1 * strain_mod._STEP_NARROW_FWHM, 0.18, 0.23, 0.17]
+    assert strain_mod._bounded(current, step, reach, floor) == pytest.approx(want)
+
+
+def test_without_its_trust_region_the_extraction_runs_away(monkeypatch):
+    """The issue's clearest row again, with the three step limits lifted: a
+    reflection's width runs to hundreds of times the widest planted one.  No
+    verdict is asserted there, since a diverged extraction lands anywhere."""
+    ref, _result, truth = _planted(20.0, held=False)
+    model, values = ref._model, ref._answer["values"]
+    kept = strain_mod._strain_errors(model, values, 0)[0]
+    limits = ("_STEP_BROADEN_FWHM", "_STEP_NARROW_FWHM", "_STEP_AMPLITUDE")
+    for name in limits:         # each holds a step here, so each does work
+        with monkeypatch.context() as patch:
+            patch.setattr(strain_mod, name, 1e12)
+            alone = strain_mod._strain_errors(model, values, 0)[0]
+        assert np.abs(alone).max() > 1.5 * np.abs(kept).max(), name
+    for name in limits:
+        monkeypatch.setattr(strain_mod, name, 1e12)
+    lifted = strain_mod._strain_errors(model, values, 0)[0]
+    widest = max(truth.values())
+    # over eight other noise seeds: 3 to 15 times kept, 79 to 1 055 lifted
+    assert np.abs(kept).max() < 30.0 * widest < np.abs(lifted).max()
+
+
+def test_the_shared_steps_are_capped_where_none_can_land(monkeypatch):
+    """An instrument width twice the pattern's own, and no Lorentzian width
+    to give up: every shared step asks for less than zero and is held at the
+    floor, so none lands.  The cap ends them, and more would change nothing."""
+    from tests.test_stephens import brucite
+
+    grid = np.arange(15.0, 120.0, 0.01)
+    intensity = np.zeros_like(grid)
+    for w, ppm in ((1e-4, 20.0), (4e-4, None)):      # the pattern, then the model
+        structure = rx.Structure(phases=[brucite()])
+        phase = structure.phases[0]
+        phase.scale.value = 3e-2
+        if ppm:
+            phase.microstrain = rx.StephensStrain.isotropic(ppm, phase.cell)
+            phase.microstrain.s004.value *= 4.0
+        inst = rx.Instrument.debye_scherrer(wavelength=1.5406)
+        inst.profile.w.value = w
+        data = rx.PatternData(two_theta=grid.tolist(), intensity=intensity.tolist())
+        model = compile_model(structure, inst, data, mode="rietveld")
+        table = ParameterTable(structure, inst)
+        values = table.decode(table.x0())
+        intensity = model.evaluate(values) + 40.0
+    rows = []
+    for cap in (strain_mod._SHARED_STEPS_MAX, 16):
+        monkeypatch.setattr(strain_mod, "_SHARED_STEPS_MAX", cap)
+        with monkeypatch.context() as patch:
+            widths = _full_height_solves(patch, model)
+            rows += strain_mod.analyse_strain(model, values)
+        assert widths.count(2) == cap
+    assert all(row.anisotropy is None for row in rows), rows
+    assert rows[0].r2 == pytest.approx(rows[1].r2, abs=1e-6)
