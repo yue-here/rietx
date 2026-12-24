@@ -172,6 +172,26 @@ and alert lists are in 1319's Context.
 
 ### Inherited
 
+- **2026-12-24, from the issue triage in PR #2595 (#2548, a bug): a CIF whose two H-M tags name different
+  settings is read from `_space_group_name_H-M_alt`, and nothing says so.** Checked at `0b6208092` (Windows, `[dev]`)
+  on a minimal diamond block with no operator loop and no Hall symbol. `_alt` `F d -3 m:1` beside the
+  older `_symmetry_space_group_name_H-M` `F d -3 m:2` reads as `:1`, and the swap reads as `:2`.
+  `P n m a` beside `P b n m`, `R -3 m:H` beside `R -3 m:R`, and `P n n n:1` beside `F d -3 m` each
+  read as `_alt` says, with no diagnostic. A bare `F d -3 m` beside `:2` takes the `:2`, as it should.
+  Where the file lists its operators, they decide the setting (run on diamond), so that file reads right.
+  *What is in flight:* PR #2474 (Mike's) already refuses this disagreement where the file spells
+  `_alt` with a dot, and only where no operators and no Hall symbol state the setting
+  (`_compare_symbols`). PR #2499, merged, refuses it where a missing cell value needs the group
+  (`_HM_TAGS`). The case left is the two undotted tags. Mike says a small PR follows; it extends
+  `_compare_symbols` and needs #2474 first.
+  *The fence it needs:* the issue proposes refusing any such file. A file with operators reads right
+  today, so the refusal keeps #2474's condition.
+  *Waits on Yue:* a refusal of a non-magnetic file `main` reads today is his (`docs/rulings.md`
+  § Triggers, 2026-12-22). Asked in the 2026-12-24 triage. The other form is a warning that names
+  both tags and keeps `_alt`.
+  *Practice, read 2026-12-24:* GSAS-II's CIF importer takes the older tag first and cctbx takes
+  `_alt` first. Neither compares the two, so they can read one such file in two different groups.
+
 - **2026-12-23, on PR #2474 (Mike's, open), which fixes the entry below: a file that states one item
   under both its names, with values that really differ, is refused, and the error names both.**
   *Settled by Claude, and not ruled by Yue,* who had said that day "resolve anything you're sure of,

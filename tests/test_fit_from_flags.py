@@ -151,8 +151,8 @@ def test_a_preset_name_is_checked_and_a_tighter_plan_is_refused():
     ref = _ref()
     with pytest.raises(ValueError, match="did you mean 'mccusker_default'"):
         ref.use_preset("mccusker_defualt")
-    with pytest.raises(ValueError, match=r'plan=.lab_calibrate'):
-        ref.use_preset("lab_calibrate")
+    with pytest.raises(ValueError, match=r'plan=.instrument_calibrate'):
+        ref.use_preset("instrument_calibrate")
     assert all(r.vary is None for r in ref.parameters())
 
 
@@ -269,7 +269,7 @@ def test_every_preset_a_refusal_names_can_be_used(nac, mode):
     with pytest.raises(ValueError) as err:
         _fit(_ref(), nac, mode=mode)
     named = [n for n in PLAN_PRESETS if f"'{n}'" in str(err.value)]
-    assert "mccusker_default" in named and "lab_calibrate" not in named
+    assert "mccusker_default" in named and "instrument_calibrate" not in named
     for name in named:
         _ref().use_preset(name)
 
