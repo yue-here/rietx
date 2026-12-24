@@ -8,7 +8,12 @@
  * toast) and `NO_RESULT` / `NO_PROJECT` (an empty state, not an error).
  */
 
+import type { OnScreen, Seen } from "./next/agent";
 import { refused } from "./next/inuse";
+
+/** This load of the page, so one tab closing does not withdraw what another
+ *  tab said is on screen (WP-2401). */
+const PAGE = Math.random().toString(36).slice(2);
 
 export class ApiError extends Error {
   code: string;
@@ -383,6 +388,21 @@ export const api = {
   /** `twoTheta` is the range in view, or null at full scale. */
   agentNote: (text: string, twoTheta: [number, number] | null) =>
     call("POST", "/api/agent/note", { text, ...(twoTheta ? { two_theta: twoTheta } : {}) }),
+  /** What is on screen, for an agent asked about "this peak" (WP-2401): null
+   *  as the page closes, so a `keepalive` request, which outlives the page.
+   *  `withhold` keeps what this view has chosen from the agent. Answers what an
+   *  agent reads now, or null where the server took no view. */
+  agentView: async (project: string, view: OnScreen | null, withhold = false): Promise<Seen | null> => {
+    try {
+      const response = await fetch("/api/agent/view", {
+        method: "POST", keepalive: true, headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ project, page: PAGE, view, withhold }),
+      });
+      return response.ok ? (await response.json()).view : null;
+    } catch {
+      return null; // the server is closing
+    }
+  },
   /** The fit running in the agent's copy; `since` is the curve the page holds. */
   agentLive: (since: number | null) =>
     call("GET", `/api/agent/live${since == null ? "" : `?since=${since}`}`),
