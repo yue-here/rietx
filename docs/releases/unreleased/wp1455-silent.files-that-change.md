@@ -1,0 +1,3 @@
+- **Three more TOPAS slots refuse an equation rietx cannot evaluate** (WP-1455).
+  An emission line's `la` or `lo` written `= If(k > 1, 2, 3);`, with no `: 0` after it, read as absent. An absent `la` on the stronger line of a doublet made the other line's wavelength the reference in `TopasModel.wavelength`, so a pattern built from that number had every d-spacing wrong. The read now raises `TopasInpError` with the line and the reason. A `str` block with no `phase_name` or `space_group` keeps such a cell edge, alone or in a cell macro, and `to_structure` refuses to leave the block out.
+  Write the value in place of the equation, or give the block its name and space group.

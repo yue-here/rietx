@@ -5160,12 +5160,6 @@ def test_a_request_the_reader_cannot_answer_refuses(tmp_path, slot, equation, wh
     assert f"Its equation '= {equation};: 0' does not resolve: " in msg
     assert why in msg and msg.endswith(_ZERO_IS_NO_VALUE + " " + _REMEDY)
     plain = _with_equation(slots, equation, "")
-    if slot in ("la", "lo"):
-        # these two are read as absent with nothing after the equation, and said
-        model, said = _said(tmp_path, "prm k 1.7", **plain)
-        assert model.wavelength in (None, 1.5)
-        assert f"states {slot} and no number" in said[0].message and len(said) == 1
-        return
     with pytest.raises(TopasInpError) as bare:
         _said(tmp_path, "prm k 1.7", **plain)
     assert str(bare.value) == msg.replace(_ZERO_IS_NO_VALUE, "").replace(";: 0", ";")
@@ -5193,15 +5187,17 @@ def test_a_request_behind_a_parameter_refuses_where_it_is_used(tmp_path, equatio
 @pytest.mark.parametrize("through", [False, True])
 def test_a_request_behind_a_parameter_is_never_read_as_absent(
         tmp_path, keyword, cell, through):
-    """At any depth. With nothing after the equation it is absent, and said."""
+    """At any depth, and with nothing after the equation as with ``: 0``: an
+    absent ``la`` made the other line's wavelength the reference."""
     prms = "prm k 1.7\nprm p = If(k > 1, 0.9, 0.8);: 0"
     if through:
         prms = prms.replace("prm p", "prm r") + "\nprm p = r;"
     with pytest.raises(TopasInpError, match=f"cannot read {keyword} from line") as err:
         _said(tmp_path, prms, cell=cell)
     assert str(err.value).endswith(_ZERO_IS_NO_VALUE + " " + _REMEDY)
-    _, (d,) = _said(tmp_path, prms.replace(": 0", ""), cell=cell)
-    assert f"states {keyword} and no number" in d.message
+    with pytest.raises(TopasInpError, match=f"cannot read {keyword} from line") as err:
+        _said(tmp_path, prms.replace(": 0", ""), cell=cell)
+    assert "it calls If" in str(err.value) and _ZERO_IS_NO_VALUE not in str(err.value)
 
 
 @pytest.mark.parametrize("prm, equation", [
@@ -5262,7 +5258,8 @@ def test_a_reason_walks_each_declaration_once(tmp_path):
 
 
 @pytest.mark.parametrize("prm, edge", [
-    ("", "= If(k > 1, 4, 5);: 0"), ("prm p = If(k > 1, 4, 5);: 0\n", "= p;")])
+    ("", "= If(k > 1, 4, 5);: 0"), ("prm p = If(k > 1, 4, 5);: 0\n", "= p;"),
+    ("", "= If(k > 1, 4, 5);"), ("prm p = If(k > 1, 4, 5);\n", "= p;")])
 def test_a_skipped_block_keeps_the_edge_it_states(tmp_path, prm, edge):
     """A block with no ``space_group`` is not read as a phase, so its equation
     refuses nothing. The edge is still listed: a block that states a cell is one
@@ -5273,6 +5270,18 @@ def test_a_skipped_block_keeps_the_edge_it_states(tmp_path, prm, edge):
     model = read_topas_inp(_inp(tmp_path, "skipped.inp", text))
     (block,) = model.skipped_blocks
     assert block.cell == {"a": None} and "carrying a cell (a)" in str(block)
+    with pytest.raises(TopasInpError, match="carrying a cell"):
+        to_structure(model)
+
+
+@pytest.mark.parametrize("macro", ["Cubic(= If(k > 1, 4, 5);)",
+                                   "Tetragonal(4.1, @ = If(k > 1, 4, 5);: 0)"])
+def test_a_skipped_block_keeps_the_cell_its_macro_states(tmp_path, macro):
+    text = ("prm k 1.7\n" + _EQ_PHASE.format(cell="a 3.9", a="", b="", ox="0", occ="1")
+            + f'str\n  phase_name "Q"\n  {macro}\n')
+    model = read_topas_inp(_inp(tmp_path, "skipped.inp", text))
+    (block,) = model.skipped_blocks
+    assert block.cell == dict.fromkeys("abc")
     with pytest.raises(TopasInpError, match="carrying a cell"):
         to_structure(model)
 

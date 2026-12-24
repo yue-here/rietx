@@ -3418,11 +3418,10 @@ def _stated_text(keyword: str, value: str, text: str, mask: str):
 
 
 def _no_value(keyword: str, line: str, read_as: str) -> str:
-    """What ``TOPAS_VALUE_UNSETTLED`` says of a ``keyword`` stated with no number
-    this reader can find."""
+    """What ``TOPAS_VALUE_UNSETTLED`` says of a ``keyword`` that states no number
+    and no complete equation."""
     return (f"`{line}` states {keyword} and no number this reader can find, as "
-            f"with a macro it does not expand, an equation it cannot evaluate "
-            f"or one with no `;`, so "
+            f"with a macro it does not expand or an equation with no `;`, so "
             f"{keyword} was read as {read_as}")
 
 
@@ -3450,10 +3449,10 @@ def _emission_lines(active: str, masked: str,
     archive files** state an emission profile and came back with no wavelength
     at all.
 
-    An ``la`` or ``lo`` with no value and an unanswered ``: 0`` behind it refuses,
-    through ``refuse(keyword, read, line)``. Any other with no value is absent and
-    said, through ``say``: an absent ``la`` makes the other line of a doublet the
-    reference (WP-1455).
+    An ``la`` or ``lo`` that is an equation with no value here refuses, through
+    ``refuse(keyword, read, line)``: read as absent, an ``la`` made the other
+    line of a doublet the reference and moved every d-spacing (WP-1455). One that
+    states neither a number nor an equation is absent and said, through ``say``.
     """
     starts = [m.start() for m in re.finditer(r"\bla\b", masked)]
     lines = []
@@ -3469,7 +3468,7 @@ def _emission_lines(active: str, masked: str,
             if read is not None and read.value is not None:
                 continue
             line = _line_at(active, start + at)
-            if _rests_on_request(read, symbols):
+            if read is not None:
                 refuse(keyword, read, line)
             say(_no_value(keyword, line, "absent"))
         lines.append(TopasEmissionLine(
@@ -3857,15 +3856,23 @@ def _cell_reads(chunk: str, mask: str, symbols: dict[str, float]
                 ) -> dict[str, float | None]:
     """``{key: value}`` for the cell keys ``chunk`` states, raising nothing, for
     recording what a :class:`SkippedBlock` carried. ``mask`` is the chunk's cell
-    mask. A key with no value and an unanswered ``: 0`` behind it is kept as None:
-    a block that states a cell is one :func:`to_structure` refuses to drop, and
-    that does not turn on whether TOPAS has been run."""
+    mask. A key whose equation this reader cannot evaluate is kept as None: a
+    block that states a cell is one :func:`to_structure` refuses to drop, and
+    that does not turn on whether the equation read (WP-1455). So is
+    every edge of a cell macro that holds such an equation."""
     out: dict[str, float | None] = {}
     for key in _CELL_KEYS:
-        read = _read(key, chunk, symbols, out, mask=mask)
-        if read is not None and (read.value is not None
-                                 or _rests_on_request(read, symbols)):
+        if (read := _read(key, chunk, symbols, out, mask=mask)) is not None:
             out[key] = read.value
+    if "a" not in out:
+        located = _outside_equations(chunk)
+        for name, macro in _CELL_MACROS.items():
+            if m := re.search(rf"\b{name}_?\(([^)]*)\)", located):
+                reads = [_read_tail(chunk[m.start(1) + eq.start():m.end(1)], symbols)
+                         for eq in re.finditer("=", m[1])]
+                if any(read and read.value is None for read in reads):
+                    out.update({k: None for slot in macro.slots for k in slot
+                                if k not in out})
     return out
 
 
@@ -3910,8 +3917,8 @@ def read_topas_inp(path: str | Path, *,
     ``existing_prm`` changes in a way this reader could not follow, or from one
     the file gives several values, appends one ``TOPAS_VALUE_UNSETTLED`` quoting
     the statement. So does a ``weight_percent`` or a cell limit whose equation
-    this reader cannot evaluate, an emission line with no value, and a scale or
-    occupancy that holds neither a number nor a complete equation; each is read as absent. All of this
+    this reader cannot evaluate, and a scale, occupancy or emission line that
+    holds neither a number nor a complete equation; each is read as absent. All of this
     happens whether or not a list is passed — the model is the same — so
     ``diagnostics`` makes it *visible*, it does not change what is built.
 
