@@ -353,7 +353,7 @@ The stage spans do not add up to it, because a stage report or a recompile betwe
 A fit run with `stage_reports=True` adds `s of it stage reports` to its line, read from the `stage_report_seconds` key of `fit_end`.
 
 A structure solution's log has no fit in it.
-Its line counts solves, units and heartbeats instead, `solve_end`'s status beside each ended solve, and its table lists one row per unit: a race round, a seed, a control seed, or a group's consensus.
+Its line counts solves, units and heartbeats instead, `solve_end`'s status beside each ended solve, and its table lists one row per unit: a race round, a seed, a control seed, a `score` unit (a placement with no free parameter, scored once with no search), or a group's consensus.
 A unit evaluates no least-squares residual and ends on no termination criterion, so the table has no `evals` column and no `termination` line follows it.
 
 ```text

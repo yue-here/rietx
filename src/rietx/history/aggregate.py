@@ -33,10 +33,11 @@ of it.  The stage reports' own share is counted, because ``fit_end`` carries
 
 **A structure solution is not a fit** (WP-1997).  It opens with ``solve_start``
 and closes with ``solve_end``, and its units (race rounds, seeds, control seeds,
-a consensus per group) ride ``stage_start``/``stage_end``.  A run with a solve
-and no fit prints its solves, its units and its ``solve_step`` heartbeats where
-a fit's run prints fits, stages and evaluations, so its line never reads
-``fits 0``.
+``score`` units, a consensus per group) ride ``stage_start``/``stage_end``.  A
+``score`` unit is a placement with no free parameter, scored once with no
+search.  A run with a solve and no fit prints its solves, its units and its
+``solve_step`` heartbeats where a fit's run prints fits, stages and
+evaluations, so its line never reads ``fits 0``.
 """
 
 from __future__ import annotations
