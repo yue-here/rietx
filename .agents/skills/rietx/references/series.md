@@ -3,7 +3,7 @@
 Load it for an in-situ ramp or a parametric sweep, or for several patterns in one
 joint fit.
 
-*A reference file of the `rietx` skill. The body it belongs to is [`SKILL.md`](../SKILL.md); section numbers are the ones the body cites.*
+*A reference file of the `rietx` skill. The body it belongs to is [`SKILL.md`](../SKILL.md); section numbers are the ones the body cites. The signatures are in [`api-series.md`](api-series.md).*
 
 An in-situ ramp or a parametric sweep is
 `rx.SequentialRefinement` / `rx.refine_sequential`: N separate refinements,
@@ -20,7 +20,7 @@ a_of_T = series.trajectory("phases.0.cell.a")     # x, value, stderr
 ```
 
 `series_sample_refine` frees no instrument path but background and displacement: calibrate
-first (`lab_calibrate`).  Uncalibrated or moved setup: `plan="mccusker_default"`.
+first (`instrument_calibrate`).  Uncalibrated or moved setup: `plan="mccusker_default"`.
 
 `to_table`/`write_csv` take the **derived** paths too, resolved the same way
 the plots are: `paths=["qpa.Rutile"]` exports the weight-fraction curve and

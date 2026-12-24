@@ -26,7 +26,14 @@ import re
 from collections.abc import Sequence
 from typing import Any, ClassVar, Literal
 
-from pydantic import Field, ValidationInfo, field_validator, model_validator
+from pydantic import (
+    Field,
+    PrivateAttr,
+    ValidationInfo,
+    field_serializer,
+    field_validator,
+    model_validator,
+)
 
 from .common import (
     SCHEMA_VERSION,
@@ -515,7 +522,10 @@ class Moment(_InheritsDeclaredDefaults):
     ``ion`` is the magnetic form-factor key — ``"Cr3+"``, ``"Ho3+"`` — and is
     **not** ``Atom.species``: the nuclear scattering length is keyed by
     nuclide and the form factor by oxidation state, and an ion the table does
-    not carry is refused by name rather than mapped to a neighbour.  ``g`` is
+    not carry is refused by name rather than mapped to a neighbour.  A bare
+    element (``"Fe"``) is refused too, naming the ions to choose from, since
+    the moment depends on the oxidation state; ``"Fe0"`` is the neutral
+    atom.  ``g`` is
     the Landé factor; ``None`` means the spin-only 2 for a 3d/4d ion and is
     **refused** for a 4f/5f one, where the ⟨j₂⟩ term does not vanish
     (``crystallography.magnetic.form_factor``).
@@ -681,10 +691,10 @@ class BondRestraint(Base):
 
 
 class AngleRestraint(Base):
-    """A soft restraint on the i–j–k bond angle (vertex = the **middle** atom
-    ``atom_j``), contributing √weight·(angle − ``target_deg``)/sigma degrees.
+    """A soft restraint on the i–j–k bond angle, its vertex the middle atom.
 
-    The angle is formed by u = x_i' − x_j and v = x_k' − x_j, where x_i' and
+    The vertex is ``atom_j``, and the row contributes
+    √weight·(angle − ``target_deg``)/sigma degrees.  The angle is formed by u = x_i' − x_j and v = x_k' − x_j, where x_i' and
     x_k' are the (optionally symmetry-imaged) neighbour positions and x_j the
     vertex atom, taken at its base position.  Each neighbour carries its own
     PBC selection (``op_index_i``/``translation_i`` and
@@ -717,6 +727,70 @@ class ValueRestraint(Base):
     target: float
     sigma: float = Field(gt=0.0)
     weight: float = Field(default=1.0, ge=0.0)
+
+
+#: An occupancy path, the only kind a ``LinearRestraint`` records a value of.
+_OCC_PATH = re.compile(r"^phases\.\d+\.atoms\.\d+\.occ$")
+
+
+class LinearRestraint(Base):
+    """A cross-phase sum restraint.
+
+    A soft restraint on a linear sum of parameters, which may span phases
+    (WP-1942).  It contributes one residual row √weight·(Σₖ cₖ·pₖ − target)/sigma, kept in
+    the covariance and out of Rwp, Durbin-Watson and Bérar-Lelann like every
+    soft restraint (Waser, 1963, *Acta Cryst.* 16, 1091), and weighted by the
+    stage's c_w.  It is :class:`ValueRestraint`'s row generalised from one
+    path to (path, coefficient) pairs, the form ``TieSpec.terms`` stores.
+
+    It lives on :attr:`Structure.restraints`, never on a phase: a row over
+    several phases has no single owner, and in one phase's list it would
+    dangle when phases are removed, reordered or copied (issue #212).  A path
+    is any dot-path in the model tree a fit's table holds, including another
+    phase's, a ``vars.<name>`` or an instrument parameter.
+
+    ``label`` names the row in the report, for a reader; nothing reads it.
+    ``occupancies`` maps each occupancy path the coefficients were computed
+    from to its value then
+    (:func:`rietx.model.restraints.elemental_ratio_restraint` fills it).  The
+    coefficients are frozen at declaration, so a fit whose occupancies have
+    moved from these values (in any stage, or carried in from a previous
+    pattern) was held to a stale row, and reports so
+    (``LINEAR_RESTRAINT_STALE``) rather than staying silent.
+    """
+
+    terms: list[tuple[str, float]] = Field(min_length=1)
+    target: float = 0.0
+    sigma: float = Field(gt=0.0)
+    weight: float = Field(default=1.0, ge=0.0)
+    label: str | None = None
+    occupancies: dict[str, float] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def _terms_are_a_row(self) -> "LinearRestraint":
+        """Refuse a repeated path, a non-finite coefficient or an all-zero row.
+
+        A repeated path is one term written twice, which a reader would add
+        and a writer could mean either way; a row of zeros restrains nothing
+        and has no honest deviation.
+        """
+        paths = [p for p, _ in self.terms]
+        if len(set(paths)) != len(paths):
+            raise ValueError(f"a linear restraint names a path twice: {paths}")
+        if any(any(ch in p for ch in "*?[") for p in paths):
+            raise ValueError(
+                f"a linear restraint names entries, not globs: {paths}")
+        if not all(math.isfinite(c) for _, c in self.terms):
+            raise ValueError("a linear restraint's coefficients must be finite")
+        if not any(c != 0.0 for _, c in self.terms):
+            raise ValueError("a linear restraint needs a nonzero coefficient")
+        if not math.isfinite(self.target):
+            raise ValueError("a linear restraint's target must be finite")
+        if any(not _OCC_PATH.match(p) for p in self.occupancies):
+            raise ValueError(
+                f"occupancies keys are occupancy paths (phases.i.atoms.j.occ): "
+                f"{sorted(self.occupancies)}")
+        return self
 
 
 #: How far (Å) a body atom's stored coordinates may sit from where its body
@@ -1171,9 +1245,9 @@ class PlanarityRestraint(Base):
 
 
 class TorsionRestraint(Base):
-    """A soft restraint on the torsion angle of four atoms A–B–C–D (WP-1815).
+    """A soft restraint on the torsion angle of four atoms A–B–C–D.
 
-    One residual row √weight·Δ/sigma, where Δ is the **circular difference**
+    WP-1815.  One residual row √weight·Δ/sigma, where Δ is the **circular difference**
     of the torsion from ``target_deg``, wrapped into (−180°, 180°], so a
     target of 180° is as smooth as any other: the row does not see the branch
     cut of the angle itself, only the one opposite the target.  The angle is
@@ -1233,9 +1307,10 @@ Restraint = (BondRestraint | AngleRestraint | ValueRestraint | TetherRestraint
 
 
 class MagneticParent(Base):
-    """The parent a magnetic phase is stated against: magCIF's
-    ``_parent_space_group`` and ``_parent_propagation_vector`` categories
-    (``cif_mag.dic``), one record (WP-1918 I-b, decided 2026-11-01).
+    """The parent a magnetic phase is stated against, as magCIF records it.
+
+    magCIF's ``_parent_space_group`` and ``_parent_propagation_vector``
+    categories (``cif_mag.dic``), one record (WP-1918 I-b, decided 2026-11-01).
 
     Every field is **as stated** and a record of provenance: nothing here
     builds a group, a cell or a reflection.  ``space_group`` is
@@ -1370,21 +1445,45 @@ class MagneticSymmetry(Base):
         database's own metadata attached, which is the input a user who has a
         *number* rather than a magCIF actually has.  Anything else is passed
         through to normal validation.
+
+        The operators are in spglib's default database setting.  ``setting``
+        is the identity transform where that is the published reference
+        setting, and ``None`` for the 218 groups served in origin choice 1
+        where the published tables have choice 2.  Nine orthorhombic groups,
+        served with two axes exchanged against the published setting, are
+        **refused** by number: a moment typed on the crystal axes is a
+        different structure in the two, and a number does not say which is
+        meant.  The text names both and the operator list that states each
+        (``crystallography.magnetic.operators._number_with_two_settings``).
+        ``magnetic_group`` there names both classes and ``database_settings``
+        lists the settings on offer.
         """
         if isinstance(value, (int, str)) and not isinstance(value, bool):
-            from ..crystallography.magnetic.operators import magnetic_group
+            from ..crystallography.magnetic.operators import (
+                _number_with_two_settings,
+                _transform_to_reference_setting,
+                magnetic_group,
+            )
 
             group = magnetic_group(value)
+            # nine groups come out of the database with two axes exchanged
+            # against the published setting, and a number does not say which
+            # of the two a moment was typed in: refused, naming both
+            if (refusal := _number_with_two_settings(group, value)) is not None:
+                raise ValueError(refusal)
             ops, cent = group.xyz_strings()
             # ``setting`` is magCIF's transform_BNS_Pp_abc, current -> BNS
-            # standard, and a number resolves to the database's BNS standard
-            # setting (``hall_number=0``), so it is the identity.  The
+            # reference, and a number resolves to the database's default
+            # setting (``hall_number=0``).  That is the reference setting for
+            # most groups, so the transform is the identity; where it is not,
+            # no transform was computed and none is stated (``None``).  The
             # database's own prose (``group.setting``) is not a transform and
             # was written into that tag verbatim until #610.
             return {
                 "operations": list(ops), "centerings": list(cent),
                 "bns_number": group.bns_number, "og_number": group.og_number,
-                "uni_number": group.uni_number, "setting": "a,b,c;0,0,0",
+                "uni_number": group.uni_number,
+                "setting": _transform_to_reference_setting(group.uni_number),
             }
         return value
 
@@ -1840,6 +1939,11 @@ class Phase(_InheritsDeclaredDefaults):
     lor_strain: Parameter = Field(
         default_factory=lambda: Parameter(value=0.0, min=0.0, unit="deg")
     )
+    # A certified standard's stated size (``crystallography.standards.OwnWidth``),
+    # which ``with_own_width`` there writes as ``lor_size`` once a wavelength is
+    # known.  Private, so no document stores it: a dump made before that warns
+    # (``Structure._dump_phases``).  ``None`` on every other phase.
+    _own_width: Any = PrivateAttr(default=None)
     # WP-1343.  The **magnetic** component's own extra Lorentzian broadening,
     # in the same deg-2θ units and under the same two laws as the pair above:
     # ``magnetic_lor_size`` as 1/cosθ (Scherrer, with the magnetic coherence
@@ -2270,7 +2374,7 @@ class Phase(_InheritsDeclaredDefaults):
         return self
 
     @model_validator(mode="after")
-    def _moments_are_stateable(self) -> "Phase":
+    def _moments_are_stateable(self, info: ValidationInfo) -> "Phase":
         """Refuse a moment the stated magnetic symmetry cannot carry.
 
         Five refusals, all of them arithmetic on what this object already
@@ -2296,8 +2400,14 @@ class Phase(_InheritsDeclaredDefaults):
            column vanishes there and the parameter is dead — the same trap
            :meth:`StephensStrain` refuses for the all-zero S block, and the
            same fix: start from a physical estimate.
-        5. An ``ion`` the form-factor table does not carry, or a 4f/5f ion
-           with no ``g``.
+        5. An ``ion`` the form-factor table does not carry, a bare element
+           (``"Fe"``), or a 4f/5f ion with no ``g``.  A stored document opens
+           with a bare ion anyway (:data:`~rietx.schemas.common.STORED_DOCUMENT`):
+           1.14.0 read ``"Fe"`` as the commonest ICSD ion and saved it as
+           written, and an old file always opens.  No ion is picked for it:
+           ``RefinementTree.load`` names each such site as
+           ``HISTORY_MOMENT_ION_UNSTATED``, and :meth:`_refuse_unstated_moment_ions`
+           refuses the next fit, and every other ``Refinement.edit``, until the ion is stated.
         """
         moments = [(j, a) for j, a in enumerate(self.atoms) if a.moment is not None]
         if not moments:
@@ -2311,7 +2421,7 @@ class Phase(_InheritsDeclaredDefaults):
                 f"is the operator list that says which directions the site "
                 f"allows and how the moment propagates over the orbit. State "
                 f"it as the magCIF operator loop, or as a UNI/BNS/OG number")
-        from ..crystallography.magnetic.form_factor import j0, resolve_g
+        from ..crystallography.magnetic.form_factor import is_stored_bare, j0, resolve_g
         from ..crystallography.magnetic.operators import in_span
 
         group = self.magnetic_symmetry.group()
@@ -2344,16 +2454,20 @@ class Phase(_InheritsDeclaredDefaults):
                     f"proportional to m², so its Jacobian column vanishes at "
                     f"the origin and the parameter cannot move — seed a "
                     f"physical estimate (1-5 μ_B for a 3d ion) instead")
+            if is_stored_bare(atom.moment.ion) and reading_stored_document(info):
+                continue
             try:
                 # existence only; j0 searches both stored forms.  A bare
-                # label is read as its census ion here too, and one whose
-                # census ion has no moment or no row is refused (#1806 ruling)
+                # label is refused here, naming the ions to state (the
+                # 2026-12-20 ruling, reversing #1806)
                 j0(atom.moment.ion, 0.0)
             except (KeyError, ValueError) as exc:
                 # pydantic wraps a ValueError into its own report and lets a
                 # KeyError through raw, which would reach a caller as an
                 # unhandled exception with no path in it
-                raise ValueError(f"{where}: {exc.args[0]}") from exc
+                hint = (" Set it in `Atom.moment.ion` (not `Atom.species`)."
+                        if is_stored_bare(atom.moment.ion) else "")
+                raise ValueError(f"{where}: {exc.args[0]}{hint}") from exc
             try:
                 resolve_g(atom.moment.ion, atom.moment.g)
             except ValueError as exc:
@@ -2363,7 +2477,12 @@ class Phase(_InheritsDeclaredDefaults):
     @model_validator(mode="after")
     def _nonempty(self) -> "Phase":
         if not self.atoms:
-            raise ValueError(f"phase {self.name!r} has no atoms")
+            raise ValueError(
+                f"phase {self.name!r} has no atoms. For a Pawley or Le Bail fit "
+                "of a cell with no structure, "
+                "rietx.schemas.structure.lebail_scaffold(space_group, (a, b, c, "
+                "alpha, beta, gamma)) builds the Structure: it holds one "
+                "placeholder atom, which those fits keep fixed")
         return self
 
     @model_validator(mode="after")
@@ -2498,6 +2617,8 @@ class Phase(_InheritsDeclaredDefaults):
 
 #: A ``ValueRestraint`` path on an atom: its phase and atom index.
 _VALUE_ATOM_PATH = re.compile(r"^phases\.(\d+)\.atoms\.(\d+)(?=\.|$)")
+#: A path on a phase: its index.
+_LINEAR_PHASE_PATH = re.compile(r"^phases\.(\d+)(?=\.|$)")
 
 
 class Structure(Base):
@@ -2528,6 +2649,16 @@ class Structure(Base):
     """
 
     phases: list[Phase]
+
+    @field_serializer("phases", mode="wrap")
+    def _dump_phases(self, phases, handler):
+        """The phases as stored, warning where a standard's size is not yet on them."""
+        if any(getattr(p, "_own_width", None) is not None for p in phases):
+            from ..crystallography.standards import warn_unwritten_width
+
+            warn_unwritten_width(phases)
+        return handler(phases)
+
     #: The schema this model's refine settings were written under (WP-2341,
     #: D3).  A stored model without one, or older than
     #: :data:`~rietx.schemas.common.VARY_SETTING_SINCE`, has every ``vary``
@@ -2539,6 +2670,46 @@ class Structure(Base):
     def _flags_before_the_setting(cls, data: Any) -> Any:
         """Read an unstamped or older model's flags as ``None`` (WP-2341, D3)."""
         return stamp_model(data)
+
+    #: Soft restraints on a linear sum of parameters across phases (WP-1942);
+    #: a row inside one phase stays in that phase's ``restraints``.
+    restraints: list[LinearRestraint] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _linear_rows_name_phases_it_has(self) -> "Structure":
+        """Every phase a :class:`LinearRestraint` names is one of ``phases``.
+
+        A new kind, so construction checks it: no stored document predates
+        it.  The atom half is :meth:`_check_atom_references`'s, run at an
+        edit, for the reason :meth:`Phase._check_restraint_indices` gives.
+        """
+        n = len(self.phases)
+        for k, r in enumerate(self.restraints):
+            for path, _ in r.terms:
+                m = _LINEAR_PHASE_PATH.match(path)
+                if m is not None and int(m.group(1)) >= n:
+                    raise ValueError(
+                        f"linear restraint {k} names {path}, but the structure "
+                        f"has {n} phase(s)")
+            for path in r.occupancies:
+                if int(_LINEAR_PHASE_PATH.match(path).group(1)) >= n:
+                    raise ValueError(
+                        f"linear restraint {k} names {path}, but the structure "
+                        f"has {n} phase(s)")
+        return self
+
+    def _linear_restraints_name_atoms_it_has(self) -> None:
+        """A :class:`LinearRestraint` term on an atom names an atom this structure has."""
+        for k, r in enumerate(self.restraints):
+            for path in [*(p for p, _ in r.terms), *r.occupancies]:
+                m = _VALUE_ATOM_PATH.match(path)
+                if m is None:
+                    continue
+                ip, j = int(m.group(1)), int(m.group(2))
+                if not (ip < len(self.phases) and j < len(self.phases[ip].atoms)):
+                    raise ValueError(
+                        f"linear restraint {k} references {path}, but the "
+                        f"structure has no such atom")
 
     @model_validator(mode="after")
     def _value_restraints_valid(self, info: ValidationInfo) -> "Structure":
@@ -2567,6 +2738,47 @@ class Structure(Base):
                         f"phase {phase.name!r} restraint references {r.path}, but "
                         f"the structure has no such atom")
 
+    def _unstated_moment_ions(self) -> list[tuple[int, int, str, str]]:
+        """``(phase, atom, label, ion)`` for every moment whose ion is a bare element.
+
+        A bare ``"Fe"`` states no oxidation state, and a new ``Moment`` refuses
+        it (the 2026-12-20 ruling, reversing the most-common-ion reading of
+        1.14.0).  A stored document written by 1.14.0 can hold one: it opens
+        (:data:`~rietx.schemas.common.STORED_DOCUMENT`) and this lists it.
+        """
+        from ..crystallography.magnetic.form_factor import is_stored_bare
+
+        return [(ip, j, a.label, a.moment.ion)
+                for ip, phase in enumerate(self.phases)
+                for j, a in enumerate(phase.atoms)
+                if a.moment is not None and is_stored_bare(a.moment.ion)]
+
+    def _refuse_unstated_moment_ions(self) -> None:
+        """Raise ``ValueError`` naming each moment site whose ion is a bare element.
+
+        Run before a fit or an edit takes the structure, so a stored 1.14.0
+        project that opened with a bare ion is refused where its moment would
+        be computed, and the refusal says which site and what states the ion.
+        No ion is picked for the caller.
+        """
+        from ..crystallography.magnetic.form_factor import bare_label_error
+
+        sites = self._unstated_moment_ions()
+        if not sites:
+            return
+        lines = []
+        for ip, j, label, ion in sites:
+            offered = bare_label_error(ion).args[0].rstrip(".")
+            lines.append(f"phases[{ip}].atoms[{j}] ({label!r}): {offered}")
+        raise ValueError(
+            f"{len(sites)} moment site{'s' if len(sites) != 1 else ''} state"
+            f"{'' if len(sites) != 1 else 's'} the ion as a bare element, which "
+            "this release refuses (a project saved by 1.14.0 can hold one). "
+            + "; ".join(lines) + ". State it in `Atom.moment.ion` of the "
+            "structure: on a Refinement, set it on a copy and apply that with "
+            "`Refinement.edit(structure=copy)`; on a call that takes a structure "
+            "(a series or a joint fit), pass the corrected copy")
+
     def _check_atom_references(self) -> None:
         """:meth:`Phase._check_atom_references` on every phase, then the value paths.
 
@@ -2576,6 +2788,8 @@ class Structure(Base):
         for phase in self.phases:
             phase._check_atom_references()
         self._value_restraints_name_atoms_it_has()
+        self._linear_restraints_name_atoms_it_has()
+        self._linear_rows_name_phases_it_has()
 
     @classmethod
     def from_cif(cls, path: str | os.PathLike[str], *, phase_name: str | None = None,
@@ -2605,6 +2819,40 @@ class Structure(Base):
                                   nuclear_group=nuclear_group,
                                   diagnostics=diagnostics)
 
+    @classmethod
+    def from_standard(cls, name: str, *, own_width: bool = True) -> "Structure":
+        """A certified standard as a one-phase structure, its cell fixed.
+
+        ``name`` is the certificate's own, such as ``"SRM 640c"`` (silicon) or
+        ``"SRM 660c"`` (LaB6); ``capabilities().standards`` lists them with
+        each certified cell, its uncertainty and the certificate read.  An
+        unknown name is refused with the list, and so is ``"SRM 674b"``, a set
+        of four powders: name one, ``"SRM 674b CeO2"``.
+
+        Every length and angle is fixed at the certified value for 22.5 °C, so
+        no plan refines it.  Nothing corrects it for the scan's temperature.
+
+        The crystallite size and strain the certificate states are fixed too,
+        so a calibration does not give the standard's own width to the
+        instrument, and the result names them (``STANDARD_WIDTH_HELD``).
+        ``lor_strain`` is set here.  ``lor_size`` depends on the wavelength and
+        is set when the structure meets an instrument, in
+        :class:`~rietx.Refinement` or :class:`~rietx.JointRefinement`; a copy
+        dumped before then loses it, with a warning.  NIST gives both as
+        information values, without an uncertainty for the size.
+        ``own_width=False`` leaves both at zero and to the plan, as for any
+        other structure.  So do SRM 640g and 676a, whose certificates state
+        neither, and SRM 674b: its certificate gives crystallite sizes that its
+        own line list contradicts, so they are quoted in
+        ``capabilities().standards`` and not applied.
+
+        The displacement parameters start at the package's default and refine.
+        For a standard of your own, build a :class:`Structure` and fix its cell.
+        """
+        from ..crystallography.standards import structure_from_standard
+
+        return structure_from_standard(name, own_width=own_width)
+
     def to_cif(self, path: str | os.PathLike[str]) -> None:
         """Write each phase as a CIF block: the crystal, and nothing about the specimen.
 
@@ -2613,6 +2861,14 @@ class Structure(Base):
         sample-broadening, extinction and preferred-orientation fields
         (``lor_size``, ``magnetic_lor_strain``, ``extinction`` …) are not CIF
         items and are not written, so ``from_cif`` returns them at their defaults.
+
+        A child with no moment (a displacive distortion) stated in its own group is
+        written as a nuclear structure naming its parent, and reads back without
+        its mode amplitudes.  A magnetic supercell phase
+        that holds ``parent_cell`` because its group has no tabulated type in its
+        axes is written, and ``from_cif`` refuses it.  ``model_dump_json`` is the
+        export that keeps everything: the parent, k, the amplitudes and the
+        specimen fields.
         """
         from ..crystallography.cif import structure_to_cif
 

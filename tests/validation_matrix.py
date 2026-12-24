@@ -2748,6 +2748,36 @@ CLAIMS: tuple[Claim, ...] = (
         measured="two PNGs written to tests/output/, mg090_joint_hist0.png and "
                  "mg090_joint_hist1.png",
     ),
+    # ---- instrument_calibrate on two synchrotron standards (WP-2358) ----
+    Claim(
+        "test_acceptance_calibrate", "test_the_wavelength_from_silicon",
+        "si640c", ("cross_code", "characterisation"),
+        "instrument_calibrate with SRM 640c from the standards library refines "
+        "the wavelength, and the row reports its mismatch from the one the "
+        "beamline states, with no pass bar",
+        reference="the scan header's 0.412359 A, whose uncertainty is not "
+                  "stated, and XND 1.42's +41.4 +- 0.9 ppm from it on the same scan "
+                  "under its own asymmetry function.  The mismatch is reported "
+                  "and not judged; the pin is on rietx's own value, for drift",
+        measured="+18.5 ppm from the header, esd 9.1 ppm, FCJ asymmetry with "
+                 "S/L refined and H/L 0, 1.997-49.996 deg; Rwp 0.0896, GoF 1.47",
+        features=("wavelength",),
+    ),
+    Claim(
+        "test_acceptance_calibrate",
+        "test_the_wavelength_from_lanthanum_hexaboride",
+        "srm660a_capillary", ("cross_code", "characterisation"),
+        "instrument_calibrate with SRM 660a from the standards library refines "
+        "the wavelength, and the row reports its mismatch from the one the "
+        "beamline states, with no pass bar",
+        reference="the .prm's 0.4131280 A, which the beamline calibrated on "
+                  "SRM 660a, so the row compares two programs' answers on one "
+                  "standard.  The mismatch is reported and not judged; the pin "
+                  "is on rietx's own value, for drift",
+        measured="-10.0 ppm from the .prm, esd 1.3 ppm, FCJ asymmetry with "
+                 "S/L refined and H/L 0, 3-60 deg; Rwp 0.0808, GoF 1.32",
+        features=("wavelength",),
+    ),
     # ---- Si SRM 640c: the single-pattern refinable wavelength ----------
     Claim(
         "test_acceptance_si640c",
@@ -3533,6 +3563,28 @@ CLAIMS: tuple[Claim, ...] = (
     ),
     Claim(
         "test_acceptance_pbso4_round_robin",
+        "test_the_anisotropic_betas_against_table9",
+        "pbso4_rr", ("characterisation",),
+        "the neutron fit with every atom anisotropic puts 18 of Hill's 22 "
+        "beta_ij inside the range six participants reported, the four others "
+        "named in the test; with the physical axial model all 22 are inside",
+        reference="Hill (1992) Table 9 p. 604: the range over six anisotropic "
+                  "neutron refinements, each beta_ij = 2 pi^2 a*_i a*_j U_ij "
+                  "(the exponent of Miyake et al. 1978, whose values are the "
+                  "table's single-crystal column).  The participants' protocols "
+                  "varied, so the comparison is a characterisation.  Five "
+                  "ranges span both signs and test little beyond the size.  "
+                  "The single-crystal values were measured on another crystal, "
+                  "so under Rule 2 they validate nothing about this specimen: "
+                  "printed beside each row, never asserted",
+        measured="no axial term: Rwp 3.23 %, GoF 1.67, Pb b11, S b11, S b22 and "
+                 "O3 b13 above the range by 0.00015, 0.00004, 0.00036 and "
+                 "0.00009 (0.04-0.4 esd); axial: Rwp 2.24 %, GoF 1.16, nearest "
+                 "end Pb b13 at 0.00004 (0.2 esd)",
+        diagnostics=("!ADP_NOT_POSITIVE_DEFINITE",),
+    ),
+    Claim(
+        "test_acceptance_pbso4_round_robin",
         "test_the_joint_fit_finds_the_wavelength_hill_back_calculated",
         "pbso4_rr", ("characterisation",),
         "a joint neutron + X-ray fit with the X-ray wavelength held and the "
@@ -3753,10 +3805,12 @@ INTERMEDIATE_FTOL_DEFAULT = 1e-6
 #:   fit before it, bit for bit.
 #: * *Off by default since WP-2222* (ruled 2026-11-19: users found the fit time
 #:   too high, and TOPAS's 2 % windows give accuracy its users find sufficient).
-#:   ``None`` is the live default recorded here.  The suites that pin numbers
-#:   at the closing stage name ``1e-3`` on their plans, so their numbers did
-#:   not move with the default.
-CLOSING_WINDOW_TOL_DEFAULT = None
+#:   ``"auto"`` is the live default recorded here (#1850, #1854): the fit's
+#:   table settles it, to ``None`` on every fit that frees no magnetic width,
+#:   which is every suite here, and to ``1e-3`` on one that frees one.  The
+#:   suites that pin numbers at the closing stage name ``1e-3`` on their plans,
+#:   so their numbers did not move with the default.
+CLOSING_WINDOW_TOL_DEFAULT = "auto"
 
 
 #: **The one default WP-1001 was chartered to decide, and how it went.**
@@ -3890,6 +3944,14 @@ GAPS: tuple[tuple[str, str], ...] = (
      "stops a red push landing on main today.  Every number in this document "
      "was produced by a green tree, but the enforcement that would keep it "
      "that way arrives with the v1.0 release (WP-1003)."),
+    ("An emission line's own |F|^2 is not yet validated.",
+     "A line whose f' or f'' differs from line 0's by more than 0.5 % of Z "
+     "gets a structure factor of its own (WP-2416).  It is verified against "
+     "the one-line path, central differences and simulated patterns "
+     "(tests/test_line_dispersion.py), and no measured pattern in tests/data "
+     "declares a Kb line.  What would close it: an unfiltered Cu pattern of a "
+     "weighed mixture holding Ni, Co or Fe, whose fractions the composition "
+     "checks."),
     ("The manual background is not yet validated.",
      "Its real-data rows compare it with the measured-blank arm on SRM 640c "
      "(WP-2382), and that arm's level is fitted: the blank's scale (0.84) "
@@ -4007,7 +4069,9 @@ SUITE_INTROS: dict[str, str] = {
         "mean.  Two of Hill's qualitative findings ride on top: a physical "
         "axial model raises the neutron cell toward the X-ray cell, and a "
         "joint fit measures the neutron wavelength above the nominal 1.909 A, "
-        "where Hill's cells put it.  No esd is compared with the spread: "
+        "where Hill's cells put it.  The neutron arm is repeated with every "
+        "atom anisotropic, its 22 beta_ij read against the range of the six "
+        "participants who did the same (Table 9, WP-2325).  No esd is compared with the spread: "
         "Hill's spread is one dataset refined many ways, not replicate "
         "measurements."
     ),
@@ -4029,6 +4093,16 @@ SUITE_INTROS: dict[str, str] = {
         "Anisotropic strain, and the matrix's canonical inadmissibility "
         "result — an improvement both statistical tests bless and the "
         "physics rejects.",
+    "test_acceptance_calibrate":
+        "The instrument_calibrate preset as a user runs it, on two APS 11-BM "
+        "standards with the calibrant from Structure.from_standard.  Each row "
+        "reports how far the refined wavelength lands from the one the "
+        "beamline states, in ppm with the fit's esd, and neither has a pass "
+        "bar: the stated values carry no uncertainty, and the asymmetry "
+        "model and the angular range each move the answer by several esd.  "
+        "The asserted numbers are drift pins on rietx's own value.  Neither "
+        "stated wavelength is an independent measurement, so these rows do not "
+        "validate the wavelength calibration.",
     "test_acceptance_si640c":
         "The single-pattern refinable wavelength, on NIST SRM 640c silicon "
         "at APS 11-BM, against an independent XND 1.42 refinement of the same "

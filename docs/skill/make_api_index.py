@@ -44,7 +44,10 @@ program's file (TOPAS, FullProf, GSAS, GSAS-II, a PowderLine recipe): a session
 reaches them only with such a file in front of it, and the body's routing table
 named that situation before the file existed.  It took `api.md` from 39 789 to
 33 292 B (WP-1920, issue #808).  The cap history in `tests/skill_caps.py` had
-run out of raises.  An alphabetical or per-module split was measured and declined: no
+run out of raises.  `api-series.md` is the second cut (WP-2008, 2026-12-23): the
+calls that take several patterns, as a chain or as one joint fit, with the types
+a chain returns, which §9b's row routes.  It took `api.md` from 38 966 to
+34 408 B.  An alphabetical or per-module split was measured and declined: no
 session knows which half or module holds a name it has not met, so it loads
 them all.  **Where a name lands** is decided once, by whoever adds it to
 ``SECTIONS`` or to a ``TECHNIQUES`` entry (the coverage gate in
@@ -53,7 +56,9 @@ placed twice); a new keyword or field lands in whichever file already holds
 its name, with no decision at all.  A technique's own classes go to its index
 beside its verbs, and a reader of another program's file goes to `api-io.md`
 whatever technique it serves.  The first pull request that documents a
-technique creates its index.
+technique creates its index.  **A merge conflict in an `api*.md` is never
+resolved by hand**: merge ``SECTIONS`` and ``TECHNIQUES``, then run the two
+commands above.
 
 **Rendering is deliberately its own.**  ``str(inspect.signature(f))`` quotes
 every annotation under ``from __future__ import annotations`` and pydantic's
@@ -95,6 +100,7 @@ SECTIONS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         "the readers and writers are in `api-io.md`.",
         ("rx.read_pattern", "rx.read_pdcif",
          "rx.Structure.from_cif",
+         "rx.Structure.from_standard",
          "rx.Instrument.bragg_brentano", "rx.Instrument.debye_scherrer",
          "rx.estimate_mu_r", "rx.auto_background", "rx.diagnose",
          "rx.load_instrument_profile", "rx.save_instrument_profile",
@@ -152,10 +158,7 @@ SECTIONS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         "coordinates, with no fit.",
         ("rx.RefinementResult", "rx.StageResult", "rx.Statistics",
          "rx.RefinedParameter", "rx.Diagnostic", "rx.geometry_table",
-         "rx.SeriesResult",
-         "rx.SeriesResult.trajectory", "rx.SeriesResult.to_table",
-         "rx.SeriesResult.write_csv", "rx.SeriesResult.summary",
-         "rx.SeriesEntry", "rx.IndexingResult", "rx.IndexingResult.best_or_none",
+         "rx.IndexingResult", "rx.IndexingResult.best_or_none",
          "rx.IndexingResult.evidence", "rx.SuggestionResult",
          "rx.CandidateGroup"),
     ),
@@ -170,15 +173,12 @@ SECTIONS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
          "rx.report.FreedComparison", "rx.report.FreedParameter"),
     ),
     (
-        "Series, history, projects",
-        "`refine_sequential` chains N patterns by warm start (§9b); "
-        "`refine_joint` stacks them into one joint residual. The history verbs "
-        "work the DAG every fit commits to "
+        "History, projects",
+        "The history verbs work the DAG every fit commits to "
         "(§9); a `Project` owns a `.rex` directory; a `CancelToken` cancels "
-        "cooperatively, between residual evaluations.",
-        ("rx.refine_sequential", "rx.SequentialRefinement", "rx.refine_joint",
-         "rx.JointRefinement", "rx.JointRefinement.report",
-         "rx.Refinement.checkout",
+        "cooperatively, between residual evaluations. Several patterns, as a "
+        "chain or in one joint fit (§9b), are in `api-series.md`.",
+        ("rx.Refinement.checkout",
          "rx.Refinement.branch", "rx.Refinement.merge",
          "rx.Refinement.cherry_pick", "rx.replay", "rx.Project",
          "rx.Project.create", "rx.Project.open", "rx.Project.save",
@@ -212,6 +212,28 @@ SECTIONS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
 #: A technique's own index, ``api-<name>.md``: its title, the load
 #: condition the body's routing row names, and its sections, as above.
 TECHNIQUES: dict[str, tuple[str, str, tuple[tuple[str, str, tuple[str, ...]], ...]]] = {
+    "series": (
+        "The series index",
+        "Load it when you have several patterns to fit together: a ramp or a "
+        "sweep as a chain, or several patterns in one joint fit. How to run "
+        "and read them is `references/series.md` (§9b).",
+        (
+            (
+                "Several patterns",
+                "`rx.refine_sequential` chains N patterns by warm start and "
+                "returns a `rx.SeriesResult`, one `rx.SeriesEntry` a pattern; "
+                "`rx.refine_joint` stacks them into one joint residual and "
+                "returns a `rx.RefinementResult`. `rx.SequentialRefinement` "
+                "and `rx.JointRefinement` are the same two, stateful.",
+                ("rx.refine_sequential", "rx.SequentialRefinement",
+                 "rx.SeriesResult", "rx.SeriesResult.trajectory",
+                 "rx.SeriesResult.to_table", "rx.SeriesResult.write_csv",
+                 "rx.SeriesResult.summary", "rx.SeriesEntry",
+                 "rx.refine_joint", "rx.JointRefinement",
+                 "rx.JointRefinement.report"),
+            ),
+        ),
+    ),
     "batch": (
         "The batch index",
         "Load it when you hold many results fitted as separate jobs and want "
@@ -248,7 +270,9 @@ TECHNIQUES: dict[str, tuple[str, str, tuple[tuple[str, str, tuple[str, ...]], ..
                 "(both readers are in `api-io.md`), and "
                 "`rx.Instrument.tof_neutron_bank` builds one by hand. "
                 "`Refinement.fit` refines one bank like a scan; the result "
-                "carries `tof`, not `two_theta`, and `result.axis` says which.",
+                "carries `tof`, not `two_theta`, and `result.axis` says which. "
+                "Several banks are one joint fit, `rx.refine_joint` in "
+                "`api-series.md`.",
                 ("rx.Instrument.tof_neutron_bank", "rx.TOFSource",
                  "rx.ProfileTOF", "rx.IncidentSpectrum"),
             ),
@@ -258,15 +282,16 @@ TECHNIQUES: dict[str, tuple[str, str, tuple[tuple[str, str, tuple[str, ...]], ..
         "The figure index",
         "Load it when you want a picture of a structure: a refined model to "
         "look at, a figure for a report, or a view down a zone axis; or a "
-        "pattern drawn before any model exists.",
+        "pattern drawn before any model exists, or a fit drawn while it runs.",
         (
             (
                 "Drawing a structure",
                 "`rx.viz.render_structure(ref.structure)` draws one phase as the "
                 "GUI's structure viewer draws it, with no browser: an RGBA array "
                 "in `.image`, a PNG when `path=` is given, with `path=\"x.svg\"` "
-                "the same picture as vector shapes classed by site (Hypothesis: "
-                "WP-1536, its parity with the PNG not yet measured), and with "
+                "the same picture as vector shapes classed by site (Measured: "
+                "WP-1536, within 2.3 levels of 255 of the `supersample=4` PNG on "
+                "21 phases), and with "
                 "`path=\"fig.pov\"` or `\"fig.glb\"` the scene for POV-Ray or "
                 "Blender, with the figure's camera and light (Hypothesis: WP-1537, "
                 "checked by projecting the written camera onto the PNG; not yet "
@@ -391,6 +416,20 @@ TECHNIQUES: dict[str, tuple[str, str, tuple[tuple[str, str, tuple[str, ...]], ..
                 "figure and its numbers. `title=` names either figure; the "
                 "default draws none.",
                 ("rx.viz.plot_pattern",),
+            ),
+            (
+                "Drawing a fit while it runs",
+                "To draw a fit live, ask the stream for a preview. "
+                "`EventStream(callback=cb, preview=True)`, passed as `events=`, "
+                "hands `cb` each accepted `eval` with a `preview` key beside "
+                "`data`: `two_theta` (`tof` on a bank), `y_calc` and `values` "
+                "(each moving path's value). Magnetic moment components are not "
+                "in `values` (#1626). A joint fit raises; in Le Bail mode the "
+                "curve steps at a stage's end. (Measured: WP-1949, it costs "
+                "0.02 ms an accepted `eval`; `predict()` on a fresh grid took "
+                "548 ms. The last preview lies within 4.4e-6 of `predict()` in "
+                "Rietveld mode, 5e-20 in Pawley, 2.6e-4 in Le Bail.)",
+                ("rietx.history.EventStream",),
             ),
         ),
     ),
@@ -631,6 +670,18 @@ TECHNIQUES: dict[str, tuple[str, str, tuple[tuple[str, str, tuple[str, ...]], ..
                 ("rietx.crystallography.magnetic.supercell.magnetic_supercell",
                  "rx.ParentCell"),
             ),
+            (
+                "A moment with the magnetic widths held and free",
+                "A plan that refines a moment with every magnetic width held, "
+                "then frees a width (`plan=\"magnetic_width\"`), returns "
+                "`RefinementResult.magnetic_width_rungs`: one "
+                "`MagneticWidthRungs` per moment (tied moments share one), both "
+                "stages' |m| and esds, Δ|m|, the widths and any other path free "
+                "since the held stage and not in it. "
+                "Numbers only, no verdict; `None` if no stage fitted the "
+                "moment with every width held.",
+                ("rx.MagneticWidthRungs",),
+            ),
         ),
     ),
 }
@@ -646,7 +697,7 @@ TECHNIQUES: dict[str, tuple[str, str, tuple[tuple[str, str, tuple[str, ...]], ..
 #: raised cap).  ``tests/test_skill.py`` holds every name here to a real field.
 TECHNIQUE_FIELDS: dict[str, frozenset[str]] = {
     "rx.Phase": frozenset({"rigid_bodies", "distortion_modes", "parent_cell"}),
-    "rx.RefinementResult": frozenset({"distortion_totals"}),
+    "rx.RefinementResult": frozenset({"distortion_totals", "magnetic_width_rungs"}),
     "rx.ParameterRow": frozenset({"body"}),
 }
 

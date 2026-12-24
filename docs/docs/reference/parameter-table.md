@@ -219,7 +219,7 @@ It returns a `DistortionBlockTests`, with one `DistortionBlockTest` per item in 
 |---|---|
 | `DistortionBlockTest.phase`, `DistortionBlockTest.held` | the held blocks |
 | `DistortionBlockTest.m` | the number of free amplitudes held |
-| `DistortionBlockTest.delta_bic` | ΔBIC at N/f², f the restricted fit's, as `compare_freed` charges it; positive favours the blocks |
+| `DistortionBlockTest.delta_bic` | ΔBIC at N/f², f the restricted fit's, charged at `m`, the solver's count; positive favours the blocks |
 | `DistortionBlockTest.lambda_`, `DistortionBlockTest.lambda_p` | Λ = Δχ²/(χ²<sub>red</sub>·f²) with the full fit's χ²<sub>red</sub> and f, and its upper-tail p against χ²<sub>m</sub> |
 | `DistortionBlockTest.chi2_restricted`, `DistortionBlockTest.chi2_full` | the χ² of each fit, not reduced |
 | `DistortionBlockTest.esd_inflation_restricted`, `DistortionBlockTest.esd_inflation_full`, `DistortionBlockTest.chi2_red_full`, `DistortionBlockTest.n_points` | the numbers the two statistics were computed from |
@@ -274,7 +274,7 @@ p<sub>j</sub> is 4 for a mode the pattern has no first-order term along at that 
 Measured against the strength at which half of the planted seeds gave ΔBIC above a bar of 6, on LaMnO₃ synthetic white noise, `a_det` was off by +2 % on a five-mode Γ block, +9 to +12 % on a ten-mode zone-boundary block, and +48 % on a one-mode block of a 57-mode P1 child, whose signal the other free modes absorb; it is uncalibrated on misfit.
 
 `rietx.crystallography.representation.distortion.amplitude_action` returns the `AmplitudeAction` of a phase on mode amplitudes: the parent group acting on its mode fields over the child cell.
-`AmplitudeAction.stabiliser` gives the operations that leave a set of amplitudes unchanged, the structure's own symmetry, and `AmplitudeAction.even` the modes along which the pattern has no first-order term there.
+Its `stabiliser` gives the operations that leave given amplitudes unchanged, the structure's own symmetry, `even` the modes with no first-order term there, and `domain_map` the group's action per irrep block (Theory tab).
 
 ## Restraints
 

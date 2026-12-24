@@ -24,7 +24,7 @@ result = ref.fit(data)
 `Refinement.fit` refines the parameters set to refine from the current values, or runs the plan you name.
 Without a plan it raises a `ValueError` before any work where nothing is set to refine, and where nobody has set the background or a phase's scale.
 `Refinement.use_preset(name)` sets every parameter a preset frees to refine, except those you fixed, and returns the paths it changed.
-It refuses `lab_calibrate`: pass that one as `plan=`.
+It refuses `instrument_calibrate`: pass that one as `plan=`.
 `Refinement.run_stage` runs one `Stage` from the current values and stops ([How to run a plan one stage at a time](../guides/stage.md)).
 A plan with no stages is refused, because it frees nothing.
 `Refinement.predict` evaluates the model without refining it.
@@ -36,7 +36,7 @@ A setting about one pattern, or one run in flight, belongs to the call.
 |---|---|---|
 | `backend`, `solver` | `Refinement(...)` and `refine` | `"numpy"` and `"lm"` |
 | `history` | `Refinement(...)` and `refine` | on for `Refinement`, off for `refine`, which discards the tree with the object ([The refinement history](history.md)) |
-| `mode`, `two_theta_limits` | `Refinement.fit`, `Refinement.run_stage` and `refine` | `"rietveld"` and the whole pattern; `run_stage` reuses the last call's when given `None` |
+| `mode`, `two_theta_limits` | `Refinement.fit`, `Refinement.run_stage` and `refine` | `"rietveld"` and the whole pattern; `run_stage` reuses the last call's when given `None`. The limits are in the pattern's own abscissa unit: degrees 2θ on a scan, µs on a time-of-flight bank |
 | `plan`, `staged` | `Refinement.fit` and `refine` | `None` (refine the parameters set to refine, [What refines](../concepts/fit.md#what-refines)), `None` (in stages, or in one when repeating a converged fit) |
 | `events`, `cancel`, `telemetry`, `label` | `Refinement.fit`, `Refinement.run_stage` and `refine` | none; a run records itself unless told not to ([How to watch or stop a running fit](../guides/watch.md)) |
 | `stage_reports`, `progress` | `Refinement.fit` | off ([Reports at every stage](report.md#reports-at-every-stage), [Progress lines](result.md#progress-lines)) |
@@ -135,13 +135,13 @@ import rietx as rx
 
 assert set(rx.PLAN_INFO) == set(rx.PLAN_PRESETS)
 
-info = rx.PLAN_INFO["lab_calibrate"]
+info = rx.PLAN_INFO["instrument_calibrate"]
 print(info.title)
 print(info.modes)
 ```
 
 ```text
-Lab: calibrate on a standard
+Calibrate the instrument on a standard
 ('rietveld',)
 ```
 
@@ -165,7 +165,7 @@ A `RefinementPlan` holds its stages and six settings.
 | `RefinementPlan.intermediate_ftol` | 1e-6 | the tolerance every declared stage but the last stops at ([Stage tolerances](stopping.md)) |
 | `RefinementPlan.lebail_passes` | 1 | the cap on Le Bail passes ([Le Bail passes](#le-bail-passes)) |
 | `RefinementPlan.phase_support_sigma` | 3 | the number of esds a phase's scale must sit from zero for the stage to treat the phase as seen; `None` skips the test ([Held parameters](#held-parameters)) |
-| `RefinementPlan.closing_window_tol` | `None` | `None` runs no closing stage; a fraction asks for one whose windows drop that much of each peak's area, 1e-3 for an answer to publish ([The closing stage](#the-closing-stage)) |
+| `RefinementPlan.closing_window_tol` | `"auto"` | the share of each peak the closing stage's windows drop; `None` runs none ([The closing stage](#the-closing-stage)) |
 | `RefinementPlan.shift_over_esd_tol` | 0.1 | the last stage stops once no free parameter's undamped shift reaches this fraction of its esd; `None` stops on the solver's 1e-9 alone ([The shift test](stopping.md#the-shift-test)) |
 
 ```python
@@ -219,9 +219,13 @@ The harmonic stage needs a converged model, and it finds a contamination whose p
 
 A plan can end with one more stage than it declares.
 The closing stage compiles the model again at the answer, with peak windows that drop `RefinementPlan.closing_window_tol` of each peak's area, and solves once more with every pattern any declared stage freed.
-It is off by default since 1.13: `closing_window_tol` is `None`, and a plan runs its declared stages alone.
-`lab_calibrate` keeps it, since every later fit inherits a calibration's error.
-So does a Pawley series carrying intensities, since each pattern would start from the last one's error; `carry_hkl_intensities=False` turns both off.
+The default, `closing_window_tol="auto"`, lets the fit's parameter table decide when the fit starts.
+A fit that frees no magnetic width runs no closing stage, as every fit has since 1.13.
+A fit whose table frees a [magnetic width](magnetic.md#magnetic-peak-width) runs one at 1e-3.
+The fit records the number its closing stage ran at, never `"auto"`.
+A project file, a `PlanSpec` and the [text document](gui-power.md) spell the default `"auto"` too.
+`instrument_calibrate` keeps it, since every later fit inherits a calibration's error.
+So does a Pawley series carrying intensities, as each pattern starts from the last one's error; `carry_hkl_intensities=False` turns both off.
 Ask for it with `CLOSING_WINDOW_TOL`, 1e-3, for an answer you will publish:
 
 ```python
@@ -229,7 +233,7 @@ import rietx as rx
 from rietx.schemas.plan import CLOSING_WINDOW_TOL
 
 plan = rx.RefinementPlan.lab_bragg_brentano()
-assert plan.closing_window_tol is None
+assert plan.closing_window_tol == "auto"
 assert plan.run_stages() == plan.stages
 
 plan.closing_window_tol = CLOSING_WINDOW_TOL
@@ -244,15 +248,10 @@ assert plan.stage_window_tols()[-1] == 1e-3
 
 A stage fixes its peak windows, its reflection list and its axial-divergence sample points at the values it starts from, and holds them while the solver runs ([The forward model](../theory/forward-model.md)).
 Each window drops 2 % of its peak's area, as TOPAS's default does, and more once a peak widens during the stage.
-Two errors reach the answer of a plan without a closing stage:
+Without a closing stage, two errors reach the answer ([What the closing stage corrects](stopping.md#what-the-closing-stage-corrects)).
 
-- The missing tails move refined values. Computed out to 5e-5 of the area, lab answers moved by up to 0.97 esd (the zincite scale on CPD cpd-1a, the Lorentzian size on the GSAS-II fluorapatite), and the background coefficients by 2 to 5 esd.
-- The answer depends on the start. Biso started at 0.5 and at 1.5 Å² on every atom put the fluorapatite's Biso 0.12 esd apart, because each start stopped the early stages elsewhere.
-
-The closing stage takes the last declared stage's iteration budget, Le Bail cycles, restraint weight, window slack and `Stage.ftol`, and seeds nothing.
-It takes the solver's default tolerance, as the last declared stage does.
-`RefinementResult.stages` ends with it under the name `closing`, and `StageResult.window_area_tol` and `NodeAction.window_area_tol` record the fraction.
-A declared stage records `None`, the declared stages' 2 %.
+The closing stage takes the last declared stage's iteration budget, Le Bail cycles, restraint weight, window slack and `Stage.ftol` (the solver's default), and seeds nothing.
+`RefinementResult.stages` ends with it under the name `closing`, and `StageResult.window_area_tol` and `NodeAction.window_area_tol` record the fraction, `None` for a declared stage.
 `compile_model`, and `Refinement.predict` before a fit, evaluate at `CLOSING_WINDOW_TOL`, so a synthetic pattern carries near-complete tails.
 After a fit, `Refinement.predict` draws the fit's own curve, as `compile_model` does given `window_area_tol=recorded_window_tol(result.stages[-1].window_area_tol)`.
 At any window fraction under the declared stages' 2 %, the axial-divergence asymmetry is sampled at a finer node rule as well.
@@ -417,7 +416,7 @@ Both drivers accept a step only when it lowers the cost, so `cost_final` never e
 
 `StageResult.freed` is the field to read when a stage did nothing.
 A pattern that matches no parameter is not an error, because that is how the built-in plans reach a component your model may not declare.
-`lab_sample_refine` frees `phases.*.microstrain.dof.*` whether or not a phase carries a Stephens block.
+`sample_refine` frees `phases.*.microstrain.dof.*` whether or not a phase carries a Stephens block.
 
 A literal name, with no `*`, `?` or `[`, names one parameter.
 If the model has no such parameter the plan is wrong, through a typo or a renamed path.

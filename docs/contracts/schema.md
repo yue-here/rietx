@@ -1210,6 +1210,15 @@ own defaults and the bare-float coercions write ``None`` where they wrote
 wrote ``True``.  ``NodeAction.unset`` records the paths a ``set_vary`` node
 returned to the plan.  An older build refuses a model carrying the stamp.
 
+Also in 0.64 (WP-1942): ``Structure.restraints``, a list of
+``LinearRestraint`` (a soft row on Σ c·p over (path, coefficient) pairs,
+which may span phases), with ``RestraintRow.kind`` gaining ``"linear"``;
+``PhaseQuantity.element_counts``;
+``QuantitativePhaseAnalysis.weight_fraction_covariance``; and
+``FitReport.unidentified_phase``.  Additive and defaulted (an empty list,
+``None``), the 0.25 → 0.26 rule, so every stored document opens unchanged;
+an older build refuses a document carrying any of the keys.
+
 Also in 0.64 (WP-2073, the follow-up on #1477): ``QuantitativePhaseAnalysis.scale_cov``,
 the covariance of the scales the fractions were formed from, and
 ``QuantitativePhaseAnalysis.scale_cov_paths``, the scale path of each of its
@@ -1252,6 +1261,32 @@ refused). Every structure reader renames such a label
 (each other character becomes ``_``) and reports it as
 ``ATOM_LABELS_RENAMED``, so a file from another program still reads.
 
+Also in 0.64 (#1850 and #1854, the closing stage on a fit that frees a magnetic
+width): ``PlanSpec.closing_window_tol`` takes ``"auto"`` besides a number and
+``null``, and ``"auto"`` is its default (it was ``null``), so the JSON schema's
+``default`` reads ``"auto"``; a ``.rxt`` document says ``closing auto``, and one
+with stages and no ``closing`` line reads ``auto``.  ``"auto"`` is
+``RefinementPlan.closing_window_tol``'s default too, and it is settled when a fit
+starts, from the fit's parameter table: ``CLOSING_WINDOW_TOL`` (1e-3) when the
+stages' globs, matched as ``set_vary`` matches them, reach a free
+``magnetic_lor_size`` or ``magnetic_lor_strain`` (a tied, locked, held or
+force-fixed row is not reached; a catch-all glob on a nuclear fit reaches none),
+else ``None``.  The plan the fit records carries that number, never ``"auto"``,
+so a stored record says what its closing stage ran at; an explicit ``null``
+declines the closing stage.  A consumer that reads the field as a number reads
+the record's plan, or checks for ``"auto"`` first.
+
+Also in 0.64 (#1075, the magnetic path's ruling of 2026-11-25), the same
+unreleased number, since 1.14.0 shipped 0.63: ``RefinementResult.magnetic_width_rungs``,
+a list of ``MagneticWidthRungs``, one per moment (tied moments share one) of
+a plan that fitted the moment with every magnetic width held and later freed a width: both
+stages' names, |m| and esds, Δ|m| in μ_B, the widths with their esds, and
+the other paths free since the held stage and not in it.  It carries no verdict.  Additive and
+defaulted to ``None``, the 0.25 → 0.26 rule: ``None`` when the plan never
+fitted the moment with the widths held, on a joint fit's and a
+``run_stage`` result, and in a result written before the field.  An older
+build refuses a result carrying the key.
+
 Also in 0.64 (WP-1998): ``ParameterCandidate.gain_unbounded`` and
 ``SuggestionResult.bound_limited``, both additive and defaulted (``None``
 and an empty list).  0.26 → 0.27 recorded the same kind of change on the
@@ -1266,11 +1301,32 @@ into equal-count shells of d, each a ``DataSupportShell`` carrying its d limits
 Altomare count.  Additive and defaulted to ``None``, the 0.25 → 0.26 rule; an
 older build refuses a result carrying the key.
 
+Also in 0.64 (WP-2350): ``CandidateGroup.rho2``, how alike a tie's members
+are, and ``SuggestionResult.below_floor``, the separable candidates at or
+below the noise floor.  Both are additive and default to ``None``.  A
+candidate in ``non_separable`` that is a listed one's twin is now a member of
+that group, so ``resolved`` is ``False`` there and ``best_or_none`` abstains.
+An older build refuses a document carrying either new key.
+
 Also in 0.64 (WP-2317, R6's record): ``StageResult.shift_over_esd``, the
 largest shift over its esd in the last undamped step the shift test read,
 the number it compared with ``shift_over_esd_tol``.  Additive and defaulted
 to ``None``, the 0.25 → 0.26 rule; an older build refuses a record carrying
 the key.  ``Refinement.fit``, ``run_stage`` and the joint fit write it.
+
+Also in 0.64 (#2315, the TOPAS and number route of ``MagneticSymmetry``): the
+field set does not change, and the number stays 0.64.  What changes is which
+input is accepted and what is stored.  ``MagneticSymmetry`` given a UNI, BNS
+or OG number now refuses nine orthorhombic groups it accepted before (BNS
+16.3, 27.80, 32.137, 34.158, 35.167, 37.182, 42.221, 43.226 and 44.231),
+because spglib's database serves them with two axes exchanged against the
+published setting and a number does not say which a moment was typed in.  It
+stores ``setting = None`` where it stored the identity transform
+``'a,b,c;0,0,0'`` for the 218 groups on a space group with two origin
+choices, the groups the database serves in origin choice 1 where the
+published tables have choice 2.  The other 1424 numbers store the identity,
+as before.  A project or structure saved earlier keeps the value it stored,
+and its operators load unchanged.
 
 Also in 0.64 (WP-2018 C12, the maintainer's ruling of 2026-11-17):
 ``StageResult.strain_start_moved``, a mapping from each Stephens DOF path a
@@ -1281,3 +1337,19 @@ holds the values written). Additive and defaulted to ``None``, "a result
 stored before the field", the 0.25 → 0.26 rule; every runner writes a mapping,
 empty on a stage that moved nothing. An older build refuses a record carrying
 the key.
+
+Also in 0.64 (WP-2416): ``Radiation.dispersion``, the f′ and f″ each phase was
+computed with, per emission line and species. Additive and defaulted to
+``None`` ("not recorded"); an older build refuses a result carrying the key.
+A source whose line differs from line 0 by more than 1 % of Z in f′ or f″, a
+Cu Kβ line above all, was refused and now fits with a structure factor of the
+line's own.
+
+Also in 0.64 (WP-2348): ``StrainAnalysis.anisotropy``, ``r2`` and
+``gram_condition`` are ``None`` where nothing was measured.  ``anisotropy`` was
+``1.0`` with no reading and ``1e6`` beside a zero width; ``r2`` and
+``gram_condition`` were ``0.0`` with no reading.  Two fields are new, both
+defaulted to ``None``: ``StrainAnalysis.instrument_y_included``, whether the
+widths read include the instrument's Y, and
+``StrainAnalysis.instrument_y_refined``, whether that Y was refined on this
+pattern.

@@ -138,7 +138,7 @@ Cell and Bragg's law.
 
 Emission lines, wavelength scales, harmonics, wavelength-cell degeneracy.
 
-**Verified by:** `test_srm660c_lab6_rietveld`, `test_the_refined_wavelength_is_the_solo_cell_disagreement`, `test_the_diagnostic_reports_the_ppm_and_nothing_claims_rwp`, `test_swapping_which_wavelength_is_held_measures_the_same_ratio`, `test_the_refined_wavelength_recovers_xnds_calibration_error`, `test_the_symmetric_window_recovers_xnd_to_sub_ppm`, `test_the_wavelength_calibration_diagnostic_fires_once_and_reports_the_ppm`
+**Verified by:** `test_srm660c_lab6_rietveld`, `test_the_refined_wavelength_is_the_solo_cell_disagreement`, `test_the_diagnostic_reports_the_ppm_and_nothing_claims_rwp`, `test_swapping_which_wavelength_is_held_measures_the_same_ratio`, `test_the_wavelength_from_silicon`, `test_the_wavelength_from_lanthanum_hexaboride`, `test_the_refined_wavelength_recovers_xnds_calibration_error`, `test_the_symmetric_window_recovers_xnd_to_sub_ppm`, `test_the_wavelength_calibration_diagnostic_fires_once_and_reports_the_ppm`
 
 **Validated by:** `test_srm660c_lab6_rietveld`, dataset `srm660c` (development data).
 
@@ -1956,6 +1956,30 @@ A parameter that is exactly degenerate in one pattern and measurable in several,
 
 **Measured:** two PNGs written to tests/output/, mg090_joint_hist0.png and mg090_joint_hist1.png
 
+### `tests/test_acceptance_calibrate.py`
+
+The instrument_calibrate preset as a user runs it, on two APS 11-BM standards with the calibrant from Structure.from_standard.  Each row reports how far the refined wavelength lands from the one the beamline states, in ppm with the fit's esd, and neither has a pass bar: the stated values carry no uncertainty, and the asymmetry model and the angular range each move the answer by several esd.  The asserted numbers are drift pins on rietx's own value.  Neither stated wavelength is an independent measurement, so these rows do not validate the wavelength calibration.
+
+#### `test_the_wavelength_from_silicon`
+
+`cross_code` `characterisation` · dataset `si640c`
+
+**Claims:** instrument_calibrate with SRM 640c from the standards library refines the wavelength, and the row reports its mismatch from the one the beamline states, with no pass bar
+
+**Referenced to:** the scan header's 0.412359 A, whose uncertainty is not stated, and XND 1.42's +41.4 +- 0.9 ppm from it on the same scan under its own asymmetry function.  The mismatch is reported and not judged; the pin is on rietx's own value, for drift
+
+**Measured:** +18.5 ppm from the header, esd 9.1 ppm, FCJ asymmetry with S/L refined and H/L 0, 1.997-49.996 deg; Rwp 0.0896, GoF 1.47
+
+#### `test_the_wavelength_from_lanthanum_hexaboride`
+
+`cross_code` `characterisation` · dataset `srm660a_capillary`
+
+**Claims:** instrument_calibrate with SRM 660a from the standards library refines the wavelength, and the row reports its mismatch from the one the beamline states, with no pass bar
+
+**Referenced to:** the .prm's 0.4131280 A, which the beamline calibrated on SRM 660a, so the row compares two programs' answers on one standard.  The mismatch is reported and not judged; the pin is on rietx's own value, for drift
+
+**Measured:** -10.0 ppm from the .prm, esd 1.3 ppm, FCJ asymmetry with S/L refined and H/L 0, 3-60 deg; Rwp 0.0808, GoF 1.32
+
 ### `tests/test_acceptance_si640c.py`
 
 The single-pattern refinable wavelength, on NIST SRM 640c silicon at APS 11-BM, against an independent XND 1.42 refinement of the same scan.  Holding the certified cell is what makes a free lambda a measurement of the monochromator's calibration error, and the fit finds it +30 to +41 ppm off the beamline's stated value at many sigma.  The row worth reading is the pair: on XND's own 2-50 deg range the codes agree to 11 ppm, and that gap is entirely the asymmetry convention (rietx's FCJ axial divergence against XND's A_T2) -- restrict to the symmetric peaks where neither applies one and the agreement collapses to 0.4 ppm.  The sub-ppm number lives where the two codes model the same physics, and the residual is named rather than tuned away.
@@ -2436,7 +2460,7 @@ WP-1806: the rigid body on acridine form IX (COD 2242872, CC0), whose synchrotro
 
 ### `tests/test_acceptance_pbso4_round_robin.py`
 
-WP-1943: the IUCr CPD Rietveld round robin on PbSO4 (Hill 1992), the **inter-laboratory reference** for refined parameters.  Both round-robin patterns, read from the vendored GSAS-II project through the gsas2_gpx pattern reader, are refined from the published single-crystal model under a protocol frozen in the module docstring, and every cell edge, coordinate and B is asserted against the envelope the 16 X-ray and 17 neutron refinements bracket: inside their range and within 3 of their own standard deviations of their mean.  Two of Hill's qualitative findings ride on top: a physical axial model raises the neutron cell toward the X-ray cell, and a joint fit measures the neutron wavelength above the nominal 1.909 A, where Hill's cells put it.  No esd is compared with the spread: Hill's spread is one dataset refined many ways, not replicate measurements.
+WP-1943: the IUCr CPD Rietveld round robin on PbSO4 (Hill 1992), the **inter-laboratory reference** for refined parameters.  Both round-robin patterns, read from the vendored GSAS-II project through the gsas2_gpx pattern reader, are refined from the published single-crystal model under a protocol frozen in the module docstring, and every cell edge, coordinate and B is asserted against the envelope the 16 X-ray and 17 neutron refinements bracket: inside their range and within 3 of their own standard deviations of their mean.  Two of Hill's qualitative findings ride on top: a physical axial model raises the neutron cell toward the X-ray cell, and a joint fit measures the neutron wavelength above the nominal 1.909 A, where Hill's cells put it.  The neutron arm is repeated with every atom anisotropic, its 22 beta_ij read against the range of the six participants who did the same (Table 9, WP-2325).  No esd is compared with the spread: Hill's spread is one dataset refined many ways, not replicate measurements.
 
 #### `test_every_table7_value_lies_inside_the_participants_envelope`
 
@@ -2465,6 +2489,18 @@ WP-1943: the IUCr CPD Rietveld round robin on PbSO4 (Hill 1992), the **inter-lab
 **Referenced to:** Hill (1992) p. 605: the participants who modelled the detector-height asymmetry physically reported larger neutron cells, nearer the X-ray ones; the X-ray mean cell of Table 7 is the ceiling.  The participants' protocols varied, so the bar is their spread and the comparison is a characterisation, not a validation
 
 **Measured:** each edge +0.08 %; b and c then 5.5 spreads above the neutron mean, still inside its range
+
+#### `test_the_anisotropic_betas_against_table9`
+
+`characterisation` · dataset `pbso4_rr`
+
+**Claims:** the neutron fit with every atom anisotropic puts 18 of Hill's 22 beta_ij inside the range six participants reported, the four others named in the test; with the physical axial model all 22 are inside
+
+**Referenced to:** Hill (1992) Table 9 p. 604: the range over six anisotropic neutron refinements, each beta_ij = 2 pi^2 a*_i a*_j U_ij (the exponent of Miyake et al. 1978, whose values are the table's single-crystal column).  The participants' protocols varied, so the comparison is a characterisation.  Five ranges span both signs and test little beyond the size.  The single-crystal values were measured on another crystal, so under Rule 2 they validate nothing about this specimen: printed beside each row, never asserted
+
+**Measured:** no axial term: Rwp 3.23 %, GoF 1.67, Pb b11, S b11, S b22 and O3 b13 above the range by 0.00015, 0.00004, 0.00036 and 0.00009 (0.04-0.4 esd); axial: Rwp 2.24 %, GoF 1.16, nearest end Pb b13 at 0.00004 (0.2 esd)
+
+**Diagnostics:** `ADP_NOT_POSITIVE_DEFINITE` asserted *absent*
 
 #### `test_the_joint_fit_finds_the_wavelength_hill_back_calculated`
 
@@ -2553,5 +2589,7 @@ should know about before trusting a number, each with what would close it.
 - **Windows passes, once, and nothing keeps it that way.** Probed on a throwaway branch 2026-07-29: the fast suite is 982 passed / 115 skipped / 0 failed on windows-latest with Python 3.13.  Getting there fixed one real bug — write_qpa_table handed csv.writer output, which already ends \r\n, to write_text, so text mode translated each \n again and every row ended \r\r\n, i.e. corrupt CSV for Windows users and invisible on POSIX — plus every text read/write in the tree now names encoding=utf-8, since the default is cp1252 there and UTF-8 here.  tests/test_portability.py guards both by AST.  But **no scheduled job runs Windows**, so this is a point measurement, not a supported platform, and pyproject claims no OS classifier.
 
 - **CI reports; it does not gate.** Branch protection needs a paid plan or a public repository, so nothing stops a red push landing on main today.  Every number in this document was produced by a green tree, but the enforcement that would keep it that way arrives with the v1.0 release (WP-1003).
+
+- **An emission line's own |F|^2 is not yet validated.** A line whose f' or f'' differs from line 0's by more than 0.5 % of Z gets a structure factor of its own (WP-2416).  It is verified against the one-line path, central differences and simulated patterns (tests/test_line_dispersion.py), and no measured pattern in tests/data declares a Kb line.  What would close it: an unfiltered Cu pattern of a weighed mixture holding Ni, Co or Fe, whose fractions the composition checks.
 
 - **The manual background is not yet validated.** Its real-data rows compare it with the measured-blank arm on SRM 640c (WP-2382), and that arm's level is fitted: the blank's scale (0.84) and three Chebyshev terms.  So they verify the curve against another of this package's backgrounds.  What would close it: a background known without a refinement, such as an empty-container scan at the specimen scan's own monitor count with the specimen's transmission measured, so that its scale is computed rather than fitted.

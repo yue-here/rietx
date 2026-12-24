@@ -393,8 +393,9 @@ def test_the_schema_version_moved_with_the_field():
     γ-polynomial refusal; and an "Also in 0.63" line for the staged
     Lorentzian window tolerance recorded on ``StageResult``/``NodeAction``,
     and another for WP-2329's ``PawleyValidation.predicted_but_absent_hkl``.
-    1.14.0 shipped 0.63, and WP-2382's ``BackgroundManual`` is the 0.63 → 0.64
-    bump after it.
+    1.14.0 shipped 0.63, WP-2382's ``BackgroundManual`` is the 0.63 → 0.64
+    bump after it, and ``RefinementResult.magnetic_width_rungs`` (#1075)
+    rides in the same 0.64.
     The number is pinned rather than relaxed on purpose: what this asserts is
     that somebody *noticed*, and a test that accepted any version would assert
     nothing."""
@@ -669,6 +670,32 @@ def tof_fit():
     return ref, result
 
 
+@pytest.mark.parametrize("solver", ["lm", "trf"])
+def test_a_bank_hands_its_callback_a_preview_on_the_flight_time_grid(solver):
+    """WP-1949 on a bank: ``EventStream(preview=True)`` runs, and the preview
+    names its grid ``tof``, as the bank's result does.  The builder read the
+    2θ-only ``model.tt``, so the option stopped every bank fit at its first
+    stage with that accessor's refusal."""
+    from rietx.history.events import EventStream
+
+    structure = silicon(a=A_GEN * 1.005)
+    structure.phases[0].scale.value = 6.0
+    instrument = bank(tzero=TZERO_GEN - 20.0)
+    instrument.background.coefficients[0].value = 40.0
+    seen: list[dict] = []
+    ref = rx.Refinement(structure, instrument, history=False, solver=solver)
+    result = ref.fit(_synthetic_pattern(), plan=_tof_plan(),
+                     events=EventStream(callback=seen.append, preview=True))
+    evals = [e for e in seen if e["kind"] == "eval"]
+    assert evals and all(("preview" in e) == e["data"]["accepted"]
+                         for e in evals)
+    last = [e["preview"] for e in evals if "preview" in e][-1]
+    assert set(last) == {"tof", "y_calc", "values"}
+    np.testing.assert_array_equal(last["tof"], result.tof)
+    gap = np.max(np.abs(last["y_calc"] - np.asarray(result.y_calc)))
+    assert gap <= 8e-6 * np.max(result.y_calc), gap
+
+
 def test_a_banks_reader_notes_reach_its_fit():
     """WP-2304 on a bank: what the reader noticed in the file reaches
     ``result.diagnostics``, and a note whose advice the pattern already took
@@ -791,28 +818,46 @@ def test_summary_renders_and_says_what_did_not_run(tof_fit):
     assert not ({"STRAIN_UNUSUALLY_LARGE", "SIZE_UNUSUALLY_SMALL"} & codes)
 
 
-def test_a_banks_summary_does_not_offer_to_draw_regions_it_has_none_of(tof_fit):
-    """#1548 round 5, follow-up 2: a bank's Layer 0 abstains, so it has no
-    misfit regions, and the closing visual-check line still offered "to draw
-    these regions".  The line now names what the montage draws on a bank (the
-    fit and its Δ/σ).
+def test_a_banks_summary_names_its_regions_and_the_montage_draws_them(
+        bank_missing_a_phase, tmp_path, monkeypatch):
+    """#1978: a bank's regions and unmatched peaks reach the two places a
+    scan's do, in µs: ``summary()``'s region lines and ``plot_for_vlm``.
 
-    Positive arm: a constant-wavelength result still says "these regions"
-    (the committed ``nac_termination_golden.txt`` pins the same line on a real
-    fit); the stub only carries the one attribute the line reads, so the
-    branch is tested without a second fit.
+    While Layer 0 abstained on a bank, the summary listed no region and its
+    visual-check line named the overview alone (#1548 round 5, follow-up 2).
+    With the census in ``tof_regions``, both read an empty ``regions`` and
+    would say nothing of a misfit the report holds.  The montage is read off
+    its artists: one shaded span per region drawn, one dotted line per
+    unmatched observed peak, and each zoom panel titled in µs.
     """
-    from types import SimpleNamespace
+    from matplotlib.figure import Figure
 
-    ref, _ = tof_fit
+    from rietx.viz.plots import plot_for_vlm
+
+    ref, result, t_strongest, _fwhm = bank_missing_a_phase
+    report = ref.report()
+    worst = report.tof_regions[0]
     text = ref.summary()
-    line = next(ln for ln in text.splitlines() if "visual check" in ln)
-    assert "draw these regions" not in text
-    assert line.endswith("to draw the fit and its Δ/σ")
+    assert (f"region {worst.tof_lo:.0f}-{worst.tof_hi:.0f} µs: "
+            f"{worst.chi2_share:.0%} of χ²") in text
+    assert text.count("    region ") == min(3, len(report.tof_regions))
+    assert "to draw these regions" in text
 
-    cw = SimpleNamespace(result_=SimpleNamespace(axis="two_theta"))
-    assert rx.Refinement._visual_check_line(cw, None, None).endswith(
-        "to draw these regions")
+    drawn = []
+    save = Figure.savefig
+    monkeypatch.setattr(Figure, "savefig",
+                        lambda self, *a, **kw: (drawn.append(self),
+                                                save(self, *a, **kw))[1])
+    plot_for_vlm(result, report, path=str(tmp_path / "bank.png"))
+    overview, _residual, *zooms = drawn[0].axes
+    n = min(4, len(report.tof_regions))
+    assert len(zooms) == n
+    assert len(overview.patches) == n
+    assert f"{worst.tof_lo:.0f}-{worst.tof_hi:.0f} \u03bcs" in zooms[0].get_title()
+    dotted = [ln.get_xdata()[0] for ln in overview.lines
+              if ln.get_linestyle() == ":"]
+    obs = [u.tof for u in report.tof_unmatched if u.kind == "unmatched_obs"]
+    assert obs and sorted(dotted) == sorted(obs)
 
 
 def test_a_bank_refuses_a_scalar_mu_r_when_it_is_built():
@@ -839,17 +884,30 @@ def test_the_layer_clause_joins_a_summary_that_ends_a_sentence(tof_fit,
     import rietx.report as report_module
 
     ref, _ = tof_fit
-    # this fixture's fit carries a correlated pair, so its summary ends one
+    # a bank has a census, and it ends a sentence (#1978)
     text = ref.report().summary
     assert ".;" not in text
-    assert text.endswith("not independent. Layer 1 and Layer 2 are "
-                         + TOF_NOT_EVALUATED + ".")
-    # positive arm: with no identifiability sentence the clause still joins
-    # with "; ", so the test cannot pass by always opening a sentence
+    assert text.endswith(". Layer 1 and Layer 2 are " + TOF_NOT_EVALUATED + ".")
+    # positive arm: with no identifiability sentence, and a Layer 0 summary
+    # that ends mid-sentence, the clause still joins with "; ", so the test
+    # cannot pass by always opening a sentence.  Layer 0's own summary ends
+    # one since a bank has a census (#1978), so the arm strips its stop.
+    import rietx.report.layer0 as layer0_module
+
+    census = layer0_module._census_summary
     monkeypatch.setattr(report_module, "identifiability_clause",
                         lambda _ident: None)
+    monkeypatch.setattr(layer0_module, "_census_summary",
+                        lambda *a, **k: census(*a, **k).rstrip("."))
     assert ref.report().summary.endswith(
         "; Layer 1 and Layer 2 are " + TOF_NOT_EVALUATED)
+    # an identifiability clause is a sentence, so the summary then ends in one
+    monkeypatch.setattr(report_module, "identifiability_clause",
+                        lambda _ident: "Two parameters trade freely.")
+    text = ref.report().summary
+    assert ".;" not in text
+    assert text.endswith("trade freely. Layer 1 and Layer 2 are "
+                         + TOF_NOT_EVALUATED + ".")
 
 
 def test_the_report_abstains_rather_than_attributing_degrees(tof_fit):
@@ -861,12 +919,20 @@ def test_the_report_abstains_rather_than_attributing_degrees(tof_fit):
     a crash, and what a caller must get is a rendered report that says the
     layer did not run.
     """
+    from rietx.report.layer0 import TOF_LAYER1_ABSTENTION
     from rietx.report.layer1 import POSITION_TEMPLATES
 
     ref, result = tof_fit
     report = ref.report()
+    # the fields named in degrees stay empty on a bank; Layer 0's rows are
+    # in µs (#1978), and on this one-phase fit every residual peak is
+    # matched: the control the 0.08° window would fail, calling every line
+    # an impurity
     assert report.regions == []
     assert report.unmatched == []
+    assert report.tof_regions
+    assert [u for u in report.tof_unmatched if u.kind == "unmatched_obs"] == []
+    assert report.abstained_reason == TOF_LAYER1_ABSTENTION
     assert report.attribution == []
     assert report.suggested_actions == []
     assert not report.layer1_available
@@ -881,6 +947,363 @@ def test_the_report_abstains_rather_than_attributing_degrees(tof_fit):
                                        "flat_plate_transmission", "unstated"}
 
 
+#: The minor phase of #1978's acceptance: rock salt, whose strongest line on
+#: this bank (200, d ≈ 2.82 Å) lies where silicon has none, since Si 200 is
+#: forbidden.  A textbook cell, not compared against any certificate.
+A_HALITE = 5.6402
+
+
+def _halite() -> Phase:
+    """NaCl, Fm-3m, Na on 4a and Cl on 4b: no free coordinate."""
+    return Phase(
+        name="NaCl", space_group="F m -3 m",
+        cell=Cell(a=P(value=A_HALITE), b=P(value=A_HALITE),
+                  c=P(value=A_HALITE), alpha=P(value=90.0),
+                  beta=P(value=90.0), gamma=P(value=90.0)),
+        scale=P(value=1.0, min=0.0),
+        atoms=[Atom(label="Na", species="Na", x=P(value=0.0), y=P(value=0.0),
+                    z=P(value=0.0), biso=P(value=1.0, min=0.0)),
+               Atom(label="Cl", species="Cl", x=P(value=0.5), y=P(value=0.5),
+                    z=P(value=0.5), biso=P(value=1.0, min=0.0))])
+
+
+@pytest.fixture(scope="module")
+def bank_missing_a_phase():
+    """A two-phase synthetic bank (Si, with NaCl at about a tenth of its
+    strongest line's height) fitted with Si alone, so every NaCl line is left
+    out of the model.  Generated and fitted as ``tof_fit`` is.  One phase is
+    fitted because a two-phase bank fit raises while its result is built
+    (#2073, open); the minor phase is left out of the model either way.
+
+    Returns the refinement, its result, and the flight time and drawn FWHM of
+    the NaCl line the generating curve draws tallest.
+    """
+    from rietx.model.forward_tof import compile_tof_model
+
+    grid = np.arange(TOF_LO, TOF_HI + 0.5 * TOF_STEP, TOF_STEP)
+    blank = PatternData(intensity_basis="density", tof=grid.tolist(),
+                        intensity=[1.0] * len(grid))
+    ins = bank()
+    ins.background.coefficients[0].value = 40.0
+    ins.background.coefficients[1].value = -8.0
+    structure = silicon()
+    structure.phases[0].scale.value = 12.0
+    structure.phases.append(_halite())
+    model = compile_tof_model(structure, ins, blank)
+    table = ParameterTable(structure, ins)
+    values = table.decode(table.x0())
+    y = np.asarray(model.evaluate(values), dtype=np.float64)
+    minor = np.asarray(model.phase_component(1, values), dtype=np.float64)
+    t_strongest = float(grid[np.argmax(minor)])
+    d = ins.source.d_from_tof(np.asarray([t_strongest]))
+    fwhm = float(np.ravel(model.peak_fwhm(*model.shape_parameters(
+        d, values, 1)))[0])
+    rng = np.random.default_rng(20260906)
+    data = PatternData(intensity_basis="density", tof=grid.tolist(),
+                       intensity=rng.poisson(np.maximum(y, 0.0))
+                       .astype(np.float64).tolist())
+
+    fitted = silicon(a=A_GEN * 1.005)
+    fitted.phases[0].scale.value = 6.0
+    instrument = bank(tzero=TZERO_GEN - 20.0)
+    instrument.background.coefficients[0].value = 40.0
+    ref = rx.Refinement(fitted, instrument, history=False)
+    result = ref.fit(data, plan=_tof_plan())
+    return ref, result, t_strongest, fwhm
+
+
+def test_a_bank_reports_a_phase_left_out_unmatched_at_its_flight_time(
+        bank_missing_a_phase):
+    """#1978's acceptance (ruled 2026-12-04): a two-phase synthetic bank whose
+    minor phase's strongest line is left out of the model is reported
+    unmatched at its flight time.
+
+    Layer 0 used to abstain on every bank, so this report had no census at
+    all.  The row is in ``tof_unmatched``, in µs, matched against a radius of
+    ``VALIDITY_RADIUS_FWHM`` drawn FWHMs; the degree-named fields stay empty.
+    The control that the census does not call every line unmatched is
+    ``test_the_report_abstains_rather_than_attributing_degrees`` (no row on a
+    one-phase fit).
+    """
+    from rietx.report.layer0 import TOF_LAYER1_ABSTENTION
+    from rietx.report.schemas import VALIDITY_RADIUS_FWHM, FitReport
+
+    ref, result, t_strongest, fwhm = bank_missing_a_phase
+    report = ref.report()
+    obs = [u for u in report.tof_unmatched if u.kind == "unmatched_obs"]
+    tallest = max(obs, key=lambda u: u.height_over_sigma)
+    # the tallest unexplained peak is the minor phase's strongest line, at
+    # its flight time to within the line's own width
+    assert abs(tallest.tof - t_strongest) < fwhm
+    assert tallest.height_over_sigma > 20.0
+    # nothing the fit draws lies within the radius that row was judged by
+    assert tallest.match_tol_us is not None
+    lines = np.concatenate([np.asarray(v) for v in result.ticks.values()])
+    assert np.min(np.abs(lines - tallest.tof)) > tallest.match_tol_us
+    assert tallest.match_tol_us < VALIDITY_RADIUS_FWHM * 2 * fwhm
+    assert tallest.flank is not None and tallest.flank.peak_two_theta is None
+
+    # the region that carries the most χ² holds it, in µs
+    worst = report.tof_regions[0]
+    assert worst.tof_lo <= tallest.tof <= worst.tof_hi
+    assert report.n_regions_total >= len(report.tof_regions)
+    # nothing in µs reaches a field named for degrees
+    assert report.regions == [] and report.unmatched == []
+    assert report.cumulative_chi2_breakpoints == []
+    assert f"{len(obs)} observed peak(s) match no reflection" in report.summary
+    assert report.abstained_reason == TOF_LAYER1_ABSTENTION
+    # the stage projection counts the bank's rows
+    assert report.for_stage("final").n_unmatched_obs == len(obs)
+    # additive fields: the report round-trips, and one written before them
+    # still validates
+    assert FitReport.model_validate_json(report.model_dump_json()) == report
+    old = report.model_dump(mode="json")
+    for key in ("tof_regions", "tof_unmatched"):
+        old.pop(key)
+    assert FitReport.model_validate(old).tof_unmatched == []
+
+
+def test_a_banks_regions_stop_at_an_excluded_range(bank_missing_a_phase):
+    """A region is cut 20 channels apart, and the channels an excluded range
+    leaves out count.  The fitted grid closes over the range, so counted by
+    index its two sides were neighbours and one region ran from NaCl 220 to
+    NaCl 200 across 9.8 ms that nobody fitted.
+
+    The positive arm is the pair of regions, one on each side; the arithmetic
+    is checked on a whole grid too, linear and at constant Δt/t, where the
+    numbering is the index.
+    """
+    from rietx.report.layer0 import _channel_numbers
+
+    _ref, full, _t, _w = bank_missing_a_phase
+    lo, hi = 23970.0, 33800.0
+    tof = np.asarray(full.x())
+    ref = rx.Refinement(silicon(), bank(), history=False)
+    ref.fit(PatternData(intensity_basis="density", tof=tof.tolist(),
+                        intensity=list(full.y_obs),
+                        excluded_regions=[(lo, hi)]), plan=_tof_plan())
+    x = ref.result_.x()
+    assert np.diff(x).max() > hi - lo                 # the range is left out
+    regions = ref.report().tof_regions
+    assert not [r for r in regions if r.tof_lo < lo and r.tof_hi > hi]
+    assert [r for r in regions if r.tof_lo < 23935.0 < r.tof_hi]
+    assert [r for r in regions if r.tof_lo < 33840.0 < r.tof_hi]
+    # ends stay on the side they started from
+    assert all(r.tof_hi < hi for r in regions if r.tof_lo < lo)
+
+    for grid in (tof, 8000.0 * 1.0004 ** np.arange(4000)):
+        np.testing.assert_array_equal(_channel_numbers(grid),
+                                      np.arange(len(grid)))
+    holed = np.concatenate([tof[:100], tof[150:]])
+    assert _channel_numbers(holed)[100] == 150
+    # lines inside the range do not chain its two sides: a large cell has one
+    # every few channels.  Generated without the range, so only this can fail
+    model = _DrawnComb(np.arange(23000.0, 34800.0, 50.0), 30.0)
+    from rietx.report.layer0 import _layer0_tof
+    dense = _layer0_tof(ref.result_, model, {}, top_n=15, min_peak_sigma=5.0)
+    assert not [r for r in dense.tof_regions if r.tof_lo < lo and r.tof_hi > hi]
+    # flight times written to a whole µs: steps of 1 and 2 with nothing left out
+    whole = np.rint(8000.0 + 1.6 * np.arange(500))
+    assert set(np.diff(whole)) == {1.0, 2.0}
+    np.testing.assert_array_equal(_channel_numbers(whole), np.arange(500))
+
+
+class _DrawnComb:
+    """A bank model reduced to what the census reads: lines at given flight
+    times, each symmetric with one FWHM (µs)."""
+
+    phases = (None,)
+
+    def __init__(self, pos, fwhm):
+        self.pos, self.fwhm = np.asarray(pos), fwhm
+
+    def phase_peaks(self, _ip, _values):
+        one = np.ones_like(self.pos)
+        return [(self.pos, one, one, one * self.fwhm, 0.0 * one, one)]
+
+    def peak_fwhm(self, _alpha, _beta, sigma, _gamma):
+        return sigma
+
+    def profile_at(self, dt, _alpha, _beta, sigma, _gamma):
+        return np.exp(-4.0 * np.log(2.0) * (dt / sigma) ** 2)
+
+
+def test_a_residual_is_judged_by_every_line_that_could_reach_it():
+    """Two phases can broaden differently, so the nearest line in µs need not
+    be the one that explains a residual: here a sharp line 15 µs away does not
+    reach it and a broad one 25 µs away does."""
+    from rietx.report.layer0 import _match_radius
+
+    x = np.arange(20000.0, 20200.0, 1.0)
+    row = np.asarray([100])
+    apex, fwhm = np.asarray([20085.0, 20125.0]), np.asarray([20.0, 200.0])
+    dist, radius = _match_radius(x, row, apex, fwhm)
+    assert (dist[0], radius[0]) == (25.0, 80.0)
+    # the control: alone, the sharp line does not explain it
+    dist, radius = _match_radius(x, row, apex[:1], fwhm[:1])
+    assert (dist[0], radius[0]) == (15.0, 8.0)
+
+
+def test_a_line_inside_the_residuals_own_channel_is_matched():
+    """A residual peak is placed to its channel, so the radius is never under
+    half of one: on 60 µs channels a line 10 µs wide has a radius of 4 µs, and
+    25 µs away it is still inside the residual's channel."""
+    from rietx.report.layer0 import _match_radius
+
+    x = np.arange(20000.0, 21200.0, 60.0)
+    row, fwhm = np.asarray([10]), np.asarray([10.0])
+    dist, radius = _match_radius(x, row, x[row] + 25.0, fwhm)
+    assert (dist[0], radius[0]) == (25.0, 30.0)
+    # the control: in the next channel it does not reach
+    dist, radius = _match_radius(x, row, x[row] + 35.0, fwhm)
+    assert dist[0] > radius[0]
+
+
+def _bank_curve(structure, instrument, grid) -> np.ndarray:
+    """The curve a bank model draws on ``grid``, noise-free."""
+    from rietx.model.forward_tof import compile_tof_model
+
+    blank = PatternData(intensity_basis="density", tof=grid.tolist(),
+                        intensity=[1.0] * len(grid))
+    table = ParameterTable(structure, instrument)
+    return np.asarray(compile_tof_model(structure, instrument, blank).evaluate(
+        table.decode(table.x0())), dtype=np.float64)
+
+
+@pytest.mark.parametrize("step", [2.0, 60.0])
+def test_a_residual_on_top_of_a_drawn_line_is_matched(step):
+    """A bank's peak is highest after its reflection's flight time, by most of
+    the matching radius where one exponential is slow, and a residual peak is
+    placed only to its channel.  Measured from the flight time, a line drawn in
+    place and too weak had its own top listed as matching no reflection.
+
+    The scale is held 20 % low, so every residual peak sits on a drawn line;
+    on a fine grid and on a coarse one.  The radius still decides: a line
+    displaced by a whole width is listed.
+    """
+    from rietx.report.layer0 import _drawn_lines, _match_radius
+
+    def models(scale=12.0):
+        ins = bank()
+        ins.background.coefficients[0].value = 40.0
+        s = silicon()
+        s.phases[0].scale.value = scale
+        # one slow rise and a fast fall: the maximum leaves the flight time
+        ins.source.profile_tof.alpha1.value *= 4.0
+        ins.source.profile_tof.beta0.value *= 0.25
+        return s, ins
+
+    grid = np.arange(12000.0, 40000.0, step)
+    y = _bank_curve(*models(), grid)
+    low, ins = models(scale=9.6)
+    ref = rx.Refinement(low, ins, history=False)
+    ref.fit(PatternData(intensity_basis="density", tof=grid.tolist(),
+                        intensity=y.tolist()),
+            plan=rx.RefinementPlan(stages=[
+                rx.Stage("background", ["instrument.background.c0"])]))
+    model, values = ref._model, ref._answer["values"]
+    apex, fwhm = _drawn_lines(model, values)
+    # the control: the apex is off the flight time by more than half a radius
+    pos = np.concatenate([np.asarray(p[0]) for p in model.phase_peaks(0, values)])
+    assert np.max(np.abs(apex - pos) / fwhm) > 0.2
+
+    x = ref.result_.x()
+    tops = np.asarray([int(np.argmin(np.abs(x - a))) for a in apex
+                       if x[0] < a < x[-1]])
+    dist, radius = _match_radius(x, tops, apex, fwhm)
+    assert np.all(dist <= radius)
+    listed = [u.tof for u in ref.report().tof_unmatched
+              if u.kind == "unmatched_obs"]
+    assert not [t for t in listed if np.min(np.abs(apex - t)) <= 0.5 * step]
+    # and the regions are built on the same tops: on the flight times, one
+    # ended before the top of its own line on the fine grid
+    regions = ref.report(top_n=999).tof_regions
+    assert all(any(r.tof_lo <= t <= r.tof_hi for r in regions)
+               for t in apex if x[0] < t < x[-1])
+    away = np.asarray([int(np.argmin(np.abs(x - (a + max(w, 2 * step)))))
+                       for a, w in zip(apex, fwhm, strict=True)
+                       if x[0] < a + max(w, 2 * step) < x[-1]])
+    lone = [i for i in away
+            if np.min(np.abs(apex - x[i])) > max(0.8 * step, 0.5 * fwhm.max())]
+    assert lone
+    dist, radius = _match_radius(x, np.asarray(lone), apex, fwhm)
+    assert np.all(dist > radius)
+
+
+def test_a_banks_regions_are_cut_by_the_named_channel_gap(tof_fit):
+    """Two lines ``TOF_REGION_GAP_CHANNELS`` apart share a region, one channel
+    more makes two, and a region reaches half the gap past its outer lines.
+    No residual peak enters (``min_peak_sigma``), so the lines alone cut."""
+    from rietx.report.layer0 import TOF_REGION_GAP_CHANNELS, _layer0_tof
+
+    _ref, result = tof_fit
+    x = np.asarray(result.x())
+    i, gap = 500, int(TOF_REGION_GAP_CHANNELS)
+    for apart, want in ((gap, [(i - gap // 2, i + gap + gap // 2)]),
+                        (gap + 1, [(i - gap // 2, i + gap // 2),
+                                   (i + gap + 1 - gap // 2,
+                                    i + gap + 1 + gap // 2)])):
+        report = _layer0_tof(result, _DrawnComb(x[[i, i + apart]], 5.0), {},
+                             top_n=15, min_peak_sigma=1e9)
+        got = sorted((r.tof_lo, r.tof_hi) for r in report.tof_regions)
+        np.testing.assert_allclose(got, [(x[a], x[b]) for a, b in want])
+
+
+def test_a_banks_report_does_not_call_a_lines_flanks_background(
+        bank_missing_a_phase):
+    """A bank's regions are 20 channels wide with no floor in µs, narrower than
+    a line on this grid, so the flanks of the left-out NaCl lines lie outside
+    them.  The summary called that misfit "between the peak regions" that "no
+    region entry covers", which sends a reader to the background.  It names
+    both readings now, and the evidence keeps its numbers."""
+    from rietx.report.layer0 import background_clause
+
+    ref, _result, _t, _w = bank_missing_a_phase
+    report = ref.report()
+    assert report.background.off_region_chi2_reduced > 1.5
+    assert "Between the peak regions" not in report.summary
+    assert "Outside the regions the residual is systematic" in report.summary
+    assert "the flanks of wider lines, a misfit background, or both" in report.summary
+    # a scan's sentence is as it was
+    assert background_clause(report.background).startswith(
+        "Between the peak regions the residual is systematic")
+    # positive arm: the misfit is there, and named by the regions
+    assert report.tof_regions[0].chi2_share > 0.1
+
+
+def test_a_tolerance_in_degrees_is_refused_on_a_bank(tof_fit):
+    """``match_tol_deg`` cannot be honoured on a bank, whose radius is read off
+    the drawn widths, so a caller's value is refused, naming the field that
+    holds the bank's own; it used to change nothing in silence."""
+    from rietx.report import build_report
+
+    ref, result = tof_fit
+    for call in (lambda: ref.report(match_tol_deg=0.2),
+                 lambda: build_report(result, match_tol_deg=0.2)):
+        with pytest.raises(ValueError, match="match_tol_deg.*match_tol_us"):
+            call()
+    assert ref.report(top_n=2).n_regions_total >= 2
+
+
+def test_a_bank_report_built_from_the_result_alone_abstains_and_says_how(
+        bank_missing_a_phase):
+    """The bank's matching radius is read off the widths the fit drew, which a
+    result does not carry, so ``build_report(result)`` keeps the census empty
+    and names the call that fills it, rather than matching at a fixed width."""
+    from rietx.report import build_report
+    from rietx.report.layer0 import TOF_LAYER0_ABSTENTION
+
+    _ref, result, _t, _w = bank_missing_a_phase
+    report = build_report(result)
+    assert report.tof_regions == [] and report.tof_unmatched == []
+    assert report.abstained_reason == TOF_LAYER0_ABSTENTION
+    assert "Refinement.report()" in report.abstained_reason
+    # the census runs on a bank now, so the summary names the call that runs
+    # it and no longer says it is not evaluated for the axis
+    assert "Refinement.report() runs them" in report.summary
+    assert TOF_NOT_EVALUATED not in report.summary
+
+
 def test_the_result_plots_on_its_own_axis(tof_fit):
     _ref, result = tof_fit
     fig = result.plot(x_axis="tof")
@@ -890,6 +1313,178 @@ def test_the_result_plots_on_its_own_axis(tof_fit):
     for x_axis in ("two_theta", "q", "d"):
         with pytest.raises(ValueError, match="flight time in microseconds"):
             result.plot(x_axis=x_axis, wavelength=1.5)
+
+
+#: What a bank's empty window says (#2135's review, item 5).  The keyword is
+#: ``two_theta_limits``, a caller who wrote degrees has every channel left out,
+#: and the message names the unit and the bank's own first and last channel so
+#: the next call can be written without a rerun.
+_BANK_FIT_EMPTY = (
+    "fewer than 10 points remain in the fit range. On a time-of-flight bank "
+    "two_theta_limits are flight times in µs, so (20.0, 120.0) was read as "
+    "20 to 120 µs, and this bank's channels run from 8000 to 45000 µs. Pass "
+    "two_theta_limits in µs inside that range")
+
+
+@pytest.mark.parametrize("verb", ["fit", "run_stage", "suggest"])
+def test_degree_limits_on_a_bank_name_the_unit_and_the_banks_range(verb):
+    data = _synthetic_pattern()
+    ref = rx.Refinement(silicon(), bank(), history=False)
+    stage = rx.Stage("s", ["phases.*.scale", "instrument.background.c*"])
+    call = {"fit": lambda lim: ref.fit(data, plan=rx.RefinementPlan(stages=[stage]),
+                                       two_theta_limits=lim),
+            "run_stage": lambda lim: ref.run_stage(data, stage, two_theta_limits=lim),
+            "suggest": lambda lim: ref.suggest(data, two_theta_limits=lim)}[verb]
+    with pytest.raises(ValueError) as caught:
+        call((20.0, 120.0))
+    assert str(caught.value) == _BANK_FIT_EMPTY
+
+
+@pytest.mark.parametrize("limits, excluded, unit_named", [
+    ((20000.0, 20020.0), [], False),              # five channels
+    ((20001.0, 20004.0), [], False),              # between two channels: none
+    ((20000.0, 20200.0), [(20010.0, 20190.0)], False),  # an exclusion cuts it
+    ((50000.0, 60000.0), [], True),               # past the last channel
+])
+def test_only_a_window_that_misses_the_bank_is_told_its_unit(
+        limits, excluded, unit_named):
+    """A window in µs inside the bank is in the right unit, so its refusal does
+    not say to write one: what it needs is more channels (#2175's review)."""
+    data = _synthetic_pattern()
+    data.excluded_regions = excluded
+    ref = rx.Refinement(silicon(), bank(), history=False)
+    stage = rx.Stage("s", ["phases.*.scale", "instrument.background.c*"])
+    with pytest.raises(ValueError) as caught:
+        ref.run_stage(data, stage, two_theta_limits=limits)
+    plain = "fewer than 10 points remain in the fit range"
+    if unit_named:
+        assert str(caught.value).startswith(plain + ". On a time-of-flight bank")
+        assert "was read as 50000 to 60000 µs" in str(caught.value)
+    else:
+        assert str(caught.value) == plain
+
+
+def test_degree_limits_on_a_banks_plot_name_the_unit_and_its_range(tof_fit):
+    _ref, result = tof_fit
+    with pytest.raises(ValueError) as caught:
+        result.plot(x_axis="tof", two_theta_limits=(20.0, 120.0))
+    assert str(caught.value) == (
+        "two_theta_limits (20.0, 120.0) contains no points. On a "
+        "time-of-flight bank the limits are flight times in µs, and this "
+        "result's channels run from 8000 to 45000 µs. Pass two_theta_limits "
+        "in µs inside that range")
+    # between two channels, or high to low over the bank: no point, and already
+    # in µs, so no unit is named
+    for limits in ((20001.0, 20004.0), (46000.0, 7000.0)):
+        with pytest.raises(ValueError) as caught:
+            result.plot(x_axis="tof", two_theta_limits=limits)
+        assert str(caught.value) == f"two_theta_limits {limits} contains no points"
+    # the arm that can fail the other way: limits in µs window the bank
+    ax = result.plot(x_axis="tof", two_theta_limits=(20000.0, 30000.0)).get_axes()[0]
+    assert ax.get_xlim() == pytest.approx((20000.0, 30000.0), abs=1.0)
+
+
+def test_a_scans_empty_window_messages_are_unchanged():
+    """The two refusals on a constant-wavelength scan, byte for byte as they
+    were: the bank's clause is the bank's alone."""
+    cw_data = PatternData(two_theta=np.linspace(10.0, 90.0, 400).tolist(),
+                          intensity=[10.0] * 400)
+    cw = rx.Instrument.constant_wavelength_neutron(wavelength=1.5401)
+    with pytest.raises(ValueError) as caught:
+        rx.Refinement(silicon(), cw, history=False).fit(
+            cw_data, plan="mccusker_default", two_theta_limits=(100.0, 110.0))
+    assert str(caught.value) == "fewer than 10 points remain in the fit range"
+    scan = _bare_result(two_theta=[10.0, 20.0, 30.0], y_obs=[1.0, 2.0, 3.0],
+                        y_calc=[1.0, 2.0, 3.0], y_background=[0.0, 0.0, 0.0])
+    with pytest.raises(ValueError) as caught:
+        scan.plot(two_theta_limits=(100.0, 110.0))
+    assert str(caught.value) == "two_theta_limits (100.0, 110.0) contains no points"
+
+
+def test_a_banks_plot_defaults_to_its_own_axis(tof_fit):
+    """#1985: ``plot()`` with no ``x_axis`` follows the result's abscissa.
+    It defaulted to ``"two_theta"``, which a bank refuses, so the bare call
+    raised on every bank fit."""
+    _ref, result = tof_fit
+    assert "flight" in result.plot().get_axes()[0].get_xlabel()
+
+
+#: Si's bound coherent scattering length in fm (Sears 1992, Neutron News 3,
+#: 26), the number the closed-form |F|² below is built from.
+B_SI_FM = 4.1491
+
+
+def test_every_post_fit_verb_runs_on_a_fitted_bank(tof_fit, tmp_path):
+    """#1985: the reflection table, its file and the refinement CIF on a bank.
+
+    They read the constant-wavelength model's per-line four-tuples, a
+    wavelength and ``_nuclear_f2``, and raised ``AttributeError`` after every
+    converged bank fit.  A bank's row is one reflection in its own terms: the
+    flight time, no wavelength and no 2θ.
+
+    Each number is checked against something the table does not compute
+    itself.  The flight time is the tick list's, paired by index.  |F|² is
+    diamond's closed form, 32b²T² on h, k, l all odd and 64b²T² on h+k+l = 4n,
+    with T = exp(−B s²) and s = 1/2d.  The intensity is the factor the
+    docstring names, scale·m·|F|²·d⁴·sin θ_bank (no absorption or extinction
+    is declared here).
+    """
+    import gemmi
+
+    from rietx.io.exporters import BANK_REFLECTION_COLUMNS
+
+    ref, result = tof_fit
+    rows = ref.reflection_table()
+    assert rows and all(r.tof is not None and r.two_theta is None
+                        and r.wavelength is None for r in rows)
+
+    biso = result.parameter("phases.0.atoms.0.biso").value
+    scale = result.parameter("phases.0.scale").value
+    for r in rows:
+        t2 = math.exp(-2.0 * biso / (2.0 * r.d) ** 2)
+        if all(i % 2 for i in (r.h, r.k, r.l)):
+            assert r.f_squared == pytest.approx(32 * B_SI_FM ** 2 * t2, rel=1e-9)
+        elif (r.h + r.k + r.l) % 4 == 0:
+            assert r.f_squared == pytest.approx(64 * B_SI_FM ** 2 * t2, rel=1e-9)
+        else:
+            assert r.f_squared == pytest.approx(0.0, abs=1e-9)
+        assert r.intensity == pytest.approx(
+            scale * r.multiplicity * r.f_squared * r.d ** 4 * math.sqrt(0.5),
+            rel=1e-12, abs=1e-12)
+
+    by_hkl = {(r.h, r.k, r.l): r.tof for r in rows}
+    ticks, hkls = result.ticks["Si"], result.tick_hkl["Si"]
+    assert ticks
+    for pos, hkl in zip(ticks, hkls):
+        assert by_hkl[tuple(hkl)] == pytest.approx(pos, abs=1e-6)
+
+    ref.write_reflection_table(tmp_path / "refl.csv")
+    lines = (tmp_path / "refl.csv").read_text(encoding="utf-8").splitlines()
+    assert tuple(lines[0].split(",")) == BANK_REFLECTION_COLUMNS
+    assert len(lines) == len(rows) + 1
+    # one file has one set of columns, so a scan's row beside a bank's is
+    # refused before the file is opened
+    import dataclasses
+
+    from rietx.io.exporters import write_reflection_table
+
+    scan_row = dataclasses.replace(rows[0], tof=None, two_theta=30.0,
+                                   wavelength=1.54)
+    with pytest.raises(ValueError, match="mix a time-of-flight bank"):
+        write_reflection_table([*rows, scan_row], tmp_path / "mixed.csv")
+    assert not (tmp_path / "mixed.csv").exists()
+
+    ref.write_cif(tmp_path / "bank.cif")
+    block = gemmi.cif.read(str(tmp_path / "bank.cif"))[0]
+    d = [float(x) for x in block.find_loop("_refln_d_spacing")]
+    f2 = [float(x) for x in block.find_loop("_refln_F_squared_calc")]
+    assert d == pytest.approx([r.d for r in rows], rel=1e-12)
+    assert f2 == pytest.approx([r.f_squared for r in rows], rel=1e-12, abs=1e-12)
+    # a bank is a neutron experiment: the probe and every scattering-length
+    # source say so, not the X-ray default
+    assert block.find_value("_diffrn_radiation_probe") == "neutron"
+    assert all(gemmi.cif.as_string(s).startswith("Sears")
+               for s in block.find_loop("_atom_type_scat_source"))
 
 
 def test_predict_evaluates_on_a_flight_time_grid(tof_fit):
@@ -1102,6 +1697,10 @@ def test_the_session_surfaces_survive_a_bank(tmp_path):
     assert "time-of-flight bank" in text
     assert "_pd_meas_2theta_scan" not in text
     assert "back-to-back exponentials" in text
+    # a bank is a neutron beam: the probe and the scattering-factor source say
+    # so (#2075's sibling; both read only neutron_cw as neutron before)
+    assert "_diffrn_radiation_probe neutron" in " ".join(text.split())
+    assert "Sears (1992)" in text and "Waasmaier" not in text
 
     assert ref.suggest(data).n_evaluated > 0
 
@@ -1599,11 +2198,11 @@ def test_the_hump_width_guard_runs_on_a_bank_in_microseconds():
     assert check_hump_width(table, model) == []
 
 
-def test_a_narrowed_bank_hump_is_not_sent_to_a_layer_0_that_abstains_on_a_bank():
+def test_a_narrowed_bank_hump_is_not_sent_to_the_scans_layer_0_list():
     """#2016 round 1, item 1: a bank hump with a width under the bar used to get
     the constant-wavelength suggestion, whose "unmatched-peak report in the
-    FitReport's Layer 0" is not there on a bank (``TOF_LAYER0_ABSTENTION``), so a
-    reader who followed it found nothing.  The bank arm has its own text; the
+    FitReport's Layer 0" is empty on a bank (its rows are in ``tof_unmatched``,
+    #1978), so a reader who followed it found nothing.  The bank arm has its own text; the
     constant-wavelength arm still names Layer 0 (the positive control)."""
     from rietx.refine import _guard_diagnostics
     from rietx.strategy.staged import (
@@ -1933,6 +2532,14 @@ def test_the_recipe_fit_profile_refuses_a_bank_by_name(tof_fit, tmp_path):
     with pytest.raises(ValueError, match=r"write_recipe_tables\(\) reads a "
                                          r"fit's abscissa as 2θ"):
         _write_fit_profile(ref, result, tmp_path)
+    # the public verb refuses before writing anything: its peak list reads
+    # each row's 2θ, which a bank's row does not have (#1985)
+    from rietx.io.recipe import write_recipe_tables
+
+    with pytest.raises(ValueError, match=r"write_recipe_tables\(\) reads a "
+                                         r"fit's abscissa as 2θ"):
+        write_recipe_tables(ref, tmp_path / "tables")
+    assert not (tmp_path / "tables").exists()
 
 
 def test_a_two_phase_bank_builds_its_result():
@@ -1940,8 +2547,11 @@ def test_a_two_phase_bank_builds_its_result():
     ``QPA_INTENSITY_FACTOR`` (WP-2107) read the 2θ range (``model.tt``,
     which raises on a bank) before asking whether any phase carries an
     ``intensity_factor``, so every two-phase bank fit raised building its
-    result.  A bank builds no peak equation, so the screen is silent there,
-    and the fit returns both fractions."""
+    result (#2073).  A bank builds no peak equation, so the screen is silent
+    there, and the fit returns both fractions.
+
+    They are checked against the generating scales.  Both phases are Si with
+    Z·M equal, so W₀ = S₀V₀/(S₀V₀ + S₁V₁)."""
     from rietx.model.forward_tof import compile_tof_model
 
     def two_phases(s0: float, s1: float) -> Structure:
@@ -1967,4 +2577,7 @@ def test_a_two_phase_bank_builds_its_result():
             rx.Stage("scale_bkg", ["phases.*.scale", "instrument.background.c*"])]),
         telemetry=False)
     assert result.qpa is not None and len(result.qpa.phases) == 2
+    s0v0, s1v1 = 12.0 * A_GEN ** 3, 6.0 * 5.6 ** 3
+    assert [p.weight_fraction for p in result.qpa.phases] == pytest.approx(
+        [s0v0 / (s0v0 + s1v1), s1v1 / (s0v0 + s1v1)], abs=5e-3)
     assert "QPA_INTENSITY_FACTOR" not in {d.code for d in result.diagnostics}

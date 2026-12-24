@@ -1139,7 +1139,7 @@ def test_a_warm_refit_lifts_no_carried_floor_value():
     plan = rx.RefinementPlan.mccusker_structural()
     assert max(s.seed for s in plan.stages) > 0.0     # the plan does seed
     assert _collapse(plan).stages[0].seed == 0.0
-    stephens = rx.RefinementPlan.lab_sample_refine()
+    stephens = rx.RefinementPlan.sample_refine()
     assert max(s.strain_seed for s in stephens.stages) > 0.0
     assert _collapse(stephens).stages[0].strain_seed == max(
         s.strain_seed for s in stephens.stages)
@@ -3937,7 +3937,7 @@ def test_a_carried_pawley_chain_runs_the_closing_stage(monkeypatch):
     from rietx.strategy.staged import PLAN_PRESETS
     from tests.test_pawley import FAP_CIF, _fap_instrument, fap_series
 
-    ran: list[float | None] = []
+    ran: list[float | str | None] = []
     real_fit = Refinement.fit
 
     def spy(self, data, *args, plan=None, **kw):
@@ -3949,7 +3949,9 @@ def test_a_carried_pawley_chain_runs_the_closing_stage(monkeypatch):
     loose = PLAN_PRESETS["pawley_default"]()
     loose.closing_window_tol = 5e-3
     for carry, plan, want in ((True, "pawley_default", CLOSING_WINDOW_TOL),
-                              (False, "pawley_default", None),
+                              # the plan's own "auto", which FAP's table, with no
+                              # magnetic width, settles to no closing stage
+                              (False, "pawley_default", "auto"),
                               (True, loose, 5e-3)):
         ran.clear()
         SequentialRefinement(rx.Structure.from_cif(str(FAP_CIF)), _fap_instrument(False),
