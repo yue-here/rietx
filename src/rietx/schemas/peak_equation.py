@@ -227,7 +227,11 @@ class PeakEquation(Base):
                     f"peak equation coefficient {name!r}: that name is the "
                     "grammar's own; call the coefficient something else")
         try:
-            tree = ex.parse(self.expression, tables=ex.ANY_TABLE)
+            with ex.reading(lambda path, name: (
+                    "a peak equation reads its own coefficients and the "
+                    f"reflection's names; declare {name!r} in `coefficients` and "
+                    "write that")):
+                tree = ex.parse(self.expression, tables=ex.ANY_TABLE)
         except ex.ExpressionError as exc:
             raise ValueError(f"peak equation {self.target}: {exc}") from None
         used = ex.names_in(tree)

@@ -7501,7 +7501,7 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         description=(
             "Each soft restraint's deviation from its target in units of its σ, and "
             "the pooled restraint χ². A large deviation is a restraint fighting the "
-            "data, however good Rwp looks. `None` when no phase declared restraints."
+            "data, however good Rwp looks. `None` when the model declared none."
         ),
     ),
     "RefinementResult.geometry": HelpEntry(

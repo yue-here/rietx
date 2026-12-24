@@ -9,6 +9,7 @@ A limit does nothing until the fit reaches it.
 The results call a limit a bound, as in `at_bound`.
 To fix a value, see [How to keep a parameter fixed whatever the plan frees](hold.md).
 To pull a value towards a target, see [How to restrain a bond length or an angle](restrain.md).
+To limit a quantity computed from several parameters, such as a cell volume, see [Put a limit on a quantity](restrain.md#put-a-limit-on-a-quantity).
 
 ## Set the limit
 
