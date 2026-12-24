@@ -1,6 +1,6 @@
 # WP-2062 — Pawley is the structure-free default
 
-Milestone: unscheduled · Status: 🔄 2026-12-24 — a phase hidden under a Pawley phase's lines reads as unseen and is said to be undetermined, PR #2606, whose widened hold waits on Yue (17th and 18th sessions); the empty-phase refusal names the route for a bare cell, #1451's first half, PR #2558 (16th session); a stage may refine a Pawley phase and leave the Rietveld phases beside it alone, PR #2503 (15th session); an overlap group's summed intensity carries its esd, #1852, PR #2200 (14th session); site C's last three texts send a first fit to Pawley, PR #2160 (13th session); every site moved to Pawley (A2 in PR #1958); the three constants re-measured (PR #2014); option D replaced the overlap weight, and the overlap width's re-approval waits on Yue; the pseudo-symmetric distortion explained, a field for it to build; no range-cut rule (9th session); option D built and measured, the overlap rows off by default, the default change merged in PR #2022 (10th session); the cell check renamed Pawley with a Le Bail option, PR #2030 (11th session); its label is Pawley validation and `index_pattern` gets no Le Bail option, as Yue ruled (12th session)
+Milestone: unscheduled · Status: 🔄 2026-12-24 — a phase hidden under a Pawley phase's lines reads as unseen and is said to be undetermined, PR #2606, whose widened hold Yue approved on 2026-12-24 (17th and 18th sessions); the empty-phase refusal names the route for a bare cell, #1451's first half, PR #2558 (16th session); a stage may refine a Pawley phase and leave the Rietveld phases beside it alone, PR #2503 (15th session); an overlap group's summed intensity carries its esd, #1852, PR #2200 (14th session); site C's last three texts send a first fit to Pawley, PR #2160 (13th session); every site moved to Pawley (A2 in PR #1958); the three constants re-measured (PR #2014); option D replaced the overlap weight, and the overlap width's re-approval waits on Yue; the pseudo-symmetric distortion explained, a field for it to build; no range-cut rule (9th session); option D built and measured, the overlap rows off by default, the default change merged in PR #2022 (10th session); the cell check renamed Pawley with a Le Bail option, PR #2030 (11th session); its label is Pawley validation and `index_pattern` gets no Le Bail option, as Yue ruled (12th session)
 Track: What fires, and what stays silent
 Depends on: 2011 (the indexer's validation, built provisionally as Pawley); 2311 (the unit dependence, its first bug task); 1910 soft (the extinction screen's fits)
 Priority: P2 2026-11-26 — WP-2311 fixed the unit dependence and left decision 0 standing, so its remaining bug tasks come next; A1 already sends every `index_pattern` user through Pawley
@@ -701,6 +701,8 @@ ruling.
 - **Ruled 2026-12-05 (Yue), on the shift brief's item 4**, verbatim: "no". `index_pattern`
   gets no Le Bail option: declined by Yue 2026-12-05. `validate_by_pawley(mode="lebail")`
   still accepts Le Bail under the 2026-12-04 ruling above.
+- **Ruled 2026-12-24 (Yue)**, verbatim: "1A". rietx holds a Rietveld phase hidden under a Pawley
+  phase's lines, and warns. The options and the costs he was shown are in the 18th session's entry.
 
 ## Tasks
 
@@ -908,8 +910,12 @@ counts, and the 3σ rows name a real phase wholly under Pawley lines as a failur
 
 *Second review* (independent, on `e8f04513c`). It ran 180 more fits of phases that are present, and the PR held 46 of them against main's 46. It would merge.
 
-*Waiting for the maintainer*: the widened hold and its start rule, as one question. The table has no field for a row that waits. The
-`StageResult.held` row keeps its date of 2026-11-04, and its grounds say that this widening is not covered by it.
+*Ruled 2026-12-24 (Yue)*, verbatim: "1A", on the brief "May rietx hold a phase that's hidden under a Pawley phase?". A is to
+hold it and warn. B was to warn and not hold, and C to leave main as it was. The brief gave these costs. A hidden phase is held even if it is
+in the sample, and a setting turns this off (`phase_support_sigma=None`). Real phases wrongly held stay at 6 of 180 in one test
+and go from 4 to 6 of 24 in a harder one. Four real NAC fits with an absent phase added took 31 to 54 s against 3 to 6 s, and in one of
+them a peak width ran away, which main prevents. The ruling covers the widened hold and its start rule, so the `StageResult.held` row is
+now dated 2026-12-24. That is the dated approval the judge's report below asks for.
 
 *Generality* (the `generality-review` judge's report on `e8f04513c`, unedited):
 

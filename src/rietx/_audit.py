@@ -4516,10 +4516,11 @@ ROWS: tuple[Row, ...] = (
                  "on 1.10.0, because a misplaced phase reads the same as an unseen one: "
                  "ruled by the maintainer 2026-11-04 (WP-2086). The joint hold reads the single fit's statistic and is "
                  "covered here, ruled by the maintainer 2026-11-03 (2003-batch/batch.md, "
-                 "C10 q2 (a)). The widening beside a Pawley phase (WP-2062, PR #2606: the "
-                 "marginal reading and the start rule) is NOT covered by the date below, "
-                 "which is the earlier widenings': it waits for the maintainer."),
-        approved="2026-11-04"),
+                 "C10 q2 (a)). The widening beside a Pawley phase (the marginal reading and "
+                 "the start rule) holds a hidden phase even where it is in the specimen, "
+                 "warns, and is turned off by phase_support_sigma=None: ruled by the "
+                 "maintainer 2026-12-24 on those costs (WP-2062, PR #2606)."),
+        approved="2026-12-24"),
     Row("rietx.schemas.results.StageResult.lorentz_window_tol", "action", tier=3, ambiguity=1,
         evidence=("the record of the schedule PlanSpec:intermediate_lorentz_window_tol runs "
                   "(that row's evidence), read off the model each stage ran on: 1e-2 for an "
