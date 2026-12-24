@@ -151,6 +151,7 @@ from .optimize.statistics import (
     compute_statistics,
     count_free_parameters,
     data_support,
+    marginal_rows,
     residual_is_noise,
     structure_r_factors,
 )
@@ -3203,12 +3204,22 @@ def _answer_significance(model: CompiledModel, table: ParameterTable,
     freeing none, or a user hold) holds the caller's value, so its screen reads that choice:
     it is read instead at the scale one Gauss-Newton step freeing it would
     reach (:func:`_fitted_scale_theta`, WP-2320), with no screen bound and
-    never below zero, where a solve bounded at zero would stop.  Beside a
-    Pawley phase that step holds the Pawley intensities, as it holds another
-    phase's scale, so where their lines cover the phase's the reading follows
-    the scale handed in, and ``PHASE_UNCONSTRAINED`` says so (WP-2062).  The
-    solve's own Jacobian is reused unless a held column must be freed;
-    ``set_vary`` can decline a row, so only what it freed is held again.
+    never below zero, where a solve bounded at zero would stop.  The
+    solve's own Jacobian is reused unless a held column must be freed or the
+    fit has a Pawley phase; ``set_vary`` can decline a row, so only what it
+    freed is held again.
+
+    **Beside a Pawley phase the reading is marginal over its intensities**,
+    a refined scale's and an unrefined one's alike (WP-2062).  Another
+    Rietveld phase's scale is left out because two such phases would each
+    call the other's intensity a split, and the hold would land on one that
+    is there (:func:`_significance_columns`).  A Pawley phase is never held,
+    so its lines keep a carrier whatever this one reads.  With its
+    intensities held, they had already absorbed what the stored scale left
+    under their lines, and the reading was of the stored value: an absent
+    phase wholly under Pawley lines read up to 88σ.  Now it reads as noise
+    does, present or absent, since the data cannot tell the two apart.  A
+    phase with lines in the clear is read on those lines.
 
     ``sigma`` is the threshold the readers will compare against: the plan's
     ``phase_support_sigma``, or :data:`~rietx.model.forward.PHASE_SUPPORT_SIGMA`
@@ -3268,19 +3279,25 @@ def _answer_significance(model: CompiledModel, table: ParameterTable,
         th = table.x0()
         # what the solver's closures take: a Pawley phase's intensities ride
         # after the table's columns, at the answer the solve pinned into the
-        # model.  The covariance leaves their columns out, as it does another
-        # phase's scale (:func:`_significance_columns`)
-        x = (th if model.pawley is None
-             else np.concatenate([th, model.pawley_x0()]))
-        if freed or outcome.jac is None:
+        # model.  ``outcome.jac`` carries the table's columns alone
+        mixed = model.pawley is not None
+        x = np.concatenate([th, model.pawley_x0()]) if mixed else th
+        if freed or outcome.jac is None or mixed:
             jac = np.asarray(_jacobian_for(model, table, backend)(x),
-                             dtype=np.float64)[:, :len(th)]
+                             dtype=np.float64)
         else:
             jac = np.asarray(outcome.jac, dtype=np.float64)
         if not np.all(np.isfinite(jac)):
             # a stage stopped on a non-finite model (WP-2048) can be measured
             # where its Jacobian is not finite: no covariance, the screen stands
             return out
+        resid = (np.asarray(_make_residual(model, table)(x), dtype=np.float64)
+                 if unfitted else None)
+        if resid is not None and not np.all(np.isfinite(resid)):
+            # no step from a non-finite residual (WP-2048): the screen stands
+            unfitted, resid = [], None
+        if mixed:
+            jac, resid = marginal_rows(jac, resid, len(th))
         column_reach = table.column_reach()
         for ip in seen:
             columns = [c for c in _significance_columns(
@@ -3293,12 +3310,7 @@ def _answer_significance(model: CompiledModel, table: ParameterTable,
                               _scale_significance(table, th, jac, columns, ip))
             except np.linalg.LinAlgError:
                 pass  # no covariance: the screen stands
-        if unfitted:
-            resid = np.asarray(_make_residual(model, table)(x), dtype=np.float64)
-            index = {p: k for k, p in enumerate(table.free_paths)}
-            if not np.all(np.isfinite(resid)):
-                # no step from a non-finite residual (WP-2048): the screen stands
-                unfitted = []
+        index = {p: k for k, p in enumerate(table.free_paths)}
         for ip in unfitted:
             columns = [c for c in _significance_columns(
                 free, [c for c in held_of[ip] if c in freed], column_reach, ip)

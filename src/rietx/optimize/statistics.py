@@ -993,6 +993,36 @@ def _off_span(q: np.ndarray, v: np.ndarray) -> np.ndarray:
     return v - q @ (q.T @ v)
 
 
+def marginal_rows(jac: np.ndarray, resid: np.ndarray | None, n_kept: int,
+                  ) -> tuple[np.ndarray, np.ndarray | None]:
+    """The first ``n_kept`` columns of ``jac``, and ``resid``, with the span of
+    the columns after them projected out.
+
+    By the Frisch-Waugh-Lovell theorem (Frisch & Waugh, 1933, *Econometrica*
+    1, 387; Lovell, 1963, *J. Am. Statist. Assoc.* 58, 993), a least-squares
+    step and a covariance built on the answer are the ones the full matrix
+    gives its first ``n_kept`` columns.  ``refine._answer_significance`` reads
+    a phase marginal over a Pawley block's intensities this way (WP-2062).
+
+    A column the block absorbs to within projection rounding comes back
+    exactly zero, on :func:`one_parameter_gains`' floor.  So every consumer
+    reads it as it reads a column with no gradient, which is what is left of
+    it.  Handing the full matrix to the pseudo-inverse instead discards that
+    direction and returns a small esd for it: two phases on one cell read
+    their hidden scale at hundreds of σ.
+    """
+    jac = np.asarray(jac, dtype=np.float64)
+    kept = jac[:, :n_kept]
+    q = _span_basis(jac, list(range(n_kept, jac.shape[1])))
+    out = _off_span(q, kept)
+    # scale-free, and a column of 1e-170 squares to zero (WP-1463)
+    s = column_rescale(kept)
+    a, b = (kept, out) if s is None else (kept * s, out * s)
+    noise2 = len(jac) * np.finfo(np.float64).eps ** 2
+    out[:, np.einsum("ij,ij->j", b, b) <= noise2 * np.einsum("ij,ij->j", a, a)] = 0.0
+    return out, None if resid is None else _off_span(q, np.asarray(resid))
+
+
 def extra_peak_absorption(jac: np.ndarray, free_paths: list[str],
                           peak_prefixes: frozenset[str]) -> dict[str, float]:
     """How much of each structural parameter a declared sharp peak could imitate.
