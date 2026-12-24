@@ -1431,6 +1431,11 @@ def _symbol_settled(block, first: str, second: str) -> tuple[str | None, str]:
     group's number.  Where the file's operators bear out neither token the
     ``first`` is kept, for :func:`_refuse_operators_against_symbol` to judge, or
     the ``second`` where gemmi cannot name the first (``F d -3 m S``).
+
+    This can add a loop to the block, which moves the block's items in memory.
+    A gemmi column taken before the call then points at freed memory, and a
+    write through it can be lost without an error, so a caller looks its columns
+    up again.
     """
     if _symbols_contradict(first, second) and (
             why := _mend_operators(block, first, second)):
@@ -1441,7 +1446,9 @@ def _symbol_settled(block, first: str, second: str) -> tuple[str | None, str]:
     for matches in (lambda sg: sg.xhm() == setting.xhm(),
                     lambda sg: sg.number == setting.number):
         for token in (first, second):
-            if any(matches(gemmi.SpaceGroup(name)) for name in _hm_settings(token)):
+            # an origin letter (``F d -3 m S``) is read under ``every`` alone
+            named = _hm_settings(token) or _hm_settings(token, every=True)
+            if any(matches(gemmi.SpaceGroup(name)) for name in named):
                 return token, ""
     return first if _hm_settings(first) else second, ""
 
@@ -1625,7 +1632,8 @@ def _compare_symbols(block, path: str, spelled: dict[str, str]) -> None:
                 "operators or a Hall symbol would), so it is not read; delete "
                 "the one that is wrong, or correct it"))
     if read != alt:
-        columns[0][0] = full
+        # looked up again: _symbol_settled may have moved the block's items
+        block.find_values(_HM_TAGS[0])[0] = full
         spelled[_HM_TAGS[0].lower()] = spelled.get(_HM_TAGS[1].lower(), _HM_TAGS[1])
 
 
@@ -1699,6 +1707,8 @@ def _read_ddlm_names(block, path: str, *, magnetic: bool = False) -> dict[str, s
                 read = value if null(held) else _one_statement(ddlm, held, value)
                 if read is None and ddlm.startswith("_space_group.name_H-M"):
                     read, _ = _symbol_settled(block, held, value)
+                    # looked up again: that may have moved the block's items
+                    dotted, other = (block.find_values(t) for t in (ddlm, alias))
                 if read is None:
                     what = f"{value} against {held}" + (
                         f" in row {k + 1}" if len(ours) > 1 else "")
