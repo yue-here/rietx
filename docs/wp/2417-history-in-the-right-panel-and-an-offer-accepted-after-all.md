@@ -179,7 +179,7 @@ npm --prefix gui test && npm --prefix gui run check
 ## Handover log
 
 - **2026-12-23 (one tab)** — History is one tab with three views, on the maintainer's answer. The work
-  is in draft PR #PRNUM, which replaces #2575, holds its commits and sits on #2537.
+  is in draft PR #2593, which replaces #2575, holds its commits and sits on #2537.
 
   *Done.* The tab, the three views, the folding, the heavy history, the manual with its pictures
   retaken, the practice survey, and the pictures on [the review page](https://github.com/yue-here/rietx-review/blob/ae5401c9a007b03dd879b4396a75cc6f21ea26b4/2417/README.md).
