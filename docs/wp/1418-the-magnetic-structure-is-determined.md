@@ -1,6 +1,6 @@
 # WP-1418 — the magnetic structure is determined, not only stated
 
-Milestone: magnetic · Status: 🔄 2026-12-23 — M-6 and M-7 landed (PR #389), the #439 row (PR #449), M-7's frame fix (PR #536), #455's Gram path (PR #535) and basis fix (PR #532), #563's sign text (PR #564), M-9's verb `solve_magnetic` with its Part 1 section and skill rows (PR #592), #565's certificates part 1 (PR #582), #679's displacive group (PR #680), #607's operator-list check (PR #785), #608's domain count (PR #786), #565's certificates part 2 (PR #772), #724's `tie_to_parent` opt-in (PR #746), #565's certificates part 3 (PR #809), #820's first test made machine-independent (PR #829), #565's certificates part 4 (PR #853) and its follow-ups (PR #1228), #820's option (a) (PR #953), #565's certificates part 5 (PR #936), #458's recipe as a guide (PR #1074), the LaMnO₃ acceptance on real data (PR #1086), the `magnetic_structural` preset with `PLAN_FREES_NO_MOMENT` (PR #1204, `502316ac`, #1082), #1197's right-handed magnetic cell (PR #1296), M-8's K1a (PR #1549), its review follow-ups (PR #1703), its in-stratum budget cut (PR #1732), #835's analytic chance level `kgrid_bound` (PR #1734) with its in-stratum cut test (PR #1918) #1424's record of every distinct minimum (PR #1726), and #2510 and #1851 (PR #2543); M-8's K1b, M-9's `help.py` entries, Part 2 and the M-9 PNGs remain
+Milestone: magnetic · Status: 🔄 2026-12-24 — M-6 and M-7 landed (PR #389), the #439 row (PR #449), M-7's frame fix (PR #536), #455's Gram path (PR #535) and basis fix (PR #532), #563's sign text (PR #564), M-9's verb `solve_magnetic` with its Part 1 section and skill rows (PR #592), #565's certificates part 1 (PR #582), #679's displacive group (PR #680), #607's operator-list check (PR #785), #608's domain count (PR #786), #565's certificates part 2 (PR #772), #724's `tie_to_parent` opt-in (PR #746), #565's certificates part 3 (PR #809), #820's first test made machine-independent (PR #829), #565's certificates part 4 (PR #853) and its follow-ups (PR #1228), #820's option (a) (PR #953), #565's certificates part 5 (PR #936), #458's recipe as a guide (PR #1074), the LaMnO₃ acceptance on real data (PR #1086), the `magnetic_structural` preset with `PLAN_FREES_NO_MOMENT` (PR #1204, `502316ac`, #1082), #1197's right-handed magnetic cell (PR #1296), M-8's K1a (PR #1549), its review follow-ups (PR #1703), its in-stratum budget cut (PR #1732), #835's analytic chance level `kgrid_bound` (PR #1734) with its in-stratum cut test (PR #1918) #1424's record of every distinct minimum (PR #1726), #2510 and #1851 (PR #2543), and M-8's K1b `search_kvector` (PR #1912, merged through #2598); M-8's K2 and K3, M-9's `help.py` entries, Part 2 and the M-9 PNGs remain
 Depends on: PR #290's `crystallography.magnetic` (landed 2026-09-10);
 1326 (the k candidates) for the k-search rung; 1327 (the moment, the hold)
 for the determination verb. The irrep and isotropy rungs depend on nothing
@@ -1271,6 +1271,38 @@ no magnetic model declared.
 - The full register with DOIs is issue #256's comment of 2026-09-06.
 
 ## Handover log
+
+### 2026-12-24 — a search ranks propagation vectors against the peaks a nuclear model leaves (K1b, PR #1912)
+
+Someone with a neutron pattern whose nuclear model leaves peaks unexplained can now ask which
+magnetic propagation vectors would explain them. The answer is a ranked list. Each row says how
+likely a match that good would be by accident. The search never picks one, because peak positions
+alone cannot confirm a propagation vector: a refinement does that. Michael Gaultois's PR #1912
+merged on 2026-12-24 through #2598. Entry from that merge round, docs only (PR #2600).
+
+- *Done.* `rietx.indexing.ksearch.search_kvector` scores the 1/64 grid and returns a
+  `KSearchResult` ranked by adjusted p under Boole's bound. `best_or_none()` is `None` on every
+  call and `withheld` says why. The design and the simulated arms are in the 2026-11-25 entry, and
+  the chosen values in the 2026-12-09 entry.
+- *Changed since those entries.* The budget is a count of k (`K_SEARCH_BUDGET_K`, 137 312), so one
+  input gives one answer on a loaded machine. A search whose windows leave no peak returns at once
+  with `K_SEARCH_NO_PEAKS_KEPT`. A cleared row comes with `K_SEARCH_UNCONFIRMED`.
+- *What a reader can trip on.* The default grid holds no k with a third in it, and (⅓ ⅓ 0) is one.
+  The warnings name the search that holds them, `strata=kgrid_strata(group, denominator=48)`.
+- *Measured, by the last review* (Windows 11, Python 3.12, `[dev,jax]`, at `c9056683c`): the
+  k-search and k-vector files, slow rows included, with the audit, help, skill, manual and schema
+  files, 1119 passed, 1 skipped.
+- *Mike's to decide, neither blocking.* Whether the default grid should hold the thirds. Whether
+  the nuclear windows get a width constant of their own or go on reading `RESOLUTION_FWHM`.
+- *Follow-ups from the review, not done.* The `K_SEARCH_BUDGET_K` audit row says that non-standard
+  settings' grids were not counted, and the constant's comment says that a default search is never
+  cut. The docstring gives those grids: `C -1` has 262 147 k and `F -1` 524 291, so a default
+  search there is cut. The radius row should say that no factor below 0.25 was measured. Boole's
+  inequality needs its citation, and the adjusted p and the crowding statistic need a Theory
+  equation.
+- *Next.* Those follow-ups, in one PR. Then K2, which passes the search the residue of a fit, and
+  K3, real k, which Mike proposed on 2026-12-17 (#795) to split into its machinery and its ranking.
+  M-8 stays unticked until both are in.
 
 ### 2026-12-23 — a plan that frees a moment's variable is not told its moment is held, and a decimal k has one reading (PR #2543, issues #2510 and #1851)
 
