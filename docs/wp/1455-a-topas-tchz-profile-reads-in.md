@@ -1,6 +1,6 @@
 # WP-1455 — a TOPAS TCHZ profile reads in
 
-Milestone: unscheduled · Status: 🔄 2026-12-22 — `TCHZ_Peak_Type` and `Rs` read into an `Instrument` (PR #1646, in review round 2); the maintainer closes it after the merge; three measurements left are issue #1650
+Milestone: unscheduled · Status: 🔄 2026-12-24 — every task has landed: `TCHZ_Peak_Type` and `Rs` read into an `Instrument` (PR #1646, merged through #2598); open for one `### Inherited` item, a cell line absent from an `.inp`; what is left to measure is issue #1650
 Track: Coming from another code
 Depends on: — (1433 soft: the `.inp` grammar the reader still refuses)
 
@@ -192,6 +192,24 @@ definition otherwise. The WP says which bar was used.
   (the diagnostic flood that hid the radius finding).
 
 ## Handover log
+
+- **2026-12-24** — A TOPAS input file that states its instrument profile as a `TCHZ_Peak_Type` call
+  now reads into rietx with no hand translation. Michael Gaultois's PR #1646 merged on 2026-12-24
+  through #2598. Entry from that merge round, docs only (PR #2600). Every task here is done, and
+  the file stays open for one item that is not about the profile.
+  - *Answered since the entries below.* What TOPAS does with a negative Gaussian variance is
+    measured: it takes the absolute value. Mike compared three zero-cycle TOPAS 6 runs. With the
+    absolute value the pattern comes back to 0.05 to 0.3 % of the peak area, and with the variance
+    held at zero it misses by 24 to 72 %. rietx's profile has no such term, so the reader goes on
+    refusing the file, and the message now says why. A slot written as an equation
+    (`=pku_ref;`) now reads.
+  - *What keeps it open.* The `### Inherited` note of 2026-12-22: a cell line absent from an `.inp`
+    is filled in without a word. It needs TOPAS's own behaviour checked, then the maintainer's
+    word on whether such a file is refused.
+  - *Left in issue #1650.* What to do about files whose variance goes negative, 46 of the 61
+    different profiles Mike holds; the order of `Radius(a, b)`, with a run where `Rs` differs from
+    `Rp`; and building the source from the file.
+  - *Next.* Check what TOPAS does with an absent cell line. Then close this file.
 
 - **2026-12-22 (review round 2 of PR #1646)** — answers the maintainer's second review at `106657f51`. A file read with neither `dataset=` nor `phase=` is refused where only some datasets or phases state the profile (a dataset or a phase beside one that states a `TCHZ_Peak_Type`) or the radius (a dataset stating `Rs` beside one that does not), naming what states it and which keyword chooses. A Gaussian variance U·tan²θ + V·tanθ + W that goes negative below 2θ = 180° is refused, with the angle where it turns negative, as the Lorentzian width is (a coefficient under a part in 1e9 of the largest counts as zero). `TOPAS_PROFILE_ADJUSTED` ends at "The value is held (vary=False).", and its skill row and audit evidence state the bounds moved (W's and X's min to the value, any other to the value ± (|value| + 1)). `TopasModel.goniometer_radius_mm`'s changed meaning has its own release fragment, the milestone entry moved from v1.13 to v1.15, and the task notes above follow `radius_unread` and the final signature. The `TOPAS_PROFILE_ADJUSTED` row was judged by `generality-review` at tier 1: holds, on the stated bounds and the grounds the maintainer gave. *Not done, the maintainer's follow-ups:* a TOPAS 6 run with `Rs` different from `Rp` and a stated displacement (settles the `Rs` hypothesis and `Radius(a, b)`'s order), and a `coverage.py` stance for `Radius` and `Rs`.
 
