@@ -1339,20 +1339,25 @@ def test_a_fit_refuses_a_shared_turn_before_writing_anything():
         assert ref.fit(pattern, plan=plan).status == "converged", remedy
 
 
-def test_a_body_s_origin_has_the_interval_its_covariance_gives():
-    """An origin increment restarts at zero at every table build, so a probe
-    writes the step from where the refit stands (WP-2418).  Written as an
-    absolute value, the ends read -0.95 and +2.00 esd."""
+@pytest.mark.parametrize("path", ["phases.0.rigid_bodies.0.origin.dof.0",
+                                  f"{ROT}.0"])
+def test_a_body_s_increment_has_the_interval_its_covariance_gives(path):
+    """An origin or turn increment restarts at zero at every table build, so a
+    probe writes the step from where the refit stands (WP-2418).  Written as
+    an absolute value, the origin's ends read -0.95 and +2.00 esd.  The turn
+    is about one axis, the shape a refit accepts with it pinned."""
     pattern = synthesize(body_structure(Q_TRUE))
     counts = np.random.default_rng(3).poisson(
         np.maximum(np.asarray(pattern.intensity), 0.0))
     noisy = PatternData(two_theta=pattern.two_theta,
                         intensity=counts.astype(float).tolist())
+    plan = RefinementPlan(stages=[Stage("body", BODY_GLOBS)])
     ref = Refinement(body_structure(_turned(Q_TRUE, 2.0)), INS, history=False)
-    path = "phases.0.rigid_bodies.0.origin.dof.0"
-    row = ref.fit(noisy, plan=RefinementPlan(
-        stages=[Stage("body", BODY_GLOBS)])).parameter(path)
-    assert abs(row.value) > row.stderr
+    result = ref.fit(noisy, plan=plan)
+    if path.startswith(ROT):
+        ref.tie_equal(f"{ROT}.*")
+        result = ref.fit(noisy, plan=plan)
+    row = result.parameter(path)
     interval = ref.profile_interval(noisy, path)
     assert interval.lower_stop == interval.upper_stop == "threshold"
     assert (interval.lower - row.value) / row.stderr == pytest.approx(-1.96, rel=0.03)

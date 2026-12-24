@@ -89,9 +89,19 @@ A second `run_stage` with nothing freed after a collapse returns the same Rwp.
   - A collapsed split pair (noise-free): the next `run_stage` read Rwp 0.175 with 10 O per cell. It
     now reads the fit's 7.2e-10 with 12.
   - A refined oxygen coordinate had no interval (both sides `"error"`) and now reads −1.96, +1.96
-    esd. A rigid body's origin read −0.95, +2.00 with `"threshold"` on both sides, and now reads
-    −1.96, +1.96.
+    esd. A rigid body's origin read −0.95, +2.00 and a torsion −1.00, +1.00, each with
+    `"threshold"` on both sides. Both now read −1.96, +1.96.
   - Nine mutations of the new code each fail at least one new test.
+
+  *Settled by Claude*, each checked blind by the `decision-check` agent, which picked the same.
+  - `evaluate` measures the model as the fit did, on the grounds of its own docstring and of
+    `predict`, which already does. The alternative was to leave the default windows. Only a plan
+    with a closing stage, a slack or a restraint weight sees a difference.
+  - The coordinate interval was fixed here and not filed apart, since it is the same function and a
+    wrong number.
+  - A changed coordinate or occupancy recounts that atom. Otherwise the diagnostic's own remedy,
+    one atom at occupancy 1 on the mirror, would hold twice the atoms. The cost: an occupancy
+    nudged from 0.50 to 0.45 recounts a pair still meant as split.
 
   *Gotchas.*
   - The +1.65 at 0.5° is a window step. One peak's 2 % window loses one channel when the refit
