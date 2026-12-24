@@ -2761,12 +2761,13 @@ def _bare_site_fixture(tmp_path, element):
 
 
 @pytest.mark.parametrize("element, offered", [
-    ("Dy", "'Dy3+'"), ("Ce", "'Ce3+'"), ("Ti", "'Ti3+'"), ("Eu", "'Eu2+'"),
+    ("Dy", "'Dy3+'"), ("Ce", "'Ce3+'"), ("Ti", "'Ti3+'"), ("Eu", "'Eu2+'"), ("Ir", "'Ir4+'"),
 ])
 def test_every_bare_type_symbol_on_a_moment_is_refused(tmp_path, element, offered):
     """No element is read by default any more: a lanthanide whose census ion
     carries a moment (Dy, Ce: #1806 read them as Dy3+, Ce3+ and assumed a
-    Landé g too) is refused like a d0 one (Ti4+) or a J = 0 one (Eu3+).  A
+    Landé g too) is refused like a d0 one (Ti4+), a J = 0 one (Eu3+) or a 5d
+    one the census has no row of (Ir).  A
     4f/5f refusal also names ``moment_g=``, since that ion's g must be stated
     as well (issue #257 A5)."""
     path = _bare_site_fixture(tmp_path, element)

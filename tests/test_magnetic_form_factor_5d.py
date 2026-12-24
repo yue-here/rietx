@@ -16,6 +16,7 @@ Gaussians and a constant, eqs (8) and (9), p. 475; Tables 2-5, pp. 477-478. What
 from __future__ import annotations
 
 import hashlib
+import re
 
 import numpy as np
 import pytest
@@ -145,39 +146,55 @@ def test_a_5d_ion_takes_g_from_the_caller_and_defaults_to_two():
 
 # ============================================================= the labels
 
-def test_a_bare_w_re_os_or_ir_is_refused_naming_its_ions_with_their_census_shares():
-    """No ion is assumed for a bare label (the magnetic-path owner's ruling of 2026-12-20): a bare W, Re, Os or Ir
-    is refused, naming each ion with a moment the table serves for it, with its share of the element's reports in
-    Ding et al.'s ICSD census (SI Table 1), and the neutral spelling."""
-    assert ff._ICSD_REPORTS["W"] == {1: 1, 2: 116, 3: 45, 4: 188, 5: 203, 6: 34388}
-    assert ff._ICSD_REPORTS["Re"] == {1: 75, 2: 30, 3: 1143, 4: 357, 5: 214, 6: 200, 7: 613}
-    assert ff._ICSD_REPORTS["Os"] == {1: 30, 2: 78, 3: 59, 4: 121, 5: 93, 6: 80, 7: 21, 8: 61}
-    assert ff._ICSD_REPORTS["Ir"] == {1: 15, 2: 57, 3: 256, 4: 423, 5: 137, 6: 18}
-    for element in ("W", "Re", "Os", "Ir"):
-        err = ff.bare_label_error(element)
-        assert isinstance(err, ValueError), element
-        text = err.args[0]
-        assert f"{element!r} states no oxidation state" in text and f"'{element}0' for the neutral atom" in text, text
-        with pytest.raises(ValueError, match="states no oxidation state"):
-            ff.j0(element, 0.1)
-    assert "'Ir4+' (47%)" in ff.bare_label_error("Ir").args[0]
-    assert ff.has_ion("W0") and not ff.has_ion("W") and "W0" in ff.magnetic_ions()
+#: Every 5d element the table serves, with the ions its refusal offers: those with a moment (Au⁺ is 5d¹⁰, so its
+#: excited row is not offered), then the neutral atom where the paper prints one.
+OFFERED = {
+    "Hf": ["Hf2+", "Hf3+"], "Ta": ["Ta2+", "Ta3+", "Ta4+"],
+    "W": ["W1+", "W2+", "W3+", "W4+", "W5+", "W0"],
+    "Re": ["Re1+", "Re2+", "Re3+", "Re4+", "Re5+", "Re6+", "Re0"],
+    "Os": ["Os1+", "Os2+", "Os3+", "Os4+", "Os5+", "Os6+", "Os7+", "Os0"],
+    "Ir": ["Ir1+", "Ir2+", "Ir3+", "Ir4+", "Ir5+", "Ir6+", "Ir0"],
+    "Pt": ["Pt1+", "Pt2+", "Pt3+", "Pt4+", "Pt5+", "Pt6+"],
+    "Au": ["Au2+", "Au3+", "Au4+", "Au5+"],
+}
 
 
-@pytest.mark.parametrize("element", ["Hf", "Ta", "Pt", "Au"])
-def test_a_bare_5d_element_the_census_does_not_cover_is_refused_naming_its_ions(element):
-    """Only W, Re, Os and Ir were added to the census; a bare Hf, Ta, Pt or Au is refused as every bare label is,
-    listing the ions the table serves for it, with no share to quote, never mapped to one."""
-    with pytest.raises(ValueError) as err:
-        ff.j0(element, 0.1)
-    text = str(err.value)
-    assert f"{element!r} states no oxidation state" in text and f"'{element}2+'" in text, text
-    assert "ICSD census" not in text, text
+@pytest.mark.parametrize("element", sorted(OFFERED))
+def test_a_bare_5d_label_is_refused_naming_the_ions_to_state(element):
+    """No ion is assumed for a bare label (the magnetic-path owner's ruling of 2026-12-20): each 5d element is refused
+    with the message every bare label gets, offering the ions the table serves for it. No census share is quoted: the
+    ICSD census this module carries has no 5d row."""
+    err = ff.bare_label_error(element)
+    assert isinstance(err, ValueError)
+    text = err.args[0]
+    assert f"{element!r} states no oxidation state" in text and "No ion is assumed for a bare label" in text, text
+    assert re.findall(r"'([A-Z][a-z]?\d[+]?)'", text) == OFFERED[element], text
+    assert "%" not in text and "census" not in text, text
+    for lookup in (lambda: ff.j0(element, 0.1), lambda: ff.magnetic_form_factor(element, 0.1),
+                   lambda: _rutile(element, element, FEF2_CELL)):
+        with pytest.raises(ValueError, match=f"'{element}' states no oxidation state"):
+            lookup()
+    assert not ff.has_ion(element)
 
 
-def test_a_bare_5d_moment_label_is_refused_when_the_phase_is_built():
-    with pytest.raises(ValidationError, match="'Ir' states no oxidation state"):
+def test_a_bare_5d_ion_on_a_phase_or_set_in_place_is_refused_naming_where_to_state_it():
+    """The structure's own refusals treat a bare 5d ion as they do a bare ``Fe``: one built with it is told the field
+    that states the ion, and one that had it set in place (which runs no validator) is refused with its site."""
+    with pytest.raises(ValidationError, match=r"Set it in `Atom.moment.ion` \(not `Atom.species`\)"):
         _rutile("Ir", "Ir", FEF2_CELL)
+    structure = rx.Structure(phases=[_rutile("Ir", "Ir4+", FEF2_CELL)])
+    structure._refuse_unstated_moment_ions()
+    structure.phases[0].atoms[0].moment.ion = "Ir"
+    with pytest.raises(ValueError, match=r"phases\[0\]\.atoms\[0\] \('Ir'\): 'Ir' states no oxidation state"):
+        structure._refuse_unstated_moment_ions()
+
+
+@pytest.mark.parametrize("ion", ["W5+", "Re4+", "Os5+", "Ir4+", "W0", "Re1+"])
+def test_an_explicit_5d_ion_builds_and_evaluates(ion):
+    """The positive arm of the refusal above: the same phase with its ion stated builds."""
+    phase = _rutile(ff._element(ion)[0], ion, FEF2_CELL)
+    assert phase.atoms[0].moment.ion == ion and ff.has_ion(ion) and ion in ff.magnetic_ions()
+    assert 0.0 < float(ff.j0(ion, 0.2)) < 1.0
 
 
 def test_an_explicit_multi_configuration_label_names_its_configuration_and_the_gap():

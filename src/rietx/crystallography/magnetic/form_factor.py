@@ -151,14 +151,12 @@ Table 4-3; NIST ASD for Ir⁺), and :func:`configuration_assumed` is the
 warning that says so and how far the other configurations lie (the
 magnetic-path owner's ruling on #1824, 2026-12-01).  Au⁺'s only row is the
 excited 5d⁹6s, since the 5d¹⁰ ¹S ground state has no open shell, as for
-``Pd0``.  A bare W, Re, Os or Ir is read through the census like any other
-(W⁶⁺ is 5d⁰ and refused).  A bare Hf, Ta, Pt or Au has no census row and is
-refused, naming the ions to state: the ruling named only the four, and two
-of these are not a plain pick (the census puts Pt⁴⁺ and Pt²⁺ within 1 % of
-each other, and Au's commonest ion, Au⁺, is 5d¹⁰).  g defaults to 2 for a 5d ion, as for 3d and 4d:
-no free-ion Hund's-rule g is offered, because spin-orbit coupling in a
-crystal field makes it wrong (Ir⁴⁺ is J_eff = ½), so a caller who knows g
-states it.
+``Pd0``.  A bare 5d label (``"Ir"``) is refused as every bare label is,
+naming the ions to state (:func:`bare_label_error`); :data:`_ICSD_REPORTS`
+has no 5d row, so no share is quoted beside them.  g defaults to 2 for a 5d
+ion, as for 3d and 4d: no free-ion Hund's-rule g is offered, because
+spin-orbit coupling in a crystal field makes it wrong (Ir⁴⁺ is J_eff = ½),
+so a caller who knows g states it.
 
 Computed curves
 ---------------
@@ -728,18 +726,25 @@ def is_bare(label: str) -> bool:
     return m is not None and m.group(2) is None and m.group(4) is None
 
 
-def is_stored_bare(label: str) -> bool:
-    """Whether ``label`` is a bare element 1.14.0 could have saved as a moment's ion.
-
-    That release read a bare label as its census ion, so only an element the
-    table carries a row of (:func:`bare_label_error` a ``ValueError``, not the
-    ``KeyError`` of an element with none) was ever stored.  The stored read
-    opens such a label; any other bare string was never valid and stays refused.
-    """
+def is_unstated_ion(label: str) -> bool:
+    """Whether ``label`` is a bare element the table has a row for, so stating
+    the ion mends it: :func:`bare_label_error` is a ``ValueError`` naming the
+    ions, not the ``KeyError`` of an element with no row."""
     try:
         return is_bare(label) and isinstance(bare_label_error(label), ValueError)
     except (KeyError, ValueError):
         return False
+
+
+def is_stored_bare(label: str) -> bool:
+    """Whether ``label`` is a bare element 1.14.0 could have saved as a moment's ion.
+
+    That release read a bare label as its census ion, so only an element its
+    table carried a row of was ever stored: those of :data:`_ICSD_REPORTS`,
+    which has no 5d row, as that release had none.  The stored read opens such
+    a label; any other bare string was never valid and stays refused.
+    """
+    return is_unstated_ion(label) and _element(label)[0] in _ICSD_REPORTS
 
 
 def stored_bare_ion(label: str) -> str | None:
@@ -775,8 +780,8 @@ def _served(key: str) -> bool:
     return key in _J0 or key in _TABLE_KEY or key in _J0_KOBAYASHI
 
 
-#: Reports per positive oxidation state in the ICSD, for every element this
-#: table carries a row of: Ding, Kumagai, Oba & Burton (2020), Supporting
+#: Reports per positive oxidation state in the ICSD, for every element with a
+#: Brown row or a computed table: Ding, Kumagai, Oba & Burton (2020), Supporting
 #: Information Table 1 ("number of matches returned from ICSD repository",
 #: 169 800 entries scanned, charges −4 to +8; read from the arXiv:2007.02085
 #: v1 SI; the published SI was not compared).  The most common state is the
@@ -786,9 +791,8 @@ def _served(key: str) -> bool:
 #: offers, so the caller choosing one sees how often each is reported
 #: (:func:`bare_label_error`).  Nothing is read from it: a bare label is never
 #: given an ion (the magnetic-path owner's ruling of 2026-12-20, reversing
-#: #1806).  Zero counts are omitted.  Of the 5d elements only W, Re, Os and
-#: Ir are here (the ruling on #1824), so a refusal of a bare Hf, Ta, Pt or Au
-#: offers its ions without shares.
+#: #1806).  Zero counts are omitted.  No 5d element is here, so the refusal of
+#: a bare 5d label offers its ions without shares.
 _ICSD_REPORTS: dict[str, dict[int, int]] = {
     "Sc": {1: 36, 2: 38, 3: 1795},
     "Ti": {1: 5, 2: 220, 3: 789, 4: 12191},
@@ -819,10 +823,6 @@ _ICSD_REPORTS: dict[str, dict[int, int]] = {
     "Er": {2: 28, 3: 1971, 4: 3},
     "Tm": {2: 37, 3: 943, 4: 2},
     "Yb": {2: 281, 3: 1734, 4: 4},
-    "W": {1: 1, 2: 116, 3: 45, 4: 188, 5: 203, 6: 34388},
-    "Re": {1: 75, 2: 30, 3: 1143, 4: 357, 5: 214, 6: 200, 7: 613},
-    "Os": {1: 30, 2: 78, 3: 59, 4: 121, 5: 93, 6: 80, 7: 21, 8: 61},
-    "Ir": {1: 15, 2: 57, 3: 256, 4: 423, 5: 137, 6: 18},
     "U": {1: 1, 2: 66, 3: 325, 4: 1002, 5: 160, 6: 4382},
     "Np": {2: 6, 3: 40, 4: 114, 5: 176, 6: 59, 7: 21},
     "Pu": {2: 13, 3: 89, 4: 92, 5: 3, 6: 30, 7: 7},

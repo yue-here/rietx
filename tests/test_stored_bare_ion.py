@@ -180,10 +180,11 @@ def test_a_checkout_of_the_bare_node_is_refused_until_the_ion_is_stated(project_
         project.fit(plan=SCALE)
 
 
-@pytest.mark.parametrize("label", ["Na", "Xx"])
+@pytest.mark.parametrize("label", ["Na", "Xx", "Ir", "W"])
 def test_a_bare_label_1_14_0_could_not_have_saved_is_still_malformed(project_dir, label):
-    """1.14.0 refused a bare label of an element the table has no row of, so none can be stored: the stored read
-    opens the labels it saved and no others, and the suggestion's '<ion>' is always a call that can succeed."""
+    """1.14.0 refused a bare label of an element its table had no row of, so none can be stored: the stored read
+    opens the labels it saved and no others, and the suggestion's '<ion>' is always a call that can succeed.  Its
+    table had no 5d row (#1824 added them), so a bare ``Ir`` is not one it saved."""
     log = project_dir / "history.jsonl"
     log.write_text(log.read_text(encoding="utf-8").replace('"ion":"Fe"', f'"ion":"{label}"'), encoding="utf-8")
     with pytest.raises(ValueError, match="malformed history record"):
