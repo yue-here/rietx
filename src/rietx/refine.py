@@ -4298,8 +4298,7 @@ class Refinement:
 
     def _record(self, tree: RefinementTree, action: NodeAction, model: CompiledModel,
                 table: ParameterTable, outcome, diagnostics,
-                held_scales: set[int] | None = None,
-                window_loss: float | None = None,
+                stages: list[StageResult],
                 curves: tuple[np.ndarray, np.ndarray] | None = None) -> str:
         # ``curves``: the stage's own evaluation at this answer
         # (``_StageHold.curves``), never a second one (WP-2354, C2)
@@ -4318,12 +4317,14 @@ class Refinement:
         metrics = NodeMetrics(
             statistics=stats, status=outcome.status, n_iterations=outcome.n_iterations,
             cost_initial=outcome.cost_initial, cost_final=outcome.cost_final,
-            stderr=stderr, held_scale_phases=sorted(held_scales or ()),
-            window_loss=window_loss)
+            stderr=stderr, held_scale_phases=sorted(_held_scale_phases(stages[-1])),
+            window_loss=stages[-1].window_loss)
         node = tree.add(
             parents=[self._head_id] if self._head_id else [],
-            action=action, state=self.snapshot(model=model),
-            metrics=metrics, diagnostics=diagnostics)
+            action=action, state=self.snapshot(model=model), metrics=metrics,
+            # :func:`_build_result` states how a stage ended off the stages'
+            # records, and a step drawn again has none (WP-1990)
+            diagnostics=[*diagnostics, *_stage_end_diagnostics(stages)])
         self._head_id = node.id
         return node.id
 
@@ -8853,9 +8854,10 @@ class Refinement:
             # snapshot handed out by reference is a mutation waiting to happen.
             declared_wavelengths = list(self._declared_wavelengths)
 
+            twins = self._drain_twin_findings()
+            declined = _declined_path_diagnostics(plan.stages, table, self._ties)
             diagnostics: list[Diagnostic] = (
-                self._drain_twin_findings()
-                + _model_diagnostics(self.structure, self.instrument, mode)
+                twins + _model_diagnostics(self.structure, self.instrument, mode)
                 + _charge_not_stated_diagnostics(self.structure,
                                                  self.instrument)
                 # WP-1418: a moment no stage frees is decided by the plan
@@ -8863,8 +8865,7 @@ class Refinement:
                 + _held_moment_diagnostics(plan, table, self.structure, mode)
                 # a plan read too, and here for the same reason: a literal a
                 # stage cannot free is decided by the model before any stage
-                + _fixed_literal_diagnostics(plan.stages, table, self._ties)
-                + _site_glob_diagnostics(plan.stages, table, self._ties))
+                + declined)
             stage_results: list[StageResult] = []
             self.stage_reports_ = []
             self._stage_report_seconds = 0.0
@@ -8883,7 +8884,7 @@ class Refinement:
                  answer_curves, width_rungs) = self._run_plan(
                     plan, data, mode, table, two_theta_limits, tree, stream, cancel,
                     stage_results, diagnostics, sinks=sinks,
-                    stage_reports=stage_reports)
+                    stage_reports=stage_reports, at_start=twins + declined)
             except RefinementCancelled as exc:
                 if stream is not None:
                     stream.emit("fit_end", status="cancelled", stage=exc.stage,
@@ -8906,21 +8907,12 @@ class Refinement:
             self._model = model
             self._fit_cut = _compile_cut(model)
 
-            diagnostics.extend(_constraint_diagnostics(plan.run_stages()[-1].name,
-                                                       outcome, _rows_held(guard)))
             diagnostics.extend(_strain_face_diagnostics(plan.run_stages()[-1].name,
                                                         outcome, table))
-            diagnostics.extend(_degenerate_cell_diagnostics(
-                [(sr.name, sr.n_degenerate_cell_probes) for sr in stage_results]))
-            diagnostics.extend(_hold_diagnostics(
-                stage_results, {*table.origin_holds, *self._tube_wavelength}))
-            if self._wavelength_note is not None:
-                diagnostics.append(self._wavelength_note)
-            diagnostics.extend(_variable_not_freed_diagnostics(
-                stage_results, table, phase_modes(self.structure, mode)))
-            diagnostics.extend(_unknown_path_diagnostics(
-                stage_results, [e.path for e in table.entries], self.instrument,
-                fixes=_fix_only_globs(plan.stages)))
+            diagnostics.extend(_stage_run_diagnostics(
+                plan.stages, stage_results, outcome, guard, table,
+                self.instrument, tube=self._tube_wavelength))
+            diagnostics.extend(self._plan_diagnostics(stage_results, table, mode))
             diagnostics.extend(_answer_diagnostics(
                 model, table, self.structure, stage_results, origins=origins,
                 since=stale_since))
@@ -9014,7 +9006,8 @@ class Refinement:
 
     def _run_plan(self, plan, data, mode, table, two_theta_limits, tree, stream,
                   cancel, stage_results, diagnostics, *, sinks,
-                  stage_reports: bool = False):
+                  stage_reports: bool = False,
+                  at_start: Sequence[Diagnostic] = ()):
         """The stage loop of :meth:`fit`, split out so cancellation has one exit.
 
         Returns ``(model, outcome, guard, stage_results, diagnostics,
@@ -9086,6 +9079,13 @@ class Refinement:
         diagnostics, about the same parameter.  Every stage's own findings
         stay on its ``StageReport`` and its history node, where they describe
         the vector they were measured on.
+
+        A node also carries what only the run could say of its stage
+        (:func:`_stage_run_diagnostics`), so a return to a step states it
+        (WP-1990).  The last node is the fit's answer, so it carries what the
+        result says of the whole run: those rows over every stage, the rows
+        decided before the first (``at_start``), and :meth:`_plan_diagnostics`.
+        A finding on an earlier stage's *values* stays on that stage's node.
         """
         model = outcome = guard = None
         # the declared stages and the closing one, with the schedule of each
@@ -9138,6 +9138,10 @@ class Refinement:
                 zip(stages, ftols, shift_tols, window_tols, lorentz_tols,
                     strict=True),
                 start=1):
+            final = k == len(stages)
+            # read before the stage frees anything, as ``run_stage`` reads it
+            asked = ([] if tree is None else at_start if final else
+                     _declined_path_diagnostics([stage], table, self._ties))
             with self._abandon_on_cancel(cancel, stage.name, stage_results, stream):
                 model, outcome, guard, freed, hold = self._run_stage(
                     stage, data, mode, table, model, two_theta_limits,
@@ -9299,9 +9303,16 @@ class Refinement:
                     # constant-wavelength node's api_call keeps its text
                     lorentz_window_tol=lorentz_tol if _is_tof(model) else None,
                     tie_axial_ratios=stage.tie_axial_ratios,
-                ), model, table, outcome, stage_record,
-                    held_scales=_held_scale_phases(stage_results[-1]),
-                    window_loss=stage_results[-1].window_loss, curves=hold.curves)
+                ), model, table, outcome,
+                    [*stage_record, *asked, *_stage_run_diagnostics(
+                        plan.stages if final else [stage],
+                        stage_results if final else stage_results[-1:],
+                        outcome, guard, table, self.instrument,
+                        tube=self._tube_wavelength),
+                     *(self._plan_diagnostics(stage_results, table, mode)
+                       if final else ())],
+                    stage_results if final else stage_results[-1:],
+                    curves=hold.curves)
         diagnostics.extend(restated.values())
         # the converged vector's own findings, and nothing earlier: the same
         # ``guard`` object ``_build_result`` projects ``at_bound`` from
@@ -9314,6 +9325,13 @@ class Refinement:
         return (model, outcome, guard, stage_results, diagnostics,
                 answer_runaway, answer_significance, origins, answer_curves,
                 width_rungs or None)
+
+    def _plan_diagnostics(self, stage_results: list[StageResult],
+                          table: ParameterTable, mode: Mode) -> list[Diagnostic]:
+        """What a fit says of its plan as a whole, on the result and the last step."""
+        return ([] if self._wavelength_note is None else [self._wavelength_note]) + (
+            _variable_not_freed_diagnostics(
+                stage_results, table, phase_modes(self.structure, mode)))
 
     def _final_compile(self, model: CompiledModel, table: ParameterTable,
                        outcome, data: PatternData, mode: Mode,
@@ -9586,8 +9604,7 @@ class Refinement:
             # Copied, never aliased (see fit's call site) — the snapshot stays the
             # construction fact whatever a reader does with the list it is handed.
             declared_wavelengths = list(self._declared_wavelengths)
-            order = _fixed_literal_diagnostics([stage], table, self._ties)
-            order += _site_glob_diagnostics([stage], table, self._ties)
+            order = _declined_path_diagnostics([stage], table, self._ties)
             try:
                 with self._abandon_on_cancel(cancel, stage.name, [], stream):
                     model, outcome, guard, freed, hold = self._run_stage(
@@ -9616,11 +9633,7 @@ class Refinement:
                            + order + _guard_diagnostics(guard))
             diagnostics.extend(_covariance_diagnostics(stage.name, outcome,
                                                        answer=True))
-            diagnostics.extend(_constraint_diagnostics(stage.name, outcome,
-                                                       _rows_held(guard)))
             diagnostics.extend(_strain_face_diagnostics(stage.name, outcome, table))
-            diagnostics.extend(_degenerate_cell_diagnostics(
-                [(stage.name, outcome.n_degenerate_cell_probes)]))
             runaway_diag = _cell_runaway_diagnostic(hold.cell_runaway, hold.cell_runaway_unresolved)
             if runaway_diag is not None:
                 diagnostics.append(runaway_diag)
@@ -9668,13 +9681,11 @@ class Refinement:
             # after the StageResult rather than beside the other two extends
             # above, because this one reads the record it has just built; and
             # before the node, so the node carries what the result carries
-            diagnostics.extend(_hold_diagnostics(
-                [stage_result], {*table.origin_holds, *tube_wavelength}))
+            diagnostics.extend(_stage_run_diagnostics(
+                [stage], [stage_result], outcome, guard, table, self.instrument,
+                tube=tube_wavelength))
             if wavelength_note is not None:
                 diagnostics.append(wavelength_note)
-            diagnostics.extend(_unknown_path_diagnostics(
-                [stage_result], [e.path for e in table.entries], self.instrument,
-                fixes=_fix_only_globs([stage])))
             diagnostics.extend(_answer_diagnostics(
                 model, table, self.structure, [stage_result],
                 origins=[(stage.name, o) for o in hold.origins],
@@ -9707,9 +9718,8 @@ class Refinement:
                     lorentz_window_tol=(stage.lorentz_window_tol
                                         if _is_tof(model) else None),
                     tie_axial_ratios=stage.tie_axial_ratios,
-                ), model, table, outcome, diagnostics,
-                    held_scales=_held_scale_phases(stage_result),
-                    window_loss=stage_result.window_loss, curves=hold.curves)
+                ), model, table, outcome, diagnostics, [stage_result],
+                    curves=hold.curves)
 
             # after the node, which keeps its as-optimised metrics: the result
             # is measured on a compile at the values it returns (#272)
@@ -14130,13 +14140,14 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
     # parameter, so they are Diagnostics here rather than GuardFindings (which
     # exist to carry paths — these have none).  Both cover the silent-failure
     # case a batch caller hits: a status of "converged" that is true of the
-    # solver and false of the answer (WP-1028 §§(c),(d)).
+    # solver and false of the answer (WP-1028 §§(c),(d)).  A step of the history
+    # carries the second already, where its release stored it (WP-1990).
+    stored = {d.code for d in diagnostics}
     diagnostics = (diagnostics
                    + _far_from_data_diagnostics(model, y_calc, y_bkg, stats,
                                               values, table.free_bounds())
-                   + _max_iter_diagnostics(stage_results)
-                   + _lebail_cap_diagnostics(stage_results)
-                   + _slow_descent_diagnostics(stage_results))
+                   + [d for d in _stage_end_diagnostics(stage_results)
+                      if d.code not in stored])
 
     # Does the data support it (WP-1071): the observation/parameter ratio and
     # the step size, both reported and neither gating.  Built before the
@@ -14233,6 +14244,42 @@ def _model_diagnostics(structure: Structure, instrument: Instrument,
             + _species_fallback_diagnostics(structure, instrument))
 
 
+def _declined_path_diagnostics(stages, table: ParameterTable,
+                               user_ties) -> list[Diagnostic]:
+    """``STAGE_PATH_NOT_FREE``, for a literal path and for one site's glob."""
+    return (_fixed_literal_diagnostics(stages, table, user_ties)
+            + _site_glob_diagnostics(stages, table, user_ties))
+
+
+def _stage_run_diagnostics(stages: Sequence[Stage], records: list[StageResult],
+                           outcome, guard, table: ParameterTable,
+                           instrument: Instrument, *,
+                           tube: Iterable[str]) -> list[Diagnostic]:
+    """What only the run of ``stages`` can say of them: the solver's counts, and
+    the globs that reached nothing they could free.
+
+    ``fit`` and ``run_stage`` both put these on the result and on the history
+    step it names, since the step's state cannot give them back (WP-1990).
+    With :func:`_stage_end_diagnostics`, which ``Refinement._record`` adds, a
+    step says the same whichever verb ran it.  ``outcome`` and ``guard`` are
+    the last stage's.  ``tube`` is a fixed tube wavelength, which
+    :func:`_hold_diagnostics` passes over.
+    """
+    return (_constraint_diagnostics(records[-1].name, outcome, _rows_held(guard))
+            + _degenerate_cell_diagnostics(
+                [(r.name, r.n_degenerate_cell_probes) for r in records])
+            + _hold_diagnostics(records, {*table.origin_holds, *tube})
+            + _unknown_path_diagnostics(
+                records, [e.path for e in table.entries], instrument,
+                fixes=_fix_only_globs(stages)))
+
+
+def _stage_end_diagnostics(records: list[StageResult]) -> list[Diagnostic]:
+    """How the stages stopped, which a step's own status says only in part."""
+    return (_max_iter_diagnostics(records) + _lebail_cap_diagnostics(records)
+            + _slow_descent_diagnostics(records))
+
+
 def _answer_diagnostics(model: CompiledModel, table: ParameterTable,
                         structure: Structure, stages: list[StageResult], *,
                         origins, since) -> list[Diagnostic]:
@@ -14243,9 +14290,10 @@ def _answer_diagnostics(model: CompiledModel, table: ParameterTable,
     ``fit`` and ``run_stage`` hand in the records of the stages they ran, and a
     history step drawn again the one :func:`_step_record` reads off its node
     (WP-1990).  So a finding added here is stated after a move in the history
-    too.  One that needs the solve itself (``CONSTRAINT_ACTIVE``) or the plan
-    (``STAGE_PATH_UNKNOWN``) belongs to the two runners, and
-    ``tests/test_history_step_findings.py`` lists each with its reason.
+    too.  One that needs the solve itself (``CONSTRAINT_ACTIVE``) or the
+    stage's globs (``STAGE_PATH_UNKNOWN``) goes in
+    :func:`_stage_run_diagnostics`, which the step stores, and
+    ``tests/test_history_step_findings.py`` lists the rest with its reason.
     ``structure`` holds the answer's coordinates, and ``since`` is
     :func:`_anti_bump_start_phases` before any stage moved them.
     """
@@ -17448,6 +17496,9 @@ def _replay_parts(tree: RefinementTree, node_id: str, data: PatternData, *,
     if moves:
         state = state.model_copy(deep=True)
         carry_state_constraints(state, moves, twins)
+    # a site kept as stored is found again here, and its step may say so already
+    stored = {(d.code, tuple(d.where)) for d in node.diagnostics}
+    twins = [d for d in twins if (d.code, tuple(d.where)) not in stored]
     instrument = state.instrument.model_copy(deep=True)
     # the recorded instrument against this pattern, before anything is
     # compiled: a bank's history replays a flight time, a scan's an angle
@@ -17859,21 +17910,23 @@ def _bounds_from_step(result: RefinementResult, model: CompiledModel,
 
     The step's ``BOUND_HIT`` and ``FLOOR_HIT`` rows are its stage's bound test
     (``_refined_rows``), so a free row none of them names was tested and clear.
-    A column an inequality row reaches (U, V and W under Γ_G² ≥ 0) is ``None``
-    instead: whether that row held it is the solver's own record
-    (``staged.row_findings``), and no node keeps it.
+    A column an inequality row reaches (U, V and W under Γ_G² ≥ 0) is held where
+    the step's ``CONSTRAINT_ACTIVE`` names it and clear where that names others.
+    Where none is named it is ``None``: a step an older release wrote may have
+    been held and not say so.
     A free column with no esd that no hold explains was held, or measured
     nothing: a fraction of its phase then names no conditions, since the list
     could miss it.
     """
     if node.action.kind != "stage":
         return
-    hit = {p for d in node.diagnostics if d.code in ("BOUND_HIT", "FLOOR_HIT")
-           for p in d.where}
+    hit = {p for d in node.diagnostics
+           if d.code in ("BOUND_HIT", "FLOOR_HIT", "CONSTRAINT_ACTIVE") for p in d.where}
+    told = any(d.code == "CONSTRAINT_ACTIVE" and d.where for d in node.diagnostics)
     free = set(table.free_paths)
     rows = model_inequalities(model, table, table.x0())
     clear = {p for c, p in enumerate(table.free_paths)
-             if not any(np.any(block.T[:, c]) for block in rows)}
+             if told or not any(np.any(block.T[:, c]) for block in rows)}
     for row in result.parameters:
         row.at_bound = True if row.path in hit else False if row.path in clear else None
     if result.qpa is None:
