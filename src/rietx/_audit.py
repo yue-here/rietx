@@ -2285,8 +2285,9 @@ ROWS: tuple[Row, ...] = (
                   "lattices than the list, which it counts, or a unit returned a full pool, "
                   "which it flags; the caps are constants with their own rows")),
     Row("INDEX_DATA_INSUFFICIENT", "code", tier=3, ambiguity=1,
-        evidence=("fires at error, and no engine runs, exactly when the list has fewer than "
-                  "MIN_LINES_CUBIC usable lines, and states the count. Until 2026-12-24 it "
+        evidence=("fires at error, and index_pattern runs no engine, exactly when the list "
+                  "has fewer than MIN_LINES_CUBIC usable lines, and states the count; an "
+                  "engine called directly raises it under two. Until 2026-12-24 it "
                   "also refused a list under MIN_LINES_PER_DOF in every system and a fitted "
                   "one over MAX_RELATIVE_SIGMA_Q; those are searched and capped now"),
         response="error",
@@ -3386,10 +3387,12 @@ ROWS: tuple[Row, ...] = (
                   "no local maximum, and counts them; delta BIC decided each, with its own row")),
     Row("PEAK_SIGMA_ASSUMED", "code", tier=1, ambiguity=1,
         evidence=("a statement about the run: raised exactly when the list came as "
-                  "positions, so no fit measured its sigma(2theta), and states the median "
+                  "positions, so rietx did not measure its sigma(2theta), and states the median "
                   "it carries, a caller's own included. peak_diagnostics and index_pattern "
                   "raise it from one function. A cell's esds follow that sigma with the "
-                  "shift allowance added in quadrature (measured, a cubic list)"),
+                  "shift allowance added in quadrature: at an allowance of 0.01 deg, "
+                  "sigma 0.005 and 0.02 deg gave 8.9e-5 and 1.77e-4 A, a ratio of 2.00 "
+                  "(one synthetic cubic list)"),
         response="warning",
         responds="do not quote a cell esd as measured until a fit to the pattern gives the sigma",
         grounds=("Ruled by Mike on PR #1059 (answer 7, 2026-12-23): \"`index_pattern` says "
@@ -10974,27 +10977,21 @@ ROWS: tuple[Row, ...] = (
                  "§ Rulings received, fourth round (2026-10-20)."),
         approved="2026-10-19"),
     Row("rietx.schemas.indexing.INDEX_MIN_INDEXED_FRACTION", "constant", value=0.9),
-    Row("rietx.schemas.indexing.MAX_RELATIVE_SIGMA_Q", "constant", tier=3, value=0.001,
-        evidence=("no source and no measurement; read on a fitted list alone, where it "
-                  "writes the position_precision_low cap and its message and stops no "
-                  "search. An assumed sigma has no vote: all ten bethanechol sets "
-                  "(Bergmann et al. 2004) would be over it at the assumed 0.02 deg"),
-        grounds=("Ruled by Mike on PR #1059 (answer 4, 2026-12-23): a list over the bar is "
-                 "searched and capped, where it was refused. The ruling is on what the bar "
-                 "does and left its value as it stood."),
-        approved="2026-12-23"),
+    Row("rietx.schemas.indexing.MAX_RELATIVE_SIGMA_Q", "constant", value=0.001),
     Row("rietx.schemas.indexing.MIN_LINES_CUBIC", "constant", tier=3, value=4,
         evidence=("four lines over cubic's one metric parameter leave three to check it, "
-                  "and all four must fit. Four lines of a cubic P, F or I cell list the true "
-                  "cell among the medium candidates "
-                  "(tests/test_indexing_consensus.py, the P case)"),
+                  "and all four must fit. Synthetic four-line lists of a cubic P, F and I "
+                  "cell each listed the true cell at medium, first or second, among 8 to 12 "
+                  "reported (tests/test_indexing_consensus.py holds the P case)"),
         grounds=("Ruled by Mike on PR #1059 (answer 4, 2026-12-23): \"Four are searched in "
                  "cubic only, all four must fit, and the result is capped.\""),
         approved="2026-12-23"),
     Row("rietx.schemas.indexing.MIN_LINES_PER_DOF", "constant", tier=3, value=5.0,
         evidence=("argued as the smallest ratio at which a wrong cell is unlikely to match "
                   "every line by accident; no source and no measurement of the ratio. It "
-                  "picks the systems a list under twenty lines is searched in"),
+                  "picks the systems a list under twenty lines is searched in, unless none "
+                  "of the requested ones qualifies, and under it in cubic the four-line rule "
+                  "starts"),
         grounds=("Ruled by Mike on PR #1059 (answer 4, 2026-12-23): \"five or more are "
                  "searched as today, in the systems they support.\""),
         approved="2026-12-23"),
@@ -13563,10 +13560,10 @@ ROWS: tuple[Row, ...] = (
                   "search, or more lines; picks none")),
     Row("INDEX_VOLUME_TOO_SMALL.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("physics: a wrong wavelength scales every volume by its cube, so it names "
-                  "the wavelength, then the two comparisons that tell a true small cell from "
-                  "a wrong one (a larger candidate indexing the same lines, or formula_units "
-                  "under a declared formula; measured on a synthetic bcc Fe list, WP-2249), "
-                  "then the "
+                  "the wavelength, then two comparisons to make (a larger candidate indexing "
+                  "the same lines, or formula_units under a declared formula), neither of "
+                  "which decides alone: a true cell's supercells index its lines too, and an "
+                  "inorganic cell reads under its true Z; then the "
                   "primitive cell of fcc Cu or bcc Fe (about 11.8 Å³, arithmetic from the "
                   "lattice constants) and a high-pressure phase as the readings where the "
                   "cell is real; picks none")),
@@ -14335,6 +14332,7 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.report.schemas.STRAIN_MIN_REFLECTIONS",
     "rietx.report.strain._QUOTABLE_WEIGHT_FRAC",
     "rietx.schemas.indexing.INDEX_MIN_INDEXED_FRACTION",
+    "rietx.schemas.indexing.MAX_RELATIVE_SIGMA_Q",
     "rietx.schemas.indexing.PAIR_CLUSTER_HALF_WIDTH_DEG",
     "rietx.schemas.indexing.PAIR_MAX_M",
     "rietx.schemas.indexing.PAIR_MAX_P",

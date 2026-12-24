@@ -395,6 +395,12 @@ def all_lines_must_fit(report: DataQualityReport) -> bool:
                 < MIN_LINES_PER_DOF * min(METRIC_DOF.values()))
 
 
+def _too_few_lines(n: int) -> str:
+    return (f"The list has {n} usable line{'' if n == 1 else 's'}, fewer than "
+            f"the {MIN_LINES_CUBIC} that a search in cubic, the system with one "
+            "free cell parameter, needs.")
+
+
 def assess_peak_list(peaks: PeakList, *,
                      reference_two_theta: np.ndarray | None = None,
                      sigma_sys_deg: float | None = None,
@@ -455,8 +461,7 @@ def assess_peak_list(peaks: PeakList, *,
             sigma_two_theta_worst=float("nan"),
             relative_sigma_q_median=float("nan"), sigma_over_spacing=float("nan"),
             supports_indexing=False,
-            abstained_reason=(f"The list has {len(usable)} usable line(s), "
-                              "fewer than the two a lattice needs."))
+            abstained_reason=_too_few_lines(len(usable)))
         return report.model_copy(update={
             "diagnostics": quality_diagnostics(report, peaks, instrument)})
 
@@ -506,9 +511,7 @@ def assess_peak_list(peaks: PeakList, *,
     # refused for a whole milestone by exactly this conflation.
     reason = None
     if not supported:
-        reason = (f"The list has {n} usable lines, fewer than the "
-                  f"{MIN_LINES_CUBIC} that a search in cubic, the system with "
-                  "one free cell parameter, needs.")
+        reason = _too_few_lines(n)
 
     report = DataQualityReport(
         n_usable=n, n_total=len(peaks.peaks),

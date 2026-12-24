@@ -3926,8 +3926,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "The peak list has fewer usable lines than the classical figures of merit "
             "are defined on, so some are left out of the ranking. The message names the "
             "crystal systems with enough lines to determine a cell. A search narrows the "
-            "requested systems to those, unless that would leave none. Every candidate is "
-            "ranked "
+            "requested systems to those. If that would leave none, it searches the "
+            "request as given, except on four lines, which are searched in cubic only. "
+            "Every candidate is ranked "
             "on the same remaining figures, so the order stays meaningful. Confidence is "
             "capped, and a longer peak list restores the full panel."
         ),
@@ -5077,8 +5078,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "PEAK_SIGMA_ASSUMED": HelpEntry(
         title="Position uncertainties were assumed",
         description=(
-            "The list came as positions without a pattern, so no fit measured σ(2θ). The "
-            "message gives the σ the list carries, which is 0.02° unless you passed your "
+            "The list came as positions without a pattern, so rietx did not measure "
+            "σ(2θ). The message gives the σ the list carries, which is 0.02° unless you passed your "
             "own. The esds of every cell the search reports rest on it and on the shift "
             "allowance added to it. Pick the peaks from the pattern to measure it."
         ),

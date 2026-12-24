@@ -221,7 +221,7 @@ _GHOST_FLAGS = (("ghost_kbeta", "kbeta", "Kβ"),
 
 
 def assumed_sigma_diagnostics(peaks) -> list[Diagnostic]:
-    """``PEAK_SIGMA_ASSUMED``, on a list whose σ(2θ) no fit measured.
+    """``PEAK_SIGMA_ASSUMED``, on a list whose σ(2θ) no fit here measured.
 
     :func:`peak_diagnostics` and :func:`~rietx.indexing.index_pattern` both call
     it, so the two say it in the same words (Mike, #1059 answer 7).  It quotes
@@ -233,8 +233,8 @@ def assumed_sigma_diagnostics(peaks) -> list[Diagnostic]:
     median = float(np.median([p.two_theta_esd for p in peaks.peaks]))
     return [Diagnostic(
         level="warning", code="PEAK_SIGMA_ASSUMED",
-        message=("No fit measured σ(2θ) for this list, which was given as "
-                 f"positions. The σ(2θ) it carries has a median of "
+        message=("rietx did not measure σ(2θ) for this list, which was given "
+                 "as positions. The σ(2θ) it carries has a median of "
                  f"{median:.4g}°. The esds of any cell indexed from the list "
                  "rest on that σ and on the shift allowance added to it."),
         where=[f"{len(peaks.peaks)} lines"],

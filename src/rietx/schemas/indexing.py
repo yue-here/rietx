@@ -1405,7 +1405,8 @@ class CellCandidate(Base):
     #: ``None`` as :attr:`n_search_unindexed`
     unindexed_two_theta: list[float] | None = None
     #: the engines asked for that never finished searching this cell's crystal
-    #: system: stopped inside it, or never reached it.  Such an engine missing
+    #: system under the rule the answer rests on: stopped inside it, by a clock,
+    #: a cancel or a size cap, or never reached it.  Such an engine missing
     #: from ``found_by`` is no evidence against the cell (Mike, #1059 answer
     #: 5).  ``[]`` when every engine finished; it moves no rank and no grade.
     #: Written by :func:`~rietx.indexing.consensus.consensus`; ``None`` = not

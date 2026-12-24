@@ -15,7 +15,7 @@ are read on the peak list, not on a `RefinementResult`.
 | `PEAK_LIST_TOO_SHORT` | Read the answer as *scored*, or compare it to a published threshold. The search ranks on the reduced panel. |
 | `INDEX_DATA_INSUFFICIENT` | Search again on the same list: under four usable lines, no engine runs. |
 | `INDEX_PANEL_REDUCED` | Treat an absent figure as zero, or compute your own M on fewer lines and quote it as M₂₀. Each absent member is named with its reason on `quality.fom_undefined`. The `fom_panel_reduced` caveat (capping) is what carries the confidence cap. |
-| `PEAK_SIGMA_ASSUMED` | Quote a cell esd as measured, or weight lines by 1/σ²: no fit measured the σ this list carries. Re-pick from the pattern if you have it. **You may still index it**: the σ(Q)/Q cap does not apply to such a list. |
+| `PEAK_SIGMA_ASSUMED` | Quote a cell esd as measured, or weight lines by 1/σ²: rietx did not measure the σ this list carries. Re-pick from the pattern if you have it. **You may still index it**: the σ(Q)/Q cap does not apply to such a list. |
 | `PEAK_NOT_SEPARABLE` | Treat the flagged component as a line, as noise, or remove it from the model (that displaces the real line beside it). It is excluded from `usable()`. If many fire, suspect a **mis-declared instrument profile** (undeclared axial divergence reproduces it). |
 | `PEAK_POSITION_PRECISION` | Choose between close cells: the fitted positions are too coarse, and every candidate is capped (`position_precision_low`). Declare the instrument and re-pick. |
 | `INDEX_SHIFT_DETECTED` | Absorb the shift into the cell. Free the instrument parameter the named template points to (`zero_shift`, `sample_displacement`, `sample_transparency`). |

@@ -1304,14 +1304,15 @@
    "decides": "The usable lines per metric degree of freedom below which a crystal system is not searched on a list under twenty lines.",
    "measured_on": "fluorite, IUCr round robin (18 lines, the case that motivated separating it from PEAK_MIN_USABLE_LINES)",
    "proposed": 3,
-   "evidence": "Argued as the smallest ratio at which a wrong cell is unlikely to match every line by accident (schemas/indexing.py:468-476); no measurement of the ratio and no citation. This is a gate that refuses rather than reports, which the WP asks about."
+   "evidence": "Argued as the smallest ratio at which a wrong cell is unlikely to match every line by accident; no measurement of the ratio and no citation. Mike's answer 4 on #1059 keeps it: \"five or more are searched as today, in the systems they support.\""
   },
   "rietx.schemas.indexing.MAX_RELATIVE_SIGMA_Q": {
    "role": "threshold",
    "decides": "The median σ(Q)/Q above which a fitted list's candidates carry the capping caveat position_precision_low; it refused the search until 2026-12-24.",
    "measured_on": "the ten published bethanechol peak sets (Bergmann et al. 2004), as the case the exemption was made for",
    "proposed": 3,
-   "evidence": "The bar has no citation or measurement (schemas/indexing.py:478-481). The rule 'an assumed precision may never refuse to index' (indexing/CLAUDE.md:319) holds in the tree: the abstention reads only source == 'fitted' (quality.py:486), after all ten bethanechol sets failed at their assumed σ (4.4e-3 on the synchrotron set, quality.py:407-410). On measured σ it still refuses, and the engines' published practice dissents: DICVOL and ITO search with a fixed 0.03° or 0.06° window whatever the precision (docs/practice.md:283-285); and since Q ∝ 1/a², a 0.1 % lattice difference is a 0.2 % Q difference, twice this bar per line, so the comment's 'indistinguishable' overstates it."
+   "evidence": "No citation or measurement chose the number. Since 2026-12-24 (Mike's answer 4 on #1059) it caps and refuses nothing, and an assumed σ has no vote. Measured 2026-12-24: 14 round-robin lab patterns picked with a default instrument read 3.1e-5 to 2.2e-4. Forty lines of a 6000 Å³ orthorhombic cell with Cu Kα read 7.0e-4 at σ(2θ) = 0.005° and 1.4e-3 at 0.01°.",
+   "settles": "Mike's word on the value: answer 4 ruled what the bar does, and nothing written chose 1e-3."
   },
   "rietx.schemas.indexing.PAIR_MAX_M": {
    "role": "threshold",
