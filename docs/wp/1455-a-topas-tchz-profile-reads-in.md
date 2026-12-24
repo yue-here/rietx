@@ -1,6 +1,6 @@
 # WP-1455 — a TOPAS TCHZ profile reads in
 
-Milestone: unscheduled · Status: 🔄 2026-12-24 — every task has landed: `TCHZ_Peak_Type` and `Rs` read into an `Instrument` (PR #1646, merged through #2598); open for one `### Inherited` item, a cell line absent from an `.inp`; what is left to measure is issue #1650
+Milestone: unscheduled · Status: 🔄 2026-12-24 — every task has landed: `TCHZ_Peak_Type` and `Rs` read into an `Instrument` (PR #1646, merged through #2598), and an equation reads as its own value with `existing_prm` applied (#2608, #2609, PR #2618); open for one `### Inherited` item, a cell line absent from an `.inp`; what is left to measure is issue #1650
 Track: Coming from another code
 Depends on: — (1433 soft: the `.inp` grammar the reader still refuses)
 
@@ -170,6 +170,11 @@ macro, with the fragment left to the caller and the help entries.
       *Done in `api-io.md`, where the readers moved: one sentence in the
       instrument-files row and `to_instrument`'s generated entry (+571 B).*
 
+- [x] Read an equation as its own value, whatever number stands after `;:`, and
+      apply `existing_prm` edits (issues #2608 and #2609).
+      *Done 2026-12-24: every keyword that takes an equation, through the one
+      grammar, with `TOPAS_VALUE_UNSETTLED` for what the reader cannot settle.*
+
 ## Acceptance
 
 A TCHZ `.inp` reads to an `Instrument` whose Γ_G and Γ_L match the bar task
@@ -192,6 +197,72 @@ definition otherwise. The WP says which bar was used.
   (the diagnostic flood that hid the radius finding).
 
 ## Handover log
+
+- **2026-12-24 (second session)** — A TOPAS input file now reads with the values TOPAS itself would
+  use in two cases where rietx took another number in silence. An occupancy written
+  `= 1-0.25;: 0` read as 0 and now reads as 0.75. A parameter changed by an `existing_prm` line read
+  at its value before the change and now reads after it. Where the reader cannot work a value out,
+  a warning names the value and quotes the line. No real TOPAS file was read for this, because the
+  private corpus is not on this machine. Issues #2608 and #2609, both by mustachefeeling, PR #2618.
+  - *What TOPAS does.* Technical Reference version 9. § 2.9: a `: 0` after an equation asks for its
+    value, and TOPAS replaces the 0 after the run, so the number is output. § 2.10: equations are not
+    evaluated in file order. § 2.11: `existing_prm` edits are, with `=`, `+=`, `-=`, `*=`, `/=` and
+    `^=`. § 2.7: a `local` belongs to its dataset or phase. The reference's own worked examples are
+    tests (`prm a2 = 2 a1;` gives 6, and the three edits of § 2.11 give 6).
+  - *Done.* The equation wins for every keyword read through `_read_tail`: occupancy, B, coordinates,
+    Uij, moments, cell keys and cell macros, scale, weight percent, wavelength lines, `Rs`, the TCHZ
+    slots, `prm` and `local`, and the time-of-flight pairs and laws. The written number stands where
+    the equation does not evaluate, or names a parameter whose value the reader cannot settle.
+    `_arith` is gone: equations go through the time-of-flight reader's evaluator, so `^`, `2 a`,
+    `Sqrt` and the like read too. An edge behind a written number keeps its equation, so its refine
+    flag and its tie arrive, and both were lost before. `TOPAS_VALUE_UNSETTLED` is the new warning.
+    `test_a_free_moment_is_read_back` was a strict xfail waiting for equations and now passes.
+  - *An edit is left out, with the warning,* inside a loop, a condition or a macro body, where it
+    names a parameter edited further down, where the parameter has several values or is not declared
+    by `prm` or `local`, and where its equation does not evaluate. All of that parameter's edits are
+    then left out, since a part of them gives a value the file never holds.
+  - *Not generalised.* A scope per phase for `local`, which is the real fix behind the warning.
+    `min` and `max` written as equations (`min = 0.5*6;` reads 0.5). The `mod_x 2 @ 0.001 = …;`
+    form. Edits in a loop's body, though the reader expands `for xdds` elsewhere.
+  - *Measured* (Windows 11, `[dev]` venv). The fast selection, on this branch with main
+    `2b8bb31a3` merged in: 23401 passed, 633 skipped, 44 xfailed. Main `3d8f381bc` was merged after
+    it (#2611 touches the TOPAS writer), and the fast selection was not run again. On that tree the
+    TOPAS, project-reader, pattern-reader, recipe, export, silence and audit files with slow rows
+    give 3581 passed, 1 skipped, 4 xfailed. The help, skill, manual and docs files give 529 passed, 1 skipped.
+    The 23 added tests took 2.9 s in total. A synthetic file of 3000 equations and 1500 sites reads
+    in 1.5 s, and in 2.9 s on main. `tests.reader_output` exits 0. The nightly was not started on the
+    branch: the shift lead starts it after the branch is synced.
+  - *Settled by Claude, checked blind by a decision-check agent (2026-12-24).* The equation wins with
+    no warning when the two numbers differ, on § 2.9; this reverses the earlier Claude call that the
+    written number wins. A written result under an equation the reader cannot evaluate is used without
+    a word. A `local` with several values takes TOPAS's written number, else the first value with
+    the warning. An edit that cannot be followed takes all of its parameter's edits out. A new code
+    and not `TOPAS_FEATURES_NOT_IMPORTED`, whose help says the numbers are unaffected; its name went
+    in on the same check. The two picks agreed on all five.
+  - *Generality* (the generality-review agent's verdicts). `TOPAS_VALUE_UNSETTLED`: weak. Its row
+    had no `responds`, its grounds contradicted its kind, and a stale number under an equation the
+    reader cannot evaluate is silent. *Answer:* the first two are fixed; the third stays, since
+    every such file would warn and staleness cannot be seen. `TOPAS_VALUE_UNSETTLED.suggestion`:
+    weak, since a TOPAS run also settles it and a typed number drops the tie. *Answer:* it now says
+    both. Outside the table: the edits in file order hold. An equation over names holds, and one
+    that evaluates to a constant it could not tell (below). Reading an unanswerable `: 0` as 0
+    fails, which is the maintainer's question. The first of several values is weak, for want of a
+    scope per phase. *Answer:* warned, and listed above.
+  - *Review.* `/code-review high --fix` found eleven defects, each reproduced on a synthetic file, and all are
+    fixed with tests. The ones to remember: an edit through a macro was dropped without a word; a
+    name before a parenthesis (`edge (1 + 0.3)`) was taken for a function and lost its flag; the cell
+    scan blanked `Sqrt(2)` out of `a = Sqrt(2) ap;`; and a time-of-flight dataset evaluated its own
+    equations without the file's parameters. An edge like that last cell one has its value and its
+    flag, and `derive_ties` lists it as skipped, not affine.
+  - *For the maintainer.* A slot whose equation the reader cannot evaluate, with a bare `: 0` after
+    it, is read as 0 with the warning. The 0 is a placeholder and no value. The same equation with
+    nothing after it is already refused. Refusing the first too would be consistent, and it refuses
+    a file main reads today, so it is his. Both checkers would refuse it when the structure is built.
+  - *For Mike.* `prm a = 3;` is a refined parameter (§ 2.10). What does TOPAS write after
+    `prm a = 3;: 0` when it refines, the 3 or the refined value? If the refined value, does the next
+    run start from it? The reader takes 3.
+  - *Next.* The two questions above. Then a scope per phase for `local`, if real files show it
+    matters. The absent cell line in `### Inherited` still holds the file open.
 
 - **2026-12-24** — A TOPAS input file that states its instrument profile as a `TCHZ_Peak_Type` call
   now reads into rietx with no hand translation. Michael Gaultois's PR #1646 merged on 2026-12-24

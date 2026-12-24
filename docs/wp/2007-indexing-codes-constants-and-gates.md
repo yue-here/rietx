@@ -1,6 +1,6 @@
 # WP-2007 — Indexing: its codes, constants and gates
 
-Milestone: generality · Status: 🔄 2026-12-24 — claimed by @yue-here (ghostshift runner): Mike's answers 4, 7, 9 and the per-cell record of 5 are built; his own branches hold 1, 2, 3, 6, 8 and #2525; 119 names left
+Milestone: generality · Status: 🔄 2026-12-24 — Mike's answers 4, 7, 9 and the per-cell record of 5 are on `main` (PR #2615); his own branches hold 1, 2, 3, 6, 8 and #2525; 119 names left
 Track: The audits
 Depends on: 2001
 Priority: P3 2026-10-19 — 2001 closed, so nothing blocks it; provisional by declaration, so a verdict here already carries a caveat; several sessions
@@ -273,6 +273,9 @@ Open: whether a confirmed Kβ or tungsten leak also removes the copies of weaker
 ## Handover log
 
 ### 2026-12-24 — four of Mike's rulings built: coarse and four-line lists are searched
+
+*2026-12-24:* merged in PR #2615. There `test_the_result_records_the_formula_and_temperature_it_checked`
+takes three lines for its refused list, since four are searched now.
 
 A list with coarse line positions, or with only four usable lines, used to stop before any search. Both
 are searched now, and no cell from them can grade above `medium`. A list that came as positions says once
