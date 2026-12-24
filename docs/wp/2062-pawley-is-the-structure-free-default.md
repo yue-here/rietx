@@ -970,6 +970,8 @@ the review's changes: 367 passed, 168 skipped (118 for want of torch, 50 by desi
 `tests.reader_output` (no change) are clean. The added tests take 12 s in that run, none in the slow tail. No fast or
 full suite here: CI runs the fast one. *Generality*: `_audit.py` is untouched. The start hold's rule changed for these
 fits and the judge was not dispatched, since a runner starts no subagent.
+CI on `ba821f1aa` failed one test these files missed: the built `reference/refinement` page was 14 characters over its
+50 000 cap. The section is cut, and `tests/test_manual.py` joins the gates for a change to a manual page.
 
 *Next*: the 15th session's list.
 
