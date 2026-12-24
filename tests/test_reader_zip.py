@@ -126,6 +126,17 @@ def test_a_flight_time_member_is_listed_in_microseconds(tmp_path):
     assert "°" not in str(exc.value)
 
 
+def test_a_bare_peak_list_inside_an_archive_is_named_by_its_member(tmp_path):
+    from tests.test_readers import _CUBIC_LINES
+
+    path = write_zip_collection(tmp_path / "peaks.zip", [
+        ("al.pks", "".join(f"{t:.2f} {100 + i}\n" for i, t in enumerate(_CUBIC_LINES)))])
+    found: list = []
+    rx.read_pattern(path, diagnostics=found)
+    [d] = [d for d in found if d.code == "PATTERN_MAY_BE_PEAK_LIST"]
+    assert "al.pks in peaks.zip" in d.message
+
+
 def test_an_out_of_range_scan_is_refused_naming_the_archive_and_its_count(two):
     with pytest.raises(ValueError) as exc:
         rx.read_pattern(two, scan=2)

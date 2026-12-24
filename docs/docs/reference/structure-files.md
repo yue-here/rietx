@@ -121,6 +121,8 @@ The stored coordinates are unchanged and the fit is unaffected, with one excepti
 Where the file states the multiplicity (`_atom_site_symmetry_multiplicity`, or the number in `_atom_site_Wyckoff_symbol`) and the site is within 1e-3 of the position that multiplicity names, the reader moves the site onto it.
 The forward model would otherwise put twice the atoms in the cell, and the same code names the move.
 A stated multiplicity the site cannot reach, or one larger than the coordinates give, moves nothing and reports [`CIF_SITE_MULTIPLICITY_DISAGREES`](diagnostics-structures.md#cif_site_multiplicity_disagrees).
+Many files, those SHELXL-97 wrote among them, put the order of the site symmetry in that column, 1 for a general position.
+Where every stated number is that order and a general position states 1, the column agrees with the coordinates and nothing is reported.
 
 The multiplicity decides how many atoms a site puts in the cell, so it sets the ZMV and every weight fraction.
 Compare it against the file's own `_atom_site_symmetry_multiplicity`.
