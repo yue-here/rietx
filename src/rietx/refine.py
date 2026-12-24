@@ -91,8 +91,10 @@ from .model.forward import (
     axial_lift_start,
     axial_partner,
     compile_model,
+    off_data_positions_of,
     orbit_split_of,
     pawley_layout_at,
+    peak_reach,
     recorded_window_tol,
     rewindow,
     window_loss,
@@ -192,6 +194,7 @@ from .schemas.history import (
     MergedGroup,
     NodeAction,
     NodeMetrics,
+    OffDataPosition,
     RefinementState,
     ReflectionState,
 )
@@ -920,7 +923,8 @@ def _compile_for(structure: Structure, instrument: Instrument,
                  window_area_tol: float | None = None,
                  orbit_split: list | None = None,
                  lorentz_window_tol: float | None = None,
-                 movement_slack: bool | None = None) -> AnyCompiledModel:
+                 movement_slack: bool | None = None,
+                 off_data_positions: list[dict] | None = None) -> AnyCompiledModel:
     """Compile against whichever forward model this **pair** names.
 
     The one routing point, so the four call sites in this module read alike and
@@ -953,7 +957,9 @@ def _compile_for(structure: Structure, instrument: Instrument,
     constant-wavelength compiler's as well: a bank's windows are sized in
     flight time per side and take no movement slack, so it is dropped there.
     ``None`` leaves the compiler's own default and names nothing, as a compile
-    outside a stage always did.
+    outside a stage always did.  ``off_data_positions`` (WP-2228) is the
+    constant-wavelength compiler's too: a bank's list has no margin rule and
+    holds no peak in place.
     """
     extra = {} if movement_slack is None else {"movement_slack": movement_slack}
     if data.axis == "tof" or instrument.source.kind == "neutron_tof":
@@ -968,7 +974,7 @@ def _compile_for(structure: Structure, instrument: Instrument,
         moving_paths=moving_paths,
         restraint_weight_scale=restraint_weight_scale,
         window_slack_deg=window_slack, window_area_tol=window_area_tol,
-        orbit_split=orbit_split, **extra)
+        orbit_split=orbit_split, off_data_positions=off_data_positions, **extra)
 
 
 def _unsupported_phase_paths(model: AnyCompiledModel, table: ParameterTable,
@@ -6418,11 +6424,18 @@ class Refinement:
         # at the windows the last answer was measured on: a closing
         # stage's (WP-2002), or the 2 % truncation reads as a gain on
         # every width and background candidate at a converged fit
+        # and with the off-data peaks where that answer drew them, beside the
+        # intensities it fitted there (WP-2228)
+        fitted = self._model if (self._model is not None
+                                 and self._model.mode == mode) else None
         model = _compile_for(structure, instrument, data, mode=mode,
                              limits=limits,
                              moving_paths=set(table.moving_paths),
                              window_area_tol=recorded_window_tol(
-                                 self._plan_settings["window_area_tol"]))
+                                 self._plan_settings["window_area_tol"]),
+                             off_data_positions=(
+                                 _recorded_off_data(self._pending_reflections, structure)
+                                 if fitted is None else off_data_positions_of(fitted)))
         # a "centroid" phase's origin rows, or the probe's covariance
         # reads the floating origin as a flat direction (WP-1912)
         model.origin = compile_origin(model, table)
@@ -8576,6 +8589,7 @@ class Refinement:
             self._record_free_paths(table)
             # the result's curves and statistics from a compile at the values
             # it returns, never the last stage's start-of-stage one (#272)
+            solved = model
             model, recompiled, curves = self._final_compile(
                 model, table, outcome, data, mode, two_theta_limits,
                 plan.run_stages()[-1], plan.stage_window_tols()[-1],
@@ -8586,7 +8600,14 @@ class Refinement:
 
             if model.pawley is not None:
                 diagnostics.extend(_pawley_unresolved_diagnostics(model, self.structure))
-                diagnostics.extend(_pawley_off_data_diagnostics(model, self.structure))
+                diagnostics.extend(_pawley_off_data_diagnostics(
+                    model, self.structure, table.decode(outcome.theta)))
+            elif mode == "lebail":
+                # the solved model's set, which the off-data step ran on: the
+                # fresh compile carries the intensities by hkl at the fitted
+                # cell, where a reflection may have crossed the range end
+                diagnostics.extend(_lebail_off_data_diagnostics(
+                    solved, self.structure, table.decode(outcome.theta)))
             diagnostics.extend(_constraint_diagnostics(plan.run_stages()[-1].name,
                                                        outcome))
             diagnostics.extend(_strain_face_diagnostics(plan.run_stages()[-1].name,
@@ -9067,7 +9088,10 @@ class Refinement:
             # a bank's Lorentzian windows at the answer tolerance whatever the
             # stage ran at: a result is never measured on coarse windows
             # (issue #193, the diagnostic-tense condition)
-            lorentz_window_tol=None)
+            lorentz_window_tol=None,
+            # a Le Bail intensity off the data was fitted where the solve drew
+            # its peak, so it is drawn there (WP-2228)
+            off_data_positions=off_data_positions_of(model))
         # and the solve's moment frames, never the fresh compile's: this one is
         # built at the fitted cell, so a last stage that moved an angle would
         # otherwise read the refined moment DOFs in a frame they were never
@@ -9299,7 +9323,11 @@ class Refinement:
                                                        answer=True))
             if model.pawley is not None:
                 diagnostics.extend(_pawley_unresolved_diagnostics(model, self.structure))
-                diagnostics.extend(_pawley_off_data_diagnostics(model, self.structure))
+                diagnostics.extend(_pawley_off_data_diagnostics(
+                    model, self.structure, table.decode(outcome.theta)))
+            elif mode == "lebail":
+                diagnostics.extend(_lebail_off_data_diagnostics(
+                    model, self.structure, table.decode(outcome.theta)))
             diagnostics.extend(_constraint_diagnostics(stage.name, outcome))
             diagnostics.extend(_strain_face_diagnostics(stage.name, outcome, table))
             diagnostics.extend(_degenerate_cell_diagnostics(
@@ -9734,9 +9762,13 @@ class Refinement:
         cut = self._peak_cut()
         if "window_slack_deg" in cut:
             cut["window_slack"] = cut.pop("window_slack_deg")
+        # an off-data peak stays where the answer drew it while the answer
+        # stands; an edited model draws it where its own values put it
+        held = (off_data_positions_of(self._model)
+                if structure_free and self._answer is not None else None)
         model = _compile_for(self.structure, self.instrument, grid,
                              mode=mode, moving_paths=set(table.moving_paths),
-                             **cut)
+                             off_data_positions=held, **cut)
         if structure_free:
             _carry_lebail(self._model, model)
         return model.evaluate(table.decode(table.x0()))
@@ -13927,8 +13959,30 @@ def _extract_reflections(model: CompiledModel | None) -> list[ReflectionState]:
             state.stderr = [float(v) for v in model.pawley.member_stderr(ip)]
         if is_pawley and model.pawley is not None:
             state.merged_groups = _merged_group_states(model.pawley, ip, cp)
+        fixed = cp.off_data_positions
+        if fixed is not None:
+            state.off_data_positions = [
+                OffDataPosition(row=int(k), d=float(fixed.d[k]),
+                                bragg=[float(v) for v in fixed.bragg[:, k]],
+                                two_theta=[float(v) for v in fixed.drawn[:, k]])
+                for k in np.flatnonzero(fixed.rows)]
         out.append(state)
     return out
+
+
+def _recorded_off_data(states: list[ReflectionState], structure: Structure
+                       ) -> list[dict] | None:
+    """``forward.off_data_positions_of`` read back from a checkpoint."""
+    out: list[dict] = [{} for _ in structure.phases]
+    for state in states:
+        if not (state.off_data_positions
+                and 0 <= state.phase_index < len(out)):
+            continue
+        keys = _reflection_keys(state.hkl, state.satellite_order)
+        out[state.phase_index] = {
+            keys[p.row]: (p.d, tuple(p.bragg), tuple(p.two_theta))
+            for p in state.off_data_positions}
+    return out if any(out) else None
 
 
 def _merged_group_states(pb, ip: int, cp) -> list[MergedGroup]:
@@ -14152,36 +14206,135 @@ def _value_pm_esd(value: float, esd: float) -> str:
     return f"{value:.{places}f} ± {esd:.{places}f}"
 
 
-def _pawley_off_data_diagnostics(model: CompiledModel,
-                                 structure: Structure) -> list[Diagnostic]:
-    """Name, per phase, the reflections whose intensity came from the ridge.
+def _pawley_off_data_diagnostics(model: CompiledModel, structure: Structure,
+                                 values: dict[str, float]) -> list[Diagnostic]:
+    """Name, per phase, the Pawley reflections centred off the data.
 
     A reflection with no emission line centred on the fitted data is kept in
     the list (so a stage can move it onto the data) and ridged toward zero
-    (:meth:`CompiledModel.build_pawley_restraint`, WP-1459).  Its reported
-    intensity is then the ridge's answer, not the data's, and nothing in the
-    value or its esd says so — the overlap rows' precedent
-    (:func:`_pawley_unresolved_diagnostics`) is to name what the restraint set.
+    (:meth:`CompiledModel.build_pawley_restraint`, WP-1459).  Its tail is
+    drawn, and its place is the stage's (:class:`~rietx.model.forward.
+    OffDataPositions`), so it gives the cell nothing (WP-2228).  A
+    lattice-merged column is one entry, its members joined (WP-2315).
     """
     pb = model.pawley
     if pb is None or not pb.off_data:
         return []
-    by_phase: dict[int, list[str]] = {}
-    n_refl: dict[int, int] = {}
+    peaks: dict[int, list[tuple[str, int, int]]] = {}
     for gi in pb.off_data:
         members = pb.column_members(gi)
-        ip = members[0][0]
-        by_phase.setdefault(ip, []).append(_pawley_label(pb, model, structure, gi))
-        # a lattice-merged column is several reflections (WP-2315)
-        n_refl[ip] = n_refl.get(ip, 0) + len(members)
-    return [Diagnostic(
-        level="info", code="PAWLEY_OFF_DATA_RIDGED", where=labels,
-        message=(f"{n_refl[ip]} reflection(s) of {structure.phases[ip].name} have "
-                 f"no emission line centred on the fitted data, so their "
-                 f"intensities come from the restraint."),
-        suggestion="Do not export or use these intensities. Widen the fitted "
-                   "range if you need them.",
-    ) for ip, labels in by_phase.items()]
+        peaks.setdefault(members[0][0], []).append(
+            (_pawley_label(pb, model, structure, gi), members[0][1], len(members)))
+    return [Diagnostic(level="info", code="PAWLEY_OFF_DATA_RIDGED", where=where,
+                       message=message, suggestion=suggestion)
+            for where, message, suggestion
+            in _off_data_words(model, structure, values, peaks)]
+
+
+def _lebail_off_data_diagnostics(model: CompiledModel, structure: Structure,
+                                 values: dict[str, float]) -> list[Diagnostic]:
+    """Name, per phase, the Le Bail reflections centred off the data.
+
+    The Le Bail twin of :func:`_pawley_off_data_diagnostics` (WP-2228).  The
+    partition does not own such an intensity: it is a least-squares fit of the
+    tail with Pawley's off-data ridge (``model.forward._off_data_step``), and
+    zero where no tail reaches the data.  A tail trades against the
+    background, so the value is not a measurement.
+    """
+    off = model._lebail_off_data()
+    if off is None:
+        return []
+    peaks: dict[int, list[tuple[str, int, int]]] = {}
+    at = 0
+    for ip, cp in enumerate(model.phases):
+        n = len(cp.reflections)
+        for k in np.flatnonzero(off[at:at + n]):
+            peaks.setdefault(ip, []).append(
+                (f"{structure.phases[ip].name} "
+                 f"{reflection_label(cp.reflections.hklm[k])}", int(k), 1))
+        at += n
+    return [Diagnostic(level="info", code="LEBAIL_OFF_DATA_RIDGED", where=where,
+                       message=message, suggestion=suggestion)
+            for where, message, suggestion
+            in _off_data_words(model, structure, values, peaks)]
+
+
+def _off_data_words(model: CompiledModel, structure: Structure,
+                    values: dict[str, float],
+                    peaks: dict[int, list[tuple[str, int, int]]]
+                    ) -> list[tuple[list[str], str, str]]:
+    """``(where, message, suggestion)`` per phase: which peaks are centred
+    past which end, and where the range could end to leave their tails out
+    (WP-2228).
+
+    ``peaks`` holds, per phase, ``(label, row, reflections)``.  The message
+    names the nearest three and ``where`` all of them.  The maintainer,
+    2026-12-23: "the real judgment should be whether to use the data at all or
+    to cut it."  That judgment is the caller's, so the message gives both
+    numbers it needs, where the peak is centred and where its tail stops
+    (:func:`~rietx.model.forward.peak_reach`, the half-width holding 98 % of
+    the area), and recommends neither.  The angle leaves out the peaks this
+    message names.  A new end can fall just short of another peak, which the
+    next fit then names.
+    """
+    reach = peak_reach(model, values)
+    lo, hi = float(model.tt_min), float(model.tt_max)
+    out = []
+    for ip, entries in peaks.items():
+        name = structure.phases[ip].name
+        drawn, half = reach[ip]
+        message, suggestion = [], []
+        for above in (True, False):
+            tails, far, cuts = [], 0, []
+            for label, k, n_refl in entries:
+                # the line nearest the data speaks for the reflection
+                ok = np.isfinite(drawn[:, k]) & np.isfinite(half[:, k])
+                pos = drawn[ok, k]
+                if not pos.size or (pos.min() > hi) != above:
+                    continue
+                edge = (float((pos - half[ok, k]).min()) if above
+                        else float((pos + half[ok, k]).max()))
+                if (edge < hi) if above else (edge > lo):
+                    centre = float(pos.min() if above else pos.max())
+                    tails.append((abs(centre - (hi if above else lo)),
+                                  label.removeprefix(f"{name} "), centre))
+                    cuts.append(edge)
+                else:
+                    far += n_refl
+            end = (f"past the end of the fitted data at {hi:.2f}°" if above
+                   else f"below the start of the fitted data at {lo:.2f}°")
+            if tails:
+                tails.sort()
+                shown = [f"{hkl} at {c:.2f}°" for _, hkl, c in tails[:3]]
+                if len(tails) > 3:
+                    shown.append(f"{len(tails) - 3} more")
+                shown = " and ".join([", ".join(shown[:-1]), shown[-1]]
+                                     if len(shown) > 1 else shown)
+                one = len(tails) == 1
+                message.append(
+                    f"{name} {shown} {'is' if one else 'are'} centred {end}. "
+                    + ("Its tail was drawn and not used for the cell, and its "
+                       "intensity is not a measurement." if one else
+                       "Their tails were drawn and not used for the cell, and "
+                       "their intensities are not measurements."))
+                # rounded away from the peak, so the printed end leaves it out
+                cut = (math.floor(100.0 * min(cuts)) if above
+                       else math.ceil(100.0 * max(cuts))) / 100.0
+                them = "it" if one else "them"
+                choice = f"Widen the fitted range to measure {them}"
+                if lo < cut < hi:
+                    choice += (f", or {'end' if above else 'start'} it at "
+                               f"{cut:.2f}° to leave {them} out")
+                suggestion.append(choice + ".")
+            if far:
+                message.append(
+                    f"{far} reflection(s) of {name} are centred {end}, further "
+                    "than their tails reach, so the restraint sets their "
+                    "intensities.")
+        suggestion.append("Do not export or use the named intensities.")
+        out.append(([label for label, _k, _n in entries],
+                    " ".join(message), " ".join(suggestion)))
+    return out
 
 
 #: a species whose |f|² at k = 0 moves by more than this fraction when f′, f″
@@ -17449,7 +17602,11 @@ def _replay_parts(tree: RefinementTree, node_id: str, data: PatternData,
                          movement_slack=action.movement_slack,
                          # a coarse stage's node is re-measured on the windows
                          # it ran on, not on the answer tolerance's (issue #193)
-                         lorentz_window_tol=action.lorentz_window_tol)
+                         lorentz_window_tol=action.lorentz_window_tol,
+                         # and the off-data peaks where the stage drew them:
+                         # their intensities were fitted there (WP-2228)
+                         off_data_positions=_recorded_off_data(
+                             state.reflections, structure))
     if state.reflections:
         # _restore_lebail skips a phase fitted from its structure (WP-2321)
         _restore_lebail(state.reflections, model)

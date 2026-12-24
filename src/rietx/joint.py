@@ -590,6 +590,9 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
     "_pawley_off_data_diagnostics": (
         (PATTERN,), "a reflection is off one pattern's fitted range, and "
                       "the ridge is that pattern's restraint (WP-2104)"),
+    "_lebail_off_data_diagnostics": (
+        (ABSENT,), "a joint fit refuses lebail, so no "
+                   "joint partition takes the off-data step (WP-2228)"),
     "_linear_stale_diagnostics": (
         (PATTERN,), "a structure-level LinearRestraint row records the "
                     "occupancies its coefficients were computed from, and "
@@ -3991,7 +3994,7 @@ class JointRefinement:
                 # this pattern's intensity block, its overlap groups and its
                 # ridge (WP-2104): the single fit's two findings, per pattern
                 diags.extend(_pawley_unresolved_diagnostics(model, struct))
-                diags.extend(_pawley_off_data_diagnostics(model, struct))
+                diags.extend(_pawley_off_data_diagnostics(model, struct, values))
             # specimen absorption, per pattern — each may sit at its own
             # wavelength and geometry, hence its own µR/µt.  Only the failure
             # modes are surfaced here; the applied value lives on

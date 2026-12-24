@@ -1332,6 +1332,15 @@ stored before the field", the 0.25 → 0.26 rule; every runner writes a mapping,
 empty on a stage that moved nothing. An older build refuses a record carrying
 the key.
 
+Also in 0.64 (WP-2228, 2026-12-23): ``ReflectionState.off_data_positions``,
+a list of the new ``OffDataPosition`` (``row``, ``d``, ``bragg``,
+``two_theta``), where a Le Bail or Pawley stage drew each reflection centred
+past the end of the data.  The stage freezes that place, so a replay cannot
+derive it from the node's values.  ``None`` where no reflection was, and in
+every older node, whose replay draws the peak at the node's own values.
+Additive and defaulted, the 0.25 → 0.26 rule; an older build refuses a node
+carrying the key.
+
 Also in 0.64 (WP-2416): ``Radiation.dispersion``, the f′ and f″ each phase was
 computed with, per emission line and species. Additive and defaulted to
 ``None`` ("not recorded"); an older build refuses a result carrying the key.

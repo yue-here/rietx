@@ -136,14 +136,17 @@ def _key(project) -> tuple:
 
 def _compile(project, structure, instrument, lebail, cut: tuple[float, float | None],
              orbit_split: list | None = None) -> CompiledModel:
+    from ..refine import _recorded_off_data, _restore_lebail
+
     model = compile_model(structure, instrument, project.data,
                           mode=project.doc.mode,
                           two_theta_limits=project.doc.two_theta_limits,
                           window_area_tol=cut[0], window_slack_deg=cut[1],
-                          orbit_split=orbit_split)
+                          orbit_split=orbit_split,
+                          # an off-data peak stays where the head's fit drew it
+                          off_data_positions=None if lebail is None else
+                          _recorded_off_data(lebail, structure))
     if lebail is not None:
-        from ..refine import _restore_lebail
-
         _restore_lebail(lebail, model)
     return model
 

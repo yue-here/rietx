@@ -1336,9 +1336,11 @@ def test_the_lebail_gap_is_the_settled_partitions(overlapped, monkeypatch):
     model, rwp = overlapped._model, overlapped.result_.statistics.rwp
     table = ParameterTable(overlapped.fitted_structure, overlapped.fitted_instrument)
     values = table.decode(table.x0())
-    five = lebail_gap(model, values, rwp_rietveld=rwp, n_cycles=5, tol=0.0)
-    assert (five.n_cycles, five.settled) == (5, None)
-    assert five.ratio < LEBAIL_GAP_NOTABLE < gap.ratio
+    # two a round, and a peak centred past the end of the data makes it two rounds
+    # (WP-2228), so four cycles in all: 1.05, where five a round is ten and 1.52
+    few = lebail_gap(model, values, rwp_rietveld=rwp, n_cycles=2, tol=0.0)
+    assert (few.n_cycles, few.settled) == (2, None)
+    assert few.ratio < LEBAIL_GAP_NOTABLE < gap.ratio
 
     again, fixed_point = _gap_and_fixed_point(overlapped, monkeypatch)
     assert again == gap
