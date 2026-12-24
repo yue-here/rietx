@@ -20,7 +20,7 @@ import numpy as np
 import pytest
 
 from rietx.optimize.least_squares import covariance_estimates
-from rietx.optimize.statistics import normal_covariance
+from rietx.optimize.statistics import marginal_rows, normal_covariance
 
 
 def _problem(seed: int = 0, n: int = 400, p: int = 4):
@@ -719,3 +719,34 @@ def test_a_floored_width_with_gradient_keeps_its_marginal_esd(monkeypatch):
         assert phys.get("phases.1.gauss_size") is None, factor
     for factor in (10.0, 0.1):
         assert esd[factor] == pytest.approx(esd[1.0], rel=LIVE_FLOOR_ESD_REL), factor
+
+
+def test_marginal_rows_give_the_full_matrixs_step_and_covariance():
+    """Frisch-Waugh-Lovell: with a block projected out, the kept columns' step
+    and covariance are the full solve's (WP-2062).  The block holds a repeated
+    column, as two coincident Pawley lines give."""
+    rng = np.random.default_rng(2062)
+    jac = rng.normal(size=(300, 9))
+    jac[:, 0] += 5.0 * jac[:, 5]
+    jac[:, 8] = jac[:, 7]
+    resid = rng.normal(size=300)
+    kept, left = marginal_rows(jac, resid, 3)
+    step = np.linalg.lstsq(jac, resid, rcond=None)[0][:3]
+    cov = np.linalg.pinv(jac.T @ jac)[:3, :3]
+    np.testing.assert_allclose(np.linalg.lstsq(kept, left, rcond=None)[0], step,
+                               rtol=1e-10)
+    np.testing.assert_allclose(np.linalg.inv(kept.T @ kept), cov, rtol=1e-10)
+
+
+@pytest.mark.parametrize("scale", [1.0, 1e-170])
+def test_a_column_the_block_absorbs_whole_comes_back_zero(scale):
+    """Such a column has no esd, and the full pseudo-inverse gives it one."""
+    rng = np.random.default_rng(2062)
+    jac = rng.normal(size=(300, 6))
+    jac[:, 0] = scale * (jac[:, 3:] @ [1.0, -2.0, 0.5])
+    jac[:, 1] *= scale
+    kept, left = marginal_rows(jac, None, 2)
+    assert left is None
+    assert not kept[:, 0].any() and kept[:, 1].any()
+    esd, _ = covariance_estimates(kept, rng.normal(size=300), 2)
+    assert not np.isfinite(esd[0]) and np.isfinite(esd[1])
