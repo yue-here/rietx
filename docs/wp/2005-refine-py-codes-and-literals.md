@@ -280,7 +280,13 @@ its tier.
   *Known mistake.* A right phase over a background held 5 % off has f = 27, so a series retries that frame and
   seeds nothing from it. It takes a phase faint beside the misfit: three LaB₆ ramps over a background held 5 % low (40
   counts, 2000 counts, and 2000 counts with the phase 20 times weaker) carried all seven frames at either count.
-  *Gates* (Windows 11, Python 3.12, `[dev]`): not finished; the last commit of the branch writes them here.
+  *Gates* (Windows 11, Python 3.12, `[dev]`, `main` at `18f6499fa` merged in): the fast suite, 23669 passed, 634
+  skipped, 3 failed. One failure is the audit test above. The other two are `test_gui_dist.py`'s, because `gui/src`
+  changed and `main` builds the dist. The solve tests with their slow rows, 290 passed; the slow series and family rows,
+  15 passed. Before the last three changes, vitest 1311 passed. Ruff clean, Vale 0 errors. `tests.reader_output` within
+  its budget. The tutorials' text outputs gained the printed pair alone; notebook 05 was rebuilt from its failed-pattern
+  cells on. There, on Windows, the pattern after the 2 % jump ends at Rwp 0.91 on `main` and here alike, where the
+  committed output recovers it at 0.04. That output is kept, and the cause is not known.
   *Left:* Yue's answers above. The scripts in `docs/wp/2017-batch/` import a spy this change removed, and run
   at the commits they name.
 
