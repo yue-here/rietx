@@ -48,7 +48,7 @@ The search scores many vectors and reports the best. The best of $N_k$ tries rea
 low $P$ by accident far more often than one try does. Boole's inequality bounds that
 chance {cite}`boole1854`: the probability that at least one of several events happens is
 at most the sum of their probabilities, whether or not they are independent. Neighbouring
-vectors of a grid match nearly the same peaks, so independence could not be assumed.
+vectors of a grid match many of the same peaks, so independence could not be assumed.
 
 The grid is divided into strata by symmetry: points, lines, planes, then the general
 vectors. Stratum $s$ holds $n_s$ vectors and is given a share $w_s$ of the level $\alpha$,
@@ -86,15 +86,14 @@ vector between grid points, or about peaks that are not placed at random.
 ## Peaks that crowd the nuclear lines
 
 A nuclear profile with a wrong width leaves false peaks on the shoulders of its lines. They
-are not placed at random, and {eq}`k-boole` does not cover them. The search tests for
-them separately.
+are not placed at random, and {eq}`k-boole` does not cover them. The search has a second
+test for them.
 
 Let $d_i$ be the distance from peak $i$ to a nuclear line in units of that line's window,
 smallest over the lines. Let $F_0(d)$ be the share of the range outside the windows that lies
 within $d$ of a line. If the peaks were placed uniformly outside the windows, the values
 $u_i = F_0(d_i)$ would be uniform on 0 to 1. Crowded peaks have small $u_i$. With the $u_i$ in
-ascending order, the one-sided Kolmogorov-Smirnov statistic
-{cite}`kolmogorov1933,smirnov1948` is
+ascending order, the one-sided Kolmogorov-Smirnov statistic is
 
 ```{math}
 :label: k-crowding

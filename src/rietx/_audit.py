@@ -7139,8 +7139,9 @@ ROWS: tuple[Row, ...] = (
                   "positions took 16-53 s (Pnma to Fddd) and scoring it 0.6-11 s, the most "
                   "for a 285-peak misfit residue under +- 0.12 deg windows; no default "
                   "search of the three cells' clean, random and misfit lists or of Fddd was "
-                  "cut. Non-standard settings (2026-12-22): C -1 and I -1 hold 262 147 k, "
-                  "F 1 2/m 1 266 305 and F -1 524 291, so a default search there is cut"),
+                  "cut. Some non-standard settings' grids are larger (counted 2026-12-24), for "
+                  "example C -1, I -1 and C 1 262 147 k, F 1 2/m 1 266 305, F -1 and F 1 "
+                  "524 291; one default search in C -1 was run, and was cut at 139 271 k"),
         grounds=("Sets where a search larger than the count stops, so which k are ranked "
                  "and how many the bound counts; a cut fires K_SEARCH_CUT. A count, so one "
                  "input gives one answer under any load (search_kvector:budget). 137 312 is "
@@ -7206,8 +7207,8 @@ ROWS: tuple[Row, ...] = (
                   "k); clean satellites on P2_1/c cleared 20/20 at 0.25 and 0/20 at 0.4; at "
                   "position scatter 0.15-0.25 FWHM 0.25 ranked the planted k first on up to "
                   "2 fewer seeds of 20 and matched about one fewer peak; the P2_1/c cell "
-                  "decides the choice, since 1 against 5 of 180 is a small difference; no "
-                  "factor below 0.25 was measured; "
+                  "carries most of the evidence, since 1 against 5 of 180 is a small "
+                  "difference; no factor below 0.25 was measured; "
                   "tests/test_indexing_ksearch.py pins one R-3c seed both ways"),
         grounds=("Moves which peaks a k matches, so its score and adjusted p; recorded as "
                  "KSearchResult.radius and overridden by radius=. 0.25 is rietx's own, "
@@ -12658,7 +12659,7 @@ ROWS: tuple[Row, ...] = (
                  "K_SEARCH_BUDGET_K's (137 312), provisional: checked again when the grid's "
                  "denominator or the strata enumeration changes, or when the multi-k machinery "
                  "lands; it cuts the larger grid of some non-standard settings (that row "
-                 "names them), where budget=\"full\" is the way out; no real-data list was "
+                 "gives examples), where budget=\"full\" is the way out; no real-data list was "
                  "run. Ruled by Mike on PR #1912."),
         approved="2026-12-17"),
     Row("rietx.indexing.ksearch.search_kvector:nuclear_fwhm", "default", tier="caller",

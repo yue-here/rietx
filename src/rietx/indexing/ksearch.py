@@ -157,9 +157,9 @@ K_SEARCH_RADIUS_FWHM: float = 0.25
 #: largest 1/:data:`K_SEARCH_GRID_DENOMINATOR` grid of the 230 space groups in
 #: their standard settings (137 312 k, the F-centred orthorhombic groups), so a
 #: default search in a standard setting is never cut.  Some non-standard settings
-#: have a larger grid, which it cuts and says so (``K_SEARCH_CUT``): ``C -1`` and
-#: ``I -1`` 262 147 k, ``F 1 2/m 1`` 266 305, ``F -1`` 524 291.  So does a
-#: caller's finer ``strata``.  ``budget="full"`` searches either whole.  *(Chosen: WP-1418, 2026-12-17 — the largest standard-setting grid
+#: have a larger grid, which it cuts and says so (``K_SEARCH_CUT``), such as ``C -1``
+#: (262 147 k), ``F 1 2/m 1`` (266 305) and ``F -1`` (524 291).  A caller's finer
+#: ``strata`` can be cut too.  ``budget="full"`` searches either whole.  *(Chosen: WP-1418, 2026-12-17 — the largest standard-setting grid
 #: over any smaller count, which would cut the default search of 14 to 56 space
 #: groups; provisional, checked again when the grid's denominator or the strata
 #: enumeration changes, or when the multi-k machinery lands)*

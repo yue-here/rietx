@@ -549,8 +549,6 @@ BIB_FIELD = re.compile(r"^\s*(\w+)\s*=\s*\{(.*?)\}\s*,?\s*$", re.MULTILINE | re.
 NO_DOI = {"scherrer1918": "Göttinger Nachrichten 1918 predates the DOI register",
           "stark1995": "Computational Statistics 10 (1995) has no Crossref record "
                        "(queried 2026-10-10)",
-          "kolmogorov1933": "G. Ist. Ital. Attuari 4 (1933) has no Crossref record "
-                            "(queried 2026-12-24)",
           "shull1962": "J. Phys. Soc. Jpn. 17 Suppl. B-III (1962) has no Crossref record "
                        "(queried 2026-11-23)"}
 
@@ -694,7 +692,7 @@ def test_every_citation_label_abbreviates_its_authors():
 CITATION_SPAN = re.compile(r'<span class="bibtex-citation".*?</span>', re.S)
 #: `et al.` ends in a period, so the character before the comma is not always
 #: a letter.
-YEAR_IN_CITATION = re.compile(r"[A-Za-z\u00c0-\u024f.]\s*,\s*(?:19|20)\d{2}[a-z]?")
+YEAR_IN_CITATION = re.compile(r"[A-Za-z\u00c0-\u024f.]\s*,\s*(?:18|19|20)\d{2}[a-z]?")
 
 #: The rule in `_static/custom.css` that hides the bibliography's own label.
 #: Matched on the selector rather than the whole block, so reformatting the
