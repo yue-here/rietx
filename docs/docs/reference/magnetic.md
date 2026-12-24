@@ -157,10 +157,12 @@ An ion the table does not carry is refused by name rather than mapped to a neigh
 State the charge: an ion is `"Fe3+"`.
 The neutral atom is written with a 0, in the configuration `approximation_name` names: `"Ru0"` is neutral Ru 4d<sup>7</sup>5s, not Ru<sup>+</sup>, and `"Pd0"` is neutral Pd 4d<sup>9</sup>5s <sup>3</sup>D.
 A bare symbol (`"Fe"`) is refused, in a magCIF, a `solve_magnetic` site and `Moment.ion` alike, because the moment depends on the oxidation state and the symbol leaves it open.
-The refusal lists the ions the table carries for the element, each with its share of that element's reports in one ICSD census {cite}`ding2020`, and the neutral spelling.
+The refusal lists the ions the table carries for the element, each with its share of that element's reports in one ICSD census {cite}`ding2020` (a 5d element has no share), and the neutral spelling.
 The shares say how often each ion is reported, not which one your site is.
 The table serves every row on s = sinθ/λ ≤ {{ TABLE_S_MAX }} Å<sup>−1</sup> and refuses a reflection past it at the stage compile (the rows, footing and free-ion caveat are in {eq}`int-ff-tail`'s theory section).
+A neutral or singly charged W, Re, Os or Ir (`"Ir1+"`) is served on its ground configuration, with a warning that sizes the others (`MAGNETIC_CONFIGURATION_ASSUMED`).
 Leave `Moment.g` as `None` for a 3d or 4d ion, where the spin-only g = 2 makes the ⟨j<sub>2</sub>⟩ term of the dipole approximation vanish.
+A 5d ion also defaults to 2, which leaves its orbital moment out, so state its g where you know it.
 Set it for a 4f or 5f ion, where that term does not vanish: an absent g there is refused, because a default would drop a term worth tens of per cent at high angle.
 
 ### Refused declarations

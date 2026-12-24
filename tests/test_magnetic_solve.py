@@ -1226,6 +1226,22 @@ def test_a_bare_spectator_with_no_ion_that_carries_a_moment_is_not_refused():
         _magnetic_sites(phase, ["Y1"], None, None)
 
 
+def test_a_stated_5d_ion_is_a_magnetic_site_and_a_bare_one_is_refused():
+    """With no ``sites=`` a species that states an ion of the table is a magnetic site, so the 5d rows (#1824) bring
+    Ir4+ in beside Mn3+ as a 4d ion already came in; a bare Ir there is refused as every bare label is. Naming the
+    3d site leaves the 5d one out."""
+    from rietx.strategy.magnetic import _magnetic_sites
+
+    def phase(b_site):
+        return Phase(name="p", space_group="P 1", cell=_cell(7.0, 7.0, 7.0), atoms=[
+            _atom("Mn1", "Mn3+", (0.0, 0.0, 0.0)), _atom("B1", b_site, (0.5, 0.5, 0.5))])
+    for ion in ("Ir4+", "Ru4+"):
+        assert [c[1:] for c in _magnetic_sites(phase(ion), None, None, None)[0]] == [("Mn1", "Mn3+"), ("B1", ion)]
+        assert [c[1:] for c in _magnetic_sites(phase(ion), ["Mn1"], None, None)[0]] == [("Mn1", "Mn3+")]
+    with pytest.raises(ValueError, match="'B1' \\(Ir\\) have a bare element as species.*'Ir4\\+'"):
+        _magnetic_sites(phase("Ir"), None, None, None)
+
+
 def test_one_ion_with_no_site_named_is_refused_as_that():
     """``ion="Dy3+"`` is read for the sites the caller names.  With none named the
     refusal says so; it said the site \"was not given one\", and before the

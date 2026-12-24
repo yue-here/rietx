@@ -2754,20 +2754,25 @@ ROWS: tuple[Row, ...] = (
                   "Level by the #1806 ruling (2026-11-24, reversing the 2026-11-23 warning): past Brown's "
                   "range f^2 is 6e-5 (Mn2+) to 7e-3 (Nd3+) of its low-angle value, so the "
                   "record is info and the advice to cut the data is dropped; past s = 1.5 "
-                  "every 5d row has |<j0>| <= 0.005 and |<j2>| <= 0.016 (WP-1918 I-e)")),
+                  "every 5d row has |<j0>| <= 0.005 and |<j2>| <= 0.016 "
+                  "(tests/test_magnetic_form_factor_5d.py)")),
     Row("MAGNETIC_CONFIGURATION_ASSUMED", "code", tier=1, ambiguity=3, response="warning",
         responds=("check that the site's ion is the oxidation state meant; if it is, quote "
-                  "the moment with the stated <j0> difference between configurations as a "
-                  "systematic"),
+                  "the moment with a systematic on the scale of the stated percentage, the "
+                  "<j0> difference between configurations over the served <j0>"),
         evidence=("arithmetic: fires exactly when a moment's ion is an explicit neutral or "
                   "singly charged W, Re, Os or Ir, which Kobayashi, Nagao & Ito (2011, Acta "
                   "Cryst. A 67, 473, Tables 2-5) tabulate in two or three configurations; the "
                   "row served is the ground configuration (Cowan 1981 Table 4-3; NIST ASD for "
                   "Ir+), and the message names each other configuration with its largest "
-                  "<j0> difference over s = 0-1.5 (0.021 to 0.071). Which configuration a "
+                  "<j0> difference over s = 0-1.5 (0.021 to 0.071) and that difference over "
+                  "the served <j0> (5 to 14 %), since a moment goes as 1/<j0>. It states no "
+                  "<j2> difference, which adds to it at g != 2. Which configuration a "
                   "site holds depends on its chemistry, a fact outside the pattern. Explicit "
                   "labels are served as stated, with a warning (the magnetic-path owner's "
-                  "ruling on #1824, 2026-12-01; precedent neutral Nb, Sc). At the fit "
+                  "ruling on #1824, 2026-12-01; neutral Nb and Sc are the precedent for serving "
+                  "and naming one configuration). Said by every route that evaluates the row, "
+                  "in Rietveld mode on a neutron pattern "
                   "(refine._configuration_assumed_diagnostics; "
                   "tests/test_magnetic_form_factor_5d.py)")),
     Row("MAGNETIC_SITE_CHARGE_NOT_STATED", "code", tier=1, ambiguity=1, response="info",
@@ -14699,11 +14704,12 @@ ROWS: tuple[Row, ...] = (
         value=1,
         evidence=("arithmetic: says nothing is owed, since past Brown's ranges f^2 is under "
                   "1 % of its low-angle value (6e-5 Mn2+ to 7e-3 Nd3+; the #1806 ruling), "
-                  "and past Kobayashi's s = 1.5 under 5e-4 at g >= 1 (WP-1918 I-e)")),
+                  "and past Kobayashi's s = 1.5 under 5e-4 at g >= 1 "
+                  "(tests/test_magnetic_form_factor_5d.py)")),
     Row("MAGNETIC_CONFIGURATION_ASSUMED.suggestion", "suggestion", tier=1, ambiguity=3,
         value=1,
-        evidence=("arithmetic: names the field that states the ion and the systematic the "
-                  "message measures, leaving the configuration, a fact about the sample, to "
+        evidence=("arithmetic: names the field that states the ion and the percentage that "
+                  "scales the moment's systematic (m goes as 1/<j0>), leaving the configuration, a fact about the sample, to "
                   "the caller")),
     Row("MAGNETIC_SITE_CHARGE_NOT_STATED.suggestion", "suggestion", tier=1, ambiguity=1,
         value=1,

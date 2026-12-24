@@ -416,8 +416,8 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
                           "ADPs for the joint solve"),
     # -- once: the shared structure ------------------------------------------
     "_configuration_assumed_diagnostics": (
-        (SPECIMEN,), "a 5d moment's configuration is the one structure's, "
-                     "whatever radiation looks at it, so it is told once"),
+        (SPECIMEN,), "a 5d moment's configuration is the one structure's, so "
+                     "it is told once, where any pattern is a neutron's"),
     "_symmetry_silence_diagnostics": (
         (SPECIMEN,), "a snapped site or an assumed setting is a fact about the "
                      "one structure, asked of it as declared, before any stage"),
@@ -3161,7 +3161,8 @@ class JointRefinement:
         opening_diags = (
             self._drain_twin_findings()
             + _symmetry_silence_diagnostics(self.mtable.structures[0], mode)
-            + _configuration_assumed_diagnostics(self.mtable.structures[0])
+            + _configuration_assumed_diagnostics(
+                self.mtable.structures[0], self.mtable.instruments, mode)
             + _joint_fixed_literals(plan.stages, self.mtable)
             + _joint_site_globs(plan.stages, self.mtable))
         # the anti-bump phases as the run starts, which the stale-pair search

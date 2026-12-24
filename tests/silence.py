@@ -1461,7 +1461,8 @@ def _configuration(ion: str) -> list:
     from tests.test_magnetic_form_factor_range import FEF2_CELL, _rutile
 
     return _configuration_assumed_diagnostics(
-        rx.Structure(phases=[_rutile("Ir", ion, FEF2_CELL)]))
+        rx.Structure(phases=[_rutile("Ir", ion, FEF2_CELL)]),
+        [rx.Instrument.constant_wavelength_neutron(2.4)], "rietveld")
 
 
 def _configuration_fires() -> list:

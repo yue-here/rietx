@@ -8858,7 +8858,6 @@ class Refinement:
                 + _model_diagnostics(self.structure, self.instrument, mode)
                 + _charge_not_stated_diagnostics(self.structure,
                                                  self.instrument)
-                + _configuration_assumed_diagnostics(self.structure)
                 # WP-1418: a moment no stage frees is decided by the plan
                 # before any stage, and nothing after the answer can say it
                 + _held_moment_diagnostics(plan, table, self.structure, mode)
@@ -14231,7 +14230,8 @@ def _model_diagnostics(structure: Structure, instrument: Instrument,
     return (_symmetry_silence_diagnostics(structure, mode)
             + _dispersion_diagnostics(structure, instrument)
             + _resonant_absorber_diagnostics(structure, instrument)
-            + _species_fallback_diagnostics(structure, instrument))
+            + _species_fallback_diagnostics(structure, instrument)
+            + _configuration_assumed_diagnostics(structure, [instrument], mode))
 
 
 def _answer_diagnostics(model: CompiledModel, table: ParameterTable,
@@ -14707,17 +14707,25 @@ def _form_factor_range_diagnostics(model: CompiledModel) -> list[Diagnostic]:
                     "intensity."))]
 
 
-def _configuration_assumed_diagnostics(structure: Structure) -> list[Diagnostic]:
+def _configuration_assumed_diagnostics(structure: Structure,
+                                       instruments: Sequence[Instrument],
+                                       mode: Mode) -> list[Diagnostic]:
     """``MAGNETIC_CONFIGURATION_ASSUMED``: a moment whose ion is a 5d atom or
     ion that Kobayashi, Nagao & Ito (2011) tabulate in several
     configurations (neutral and singly charged W, Re, Os, Ir), served on its
     ground configuration (the magnetic-path owner's ruling on #1824,
     :func:`~.crystallography.magnetic.form_factor.configuration_assumed`).
     A warning, one row per site: the moment depends on the configuration,
-    and the message carries how far the other rows lie.
+    and the message carries how far the other rows lie.  Said only where the
+    form factor is evaluated: in Rietveld mode, with a neutron pattern among
+    ``instruments`` (one, or a joint fit's).
     """
     from .crystallography.magnetic.form_factor import configuration_assumed
+    from .crystallography.magnetic.scattering import MAGNETIC_SOURCE_KINDS
 
+    if mode != "rietveld" or not any(i.source.kind in MAGNETIC_SOURCE_KINDS
+                                     for i in instruments):
+        return []
     out: list[Diagnostic] = []
     for ip, phase in enumerate(structure.phases):
         for j, atom in enumerate(phase.atoms):
@@ -14731,12 +14739,12 @@ def _configuration_assumed_diagnostics(structure: Structure) -> list[Diagnostic]
                 where=[f"phases.{ip}.atoms.{j}.moment.ion"],
                 message=(f"site {atom.label!r}: {fact}. The moment depends "
                          f"on which configuration the site holds."),
-                suggestion=("A neutral or singly charged 5d site is rare in a "
-                            "magnetic solid: check that Atom.moment.ion is the "
-                            "oxidation state meant (for example 'Ir4+'). If it "
-                            "is, quote the moment with the ⟨j0⟩ difference "
-                            "above as a systematic, since only the ground "
-                            "configuration is served.")))
+                suggestion=("Check that Atom.moment.ion is the oxidation state "
+                            "meant (for example 'Ir4+'). If it is, quote the "
+                            "moment with a systematic, since only the ground "
+                            "configuration is served: a moment goes as 1/⟨j0⟩, "
+                            "so the percentage above is its scale, not the "
+                            "⟨j0⟩ difference.")))
     return out
 
 

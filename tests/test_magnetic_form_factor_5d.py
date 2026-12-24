@@ -124,6 +124,16 @@ def test_inside_its_range_a_5d_row_is_the_printed_form_and_past_it_the_blend(ion
     assert np.all(np.abs(np.asarray(ff.j2(ion, past))) < 0.02)
 
 
+def test_past_its_fitted_range_every_5d_row_is_small():
+    """|⟨j₀⟩| ≤ 0.005 and |⟨j₂⟩| ≤ 0.016 over s = 1.5-6 Å⁻¹ on all 44 rows, so f² is under 3e-5 at g = 2 and under
+    5e-4 at g = 1: the sizes the audit row of ``MAGNETIC_FORM_FACTOR_COMPUTED_TAIL`` and the manual state."""
+    past = np.linspace(1.5, 6.0, 451)
+    for ion in (ff._public(k) for k in ff._J0_KOBAYASHI):
+        j0, j2 = np.asarray(ff.j0(ion, past)), np.asarray(ff.j2(ion, past))
+        assert np.abs(j0).max() <= 0.005 and np.abs(j2).max() <= 0.016, ion
+        assert (j0 ** 2).max() < 3e-5 and ((j0 + j2) ** 2).max() < 5e-4, ion
+
+
 def test_a_5d_row_is_refused_past_s_6_and_by_coefficients():
     """Past s = 6 Å⁻¹ a 5d row raises as every row does. ``coefficients`` returns Brown's 7-tuples and cannot hold
     a nine-coefficient row, so it refuses by name rather than return the wrong shape."""
@@ -204,9 +214,15 @@ def test_an_explicit_multi_configuration_label_names_its_configuration_and_the_g
     re0 = ff.configuration_assumed("Re0")
     assert "Re0's ground configuration, 6s2 5d5 (Cowan 1981, Table 4-3)" in re0
     assert "6s0 5d7 (⟨j0⟩ differs by up to 0.063" in re0 and "6s1 5d6 (⟨j0⟩ differs by up to 0.030" in re0
-    assert "6s0 5d6 (⟨j0⟩ differs by up to 0.071, at s = 0.14 Å⁻¹)" in ff.configuration_assumed("W0")
+    assert "6s0 5d6 (⟨j0⟩ differs by up to 0.071, 14 % of the served ⟨j0⟩, at s = 0.14 Å⁻¹)" in \
+        ff.configuration_assumed("W0")
     ir1 = ff.configuration_assumed("Ir1+")
-    assert "6s1 5d7 (NIST ASD, Ir II ground level 5F5)" in ir1 and "up to 0.021, at s = 0.19 Å⁻¹" in ir1
+    assert "6s1 5d7 (NIST ASD, Ir II ground level 5F5)" in ir1 and "up to 0.021, 5 % of the served ⟨j0⟩, at s = 0.19 Å⁻¹" in ir1
+    # the ends of the ranges the help entry and the manual state
+    said = [ff.configuration_assumed(ff._public(k)) for k in ff._KOBAYASHI_OTHER]
+    gaps = [float(g) for text in said for g in re.findall(r"up to ([\d.]+)", text)]
+    shares = [int(g) for text in said for g in re.findall(r"(\d+) % of the served", text)]
+    assert (min(gaps), max(gaps), min(shares), max(shares), len(gaps)) == (0.021, 0.071, 5, 14, 12)
     for label in ("Ir", "Ir4+", "W2+", "Au1+", "Fe2+"):
         assert ff.configuration_assumed(label) is None, label
 
@@ -238,7 +254,54 @@ def test_a_fit_with_an_explicit_multi_configuration_5d_moment_warns_once_per_sit
     assert hit.level == "warning" and hit.where == ["phases.0.atoms.0.moment.ion"]
     assert "site 'Ir'" in hit.message and "6s0 5d8" in hit.message and "'Ir4+'" in hit.suggestion
     assert hit.explanation is not None
-    assert _configuration_assumed_diagnostics(rx.Structure(phases=[_rutile("Ir", "Ir4+", FEF2_CELL)])) == []
+    # the difference is stated relative to the row served, the form a moment that goes as 1/⟨j₀⟩ takes it in
+    assert "0.021, 5 % of the served ⟨j0⟩" in hit.message and "1/⟨j0⟩" in hit.suggestion
+    neutron, xray = rx.Instrument.constant_wavelength_neutron(2.4), rx.Instrument.bragg_brentano()
+    assert _configuration_assumed_diagnostics(
+        rx.Structure(phases=[_rutile("Ir", "Ir4+", FEF2_CELL)]), [neutron], "rietveld") == []
+    # said only where the form factor is evaluated: never for X-rays alone or without a structure model
+    stated = rx.Structure(phases=[phase])
+    assert len(_configuration_assumed_diagnostics(stated, [xray, neutron], "rietveld")) == 1
+    assert _configuration_assumed_diagnostics(stated, [xray], "rietveld") == []
+    assert _configuration_assumed_diagnostics(stated, [neutron], "lebail") == []
+
+
+@pytest.mark.parametrize("route", ["fit", "run_stage", "redrawn", "joint", "series"])
+def test_every_route_that_computes_a_moment_warns_of_the_configuration_once(route):
+    """The ruling on #1824 has the caller warned, whichever way the row is reached: a whole fit, one stage, a history
+    step drawn again after a checkout, a joint fit (once, not per pattern) and each entry of a series."""
+    phase = _rutile("Ir", "Ir1+", FEF2_CELL)
+    data = _pattern(phase, 2.4)
+    instrument = rx.Instrument.constant_wavelength_neutron(2.4)
+    stage = rx.Stage("scale", ["phases.*.scale"])
+    plan = rx.RefinementPlan(stages=[stage])
+    structure = rx.Structure(phases=[phase])
+    if route == "joint":
+        answers = [rx.JointRefinement(structure, [instrument, instrument.model_copy(deep=True)]).fit(
+            [data, data], plan=plan)]
+    elif route == "series":
+        answers = rx.SequentialRefinement(structure, instrument).fit([data, data], plan=plan).entries
+        assert len(answers) == 2
+    else:
+        ref = rx.Refinement(structure, instrument)
+        answers = [ref.run_stage(data, stage) if route == "run_stage" else ref.fit(data, plan=plan)]
+        if route == "redrawn":
+            ref.checkout(ref.history.head)
+            ref._recompute_answer(data, covariance=False)
+            answers = [ref.result_]
+    for answer in answers:
+        assert [d.code for d in answer.diagnostics].count("MAGNETIC_CONFIGURATION_ASSUMED") == 1
+
+
+def test_a_topas_refusal_of_a_bare_5d_site_picks_no_charge_for_its_example():
+    """The example charge is the first ion the refusal offers, the commonest where a census ranks them. No 5d element
+    is ranked, so ``occ Ir`` is told the spelling and no charge: 1+ first would name an ion nothing points to."""
+    from rietx.io.projects.topas import _charge_example
+
+    assert _charge_example(ff.bare_label_error("Fe").args[0]) == " (occ Fe+3 for Fe3+)"
+    for element in OFFERED:
+        assert _charge_example(ff.bare_label_error(element).args[0]) == \
+            f" (occ {element}+n for the ion of charge n+)"
 
 
 def test_a_5d_fit_past_kobayashis_range_names_their_fit_in_the_tail_row():

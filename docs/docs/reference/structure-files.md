@@ -309,7 +309,7 @@ The last is the producer's plan, and what a rietx fit frees is set by its stages
 The magnetic ion is not in the file.
 The magnetic dictionary has no item for it, and MAGNDATA writes a bare `Mn` for a site that is chemically Mn³⁺.
 Without `moment_ions=`, the site's type symbol is the ion, and a bare one is refused, because the moment depends on the oxidation state and the symbol leaves it open.
-The refusal names the site and lists the ions the table carries for the element, each with its share of that element's reports in one census of the ICSD {cite}`ding2020`, and the neutral spelling.
+The refusal names the site and lists the ions the table carries for the element, each with its share of that element's reports in one census of the ICSD {cite}`ding2020` (none for a 5d element), and the neutral spelling.
 The shares say how often each ion is reported, not which one your site is: MAGNDATA's bare `Mn` is Mn³⁺ in some files and Mn²⁺ in others.
 State the ion with `moment_ions={"Mn1": "Mn3+"}`, or `"Mn0"` for the neutral atom.
 The X-ray scattering factor of a bare symbol is the neutral atom's.

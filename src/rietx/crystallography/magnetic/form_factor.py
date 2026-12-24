@@ -1518,7 +1518,8 @@ def configuration_assumed(label: str) -> str | None:
     served on the free atom's or ion's ground configuration (Cowan 1981
     Table 4-3; NIST ASD for Ir⁺), and this says so, naming each other
     configuration with the largest ⟨j₀⟩ difference from the served row over
-    their fitted range, s = 0-1.5 Å⁻¹, and where it falls (the
+    their fitted range, s = 0-1.5 Å⁻¹, where it falls, and what part of the
+    served ⟨j₀⟩ it is there, since a moment goes as 1/⟨j₀⟩ (the
     magnetic-path owner's ruling on #1824, 2026-12-01).  ``None`` for every
     other label, including a bare one, which is refused
     (:func:`bare_label_error`).
@@ -1540,7 +1541,8 @@ def configuration_assumed(label: str) -> str | None:
     for cfg, _, coef in others:
         gap = np.abs(curve(coef) - served)
         i = int(np.argmax(gap))
-        parts.append(f"{cfg} (⟨j0⟩ differs by up to {gap[i]:.3f}, at "
+        parts.append(f"{cfg} (⟨j0⟩ differs by up to {gap[i]:.3f}, "
+                     f"{100 * gap[i] / served[i]:.0f} % of the served ⟨j0⟩, at "
                      f"s = {stol[i]:.2f} Å⁻¹)")
     name = _public(key)
     return (f"{label!r} is served on {name}'s ground configuration, "
