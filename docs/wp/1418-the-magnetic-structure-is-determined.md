@@ -1341,7 +1341,7 @@ caller's plan cannot free it; the caveat names such an entry as held, tied or fi
 `SOLVE_B_TIED_PER_PARENT_SITE` records the hold and says how to rank the child untied
 (`nuclear_group="magnetic"`). `_pair_degenerate_moments` pairs two moduli without esds when their
 sum is estimable, whatever their ρ, and the message gives the value each would have if the two
-were equal, as a condition. Report thresholds 1.32.
+were equal, as a condition. Report thresholds 1.33.
 
 *Measured,* on development data, CW neutron only. Ba₂FeSbSe₅ at 1.5 K (LLB G4.1): 11.55 is solved
 with and without the hold. The two Fe orbits read 5.65 and 0.01 μ_B before, with child Biso from

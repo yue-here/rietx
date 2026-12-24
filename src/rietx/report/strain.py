@@ -54,8 +54,20 @@ gain from a width per reflection over one isotropic strain, the share the
 Laue-allowed patterns gain.  So it reads as "how much of the width variation
 is *directional*, over and above anything an isotropic strain could do".  A
 specimen whose widths are fine, or wrong but isotropically wrong, scores ~0.
-``anisotropy`` is read off the Stephens fit.  A row whose solves did not reach
-their minima (``settled`` False) gives its numbers and no verdict.
+``anisotropy`` is read off the Stephens fit, where both its widths are seen.  A
+row whose solves did not reach their minima (``settled`` False) gives its
+numbers and no verdict.
+
+A width is seen where it stands ``PHASE_SUPPORT_SIGMA`` (3) of its esds from
+zero, the package's rule for a phase (WP-1523).  The esds are the Stephens
+fit's own (:func:`_square_esds`).  A direction whose width is not seen is not
+named, and the ratio is not quoted: on simulated acridine such ratios read 1.5
+to 14 times too large (WP-2004).  ``narrowest_over_esd`` is the number the 3 is
+compared with.  Where the narrowest alone is not seen, ``detected`` holds the
+ratio at the upper end of its 3 esds to ``STRAIN_MIN_ANISOTROPY`` instead.
+That ratio is not reported.  It read "at least 2.5" to "at least 32" where the
+planted ones were 2 and 3.4, since these esds leave out the error of what the
+arm holds, such as the instrument's widths.
 
 ``separable`` follows the Layer-1 rule that a collinear basis must be reported
 non-separable rather than resolved into a confident singleton: the individual
@@ -84,7 +96,9 @@ from ..crystallography.symmetry import resolve_group
 from ..model import compiled
 from ..model.forward import CompiledModel, accumulate_planes
 from ..optimize import lapack, lm
+from ..optimize.statistics import PINV_RCOND, _psd_pinv, covariance_from_factors
 from ..schemas.pattern import is_tof_model
+from ..schemas.plan import PHASE_SUPPORT_SIGMA
 from ..strategy.staged import STRAIN_SEED_PPM
 from .schemas import (
     STRAIN_MAX_GRAM_CONDITION,
@@ -343,6 +357,7 @@ class _Widths(NamedTuple):
     par: np.ndarray       # the model's own parameters
     chi2: float
     settled: bool
+    at_1: np.ndarray | None = None   # ∂Λ²/∂par per reflection, a Stephens fit's
 
 
 def _solve(drawn: _Drawn, amp: np.ndarray, par: np.ndarray, low: np.ndarray,
@@ -458,18 +473,48 @@ def _directional(drawn: _Drawn, templates: np.ndarray, start: _Widths) -> _Width
         # a step that lands on σ²(M) = 0 lands a rounding either side of it
         return np.sqrt(np.where(square > lm._ON_FACE * square.max(), square, 0.0))
 
-    def slope(p):
-        lam = width(p)
-        # the root's slope is unbounded at zero, where χ² decides the step
-        root = np.maximum(lam, max(1e-3 * float(lam.max()), 1e-300))
-        return (0.5 * (lam > 0.0) / root)[:, None] * at_1
-
     # σ²(M) ≥ 0 at every reflection, held as the fit holds a declared block
     out = _solve(drawn, start.amp, unit * lam0 ** 2,
-                 np.full(at_1.shape[1], -np.inf), width, slope, cone=pooled)
+                 np.full(at_1.shape[1], -np.inf), width,
+                 lambda p: _root_slope(width(p), at_1), cone=pooled)
     if out.chi2 > start.chi2:
-        return start._replace(settled=out.settled)
-    return out
+        out = start._replace(par=unit * start.par[0] ** 2, settled=out.settled)
+    return out._replace(at_1=at_1)
+
+
+def _root_slope(width: np.ndarray, at_1: np.ndarray) -> np.ndarray:
+    """∂Λ/∂par per reflection, where Λ² = ``at_1 @ par``."""
+    # the root's slope is unbounded at zero, where χ² decides the step
+    root = np.maximum(width, max(1e-3 * float(width.max()), 1e-300))
+    return (0.5 * (width > 0.0) / root)[:, None] * at_1
+
+
+def _square_esds(drawn: _Drawn, fit: _Widths) -> np.ndarray:
+    """The esd of Λ² per reflection, from a Stephens fit's own covariance.
+
+    Of Λ² and not Λ: the fit is linear in it, so its esd stays finite as a
+    width goes to zero.  The covariance is the package's, χ²_red times the
+    pseudo-inverse of the normal matrix at unit diagonal
+    (:func:`~rietx.optimize.statistics.normal_covariance`, whose docstring
+    says why), built from the blocks :meth:`_Drawn.normal` sums, since the
+    whole design is points × reflections.  It is marginal over every peak
+    height and holds what the arm holds: the instrument's widths, the
+    background and the other phases.  A coefficient with no gradient leaves
+    every width it reaches at an infinite esd.
+    """
+    planes = drawn.planes(fit.width)
+    resid = drawn.residual(planes[0], fit.amp)
+    jtj, _ = drawn.normal(planes, fit.amp, _root_slope(fit.width, fit.at_1), resid)
+    diag = np.diag(jtj)
+    live = diag >= np.finfo(np.float64).tiny / np.finfo(np.float64).eps
+    inv_d = np.where(live, 1.0 / np.sqrt(np.where(live, diag, 1.0)), 0.0)
+    k = _psd_pinv(jtj * np.outer(inv_d, inv_d), PINV_RCOND)
+    k *= fit.chi2 / max(len(resid) - int(live.sum()), 1)
+    par = slice(drawn.n_group, None)
+    cov = covariance_from_factors(k[par, par], np.where(live, inv_d, 1.0)[par])
+    esd = np.sqrt(np.maximum(np.einsum("ij,jk,ik->i", fit.at_1, cov, fit.at_1), 0.0))
+    esd[(fit.at_1[:, ~live[par]] != 0.0).any(axis=1)] = np.inf
+    return esd
 
 
 def analyse_strain(model: CompiledModel, values: dict[str, float], *,
@@ -588,20 +633,28 @@ def analyse_strain(model: CompiledModel, values: dict[str, float], *,
         hi_i = idx[int(np.argmax(fitted.width[idx]))]
         lo_i = idx[int(np.argmin(fitted.width[idx]))]
         lo, hi = float(fitted.width[lo_i]), float(fitted.width[hi_i])
-        if lo <= 0.0:
-            # a zero width along a quotable direction: the ratio has no
-            # value, and the pair it would name is not a measurement
+        # each width over its esd, σ(Λ) = σ(Λ²)/2Λ
+        esd2 = _square_esds(drawn, fitted)
+        with np.errstate(divide="ignore"):    # a pattern with no noise at all
+            lo_seen, hi_seen = (
+                0.0 if width == 0.0 else float(2.0 * width ** 2 / esd2[i])
+                for i, width in ((lo_i, lo), (hi_i, hi)))
+        common |= dict(narrowest_over_esd=lo_seen)
+        if hi_seen < PHASE_SUPPORT_SIGMA:
+            # no strain width is seen in any direction
             out.append(StrainAnalysis(**common))
             continue
-        anisotropy = hi / lo
         hkl = cp.reflections.hkl
+        common |= dict(broadest_hkl=tuple(int(v) for v in hkl[hi_i]))
+        if lo_seen < PHASE_SUPPORT_SIGMA:
+            # the verdict's alone, never quoted: see the module docstring
+            ratio = hi / float(np.sqrt(lo ** 2 + PHASE_SUPPORT_SIGMA * esd2[lo_i]))
+        else:
+            ratio = hi / lo
+            common |= dict(anisotropy=ratio,
+                           narrowest_hkl=tuple(int(v) for v in hkl[lo_i]))
         # a solve that did not reach its minimum has no verdict to give
-        detected = (common["settled"] and r2 >= STRAIN_MIN_R2
-                    and anisotropy >= STRAIN_MIN_ANISOTROPY)
         out.append(StrainAnalysis(
-            **common, anisotropy=anisotropy,
-            broadest_hkl=tuple(int(v) for v in hkl[hi_i]),
-            narrowest_hkl=tuple(int(v) for v in hkl[lo_i]),
-            detected=detected,
-        ))
+            **common, detected=(common["settled"] and r2 >= STRAIN_MIN_R2
+                                and ratio >= STRAIN_MIN_ANISOTROPY)))
     return out

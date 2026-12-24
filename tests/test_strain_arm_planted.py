@@ -93,7 +93,7 @@ CASES = [
 @pytest.mark.parametrize(("hi", "held"), CASES)
 def test_the_planted_direction_is_named_broadest_or_the_arm_abstains(hi, held):
     """The WP's acceptance: h00 broadest, or no pair at all, at every range
-    the issue measured; never a pair beside a width of zero."""
+    the issue measured; never a pair beside a width that is not seen."""
     ref, result, truth = _planted(hi, held)
     OUT.mkdir(exist_ok=True)
     tag = f"strain_arm_planted_{hi:.0f}deg_{'held' if held else 'free'}"
@@ -103,14 +103,14 @@ def test_the_planted_direction_is_named_broadest_or_the_arm_abstains(hi, held):
     # tanθ width; a held Y is 0 here and was never folded
     assert strain.instrument_y_included is (not held), strain
     assert strain.instrument_y_refined is (not held), strain
-    if strain.anisotropy is None:
-        assert strain.broadest_hkl is None and strain.narrowest_hkl is None
-        assert not strain.detected
-        return
     def along_a(hkl):
         return hkl[0] != 0 and hkl[1:] == (0, 0)
 
-    assert along_a(strain.broadest_hkl), strain      # the planted direction
+    if strain.broadest_hkl is not None:
+        assert along_a(strain.broadest_hkl), strain      # the planted direction
+    if strain.anisotropy is None:
+        assert strain.narrowest_hkl is None
+        return
     assert not along_a(strain.narrowest_hkl), strain
     # the ratio is read off the arm's own fit, so it is held to the truth's
     # ratio at the pair it named, within the spread measured over these six
@@ -165,18 +165,19 @@ def _compiled(structure, inst, data):
 
 
 def test_a_zero_width_has_no_ratio():
-    """The empty state WP-2004 carried: a fitted width of zero along a
-    quotable direction leaves no ratio and no pair, where the arm used to
-    quote 10⁶ beside a confident pair.  With a positive Y the arm reads the
-    whole tanθ width instead, and says so.  Brucite strained along c alone
-    has no strain at all on its hk0 lines."""
+    """A fitted width of zero along a quotable direction leaves no ratio and
+    no narrowest direction, where the arm once quoted 10⁶.  The broadest is
+    seen and stays named, and the least ratio decides ``detected``.  With a
+    positive Y the arm reads the whole tanθ width instead, and says so.
+    Brucite strained along c alone has no strain at all on its hk0 lines."""
     # the synthesis stands on a background of 40
     level = {"instrument.background.c0": 40.0}
     model, values = _compiled(*_strained_brucite(along_c=4000.0))
     (row,) = strain_mod.analyse_strain(model, values | level)
     assert row.anisotropy is None, row
-    assert row.broadest_hkl is None and row.narrowest_hkl is None
-    assert not row.detected and row.instrument_y_included is False
+    assert row.broadest_hkl == (0, 0, 1) and row.narrowest_hkl is None
+    assert row.narrowest_over_esd == 0.0
+    assert row.detected and row.instrument_y_included is False
 
     model, values = _compiled(*_strained_brucite(along_c=4000.0, y_inst=0.02))
     (row,) = strain_mod.analyse_strain(model, values | level)
@@ -187,20 +188,98 @@ def test_a_zero_width_has_no_ratio():
     assert row.narrowest_hkl[2] == 0          # an hk0 direction
 
 
-def test_reflections_at_one_position_have_one_width():
-    """(1 0 1) and (1 0 -1) coincide in a trigonal class and are not
-    equivalent.  Nothing in a pattern separates their widths, so the arm fits
-    one width to both and can never name the two as a pair."""
-    model, values = _compiled(*_strained_brucite())
-    drawn = strain_mod._Drawn(model, values | {"instrument.background.c0": 40.0}, 0)
+def _directional_fit(model, values, start: float):
+    """The arm's Stephens fit of phase 0, and the peaks it was fitted on."""
     from rietx.crystallography.stephens import monomial_matrix, stephens_basis
     from rietx.crystallography.symmetry import resolve_group
 
     refl = model.phases[0].reflections
     basis = stephens_basis(resolve_group(refl.spacegroup, refl.operations))
-    fitted = strain_mod._directional(
+    drawn = strain_mod._Drawn(model, values, 0)
+    return drawn, strain_mod._directional(
         drawn, monomial_matrix(refl.index) @ basis.T.astype(float),
-        strain_mod._isotropic(drawn, np.ones(drawn.n_group), 0.05))
+        strain_mod._isotropic(drawn, np.ones(drawn.n_group), start))
+
+
+def test_the_esd_of_a_width_is_the_packages():
+    """Against ``normal_covariance`` on the whole points × parameters design,
+    whose width columns are central differences of the drawn pattern."""
+    from rietx.optimize.statistics import normal_covariance
+
+    model, values, _truth = _with_strain("corundum", (1.0, 1.0, 12.0, 1.0))
+    drawn, fit = _directional_fit(model, values, 0.1)
+    got = strain_mod._square_esds(drawn, fit)
+
+    def residual(amp, par):
+        return drawn.residual(drawn.planes(np.sqrt(fit.at_1 @ par))[0], amp)
+
+    r0 = residual(fit.amp, fit.par)
+    n = drawn.n_group
+    columns = [residual(fit.amp + np.eye(n)[g], fit.par) - r0 for g in range(n)]
+    for j, p in enumerate(fit.par):
+        step = 1e-3 * abs(p) * np.eye(len(fit.par))[j]
+        columns.append((residual(fit.amp, fit.par + step)
+                        - residual(fit.amp, fit.par - step)) / (2e-3 * abs(p)))
+    cov, _ = normal_covariance(np.array(columns).T, r0, len(columns))
+    want = np.sqrt(np.einsum("ij,jk,ik->i", fit.at_1, cov[n:, n:], fit.at_1))
+    assert got == pytest.approx(want, rel=0.01)
+
+
+def test_a_width_the_data_do_not_see_has_no_ratio():
+    """Fluorapatite strained along c, S004 twelve times its isotropic value at
+    900 ppm, so the truth's ratio is 3.4.  The width off c fits at about zero,
+    and the arm quoted 226 (WP-2004).  The direction is seen all the same."""
+    def models(true: bool):
+        structure = rx.Structure.from_cif(str(DATA / "fluorapatite.cif"))
+        phase = structure.phases[0]
+        phase.scale.value = 1e-3 if true else 1.5e-3
+        for atom in phase.atoms:
+            atom.biso.value = 0.5 if true else 0.8
+        if true:
+            phase.microstrain = rx.StephensStrain.isotropic(900, phase.cell)
+            phase.microstrain.s004.value *= 12.0
+        inst = rx.Instrument.bragg_brentano()
+        inst.profile.w.value = 0.05 ** 2
+        inst.profile.x.value = 0.05
+        inst.background = BackgroundChebyshev(
+            coefficients=[Parameter(value=v) for v in (200.0, -30.0, 10.0)])
+        return structure, inst
+
+    grid = np.arange(15.0, 120.0, 0.02)
+    model, values = _compiled(*models(True), rx.PatternData(
+        two_theta=grid.tolist(), intensity=np.zeros_like(grid).tolist()))
+    y = np.random.default_rng(1).poisson(
+        np.maximum(model.evaluate(values), 1.0)).astype(float)
+    ref = rx.Refinement(*models(False), history=False)
+    result = ref.fit(rx.PatternData(two_theta=model.tt.tolist(), intensity=y.tolist()),
+                     plan="mccusker_default")
+    OUT.mkdir(exist_ok=True)
+    plot_result(result, path=str(OUT / "strain_arm_unseen_width_fit.png"))
+    (row,) = ref.report().strain
+    assert row.anisotropy is None and row.narrowest_hkl is None, row
+    assert 0.0 <= row.narrowest_over_esd < 3.0
+    assert row.broadest_hkl[:2] == (0, 0) and row.detected
+
+
+def test_no_direction_is_named_where_no_width_is_seen(monkeypatch):
+    """One rule for both names.  With every esd ten times larger than the
+    widths, the row keeps its share and says nothing else."""
+    model, values, _truth = _with_strain("corundum", (12.0, 1.0, 1.0, 1.0))
+    monkeypatch.setattr(strain_mod, "_square_esds",
+                        lambda drawn, fit: 20.0 * fit.width ** 2)
+    (row,) = strain_mod.analyse_strain(model, values)
+    assert row.r2 >= strain_mod.STRAIN_MIN_R2 and row.settled
+    assert row.broadest_hkl is None and row.narrowest_hkl is None
+    assert row.anisotropy is None and row.narrowest_over_esd == pytest.approx(0.1) and not row.detected
+
+
+def test_reflections_at_one_position_have_one_width():
+    """(1 0 1) and (1 0 -1) coincide in a trigonal class and are not
+    equivalent.  Nothing in a pattern separates their widths, so the arm fits
+    one width to both and can never name the two as a pair."""
+    model, values = _compiled(*_strained_brucite())
+    drawn, fitted = _directional_fit(
+        model, values | {"instrument.background.c0": 40.0}, 0.05)
     assert len(drawn.group) > drawn.n_group             # some do coincide
     first = np.unique(drawn.group, return_index=True)[1]
     assert np.array_equal(fitted.width, fitted.width[first][drawn.group])

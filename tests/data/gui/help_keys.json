@@ -673,6 +673,7 @@
   "result_fields:StrainAnalysis.n_patterns",
   "result_fields:StrainAnalysis.n_reflections_used",
   "result_fields:StrainAnalysis.narrowest_hkl",
+  "result_fields:StrainAnalysis.narrowest_over_esd",
   "result_fields:StrainAnalysis.phase_index",
   "result_fields:StrainAnalysis.r2",
   "result_fields:StrainAnalysis.separable",

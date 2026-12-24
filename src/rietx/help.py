@@ -8675,11 +8675,11 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         description=(
             "The fitted ratio of the broadest strain width to the narrowest. Where the "
             "widths include a Y held from a standard it is a lower bound "
-            "(`instrument_y_refined`). `None` where no two reflections contrast, or where a "
-            "width reached zero, so a ratio has no value. `None` does not mean the specimen "
-            "is isotropic. The ratio is coarse where the narrowest width is near zero. On "
-            "simulated patterns with a known strain it read up to 1.5 times the true value on "
-            "LaMnO₃ and fluorapatite, and 1.5 to 14 times on acridine."
+            "(`instrument_y_refined`). `None` where no two reflections contrast, or where "
+            "either width lies under 3 of its esds, so the data do not tell it from zero. "
+            "`None` does not mean the specimen is isotropic: read `detected`. On simulated "
+            "patterns with a planted ratio of 2 it read up to 1.5 times that, and up to 5.6 "
+            "times on weaker strain with the profile refined too."
         ),
         anchor="reference/report.html#directional-strain",
     ),
@@ -8687,7 +8687,7 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         title="Broadest direction",
         description=(
             "The hkl of the broadest strain width, among reflections with enough leverage "
-            "to be named. `None` wherever `anisotropy` is."
+            "to be named. `None` where that width lies under 3 of its esds."
         ),
     ),
     "StrainAnalysis.narrowest_hkl": HelpEntry(
@@ -8696,6 +8696,16 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "The hkl of the narrowest strain width, named as `broadest_hkl` is. `None` "
             "wherever `anisotropy` is."
         ),
+    ),
+    "StrainAnalysis.narrowest_over_esd": HelpEntry(
+        title="Narrowest over its esd",
+        description=(
+            "The narrowest strain width over its esd. Under 3 the data do not tell the width "
+            "from zero, so no ratio is quoted. The esd is the width fit's own. It leaves out "
+            "what that fit holds, such as the instrument's widths. `None` where fewer than two "
+            "directions could be read."
+        ),
+        anchor="reference/report.html#directional-strain",
     ),
     "StrainAnalysis.n_patterns": HelpEntry(
         title="Stephens coefficients",
@@ -8724,8 +8734,9 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         description=(
             "Whether `r2`, `anisotropy` and the reflection count all clear their "
             "thresholds, on fits that settled. It describes the specimen, so refining a Stephens block does not "
-            "turn it False. It is also False where `anisotropy` is `None`, which does not "
-            "mean the specimen is isotropic."
+            "turn it False. Where the narrowest width is not seen, the broadest is tested "
+            "against the upper end of the narrowest's 3 esds. False does not mean the "
+            "specimen is isotropic."
         ),
         anchor="reference/report.html#directional-strain",
     ),

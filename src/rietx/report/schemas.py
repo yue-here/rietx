@@ -34,7 +34,7 @@ from ..schemas.structure import Phase
 # Any change a consumer could observe bumps the last component by one, and
 # its note in ``docs/contracts/report-thresholds.md`` says what changed — no
 # classification, no digest (WP-1117).
-THRESHOLDS_VERSION = "1.32"
+THRESHOLDS_VERSION = "1.33"
 
 #: WP-1343 — the ``MAGNETIC_WIDTH_UNMODELLED`` family.  The statistic is the
 #: centre-versus-tails sign split of the *weighted* residual at a phase's
@@ -869,10 +869,16 @@ class StrainAnalysis(Base):
     templates already cover, but of hkl — and a Stephens block on it is worth
     declaring.  ``anisotropy`` is the fitted broadest/narrowest Λ ratio with
     ``broadest_hkl``/``narrowest_hkl`` naming the directions, so the finding
-    reads as "widths along (00l) are 3.4× those along (hk0)".  The ratio
-    and the hkl fields are ``None`` when no two reflections carry enough
-    leverage to contrast at all, and when the fitted width reaches zero along
-    a quotable direction, where a ratio has no value.
+    reads as "widths along (00l) are 3.4× those along (hk0)".  A direction is
+    named only where its width stands 3 of its esds from zero
+    (:data:`~rietx.schemas.plan.PHASE_SUPPORT_SIGMA`, the rule for a phase the
+    data cannot see), and the ratio needs both.  Where the narrowest width
+    does not, ``detected`` tests the broadest against the upper end of the
+    narrowest's 3 esds instead.  ``narrowest_over_esd`` is the narrowest
+    width over its esd, the number the 3 is compared with.  The esds are the
+    width fit's own, so they leave out what the arm holds, such as the
+    instrument's widths.  All are ``None`` when no two reflections carry
+    enough leverage to contrast at all.
 
     ``instrument_y_included`` says which widths were read.  ``False``: the
     phase's own strain width, with the instrument's Lorentzian ``Y`` taken
@@ -922,6 +928,7 @@ class StrainAnalysis(Base):
     anisotropy: float | None = None
     broadest_hkl: tuple[int, int, int] | None = None
     narrowest_hkl: tuple[int, int, int] | None = None
+    narrowest_over_esd: float | None = None
     n_patterns: int = 0
     gram_condition: float | None = None
     separable: bool = False

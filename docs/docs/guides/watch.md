@@ -62,7 +62,8 @@ Where the other process has changed a value since its last fit, the curve is cal
 `Open a working copy` starts an ordinary GUI window on a copy of the project as it stands.
 
 The report is recomputed from the history, which keeps each parameter's esd and no covariance.
-So the window shows no correlations, and distances and phase fractions have no esd.
+The window computes the covariance again, so distances and phase fractions have the esds the fit gave them.
+It shows no table of correlations.
 A fit made without a project is followed in its folder, as below.
 
 ## Watch a series, a batch or a fit with no project
