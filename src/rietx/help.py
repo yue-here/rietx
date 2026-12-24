@@ -2373,10 +2373,14 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "BOUND_HIT": HelpEntry(
         title="A parameter finished on a limit",
         description=(
-            "The refined value finished on its minimum or maximum, and the data were "
-            "pushing it further. The number is the limit you set, so it is not a "
-            "measurement. Look for a correlated parameter or a tie that drives it there "
-            "before you widen the limit."
+            "The refined value finished on a lower or upper limit, and the fit would "
+            "have taken it further. The number is the limit, so it is not a "
+            "measurement. The limit is yours, one the package set for the stage, or "
+            "one a tied parameter hands to its source. If you know it holds, keep it: "
+            "the fit disagrees with it, so look for a tie, a correlated parameter or a "
+            "wrong model that drives the value there. If it was a guess or a default, "
+            "widen it and refit. A refit without the limit shows how far the value "
+            "would go."
         ),
     ),
     "BRINDLEY_OUTSIDE_REGIME": HelpEntry(

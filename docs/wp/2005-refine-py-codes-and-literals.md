@@ -73,6 +73,17 @@ its tier.
     (`docs/rulings.md` § Triggers), and the residual cosine the code already carries is enough.
   - *Dropped:* the agents' skill said a starting cell within about 1 % is enough. This WP had
     replaced that row on `main` in `972216c6d`.
+  - *Built 2026-12-24, `BOUND_HIT`, settled by Claude under `docs/rulings.md` § Delegations and not
+    ruled by Yue.* The message names the limit and which way the fit would take the value. The
+    suggestion says when to keep the limit, when to widen it, and for a declared peak when to remove
+    it. It no longer offers "fix the parameter", which changes no value. The residual cosine stays in
+    `Diagnostic.value` and leaves the sentence, because a negative number beside "higher" read as a
+    contradiction. *The alternative:* also print a first-order estimate of how far past the limit the
+    fit would go. It was within 1.2 % of a refit on synthetic LaB6 at three limits, and 55 % too far
+    (0.0054 Å against 0.0035 Å) on synthetic Cu with its first line partly missed. The message could
+    not say which case it was in, and a refit without the limit measures the distance. A blind check
+    picked the same content and corrected the wording: "the fit", since restraints count too, and no
+    direction for a tied value.
 
   PR #2268 rewrites `PHASE_UNCONSTRAINED`'s message and leaves both suggestions as they are.
 

@@ -153,20 +153,20 @@ Declare the same peak on the pattern without the steel line:
 <!-- output of examples/guides/holder.py -->
 ```text
 area 7.7(96)
-warning[BOUND_HIT]: instrument.extra_components.0.center refined to its bound (ρ=-0.017).
+warning[BOUND_HIT]: instrument.extra_components.0.center stopped on an upper limit of 44.9, and the fit would take it higher.
   at: instrument.extra_components.0.center
-  help: Widen the bound or fix the parameter.
-warning[BOUND_HIT]: instrument.extra_components.0.fwhm refined to its bound (ρ=-0.031).
+  help: If you know the limit holds, keep it and look for what drives the value there: a tie, a correlated parameter or a wrong model. If it was a guess or a default, widen it and refit. If the data show nothing there, remove the component.
+warning[BOUND_HIT]: instrument.extra_components.0.fwhm stopped on an upper limit of 0.4, and the fit would take it higher.
   at: instrument.extra_components.0.fwhm
-  help: Widen the bound or fix the parameter.
-warning[BOUND_HIT]: instrument.extra_components.0.eta refined to its bound (ρ=-0.030).
+  help: If you know the limit holds, keep it and look for what drives the value there: a tie, a correlated parameter or a wrong model. If it was a guess or a default, widen it and refit. If the data show nothing there, remove the component.
+warning[BOUND_HIT]: instrument.extra_components.0.eta stopped on an upper limit of 1, and the fit would take it higher.
   at: instrument.extra_components.0.eta
-  help: Widen the bound or fix the parameter.
+  help: If you know the limit holds, keep it and look for what drives the value there: a tie, a correlated parameter or a wrong model. If it was a guess or a default, widen it and refit. If the data show nothing there, remove the component.
 ```
 
 The area is less than one esd from zero, and the centre, width and Lorentzian fraction end on their bounds.
 The steel line on the other pattern refined inside its bounds, with an area eleven esds from zero.
-`BOUND_HIT` advises widening the bounds, but here there is no line to find, so remove the peak.
+Of the choices `BOUND_HIT` gives, the last one fits: there is no line to find, so remove the peak.
 `EXTRA_PEAK_NO_INTENSITY` stays silent, because the area did not reach zero.
 
 A peak declared over empty background refines to zero area.

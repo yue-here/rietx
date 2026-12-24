@@ -49,7 +49,7 @@ With the limit at 4.1560 Å, below the true value, the fit stops on it:
 <!-- output of examples/guides/limit.py -->
 ```text
 4.156 True
-['phases.0.cell.a'] phases.0.cell.a refined to its bound (ρ=-0.352).
+['phases.0.cell.a'] phases.0.cell.a stopped on an upper limit of 4.156, and the fit would take it higher.
 ```
 
 `RefinedParameter.at_bound` is `True` when the data still push the value past the limit, and the fit then reports [`BOUND_HIT`](../reference/diagnostics-refinement.md#bound_hit).

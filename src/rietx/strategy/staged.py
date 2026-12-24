@@ -1903,7 +1903,7 @@ class GuardFinding:
         """A tied value held on its own limit by the row the LM step keeps
         (:func:`tied_bound_findings`, WP-1325).  The code follows the limit as
         :meth:`at_bound`'s does, and ``detail`` says the value is tied, since
-        "refined to its bound" alone reads as a free column."""
+        "stopped on a limit" alone reads as a free column."""
         code = "FLOOR_HIT" if _at_zero_floor(limit) else "BOUND_HIT"
         return cls(code, (path,), None, path,
                    detail=(f" (a tied value, held there inside the step, "

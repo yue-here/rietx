@@ -14432,8 +14432,8 @@ ROWS: tuple[Row, ...] = (
                   "and says how to quote a site that is genuinely mobile; picks none, like "
                   "BISO_NEGATIVE's")),
     Row("BOUND_HIT.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
-        evidence=("arithmetic: names widening the limit or fixing the parameter; picks "
-                  "neither")),
+        evidence=("arithmetic: says what keeping the limit means and what widening it "
+                  "means, and names removing a declared peak; picks none")),
     Row("BRINDLEY_OUTSIDE_REGIME.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("arithmetic: names grinding, a shorter wavelength, or quoting the "
                   "uncorrected fractions; picks none")),

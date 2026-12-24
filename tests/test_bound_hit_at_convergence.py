@@ -125,10 +125,10 @@ def test_a_parameter_still_at_its_bound_at_convergence_reports(data):
     assert zero.value == pytest.approx(ZERO_BOUND, abs=1e-12)
     assert zero.at_bound is True
     (hit,) = _codes(result, "BOUND_HIT")
-    # the sentence is unchanged; WP-1434 appends the evidence for it.  The LM
-    # driver's exact active set holds the row on its limit, so the evidence is
-    # the angle alone, with no distance in esds (WP-1929)
-    assert hit.message == f"{ZERO} refined to its bound (\u03c1={hit.value:+.3f})."
+    # the message names the limit and which way the fit would go; the angle
+    # behind it is ``value``'s alone (WP-2005)
+    assert hit.message == (f"{ZERO} stopped on an upper limit of {ZERO_BOUND:.8g}, "
+                           "and the fit would take it higher.")
     # at an upper limit the solver would still be raising the value, so the
     # residual keeps a negative angle with that column
     assert hit.value < 0.0
@@ -312,8 +312,7 @@ def test_the_finding_carries_the_evidence_for_its_claim(data, solver):
     # value, so the residual keeps a negative angle with the column
     assert hit.value is not None and hit.value < -BOUND_HIT_COS_MIN
     assert hit.where == [ZERO]
-    assert hit.message.startswith(f"{ZERO} refined to its bound (\u03c1=")
-    assert ("esd from the limit" in hit.message) is (solver == "trf")
+    assert hit.message.endswith("and the fit would take it higher.")
 
 
 def test_the_fallback_is_the_pre_1434_test_and_needs_no_solve():
@@ -392,7 +391,11 @@ def test_a_width_on_its_floor_is_read_against_its_floor():
     advice, and every other limit stays ``BOUND_HIT`` (WP-1929).  The
     finding's rendered text is unchanged by it.
     """
-    from rietx.refine import _ZERO_FLOOR_SUGGESTION, _guard_diagnostics
+    from rietx.refine import (
+        _BOUND_SUGGESTION,
+        _ZERO_FLOOR_SUGGESTION,
+        _guard_diagnostics,
+    )
     from rietx.strategy.staged import GuardReport, bound_findings
 
     free, esd = ["instrument.profile.y"], np.array([0.07])
@@ -405,7 +408,7 @@ def test_a_width_on_its_floor_is_read_against_its_floor():
     assert bound_findings(floor, free, np.array([0.0]),
                           cos=np.array([-0.03]), esd=esd) == []
 
-    # a lower limit that is not 0, and an upper one, keep "widen the bound"
+    # a lower limit that is not 0, and an upper one, get the bound's advice
     (shifted,) = bound_findings((np.array([1e-6]), np.array([1.0])), free,
                                 np.array([1e-6]), cos=np.array([+0.03]), esd=esd)
     (upper,) = bound_findings(floor, free, np.array([1.0]),
@@ -415,8 +418,7 @@ def test_a_width_on_its_floor_is_read_against_its_floor():
     assert [d.code for d in diags] == ["FLOOR_HIT", "BOUND_HIT", "BOUND_HIT"]
     assert [d.suggestion for d in diags] == [
         _ZERO_FLOOR_SUGGESTION,
-        "Widen the bound or fix the parameter.",
-        "Widen the bound or fix the parameter."]
+        _BOUND_SUGGESTION, _BOUND_SUGGESTION]
 
 
 # --- WP-1929: the driver's exact active set, and a floor's own code ---------
@@ -523,7 +525,11 @@ def test_a_floor_is_floor_hit_with_its_own_advice(limit):
     code the diagnostic does, so the two stay one vocabulary.
     """
     from rietx.model.profiles.caglioti import _MIN_GAMMA_G2
-    from rietx.refine import _ZERO_FLOOR_SUGGESTION, _guard_diagnostics
+    from rietx.refine import (
+        _BOUND_SUGGESTION,
+        _ZERO_FLOOR_SUGGESTION,
+        _guard_diagnostics,
+    )
     from rietx.strategy.staged import GuardFinding, GuardReport
 
     assert _MIN_GAMMA_G2 == 1e-8  # the clamp the second case names
@@ -538,5 +544,30 @@ def test_a_floor_is_floor_hit_with_its_own_advice(limit):
     assert diags[0].message == "instrument.profile.w refined to its floor (ρ=+0.040)."
     assert diags[0].suggestion == _ZERO_FLOOR_SUGGESTION
     assert diags[0].level == diags[1].level == "warning"
-    assert diags[1].message == "phases.0.cell.a refined to its bound (ρ=-0.040)."
-    assert diags[1].suggestion == "Widen the bound or fix the parameter."
+    assert diags[1].message == ("phases.0.cell.a stopped on an upper limit of "
+                                "10.25, and the fit would take it higher.")
+    assert diags[1].suggestion == _BOUND_SUGGESTION
+    assert diags[1].value == -0.04
+
+
+def test_a_bound_message_says_no_more_than_its_finding():
+    """The direction is said only where the load on a free column was measured,
+    and "remove the component" only of a declared peak (WP-2005)."""
+    from rietx.refine import _BOUND_SUGGESTION, _guard_diagnostics
+    from rietx.strategy.staged import GuardFinding, GuardReport
+
+    peak = "pattern.1.instrument.extra_components.0.fwhm"
+    diags = _guard_diagnostics(GuardReport(at_bounds=[
+        GuardFinding.at_bound("vars.u", 0.2, limit=("lower", -0.5)),
+        GuardFinding.at_bound("vars.u", limit=("upper", 4.15601234)),
+        GuardFinding.tied_at_bound("vars.u", 1e-4, limit=("upper", 2.0)),
+        GuardFinding.at_bound(peak, -0.03, limit=("upper", 0.4))]))
+    assert [d.message for d in diags] == [
+        "vars.u stopped on a lower limit of -0.5, and the fit would take it lower.",
+        "vars.u stopped on an upper limit of 4.1560123.",
+        "vars.u stopped on an upper limit of 2 (a tied value, held there inside "
+        "the step, 1.0e-04 esd from the limit).",
+        f"{peak} stopped on an upper limit of 0.4, and the fit would take it higher."]
+    assert {d.suggestion for d in diags[:3]} == {_BOUND_SUGGESTION}
+    assert diags[3].suggestion == (
+        _BOUND_SUGGESTION + " If the data show nothing there, remove the component.")

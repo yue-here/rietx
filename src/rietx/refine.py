@@ -11909,6 +11909,39 @@ _ZERO_FLOOR_SUGGESTION = (
     "absorption, species and occupancy.")
 
 
+#: ``BOUND_HIT``'s advice.  The limit carried load, so the fit and the limit
+#: disagree, and which one yields is not the package's to say: it cannot tell a
+#: limit the caller knows from a guess or a stage's own.  It once said "widen
+#: the bound or fix the parameter": the first undid what a caller had asked
+#: for, and the second changes no value (WP-2005, 2026-12-24).
+_BOUND_SUGGESTION = (
+    "If you know the limit holds, keep it and look for what drives the value "
+    "there: a tie, a correlated parameter or a wrong model. If it was a guess "
+    "or a default, widen it and refit.")
+
+
+def _bound_message(finding) -> str:
+    """``BOUND_HIT``'s sentence: which limit, and which way the fit would go.
+
+    The direction is said only of a free column whose load was measured
+    (``value``).  A tied value's finding shows that its row shaped a step, and
+    a finding with no solve behind it shows a distance.  "The fit", since the
+    cosine is read off the whole cost, restraints and penalties included.  The
+    cosine itself stays in ``Diagnostic.value``: its sign is the limit's side,
+    so beside "higher" a negative number read as a contradiction.  How far the
+    fit would go is not said: a first-order estimate was 55 % too far on a
+    cell whose first line partly missed its peak, and a refit measures it.
+    """
+    if finding.limit is None:
+        return f"{finding} stopped on its limit{finding.detail}."
+    side, limit = finding.limit
+    text = f"{finding} stopped on {'a lower' if side == 'lower' else 'an upper'} "
+    text += f"limit of {limit:.8g}"
+    if finding.value is None:
+        return f"{text}{finding.detail}."
+    return f"{text}, and the fit would take it {'lower' if side == 'lower' else 'higher'}."
+
+
 def _guard_diagnostics(guard) -> list[Diagnostic]:
     """Guard findings as diagnostics — one prose message per :class:`GuardFinding`.
 
@@ -11947,8 +11980,11 @@ def _guard_diagnostics(guard) -> list[Diagnostic]:
         out.append(Diagnostic(
             level="warning", code="BOUND_HIT", where=list(finding.paths),
             value=finding.value,
-            message=f"{path} refined to its bound{finding.detail}.",
-            suggestion="Widen the bound or fix the parameter.",
+            message=_bound_message(finding),
+            suggestion=_BOUND_SUGGESTION + (
+                " If the data show nothing there, remove the component."
+                if all(_unscoped(p).startswith("instrument.extra_components.")
+                       for p in finding.paths) else ""),
         ))
     for finding in guard.nonpositive_adps:
         msg = str(finding)
