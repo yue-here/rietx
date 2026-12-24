@@ -41,12 +41,13 @@ from pathlib import Path
 from pydantic import BaseModel, ValidationError
 
 from .._about import PROFILE_FORMAT_KEY
+from .._nearmiss import near_misses
 from ..model.profiles.caglioti import (
     _MIN_GAMMA_G2,
     GAUSSIAN_VARIANCE_TO_FWHM_SQUARED,
     lorentzian_negative_above,
 )
-from ..schemas.common import SCHEMA_VERSION, STORED_DOCUMENT, Diagnostic
+from ..schemas.common import SCHEMA_VERSION, STORED_DOCUMENT, Diagnostic, complaint
 from ..schemas.instrument import (
     DEBYE_SCHERRER_POLARIZATION,
     TCHZ_BOUNDS,
@@ -185,9 +186,17 @@ def load_instrument_profile(path: str | Path, *,
         raise ValueError(
             f"{path}: not a rietx instrument-profile file "
             f"(missing/unknown {FORMAT_KEY!r} tag)")
-    ins = Instrument.model_validate({**doc["instrument"],
-                                     "background": BackgroundChebyshev().model_dump(mode="json")},
-                                    context=STORED_DOCUMENT)
+    if "instrument" not in doc:
+        near = near_misses("instrument", [k for k in doc if k != FORMAT_KEY], n=1)
+        raise ValueError(f"{path}: holds no 'instrument' block"
+                         + (f"; it has {near[0]!r}" if near else ""))
+    try:
+        ins = Instrument.model_validate(
+            {**doc["instrument"],
+             "background": BackgroundChebyshev().model_dump(mode="json")},
+            context=STORED_DOCUMENT)
+    except ValidationError as exc:
+        raise ValueError(f"{path}: {complaint(exc)}") from exc
     written = doc.get("schema_version", UNSTAMPED_SCHEMA)
     if schema_key(written) < newest_declared_since():
         where = f"the profile {Path(path).name}"
