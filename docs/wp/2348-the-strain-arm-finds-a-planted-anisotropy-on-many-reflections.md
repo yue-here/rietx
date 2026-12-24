@@ -177,7 +177,8 @@ range the issue measured.
   reading finds the planted direction in 3 of 48 simulated runs, and with them in 28. The other
   20 runs name no direction, and none names a wrong one. That is mostly one structure's success:
   26 of 28 runs on LaMnO₃, 2 of 12 on fluorapatite, none of 8 on acridine. No limit is a number
-  another program uses, and the record says so. No reading moved.
+  another program uses, and the record says so. No reading moved. PR #2586 merged on 2026-12-24
+  through #2598.
 
   *Done.* The inline literals in `report/strain.py` are `_STEP_BROADEN_FWHM` (1.0),
   `_STEP_NARROW_FWHM` (0.5), `_STEP_AMPLITUDE` (0.5) and `_SHARED_STEPS_MAX` (4, which had
