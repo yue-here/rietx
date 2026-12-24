@@ -601,7 +601,7 @@ def test_the_finding_reaches_the_diagnostics_naming_the_remedy():
     assert len(diags) == 1
     assert diags[0].where == list(GAUSSIAN_RESOLUTION_PATHS)
     # the remedy the paper prescribes, named as the workflow that implements it
-    assert "lab_calibrate" in diags[0].suggestion
+    assert "instrument_calibrate" in diags[0].suggestion
     assert "load_instrument_profile" in diags[0].suggestion
 
 

@@ -93,7 +93,7 @@ def test_both_lab_presets_ask_for_it_and_no_other_does():
     asking = {name: [s.name for s in plan().stages if s.tie_axial_ratios]
               for name, plan in PLAN_PRESETS.items()}
     assert {n: names for n, names in asking.items() if names} == {
-        "lab_bragg_brentano": ["lines_axial"], "lab_calibrate": ["lines_axial"]}
+        "lab_bragg_brentano": ["lines_axial"], "instrument_calibrate": ["lines_axial"]}
 
 
 def _declared(ref):
@@ -356,7 +356,7 @@ def test_a_magnetic_solve_ties_its_nuclear_reference_as_its_trials(monkeypatch):
 
 
 def test_the_one_stage_refit_and_the_report_action_carry_it():
-    assert _collapse(PLAN_PRESETS["lab_calibrate"]()).stages[0].tie_axial_ratios == "auto"
+    assert _collapse(PLAN_PRESETS["instrument_calibrate"]()).stages[0].tie_axial_ratios == "auto"
     assert _collapse(PLAN_PRESETS["mccusker_default"]()).stages[0].tie_axial_ratios is False
     action = SuggestedAction(kind="refine_axial_asymmetry", parameter_paths=[SL],
                              rationale="", confidence=0.5)

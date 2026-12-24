@@ -504,6 +504,14 @@ def test_the_plan_renders_as_its_preset_name_and_can_be_swapped(project):
     assert _changes(rendered, project)[0].is_empty()
 
 
+@pytest.mark.parametrize("old, new", [("lab_calibrate", "instrument_calibrate"),
+                                      ("lab_sample_refine", "sample_refine")])
+def test_a_document_naming_a_renamed_preset_still_opens(project, old, new):
+    text = _edit(td.render(project), "plan", f"plan {old}")
+    delta, errors = _changes(text, project)
+    assert not errors and delta.plan == {"preset": new}
+
+
 @pytest.mark.parametrize("mode_line, expected", [
     (None, "profile_only"),          # the project is already Le Bail
     ("mode lebail", "profile_only"),  # the mode changes in the same edit

@@ -32,7 +32,7 @@ from tests.test_watch_browser import _chromium  # noqa: E402
 
 GENERAL = ["Standard (profile only)", "Standard + structure", "Pawley whole-pattern",
            "Cell + profile, no structure"]
-LAB = ["Lab diffractometer (one pass)", "Lab: calibrate on a standard", "Lab: refine a specimen"]
+LAB = ["Lab diffractometer (one pass)", "Calibrate the instrument on a standard", "Refine a sample on a calibrated instrument"]
 SERIES = ["Series: refine each specimen"]
 MAGNETIC = ["Standard + structure + magnetic moments", "Magnetic broadening (three steps)"]
 

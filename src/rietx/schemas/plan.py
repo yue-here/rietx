@@ -261,7 +261,7 @@ def default_closing_window_tol(freed: Iterable[str]) -> float | None:
 #: pattern to the next, so it is not one of the compounding places below.
 #: ``None`` stops on the solver's 1e-9 alone, every fit before WP-2317 bit for
 #: bit, and is what the three places an error compounds declare: the
-#: ``lab_calibrate`` preset, a Pawley series carrying its intensities, and the
+#: ``instrument_calibrate`` preset, a Pawley series carrying its intensities, and the
 #: guides that publish numbers (WP-2222's three).
 SHIFT_OVER_ESD_TOL = 0.1
 

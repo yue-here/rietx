@@ -2766,6 +2766,38 @@ CLAIMS: tuple[Claim, ...] = (
         measured="two PNGs written to tests/output/, mg090_joint_hist0.png and "
                  "mg090_joint_hist1.png",
     ),
+    # ---- instrument_calibrate on two synchrotron standards (WP-2358) ----
+    Claim(
+        "test_acceptance_calibrate", "test_the_wavelength_from_silicon",
+        "si640c", ("cross_code", "characterisation"),
+        "instrument_calibrate with SRM 640c from the standards library refines "
+        "the wavelength, and the row reports its mismatch from the one the "
+        "beamline states, with no pass bar",
+        reference="the scan header's 0.412359 A, whose uncertainty is not "
+                  "stated, and XND 1.42's +41.4 +- 0.9 ppm from it on the same scan "
+                  "under its own asymmetry function.  The mismatch is reported "
+                  "and not judged; the pin is on rietx's own value, for drift",
+        measured="+30.3 ppm from the header, esd 7.3 ppm, FCJ asymmetry with "
+                 "S/L = H/L refined, 1.997-49.996 deg; Rwp 0.0905, GoF 1.49.  "
+                 "With H/L held at 0: +18.5, esd 9.1, Rwp 0.0896",
+        features=("wavelength",),
+    ),
+    Claim(
+        "test_acceptance_calibrate",
+        "test_the_wavelength_from_lanthanum_hexaboride",
+        "srm660a_capillary", ("cross_code", "characterisation"),
+        "instrument_calibrate with SRM 660a from the standards library refines "
+        "the wavelength, and the row reports its mismatch from the one the "
+        "beamline states, with no pass bar",
+        reference="the .prm's 0.4131280 A, which the beamline calibrated on "
+                  "SRM 660a, so the row compares two programs' answers on one "
+                  "standard.  The mismatch is reported and not judged; the pin "
+                  "is on rietx's own value, for drift",
+        measured="-7.1 ppm from the .prm, esd 1.1 ppm, FCJ asymmetry with "
+                 "S/L = H/L refined, 3-60 deg; Rwp 0.0810, GoF 1.33.  "
+                 "With H/L held at 0: -10.0, esd 1.3, Rwp 0.0808",
+        features=("wavelength",),
+    ),
     # ---- Si SRM 640c: the single-pattern refinable wavelength ----------
     Claim(
         "test_acceptance_si640c",
@@ -4080,6 +4112,16 @@ SUITE_INTROS: dict[str, str] = {
         "Anisotropic strain, and the matrix's canonical inadmissibility "
         "result — an improvement both statistical tests bless and the "
         "physics rejects.",
+    "test_acceptance_calibrate":
+        "The instrument_calibrate preset as a user runs it, on two APS 11-BM "
+        "standards with the calibrant from Structure.from_standard.  Each row "
+        "reports how far the refined wavelength lands from the one the "
+        "beamline states, in ppm with the fit's esd, and neither has a pass "
+        "bar: the stated values carry no uncertainty, and the asymmetry "
+        "model and the angular range each move the answer by several esd.  "
+        "The asserted numbers are drift pins on rietx's own value.  Neither "
+        "stated wavelength is an independent measurement, so these rows do not "
+        "validate the wavelength calibration.",
     "test_acceptance_si640c":
         "The single-pattern refinable wavelength, on NIST SRM 640c silicon "
         "at APS 11-BM, against an independent XND 1.42 refinement of the same "

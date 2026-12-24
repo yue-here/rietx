@@ -670,6 +670,32 @@ def tof_fit():
     return ref, result
 
 
+@pytest.mark.parametrize("solver", ["lm", "trf"])
+def test_a_bank_hands_its_callback_a_preview_on_the_flight_time_grid(solver):
+    """WP-1949 on a bank: ``EventStream(preview=True)`` runs, and the preview
+    names its grid ``tof``, as the bank's result does.  The builder read the
+    2θ-only ``model.tt``, so the option stopped every bank fit at its first
+    stage with that accessor's refusal."""
+    from rietx.history.events import EventStream
+
+    structure = silicon(a=A_GEN * 1.005)
+    structure.phases[0].scale.value = 6.0
+    instrument = bank(tzero=TZERO_GEN - 20.0)
+    instrument.background.coefficients[0].value = 40.0
+    seen: list[dict] = []
+    ref = rx.Refinement(structure, instrument, history=False, solver=solver)
+    result = ref.fit(_synthetic_pattern(), plan=_tof_plan(),
+                     events=EventStream(callback=seen.append, preview=True))
+    evals = [e for e in seen if e["kind"] == "eval"]
+    assert evals and all(("preview" in e) == e["data"]["accepted"]
+                         for e in evals)
+    last = [e["preview"] for e in evals if "preview" in e][-1]
+    assert set(last) == {"tof", "y_calc", "values"}
+    np.testing.assert_array_equal(last["tof"], result.tof)
+    gap = np.max(np.abs(last["y_calc"] - np.asarray(result.y_calc)))
+    assert gap <= 8e-6 * np.max(result.y_calc), gap
+
+
 def test_a_banks_reader_notes_reach_its_fit():
     """WP-2304 on a bank: what the reader noticed in the file reaches
     ``result.diagnostics``, and a note whose advice the pattern already took

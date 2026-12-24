@@ -92,7 +92,7 @@ A series runs the test on every pattern.
 Along both chains the departure did not grow from one pattern to the next, since each pattern is refitted to its own stop.
 
 Three protocols keep the 1e-9 stop, because there an error in one answer carries into every later one.
-`RefinementPlan.lab_calibrate` sets `shift_over_esd_tol` to `None`, since the instrument it calibrates is held through every later fit.
+`RefinementPlan.instrument_calibrate` sets `shift_over_esd_tol` to `None`, since the instrument it calibrates is held through every later fit.
 A series carrying Pawley intensities from pattern to pattern does the same.
 So do the guides whose pages quote numbers.
 To reproduce a number from before 1.13, set it to `None` too:

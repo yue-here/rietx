@@ -3080,6 +3080,9 @@ def test_no_control_on_the_rebuilt_page_moves_the_layout(browser, tmp_path_facto
                     target.click(timeout=3000)
                     _frames(page, 4)
                     moved = _moved(before, page.evaluate(SNAP, marks))
+                    # an edit still on its way would land after the check below that
+                    # puts it back, and the next page would show another background
+                    _answered(page)
                     pressed += 1
                     if moved:
                         failures.append(f"{label} › {c['name']!r}: " + "; ".join(moved[:3]))

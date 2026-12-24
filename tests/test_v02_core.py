@@ -310,12 +310,12 @@ def test_calibrate_freeze_refine_sample_workflow(tmp_path):
     start.profile.x.value = 2e-3
     start.geometry.axial_sl.value = 0.03
     start.geometry.axial_hl.value = 0.03
-    # calibration holds the *certified* standard cell fixed (lab_calibrate) —
+    # calibration holds the *certified* standard cell fixed (instrument_calibrate) —
     # that pins the dispersion axis and decorrelates zero from displacement
     cal_structure = rx.Structure(phases=[make_lab6().phases[0]])
     cal_structure.phases[0].scale.value = 1e-4
     ref = Refinement(cal_structure, start, history=False)
-    cal = ref.fit(cal_data, plan="lab_calibrate")
+    cal = ref.fit(cal_data, plan="instrument_calibrate")
     assert cal.status == "converged"
     assert cal.statistics.rwp < 0.05
     assert ref.fitted_instrument.zero_shift.value == pytest.approx(0.012, abs=3e-3)
@@ -345,7 +345,7 @@ def test_calibrate_freeze_refine_sample_workflow(tmp_path):
     sample_start.phases[0].cell = rx.Cell.cubic(4.1615)
     sample_start.phases[0].scale.value = 1e-4
     ref2 = Refinement(sample_start, frozen, history=False)
-    res2 = ref2.fit(sam_data, plan="lab_sample_refine")
+    res2 = ref2.fit(sam_data, plan="sample_refine")
     assert res2.status == "converged"
     assert res2.statistics.rwp < 0.06
 

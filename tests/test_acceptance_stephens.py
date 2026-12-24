@@ -155,7 +155,7 @@ def _plan(*, texture: bool, stephens: bool) -> rx.RefinementPlan:
     # the Stephens patterns are freed *in* the sample-broadening stage, since a
     # block locks lor_strain and would otherwise leave the isotropic width
     # unrefined until the moment four correlated patterns turn on at once
-    # (`RefinementPlan.lab_sample_refine` does the same)
+    # (`RefinementPlan.sample_refine` does the same)
     broadening = ["phases.*.lor_size", "phases.*.lor_strain",
                   "phases.*.gauss_size", "phases.*.gauss_strain"]
     if stephens:
