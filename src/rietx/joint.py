@@ -401,6 +401,9 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
         (ABSENT,), "bundles how each stage ended for a fit and its history "
                    "steps; a joint fit keeps no history and calls each row's "
                    "builder below (WP-1990)"),
+    "_other_channels_diagnostics": (
+        (ABSENT,), "a replayed history step's points against its fit's "
+                   "(WP-1990); a joint fit keeps no history to replay"),
     "_model_diagnostics": (
         (ABSENT,), "a single fit's group of the rows on the model (WP-1990); a "
                    "joint fit calls each at the scope its own row gives"),

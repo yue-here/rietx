@@ -55,7 +55,7 @@ The definitions follow Toby {cite}`toby2006`, and [Agreement statistics](../theo
 | `Statistics.chi2` | the reduced χ², Σw δ²/(N − P) | how far the fit is from statistical perfection; 1.0 means the residual is the size of the noise |
 | `Statistics.gof` | Rwp / Rexp | the square root of `Statistics.chi2`, also called S or χ |
 | `Statistics.rwp_background_subtracted` | Rwp with the background removed from both patterns | the more meaningful figure when the background carries most of the raw intensity |
-| `Statistics.rwp_without_phases` | the Rwp the background reaches with no phase; `None` on a joint fit's pooled statistics | equal to `Statistics.rwp`, the phases explain nothing of the pattern, whatever `status` says |
+| `Statistics.rwp_without_phases` | the Rwp the background reaches with no phase; `None` on a joint fit's pooled statistics | equal to `Statistics.rwp`, the phases explain nothing |
 | `Statistics.durbin_watson` | the serial-correlation statistic | about 2 when neighbouring residuals are independent; far from 2, the misfit is structured whatever Rwp says |
 | `Statistics.esd_inflation` | the Bérar-Lelann factor | what the reported esds were multiplied by to account for that serial correlation; already applied |
 | `Statistics.n_points`, `Statistics.n_free_parameters` | N and P | the counts the rest is read against |
@@ -65,9 +65,8 @@ The definitions follow Toby {cite}`toby2006`, and [Agreement statistics](../theo
 The two differ by a factor of N − P, which on a real pattern is several thousand.
 
 `Statistics.rwp_without_phases` prints beside Rwp, as `Rwp 0.0893 (background alone 0.6928)`.
-The background is refitted, and a coefficient your fit held or limited stays so.
-Declared humps and sharp peaks keep the fit's values.
-Where the two agree, check the cell, wavelength, zero shift and 2θ range, or read the pattern as holding none of the phase.
+The background is refitted within your fit's holds and limits, and declared humps and sharp peaks keep their values.
+Where the two agree, check the cell, wavelength, zero shift and 2θ range, or the pattern holds none of the phase.
 
 The band on `Statistics.max_shift_over_esd` is quoted from the guidelines and gates nothing.
 A converged stage meets it, so the number says most on a stage that stopped on its iteration budget: how far the solve was still moving, in esds.
@@ -440,9 +439,8 @@ print(ref.summary(deliverable="qpa"))
 
 A figure takes a title only when you ask for one.
 `RefinementResult.plot` (`rietx.viz.plots.plot_result`), `PatternData.plot`, `SeriesResult.plot` (`rietx.viz.plots.plot_trajectory`) and every other figure function accept `title=`, which draws your words above the figure.
-Without it no title of yours is drawn.
-For a paper the caption is the title, and the fit statistics stay a corner annotation either way.
-A notebook cell or a batch of thirty patterns has no caption, and that is where the keyword belongs:
+The fit statistics stay a corner annotation either way.
+A paper's caption is the title, and a notebook cell has none:
 
 <!-- api-doc: no-exec — continues the earlier session, needs a completed fit -->
 ```python
