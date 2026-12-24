@@ -3,7 +3,7 @@
 
 Declare the magnetic space group on the phase and a starting moment on the magnetic site, refine against a constant-wavelength neutron pattern, and read the moment from `FitReport.magnetic`.
 This assumes you know the magnetic structure, from the literature or from an earlier analysis.
-If you do not, [`solve_magnetic`](../reference/magnetic.md#solve_magnetic) ranks the candidate groups, and [How to refit the nuclear model with the moment present](moment.md) runs it on a worked example.
+If you do not, [`solve_magnetic`](../reference/solve-magnetic.md) ranks the candidate groups, and [How to refit the nuclear model with the moment present](moment.md) runs it on a worked example.
 
 The example is LaMnO₃ at 50 K, below its ordering temperature, from the [GSAS-II *Magnetic-I* tutorial](https://github.com/AdvancedPhotonSource/GSAS-II-tutorials), stored in `tests/data/`.
 Every line indexes on the nuclear P n m a cell, so the propagation vector is zero and the magnetic structure is a magnetic space group on that cell.
