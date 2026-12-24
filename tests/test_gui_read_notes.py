@@ -103,6 +103,25 @@ def test_the_preview_says_what_the_reader_changed(blank):  # noqa: F811
     assert [d["code"] for d in several] == [ANGLE, SPECIES, SPECIES]
 
 
+def test_two_symbols_that_contradict_are_refused_where_the_file_is_chosen(
+        blank, tmp_path, pattern_file):  # noqa: F811
+    """The reader's own sentence reaches the page, on both routes that read a CIF
+    (issue #2548)."""
+    session, client = blank
+    text = WHOLE.replace("_symmetry_space", "_space_group_name_H-M_alt 'P n n m'\n_symmetry_space")
+    want = ("_space_group_name_H-M_alt 'P n n m' and _symmetry_space_group_name_H-M "
+            "'P 42/m n m' name different space groups or settings")
+    status, preview = client.upload("cif", text.encode(), filename="two.cif")
+    assert 400 <= status < 500 and want in json.dumps(preview), preview
+    path = tmp_path / "two.cif"
+    path.write_text(text, encoding="utf-8")
+    status, doc = client.post("/api/project/new", {
+        "path": str(tmp_path / "p.rex"), "pattern": str(pattern_file),
+        "structure": {"cif": str(path)},
+        "instrument": {"preset": "bragg_brentano", "radiation": "CuKa"}})
+    assert 400 <= status < 500 and want in json.dumps(doc), doc
+
+
 def test_a_new_projects_cif_keeps_its_notes_through_a_reopen(
         blank, tmp_path, pattern_file):  # noqa: F811
     session, client = blank

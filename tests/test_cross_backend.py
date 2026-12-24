@@ -458,15 +458,8 @@ def _state_toy_torsion():
     return model, table, {}
 
 
-def _state_toy_linear():
-    """A structure-level linear restraint across two phases (WP-1942).
-
-    One row Σ cₖ·pₖ over both phases' scales and one phase's cell edge: its
-    numpy Jacobian is the constant coefficient row chained through C (the cubic
-    cell ties b and c to a, so the edge's column carries one term), the traced
-    backends differentiate the python-float-times-value sum, and the fd row
-    differences the residual.  Every scale and cell free.
-    """
+def _toy_linear_inputs():
+    """Two fcc phases with one linear row, their instrument and a flat pattern."""
     from rietx.schemas.common import Parameter as P
     from rietx.schemas.pattern import PatternData
     from rietx.schemas.structure import Atom, Cell, LinearRestraint, Phase, Structure
@@ -489,10 +482,50 @@ def _state_toy_linear():
     ins = Instrument.debye_scherrer(wavelength=1.5406)
     tt = np.arange(40.0, 80.0, 0.1)
     pattern = PatternData(two_theta=tt.tolist(), intensity=np.ones_like(tt).tolist())
+    return structure, ins, pattern
+
+
+def _state_toy_linear():
+    """A structure-level linear restraint across two phases (WP-1942).
+
+    One row Σ cₖ·pₖ over both phases' scales and one phase's cell edge: its
+    numpy Jacobian is the constant coefficient row chained through C (the cubic
+    cell ties b and c to a, so the edge's column carries one term), the traced
+    backends differentiate the python-float-times-value sum, and the fd row
+    differences the residual.  Every scale and cell free.
+    """
+    structure, ins, pattern = _toy_linear_inputs()
     table = ParameterTable(structure, ins)
     model = compile_model(structure, ins, pattern, mode="rietveld",
                           moving_paths=set(table.moving_paths))
     assert model.restraints is not None and model.restraints.n_rows == 1
+    return model, table, {}
+
+
+def _state_toy_formula():
+    """Soft restraints on a formula (WP-1995): the linear state's two phases.
+
+    Three rows.  A smooth nonlinear one over both scales and one edge, naming
+    an edge twice; a hinge on its sloping side; and a hinge on its flat side,
+    whose columns are exactly 0 on every backend.  The numpy column is
+    ``Expression.gradient`` chained through C, and the traced backends
+    differentiate the residual.
+    """
+    from rietx.schemas.structure import ExpressionRestraint
+
+    structure, ins, pattern = _toy_linear_inputs()
+    cu, ni = "phases.0.cell.a", "phases.1.cell.a"
+    structure.restraints = [
+        ExpressionRestraint(
+            expression="s*exp(-a/b) + log(a*c)*t", target=0.1, sigma=0.01, weight=2.0,
+            paths={"s": "phases.0.scale", "t": "phases.1.scale", "a": cu, "b": ni,
+                   "c": cu}),
+        ExpressionRestraint(expression="max(0, a^3 - 47)", sigma=0.5, paths={"a": cu}),
+        ExpressionRestraint(expression="max(0, a - 3.7)", sigma=1e-3, paths={"a": ni})]
+    table = ParameterTable(structure, ins)
+    model = compile_model(structure, ins, pattern, mode="rietveld",
+                          moving_paths=set(table.moving_paths))
+    assert model.restraints is not None and model.restraints.n_rows == 3
     return model, table, {}
 
 
@@ -1986,6 +2019,7 @@ CONFIGS = {"families": _state_families,
            "toy_planarity": _state_toy_planarity,
            "toy_torsion": _state_toy_torsion,
            "toy_linear": _state_toy_linear,
+           "toy_formula": _state_toy_formula,
            "capillary_offsets": _state_capillary_offsets,
            "extra_components": _state_extra_components,
            "extra_components_tied": _state_extra_components_tied,
@@ -2035,6 +2069,7 @@ CONFIG_PARAMS = [
     _config("toy_body"),
     _config("toy_planarity"),
     _config("toy_linear"),
+    _config("toy_formula"),
     _config("toy_torsion"),
     _config("capillary_offsets"),
     _config("extra_components"),
@@ -2796,7 +2831,11 @@ def _multi_state(mode: str = "rietveld", kind: str = "plain"):
     if key not in _MULTI_CACHE:
         from rietx.optimize.least_squares import _joint_aux_paths
         from rietx.params.multi import MultiParameterTable
-        from rietx.schemas.structure import BondRestraint, ValueRestraint
+        from rietx.schemas.structure import (
+            BondRestraint,
+            ExpressionRestraint,
+            ValueRestraint,
+        )
         from tests.test_multi_histogram import perturbed_inputs, synthesize
 
         data = [synthesize(0.41390, 3.0, 24.0, scale=5e-4, zero=0.006,
@@ -2808,6 +2847,12 @@ def _multi_state(mode: str = "rietveld", kind: str = "plain"):
             structure.phases[0].restraints = [
                 BondRestraint(atom_i=0, atom_j=1, target=3.06, sigma=0.01),
                 ValueRestraint(path="instrument.zero_shift", target=0.0, sigma=0.005)]
+        if kind == "formula":
+            cell = {"a": "phases.0.cell.a"}
+            structure.restraints = [
+                ExpressionRestraint(expression="a^3", target=71.8, sigma=0.05, paths=cell),
+                ExpressionRestraint(expression="max(0, 1 + z*a)", sigma=0.5,
+                                    paths={**cell, "z": "instrument.zero_shift"})]
         mtable = MultiParameterTable(structure, instruments)
         mtable.set_vary(["*"], False)
         globs = (list(MULTI_GLOBS) if mode == "rietveld"
@@ -2904,6 +2949,25 @@ def test_multi_histogram_stacked_jacobian_matches_analytic(method, mode, kind):
     _assert_columns(J_ref, J_test, labels,
                     rel_max=rel_max, cos_min=cos_min,
                     what=f"multi/{mode}/{kind}/{method} ")
+
+
+@pytest.mark.parametrize("method", list(METHODS))
+def test_a_formula_row_in_the_stacked_jacobian(method):
+    """The matrix over a joint fit's formula rows (WP-1995): one on the shared
+    cell, held once with no pattern weight, and one that also reads each
+    pattern's zero shift, held by each pattern at ``√w_h``."""
+    test_multi_histogram_stacked_jacobian_matches_analytic(method, "rietveld", "formula")
+
+    models, mtable, theta, _labels = _multi_state("rietveld", "formula")
+    res_1 = _multi_closures(models, mtable)[0](theta)
+    res_w = _multi_closures(models, mtable, weights=[4.0, 9.0])[0](theta)
+    np.testing.assert_allclose(res_w[-3:], np.array([1.0, 2.0, 3.0]) * res_1[-3:],
+                               rtol=1e-12)
+    a, *zeros = (mtable.decode(theta)[0]["phases.0.cell.a"],
+                 *(v["instrument.zero_shift"] for v in mtable.decode(theta)))
+    np.testing.assert_allclose(
+        res_1[-3:], [(a ** 3 - 71.8) / 0.05, *((1 + z * a) / 0.5 for z in zeros)],
+        rtol=1e-12)
 
 
 def test_multi_histogram_stacked_layout():
