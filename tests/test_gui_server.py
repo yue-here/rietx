@@ -3753,7 +3753,8 @@ def test_the_series_answer_carries_the_trace_it_is_scrubbed_along(series):
     assert [r["key"] for r in got["vocabulary"]] == [r["key"] for r in TRACE_VOCABULARY]
 
 
-def test_the_result_says_when_a_fit_is_past_the_point_of_being_a_fit(fitted):
+def test_the_result_says_when_a_fit_is_past_the_point_of_being_a_fit(
+        fitted, monkeypatch):
     """WP-1029 item (c): one honest signal, in the report's own vocabulary."""
     from rietx.report.schemas import MATURITY_MAX_RWP
 
@@ -3769,7 +3770,7 @@ def test_the_result_says_when_a_fit_is_past_the_point_of_being_a_fit(fitted):
     # …and a hopeless one says so, without touching `status`, which still reads
     # `converged` — that vocabulary is WP-1028's, and two owners would disagree
     result = project.refinement.result_
-    result.statistics.rwp = 0.963
+    monkeypatch.setattr(result.statistics, "rwp", 0.963)   # the module's fit
     hopeless = client.get("/api/result")[1]["result"]
     assert hopeless["maturity"]["immature"] is True
     assert "96.3%" in hopeless["maturity"]["message"]
