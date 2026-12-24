@@ -1,6 +1,6 @@
 # WP-1335 — the report costs more than the fit
 
-Milestone: unscheduled · Status: 🔄 2026-12-23 — the strain extraction no longer builds its dense design: 4× faster at 1 175 reflections, at 1/30 of the memory, the same numbers to rounding (PR #PRNUM). Its last solve still grows as the cube of the reflection count. Four smaller items are left in Tasks
+Milestone: unscheduled · Status: 🔄 2026-12-24 — the strain extraction no longer builds its dense design: 4× faster at 1 175 reflections, at 1/30 of the memory, the same numbers to rounding (PR #2591). Its last solve still grows as the cube of the reflection count. Four smaller items are left in Tasks
 Track: A long run is not one fit
 Depends on: —
 Priority: P2 2026-12-23 — unchanged: a report at about 2 100 reflections still takes minutes, so a user is still at the wall, though the 4 GB design is gone
@@ -406,7 +406,7 @@ choice.
 - [x] The strain extraction's growth with the reflection count (WP-2347's A1, #2104).
       **Done 2026-12-23**: `optimize/banded.py` reduces the design to a triangle by orthogonal
       transforms over ranges of rows, and LAPACK's truncated solve takes the triangle. What was
-      measured and dropped is in the 2026-12-23 (2nd session) entry.
+      measured and dropped is in the 2026-12-24 entry.
 - [ ] The report's misfit twin, and any closing-stage model, evaluates each peak over windows cut
       at 1e-3 of its area (Inherited, WP-2347's A2). On a wide Lorentzian peak that is a third of
       the pattern. Narrowing them moves numbers, so it needs its own grounds under Rule 5.
@@ -435,7 +435,7 @@ with Rwp bit-identical; a `summary()` + `report()` pair builds one report.
 
 ## Handover log
 
-### 2026-12-23 (2nd session) — the strain extraction stops building the whole pattern's matrix
+### 2026-12-24 — the strain extraction stops building the whole pattern's matrix
 
 The fit report asks whether a specimen's strain broadening depends on direction, and on a large
 cell that question was most of the report's cost. It built a matrix of every pattern point by
@@ -514,7 +514,14 @@ with the dense call on 4 000 random designs, and the largest relative difference
 
 *Generality.* `rietx._audit` is unchanged, and the change adds no constant, threshold or fallback.
 
-GATES
+*Gates*, `[dev]` venv, win32, on the branch of PR #2586 at 0a705bf5d with this work on top. `main`
+was then at 3567b5ee9, which that branch holds. The fast suite gave 22 023 passed, 633 skipped and
+36 xfailed. With their slow rows, the strain, Stephens, satellite and magnetic-width files gave 301
+passed and 2 xfailed, and the report, termination and LAPACK files 297 passed. The audit, help,
+manual, docs and skill files gave 492 passed and 1 skipped. CI's lint steps are clean, and Vale has
+no error. `reader_output` is unchanged. This session added 13 cases from 5 test functions, all in the
+fast tier. The slowest took 7.7 s in one run. It is not marked `slow`, because it is the only test
+that holds the whole extraction to the dense solve where directions are cut.
 
 *Next.* The misfit twin's windows, which is the item that moves numbers and needs its grounds
 first. The Le Bail Hessian product is the largest of the small ones. The slow suite on the branch
