@@ -41,7 +41,13 @@ from ..schemas.common import Parameter, refuse_retired_scope
 from ..schemas.instrument import Instrument
 from ..schemas.parametric import CoordinateTable, ParametricEquation
 from ..schemas.params import TieSpec
-from ..schemas.structure import BANK_SIZE_UNITS, SCAN_SIZE_UNITS, Phase, Structure
+from ..schemas.structure import (
+    BANK_SIZE_UNITS,
+    SCAN_SIZE_UNITS,
+    Phase,
+    Structure,
+    ValueRestraint,
+)
 from .expression import RESERVED, Expression, ExpressionError, names_in
 from .parametric import (
     GlobExpansion,
@@ -1323,9 +1329,13 @@ class MultiParameterTable:
         return resolved
 
     def _restrained_variables(self) -> list[str]:
-        """The variables the structure's own soft restraints read (WP-1995)."""
-        return [p for s in self.structures for row in s.restraints
-                for p in row._pulled_paths() if is_variable_path(p)]
+        """The variables the soft restraints read (WP-1995): the structure's own
+        rows, and a phase's ``ValueRestraint`` rows, which name any entry."""
+        paths = [p for s in self.structures for row in s.restraints
+                 for p in row._pulled_paths()]
+        paths += [row.path for s in self.structures for phase in s.phases
+                  for row in phase.restraints if isinstance(row, ValueRestraint)]
+        return [p for p in paths if is_variable_path(p)]
 
     def _install_expressions(self, resolved: list[ResolvedExpression],
                              variables: dict[str, Parameter]) -> None:

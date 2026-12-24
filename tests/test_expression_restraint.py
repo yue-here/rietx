@@ -457,6 +457,27 @@ def test_a_soft_equality_pulls_each_pattern_to_a_refined_mean(ramp):
     assert got["vars.mu"] == pytest.approx(np.mean(edges), abs=1e-7)
 
 
+def test_a_value_restraint_on_a_variable_counts_as_a_use(ramp):
+    """``d`` is one column per pattern, and the equation covers patterns 0 and 1.
+
+    A phase's ``ValueRestraint`` reads it in all four, so each has the column,
+    and where the row alone reads it ``d`` ends on the row's target."""
+    s = Structure(phases=[_fcc("Cu", "Cu", 3.612, 1e-3)])
+    s.phases[0].restraints = [ValueRestraint(path="vars.d", target=0.0, sigma=1e-3)]
+    only = rx.JointRefinement(s, [_instrument() for _ in T],
+                              variables={"d": rx.Parameter(value=1e-4)})
+    assert "vars.d" in {p.path for p in only.parameters()}
+    joint = rx.JointRefinement(
+        s, [_instrument() for _ in T], coordinates=rx.CoordinateTable(columns={"T": T}),
+        variables={"a0": rx.Parameter(value=3.6101), "d": rx.Parameter(value=1e-4)},
+        declare=rx.Declaration(per_pattern=["vars.d"], parametric=[
+            rx.ParametricEquation(name="edge", target=A0, basis="expression",
+                                  expression="a0 + d", patterns=[0, 1])]))
+    got = _values(joint.fit(ramp, plan=rx.PlanSpec(stages=[rx.StageSpec(
+        name="all", turn_on=["phases.*.scale", "instrument.background.*", "vars.*"])])))
+    assert [got[f"pattern.{h}.vars.d"] for h in (2, 3)] == pytest.approx([0, 0], abs=1e-6)
+
+
 def test_each_row_is_reported_at_the_values_the_solve_held_it_at():
     """One size read by a row held once and by a row each pattern holds.
 
