@@ -365,7 +365,7 @@ def abstention_flavour(rwp: float, attributions: list[RegionAttribution]
            if any(f.code == "outside_validity_radius" for f in a.gate_failures)]
     if (len(far) >= REINDEX_MIN_FAR_REGIONS
             and len(far) >= REINDEX_MIN_FAR_FRACTION * len(misfitting)):
-        return "unreadable", None    # reindex_action carries this story
+        return "unreadable", None
     gram = [a for a in failing
             if any(f.code == "gram_condition" for f in a.gate_failures)]
     gram_only = [a for a in failing if a.gate_failures

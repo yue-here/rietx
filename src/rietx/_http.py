@@ -12,7 +12,7 @@ A client may also leave before its answer is written, as a closed tab does.
 That is no fault of the server's, and it is passed over.
 
 A page asks for many files at once, and :class:`LocalServer` lets them wait to be
-taken up.
+taken up.  It also passes over the ports a browser refuses to open.
 """
 
 from __future__ import annotations
@@ -32,6 +32,15 @@ LINGER_TOTAL = 30.0
 CLIENT_LEFT = (BrokenPipeError, ConnectionAbortedError, ConnectionResetError)
 
 
+#: The ports a browser opens no page on, from 1024 up: Chrome answers
+#: ``ERR_UNSAFE_PORT``.  Chromium's ``kRestrictedPorts`` (``net/base/port_util.cc``,
+#: read 2026-12-23), which is the Fetch standard's list of bad ports
+#: (https://fetch.spec.whatwg.org/#port-blocking).
+BROWSER_REFUSES = frozenset({
+    1719, 1720, 1723, 2049, 3659, 4045, 5060, 5061, 6000, 6566,
+    6665, 6666, 6667, 6668, 6669, 6697, 10080})
+
+
 class LocalServer(http.server.ThreadingHTTPServer):
     """``ThreadingHTTPServer`` with room for a page's connections to wait.
 
@@ -40,9 +49,28 @@ class LocalServer(http.server.ThreadingHTTPServer):
     rest, so the page came up without its stylesheet, or stayed blank without its
     script (WP-2378).  128 is Werkzeug's queue for the same job
     (``werkzeug.serving.LISTEN_QUEUE``).
+
+    Asked for any free port (0), it takes one a browser opens.  Windows hands
+    out ports from 49152 up, but a machine can be set to start at 1024, and then
+    about one in 800 of them is a port Chrome refuses (WP-2385).  A port the
+    caller names is the caller's.
     """
 
     request_queue_size = 128
+
+    def server_bind(self) -> None:
+        asked, refused = self.server_address, []
+        try:
+            super().server_bind()
+            while asked[1] == 0 and self.server_port in BROWSER_REFUSES:
+                # held until another is bound, or the system may give it again
+                refused.append(self.socket)
+                self.socket = socket.socket(self.address_family, self.socket_type)
+                self.server_address = asked
+                super().server_bind()
+        finally:
+            for sock in refused:
+                sock.close()
 
 
 class LingeringClose:

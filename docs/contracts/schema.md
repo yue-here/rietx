@@ -1210,6 +1210,16 @@ own defaults and the bare-float coercions write ``None`` where they wrote
 wrote ``True``.  ``NodeAction.unset`` records the paths a ``set_vary`` node
 returned to the plan.  An older build refuses a model carrying the stamp.
 
+Also in 0.64 (WP-2012, the maintainer's ruling of 2026-11-30):
+``StageSpec.tie_axial_ratios`` and ``NodeAction.tie_axial_ratios``, ``False`` or
+``"auto"``, defaulting to ``False``: under ``"auto"`` the stage ties
+``instrument.geometry.axial_hl`` to ``axial_sl`` where no slit height is
+declared.  ``StageResult.tied`` maps each parameter a stage tied to the one it
+follows, ``{}`` where it tied nothing and ``None`` in a result written before
+the field.  Additive and defaulted, the 0.25 → 0.26 rule; an older build
+refuses a document carrying any of the keys.  A stored plan keeps the hold,
+since its stages carry no ``tie_axial_ratios``.
+
 Also in 0.64 (WP-1942): ``Structure.restraints``, a list of
 ``LinearRestraint`` (a soft row on Σ c·p over (path, coefficient) pairs,
 which may span phases), with ``RestraintRow.kind`` gaining ``"linear"``;
@@ -1314,6 +1324,14 @@ the number it compared with ``shift_over_esd_tol``.  Additive and defaulted
 to ``None``, the 0.25 → 0.26 rule; an older build refuses a record carrying
 the key.  ``Refinement.fit``, ``run_stage`` and the joint fit write it.
 
+Also in 0.64 (WP-2005, Yue's review of 2026-12-12): ``RefinementResult.air_scatter_chi2_share``,
+the fraction of χ² a 1/(2θ) column would remove from a P-spline fit that declares no air term,
+in place of the removed ``AIR_SCATTER_UNDECLARED`` code's number; and, per pattern of a joint
+fit, ``PatternResult.air_scatter_chi2_share`` and ``PatternResult.absorption``, the record that
+carries the numbers of the two removed flat-plate codes.  All additive and defaulted to
+``None``, the 0.25 → 0.26 rule: the share is ``None`` for any other background, and all three
+are in a result written before the field.  An older build refuses a result carrying any of the keys.
+
 Also in 0.64 (#2315, the TOPAS and number route of ``MagneticSymmetry``): the
 field set does not change, and the number stays 0.64.  What changes is which
 input is accepted and what is stored.  ``MagneticSymmetry`` given a UNI, BNS
@@ -1353,3 +1371,7 @@ defaulted to ``None``: ``StrainAnalysis.instrument_y_included``, whether the
 widths read include the instrument's Y, and
 ``StrainAnalysis.instrument_y_refined``, whether that Y was refined on this
 pattern.
+
+Also in 0.64 (WP-2018): ``CandidateGroup.delta_bic`` may be ``None``, where the
+predicted χ² is not positive, and was 0 there.  ``ParameterCandidate.delta_bic``
+and ``CandidateGroup.delta_bic_raw_n``, already optional, are ``None`` there too.

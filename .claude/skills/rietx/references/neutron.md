@@ -30,6 +30,4 @@ read the modulus `moment.dof0`, `StageResult.held` and `moment_turned`, or
 | code | what you must not assume, and what to do |
 |---|---|
 | `NEUTRON_RESONANT_ABSORBER` | Quote an occupancy or a displacement parameter on that site **without first checking this wavelength is away from the resonance**. The neutron twin of `DISPERSION_NEGLECTED`; it fires for any non-X-ray source, TOF included, and reports where it cannot refuse. `warning` where the element itself absorbs ≥ 1000 barn (Cd 2520, Eu 4530, Sm 5922, Gd 49700), `info` otherwise (Yb 35, whose resonance lives in the minority ¹⁶⁸Yb at 2230). A wavelength-resolved fit may not use one thermal value at all |
-| `HARMONIC_FRACTION` | Transfer the fitted per cent to another pattern, or read it as a property of the specimen. At `warning` level (past 15 %) do not read it as a measurement of the beam at all; the tick marks against the unfitted peaks are what to check |
-| `HARMONIC_ABSENT` | Read it as a failure of the correction. It is a *result* |
 | `HARMONIC_HELD` | Quote the harmonic fraction at all. Free `instrument.source.lines.*.weight` in a stage **after** the profile and the scale have settled |

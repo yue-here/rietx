@@ -63,7 +63,7 @@ disagree.
 ### Inherited
 
 - **2026-11-21, issue triage (#1624 item 2): a second consumer, the strain surface's
-  confidence band.** WP-1318 (PR #1620, open on 2026-11-21) draws the Stephens strain surface
+  confidence band.** WP-1318 (PR #1620) draws the Stephens strain surface
   (`rx.viz.plot_strain_surface` over `crystallography.stephens.directional_sigma2`) with no
   band. ε²(u) is linear in the S_HKL coefficients, so its variance in direction u is
   mᵀ·Cov_S·m, with m the monomials at B⁻¹u and Cov_S = B_L·Cov_θ·B_Lᵀ over the Laue basis of
@@ -73,8 +73,8 @@ disagree.
   rows' own esds gives Cov_θ = D·ρ·D, so the band can be built on this field once it exists.
   WP-1318 closes with #1620, so the band is folded here as this field's first consumer: a
   task drawing it on `plot_strain_surface`, after #1620 merges, with the out-of-cone region
-  handled as the figure handles it today. Checked at `c1033a0e8`: `directional_sigma2` and
-  `plot_strain_surface` are not on `main` yet.
+  handled as the figure handles it today. Both functions landed with WP-1318's close on
+  2026-12-23.
 
 - **2026-12-22, WP-2406: the covariance of a fit drawn again from its node.** The GUI now draws the
   step that Make current, ⌘Z or Accept lands on. A node keeps each parameter's esd and no

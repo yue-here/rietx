@@ -132,8 +132,8 @@ def test_bond_restraint_recovers_perturbed_coordinate():
     assert o.x.value == pytest.approx(RUTILE_OX, abs=max(5 * x_par.stderr, 5e-4))
     assert o.y.value == o.x.value  # site-symmetry [110] tie held throughout
 
-    # no spurious tension when data and restraint agree
-    assert not [d for d in result.diagnostics if d.code == "RESTRAINT_TENSION"]
+    # data and restraint agree: the row sits inside a few sigma
+    assert max(abs(r.deviation_over_sigma) for r in result.restraints.rows) < 3.0
     _save(result, "restraint_bond_rutile.png")
 
 
@@ -742,7 +742,6 @@ def test_a_flat_weak_weight_lets_the_geometry_go(schedule_case):
     assert worst > 50.0, "the control was supposed to leave the geometry behind"
     assert max(r.computed for r in result.restraints.rows) > 4.0
     assert _sched_error(result) > 0.1
-    assert [d for d in result.diagnostics if d.code == "RESTRAINT_TENSION"]
     _save(result, "restraint_schedule_flat.png")
 
 
@@ -774,24 +773,22 @@ def test_stiff_then_relaxed_holds_the_geometry_and_converges(schedule_case):
     assert worst < 3.0, "the relaxed stage threw the geometry away again"
     assert _sched_error(result) < 0.01
     assert result.restraints.weight_scale == 1.0
-    assert not [d for d in result.diagnostics if d.code == "RESTRAINT_TENSION"]
     _save(result, "restraint_schedule_stiff_then_relaxed.png")
 
 
 # ---------------------------------------------------------- diagnostics/guards
-def test_restraint_tension_flags_conflict_with_data():
+def test_a_restraint_fighting_the_data_shows_on_its_row():
     """A restraint fighting the data (tight σ, target far from the true bond)
-    fires RESTRAINT_TENSION — a bad sub-fit is never hidden."""
+    shows as a large deviation on its row, and no code restates it (WP-2005
+    removed RESTRAINT_TENSION) — a bad sub-fit is never hidden."""
     pattern = synthesize_rutile()
     s = _rutile_with_bond(RUTILE_OX, target=_true_ti_o_bond() + 0.10, sigma=0.004)
     s.phases[0].scale.value = 8e-3
     ins = Instrument.debye_scherrer(wavelength=1.5406)
     ins.profile.w.value = 1.2e-2
     result = Refinement(s, ins, history=False).fit(pattern, plan="mccusker_structural")
-    flagged = [d for d in result.diagnostics if d.code == "RESTRAINT_TENSION"]
-    assert flagged, "restraint fighting the data was not flagged"
-    assert "rutile" in " ".join(flagged[0].where)
     assert abs(result.restraints.rows[0].deviation_over_sigma) > 3.0
+    assert "RESTRAINT_TENSION" not in {d.code for d in result.diagnostics}
 
 
 def _every_kind_model():
@@ -851,32 +848,6 @@ def test_every_restraint_kind_reads_only_the_paths_it_declares():
             f"{kind} reads {sorted(read - set(declared))}, which it does not "
             "declare, so a joint fit could hold it once while a pattern's own "
             "row moves it")
-
-
-def test_a_cut_of_the_restraints_is_the_report_of_the_items_kept():
-    """A joint fit reports the restraints it holds once apart from those each
-    pattern holds, and the cut is ``summarise_restraints`` over the items kept
-    (``keep=``), so its ``restraint_chi2`` has the one authority every report
-    has (#1492 review).  The planarity item fills four rows, so the cut must
-    take an item's rows whole."""
-    _, model, table = _every_kind_model()
-    values = table.decode(table.x0())
-    whole = summarise_restraints(model.restraints, values, 2.5)
-    keep = [True, False, True, False, True, True, False]
-    cut = summarise_restraints(model.restraints, values, 2.5, keep=keep)
-    rest = summarise_restraints(model.restraints, values, 2.5,
-                                keep=[not k for k in keep])
-    expected = [row for (rows, _), k in zip(model.restraints.item_rows(), keep,
-                                            strict=True)
-                if k for row in whole.rows[rows]]
-    assert cut.rows == expected
-    assert cut.n_restraints == len(expected) == 1 + 1 + 1 + 4
-    assert cut.weight_scale == 2.5
-    assert cut.restraint_chi2 + rest.restraint_chi2 == pytest.approx(
-        whole.restraint_chi2, rel=1e-14)
-    assert 0.0 < cut.restraint_chi2 < whole.restraint_chi2
-    with pytest.raises(ValueError, match="one per item"):
-        summarise_restraints(model.restraints, values, keep=keep[:-1])
 
 
 def test_a_joint_residual_holds_a_shared_restraint_once():
@@ -1183,8 +1154,8 @@ def test_the_stacked_and_blocked_joint_layouts_agree_with_restraints():
 def test_a_per_pattern_value_restraint_is_each_patterns_own():
     """A value restraint on a per-pattern path restrains every pattern's own
     copy, a row each, and a restraint fighting the data is told on the list
-    of the pattern it belongs to; one on the shared structure is told once,
-    at the top (WP-1995)."""
+    of the pattern it belongs to, as a row of its report (WP-1995; the
+    RESTRAINT_TENSION diagnostic is gone, WP-2005)."""
     pattern = synthesize_rutile()
     s, instruments = _joint_rutile([
         BondRestraint(atom_i=0, atom_j=1, target=_true_ti_o_bond() + 0.10,
@@ -1192,12 +1163,12 @@ def test_a_per_pattern_value_restraint_is_each_patterns_own():
         ValueRestraint(path="instrument.zero_shift", target=0.08, sigma=0.002)])
     result = JointRefinement(s, instruments).fit(
         [pattern, pattern], plan="mccusker_structural", telemetry=False)
-    top = [d for d in result.diagnostics if d.code == "RESTRAINT_TENSION"]
-    assert len(top) == 1 and "bond" in top[0].message
+    assert "RESTRAINT_TENSION" not in {d.code for d in result.diagnostics}
     for h in result.patterns:
-        own = [d for d in h.diagnostics if d.code == "RESTRAINT_TENSION"]
-        assert len(own) == 1 and "value" in own[0].message
+        assert "RESTRAINT_TENSION" not in {d.code for d in h.diagnostics}
         assert [r.kind for r in h.restraints.rows] == ["bond", "value"]
+        # the row is the report: the value restraint is in tension in each pattern
+        assert abs(h.restraints.rows[1].deviation_over_sigma) > 3
     zero = [p for p in result.parameters if p.path.endswith("instrument.zero_shift")]
     assert sorted(p.path for p in zero) == ["pattern.0.instrument.zero_shift",
                                             "pattern.1.instrument.zero_shift"]

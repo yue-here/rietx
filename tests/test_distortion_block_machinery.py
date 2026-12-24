@@ -469,6 +469,11 @@ def test_the_retest_selector_reads_delta_bic_at_or_below_zero_and_p_at_or_above_
     plan = RD._retest_plan([_row("A", -1.0, 0.5)], {0: [K["A"], K["B"]]},
                            {0: [K["A"], K["B"]]})
     assert plan == [(0, K["A"], [K["A"], K["B"]], True)]
+    # an undefined ΔBIC neither triggers a retest nor makes a member
+    assert RD._retest_plan([_row("A", None, 0.5)], {0: [K["A"]]}, {0: [K["A"]]}) == []
+    plan = RD._retest_plan([_row("A", -1.0, 0.5), _row("D", None, 0.0)],
+                           {0: [K["A"], K["D"]]}, {0: [K["A"], K["D"]]})
+    assert plan == [(0, K["A"], [K["A"]], False)]
     # a held set of several blocks never triggers it
     union = _row("A", -5.0, 0.9).model_copy(update={"held": [K["A"], K["B"]]})
     assert RD._retest_plan([union], {0: [K["A"], K["B"]]}, {0: [K["A"], K["B"]]}) == []

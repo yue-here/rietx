@@ -658,7 +658,13 @@ def reseed_candidate(det: Detection, group: PeakGroup, instrument: Instrument,
     trial = _fit_at(det, group, instrument, trial_pos)
     gain = delta_bic(_chi2(fit), _chi2(trial),
                      n_points=fit.n_points, n_added=2)
-    return trial if gain >= PEAK_KEEP_COMPONENT_MIN_DELTA_BIC else None
+    return trial if _earned(gain) else None
+
+
+def _earned(gain: float | None) -> bool:
+    """Does this ΔBIC keep a component?  An undefined one, a window some model
+    fits exactly, keeps none."""
+    return gain is not None and gain >= PEAK_KEEP_COMPONENT_MIN_DELTA_BIC
 
 
 def _prune_shoulders(det: Detection, group: PeakGroup, instrument: Instrument,
@@ -689,13 +695,13 @@ def _prune_shoulders(det: Detection, group: PeakGroup, instrument: Instrument,
         if not keep.any():
             gain = delta_bic(_null_chi2(det, group), _chi2(fit),
                              n_points=fit.n_points, n_added=4)
-            if gain < PEAK_KEEP_COMPONENT_MIN_DELTA_BIC:
+            if not _earned(gain):
                 return None, pos[keep], shoulder[keep]
             continue
         trial = _fit_at(det, group, instrument, pos[keep])
         gain = delta_bic(_chi2(trial), _chi2(fit),
                          n_points=fit.n_points, n_added=2)
-        if gain < PEAK_KEEP_COMPONENT_MIN_DELTA_BIC:
+        if not _earned(gain):
             fit, pos, shoulder = trial, pos[keep], shoulder[keep]
     return fit, pos, shoulder
 
