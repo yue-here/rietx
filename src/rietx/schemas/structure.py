@@ -38,9 +38,11 @@ from pydantic import (
 from .common import (
     SCHEMA_VERSION,
     Base,
+    Mode,
     Parameter,
     _InheritsDeclaredDefaults,
     combined_setting,
+    phase_modes,
     reading_stored_document,
     stamp_model,
     validating_edit_candidate,
@@ -647,7 +649,7 @@ class Atom(_InheritsDeclaredDefaults):
     # The 0-25 A^2 range it carried from v0.1 was #204's only protection
     # against walking a scale-B ridge; ``refine._hold_scale_b_ridges`` now
     # holds B wherever the fitted range cannot separate it from the scale, and
-    # ``BISO_NEGATIVE`` and ``BISO_UNUSUALLY_LARGE`` warn on the value, as
+    # ``BISO_NEGATIVE`` warns and ``BISO_UNUSUALLY_LARGE`` reports on the value, as
     # Madsen et al. (2001, J. Appl. Cryst. 34, 409, § 6.2) ask a code to.  A
     # high B can stand in for disorder, which a ceiling clips.  A bound a
     # caller states still binds.
@@ -2924,3 +2926,25 @@ def is_scaffold_phase(phase: Phase) -> bool:
     atom = phase.atoms[0]
     return (atom.label == SCAFFOLD_LABEL and atom.species == DUMMY_SPECIES
             and atom.x.value == atom.y.value == atom.z.value == 0.0)
+
+
+def needs_atoms(phase: Phase) -> bool:
+    """Whether intensities calculated from ``phase``'s structure would be the
+    placeholder's.  A phase holding extracted intensities carries the same
+    placeholder atom, and its |F|² are measured ones.
+    """
+    return phase.intensities != "extracted" and is_scaffold_phase(phase)
+
+
+def fitted_without_atoms(structure: Structure, mode: Mode) -> list[str]:
+    """The phases a fit of ``mode`` would calculate from the placeholder.
+
+    One list for every fit that refuses them and for the GUI's own refusal.  A
+    phase whose scale is zero and fixed (``vary=False``) is not on it: it adds
+    nothing to the curve, and a person keeps one to see where a suspected
+    phase's lines fall beside the refined ones.
+    """
+    return [ph.name for ph, how in zip(
+                structure.phases, phase_modes(structure, mode), strict=True)
+            if how == "rietveld" and needs_atoms(ph)
+            and not (ph.scale.value == 0.0 and ph.scale.vary is False)]

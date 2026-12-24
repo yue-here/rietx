@@ -1187,6 +1187,19 @@ consumer that switched exhaustively on the background's ``kind`` now has a
 case it has never seen. Nothing existing changes meaning, and an older build
 refuses a document carrying the new kind.
 
+Also in 0.64 (WP-1418 K1b, the maintainer's ruling of 2026-12-10 on decision 3 of #795):
+``rietx.indexing.ksearch.KSearchResult`` and its ``KCrowding`` row are schemas
+(``Base`` subclasses, frozen), where K1b first built them as frozen dataclasses.
+The result is the answer to one ``search_kvector`` call, so a client passes it
+on through ``model_dump(mode="json")``, as it does an ``IndexingResult``; a
+``KSearchResult`` loads back from that dump.  It is not stored in a project.
+The K1a records it holds (``KParent``, ``KPeaks``, ``KGridRow``, ``KBound``,
+``KEquivalents``) stay frozen dataclasses, which pydantic validates and dumps
+as nested objects, a k's three Fractions as strings (``"1/3"``).  No field is
+added or renamed, so a reader of the attributes sees nothing move; what
+changes is ``dataclasses.replace(result, ...)``, which becomes
+``result.model_copy(update={...})``.
+
 Also in 0.64 (WP-2341, Yue's rulings of 2026-12-07, D3): ``Parameter.vary``
 is the caller's refine setting and takes three values.  ``True`` refines the
 parameter in every fit, ``False`` fixes it, and ``None``, the new default,
@@ -1203,6 +1216,16 @@ own defaults and the bare-float coercions write ``None`` where they wrote
 ``BackgroundPSpline.for_range`` and ``StephensStrain.isotropic`` write ``None`` where they
 wrote ``True``.  ``NodeAction.unset`` records the paths a ``set_vary`` node
 returned to the plan.  An older build refuses a model carrying the stamp.
+
+Also in 0.64 (WP-2012, the maintainer's ruling of 2026-11-30):
+``StageSpec.tie_axial_ratios`` and ``NodeAction.tie_axial_ratios``, ``False`` or
+``"auto"``, defaulting to ``False``: under ``"auto"`` the stage ties
+``instrument.geometry.axial_hl`` to ``axial_sl`` where no slit height is
+declared.  ``StageResult.tied`` maps each parameter a stage tied to the one it
+follows, ``{}`` where it tied nothing and ``None`` in a result written before
+the field.  Additive and defaulted, the 0.25 → 0.26 rule; an older build
+refuses a document carrying any of the keys.  A stored plan keeps the hold,
+since its stages carry no ``tie_axial_ratios``.
 
 Also in 0.64 (WP-1942): ``Structure.restraints``, a list of
 ``LinearRestraint`` (a soft row on Σ c·p over (path, coefficient) pairs,
@@ -1308,6 +1331,37 @@ the number it compared with ``shift_over_esd_tol``.  Additive and defaulted
 to ``None``, the 0.25 → 0.26 rule; an older build refuses a record carrying
 the key.  ``Refinement.fit``, ``run_stage`` and the joint fit write it.
 
+Also in 0.64 (#1692): ``MomentEvidence.cosited_with``,
+``MomentEvidence.cosited_magnitude`` and ``MomentEvidence.cosited_magnitude_esd``,
+the moment per position of a mixed-occupancy magnetic site and its esd.
+``MomentEvidence`` rides in ``FitReport`` and in ``SeriesEntry.magnetic``, so
+both carry the fields.  Additive and defaulted (empty, or ``None``), the 0.25 → 0.26
+rule; an older build refuses a record carrying the keys.
+``MomentEvidence.cosited_delta_chi2_zero`` (the build on #1725, ruled
+2026-12-10) joins them: the rise of the data χ² when the position's moment is
+held at zero, which a co-sited ``supported`` is read on.  Same rule.
+``MomentEvidence.cosited_esd_excludes`` joins them too: the dot-paths of the
+group's moment angles that ``cosited_magnitude_esd`` leaves out at their fitted
+values (``MOMENT_ANGLE_STATIONARY``'s).  Same rule.  On a
+co-sited modulus row, ``RefinedParameter.interval`` now holds the position's
+profile interval on |Σ occ·m| (its ``value``), a widening of that field's
+meaning on such a row alone (ruled by Mike on PR #1725, 2026-12-10).
+
+Also in 0.64 (WP-2005, Yue's review of 2026-12-12): ``RefinementResult.air_scatter_chi2_share``,
+the fraction of χ² a 1/(2θ) column would remove from a P-spline fit that declares no air term,
+in place of the removed ``AIR_SCATTER_UNDECLARED`` code's number; and, per pattern of a joint
+fit, ``PatternResult.air_scatter_chi2_share`` and ``PatternResult.absorption``, the record that
+carries the numbers of the two removed flat-plate codes.  All additive and defaulted to
+``None``, the 0.25 → 0.26 rule: the share is ``None`` for any other background, and all three
+are in a result written before the field.  An older build refuses a result carrying any of the keys.
+
+Also in 0.64 (WP-2005, the generality audit's rulings of 2026-11-22):
+``RefinementResult.low_angle_residual`` and, per pattern of a joint fit,
+``PatternResult.low_angle_residual``, a ``LowAngleResidual`` (``first_reflection``,
+``below``, ``n_channels``, ``chi2_ratio``) in place of the removed ``LOW_ANGLE_UNMODELLED``
+code's number.  Additive and defaulted to ``None``, the 0.25 → 0.26 rule.  An older build
+refuses a result carrying either key.
+
 Also in 0.64 (#2315, the TOPAS and number route of ``MagneticSymmetry``): the
 field set does not change, and the number stays 0.64.  What changes is which
 input is accepted and what is stored.  ``MagneticSymmetry`` given a UNI, BNS
@@ -1347,3 +1401,36 @@ defaulted to ``None``: ``StrainAnalysis.instrument_y_included``, whether the
 widths read include the instrument's Y, and
 ``StrainAnalysis.instrument_y_refined``, whether that Y was refined on this
 pattern.
+
+Also in 0.64 (WP-2018): ``CandidateGroup.delta_bic`` may be ``None``, where the
+predicted χ² is not positive, and was 0 there.  ``ParameterCandidate.delta_bic``
+and ``CandidateGroup.delta_bic_raw_n``, already optional, are ``None`` there too.
+
+Also in 0.64 (WP-2005): ``RefinementResult.roughness_intensity_decrease`` and
+``PatternResult.roughness_intensity_decrease`` are new, ``None`` where the geometry
+declares no roughness.  ``SeriesEntry`` gains ``restraints``, ``absorption``,
+``microstructure``, ``air_scatter_chi2_share``, ``roughness_intensity_decrease`` and
+``low_angle_residual``, each a copy of the pattern's own result field and empty where that is.
+
+Also in 0.64 (WP-2005): ``Identifiability.roughness_absorption`` is new, R² of
+each free roughness parameter on the displacement block and of each
+displacement parameter on the roughness block, ``pattern.<h>.``-scoped on a
+joint fit.  Additive and defaulted to empty, which reads "no roughness free" or
+"stored before the field".  An older build refuses a result carrying the key.
+``ActionKind`` loses ``decrease_background_flexibility``.
+
+Also in 0.64 (the review of #2350): ``PhaseQuantity.cell_mass`` and
+``PhaseQuantity.zmv`` are ``None``, with ``z``, ``molar_mass`` and
+``element_counts``, for a phase that states a cell and no atoms.  They were
+the placeholder carbon's.  An older build refuses a row holding the ``None``.
+
+Also in 0.64 (#1059): ``IndexCaveat`` gains ``position_precision_low``.  An
+older build refuses an ``IndexingResult`` carrying it.
+``CellCandidate.engines_unfinished`` is new, a list of the engines that never
+finished searching the cell's crystal system, defaulted to ``None`` ("not
+recorded").
+
+Also in 0.64 (WP-1990): ``RefinementResult.stages`` is ``None`` on a history step
+the GUI drew again.  It was ``[]``, which says no stage ran.  A fit writes the list
+as before, and ``refine.replay`` still returns ``[]``.  An older build refuses a
+result holding the ``None``.

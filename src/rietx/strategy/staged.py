@@ -39,8 +39,10 @@ from ..schemas.plan import (
     PHASE_SUPPORT_SIGMA,
     SHIFT_OVER_ESD_TOL,
     PlanSpec,
+    TieAxialRatios,
     check_closing_window_tol,
     check_shift_over_esd_tol,
+    check_tie_axial_ratios,
     default_closing_window_tol,
     is_magnetic_width_path,  # noqa: F401  re-exported beside the default it serves
 )
@@ -111,7 +113,7 @@ def _dataclass_attr_hint(cls: type, name: str) -> AttributeError:
     hint = did_you_mean(name, fields)
     if hint:
         msg = f"{plain}; {hint}"
-    elif len(fields) <= 12:
+    elif len(fields) <= 15:
         msg = f"{plain}; its fields are {fields}"
     else:
         msg = plain
@@ -228,9 +230,29 @@ class Stage:
     #: last declared stage and for the closing stage when the plan has one).
     #: The exponential wings and the Gaussian extent are never loosened by it,
     #: and a constant-wavelength pattern or a Gaussian-branch bank ignores it.
-    #: Frozen at stage compile like every other window input.  Last of the
-    #: fields, so a stage built positionally reads as it always did.
+    #: Frozen at stage compile like every other window input.  After the
+    #: fields it was added beside, so a stage built positionally reads as it
+    #: always did.
     lorentz_window_tol: float | None = None
+    #: ``"auto"``: refine the two FCJ axial ratios as **one number**, H/L
+    #: following S/L, from this stage on, where no slit height is declared
+    #: (WP-2012).  Not declared is H/L at 0: a receiving slit of no height
+    #: passes no signal, so 0 is only ever the default (the maintainer's
+    #: ruling of 2026-11-30).  The tie is made only where S/L refines and H/L
+    #: is the plan's to move: a ratio the caller fixed, set to refine (H/L),
+    #: held or tied keeps what the caller said
+    #: (:func:`~rietx.model.forward.axial_tie_fits`).  It then joins the
+    #: refinement's own ties, so later stages, a second fit, ``parameters()``
+    #: and ``untie`` all see it, and ``StageResult.tied`` records the stage
+    #: that made it.  ``False`` leaves the pair as it is.
+    #:
+    #: Tied, the pair is GSAS-II's single ``SH/L``, which its Fortran splits
+    #: into equal halves (``pypowder.for:146`` passes SH/L/2 as both).  Held at
+    #: 0 instead, H/L leaves S/L to carry the whole asymmetry with a different
+    #: shape: S/L comes out near √2 too large, and the zero, the displacement
+    #: and the Lorentzian widths move to cover the rest (#1910).  Last of the
+    #: fields, for the positional rule above.
+    tie_axial_ratios: TieAxialRatios = False
 
     def __post_init__(self) -> None:
         # Refused where the stage is built, so before any compile, history
@@ -244,6 +266,7 @@ class Stage:
                 "solver no evaluation to make; a stage takes at least one "
                 "iteration. To read the model at its current values without "
                 "fitting it, call ref.evaluate(data).")
+        check_tie_axial_ratios(self.tie_axial_ratios)
 
     def __getattr__(self, name: str):
         if name in _PYDANTIC_SURFACE:
@@ -258,7 +281,7 @@ class Stage:
 #: flexible background will each happily absorb, and unlike extinction it has no
 #: |F|²-dependence to distinguish it.  Letting the structure settle first leaves
 #: roughness only its own (θ-only, low-angle-weighted) signature to fit — and
-#: whatever is left over is what the ROUGHNESS_ABSORPTION guard measures.
+#: ``Identifiability.roughness_absorption`` measures the overlap that is left.
 #:
 #: The glob matches only instruments that declared a block, so it is safe in
 #: any plan (same property as the preferred-orientation stage).  The seed lifts
@@ -594,7 +617,9 @@ class RefinementPlan:
         It frees every glob any declared stage freed, in first-seen order,
         and takes the last declared stage's discrete settings (iterations, Le
         Bail cycles, c_w, window slack, its own ``ftol``), so a schedule's end
-        state is what it re-solves.  It seeds nothing: a row back on its floor
+        state is what it re-solves.  A tie of the axial pair needs no carrying
+        over, since the stage that made it left it on the table
+        (``Stage.tie_axial_ratios``).  It seeds nothing: a row back on its floor
         at the answer is where the data put it.  Its window fraction is
         :attr:`closing_window_tol`, which :meth:`stage_window_tols` carries.
         It does **not** take the last stage's ``lorentz_window_tol``: the
@@ -863,9 +888,13 @@ class RefinementPlan:
         Sample transparency stays fixed (free it explicitly for low-absorbing
         samples).
 
-        **H/L stays at its declared value** (WP-2012): the FCJ weight is
+        **The axial pair refines as one number** (WP-2012).  The FCJ weight is
         symmetric under S/L ↔ H/L, so two free ratios have two mirrored
-        minima and a fit reports whichever it reached as two measurements."""
+        minima and a fit reports whichever it reached as two measurements.
+        Where no receiving-slit height is declared (H/L at 0), H/L follows
+        S/L, as GSAS-II's single SH/L does (``Stage.tie_axial_ratios``, the
+        maintainer's ruling of 2026-11-30).  A declared H/L stays at its value
+        and S/L refines alone."""
         return cls(stages=[
             Stage("scale_bkg", ["phases.*.scale", "instrument.background.*"]),
             Stage("zero_disp", ["instrument.zero_shift",
@@ -875,7 +904,8 @@ class RefinementPlan:
             Stage("profile", ["instrument.profile.u", "instrument.profile.v",
                               "instrument.profile.x", "instrument.profile.y"]),
             Stage("lines_axial", ["instrument.source.lines.*.weight",
-                                  "instrument.geometry.axial_sl"]),
+                                  "instrument.geometry.axial_sl"],
+                  tie_axial_ratios="auto"),
             *_ROUGHNESS_STAGE,
         ])
 
@@ -900,11 +930,15 @@ class RefinementPlan:
         whose stages free something else is your own plan and runs as given
         (:func:`~rietx.strategy.calibration.settle_wavelength`).
 
-        **H/L stays at its declared value**, the receiving slit's height over
-        the goniometer radius (WP-2012, the maintainer's ruling of
+        **A declared H/L stays at its value**, the receiving slit's height
+        over the goniometer radius (WP-2012, the maintainer's ruling of
         2026-11-01).  The FCJ weight is symmetric under S/L ↔ H/L, so a
-        pattern cannot tell the two apart; left at 0 it gives a one-ratio
-        model.
+        pattern cannot tell the two apart.  With none declared (H/L at 0),
+        H/L follows S/L and one number refines (``Stage.tie_axial_ratios``, his
+        ruling of 2026-11-30).  That is GSAS-II's model: its single SH/L goes
+        to its FCJ routine as two equal halves (``pypowder.for:146``).  H/L
+        held at 0 is not: it puts S/L near √2 too large, and the zero, the
+        displacement and the Lorentzian widths move to cover the rest.
 
         **No roughness stage here, deliberately.**  A certified line-profile
         standard is a carefully prepared specimen, and this plan's job is to
@@ -931,7 +965,8 @@ class RefinementPlan:
             Stage("profile", ["instrument.profile.u", "instrument.profile.v",
                               "instrument.profile.x", "instrument.profile.y"]),
             Stage("lines_axial", ["instrument.source.lines.*.weight",
-                                  "instrument.geometry.axial_sl"]),
+                                  "instrument.geometry.axial_sl"],
+                  tie_axial_ratios="auto"),
             Stage("biso", list(_DISPLACEMENT_GLOBS)),
         ])
 
@@ -1387,8 +1422,9 @@ PLAN_INFO: dict[str, PlanInfo] = {
             "Bragg-Brentano flat-plate order. The specimen displacement joins "
             "the zero shift. The transparency stays fixed. The axial "
             "(Finger-Cox-Jephcoat) ratio S/L refines with the emission-line "
-            "weights. H/L stays at the value you set, because swapping the two "
-            "ratios leaves the pattern unchanged."),
+            "weights. Swapping S/L and H/L leaves the pattern unchanged, so "
+            "only one number refines. Where H/L is 0 it follows S/L. An H/L "
+            "you set stays at its value."),
         modes=("rietveld",),
         when_to_use=(
             "A lab pattern where something outside the fit pins the zero shift "
@@ -1410,10 +1446,11 @@ PLAN_INFO: dict[str, PlanInfo] = {
             "`Structure.from_standard` does. With a typed wavelength it "
             "refines that too, against the fixed cell. A tube's wavelength "
             "stays put. So does one beside a cell you left unfixed, and the "
-            "result says so. Of the two axial ratios only S/L refines. Set H/L to the "
-            "receiving slit's height over the goniometer radius first, because "
-            "swapping the two ratios leaves the pattern unchanged. It ends with "
-            "the closing stage, because every later fit inherits the "
+            "result says so. Swapping the axial ratios S/L and H/L leaves the "
+            "pattern unchanged, so only one number refines. If you know the "
+            "receiving slit's height, set H/L to it over the goniometer radius "
+            "first, and S/L refines alone. Where H/L is 0 it follows S/L. It ends "
+            "with the closing stage, because every later fit inherits the "
             "calibration's error."),
         modes=("rietveld", "pawley"),
         when_to_use=(
@@ -1853,6 +1890,17 @@ class GuardFinding:
                    detail=f" (ρ={cos:+.3f}{gap})", limit=limit)
 
     @classmethod
+    def constraint_active(cls, label: str, paths: tuple[str, ...]
+                          ) -> "GuardFinding":
+        """The free columns an inequality block's rows hold at the answer
+        (:func:`row_findings`, WP-2018 Q4).  ``label`` is the block's
+        (``"instrument.profile (phases.0)"`` for the Γ_G² floor).  It sits in
+        ``GuardReport.at_bounds`` beside the box's findings, so ``at_bound``
+        reads it, and its code is ``CONSTRAINT_ACTIVE``, the diagnostic that
+        reports the block and whose message names these paths."""
+        return cls("CONSTRAINT_ACTIVE", tuple(paths), None, label)
+
+    @classmethod
     def tied_at_bound(cls, path: str, gap_over_esd: float, *,
                       limit: tuple[str, float]) -> "GuardFinding":
         """A tied value held on its own limit by the row the LM step keeps
@@ -1864,16 +1912,6 @@ class GuardFinding:
                    detail=(f" (a tied value, held there inside the step, "
                            f"{gap_over_esd:.1e} esd from the limit)"),
                    limit=limit)
-
-    @classmethod
-    def background_absorption(cls, path: str, r2: float) -> "GuardFinding":
-        return cls("BACKGROUND_ABSORPTION", (path,), float(r2),
-                   f"{path} (R²={r2:.2f})")
-
-    @classmethod
-    def roughness_absorption(cls, path: str, r2: float) -> "GuardFinding":
-        return cls("ROUGHNESS_ABSORPTION", (path,), float(r2),
-                   f"{path} (R²={r2:.2f})")
 
     @classmethod
     def nonpositive_adp(cls, site: str, min_eigenvalue: float) -> "GuardFinding":
@@ -2014,18 +2052,15 @@ class GuardReport:
     ``nonpositive_texture`` is written by :func:`check_texture_positive`
     (WP-1960).
 
-    ``measured_background_absorption`` is the one field that is **not**
-    findings, and it is here rather than beside them so that the number a
-    report quotes and the bit a guard fires on come from one measurement
-    (WP-1055).  It carries every screened (path, R²) pair the block projection
-    produced — the guard keeps those over
-    :data:`BACKGROUND_ABSORPTION_GUARD` as ``background_correlations``, and
-    :class:`~rietx.schemas.results.Identifiability` carries all of them onto
-    the result, because a fired/not-fired bit is a verdict and 0.46-vs-0.08 is
-    evidence.
+    The ``measured_*`` fields are **not** findings.
+    ``measured_background_absorption`` carries every screened (path, R²) pair
+    the block projection produced (WP-1055), and
+    :class:`~rietx.schemas.results.Identifiability` carries them onto the
+    result.  No threshold reads them: a code that did fired on 1 of 18 public
+    fits and stayed silent on two backgrounds far too flexible (WP-2005).
 
-    The three ``measured_*`` fields after it (WP-1056) are the same
-    discipline for the parameter-space evidence: ``measured_top_correlations``
+    The three last ``measured_*`` fields (WP-1056) are the parameter-space
+    evidence: ``measured_top_correlations``
     is read from the same matrix in the same call as ``high_correlations``,
     ``measured_soft_modes`` from the same final Jacobian, and
     ``measured_exchangeability`` from one extra evaluate-only Jacobian at the
@@ -2037,10 +2072,6 @@ class GuardReport:
 
     high_correlations: list[GuardFinding] = field(default_factory=list)
     at_bounds: list[GuardFinding] = field(default_factory=list)
-    # structural parameters the background block could largely reproduce —
-    # the background-eats-the-structure failure mode, measured as a multiple
-    # correlation R² rather than a pairwise ρ (see check_guards)
-    background_correlations: list[GuardFinding] = field(default_factory=list)
     # anisotropic displacement tensors that are no longer ellipsoids
     nonpositive_adps: list[GuardFinding] = field(default_factory=list)
     # phases whose Stephens strain coefficients have left the physical cone
@@ -2072,24 +2103,23 @@ class GuardReport:
     # parameters sharing a direction the covariance solve discards (WP-1535):
     # a combination of columns, which no pairwise ρ reaches
     discarded_directions: list[GuardFinding] = field(default_factory=list)
-    # two-way surface-roughness degeneracy (WP-0502): either roughness is not
-    # identifiable from this data, or a displacement parameter is now hiding
-    # in it.  Same block-R² statistic as background_correlations.
-    roughness_correlations: list[GuardFinding] = field(default_factory=list)
     # declared background peaks that are no longer describing a *broad* feature
     # — a fitted width approaching the instrumental resolution is a reflection
     # being eaten, not diffuse scattering (see check_hump_width)
     narrow_humps: list[GuardFinding] = field(default_factory=list)
-    # not findings: the full screened (path, R²) table the background guard
-    # decided from — see the class docstring
+    # not findings: R² of each structural column on the background block's
+    # span, a multiple correlation rather than a pairwise ρ (class docstring)
     measured_background_absorption: dict[str, float] = field(default_factory=dict)
     #: R^2 of each structural column on the span of the **declared sharp
     #: peaks** (WP-1103) — the same statistic as the field above, asked of
-    #: the seam's other member.  Reported, never thresholded: nothing has
-    #: measured what separates a healthy declared peak from a parasitic one,
-    #: and the 0.25 above was measured for background blocks.  Empty when no
+    #: the seam's other member.  Reported, never thresholded.  Empty when no
     #: peak component is declared or freed.
     measured_extra_peak_absorption: dict[str, float] = field(default_factory=dict)
+    #: R² between surface roughness and the displacement parameters, both ways
+    #: (WP-0502).  Reported, never thresholded (WP-2005): at 0.9 a code fired
+    #: as often on fits that recovered the roughness as on fits that could
+    #: not, and the esd told the two apart.  Empty with no roughness free.
+    measured_roughness_absorption: dict[str, float] = field(default_factory=dict)
     # not findings either (WP-1056): the parameter-space evidence, as
     # schemas.results rows — CorrelationPair / SoftMode / ExchangeRow
     measured_top_correlations: list = field(default_factory=list)
@@ -2098,8 +2128,7 @@ class GuardReport:
 
     def findings(self) -> list[GuardFinding]:
         """Every finding, in the order the diagnostics are emitted in
-        (``refine._guard_diagnostics``): narrow peaks come *before* the
-        background/roughness absorption findings, matching that loop order.
+        (``refine._guard_diagnostics``).
 
         **Every** ``list[GuardFinding]`` field reaches this list, which
         ``tests/test_capabilities.py`` holds true by ``dataclasses.fields``
@@ -2112,32 +2141,7 @@ class GuardReport:
                 *self.nonpositive_peak_width, *self.unsupported_resolution,
                 *self.flat_directions, *self.discarded_directions,
                 *self.large_biso, *self.negative_biso,
-                *self.nonpositive_resolution, *self.narrow_humps,
-                *self.background_correlations, *self.roughness_correlations]
-
-
-#: R² beyond which the background block is reported as able to imitate a
-#: structural parameter (see ``optimize.statistics.background_absorption``).
-#: Measured separation: sane backgrounds (Chebyshev-6, the default 8°-knot
-#: penalized spline) sit at 0.01-0.03 even against broad peaks, while a
-#: 1°-knot unpenalized spline reaches 0.46.
-BACKGROUND_ABSORPTION_GUARD = 0.25
-
-#: R² beyond which surface roughness and the displacement parameters are
-#: reported as mutually substitutable (see
-#: ``optimize.statistics.roughness_absorption``, which projects out the scale
-#: and background first — without that every number saturates near 0.96).
-#: Measured on a synthetic large-cell lab pattern, varying only the low-angle
-#: cutoff: R²(Suortti b) = 0.06 with the fit reaching 7° 2θ (20 reflections
-#: below 40°), 0.62 from 15°, then 0.91 / 0.93 / 0.95 from 20° / 30° / 45° —
-#: the crossing happens exactly as the low-angle reflections that give the
-#: depression its lever arm drop out of range.  0.9 sits in that gap.
-#:
-#: Deliberately looser than BACKGROUND_ABSORPTION_GUARD: a background imitating
-#: a peak is always pathological, whereas roughness genuinely *is* a Q-dependent
-#: intensity trend, so partial overlap with the ADPs is expected physics and
-#: only near-total overlap is a finding.
-ROUGHNESS_ABSORPTION_GUARD = 0.9
+                *self.nonpositive_resolution, *self.narrow_humps]
 
 
 #: The multiple of the **instrumental** FWHM at its own position below which a
@@ -2583,6 +2587,17 @@ GAUSSIAN_RESOLUTION_PATHS = ("instrument.profile.u", "instrument.profile.v",
                              "instrument.profile.w")
 
 
+#: The share of fitted points at which the pattern is "predominantly
+#: Lorentzian" for :func:`check_resolution_supported`: more than this fraction
+#: of the points have Γ_L > Γ_G.  McCusker et al. (1999) print no number, so
+#: the half (a majority) is rietx's reading of "predominantly"; the maintainer
+#: approved it at tier 3 on 2026-12-12.  The named alternative is the
+#: pseudo-Voigt fraction η > 0.5, which would warn on 4 of the 8 ``rietx
+#: compare`` reference fits instead of 1, NAC among them, where U, V and W come
+#: out physical.  *(Chosen: WP-2005, 2026-12-12 — the majority reading.)*
+RESOLUTION_LORENTZIAN_MAJORITY = 0.5
+
+
 def check_resolution_supported(table, model) -> list[GuardFinding]:
     """U, V, W refined on a pattern whose peaks are predominantly Lorentzian.
 
@@ -2603,8 +2618,10 @@ def check_resolution_supported(table, model) -> list[GuardFinding]:
     What the paper makes testable is *character*, and "predominantly" is a
     comparison rather than a constant: the pattern is predominantly Lorentzian
     where Γ_L exceeds Γ_G, and predominantly so where that holds at more than
-    half the fitted points.  No free constant enters, which is why this guard
-    has no tunable of its own.
+    half the fitted points.  One constant enters, the half
+    (:data:`RESOLUTION_LORENTZIAN_MAJORITY`): the paper prints no number, so
+    "predominantly" read as a majority of the points is rietx's own reading,
+    approved at tier 3 on 2026-12-12.
 
     Fires only on terms this table can actually **move**.  Held at a measured
     instrumental profile they are exactly what the paper prescribes, so
@@ -2650,7 +2667,7 @@ def check_resolution_supported(table, model) -> list[GuardFinding]:
         return []
 
     lorentzian = lo > g
-    if lorentzian.sum() * 2 <= tt.size:      # not predominantly, so no claim
+    if lorentzian.sum() <= RESOLUTION_LORENTZIAN_MAJORITY * tt.size:  # not predominantly, so no claim
         return []
     share = float(np.median(g / (g + lo))) if np.all(g + lo > 0.0) else 0.0
     return [GuardFinding.unsupported_resolution(
@@ -2994,6 +3011,28 @@ def _exact_active_bounds(outcome):
     return active
 
 
+def solved_bounds(outcome, bounds):
+    """The box ``outcome``'s solve held, where it recorded one, else ``bounds``.
+
+    ``bounds`` is the table's own ``bounds()`` now.  The two differ where a
+    limit is anchored at a value the commit has since moved: the default cell
+    window, re-centred on the answer, reads the answer as interior although
+    the solver stopped on the window's edge (WP-2018 C3a, Q13).  So the bound
+    test reads the limits the solver used (:attr:`~rietx.optimize.
+    least_squares.LSQOutcome.bounds`), and the table's only on a column a
+    chart change moved, which the record marks ``nan``, or where no solve
+    recorded a box.
+    """
+    import numpy as np
+
+    used = getattr(outcome, "bounds", None)
+    lo, hi = (np.asarray(b, dtype=np.float64) for b in bounds)
+    if used is None or len(used[0]) != len(lo):
+        return lo, hi
+    ulo, uhi = (np.asarray(b, dtype=np.float64) for b in used)
+    return (np.where(np.isnan(ulo), lo, ulo), np.where(np.isnan(uhi), hi, uhi))
+
+
 def bound_findings(bounds, free: list[str], theta, *,
                    cos=None, esd=None, active=None) -> list[GuardFinding]:
     """Free paths whose bound **carried load** — the one place this happens.
@@ -3137,6 +3176,39 @@ def bound_findings(bounds, free: list[str], theta, *,
         # outward would be *lowering* θ, i.e. g > 0; −1 at an upper one
         if sign * c > 0.0 and abs(c) >= BOUND_HIT_COS_MIN:
             out.append(GuardFinding.at_bound(path, c, scaled, limit=which))
+    return out
+
+
+def row_findings(outcome, free: list[str]) -> list[GuardFinding]:
+    """The inequality rows that hold the answer, one finding per block, as
+    :func:`bound_findings` takes the box (WP-2018 Q4).
+
+    WP-1929 keeps a row on its bound in the matrix and flags it
+    ``at_bound``.  A Γ_G² row is that bound on a combination of columns:
+    where the data ask for no Gaussian width at a reflection, the row holds
+    U, V, W and the phase's Gaussian terms together, and before this they
+    read ``at_bound`` False beside free-fit esds, with the only record a
+    ``CONSTRAINT_ACTIVE`` naming no path.  So every free column a holding
+    row reaches is reported, read off the driver's own test
+    (:attr:`~rietx.optimize.least_squares.LSQOutcome.active_rows`: on the
+    face, positive multiplier) where its box set is exact
+    (:func:`_exact_active_bounds`), and nowhere else.
+
+    A tied entry's own bound rows are left out: :func:`tied_bound_findings`
+    reports the tied value, which is the row's meaning, and its source
+    columns are not the thing held.
+    """
+    rows = getattr(outcome, "active_rows", None)
+    if not rows or _exact_active_bounds(outcome) is None:
+        return []
+    out: list[GuardFinding] = []
+    for label in sorted(rows):
+        if pressed_tied_paths({label: 1}):
+            continue
+        mask = rows[label]
+        paths = tuple(p for p, m in zip(free, mask, strict=False) if m)
+        if paths:
+            out.append(GuardFinding.constraint_active(label, paths))
     return out
 
 
@@ -3299,16 +3371,20 @@ def _correlation_findings(corr, free: list[str], threshold: float
     return high, flat
 
 
-def check_guards(table, outcome, threshold: float,
-                 background_threshold: float = BACKGROUND_ABSORPTION_GUARD,
-                 roughness_threshold: float = ROUGHNESS_ABSORPTION_GUARD,
-                 model=None, scan_exchangeability: bool = False) -> GuardReport:
-    """Correlation, bound, background/roughness-absorption, ADP-, strain- and
-    resolution-shape guards.
+def measure_screens(report: GuardReport, table, outcome, model=None, *,
+                    scan_exchangeability: bool = False, absent: Sequence[str] = ()):
+    """Fill ``report``'s ``measured_*`` fields and return the correlation they read.
 
-    ``scan_exchangeability`` additionally runs the WP-1056 held-parameter
-    scan (one extra evaluate-only Jacobian), which only the answer-producing
-    stage should pay for — ``_run_stage`` passes ``stage_index == n_stages``.
+    The one writer of those fields: :func:`check_guards` calls it on a solve's
+    outcome, and a history step on its Jacobian taken again (WP-1990).  The
+    matrix returned is the resolved one the guards threshold, ``None`` where
+    there is none.
+
+    ``absent`` names free columns the caller cannot vouch for.  An R² of one,
+    or on a block that holds one, is left out, by the rule
+    :func:`~rietx.optimize.statistics.block_projection_r2` has for a ``nan``
+    column.  The worst pairs, the soft modes and the exchange scan rank or
+    span every column, so any absent column leaves all three empty.
     """
     import numpy as np
 
@@ -3319,19 +3395,12 @@ def check_guards(table, outcome, threshold: float,
         roughness_absorption,
     )
 
-    report = GuardReport()
-    report.nonpositive_adps = check_adp_positive_definite(table)
-    report.nonpositive_strain = check_stephens_positive(table, model)
-    report.nonpositive_texture = check_texture_positive(table, model)
-    report.nonpositive_peak_width = check_peak_width_positive(table, model)
-    report.nonpositive_resolution = check_resolution_positive(table, model)
-    report.large_biso = check_biso_plausible(table, model)
-    report.negative_biso = check_biso_negative(table, model)
-    report.unsupported_resolution = check_resolution_supported(table, model)
-    report.narrow_humps = check_hump_width(table, model)
     free = table.free_paths
-
-    if outcome.correlation is not None and len(free) > 1:
+    if len(free) < 2:
+        return None
+    gone = [i for i, p in enumerate(free) if p in absent]
+    corr = None
+    if outcome.correlation is not None:
         corr = np.asarray(outcome.correlation)
         if outcome.jac is not None and not outcome.n_aux:
             # a ρ against a direction the Jacobian cannot resolve is rounding
@@ -3348,22 +3417,28 @@ def check_guards(table, outcome, threshold: float,
                 # ``soft_modes``' rule below: the stage already said so
                 if getattr(outcome, "covariance_error", None) is None:
                     raise
-        report.high_correlations, report.flat_directions = (
-            _correlation_findings(corr, free, threshold))
-        # measured once (WP-1056): the same matrix the loop above thresholds
-        report.measured_top_correlations = top_correlations(corr, free)
+        # measured once (WP-1056): the same matrix the guards threshold
+        if not gone:
+            report.measured_top_correlations = top_correlations(corr, free)
 
-    if outcome.jac is not None and len(free) > 1:
-        # measured once: the screened table travels to the result (WP-1055)
-        # and the threshold decides only which rows become findings
+    if outcome.jac is not None:
+        jac = outcome.jac
+        if gone:
+            jac = np.array(jac, dtype=np.float64)
+            jac[:, gone] = np.nan
+        # the screened table travels to the result whole (WP-1055)
         peak_prefixes = (model.peak_component_prefixes() if model is not None
                          else frozenset())
         report.measured_background_absorption = background_absorption(
-            outcome.jac, free, peak_prefixes)
+            jac, free, peak_prefixes)
         report.measured_extra_peak_absorption = extra_peak_absorption(
-            outcome.jac, free, peak_prefixes)
+            jac, free, peak_prefixes)
+        report.measured_roughness_absorption = roughness_absorption(
+            jac, free, peak_prefixes)
+        if gone:
+            return corr
         try:
-            report.measured_soft_modes = soft_modes(outcome.jac, free)
+            report.measured_soft_modes = soft_modes(jac, free)
         except np.linalg.LinAlgError:
             # the unit-column Gram is the matrix the esd computation already
             # failed to eigensolve (WP-1333, issue #225): the stage has said so
@@ -3374,6 +3449,39 @@ def check_guards(table, outcome, threshold: float,
                 raise
         if scan_exchangeability and model is not None:
             report.measured_exchangeability = exchangeability_scan(model, table)
+    return corr
+
+
+def check_guards(table, outcome, threshold: float,
+                 model=None, scan_exchangeability: bool = False) -> GuardReport:
+    """Correlation, bound, ADP-, strain- and
+    resolution-shape guards.
+
+    ``scan_exchangeability`` additionally runs the WP-1056 held-parameter
+    scan (one extra evaluate-only Jacobian), which only the answer-producing
+    stage should pay for — ``_run_stage`` passes ``stage_index == n_stages``.
+    """
+    import numpy as np
+
+    report = GuardReport()
+    report.nonpositive_adps = check_adp_positive_definite(table)
+    report.nonpositive_strain = check_stephens_positive(table, model)
+    report.nonpositive_texture = check_texture_positive(table, model)
+    report.nonpositive_peak_width = check_peak_width_positive(table, model)
+    report.nonpositive_resolution = check_resolution_positive(table, model)
+    report.large_biso = check_biso_plausible(table, model)
+    report.negative_biso = check_biso_negative(table, model)
+    report.unsupported_resolution = check_resolution_supported(table, model)
+    report.narrow_humps = check_hump_width(table, model)
+    free = table.free_paths
+
+    corr = measure_screens(report, table, outcome, model,
+                           scan_exchangeability=scan_exchangeability)
+    if corr is not None:
+        report.high_correlations, report.flat_directions = (
+            _correlation_findings(corr, free, threshold))
+
+    if outcome.jac is not None and len(free) > 1:
         try:
             # no esds, nothing to qualify.  The matrix is the one the
             # covariance cut: a moment angle the stationary test left out
@@ -3386,23 +3494,16 @@ def check_guards(table, outcome, threshold: float,
             # ``soft_modes``' rule above: the stage already said so
             if getattr(outcome, "covariance_error", None) is None:
                 raise
-        for path, r2 in sorted(report.measured_background_absorption.items(),
-                               key=lambda kv: -kv[1]):
-            if r2 > background_threshold:
-                report.background_correlations.append(
-                    GuardFinding.background_absorption(path, r2))
-        for path, r2 in sorted(roughness_absorption(
-                outcome.jac, free, peak_prefixes).items(),
-                               key=lambda kv: -kv[1]):
-            if r2 > roughness_threshold:
-                report.roughness_correlations.append(
-                    GuardFinding.roughness_absorption(path, r2))
 
     report.at_bounds = bound_findings(
-        table.bounds(), free, outcome.theta,
+        solved_bounds(outcome, table.bounds()), free, outcome.theta,
         cos=getattr(outcome, "residual_cosine", None),
         esd=getattr(outcome, "stderr_internal", None),
         active=_exact_active_bounds(outcome))
+    # the rows an LM inequality block holds at the answer, taken as the box
+    # is (WP-2018 Q4): ``at_bound`` projects them, ``CONSTRAINT_ACTIVE`` names
+    # them, and ``refine._guard_diagnostics`` leaves them to that finding
+    report.at_bounds += row_findings(outcome, free)
     # a tied value the LM step held on its own limit (WP-1325): the esds are
     # built only when a tied bound row pressed, which a default table never has
     pressed = pressed_tied_paths(getattr(outcome, "truncated_by", None))

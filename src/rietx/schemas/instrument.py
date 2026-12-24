@@ -206,9 +206,9 @@ class Harmonic(_InheritsDeclaredDefaults):
     # **No ceiling** (WP-2002, the B9 ruling of 2026-10-19).  The 0.5 it
     # carried before 1.10 was a chosen limit on a quantity that stays physical:
     # a weight is an intensity ratio, and only below 0 is it not one.  A large
-    # value is still the finding the old ceiling was meant to make, and
-    # ``HARMONIC_FRACTION`` says so at ``warning`` past
-    # :data:`~rietx.refine.HARMONIC_IMPLAUSIBLE_FRAC`.
+    # value is still the finding the old ceiling was meant to make, and the
+    # refined weight with its esd is what says so (WP-2005 removed the 15 %
+    # warning that restated it).
     weight: Parameter = Field(
         default_factory=lambda: Parameter(
             value=HARMONIC_WEIGHT_SEED, min=0.0, max=math.inf, unit=None)
@@ -246,8 +246,8 @@ def check_harmonics(harmonics: list[Harmonic], *, kind: str,
             f"Declare the lambda/{harmonics[0].order} component as a plain "
             f"EmissionLine in source.lines: a line that far from line 0 gets "
             f"its own f', f'' and so its own |F|^2. That forgoes the order "
-            f"declaration and so the HARMONIC_FRACTION diagnostic, which is "
-            f"the whole difference")
+            f"declaration, so the line's wavelength is not tied to the "
+            f"fundamental's")
     seen: set[int] = set()
     for h in harmonics:
         if h.order in seen:
@@ -1022,9 +1022,9 @@ class RoughnessSuortti(_InheritsDeclaredDefaults):
     peak moves out as sinθ_min grows.  Past b ≈ 3 the correction is effectively
     dead and its gradient is flat, so an optimiser that wanders there stalls.
     Two things guard this: the staged plan seeds ``b`` near the sensitive
-    region rather than at its floor of 0, and the ``ROUGHNESS_UNCONSTRAINED``
-    diagnostic fires on *either* dead branch by measuring the modelled
-    depression over the fitted window instead of looking at ``b`` itself.
+    region rather than at its floor of 0, and
+    ``RefinementResult.roughness_intensity_decrease`` reads near zero on *either* dead
+    branch, since it is the modelled decrease and not ``b`` itself.
     ``max = 5`` bounds the excursion without pretending the bound is physics.
 
     Two properties the rest of the code relies on:
@@ -1177,8 +1177,8 @@ class Geometry(_InheritsDeclaredDefaults):
     1994, J. Appl. Cryst. 27, 892): ``axial_sl`` and ``axial_hl`` are the
     FCJ S/L and H/L ratios — sample and receiving-slit axial half-lengths
     over the goniometer radius.  Both zero → symmetric profile (FCJ off).
-    S/L and H/L enter the aberration nearly symmetrically and are strongly
-    correlated; refining only one (or tying them equal) is common practice.
+    Swapping S/L and H/L gives the same profile, so no pattern can say which
+    is which.  Refine one, with H/L held at the slit's value or tied to S/L.
 
     ``surface_roughness`` is an **opt-in** block (default ``None``) carrying the
     third Bragg-Brentano sample aberration: unlike displacement and
@@ -1267,7 +1267,14 @@ class Geometry(_InheritsDeclaredDefaults):
     #: same two ``FLAT_DIRECTION`` findings naming the cell and an offset
     #: (``tests/test_capillary_displacement.py``).  The bound acted as a
     #: prior that the mount is aligned, true on 11-BM and so nearer the
-    #: reference there, without narrowing the esd.  A prior about the mount
+    #: reference there, without narrowing the esd.  On three laboratory flat
+    #: plates (FAP, SRM 660c, SRM 1976a; WP-2017 group I) with the zero freed
+    #: beside the displacement, the old bounds never bound (|zero| ≤ 0.34°,
+    #: |displacement| ≤ 0.69 mm) and the fits agreed to 5e-6 esd either way;
+    #: the cell walked 48-1000 ppm from the zero-held fit, within three of its
+    #: reported esds (the NAC test's bar) on SRM 1976a and on FAP over 15-71°,
+    #: past it on FAP's full range (4.5), SRM 660c's (3.6) and SRM 660c over
+    #: 20-85° (6.6, 1000 ppm).  A prior about the mount
     #: is the caller's: the bounds had one family behind them and a named
     #: dissenter (a recessed holder), and neither GSAS-II nor FullProf sets
     #: one.  A caller who knows the mount states a bound; ``BOUND_HIT``

@@ -164,9 +164,9 @@ width would have to be wrong for one technique or the other.
 
 rietx therefore reports rather than bounds. A fit that frees $U$, $V$ or $W$ on
 a pattern where $\Gamma_L$ exceeds $\Gamma_G$ at more than half the fitted
-points gets a `RESOLUTION_UNCONSTRAINED` diagnostic. "Predominantly" is a
-comparison between two computed widths, so no calibrated constant enters. The
-workflow that implements the paper's remedy is in Part 1: calibrate on a
+points gets a `RESOLUTION_UNCONSTRAINED` diagnostic. The paper prints no number
+for "predominantly". Reading it as a majority of the points is rietx's own choice.
+The workflow that implements the paper's remedy is in Part 1: calibrate on a
 standard with its certified cell held fixed, save the profile, and load it
 before the sample fit.
 
@@ -206,11 +206,8 @@ different bounds out of it, and no calibrated constant enters.
 ```{warning}
 This bounds the numerics and not the strain. It sits two orders of magnitude
 above anything a specimen produces (≈ 83 deg on a 10–80° scan), so it makes no
-judgement about whether a width is believable. That judgement is the
-`STRAIN_UNUSUALLY_LARGE` diagnostic, which fires above
-{{ STRAIN_FLAG_WIDTH }} deg, the top of a corpus of 606 solved refinements, and
-bounds nothing. Nanocrystalline and heavily defective specimens refine into that
-tail legitimately. Treat a flag there as a number to check.
+judgement about whether a width is believable. That judgement is yours.
+`RefinementResult.microstructure` gives the Δd/d each strain term implies.
 ```
 
 The bound is applied at the optimiser interface for one stage, and never on the
@@ -289,10 +286,9 @@ beside this bound until 1.10. It was removed because a small crystallite is
 still a physical quantity, and a limit on one is yours to state with a finite
 `Parameter.max`. Below about 2 nm a crystallite is a few unit cells, and
 broadened Bragg peaks may not describe its pattern. The Debye scattering
-equation does. The `SIZE_UNUSUALLY_SMALL` diagnostic fires below
-{{ SIZE_FLAG_SIZE_NM }} nm, says so, and bounds nothing. TOPAS's `CS_L` macro
-limits size to 0.3-10 000 nm, and GSAS-II clamps it to 0.001-10 µm after each
-refinement. FullProf sets no limit.
+equation does. `RefinementResult.microstructure` gives the size each width
+implies. TOPAS's `CS_L` macro limits size to 0.3-10 000 nm, and GSAS-II clamps
+it to 0.001-10 µm after each refinement. FullProf sets no limit.
 ```
 
 The bound behaves as the {ref}`strain cap <sec-strain-cap>` does. It is armed only on a term that
@@ -620,7 +616,14 @@ W(\xi) \;=\; \operatorname{clip}\bigl(s + h - \xi,\; 0,\; 2\min(s, h)\bigr),
 {source}`rietx.model.profiles.fcj`
 
 $W$ is unchanged when $s$ and $h$ swap values, so no pattern can tell the two
-ratios apart. The lab plans refine $s$ and hold $h$ at the value you set.
+ratios apart. The lab plans refine $s$ and hold $h$ at the value you set. Where
+$h$ is 0, no slit height is declared, and they refine one number with $h = s$.
+{eq}`prof-fcj-weight` is then a triangle over $[0, 2s]$, the shape GSAS-II draws
+from its single `SH/L`. Holding $h$ at 0 instead leaves a uniform weight over
+$[0, s]$. Its second moment matches the triangle's at $\sqrt{2}$ times the tied
+$s$, so S/L refines about that much too large.
+
+{source}`rietx.model.forward.axial_tie_fits`
 
 As a density in $2\varphi$, the aberration diverges like
 $1/\sqrt{2\theta - 2\varphi}$ at the Bragg position. Naive sampling fails on

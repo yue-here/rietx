@@ -453,6 +453,15 @@ def test_sample2_brucite_march_dollase():
     # H Biso was held at its starting value, not driven to a bound
     assert ref.fitted_structure.phases[3].atoms[2].biso.value == pytest.approx(2.5)
 
+    # each fitted step's covariance computed again at its stored values gives
+    # this fit's derived esds back (WP-1990): four correlated scales
+    from tests.test_step_covariance import _derived, _same, _same_screens
+
+    ref.checkout(ref._head_id)
+    ref._recompute_answer(rx.read_pattern(DATA / "cpd-2.prn"))
+    _same(_derived(ref.result_), _derived(result))
+    _same_screens(ref.result_, result)
+
 
 @pytest.mark.slow
 @pytest.mark.parametrize("order", [4, 6])

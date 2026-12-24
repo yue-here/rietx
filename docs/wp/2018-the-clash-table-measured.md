@@ -1,6 +1,6 @@
 # WP-2018 — The clash table: actions that read or move the same parameter, measured both ways
 
-Milestone: generality · Status: 🔄 2026-12-22 — the corundum seed row restated after a red nightly (PR #2459); follow-ups #2264 (`b6db23ca5`) and #2273 (`c371c4774`) merged: owed groups (4) text and one test, (5) the March-Dollase floor and the ΔBIC half of (6) (Q14) are on `main`; of PRs #2268-#2271, which carry groups (1), (2), (3) and the Q6 half of (6), #2270 and #2271 are merged and #2268 and #2269 open; every live pair has a verdict, C35 and the ramp halves of C3 and C18 included, and `compare_freed` and the rigid-body check charge a held column (PR #2523); the WP is complete but for #2268 and #2269, and Mike's answer on the distortion block test (#1075)
+Milestone: generality · Status: 🔄 2026-12-24 — the corundum seed row restated after a red nightly (PR #2459); follow-ups #2264 (`b6db23ca5`) and #2273 (`c371c4774`) merged: owed groups (4) text and one test, (5) the March-Dollase floor and the ΔBIC half of (6) (Q14) are on `main`; PRs #2268-#2271, which carry groups (1), (2), (3) and the Q6 half of (6), are merged; every live pair has a verdict, C35 and the ramp halves of C3 and C18 included, and `compare_freed` and the rigid-body check charge a held column (PR #2523); the WP is complete but for the bound beside an active row (#2507) and Mike's answer on the distortion block test (#1075)
 Track: The audits
 Depends on: —
 Priority: P3 2026-10-20 — split from WP-2002 by the maintainer; 38 candidate pairs found and none measured, and one past clash (WP-1320) changed a design
@@ -33,7 +33,7 @@ measuring, and drop a pair one of these changes dissolved, saying why.
 
 ### Inherited
 
-- **2026-12-23, from the issue triage (#2507, found reviewing this WP's open PR #2268): a bound that
+- **2026-12-23, from the issue triage (#2507, found reviewing this WP's PR #2268): a bound that
   holds the answer beside an active inequality row is not reported.** Three species share a site
   with occupancies tied to sum to one, and the data hold only one. The free species that ends on 0
   reads `at_bound=True` with `FLOOR_HIT` when Co is the tied one, and `at_bound=False` with no
@@ -60,7 +60,7 @@ measuring, and drop a pair one of these changes dissolved, saying why.
   unique. Yue had said that day "resolve anything you're sure of, and bring any real decisions to me
   as full briefs". *Grounds:* WP-1434's rule stands, that the test asks whether the limit carried
   load. The reporter's (a) would amend that rule, and (b) answers its question correctly. *To
-  build, after PR #2268, which edits `bound_findings`:* solve the bounds' and the rows'
+  build, now that PR #2268 is merged, which edits `bound_findings`:* solve the bounds' and the rows'
   multipliers together and read the bound's own. Report `at_bound=None` where more limits meet than
   there are columns. `profile_interval` takes the side from the finding's limit, since the sign of
   the residual cosine can point the other way. Issue #2507 stays open until it is built.
@@ -71,7 +71,9 @@ measuring, and drop a pair one of these changes dissolved, saying why.
   the shift lead):* it goes in as built. *Grounds:* a parameter the fuller model states is part of
   that model even where the data could not move it, no threshold moves, and only a caller who asks
   for the check meets it. A blind check picked the same, as a lean. *The alternative:* count only what
-  the solver moved, as `main` did. *Next:* demote the warning `RIGID_BODY_MISFIT` to a field.
+  the solver moved, as `main` did.
+  *Next, built 2026-12-23:* the warning `RIGID_BODY_MISFIT` is gone, with its two thresholds and
+  `BodyMisfitRow.fires`. The row's numbers are what a caller reads.
 
 - **From WP-2002 (2026-10-21, 5th session, PR #1085).** The closing stage meets every per-stage action, measured by WP-2002's test lanes. `AIR_SCATTER_UNDECLARED` scores lower under it only because its fixture is drawn at the 2 % windows (redrawn at 1e-3, every claim holds). The stopped-early `BOUND_HIT` case and the interval's short-of-minimum case no longer occur, since the closing stage carries the fit to its minimum. `HOLD_BLOCKED_PLAN`, `STAGE_PATH_UNKNOWN` and `HIGH_CORRELATION` name the closing stage. A per-stage finding repeated on the same paths is now reported once, the latest (`refine._run_plan`). Under TRF the closing stage stops CPD brucite where one S_HKL esd collapses (t = -268), LM unaffected.
 - **From WP-2002 (2026-10-21, PR #1085).** C20 measured: the Suortti roughness seed, 0.3 against 0, leaves Biso, the scale and b within 2.7e-3 of an esd on five lab patterns from three laboratories (`tests/test_seed_invariance.py`), but Pitschke's c under the same literal is not invariant (zincite lands in the turned-over regime from 0). C18 measured in part: the absent-phase hold flips between `intermediate_ftol` 1e-6 and 1e-9 on cpd-1a with zircon declared, under LM (`docs/wp/2002-batch/waiting.md` § B7). Polish both orderings to a fixed point from one common start: LaB6's polish fixed points are not unique.
@@ -1089,6 +1091,48 @@ Every pair in `2002-batch/clashes.md` has a measured row or a stated reason it w
 
 ## Handover log
 
+- **2026-12-24 (PR #2268 merged, by Mike, in PR #2615)** — A phase the data cannot see now gets one
+  warning, and a width that a constraint holds is named. #2268 was the last of the four follow-ups
+  #2268-#2271. #2269 merged on 2026-12-23 as `0e08d0b3d`.
+  - *What a reader sees.* `PHASE_UNCONSTRAINED` says itself that the scale ended on its floor or that
+    the cell ran away (Q3). `CONSTRAINT_ACTIVE` names U, V and W where the instrument's Gaussian width
+    reaches zero, and their rows read `at_bound=True` (Q4). A default cell window that stopped the fit
+    is reported (Q13).
+  - *What it met in the merge.* Two tests looked for `FLOOR_HIT` or `CELL_RUNAWAY` as its own finding:
+    #2606's hidden-phase test and the triclinic Le Bail test of `tests/test_cell_runaway_safety.py`.
+    Both now read it inside `PHASE_UNCONSTRAINED`. A drawn step of the history gives `at_bound=None` on
+    the free widths, since only the solver knows which rows held the answer (WP-1990).
+  - *Gates.* PR #2615 lists them, slow rows included.
+  - *Next.* (1) Issue #2507: solve the bounds' and the rows' multipliers together, as § Inherited
+    settles it. (2) Mike's answer on #1075, or its move to a WP of its own. Then this WP can close.
+
+- **2026-12-23 (the rigid-body warning becomes numbers)** — `check_rigid_bodies` no longer warns that
+  the data reject a body. It returns the numbers the warning was built from, and the manual says how
+  to read them. Built on PR #2523, on the branch `wp2018-rigid-body-misfit-field`. *2026-12-24:*
+  merged in PR #2592.
+  - *Removed.* `RIGID_BODY_MISFIT`, `MISFIT_ALPHA`, `MISFIT_BIC`, the keywords `alpha` and
+    `bic_threshold`, and `BodyMisfitRow.fires`, whose `True` was the same verdict. *Grounds:* the
+    2026-11-16 trigger in `docs/rulings.md`, which says a demotion to a field is not brought.
+  - *Nothing was in the message alone*, so no field is added. `f_statistic` and `p_value` are now
+    `None` where Hamilton's test has no degree of freedom. They were 0 and 1, and a p-value of 1
+    reads as a body the data accept.
+  - *The tests keep the bars*, p < 1e-3 and ΔBIC > 10, as their own (`tests/test_body_misfit.py`,
+    `rejected`). The deposited acridine body must now also have a negative ΔBIC.
+  - *Judge* (`generality-review`): the four removed rows hold. Its corrections to the manual's text
+    are in. It notes that the field has no `rietx.help` entry. None is added, since
+    `FreedComparison` and `SplitSiteTest`, the sibling comparisons, have none either.
+  - *Checked blind on 2026-12-23*, and the check agreed with the call. It named two gaps, closed
+    the same day. (1) `alpha` and `bic_threshold` are refused before any refit, naming `p_value` and
+    `delta_bic` (`_nearmiss.refuse_retired`). `row.fires` raises Python's own `AttributeError`: the
+    package has no form for a removed attribute. (2) `report.delta_bic` returns `None` where either
+    χ² is not positive. It returned 0, which reads as no preference.
+  - *The other callers of `delta_bic`.* `compare_freed`, `suggest`, the distortion block test, the
+    magnetic trials and the subgroup audit pass the `None` to their fields. The readers of those
+    fields take the branch they took at 0, with one exception: the distortion test's reduced-child
+    retest took a block at 0 and leaves an undefined one alone. The peak fitter publishes no ΔBIC and still keeps no
+    component on an undefined one. `ExtinctionCandidate.delta_bic` stays a number. The ranking and
+    the GUI's table sort on it, its 0.0 is documented as the unfitted state beside `screened`, and
+    a class reaches a χ² of 0 only by fitting a measured pattern exactly.
 - **2026-12-23** — A second reader checked the five calls of PR #2523 without seeing the picks, and
   picked the same on all five. The first check had seen them. The code is unchanged.
   - *Blind check* (`decision-check`, on a checkout without the change). (1) A second count beside

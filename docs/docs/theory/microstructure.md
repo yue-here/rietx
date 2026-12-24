@@ -39,8 +39,13 @@ peak area divided by the peak height, and the table in
 {ref}`sec-units` rules that out as a width measure here. The lower-case $2w$ is a
 width in radians and has nothing to do with the Caglioti $W$ of
 {eq}`prof-caglioti-g`, which is a variance in deg². $K$ depends on the
-crystallite shape and on which of the two breadths is used: 0.89 for the FWHM of
-a sphere against 1.0747 for its integral breadth. An apparent size
+crystallite shape and on which of the two breadths is used. For the FWHM,
+Langford and Wilson (§ 3) find that it "does not display a wide variation with
+hkl or crystallite shape" and that 0.90 may be taken as a first approximation,
+with the size taken as the cube root of the crystallite volume for crystallites
+of one size; they give 0.892 for spheres (printed 0·8290 on p. 107, a
+misprint: their own $K_\beta = 1.0747$ and $K_w/K_\beta = 0.8300$ give 0.892).
+An apparent size
 is therefore an order-of-magnitude statement rather than a quotable two-figure
 one. It is also a lower bound unless the instrument and strain contributions
 have been taken out first, since Scherrer attributes every degree it is handed
@@ -305,7 +310,7 @@ Once `lor_strain` has refined, reflections at similar angles stay broader along
 some directions than along others, and the difference curve shows a
 width-shaped misfit on those reflections alone.
 `FitReport.strain` measures that from the observed peak widths and names the broadest and
-narrowest directions with their width ratio.
+narrowest directions with their width ratio, where the data tell both widths from zero.
 Anisotropic crystallite size and a peak split by too high a symmetry also
 broaden some directions more than others, and `FitReport.strain` fits the
 tan θ form alone, so rule them out before quoting the coefficients.
@@ -421,3 +426,67 @@ pattern with two phases the start at the carried strain reached a lower χ² und
 LM (1.112 against 1.170) with the two phase fractions swapped, and a higher one
 under TRF (1.476 against 1.156). The measurements disagree, so the default is
 unchanged.
+
+## The strain surface
+
+The fifteen coefficients describe a shape, and nobody reads them as numbers.
+`rietx.viz.plot_strain_surface` draws the shape. Along a unit direction
+$\hat{\mathbf u}$ of reciprocal space, with $B$ the reciprocal basis in a
+Cartesian frame ($B^\top B = G^*$), the $hkl$ with $M = 1$ Å⁻² is
+$B^{-1}\hat{\mathbf u}$. The sum of {eq}`ms-sigma` evaluated there is
+
+```{math}
+:label: ms-surface
+
+\varepsilon^2(\hat{\mathbf u}) \;=\; 10^{12}\,\frac{\sigma^2(M)}{M^2}
+\;=\; \sum_{HKL} S_{HKL}\, h^H k^K l^L
+\Big|_{\mathbf h = B^{-1}\hat{\mathbf u}},
+```
+
+{source}`rietx.crystallography.stephens.directional_sigma2`
+
+because the quartic is homogeneous of degree 4 and $M$ of degree 2, so the
+value does not depend on how far along $\hat{\mathbf u}$ it is read. The
+surface is that sum, the same one the width law evaluates, never a second
+copy of it. Along a reflection $\mathbf h$ it equals the reflection's own
+$10^{12}\,\sigma^2(M)\cdot d^4_{hkl}$.
+$\varepsilon(\hat{\mathbf u})$ is the FWHM of ΔM/M along $\hat{\mathbf u}$ in
+ppm, a FWHM and not a standard deviation, as in {eq}`ms-lambda`. Since
+ΔM/M = 2Δd/d, it is twice the strain of {eq}`ms-strain-coefficient` along the
+same direction. The figure
+draws it as the distance from the origin and repeats it in colour, with
+$a^*$, $b^*$ and $c^*$ drawn from the origin. An axis that ends in front of the
+surface or behind it is dotted across it. An isotropic block,
+$S = \varepsilon^2\,[M^2]$, is a sphere of radius $\varepsilon$.
+
+A direction where $\varepsilon^2 < 0$ is outside the physical cone. The
+figure draws it at $\sqrt{|\varepsilon^2|}$ in red rather than clipping it to
+zero, because a clipped region reads as a narrow direction rather than an
+impossible one. One line under the figure gives the region's share of the
+sphere, since a small region can be hidden or face away. `annotate=False` leaves
+the line out, for a figure whose caption says it. A region too narrow for
+the sampled directions is searched for and drawn as well. The fit's findings
+stay in `RefinementResult.diagnostics`, and `STEPHENS_STRAIN_NOT_POSITIVE` can
+disagree with the figure. That guard tests the fitted reflections, and the
+figure the sphere. A block the default LM driver held on the cone at every
+reflection can still dip below zero between them, where the pattern measured
+nothing.
+
+No confidence band is drawn: a band needs the coefficients' covariance propagated
+direction by direction, and a diagonal shortcut is wrong in both directions. So
+the figure cannot say whether a lobe or a red region is significant. The example
+below shows why that matters. It is brucite fitted under `solver="trf"`, where
+the c* lobes reach about 2100 ppm and the red region covers half the sphere or
+more. With the fit's own covariance propagated, no direction is more than 0.2 esd
+below zero or more than 2 esd above it. The red says that these coefficients
+are not quotable. It does not measure anything about the specimen.
+
+```{image} ../figures/strain-surface-light.png
+:class: only-light
+:alt: The refined Stephens strain surface of brucite under the TRF driver, drawn over reciprocal-space directions with the a*, b* and c* axes, the region outside the physical cone in red, and its share of directions printed beneath
+```
+
+```{image} ../figures/strain-surface-dark.png
+:class: only-dark
+:alt: The refined Stephens strain surface of brucite under the TRF driver, drawn over reciprocal-space directions with the a*, b* and c* axes, the region outside the physical cone in red, and its share of directions printed beneath
+```

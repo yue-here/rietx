@@ -4,9 +4,9 @@
 ``THRESHOLDS_VERSION``.  This module says *how* — and the two halves are
 deliberately separate files, because they version differently: the vocabulary is
 a contract an agent reads, while the mapping onto verbs is a property of what
-this build can actually do and changes when a verb *arrives* (indexing is the
-live example: ``reindex_or_recheck_cell`` has been emitted since v0.2 with
-nothing behind it).
+this build can actually do and changes when a verb *arrives* (indexing was the
+example: ``reindex_or_recheck_cell`` was in the vocabulary from v0.2 with
+nothing behind it until WP-1024).
 
 Three rules.
 
@@ -24,28 +24,24 @@ sometimes with a phase index in them (texture), and a second copy here could
 disagree with the rationale printed beside it.
 
 **Not every kind is a button, and each non-button says why in its own terms.**
-Four of the eighteen are advice, and none of them for want of effort:
+Two of the sixteen are advice, and neither for want of effort:
 
 * ``add_impurity_phase`` — nothing is named yet, so there is nothing to free.
   Identifying the phase is the work, and adding it is an ``edit_model``.
-* ``collect_better_data`` — there is no verb; the fit is saying the pattern is
-  the limit.
-* ``increase_background_flexibility`` / ``decrease_background_flexibility`` —
-  these change what the background can *absorb* rather than which parameters
+* ``increase_background_flexibility`` —
+  this changes what the background can *absorb* rather than which parameters
   move.  A Chebyshev term, a knot spacing or a ``lambda_smooth`` is a property
   of the model, not a member of ``turn_on``, so there is no glob a stage could
-  carry and the edit is an ``edit_model`` move.  What changed in WP-1055 is the
-  *evidence*, not the kind: a more flexible background lowers Rwp while biasing
-  ADPs up and scales (hence QPA fractions) down, and until then the statistic
-  that detects it — the block projection R² of
-  :func:`~rietx.optimize.statistics.background_absorption` — reached a caller
-  only as the ``BACKGROUND_ABSORPTION`` diagnostic, so these notes could name
-  an edit whose effect the report could not show.  It is now
-  ``FitReport.background``, which is also what finally gave both kinds an
-  emitter (:func:`~rietx.report.layer2.background_actions`); before that they
-  were advice with nothing to travel on.
+  carry and the edit is an ``edit_model`` move.  Its effect on the structural
+  parameters is ``FitReport.background`` (WP-1055).  The opposite kind went
+  with WP-2005: following its advice moved neither the absorption nor the
+  value it named.
 
-and one — ``reindex_or_recheck_cell`` — is gated on a flag a client can watch:
+``increase_background_flexibility`` and ``reindex_or_recheck_cell`` are no longer
+suggested on their own (WP-2004): each names a rival in another action's
+``alternatives``, and its recipe says what taking it up means.
+
+One more — ``reindex_or_recheck_cell`` — is gated on a flag a client can watch:
 ``capabilities().features["indexing"]``.  The design held up half-way: nothing
 here needed editing when the engine landed (WP-1024), but the flag it watches
 was mis-derived (``hasattr(rx, "index")`` against an export named
@@ -61,7 +57,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import get_args
 
-from ..schemas.plan import StageSpec
+from ..schemas.plan import StageSpec, TieAxialRatios
 
 # ``How`` is defined beside ``ActionKind`` (WP-1106) so ``SuggestedAction`` can
 # carry it typed; the kind→How mapping stays here, in ``RECIPES``.
@@ -125,11 +121,6 @@ RECIPES: dict[ActionKind, Recipe] = {
              "two_theta_range), then add it to the structure — that is an "
              "edit_model move, and the search for a candidate is not something "
              "this report can do for you."),
-    "collect_better_data": Recipe(
-        kind="collect_better_data", how="advice",
-        note="no parameter can be freed for this one: the fit is saying the "
-             "pattern itself is the limit — count longer, use a narrower "
-             "receiving slit, or re-mount the specimen."),
     "increase_background_flexibility": Recipe(
         kind="increase_background_flexibility", how="advice",
         note="this changes what the background can absorb, not which parameters "
@@ -137,17 +128,8 @@ RECIPES: dict[ActionKind, Recipe] = {
              "of the model, not a member of turn_on, so add one yourself and "
              "re-run. A more flexible background lowers Rwp while biasing ADPs "
              "up and scales (hence QPA fractions) down, so read "
-             "report.background.worst_absorption afterwards (and the "
-             "BACKGROUND_ABSORPTION diagnostic, which fires on the same number) "
-             "before believing the improvement."),
-    "decrease_background_flexibility": Recipe(
-        kind="decrease_background_flexibility", how="advice",
-        note="the safe direction of the same model edit, and still an edit rather "
-             "than a stage: fewer Chebyshev terms, a larger P-spline "
-             "lambda_smooth, coarser knots, or hold a measured blank "
-             "additively. Expect Rwp to get worse — that is what stiffening a "
-             "background costs, and an unbiased ADP is what it buys; "
-             "report.background.worst_absorption is where you see it bought."),
+             "report.background.worst_absorption afterwards, before believing "
+             "the improvement."),
 }
 
 
@@ -160,6 +142,16 @@ def recipe(kind: str) -> Recipe:
                        f"{sorted(RECIPES)}") from None
 
 
+def tie_axial_ratios_for(kind: ActionKind) -> TieAxialRatios:
+    """The ``tie_axial_ratios`` a stage carrying out ``kind`` runs with (WP-2012).
+
+    Asked by :func:`stage_for` and by the trial
+    ``layer2.predict_then_verify`` runs, so the χ² change a trial measures is
+    the applied stage's.
+    """
+    return "auto" if kind == "refine_axial_asymmetry" else False
+
+
 def stage_for(action: SuggestedAction, *, prefix: str = "apply",
               max_iter: int = 100) -> StageSpec:
     """The one stage that carries ``action`` out.
@@ -168,13 +160,15 @@ def stage_for(action: SuggestedAction, *, prefix: str = "apply",
     what happened rather than as an anonymous stage, and ``turn_on`` is the
     action's own globs verbatim.  No seeds: a suggestion never proposes a
     floored width or a Stephens block — those arrive through a plan, whose
-    stages carry the seeds the pathologies need.
+    stages carry the seeds the pathologies need.  ``refine_axial_asymmetry``
+    is the lab presets' axial stage, so it carries their ``tie_axial_ratios`` (WP-2012).
     """
     if recipe(action.kind).how != "stage":
         raise ValueError(f"{action.kind} is not carried out by a stage "
                          f"(how={recipe(action.kind).how})")
     return StageSpec(name=f"{prefix}:{action.kind}",
-                     turn_on=list(action.parameter_paths), max_iter=max_iter)
+                     turn_on=list(action.parameter_paths), max_iter=max_iter,
+                     tie_axial_ratios=tie_axial_ratios_for(action.kind))
 
 
 def api_call(stage: StageSpec, *, plan=None) -> str:
@@ -207,6 +201,7 @@ def api_call(stage: StageSpec, *, plan=None) -> str:
                       # where it runs other than the default (WP-1947)
                       lebail_cycles=stage.lebail_cycles,
                       lebail_tol=stage.lebail_tol,
+                      tie_axial_ratios=stage.tie_axial_ratios,
                       **settings).api_call()
 
 

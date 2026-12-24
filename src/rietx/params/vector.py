@@ -969,13 +969,11 @@ def strain_cap(tt_min: float, tt_max: float) -> float:
     already use: a bound the measurement itself states.
 
     It is also *generous by construction*.  On a 10–80° scan it is ≈ 83.4 deg:
-    278× the TOPAS protocol's 0.3, 56× the ``STRAIN_UNUSUALLY_LARGE`` flag
-    below, and still 1300× under the runaway above.  That separation is the
-    design and not slack — this fence is not the judgement about whether a
-    strain is *believable*, which is a question about the sample that only a
-    reader can settle.  That judgement is
-    :data:`~rietx.refine.STRAIN_FLAG_WIDTH`, set from the corpus of solved
-    refinements, which changes no number and only speaks.
+    278× the TOPAS protocol's 0.3 and still 1300× under the runaway above.
+    That separation is the design and not slack — this fence is not the
+    judgement about whether a strain is *believable*, which is a question about
+    the sample that only a reader can settle, off
+    ``RefinementResult.microstructure``.
 
     **Enforced at stage granularity**, exactly like :func:`cell_window`, and
     with the same consequence: a single stage that starts below the cap is
@@ -1098,8 +1096,8 @@ def size_cap(tt_min: float, tt_max: float) -> float:
     still a physical quantity, and a chosen limit on one is the caller's to
     state with a finite ``max``.  Below about 2 nm a crystallite is a few unit
     cells, and broadened Bragg peaks may not describe its pattern; the Debye
-    scattering equation does.  ``SIZE_UNUSUALLY_SMALL`` says so below
-    :data:`~rietx.refine.SIZE_FLAG_SIZE_A`, and it bounds nothing.
+    scattering equation does (Debye, 1915, *Ann. Phys.* **351**, 809).  The
+    size is on ``RefinementResult.microstructure``.
 
     **Practice.**  Two of the three codes floor size and one does not.  TOPAS's
     ``CS_L`` macro limits the size to 0.3-10 000 nm (Technical Reference
@@ -1319,6 +1317,13 @@ def _magnetic_component_drawn(phase, instrument) -> bool:
         return False
 
 
+#: :data:`FLOOR_SEEDS`' size for a width in deg 2θ, and through its square for
+#: a Gaussian variance in deg².
+FLOOR_SEED_DEG = 1e-3
+
+#: :data:`FLOOR_SEEDS`' size for an extinction coefficient in µm².
+FLOOR_SEED_UM2 = 1e-3
+
 #: A typical size for a width-like row, keyed by the unit its
 #: :class:`Parameter` declares.  One reader: the forward-difference step of a
 #: row bounded below at 0 is sized by it (``optimize.least_squares._fd_typicals``,
@@ -1336,7 +1341,12 @@ def _magnetic_component_drawn(phase, instrument) -> bool:
 #: below its neighbours.  WP-1938 refines every row in its own units, so the
 #: column at a floor is the physical one and that seed is gone; the sizes
 #: stayed, being the step's.  A new width unit belongs here.
-FLOOR_SEEDS: dict[str, float] = {"deg": 1e-3, "deg^2": 1e-3 ** 2, "um^2": 1e-3}
+#:
+#: The two sizes are the named numbers above, so the audit walk sees them (it
+#: cannot see into a dict); the deg² entry is the deg one squared by
+#: construction (WP-2017 Q22b).
+FLOOR_SEEDS: dict[str, float] = {"deg": FLOOR_SEED_DEG, "deg^2": FLOOR_SEED_DEG ** 2,
+                                 "um^2": FLOOR_SEED_UM2}
 
 
 @dataclass(frozen=True)
@@ -5675,6 +5685,16 @@ class ParameterTable:
             lo.append(e_lo)
             hi.append(e_hi)
         return np.asarray(lo), np.asarray(hi)
+
+    def free_bounds(self) -> dict[str, tuple[float, float]]:
+        """:meth:`bounds` by path and in physical units, whatever
+        :meth:`apply_value_scale` did to the free columns."""
+        lo, hi = self.bounds()
+        out = {}
+        for path, a, b in zip(self.free_paths, lo, hi, strict=True):
+            s = self._value_scale.get(path, 1.0)
+            out[path] = (float(a * s), float(b * s))
+        return out
 
     def decode(self, theta: np.ndarray) -> dict[str, float]:
         """Free vector → full physical value dict, via C·θ + d."""

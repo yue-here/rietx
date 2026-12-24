@@ -70,7 +70,6 @@ from rietx.schemas.migrate import READ_POINTS, migrate_document_text
 from rietx.schemas.pattern import PatternData
 from rietx.schemas.plan import PlanSpec, StageSpec
 from rietx.strategy.staged import (
-    BACKGROUND_ABSORPTION_GUARD,
     HUMP_MIN_WIDTH_MULT,
     PLAN_PRESETS,
     check_hump_width,
@@ -588,20 +587,18 @@ def test_the_width_guard_abstains_where_the_resolution_is_not_evaluable():
 
 def test_findings_are_in_the_diagnostic_emission_order():
     """``findings()`` promises 'the order the diagnostics are emitted in'
-    (``refine._guard_diagnostics``): a narrow-peak finding is emitted *before*
-    the background- and roughness-absorption findings, so it must sort there."""
+    (``refine._guard_diagnostics``): a large-B finding is emitted *before*
+    the narrow-peak findings, so it must sort there."""
     from rietx.strategy.staged import GuardFinding, GuardReport
 
     r = GuardReport()
     narrow = GuardFinding.narrow_hump(
         "instrument.extra_components.0.fwhm", 0.2, 0.1, 30.0)
-    bg = GuardFinding.background_absorption("phases.0.scale", 0.9)
-    rough = GuardFinding.background_absorption("phases.0.atoms.0.biso", 0.95)
+    large = GuardFinding.large_biso("phases.0.atoms.0.biso", 40.0, 20.0)
     r.narrow_humps = [narrow]
-    r.background_correlations = [bg]
-    r.roughness_correlations = [rough]
+    r.large_biso = [large]
     flat = r.findings()
-    assert flat.index(narrow) < flat.index(bg) < flat.index(rough)
+    assert flat.index(large) < flat.index(narrow)
 
 
 def test_the_width_bound_is_measured_against_the_instrument_alone():
@@ -662,11 +659,10 @@ def test_a_zero_column_is_dropped_from_a_projection_span():
 
 
 def test_a_non_finite_column_withholds_the_statistic_rather_than_reporting_nan():
-    """The opposite of the zero column: it *silences* the guard.
+    """The opposite of the zero column: it withholds every number.
 
     A zero column saturates every R² at 1; one NaN entry poisons the QR and
-    every R² comes back ``nan``, which compares ``False`` against the
-    threshold — so ``BACKGROUND_ABSORPTION`` never fires and
+    every R² comes back ``nan``, so
     ``FitReport.background.worst_absorption`` carries ``nan`` instead of a
     number.  ``np.any`` does not catch it, NaN being truthy.  Absence is a
     state every consumer already handles (WP-1130).
@@ -2361,7 +2357,7 @@ def test_a_declared_peak_on_a_predicted_line_is_named_as_a_degeneracy():
              if d.code == "EXTRA_PEAK_ON_REFLECTION"]
     assert len(fired) == 1
     assert "deg from a position this model already predicts" in fired[0].message
-    assert fired[0].level == "warning"
+    assert fired[0].level == "info"      # WP-2005: an interpretation note, not a warning
     assert any(p.endswith(".center") for p in fired[0].where)
     # reported, never refused: the fit completed and carries an answer
     assert result.status == "converged"
@@ -2456,8 +2452,8 @@ def test_the_peak_absorption_statistic_separates_the_three_cases():
     assert healthy is not None and parasitic is not None
     assert healthy < 0.01
     assert parasitic > 20 * max(healthy, 1e-6)
-    # and the borrowed background threshold would have missed it
-    assert parasitic < BACKGROUND_ABSORPTION_GUARD
+    # and a line at 0.25, the background code's own until WP-2005, misses it
+    assert parasitic < 0.25
 
 
 def test_the_two_declared_counts_split_when_the_members_do():

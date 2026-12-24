@@ -111,6 +111,20 @@ def test_a_coordinate_dof_is_measured_on_its_coordinate_row(truth):
     assert p.held_at == pytest.approx(-0.005, abs=1e-12)
 
 
+def test_a_step_of_the_history_is_refused_since_it_keeps_no_stage_record(truth):
+    """What a stage held is charged off its record.  A step drawn again has
+    none, so a held column would go uncharged in silence (WP-1990)."""
+    structure, ins, data = truth
+    restricted = _fit(structure, ins.model_copy(deep=True), data)
+    full = _fit(structure, ins.model_copy(deep=True), data,
+                extra=["phases.0.atoms.1.biso"])
+    assert compare_freed(restricted, full).n_added == 1
+    full.checkout(full._head_id)
+    full.report()
+    with pytest.raises(RuntimeError, match="full refinement is at a step"):
+        compare_freed(restricted, full)
+
+
 def test_what_is_not_nested_is_refused(truth):
     structure, ins, data = truth
     ref = _fit(structure, ins.model_copy(deep=True), data)

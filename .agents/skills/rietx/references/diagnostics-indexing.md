@@ -13,11 +13,11 @@ are read on the peak list, not on a `RefinementResult`.
 | Code | What it means you must not do |
 |---|---|
 | `PEAK_LIST_TOO_SHORT` | Read the answer as *scored*, or compare it to a published threshold. The search ranks on the reduced panel. |
-| `INDEX_DATA_INSUFFICIENT` | Spend a search budget. The gate has decided for every system, and the message names which reason applies. |
+| `INDEX_DATA_INSUFFICIENT` | Search again on the same list: under four usable lines, no engine runs. |
 | `INDEX_PANEL_REDUCED` | Treat an absent figure as zero, or compute your own M on fewer lines and quote it as M₂₀. Each absent member is named with its reason on `quality.fom_undefined`. The `fom_panel_reduced` caveat (capping) is what carries the confidence cap. |
-| `PEAK_SIGMA_ASSUMED` | Quote a precision, or weight lines by 1/σ². Re-pick from the pattern if you have it. **You may still index it**: the σ(Q)/Q abstention does not run on such a list. |
+| `PEAK_SIGMA_ASSUMED` | Quote a cell esd as measured, or weight lines by 1/σ²: rietx did not measure the σ this list carries. Re-pick from the pattern if you have it. **You may still index it**: the σ(Q)/Q cap does not apply to such a list. |
 | `PEAK_NOT_SEPARABLE` | Treat the flagged component as a line, as noise, or remove it from the model (that displaces the real line beside it). It is excluded from `usable()`. If many fire, suspect a **mis-declared instrument profile** (undeclared axial divergence reproduces it). |
-| `PEAK_POSITION_PRECISION` | Quote an esd from this search as measured: every σ was assumed. Re-pick from the pattern. |
+| `PEAK_POSITION_PRECISION` | Choose between close cells: the fitted positions are too coarse, and every candidate is capped (`position_precision_low`). Declare the instrument and re-pick. |
 | `INDEX_SHIFT_DETECTED` | Absorb the shift into the cell. Free the instrument parameter the named template points to (`zero_shift`, `sample_displacement`, `sample_transparency`). |
 | `INDEX_SHIFT_MODEL_AMBIGUOUS` | Pick one cause from this data. The cell is safe to `prediction_spread_deg`. |
 | `PEAK_KALPHA2_ALIAS` | Assume the dropped candidates were noise. One pattern cannot tell a genuine coincident line from an alias. |
@@ -95,7 +95,7 @@ picks a cell or names the top candidate's caveats: read each candidate's own.
 |---|---|
 | `INDEX_PREDICTED_BUT_ABSENT` | Keep this candidate; it caps, never refutes, and at `info` (every such line above the first twenty) it caps nothing. Inside the first twenty lines the lattice predicts lines no extinction could remove where the picker's envelope shows nothing: an oversized cell, which M₂₀ cannot see. `supercell_refuted` is what refutes. **Do not check this with Rwp**; the explanation gives the counts and the case |
 | `INDEX_BRAVAIS_AMBIGUOUS` | Refine in the higher symmetry because it was reported. Refine in the stated system and *test* the higher one, never the reverse. A disagreement between gemmi and spglib is information, not a bug. |
-| `INDEX_VOLUME_TOO_SMALL` | Quote the cell before checking the wavelength and `min_volume`, or drop it as refuted; it caps, never refutes. The one-atom primitive cell of fcc Cu or bcc Fe is about 11.8 Å³, under the 15 Å³ floor. |
+| `INDEX_VOLUME_TOO_SMALL` | Quote the cell before checking the wavelength and the larger candidates, or drop it as refuted; it caps, never refutes, and a lower `min_volume` keeps it. The one-atom primitive cell of fcc Cu or bcc Fe is about 11.8 Å³, under the 15 Å³ floor. |
 | `INDEX_VOLUME_TOO_LARGE` | Quote the cell before checking the peak list for missed weak lines, or drop it as refuted; it caps, never refutes. A true cell lands here when fewer than about half its lines were picked. |
 | `INDEX_SUPERCELL_REFUTED` | Quote the larger cell, or read its old rank as evidence for it. A sparser reported cell indexes the same lines (`relation`: a sublattice, or containment only), and the extra lines this one needs that no extinction could remove are seen no more often than chance at the resolution **and** the child's own lines are seen no more often than its parent's, so it sits below that cell (`supercell_refuted`, refuting). A child seen more often than its parent cannot be refuted by containment (the verdict is `undecided`, #1230). The counts are on `supercell_checks`. Only a real superstructure too weak to pick escapes, so look at `absent_two_theta` if the chemistry predicts one |
 | `INDEX_NOT_VALIDATED` | Read a `medium` as a near-`high`. Pass `data=` and `instrument=`. |
@@ -237,17 +237,11 @@ Six things about that sequence are load-bearing:
 6. **`cell` is the conventional setting** (monoclinic: b unique, β obtuse);
    the search's own is `engine_cell`. One lattice? `same_lattice` on `af`.
 
-The reverse direction closes too. When a refinement's Layer 2 emits
-`reindex_or_recheck_cell` — peak offsets beyond the linearisation radius in most
-of the misfitting regions, i.e. the cell is wrong (or the calibration grossly
-off) rather than slightly off — that action has something to call: pick peaks
-and run `index_pattern` on the same data. Since WP-1054 it survives abstention,
-which is where it matters most: the wrong-cell state abstains, and before the
-fix it surfaced only a confident `add_impurity_phase` built from its own
-displaced peaks. The action carries `refine_zero_shift` and the geometry's own
-position errors in `alternatives` because the validity-radius
-signature cannot choose between a wrong cell and a gross calibration error —
-re-indexing is still the safe first move, because `index_pattern` searches
+The reverse direction closes too. A wrong cell leaves peaks no reflection
+explains, so `add_impurity_phase` names `reindex_or_recheck_cell` among its
+`alternatives`. When every such peak pairs with a missing calculated line, the
+geometry's own position errors follow it there. Pick peaks and run
+`index_pattern` on the same data: it is the safe first move, because it searches
 under its own shift allowance.
 
 ---

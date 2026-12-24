@@ -283,6 +283,62 @@ def test_diagnostics_fires_for_an_untabulated_ion():
     assert "As3+" in d.message and "As" in d.message
 
 
+@pytest.mark.parametrize("species, nearer", [
+    ("Fe4+", "Fe3+"), ("Mn7+", "Mn4+"), ("Cr6+", "Cr3+"), ("Nb4+", "Nb3+"),
+    ("O3-", "O2-"),
+    # the table holds an ion past these, or of the other sign, or none at all
+    ("Zr2+", None), ("W5+", None), ("Fe+", None), ("Cl7+", None), ("S6+", None), ("N3-", None),
+])
+def test_the_suggestion_names_an_ion_only_where_one_lies_between(species, nearer):
+    assert detect_fallback(species).ion_between == nearer
+    d, = _species_fallback_diagnostics(_structure(species), _xray_instrument())
+    neutral = species.rstrip("+-0123456789")
+    assert f"Write {neutral} to accept" in d.suggestion
+    assert ("has no ion of" in d.suggestion) == (nearer is None)
+    if nearer is not None:
+        assert f"Write {nearer} for" in d.suggestion
+
+
+def test_the_suggestion_keeps_an_isotopes_mass_number():
+    """A neutron pattern in the same joint fit reads the mass number."""
+    d, = _species_fallback_diagnostics(_structure("57Fe4+"), _xray_instrument())
+    assert "Write 57Fe3+ for" in d.suggestion and "Write 57Fe to" in d.suggestion
+
+
+def test_writing_what_the_suggestion_names_ends_the_warning():
+    assert _species_fallback_diagnostics(
+        _structure("Fe3+", "Fe", "57Fe3+", "57Fe", "S"), _xray_instrument()) == []
+
+
+def test_an_ion_between_is_nearer_than_the_neutral_atom():
+    """The evidence for ``ion_between``: leave each tabulated ion out in turn, and
+    compare its f0 with the neutral atom's and with the nearest ion's on either
+    side, as the rms relative difference over s = 0.1 to 0.6 1/A."""
+    charges: dict[str, dict[int, str]] = {}
+    for key in _load_table():
+        if m := re.fullmatch(r"([A-Z][a-z]?)(\d)([+-])", key):
+            charges.setdefault(m[1], {})[int(m[2]) * (1 if m[3] == "+" else -1)] = key
+    stol = np.linspace(0.1, 0.6, 51)
+
+    def off(label: str, ion: str) -> float:
+        return float(np.sqrt(np.mean((f0(label, stol) / f0(ion, stol) - 1.0) ** 2)))
+
+    between, past, past_and_farther = 0, 0, 0
+    for element, held in charges.items():
+        for q, ion in held.items():
+            same_sign = [p for p in held if p * q > 0 and p != q]
+            if inner := [p for p in same_sign if abs(p) < abs(q)]:
+                between += 1
+                nearest = held[max(inner, key=abs)]
+                assert off(nearest, ion) < off(element, ion), (ion, nearest)
+            if outer := [p for p in same_sign if abs(p) > abs(q)]:
+                past += 1
+                past_and_farther += (off(held[min(outer, key=abs)], ion)
+                                     >= off(element, ion))
+    assert between == 38
+    assert (past_and_farther, past) == (33, 38)
+
+
 def test_diagnostics_silent_for_a_tabulated_ion():
     structure = _structure("O2-")
     assert _species_fallback_diagnostics(structure, _xray_instrument()) == []

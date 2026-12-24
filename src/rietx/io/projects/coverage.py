@@ -138,7 +138,8 @@ FEATURES: tuple[Feature, ...] = (
        "the anisotropic displacement tensor (to_structure(aniso=True))",
        "adps", "u11", "u22", "u33", "u12", "u13", "u23"),
     _f("parameter declarations", Stance.READ,
-       "a named parameter an equation may reference", "prm", "local"),
+       "a named parameter an equation may reference, with its edits in file "
+       "order", "prm", "local", "existing_prm"),
     _f("magnetic moments", Stance.READ,
        "the site magnetic moments and the Landé g "
        "(to_structure(magnetic_symmetry=...))",
@@ -215,7 +216,9 @@ FEATURES: tuple[Feature, ...] = (
        "numerical_lor_ymin_on_ymax", "pk_xo", "th2_offset",
        "lpsd_th2_angular_range_degrees", "WPPM_ft_conv",
        why="rietx's own profile is fitted from the pattern, and the two codes' "
-           "convolution stacks do not correspond term for term",
+           "convolution stacks do not correspond term for term. A "
+           "`TCHZ_Peak_Type(…)` call is read by `topas.to_instrument`, "
+           "which is not `to_structure`, so a structure import still reports it",
        # §19.3.5 (the phase peak types) and §19.3.4 (the instrument and its
        # convolutions).
        macros=("PV_Peak_Type", "PVII_Peak_Type", "TCHZ_Peak_Type",
@@ -334,10 +337,6 @@ FEATURES: tuple[Feature, ...] = (
            "phase's `weight_percent`",
        # §22.1.6 in version 9 (WP-1530).
        macros=("MVW",)),
-    _f("parameter attribute edits", Stance.REPORTED,
-       "an edit to a parameter declared elsewhere", "existing_prm",
-       why="it changes a parameter after its declaration, so a value read at "
-           "the declaration is not necessarily the one the refinement used"),
 
     # --------------------------------------------------------------- ignored
     _f("structure output", Stance.IGNORED,
