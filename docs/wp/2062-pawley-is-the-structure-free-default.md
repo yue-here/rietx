@@ -892,7 +892,8 @@ moved by an earlier stage (PR 21 of 72, main 54, no Pawley phase 34).
 held. A stage frees it, solves, puts it back and solves again: 13.2 readings a plan against 7.7 at
 0.05, and 3.1 s against 0.9 s. On the 11-BM pattern, with an absent LaB6 or Al2O3 modelled beside NAC and CaF2, a plan took 31 to 54 s against
 3 to 6 s. In one of those four fits the LaB6 width ran to 7e4° once a width stage came. The phase then read 9e9σ, was not
-named, and kept 20 wt%; `CELL_RUNAWAY` and `SIZE_UNUSUALLY_SMALL` fired. Main held and named it. That reading is false because an infinitely
+named, and kept 20 wt%; `CELL_RUNAWAY` and `SIZE_UNUSUALLY_SMALL` fired. Since PR #2601 removed the second code, a rerun on the merged
+tree gives the same numbers and only `CELL_RUNAWAY`, which names the cell and says nothing of the width. Main held and named it. That reading is false because an infinitely
 broad phase is flat, so its scale and its width are one direction.
 
 *"Its lines are covered" as the switch: tried, not taken.* It needs no new number: ask for both readings only where the phase
@@ -945,9 +946,10 @@ Read only; nothing run. Counts are the author's (WP-2062, 17th session). The fou
 
 **Before the merge:** no code behaviour must change; on the author's counts it beats main except 6 against 4 present phases held. Required: (i) update the `StageResult.held` row as above; (ii) get Yue's dated approval of the widened hold and start rule, as one question. Should go in the same commit: the named cut with its row, and the 93 % cost in `_start_support`'s docstring and the release note. The item 3 measurements can follow if the row says "one simulated family, untested beyond it".
 
-*Gates* (worktree `.venv`, `[dev,jax]`, win32/x86-64, 6 workers, `not slow`, main merged at `e4e580e5f`). The 14 files
-that touch the changed functions, the table, the documents and the names: 717 passed, 1 skipped. The round-robin's Pawley row (slow): 1
-passed. Ruff and `tests.reader_output` (no change) are clean. No fast or full suite here: CI runs the fast one.
+*Gates* (worktree `.venv`, `[dev,jax]`, win32/x86-64, 6 workers, main merged at `e2f6ed889`, PR #2601 in it). The 20 files
+that touch the changed functions, the table, the documents and the names, `not slow`: 909 passed, 1 skipped. The backend matrix with the
+round-robin's Pawley row and its trace-phase row (both slow): 369 passed, 168 skipped, 2 xfailed. The whole round-robin file passed (24) before #2601 was
+merged, at `9a742b992`. Ruff, Vale (0 errors) and `tests.reader_output` (no change) are clean. No fast or full suite here: CI runs the fast one.
 
 *Next*: the 15th session's list.
 
