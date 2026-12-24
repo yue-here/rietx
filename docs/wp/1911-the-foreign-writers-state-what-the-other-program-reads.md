@@ -821,7 +821,9 @@ land alone before the transform exists.
   - Tests (Windows 11, Python 3.12, `[dev]`, main c6972defa merged): the 37 test files of the
     writers, their readers, help, audit table, skill, manual and GUI file menu, slow rows
     included, 3316 passed, 1 skipped, 4 xfailed. Ruff, Vale, the audit, skill, rulebook and
-    printout limits and a fresh `sphinx -W` build pass. Fast selection: pending.
+    printout limits and a fresh `sphinx -W` build pass.
+    Fast selection at a9a224c03, the last commit that touches code: 24103 passed, 642 skipped,
+    44 xfailed. Main's own count was not measured. The 18 tests added take 3.4 s in all.
   - Next: Yue's answer on the transmission plate, then Parts B to D's decisions as before.
 
 - **2026-12-24** (ghostshift runner, #2582 only, PR #2611). A FullProf file written from a fit
