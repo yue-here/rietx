@@ -2177,8 +2177,8 @@ class GuardReport:
 #: instrument width in µs, since the question (is this width a reflection's?)
 #: is the same, but no bank carrying a known diffuse feature has been fitted.
 #:
-#: **Why a guard and not a bound.** The threshold is a function of U, V, W, X, Y
-#: *and* of the peak's own position, so it is not a box the solver can be handed
+#: **Why a guard and not a bound.** The threshold is a function of the bank's width
+#: terms *and* of the peak's own position, so it is not a box the solver can be handed
 #: — the :data:`STEPHENS_CONE_TOL` situation, and resolved the same way: report,
 #: never refuse.  A firing means "these background peaks are not quotable", and
 #: the honest fix is a model change (a second phase, a size-broadened phase) not

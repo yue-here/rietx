@@ -194,8 +194,8 @@ def test_a_real_violation_under_a_declared_halo_still_refutes(bragg):
 def test_a_freed_hump_cannot_narrow_onto_a_violation(bragg):
     """At a laboratory resolution (Bragg FWHM ≈ 0.1°, the hump's own schema floor)
     a hump freed per class could shrink onto a forbidden line and absorb it.  The
-    screen floors a declared hump at the width ``HUMP_TOO_NARROW`` calls a
-    background width, so the violation still refutes."""
+    screen floors a declared hump at ``HUMP_MIN_WIDTH_MULT`` instrument
+    widths, so the violation still refutes."""
     tt, y = bragg
     data = _data(tt, y["lab"] + _gauss(tt, TT200, 0.1, 1e-3 * TOP), 1)
     screen = _screen(data, hump=(4.70, 30.0, 0.3))

@@ -5644,8 +5644,10 @@ ROWS: tuple[Row, ...] = (
         evidence=("arithmetic: each declared hump's fitted FWHM over the instrument's FWHM at its "
                   "position (U, V, W, X, Y, no phase width); no threshold and no verdict, since a "
                   "real feature three widths wide and a hump on an impurity line give the same "
-                  "ratio; an entry is None where the Gaussian resolution is negative or every "
-                  "width is zero, the table None on a TOF bank; replaces the angle-scanned half of "
+                  "ratio; an entry is None where the Gaussian resolution is negative or the "
+                  "instrument FWHM is under 0.001 deg, ten times the width floor of "
+                  "caglioti._MIN_GAMMA_G2 and a tenth of the finest synchrotron resolution, so no "
+                  "real instrument reaches it; the table is None on a TOF bank; replaces the angle-scanned half of "
                   "HUMP_TOO_NARROW under DESIGN-RULES Rule 1 (tests/test_extra_components.py)")),
     Row("rietx.schemas.results.RefinementResult.low_angle_residual", "action", tier=1,
         ambiguity=3,
@@ -8846,8 +8848,9 @@ ROWS: tuple[Row, ...] = (
                  "and no value removes the pseudo-symmetric failure; re-approval is the "
                  "maintainer's (WP-2062 handover, 2026-12-04), and 0.5 stands until ruled.  "
                  "Since PAWLEY_OVERLAP_LAMBDA went to 0 (WP-2062, 10th session) a group gets "
-                 "no restraint row by default, so in a Pawley fit this constant decides only "
-                 "which groups RefinementResult.overlap_groups lists, and moves no fitted value."),
+                 "no restraint row by default, so in a Pawley fit this constant decides "
+                 "which groups RefinementResult.overlap_groups lists, and whether the last stage is "
+                 "solved again on a changed grouping (StageResult.pawley_regrouped)."),
         approved="2026-10-28"),
     Row("rietx.model.forward.PAWLEY_OFF_DATA_LAMBDA", "constant", tier=3, value=1.0,
         evidence=("WP-1459: the ridge toward zero on a reflection centred off the data, at unit "

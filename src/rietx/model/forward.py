@@ -2058,7 +2058,7 @@ class CompiledModel:
         Lorentzian X,Y through the TCH mixing, with no phase size/strain terms —
         because it answers a question about the *goniometer*: "how narrow can a
         real reflection be here?".  That is the scale a background peak's width
-        is judged against (``strategy.staged.check_hump_width``), and
+        is read against (``RefinementResult.hump_width_ratios``), and
         it must not depend on which phase one happens to ask about.  It reads
         the TCH quintic under either shape, so under ``"voigt"`` it sits up to
         0.43 % from :meth:`peak_fwhm`'s Olivero-Longbothum width (WP-1926): a

@@ -581,6 +581,16 @@ def test_a_hump_has_no_ratio_where_the_resolution_is_not_evaluable():
     assert float(model.instrument_fwhm_deg(150.0, values)) < 1e-3  # collapsed
     assert _ratios(table, model) == {PEAK_PATHS[2]: None}
 
+
+def test_an_instrument_with_no_width_gives_a_hump_no_ratio():
+    """U, V, W, X and Y all 0 leave the numerical floor as the width, with
+    Γ_G² = 0 and not negative, and a ratio to that floor says nothing."""
+    _s, _i, _d, table, model = _state(peaks=(_peak(fwhm=7.0),))
+    for name in "uvwxy":
+        table.entries[table._paths[f"instrument.profile.{name}"]].value = 0.0
+    assert _ratios(table, model) == {PEAK_PATHS[2]: None}
+
+
 def test_findings_are_in_the_diagnostic_emission_order():
     """``findings()`` promises 'the order the diagnostics are emitted in'
     (``refine._guard_diagnostics``): a large-B finding is emitted *before*
