@@ -290,7 +290,7 @@ The part of the report that made a large cell wait minutes is gone. WP-2004 repl
 reason, that its verdict moved with the number of steps, and the new one is also cheaper. This WP's
 own cure sped up the old extraction, so it has nothing left to act on and is not merged. A report on
 a large cell is still far dearer than its fit, 42 s against 2 s, so the Goal is not met and the WP
-does not close. Docs only.
+does not close. Docs only, PR #2613.
 
 *Measured.* `analyse_strain` on the simulated LaMnO₃ of `2348-probe/planted.py`, one BLAS thread,
 loaded Windows PC, with the memory it adds. The two cures were timed in separate sessions, so read
