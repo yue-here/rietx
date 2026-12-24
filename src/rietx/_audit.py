@@ -7069,9 +7069,11 @@ ROWS: tuple[Row, ...] = (
                   "tests/test_robustness_external.py::test_the_grid_limit_clears_every_"
                   "physical_cell (a 100 A cell at d_min 1 A needs 201^3 = 8.1e6 points, "
                   "under it) and ::test_a_collapsed_cell_is_refused_before_the_grid_is_"
-                  "allocated. No dataset family reaches it. A competent caller who meets "
+                  "allocated. A competent caller who meets "
                   "it: a 200 A cell (a protein or a large zeolite) at d_min 1 A needs "
-                  "6.4e7 points and is refused"),
+                  "6.4e7 points and is refused, and so is a 30 A cubic cell on a "
+                  "backscattering time-of-flight bank reaching d_min 0.19 A, 3.2e7 points "
+                  "(#2173)"),
         grounds=("A memory bound whose failing side is a named refusal before "
                  "allocation, the shape of the approved caps "
                  "indexing.dichotomy.MAX_GRID_BYTES and "

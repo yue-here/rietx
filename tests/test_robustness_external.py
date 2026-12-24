@@ -560,7 +560,10 @@ def test_every_hkl_grid_refusal_names_the_way_past_it():
             lambda: _parent_grid(get_spacegroup("P 1"), cell, lam, hi)):
         with pytest.raises(ValueError, match="or a smaller cell") as err:
             refused()
-        assert "Use a larger d_min (a smaller 2θ_max or a longer wavelength)" in str(err.value)
+        assert "collapsed or mis-scaled" in str(err.value)
+        assert "genuinely large cell" in str(err.value)
+        assert "Use a larger d_min (fit a narrower range, with PatternData.crop" in str(err.value)
+        assert "λ=1.5406 Å, 2θ_max=100°" in str(err.value)
 
 
 def test_the_grid_limit_clears_every_physical_cell():

@@ -37,9 +37,26 @@ from .lattice import d_spacings, two_theta_deg
 #: below the PiB-scale grids a collapsed cell implies
 MAX_HKL_GRID_POINTS = 30_000_000
 
-#: How a caller gets past that ceiling, closing each refusal that quotes it.
-HKL_GRID_FIX = ("Use a larger d_min (a smaller 2θ_max or a longer wavelength) "
-                "or a smaller cell.")
+#: Why a caller meets that ceiling and the ways past it, closing each refusal
+#: that quotes it.
+HKL_GRID_FIX = ("A cell this large relative to d_min usually means a collapsed or "
+                "mis-scaled cell, or a wavelength or range implying an unphysical "
+                "resolution. A genuinely large cell fitted to a high resolution "
+                "meets it too. Use a larger d_min (fit a narrower range, with "
+                "PatternData.crop or excluded_regions) or a smaller cell.")
+
+
+def _grid_reach(d_min: float, wavelength: float, two_theta_max: float) -> str:
+    """The resolution a refused hkl grid was asked for, in the caller's terms.
+
+    2θ_max = 180° is the stand-in a caller with a d range and no wavelength
+    passes, λ = 2·d_min (a time-of-flight bank, a structure search), so there
+    the pair says d_min again as two numbers nobody set, and is left out
+    (#2173).
+    """
+    if two_theta_max >= 180.0:
+        return f"d_min={d_min:.4g} Å"
+    return f"d_min={d_min:.4g} Å (λ={wavelength:g} Å, 2θ_max={two_theta_max:g}°)"
 
 #: relative slack on the enumerated d range: :func:`generate_reflections`
 #: keeps d ≥ d_min·(1 − D_RANGE_SLACK) and, with a low cutoff,
@@ -2056,12 +2073,10 @@ def generate_reflections(sg_symbol: str,
     if n_grid > MAX_HKL_GRID_POINTS:
         raise ValueError(
             f"refusing to enumerate reflections for cell a={a:g}, b={b:g}, "
-            f"c={c:g} Å at d_min={d_min:.4g} Å (λ={wavelength:g} Å, "
-            f"2θ_max={two_theta_max:g}°): index ranges ±{hmax}, ±{kmax}, "
+            f"c={c:g} Å at {_grid_reach(d_min, wavelength, two_theta_max)}: "
+            f"index ranges ±{hmax}, ±{kmax}, "
             f"±{lmax} span {n_grid:.2e} grid points "
-            f"(limit {MAX_HKL_GRID_POINTS:.0e}). A cell this large relative "
-            f"to d_min usually means a collapsed or mis-scaled cell, or a "
-            f"wavelength/2θ range implying an unphysical resolution. {HKL_GRID_FIX}")
+            f"(limit {MAX_HKL_GRID_POINTS:.0e}). {HKL_GRID_FIX}")
 
     rng_h = np.arange(-hmax, hmax + 1)
     rng_k = np.arange(-kmax, kmax + 1)

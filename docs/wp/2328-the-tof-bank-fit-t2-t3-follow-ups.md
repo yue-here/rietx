@@ -101,38 +101,6 @@ pull `alpha1` down.
   σ's floor does, is this WP's call. The same PR fixed jax's NaN at σ² = 0
   (`forward_tof.py`, a clamp before a √), with no value changed.
 
-- **2026-12-11, from the issue triage: #2173, the hkl-grid refusal names only input errors,
-  and on a bank it prints a wavelength nobody set.** `generate_reflections`
-  (`crystallography/symmetry.py`) refuses before allocating when the hkl grid would pass
-  `MAX_HKL_GRID_POINTS` (3 × 10⁷). Its message gives two causes, a collapsed or mis-scaled
-  cell and a wavelength or 2θ range implying an unphysical resolution. Both say the input is
-  wrong. A genuinely large cell fitted to a high resolution is refused too, and the way on
-  is a narrower range (`PatternData.crop` or `excluded_regions`), which raises d_min. On a
-  bank, `compile_tof_model` calls the generator with a stand-in `lam_gen = 2.0 * d_lo` and
-  `two_theta_max=180.0` (`model/forward_tof.py`), so the message prints a λ and a 2θ_max the
-  bank does not have. Only its d_min is real. Reproduced at `1306c65ac` (macOS arm64,
-  `[dev]`): a 30 Å cubic `P m -3 m` cell is accepted at d_min 0.20 Å and refused at 0.19 Å
-  (3.19e7 points), and the refusal prints "λ=0.38 Å, 2θ_max=180°". The issue's fix is
-  message-only: add the third cause and name the lever, print λ and 2θ_max only for a
-  constant-wavelength caller and the d range otherwise, and keep the prefix
-  "refusing to enumerate reflections for cell" that `tests/test_cell_runaway_safety.py` and
-  `tests/test_series_error_policy.py` match. Its tests: a large legitimate cell asserting
-  the new clause, a refused bank asserting no "λ=", each made to fail once against today's
-  text. **A sibling on the same class:** `crystallography/satellites.py` raises the same
-  refusal for the satellite reciprocal lattice, naming no cause and no lever; the session
-  reads it beside the first. *Settled by Claude* (checked blind), the issue's two questions
-  for Yue. (1) Wording, not a diagnostic code: the refusal raises before any work, and
-  DESIGN-RULES Rule 4 (*A new API*) asks such a raise to name the argument and the fix;
-  there is no result for a code to ride on. The alternative was a code with a
-  `suggestion=` row. (2) The limit stays at 3 × 10⁷: WP-2006 kept the row at tier 3
-  `checked`, and the generality judge found it holds on 2026-12-07. The alternative was to
-  re-measure the memory at the limit. One part of that row is stale: its evidence says "No
-  dataset family reaches it" and names only a 200 Å cell at d_min 1 Å
-  (`_audit.py`), while the issue's case is a 30 Å cell at d_min 0.19 Å, which a
-  backscattering bank reaches. The session adds that case to the row's competent-caller
-  line, and the edit goes to the `generality-review` agent. Folded here because the bank half is this WP's
-  surface and one session writes both halves of one message. A task, so the item is ticked
-  or declined at handover.
 - **2026-12-11, from the issue triage: #2140, analytic Jacobian columns on a bank, in Mike's
   draft PR #2141.** The proposal answers the 2026-12-08 WP-2347 line below (a bank's Jacobian
   is a whole-model finite difference per column). It gives a bank the constant-wavelength
@@ -365,6 +333,12 @@ pull `alpha1` down.
       hides the range of a dataset it cannot reach, so a law is not checked there. An end written
       `start_X = Xm;: 1000` reads as no end, where TOPAS printed 1000. *Open with Mike:* what to
       do with a law holding an `Exp` or `Ln` where the file's end cannot be evaluated.
+- [x] The hkl-grid refusal on a bank (#2173, folded 2026-12-11). It prints λ and 2θ_max only
+      where the caller set them: `_grid_reach` drops the pair at 2θ_max = 180°, the stand-in a
+      bank and a structure search pass. It says a genuinely large cell meets the limit too,
+      and names the narrower range that clears it. The two refusals in
+      `crystallography/satellites.py` carry the same text. The limit stays at 3 × 10⁷, as
+      settled at triage, and its audit row names the bank case.
 - [ ] What PR #2545's review left. The comment above `_COUNTS_CORE` (`io/formats/base.py`) calls
       the divisor a scalar, which the PR's own measurement contradicts. The message says `W(T)`
       and never says it is the channel width (the GSAS, NeXus and `.xy` readers share it).
