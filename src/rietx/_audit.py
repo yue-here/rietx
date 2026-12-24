@@ -5499,11 +5499,16 @@ ROWS: tuple[Row, ...] = (
                   "§ Decisions)")),
     Row("rietx.schemas.sequential.SeriesResult.steps", "action", tier=1, ambiguity=3,
         evidence=("arithmetic: every refined path's step between consecutive accepted "
-                  "patterns over the two fits' combined esd, sqrt(s1^2 + s2^2), "
-                  "largest first and no threshold (sequential.py _series_steps); it replaced SEQUENTIAL_DISCONTINUITY and its "
-                  "5x-median-and-3-sigma threshold. The summary prints one line naming the "
-                  "largest and the field (2003-batch/batch.md, C4, settled by Claude "
-                  "2026-10-26; its row written with C6's, ruled by the maintainer 2026-11-03)")),
+                  "patterns over the two fits' combined esd, sqrt(s1^2 + s2^2), the esd of a "
+                  "difference of independent fits, and None where either esd is missing; "
+                  "largest first and no threshold (sequential.py _series_steps). It replaced "
+                  "SEQUENTIAL_DISCONTINUITY and its 5x-median-and-3-sigma threshold. The summary "
+                  "prints one line naming the largest and the field, and verify_steps and the "
+                  "GUI's largest-step mark read the same order (2003-batch/batch.md, C4, settled "
+                  "by Claude 2026-10-26; its row written with C6's, ruled by the maintainer "
+                  "2026-11-03). The combined esd replaced the later fit's on 2026-12-24, settled "
+                  "by Claude with a blind check: DirectionGap.gap_esd's form; neighbours' errors "
+                  "correlate at |rho| <= 0.04 on 150 synthetic LaB6 series, one family (WP-2003)")),
     Row("rietx.solve.solution.RaceRecord.winner", "action", tier=2, ambiguity=2,
         evidence=("successive halving over a group's site-class assignments: every assignment "
                   "runs one seed of race_sweeps sweeps, the better half by lowest J continues "
@@ -11171,21 +11176,24 @@ ROWS: tuple[Row, ...] = (
                   "::test_a_line_on_a_stronger_misfits_shoulder_keeps_its_region"),
         grounds=("The maintainer chose option 1, 5 esds above the residual beside the peak as well "
                  "as above zero (2026-12-24, 'I. 1.'). It decides which residual maxima "
-                 "FitReport.residual_peaks lists. The dips are asked the same of the negated residual "
+                 "FitReport.residual_peaks and, on a bank, tof_residual_peaks list. The dips are "
+                 "asked the same of the negated residual "
                  "(settled by Claude at the maintainer's word, 2026-12-24), and get no region. By "
                  "height alone it sets which maxima get a region, so it moves the off-region numbers "
                  "of the background and what Layer 1 reads, its abstention included, and also "
                  "the valley and the drawn peak of the flank test. A dissenter exists: a refiner "
                  "hunting a trace phase would list every maximum; build_report has "
                  "min_peak_sigma=, which lowers both bars. Nothing records the maxima left out; the "
-                 "residual itself is on the result. The satellite search and the indexing "
-                 "validation ask the height alone; those are Mike's and not ruled on here. A "
-                 "time-of-flight bank's list asks for both sides since 2026-12-24: Mike ruled that "
-                 "it takes the form of a scan's (issue #2584), and Claude read the bar as part of "
-                 "the form. On synthetic banks with a misfit the bar leaves out 10 % of the planted "
-                 "lines over 8 esds that height lists where the decay is slow (33 of 342), against "
-                 "6 % (25 of 452) where the lines are symmetric and as wide; on a hump it lists 4 "
-                 "to 8 rows above the curve where height lists 220 to 360."),
+                 "residual itself is on the result. The satellite search, the indexing "
+                 "validation and solve_magnetic (its own literal 5.0) ask the height alone; those "
+                 "are Mike's and not ruled on here. A time-of-flight bank's list asks for both "
+                 "sides since 2026-12-24: Mike ruled that it takes the form of a scan's (issue "
+                 "#2584), and Claude read the bar as part of the form. That reading is put to Mike "
+                 "and unanswered, and the approval below covers the scan alone. On synthetic banks "
+                 "with a misfit the bar leaves out 10 % of the planted lines over 8 esds that "
+                 "height lists where the decay is slow (33 of 342), against 6 % (25 of 452) where "
+                 "the lines are symmetric and as wide; each keeps its region. On a hump it lists 4 "
+                 "to 8 rows where height lists 220 to 360. No measured bank was tested."),
         approved="2026-12-24"),
     Row("rietx.report.layer0.TOF_REGION_GAP_CHANNELS", "constant", tier=3, value=20.0,
         evidence=("ours, inherited and untested on a bank: lines and residual peaks at most "

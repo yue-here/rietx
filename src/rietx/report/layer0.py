@@ -360,9 +360,9 @@ def background_clause(bg: BackgroundEvidence) -> str | None:
 LAYER0_MATCH_TOL_DEG = 0.08
 
 #: How far a residual peak must stand, in esds, both above zero and above the
-#: residual on each side of it (:func:`residual_peak_indices`), to be listed on
-#: a scan.  *(Chosen: WP-2004, 2026-12-24 — both, over the height above zero
-#: alone)*
+#: residual on each side of it (:func:`residual_peak_indices`), to be listed, on
+#: a scan or on a time-of-flight bank.  *(Chosen: WP-2004, 2026-12-24 — both,
+#: over the height above zero alone)*
 LAYER0_PEAK_SIGMA = 5.0
 
 

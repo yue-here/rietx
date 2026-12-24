@@ -389,6 +389,9 @@ and the distance to it in drawn widths. `tof_unmatched`, `kind` and `match_tol_u
 **Gates** (Windows, `[dev]`, five workers, other runners beside them), for this entry and WP-2003's of the same day. The slow report and bank rows with the CuCr₂O₄ ramp: 975 passed, 9 skipped, 1 xfailed.
 The touched, tree-wide and docs fast files: 2 359 passed, 12 skipped. Vitest: 1 325 passed. Not run: the full suite. `tests.reader_output` is unchanged against stack 13.
 
+**Judged on stack 14** (`generality-review`, on the three audit rows this entry and WP-2003's reworded). `VALIDITY_RADIUS_FWHM` holds. The other two were found weak in their words and
+were rewritten as it asked: `SeriesResult.steps` now dates the combined esd and names its one family, and `LAYER0_PEAK_SIGMA` says that the approval covers the scan alone, since the bar on a bank waits for Mike.
+
 *Next*: Mike's answer to the draft, which the lead holds. The GUI's bank rows are WP-2328's task.
 
 ### 2026-12-24 (tenth) — a report draws nothing twice (ghostshift runner, branch `report-cost`, on `wp2004-numbers-no-cutoff`)
