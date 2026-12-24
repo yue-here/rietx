@@ -58,6 +58,7 @@ from .crystallography.structure_factor import (
 from .crystallography.symmetry import reflection_label, reflection_label_row
 from .crystallography.twins import (
     NumberingMoves,
+    carry_action_constraints,
     carry_constraints,
     carry_restraints,
     carry_state_constraints,
@@ -7137,7 +7138,10 @@ class Refinement:
                          ) -> "ParameterInterval":
         """The profile-likelihood interval for one parameter of the last fit.
 
-        ``path`` is that parameter's dot-path.
+        ``path`` is that parameter's dot-path, as the result's row names it.
+        A site the fit moved onto a special position has other coordinate
+        freedoms now: a row whose direction is still one of them is followed
+        to its new name, and any other is refused.
 
         An esd read as an interval is symmetric, and on a bound it is not an
         interval at all: an estimate there has no symmetric sampling
@@ -7283,8 +7287,35 @@ class Refinement:
             raise ValueError(
                 f"{node.id} records a {node.action.kind!r} action; only stage "
                 "nodes can be cherry-picked")
-        return self.run_stage(data, _recorded_stage(node.action, "cherry-pick"),
-                              **_recorded_settings(node.action))
+        # the action names site DOFs as the state it acted on numbered them,
+        # which a site on a special position here does not share (WP-2418)
+        action = node.action
+        if node.parents:
+            moves = numbering_moves(tree[node.parents[0]].state.structure,
+                                    self.structure)
+            if moves or moves.atoms:
+                action = action.model_copy(deep=True)
+                if moves.atoms:
+                    # an atom added or removed since gives its neighbours other
+                    # numbers, read first and once for the whole action, as
+                    # ``_carry_twin_moves`` reads the registers (#1264)
+                    named = [*action.turn_on, *action.turn_off]
+                    gone = [p for p in named if moves.renumber(p) is None]
+                    for field in ("turn_on", "turn_off"):
+                        setattr(action, field, [
+                            new for p in getattr(action, field)
+                            if (new := moves.renumber(p)) is not None])
+                    if gone:
+                        warnings.warn(
+                            f"{node.id} names {len(gone)} path(s) on an atom or "
+                            f"phase this model does not have, and they were "
+                            f"dropped: {_name_paths(gone)}.",
+                            UserWarning, stacklevel=2)
+                    moves = moves.in_new_numbering()
+                for site, notes in carry_action_constraints(action, moves).items():
+                    self._say_on_site(site, notes, self._twin_findings)
+        return self.run_stage(data, _recorded_stage(action, "cherry-pick"),
+                              **_recorded_settings(action))
 
     # ------------------------------------------------------------------
     # fitting
@@ -7347,6 +7378,21 @@ class Refinement:
             table.set_vary(wanted, True)
         return table
 
+    def _write_back_stage(self, table: ParameterTable) -> None:
+        """Write a solved stage's values back, and carry its free set forward.
+
+        ``_held`` keeps ``table``'s names through both.  :meth:`_write_back`
+        carries it with the other registers, which is right for a table built
+        from the models as they stand, but here the free set and the next
+        stage's lift read it against ``table``, and the end of the call puts
+        it in the models' numbering (:meth:`_in_model_numbering`).  Carried
+        here too, a held z read as y and was dropped (WP-2418).
+        """
+        held = list(self._held)
+        self._write_back(table)
+        self._held = held
+        self._record_free_paths(table)
+
     def _record_free_paths(self, table: ParameterTable) -> None:
         """Carry the **declared** free set forward — the current hold included.
 
@@ -7360,11 +7406,28 @@ class Refinement:
         :meth:`_prepare_table` frees the whole list in one ``set_vary`` call
         (WP-2355), which tests rows in entry order whatever order the list is
         in, so the cell is freed before λ is tested
-        (``ParameterTable._cell_is_free``).
+        (``ParameterTable._cell_is_free``).  In the models' numbering, which a
+        site that landed on a special position no longer shares with ``table``
+        (:meth:`_in_model_numbering`).
         """
         held = set(self._held)
-        self._free_paths = [e.path for e in table.entries
-                            if e.vary or e.path in held]
+        self._free_paths = self._in_model_numbering(
+            table, [e.path for e in table.entries if e.vary or e.path in held])
+
+    def _in_model_numbering(self, table: ParameterTable,
+                            paths: Iterable[str]) -> list[str]:
+        """Free ``paths`` of ``table``, as a table built from the models now names them.
+
+        A fit keeps one table for all its stages, and its rows keep the site
+        DOF numbering of the coordinates it was built from.  On a site that
+        ended on a mirror, the table's ``dof.1`` is still y where the models'
+        is z, so a name stored for the next call is read through the
+        renumbering first (:func:`~.crystallography.twins.carry_constraints`):
+        a direction the position fixes is dropped, and one it couples with
+        another stays free only if both were (WP-2418).
+        """
+        moves = numbering_moves(table.numbered_from, self.structure)
+        return carry_constraints(moves, free_paths=paths)[2]
 
     @contextmanager
     def _abandon_on_cancel(self, cancel, stage_name: str, completed: list, stream):
@@ -9236,8 +9299,10 @@ class Refinement:
                 raise
 
             assert model is not None and outcome is not None
-            self._write_back(table)
-            self._record_free_paths(table)
+            self._write_back_stage(table)
+            # after the last stage alone: between stages the hold is lifted on
+            # this same table, by its own names
+            self._held = self._in_model_numbering(table, self._held)
             # the result's curves and statistics from a compile at the values
             # it returns, never the last stage's start-of-stage one (#272)
             model, recompiled, curves = self._final_compile(
@@ -9483,6 +9548,9 @@ class Refinement:
                 zip(stages, ftols, shift_tols, window_tols, lorentz_tols,
                     strict=True),
                 start=1):
+            # the node's numbering is its parent's, and the plan's is the table's
+            acted_on = ({} if tree is None else
+                        numbering_moves(table.numbered_from, self.structure))
             with self._abandon_on_cancel(cancel, stage.name, stage_results, stream):
                 model, outcome, guard, freed, hold = self._run_stage(
                     stage, data, mode, table, model, two_theta_limits,
@@ -9616,9 +9684,8 @@ class Refinement:
                 # live monitoring (viz.live.LiveSession): rewrite the snapshot
                 sink.write_snapshot(model, table, outcome, stage.name)
             if tree is not None:
-                self._write_back(table)
-                self._record_free_paths(table)
-                self._record(tree, NodeAction(
+                self._write_back_stage(table)
+                action = NodeAction(
                     kind="stage", name=stage.name, turn_on=list(stage.turn_on),
                     turn_off=list(stage.turn_off),
                     max_iter=stage.max_iter, lebail_cycles=stage.lebail_cycles,
@@ -9643,8 +9710,10 @@ class Refinement:
                     # off a bank, where no schedule applies and a
                     # constant-wavelength node's api_call keeps its text
                     lorentz_window_tol=lorentz_tol if _is_tof(model) else None,
-                    tie_axial_ratios=stage.tie_axial_ratios,
-                ), model, table, outcome, stage_record,
+                    tie_axial_ratios=stage.tie_axial_ratios)
+                carry_action_constraints(action, acted_on)
+                self._record(
+                    tree, action, model, table, outcome, stage_record,
                     held_scales=_held_scale_phases(stage_results[-1]),
                     window_loss=stage_results[-1].window_loss, curves=hold.curves)
         diagnostics.extend(restated.values())
@@ -9979,8 +10048,8 @@ class Refinement:
                 diagnostics.append(stop_diag)
 
             self._model = model
-            self._write_back(table)
-            self._record_free_paths(table)
+            self._write_back_stage(table)
+            self._held = self._in_model_numbering(table, self._held)
 
             stage_result = StageResult(
                 name=stage.name, status=outcome.status, n_iterations=outcome.n_iterations,
