@@ -128,9 +128,10 @@ _QUOTABLE_WEIGHT_FRAC = 0.01
 #: two decimals ``r2`` is read to.  See :func:`_solve`.
 _GAIN_TOL = 0.1
 
-#: The same, for the fit whose fall in χ² is only ``r2``'s divisor, as a share
-#: of that fall: half of ``r2``'s second decimal, since an error of this share
-#: in the divisor is at most that much of ``r2``.
+#: The same, for the fit of a width per d-spacing, as a share of its fall in χ²,
+#: which is ``r2``'s divisor: half of ``r2``'s second decimal, since an error of
+#: this share in the divisor is at most that much of ``r2``.  The same fit sets
+#: the scatter ``delta_bic`` is read against.
 _GAIN_SHARE = 0.005
 
 #: Steps one solve may take before the row reads ``settled=False``.  A runaway
@@ -413,7 +414,7 @@ def _solve(drawn: _Drawn, amp: np.ndarray, par: np.ndarray, low: np.ndarray,
     ``width_of(par)`` is Λ per reflection and ``jac_of(par)`` its derivative.
     ``at`` is the start where an earlier fit already drew it, and
     ``share_of`` the χ² the answer's own fall is counted from, where that fall
-    only divides another (:data:`_GAIN_SHARE`).
+    is another's divisor (:data:`_GAIN_SHARE`).
     ``low`` holds each parameter, and the rows of ``cone`` hold
     ``cone @ par ≥ 0``.  Each step is the fit's own, over both
     (:func:`.lm._trial_step`), with Marquardt's (1963) scaling.
