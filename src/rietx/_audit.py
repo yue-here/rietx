@@ -613,6 +613,7 @@ OTHER_RECORD_FIELDS: frozenset[str] = frozenset({
     "rietx.schemas.results.Statistics.rexp",
     "rietx.schemas.results.Statistics.rp",
     "rietx.schemas.results.Statistics.rwp",
+    "rietx.schemas.results.Statistics.rwp_without_phases",
     "rietx.schemas.results.Statistics.rwp_background_subtracted",
     "rietx.schemas.sequential.SeriesEntry.absorption",
     "rietx.schemas.sequential.SeriesEntry.air_scatter_chi2_share",
@@ -2781,20 +2782,6 @@ ROWS: tuple[Row, ...] = (
                   "qpa.microabsorption_skipped says the Brindley correction could not run (a "
                   "phase without a radius, or no attenuation entry at this wavelength); the "
                   "fractions are then the uncorrected ones; gates nothing")),
-    Row("MODEL_FAR_FROM_DATA", "code", tier=3, ambiguity=1,
-        evidence=("fires on its threshold's row (rietx.refine.MODEL_FAR_FROM_DATA_ALPHA); at "
-                  "level error it sets RefinementResult.usable False and drives the series "
-                  "quarantine of a kept attempt (WP-2003 C2 Q5, schemas.sequential._rejected), so "
-                  "moving it to warning or moving the threshold changes what a series carries. "
-                  "Failing cases: a correct but weak phase flagged, by Pawley or Le Bail, and a wrong "
-                  "phase that catches a peak left silent (the threshold's row holds the numbers). The case approved here on 2026-11-22, a correct model "
-                  "of data below about 0.65 counts a step, belonged to the Rwp > 0.8 bar and went "
-                  "with it: no correct Rietveld fit at 0.05 to 1 counts a channel is flagged"),
-        grounds=("A calculated pattern collapsed towards zero is no answer to any refiner, and "
-                 "the package says so where it stops trusting the fit; the code is the act its "
-                 "approved threshold triggers (WP-2005 consent line, ruled by Yue 2026-11-22, "
-                 "\"All as recommended\")."),
-        approved="2026-11-22"),
     Row("MOMENT_ANGLE_FLAT_ROTATION", "code", tier=1, ambiguity=1, response="warning",
         responds=("read the named moment angles as conditional on the rotation left free, "
                   "not as a symmetry direction; quote each by its profile interval as "
@@ -4122,7 +4109,9 @@ ROWS: tuple[Row, ...] = (
         evidence=("warning at its one site (sequential.py _reseed_diagnostics, where = the "
                   "label); fires when the kept rung is cold on a warm-startable pattern, its "
                   "trigger _reseed_needed (a rejected best attempt: diverged, or an "
-                  "error-level diagnostic since C2 q5, settled by Claude 2026-10-26; or the caller's own "
+                  "error-level diagnostic since C2 q5, settled by Claude 2026-10-26; one no better than the "
+                  "background alone, an error until WP-2005 and this trigger's own clause since, ruled "
+                  "by the maintainer 2026-12-24; or the caller's own "
                   "reseed_factor) or a raised warm rung; on main under the removed 1.25 fence "
                   "it fired on planted 35 and tut05-broken 1, none on the other six families "
                   "(2003-batch/batch.md, C1); on this tree it fires on the path guide's 800 K "
@@ -4142,7 +4131,8 @@ ROWS: tuple[Row, ...] = (
                   "diagnostic, since C2 q5, settled by Claude 2026-10-26), so it reports the quarantine, "
                   "names the error codes and the successor's start (seeded_from). Before q5 it "
                   "never fired on the eight measured families; under it, on the status arm, "
-                  "tut05-broken scan12 (MODEL_FAR_FROM_DATA, Rwp 0.969 on every rung) and "
+                  "tut05-broken scan12 (a collapse at Rwp 0.969 on every rung, which carried an "
+                  "error then and since WP-2005 is stepped over without this code) and "
                   "none of CPD, CPD closing off or planted (2003-batch/batch.md, C2)"),
         grounds=("Says out loud the quarantine, the package's own protective act (as "
                  "CELL_RUNAWAY, B8). Settled by Claude 2026-10-26; approved by the maintainer 2026-11-03 "
@@ -4678,13 +4668,13 @@ ROWS: tuple[Row, ...] = (
                   "why the one-stage re-fit was discarded"),
         evidence=("info at one site (refine.py _warm_refit_rejected, appended by "
                   "Refinement._fit_refit); fires exactly when a re-fit's one-stage fit was "
-                  "rejected by schemas/sequential.py _rejected (diverged, or an error-level "
-                  "diagnostic) and the staged plan ran in its place, so it reports the "
+                  "passed over by schemas/sequential.py _passed_over (diverged, an error-level "
+                  "diagnostic, or since WP-2005 no better than the background alone) and the staged plan ran in its place, so it reports the "
                   "package's own act and gates nothing. On the eight comparison standards "
-                  "it fires on none from a converged start (WP-2224 § Measured); its one firing is injected, tests/test_refit_single.py::test_a_rejected_one_stage_fit_falls_back_to_the_plan patching _rejected"),
+                  "it fires on none from a converged start (WP-2224 § Measured); its one firing is injected, tests/test_refit_single.py::test_a_rejected_one_stage_fit_falls_back_to_the_plan patching _passed_over"),
         grounds=("Says out loud that the package ran a second fit, as SEQUENTIAL_RESEED "
-                 "does for the series' ladder; the trigger is the series' own _rejected "
-                 "(ruled by the maintainer 2026-11-03) and the fallback is the 2026-11-19 "
+                 "does for the series' ladder; the trigger is the series' own test "
+                 "(ruled by the maintainer 2026-11-03; its background clause 2026-12-24) and the fallback is the 2026-11-19 "
                  "ruling (WP-2224 § Context, design 3)."),
         approved="2026-11-19", scope=("all",)),
     Row("WAVELENGTH_CALIBRATION", "code", tier=1, ambiguity=1,
@@ -5290,7 +5280,8 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.schemas.sequential.SeriesEntry.rung", "action", tier=3, ambiguity=1,
         evidence=("records the attempt the ladder kept (sequential.py _prefer, _better): an "
                   "accepted attempt over a rejected one (diverged, or an error-level code, "
-                  "C2 q5), then an untruncated one over one the first-rung bound cut, then "
+                  "C2 q5), then one better than the background alone over one that is not (_standing, "
+                  "WP-2005), then an untruncated one over one the first-rung bound cut, then "
                   "the lower full least-squares cost S, the last stage's cost_final, where "
                   "both attempts minimised one objective (_same_objective: one mode other "
                   "than Pawley, identical sigma, the same restraint count and c_w), Rwp "
@@ -5321,7 +5312,8 @@ ROWS: tuple[Row, ...] = (
         evidence=("records that the kept attempt is the cold rung on a warm-startable pattern "
                   "(sequential.py _chain); since WP-2003 the escalation it records fires on a "
                   "rejected (diverged, or an error-level code: C2 q5, settled by Claude 2026-10-26) or "
-                  "raised warm rung, and on Rwp only under the caller's "
+                  "raised warm rung, or one no better than the background alone (WP-2005, ruled by the "
+                  "maintainer 2026-12-24), and on Rwp only under the caller's "
                   "reseed_factor; on "
                   "main under the removed 1.25 fence planted 35 and tut05-broken 1, none under "
                   "the status-only trigger, CPD 0 (2003-batch/batch.md, C1)"),
@@ -5469,7 +5461,8 @@ ROWS: tuple[Row, ...] = (
         approved="2026-11-22"),
     Row("rietx.schemas.sequential.SeriesEntry.seeded_from", "action", tier=3, ambiguity=1,
         evidence=("WP-1051's quarantine (sequential.py _chain): a rejected kept attempt "
-                  "(diverged, or an error-level code since C2 q5, settled by Claude 2026-10-26) seeds no "
+                  "(diverged, or an error-level code since C2 q5, settled by Claude 2026-10-26), or one no "
+                  "better than the background alone (WP-2005, ruled by the maintainer 2026-12-24), seeds no "
                   "successor, joins no median and supplies no first-rung sample, so the next "
                   "pattern warm-starts from the last accepted one; on the measured families "
                   "it fires once, tut05-broken scan12 under q5, so scan13 starts from scan11 "
@@ -5483,6 +5476,23 @@ ROWS: tuple[Row, ...] = (
                  "under history=True (WP-2003 batch C2). Settled by Claude 2026-10-26; "
                  "approved by the maintainer 2026-11-03."),
         approved="2026-11-03"),
+    Row("rietx.schemas.sequential.SeriesEntry.carried", "action", tier=3, ambiguity=1,
+        evidence=("False where the chain stepped over the pattern (sequential.py _chain, "
+                  "schemas.sequential._passed_over): a rejected fit, or one no better than the "
+                  "background alone after every rung (rietx.report.layer2._BACKGROUND_TEST_ALPHA, whose "
+                  "row holds the numbers). Such a pattern seeds no successor, joins no median, and is left "
+                  "out of SeriesResult.steps, moved_paths and the magnetic trajectory's support. Three "
+                  "frames of Poisson(1) in the LaB6 ramp: carried on, the next real frame ended at Rwp "
+                  "0.76 to 0.96 (tests/test_sequential.py pins the case). Development data, synthetic. "
+                  "Case against: a series whose every frame fits a right phase over a background held "
+                  "badly off has no warm start and no steps. Practice that differs: EasyDiffraction moves "
+                  "the start values on any successful fit (docs/practice.md), so it would seed from a "
+                  "converged blank"),
+        grounds=("Rule 1's protection: a fit that found no phase holds no cell to start the next one "
+                 "from, and none a trajectory should step to. The act is WP-1051's. Yue removed the error that "
+                 "drove it on 2026-12-24 and kept the act (WP-2005): the chain records it and calls the "
+                 "frame no failure. The field's name waits for him."),
+        approved="2026-12-24"),
     Row("rietx.schemas.sequential.SeriesEntry.floored", "action", tier=3, ambiguity=1,
         evidence=("WP-1329, WP-1301's hold along the series (sequential.py "
                   "_floor_unsupported_moments): an unsupported modulus is scaled to "
@@ -10237,9 +10247,7 @@ ROWS: tuple[Row, ...] = (
                   "reaching the answer that met it is cpd-1a with zircon, under its 0.0055 esd noise: one "
                   "family. No arm changed whether any of the nine starts reached the answer. On starts that "
                   "miss it the value picks the minimum: NAC +3 % arm 20 loses NAC, Rwp 0.139 to 0.794, under "
-                  "the far-from-data test (MODEL_FAR_FROM_DATA, now Hamilton's test at "
-                  "MODEL_FAR_FROM_DATA_ALPHA; the Rwp bar this measurement used was "
-                  "MODEL_FAR_FROM_DATA_RWP, deleted by PR #1577); cpd-1a +3 % arm 5 moves 103 esd against noise 3.99, to a lower chi2"
+                  "the far-from-data test of the day (an Rwp bar of 0.8, deleted by PR #1577); cpd-1a +3 % arm 5 moves 103 esd against noise 3.99, to a lower chi2"
                   " than shipped. In the 2026-11-09 re-run of those starts arm 5 loses NAC +3 % too, Rwp "
                   "5.755 times the answer's (docs/wp/2017-batch/group_a_hard_20261109_summary.md)"),
         grounds=("A constant that decides where a solve stops, taken from the paper that "
@@ -10842,49 +10850,6 @@ ROWS: tuple[Row, ...] = (
                  "Claude 2026-12-24, checked blind (docs/wp/2005-batch/rulings.md)."),
         approved="2026-12-24",
         approved_by="checked"),
-    Row("rietx.refine.MODEL_FAR_FROM_DATA_ALPHA", "constant", tier=3, value=0.05,
-        evidence=("WP-2017 group K, probe of 2026-11-16 (corundum, FAP, SRM 660c, NAC, "
-                  "Poisson-thinned, three seeds each): the old bar Rwp > 0.8 missed a full "
-                  "collapse on unthinned FAP (scale to zero at Rwp 0.693, reported usable) and "
-                  "flagged 15 of 96 correct fits at 0.05-0.2 counts a channel; Hamilton's "
-                  "R-factor ratio test against a background-only fit flags none of those at "
-                  "alpha = 0.05 and catches every full collapse; between alpha = 0.001 and "
-                  "0.05 at most 2 of 260 probe rows change verdict. Regression row, WP-2017 Q16a "
-                  "(2026-11-19, docs/wp/2017-batch/group_k_summary.md; tools tests/reach_harness.py): "
-                  "the same four families under their acceptance protocols, binomially thinned to "
-                  "0.05-1 counts a channel, three seeds, 464 fits; none of 64 correct starts flagged, "
-                  "largest Hamilton p 4.65e-142 (FAP, 0.05 counts, seed 3); all 204 full collapses "
-                  "(every phase scale 0, held or from a displaced start) flagged, p 1 to rounding; "
-                  "no correct start and no full collapse within a decade of alpha. "
-                  "tests/test_far_from_data_family.py holds max correct p < alpha < min collapse p and "
-                  "fails with alpha moved past either edge. Read again 2026-12-23: partial captures do "
-                  "straddle alpha (FAP p 0.0318 silent, flagged from 0.055). Of the batch's 281 "
-                  "displaced fits that missed the answer 112 are silent, 102 of them above the old Rwp "
-                  "0.8 bar, so a series can accept such a frame and seed the next from it "
-                  "(docs/wp/2017-batch/group_k_followups_20261223_summary.md: on a synthetic LaB6 ramp the "
-                  "frame whose cell jumps 3 % is kept at Rwp 0.932, silent, where main at 3567b5ee9 "
-                  "retries it and reaches 0.039; the frame after it is rejected and recovers). The batch is "
-                  "Rietveld. On a correct weak phase (same script, two draws a level) Rietveld is "
-                  "silent at 10.7, 14.3 and 17.9 matched-filter sigma, while Pawley is flagged at 10.7 "
-                  "(2 of 2) and Le Bail at all three (2, 2, 1 of 2) and at 35.8 (2 of 2). Pawley spends a free intensity per "
-                  "reflection, which costs the test its power; Le Bail spends none, and its flagged "
-                  "partitions end above the background-only chi-squared"),
-        grounds=("Hamilton (1965, Acta Cryst. 18, 502) at the conventional 0.05, the level not "
-                 "tuned. An EXCEPTION TO DESIGN Rule 4 (\"an Rwp comparison is never its "
-                 "evidence\"), ruled by Yue on 2026-11-17 and recorded here, where it acts: the "
-                 "comparison is a significance test against the nested background-only model "
-                 "(Toby 2006, Powder Diffraction 21, 67: a background-only fit \"can give "
-                 "relatively small chi2 or Rwp values\"), never a ranking of alternatives by "
-                 "Rwp. Known gap: a partial capture (scale at 0.2-25 % of the true value) can "
-                 "read usable, because its model does carry Bragg intensity; its Rwp is "
-                 "already printed. So can a wrong phase that catches a peak: on six pure CPD "
-                 "patterns 12 of 30 wrong phases are silent, 7 of them at Rwp 0.809 to 0.822 "
-                 "(the same file; at the effective count N/f2 all 30 are flagged and none of "
-                 "the 6 right ones, a question open with Yue since 2026-12-24). Known false alarm: a correct but weak phase can be flagged "
-                 "in Pawley, which spends one intensity per reflection, and in Le Bail, "
-                 "whose partition can end above the background-only chi-squared, where "
-                 "Rietveld is silent. Replaces the 2026-10-19 approval of the Rwp > 0.8 bar."),
-        approved="2026-11-17"),
     Row("rietx.refine.MOMENT_PROBE_ANGLE_RAD", "constant", tier=3, value=0.1,
         evidence=("WP-1327, WP-1929: on Cr2WO6 4 K (HB-2A) a 1e-6 step reads 5e-7 of the modulus "
                   "response at a determined direction, the 0.1 rad turn ~1e0; both signs tried "
@@ -11033,6 +10998,36 @@ ROWS: tuple[Row, ...] = (
                  "and a comparison of 10, 20 and 40 channels, follow in their own PR. Ruled by "
                  "Mike on PR #2253."),
         approved="2026-12-23"),
+    Row("rietx.report.layer2._BACKGROUND_TEST_ALPHA", "constant", tier=3, value=0.05,
+        evidence=("The level at which a fit counts as better than its background alone, for two acts "
+                  "and no finding (WP-2005): a series retries a frame that is not, and carries nothing on "
+                  "from it, counting N/f2 as the esds do; and SolveCost.from_pawley refuses such an "
+                  "extraction, counting the channels N. All development data. The level: WP-2017 group K, "
+                  "2026-11-16 (corundum, FAP, SRM 660c, NAC, Poisson-thinned, three seeds each), at N: "
+                  "between alpha = 0.001 and 0.05 at most 2 of 260 rows change verdict. The count, "
+                  "2026-12-24 (docs/wp/2005-refine-py-codes-and-literals.md): it fails 30 of 30 wrong "
+                  "single phases on six lab patterns at N/f2 against 18 to 20 at N, and none of 179 right "
+                  "or recovered fits. On 11 series x 5 draws, a separate set, both counts end the same 236 "
+                  "of 260 frames right; N/f2 also passes over 2 half-captured frames, for 0.4 % more solver "
+                  "steps. tests/test_far_from_data_family.py holds max correct p < alpha < min collapse p "
+                  "on four families thinned to 0.05 counts a channel. Failing cases: a partial capture "
+                  "passes, so a series can seed the next frame from one; a right phase over a background "
+                  "held 5 % off reads f = 27 and fails at N/f2 (tests/test_robustness_external.py), so a "
+                  "series of such frames warm-starts none and lists no steps, where a LaB6 ramp over "
+                  "a background of 2000 counts held 5 % low carried all seven frames; at N, a right weak phase "
+                  "can fail in Pawley, which spends an intensity per reflection, and in Le Bail, whose "
+                  "partition can end above the background-only chi-squared "
+                  "(docs/wp/2017-batch/group_k_followups_20261223_summary.md), and the solver refuses a "
+                  "36 sigma Le Bail phase whose cell is right to 0.1 % on two draws of two "
+                  "(tests/test_solve_cost.py). A weak right phase at N/f2 is unmeasured"),
+        grounds=("Hamilton (1965, Acta Cryst. 18, 502) at the conventional 0.05, the level not "
+                 "tuned. An EXCEPTION TO DESIGN Rule 4 (\"an Rwp comparison is never its "
+                 "evidence\"), ruled by Yue on 2026-11-17 with the level: the comparison is a "
+                 "significance test against the nested background-only model, never a ranking of rival "
+                 "fits. The error it used to raise is gone, ruled by Yue 2026-12-24 (WP-2005). The count "
+                 "was settled by Claude 2026-12-24 and checked blind: N/f2 where a mistake costs a retry, "
+                 "N where it stops the caller."),
+        approved="2026-12-24", approved_by="checked"),
     Row("rietx.report.layer2.IMPURITY_SIGMA", "constant", value=8.0),
     Row("rietx.report.layer2.NESTED_COST_MARGIN", "constant", tier=2, value=2.0,
         evidence=("Kass & Raftery (1995) J. Am. Stat. Assoc. 90, 773: 2 ln B from 2 to 6 is "
@@ -14695,17 +14690,6 @@ ROWS: tuple[Row, ...] = (
                   "the tabulated band or in an interval holding an absorption edge, or a "
                   "resonant neutron absorber. WP-2350, settled 2026-12-12 with no reason "
                   "field")),
-    Row("MODEL_FAR_FROM_DATA.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
-        evidence=("arithmetic: lists the inputs that place a peak and ranks none; the weak-signal "
-                  "sentences for Pawley and Le Bail rest on "
-                  "docs/wp/2017-batch/group_k_followups_20261223_summary.md. Measured "
-                  "2026-12-24 with a wrong cell, zero shift, wavelength or scale planted, 150 "
-                  "starts on 6 patterns: 41 fits were lost, and the code fires on 32 of them and on "
-                  "no recovered one (22 under the Rwp bar that PR #1577 replaced); a wrong phase is in "
-                  "that file: 18 of 30 flagged. The figure of about 1 % for the "
-                  "cell went: a synchrotron and a narrow lab pattern are lost at 1 %, and three "
-                  "others recover from 2 %; settled by Claude 2026-12-24, checked blind "
-                  "(docs/wp/2005-batch/rulings.md)")),
     Row("MOMENT_ANGLE_FLAT_ROTATION.suggestion", "suggestion", tier=3, ambiguity=1, value=1,
         evidence=("#599 fixture (R-3m:R): with both angles free the hold turns the moment "
                   "onto the axis's meridian and holds the azimuth, and the polar angle's esd is "
@@ -15539,7 +15523,6 @@ RESPONSE_BASELINE: tuple[str, ...] = (
     "MAGNETIC_WIDTH_UNMEASURED",
     "MAGNETIC_WIDTH_UNMODELLED",
     "MICROABSORPTION_SKIPPED",
-    "MODEL_FAR_FROM_DATA",
     "MOMENT_ANGLE_STATIONARY",
     "MOMENT_PAIR_DEGENERATE",
     "OCCUPANCY_ABOVE_ONE",

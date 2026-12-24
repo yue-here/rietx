@@ -4476,18 +4476,6 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "quote the fractions uncorrected, with that caveat."
         ),
     ),
-    "MODEL_FAR_FROM_DATA": HelpEntry(
-        title="The model does not describe the data",
-        description=(
-            "The fit's chi-squared is no better than a refit of the background alone "
-            "(Hamilton's ratio test at the 0.05 level), so the model explains none of the "
-            "peaks. This is a mismatch between model and data. The optimiser can "
-            "still report convergence, because a zero phase scale is a minimum once the "
-            "peaks sit far from the data. Do not read the parameters or their esds. "
-            "Check the cell, the wavelength, the zero shift and the 2θ range. Re-index "
-            "if the cell is in doubt."
-        ),
-    ),
     "MOMENT_ANGLE_STATIONARY": HelpEntry(
         title="Moment angle sits where the pattern is even in it",
         description=(
@@ -5817,7 +5805,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "The warm start from the neighbouring pattern failed, so this pattern was "
             "refitted from the initial model. Its starting values did not come from its "
             "neighbour, so it is no evidence that the trajectory is continuous at this "
-            "point. Check whether the specimen or the model changed there. If the same "
+            "point. Check whether the specimen or the model changed there. The warm start "
+            "fails when the fit diverges, raises, carries an error-level finding or fits "
+            "no better than the background alone. If the same "
             "pattern also carries a finding the chain did not recover from, read that "
             "first."
         ),
@@ -5826,8 +5816,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         title="A pattern failed every restart",
         description=(
             "The fit on this pattern was still rejected after every restart the chain "
-            "tried: it diverged, or it carries an error-level finding such as "
-            "`MODEL_FAR_FROM_DATA`, and the message names which. Its values are not a "
+            "tried: it diverged, or it carries an error-level finding, and the message "
+            "names which. Its values are not a "
             "measurement, so do not interpolate across it. It seeded no later pattern "
             "and was left out of the series median, so its neighbours are unaffected. "
             "Fit the pattern on its own to find out why."
@@ -6388,8 +6378,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "A second `fit` on a model its last fit had converged runs the plan as one "
             "stage, `warm_refit`, because a converged model needs no staged approach. "
-            "Here that one-stage fit diverged or carried an error-level finding, which "
-            "the message names. It was discarded, the model went back to where it "
+            "Here that one-stage fit diverged, carried an error-level finding or fitted "
+            "no better than the background alone, and the message says which. It was discarded, the model went back to where it "
             "started, and the staged plan ran from there. The result is the staged "
             "plan's answer, so nothing needs redoing. No ordinary fit has been seen to "
             "fire it. `staged=True` skips the one-stage attempt."
@@ -6453,7 +6443,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
 #: drawn beside it (WP-1130 § Finding 8).  ``plot_for_vlm`` gives each panel's
 #: axes its name as the matplotlib ``gid``, and
 #: ``tests/test_diagnostic_views.py`` renders the montage and fails on a name
-#: no panel carries, or on a name no code uses.
+#: no panel carries.
 DIAGNOSTIC_VIEWS: dict[str, str] = {
     "plot_for_vlm.overview": (
         "the top panel of rietx.viz.plot_for_vlm, observed and calculated "
@@ -6468,10 +6458,9 @@ DIAGNOSTIC_VIEWS: dict[str, str] = {
 #: in ``tests/test_diagnostic_views.py``.  A code not listed reads ``None``,
 #: which says no view was checked for it, not that none would help.  The one
 #: finding known to have no view is a background level: a uniform factor of
-#: two leaves a smooth decay with no visual signature (WP-1130).
-DIAGNOSTIC_VIEW_OF: dict[str, str] = {
-    "MODEL_FAR_FROM_DATA": "plot_for_vlm.overview",
-}
+#: two leaves a smooth decay with no visual signature (WP-1130).  Empty since
+#: WP-2005 removed the one code that had a view.
+DIAGNOSTIC_VIEW_OF: dict[str, str] = {}
 
 
 #: One entry per field of :class:`~rietx.schemas.plan.StageSpec`.  These are
@@ -7198,7 +7187,9 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         description=(
             "How the solver stopped: `converged`, `max_iter` or `diverged`. It makes "
             "no claim that the fit is good, since a model that matches nothing can "
-            "converge. Quality is in `diagnostics`, and `usable` reads both."
+            "converge. Quality is in `diagnostics`. `usable` is `converged` with no "
+            "error-level diagnostic. A refinement raises none at that level today, so "
+            "compare `statistics.rwp` with `statistics.rwp_without_phases`."
         ),
         anchor="theory/convergence.html#the-criterion",
     ),
@@ -7228,7 +7219,12 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         description=(
             "The agreement indices of the answer as Toby (2006) defines them: Rwp, Rp, "
             "Rexp, χ² and the goodness of fit, beside the point and parameter counts "
-            "they rest on and the largest shift over esd in the final step."
+            "they rest on and the largest shift over esd in the final step. "
+            "`rwp_without_phases` is the Rwp of the declared background with no phase, "
+            "refitted from scratch over the same channels and esds. If `rwp` is no lower, "
+            "the phases explain nothing of the pattern. A coefficient the fit held stays "
+            "held, one with limits stays inside them, and declared humps and sharp peaks "
+            "keep the fit's values."
         ),
     ),
     "RefinementResult.stages": HelpEntry(
@@ -8105,6 +8101,18 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "in the caller's units. `None` when the caller gave none, and `index` is "
             "then the axis."
         ),
+    ),
+    "SeriesEntry.carried": HelpEntry(
+        title="Whether the chain carried the pattern on",
+        description=(
+            "`True` where this pattern's fit may start the next one and joins the "
+            "running median. `False` where the chain stepped over it: the kept attempt "
+            "diverged, carries an error-level finding, or fits no better than the "
+            "background alone, as on a blank frame. The last is no failure, and "
+            "`statistics.rwp` beside `statistics.rwp_without_phases` shows it. `None` in a "
+            "series stored before the field."
+        ),
+        anchor="reference/series-ladder.html#quarantine",
     ),
     "SeriesEntry.status": HelpEntry(
         title="Pattern solver exit",

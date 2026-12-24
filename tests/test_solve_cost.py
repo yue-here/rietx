@@ -345,8 +345,10 @@ def test_refuses_an_unconverged_extraction(nac):
     assert err.value.reason == "unconverged"
 
 
-def test_refuses_a_converged_fit_far_from_the_data(nac):
-    """A 3 % cell error: the solver reports ``converged`` at Rwp ≈ 29."""
+def test_refuses_an_extraction_no_better_than_the_background_alone(nac):
+    """A 3 % cell error: the solver reports ``converged`` at Rwp ≈ 29, where
+    the background alone reaches 0.88.  No finding says so and ``usable`` is
+    ``True`` (WP-2005), so the refusal is the cost's own test."""
     data, st, ins = nac
     wrong = st.model_copy(deep=True)
     for k in ("a", "b", "c"):
@@ -354,10 +356,57 @@ def test_refuses_a_converged_fit_far_from_the_data(nac):
     ref = rx.Refinement(wrong, ins, history=False)
     result = ref.fit(data, mode="lebail", two_theta_limits=(2.0, 12.0), telemetry=False,
                      plan=rx.RefinementPlan(stages=[rx.Stage("b", ["instrument.background.*"])]))
-    assert result.status == "converged"
-    with pytest.raises(ExtractionRefused, match="carries MODEL_FAR_FROM_DATA") as err:
+    assert result.usable
+    with pytest.raises(ExtractionRefused,
+                       match=r"reaches Rwp 29\.\d and the background alone reaches 0\.883"
+                       ) as err:
         SolveCost.from_pawley(ref, data)
     assert err.value.reason == "poor"
+
+
+def test_a_weak_phase_is_taken_from_pawley_where_its_lebail_partition_is_refused():
+    """The refusal's known mistake, measured for WP-2005: a phase 36σ strong, on
+    about 270 reflections, whose Le Bail partition ends above the background
+    alone while its cell is right to 0.1 %.  The message names the way out, and
+    the Pawley extraction ranks the true structure over every shuffle of it."""
+    from rietx.schemas.common import Parameter
+    from tests import planted_series as ps
+
+    def weak():
+        phase = ps._perovskite(3.95).model_copy(deep=True)
+        phase.space_group = "P m m m"
+        phase.cell = rx.Cell(
+            a=Parameter(value=7.9, vary=True), b=Parameter(value=8.3),
+            c=Parameter(value=9.1), alpha=Parameter(value=90.0),
+            beta=Parameter(value=90.0), gamma=Parameter(value=90.0))
+        phase.atoms = [ps._atom("A", "Sr", 0, 0, 0, 0.6), ps._atom("B", "Sr", 0.5, 0, 0, 0.6)]
+        phase.scale.value = 4e-7
+        return rx.Structure(phases=[phase]), ps._instrument(ps.TRUE_BKG)
+
+    tt = np.arange(3.0, 20.0, 0.006)
+    y = rx.Refinement(*weak(), history=False).predict(tt)
+    data = rx.PatternData(two_theta=tt, intensity=np.random.default_rng(0).poisson(y).astype(float))
+    refs = {}
+    for mode in ("lebail", "pawley"):
+        refs[mode] = rx.Refinement(*weak(), history=False)
+        result = refs[mode].fit(data, mode=mode, plan="mccusker_default", telemetry=False)
+        assert result.status == "converged"
+        cell = refs[mode].fitted_structure.phases[0].cell.a.value
+        assert cell == pytest.approx(7.9, rel=1.5e-3)
+
+    with pytest.raises(ExtractionRefused, match="refit in Pawley mode") as err:
+        SolveCost.from_pawley(refs["lebail"], data)
+    assert err.value.reason == "poor"
+
+    cost = SolveCost.from_pawley(refs["pawley"], data)
+    S, inst = weak()
+    model = compile_model(S, inst, data, mode="rietveld")
+    truth = {tuple(np.abs(h)): f for h, f in
+             zip(model.phases[0].reflections.index, _f2(model, _values(S, inst)))}
+    f2 = np.array([truth.get(tuple(np.abs(h)), 0.0) for h in cost.hkl])
+    chi, _ = cost.chi2(f2)
+    rng = np.random.default_rng(0)
+    assert all(cost.chi2(rng.permutation(f2))[0] > chi for _ in range(50))
 
 
 def test_refuses_a_converged_extraction_carrying_any_error_level_code(nac_lebail,

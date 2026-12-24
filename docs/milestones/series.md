@@ -105,6 +105,8 @@ which. "Accepted" records the maintainer's answer in chat on 2026-11-16.
    a failed fit, and the series does not retry it on a goodness-of-fit comparison. The
    ratio is a field under rule 5 (WP-2080, option A, "Yes, field only"). DESIGN Rule 1,
    protecting work already done.
+   *(2026-12-24, WP-2005: it treats a frame that fits no better than the background alone the
+   same way, and does not call it failed. `SeriesEntry.carried` records it.)*
 
 ## Ruled after the open
 

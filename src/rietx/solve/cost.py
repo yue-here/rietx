@@ -158,7 +158,8 @@ class ExtractionRefused(ValueError):
     it is not a free-intensity extraction of the pattern.  ``"unconverged"``:
     the solver did not report ``converged``, so the frozen profile is not the
     extraction's.  ``"poor"``: the fit is not a fit of this pattern, by the
-    package's own reading (``RefinementResult.usable``).  ``"magnetic"``: the
+    package's own reading (``RefinementResult.usable``), or fits no better
+    than the background alone.  ``"magnetic"``: the
     compile draws a magnetic term for some phase; that term is a second function
     of the atoms (its own form factor, and under WP-1343 its own frozen
     windows) that one |F|² per reflection and the dummy-atom compile cannot
@@ -671,19 +672,22 @@ class SolveCost:
         the other phase's reflections beside the solved one's.
         Refuses, with :class:`ExtractionRefused`, a magnetic structure, a
         refinement that holds no fit or a Rietveld fit, one whose solver did not
-        converge, and one the package calls unusable
-        (:attr:`~rietx.schemas.results.RefinementResult.usable`, WP-1902): an
-        error-level diagnostic, which today is only ``MODEL_FAR_FROM_DATA``
-        when the fit is no better than a background-only fit (Hamilton's R-factor
-        ratio test at :data:`rietx.refine.MODEL_FAR_FROM_DATA_ALPHA`, which
-        replaced the bar Rwp > 0.8, WP-2017 group K).  An
-        error-level code added later refuses here with no edit.  It refuses a
+        converge, one the package calls unusable
+        (:attr:`~rietx.schemas.results.RefinementResult.usable`, WP-1902), so
+        an error-level code added later refuses here with no edit, and one that
+        fits no better than the background alone
+        (``report.layer2._beats_background``, WP-2005).  The last
+        explains nothing of the pattern.  It refuses a
         non-extraction, such as WP-1028 §(c)'s Le Bail fit of NAC with its cell
         3 % off, which converges at Rwp ≈ 29.  It is not a quality bar: an
-        extraction that caught only part of the pattern can pass it.
+        extraction that caught only part of the pattern can pass it.  Nor is
+        it free of mistakes: a weak Le Bail phase can end above the background
+        alone with its cell right to 0.1 %, and is refused (synthetic, 36σ of
+        matched-filter strength), where its Pawley extraction is taken.
         """
         from ..model.forward import WINDOW_AREA_TOL, compile_model
         from ..params.vector import ParameterTable
+        from ..report.layer2 import _beats_background
 
         instrument = refinement.fitted_instrument
         # the dummy-atom compile drops every moment, so ask the fitted one
@@ -713,6 +717,15 @@ class SolveCost:
                 "poor", f"the extraction carries {errors} at Rwp {rwp:.3g}, so "
                 "the package calls it unusable (RefinementResult.usable): it is "
                 "not a fit of this pattern")
+        if not _beats_background(result, effective=False):
+            alone = float(result.statistics.rwp_without_phases)
+            raise ExtractionRefused(
+                "poor", f"the extraction reaches Rwp {rwp:.3g} and the background "
+                f"alone reaches {alone:.3g}, so its phases explain nothing of the "
+                "pattern; check the cell, the wavelength, the zero shift and the 2θ "
+                "range, then refit"
+                + (" in Pawley mode, since a Le Bail partition of a weak phase "
+                   "can end above the background" if result.mode == "lebail" else ""))
         structure = blind_structure(refinement.fitted_structure, phase, nuisance)
         # at the declared stages' windows, never a closing stage's (WP-2002):
         # those keep M0 banded, and at 1e-3 NAC's grew a third denser, so the

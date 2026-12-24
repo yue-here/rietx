@@ -90,7 +90,7 @@ RefinementResult: converged (rietveld)
     CAPILLARY_OFFSET_UNAVAILABLE at instrument.geometry.goniometer_radius_mm: info
     pass deliverable= to summary() for the rows that decide your purpose; every row is in result.diagnostics
   provenance: rietx ..., backend=numpy, solver=lm
-  Rwp 0.1337 / Rexp 0.0357 (GoF 3.75), Rp 0.0723, χ² 14.0, DW 0.11
+  Rwp 0.1337 (background alone 0.7355) / Rexp 0.0357 (GoF 3.75), Rp 0.0723, χ² 14.0, DW 0.11
 ```
 
 `RefinementResult.status` is a plain string, one of `converged`, `max_iter` and
@@ -388,10 +388,12 @@ Six things in it are moves that any later refinement repeats:
 
 `RefinementResult.status` says whether the solver converged, and nothing
 about whether the fit is any good. A model that matches nothing can converge.
-Fit quality is `RefinementResult.diagnostics`' channel. `RefinementResult.usable`
-reads the two together, as `status == "converged"` with no diagnostic at level
-`"error"`, which is the test a batch driver wants before it reads a value. A
-`True` there is not a pass. Each warning still names a number you may not quote.
+Compare `Statistics.rwp` with `Statistics.rwp_without_phases`, the Rwp the
+background reaches alone. If the two agree, the phases explain nothing of the
+pattern. `RefinementResult.usable` is `status == "converged"` with no
+diagnostic at level `"error"`. A refinement raises none at that level today, so
+`usable` says no more than `status` does. `RefinementResult.diagnostics` holds
+the findings, and each warning names a number you may not quote.
 `RefinementResult.statistics` carries the agreement indices, of which
 `Statistics.rwp` and `Statistics.gof` are the two usually quoted, and
 `Statistics.n_points`, `Statistics.n_free_parameters` and

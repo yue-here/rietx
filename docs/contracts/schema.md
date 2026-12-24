@@ -1434,3 +1434,10 @@ Also in 0.64 (WP-1990): ``RefinementResult.stages`` is ``None`` on a history ste
 the GUI drew again.  It was ``[]``, which says no stage ran.  A fit writes the list
 as before, and ``refine.replay`` still returns ``[]``.  An older build refuses a
 result holding the ``None``.
+
+Also in 0.64 (WP-2005): ``Statistics.rwp_without_phases`` is new, the Rwp the background
+reaches with no phase, and ``SeriesEntry.carried``, whether the chain carried the pattern on.
+Both are ``None`` in a document stored before them, and an older build refuses either key.
+The error ``MODEL_FAR_FROM_DATA`` is no longer raised, so ``usable`` no longer reads ``False``
+on a converged fit that explains nothing.  A document that stored it opens, keeps it, and
+reads unusable as it did.

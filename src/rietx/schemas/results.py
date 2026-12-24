@@ -253,6 +253,22 @@ class Statistics(Base):
     from both y_obs and y_calc, which Toby recommends as the more meaningful
     number when the background is a large fraction of the signal.
 
+    ``rwp_without_phases`` is the Rwp the declared background reaches with
+    no phase in the model (WP-2005): the reference a fit's own ``rwp`` is read
+    against, since a background-only fit "can give relatively small χ² or Rwp
+    values" (Toby 2006).  A ``rwp`` no lower says the phases explain nothing
+    of the pattern.  The two are over the same channels and σ, so
+    ``1 - (rwp/rwp_without_phases)**2`` is the share of the background-only
+    χ² the phases removed.  The background is refitted from scratch, a
+    coefficient the fit held staying held and a bounded one inside its limits;
+    declared humps and sharp peaks (``Instrument.extra_components``) stay at
+    the fit's values and count with the background.  It is a number
+    with no threshold and no finding, printed beside every Rwp a result prints.  Two writers, ``refine._build_result``
+    and ``JointRefinement`` per pattern, both through
+    ``refine._rwp_without_phases``.  ``None`` where it was not computed: a
+    joint fit's pooled statistics (each :class:`PatternResult` has its own), a
+    history node, a preview, and a result stored before the field.
+
     ``esd_inflation`` is the Bérar-Lelann serial-correlation factor, their
     homogeneous correction (Bérar & Lelann, 1991, J. Appl. Cryst. 24, 1,
     § IV) — reported parameter esds have already been multiplied by it.
@@ -296,6 +312,7 @@ class Statistics(Base):
     chi2: float
     gof: float
     rwp_background_subtracted: float | None = None
+    rwp_without_phases: float | None = None
     durbin_watson: float | None = None
     esd_inflation: float | None = None
     n_points: int
@@ -2839,9 +2856,19 @@ def _provenance_line(provenance: Provenance) -> str:
             f"backend={provenance.backend}, solver={provenance.solver}")
 
 
+def _background_alone(stats: Statistics) -> str:
+    """``rwp_without_phases`` as the words that follow a printed Rwp, empty
+    where it was not computed.  It prints beside every Rwp a result prints by
+    default (ruled 2026-12-24, WP-2005): two equal numbers on one line are how a
+    reader learns that the phases explain nothing."""
+    alone = stats.rwp_without_phases
+    return "" if alone is None else f" (background alone {alone:.4f})"
+
+
 def _agreement_line(stats: Statistics) -> str:
-    """Section 5: agreement indices last, Rwp beside Rexp — their ratio is GoF."""
-    line = (f"  Rwp {stats.rwp:.4f} / Rexp {stats.rexp:.4f} (GoF {stats.gof:.2f}), "
+    """Section 5: agreement indices last, Rwp beside the background's own and
+    Rexp — Rwp/Rexp is GoF."""
+    line = (f"  Rwp {stats.rwp:.4f}{_background_alone(stats)} / Rexp {stats.rexp:.4f} (GoF {stats.gof:.2f}), "
             f"Rp {stats.rp:.4f}, χ² {stats.chi2:.1f}")
     if stats.durbin_watson is not None:
         line += f", DW {stats.durbin_watson:.2f}"
@@ -3082,18 +3109,19 @@ class RefinementResult(Base):
     says the solver met its stopping test; it makes **no claim that the fit is
     any good**, and a model that matches nothing can converge — driving a
     phase scale to zero *is* a minimum (issue #243: ``converged`` at Rwp
-    84–235 % beside ``MODEL_FAR_FROM_DATA``).  The vocabulary is
+    84–235 %).  ``Statistics.rwp_without_phases`` is the number that says so:
+    it reads the Rwp with no phase at all.  The vocabulary is
     :class:`StageResult`'s three solver terminations, for the reason its
     docstring gives, which is why a fourth member such as
     ``"converged_with_findings"`` is not how this is said.
 
     **Quality is** :attr:`diagnostics`' **channel.**  Branch on the codes; a
     ``"warning"`` is a finding to answer before quoting what it names, and an
-    ``"error"`` means the parameter values and esds are not a refinement of
-    this model.  :attr:`usable` is the one-line reading of both channels a
-    batch driver wants: ``status == "converged"`` and no diagnostic at level
-    ``"error"``.  It is a gate against the unusable, not a certificate of the
-    rest — a ``True`` fit still owes an answer to each of its warnings.
+    ``"error"`` means the parameter values and esds are not to be read.
+    :attr:`usable` reads both channels: ``status == "converged"`` and no
+    diagnostic at level ``"error"``.  Since WP-2005 a refinement raises no
+    diagnostic at that level, so on a fit made today it equals
+    ``status == "converged"`` and says nothing about the match to the data.
     """
 
     #: ``result.rwp`` is the single most expensive miss in WP-1110's evidence,
@@ -3453,8 +3481,15 @@ class RefinementResult(Base):
         An expression over :attr:`Diagnostic.level`, never a list of codes
         (WP-1037's rule for a derived flag): an error-level code added later is
         counted the day it is written, with nothing here to edit.  ``False``
-        means do not read the values; ``True`` is not a pass — the warnings
-        still name what each number may not be quoted as (class docstring).
+        means do not read the values.
+
+        **A refinement raises no diagnostic at ``"error"`` today** (WP-2005),
+        so on a new fit this equals ``status == "converged"``.  A fit whose
+        phases explain nothing of the pattern converges and reads ``True``.
+        To check for that, compare ``statistics.rwp`` with
+        ``statistics.rwp_without_phases``: equal means the phases explain
+        nothing.  The warnings still name what each number may not be quoted
+        as (class docstring).
 
         It reads nothing but the result, so a stored result answers the same
         on every machine, and the package's own readers (the structure

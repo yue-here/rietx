@@ -5739,8 +5739,7 @@ def test_rejected_is_the_librarys_quarantine_test_not_a_status_read():
     ``status == "diverged"``.
 
     ``schemas.sequential._rejected`` is diverged, raised, or carrying an
-    ``error``-level code, and a fit can be ``converged`` and still carry one
-    (``MODEL_FAR_FROM_DATA`` on the jumped ramp of the path guide).  The
+    ``error``-level code, and a fit can be ``converged`` and still carry one.  The
     server serves that test's answer per entry, so the GUI re-derives none of
     it (WP-2003, C2 q5).
     """
@@ -5751,7 +5750,7 @@ def test_rejected_is_the_librarys_quarantine_test_not_a_status_read():
     forward, backward = _series_pair([4.156, 4.158, 4.160], [4.156, 4.158, 4.160])
     forward.entries[1].status = "diverged"
     forward.entries[2].diagnostics = [Diagnostic(
-        level="error", code="MODEL_FAR_FROM_DATA", message="the model is far")]
+        level="error", code="PATTERN_TOTAL_SCATTERING", message="m")]
     payload = series_mod.result_payload(forward, backward, running=False,
                                         curves=[True] * 3)
     assert payload["rejected"] == [False, True, True]

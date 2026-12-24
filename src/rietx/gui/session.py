@@ -4373,10 +4373,11 @@ class GuiSession:
         history head, and the step would otherwise show a fit under settings
         it was not made with.  A fit the chain would read no value from
         (``"rejected"``: it diverged or carries an ``error``-level code,
-        :func:`rietx.schemas.sequential._rejected`) seeds nothing either, as
+        or fits no better than the background alone,
+        :func:`rietx.schemas.sequential._passed_over`) seeds nothing either, as
         a series seeds no successor from one.
         """
-        from ..schemas.sequential import _rejected
+        from ..schemas.sequential import _passed_over
 
         with self._cond:
             first = self._series_first
@@ -4390,7 +4391,7 @@ class GuiSession:
             return first, "model"
         if first["settings"] != _fit_settings(p.doc):
             return first, "settings"
-        if _rejected(first["result"]):
+        if _passed_over(first["result"]):
             return first, "rejected"
         return first, None
 
