@@ -4113,8 +4113,10 @@ def exports_at(tmp_path_factory, pattern_file):
         session.history_checkout({"node_id": fit})
         at["no esds"] = write()
     middle = float(np.median(project.data.two_theta))
+    # a step made before steps recorded their regions
+    project.history[fit].state.excluded_regions = None
     session.project_patch({"excluded_regions": [[middle, middle + 1.0]]})
-    session.history_checkout({"node_id": edit})
+    session.history_checkout({"node_id": edit, "settings": "keep"})
     session.history_checkout({"node_id": fit})
     at["other channels"] = write()
     # putting the region back is enough: the curve is drawn again on it

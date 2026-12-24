@@ -159,6 +159,7 @@
   "diagnostics:HISTORY_EARLIER_TREE_SKIPPED",
   "diagnostics:HISTORY_LAST_LINE_SKIPPED",
   "diagnostics:HISTORY_MOMENT_ION_UNSTATED",
+  "diagnostics:HISTORY_OTHER_CHANNELS",
   "diagnostics:HOLD_BLOCKED_PLAN",
   "diagnostics:HUMP_TOO_NARROW",
   "diagnostics:INDEX_ABSTAINED",

@@ -386,6 +386,19 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
                       "one radiation.  None was taken (2026-10-31)"),
     "_reader_diagnostics": (
         (PATTERN,), "what one file's reader repaired or noticed (WP-2304)"),
+    "_declined_path_diagnostics": (
+        (ABSENT,), "bundles _fixed_literal_diagnostics and "
+                   "_site_glob_diagnostics for a fit and its history steps; a "
+                   "joint fit keeps no history and asks the two under pattern "
+                   "names (WP-1990)"),
+    "_stage_run_diagnostics": (
+        (ABSENT,), "bundles the rows of a stage's run for a fit and its "
+                   "history steps; a joint fit keeps no history and calls each "
+                   "row's builder below (WP-1990)"),
+    "_stage_end_diagnostics": (
+        (ABSENT,), "bundles how each stage ended for a fit and its history "
+                   "steps; a joint fit keeps no history and calls each row's "
+                   "builder below (WP-1990)"),
     "_model_diagnostics": (
         (ABSENT,), "a single fit's group of the rows on the model (WP-1990); a "
                    "joint fit calls each at the scope its own row gives"),

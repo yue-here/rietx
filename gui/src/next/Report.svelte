@@ -41,6 +41,7 @@
     watching = false,
     shown = true,
     chi2 = null,
+    channels = null,
     diagnostics = [],
     read = [],
     applied = $bindable(null),
@@ -60,6 +61,9 @@
     shown?: boolean;
     /** the last result's χ², for the observed Δχ² of an applied action */
     chi2?: number | null;
+    /** the regions a moved-to step is drawn without, where its fit counted other
+     *  points (WP-1990): its Rwp is then not the curve's below. Null otherwise */
+    channels?: string | null;
     /** the result's own diagnostics (`/api/result`), which the frame holds */
     diagnostics?: FitDiagnostic[];
     /** what reading the project repaired or assumed, error first
@@ -86,8 +90,9 @@
    *  fields (gui/CLAUDE.md, WP-1014): a reload never clears a refusal */
   let loadError = $state("");
   let refusal = $state("");
-  /** the head the report on screen was read at */
+  /** the head and the channels the report on screen was read at */
   let readAt: string | null | undefined = undefined;
+  let readOn: string | null = null;
   /** bumped per read, so an answer overtaken by a later read is dropped
    *  (gui/CLAUDE.md, WP-1215) */
   let loadSeq = 0;
@@ -111,20 +116,21 @@
       ? applied.chi2_before - chi2 : null);
 
   $effect(() => {
-    const at = head, up = shown, running = busy && !watching;
+    const at = head, on = channels, up = shown, running = busy && !watching;
     // idle only: Layers 1-2 read the compiled model a stage would be
     // rewriting, so mid-run the route 409s and the tab keeps what it has
-    if (!up || running || at === readAt) return;
+    if (!up || running || (at === readAt && on === readOn)) return;
     // a watched fit moves the head every stage, faster than a report is made:
     // one read at a time, then the newest
     if (watching && loading) return;
-    void load(at);
+    void load(at, on);
   });
 
   let loading = $state(false);
 
-  async function load(at: string | null) {
+  async function load(at: string | null, on: string | null) {
     readAt = at;
+    readOn = on;
     loading = true;
     const mine = ++loadSeq;
     try {
@@ -176,7 +182,8 @@
     if (!a) return;
     try {
       say("call", `ref.checkout(${JSON.stringify(a.undo)})`);
-      await api.checkout(a.undo);
+      const out = await api.checkout(a.undo, true);
+      for (const line of out.kept ?? []) say("call", line);
       applied = null;
       onmoved();
     } catch (exc) {
@@ -229,6 +236,7 @@
     <p class="head">
       <span>Rwp <span class="mono tabular">{(hl.rwp * 100).toFixed(3)} %</span></span>
       <span>GoF <span class="mono tabular">{hl.gof.toFixed(3)}</span></span>
+      {#if channels !== null}<span>fitted over other channels</span>{/if}
       <span class="muted">Layer 1 on <span class="mono tabular">{hl.gated}</span> regions</span>
       {#if hl.residualPeaks}
         <span class="muted"><span class="mono tabular">{hl.residualPeaks}</span> residual peaks</span>

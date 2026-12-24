@@ -155,6 +155,17 @@ describe("the Report tab", () => {
     expect(text(document.querySelector(".fitdiag summary"))).toContain("BOUND_HIT");
   });
 
+  it("says a step was fitted over other channels, and reads again when they change", async () => {
+    const { props } = open({ channels: "[[60,62]]" });
+    await settle();
+    const head = () => text(document.querySelector(".head"));
+    expect(head()).toContain("9.100 % GoF 1.800 fitted over other channels");
+    props.channels = null;
+    await settle();
+    expect(report).toHaveBeenCalledTimes(2);
+    expect(head()).not.toContain("channels");
+  });
+
   it("keeps a vetoed suggestion, greyed with the veto, and prints the prediction once", async () => {
     open();
     await settle();

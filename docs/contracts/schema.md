@@ -1453,3 +1453,8 @@ Both are ``None`` in a document stored before them, and an older build refuses e
 The error ``MODEL_FAR_FROM_DATA`` is no longer raised, so ``usable`` no longer reads ``False``
 on a converged fit that explains nothing.  A document that stored it opens, keeps it, and
 reads unusable as it did.
+
+Also in 0.64 (WP-1990): ``RefinementState.excluded_regions`` is new, the regions a
+history step was made under.  ``[]`` is nothing excluded and ``None`` a step that does
+not record them, which is every step written before the field.  An older build refuses
+a history holding the key.

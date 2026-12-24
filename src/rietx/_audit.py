@@ -2257,6 +2257,15 @@ ROWS: tuple[Row, ...] = (
                   "source, so a stored node holding another value is read as the source and "
                   "no number the history produced moves; fires past the table's own "
                   "tolerance only, the size it now refuses (WP-2150)")),
+    Row("HISTORY_OTHER_CHANNELS", "code", tier=1, ambiguity=1,
+        response="warning",
+        responds=("quote the cell, the fractions and every refined value as the fit's; hold "
+                  "back the step's Rwp as this curve's, and this curve's as the fit's"),
+        scope=("all",),
+        evidence=("arithmetic: fires where the model replay compiled has another number of "
+                  "points than the step recorded, or another sum of w*y^2, which the step's "
+                  "own R_exp gives; compared to rounding, no threshold; moves nothing "
+                  "(WP-1990)")),
     Row("HISTORY_CLASHING_STEP_SKIPPED", "code", tier=1, ambiguity=3,
         response="warning",
         responds=("check that the loaded step is the one you meant before quoting a cell, a "
@@ -11040,6 +11049,10 @@ ROWS: tuple[Row, ...] = (
                   "tests/test_floating_origin.py::test_a_long_site_list_is_cut_in_the_message_and_whole_in_where: "
                   "15 sites, 15 paths, 'and 3 more'"),
         grounds=("Every site is in where, so the cap hides none.")),
+    Row("rietx.refine._ON_POSITION", "constant", tier=1, value=1e-12,
+        evidence=("arithmetic: rounding of a fractional coordinate, 4500 ulp of 1; a merge "
+                  "writes the special position's own value, and separates from it only the "
+                  "last bits of a rotation's sum (WP-1990)")),
     Row("rietx.refine._SUPPLIED_POLARIZATION", "constant", tier=1, value=(0.5, 0.99),
         evidence=("arithmetic: the two polarisation values the package's presets and the "
                   "Source default supply (0.5, the unpolarised beam; "
@@ -14715,6 +14728,11 @@ ROWS: tuple[Row, ...] = (
         value=1,
         evidence=("arithmetic: names the skipped tree's line range, which is the whole of "
                   "what reading it needs, and the reader that loads it")),
+    Row("HISTORY_OTHER_CHANNELS.suggestion", "suggestion", tier=1, ambiguity=1,
+        value=1,
+        evidence=("arithmetic: on the regions the fit excluded the two sets of points are "
+                  "one, and the curve's Rwp is the step's to the compile's rounding "
+                  "(WP-1990); picks nothing")),
     Row("HISTORY_LAST_LINE_SKIPPED.suggestion", "suggestion", tier=1, ambiguity=1,
         value=1,
         evidence=("arithmetic: points at the last step that was read, and names the file "

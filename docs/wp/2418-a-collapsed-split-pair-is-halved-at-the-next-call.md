@@ -25,6 +25,11 @@ the end of every call. The split-site test reads the fit's own split
 
 ### Inherited
 
+- **2026-12-24, from WP-1990: `replay` and a return keep the split with no stored field.** They read it from the step
+  the fit started from (`refine._fitted_sites`), so the third task below needs no format change. A second `run_stage`
+  still counts afresh.
+- **2026-12-24, from WP-1990: `fit` can raise after it has converged.** An atom with `vary=True` coordinates that lands
+  on a fully fixed position is refused by the closing table build. Not fixed.
 - **2026-12-24, from WP-2354's code review: `Refinement.profile_interval` is a caller too.** After a
   collapse its refits count the site again, so no refit returns to the fit's χ² and both sides stop
   on `"error"` with no end. Reproduced by the reviewer on a two-site `Pnma` magnetic fit with a
@@ -45,8 +50,8 @@ the end of every call. The split-site test reads the fit's own split
 
 - [ ] Reproduce it: a collapsed pair, a second `run_stage`, the halved count.
 - [ ] Keep the answer's split on the `Refinement` until an edit or a checkout.
-- [ ] Yue's: record it on the history node, so that `replay` keeps it. This is a stored-format
-      change.
+- [x] Record it on the history node, so that `replay` keeps it. Not needed: WP-1990 reads it from
+      the earlier step.
 
 ## Acceptance
 

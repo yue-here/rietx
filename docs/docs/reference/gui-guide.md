@@ -843,12 +843,12 @@ the two values, `Δ` and `Δ %`. Each side is printed at its own family's number
 of decimal places, and the percentage is taken against the first value. A
 filter box narrows the rows, a menu at the top chooses the node compared
 against, and `×` goes back to the details. Only Rwp is coloured for direction:
-a parameter difference has no good direction, and colouring one would be a
-claim. In a narrow window the comparison takes the list's place.
+a parameter difference has no good direction. In a narrow window the comparison takes the list's place.
 
-`Make current` draws [the node it moves to](gui-menus.md#a-node-you-move-to). The
+`Make current` draws [the node it moves to](gui-menus.md#a-node-you-move-to). It also
+puts back the node's excluded regions, 2θ range and fit mode. The
 history is append-only, so exploring it cannot lose anything: making an old node
-current deletes nothing, and the newer nodes stay in the tree.
+current deletes nothing.
 
 ### When to branch
 
