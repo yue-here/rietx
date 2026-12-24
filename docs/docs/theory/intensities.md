@@ -646,14 +646,17 @@ exponential:
 
 {source}`rietx.crystallography.magnetic.form_factor.S_MAX_KOBAYASHI`
 
-They fitted it over $s \le$ {{ S_MAX_KOBAYASHI }} Å$^{-1}$ to Cowan's
-relativistic Hartree-Fock on the configuration average {cite}`cowan1981`, and
-past that each row is blended by {eq}`int-ff-tail` onto a curve computed for
-rietx the same way, with the 5d fit in place of $f_\text{Brown}$. They print the
-neutral and singly charged W, Re, Os and Ir in two or three configurations. A
-label names only the charge, so those rows are served on the free atom's or
-ion's ground configuration (Cowan's Table 4-3; for Ir$^+$, the NIST Atomic
-Spectra Database {cite}`kramida2024`). A fit using one carries the warning
+They fitted it over $s \le$ {{ S_MAX_KOBAYASHI }} Å$^{-1}$ to radial integrals
+from Cowan's relativistic Hartree-Fock program {cite}`cowan1981`. Past that each
+row is blended by {eq}`int-ff-tail` onto a curve computed for rietx with the same
+program, on the configuration average, with the 5d fit in place of
+$f_\text{Brown}$. The computed curves reproduce every row to its printed fit
+error.
+
+The paper prints the neutral and singly charged W, Re, Os and Ir in two or three
+configurations. A label names only the charge, so those rows are served on the
+free atom's or ion's ground configuration (Cowan's Table 4-3; for Ir$^+$, the
+NIST Atomic Spectra Database {cite}`kramida2024`). A fit using one carries the warning
 [`MAGNETIC_CONFIGURATION_ASSUMED`](../reference/diagnostics-refinement.md#magnetic_configuration_assumed),
 which gives the largest $\langle j_0\rangle$ difference from each other
 configuration (0.02-0.07). Au$^+$ is printed only in the excited 5d$^9$6s, as
@@ -678,7 +681,7 @@ $s = 1.2$ Å$^{-1}$ the two part company, for every row, published or computed:
 So the curves are numerically right to $s =$ {{ TABLE_S_MAX }} Å$^{-1}$, though out there they are a
 free-ion model. Little rests on it: past Brown's ranges $f^2$ is
 $6 \times 10^{-5}$ (Mn$^{2+}$) to $7 \times 10^{-3}$ (Nd$^{3+}$) of its
-low-angle value. Past the 5d fits' range it is under
-$3 \times 10^{-5}$ for every 5d row at $g = 2$. A fit whose reflections pass a Brown row's range records it
-once per pattern, as the `info` row
+low-angle value. Past the 5d fits' range it is under $3 \times 10^{-5}$ for
+every 5d row at $g = 2$. A fit whose reflections pass a published row's range
+records it once per pattern, as the `info` row
 [`MAGNETIC_FORM_FACTOR_COMPUTED_TAIL`](../reference/diagnostics-refinement.md#magnetic_form_factor_computed_tail).

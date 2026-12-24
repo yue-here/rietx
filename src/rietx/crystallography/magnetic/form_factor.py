@@ -135,9 +135,10 @@ identified).
 
 **The 5d rows are Kobayashi, Nagao & Ito's (2011), a third stored form**
 (rietx #1824, WP-1918 I-e).  ITC Vol. C carries no 5d row.  Their Tables 2-5
-give ⟨j₀⟩ and ⟨j₂⟩ for 44 atoms and ions, Hf²⁺ to Au⁵⁺, each fitted over
-s = 0-1.5 Å⁻¹ to a Cowan HFR configuration average with four exponentials
-and a constant (their eqs 8 and 9, p. 475)
+give ⟨j₀⟩ and ⟨j₂⟩ for 44 atoms and ions, Hf²⁺ to Au⁵⁺, computed with the
+HFR version of Cowan's program for each printed configuration and fitted
+over s = 0-1.5 Å⁻¹ with four exponentials and a constant (their eqs 8 and
+9, p. 475)
 
     ⟨j₀⟩(s) = A·e^(−a·s²) + B·e^(−b·s²) + C·e^(−c·s²) + D·e^(−d·s²) + E
     ⟨j₂⟩(s) = s²·[the same form]
@@ -180,9 +181,10 @@ and check it.  Two kinds of block, both ⟨jₙ⟩ on s = 0.01 Å⁻¹ steps to
   or Kobayashi row, on that row's own footing: Hartree-Fock for the 3d and
   4d rows (Brown's own, Clementi & Roetti's), Dirac-Fock for the rare earths
   and actinides (Freeman & Desclaux 1979; Desclaux & Freeman 1978), Cowan
-  HFR configuration averages for the 5d rows (Kobayashi, Nagao & Ito's own;
-  the computed curves reproduce each of their 88 rows to its printed fit
-  error, 100 × rms/e = 0.98-1.01).
+  HFR configuration averages for the 5d rows (Kobayashi, Nagao & Ito name
+  the program and the configuration, not the average; the averaged curves
+  reproduce each of their 88 rows to its printed fit error, 100 × rms/e =
+  0.98-1.01).
 
 Fitted ranges and tails
 -----------------------
@@ -482,9 +484,9 @@ KobayashiCoefficients = tuple[float, float, float, float, float, float, float,
 #: cells of Tables 2-7 checked against the render, none disagreeing).  Their
 #: form, eq. (8), p. 475:
 #: A e^(−a s²) + B e^(−b s²) + C e^(−c s²) + D e^(−d s²) + E, fitted over
-#: s = 0-1.5 Å⁻¹ at 0.01 to Cowan HFR configuration averages.  Where they
-#: print several configurations of one label (W, Re, Os, Ir neutral and
-#: singly charged) the row here is the ground configuration
+#: s = 0-1.5 Å⁻¹ at 0.01 to radial integrals from Cowan's program (HFR).
+#: Where they print several configurations of one label (W, Re, Os, Ir neutral
+#: and singly charged) the row here is the ground configuration
 #: (:data:`_KOBAYASHI_GROUND_SOURCE`) and the others are in
 #: :data:`_KOBAYASHI_OTHER`.  Their only Au⁺ row is the excited 6s¹5d⁹: the
 #: 5d¹⁰ ¹S ground state has no open shell to carry a moment (as for ``Pd0``).

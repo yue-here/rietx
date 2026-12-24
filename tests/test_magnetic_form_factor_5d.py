@@ -1,7 +1,7 @@
 """The 5d magnetic form factors: Kobayashi, Nagao & Ito (2011), the third stored form (#1824, WP-1918 I-e).
 
 Kobayashi, K., Nagao, T. & Ito, M. (2011). *Acta Cryst.* A67, 473-480, doi:10.1107/S010876731102633X: ⟨j₀⟩ and
-⟨j₂⟩ of 44 5d atoms and ions (Hf to Au) fitted to Cowan HFR configuration averages over s = 0-1.5 Å⁻¹ in four
+⟨j₂⟩ of 44 5d atoms and ions (Hf to Au) from Cowan's program (HFR), fitted over s = 0-1.5 Å⁻¹ in four
 Gaussians and a constant, eqs (8) and (9), p. 475; Tables 2-5, pp. 477-478. What is pinned here:
 
 * **the rows as printed**: their count, a fingerprint of every digit, four rows written out from the page, the
