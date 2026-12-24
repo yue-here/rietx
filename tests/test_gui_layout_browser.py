@@ -93,6 +93,32 @@ def _keep_no_edits(page) -> None:
         status=200, content_type="application/json", body='{"draft": null}'))
 
 
+#: What the shown graph's title line cuts (WP-2368): a control or a word whose
+#: ink leaves the line or the graphs, a control whose ends another element
+#: covers, and the Background graph's state word where it is wider than its box.
+#: A title may end in an ellipsis (`gui/STYLE.md` § Layout), so none is
+#: measured. `scrollWidth` cannot say any of it (root CLAUDE.md).
+CUT = """() => {
+  const head = [...document.querySelectorAll('section.graphs .ghead')].find((e) => e.offsetParent);
+  const line = head.getBoundingClientRect(), pane = head.closest('section').getBoundingClientRect();
+  const ink = (n) => { const r = document.createRange(); r.selectNodeContents(n); return r.getBoundingClientRect(); };
+  const whole = (r) => r.left >= Math.max(line.left, pane.left) && r.right <= Math.min(line.right, pane.right)
+    && r.top >= line.top && r.bottom <= line.bottom;
+  const cut = [], title = head.querySelector('.gtitle');
+  for (const b of head.querySelectorAll('.gctl button, .gctl select, .gctl label')) {
+    const r = b.getBoundingClientRect(), y = (r.top + r.bottom) / 2;
+    if (!whole(r) || ![r.left + 2, r.right - 2].every((x) => b.contains(document.elementFromPoint(x, y))))
+      cut.push(b.getAttribute('aria-label') ?? b.textContent.trim());
+  }
+  const words = document.createTreeWalker(head.querySelector('.gctl'), NodeFilter.SHOW_TEXT);
+  while (words.nextNode())
+    if (words.currentNode.data.trim() && !words.currentNode.parentElement.closest('select')
+        && !whole(ink(words.currentNode))) cut.push(words.currentNode.data.trim());
+  const state = head.closest('.bggraph') && title.querySelector(':scope > :only-child');
+  if (state && ink(state).right > title.getBoundingClientRect().right) cut.push(state.textContent);
+  return cut; }"""
+
+
 def _frames(page, n: int = 3) -> None:
     """Wait ``n`` animation frames, which is when a paint has happened, never a timer."""
     page.evaluate("n => new Promise(r => { const f = k => k ? requestAnimationFrame(() => f(k - 1)) : r(); f(n); })", n)
