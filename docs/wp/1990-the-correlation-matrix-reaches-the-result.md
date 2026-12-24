@@ -179,8 +179,8 @@ disagree.
 
   *Measured* (macOS arm64). Brucite's closing Jacobian repeated as the blocks
   of a joint one, the three Biso shared: at 40 patterns (763 free) the old
-  count blanked 81 002 of 181 503 pairs, the new one none, and the flat
-  width triple of every pattern stays blank. This is a constructed Jacobian; no
+  count blanked 89 082 of the 206 403 pairs outside the flat width triple, the
+  new one none, and the triple of every pattern stays blank. This is a constructed Jacobian; no
   40-pattern fit was run. Restrained rutile, softest joint mode: 6.0e-13
   before, 3.43e-5 after, the single fit's value.
 

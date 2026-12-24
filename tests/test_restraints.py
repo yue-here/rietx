@@ -1062,7 +1062,8 @@ def test_a_joint_correlation_matrix_reads_the_rows_a_restraint_adds(layout, monk
     # both patterns', whichever layout the solve took (#1475, round 4)
     assert len(both.paths) > len(one.paths)
     assert counts[-1] == len(one.paths)
-    # 3.4e-5 in both, against 6e-13 on the data rows (2026-12-24, macOS arm64)
+    # 3.4e-5 in both, 4e-6 (dense) and 6e-6 (blocked) of itself apart, against
+    # 6e-13 on the data rows (2026-12-24, macOS arm64; within 1e-3 on Linux too)
     soft, joint_soft = (r.identifiability.soft_modes[0].eigenvalue for r in (single, joint))
     assert soft > 1e-6
     assert joint_soft == pytest.approx(soft, rel=1e-3)

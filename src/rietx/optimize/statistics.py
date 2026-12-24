@@ -472,7 +472,10 @@ def error_columns(live: np.ndarray, col_maps=None) -> int:
     disjoint rows, and ‖E‖² = ‖E·Eᵀ‖ ≤ ‖E_s‖² + max_h ‖E_h‖² ≤ (n_s +
     max_h n_h)·ε², however many patterns there are.  Counting every column
     instead would let the cut grow with the patterns until it passed a
-    direction the data determine.
+    direction the data determine.  This is the Jacobian as the solve builds it.
+    A rigid body's rotation shared in part is re-charted after the solve
+    (``least_squares.rechart_outcome``), which mixes the shared columns into
+    each pattern's own; the count stays the solve's.
 
     Raises ``ValueError`` where a live column is in no map, or a map names a
     column that is not there: the maps are then another table's.

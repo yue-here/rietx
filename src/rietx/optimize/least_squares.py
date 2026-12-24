@@ -391,8 +391,9 @@ class LSQOutcome:
     #: choice to report.
     jacobian_layout: str | None = None
     #: a joint fit's :attr:`jac` with the background-penalty and restraint rows
-    #: kept, which its covariance holds and :attr:`jac` drops; read through
-    #: :func:`covariance_jacobian`.  ``None`` on the single-pattern path, whose
+    #: kept, which its covariance holds and :attr:`jac` drops; the correlation
+    #: cut reads it through :func:`covariance_jacobian`, and the soft modes as
+    #: it is.  ``None`` on the single-pattern path, whose
     #: :attr:`jac` has every row.
     jac_all_rows: np.ndarray | BlockJacobian | None = None
     #: why the solve stopped on a non-finite model, or ``None`` when it did
