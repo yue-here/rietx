@@ -113,8 +113,8 @@ uses. The recipe report is a sixth site of `RECIPE_FIELD_DROPPED`, and its row i
 
 ## Handover log
 
-- **2026-12-24 (second)** — `SearchSpec` refuses an unknown word on this branch, and the pull request
-  asks Mike whether it should. Measured since the entry below: a monoclinic search in the I or A
+- **2026-12-24 (second)** — `SearchSpec` refuses an unknown word on this branch, and PR #2616 asks
+  Mike whether it should. Measured since the entry below: a monoclinic search in the I or A
   setting runs today and ranks the right cell first, on simulated lines of a 9.0, 5.7, 10.4 Å,
   β = 95° cell. This branch refuses it, because `CENTRINGS` lists P and C for monoclinic. GSAS-II
   offers I2/m and A2/m (`bravaisSymb`, `GSASIIpwdGUI.py`). So the list may have to grow first.
