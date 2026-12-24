@@ -544,10 +544,10 @@ So the programs match an *observed* peak list to calculated lines, inside indexi
 fixed angular or sin²θ window. None scales the window with the peak width, and none flags a
 difference-curve peak after a Rietveld fit. rietx's `unmatched_obs` has no direct precedent.
 The programs leave the difference curve to the person reading it. So rietx lists every
-residual peak and records what that reader looks at: whether a valley separates the peak
+residual peak that stands 5σ above zero and above the residual on both its sides, and records what that reader looks at: whether a valley separates the peak
 from the calculated peak beside it, how far out it sits in that peak's FWHM, and whether the
-other strong lines carry the same lobe. It names no cause for an unresolved shoulder, and
-suggests no impurity phase for one (WP-1977, ruled 2026-11-01).
+other strong lines carry the same lobe. It names no cause for an unresolved shoulder
+(WP-1977, ruled 2026-11-01), and suggests no added phase for any peak (WP-2004, ruled 2026-12-24).
 
 ## Sequential refinement
 

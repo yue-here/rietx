@@ -625,7 +625,10 @@ def validate_by_pawley(candidate: CellCandidate, data: PatternData,
         absent_hkl = [(int(r.h), int(r.k), int(r.l))
                       for r, b in zip(rows, bad, strict=True) if b]
 
-    layer0 = build_layer0(result)
+    # the count asks a residual peak for its height alone, as it always has: the
+    # report's second condition (WP-2004) about halves real patterns' counts,
+    # for right cells and wrong, and what the count should read is Mike's
+    layer0 = build_layer0(result, stands_clear=False)
     unmatched = [u.two_theta for u in layer0.unmatched
                  if u.kind == "unmatched_obs"]
     validation = PawleyValidation(

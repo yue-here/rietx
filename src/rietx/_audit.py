@@ -11137,6 +11137,40 @@ ROWS: tuple[Row, ...] = (
                  "Ruled by Mike on PR #1916."),
         approved="2026-12-04"),
     Row("rietx.report.layer0.LAYER0_MATCH_TOL_DEG", "constant", value=0.08),
+    Row("rietx.report.layer0.LAYER0_PEAK_SIGMA", "constant", tier=3, value=5.0,
+        evidence=("ours: the height came with the first report (2026-07) with no source, and no "
+                  "record of another value tried. The shape of the test is SciPy's: a peak's prominence is its "
+                  "height above the higher of the two valleys beside it "
+                  "(scipy.signal.find_peaks). Asking 5 of both, measured 2026-12-24 on "
+                  "development data against height alone: an LaB6 pattern under a background too "
+                  "stiff for it, with no foreign line, goes from 146 rows to 3; the 11-BM NAC "
+                  "Rietveld fit from 53 to 1, and its Pawley fit without CaF2 from 84 to 6, five "
+                  "of them the CaF2 lines; the eight standards of rietx compare from 186 to 36 "
+                  "together (CPD round robin corundum, zincite, fluorite and brucite, one "
+                  "laboratory; NIST SRM 660c; the GSAS-II LabData fluorapatite; 11-BM NAC and "
+                  "LaB6). Of 416 foreign lines planted in the round robin four, SRM 660c and NAC "
+                  "and listed by height, one is lost, 8 esds high on a badly fitted brucite. No "
+                  "other prominence was tried. On a simulated hump 9 esds high and 1 200 channels "
+                  "wide, height lists 194 noise maxima and both sides 6 (mean of 200 seeds). "
+                  "Fails: a weak foreign line on the shoulder of a strong misfit drops off the "
+                  "list, and so does the Cu Ka2 image of a line whose Ka1 image sits on a tick "
+                  "(examples/guides/holder.py: a 17-esd steel line at 44.65 deg, still the worst "
+                  "region). Tests: "
+                  "test_background_auto.py::test_stiff_background_reports_the_misfit_between_"
+                  "the_peaks, test_flank_lobes.py::test_noise_on_a_hump_is_no_peak"),
+        grounds=("The maintainer chose option 1, 5 esds above the residual beside the peak as well "
+                 "as above zero (2026-12-24, 'I. 1.'). It decides which residual maxima "
+                 "FitReport.unmatched lists and which of them get a region, so it moves the "
+                 "off-region numbers of the background and what Layer 1 reads, its abstention "
+                 "included. By height alone it also sets how deep an unmatched_calc dip is, and "
+                 "the valley and the drawn peak of the flank test. A dissenter exists: a refiner "
+                 "hunting a trace phase would list every maximum, which "
+                 "build_layer0(stands_clear=False) does; build_report has only min_peak_sigma=, "
+                 "which lowers both bars. Nothing records the maxima left out; the "
+                 "residual itself is on the result. The satellite search and a time-of-flight "
+                 "bank ask the height alone, and so does the indexing validation "
+                 "(stands_clear=False); those are Mike's and not ruled on here."),
+        approved="2026-12-24"),
     Row("rietx.report.layer0.TOF_REGION_GAP_CHANNELS", "constant", tier=3, value=20.0,
         evidence=("ours, inherited and untested on a bank: lines and residual peaks at most "
                   "this many channels apart share a region, and a region reaches half of it "
@@ -11160,7 +11194,6 @@ ROWS: tuple[Row, ...] = (
                  "and a comparison of 10, 20 and 40 channels, follow in their own PR. Ruled by "
                  "Mike on PR #2253."),
         approved="2026-12-23"),
-    Row("rietx.report.layer2.IMPURITY_SIGMA", "constant", value=8.0),
     Row("rietx.report.layer2.NESTED_COST_MARGIN", "constant", tier=2, value=2.0,
         evidence=("Kass & Raftery (1995) J. Am. Stat. Assoc. 90, 773: 2 ln B from 2 to 6 is "
                   "'positive' evidence, so 2 is the band's lower edge and an excess of the "
@@ -11356,7 +11389,6 @@ ROWS: tuple[Row, ...] = (
                  "moment were added in round 6 of #1725 (2026-12-22) and are not part of "
                  "that ruling."),
         approved="2026-12-10", approved_by="maintainer"),
-    Row("rietx.report.schemas.IMPURITY_SHIFT_CAP", "constant", value=0.3),
     Row("rietx.report.schemas.LEBAIL_GAP_TOL", "constant", tier=3, value=1e-3,
         evidence=("a numerical setting: the relative fall in Rwp the gap's partition may predict "
                   "it has still to come when it stops. Its use sets it: LeBailGap.ratio prints to "
@@ -11474,10 +11506,9 @@ ROWS: tuple[Row, ...] = (
                   "3 sigma is a common bar and rietx's own choice here."),
         grounds=("The maintainer weighed listing uncertain readings under a label and answered 'Stay "
                  "silent' (2026-12-23, WP-2004 brief 2, a value judgement). It sets "
-                 "BasisCoefficient.significant, and so which regions make an asymmetry suggestion, "
-                 "and which unmatched peaks a shift explains, which leave the impurity count. It "
-                 "also picks the trend templates that become a suggestion and scales their "
-                 "confidence. A dissenter exists: a statistician would report every estimate with "
+                 "BasisCoefficient.significant, and so which regions make an asymmetry suggestion. It "
+                 "also picks the trend templates that become a suggestion and scales the "
+                 "confidence of the position and width ones. A dissenter exists: a statistician would report every estimate with "
                  "its uncertainty, and the coefficients and their esds are fields either way. The "
                  "magnetic path's use of the same number is Mike's and not ruled on here."),
         approved="2026-12-23"),
@@ -11521,8 +11552,6 @@ ROWS: tuple[Row, ...] = (
                  "the ratio are on FitReport.trends. The indexing shift fit reads the same number, "
                  "which is Mike's and not ruled on here."),
         approved="2026-12-23"),
-    Row("rietx.report.schemas.SHIFT_PAIR_WINDOW_DEG", "constant", value=1.0),
-    Row("rietx.report.schemas.SHIFT_TICK_PROXIMITY_FWHM", "constant", value=1.0),
     Row("rietx.report.schemas.STRAIN_MIN_ANISOTROPY", "constant", value=1.3),
     Row("rietx.report.schemas.STRAIN_MIN_R2", "constant", value=0.5),
     Row("rietx.report.schemas.STRAIN_MIN_REFLECTIONS", "constant", value=6),
@@ -11605,8 +11634,7 @@ ROWS: tuple[Row, ...] = (
                  "silent' (2026-12-23, WP-2004 brief 2, a value judgement). A dissenter exists: a "
                  "statistician would report every estimate with its uncertainty, and so does the "
                  "record, since the withheld reading stays on FitReport.attribution. The failure "
-                 "prints the shift and the radius. It also feeds the pairing that caps an impurity "
-                 "suggestion. The magnetic path, the satellite match and a time-of-flight bank's "
+                 "prints the shift and the radius. The magnetic path, the satellite match and a time-of-flight bank's "
                  "match read the same number, and are not ruled on here."),
         approved="2026-12-23"),
     Row("rietx.report.strain._C", "constant", tier=1, value=5.729577951308232e-05,
@@ -15557,10 +15585,8 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.refine.MAGNETIC_TICK_PURITY",
     "rietx.refine.PAWLEY_UNRESOLVED_REL",
     "rietx.report.layer0.LAYER0_MATCH_TOL_DEG",
-    "rietx.report.layer2.IMPURITY_SIGMA",
     "rietx.report.magnetic._MAGNETIC_WIDTH_FLOOR_DEG",
     "rietx.report.satellites._FWHM_FALLBACK_DEG",
-    "rietx.report.schemas.IMPURITY_SHIFT_CAP",
     "rietx.report.schemas.MAGNETIC_WIDTH_MIN_REFLECTIONS",
     "rietx.report.schemas.MAGNETIC_WIDTH_PURITY",
     "rietx.report.schemas.MAGNETIC_WIDTH_SIGMA",
@@ -15569,8 +15595,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.report.schemas.MOMENT_SUPPORT_SIGMA",
     "rietx.report.schemas.OFF_REGION_CHI2_RED_HIGH",
     "rietx.report.schemas.OFF_REGION_DW_LOW",
-    "rietx.report.schemas.SHIFT_PAIR_WINDOW_DEG",
-    "rietx.report.schemas.SHIFT_TICK_PROXIMITY_FWHM",
     "rietx.report.schemas.STRAIN_MIN_ANISOTROPY",
     "rietx.report.schemas.STRAIN_MIN_R2",
     "rietx.report.schemas.STRAIN_MIN_REFLECTIONS",

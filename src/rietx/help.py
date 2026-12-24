@@ -8622,8 +8622,7 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "correlation length are the published physical case (Rodríguez-Carvajal 1993); "
             "one hkl class under anisotropic size broadening does the same on "
             "nuclear lines. A foreign line is a lone shoulder that "
-            "fits none of these. The report suggests no impurity phase for a row on "
-            "a flank. A row the data resolve keeps the suggestion. `None` means not "
+            "fits none of these. `None` means not "
             "measured: every `unmatched_calc` row."
         ),
         anchor="reference/report.html#unmatched-peaks",
