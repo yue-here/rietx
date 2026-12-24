@@ -1,6 +1,6 @@
 # WP-2418 — a collapsed split pair is halved again at the next call
 
-Milestone: unscheduled · Status: 🔄 2026-12-24 — a call after a fit now keeps the fit's settings and site counts; recording the count on the history node waits on Yue
+Milestone: unscheduled · Status: 🔄 2026-12-24 — a call after a fit now keeps the fit's settings, site counts and free directions; one leave-one-out fault is open, and recording the count on the history node waits on Yue
 Track: What fires, and what stays silent
 Depends on: —
 Priority: P3 2026-12-24 — what is left is `replay`, a checkout and a series' next pattern on the few fits where a split pair collapses, and `SITE_MULTIPLICITY_KEPT` reports it
@@ -34,10 +34,15 @@ the end of every call. The split-site test reads the fit's own split
 - [x] Keep the answer's split on the `Refinement` until an edit or a checkout.
 - [x] Run every refit made after a fit under the settings that fit ended on (#2607, folded in here
       2026-12-24).
-- [ ] Carry the recorded free set to the new DOF numbering when a site lands on a special position.
+- [x] Carry the recorded free set to the new DOF numbering when a site lands on a special position.
       On the toy's mirror `dof.1` changes from y to z, and `_record_free_paths` writes the fit's old
       names after `_write_back` has carried them. So the next stage frees a z the caller had held.
       Older than the 2026-12-24 work, and it needs a DOF freed by name, not by `dof.*`.
+- [ ] A joint fit's leave-one-out refits (`JointRefinement._leave_one_out`, opt-in) start from the
+      answer, where a coordinate's step is zero again, and the shift is read against the fit's
+      whole step. A coordinate three patterns agree on reads 26 to 28 joint esds. The same call
+      passes the fit's DOF names to refits that number a collapsed site afresh. Read an anchored
+      row's shift from zero, and its name through `numbering_moves`.
 - [ ] Yue's: record it on the history node, so that `replay` keeps it. This is a stored-format
       change.
 
@@ -50,6 +55,71 @@ A second `run_stage` with nothing freed after a collapse returns the same Rwp.
 - WP-2052, WP-2053, issues #1088 and #2607.
 
 ## Handover log
+
+### 2026-12-24 (2nd session) — ghostshift runner, PR #2637.
+
+A site that moves onto a mirror has fewer ways to move, so its coordinates are numbered afresh. The
+fit kept the old numbers. If y and x had been freed by name and z held, the next stage, a refit or
+a checkout then freed z. Each stored name now follows its direction, and a direction the mirror
+fixes is dropped. Nothing changes for a fit whose sites stay where their symmetry was, or for a
+plan that frees coordinates by pattern (`dof.*`), except that a warning about vanished parameters
+is gone.
+
+*Done.*
+- `ParameterTable.numbered_from` keeps the coordinates a table was numbered from. A fit solves every
+  stage on one table, so `_write_back` carried the registers once and `_record_free_paths` then
+  wrote the table's names over them. `Refinement._in_model_numbering` reads the names through the
+  existing carry (`carry_constraints`).
+- Siblings fixed, all by the same reading:
+  - the support hold a fit leaves for the next call (`_held`);
+  - a stage's node, whose `turn_on` and `turn_off` now read its parent's numbering, the rule a
+    loaded log already assumed;
+  - `cherry_pick`, which reads that action into the numbering it runs from and says what it dropped
+    (`SITE_DOFS_RENUMBERED`);
+  - `profile_interval`. z's row is `dof.2` in the result and `dof.1` in a refit.
+- `/code-review high --fix` found five. Four are fixed: a hold taken in the stage that lands the
+  site was carried twice and lost (`_write_back_stage`); a held row was carried to the interval's
+  refits by the rule for free rows; a cherry-pick onto a model with an atom added or removed read
+  the old atom numbers; and the window's plan panel lost the Rwp of a stage recorded under the new
+  names (`GuiSession._same_globs`). The fifth is declined, below.
+- Siblings checked by reading and already right: the refine settings behind `hold`, which sit on the atom;
+  user ties, which `_write_back` carries; a checkout, which restores the node's own set; `suggest`,
+  `split_site_tests` and the other refits, which read the recorded set; a series' carry, which
+  copies coordinates and re-declares ties; the fit report, whose table is built from the answer.
+
+*Measured* (Windows, `[dev]`, Python 3.12, the WP's toy with O1 landing on the mirror).
+- Coordinate rows free in the next stage, after the fit freed these by name:
+
+  | freed | before | after |
+  |---|---|---|
+  | y | z | none |
+  | x, y | x, z | x |
+  | y, z | z, with a warning that a parameter vanished | z |
+  | x, y, z | x, z, with that warning | x, z |
+
+- The interval of z on noisy data: refused as "not in the model now" before, and −1.96, +1.96 esd
+  now. y's row was profiled as z before, and both sides stopped on `"error"`. It is now refused with
+  the reason.
+- Cost: reading the renumbering takes 0.4 ms on 4 atoms, 2 ms on 24 and 16 ms on 200, two or three
+  times a stage where every atom moved, and nothing where none did.
+- The nine new tests fail on main or on the first draft.
+- Final code, before #2636 was merged in: fast suite 24142 passed, 643 skipped, 44 expected failures.
+  Slow rows of 26 gate files: 43 passed, 3 expected failures. No acceptance value moved.
+  `tests.reader_output`: no change. The nine added test cases cost 5 s of the fast run.
+- Vale did not run here (its Microsoft style is not installed). No page it reads changed.
+
+*Left on purpose.*
+- The leave-one-out refits, the new task above. The fault in the shift does not need a collapse.
+- A recorded stage that frees x by name, where the position couples x to a y an earlier stage had
+  freed, records neither, so a cherry-pick of that one stage leaves the coordinate fixed. The free
+  set after it is right. The review's fix added a case to the record and to the panel for a plan
+  nobody has written.
+- A node written before this change keeps the names it stored. Nothing in it says which numbering
+  they are in.
+- Two names for one direction remain in one result: its rows and `StageResult.freed` keep the
+  numbering the fit started with, as each row's step is measured from that start.
+
+*Next.* The leave-one-out task, then Yue's decision on the stored field.
 
 - **2026-12-24** — ghostshift runner, PR #2629.
   A profile interval compares refits with the fit they follow, and the refits ran on other peak
