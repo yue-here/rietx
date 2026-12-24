@@ -419,7 +419,10 @@ fitted number moved.
 ``DATA_SUPPORT_BELOW_PREFERRED``, ``NEUTRON_STRONG_ABSORBER`` and
 ``ROUGHNESS_PAST_TURNOVER``.  No line moved.  ``ROUGHNESS_UNCONSTRAINED`` loses
 ``ROUGHNESS_MIN_DEPRESSION`` and fires only on a correction that ended exactly
-off.
+off.  ``SIZE_UNUSUALLY_SMALL``, ``STRAIN_UNUSUALLY_LARGE``,
+``LOW_ANGLE_UNMODELLED`` and ``FROZEN_COMPILE_STALE`` are removed with their
+thresholds, and the numbers they compared are on the result.
+
 
 1.28 → 1.29 (WP-2005): ``BACKGROUND_ABSORPTION`` is removed with its 0.25
 (``BACKGROUND_ABSORPTION_GUARD``), and with it the summary's sentence on a

@@ -446,19 +446,19 @@ def test_the_count_carries_the_worst_level_and_promotes_nothing():
 
 
 def test_a_finding_about_how_a_pattern_was_measured_is_never_counted():
-    """``FROZEN_COMPILE_STALE`` (#272) on every pattern is a chain whose every
-    last stage re-sized its windows, not a model that is wrong, so it gains no
+    """``STAGE_WINDOWS_STALE`` (WP-2047) on every pattern is a chain whose every
+    last stage outgrew its windows, not a model that is wrong, so it gains no
     count — while a model-level code beside it still does."""
     from rietx.schemas.common import Diagnostic
     from rietx.schemas.sequential import SeriesEntry, SeriesResult
     from rietx.sequential import NOT_A_SERIES_FINDING, _code_counts
 
-    assert "FROZEN_COMPILE_STALE" in NOT_A_SERIES_FINDING
+    assert "STAGE_WINDOWS_STALE" in NOT_A_SERIES_FINDING
     assert _code_counts(
-        _series_with(10, 10, code="FROZEN_COMPILE_STALE", path="",
-                     level="info")) == []
+        _series_with(10, 10, code="STAGE_WINDOWS_STALE", path="",
+                     level="warning")) == []
     entries = [SeriesEntry(index=i, label=f"p{i}", diagnostics=[
-        Diagnostic(level="info", code="FROZEN_COMPILE_STALE", message="…",
+        Diagnostic(level="warning", code="STAGE_WINDOWS_STALE", message="…",
                    value=2e-3),
         Diagnostic(level="warning", code="BOUND_HIT",
                    where=["phases.0.cell.a"], message="…")])

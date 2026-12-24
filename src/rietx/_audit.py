@@ -1433,7 +1433,6 @@ ROWS: tuple[Row, ...] = (
         responds=("quote an upper limit, not a value, for the parameter on its floor, and "
                   "check whatever trades against it before quoting an ADP, an occupancy or "
                   "a scale")),
-    Row("FROZEN_COMPILE_STALE", "code"),
     Row("FULLPROF_BINDING_LIMIT_NOT_APPLIED", "code", tier=1, ambiguity=1,
         evidence=("arithmetic: fires once per LINE-47 hard limit (FullProf manual p. 126) "
                   "that limit_readings does not apply and whose value, the first from the "
@@ -9896,7 +9895,6 @@ ROWS: tuple[Row, ...] = (
                  "never decides the cut (there overlap 1 coincides with both angles free, "
                  "where it cannot fail). Ruled by Mike on PR #2271."),
         approved="2026-12-15"),
-    Row("rietx.refine.FROZEN_COMPILE_CHI2_REL", "constant", value=0.01),
     Row("rietx.refine.LEBAIL_CONVERGED_REL", "constant", tier=3, value=0.0001,
         evidence=("WP-1323: one family, 11-BM LaB6+cBN (cell exact 16.908 to 16.908; +0.3 % 16.969 "
                   "to 16.967); stops the opt-in multi-pass alternation (lebail_passes > 1) and "
@@ -10567,7 +10565,7 @@ ROWS: tuple[Row, ...] = (
                   "chi-squared(1) 95 % point (docstring)")),
     Row("rietx.schemas.fraction.FRACTION_PROFILE_FWHM_MAX_SPAN", "constant", tier=3, value=0.5,
         evidence=("WP-1320: on the full span a pinned width outran the frozen windows "
-                  "(FROZEN_COMPILE_STALE at 85 deg on an 85 deg fixture, not at 60 deg); inline "
+                  "(their chi2 1 % apart at 85 deg on an 85 deg fixture, not at 60 deg); inline "
                   "in default_fwhm_grid until the B14 lift"),
         grounds=("A numerical setting of the width grid, on the default path since the "
                  "skill sends every agent to profile_fraction (B12's ruling); tier 3 with a "
@@ -13631,7 +13629,6 @@ ROWS: tuple[Row, ...] = (
 UNAUDITED_BASELINE: tuple[str, ...] = (
     "EXTINCTION_FORBIDDEN_INTENSITY",
     "EXTINCTION_SYMBOL_AMBIGUOUS",
-    "FROZEN_COMPILE_STALE",
     "HUMP_TOO_NARROW",
     "HUMP_TOO_NARROW.suggestion",
     "INDEX_BRAVAIS_AMBIGUOUS",
@@ -13760,7 +13757,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.optimize.identifiability.EXCHANGE_MIN_LOADING",
     "rietx.optimize.identifiability.SOFT_MODE_MIN_LOADING",
     "rietx.optimize.identifiability.TOP_CORRELATIONS_K",
-    "rietx.refine.FROZEN_COMPILE_CHI2_REL",
     "rietx.refine.MAGNETIC_TICK_PURITY",
     "rietx.refine.PAWLEY_UNRESOLVED_REL",
     "rietx.refine._dedup_high_correlations.suggestion",
@@ -13851,7 +13847,6 @@ RESPONSE_BASELINE: tuple[str, ...] = (
     "EXTRA_PEAK_NO_INTENSITY",
     "FLAT_DIRECTION",
     "FLAT_DIRECTION_OMITTED",
-    "FROZEN_COMPILE_STALE",
     "FULLPROF_MAGNETIC_PHASE_OMITTED",
     "FULLPROF_OCCUPANCY_UNCHECKED",
     "FULLPROF_RHOMBOHEDRAL_RESTATED",

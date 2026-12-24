@@ -149,7 +149,6 @@ from .refine import (
     _flag_plan,
     _flat_moment_scan,
     _form_factor_range_diagnostics,
-    _frozen_compile_diagnostics,
     _geometry_unstated_diagnostics,
     _guard_diagnostics,
     _harmonic_diagnostics,
@@ -458,9 +457,6 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
                    "task"),
     "_slow_descent_diagnostics": (
         (FIT,), "the slow-descent rule reads the one joint solve's cost"),
-    "_frozen_compile_diagnostics": (
-        (FIT,), "one finding per fit naming the pattern whose own χ² moved "
-                "most: a pooled χ² would hide one pattern (WP-1421)"),
     "_phase_support_diagnostics": (
         (FIT,), "a phase is unseen only when every pattern misses it, so the "
                 "statement is joint; a phase held in some patterns only is "
@@ -3065,8 +3061,8 @@ class JointRefinement:
         Computed the way :meth:`_build_result` computes the answer's, from the
         outcome's θ, but on the stage's own compile: the answer is measured on
         a compile at its values (:meth:`_final_compiles`), so the last
-        ``stage_end`` differs from ``fit_end`` by the frozen windows alone,
-        which ``FROZEN_COMPILE_STALE`` reports past 1 % in χ².  Never from
+        ``stage_end`` differs from ``fit_end`` by the frozen windows alone.
+        Never from
         ``mtable.x0()``: the combined vector is
         cached, and a commit that re-charts nothing leaves it at the stage's
         start.
@@ -3659,18 +3655,16 @@ class JointRefinement:
         with the last stage's own discrete settings and nothing else changed.
         The solve, the covariance, every esd, the weights (the solve's σ,
         WP-1309) and the origin rows (WP-1912) stay the solve's, exactly as
-        there.  ``FROZEN_COMPILE_STALE`` tests each pattern's own χ² and
-        reports the worst, naming it.
+        there.
 
         A Pawley fit returns its models as the solve left them, the single
         fit's rule (``Refinement._final_compile``): the intensity blocks and
         their esds belong to the solve, and a compile does not carry them.
 
-        Each compile is evaluated at the answer once (WP-2354, C2):
-        ``frozen`` is the last stage's per-pattern ``(y_calc, y_bkg)``
-        (:meth:`_stage_end_rows`), and the third element returned is the
-        reported models' own, which :meth:`_build_result` reads.  ``None``
-        where a curve is not held, and the model is evaluated as before.
+        The third element returned is the reported models' per-pattern
+        ``(y_calc, y_bkg)`` at the answer, which :meth:`_build_result` reads
+        (WP-2354, C2); a Pawley fit's is ``frozen``, the last stage's own
+        (:meth:`_stage_end_rows`).
         """
         if any(m.mode == "pawley" for m in models):
             return models, [], frozen
@@ -3689,27 +3683,16 @@ class JointRefinement:
                 self.mtable.tables, models, strict=True)]
         # the solve's moment frames, never the fresh compiles' (#598)
         self.mtable.push_moment_frames(fresh)
-        pairs = []
         curves = []
-        for h, (old, new, v) in enumerate(zip(models, fresh, values, strict=True)):
+        for old, new, v in zip(models, fresh, values, strict=True):
             new.sigma = old.sigma
             new.origin = old.origin
-            y_old = old.evaluate(v) if frozen is None else frozen[h][0]
             curves.append(new.evaluate_with_background(v))
-            pairs.append((
-                float(np.sum(((old.y_obs - y_old) / old.sigma) ** 2)),
-                float(np.sum(((new.y_obs - curves[-1][0]) / new.sigma) ** 2))))
-        # each pattern's own gap, never the sum: a pooled χ² hides one pattern
-        # (MODEL_FAR_FROM_DATA's reason), and a pattern's private parameters
-        # are fitted by its χ² alone; one finding, naming the worst
-        rel = [abs(b - a) / a if a > 0 else 0.0 for a, b in pairs]
-        worst = int(np.argmax(rel))
         # the patterns share one set of coordinates, so the shared
         # structure's sites are asked once, as the opening findings are
         kept = _multiplicity_kept_diagnostics(self.mtable.structures[0],
                                               orbit_split_of(fresh[0]))
-        return fresh, kept + _frozen_compile_diagnostics(*pairs[worst],
-                                                         pattern=worst), curves
+        return fresh, kept, curves
 
     def _attach_joint_origin(self, models, weights) -> list:
         """Each pattern's ``model.origin`` for the solve about to run (WP-2029).

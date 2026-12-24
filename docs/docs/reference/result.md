@@ -70,11 +70,11 @@ A `PatternResult`'s own statistics leave it `None`, and `RefinementResult.for_pa
 
 Every figure in the block, and `RefinementResult.y_calc` beside it, is measured on a fresh compile at the values the result returns.
 The last stage solved on a compile whose peak windows and quadrature node counts were frozen at the values the stage started from.
-When the two χ² differ by more than 1 %, the result carries [`FROZEN_COMPILE_STALE`](diagnostics-refinement.md#frozen_compile_stale) with both figures in its message.
+`RefinementResult.stages[-1].rwp` keeps that compile's Rwp. A gap between the two says the last stage carried its peaks past the windows it was solved on, so solve once more with an empty stage and compare. A plan's closing stage does this already.
 The esds are not re-measured.
 They are the last solve's, read off its Jacobian, and the history node keeps the frozen compile's figures.
-A Pawley result reports the frozen compile's figures and never carries `FROZEN_COMPILE_STALE`, because its intensity block belongs to the solve.
-A joint fit compiles each pattern again at its answer and compares each pattern's χ², naming the worst.
+A Pawley result reports the frozen compile's figures, because its intensity block belongs to the solve.
+A joint fit compiles each pattern again at its answer.
 
 The literature is not consistent about which quantity is called χ².
 The IUCr guidelines {cite}`mccusker1999` write χ² = Rwp/Rexp and say it should approach 1.

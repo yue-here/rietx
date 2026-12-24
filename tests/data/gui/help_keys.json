@@ -90,7 +90,6 @@
   "diagnostics:FLAT_DIRECTION",
   "diagnostics:FLAT_DIRECTION_OMITTED",
   "diagnostics:FLOOR_HIT",
-  "diagnostics:FROZEN_COMPILE_STALE",
   "diagnostics:FULLPROF_BACKGROUND_STRAIGHTENED",
   "diagnostics:FULLPROF_BINDING_LIMIT_NOT_APPLIED",
   "diagnostics:FULLPROF_LIMITS_NOT_APPLIED",

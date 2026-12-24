@@ -731,8 +731,8 @@ class _StageHold:
     rwp: float | None = None
     #: the ``(y_calc, y_bkg)`` that :attr:`rwp` was read from: the stage's
     #: frozen model evaluated once at its answer.  The history node's metrics
-    #: and the answer's ``FROZEN_COMPILE_STALE`` χ² read these rather than
-    #: evaluate the same model at the same values again (WP-2354, C2)
+    #: reads these rather than evaluate the same model at the same values
+    #: again (WP-2354, C2)
     curves: tuple[np.ndarray, np.ndarray] | None = None
     #: the Pawley overlap groups and off-data columns at the stage's start
     #: (``forward.pawley_layout_at``), which ``_run_stage`` compares with
@@ -9069,28 +9069,25 @@ class Refinement:
         a compile sees, and a fresh σ would re-weight a result whose esds did
         not); and the history
         node, which keeps its as-optimised metrics, so a node and the result
-        it produced differ by the amount ``FROZEN_COMPILE_STALE`` quotes.
+        it produced differ by what the frozen windows cut.  No finding says
+        so (WP-2005): the result is the fresh figure, and
+        ``StageResult.rwp`` keeps the frozen one.
 
         Le Bail intensities are carried by hkl, never re-partitioned.  A Pawley
         model is returned as it is: its intensity block and their esds belong
         to the solve and a compile does not carry them, so a Pawley result is
         still the frozen compile's.
 
-        Returns the model to report from and a ``FROZEN_COMPILE_STALE`` finding
-        when the two χ² differ by more than :data:`FROZEN_COMPILE_CHI2_REL`,
-        so a caller can see when the frozen windows mattered.  Beside it, a
+        Returns the model to report from and a
         ``SITE_MULTIPLICITY_KEPT`` finding for each site whose returned
         coordinates a fresh compile would count at another multiplicity: this
         compile keeps the solve's orbit split, so the gap is never one of
         composition (WP-2052).
 
-        Each model is evaluated at the answer once (WP-2354, C2).  ``frozen``
-        is the last stage's own ``(y_calc, y_bkg)`` there
-        (``_StageHold.curves``), read for the frozen χ² in place of a second
-        evaluation; the third element returned is the reported model's
-        ``(y_calc, y_bkg)``, which :func:`_build_result` reads.  A Pawley model
-        is the frozen one, so its curves are ``frozen``.  ``None`` in, and
-        the model is evaluated here as before.
+        The third element returned is the reported model's
+        ``(y_calc, y_bkg)`` at the answer, which :func:`_build_result` reads
+        (WP-2354, C2).  A Pawley model is the frozen one, so its curves are
+        ``frozen``, the last stage's own (``_StageHold.curves``).
         """
         if model.pawley is not None:
             # the block's esds live on the solved model, and a fresh compile
@@ -9128,18 +9125,12 @@ class Refinement:
         if mode == "lebail":
             _carry_lebail(model, fresh)
         values = table.decode(outcome.theta)
-        y_frozen = model.evaluate(values) if frozen is None else frozen[0]
         curves = fresh.evaluate_with_background(values)
-        chi2_frozen = float(np.sum(
-            ((model.y_obs - y_frozen) / model.sigma) ** 2))
-        chi2_fresh = float(np.sum(
-            ((fresh.y_obs - curves[0]) / fresh.sigma) ** 2))
         # read off the compile the result is measured on (WP-2052)
         kept = (_multiplicity_kept_diagnostics(self.structure,
                                                orbit_split_of(fresh))
                 if mode == "rietveld" else [])
-        return (fresh, kept + _frozen_compile_diagnostics(chi2_frozen, chi2_fresh),
-                curves)
+        return fresh, kept, curves
 
     def _stage_report(self, name, plan, data, mode, table, model, outcome,
                       guard, stage_diagnostics, *, significance=None,
@@ -12616,8 +12607,8 @@ def _window_loss_diagnostics(stage_results: list[StageResult]) -> list[Diagnosti
     ends at 12 %, and the guide's size lands within its esd of the truth.  The
     runaway above was the last declared stage, which only the closing stage
     refits, and that did not repair it.  One per stage, since each compiled
-    its own windows.  ``FROZEN_COMPILE_STALE`` is the last stage's χ² read at
-    the result, and misses half of the runaway, where frozen and fresh fit
+    its own windows.  The gap between the last stage's χ² and
+    the result's misses half of the runaway, where frozen and fresh fit
     equally badly.
 
     Since WP-2317 (R7) a stage of ``Refinement``'s runners that ends past its
@@ -13994,48 +13985,6 @@ def _restore_lebail(states: list[ReflectionState], model: CompiledModel) -> None
         keys = _reflection_keys(state.hkl, state.satellite_order)
         lookup = {key: state.intensity[i] for i, key in enumerate(keys)}
         _scatter_lebail(lookup, model.phases[state.phase_index])
-
-
-#: Relative gap between χ² on the last stage's frozen compile and on a fresh
-#: compile at the returned values above which ``FROZEN_COMPILE_STALE`` reports
-#: it (#272).  One part in a hundred, set from the gap measured on the 358
-#: fits the acceptance files and the synthetic chains run: every single-pattern
-#: acceptance fixture sits at or under 2.8e-3 (Si SRM 640c 8e-5, FAP 2e-4,
-#: Stephens brucite 2.5e-3) and the held-phase ramp under 5.2e-3, while the QPA
-#: round-robin sample-1 chain reaches 1.3-2.1e-2.  At 1e-3 it fired on 74 of
-#: the 358, a fifth of ordinary fits, which is noise and not a signal.  The
-#: issue's 1.38 % on Si is the compile that claims nothing moves
-#: (``moving_paths=None``), not the frozen one, and would still fire.
-FROZEN_COMPILE_CHI2_REL = 1e-2
-
-
-def _frozen_compile_diagnostics(chi2_frozen: float, chi2_fresh: float, *,
-                                pattern: int | None = None) -> list[Diagnostic]:
-    """``FROZEN_COMPILE_STALE`` when the two χ² differ past :data:`FROZEN_COMPILE_CHI2_REL`.
-
-    One comparison for both runners: the single fit's
-    :meth:`Refinement._final_compile` and the joint fit's
-    ``JointRefinement._final_compiles``, which passes its worst
-    pattern's pair and index (``pattern``) and keeps no history node to
-    hold the frozen figure.
-    """
-    rel = (abs(chi2_fresh - chi2_frozen) / chi2_frozen
-           if chi2_frozen > 0 else 0.0)
-    if not rel > FROZEN_COMPILE_CHI2_REL:
-        return []
-    joint = pattern is not None
-    whose = f" for pattern {pattern}" if joint else ""
-    kept = ("the last stage's record keeps the frozen one" if joint
-            else "the history node keeps the frozen one")
-    return [Diagnostic(
-        level="info", code="FROZEN_COMPILE_STALE",
-        message=(
-            f"A fresh compile at the returned parameters gives "
-            f"chi2{whose} = {chi2_fresh:.6g}. The last stage's own compile gives "
-            f"{chi2_frozen:.6g} at the same parameters, "
-            f"{100 * rel:.2g} % apart. The result reports the fresh "
-            f"figure and {kept}."),
-        value=rel)]
 
 
 #: a Pawley overlap group is reported unresolved when *any* member carries a

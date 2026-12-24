@@ -3017,23 +3017,6 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "support, remove it."
         ),
     ),
-    "FROZEN_COMPILE_STALE": HelpEntry(
-        title="Reported fit statistics differ from the stage's own",
-        description=(
-            "The final stage fixes its peak windows at the values it started from. At "
-            "the returned values, those windows give a chi-squared that differs "
-            "noticeably from a fresh calculation. The reported statistics and curves use "
-            "the fresh one, and the esds are those of the last solve. The last stage's "
-            "record keeps the earlier figure, and so does the history node of a single "
-            "fit. A joint fit tests each pattern and names the worst. A large gap means the last stage carried its peaks "
-            "past the windows it was solved on, so the solve may have stopped short of the "
-            "minimum that windows sized at the answer give. Run one more stage with nothing "
-            "new freed and compare. A plan's closing stage does this already. The fresh "
-            "calculation keeps each site's multiplicity from the fit, so the gap is never "
-            "a change of composition: `SITE_MULTIPLICITY_KEPT` reports a site whose "
-            "multiplicity the returned coordinates would change."
-        ),
-    ),
     "FULLPROF_BINDING_LIMIT_NOT_APPLIED": HelpEntry(
         title="A FullProf limit the file's answer rests on was not applied",
         description=(

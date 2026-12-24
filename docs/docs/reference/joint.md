@@ -81,7 +81,7 @@ The test reads what each column moves in every pattern, so a coefficient that dr
 `JointRefinement.parameters()` marks those rows `mode_fixed` after a Pawley fit, or when called with `mode="pawley"`.
 The intensities count as free parameters in each pattern's statistics and in the pooled ones.
 `PAWLEY_OVERLAP_UNRESOLVED` and `PAWLEY_OFF_DATA_RIDGED` go on the pattern they are about, in its `PatternResult.diagnostics`.
-A Pawley result keeps the last stage's compile, as a single Pawley fit does, so it never carries `FROZEN_COMPILE_STALE`.
+A Pawley result keeps the last stage's compile, as a single Pawley fit does.
 
 Each pattern's intensities are its own columns of the solve, so a large Pawley library takes the blocked layout ([Large libraries](parametric.md#large-libraries)).
 On a synthetic LaB6 ramp of 4 200 points and 19 reflections a pattern, 100 patterns refined 2 208 columns in 1.05 GB, 1 900 of them intensities.
@@ -550,7 +550,7 @@ A joint result's curves come from a compile at its answer, as a single fit's do.
 The last stage solved on windows sized at the values it started from.
 If it broadened the peaks, their tails stop at those windows, and a report read off that compile counts the cut as unmatched peaks.
 On that size pair with the closing stage switched off, that compile gives 38 and 28 unmatched peaks, and the compile at the answer gives none.
-The two compiles' χ² are compared pattern by pattern. When any pattern's differ by more than 1 %, the result carries one [`FROZEN_COMPILE_STALE`](diagnostics-refinement.md#frozen_compile_stale) naming the pattern that moved most.
+The last stage's `StageResult.rwp` keeps the pooled figure of its own compile, and its `stage_end` event keeps each pattern's.
 
 ## Precision of a joint fit
 
