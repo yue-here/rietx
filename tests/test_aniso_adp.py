@@ -38,7 +38,6 @@ from rietx.refine import _guard_diagnostics
 from rietx.schemas.common import Parameter
 from rietx.schemas.structure import AnisoU, Atom, Cell, Phase, Structure
 from rietx.strategy.staged import (
-    BACKGROUND_ABSORPTION_GUARD,
     GuardReport,
     check_adp_positive_definite,
 )
@@ -432,7 +431,7 @@ def test_background_absorption_of_adp_dofs_is_reported_and_low():
     adp_r2 = {p: v for p, v in r2.items() if ".adp." in p}
     assert adp_r2, "ADP DOFs must be screened, not skipped"
     worst = max(adp_r2.values())
-    assert worst < BACKGROUND_ABSORPTION_GUARD, \
+    assert worst < 0.25, \
         f"background absorbs {worst:.2f} of an ADP DOF: {adp_r2}"
 
 

@@ -579,6 +579,13 @@ def test_an_export_asks_the_phases_for_atoms(opened, built, tmp_path):
     refusal = _refused(lambda: session.export("gsas2", {"preview": True}),
                        code="EXPORT_UNAVAILABLE", status=409)
     assert "'indexed'" in refusal.message
+    # the drawing keeps the cell, and says what its atom is
+    assert "placeholder" in session.structure3d(0)["note"]
+    # extracted intensities are the phase's own, and its atom still is not
+    phases = session.project.refinement.structure.phases
+    phases[-1] = phases[-1].model_copy(update={"intensities": "extracted"})
+    _refused(lambda: session.export("gsas2", {"preview": True}),
+             code="EXPORT_UNAVAILABLE", status=409)
 
 
 def test_a_refusal_part_way_leaves_everything_as_it_was(opened, fitted, monkeypatch):

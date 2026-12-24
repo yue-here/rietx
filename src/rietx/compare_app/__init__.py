@@ -229,9 +229,9 @@ def serve(data_dir: Path | None = None, *, port: int = DEFAULT_PORT,
 
 
 def main(argv: list[str] | None = None) -> int:
-    import argparse
+    from ..cli import CommandParser
 
-    parser = argparse.ArgumentParser(
+    parser = CommandParser(
         prog="rietx compare",
         description="Compare refinement settings on the bundled standards.")
     parser.add_argument("--data", type=Path, default=None,

@@ -439,7 +439,7 @@ def test_constraint_active_names_the_block_that_bound():
     (d,) = _constraint_diagnostics("strain", SimpleNamespace(
         n_constraint_truncations=1, truncated_by={"phases.0.microstrain": 1}))
     assert "phases.0.microstrain: 1" in d.message
-    assert "STEPHENS_STRAIN_NOT_POSITIVE" in d.suggestion
+    assert "what a variance allows" in d.suggestion
     assert "Γ_G² floor" not in d.suggestion
 
 

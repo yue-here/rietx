@@ -1234,7 +1234,8 @@ def test_the_verb_exclusions_are_live_and_reasoned():
 #: share, so its codes fire from either and carry neither suffix.
 FOREIGN_FILE_PREFIXES = ("RECIPE_", "TOPAS_", "FULLPROF_", "GSAS_PRM_", "EXPORT_",
                           "GSAS_EXP_", "GSAS_FIELD_", "GSAS2_GPX_",
-                          "GSAS2_INSTPRM_", "GSAS2_CIF_", "GSAS_IPARM_")
+                          "GSAS2_INSTPRM_", "GSAS2_CIF_", "GSAS_IPARM_",
+                          "JANA_")
 
 _CODE_ROW = re.compile(r"^\| `([A-Z][A-Z0-9_]+)`")
 
@@ -1317,8 +1318,8 @@ UNSOURCED_CLAIMS: dict[str, int] = {
     "SKILL.md": 15, "abstention.md": 14, "batch-operating.md": 3, "batch.md": 2,
     "diagnostics-gsas.md": 3, "diagnostics-indexing.md": 20,
     "diagnostics-projects.md": 4, "diagnostics-reading.md": 10,
-    "diagnostics.md": 26, "history.md": 2, "judging.md": 8,
-    "magnetic-interchange.md": 9, "magnetic.md": 12, "neutron.md": 1, "numbers.md": 4, "series.md": 12, "surprises.md": 7,
+    "diagnostics.md": 23, "history.md": 2, "judging.md": 7,
+    "magnetic-interchange.md": 9, "magnetic.md": 11, "numbers.md": 4, "series.md": 12, "surprises.md": 7,
     "tof.md": 3, "watching.md": 7,
 }
 _SEPARATOR_ROW = re.compile(r"^\|[\s:|-]+\|?$")

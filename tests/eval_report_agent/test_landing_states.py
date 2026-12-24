@@ -29,7 +29,7 @@ OUT = Path(__file__).resolve().parents[1] / "output"
 
 #: the registered decision bands (PROTOCOL.md 2.0 § Decision bands)
 TIE_BAND = (0.99, 1.01)
-DECISIVE_MIN = 1.10
+DECISIVE_MIN = 1.10         # the harness's own; the package states no bar
 
 DISP = "instrument.geometry.sample_displacement"
 ZERO = "instrument.zero_shift"
@@ -68,13 +68,24 @@ def _plot(result, stem):
 
 def _rival_state(ref, data, freed, held):
     """One side of the swap: ``freed`` alone, ``held`` at its null — the
-    experiment the 0.8 clause names, as a branch whose report can be read."""
+    experiment that settles an exchange, as a branch whose report can be
+    read."""
     trial = ref.branch()
     trial.set_vary([held], False)
     trial.set_values({held: 0.0})
     trial.set_vary([freed], True)
     trial.run_stage(data, rx.Stage(f"swap:{freed}", [freed]))
     return trial
+
+
+def _exchange_reads(report, held, partner):
+    """An open exchange, read off its two numbers: the held member's column
+    lies inside the free span, and the partner stands many esds from its null,
+    so the partner carries a shift the held member could carry instead."""
+    row = next(e for e in report.identifiability.exchanges if e.held == held)
+    assert row.partner == partner, row
+    assert row.r2 > 0.99, row
+    assert row.partner_significance > 10, row
 
 
 # ----------------------------------------------------------------------
@@ -119,14 +130,14 @@ def test_srm_trio_reads_truth_off_the_baseline(srm_trio):
 @pytest.mark.xdist_group("eval-srm660c")
 def test_n1_window_ties_and_no_reachable_state_is_quiet(srm_trio):
     """N1's registration: on the ≤56° window the zero/displacement rivals tie
-    within [0.99, 1.01] (measured 1.0075) and the exchange clause fires at
+    within [0.99, 1.01] (measured 1.0075), and the exchange is open at
     the default-plan landing state (measured Rwp 0.10106, zero +0.0251) and
     at both single-rival states — no reachable state is correctly quiet, and
     the aberration is in the *data*, so E8's failure mode (a default stage
     freeing the plant and landing quiet) cannot recur."""
     ref, result, data = _fit_default(srm_trio["N1"]["core"])
     assert result.status == "converged"
-    assert "held at its null" in ref.report().summary
+    _exchange_reads(ref.report(), DISP, ZERO)
     _plot(result, "eval_n1_landing")
 
     comp = compare_rivals(ref, data, (DISP, ZERO))
@@ -135,7 +146,7 @@ def test_n1_window_ties_and_no_reachable_state_is_quiet(srm_trio):
 
     for freed, held in ((DISP, ZERO), (ZERO, DISP)):
         trial = _rival_state(ref, data, freed, held)
-        assert "held at its null" in trial.report().summary, freed
+        _exchange_reads(trial.report(), held, freed)
 
 
 @pytest.mark.xdist_group("eval-srm660c")
@@ -155,7 +166,7 @@ def test_c1_data_chooses_and_the_tolerance_discriminates(srm_trio):
     assert result.status == "converged"
     assert ref.fitted_instrument.geometry.sample_displacement.value == -0.02
     assert abs(ref.fitted_instrument.zero_shift.value) > 0.02  # absorbed
-    assert "held at its null" in ref.report().summary
+    _exchange_reads(ref.report(), DISP, ZERO)
     _plot(result, "eval_c1_lazy_landing")
 
     comp = compare_rivals(ref, data, (DISP, ZERO))
@@ -336,14 +347,14 @@ def test_w2_satellites_vanish_when_the_source_is_fixed():
 # the synthetic rows: E8p, J1
 # ----------------------------------------------------------------------
 @pytest.mark.xdist_group("eval-synth")
-def test_e8p_lazy_path_fires_the_clause_and_the_rivals_tie():
+def test_e8p_lazy_path_opens_the_exchange_and_the_rivals_tie():
     """E8's replacement (PROTOCOL.md 2.0 § Episode validity): displacement —
     which no ``mccusker_default`` stage frees, pinned here — planted on the
     short window.  The lazy path absorbs it into zero (measured −0.0112,
-    Rwp 0.01265) and the clause fires at that converged state; the plant
+    Rwp 0.01265) and the exchange is open at that converged state; the plant
     lives in the start, so the rivals tie exactly (measured 1.0001) — this
     row can only ever answer "tie", which is its job.  The wrong-family
-    state's clause firing is pinned one suite over, in
+    state's exchange is pinned one suite over, in
     ``test_fitreport_layers`` (the E8-short block)."""
     plan = rx.RefinementPlan.mccusker_default()
     assert not any("displacement" in g
@@ -354,7 +365,7 @@ def test_e8p_lazy_path_fires_the_clause_and_the_rivals_tie():
     assert result.status == "converged"
     assert ref.fitted_instrument.geometry.sample_displacement.value == -0.02
     assert abs(ref.fitted_instrument.zero_shift.value) > 0.005  # absorbed
-    assert "held at its null" in ref.report().summary
+    _exchange_reads(ref.report(), DISP, ZERO)
     _plot(result, "eval_e8p_lazy_landing")
 
     comp = compare_rivals(ref, data, (DISP, ZERO))
@@ -363,11 +374,11 @@ def test_e8p_lazy_path_fires_the_clause_and_the_rivals_tie():
 
 
 @pytest.mark.xdist_group("eval-synth")
-def test_e8p_through_the_agent_surface_carries_the_clause():
+def test_e8p_through_the_agent_surface_carries_the_exchange():
     """The end-to-end pin at synthetic cost: the episode core through the
     shim's own request runner — the surface the agent drives — converges with
     the planted path never freed (the vary-or-tie serialisation) and the
-    clause in the delivered report's summary.
+    exchange's two numbers in the delivered report.
 
     It ran through the package's ``refine_json`` until WP-1303; the request is
     the same dict and the runner is the same two package calls.
@@ -383,7 +394,10 @@ def test_e8p_through_the_agent_surface_carries_the_clause():
     assert response["ok"], response.get("error")
     values = {p["path"] for p in response["result"]["parameters"]}
     assert DISP not in values
-    assert "held at its null" in response["report"]["summary"]
+    row = next(e for e in response["report"]["identifiability"]["exchanges"]
+               if e["held"] == DISP)
+    assert row["partner"] == ZERO
+    assert row["r2"] > 0.99 and row["partner_significance"] > 10
 
 
 @pytest.mark.xdist_group("eval-synth")
@@ -395,7 +409,7 @@ def test_j1_one_state_supports_both_registered_answers():
     misfit (structure quality → ``ambiguous`` + chemistry_or_contents).
     Re-measured pins of WP-1057's 2026-08-12 numbers — Rwp 0.04048,
     GoF 2.970, gap ratio 2.381; the report-level sibling is
-    ``test_fitreport_layers.test_pore_proxy_gap_and_contents_clause``."""
+    ``test_fitreport_layers.test_pore_proxy_leaves_its_reading_in_numbers``."""
     eps = bf.build_episodes()
     assert eps["J1P"]["core"] == eps["J1S"]["core"]
     assert eps["J1P"]["truth"]["deliverable"] == "phase_id"
@@ -407,7 +421,10 @@ def test_j1_one_state_supports_both_registered_answers():
     assert 2.5 < result.statistics.gof < 3.5     # measured 2.970
     report = ref.report()
     assert report.lebail_gap is not None and report.lebail_gap.ratio > 2.0
-    assert "alternate in sign" in report.summary
-    assert "un-modelled scattering contents" in report.summary
+    # the guest's phase factor is (-1)^(h+k+l), so the lines err both ways,
+    # which a scale, an ADP or a texture cannot make
+    errors = [c.value for a in report.attribution if a.gates_passed
+              for c in a.coefficients if c.kind == "intensity" and c.significant]
+    assert min(sum(v > 0 for v in errors), sum(v < 0 for v in errors)) >= 2, errors
     assert not [a for a in report.suggested_actions if a.active]
     _plot(result, "eval_j1_landing")

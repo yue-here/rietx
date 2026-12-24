@@ -570,7 +570,13 @@ the 2nd session. Rule 3 cuts a line whose only evidence is a run on rietx's own 
 
 *Siblings, left alone.*
 - A Rietveld fit on a phase without atoms fits a placeholder atom's intensities under every plan. Only
-  `instrument_calibrate` refuses it.
+  `instrument_calibrate` refuses it. **Closed 2026-12-24** (branch `cell-only-phase-rows`): `fit`, `run_stage`,
+  `evaluate`, `predict`, `suggest`, a joint fit and a series refuse it by name, through one list,
+  `schemas.structure.fitted_without_atoms`, which the GUI reads too. A phase at scale 0 with `vary=False` still
+  runs, for its tick marks. *Settled by Claude under Rule 1 and a blind check.* The placeholder's |F|², intensity,
+  cell mass, R_Bragg, bonds and µR are no longer reported, and no CIF or foreign file writes the atom. Left as they
+  were: the GUI's live preview while a value is edited, µ(λ) on a time-of-flight bank, and whether the 3D picture
+  should draw the atom.
 - The size is written at the primary line's wavelength, and the size report reads it at the longest line's. On Cu Kα
   the two differ by 0.25 %.
 

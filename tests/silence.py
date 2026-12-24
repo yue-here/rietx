@@ -65,6 +65,17 @@ def codes(found: Iterable) -> set[str]:
     return {f.code for f in found}
 
 
+# ------------------------------------------------------- the form-factor table
+
+
+def _species_fallback(*species: str) -> list:
+    """The fallback's findings for one X-ray phase carrying ``species``."""
+    from rietx.refine import _species_fallback_diagnostics
+    from tests.test_species_fallback import _structure, _xray_instrument
+
+    return _species_fallback_diagnostics(_structure(*species), _xray_instrument())
+
+
 # --------------------------------------------------------------- the CIF reader
 
 
@@ -242,6 +253,43 @@ def _rhombohedral_axes_silent() -> list:
     from tests.test_projects_fullprof import _R_PHASE_HEXAGONAL_CELL
 
     return _pcr_r_phase(_R_PHASE_HEXAGONAL_CELL)
+
+
+# --------------------------------------------------- the Jana m-file reader
+
+
+def _jana_read(**m50_kw) -> list:
+    """Read one synthetic Jana set (tests/test_reader_mfile.py's writer)."""
+    from rietx.io.projects import jana
+    from tests.test_reader_mfile import m40, m41, m50
+
+    found: list = []
+    with tempfile.TemporaryDirectory() as tmp:
+        root = pathlib.Path(tmp)
+        for suffix, text in ((".m50", m50(**m50_kw)), (".m40", m40()), (".m41", m41())):
+            (root / f"set{suffix}").write_text(text, encoding="utf-8", newline="\n")
+        jana.read_jana(root / "set.m50", diagnostics=found)
+    return found
+
+
+def _jana_autkeys_fires() -> list:
+    """autkeys 1 stated, and a REFINE section stating none (the manual's default)."""
+    return _jana_read(refine="autkeys 1") + _jana_read(refine="")
+
+
+def _jana_autkeys_silent() -> list:
+    """autkeys 0 stated: the .m40 keys are the refined set."""
+    return _jana_read(refine="autkeys 0")
+
+
+def _jana_constraints_fires() -> list:
+    """A restric and an equation command in the REFINE section."""
+    return _jana_read(refine="autkeys 0\nrestric O1 1\nequation : x[O1]=x[O2]")
+
+
+def _jana_constraints_silent() -> list:
+    """A REFINE section with no constraint command."""
+    return _jana_read(refine="autkeys 0")
 
 
 # --------------------------------------------------- the instrument-file readers
@@ -919,6 +967,15 @@ def _unrecovered_fires() -> list:
             + _unrecovered("converged", "MODEL_FAR_FROM_DATA"))
 
 
+def _strong_absorber(species: str) -> list:
+    import rietx as rx
+    from rietx.refine import _resonant_absorber_diagnostics
+    from tests.test_neutron_cw import _one_species
+
+    return _resonant_absorber_diagnostics(
+        _one_species(species), rx.Instrument.constant_wavelength_neutron(1.5406))
+
+
 def _unrecovered_silent() -> list:
     """Converged after the ladder with only warnings, and ``max_iter`` with
     none: neither is a rejected fit."""
@@ -1334,6 +1391,35 @@ def _flat_rotation_silent() -> list:
     the axis's meridian and the guard reads the rotation as out of the free
     span, on a moment along [111]."""
     return _flat_rotation_fit((2.0, 2.0, 2.0))
+
+
+def _minima_tied(gap: float, *, agree: bool = False) -> list:
+    """``_minima_tie`` for two minima ``gap`` apart in ΔBIC at N_eff = 250
+    (width 6): the two moduli exchanged, or with ``agree`` two stops within 3
+    combined esds of each other on both sites."""
+    import math
+
+    from tests.test_pair_diagnostic_class import _tie
+
+    if agree:
+        found = _tie(("flat", 1000.0, {"Mn1": 3.500, "Mn2": 0.701}),
+                     ("swap", 1000.1, {"Mn1": 3.494, "Mn2": 0.708}), esd=0.002)
+    else:
+        found = _tie(("flat", 1000.0, {"Mn1": 3.5, "Mn2": 0.7}),
+                     ("Mn1 only, then released",
+                      1000.0 * math.exp(gap / 250.0),
+                      {"Mn1": 0.7, "Mn2": 3.5}))
+    return [] if found is None else [found]
+
+
+def _minima_tied_fires() -> list:
+    """#1424: the exchanged pair 0.5 ΔBIC above the first, inside the width."""
+    return _minima_tied(0.5)
+
+
+def _minima_tied_silent() -> list:
+    """The same pair just outside the width, and two stops that agree."""
+    return _minima_tied(6.01) + _minima_tied(0.0, agree=True)
 
 
 def _form_factor_range(lam: float) -> list:
@@ -2288,8 +2374,15 @@ SILENCE: dict[str, Pair] = {
         _earlier_tree_fires, _earlier_tree_silent, "tests/test_history.py"),
     "HISTORY_LAST_LINE_SKIPPED": Pair(
         _last_line_fires, _last_line_silent, "tests/test_one_writer.py"),
+    "JANA_CONSTRAINTS_NOT_CARRIED": Pair(
+        _jana_constraints_fires, _jana_constraints_silent, "tests/test_reader_mfile.py"),
+    "JANA_KEYS_MAY_BE_IGNORED": Pair(
+        _jana_autkeys_fires, _jana_autkeys_silent, "tests/test_reader_mfile.py"),
     "HISTORY_MOMENT_ION_UNSTATED": Pair(
         _stored_ion_fires, _stored_ion_silent, "tests/test_stored_bare_ion.py"),
+    "NEUTRON_STRONG_ABSORBER": Pair(
+        functools.partial(_strong_absorber, "Gd"),
+        functools.partial(_strong_absorber, "Yb"), "tests/test_neutron_cw.py"),
     "LINEAR_RESTRAINT_STALE": Pair(
         functools.partial(_linear_stale, 0.9), functools.partial(_linear_stale, 1.0),
         "tests/test_linear_restraint.py"),
@@ -2318,6 +2411,9 @@ SILENCE: dict[str, Pair] = {
         _ff_range_fires, _ff_range_silent, "tests/test_magnetic_form_factor_range.py"),
     "MOMENT_ANGLE_FLAT_ROTATION": Pair(
         _flat_rotation_fires, _flat_rotation_silent, "tests/test_magnetic.py"),
+    "MOMENT_MINIMA_TIED": Pair(
+        _minima_tied_fires, _minima_tied_silent,
+        "tests/test_pair_diagnostic_class.py"),
     "MOMENT_UNSUPPORTED": Pair(
         _unsupported_fires, _unsupported_silent, "tests/test_modulus_interval.py"),
     "PARAMETRIC_OUT_OF_RANGE": Pair(
@@ -2399,6 +2495,10 @@ SILENCE: dict[str, Pair] = {
         _site_kept_fires, _site_kept_silent, "tests/test_site_twins_merged.py"),
     "SITE_TWINS_MERGED": Pair(
         _site_merged_fires, _site_merged_silent, "tests/test_site_twins_merged.py"),
+    "SPECIES_FALLBACK_NEUTRAL": Pair(
+        functools.partial(_species_fallback, "Fe4+", "S2-"),
+        functools.partial(_species_fallback, "Fe3+", "O2-", "Na+", "57Fe3+", "Fe"),
+        "tests/test_species_fallback.py"),
     "STAGE_NOT_FINITE": Pair(
         functools.partial(_stage_solve, nan_column=True),
         functools.partial(_stage_solve, nan_column=False),

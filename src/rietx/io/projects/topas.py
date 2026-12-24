@@ -278,8 +278,10 @@ _NUM = r"[-+]?\d*\.?\d+(?:[eE][-+]?\d+)?"
 #: annotation is the one `_ADP_ANNOTATION` skips between ADP slots.
 #: The refine marker is ``@`` (refined) or ``!`` (held), and it **stays** for the
 #: numbers after it until the other one appears, so ``bkg ! c0 c1`` holds the
-#: whole list (#652).
-_BKG_SLOT = rf"\s*(?P<flag>[@!])?\s*{_NUM}`?(?:_[^\s;{{}}]*)?"
+#: whole list (#652). The space after the marker is matched only where there is
+#: one: two ``\s*`` side by side tried every split of the blank lines that
+#: comments after the list leave, quadratic in their number (WP-2006).
+_BKG_SLOT = rf"\s*(?:(?P<flag>[@!])\s*)?{_NUM}`?(?:_[^\s;{{}}]*)?"
 
 #: A TOPAS parameter name. Leading character is deliberately **not** ``\w``:
 #: ``\w`` matches a digit, so ``(?:\w+\s+)?`` in front of a value silently eats
@@ -5890,8 +5892,10 @@ def from_structure(structure: Structure, *,
     everything after it on that line, x/y/z/occ/beq included.
     """
     from ..._about import DIST_NAME
+    from .export_loss import refuse_without_atoms
     from .topas_input import any_phase_needs_p1, check_p1_expand
 
+    refuse_without_atoms(structure, "write_topas_inp()")
     check_p1_expand(p1_expand)
     refined_path = (free is not None or scale is not None
                     or instrument is not None or pattern is not None
