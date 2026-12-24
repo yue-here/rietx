@@ -29,6 +29,8 @@ ROOT = Path(rietx.__file__).parent
 #: and dark pair both figures emit to a notebook (WP-1970).  It imports nothing
 #: from rietx, so the split can move it whole; the dark ground it would have
 #: taken from ``viz.plots`` is restated instead, as the palette size is.
+#: 2026-12-24: ``viz._page``, the defaults every figure shares (WP-2419), which
+#: imports nothing either.
 BOUNDARY = {
     "rietx._about",
     "rietx.crystallography.adp",
@@ -37,6 +39,7 @@ BOUNDARY = {
     "rietx.gui.structure3d",
     "rietx.model.compiled",
     "rietx.viz._notebook",
+    "rietx.viz._page",
     "rietx.viz.theme",
 }
 

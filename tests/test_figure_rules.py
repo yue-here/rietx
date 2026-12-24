@@ -10,9 +10,10 @@ the source, and every name in ``rx.viz.__all__``, is a figure function, a method
 that forwards to one, or in :data:`NOT_A_FIGURE` with its reason.  So a new one
 fails here until it is sorted, drawn in :data:`DRAW` and follows the rules.
 
-What does not follow them yet is in :data:`WAITING`.  Each entry is a strict
-expected failure, so the list can only shrink: an entry that starts to pass
-fails the suite until it is deleted.
+A figure nobody sized is :mod:`rietx.viz._page`'s: its width, its type and its
+resolution.  A function with a page of its own is in :data:`OWN_PAGE` with the
+reason, and one that spells a size itself fails
+(:func:`test_a_default_is_read_from_the_one_authority`).
 """
 
 from __future__ import annotations
@@ -27,16 +28,24 @@ import pytest
 
 import rietx as rx
 from rietx import viz
+from rietx.viz import _page
 from rietx.viz.plots import PALETTES
 
 pytestmark = pytest.mark.xdist_group("figure-rules")
 
 SRC = Path(rx.__file__).parent
 
-#: The one default of each shared keyword.  ``dpi`` has none yet: its default
-#: is asked in :func:`test_every_figure_has_one_default_resolution`.
+#: The one default of each shared keyword.
 SHARED = {"path": None, "style": "light", "title": None, "figsize": None,
-          "font_size": 11.0, "dpi": inspect.Parameter.empty, "annotate": True}
+          "font_size": _page.FONT_SIZE, "dpi": _page.DPI, "annotate": True}
+
+#: The figures that keep a page of their own, in inches, or a resolution.
+OWN_PAGE = {
+    "plot_strain_surface": {"width": 6.4},     # nearly square: a sphere and its scale
+    # a model reads it and nobody prints it: at 300 dpi it is 3840 px, which a
+    # request with over 20 images refuses and every model scales down
+    "plot_for_vlm": {"width": 12.8, "dpi": 140},    # 3.2 a region
+}
 
 #: The names in ``rx.viz.__all__``, and the public ``render*`` of the source,
 #: that draw no figure.
@@ -68,13 +77,6 @@ ONE_PANEL = {"plot_result": {"weighted": True}, "plot_pattern": None,
              "plot_peak_list": None, "plot_strain_surface": None,
              "plot_validation": {"result": "RESULT"}}
 
-_ASKED = "waits for Yue's answer to question {} of the review page (yue-here/rietx-review, 2419)"
-#: What does not follow the rules yet: (function, keyword) and why.
-WAITING = {
-    ("render_structure", "style"): _ASKED.format(3),
-    ("render_structure", "title"): _ASKED.format(4),
-}
-
 #: What ``annotate=False`` takes out, as a pattern each removed text matches,
 #: over the form of the figure that draws the most.  An empty tuple is a figure
 #: with nothing to remove, which still takes the keyword.
@@ -84,7 +86,7 @@ ANNOTATIONS = {
     "plot_strain_surface": (r"σ²\(M\) < 0 over",),
     "plot_trajectory": (r"largest forward-backward gap",),
     "plot_peak_list": (r"usable lines, source=",),
-    "plot_candidates": (r"ranked candidates:", r"^#1 .*indexed.*M20.*\[low: fom_panel_reduced\]"),
+    "plot_candidates": (r"ranked candidates:", r"(?s)^#1 .*indexed.*M20.*\[low: fom_panel_reduced\]"),
     "plot_validation": (r"validation of P m -3 m: Rwp=",),
     "plot_indexing": (r"usable lines, source=", r"ranked candidates:", r"^#1 .*indexed",
                       r"validation of P m -3 m: Rwp="),
@@ -259,8 +261,8 @@ def test_every_drawing_function_is_sorted():
                 if bare not in figures and d not in FORWARDS and d not in NOT_A_FIGURE]
     assert set(FORWARDS) <= set(live)
     assert set(NOT_A_FIGURE) <= set(viz.__all__) | set(live)
-    named = set(WAITING) | set(DOES_NOT_APPLY)
-    assert {f for f, _ in named} <= figures and {k for _, k in named} <= {*SHARED, "ax"}
+    assert {f for f, _ in DOES_NOT_APPLY} | set(OWN_PAGE) <= figures
+    assert {k for _, k in DOES_NOT_APPLY} <= set(SHARED)
 
 
 @pytest.mark.parametrize("method", sorted(FORWARDS))
@@ -283,8 +285,7 @@ def _signature(name: str, keyword: str) -> None:
     assert keyword in params, f"{name} does not take {keyword}="
     p = params[keyword]
     assert p.kind is p.KEYWORD_ONLY
-    if SHARED[keyword] is not inspect.Parameter.empty:
-        assert p.default == SHARED[keyword]
+    assert p.default == OWN_PAGE.get(name, {}).get(keyword, SHARED[keyword])
 
 
 def _path(name, draw, tmp_path):
@@ -309,13 +310,22 @@ def _style(name, draw, tmp_path):
     from matplotlib.colors import to_hex
 
     for fig in _figures(draw(style="dark")).values():
-        assert to_hex(fig.get_facecolor()) == PALETTES["dark"]["ground"]
+        ground = (fig.image[0, 0] / 255 if name == "render_structure"
+                  else fig.get_facecolor())
+        assert to_hex(ground) == PALETTES["dark"]["ground"]
     with pytest.raises(ValueError, match="style must be one of.*dark.*light"):
         draw(style="sepia")
 
 
 def _title(name, draw, tmp_path):
     """The caller's words are added, and nothing rietx wrote goes."""
+    if name == "render_structure":
+        # an image has no text to read back: test_render_structure.py looks at it
+        plain, titled = draw(), draw(title="250 °C, second scan")
+        assert not _same(plain, titled) and _same(plain, draw(title=None))
+        assert len(titled.atoms) == len(plain.atoms)
+        assert len(titled.letters) == len(plain.letters)
+        return
     plain, titled = _texts(draw()), _texts(draw(title="250 °C, second scan"))
     ours = [t for t in titled if "250 °C, second scan" in t]
     assert len(ours) == len(_figures(draw()))
@@ -393,16 +403,11 @@ CHECKS = {"path": _path, "style": _style, "title": _title, "figsize": _figsize,
 
 
 def _cases():
-    for name in _figure_functions():
-        for keyword in CHECKS:
-            if (name, keyword) in DOES_NOT_APPLY:
-                continue
-            why = WAITING.get((name, keyword))
-            yield pytest.param(name, keyword, id=f"{name}-{keyword}", marks=(
-                [pytest.mark.xfail(strict=True, reason=why)] if why else []))
+    return [pytest.param(name, keyword, id=f"{name}-{keyword}") for name in _figure_functions()
+            for keyword in CHECKS if (name, keyword) not in DOES_NOT_APPLY]
 
 
-@pytest.mark.parametrize("name, keyword", list(_cases()))
+@pytest.mark.parametrize("name, keyword", _cases())
 def test_a_shared_keyword_means_one_thing(drawn, tmp_path, name, keyword):
     _signature(name, keyword)
     CHECKS[keyword](name, lambda **k: DRAW[name](drawn, **k), tmp_path)
@@ -413,19 +418,50 @@ def test_a_keyword_that_does_not_apply_is_not_taken(name, keyword):
     assert keyword not in inspect.signature(getattr(viz, name)).parameters
 
 
-@pytest.mark.xfail(strict=True, reason=_ASKED.format(1))
-def test_every_figure_has_one_default_resolution():
-    assert len({inspect.signature(getattr(viz, n)).parameters["dpi"].default
-                for n in _figure_functions()}) == 1
+@pytest.mark.parametrize("name", [n for n in DRAW if n != "render_structure"])
+def test_a_figure_nobody_sized_is_the_shared_page(drawn, name):
+    """Its width in inches and the size of every text on it."""
+    out = DRAW[name](drawn)
+    width = OWN_PAGE.get(name, {}).get("width", _page.WIDTH)
+    for fig in _figures(out).values():
+        assert fig.get_figwidth() == pytest.approx(width, abs=1e-9)
+    assert set().union(*_sizes(out).values()) == {_page.FONT_SIZE}
 
 
-@pytest.mark.parametrize("name", [
-    pytest.param(n, marks=[pytest.mark.xfail(strict=True, reason=_ASKED.format(2))]
-                 if n in ("plot_trajectory", "plot_peak_list", "plot_candidates",
-                          "plot_validation", "plot_indexing", "plot_for_vlm") else [])
-    for n in DRAW if n != "render_structure"])
-def test_the_default_type_is_the_size_font_size_says(drawn, name):
-    assert set().union(*_sizes(DRAW[name](drawn)).values()) == {SHARED["font_size"]}
+def _spelled(source: str) -> list[str]:
+    """The page sizes, type sizes and resolutions ``source`` writes itself: a
+    number given to ``font_size``, ``fontsize``, ``labelsize``, ``dpi`` or as a
+    page's width, in a call or as a default."""
+    def numbers(node):
+        return [n.value for n in ast.walk(node) if isinstance(n, ast.Constant)
+                and isinstance(n.value, int | float) and not isinstance(n.value, bool)]
+
+    found = []
+    for node in ast.walk(ast.parse(source)):
+        pairs = []
+        if isinstance(node, ast.Call):
+            pairs = [(k.arg, k.value) for k in node.keywords]
+        elif isinstance(node, ast.FunctionDef):
+            pairs = [(a.arg, d) for a, d in zip(node.args.kwonlyargs, node.args.kw_defaults,
+                                                strict=True) if d is not None]
+        for keyword, value in pairs:
+            if keyword == "figsize":
+                value = ast.Module([ast.Expr(t.elts[0]) for t in ast.walk(value)
+                                    if isinstance(t, ast.Tuple)], [])
+            elif keyword not in ("font_size", "fontsize", "labelsize", "dpi"):
+                continue
+            found += [f"{keyword}={n}" for n in numbers(value)]
+    return found
+
+
+def test_a_default_is_read_from_the_one_authority():
+    """Each module that draws a figure takes the page, the type and the dots
+    from ``viz/_page.py``.  A copy would go stale the day one of them moves."""
+    modules = {inspect.getsourcefile(getattr(viz, n)) for n in _figure_functions()}
+    found = {Path(m).name: _spelled(Path(m).read_text(encoding="utf-8")) for m in modules}
+    # the montage's 3.2 in a region, which OWN_PAGE lists
+    assert found.pop("plots.py") == ["figsize=3.2", "figsize=3"]
+    assert not any(found.values()), found
 
 
 # -- the caller's own axes ---------------------------------------------------
@@ -497,8 +533,8 @@ def test_a_figure_of_several_panels_takes_no_axes():
 
 
 def test_a_figure_function_that_breaks_a_rule_is_caught():
-    """The checks above fail on a stand-in that lacks a keyword, or gives one
-    another default."""
+    """The checks above fail on a stand-in that lacks a keyword, gives one
+    another default, or spells a size itself."""
     def plot_stand_in(data, *, path=None, style="dark"):
         """Draws nothing."""
 
@@ -511,3 +547,8 @@ def test_a_figure_function_that_breaks_a_rule_is_caught():
             _signature("plot_stand_in", "style")
     finally:
         del viz.plot_stand_in
+    assert _spelled("def plot_it(x, *, font_size=11.0, dpi=300, annotate=True):\n"
+                    "    plt.subplots(figsize=figsize or (7.6, 4.4), dpi=dpi)\n"
+                    "    ax.set_title(x, fontsize=9 * scale)") == [
+        "font_size=11.0", "dpi=300", "figsize=7.6", "fontsize=9"]
+    assert not _spelled("def plot_it(x, *, dpi=DPI):\n    plt.subplots(figsize=(WIDTH, 4.4))")
