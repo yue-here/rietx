@@ -217,10 +217,11 @@ def test_a_half_gives_the_rational_k_paths_positions():
 def test_every_preset_cell_stage_frees_the_vector_with_the_cell():
     table = ParameterTable(rx.Structure(phases=[_phase(_mod())]), _instrument())
     assert LAM_PATH in [e.path for e in table.entries]
-    from rietx.strategy.staged import RefinementPlan
+    from rietx.strategy.staged import RENAMED_PRESETS, RefinementPlan
 
     presets = [getattr(RefinementPlan, n) for n, f in vars(RefinementPlan).items()
-               if isinstance(f, classmethod) and not n.startswith("_")]
+               if isinstance(f, classmethod) and not n.startswith("_")
+               and n not in RENAMED_PRESETS]     # an old name raises (WP-2358)
     cells = []
     for preset in presets:
         try:
