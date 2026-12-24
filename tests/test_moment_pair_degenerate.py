@@ -207,6 +207,13 @@ def test_pair_degenerate_moments_quadrature_and_esd_are_correct():
     assert diags[0].code == "MOMENT_PAIR_DEGENERATE"
     assert diags[0].value == pytest.approx(m)
     assert set(diags[0].where) == {a.path, b.path}
+    # the per-site figure is stated as a condition, in the notes and the message
+    if_equal = (f"If the two were equal each would be {m / math.sqrt(2.0):.3f} "
+                f"+/- {esd / math.sqrt(2.0):.3f}, the number to compare with a "
+                f"refinement that ties them; the data do not say that they are "
+                f"equal.")
+    for text in (ra.note, rb.note, diags[0].message):
+        assert text.endswith(if_equal), text
 
 
 @pytest.mark.parametrize("d_b, rho", [(2.0, -0.999), (-2.0, 0.999)])

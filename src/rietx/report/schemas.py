@@ -34,7 +34,7 @@ from ..schemas.structure import Phase
 # Any change a consumer could observe bumps the last component by one, and
 # its note in ``docs/contracts/report-thresholds.md`` says what changed — no
 # classification, no digest (WP-1117).
-THRESHOLDS_VERSION = "1.31"
+THRESHOLDS_VERSION = "1.32"
 
 #: WP-1343 — the ``MAGNETIC_WIDTH_UNMODELLED`` family.  The statistic is the
 #: centre-versus-tails sign split of the *weighted* residual at a phase's

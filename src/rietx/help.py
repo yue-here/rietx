@@ -4569,8 +4569,11 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         title="Two moments cannot be told apart",
         description=(
             "A powder pattern cannot always separate the sizes of two moments. These two "
-            "are almost fully correlated, so only the quadrature sum of their sizes is "
-            "measured. Each size alone is an artefact of the correlation. Quote the "
+            "are almost fully correlated, or neither size has an error of its own "
+            "because a direction the fit could not measure runs through both. Only the "
+            "quadrature sum of their sizes is measured. Each size alone is an artefact. "
+            "The message also says what each size would be if the two were equal, for "
+            "comparison with a refinement that ties them. Quote the "
             "combined value with its error, or add a constraint that the physics "
             "justifies."
         ),
@@ -5884,12 +5887,18 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "SOLVE_B_TIED_PER_PARENT_SITE": HelpEntry(
         title="Supercell displacement parameters tied to the parent",
         description=(
-            "With `tie_to_parent=True`, a supercell trial holds the cell at the value "
-            "derived from the parent. It also ties the displacement parameters of the "
-            "child atoms that come from one parent atom. The nuclear reference that each "
-            "trial is compared with is treated the same way, so the comparison is fair. "
-            "Read the refined cell and displacement parameters as the parent's, and not "
-            "as measurements of the supercell."
+            "A supercell trial holds the cell at the value derived from the parent. It "
+            "also ties the displacement parameters of the child atoms that come from one "
+            "parent atom. This is always done when the parent's group cannot state the "
+            "class (for example a propagation vector that lowers the crystal class), and "
+            "on any other supercell trial only with `tie_to_parent=True`. The nuclear "
+            "reference that each trial is compared with is treated the same way, so the "
+            "comparison is fair. Read the refined cell and displacement parameters as the "
+            "parent's, and not as measurements of the supercell. `tie_to_parent=False` "
+            "does not free such a child. To rank it with its own cell and displacement "
+            "parameters, pass `nuclear_group=\"magnetic\"` without `tie_to_parent=True`: "
+            "the same child is then refined untied. That setting also lowers the nuclear group of every class the "
+            "parent's group could have stated."
         ),
     ),
     "SPACE_GROUP_SETTING_ASSUMED": HelpEntry(
