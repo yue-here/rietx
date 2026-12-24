@@ -3,6 +3,7 @@
 ``RIETX_QTRIAL`` is a comma-separated list, read at every call:
 
 * ``a``  the reflection margin is max(0.5 deg, 3 peak widths at that range end)
+* ``aw`` a reference: the reflection margin is 3 deg at both ends
 * ``b``  ``auto_background``: always one knot step, 3 deg x lambda/1.5406, no air term
 * ``b2`` ``auto_background``: today's choice of 3 or 8 deg and of the air term, the step scaled
 * ``bq`` ``auto_background``: as ``b``, with the knots equally spaced in Q
@@ -61,6 +62,8 @@ def margins(structure, instrument, tt_min: float, tt_max: float
         width = np.fmax(width, np.nan_to_num(gamma, nan=0.0, posinf=0.0))
     m = np.maximum(REFLECTION_MARGIN_DEG, MARGIN_FWHM * width)
     MARGINS.append((float(m[0]), float(m[1]), float(tt_min), float(tt_max)))
+    if on("aw"):
+        return 3.0, 3.0
     if not on("a"):
         return REFLECTION_MARGIN_DEG, REFLECTION_MARGIN_DEG
     return float(m[0]), float(m[1])
