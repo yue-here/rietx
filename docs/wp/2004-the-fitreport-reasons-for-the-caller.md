@@ -394,6 +394,11 @@ identical. `THRESHOLDS_VERSION` 1.34. No row changed in the audit table, and no 
 `schemas.py`: keep this text and that branch's radius. `wp2004-peak-floor` gains one in `concepts/report.md`.
 `wp2004-report-rows-rest` gains none: every file it conflicts in conflicted with stack 9 already.
 
+**Gates** (Windows, `[dev]`): fast tests of every file naming the report, the docs or the GUI, 19 160 passed, 545 skipped,
+43 xfailed and 2 failed. Both failures are `test_gui_dist.py`, since the GUI's build is left to main (`GUI_DIST_PUBLISH`); with a local build that file passes, 17. Slow report
+rows 4 passed, SRM 660c 6 passed, alarms 9 passed and 1 xfailed, GUI vitest 1 312 passed. The LaB₆ printout loses one line, a
+suggestion at confidence 0.10 to free a strain that is already 0.
+
 ### 2026-12-24 (second) — what the report's screens cost (ghostshift runner, first commit of `wp2004-report-rows-rest`)
 
 The strain and texture screens take about a third of the time they did. A plain fit never paid it.
