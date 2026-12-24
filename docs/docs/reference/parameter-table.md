@@ -463,11 +463,12 @@ A value resting on a bound the data push against is not a measurement, so do not
 |---|---|
 | `True` | the fit stopped against a bound with the data still pushing outward; the same rows [`BOUND_HIT`](diagnostics-refinement.md#bound_hit) and [`FLOOR_HIT`](diagnostics-refinement.md#floor_hit) name |
 | `False` | tested, and the bound carried no load |
-| `None` | not tested, so no answer either way |
+| `None` | no answer either way |
 
-`None` covers two cases.
-A tied row is never tested, because it is not in the free vector the fit solves, and it can sit on its own declared bound while every source is interior.
+`None` covers three cases.
+A tied row is never tested, because the fit does not solve for it, and it can sit on its own bound while every source is interior.
 A result built without a fit behind it has nothing to report, so every row of a [`replay`](history.md) is `None`.
+Where several limits meet, one the answer may not need is `None`.
 A free scale or width on its floor of 0 is tested like any other bound, and an absent phase's scale reads `True` when the data push it onto that floor.
 It keeps its value and its esd, and so does every other row: no esd is computed as if the floored row were fixed.
 A floor reports as `FLOOR_HIT` (a lower bound of 0, or W's floor) and any other bound as `BOUND_HIT`, because only the second can be widened.
@@ -478,8 +479,8 @@ Under `solver="trf"` a value only comes close, so a row is on its bound when it 
 The default solver takes that second test too when a stage frees more than 128 columns.
 Neither test reads the distance alone, so a wide `min=1e-14, max=1e14` written to mean "leave this alone" does not make a value read as pinned.
 
-The flag and the two diagnostics come from one bound test, so they cannot disagree.
-Read the diagnostic for the list, and the flag when you are already iterating rows.
+The flag and the two diagnostics come from one bound test and cannot disagree.
+Read the diagnostic for the list, and the flag while iterating rows.
 
 ### The table against the result
 

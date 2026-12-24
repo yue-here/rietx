@@ -2373,10 +2373,14 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "BOUND_HIT": HelpEntry(
         title="A parameter finished on a limit",
         description=(
-            "The refined value finished on its minimum or maximum, and the data were "
-            "pushing it further. The number is the limit you set, so it is not a "
-            "measurement. Look for a correlated parameter or a tie that drives it there "
-            "before you widen the limit."
+            "The refined value finished on a lower or upper limit, and the fit would "
+            "have taken it further. The number is the limit, so it is not a "
+            "measurement. The limit is yours, one the package set for the stage, or "
+            "one a tied parameter hands to its source. If you know it holds, keep it: "
+            "the fit disagrees with it, so look for a tie, a correlated parameter or a "
+            "wrong model that drives the value there. If it was a guess or a default, "
+            "widen it and refit. A refit without the limit shows how far the value "
+            "would go."
         ),
     ),
     "BRINDLEY_OUTSIDE_REGIME": HelpEntry(
@@ -5318,9 +5322,11 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "The scale of a phase is too close to zero for the data to tell it from an "
             "absent phase, or none of its reflections lie in the fitted range. Its other "
             "parameters were then either refined against nothing or held at the values "
-            "you supplied. Neither kind of value is a result. Either the phase is not in "
-            "the specimen and belongs out of the model, or the range must cover a "
-            "reflection of it. Beside a phase fitted by Pawley there is a third case: a "
+            "you supplied. Neither kind of value is a result. A wrong starting cell or "
+            "zero shift that puts the calculated lines off the peaks reads the same as "
+            "an absent phase, so compare the two first. If they agree, the phase is not "
+            "in the specimen and belongs out of the model. With no reflection in the "
+            "range, widen the range. Beside a phase fitted by Pawley there is a further case: a "
             "phase whose lines all lie under Pawley lines usually reads this way, "
             "present in the specimen or not, because the Pawley intensities can draw "
             "them. "

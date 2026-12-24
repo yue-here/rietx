@@ -752,7 +752,7 @@ def test_diagnostics_keep_their_messages_and_gain_their_paths():
     assert corr.where == ["instrument.zero_shift",
                           "instrument.geometry.sample_displacement"]
     assert diags[1].where == ["phases.0.scale"]
-    assert diags[1].message == "phases.0.scale refined to its bound."
+    assert diags[1].message == "phases.0.scale stopped on its limit."
     assert diags[2].where == ["phases.0.atoms.0"]
     assert "not positive definite" in diags[2].message
 

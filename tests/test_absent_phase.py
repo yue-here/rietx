@@ -814,6 +814,10 @@ def test_a_scale_on_its_floor_is_at_its_bound_and_is_not_told_to_widen_it(
     # projection of what the findings name
     assert "phases.1.scale" in told.where
     assert "widen" not in told.suggestion
+    # a start whose lines miss the peaks reads the same, so that check comes
+    # before the act that would discard a phase that is there (WP-2005)
+    assert (told.suggestion.index("result.ticks")
+            < told.suggestion.index("take the phase out of the model"))
 
 
 def test_one_cause_gives_one_finding_and_a_replay_reads_the_stage_record():

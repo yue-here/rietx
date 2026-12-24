@@ -521,7 +521,20 @@ class LMOutcome:
     #: bound the exact minimiser would put it on, which then stays out of
     #: this set.  scipy's TRF reports the same field within ``xtol`` of a
     #: bound whatever the gradient, its iterates being strictly feasible.
+    #: Beside an inequality row on its face the gradient carries the row's
+    #: share too, so there the multiplier is the bound's own, solved for with
+    #: the rows' (:func:`_limits_holding`, issue #2507).
     active_mask: np.ndarray | None = None
+    #: the columns on a limit whose multiplier has no single value, a boolean
+    #: mask over ``x``: more limits meet there than the gradient can tell
+    #: apart, and it splits among them with this bound holding or not.
+    #: ``active_mask`` is 0 on these and says nothing about them.
+    active_undetermined: np.ndarray | None = None
+    #: the inequality rows' share of ½∇S at the returned point, Σ μ_i T_i over
+    #: ``x``, measured only where a row on its face reaches a column on a
+    #: limit; ``None`` elsewhere, where the gradient on such a column is the
+    #: limit's own multiplier.
+    row_gradient: np.ndarray | None = None
     #: the inequality rows that hold the returned point, as :attr:`active_mask`
     #: holds a box (WP-2018 Q4): per :attr:`LinearInequality.label`, the
     #: columns those rows reach, a boolean mask over ``x``.  A row holds when
@@ -529,7 +542,8 @@ class LMOutcome:
     #: gradient (:func:`_active_rows`).  A block none of whose rows hold is
     #: absent, so ``{}`` is the answer for an interior point, and ``None``
     #: says the multipliers were not measured (``nnls`` ran out of
-    #: iterations).  Exact on the same terms as :attr:`active_mask`.
+    #: iterations, or :attr:`active_undetermined` names a column whose load
+    #: may be a row's).  Exact on the same terms as :attr:`active_mask`.
     active_rows: dict[str, np.ndarray] | None = None
 
 
@@ -902,10 +916,14 @@ def minimize(residual: Callable[[np.ndarray], np.ndarray],
     n_bound_hits = int(np.count_nonzero(at_bounds))
     # ½∇S = Jᵀr: positive means S falls as the variable decreases
     half_grad = J.rmatvec(r) if isinstance(J, BlockJacobian) else to_host_fp64(J).T @ r
-    active = np.zeros(len(x), dtype=np.int8)
-    active[(x == lo) & (half_grad > 0.0)] = -1
-    active[(x == hi) & (half_grad < 0.0)] = 1
-    rows_holding = _active_rows(ineqs, x, half_grad, active)
+    active, undetermined, row_gradient = _limits_holding(ineqs, x, lo, hi,
+                                                         half_grad, J)
+    # a limit whose own share is unknown is kept from the rows' solve as a
+    # holding one is, so no row is credited with what the limit may carry
+    rows_holding = _active_rows(ineqs, x, half_grad,
+                                np.where(undetermined, 1, active))
+    if not rows_holding and undetermined.any():
+        rows_holding = None     # the load may be a row's: nothing was measured
     return LMOutcome(x=x, fun=r, jac=J, cost=0.5 * s, nfev=n_fev, njev=n_jev,
                      n_outer=n_outer, status=status, lambda_final=lam,
                      n_bound_hits=n_bound_hits, n_truncated=n_truncated,
@@ -913,7 +931,105 @@ def minimize(residual: Callable[[np.ndarray], np.ndarray],
                      n_stalled=n_stalled, termination=termination,
                      active_mask=active, gauss_newton_shift=gauss_newton_shift,
                      gauss_newton_step=gauss_newton_step,
-                     active_rows=rows_holding)
+                     active_rows=rows_holding,
+                     active_undetermined=undetermined,
+                     row_gradient=row_gradient)
+
+
+def _rows_on_face(ineqs: list[LinearInequality], x: np.ndarray
+                  ) -> tuple[list[str], np.ndarray]:
+    """The rows ``x`` sits on the face of, by label, and their coefficients.
+
+    "On its face" is :meth:`LinearInequality.violated`'s reading turned both
+    ways: within :data:`_ON_FACE` of the block's largest |slack| or of 1.
+    """
+    labels: list[str] = []
+    rows: list[np.ndarray] = []
+    for iq in ineqs:
+        slack = iq.slack(x)
+        scale = max(float(np.max(np.abs(slack), initial=0.0)), 1.0)
+        for k in np.flatnonzero(np.abs(slack) <= _ON_FACE * scale):
+            labels.append(iq.label)
+            rows.append(np.asarray(iq.T[k], dtype=np.float64))
+    return labels, np.vstack(rows) if rows else np.zeros((0, len(x)))
+
+
+def _limits_holding(ineqs: list[LinearInequality], x: np.ndarray,
+                    lo: np.ndarray, hi: np.ndarray, half_grad: np.ndarray, jac
+                    ) -> tuple[np.ndarray, np.ndarray, np.ndarray | None]:
+    """:attr:`LMOutcome.active_mask`, :attr:`LMOutcome.active_undetermined` and
+    :attr:`LMOutcome.row_gradient`: the box limits whose multipliers are
+    positive at ``x`` (Nocedal & Wright, *Numerical Optimization* 2nd ed.
+    ch. 12, the KKT conditions).
+
+    At a constrained minimum ½∇S = Σ μ_i T_i + Σ ν_k (±e_k), over the
+    inequality rows on their faces and the limits ``x`` sits on, every
+    multiplier ≥ 0.  A column no such row reaches has ν_k = ±½∇S_k, and its
+    sign is the test.  Beside a row the gradient holds the row's share too,
+    which can turn that sign (issue #2507: three species tied to fill one
+    site, two of them on 0, and the free one read as not held).  There the
+    limits' and the rows' multipliers are solved for together, by
+    non-negative least squares in columns scaled to ``jac``'s norms, so the
+    answer does not depend on a parameter's units.
+
+    **A row the limits already imply is left out**: every column it reaches
+    is on a limit, and the row points the way that limit does.  Dropping it
+    changes no feasible point here, so the load is the limits'.  A Lorentzian
+    width's row on the X = Y = 0 floor is one.
+
+    **Where the active normals are dependent the split is not unique.**  A
+    limit then holds if it carries load in every split of the same gradient,
+    does not if it carries none in any, and is undetermined otherwise: its
+    smallest and largest multiplier are two linear programs.  ``nnls``
+    reaching its iteration cap leaves every limit it was asked about
+    undetermined.
+    """
+    from scipy.optimize import linprog, nnls
+
+    at_lo, at_hi = x == lo, x == hi
+    active = np.zeros(len(x), dtype=np.int8)
+    active[at_lo & (half_grad > 0.0)] = -1
+    active[at_hi & (half_grad < 0.0)] = 1
+    undetermined = np.zeros(len(x), dtype=bool)
+    _, G = _rows_on_face(ineqs, x)
+    # the way each limit's normal points: +1 off a lower, -1 off an upper
+    inward = np.where(at_lo, 1.0, np.where(at_hi, -1.0, 0.0))
+    G = G[np.any((G != 0.0) & (np.sign(G) != inward), axis=1)]
+    touched = np.flatnonzero((inward != 0.0) & np.any(G != 0.0, axis=0))
+    if not len(touched):
+        return active, undetermined, None
+    norm = (np.sqrt(jac.column_sumsq()) if isinstance(jac, BlockJacobian)
+            else np.linalg.norm(to_host_fp64(jac), axis=0))
+    norm = np.where(norm > 0.0, norm, 1.0)
+    # a column on a limit no row reaches is that limit's alone
+    used = np.any(G != 0.0, axis=0) | (inward == 0.0)
+    rows = (G / norm)[:, used]
+    size = np.linalg.norm(rows, axis=1)
+    box = np.zeros((len(touched), len(x)))
+    box[np.arange(len(touched)), touched] = inward[touched]
+    N = np.vstack([rows / size[:, None], box[:, used]]).T
+    active[touched] = 0
+    try:
+        z, _ = nnls(N, (np.asarray(half_grad, dtype=np.float64) / norm)[used])
+    except RuntimeError:                    # the iteration cap
+        undetermined[touched] = True
+        return active, undetermined, None
+    n_rows = len(G)
+    holds = z[n_rows:] > 0.0
+    top = float(np.max(z, initial=0.0))
+    if top > 0.0 and np.linalg.matrix_rank(N) < N.shape[1]:
+        for j in range(len(touched)):
+            c = np.zeros(N.shape[1])
+            c[n_rows + j] = 1.0
+            # an unbounded maximum has no ``fun``: some split loads the limit
+            least, most = (linprog(sign * c, A_eq=N, b_eq=N @ (z / top))
+                           for sign in (1.0, -1.0))
+            never = most.success and -most.fun <= _ON_FACE
+            holds[j] = least.success and least.fun > _ON_FACE
+            undetermined[touched[j]] = not (holds[j] or never)
+    side = np.where(at_lo, -1, 1)
+    active[touched[holds]] = side[touched[holds]]
+    return active, undetermined, (z[:n_rows] / size) @ G
 
 
 def _active_rows(ineqs: list[LinearInequality], x: np.ndarray,
@@ -929,27 +1045,19 @@ def _active_rows(ineqs: list[LinearInequality], x: np.ndarray,
     columns no box holds, solved by non-negative least squares
     (``scipy.optimize.nnls``); a row holds where μ_i > 0.  The multiplier,
     never the proximity, is what makes a limit active
-    (``staged.bound_findings`` gives the source).  "On its face" is
-    :meth:`LinearInequality.violated`'s reading turned both ways: within
-    :data:`_ON_FACE` of the block's largest |slack| or of 1.
+    (``staged.bound_findings`` gives the source).  ``box`` is
+    :func:`_limits_holding`'s answer, with a limit whose share is not known
+    marked as holding.
 
     ``None`` where ``nnls`` reaches its iteration cap: the solve has already
     converged, so a missing multiplier is recorded and never raised.
     """
     from scipy.optimize import nnls
 
-    labels: list[str] = []
-    rows: list[np.ndarray] = []
-    for iq in ineqs:
-        slack = iq.slack(x)
-        scale = max(float(np.max(np.abs(slack), initial=0.0)), 1.0)
-        for k in np.flatnonzero(np.abs(slack) <= _ON_FACE * scale):
-            labels.append(iq.label)
-            rows.append(np.asarray(iq.T[k], dtype=np.float64))
-    if not rows:
+    labels, G = _rows_on_face(ineqs, x)
+    if not labels:
         return {}
     free = box == 0
-    G = np.vstack(rows)
     if not np.any(G[:, free] != 0.0):
         return {}
     try:

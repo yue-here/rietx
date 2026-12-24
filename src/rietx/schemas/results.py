@@ -139,14 +139,16 @@ class RefinedParameter(Base):
 
     **``at_bound`` has three states, and one of them is "nobody looked"**
     (WP-1076).  ``True``/``False`` are answers about a *measured* row;
-    ``None`` says the question was not asked of this row, which happens three
+    ``None`` says this row has no answer, which happens four
     ways: the result was assembled without a guard report (``refine.replay``,
     which is evaluate-only, and any hand-built result); a history step the GUI
     draws again reads its own recorded findings, and where none names a width an
     inequality held (as Γ_G² ≥ 0 holds U, V and W; WP-1990), it does not know; and a **tied** row,
     which is not in the free vector and so is never tested — its value
     follows its sources, and it can sit on its own declared bound while every
-    source is interior.  A free scale or width on its floor of 0 is tested
+    source is interior; and a row at a corner where more limits meet than the
+    gradient can tell apart, so that the load has no single split between this
+    limit and the others (``staged.undetermined_bounds``, issue #2507).  A free scale or width on its floor of 0 is tested
     like any other bound (WP-1938), so an absent phase's scale reads ``True``
     when the data push it onto that floor.  Before WP-1076 the field was
     ``bool = False`` and nothing wrote it, so every row of every result

@@ -345,6 +345,11 @@ class LSQOutcome:
     #: at the zero-parameter early return.  See Nocedal & Wright, *Numerical
     #: Optimization* 2nd ed. ch. 12 and 16: an active set is identified by the
     #: multiplier, never by proximity.
+    #:
+    #: Where an inequality row on its face reaches a column on its limit, the
+    #: row's share is taken out of ``Jᵀr`` first
+    #: (:attr:`.lm.LMOutcome.row_gradient`, issue #2507), so the sign says
+    #: which way the *limit* holds the column there too.
     residual_cosine: np.ndarray | None = None
     #: the driver's own active set, **table columns only** (indexes like
     #: :attr:`theta`): −1 held at the lower bound, +1 at the upper, 0 neither,
@@ -360,6 +365,11 @@ class LSQOutcome:
     #: (WP-1929, brucite) is not in it.  ``None`` only at the zero-parameter
     #: early return.  WP-1929's at-bound flag is the reader it was built for.
     active_bounds: np.ndarray | None = None
+    #: the table columns on a limit of which :attr:`active_bounds` cannot say
+    #: whether it holds, :attr:`.lm.LMOutcome.active_undetermined` cut to the
+    #: table (issue #2507).  ``staged.undetermined_bounds`` reads it.  ``None``
+    #: under TRF, whose conjunction asks no multiplier.
+    active_undetermined: np.ndarray | None = None
     #: ``repr`` of the ``LinAlgError`` the esd computation raised *after* the
     #: solve returned, or ``None`` when it did not (WP-1333, issue #225).  A
     #: failed eigensolve is not a failed fit: :attr:`theta` is the solver's
@@ -891,8 +901,9 @@ def _guarded_covariance(jac, fun, n_free: int, n_data: int
     return stderr, corr, factor, None, discards, subspace
 
 
-def _residual_cosine(jac, fun) -> np.ndarray | None:
+def _residual_cosine(jac, fun, rows=None) -> np.ndarray | None:
     """``gₖ / (‖J:,ₖ‖·‖r‖)`` per column — see :attr:`LSQOutcome.residual_cosine`.
+    ``rows`` is the inequality rows' share of g, taken out of it.
 
     A zero column, or a residual that has reached exactly zero, leaves its
     entry at 0.0 rather than dividing: there is no angle to report, and 0 is
@@ -906,12 +917,15 @@ def _residual_cosine(jac, fun) -> np.ndarray | None:
     if isinstance(jac, BlockJacobian):
         # per block, for a joint fit kept in blocks (WP-1325)
         denom = column_norms(jac) * np.linalg.norm(f)
-        return np.divide(jac.rmatvec(f), denom, out=np.zeros(jac.shape[1]),
-                         where=denom > 0)
+        g = jac.rmatvec(f)
+        return np.divide(g if rows is None else g - rows, denom,
+                         out=np.zeros(jac.shape[1]), where=denom > 0)
     j = np.asarray(jac)
     # a column of 1e-170 squares to zero and would read as "not held" (WP-1463)
     denom = column_norms(j) * np.linalg.norm(f)
-    return np.divide(j.T @ f, denom, out=np.zeros(j.shape[1]), where=denom > 0)
+    g = j.T @ f
+    return np.divide(g if rows is None else g - rows, denom,
+                     out=np.zeros(j.shape[1]), where=denom > 0)
 
 
 #: The confidence level of the stationary-angle test (WP-1929).  A set of
@@ -1345,6 +1359,12 @@ def _active_bounds(res, n: int) -> np.ndarray:
     :attr:`LSQOutcome.active_bounds`.  Both result shapes carry it as
     ``active_mask``."""
     return np.asarray(res.active_mask, dtype=np.int8)[:n].copy()
+
+
+def _active_undetermined(res, n: int) -> np.ndarray | None:
+    """:attr:`LSQOutcome.active_undetermined` off the driver's result."""
+    mask = getattr(res, "active_undetermined", None)
+    return None if mask is None else np.asarray(mask, dtype=bool)[:n].copy()
 
 
 def _lebail_snapshot(model: CompiledModel) -> list[np.ndarray] | None:
@@ -5225,13 +5245,15 @@ def run_least_squares(model: CompiledModel, table: ParameterTable,
     jac_table = np.asarray(res.jac)[:, :n_table] if res.jac is not None else None
     # off the *full* augmented Jacobian, then sliced to the table columns: the
     # aux block's own angles belong with the Pawley intensities, not here
-    cos_table = _residual_cosine(res.jac, res.fun)
+    cos_table = _residual_cosine(res.jac, res.fun,
+                              getattr(res, "row_gradient", None))
     if cos_table is not None:
         cos_table = cos_table[:n_table]
     return LSQOutcome(res.x[:n_table], cost0, float(res.cost), int(res.nfev), status,
                       jac_table, unc.stderr, unc.correlation, n_aux=n_aux, solver=solver,
                       residual_cosine=cos_table,
                       active_bounds=_active_bounds(res, n_table),
+                      active_undetermined=_active_undetermined(res, n_table),
                       n_constraint_truncations=n_truncated,
                       truncated_by=truncated_by,
                       max_shift_over_esd=_final_shift_over_esd(
@@ -5893,7 +5915,8 @@ def run_multi_least_squares(models: list[CompiledModel],
         jac_data = jac_table.data_rows()
     else:
         jac_data = np.asarray(jac_table)[:n_data_total] if jac_table is not None else None
-    cosine = _residual_cosine(res.jac, res.fun)
+    cosine = _residual_cosine(res.jac, res.fun,
+                              getattr(res, "row_gradient", None))
     if cosine is not None:
         cosine = cosine[:n_table]
     # ``jac_data`` drops the penalty and restraint *rows*; the angle keeps
@@ -5902,6 +5925,7 @@ def run_multi_least_squares(models: list[CompiledModel],
                       jac_data, stderr, corr, n_aux=n_aux, solver=solver,
                       residual_cosine=cosine,
                       active_bounds=_active_bounds(res, n_table),
+                      active_undetermined=_active_undetermined(res, n_table),
                       max_shift_over_esd=_final_shift_over_esd_multi(
                           mtable, _final_step(tracker, res), stderr, corr),
                       termination=termination, shift_over_esd=shift_reading,

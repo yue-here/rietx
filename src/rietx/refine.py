@@ -279,6 +279,7 @@ from .strategy.refit import (
     check_staged,
 )
 from .strategy.staged import (
+    BOUND_HIT_RTOL,
     CLOSING_STAGE_NAME,
     CORRELATION_GUARD,
     PLAN_INFO,
@@ -12176,6 +12177,39 @@ _ZERO_FLOOR_SUGGESTION = (
     "absorption, species and occupancy.")
 
 
+#: ``BOUND_HIT``'s advice.  The limit carried load, so the fit and the limit
+#: disagree, and which one yields is not the package's to say: it cannot tell a
+#: limit the caller knows from a guess or a stage's own.  It once said "widen
+#: the bound or fix the parameter": the first undid what a caller had asked
+#: for, and the second changes no value (WP-2005, 2026-12-24).
+_BOUND_SUGGESTION = (
+    "If you know the limit holds, keep it and look for what drives the value "
+    "there: a tie, a correlated parameter or a wrong model. If it was a guess "
+    "or a default, widen it and refit.")
+
+
+def _bound_message(finding) -> str:
+    """``BOUND_HIT``'s sentence: which limit, and which way the fit would go.
+
+    The direction is said only of a free column whose load was measured
+    (``value``).  A tied value's finding shows that its row shaped a step, and
+    a finding with no solve behind it shows a distance.  "The fit", since the
+    cosine is read off the whole cost, restraints and penalties included.  The
+    cosine itself stays in ``Diagnostic.value``: its sign is the limit's side,
+    so beside "higher" a negative number read as a contradiction.  How far the
+    fit would go is not said: a first-order estimate was 55 % too far on a
+    cell whose first line partly missed its peak, and a refit measures it.
+    """
+    if finding.limit is None:
+        return f"{finding} stopped on its limit{finding.detail}."
+    side, limit = finding.limit
+    text = f"{finding} stopped on {'a lower' if side == 'lower' else 'an upper'} "
+    text += f"limit of {limit:.8g}"
+    if finding.value is None:
+        return f"{text}{finding.detail}."
+    return f"{text}, and the fit would take it {'lower' if side == 'lower' else 'higher'}."
+
+
 def _guard_diagnostics(guard) -> list[Diagnostic]:
     """Guard findings as diagnostics — one prose message per :class:`GuardFinding`.
 
@@ -12214,8 +12248,11 @@ def _guard_diagnostics(guard) -> list[Diagnostic]:
         out.append(Diagnostic(
             level="warning", code="BOUND_HIT", where=list(finding.paths),
             value=finding.value,
-            message=f"{path} refined to its bound{finding.detail}.",
-            suggestion="Widen the bound or fix the parameter.",
+            message=_bound_message(finding),
+            suggestion=_BOUND_SUGGESTION + (
+                " If the data show nothing there, remove the component."
+                if all(_unscoped(p).startswith("instrument.extra_components.")
+                       for p in finding.paths) else ""),
         ))
     for finding in guard.nonpositive_adps:
         msg = str(finding)
@@ -14698,7 +14735,10 @@ def _refined_rows(table: ParameterTable, theta: np.ndarray, *, guard,
     # too (WP-2018 Q4, ``staged.row_findings``), which ``CONSTRAINT_ACTIVE``
     # names, so they read True as a box does.
     on_bound = {p for f in guard.at_bounds for p in f.paths} if guard is not None else set()
-    tested = set(table.free_paths) | on_bound if guard is not None else set()
+    # A free row on a limit whose load the gradient cannot split was asked and
+    # has no answer (``staged.undetermined_bounds``), so it reads None.
+    tested = ((set(table.free_paths) - set(guard.undetermined_bounds)) | on_bound
+              if guard is not None else set())
     # A CELL_RUNAWAY finding's own message says the named cell's value is
     # "not a measurement", so its esd is withheld while the row stays (it is
     # still a free column; WP-1301's hold is what drops a row).  Keyed on the
@@ -17519,7 +17559,14 @@ def _phase_support_diagnostics(support_by_phase: np.ndarray,
                 "reflection of it is already in range (or free the zero shift "
                 "first), so its scale refines from the first stage."
                 if scale_only else
-                "Treat those values as unmeasured. Take the phase out of the "
+                # before "take it out", which would discard a phase that is
+                # there: missed peaks read as unseen too, and telling the two
+                # apart needs a threshold this finding does not have
+                # (WP-2005, 2026-12-24)
+                "Treat those values as unmeasured. First compare the "
+                "calculated line positions (result.ticks) with the peaks: a "
+                "wrong starting cell or zero shift reads the same as an "
+                "absent phase. If they agree, take the phase out of the "
                 "model, or seed its scale off the floor before you free "
                 "anything else of it."
                 + (" If Pawley lines cover its lines, only a line of it that "
@@ -18938,7 +18985,9 @@ def _bounds_from_step(result: RefinementResult, model: CompiledModel,
     the step's ``CONSTRAINT_ACTIVE`` names it and clear where that names others.
     Where none is named it is ``None``, since silence does not say the row was
     tested: the fit may not have measured what held it, and an older release
-    recorded no such finding.
+    recorded no such finding.  A column on its own limit beside such a row is
+    ``None`` too wherever no finding names it: the row's share of the gradient
+    can hide the limit's (issue #2507), and the step stores neither.
     A free column with no esd that no hold explains was held, or measured
     nothing: a fraction of its phase then names no conditions, since the list
     could miss it.
@@ -18950,8 +18999,12 @@ def _bounds_from_step(result: RefinementResult, model: CompiledModel,
     told = any(d.code == "CONSTRAINT_ACTIVE" and d.where for d in node.diagnostics)
     free = set(table.free_paths)
     rows = model_inequalities(model, table, table.x0())
+    x, (lo, hi) = table.x0(), table.bounds()
     clear = {p for c, p in enumerate(table.free_paths)
-             if told or not any(np.any(block.T[:, c]) for block in rows)}
+             if not any(np.any(block.T[:, c]) for block in rows)
+             or (told and not any(
+                 abs(x[c] - b) <= BOUND_HIT_RTOL * max(1.0, abs(b))
+                 for b in (lo[c], hi[c]) if np.isfinite(b)))}
     for row in result.parameters:
         row.at_bound = True if row.path in hit else False if row.path in clear else None
     if result.qpa is None:

@@ -1936,7 +1936,7 @@ class GuardFinding:
         """A tied value held on its own limit by the row the LM step keeps
         (:func:`tied_bound_findings`, WP-1325).  The code follows the limit as
         :meth:`at_bound`'s does, and ``detail`` says the value is tied, since
-        "refined to its bound" alone reads as a free column."""
+        "stopped on a limit" alone reads as a free column."""
         code = "FLOOR_HIT" if _at_zero_floor(limit) else "BOUND_HIT"
         return cls(code, (path,), None, path,
                    detail=(f" (a tied value, held there inside the step, "
@@ -2096,6 +2096,9 @@ class GuardReport:
 
     high_correlations: list[GuardFinding] = field(default_factory=list)
     at_bounds: list[GuardFinding] = field(default_factory=list)
+    # not findings: free paths on a limit whose load is not known, which
+    # ``RefinedParameter.at_bound`` reports as None (:func:`undetermined_bounds`)
+    undetermined_bounds: list[str] = field(default_factory=list)
     # anisotropic displacement tensors that are no longer ellipsoids
     nonpositive_adps: list[GuardFinding] = field(default_factory=list)
     # phases whose Stephens strain coefficients have left the physical cone
@@ -3002,8 +3005,24 @@ def solved_bounds(outcome, bounds):
     return (np.where(np.isnan(ulo), lo, ulo), np.where(np.isnan(uhi), hi, uhi))
 
 
+def undetermined_bounds(outcome, free: list[str]) -> list[str]:
+    """The free paths on a limit nobody can say holds the answer (#2507).
+
+    More limits meet at such a value than the gradient can tell apart
+    (:attr:`~rietx.optimize.least_squares.LSQOutcome.active_undetermined`):
+    some split of the load has this limit carrying part of it, and another has
+    it carrying none.  :func:`bound_findings` skips them, and
+    ``RefinedParameter.at_bound`` reads ``None`` there, never a guessed bit.
+    """
+    mask = getattr(outcome, "active_undetermined", None)
+    if mask is None:
+        return []
+    return [p for p, m in zip(free, mask, strict=False) if m]
+
+
 def bound_findings(bounds, free: list[str], theta, *,
-                   cos=None, esd=None, active=None) -> list[GuardFinding]:
+                   cos=None, esd=None, active=None,
+                   undetermined=()) -> list[GuardFinding]:
     """Free paths whose bound **carried load** — the one place this happens.
 
     ``bounds`` is the ``(lo, hi)`` pair from a
@@ -3021,6 +3040,8 @@ def bound_findings(bounds, free: list[str], theta, *,
     Only *free* paths are testable.  A tied path is not in ``theta`` and is
     never seen here, so a consumer must report it as unmeasured rather than as
     not-at-a-bound; that is what the flag's third state is for.
+    ``undetermined`` (:func:`undetermined_bounds`) names the free paths that
+    take the same third state, and none of them is a finding.
 
     **The question is "did the limit change the answer", never "is the value
     near the limit"** (WP-1434, issue #273).  An active set is identified by
@@ -3039,7 +3060,10 @@ def bound_findings(bounds, free: list[str], theta, *,
     whether a writer moved θ after the solve (a chart change, the
     cell-runaway clamp), to :data:`BOUND_HIT_RTOL`.  No esd window or angle
     is read on this path.  The finding still carries ``cos[k]`` as its
-    evidence, and no esd gap, since the row sits on the limit.
+    evidence, and no esd gap, since the row sits on the limit.  Beside an
+    inequality row on its face both are the limit's own, the row's share of
+    the gradient taken out (``lm._limits_holding``, issue #2507), so the sign
+    of ``cos[k]`` always names the finding's limit.
 
     **Elsewhere the test is a conjunction**: under TRF, and under LM above
     ``lm.BVLS_MAX_COLUMNS``.  TRF keeps its iterates strictly feasible, so
@@ -3095,7 +3119,7 @@ def bound_findings(bounds, free: list[str], theta, *,
     out: list[GuardFinding] = []
     if active is not None:
         for k, path in enumerate(free):
-            if active[k] == 0:
+            if active[k] == 0 or path in undetermined:
                 continue
             side, limit = ("lower", lo[k]) if active[k] < 0 else ("upper", hi[k])
             # a set read in another chart (``rechart_outcome`` carries it
@@ -3120,7 +3144,7 @@ def bound_findings(bounds, free: list[str], theta, *,
             gap, limit, sign, side = below, lo[k], +1.0, "lower"
         else:
             gap, limit, sign, side = above, hi[k], -1.0, "upper"
-        if not np.isfinite(limit):
+        if not np.isfinite(limit) or path in undetermined:
             continue
 
         e = None if esd is None else esd[k]
@@ -3464,11 +3488,13 @@ def check_guards(table, outcome, threshold: float,
             if getattr(outcome, "covariance_error", None) is None:
                 raise
 
+    report.undetermined_bounds = undetermined_bounds(outcome, free)
     report.at_bounds = bound_findings(
         solved_bounds(outcome, table.bounds()), free, outcome.theta,
         cos=getattr(outcome, "residual_cosine", None),
         esd=getattr(outcome, "stderr_internal", None),
-        active=_exact_active_bounds(outcome))
+        active=_exact_active_bounds(outcome),
+        undetermined=report.undetermined_bounds)
     # the rows an LM inequality block holds at the answer, taken as the box
     # is (WP-2018 Q4): ``at_bound`` projects them, ``CONSTRAINT_ACTIVE`` names
     # them, and ``refine._guard_diagnostics`` leaves them to that finding
