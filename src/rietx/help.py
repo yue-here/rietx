@@ -6330,8 +6330,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "An `existing_prm` changes a parameter in a way the reader does not follow, "
             "such as inside a loop, so the change was left out. Or the file gives one "
             "parameter several values, as a `local` may have one for each phase, and the "
-            "reader used the first. Work the value out and write it into the file as a "
-            "number."
+            "reader used the first. Run the file in TOPAS with a `: 0` after the equation "
+            "and read the output file, where the value stands in place of the `0`. You can "
+            "also replace the equation with its value, which drops any tie it states."
         ),
     ),
     "VARIABLE_NOT_FREED": HelpEntry(

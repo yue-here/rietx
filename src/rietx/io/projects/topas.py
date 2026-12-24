@@ -2418,7 +2418,7 @@ def _declarations(text: str, unplaced: dict[str, str] | None = None
     left_out = _unapplied_edits(edits, declared, several, foreign, unplaced or {})
     while True:
         applied = _with_edits(declared, [e for e in edits if e[0] not in left_out])
-        out, pending, unsure, own = _settled(applied, several)
+        out, pending, unsure, own = _settled(applied, several | left_out.keys())
         # An edited parameter whose equation does not evaluate goes back to
         # what was declared: refusing the file is not this function's choice.
         failed = {name: f"`{statement}` holds an equation this reader does not "
@@ -2535,7 +2535,9 @@ def _with_edits(declared: dict[str, _Declared], edits) -> dict[str, _Declared]:
 def _settled(declared: dict[str, _Declared], several: set[str]
              ) -> tuple[dict[str, _Read], dict[str, _Read], set[str], dict[str, str]]:
     """Evaluate ``declared`` to a fixed point: ``(resolved, unresolved, the names
-    resting on several values, the doubt each name starts of its own)``."""
+    resting on one of ``several``, the doubt each name starts of its own)``.
+    ``several`` is every name whose value this reader cannot settle: one with
+    several values, or one whose edits were left out."""
     out = {n: d.read for n, d in declared.items() if d.read.expr is None}
     pending = {n: d for n, d in declared.items() if d.read.expr is not None}
     own: dict[str, str] = {}
@@ -4241,8 +4243,10 @@ def read_topas_inp(path: str | Path, *,
             diagnostics.append(Diagnostic(
                 level="warning", code="TOPAS_VALUE_UNSETTLED",
                 message=f"{path}: {sentence}.",
-                suggestion="Write the value TOPAS uses into the file as a "
-                           "number, then read it again.",
+                suggestion="Run the file in TOPAS with `: 0` after the equation "
+                           "and read the output file, or replace the equation "
+                           "with its value as a number, which drops any tie it "
+                           "states.",
                 where=where))
         for raw, (canonical, where) in species_rewrites.items():
             diagnostics.append(Diagnostic(

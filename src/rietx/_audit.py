@@ -4601,10 +4601,13 @@ ROWS: tuple[Row, ...] = (
                   'evaluated and every other edit applied, checked against the reference\'s own '
                   'worked examples (tests/test_projects_topas.py, the section on what a number '
                   'after `;:` means)'),
+        responds=("quote no cell, scale, occupancy, coordinate or Biso the `where` paths name, "
+                  "or a fit started from one, before the value is settled from a TOPAS run"),
         grounds=('TOPAS Technical Reference version 9: a `: 0` asks for the value after the run '
                  '(2.9), an existing_prm is evaluated in file order (2.11), a local belongs to '
                  'its dataset or phase (2.7). In each cause the number read may differ from the '
-                 "one TOPAS uses, and the file alone does not say which it is.")),
+                 "one TOPAS uses, because this reader has no evaluator for the equation, no "
+                 "loop to run the edit in, or one table where TOPAS keeps a scope per phase.")),
     Row("VARIABLE_NOT_FREED", "code", tier=1, ambiguity=1,
         response="warning",
         responds=("quote no value the named variable sets, nor the variable itself: it "
@@ -15128,8 +15131,9 @@ ROWS: tuple[Row, ...] = (
                   "outnumber the file's refined names, the same size in other parameters "
                   "otherwise; ranks nothing")),
     Row("TOPAS_VALUE_UNSETTLED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
-        evidence=('names the one edit that settles it, stating the value in the file as a '
-                  'number; ranks nothing and proposes no value')),
+        evidence=('names two ways to settle it: a TOPAS run, which writes the value after the '
+                  'equation, and the value as a number, with what that costs (the tie); ranks '
+                  'nothing and proposes no value')),
     Row("VARIABLE_NOT_FREED.suggestion", "suggestion", tier=1, ambiguity=3, value=2,
         evidence=("arithmetic: names the stage turn_on that frees the variable, the only "
                   "route a plan has, and picks nothing: holding it may be the caller's "

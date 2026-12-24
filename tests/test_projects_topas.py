@@ -5214,6 +5214,16 @@ def test_an_edit_the_reader_cannot_follow_is_said(tmp_path, prms, slots, why):
     assert one.where == ["phases.ABO3.sites.1.beq"]
 
 
+def test_the_number_topas_wrote_settles_an_edit_not_applied(tmp_path):
+    """TOPAS ran the edit, so its number after the equation is the value, in a
+    slot and through a declaration."""
+    prms = "prm !w 0.5\nif 1 { existing_prm w = 0.25; }"
+    model, said = _said(tmp_path, prms, b="beq = w;: 0.25000")
+    assert model.phases[0].sites[1].beq == 0.25 and said == []
+    model, said = _said(tmp_path, prms + "\nprm p = 2 w;: 0.50000", b="beq = p/2;")
+    assert model.phases[0].sites[1].beq == 0.25 and said == []
+
+
 def test_an_edit_nothing_reads_is_not_said(tmp_path):
     """A loop counter is edited in most multi-pattern files."""
     _, said = _said(tmp_path, "prm !i 0\nif 1 { existing_prm i += 1; }")

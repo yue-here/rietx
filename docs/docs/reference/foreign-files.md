@@ -187,7 +187,7 @@ The number after an equation, as in `occ Ni = 1 - 0.25;: 0.75`, is what TOPAS wr
 The reader uses that number only in two cases:
 
 - It cannot evaluate the equation, for example one with an `If`.
-- The equation names a parameter the file gives several values, as a `local` may have one for each phase.
+- The equation names a parameter the file gives several values, as a `local` may have one for each phase, or one whose edits the reader left out.
 
 The edits `existing_prm a = …;`, `+=`, `-=`, `*=`, `/=` and `^=` are applied in the order of the file (§ 2.11).
 An edit inside a loop, a condition or a macro is not applied.
