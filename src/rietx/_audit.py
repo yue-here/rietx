@@ -2714,6 +2714,49 @@ ROWS: tuple[Row, ...] = (
                  "the withhold rule rest on one family, the simulated two-site Pnma set, "
                  "and are untested beyond it."),
         approved="2026-11-05"),
+    Row("MOMENT_MINIMA_TIED", "code", tier=3, ambiguity=2, response="warning",
+        responds=("in the class the message names, quote no single place's moment modulus "
+                  "for the named sites: give every place it lists, with the "
+                  "|m_a + m_b| and |m_a - m_b| they agree on where it gives them (no esd)"),
+        evidence=("warning; for a class the solve leaves in play, fires when two of the "
+                  "places its starts stopped (MagneticTrial.minima) differ by more than "
+                  "SOLVE_MINIMUM_MODULUS_SIGMA combined esds (with no esd at either, by 0.01 "
+                  "muB or more as printed) on two or more parent sites, "
+                  "both within the solve's tie width (SOLVE_TIE_DELTA_BIC by default) of the "
+                  "lowest, as N_eff ln(chi2_b/chi2_a) at the N/f^2 of the class's own best "
+                  "fit. Lists every such place with its esds and the range each modulus "
+                  "spans; does not test whether two close places are one assignment. "
+                  "Changes no pick. Synthetic two-site P n m a "
+                  "sets (Mn1 4b / Mn2 4a, c/2 related, equal Biso, Linux x86-64): fires on "
+                  "203/204 unequal pairs (3.5/0.7 to 0.35/0.30 muB) and 0/36 equal ones; "
+                  "B(Mn2) 0.45 against 0.40 3/3, 0.50 to 1.2 0/13, where the nuclear "
+                  "reference's f called 0.50 and 0.55 tied on 6/6. With a background, "
+                  "peak-position or intensity misfit at three amplitudes each, and none "
+                  "(1520 solves, median f^2 per level 2.2 to 25.9; 40 misfit shapes for "
+                  "equal pairs and 12 for unequal, reused across amplitudes): 6/800 equal "
+                  "pairs, all from 1 of the 40 background shapes; 99/240 pairs 0.05 muB apart, "
+                  "199/240 0.10 apart and 234/240 0.20 apart, with 0/24 at 0.05 under the "
+                  "largest peak-position or intensity misfit. Two starts of one ordering "
+                  "stopped apart on both sites in 4 of those solves, by up to 0.13 muB, as "
+                  "far as true exchanges do, so no size of difference separates the two. "
+                  "The planted moduli were in the printed range widened by 2 "
+                  "esds on 443 of 532, so the message says they can lie outside it. At 1.0 / "
+                  "0.9 muB the difference reads 0.10-0.16 for a true 0.10 (6 draws)"),
+        grounds=("Reports only, beside MagneticTrial.minima, the ranking that travels with "
+                 "solve_magnetic's pick; Rare feature inside solve_magnetic, a pick verb "
+                 "whose whole ranking travels with the pick; the Kass-Raftery band is cited, "
+                 "the N/f^2 count it is applied to is rietx's own, so the row stays tier 3 "
+                 "(B12, ruled 2026-10-19). Rates measured on synthetic two-site "
+                 "P n m a sets, untested beyond them; it also fires on synthetic two-site "
+                 "P 4/m m m and P 2/m sets. "
+                 "Ruled by Mike on #1424 under #1075 (2026-11-12): a tie of site assignments "
+                 "is reported as a set with what the pattern measures, tier 3 on "
+                 "SOLVE_TIE_DELTA_BIC. Ruled by Mike on PR #2231 (2026-12-15): the tie is "
+                 "minima that differ on two or more sites, and a one-site difference stays "
+                 "unreported. Ruled by Mike on PR #2231 (2026-12-23): counting parent "
+                 "sites, testing every pair of places, the class's own N/f^2, only the "
+                 "classes in play, and the range in place of a count of assignments."),
+        approved="2026-12-23"),
     Row("MOMENT_PAIR_DEGENERATE", "code"),
     Row("MOMENT_UNSUPPORTED", "code", tier=1, ambiguity=1, response="warning",
         responds=("quote no value ± esd for the named moduli; read each moment as "
@@ -11603,7 +11646,12 @@ ROWS: tuple[Row, ...] = (
                   "0.6/0.3 both orderings 12/12, 0.45/0.45 one entry 12/12; where a third "
                   "entry lands differs by platform, which assignments are recorded does not. "
                   "Gates the reported n_minima, "
-                  "MagneticTrial.minima and the stopped-at-N-places caveat, never the pick (the "
+                  "MagneticTrial.minima and the stopped-at-N-places caveat. In "
+                  "MOMENT_MINIMA_TIED it also decides which sites differ between two stops, so "
+                  "whether the warning fires (two or more parent sites must), which moduli are "
+                  "given as a range, and whether the sum and difference of two sites' moments "
+                  "are given; at 3, 6/800 equal pairs fire and 182/480 pairs 0.05 or 0.10 muB "
+                  "apart stay silent. Never the pick (the "
                   "lowest chi2 start wins); synthetic P n m a sets only, untested beyond them"),
         grounds=("Rare feature inside solve_magnetic, a pick verb whose whole ranking travels "
                  "with the pick. Two stops count as one minimum when every site's |m| agrees "
@@ -11644,7 +11692,11 @@ ROWS: tuple[Row, ...] = (
                   "no longer falls to R_mag; also selects the reduced child's members in "
                   "report.distortion's default retest (compute only, no word; the same bar "
                   "Mike ruled for the block tests' coming 'supported' verdict; retuning it "
-                  "moves the retest's members)"),
+                  "moves the retest's members). MOMENT_MINIMA_TIED reads the gap between two "
+                  "places of one class against the same width, at the class's own N/f², so it "
+                  "sets whether that warning fires (ruled 2026-11-12 on #1424): two-site gaps "
+                  "at equal Biso stay under 3.3, B(Mn2) 0.45 against 0.40 gives 1.5 to 5.8, "
+                  "0.50 and above fire none"),
         grounds=("Rare feature inside solve_magnetic, a pick verb whose whole ranking travels "
                  "with the pick; the Kass-Raftery band is cited, the N/f² count it is applied "
                  "to is rietx's own, so the row stays tier 3 (B12, ruled 2026-10-19)."),

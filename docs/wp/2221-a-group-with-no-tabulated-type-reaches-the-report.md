@@ -1,6 +1,6 @@
 # WP-2221 — A phase whose group has no tabulated type still gets its report and its CIF
 
-Milestone: unscheduled · Status: 🔄 2026-12-23 — (a) and (b) landed, PR #2404, their printed texts for Mike to check; (c)'s server half landed, and where the new page shows an unnamed group's facts waits on the maintainer
+Milestone: unscheduled · Status: 🔄 2026-12-24 — (a) and (b) are on `main` (PR #2404, merged through #2598), and two questions on their printed texts are with Mike on #1688; (c)'s server half landed, and where the new page shows an unnamed group's facts waits on the maintainer
 Track: What fires, and what stays silent
 Depends on: — (1918 soft: its I-d reads phases of this kind)
 Priority: P3 2026-12-23 — Mike's two rulings are built (PR #2404); what remains is where the new GUI page shows an unnamed group's facts, a visual call on a path few fits run
@@ -199,6 +199,18 @@ present.
 - Issue #1688; related #614, #612 (both closed), #757.
 
 ## Handover log
+
+- **2026-12-24** — A magnetic phase stated through its parent now has its moment directions named
+  in the parent's axes on `main`. PR #2404 merged on 2026-12-24 through #2598. Entry from that
+  merge round, docs only (PR #2600).
+  - *Asked of Mike,* on [#1688](https://github.com/yue-here/rietx/issues/1688#issuecomment-8019018042):
+    whether the phase's own name stays in front of the ruled sentence, and whether the azimuth line of
+    `Refinement.summary(deliverable="magnetic")` follows the same rule. This replaces the draft in
+    the entry below. Each text it quotes was printed from the NiO `R -3 m:R` fits in
+    `tests/test_unnamed_group_report.py`. On that fit the summary's line reads "azimuth held about
+    [0.408, -0.707, -0.707]", where the note names [1, 1, 1] of the parent.
+  - *Next:* the maintainer's answer on the GUI's line for an unnamed group (the entry below), then
+    tick (c). Mike's answers change text only. Close the file once both are in.
 
 - **2026-12-23** — Mike's ruling on a child stated through its parent is now built on every
   surface it names, by a ghostshift runner (PR #2404, second session). When a magnetic fit stops

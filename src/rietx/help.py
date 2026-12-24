@@ -4447,6 +4447,52 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "are untested beyond it."
         ),
     ),
+    "MOMENT_MINIMA_TIED": HelpEntry(
+        title="Starts stopped at different moment sizes that fit equally well",
+        description=(
+            "A class with several magnetic sites is refined from several starts, and "
+            "they stopped at places whose moment sizes differ on two or more sites. "
+            "These places fit the pattern within the gap that counts as a tie. The "
+            "message gives the range each size spans over them, then the places with "
+            "their error estimates. The moments the solution reports continue from the "
+            "lowest place, picked by χ² alone, and their error estimates do not include the range. "
+            "Quote the places together, never one alone. The sizes at one place belong "
+            "together, so a value inside the range need not fit. Two sites related by a "
+            "translation that leaves the magnetic intensity unchanged are the usual "
+            "cause of a wide range, and the pattern then measures the size of the sum "
+            "and of the difference of their moments, not the size on either site. A "
+            "narrow range means the places nearly agree. Whether they are one "
+            "arrangement of the sizes is not tested: two nearly equal moments exchanged "
+            "look the same. "
+            "The gap is a ΔBIC that counts N/f² observations of the class's own best "
+            "fit. The dBIC column of the solution counts those of the nuclear reference, "
+            "so the two numbers are on different scales. Where the class's fit gave no "
+            "error estimates, the reference's count is used, and the message says so. "
+            "The message gives the sum and the difference only where exactly two sites "
+            "differ, each has an error estimate or no moment at every place listed, and "
+            "every two places agree on them within three combined errors. The two carry no error estimate "
+            "themselves: a moment direction the pattern barely determines moves them, "
+            "most where the smaller one is near zero. Where `MOMENT_PAIR_DEGENERATE` "
+            "names the same two sites, only its quadrature sum is measured, and neither "
+            "is given. "
+            "Only classes the solve leaves open are checked: the best one, those tied "
+            "with it, the best of a propagation vector that `K_VECTOR_UNSEPARATED` "
+            "names, a subgroup that `MAGNETIC_SUBGROUP_PREFERRED` names, and the classes "
+            "named when a fit ran out of iterations. For any other class, read "
+            "`MagneticTrial.minima`. "
+            "The range holds only the places the starts reached, and the true sizes can "
+            "lie outside it. When the moments have components along more than one axis, "
+            "other arrangements can fit as well, the true one among them. If the two "
+            "sites are equivalent in a higher symmetry than the parent was stated in, "
+            "two exchanged places are one structure. Otherwise only data that see the "
+            "two sites apart separate them. An exchange between two atoms that the "
+            "magnetic cell splits from one parent site is not reported, and one of "
+            "nearly equal moments is missed where every start stops on the same side "
+            "or the error estimates are as wide as the exchange. How often it is "
+            "missed was measured on synthetic two-site neutron sets only, and is "
+            "untested beyond them."
+        ),
+    ),
     "MOMENT_UNSUPPORTED": HelpEntry(
         title="Moment the data do not support",
         description=(
