@@ -811,6 +811,29 @@ option to correct, and spend little effort. So no per-format classifier of what 
 Zero weight is GSAS-II's `fxye` rule; rietx keeps the point in the pattern, as GSAS-II does, so a
 picture still draws it.
 
+## A gap between detector modules
+
+Surveyed 2026-12-24 for WP-2337 and `dead_channels`' length limit. The question: what does a 1D
+pattern hold where no detector pixel looked, and what does a refinement program do with a point
+at zero?
+
+| Source | What it writes in the gap |
+|---|---|
+| pyFAI | `empty`, 0.0 by default, in the intensity and in σ. It gives σ only when an error model is asked for (checked (source), `integrator/common.py:152, 1293-1306`) |
+| Dioptas | trims exact zeros at the two ends and keeps those inside (checked (source), 0.6.1 `trim_zeros` and the current `backend/src/integration.rs`, `trim_zero_edges`) |
+| GSAS-II image integration | interpolates across the empty bins (checked (source), `GSASIIimage.py`, `ImageIntegrate`) |
+| Diamond I11, Mythen3 | leaves the rows out (checked (source), `gda-diamond` `reduction_i11.py`, `write_xye`) |
+| Australian Synchrotron, Mythen | leaves the rows out, and two detector positions are merged to fill them (checked (manual), [PDViPeR](https://github.com/AustralianSynchrotron/pdviper)) |
+| Mantid | masking sets a detector's spectra to 0 (checked (manual), `MaskDetectors`) |
+| DAWN, FIT2D, laboratory strip detectors, D20 and other neutron detectors | not found |
+
+| Program | What it does with a point at zero or below |
+|---|---|
+| GSAS-II | the `xye` and `fxye` importers give it zero weight, with a σ column or without, and say nothing (checked (source), `G2pwd_xye.py:173`, `G2pwd_fxye.py:86, 106`) |
+| TOPAS | weight 1/Max(Yobs, 1), so 1 at zero. A user with a PILATUS3 X 2M set the gaps to -2 and typed the excluded regions by hand ([forum thread 803](https://topas.awh.durham.ac.uk/flarum/public/d/803-possibility-to-have-nan-as-intensity-in-loaded-xdd-files-v7)) |
+| FullProf | an `Ins = 0` count at zero or below has no weight, and a σ of 0 acts as 1 (measured, WP-2309 and § A zero or negative esd) |
+| rietx | keeps the point. With a σ column `PATTERN_DEAD_CHANNELS` names the gap. With none, a zero gap is fitted at σ = 1 and nothing is said (WP-2337's open task) |
+
 ## Separators, trailing comments and text lines in a column file
 
 Surveyed 2026-11-09 for WP-1952 (issue #897). The question: in a plain two- or three-column

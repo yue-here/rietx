@@ -224,6 +224,8 @@ the author's pick. No stored format changes. The measurements are in
       scrambled on purpose, and `FAP.XRA`, whose last two channels are zeros after 84 counts.
       Those two are padding the fit weights at σ = 1, so the warning would be right there.
       It would add a warning for every counts file, so it is Yue's to approve.
+      Measured again 2026-12-24, and the harm with it (the handover entry of that day). A second
+      form of the check fits counts files better, and the choice waits for Yue.
 
 ## Acceptance
 
@@ -243,6 +245,39 @@ npm --prefix gui test && npm --prefix gui run check
 - WP-1952 and WP-2002 B5 (the σ ≤ 0 rule), WP-1415 (`dead_channels`).
 
 ## Handover log
+
+- **2026-12-24** — a detector gap longer than 1° is now named (a ghostshift runner, branch
+  `dead-gap-long`). A file with a σ column whose gap between detector modules was filled with 0, -1
+  or -2 at a small σ got no warning above 1° of 2θ, or one naming only the gap's first points. The
+  warning now names the whole gap at any length. A file with no σ column still gets none.
+
+  *Why it was silent.* The level a run is judged against is a rolling 3° median. A gap wider than
+  half of that is most of its own window. Two kinds of channel are now withheld from the level
+  first: one that already weighs 100 times the pattern's median channel (the check's own limit), and
+  a run of one repeated value at or below zero. The 1° limit went, so the check has one number fewer.
+
+  *Measured.* Planted gaps of 0.3 to 20°, four background shapes, filled with 0 or -1 under a level
+  of 130 counts or more: 88 of 88 found at each width with their exact ends. 648 Poisson scans
+  with no gap gave no warning. All 115 bundled files answer as before.
+
+  *The harm of an empty gap at σ = 1*, in esds of the fit with no gap. Leaving the same points out
+  instead moves no cell edge, scale or Biso listed here by more than 5.1 esd with a gap on a peak, or
+  by 1 off one. Each fit reads `converged` unless marked.
+
+  | Pattern | Gap off any peak | Rwp, % | What moved |
+  |---|---|---|---|
+  | fluorapatite, laboratory, no σ | 0.3° | 9.3 → 27 | Biso 14 to 16 esd |
+  | | 1° | 38 | cell 12 esd, scale 28, Biso 42 to 104 |
+  | | 5° | 52 | scale 200 esd, Biso 247 to 264 |
+  | 11-BM NAC, σ in the file | 0.3° | 9.3 → 78 (`max_iter`) | cell 9 esd, Biso 133 |
+  | | 2° | 72 | cell 12 esd, scale 154, Biso 290 |
+  | CPD-1a mixture, background 20 counts, no σ | 1° | 16.3 → 16.9 | corundum 1.7 → 33 wt% (weighed: 1.15) |
+
+  On the strongest peak a gap of 0.3° drops the phase in the first two. In the mixture Rwp hardly
+  moves, no diagnostic names the gap, and it shows only in a plot zoomed on the background.
+
+  *Open, for Yue.* Whether a file with no σ column gets the warning, and in which form. pyFAI's
+  default output is such a file (`docs/practice.md` § A gap between detector modules).
 
 - **2026-12-22** — PR #2121 cut down after Yue's two rulings. A dead detector cell is still
   reported on a Rigaku, Bruker or PANalytical file whose counts were divided by a counting
