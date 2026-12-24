@@ -468,9 +468,9 @@ export const PLACES: Readonly<Record<string, Format>> = {
   // as the nuclear one above, so the same five places
   "phases.*.magnetic_lor_size": 5,
   "phases.*.magnetic_lor_strain": 5,
-  // WP-2420: a modulation vector's free component, reciprocal lattice units: its
+  // WP-2420: a component of a modulation vector, reciprocal lattice units: its
   // esd is 1e-5 to 1e-3, so six places show it
-  "phases.*.modulation.vectors.*.lambdas.*": 6,
+  "phases.*.modulation.vectors.*.q*": 6,
   "phases.*.microstrain.dof.*": 3,
   "phases.*.microstrain.s*": 3,
   // WP-1419: a parent-cell strain is a dimensionless amplitude of 1e-4 to 1e-2

@@ -361,10 +361,10 @@ def _parameter_paths() -> set[str]:
     # exist on no other kind's table (WP-2382)
     manual = plain.model_copy(update={"background": BackgroundManual.from_points(
         [10.0, 30.0, 50.0], [120.0, 100.0, 95.0])})
-    # a modulation, whose λ exist on no other phase's table (WP-2420)
+    # a modulation, whose q exists on no other phase's table (WP-2420)
     modulated = make_lab6()
     modulated.phases[0].modulation = Modulation(
-        vectors=[ModulationVector(line="(0,0,γ)", lambdas=[Parameter(value=0.31)])],
+        vectors=[ModulationVector(line="(0,0,γ)", qz=Parameter(value=0.31))],
         satellite_orders=(1,))
     # the harmonic texture, which a phase never declares beside March-Dollase
     textured = make_lab6()

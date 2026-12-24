@@ -9,7 +9,7 @@ The fit is of the profile alone: rietx has no structural model of a modulation y
 ```python
 phase = phase.model_copy(update={"modulation": rx.Modulation(
     vectors=[rx.ModulationVector(
-        line="(0,0,γ)", lambdas=[rx.Parameter(value=0.31, vary=True)])],
+        line="(0,0,γ)", qz=rx.Parameter(value=0.31, vary=True))],
     satellite_orders=(1,))})
 result = rx.Refinement(rx.Structure(phases=[phase]), instrument).fit(
     data, mode="pawley", plan="mccusker_default")
@@ -22,16 +22,31 @@ result = rx.Refinement(rx.Structure(phases=[phase]), instrument).fit(
 | `Modulation.vectors` | a list of one `ModulationVector`. More than one is refused for now, [`MODULATION_MORE_THAN_ONE_VECTOR`](diagnostics-refinement.md#modulation_more_than_one_vector) |
 | `Modulation.vector` | that one vector |
 | `Modulation.satellite_orders` | the orders \|m\| whose satellites are reflections of the phase, such as `(1,)` or `(1, 2)`. It chooses reflections and is not a term of a wave. There is no default |
-| `ModulationVector.line` | the line q lies on, with a letter for each free component: `(0,0,γ)`, or `(1/2,0,γ)` where one component is exactly ½ |
-| `ModulationVector.lambdas` | one `Parameter` for each free component, in the line's order |
-| `ModulationVector.values` | the values of the free components |
-| `ModulationVector.q` | q at those values, in reciprocal lattice units |
+| `ModulationVector.line` | the line q lies on, with letters for what may move: `(0,0,γ)`, or `(1/2,0,γ)` where one component is exactly ½ |
+| `ModulationVector.qx`, `qy`, `qz` | the components of q in units of a\*, b\* and c\*, each a `Parameter` holding the value itself |
+| `ModulationVector.q` | the three values together |
+| `ModulationVector.values` | the value of each letter of the line, which `satellite_rows` takes as `lambdas` |
+| `ModulationVector.check_components` | refuses a stored component that the line contradicts |
 | `ModulationVector.vector` | the line as a superspace `ModulationVector` |
 
-Each free component is a parameter, `phases.0.modulation.vectors.0.lambdas.0` for the first.
-It follows its `vary` flag as a lattice parameter does.
+All three components are parameters, `phases.0.modulation.vectors.0.qx` for the first, and the line says which can move.
+
+| line | `qx` | `qy` | `qz` |
+|---|---|---|---|
+| `(0,0,γ)` | exactly 0 | exactly 0 | free |
+| `(1/2,0,γ)` | exactly ½ | exactly 0 | free |
+| `(α,α,0)` | free | tied, equal to `qx` | exactly 0 |
+| `(1/3-α,α,0)` | free | tied, ⅓ − `qx` | exactly 0 |
+| `(1-γ,0,0)` | free | exactly 0 | exactly 0 |
+
+The rule is the one for a lattice parameter: a tied component follows its source as b follows a in a tetragonal cell, and an exact one is locked.
+Give the free components and leave the others out, because the line gives them.
+A value that contradicts the line is refused, and the message names both.
+On `(1-γ,0,0)` you set and refine `qx` itself, not γ.
+
+A free component follows its `vary` flag as a lattice parameter does.
 The cell stage of every preset plan refines it unless `vary=False`, and a `fit()` that names no plan refines it only where `vary=True`.
-To fit with a known q, set `vary=False`, or call `Refinement.hold("phases.0.modulation.vectors.0.lambdas.0")` first.
+To fit with a known q, set `vary=False`, or call `Refinement.hold("phases.0.modulation.vectors.0.qz")` first.
 Theory: {ref}`sec-refined-modulation`.
 
 A phase declares either a modulation or a `Phase.propagation_vector`, [never both](diagnostics-refinement.md#modulation_with_propagation_vector).

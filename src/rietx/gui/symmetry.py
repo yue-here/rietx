@@ -449,6 +449,8 @@ def held_causes(structure: Structure, rows: list[dict] | None = None,
     subject wherever the subject is symmetry, and stays silent everywhere else:
     a locked ``lor_strain`` is held by the Stephens block, not by a symmetry
     element, and claiming otherwise would be worse than the anonymous version.
+    One declaration is worded beside symmetry's: a modulation's line, which ties
+    and fixes the components of q as a space group does those of a cell.
 
     ``letters`` is the optional Wyckoff arm (``{path: {wyckoff, site_symmetry}}``
     from :func:`site_letters`); with it the atom sentences name the oriented site
@@ -467,6 +469,7 @@ def held_causes(structure: Structure, rows: list[dict] | None = None,
                 _parent_cell_causes(causes, f"phases.{i}", phase.parent_cell)
         except (ValueError, RuntimeError):
             continue
+        _modulation_causes(causes, f"phases.{i}", phase)
         _strain_causes(causes, f"phases.{i}", sg, phase)
         for j, atom in enumerate(phase.atoms):
             base = f"phases.{i}.atoms.{j}"
@@ -511,6 +514,20 @@ def _parent_cell_causes(causes: dict, base: str, declared) -> None:
             f"this cell is derived from the parent's ({declared.space_group} "
             f"through {declared.transform}, Phase.parent_cell), so {glyph} "
             f"follows {sources}")
+
+
+def _modulation_causes(causes: dict, base: str, phase) -> None:
+    """The components of q a modulation's line ties or holds exact (WP-2420)."""
+    from ..schemas.modulation import component_rules
+
+    if phase.modulation is None:
+        return
+    vector = phase.modulation.vector
+    where = f"the modulation is declared on the line {vector.line}"
+    for name, rule in component_rules(vector.line).items():
+        if rule is not None:
+            says = f"{name} = {rule}" if rule.terms else f"{name} is exactly {rule}"
+            causes[f"{base}.modulation.vectors.0.{name}"] = f"{where}, so {says}"
 
 
 def _site_phrase(row: dict, letter: dict | None) -> str:

@@ -1,11 +1,11 @@
 """``Phase.modulation`` (WP-2420): a real modulation vector, refined by profile alone.
 
 A phase that declares one gains the satellites of its declared orders as reflection
-rows, labelled by order through the forward seam (WP-2380), and the free components λ
-of q refine on the declared line as a cell edge does.  No structural model is involved:
+rows, labelled by order through the forward seam (WP-2380), and the free ones of qx, qy
+and qz refine on the declared line as a cell edge does.  No structural model is involved:
 a Rietveld stage puts exactly zero on a satellite, as WP-1326 does for a rational k.
 
-Each test turns on something a wrong build gets wrong: a frozen q (the λ column
+Each test turns on something a wrong build gets wrong: a frozen q (its column
 identically zero), a moved main reflection, a satellite at the wrong d, a planted
 offset not recovered, an input read one way in silence.  Everything is synthetic.
 """
@@ -24,20 +24,21 @@ from rietx.crystallography.satellites import satellite_reflections, satellite_ro
 from rietx.model.forward import compile_model
 from rietx.params.vector import ParameterTable
 from rietx.refine import Refinement
-from rietx.schemas.modulation import Modulation, ModulationVector
+from rietx.schemas.modulation import COMPONENTS, Modulation, ModulationVector
 
 CELL = (4.0, 5.0, 6.0, 90.0, 90.0, 90.0)
 LAMBDA = 2.4067
 TT = (10.0, 110.0)
 GAMMA = 0.31
 OUTPUT = Path(__file__).parent / "output"
-LAM_PATH = "phases.0.modulation.vectors.0.lambdas.0"
+VECTOR = "phases.0.modulation.vectors.0"
+QZ = f"{VECTOR}.qz"
 
 
 def _mod(gamma=GAMMA, *, vary=True, orders=(1,)):
     return Modulation(
         vectors=[ModulationVector(line="(0,0,γ)",
-                                  lambdas=[rx.Parameter(value=gamma, vary=vary)])],
+                                  qz=rx.Parameter(value=gamma, vary=vary))],
         satellite_orders=orders)
 
 
@@ -76,8 +77,8 @@ def _cell(values, ip=0):
 # ------------------------------------------------------------ the stored form
 
 def test_the_line_is_stored_in_one_spelling_and_round_trips():
-    a = ModulationVector(line="0,0,g", lambdas=[rx.Parameter(value=0.3)])
-    b = ModulationVector(line="(0,0,γ)", lambdas=[rx.Parameter(value=0.3)])
+    a = ModulationVector(line="0,0,g", qz=rx.Parameter(value=0.3))
+    b = ModulationVector(line="(0,0,γ)", qz=rx.Parameter(value=0.3))
     assert a.line == b.line == "(0,0,γ)"
     phase = _phase(_mod())
     text = phase.model_dump_json()
@@ -89,39 +90,98 @@ def test_a_value_that_is_no_parameter_is_refused_with_both_ways_out(value):
     """The likeliest slip is a bare number or a fraction: the message names the
     Parameter for a component that refines and the line for one that is exact."""
     with pytest.raises(ValidationError, match="is not a Parameter") as exc:
-        ModulationVector(line="(0,0,γ)", lambdas=[value])
+        ModulationVector(line="(0,0,γ)", qz=value)
     text = str(exc.value)
     assert "vary=True" in text and "(1/2,0,γ)" in text and "propagation_vector" in text
 
 
-def test_one_entry_per_free_direction():
-    with pytest.raises(ValidationError, match="1 free direction"):
-        ModulationVector(line="(0,0,γ)",
-                         lambdas=[rx.Parameter(value=0.3), rx.Parameter(value=0.1)])
-    two = ModulationVector(line="(α,β,0)",
-                           lambdas=[rx.Parameter(value=0.3), rx.Parameter(value=0.1)])
-    assert np.allclose(two.q(), [0.3, 0.1, 0.0])
+#: line -> the free components given, and (qx, qy, qz) with the letters' values
+LINES = [
+    ("(0,0,γ)", {"qz": 0.31}, (0.0, 0.0, 0.31), (0.31,)),
+    ("(1/2,0,γ)", {"qz": 0.31}, (0.5, 0.0, 0.31), (0.31,)),
+    ("(1/3,1/3,γ)", {"qz": 0.31}, (1 / 3, 1 / 3, 0.31), (0.31,)),
+    ("(1-γ,0,0)", {"qx": 0.69}, (0.69, 0.0, 0.0), (0.31,)),
+    ("(α,α,0)", {"qx": 0.23}, (0.23, 0.23, 0.0), (0.23,)),
+    ("(1/3-α,α,0)", {"qx": 0.23}, (0.23, 1 / 3 - 0.23, 0.0), (1 / 3 - 0.23,)),
+    ("(α,2α,1/2)", {"qx": 0.23}, (0.23, 0.46, 0.5), (0.23,)),
+    ("(α,β,0)", {"qx": 0.3, "qy": 0.1}, (0.3, 0.1, 0.0), (0.3, 0.1)),
+    ("(α+β,α,0)", {"qx": 0.3, "qy": 0.1}, (0.3, 0.1, 0.0), (0.1, 0.2)),
+    ("(α,β,1-α-β)", {"qx": 0.3, "qy": 0.1}, (0.3, 0.1, 0.6), (0.3, 0.1)),
+]
+
+
+@pytest.mark.parametrize("line, free, q, letters", LINES, ids=[r[0] for r in LINES])
+def test_the_line_gives_every_component_that_is_not_free(line, free, q, letters):
+    """All three are stored, each the value itself, whatever the line's spelling: on
+    ``(1-γ,0,0)`` it is ``qx`` that is given, and γ comes out of it."""
+    vec = ModulationVector(line=line, **{n: rx.Parameter(value=v) for n, v in free.items()})
+    stored = tuple(getattr(vec, n).value for n in COMPONENTS)
+    assert stored == pytest.approx(q, abs=1e-15)
+    assert vec.q() == pytest.approx(q, abs=1e-15)
+    assert vec.values() == pytest.approx(letters, abs=1e-15)
+    # the superspace line at those letters is the same vector, by its own arithmetic
+    superspace = vec.vector()
+    assert (np.array(superspace.rational, dtype=float)
+            + np.array(vec.values()) @ np.array(superspace.free)) == pytest.approx(q, abs=1e-15)
+    text = vec.model_dump_json()
+    assert ModulationVector.model_validate_json(text).model_dump_json() == text
+    # the three written back in full are what the line gives, so they are accepted
+    ModulationVector(line=line, **{n: rx.Parameter(value=v)
+                                   for n, v in zip(COMPONENTS, q, strict=True)})
+
+
+@pytest.mark.parametrize("line, given, names", [
+    ("(1/2,0,γ)", {"qx": 0.3, "qz": 0.31}, ["(1/2,0,γ)", "qx at exactly 1/2", "qx = 0.3"]),
+    ("(0,0,γ)", {"qy": 0.1, "qz": 0.31}, ["(0,0,γ)", "qy at exactly 0", "qy = 0.1"]),
+    ("(α,α,0)", {"qx": 0.3, "qy": 0.2}, ["(α,α,0)", "qy = qx", "qx = 0.3", "qy = 0.2"]),
+    ("(1/3-α,α,0)", {"qx": 0.3, "qy": 0.2}, ["qy = 1/3 - qx", "qx = 0.3", "qy = 0.2"]),
+])
+def test_a_component_that_contradicts_the_line_is_refused_naming_both(line, given, names):
+    with pytest.raises(ValidationError) as exc:
+        ModulationVector(line=line, **{n: rx.Parameter(value=v) for n, v in given.items()})
+    text = str(exc.value)
+    assert all(n in text for n in names), text
+
+
+def test_a_component_within_the_cells_tolerance_is_read_as_the_lines():
+    """0.333333 typed for 1/3 is no contradiction, and the fit uses the fraction."""
+    vec = ModulationVector(line="(1/3,0,γ)", qx=rx.Parameter(value=0.333333),
+                           qz=rx.Parameter(value=0.31))
+    assert vec.q()[0] == 1 / 3
+    phase = _phase(Modulation(vectors=[vec], satellite_orders=(1,)))
+    assert _values(rx.Structure(phases=[phase]), _instrument())[f"{VECTOR}.qx"] == 1 / 3
+    with pytest.raises(ValidationError, match="at exactly 1/3"):
+        ModulationVector(line="(1/3,0,γ)", qx=rx.Parameter(value=0.3333),
+                         qz=rx.Parameter(value=0.31))
+
+
+@pytest.mark.parametrize("line, given, missing", [
+    ("(0,0,γ)", (), "qz is missing"), ("(α,β,0)", ("qx",), "qy is missing"),
+    ("(α,β,0)", (), "qx and qy are missing"), ("(α,α,0)", ("qy",), "qx is missing")])
+def test_a_missing_free_component_is_named(line, given, missing):
+    with pytest.raises(ValidationError, match=missing):
+        ModulationVector(line=line, **{n: rx.Parameter(value=0.3) for n in given})
 
 
 def test_a_second_vector_is_refused_by_name_both_ways():
-    v = ModulationVector(line="(0,0,γ)", lambdas=[rx.Parameter(value=0.3)])
+    v = ModulationVector(line="(0,0,γ)", qz=rx.Parameter(value=0.3))
     with pytest.raises(ValidationError, match="MODULATION_MORE_THAN_ONE_VECTOR"):
         Modulation(vectors=[v, v], satellite_orders=(1,))
     with pytest.raises(ValidationError, match="MODULATION_MORE_THAN_ONE_VECTOR"):
-        ModulationVector(line="(α,0,0)(0,β,0)", lambdas=[rx.Parameter(value=0.3)])
+        ModulationVector(line="(α,0,0)(0,β,0)", qx=rx.Parameter(value=0.3))
 
 
 def test_the_vectors_are_stored_as_a_list():
     """One vector today, in the list a second one will join without a new format."""
     mod = Modulation(vectors=ModulationVector(
-        line="(0,0,γ)", lambdas=rx.Parameter(value=0.3)), satellite_orders=1)
+        line="(0,0,γ)", qz=rx.Parameter(value=0.3)), satellite_orders=1)
     assert isinstance(mod.vectors, list) and len(mod.vectors) == 1
     assert isinstance(mod.model_dump()["vectors"], list)
     assert mod.vector is mod.vectors[0]
 
 
 def test_the_satellite_orders_have_no_default():
-    v = ModulationVector(line="(0,0,γ)", lambdas=[rx.Parameter(value=0.3)])
+    v = ModulationVector(line="(0,0,γ)", qz=rx.Parameter(value=0.3))
     with pytest.raises(ValidationError, match=r"satellite_orders is required.*\(1, 2\)"):
         Modulation(vectors=[v])
     for bad in ((0,), (), (-1,), (1.5,), (True,), None):
@@ -134,7 +194,7 @@ def test_nothing_about_what_is_modulated_can_be_stored():
     """The ruling covers the vector alone (#678): the form of a wave is not decided,
     so no field holds one and an unknown key is refused."""
     assert set(Modulation.model_fields) == {"vectors", "satellite_orders"}
-    assert set(ModulationVector.model_fields) == {"line", "lambdas"}
+    assert set(ModulationVector.model_fields) == {"line", "qx", "qy", "qz"}
     stored = _mod().model_dump()
     with pytest.raises(ValidationError, match="t0"):
         Modulation.model_validate({**stored, "t0": "0"})
@@ -174,20 +234,20 @@ def test_the_rows_are_satellite_rows_labelled_by_order():
     assert np.array_equal(cp.nuclear_mask, (~sat).astype(np.float64))
 
 
-def test_a_moved_lambda_moves_the_satellites_and_no_main_reflection():
-    """The positive arm against a frozen q: at λ + δ every satellite's d is
-    1/|G*(H + m q(λ + δ))| and every main reflection's d is bit-identical."""
+def test_a_moved_component_moves_the_satellites_and_no_main_reflection():
+    """The positive arm against a frozen q: at qz + δ every satellite's d is
+    1/|G*(H + m q(qz + δ))| and every main reflection's d is bit-identical."""
     instrument = _instrument()
     structure = rx.Structure(phases=[_phase(_mod())])
     model = compile_model(structure, instrument, _pattern(), mode="pawley")
     values = _values(structure, instrument)
-    assert values[LAM_PATH] == GAMMA
+    assert values[QZ] == GAMMA
     cp = model.phases[0]
     sat = cp.reflections.is_satellite
     lams = model.line_lambdas(values)
     d_a, _ = model._cell_block(cp, _cell(values), lams, values=values)
     moved = dict(values)
-    moved[LAM_PATH] = GAMMA + 0.004
+    moved[QZ] = GAMMA + 0.004
     d_b, _ = model._cell_block(cp, _cell(values), lams, values=moved)
     assert np.array_equal(d_a[~sat], d_b[~sat])
     hklm = cp.reflections.hklm[sat].astype(np.float64)
@@ -200,7 +260,7 @@ def test_a_moved_lambda_moves_the_satellites_and_no_main_reflection():
 
 
 def test_a_half_gives_the_rational_k_paths_positions():
-    """At λ = 0.5 with |m| = 1 the satellites sit where WP-1326's sit at
+    """At qz = 0.5 with |m| = 1 the satellites sit where WP-1326's sit at
     k = (0, 0, 1/2): two independent paths, one set of positions."""
     model = compile_model(rx.Structure(phases=[_phase(_mod(0.5))]), _instrument(),
                           _pattern(), mode="pawley")
@@ -216,7 +276,7 @@ def test_a_half_gives_the_rational_k_paths_positions():
 
 def test_every_preset_cell_stage_frees_the_vector_with_the_cell():
     table = ParameterTable(rx.Structure(phases=[_phase(_mod())]), _instrument())
-    assert LAM_PATH in [e.path for e in table.entries]
+    assert QZ in [e.path for e in table.entries]
     from rietx.strategy.staged import RENAMED_PRESETS, RefinementPlan
 
     presets = [getattr(RefinementPlan, n) for n, f in vars(RefinementPlan).items()
@@ -230,13 +290,13 @@ def test_every_preset_cell_stage_frees_the_vector_with_the_cell():
             continue
     assert len(cells) >= 7
     for stage in cells:
-        assert any(fnmatchcase(LAM_PATH, g) for g in stage.turn_on), stage
+        assert any(fnmatchcase(QZ, g) for g in stage.turn_on), stage
 
 
-def _planted(gamma_true=GAMMA, seed=7):
+def _planted(gamma_true=GAMMA, seed=7, mod=None):
     """A synthetic pattern drawn by the model at a known q, with Poisson noise."""
     instrument = _instrument()
-    truth = rx.Structure(phases=[_phase(_mod(gamma_true))])
+    truth = rx.Structure(phases=[_phase(mod or _mod(gamma_true))])
     values = _values(truth, instrument)
     draw = compile_model(truth, instrument, _pattern(), mode="lebail")
     cp = draw.phases[0]
@@ -257,14 +317,14 @@ def test_pawley_recovers_a_planted_q_offset(offset):
     ref = Refinement(rx.Structure(phases=[_phase(_mod(start))]), _instrument(),
                      history=False)
     result = ref.fit(_planted(), mode="pawley", plan="mccusker_default")
-    row = next(r for r in result.parameters if r.path == LAM_PATH)
+    row = next(r for r in result.parameters if r.path == QZ)
     assert row.stderr is not None and row.stderr > 0
     assert abs(row.value - GAMMA) < 4.0 * row.stderr, (row.value, row.stderr)
     assert abs(offset) > 100.0 * row.stderr, row.stderr
     c = next(r for r in result.parameters if r.path == "phases.0.cell.c")
     assert abs(c.value - CELL[2]) < 4.0 * c.stderr
     text = ref.summary(deliverable="cell")
-    assert LAM_PATH in text and "minimum this fit found" in text
+    assert QZ in text and "minimum this fit found" in text
     from rietx.viz.plots import plot_result
 
     OUTPUT.mkdir(parents=True, exist_ok=True)
@@ -277,8 +337,185 @@ def test_a_preset_plan_leaves_a_fixed_vector_fixed():
     ref = Refinement(rx.Structure(phases=[_phase(_mod(start, vary=False))]),
                      _instrument(), history=False)
     ref.fit(_planted(), mode="pawley", plan="mccusker_default")
-    lam = ref.fitted_structure.phases[0].modulation.vectors[0].lambdas[0]
-    assert lam.value == start
+    qz = ref.fitted_structure.phases[0].modulation.vectors[0].qz
+    assert qz.value == start
+
+
+def _on(line, orders=(1,), **free):
+    return Modulation(vectors=[ModulationVector(
+        line=line, **{n: rx.Parameter(value=v, vary=True) for n, v in free.items()})],
+        satellite_orders=orders)
+
+
+@pytest.mark.parametrize("line, free, tied, exact", [
+    ("(1/2,0,γ)", {"qz": 0.31}, {}, {"qx": 0.5, "qy": 0.0}),
+    ("(1-γ,0,0)", {"qx": 0.69}, {}, {"qy": 0.0, "qz": 0.0}),
+    ("(α,α,0)", {"qx": 0.23}, {"qy": ("qx", 1.0, 0.0)}, {"qz": 0.0}),
+    ("(1/3-α,α,0)", {"qx": 0.23}, {"qy": ("qx", -1.0, 1 / 3)}, {"qz": 0.0}),
+    ("(α+β,α,0)", {"qx": 0.3, "qy": 0.1}, {}, {"qz": 0.0}),
+])
+def test_the_table_lists_all_three_free_tied_or_locked(line, free, tied, exact):
+    """As a tetragonal cell lists a, b and c: a free one can be set and refined, a tied
+    one names its source, and an exact one is locked at the line's fraction."""
+    ref = Refinement(rx.Structure(phases=[_phase(_on(line, **free))]), _instrument(),
+                     history=False)
+    rows = {r.path.rsplit(".", 1)[1]: r for r in ref.parameters()
+            if r.path.startswith(VECTOR)}
+    assert set(rows) == set(COMPONENTS)
+    assert {n for n, r in rows.items() if r.refinable} == set(free)
+    for n, (source, coeff, const) in tied.items():
+        assert rows[n].tie is not None and f"{VECTOR}.{source}" in rows[n].held_because
+        assert rows[n].value == pytest.approx(coeff * rows[source].value + const, abs=1e-15)
+    for n, value in exact.items():
+        assert rows[n].locked and rows[n].value == value
+    # freeing the whole family frees the free ones alone
+    ref.set_vary(f"{VECTOR}.q*", True)
+    assert {r.path for r in ref.parameters() if r.free and r.path.startswith(VECTOR)} == {
+        f"{VECTOR}.{n}" for n in free}
+
+
+def test_setting_a_component_moves_the_tied_one_and_refuses_the_rest():
+    ref = Refinement(rx.Structure(phases=[_phase(_on("(1/3-α,α,1/2)", qx=0.23))]),
+                     _instrument(), history=False)
+    ref.set_values({f"{VECTOR}.qx": 0.21})
+    vec = ref.structure.phases[0].modulation.vectors[0]
+    assert (vec.qx.value, vec.qz.value) == (0.21, 0.5)
+    assert vec.qy.value == pytest.approx(1 / 3 - 0.21, abs=1e-15)
+    with pytest.raises(ValueError, match=r"qy' follows '.*qx' as an affine tie"):
+        ref.set_values({f"{VECTOR}.qy": 0.1})
+    with pytest.raises(ValueError, match="structurally fixed"):
+        ref.set_values({f"{VECTOR}.qz": 0.4})
+
+
+@pytest.mark.parametrize("line, free, symbol", [
+    ("(1-γ,0,0)", {"qx": 0.69}, "P m m m"), ("(α,α,0)", {"qx": 0.23}, "P m m m"),
+    ("(1/3-α,α,0)", {"qx": 0.23}, "P -1"), ("(α+β,α,0)", {"qx": 0.3, "qy": 0.11}, "P -1"),
+    ("(1/2,0,γ)", {"qz": 0.31}, "P m m m")])
+def test_the_rows_of_any_line_sit_at_the_stored_q(line, free, symbol):
+    """At the start and after a move, every row's d is 1/|H + m·q| with q the three
+    listed values.  A tied component left behind, or an exact one that moved, fails."""
+    structure = rx.Structure(phases=[_phase(_on(line, **free), symbol=symbol)])
+    instrument = _instrument()
+    model = compile_model(structure, instrument, _pattern(), mode="pawley")
+    table = ParameterTable(structure, instrument)
+    cp = model.phases[0]
+    hklm = cp.reflections.hklm.astype(np.float64)
+    for shift in (0.0, 0.004):
+        for e in table.entries:
+            if e.path in {f"{VECTOR}.{n}" for n in free}:
+                e.value += shift
+        table.refresh_ties()
+        values = {e.path: e.value for e in table.entries}
+        q = np.array([values[f"{VECTOR}.{n}"] for n in COMPONENTS])
+        d, _ = model._cell_block(cp, _cell(values), model.line_lambdas(values),
+                                 values=values)
+        g = (hklm[:, :3] + hklm[:, 3:4] * q) / np.array(CELL[:3])
+        assert np.allclose(d, 1.0 / np.linalg.norm(g, axis=1), rtol=1e-13, atol=0.0)
+        if shift == 0.0:
+            assert np.allclose(d, cp.reflections.d, rtol=1e-12, atol=0.0)
+
+
+def test_pawley_refines_the_component_itself_and_carries_the_tied_one(tmp_path):
+    """``(1/2-α,α,0)`` from +0.003 away: ``qx`` lands on the planted value, ``qy`` is
+    1/2 - qx with the same esd, and ``qz`` stays exactly 0.  The summary, the stored
+    project and the undone fit all show the same three."""
+    true = 0.23
+    instrument = _instrument()
+    line = "(1/2-α,α,0)"
+    data = _planted(mod=_on(line, qx=true))
+    ref = Refinement(rx.Structure(phases=[_phase(_on(line, qx=true + 0.003))]),
+                     instrument, history=tmp_path / "h.jsonl")
+    result = ref.fit(data, mode="pawley", plan="mccusker_default")
+    rows = {r.path: r for r in result.parameters if r.path.startswith(VECTOR)}
+    qx, qy = rows[f"{VECTOR}.qx"], rows[f"{VECTOR}.qy"]
+    assert qx.stderr and abs(qx.value - true) < 4.0 * qx.stderr, (qx.value, qx.stderr)
+    assert 0.003 > 100.0 * qx.stderr
+    assert qy.value == pytest.approx(0.5 - qx.value, abs=1e-15)
+    assert qy.stderr == pytest.approx(qx.stderr, rel=1e-9)
+    assert qx.vary and not qy.vary
+    vec = ref.fitted_structure.phases[0].modulation.vectors[0]
+    assert (vec.qx.value, vec.qy.value, vec.qz.value) == (qx.value, qy.value, 0.0)
+    text = ref.summary(deliverable="cell")
+    assert f"{VECTOR}.qx:" in text
+    assert next(ln for ln in text.splitlines() if f"{VECTOR}.qy:" in ln).endswith("(tied)")
+    from rietx.viz.plots import plot_result
+
+    OUTPUT.mkdir(parents=True, exist_ok=True)
+    plot_result(result, path=OUTPUT / "modulation_planted_tied.png")
+    # a stored structure opens with the same three values
+    stored = rx.Structure.model_validate_json(ref.fitted_structure.model_dump_json())
+    assert stored.phases[0].modulation == ref.fitted_structure.phases[0].modulation
+    # and the history reopened from disk holds them
+    again = Refinement.from_node(rx.RefinementTree.load(tmp_path / "h.jsonl"), "head")
+    assert again.structure.phases[0].modulation.vectors[0].q() == pytest.approx(
+        [qx.value, qy.value, 0.0], abs=1e-15)
+
+
+def test_an_edit_in_place_that_leaves_the_line_is_refused_by_table_and_compile():
+    """An assignment to ``.value`` runs no validator of the vector, so the table and the
+    compile ask again: read in silence, the tied ``qy`` would be rebuilt from ``qx``."""
+    structure = rx.Structure(phases=[_phase(_on("(α,α,0)", qx=0.23))])
+    structure.phases[0].modulation.vectors[0].qx.value = 0.25
+    with pytest.raises(ValueError, match=r"vectors\.0: the line \(α,α,0\) makes qy = qx"):
+        ParameterTable(structure, _instrument())
+    with pytest.raises(ValueError, match="makes qy = qx"):
+        compile_model(structure, _instrument(), _pattern(), mode="pawley")
+    structure.phases[0].modulation.vectors[0].qy.value = 0.25
+    assert _values(structure, _instrument())[f"{VECTOR}.qy"] == 0.25
+
+
+def test_a_draft_that_stored_lambdas_is_refused_naming_the_fields():
+    """No release and no commit of ``main`` ever stored ``lambdas``, so nothing is
+    migrated: the message lists what the vector holds now."""
+    with pytest.raises(ValidationError, match="no field 'lambdas'.*'qx', 'qy', 'qz'"):
+        ModulationVector.model_validate({"line": "(0,0,γ)", "lambdas": [{"value": 0.31}]})
+
+
+def test_a_joint_fit_shares_one_tied_vector():
+    """Two patterns of one phase on ``(1/2-α,α,0)``: one ``qx``, refined on both."""
+    true, line = 0.23, "(1/2-α,α,0)"
+    data = [_planted(mod=_on(line, qx=true), seed=s) for s in (3, 4)]
+    result = rx.refine_joint(
+        data, rx.Structure(phases=[_phase(_on(line, qx=true + 0.003))]),
+        [_instrument(), _instrument()], mode="pawley", plan="mccusker_default")
+    rows = {r.path: r for r in result.parameters if ".modulation." in r.path}
+    assert {p.rsplit(".", 1)[1] for p in rows} == {"qx", "qy"}, sorted(rows)
+    qx, qy = (next(r for p, r in rows.items() if p.endswith(n)) for n in ("qx", "qy"))
+    assert qx.stderr and abs(qx.value - true) < 4.0 * qx.stderr
+    assert qy.value == pytest.approx(0.5 - qx.value, abs=1e-15)
+
+
+def test_a_series_carries_the_tied_vector_from_pattern_to_pattern():
+    line, true = "(1/2-α,α,0)", (0.230, 0.231)
+    data = [_planted(mod=_on(line, qx=t), seed=5 + i) for i, t in enumerate(true)]
+    series = rx.SequentialRefinement(
+        rx.Structure(phases=[_phase(_on(line, qx=true[0] + 0.002))]), _instrument())
+    series.fit(data, mode="pawley", plan="mccusker_default")
+    for t, structure in zip(true, series.fitted_structures, strict=True):
+        vec = structure.phases[0].modulation.vectors[0]
+        assert abs(vec.qx.value - t) < 1e-4, (vec.qx.value, t)
+        assert vec.qy.value == pytest.approx(0.5 - vec.qx.value, abs=1e-15)
+        assert vec.qz.value == 0.0
+
+
+def test_the_gui_words_and_moves_the_tied_component():
+    """The panel's cause for a held component names the line, and a value typed with its
+    limits moves the tied one along, as it moves ``b`` with ``a``."""
+    from rietx.gui.session import _limit_and_restraint_edit
+    from rietx.gui.symmetry import held_causes
+
+    ref = Refinement(rx.Structure(phases=[_phase(_on("(1/3-α,α,1/2)", qx=0.23))]),
+                     _instrument(), history=False)
+    causes = held_causes(ref.structure)
+    line = ref.structure.phases[0].modulation.vector.line
+    assert causes[f"{VECTOR}.qy"].endswith(f"on the line {line}, so qy = 1/3 - qx")
+    assert "qz is exactly 1/2" in causes[f"{VECTOR}.qz"]
+    assert f"{VECTOR}.qx" not in causes
+    qx = f"{VECTOR}.qx"
+    structure, _ = _limit_and_restraint_edit(ref, {qx: [0.2, 0.25]}, {}, {qx: 0.21})
+    vec = structure.phases[0].modulation.vectors[0]
+    assert (vec.qx.value, vec.qx.min, vec.qx.max) == (0.21, 0.2, 0.25)
+    assert vec.qy.value == pytest.approx(1 / 3 - 0.21, abs=1e-15)
 
 
 # ------------------------------------------------------------------ refusals
@@ -367,13 +604,13 @@ def test_an_explicit_mode_decides_the_reflection_table():
 
 
 def test_a_free_vector_is_sized_as_a_position_that_moves():
-    """A stage freeing λ alone was sized as if no peak could move, and clipped the
+    """A stage freeing q alone was sized as if no peak could move, and clipped the
     satellites it moved."""
     from rietx.model.forward import moving_position_families
 
     assert moving_position_families({"phases.0.scale"}, 0, "debye_scherrer") == ()
-    assert moving_position_families({LAM_PATH}, 0, "debye_scherrer") is None
-    assert moving_position_families({LAM_PATH}, 1, "debye_scherrer") == ()
+    assert moving_position_families({QZ}, 0, "debye_scherrer") is None
+    assert moving_position_families({QZ}, 1, "debye_scherrer") == ()
 
 
 def test_a_modulated_pawley_phase_fits_beside_a_rietveld_one():
@@ -417,7 +654,7 @@ def test_the_lattice_is_the_centred_one():
 
 def test_a_value_edited_onto_the_lattice_is_refused_at_the_compile():
     phase = _phase(_mod())
-    phase.modulation.vectors[0].lambdas[0].value = 1.0
+    phase.modulation.vectors[0].qz.value = 1.0
     with pytest.raises(ValueError, match="on a main reflection"):
         compile_model(rx.Structure.model_construct(phases=[phase]), _instrument(),
                       _pattern(), mode="pawley")
@@ -441,11 +678,11 @@ def test_solve_magnetic_refuses_a_modulated_parent_at_entry():
 
 def test_every_reported_position_follows_the_refined_vector():
     """The reflection list keeps the index q had at the compile.  A tick, a tabulated
-    d or a strain width read from it stayed there while the peak moved with λ."""
+    d or a strain width read from it stayed there while the peak moved with q."""
     instrument = _instrument()
     structure = rx.Structure(phases=[_phase(_mod())])
     model = compile_model(structure, instrument, _pattern(), mode="pawley")
-    values = _values(structure, instrument) | {LAM_PATH: GAMMA + 0.004}
+    values = _values(structure, instrument) | {QZ: GAMMA + 0.004}
     cp = model.phases[0]
     sat = cp.reflections.is_satellite
     peaks = np.asarray(model.phase_peaks(0, values)[0][0])
@@ -543,11 +780,12 @@ def test_the_satellites_are_the_phases_own_operations():
     assert np.array_equal(refl.multiplicity, p1bar.multiplicity)
 
 
-def test_the_lambda_family_is_the_help_registrys():
+def test_the_component_family_is_the_help_registrys():
     """The stored form owns the dot-path; ``help.py`` spells it out as a literal
     (the skill's vocabulary walk reads keys), so the two are held equal here."""
     from rietx.help import PARAMETER_HELP
-    from rietx.schemas.modulation import LAMBDA_GLOB
+    from rietx.schemas.modulation import COMPONENTS, Q_GLOB
 
-    assert LAMBDA_GLOB in PARAMETER_HELP
+    assert Q_GLOB in PARAMETER_HELP
+    assert all(fnmatchcase(f"{VECTOR}.{c}", Q_GLOB) for c in COMPONENTS)
 

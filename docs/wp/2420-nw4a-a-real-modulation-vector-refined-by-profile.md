@@ -42,8 +42,14 @@ the seam and the allowed waves. #1452 asked for this rung.
 - `Modulation.vectors` is a list of `ModulationVector`. A second is refused by name
   (`MODULATION_MORE_THAN_ONE_VECTOR`), because nothing computes its mixed satellites q₁ ± q₂.
 - `ModulationVector.line` declares the line, as `(0,0,γ)` or `(1/2,0,γ)`, and
-  `ModulationVector.lambdas` holds one `Parameter` per free component. An exact component
-  goes into the line, so a value is always real and nothing has to say which it is.
+  `ModulationVector.qx`, `qy` and `qz` hold the components of q, each a `Parameter` with the
+  value itself in units of a\*, b\* and c\*
+  ([Yue's ruling on the names, 2026-12-24](https://github.com/yue-here/rietx/pull/2528#issuecomment-8033586406)).
+  The line says which are free, tied (`qy` = `qx` on `(α,α,0)`) or exact (`qx` = ½ on
+  `(1/2,0,γ)`), and the parameter table treats them as it treats the edges of a cell. An exact
+  component is read from the line's fraction, never from the stored float. A tied or an exact
+  one may be left out, and one that disagrees with the line is refused, by more than the
+  tolerance of a tied cell length (`SYMMETRY_LENGTH_RTOL`), here in reciprocal lattice units.
 - `Modulation.satellite_orders` declares the orders |m| that get Pawley rows. It is a choice
   of reflections and not a term of a wave. It comes from the N-W4a row of the 2026-12-17
   table ("the vectors, the declared harmonics, λ refined"), and has no default because the
@@ -55,13 +61,13 @@ so a profile fit cannot read it, and the structure factor that can is N-W5's or 
 
 **How it works.** `compile_model` merges `satellite_rows`' rows for the declared orders into the
 phase's reflection list, as WP-1326 merges those of a rational k, and the seam labels each by its
-order. `CompiledModulation` then makes each row's index H + m·q follow λ during a run. The set of
+order. `CompiledModulation` then makes each row's index H + m·q follow q during a run. The set of
 rows is frozen for a stage, as every reflection list is. Every reader of a row's position (the
-peaks, the ticks, the tabulated d, the strain report) takes the index at the current λ, and a
-test fails on a new reader of the compiled one. A stage that frees λ sizes its peak windows with the uniform slack, because λ
-moves a satellite by its own order and direction.
+peaks, the ticks, the tabulated d, the strain report) takes the index at the current q, and a
+test fails on a new reader of the compiled one. A stage that frees q sizes its peak windows with the
+uniform slack, because q moves a satellite by its own order and direction.
 
-Every preset's cell stage frees λ unless its `vary` is `False`, and a `fit()` that names no plan
+Every preset's cell stage frees q unless its `vary` is `False`, and a `fit()` that names no plan
 frees it only where `vary` is `True` (WP-2341). That is the convention for a cell edge (Rule 5)
 and rietx's own choice, tier 3. A refiner can be named who would not: one with q known from a
 single crystal and a laboratory pattern with few weak satellites. `vary=False` or
@@ -102,15 +108,15 @@ fixture without a modulation staying bit-identical. The topic ships not yet vali
 - Waves and any structure factor of a modulation (N-W4b, N-W5, N-W6, N-W10): fenced on #678.
 - More than one vector.
 - A width of the satellites' own (N-W8 on #678). The seam has the slot, and nothing fills it here.
-- A scan of χ² over each λ that finds other minima and gives an interval. It is a helper with
+- A scan of χ² over each component of q that finds other minima and gives an interval. It is a helper with
   its own evidence to gather, and a later WP.
 - A time-of-flight bank: `compile_tof_model` refuses a modulated phase by name.
 
 ## Tasks
 
 - [x] `schemas/modulation.py`, `Phase.modulation`, the two refusals by name
-- [x] The rows at a real q in `compile_model`, their index following λ, λ in the table and in
-  every preset's cell stage
+- [x] The rows at a real q in `compile_model`, their index following q, `qx`, `qy` and `qz` in the
+  table and in every preset's cell stage
 - [x] Refused by name: a fit from the structure or by Le Bail, a moment model, a propagation
   vector, a q on the lattice, the time-of-flight arm, peak equations, held |F|², a setting
   change, a child cell, `solve_magnetic`, every CIF and project writer
@@ -139,6 +145,24 @@ with the cell, and every fixture that declares no modulation is bit-identical.
 - Werhahn et al. (2026), *Nat. Commun.* **17**, 11331 (Ca₂CoN₂, the q at 5 K).
 
 ## Handover log
+
+- **2026-12-24** — A user now sets, frees and reads `qx`, `qy` and `qz` of a modulation vector.
+  Before this the draft stored only the free numbers of the line, under the name `lambdas`.
+
+  *Decided.* The names are Yue's ruling on #2528, because a diffraction user reads lambda as a
+  wavelength. That the first independent component is the free one, and that a value which
+  contradicts the line is refused, was answered on the PR before it was built. `lambdas` was never on
+  `main`, so nothing is migrated.
+
+  *Measured.* On `(1/2-α,α,0)` with `qx` = 0.23 planted and the start 0.003 away, `qx` comes back
+  within 4 esd, `qy` is ½ − `qx` with the same esd, and `qz` stays 0. Ten lines give the vector
+  that the superspace line gives at the same letters.
+
+  *Also since the review of 2026-12-24.* The data-support census takes its d through
+  `_row_index`, and `test_cross_backend.py` has a modulated Pawley row.
+
+  *Open.* `ModulationVector` is also the name of a class in
+  `crystallography/superspace/operators.py`. Which of the two is renamed is asked on the PR.
 
 - **2026-12-22** — A phase can now carry a real modulation vector, and a Pawley fit refines it
   with the cell. Before this, rietx placed satellites only at a rational k that could not move.

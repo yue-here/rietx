@@ -1910,9 +1910,9 @@ def _state_pawley_mixed():
 
 
 def _state_pawley_modulated():
-    """WP-2420: a modulation vector's free components λ beside the cell.
+    """WP-2420: a modulation vector's free components beside the cell.
 
-    λ is a new parameter for the derivative path: it moves a row's index
+    ``qx`` is a new parameter for the derivative path: it moves a row's index
     H + m·q before the cell turns the index into d, and it moves no main
     reflection.  No other row here frees one.  The line ``(α,0,γ)`` on a
     C-centred monoclinic cell gives two components, each with a column of its
@@ -1930,7 +1930,7 @@ def _state_pawley_modulated():
         scale=P(value=1.0),
         modulation=rx.Modulation(
             vectors=[rx.ModulationVector(
-                line="(α,0,γ)", lambdas=[P(value=0.23), P(value=0.31)])],
+                line="(α,0,γ)", qx=P(value=0.23), qz=P(value=0.31))],
             satellite_orders=(1,)))])
     instrument = rx.Instrument.constant_wavelength_neutron(2.4, fwhm_deg=0.3)
     grid = np.arange(10.0, 80.0, 0.05)
@@ -1938,9 +1938,9 @@ def _state_pawley_modulated():
                           intensity=(50.0 + 0.0 * grid).tolist())
     table = ParameterTable(structure, instrument)
     table.set_vary(["*"], False)
-    lambdas = "phases.0.modulation.vectors.0.lambdas."
+    vector = "phases.0.modulation.vectors.0."
     for path in ("phases.0.cell.a", "phases.0.cell.b", "phases.0.cell.c",
-                 "phases.0.cell.beta", lambdas + "0", lambdas + "1",
+                 "phases.0.cell.beta", vector + "qx", vector + "qz",
                  "instrument.zero_shift", "instrument.profile.w"):
         assert table.set_vary([path], True), path
     model = compile_model(structure, instrument, pattern, mode="pawley",

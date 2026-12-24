@@ -216,7 +216,7 @@ def _modulation():
     from rietx.schemas.modulation import Modulation, ModulationVector
 
     return Modulation(vectors=[ModulationVector(
-        line="(0,0,γ)", lambdas=[P(value=0.31, vary=True)])],
+        line="(0,0,γ)", qz=P(value=0.31, vary=True))],
                       satellite_orders=(1,))
 
 

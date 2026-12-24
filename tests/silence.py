@@ -2382,7 +2382,7 @@ def _mvec():
     from rietx.schemas.common import Parameter
     from rietx.schemas.modulation import ModulationVector
 
-    return ModulationVector(line="(0,0,γ)", lambdas=[Parameter(value=0.31, vary=True)])
+    return ModulationVector(line="(0,0,γ)", qz=Parameter(value=0.31, vary=True))
 
 
 def _mod(n=1):

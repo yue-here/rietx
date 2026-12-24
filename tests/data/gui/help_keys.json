@@ -473,7 +473,7 @@
   "parameters:phases.*.magnetic_lor_strain",
   "parameters:phases.*.microstrain.dof.*",
   "parameters:phases.*.microstrain.s*",
-  "parameters:phases.*.modulation.vectors.*.lambdas.*",
+  "parameters:phases.*.modulation.vectors.*.q*",
   "parameters:phases.*.parent_cell.strain.*",
   "parameters:phases.*.peak_equations.*.*",
   "parameters:phases.*.preferred_orientation.r",

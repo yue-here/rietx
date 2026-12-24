@@ -1378,9 +1378,11 @@ and its operators load unchanged.
 
 Also in 0.64 (WP-2420): ``Phase.modulation``, a ``Modulation`` holding
 ``vectors``, a list of ``ModulationVector`` (``line``, the declared line in the
-conventional reciprocal basis, and ``lambdas``, one ``Parameter`` per free
-direction), and ``satellite_orders``, the orders |m| whose satellites are
-reflections (no default). A list of more than one vector is refused by name for
+conventional reciprocal basis, and ``qx``, ``qy`` and ``qz``, one ``Parameter``
+each for the components of q in units of a*, b* and c*), and ``satellite_orders``, the orders |m| whose satellites are
+reflections (no default). All three components are stored. A document may leave
+out one that ``line`` ties or holds exact, which is then filled in, and one that
+disagrees with ``line`` is refused. A list of more than one vector is refused by name for
 now, so a second one will need no format change. Additive and defaulted to
 ``None``; an older build refuses a document carrying the key. The type is
 provisional by declaration. Nothing about what is modulated is stored.

@@ -23,7 +23,7 @@ from typing import Literal
 
 from .._nearmiss import check_choice, did_you_mean
 from ..schemas.common import Mode
-from ..schemas.modulation import LAMBDA_GLOB
+from ..schemas.modulation import Q_GLOB
 from ..schemas.pattern import is_tof_model
 
 # INTERMEDIATE_FTOL, INTERMEDIATE_LORENTZ_WINDOW_TOL, CORRELATION_GUARD,
@@ -61,10 +61,10 @@ _U_ORDER = {"11": 0, "22": 1, "33": 2, "12": 3, "13": 4, "23": 5}
 #: ``adp.k`` entries, and an anisotropic one has its ``biso`` locked, so
 #: neither can free a parameter that does not reach the model.
 _DISPLACEMENT_GLOBS = ["phases.*.atoms.*.biso", "phases.*.atoms.*.adp.*"]
-#: What a preset's cell stage frees: the cell, and a modulated phase's λ
-#: on its declared line (WP-2420), which places the satellites as the cell places
+#: What a preset's cell stage frees: the cell, and the free components of a
+#: modulated phase's q (WP-2420), which place the satellites as the cell places
 #: the main reflections.  The second glob matches nothing on any other phase.
-_CELL_GLOBS = ("phases.*.cell.*", LAMBDA_GLOB)
+_CELL_GLOBS = ("phases.*.cell.*", Q_GLOB)
 
 
 #: pydantic's *instance* surface — what a caller reaches for on any other object
@@ -1610,7 +1610,7 @@ PARAMETER_FAMILY_ORDER: tuple[ParameterFamily, ...] = (
                      "phases.*.cell.gamma"),
                     3, _PRESETS),
     ParameterFamily("modulation vector",
-                    ("phases.*.modulation.vectors.*.lambdas.*",), 3, _PRESETS),
+                    ("phases.*.modulation.vectors.*.q*",), 3, _PRESETS),
     ParameterFamily("Caglioti W", ("instrument.profile.w",), 4, _PRESETS),
     ParameterFamily("peak width and shape",
                     ("instrument.profile.u", "instrument.profile.v",

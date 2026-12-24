@@ -11171,15 +11171,16 @@ def _cell_lines(result: RefinementResult) -> list[str]:
 
 
 def _modulation_lines(result: RefinementResult) -> list[str]:
-    """``cell``: each free component of a refined modulation vector with its
-    esd, and the limit that esd has (WP-2420)."""
+    """``cell``: a refined modulation vector's components, the free and the
+    tied with their esds, and the limit those esds have (WP-2420)."""
     from ._display import _number
 
     rows = [p for p in result.parameters
             if ".modulation.vectors." in p.path and (p.vary or p.stderr is not None)]
     if not rows:
         return []
-    return [*(f"    {p.path}: {_number(p.value, p.stderr)} r.l.u." for p in rows),
+    return [*(f"    {p.path}: {_number(p.value, p.stderr)} r.l.u."
+              + ("" if p.vary else " (tied)") for p in rows),
             "      the esd is for the minimum this fit found: refit from starts either "
             "side to look for another",
             "      it leaves out any width the satellites have beyond the main "

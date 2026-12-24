@@ -268,15 +268,19 @@ add before the square is taken.
 #### A refined modulation vector
 
 A phase that declares `Phase.modulation` carries the satellites of its declared orders
-$|m|$ beside its main reflections, and each $\lambda_j$ is a parameter. The set of
+$|m|$ beside its main reflections, and refines $q_x$, $q_y$ and $q_z$ as far as the
+line lets them move. The $\lambda_j$ are not parameters: as many components as there are
+$\lambda_j$ are free, taken in the order $x$, $y$, $z$, and any other that moves is tied to
+them. On $(\alpha, \alpha, 0)$ that is $q_y = q_x$, and on $(1-\gamma, 0, 0)$ it is $q_x$
+that refines. The exact components stay exact, so on $(0, 0, \gamma)$ nothing can move
+$q_x$ or $q_y$. The set of
 reflections is fixed for a stage, as every reflection list is. The index
-$\mathbf{H} + m\,\mathbf{q}(\lambda)$ of each satellite, and with it its d-spacing by
-{eq}`pos-dspacing`, follows $\lambda$ through the run. A main reflection has $m = 0$
-and does not move. The exact components of the line stay exact, so on
-$(0, 0, \gamma)$ nothing can move $q_x$ or $q_y$. The satellites are merged over the
+$\mathbf{H} + m\,\mathbf{q}$ of each satellite, and with it its d-spacing by
+{eq}`pos-dspacing`, follows $\mathbf{q}$ through the run. A main reflection has $m = 0$
+and does not move. The satellites are merged over the
 Laue group of the phase's space group, which keeps $d$, so one reflection
-stands for every arm of the star at any $\lambda$. The positions
-are those of {cite}`dewolff1981`, with $\lambda$ free. Only Pawley intensities fit them:
+stands for every arm of the star at any $\mathbf{q}$. The positions
+are those of {cite}`dewolff1981`, with $\mathbf{q}$ free on its line. Only Pawley intensities fit them:
 no structure factor of the modulation is built.
 
 {source}`rietx.model.forward.CompiledModulation`

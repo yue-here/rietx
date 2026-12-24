@@ -2041,8 +2041,8 @@ class Phase(_InheritsDeclaredDefaults):
     # phase declaring none compiles to the reflection list it always did.
     propagation_vector: tuple[str, str, str] | None = None
     # The phase's incommensurate modulation vector (WP-2420), profile only: a
-    # declared line with one refinable λ per free direction, and the satellite
-    # orders that are reflection rows (``schemas.modulation``).
+    # declared line, the components of q on it, and the satellite orders that are
+    # reflection rows (``schemas.modulation``).
     # **Beside** ``propagation_vector``, never in its place: that field keeps
     # its commensurate, non-refinable meaning, and the two together are
     # refused (``MODULATION_WITH_PROPAGATION_VECTOR``).  ``None``, the

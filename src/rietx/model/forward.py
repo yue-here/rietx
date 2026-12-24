@@ -325,7 +325,7 @@ def moving_position_families(moving_paths: set[str] | None, ip: int,
     if moving_paths is None:
         return None
     if any(p.startswith(f"phases.{ip}.modulation.") for p in moving_paths):
-        # a modulation's λ moves each satellite by its own order and direction
+        # a modulation's q moves each satellite by its own order and direction
         # (WP-2420), a shape no family below has, so no claim is made
         return None
     out = []
@@ -1491,14 +1491,14 @@ class RowBlock:
 
 @dataclass(frozen=True)
 class CompiledModulation:
-    """A modulated phase's q at a stage: the rows frozen, λ free (WP-2420).
+    """A modulated phase's q at a stage: the rows frozen, q free (WP-2420).
 
     The rows (``hkl``, ``m``) are the merged reflection list's, frozen at
     compile like every other row; what moves inside a least-squares run is
-    q = q_r + Σ_j λ_j f_j, read from ``values`` at ``paths``.  So a row's
-    index H + m·q, and through it its d, follow λ smoothly, while the set of
+    q, whose free and tied components are read from ``values`` at ``paths``.  So
+    a row's index H + m·q, and through it its d, follow q smoothly, while the set of
     rows does not change (the frozen-per-stage invariant).  A main row has
-    m = 0 and its index is H exactly, whatever λ is.  The satellite position
+    m = 0 and its index is H exactly, whatever q is.  The satellite position
     is de Wolff, P. M., Janssen, T. & Janner, A. (1981). *Acta Cryst.*
     A**37**, 625.
 
@@ -1507,26 +1507,27 @@ class CompiledModulation:
     is the one q had at the compile.  One reader keeps that one for the stage:
     the monomials of a Stephens width, which are exact at the next compile.
 
-    ``paths`` names the λ in the line's order of free directions, ``rational``
-    is q_r and ``free`` the f_j as rows, (len(paths), 3); ``hkl`` is (N, 3)
-    float and ``m`` (N, 1) float.
+    ``paths`` names the components that move and ``axes`` their unit rows,
+    (len(paths), 3).  ``exact`` is (3,), the line's fraction where a component
+    is exact and zero where it moves: an exact one is read from the line and
+    never from ``values``.  ``hkl`` is (N, 3) float and ``m`` (N, 1) float.
     """
     paths: tuple[str, ...]
-    rational: np.ndarray
-    free: np.ndarray
+    exact: np.ndarray
+    axes: np.ndarray
     hkl: np.ndarray
     m: np.ndarray
 
     def key(self, values) -> tuple[float, ...]:
-        """The λ values, for a memo key."""
+        """The components that move, for a memo key."""
         return tuple(float(values[p]) for p in self.paths)
 
     def index(self, values):
         """(N, 3): every row's index H + m·q at ``values``."""
         xp = get_backend()
-        q = xp.asarray(self.rational, dtype=np.float64)
-        for path, f in zip(self.paths, self.free, strict=True):
-            q = q + values[path] * xp.asarray(f, dtype=np.float64)
+        q = xp.asarray(self.exact, dtype=np.float64)
+        for path, axis in zip(self.paths, self.axes, strict=True):
+            q = q + values[path] * xp.asarray(axis, dtype=np.float64)
         return (xp.asarray(self.hkl, dtype=np.float64)
                 + xp.asarray(self.m, dtype=np.float64) * q)
 
@@ -1742,7 +1743,7 @@ class CompiledPhase:
     # above keep their values for the readers outside the forward model:
     # ``nuclear_mask`` is the block's nuclear support, the same array.
     rows: RowBlock | None = None
-    # WP-2420.  A modulated phase's q, whose free λ move every satellite row's
+    # WP-2420.  A modulated phase's q, whose components move every satellite row's
     # index during a run (:class:`CompiledModulation`); ``None`` on every
     # other phase, whose positions read ``reflections.index`` as before.
     modulation: CompiledModulation | None = None
@@ -2643,13 +2644,13 @@ class CompiledModel:
 
         ``cp.reflections.index`` (the same object, so every unmodulated phase
         reads exactly what it read before), or, on a modulated phase, H + m·q
-        at the λ in ``values`` (:class:`CompiledModulation`, WP-2420).
+        at the q in ``values`` (:class:`CompiledModulation`, WP-2420).
         """
         if cp.modulation is None:
             return cp.reflections.index
         if values is None:
             raise ValueError(
-                "a modulated phase's row index needs the values its λ are read "
+                "a modulated phase's row index needs the values its q is read "
                 "from; pass values")
         return cp.modulation.index(values)
 
@@ -3671,7 +3672,7 @@ class CompiledModel:
                 raise _BatchedRead("cell")
             key = (tuple(float(c) for c in cell)
                    + tuple(float(x) for x in lams))
-            # WP-2420: a modulated phase's d also follow its λ, so the key
+            # WP-2420: a modulated phase's d also follow its q, so the key
             # carries them; every other phase's key is unchanged
             return key if cp.modulation is None else key + cp.modulation.key(values)
 
@@ -6337,7 +6338,7 @@ def _fill_rows(phase, group, refl, cell, lam_gen: float, hi_eff: float,
     if getattr(phase, "modulation", None) is not None:
         # WP-2420: the satellites of the declared orders at a real q, the rows
         # of ``satellite_rows``, merged exactly as WP-1326's are;
-        # ``CompiledModulation`` then lets their index follow λ during the run
+        # ``CompiledModulation`` then lets their index follow q during the run
         satellites = _modulation_satellites(phase, group, cell, lam_gen, hi_eff,
                                             gen_min, refl)
         refl = merge_satellites(refl, satellites)
@@ -6358,10 +6359,10 @@ def _modulation_satellites(phase, group, cell, lam_gen: float, hi_eff: float,
     The rows are :func:`~rietx.crystallography.satellites.satellite_rows`'
     at the stored q, for the declared ``satellite_orders``, under ``group``,
     the phase's three-dimensional group: its Laue group's orbits, which take every arm of
-    q's star, so each row is one Pawley column whatever λ becomes (a Laue
+    q's star, so each row is one Pawley column whatever q becomes (a Laue
     operation keeps d).  **No row is dropped for an absence**, as for
-    WP-1326's.  λ is real by type, so a row that meets another only at a
-    rational value stays its own row, whatever value λ has.
+    WP-1326's.  q is real by type, so a row that meets another only at a
+    rational value stays its own row, whatever value q has.
     """
     from ..schemas.modulation import refuse_lattice_vector
 
@@ -6381,16 +6382,21 @@ def _modulation_satellites(phase, group, cell, lam_gen: float, hi_eff: float,
 def _compiled_modulation(phase, ip: int, refl) -> CompiledModulation | None:
     """The phase's :class:`CompiledModulation` over the merged list, or
     ``None`` where it declares no modulation (WP-2420)."""
-    from ..schemas.modulation import lambda_parameters
+    from ..schemas.modulation import COMPONENTS, component_parameters
 
     mod = getattr(phase, "modulation", None)
     if mod is None:
         return None
-    line = mod.vector.vector()
+    exact, paths, axes = np.zeros(3), [], []
+    rows = component_parameters(f"phases.{ip}", phase)
+    for c, (path, _p, rule) in enumerate(rows):
+        if rule is not None and not rule.terms:
+            exact[c] = float(rule.const)
+        else:
+            paths.append(path)
+            axes.append(np.eye(len(COMPONENTS))[c])
     return CompiledModulation(
-        paths=tuple(path for _j, path, _p in lambda_parameters(f"phases.{ip}", phase)),
-        rational=np.array([float(c) for c in line.rational], dtype=np.float64),
-        free=np.asarray(line.free, dtype=np.float64).reshape(-1, 3),
+        paths=tuple(paths), exact=exact, axes=np.array(axes, dtype=np.float64),
         hkl=np.asarray(refl.hkl, dtype=np.float64),
         m=np.asarray(refl.hklm[:, 3], dtype=np.float64).reshape(-1, 1))
 

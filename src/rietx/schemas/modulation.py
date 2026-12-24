@@ -14,11 +14,14 @@ The stored form (ruled on yue-here/rietx#678, 2026-12-22)
   satellites q1 ± q2.  Domains that each carry one vector of a star are one
   vector here, whose star the reflection list generates; one crystal carrying
   two has mixed satellites as well, and is what the refusal is about.
-* A vector is a declared line, q = q_r + Σ_j λ_j f_j, with q_r exact and the
-  f_j integer directions (:class:`~rietx.crystallography.superspace.
-  ModulationVector`), and one :class:`~rietx.schemas.common.Parameter` λ_j per
-  free direction.  A component that is exact is written into the line, as the
-  ½ of ``"(1/2,0,γ)"``, and cannot move.
+* A vector is a declared line and its three components ``qx``, ``qy``, ``qz``,
+  each a :class:`~rietx.schemas.common.Parameter` holding the value itself in
+  units of a*, b*, c* (the maintainer's ruling on the names, #2528,
+  2026-12-24).  The line says which of them move: on ``"(1/2,0,γ)"`` ``qx`` is
+  exactly ½, ``qy`` exactly 0 and ``qz`` free; on ``"(α,α,0)"`` ``qy`` is tied
+  to ``qx``, as ``cell.b`` is to ``cell.a`` in a tetragonal cell.
+  :func:`component_rules` reads that off the line in fractions, so no exact
+  component is ever read from a stored float.
 * ``satellite_orders`` declares which orders |m| get rows, both signs taken.
   It is a choice of *reflections*, as a 2θ range is, and says nothing about a
   wave.  It has **no default**: the cut in |m| is what makes a powder indexing
@@ -29,27 +32,112 @@ The stored form (ruled on yue-here/rietx#678, 2026-12-22)
 from __future__ import annotations
 
 import math
+from dataclasses import dataclass
+from fractions import Fraction
+from functools import lru_cache
 
 import numpy as np
-from pydantic import field_validator, model_validator
+from pydantic import Field, field_validator, model_validator
 
 from .common import Base, Parameter
 
-#: The parameter-table family of a modulation's λ: the stored form's own
-#: dot-path, which the table, the forward model, the preset cell stages and
-#: the help registry all read from here.
-LAMBDA_GLOB = "phases.*.modulation.vectors.*.lambdas.*"
+#: The three components, in the order of a*, b*, c*.
+COMPONENTS = ("qx", "qy", "qz")
+
+#: The parameter-table family of a modulation vector's components: the stored
+#: form's own dot-path, which the table, the forward model, the preset cell
+#: stages and the help registry all read from here.
+Q_GLOB = "phases.*.modulation.vectors.*.q*"
 
 
-def lambda_parameters(base: str, phase) -> list:
-    """``(j, path, Parameter)`` for each λ of ``phase``'s modulation, its path
-    under ``base`` (``"phases.0"``): one per free direction j of the line, in
-    its order.  Empty for a phase that declares no modulation."""
+@dataclass(frozen=True)
+class ComponentRule:
+    """How a line gives one component: const + Σ coeff · (another component).
+
+    No ``terms`` is an exact component.  A free component has no rule.
+    """
+
+    const: Fraction
+    terms: tuple[tuple[str, Fraction], ...] = ()
+
+    def value(self, free: dict[str, float]) -> float:
+        out = float(self.const)
+        for name, coeff in self.terms:
+            out += float(coeff) * free[name]
+        return out
+
+    def __str__(self) -> str:
+        text = "" if self.const == 0 and self.terms else str(self.const)
+        for name, coeff in self.terms:
+            size = "" if abs(coeff) == 1 else f"{abs(coeff)}·"
+            sign = "-" if coeff < 0 else "+" if text else ""
+            text += (f" {sign} " if text else sign) + size + name
+        return text
+
+
+@lru_cache(maxsize=256)
+def component_rules(line: str) -> dict[str, ComponentRule | None]:
+    """Each component of ``line``: ``None`` where it is free, else its rule.
+
+    With q = q_r + Σ_j λ_j f_j, component c is q_r[c] + Σ_j λ_j f_j[c].  A
+    component no letter reaches is exact.  Taken in the order x, y, z, one
+    whose column of f is independent of those before it is free, so there are
+    as many free components as letters; any later one is an exact affine
+    function of them.
+    """
+    vec = _line(line)
+    columns = [tuple(Fraction(f[c]) for f in vec.free) for c in range(3)]
+    rules: dict[str, ComponentRule | None] = {}
+    free: list[int] = []
+    for c, name in enumerate(COMPONENTS):
+        if not any(columns[c]):
+            rules[name] = ComponentRule(vec.rational[c])
+            continue
+        coeffs = _combination(columns[c], [columns[i] for i in free])
+        if coeffs is None:
+            rules[name] = None
+            free.append(c)
+            continue
+        const = vec.rational[c] - sum(
+            (a * vec.rational[i] for a, i in zip(coeffs, free, strict=True)), Fraction(0))
+        rules[name] = ComponentRule(const, tuple(
+            (COMPONENTS[i], a) for a, i in zip(coeffs, free, strict=True) if a))
+    return rules
+
+
+def _combination(target, columns) -> list[Fraction] | None:
+    """The exact a_i with ``target`` = Σ a_i ``columns``[i] (independent
+    columns), or ``None`` where there are none."""
+    from ..crystallography.superspace.operators import _solve_exact
+
+    if not columns:
+        return None
+    sol = _solve_exact([[col[j] for col in columns] + [target[j]]
+                        for j in range(len(target))], len(columns))
+    return None if sol is None else [Fraction(x) for x in sol]
+
+
+def component_parameters(base: str, phase) -> list:
+    """``(path, Parameter, rule)`` for qx, qy and qz of ``phase``'s modulation.
+
+    ``path`` is under ``base`` (``"phases.0"``) and ``rule`` is ``None`` for a
+    free component.  Its terms name paths, as the table's ties do.  Empty for a
+    phase that declares no modulation.  A stored value that disagrees with the
+    line is refused here, because an edit in place skips the schema's check.
+    """
     mod = getattr(phase, "modulation", None)
     if mod is None:
         return []
-    return [(j, f"{base}.modulation.vectors.0.lambdas.{j}", lam)
-            for j, lam in enumerate(mod.vector.lambdas)]
+    vec = mod.vector
+    where = f"{base}.modulation.vectors.0"
+    vec.check_components(where)
+    out = []
+    for name, rule in component_rules(vec.line).items():
+        if rule is not None:
+            rule = ComponentRule(rule.const, tuple(
+                (f"{where}.{source}", coeff) for source, coeff in rule.terms))
+        out.append((f"{where}.{name}", getattr(vec, name), rule))
+    return out
 
 
 def _refused(*, code: str, level: str, message: str) -> ValueError:
@@ -71,25 +159,35 @@ def _line(text):
 
 
 class ModulationVector(Base):
-    """One modulation vector: a declared line and one λ per free direction.
+    """One modulation vector: a declared line and the components of q on it.
 
     ``line`` is the line in the conventional reciprocal basis, spelled with a
-    parameter letter per free direction: ``"(0,0,γ)"``, ``"(1/2,0,γ)"``,
-    ``"(α,α,0)"`` (one free direction (1, 1, 0)).  It is stored as
-    :meth:`~rietx.crystallography.superspace.ModulationVector.label` spells it,
-    so two spellings of one line store one document.  The exact components
-    stay exact by type: on ``"(0,β,0)"`` nothing can move q_x or q_z.
+    letter for what may move: ``"(0,0,γ)"``, ``"(1/2,0,γ)"``, ``"(α,α,0)"``.
+    It is stored as :meth:`~rietx.crystallography.superspace.
+    ModulationVector.label` spells it, so two spellings of one line store one
+    document.
 
-    ``lambdas`` holds one :class:`~rietx.schemas.common.Parameter` per free
-    direction, in the order of the line's free directions:
-    ``Parameter(value=0.2496, vary=True)``.  It refines as a cell length does:
-    a ``fit()`` that names no plan refines it where ``vary=True``; the cell
-    stage of every preset plan refines it unless ``vary=False``; and
-    :meth:`~rietx.Refinement.hold` keeps it fixed.
+    ``qx``, ``qy`` and ``qz`` are the components of q in units of a*, b* and
+    c*, each a :class:`~rietx.schemas.common.Parameter` holding the value
+    itself.  Give the free ones: ``ModulationVector(line="(1/2,0,γ)",
+    qz=Parameter(value=0.2496, vary=True))``.  The others follow from the line
+    and may be left out: an exact one (``qx`` here is ½) cannot move, and a
+    tied one (``qy`` = ``qx`` on ``"(α,α,0)"``) moves with its source.  A given
+    value that disagrees with the line is refused.  On ``"(1-γ,0,0)"`` it is
+    ``qx`` itself that is set and refined, not γ.
+
+    A free component refines as a cell length does: a ``fit()`` that names no
+    plan refines it where ``vary=True``; the cell stage of every preset plan
+    refines it unless ``vary=False``; and :meth:`~rietx.Refinement.hold` keeps
+    it fixed.  A tied or an exact one takes no setting of its own, as ``b`` of
+    a tetragonal cell takes none.
     """
 
     line: str
-    lambdas: tuple[Parameter, ...]
+    # None only until the validator below fills in what the line gives
+    qx: Parameter = Field(default=None)
+    qy: Parameter = Field(default=None)
+    qz: Parameter = Field(default=None)
 
     @field_validator("line", mode="before")
     @classmethod
@@ -105,40 +203,81 @@ class ModulationVector(Base):
                         "vector for now, because the mixed satellites q1 ± q2 of "
                         "a second one are not computed")) from None
             raise ValueError(
-                f"ModulationVector: line={value!r} is not a modulation vector "
+                f"{cls.__name__}: line={value!r} is not a modulation vector "
                 f"with a free direction ({exc}). Spell it with a parameter letter "
                 "per free direction, for example '(0,0,γ)' or '(1/2,0,γ)'; a fully "
                 "commensurate k with no refinable part is "
                 "Phase.propagation_vector") from None
 
-    @field_validator("lambdas", mode="before")
+    @field_validator(*COMPONENTS, mode="before")
     @classmethod
-    def _entries(cls, value):
-        if isinstance(value, (str, Parameter, dict)) or not hasattr(value, "__iter__"):
-            value = (value,)
-        value = tuple(value)
-        for j, v in enumerate(value):
-            if not isinstance(v, (Parameter, dict)):
-                raise ValueError(
-                    f"ModulationVector: lambdas[{j}] = {v!r} is not a Parameter. Pass "
-                    "Parameter(value=..., vary=True) for a component that refines. "
-                    "An exact component goes into the line, as in '(1/2,0,γ)', and a "
-                    "fully commensurate k is Phase.propagation_vector")
+    def _is_a_parameter(cls, value, info):
+        if not isinstance(value, (Parameter, dict)):
+            raise ValueError(
+                f"{cls.__name__}: {info.field_name} = {value!r} is not a Parameter. "
+                "Pass Parameter(value=..., vary=True) for a component that refines. "
+                "An exact component goes into the line, as in '(1/2,0,γ)', and is left "
+                "out here; a fully commensurate k is Phase.propagation_vector")
         return value
 
     @model_validator(mode="after")
-    def _one_entry_per_direction(self) -> ModulationVector:
-        n = _line(self.line).dimension
-        if len(self.lambdas) != n:
+    def _components_follow_the_line(self) -> ModulationVector:
+        """Fill in what the line gives, and refuse a value it contradicts."""
+        rules = component_rules(self.line)
+        missing = [n for n, rule in rules.items()
+                   if rule is None and self.__dict__.get(n) is None]
+        if missing:
             raise ValueError(
-                f"ModulationVector: the line {self.line} has {n} free direction(s) "
-                f"and lambdas gives {len(self.lambdas)} entr"
-                f"{'y' if len(self.lambdas) == 1 else 'ies'}; give one per free "
-                "direction, in the line's order")
-        for j, v in enumerate(self.lambdas):
-            if not math.isfinite(v.value):
-                raise ValueError(f"ModulationVector: lambdas[{j}] is not finite")
+                f"{type(self).__name__}: {_listed(missing)} "
+                f"{'is' if len(missing) == 1 else 'are'} missing. The line "
+                f"{self.line} leaves {_listed([n for n, r in rules.items() if r is None])} "
+                f"free, and a free component has no default. Pass "
+                f"{missing[0]}=Parameter(value=..., vary=True)")
+        for name, rule in rules.items():
+            if rule is None and not math.isfinite(getattr(self, name).value):
+                raise ValueError(f"{type(self).__name__}: {name} is not finite")
+        free = self._free_values()
+        for name, rule in rules.items():
+            if self.__dict__.get(name) is None:
+                self.__dict__[name] = Parameter(value=rule.value(free))
+        self.check_components()
         return self
+
+    def _free_values(self) -> dict[str, float]:
+        return {n: float(getattr(self, n).value)
+                for n, rule in component_rules(self.line).items() if rule is None}
+
+    def check_components(self, where: str | None = None) -> None:
+        """Refuse a stored component the line contradicts, naming both.
+
+        The parameter table builds an exact component from the line and a tied
+        one from its source, as it builds ``b`` from ``a`` on a cubic cell, so
+        a stored value further off than a cell's may be
+        (:data:`~rietx.crystallography.symmetry.SYMMETRY_LENGTH_RTOL`, here in
+        reciprocal lattice units) would be dropped in silence.  Asked where the
+        vector is built and again by the table and the compile, because a value
+        can be edited in between.  ``where`` names the vector in the message.
+        """
+        from ..crystallography.symmetry import SYMMETRY_LENGTH_RTOL
+
+        free = self._free_values()
+        for name, rule in component_rules(self.line).items():
+            if rule is None:
+                continue
+            stored, target = float(getattr(self, name).value), rule.value(free)
+            if abs(stored - target) <= SYMMETRY_LENGTH_RTOL:
+                continue
+            head = f"{where or type(self).__name__}: the line {self.line} "
+            if rule.terms:
+                given = ", ".join(f"{n} = {free[n]:.10g}" for n, _ in rule.terms)
+                raise ValueError(
+                    f"{head}makes {name} = {rule}, which is {target:.10g} at {given}, "
+                    f"but {name} = {stored:.10g} is given. Set {name} to {target:.10g} "
+                    "or leave it out, or give it its own letter in the line")
+            raise ValueError(
+                f"{head}holds {name} at exactly {rule}, but {name} = {stored:.10g} is "
+                f"given. Leave {name} out, or put its value in the line: a fraction to "
+                "keep it exact, or a letter to refine it")
 
     def vector(self):
         """The line as a superspace :class:`~rietx.crystallography.superspace.
@@ -146,18 +285,34 @@ class ModulationVector(Base):
         return _line(self.line)
 
     def values(self) -> tuple[float, ...]:
-        """The λ values, one per free direction, in the form
-        :func:`~rietx.crystallography.satellites.satellite_rows` reads."""
-        return tuple(float(v.value) for v in self.lambdas)
+        """The value of each letter of the line, in its order: what
+        :func:`~rietx.crystallography.satellites.satellite_rows` takes as
+        ``lambdas``.  On ``"(1-γ,0,0)"`` with ``qx`` = 0.69 it is (0.31,)."""
+        self.check_components()
+        vec = self.vector()
+        free = self._free_values()
+        axes = [COMPONENTS.index(n) for n in free]
+        columns = [tuple(Fraction(f[c]) for f in vec.free) for c in axes]
+        moved = [free[COMPONENTS[c]] - float(vec.rational[c]) for c in axes]
+        out = []
+        for j in range(vec.dimension):
+            unit = [Fraction(int(i == j)) for i in range(vec.dimension)]
+            out.append(sum(float(a) * x for a, x in
+                           zip(_combination(unit, columns), moved, strict=True)))
+        return tuple(out)
 
     def q(self) -> np.ndarray:
-        """q at the stored values, (3,) float, in the conventional reciprocal
-        basis."""
-        line = self.vector()
-        out = np.array([float(c) for c in line.rational], dtype=np.float64)
-        for v, f in zip(self.values(), line.free, strict=True):
-            out = out + v * np.asarray(f, dtype=np.float64)
-        return out
+        """(qx, qy, qz) as the line and the free components give them, (3,)
+        float, in the conventional reciprocal basis."""
+        self.check_components()
+        free = self._free_values()
+        return np.array([free[n] if rule is None else rule.value(free)
+                         for n, rule in component_rules(self.line).items()],
+                        dtype=np.float64)
+
+
+def _listed(names: list[str]) -> str:
+    return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
 
 
 def _refuse_a_second(vectors) -> None:

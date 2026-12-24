@@ -81,7 +81,7 @@ from ..schemas.instrument import (
     Instrument,
     ProfileTOF,
 )
-from ..schemas.modulation import lambda_parameters
+from ..schemas.modulation import component_parameters
 from ..schemas.structure import (
     BANK_SIZE_UNITS,
     MOMENT_COMPONENTS,
@@ -1948,9 +1948,7 @@ class ParameterTable:
                 # than leaving c free (WP-1036, symmetry.CellConstraints).
                 self._collect_cell(f"{base}.cell", sg, phase.cell)
             self._add(f"{base}.scale", phase.scale)
-            # WP-2420: a modulation's λ, one per free direction of its line
-            for _j, path, p in lambda_parameters(base, phase):
-                self._add(path, p)
+            self._collect_modulation(base, phase)
             # **A declared extinction is refinable on both arms.**  It was
             # force-fixed on the time-of-flight arm until T-3, because
             # ``compile_tof_model`` refused a declared one; Sabine's variable x carries λ only as
@@ -2074,6 +2072,25 @@ class ParameterTable:
                 self._add(f"{prefix}.{name}", p, force_fixed=True)
             else:
                 self._add(f"{prefix}.{name}", p)
+
+    def _collect_modulation(self, base: str, phase) -> None:
+        """qx, qy and qz of a modulated phase, as its line gives them (WP-2420).
+
+        The shape of :meth:`_collect_cell`: a free component is an entry, a tied
+        one an affine tie to its sources (``qy`` = ``qx`` on ``(α,α,0)``, ``qy``
+        = 1/3 - ``qx`` on ``(α,1/3-α,0)``), and an exact one is locked at the
+        line's own fraction, never at the stored float.
+        """
+        for path, p, rule in component_parameters(base, phase):
+            if rule is None:
+                self._add(path, p)
+            elif rule.terms:
+                self._add(path, p, tie=AffineTie(
+                    terms=tuple((src, float(a)) for src, a in rule.terms),
+                    const=float(rule.const)))
+            else:
+                self._add(path, p.model_copy(update={"value": float(rule.const)}),
+                          force_fixed=True)
 
     def _collect_parent_cell(self, base: str, sg, phase) -> None:
         """The cell of a phase that states it through its parent (WP-1419).
@@ -6706,7 +6723,7 @@ class ParameterTable:
                 for j, p in enumerate(phase.parent_cell.strain):
                     put(p, f"{base}.parent_cell.strain.{j}")
             put(phase.scale, f"{base}.scale")
-            for _j, path, p in lambda_parameters(base, phase):
+            for path, p, _rule in component_parameters(base, phase):
                 put(p, path)
             if phase.extinction is not None:
                 put(phase.extinction, f"{base}.extinction")
