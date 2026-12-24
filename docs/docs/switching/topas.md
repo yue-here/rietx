@@ -162,10 +162,17 @@ print([row.path for row in joint.parameters() if row.path.endswith("vars.b")])
 
 `joint.fit(patterns, plan=plan)` then refines one `b` per pattern and keeps the boron coordinate where it started.
 
-Three things a TOPAS input does have no rietx spelling yet:
+A `penalty` is an `ExpressionRestraint` ([How to restrain a formula](../guides/restrain.md#restrain-a-formula)), in a single fit and in a joint one.
+TOPAS adds the equation to χ² as written, and rietx squares its row.
+So `penalty = ((a - 7.30)/0.002)^2;` becomes `expression="a"`, `target=7.30` and `sigma=0.002`, with `paths={"a": "phases.0.cell.a"}`.
+A one-sided `penalty = If(a > 3.6215, ((a - 3.6215)/0.000001)^2, 0);` becomes `expression="max(0, a - 3.6215)"` and `sigma=0.000001`, with the same `paths`.
+To limit one parameter, its own `max` is a hard limit and needs no `sigma` ([How to set limits on a parameter](../guides/limit.md#guide-limit)).
+Take the square out: a formula that keeps it is squared a second time, and no warning says so.
+TOPAS also scales its penalties against the data unless `pen_weight = 1;` fixes that, and rietx's `sigma` is never rescaled.
+
+Two things a TOPAS input does have no rietx spelling yet:
 
 - A command that holds, ties or sets a joint fit's parameters. `hold`, `tie` and `set_values` take a single refinement only. The `turn_off` stage above holds, and one formula variable read by several targets ties them.
-- A restraint or a `penalty` in a joint fit, which refuses soft restraints.
 - `fit_obj`, a term added to the calculated pattern.
 
 An equation over a reflection, such as `th2_offset` written in `Xo` or `lor_fwhm` written in `H` and `Th`, is a peak equation (next section).
@@ -241,7 +248,7 @@ rietx separates the instrument's width from the sample's.
 The instrument carries Caglioti U, V and W and the Lorentzian X and Y.
 Each phase carries its own size and strain terms, which add to the instrument's.
 Calibrate the instrument on a standard with its certified cell held, save it, and load it for each sample.
-The `lab_calibrate` and `lab_sample_refine` plans do the two halves.
+The `instrument_calibrate` and `sample_refine` plans do the two halves.
 [About parameters](../concepts/parameters.md#instrument-and-specimen) explains the split.
 
 TOPAS's `CS_L` and `Strain_L` macros state a size and a strain.
@@ -317,6 +324,9 @@ TOPAS_FEATURES_NOT_IMPORTED | refined.inp: this import is partial. The file stat
 
 A construct the reader cannot carry without misrepresenting the file is refused by name.
 A rigid body, `occ_merge`, a stacking-fault phase and a time-of-flight dataset are refused, because the numbers read back fine and the model would be wrong.
+An equation the reader cannot evaluate, such as one with an `If`, needs its value in the file.
+Run the file in TOPAS with `: 0` after the equation and read the output file, or write the value in place of the equation.
+A file that still holds the bare `: 0` is refused, naming the line and the equation ([Equations and `existing_prm`](../reference/foreign-files.md#equations-and-existing_prm)).
 [Names in other programs](../reference/foreign-names.md) maps each rietx parameter to its TOPAS name and gives the unit conversions.
 
 ### Porting an input that does not read

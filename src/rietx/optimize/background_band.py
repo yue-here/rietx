@@ -1,10 +1,11 @@
 """The esd of the fitted background curve at each channel (WP-2129, WP-2368).
 
-Two surfaces read it. The GUI's Background tab draws a band at a multiple of
-it (``gui.background``), and a Pawley fit records it on its result
-(:attr:`~rietx.schemas.results.RefinementResult.y_background_esd`). Both call
-:func:`background_esd`, and differ in one argument: which rows of the residual
-enter the normal matrix.
+Two surfaces read it. A Pawley fit records it on its result
+(:attr:`~rietx.schemas.results.RefinementResult.y_background_esd`), and the
+GUI's Background graph draws a band at a multiple of it (``gui.background``):
+the result's own on a fit with refined Pawley intensities, and on every other
+fit one computed there. Both computations call :func:`background_esd`, and
+differ in one argument: which rows of the residual enter the normal matrix.
 
 The esd is that of a derived quantity, the manual's ``est-derived`` over
 ``est-cov`` (McCusker et al., 1999, *J. Appl. Cryst.* **32**, 36, § 10: the
@@ -22,7 +23,7 @@ marginal over every other free column, Pawley intensities included.
 
 **Which rows.** ``data_rows_only=False`` keeps every row of J, the P-spline's
 penalty rows (Eilers & Marx, 1996, *Stat. Sci.* **11**, 89) and the Pawley
-restraint rows among them: the GUI's band, unchanged since WP-2129.
+restraint rows among them: the GUI's band on a fit without Pawley intensities.
 ``data_rows_only=True`` keeps the data rows alone. The penalty is a prior on
 smoothness and not a measurement, and kept it hides a fallen P-spline: 3.6 %
 on a curve 85 % low (WP-2368 § Part A). The data-only number is the spread the

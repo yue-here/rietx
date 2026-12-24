@@ -806,7 +806,7 @@ def test_layer1_reports_the_width_direction_before_anyone_models_it():
     assert strain.n_patterns == 4               # P-3m1
     assert strain.broadest_hkl[:2] == (0, 0)    # 00l is the injected direction
     assert abs(strain.narrowest_hkl[2]) <= 1    # a low-l one, which is untouched
-    assert strain.separable
+    assert strain.gram_condition < 100
     # the reported ratio must be the truth's ratio *at the pair it named* —
     # a diagnostic that names the right directions and mis-sizes the contrast
     # is still a wrong answer

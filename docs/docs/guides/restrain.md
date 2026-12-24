@@ -38,6 +38,16 @@ In fluorapatite atom 2 is P3 and atoms 4 to 6 are the oxygens O5, O6 and O7.
 Each restraint adds one residual, √weight × (computed − target) / sigma, beside the residuals of the pattern {eq}`par-restraint`.
 The optional `weight` multiplies that residual and defaults to 1.
 
+Give the uncertainty of the outside knowledge.
+The fit weighs `sigma` against the pattern's counting errors alone.
+Afterwards it multiplies every esd by √χ² and by `Statistics.esd_inflation`, on restrained parameters too.
+Where the product of those two is near 1, nothing more is needed.
+Where it is well above 1, the pattern counts for more than its quoted esds say.
+Take the product from a fit without the restraint and divide `sigma` by it.
+On a simulated rutile pattern the product was 1.18, the pattern alone gave the cell volume an esd of 0.0034 Å³, and a second measurement gave 0.0020 Å³.
+The two combine to 0.0017 Å³.
+The divided `sigma` reproduced that esd, and the plain one gave 0.0019 Å³.
+
 The restraint residuals enter the covariance, so they shrink the esds of the parameters they touch.
 They are left out of Rwp, the Durbin-Watson statistic and the Bérar-Lelann esd correction, because they are not measurements of the pattern.
 
@@ -58,12 +68,12 @@ bond [2, 4] 1.552 +1.2
 bond [2, 5] 1.573 +3.3
 bond [2, 6] 1.526 -1.4
 angle [4, 2, 5] 110.834 +1.4
-['fluorapatite P3', 'fluorapatite O6'] The bond restraint deviates +3.3σ from its target (1.573 vs 1.54).
 ```
 
-`RefinementResult.restraints` holds one row per restraint, with the computed value and its deviation from the target in units of sigma.
-The P3–O6 bond ends 3.3 sigma from its target, and the fit reports [`RESTRAINT_TENSION`](../reference/diagnostics-refinement.md#restraint_tension).
-The diagnostic's `where` names the two atoms.
+`RefinementResult.restraints.rows` holds one row per restraint, with the computed value and its deviation from the target in units of sigma.
+`RefinementResult.restraints` is `None` when the fit declared no restraint.
+The P3–O6 bond ends 3.3 sigma from its target, and its row is where that shows.
+Whether a deviation that size is a restraint fighting the data is your call: the row carries the number, and no diagnostic restates it.
 
 Here the pattern's 5 751 points outweigh four restraints.
 The script refits with every sigma a thousand times larger, so the restraints pull on nothing, and each bond moves by at most 0.0011 Å:
@@ -161,10 +171,81 @@ Read the row in the report like any other restraint, as kind `linear` keyed `res
 Two cases need care:
 
 - Where the data cannot measure the partition at all, a wrong ratio is never in tension, because nothing in the pattern disagrees with it.
-  `RESTRAINT_TENSION` can only fire where the data measure the partition themselves.
+  The row's `deviation_over_sigma` can only grow where the data measure the partition themselves.
 - The row reads each phase's occupancies once, when it is built.
   A stage that refines one of those occupancies reports `LINEAR_RESTRAINT_STALE`.
   Rebuild the row from the refined occupancies, or hold them while the row is on.
+
+(guide-restrain-formula)=
+## Restrain a formula
+
+An `ExpressionRestraint` holds the value of a formula near a target.
+Other programs call one a penalty.
+It goes in `Structure.restraints` beside the sums, and its row is √weight × (formula − target) / sigma {eq}`par-expression-restraint`.
+This one holds the volume of a tetragonal cell near 62.460 Å³, a value from another measurement with an uncertainty of 0.002 Å³:
+
+```python
+import rietx as rx
+
+volume = rx.ExpressionRestraint(
+    expression="a*a*c",
+    paths={"a": "phases.0.cell.a", "c": "phases.0.cell.c"},
+    target=62.460, sigma=0.002)
+```
+
+Set `structure.restraints = [volume]` before the fit.
+On the simulated rutile pattern of [Choose sigma](#choose-sigma), the pattern alone gave a volume of 62.4529(34) Å³.
+With this restraint the fit gave 62.4576(19) Å³.
+
+| Field | What it holds |
+|---|---|
+| `ExpressionRestraint.expression` | the formula, in the grammar of [Expressions](../reference/expressions.md), with angles in radians |
+| `ExpressionRestraint.paths` | each name in the formula, mapped to the parameter it reads; a name left out is a variable declared with `add_variable` |
+| `ExpressionRestraint.target` | the formula's target, 0 by default |
+| `ExpressionRestraint.sigma` | the uncertainty claimed for the formula's value, in its unit |
+| `ExpressionRestraint.weight` | multiplies the row, 1 by default |
+| `ExpressionRestraint.label` | a name for the row; nothing reads it |
+
+The row is squared in the fit, like every restraint here.
+TOPAS's `penalty` adds its equation to χ² as written, so a TOPAS penalty already holds the square.
+Take the square out, and give what it divided by as `sigma`.
+
+A fit refuses the row before its first stage in three cases, naming the row and what to change:
+
+- A name is neither a key of `paths` nor a declared variable.
+- A path is no parameter of the model.
+- The formula or its slope is not finite at the starting values, such as the logarithm of a negative number.
+
+A row whose every parameter the model fixes, such as a cubic cell's α, gives a warning and stays.
+No fit can change it, so it pulls nothing.
+
+Avoid a formula whose slope is infinite where the fit will end, such as `sqrt(max(0, x))`: the fit stops there as `diverged`.
+Read the row in the report as kind `expression`, keyed by its place in the list, such as `restraints.0`.
+
+### Put a limit on a quantity
+
+To limit one parameter, set its own `min` and `max` ([How to set limits on a parameter](limit.md#guide-limit)).
+In a joint fit where an equation sets the parameter, see [Limit a parameter that an equation sets](limit.md#guide-limit-equation).
+Use a restraint for what no bound can state.
+That is a product of parameters, such as the volume of a cell that is not cubic, or a limit that has an uncertainty of its own.
+
+A hinge such as `max(0, a*a*c - 62.460)` is zero under the limit and pulls back above it.
+It is a soft limit, and `sigma` sets how far past it the value ends.
+Compare `sigma` with the esd the quantity has in a fit without the restraint.
+At a tenth of that esd, about 1 % of the excess over the limit is left.
+At several times that esd, almost all of it is left.
+
+On a simulated ramp the data put a lattice parameter at 3.6250 Å with an esd of 0.000008 Å, over a limit of 3.6215 Å:
+
+| `sigma` (Å) | Value at the answer (Å) | `computed` (Å) | `deviation_over_sigma` |
+|---|---|---|---|
+| 0.00005 | 3.62494 | 0.00344 | 69 |
+| 0.00001 | 3.62337 | 0.00187 | 187 |
+| 0.000001 | 3.62151 | 0.00001 | 10 |
+
+All three fits converge.
+Read `RestraintRow.computed`, the distance past the limit, to see whether the limit held.
+In a joint fit read it for each pattern, in `RefinementResult.patterns[k].restraints.rows`, since `RefinementResult.restraints` shows pattern 0 only.
 
 ## Make the restraints stiff early and relax them later
 

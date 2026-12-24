@@ -320,8 +320,8 @@ def _diacetylene_plan() -> RefinementPlan:
         Stage("profile", b + ["phases.*.cell.*", "instrument.zero_shift", *_PROFILE],
               max_iter=200),
         Stage("body", late, max_iter=200),
-        # answers FROZEN_COMPILE_STALE (1.3 % on the stage before): the
-        # windows recompiled at the answer
+        # the windows recompiled at the answer: the stage before ends 1.3 %
+        # in χ² from a compile at its own values
         Stage("final", late, max_iter=200)], intermediate_ftol=1e-6)
 
 

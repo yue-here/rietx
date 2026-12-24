@@ -620,6 +620,14 @@ def _k_scan_text(text: str) -> str:
     return _without_comments(_without_text_fields(text))
 
 
+#: A line's indent under ``(?m)``, for a tag that must be the first thing on
+#: its line.  ``^\s*`` finds the same tags and crosses line ends, so on a run of
+#: blank lines, which is what :func:`_without_text_fields` leaves of a field, it
+#: rescans the rest of the run from each line: quadratic in the field's length
+#: (WP-2006).
+_INDENT = r"^[^\S\n]*"
+
+
 def _without_text_fields(text: str) -> str:
     """``text`` with the content of every semicolon-delimited text field blanked.
 
@@ -906,7 +914,7 @@ def refuse_modulation(block, text: str, path: str) -> None:
     plain = _without_text_fields(text)
     found = [(tag, what) for tag, what in REFUSED_TAGS
              if tag not in _SUPERSPACE_GROUP_PREFIXES
-             and re.search(rf"(?mi)^\s*{re.escape(tag)}[._]", plain)]
+             and re.search(rf"(?mi){_INDENT}{re.escape(tag)}[._]", plain)]
     superspace = _on_a_decodable_block(
         lambda b: _stated_tags(b, lambda t: t.lower().startswith(
             tuple(f"{p}{c}" for p in _SUPERSPACE_GROUP_PREFIXES
@@ -1095,10 +1103,11 @@ def refuse_draft_tags(text: str, path: str) -> None:
     written wholly in these tags has none under the dictionary's names and was
     refused as "no atom sites found", which names the wrong cause.
     """
+    plain = _without_text_fields(text)
     found = sorted({match.group(1) for tag, _what in DRAFT_TAGS
                     for match in re.finditer(
-                        rf"(?mi)^\s*({re.escape(tag)}[A-Za-z0-9_.\-]*)",
-                        _without_text_fields(text))})
+                        rf"(?mi){_INDENT}({re.escape(tag)}[A-Za-z0-9_.\-]*)",
+                        plain)})
     if not found:
         return
     families = "; ".join(f"{tag}* ({what})" for tag, what in DRAFT_TAGS

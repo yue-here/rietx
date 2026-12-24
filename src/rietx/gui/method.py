@@ -29,7 +29,12 @@ from ..schemas.common import Mode, phase_modes
 from ..schemas.history import HistoryNode
 from ..schemas.plan import PlanSpec
 from ..schemas.project import ProjectDoc
-from ..schemas.structure import Phase, Structure, is_scaffold_phase
+from ..schemas.structure import (
+    Structure,
+    fitted_without_atoms,
+    is_scaffold_phase,
+    needs_atoms,
+)
 from ..strategy.staged import PLAN_INFO, resolve_plan
 
 #: The two ways the switch offers, as the route spells them.
@@ -89,21 +94,14 @@ def changed(before: Structure, mode_before: str, after: Structure,
             if ph.name in then and then[ph.name] != m}
 
 
-def needs_atoms(phase: Phase) -> bool:
-    """Whether ``phase`` is a cell with no structure behind it.  One holding
-    extracted intensities carries the same placeholder atom and needs none."""
-    return phase.intensities != "extracted" and is_scaffold_phase(phase)
-
-
 def conflict(structure: Structure, mode: str) -> str | None:
     """Why this model cannot be fitted under ``mode``, or ``None``.
 
-    ``phase_modes`` refuses the same pairs at the fit, in the python API's
-    words, and knows nothing of the placeholder.
+    ``phase_modes`` and ``refine._refuse_without_atoms`` refuse the same pairs
+    at the fit, in the python API's words.
     """
     if mode == "rietveld":
-        bare = [ph.name for ph, m in zip(structure.phases, phase_modes(
-            structure, "rietveld")) if m == "rietveld" and needs_atoms(ph)]
+        bare = fitted_without_atoms(structure, "rietveld")
         if bare:
             return (f"{_named(bare)} a cell and no atoms, and cannot be refined in "
                     "rietveld mode; add the atoms from a CIF, or fit by Pawley")

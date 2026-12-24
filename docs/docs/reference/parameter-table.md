@@ -219,7 +219,7 @@ It returns a `DistortionBlockTests`, with one `DistortionBlockTest` per item in 
 |---|---|
 | `DistortionBlockTest.phase`, `DistortionBlockTest.held` | the held blocks |
 | `DistortionBlockTest.m` | the number of free amplitudes held |
-| `DistortionBlockTest.delta_bic` | ΔBIC at N/f², f the restricted fit's, charged at `m`, the solver's count; positive favours the blocks |
+| `DistortionBlockTest.delta_bic` | ΔBIC at N/f², f the restricted fit's, charged at `m`, the solver's count; positive favours the blocks, and `None` where either χ² is not positive |
 | `DistortionBlockTest.lambda_`, `DistortionBlockTest.lambda_p` | Λ = Δχ²/(χ²<sub>red</sub>·f²) with the full fit's χ²<sub>red</sub> and f, and its upper-tail p against χ²<sub>m</sub> |
 | `DistortionBlockTest.chi2_restricted`, `DistortionBlockTest.chi2_full` | the χ² of each fit, not reduced |
 | `DistortionBlockTest.esd_inflation_restricted`, `DistortionBlockTest.esd_inflation_full`, `DistortionBlockTest.chi2_red_full`, `DistortionBlockTest.n_points` | the numbers the two statistics were computed from |
@@ -280,7 +280,7 @@ Its `stabiliser` gives the operations that leave given amplitudes unchanged, the
 
 A restraint adds a row to the residual and leaves the table as it is.
 It is an observation with an uncertainty, a distance, an angle or a value known from chemistry, and the parameters it touches stay free.
-Restraints are declared on `Phase.restraints`, and [How to restrain a bond length or an angle](../guides/restrain.md) gives the procedure.
+They go on `Phase.restraints`, or on `Structure.restraints` for a sum or a formula ([How to restrain](../guides/restrain.md)).
 
 | Field | `BondRestraint` | `AngleRestraint` | `ValueRestraint` |
 |---|---|---|---|
@@ -290,9 +290,9 @@ Restraints are declared on `Phase.restraints`, and [How to restrain a bond lengt
 | a multiplier on the row | `BondRestraint.weight`, 1 by default | `AngleRestraint.weight`, 1 by default | `ValueRestraint.weight`, 1 by default |
 | the symmetry image | `BondRestraint.op_index`, `BondRestraint.translation` | `AngleRestraint.op_index_i`, `AngleRestraint.translation_i`, `AngleRestraint.op_index_k`, `AngleRestraint.translation_k` | none |
 
-An atom field is a position in `Phase.atoms`, counted from 0, as in the names.
+An atom field is a position in `Phase.atoms`, counted from 0.
 Each restraint adds one row, √weight·(computed − target)/σ, after the data rows {eq}`par-restraint`.
-`sigma` sets how hard the restraint pulls, and `weight` multiplies the row on top of it.
+`sigma` sets how hard the restraint pulls, and `weight` multiplies the row.
 `Stage.restraint_weight_scale` multiplies every row for one stage {eq}`par-restraint-weight`.
 
 The rows enter the covariance, so they tighten the esds of the parameters they touch.
@@ -356,7 +356,7 @@ A runaway in the final stage leaves the cell at its start values and withholds i
 The sample strain and size widths get the other two default bounds, armed only on a term that has already reached them.
 A strain width is held to the width the fitted 2θ range can express, and a size width to the same width read through 1/cos θ ({ref}`the strain bound <sec-strain-cap>`, {ref}`the size bound <sec-size-cap>`).
 No default bound limits the crystallite size itself.
-`SIZE_UNUSUALLY_SMALL` speaks below its threshold and bounds nothing.
+`RefinementResult.microstructure` gives the size a width implies.
 
 ## Editing the table
 
@@ -447,7 +447,7 @@ So is a parameter tied only to fixed ones: a cubic `b` leaves with a fixed `a`, 
 | `RefinedParameter.vary` | `False` on the tied rows, which is how to spot them |
 | `RefinedParameter.at_bound` | `True`, `False`, or `None` where the row was not tested |
 | `RefinedParameter.equations` | the parametric declarations that set the row ([Parametric refinement](parametric.md)), empty where none did, and `None` on a row from before 1.10 |
-| `RefinedParameter.interval` | the profile interval ([Profile interval](#profile-interval)) of a moment angle the fit left out of its covariance at a direction the symmetry fixes ([Magnetic refinement](magnetic.md#an-angle-at-a-symmetry-direction)), and `None` on every other row |
+| `RefinedParameter.interval` | the profile interval ([Profile interval](#profile-interval)) of a moment's modulus beside an angle the fit left out of its covariance, or of an angle a free flat rotation stopped ([Magnetic refinement](magnetic.md#an-angle-at-a-symmetry-direction)), and `None` on every other row |
 
 A parameter the data said nothing about reports no esd rather than a small one.
 A free parameter can end in a direction the residual does not move at all, such as the centre of a declared peak whose area refined to zero, and there is no variance to report for it.

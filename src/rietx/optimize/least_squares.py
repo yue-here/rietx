@@ -439,6 +439,27 @@ class LSQOutcome:
     #: :func:`run_least_squares` alone; ``refine`` copies the answer stage's
     #: onto ``RefinementResult.y_background_esd``.
     background_esd: np.ndarray | None = None
+    #: the box this solve held, ``(lo, hi)`` over the **table columns only**
+    #: (indexes like :attr:`theta`), as :meth:`~rietx.params.vector.
+    #: ParameterTable.bounds` gave it when the solve started.  Three of that
+    #: box's limits are anchored at a value (the default cell window, the
+    #: strain and size caps), and committing the answer moves the value, so
+    #: asked again afterwards the table answers for a box centred on the
+    #: answer rather than the one the solver stopped on: a window that bound
+    #: four stages in a row read ``at_bound`` False with no ``BOUND_HIT``
+    #: (WP-2018 C3a, Q13).  ``staged.solved_bounds`` reads it.  A column a
+    #: chart change moved after the solve (:func:`rechart_outcome`) carries
+    #: ``nan`` there, read as "not recorded", since the solve's limit is in
+    #: the old chart.  ``None`` where no solve ran: the zero-parameter
+    #: return and a stop on a non-finite model.
+    bounds: tuple[np.ndarray, np.ndarray] | None = None
+    #: the inequality rows that hold the answer (WP-2018 Q4), by block label:
+    #: a boolean mask over the **table columns** (indexes like :attr:`theta`)
+    #: of the columns those rows reach, :attr:`.lm.LMOutcome.active_rows`
+    #: cut to the table.  ``{}`` where no row holds it; ``None`` where that
+    #: was not measured: under TRF, which has no rows, and where the
+    #: multiplier solve did not finish.  ``staged.row_findings`` reads it.
+    active_rows: dict[str, np.ndarray] | None = None
 
 
 @dataclass(frozen=True)
@@ -589,12 +610,13 @@ def rechart_outcome(outcome: LSQOutcome, theta: np.ndarray,
     s = np.asarray(signs, dtype=np.float64)
     tests = _rechart_stationary(outcome, theta,
                                 np.diag(s) if s.ndim == 2 else s, free_paths)
+    box = _rechart_bounds(outcome, theta, s)
     if s.ndim == 2:
         # a discarded direction mixes under T, so the guard re-reads the
         # new Jacobian; the esds it marked stay absent (the block rule above)
         return replace(_rechart_matrix(outcome, theta, s),
                        moment_angle_tests=tests, discarded=None,
-                       discarded_subspace=None)
+                       discarded_subspace=None, bounds=box)
 
     def padded(n: int) -> np.ndarray:
         # a Pawley block rides after the table columns and never moves
@@ -619,7 +641,38 @@ def rechart_outcome(outcome: LSQOutcome, theta: np.ndarray,
         subspace = subspace.signed(padded(len(subspace.stderr)))
     return replace(outcome, theta=np.asarray(theta, dtype=np.float64), jac=jac,
                    correlation=corr, residual_cosine=cosine,
-                   moment_angle_tests=tests, discarded_subspace=subspace)
+                   moment_angle_tests=tests, discarded_subspace=subspace,
+                   bounds=box)
+
+
+def _rechart_bounds(outcome: LSQOutcome, theta: np.ndarray, s: np.ndarray
+                    ) -> tuple[np.ndarray, np.ndarray] | None:
+    """:attr:`LSQOutcome.bounds` for the committed chart: ``nan`` on every
+    column the chart change moved, kept bit for bit on the rest.
+
+    A column moved when its sign flipped, when T mixes it with another
+    (``s`` a matrix whose column is not the unit vector), or when the commit
+    changed its number (a torsion's translation, an angle the principal chart
+    rewrote) by more than 1e-9 of its size, which a commit's own round trip
+    through the column's value scale stays far under.  A limit the solve held there is in the chart it left, which no later
+    reader can test the committed value against.
+    """
+    if outcome.bounds is None:
+        return None
+    lo, hi = (np.array(b, dtype=np.float64) for b in outcome.bounds)
+    new = np.asarray(theta, dtype=np.float64)
+    old = np.asarray(outcome.theta, dtype=np.float64)
+    if len(lo) != len(new) or len(old) != len(new):
+        return None
+    if s.ndim == 2:
+        unit = np.eye(len(new))
+        moved = ~np.all(s == unit, axis=0) | ~np.all(s == unit, axis=1)
+    else:
+        moved = s != 1.0
+    moved |= np.abs(new - old) > 1e-9 * np.maximum(1.0, np.abs(old))
+    lo[moved] = np.nan
+    hi[moved] = np.nan
+    return lo, hi
 
 
 def _rechart_stationary(outcome: LSQOutcome, theta: np.ndarray,
@@ -4161,6 +4214,19 @@ def lorentzian_width_inequalities(model: CompiledModel, table: ParameterTable,
     return out
 
 
+def model_inequalities(model: CompiledModel, table: ParameterTable,
+                       x0: np.ndarray) -> list["lm_mod.LinearInequality"]:
+    """The LM rows the model itself puts on a combination of columns: the strain
+    cone, the texture's positivity and the width floors.  A tied entry's own
+    bounds are :func:`tied_bound_inequalities`'."""
+    return (strain_cone_inequalities(model, table, x0)
+            + texture_positivity_inequalities(model, table, x0)
+            + gaussian_width_inequalities(model, table, x0)
+            + lorentzian_width_inequalities(model, table, x0)
+            + tof_gamma_inequalities(model, table, x0)
+            + tof_sigma_sq_inequalities(model, table, x0))
+
+
 def _joint_width_inequalities(models: list[CompiledModel], mtable, x0: np.ndarray
                               ) -> list["lm_mod.LinearInequality"]:
     """The single fit's Γ_G² and Γ_L rows, asked of each pattern and laid on
@@ -4379,6 +4445,62 @@ def _free_values(table, theta: np.ndarray) -> list[float]:
     return table.free_values(theta)
 
 
+def _wants_preview(events) -> bool:
+    """Did the caller's stream ask for a preview on accepted ``eval`` events?
+
+    An attribute of the stream, never a ``fit`` argument (WP-1949): the
+    stream is what reaches the solver through every entry point, and it is
+    the one object that knows whether a callback is there to receive one.
+    """
+    return events is not None and bool(getattr(events, "preview", False))
+
+
+def _refuse_joint_preview(events) -> None:
+    """A joint fit refuses a preview rather than skipping it, so a viewer
+    waiting on one is told why none comes: its data rows are several
+    histograms', and no one grid draws them (WP-1949)."""
+    if _wants_preview(events):
+        raise ValueError(
+            "EventStream(preview=True) is not supported on a joint fit: its "
+            "residual stacks several histograms, and no one grid draws them. "
+            "Pass a stream without preview=True.")
+
+
+def _preview_builder(model: CompiledModel, table: ParameterTable):
+    """A function of (θ, r) returning one accepted ``eval``'s preview (WP-1949).
+
+    ``y_calc`` is read off the residual the driver already measured: the data
+    block leads the row layout (``model.rows``) and is ``(y_obs − y_calc)/σ``,
+    so ``y_obs − r·σ`` is the curve without a second evaluation.  ``values``
+    is every *moving* path, a decode of θ that holds the tied coordinates and
+    the cell as absolute values, so a viewer draws the atoms with no reset.
+    The grid and the path list are taken once, here, since both are frozen for
+    the stage.  The grid's key is the abscissa's own name, ``two_theta`` in
+    degrees or ``tof`` in µs on a time-of-flight bank, as a
+    ``RefinementResult`` names it.  In Le Bail mode the curve is the one the solve minimises, at
+    the intensities extracted before it (``_lebail_snapshot``); ``predict()``
+    reads the ones re-extracted after it, so the two differ by that update
+    (2.6e-4 of the maximum on the synthetic fixture, against 4.4e-6 in
+    Rietveld and 5e-20 in Pawley mode).
+    """
+    data_rows = row_layout.block(model, "data")
+    sigma = model.sigma
+    y_obs = model.y_obs
+    axis = "tof" if is_tof_model(model) else "two_theta"
+    grid = model.grid.view()
+    grid.flags.writeable = False
+    moving = table.moving_paths
+    n_table = len(table.free_paths)
+
+    def build(theta: np.ndarray, r: np.ndarray) -> dict:
+        decoded = table.decode(np.asarray(theta[:n_table], dtype=np.float64))
+        y_calc = y_obs - np.asarray(r[data_rows.start:data_rows.stop]) * sigma
+        return {axis: grid, "y_calc": y_calc,
+                "values": {p: decoded[p] for p in moving}}
+
+    return build
+
+
 def _cancel_check(cancel, stage: str):
     """A function raising :class:`RefinementCancelled` once ``cancel`` is set.
 
@@ -4412,14 +4534,17 @@ def _cancellable(residual, cancel, stage: str):
     return checked
 
 
-def _tracked(residual, tracker: _StepTracker, events, stage: str, table):
+def _tracked(residual, tracker: _StepTracker, events, stage: str, table,
+             preview=None):
     """``residual`` as the TRF path's accepted-point hook.
 
     Two jobs in a fixed order per call: emit the ``eval`` event measured
     against the incumbent, then let ``tracker`` accept.  ``table`` is what
-    :func:`_free_values` reads the event's ``values`` off.  One wrapper for
-    :func:`run_least_squares` and :func:`run_multi_least_squares`, and
-    ``__wrapped__`` lets ``inspect.unwrap`` reach the guard underneath.
+    :func:`_free_values` reads the event's ``values`` off.  ``preview`` is a
+    :func:`_preview_builder`, called on accepted evaluations only, or ``None``
+    (WP-1949).  One wrapper for :func:`run_least_squares` and
+    :func:`run_multi_least_squares`, and ``__wrapped__`` lets
+    ``inspect.unwrap`` reach the guard underneath.
     """
     counter = {"n": 0}
 
@@ -4428,13 +4553,17 @@ def _tracked(residual, tracker: _StepTracker, events, stage: str, table):
         cost = 0.5 * float(r @ r)
         if events is not None:
             counter["n"] += 1
+            accepted = bool(cost < tracker.best_cost)
             data = {"stage": stage, "n_eval": counter["n"], "cost": cost,
-                    "accepted": bool(cost < tracker.best_cost)}
+                    "accepted": accepted}
             if tracker.best is not None:
                 data["step_norm"] = float(np.linalg.norm(
                     np.asarray(theta, dtype=np.float64) - tracker.best))
             data["values"] = _free_values(table, theta)
-            events.emit("eval", **data)
+            if preview is not None and accepted:
+                events.emit("eval", preview=preview(theta, r), **data)
+            else:
+                events.emit("eval", **data)
         tracker.accept(theta, cost)
         return r
 
@@ -4444,7 +4573,7 @@ def _tracked(residual, tracker: _StepTracker, events, stage: str, table):
 
 def _lm_outcome(residual, jacobian, x0, lo, hi, *, max_nfev, ftol,
                 inequalities, events, stage: str, track=None, table=None,
-                normal_equations=None, cancel=None, shift_tol=None):
+                normal_equations=None, cancel=None, preview=None, shift_tol=None):
     """Run the bounded-LM driver, adapted to the scipy result shape.
 
     The two drivers are kept interchangeable at exactly this point: everything
@@ -4463,8 +4592,9 @@ def _lm_outcome(residual, jacobian, x0, lo, hi, *, max_nfev, ftol,
     derivative information, like scipy's finite-difference Jacobian calls, so
     they emit nothing and ``nfev`` leaves them out (WP-1953).
     ``normal_equations`` is the driver's own (:func:`.lm.minimize`), and
-    ``cancel`` is also read inside each step's bounded solve.  ``shift_tol``
-    is the driver's shift test (WP-2317), ``None`` for none.
+    ``cancel`` is also read inside each step's bounded solve.  ``preview`` is
+    :func:`_tracked`'s, fed the residual the driver hands ``on_trial``.
+    ``shift_tol`` is the driver's shift test (WP-2317), ``None`` for none.
     """
     from . import lm as lm_mod
 
@@ -4474,13 +4604,16 @@ def _lm_outcome(residual, jacobian, x0, lo, hi, *, max_nfev, ftol,
         track.accept(theta, cost)
 
     def trial_cb(theta: np.ndarray, cost: float, accepted: bool,
-                 lam: float, step_norm: float) -> None:
+                 lam: float, step_norm: float, r: np.ndarray) -> None:
         counter["n"] += 1
         data = {"stage": stage, "n_eval": counter["n"], "cost": cost,
                 "accepted": accepted, "step_norm": step_norm, "lam": lam}
         if table is not None:
             data["values"] = _free_values(table, theta)
-        events.emit("eval", **data)
+        if preview is not None and accepted:
+            events.emit("eval", preview=preview(theta, r), **data)
+        else:
+            events.emit("eval", **data)
 
     return lm_mod.minimize(residual, jacobian, x0, lo=lo, hi=hi,
                            max_nfev=max_nfev, ftol=ftol,
@@ -4699,17 +4832,15 @@ def _longest_line_wavelength(model: CompiledModel) -> float | None:
     """The source's **longest** emission line (Å), or ``None`` if it has none.
 
     The one selector every reading of a size coefficient as a crystallite goes
-    through: the ``SIZE_UNUSUALLY_SMALL`` flag in
-    :func:`rietx.refine._size_flag_diagnostics`, the microstructure block and
-    the joint fit's size sharing, which import it rather than repeating these
-    two lines.  **Longest** because the Scherrer size is per wavelength and a
+    through: the microstructure block and the joint fit's size sharing, which
+    import it rather than repeating these two lines.  **Longest** because the Scherrer size is per wavelength and a
     longer λ implies a *larger* crystallite for the same coefficient: the most
     permissive attribution, and therefore the one that can never trip a
     genuine fit on account of a Kα2 offset.
 
     ``None`` is "this source states no wavelength", a fact about the model.
-    What to do about it is each caller's: the flag has nothing to read a size
-    with, so it returns no diagnostic.  The solver's size bound
+    What to do about it is each caller's: the microstructure block reads its
+    strains and leaves its sizes ``None``.  The solver's size bound
     (:func:`~rietx.params.vector.size_cap`) needs no wavelength since the 2 nm
     floor went (WP-2002), so it does not call this.
     """
@@ -4910,7 +5041,7 @@ def _check_magnetic_width_compiled(model: CompiledModel,
 def _drive_single(model: CompiledModel, table: ParameterTable, residual, jacobian,
                   x0: np.ndarray, lo: np.ndarray, hi: np.ndarray, *, n_table: int,
                   n_aux: int, max_nfev: int, ftol: float, events, stage: str,
-                  tracker, backend: str, solver: str, cancel=None,
+                  tracker, backend: str, solver: str, cancel=None, preview=None,
                   shift_tol: float | None = None):
     """One driver run of :func:`run_least_squares`, either driver's result
     shape; a function of its own so that one ``try`` covers both drivers
@@ -4921,12 +5052,7 @@ def _drive_single(model: CompiledModel, table: ParameterTable, residual, jacobia
         # *starting* point, because feasibility is maintained rather than
         # restored (see the builders)
         ineqs = _pad_inequalities(
-            strain_cone_inequalities(model, table, x0[:n_table])
-            + texture_positivity_inequalities(model, table, x0[:n_table])
-            + gaussian_width_inequalities(model, table, x0[:n_table])
-            + lorentzian_width_inequalities(model, table, x0[:n_table])
-            + tof_gamma_inequalities(model, table, x0[:n_table])
-            + tof_sigma_sq_inequalities(model, table, x0[:n_table])
+            model_inequalities(model, table, x0[:n_table])
             + tied_bound_inequalities(table, x0[:n_table], lo[:n_table],
                                       hi[:n_table]), n_aux)
         from . import lm as lm_mod
@@ -4943,7 +5069,7 @@ def _drive_single(model: CompiledModel, table: ParameterTable, residual, jacobia
                           ftol=ftol, inequalities=ineqs, events=events, stage=stage,
                           track=tracker, table=table,
                           normal_equations=normal_equations, cancel=cancel,
-                          shift_tol=shift_tol)
+                          preview=preview, shift_tol=shift_tol)
     else:
         with lapack.scipy_trf():
             res = least_squares(residual, x0, jac=jacobian, bounds=(lo, hi), method="trf",
@@ -5013,6 +5139,10 @@ def run_least_squares(model: CompiledModel, table: ParameterTable,
     # check, so a stop requested during the test is honoured like any other
     probe = residual
     tracker = _StepTracker()
+    # what an accepted ``eval`` carries when the caller's stream asked for it
+    # (WP-1949); ``None`` leaves both drivers' emission exactly as it was
+    preview = (_preview_builder(model, table) if _wants_preview(events)
+               else None)
     if solver == "trf":
         # One wrapper, two jobs in a fixed order per call: emit the eval event
         # *measured against the incumbent*, then let the tracker accept.  scipy
@@ -5024,7 +5154,8 @@ def run_least_squares(model: CompiledModel, table: ParameterTable,
         # exceeds the radius, and rejections shrink it (WP-1113).  The LM
         # driver reports its trials through a real callback instead
         # (``_lm_outcome``), so it does not wrap the residual.
-        residual = _tracked(residual, tracker, events, stage, table)
+        residual = _tracked(residual, tracker, events, stage, table,
+                            preview=preview)
     n_table = len(table.free_paths)
     x0 = table.x0()
     lo, hi = table.bounds()
@@ -5068,7 +5199,7 @@ def run_least_squares(model: CompiledModel, table: ParameterTable,
                             n_table=n_table, n_aux=n_aux, max_nfev=max_nfev,
                             ftol=ftol, events=events, stage=stage,
                             tracker=tracker, backend=backend, solver=solver,
-                            cancel=cancel, shift_tol=shift_tol)
+                            cancel=cancel, preview=preview, shift_tol=shift_tol)
     except _NonFiniteJacobian as stop:
         return stopped("jacobian", stop.columns)
     if solver == "lm":
@@ -5082,56 +5213,11 @@ def run_least_squares(model: CompiledModel, table: ParameterTable,
     # esds from the *full* augmented covariance (table ↔ intensity correlation
     # feeds the table esds too), then split: table columns stay in the outcome,
     # the intensity tail lands on the model's Pawley block.
-    stderr = corr = stderr_full = discards = subspace = face_ratios = None
-    covariance_error = esd_inflation = None
-    moment_angle_tests = None
+    unc = Uncertainties()
     if compute_uncertainties and res.jac is not None and len(res.fun) > len(res.x):
-        # a moment angle at a direction the pattern is even about leaves the
-        # covariance, and only the covariance (WP-1929)
-        moment_angle_tests, stationary = stationary_angle_test(
-            probe, res.x, res.jac, model.n_points, table.free_paths,
-            _column_entries([table], [np.arange(n_table)], len(res.x)),
-            len(res.x), angle_block=_analytic_angle_block(model, table))
-        if stationary:
-            # the test's own flat-rotation guard (#1576 Q6): a record only,
-            # read here because only here are the table and its free columns
-            # the ones the test ran on.  Imported late: refine imports this
-            # module, and the guard is the flat-moment hold's own probe.
-            from ..refine import _flat_rotation_checks
-            moment_angle_tests = _flat_rotation_checks(
-                model, table, res.x, moment_angle_tests)
-        (stderr_full, corr_full, esd_inflation, covariance_error,
-         discards, subspace) = _guarded_covariance(
-            _without_columns(res.jac, stationary), res.fun, len(res.x),
-            n_data=model.n_points)
-        if stderr_full is not None:
-            # an S esd the tangent's floor sets is absent, marked as a
-            # discarded column's is (ruled 2026-12-02, WP-2317 R11)
-            face_ratios = _face_esd_ratios(model, table, face_jacobian, res.x, res.fun,
-                                           stationary, stderr_full, backend=backend)
-            col = {p: i for i, p in enumerate(table.free_paths)}
-            absent = [col[p] for p, r in (face_ratios or {}).items()
-                      if floor_sets_esd(r)]
-            if absent:
-                stderr_full = np.array(stderr_full, dtype=np.float64)
-                stderr_full[absent] = np.inf
-                if subspace is not None:
-                    kept = np.array(subspace.stderr, dtype=np.float64)
-                    kept[absent] = np.inf
-                    subspace = DiscardedSubspace(subspace.lost, kept)
-    if stderr_full is not None:
-        if model.pawley is not None:
-            model.pawley.stderr = stderr_full[n_table:]
-            model.pawley.group_sum_stderr = _group_sum_stderr(
-                model.pawley, n_table + np.arange(model.pawley.n), stderr_full,
-                corr_full, subspace)
-        stderr, corr = stderr_full[:n_table], corr_full[:n_table, :n_table]
-        if subspace is not None:
-            subspace = subspace.take(slice(0, n_table))
-    esd_curve = None
-    if background_esd and model.pawley is not None and stderr_full is not None:
-        esd_curve = _data_background_esd(
-            model, table, res.x, _without_columns(res.jac, stationary), res.fun)
+        unc = measure_uncertainties(model, table, res.x, res.jac, res.fun,
+                                    probe=probe, face_jacobian=face_jacobian,
+                                    backend=backend, background_esd=background_esd)
     if model.pawley is not None:
         # pin the final refined intensities into the per-phase buffers (the last
         # residual eval is not guaranteed to sit exactly at the solution)
@@ -5143,24 +5229,121 @@ def run_least_squares(model: CompiledModel, table: ParameterTable,
     if cos_table is not None:
         cos_table = cos_table[:n_table]
     return LSQOutcome(res.x[:n_table], cost0, float(res.cost), int(res.nfev), status,
-                      jac_table, stderr, corr, n_aux=n_aux, solver=solver,
+                      jac_table, unc.stderr, unc.correlation, n_aux=n_aux, solver=solver,
                       residual_cosine=cos_table,
                       active_bounds=_active_bounds(res, n_table),
                       n_constraint_truncations=n_truncated,
                       truncated_by=truncated_by,
                       max_shift_over_esd=_final_shift_over_esd(
-                          table, _final_step(tracker, res), stderr_full, corr,
-                          n_table),
+                          table, _final_step(tracker, res), unc.stderr_full,
+                          unc.correlation, n_table),
                       termination=termination, shift_over_esd=shift_reading,
                       n_degenerate_cell_probes=cell_guard.n_degenerate,
                       n_lapack_fallbacks=lapack.retries() - lapack_start,
-                      covariance_error=covariance_error,
-                      discarded=discards,
-                      discarded_subspace=subspace,
-                      esd_inflation=esd_inflation,
-                      moment_angle_tests=moment_angle_tests,
-                      face_esd_ratios=face_ratios,
-                      background_esd=esd_curve)
+                      covariance_error=unc.covariance_error,
+                      discarded=unc.discards,
+                      discarded_subspace=unc.subspace,
+                      esd_inflation=unc.esd_inflation,
+                      moment_angle_tests=unc.moment_angle_tests,
+                      face_esd_ratios=unc.face_ratios,
+                      background_esd=unc.background_esd,
+                      bounds=(np.array(lo[:n_table]), np.array(hi[:n_table])),
+                      active_rows=_table_rows(res, solver, n_table))
+
+
+@dataclass
+class Uncertainties:
+    """What :func:`measure_uncertainties` reads off one Jacobian.
+
+    Every field is ``None`` where nothing was measured, and each carries the
+    contract of the :class:`LSQOutcome` field it is handed to.
+    """
+
+    #: the table columns' esds, ``inf`` where a column measured nothing
+    stderr: np.ndarray | None = None
+    correlation: np.ndarray | None = None
+    #: the whole vector's esds, a Pawley block's intensities last
+    stderr_full: np.ndarray | None = None
+    esd_inflation: float | None = None
+    covariance_error: str | None = None
+    discards: tuple[int, np.ndarray] | None = None
+    subspace: DiscardedSubspace | None = None
+    moment_angle_tests: list[MomentAngleTest] | None = None
+    face_ratios: dict[str, float] | None = None
+    background_esd: np.ndarray | None = None
+
+
+def measure_uncertainties(model: CompiledModel, table: ParameterTable,
+                          x: np.ndarray, jac, fun: np.ndarray, *,
+                          probe, face_jacobian, backend: str = "numpy",
+                          background_esd: bool = True) -> Uncertainties:
+    """The esds and the covariance at ``x``, from the Jacobian and residual there.
+
+    The one reading of a covariance for a single pattern: a solve calls it at
+    its answer, and :mod:`rietx.optimize.step_covariance` at a history step's
+    stored values.  ``x`` is the whole vector, a Pawley block's intensities
+    after the table's columns, and those intensities' esds are written on
+    ``model.pawley``.  ``probe`` is the residual closure the stationary-angle
+    test evaluates and ``face_jacobian`` the Jacobian the strain-face test
+    takes once more; neither is called on a model with no free moment angle
+    and no free Stephens block.
+    """
+    n_table = len(table.free_paths)
+    # a moment angle at a direction the pattern is even about leaves the
+    # covariance, and only the covariance (WP-1929)
+    moment_angle_tests, stationary = stationary_angle_test(
+        probe, x, jac, model.n_points, table.free_paths,
+        _column_entries([table], [np.arange(n_table)], len(x)),
+        len(x), angle_block=_analytic_angle_block(model, table))
+    if stationary:
+        # the test's own flat-rotation guard (#1576 Q6): a record only,
+        # read here because only here are the table and its free columns
+        # the ones the test ran on.  Imported late: refine imports this
+        # module, and the guard is the flat-moment hold's own probe.
+        from ..refine import _flat_rotation_checks
+        moment_angle_tests = _flat_rotation_checks(model, table, x, moment_angle_tests)
+    held_out = _without_columns(jac, stationary)
+    (stderr_full, corr_full, esd_inflation, covariance_error,
+     discards, subspace) = _guarded_covariance(held_out, fun, len(x),
+                                               n_data=model.n_points)
+    if stderr_full is None:
+        return Uncertainties(covariance_error=covariance_error,
+                             moment_angle_tests=moment_angle_tests)
+    # an S esd the tangent's floor sets is absent, marked as a
+    # discarded column's is (ruled 2026-12-02, WP-2317 R11)
+    face_ratios = _face_esd_ratios(model, table, face_jacobian, x, fun,
+                                   stationary, stderr_full, backend=backend)
+    col = {p: i for i, p in enumerate(table.free_paths)}
+    absent = [col[p] for p, r in (face_ratios or {}).items() if floor_sets_esd(r)]
+    if absent:
+        stderr_full, subspace = without_esd(stderr_full, subspace, absent)
+    if model.pawley is not None:
+        model.pawley.stderr = stderr_full[n_table:]
+        model.pawley.group_sum_stderr = _group_sum_stderr(
+            model.pawley, n_table + np.arange(model.pawley.n), stderr_full,
+            corr_full, subspace)
+    curve = None
+    if background_esd and model.pawley is not None:
+        curve = _data_background_esd(model, table, x, held_out, fun)
+    return Uncertainties(
+        stderr=stderr_full[:n_table], correlation=corr_full[:n_table, :n_table],
+        stderr_full=stderr_full, esd_inflation=esd_inflation, discards=discards,
+        subspace=None if subspace is None else subspace.take(slice(0, n_table)),
+        moment_angle_tests=moment_angle_tests, face_ratios=face_ratios,
+        background_esd=curve)
+
+
+def without_esd(stderr: np.ndarray, subspace: DiscardedSubspace | None,
+                columns: list[int]) -> tuple[np.ndarray, DiscardedSubspace | None]:
+    """``stderr`` and ``subspace`` with ``columns`` marked as measuring nothing,
+    the mark every consumer reads as an absent esd (WP-2219)."""
+    stderr = np.array(stderr, dtype=np.float64)
+    stderr[columns] = np.inf
+    if subspace is not None:
+        kept = np.array(subspace.stderr, dtype=np.float64)
+        kept[columns] = np.inf
+        subspace = DiscardedSubspace(subspace.lost, kept)
+    return stderr, subspace
 
 
 def _data_background_esd(model, table, theta, jac, fun) -> np.ndarray | None:
@@ -5556,6 +5739,7 @@ def run_multi_least_squares(models: list[CompiledModel],
     """
     if solver not in SOLVERS:
         raise ValueError(f"unknown solver {solver!r}; available: {', '.join(SOLVERS)}")
+    _refuse_joint_preview(events)   # the backstop; the fit refuses first
     lapack_start = lapack.retries()
     # dense below a size, blocked above it (WP-1325, ``blocked.choose_layout``)
     n_table = len(mtable.free_paths)
@@ -5734,7 +5918,23 @@ def run_multi_least_squares(models: list[CompiledModel],
                       n_constraint_truncations=(res.n_truncated if solver == "lm"
                                                 else 0),
                       truncated_by=(dict(res.truncated_by) if solver == "lm"
-                                    else {}))
+                                    else {}),
+                      bounds=(np.array(lo[:n_table]), np.array(hi[:n_table])),
+                      active_rows=_table_rows(res, solver, n_table))
+
+
+def _table_rows(res, solver: str, n_table: int) -> dict[str, np.ndarray] | None:
+    """:attr:`LSQOutcome.active_rows` off the driver's result: the LM masks
+    cut to the table columns, a block whose holding rows reach only the
+    Pawley block dropped; ``None`` under TRF, or where the driver's own is."""
+    if solver != "lm" or res.active_rows is None:
+        return None
+    out = {}
+    for label, mask in res.active_rows.items():
+        cut = np.asarray(mask[:n_table], dtype=bool)
+        if cut.any():
+            out[label] = cut
+    return out
 
 
 def covariance_estimates(jac: np.ndarray, fun: np.ndarray, n_free: int,

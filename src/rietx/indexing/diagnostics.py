@@ -33,6 +33,7 @@ from ..background.diagnostics import GHOST_N_PARENTS
 from ..model.profiles.fcj import fcj_live
 from ..schemas.common import Diagnostic
 from ..schemas.indexing import (
+    MAX_RELATIVE_SIGMA_Q,
     METRIC_DOF,
     MIN_LINES_PER_DOF,
     PEAK_MIN_USABLE_LINES,
@@ -104,15 +105,7 @@ def peak_diagnostics(peaks: PeakList, detection: Detection | None = None,
             suggestion=("Extend the 2θ range or count for longer until "
                         f"{PEAK_MIN_USABLE_LINES} lines are usable.")))
 
-    if peaks.source == "positions":
-        out.append(Diagnostic(
-            level="warning", code="PEAK_SIGMA_ASSUMED",
-            message=("Every σ(2θ) in this list is an assumed value, so any "
-                     "per-line weighting downstream weights every line equally."),
-            where=[f"{len(peaks.peaks)} lines"],
-            suggestion=("Run rietx.indexing.pick_peaks(data, instrument) on the "
-                        "pattern, if you have it, to replace them with fitted "
-                        "values.")))
+    out += assumed_sigma_diagnostics(peaks)
 
     shoulders = [p for p in peaks.peaks if "unresolved_shoulder" in p.flags]
     if shoulders:
@@ -225,6 +218,29 @@ def peak_diagnostics(peaks: PeakList, detection: Detection | None = None,
 #: The flag each ghost search writes, the search's key, and the line's name.
 _GHOST_FLAGS = (("ghost_kbeta", "kbeta", "Kβ"),
                 ("ghost_tungsten", "tungsten_la", "W Lα"))
+
+
+def assumed_sigma_diagnostics(peaks) -> list[Diagnostic]:
+    """``PEAK_SIGMA_ASSUMED``, on a list whose σ(2θ) no fit here measured.
+
+    :func:`peak_diagnostics` and :func:`~rietx.indexing.index_pattern` both call
+    it, so the two say it in the same words (Mike, #1059 answer 7).  It quotes
+    the σ the list carries, since a caller can pass their own to
+    ``PeakList.from_positions``.
+    """
+    if peaks.source != "positions" or not peaks.peaks:
+        return []
+    median = float(np.median([p.two_theta_esd for p in peaks.peaks]))
+    return [Diagnostic(
+        level="warning", code="PEAK_SIGMA_ASSUMED",
+        message=("rietx did not measure σ(2θ) for this list, which was given "
+                 "as positions. The σ(2θ) it carries has a median of "
+                 f"{median:.4g}°. The esds of any cell indexed from the list "
+                 "rest on that σ and on the shift allowance added to it."),
+        where=[f"{len(peaks.peaks)} lines"],
+        suggestion=("Run rietx.indexing.pick_peaks(data, instrument) on the "
+                    "pattern, if you have it, to replace them with fitted "
+                    "values."))]
 
 
 def contamination_diagnostics(peaks: PeakList) -> list[Diagnostic]:
@@ -458,7 +474,7 @@ def _width_diagnostics(det: Detection) -> list[Diagnostic]:
                      f"W, X and Y predict. Seeds and windows were scaled by "
                      f"{det.width_scale:.2f} to match the data."),
             where=[f"median of the {PEAK_WIDTH_CENSUS_N} most prominent lines"],
-            suggestion=("Run lab_calibrate on a standard, or set U, V, W, X "
+            suggestion=("Run instrument_calibrate on a standard, or set U, V, W, X "
                         "and Y from one. A factor near 13 means the "
                         "ProfileTCHZ default (W = 1e-3 deg²), a synchrotron "
                         "line, is still in place.")))
@@ -540,7 +556,7 @@ def refinement_width_diagnostics(measured: float,
                       "for this diffractometer. Do not quote intensities, "
                       "occupancies or ADPs until the widths agree.")
     else:
-        suggestion = ("Read SIZE_UNUSUALLY_SMALL, STRAIN_UNUSUALLY_LARGE and "
+        suggestion = ("Read result.microstructure and "
                       "BOUND_HIT for a width term that ran away, then check "
                       "that instrument.profile is not broader than this "
                       "diffractometer.")
@@ -665,34 +681,17 @@ def quality_diagnostics(report: DataQualityReport, peaks: PeakList,
     wrong question for the second.  The peak-level messages are not repeated
     here — a caller that wants both calls both.
     """
+    from .quality import all_lines_must_fit, positions_coarse
+
     out: list[Diagnostic] = []
     where_range = [f"2θ {report.two_theta_min:.2f}-{report.two_theta_max:.2f}°"]
 
     if report.abstained_reason is not None:
-        suggestion = _ADD_LINES + "."
-        # the instrument is named first because it is the cheapest of the
-        # remedies: a re-pick, where the others are a new measurement
-        # only a fitted list was picked with an instrument; a position list
-        # has no picker to re-run.  What the list recorded at its pick is the
-        # instrument it was picked with, so it outranks one handed in beside
-        # it; a list from before the record falls back to that one (WP-2030)
-        if peaks.source != "fitted":
-            missing = {}
-        elif peaks.instrument_undeclared is not None:
-            missing = dict(peaks.instrument_undeclared)
-        else:
-            missing = ({} if instrument is None
-                       else undeclared_instrument(instrument))
-        if missing:
-            suggestion = ("Declare the instrument before re-picking, because "
-                          "a default widens each position's esd: "
-                          + "; ".join(missing.values()) + ". Otherwise "
-                          + suggestion[0].lower() + suggestion[1:])
         out.append(Diagnostic(
             level="error", code="INDEX_DATA_INSUFFICIENT",
             message=report.abstained_reason,
-            where=where_range + list(missing),
-            suggestion=suggestion))
+            where=where_range,
+            suggestion=_ADD_LINES + "."))
     elif report.fom_undefined:
         absent = "; ".join(f"{name}: {why}"
                            for name, why in sorted(report.fom_undefined.items()))
@@ -702,31 +701,51 @@ def quality_diagnostics(report: DataQualityReport, peaks: PeakList,
         # and INDEX_SYSTEMS_NOT_COVERED is its message.
         # never empty here: an empty support list is an abstention, the branch above
         supported = _in_system_order(report.systems_supported)
+        if all_lines_must_fit(report):
+            enough = (f"{report.n_usable} lines can determine a cubic cell "
+                      "only, and only where it indexes every one of them.")
+        else:
+            enough = (f"Only {', '.join(supported)} "
+                      f"{'has' if len(supported) == 1 else 'have'} "
+                      f"at least {MIN_LINES_PER_DOF:g} usable lines per "
+                      "metric degree of freedom, enough to determine a cell.")
         out.append(Diagnostic(
             level="warning", code="INDEX_PANEL_REDUCED",
             message=(f"The list has {report.n_usable} usable lines, below the "
                      f"{PEAK_MIN_USABLE_LINES} that the classical figures of "
                      f"merit are defined on, so the ranking panel omits: "
-                     f"{absent}. Only {', '.join(supported)} "
-                     f"{'has' if len(supported) == 1 else 'have'} "
-                     f"at least {MIN_LINES_PER_DOF:g} usable lines per "
-                     "metric degree of freedom, enough to determine a cell."),
+                     f"{absent}. {enough}"),
             where=where_range,
             suggestion=("Read quality.fom_undefined for the reason each "
                         "figure is absent, or add lines to restore the full "
                         "panel.")))
 
-    if report.source == "positions" and np.isfinite(report.relative_sigma_q_median):
-        # an assumed σ only: a fitted list's precision is DataQualityReport's own
-        # fields, and a message on every list tells no list from another (WP-2007)
+    if positions_coarse(report):
+        # the instrument is named first because it is the cheapest of the
+        # remedies: a re-pick, where the others are a new measurement.  What
+        # the list recorded at its pick is the instrument it was picked with,
+        # so it outranks one handed in beside it; a list from before the
+        # record falls back to that one (WP-2030)
+        if peaks.instrument_undeclared is not None:
+            missing = dict(peaks.instrument_undeclared)
+        else:
+            missing = ({} if instrument is None
+                       else undeclared_instrument(instrument))
+        # both narrow σ(Q)/Q: counts through σ, and angle through cot θ
+        suggestion = _ADD_LINES + "."
+        if missing:
+            suggestion = ("Declare the instrument before re-picking, because "
+                          "a default widens each position's esd: "
+                          + "; ".join(missing.values()) + ". Otherwise "
+                          + suggestion[0].lower() + suggestion[1:])
         out.append(Diagnostic(
-            level="info", code="PEAK_POSITION_PRECISION",
-            message=(f"All σ values were assumed: the median σ(2θ) is "
-                     f"{report.sigma_two_theta_median:.4f}°, and the median "
-                     f"σ(Q)/Q is {report.relative_sigma_q_median:.2e}."),
-            where=where_range,
-            suggestion=("Re-pick from the pattern with rietx.pick_peaks to "
-                        "replace the assumed σ with a fitted one.")))
+            level="warning", code="PEAK_POSITION_PRECISION",
+            message=(f"The line positions are coarse: the median σ(Q)/Q is "
+                     f"{report.relative_sigma_q_median:.2e}, above "
+                     f"{MAX_RELATIVE_SIGMA_Q:.0e}, so close cells are hard "
+                     "to tell apart. Every candidate is capped at medium."),
+            where=where_range + list(missing),
+            suggestion=suggestion))
 
     shift = report.shift
     if shift is not None and shift.source == "measured" and shift.best:
@@ -908,15 +927,16 @@ def candidate_diagnostics(cand) -> list[Diagnostic]:
             level="warning", code="INDEX_VOLUME_TOO_SMALL",
             message=(f"The cell volume {cand.volume:.1f} Å³ is below "
                      f"{DEFAULT_MIN_VOLUME:g} Å³, the floor a search keeps by "
-                     "default."),
+                     "default. Few real cells are this small."),
             where=where,
             suggestion=("Check the wavelength, since a wrong one scales every "
-                        "volume by its cube. The cell may be a fraction of the "
-                        "true one: compare it with a larger candidate that "
-                        "indexes the same lines, or pass formula= and read "
-                        "formula_units. A real cell can be this small too, "
-                        "such as the primitive cell of copper or iron (about "
-                        "11.8 Å³) or a high-pressure phase.")))
+                        "volume by its cube. Then compare the cell with each "
+                        "larger candidate that indexes the same lines, or "
+                        "pass formula= and read formula_units. The primitive "
+                        "cell of copper or iron (about 11.8 Å³) and some "
+                        "high-pressure phases are real cells this small. A "
+                        "lower min_volume lets such cells into the list and "
+                        "does not remove this caveat.")))
     if "volume_too_large" in cand.confidence_caveats:
         from .quality import VOLUME_ENVELOPE_SLACK
         out.append(Diagnostic(

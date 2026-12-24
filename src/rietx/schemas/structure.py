@@ -26,14 +26,23 @@ import re
 from collections.abc import Sequence
 from typing import Any, ClassVar, Literal
 
-from pydantic import Field, ValidationInfo, field_validator, model_validator
+from pydantic import (
+    Field,
+    PrivateAttr,
+    ValidationInfo,
+    field_serializer,
+    field_validator,
+    model_validator,
+)
 
 from .common import (
     SCHEMA_VERSION,
     Base,
+    Mode,
     Parameter,
     _InheritsDeclaredDefaults,
     combined_setting,
+    phase_modes,
     reading_stored_document,
     stamp_model,
     validating_edit_candidate,
@@ -640,7 +649,7 @@ class Atom(_InheritsDeclaredDefaults):
     # The 0-25 A^2 range it carried from v0.1 was #204's only protection
     # against walking a scale-B ridge; ``refine._hold_scale_b_ridges`` now
     # holds B wherever the fitted range cannot separate it from the scale, and
-    # ``BISO_NEGATIVE`` and ``BISO_UNUSUALLY_LARGE`` warn on the value, as
+    # ``BISO_NEGATIVE`` warns and ``BISO_UNUSUALLY_LARGE`` reports on the value, as
     # Madsen et al. (2001, J. Appl. Cryst. 34, 409, § 6.2) ask a code to.  A
     # high B can stand in for disorder, which a ceiling clips.  A bound a
     # caller states still binds.
@@ -784,6 +793,127 @@ class LinearRestraint(Base):
                 f"occupancies keys are occupancy paths (phases.i.atoms.j.occ): "
                 f"{sorted(self.occupancies)}")
         return self
+
+    _kind: ClassVar[str] = "linear"
+
+    def _named_paths(self) -> list[str]:
+        """Every entry path the row names, its record of occupancies included."""
+        return [*(p for p, _ in self.terms), *self.occupancies]
+
+    def _pulled_paths(self) -> list[str]:
+        """The entry paths the row's value is a function of."""
+        return [p for p, c in self.terms if c != 0.0]
+
+    def _renamed(self, rename) -> "LinearRestraint":
+        """The row with ``rename`` applied to every path (self if none moves)."""
+        update: dict[str, Any] = {}
+        terms = [(rename(p), c) for p, c in self.terms]
+        occ = {rename(p): v for p, v in self.occupancies.items()}
+        if terms != list(self.terms):
+            update["terms"] = terms
+        if occ != dict(self.occupancies):
+            update["occupancies"] = occ
+        return self.model_copy(update=update) if update else self
+
+
+class ExpressionRestraint(Base):
+    """A soft restraint on a formula, such as ``max(0, a - 7.3)`` (a penalty).
+
+    It contributes one residual row √weight·(f − ``target``)/sigma, where f is
+    ``expression`` at the current parameter values (WP-1995).  The row is kept
+    in the covariance and out of Rwp, Durbin-Watson and Bérar-Lelann like
+    every soft restraint (Waser, 1963, *Acta Cryst.* 16, 1091), and weighted by
+    the stage's c_w.  It lives on :attr:`Structure.restraints`, beside
+    :class:`LinearRestraint` and for its reason: its parameters may belong to
+    several phases.
+
+    ``expression`` is text in the grammar of ``docs/docs/reference/
+    expressions.md``, trigonometry in radians.  Each name in it is a key of
+    ``paths``, which gives the dot-path it reads, or else a variable declared
+    with ``add_variable`` (``vars.<name>``)::
+
+        ExpressionRestraint(expression="max(0, a - 7.30)",
+                            paths={"a": "phases.0.cell.a"}, sigma=0.002)
+
+    is zero up to 7.30 and holds the edge near it above.  The likeliest
+    mistake is TOPAS's convention: its ``penalty = expr;`` adds ``expr``
+    itself to χ², while this row is **squared**, so TOPAS's
+    ``penalty = ((a - 7.3)/0.002)^2;`` is ``expression="a"``, ``target=7.3``,
+    ``sigma=0.002``.  ``label`` names the row for a reader; nothing reads it.
+
+    A fit refuses, before any stage, a name that is no variable and no path
+    of the model, and a formula whose value or slope is not finite where the
+    fit starts.  A formula whose every value the model fixes is kept with a
+    warning, since no fit can change it.
+    """
+
+    expression: str
+    paths: dict[str, str] = Field(default_factory=dict)
+    target: float = 0.0
+    sigma: float = Field(gt=0.0)
+    weight: float = Field(default=1.0, ge=0.0)
+    label: str | None = None
+
+    _kind: ClassVar[str] = "expression"
+
+    @model_validator(mode="after")
+    def _formula_reads_its_paths(self) -> "ExpressionRestraint":
+        """Refuse text that does not parse, and a ``paths`` map it does not match."""
+        from ..params.expression import RESERVED, Expression, reading
+
+        with reading(self._path_remedy):
+            names = Expression(self.expression).names
+        if not names:
+            raise ValueError(
+                f"the expression {self.expression!r} reads no parameter, so it "
+                "restrains nothing; name a variable, or a key of paths")
+        for name, path in self.paths.items():
+            if name in RESERVED:
+                raise ValueError(f"paths names {name!r}, a reserved word of the "
+                                 "expression grammar; rename it")
+            if name not in names:
+                raise ValueError(
+                    f"paths gives {name!r}, which the expression "
+                    f"{self.expression!r} does not use (it reads "
+                    f"{', '.join(names)})")
+            if any(ch in path for ch in "*?["):
+                raise ValueError(
+                    f"paths[{name!r}] is {path!r}: a restraint reads one entry, "
+                    "not a glob; add one restraint per parameter")
+        if not math.isfinite(self.target):
+            raise ValueError("an expression restraint's target must be finite")
+        return self
+
+    @staticmethod
+    def _path_remedy(path: str, name: str) -> str:
+        """What to write for a ``path`` spelled out in the formula."""
+        if path == f"vars.{name}":
+            return f"write {name}: a name that is no key of paths is the variable"
+        pattern = re.match(r"pattern\.\w+\.", path)
+        one = (path[pattern.end():] if pattern else path).replace("*", "0")
+        return (f"write a short name there and give its path, "
+                f"paths={{{name!r}: {one!r}}}"
+                + (" (one entry, not a glob)" if "*" in path else "")
+                + (". A joint fit reads it in each pattern" if pattern else ""))
+
+    def _name_paths(self) -> dict[str, str]:
+        """Each name of the expression, first use first, to the entry it reads."""
+        from ..params.expression import Expression
+        from ..params.vector import VAR_PREFIX
+
+        return {n: self.paths.get(n, f"{VAR_PREFIX}{n}")
+                for n in Expression(self.expression).names}
+
+    def _named_paths(self) -> list[str]:
+        """Every entry path the row names."""
+        return list(self._name_paths().values())
+
+    _pulled_paths = _named_paths
+
+    def _renamed(self, rename) -> "ExpressionRestraint":
+        """The row with ``rename`` applied to every path (self if none moves)."""
+        paths = {n: rename(p) for n, p in self.paths.items()}
+        return self if paths == self.paths else self.model_copy(update={"paths": paths})
 
 
 #: How far (Å) a body atom's stored coordinates may sit from where its body
@@ -1932,6 +2062,11 @@ class Phase(_InheritsDeclaredDefaults):
     lor_strain: Parameter = Field(
         default_factory=lambda: Parameter(value=0.0, min=0.0, unit="deg")
     )
+    # A certified standard's stated size (``crystallography.standards.OwnWidth``),
+    # which ``with_own_width`` there writes as ``lor_size`` once a wavelength is
+    # known.  Private, so no document stores it: a dump made before that warns
+    # (``Structure._dump_phases``).  ``None`` on every other phase.
+    _own_width: Any = PrivateAttr(default=None)
     # WP-1343.  The **magnetic** component's own extra Lorentzian broadening,
     # in the same deg-2θ units and under the same two laws as the pair above:
     # ``magnetic_lor_size`` as 1/cosθ (Scherrer, with the magnetic coherence
@@ -2637,6 +2772,16 @@ class Structure(Base):
     """
 
     phases: list[Phase]
+
+    @field_serializer("phases", mode="wrap")
+    def _dump_phases(self, phases, handler):
+        """The phases as stored, warning where a standard's size is not yet on them."""
+        if any(getattr(p, "_own_width", None) is not None for p in phases):
+            from ..crystallography.standards import warn_unwritten_width
+
+            warn_unwritten_width(phases)
+        return handler(phases)
+
     #: The schema this model's refine settings were written under (WP-2341,
     #: D3).  A stored model without one, or older than
     #: :data:`~rietx.schemas.common.VARY_SETTING_SINCE`, has every ``vary``
@@ -2649,13 +2794,15 @@ class Structure(Base):
         """Read an unstamped or older model's flags as ``None`` (WP-2341, D3)."""
         return stamp_model(data)
 
-    #: Soft restraints on a linear sum of parameters across phases (WP-1942);
-    #: a row inside one phase stays in that phase's ``restraints``.
-    restraints: list[LinearRestraint] = Field(default_factory=list)
+    #: Soft restraints that may read several phases: a linear sum of parameters
+    #: (WP-1942) or a formula (WP-1995).  A row inside one phase stays in that
+    #: phase's ``restraints``.
+    restraints: list[LinearRestraint | ExpressionRestraint] = Field(
+        default_factory=list)
 
     @model_validator(mode="after")
-    def _linear_rows_name_phases_it_has(self) -> "Structure":
-        """Every phase a :class:`LinearRestraint` names is one of ``phases``.
+    def _rows_name_phases_it_has(self) -> "Structure":
+        """Every phase a structure-level restraint names is one of ``phases``.
 
         A new kind, so construction checks it: no stored document predates
         it.  The atom half is :meth:`_check_atom_references`'s, run at an
@@ -2663,30 +2810,25 @@ class Structure(Base):
         """
         n = len(self.phases)
         for k, r in enumerate(self.restraints):
-            for path, _ in r.terms:
+            for path in r._named_paths():
                 m = _LINEAR_PHASE_PATH.match(path)
                 if m is not None and int(m.group(1)) >= n:
                     raise ValueError(
-                        f"linear restraint {k} names {path}, but the structure "
-                        f"has {n} phase(s)")
-            for path in r.occupancies:
-                if int(_LINEAR_PHASE_PATH.match(path).group(1)) >= n:
-                    raise ValueError(
-                        f"linear restraint {k} names {path}, but the structure "
+                        f"{r._kind} restraint {k} names {path}, but the structure "
                         f"has {n} phase(s)")
         return self
 
-    def _linear_restraints_name_atoms_it_has(self) -> None:
-        """A :class:`LinearRestraint` term on an atom names an atom this structure has."""
+    def _rows_name_atoms_it_has(self) -> None:
+        """A structure-level restraint on an atom names an atom this structure has."""
         for k, r in enumerate(self.restraints):
-            for path in [*(p for p, _ in r.terms), *r.occupancies]:
+            for path in r._named_paths():
                 m = _VALUE_ATOM_PATH.match(path)
                 if m is None:
                     continue
                 ip, j = int(m.group(1)), int(m.group(2))
                 if not (ip < len(self.phases) and j < len(self.phases[ip].atoms)):
                     raise ValueError(
-                        f"linear restraint {k} references {path}, but the "
+                        f"{r._kind} restraint {k} references {path}, but the "
                         f"structure has no such atom")
 
     @model_validator(mode="after")
@@ -2766,8 +2908,8 @@ class Structure(Base):
         for phase in self.phases:
             phase._check_atom_references()
         self._value_restraints_name_atoms_it_has()
-        self._linear_restraints_name_atoms_it_has()
-        self._linear_rows_name_phases_it_has()
+        self._rows_name_atoms_it_has()
+        self._rows_name_phases_it_has()
 
     @classmethod
     def from_cif(cls, path: str | os.PathLike[str], *, phase_name: str | None = None,
@@ -2796,6 +2938,40 @@ class Structure(Base):
                                   moment_ions=moment_ions, moment_g=moment_g,
                                   nuclear_group=nuclear_group,
                                   diagnostics=diagnostics)
+
+    @classmethod
+    def from_standard(cls, name: str, *, own_width: bool = True) -> "Structure":
+        """A certified standard as a one-phase structure, its cell fixed.
+
+        ``name`` is the certificate's own, such as ``"SRM 640c"`` (silicon) or
+        ``"SRM 660c"`` (LaB6); ``capabilities().standards`` lists them with
+        each certified cell, its uncertainty and the certificate read.  An
+        unknown name is refused with the list, and so is ``"SRM 674b"``, a set
+        of four powders: name one, ``"SRM 674b CeO2"``.
+
+        Every length and angle is fixed at the certified value for 22.5 °C, so
+        no plan refines it.  Nothing corrects it for the scan's temperature.
+
+        The crystallite size and strain the certificate states are fixed too,
+        so a calibration does not give the standard's own width to the
+        instrument, and the result names them (``STANDARD_WIDTH_HELD``).
+        ``lor_strain`` is set here.  ``lor_size`` depends on the wavelength and
+        is set when the structure meets an instrument, in
+        :class:`~rietx.Refinement` or :class:`~rietx.JointRefinement`; a copy
+        dumped before then loses it, with a warning.  NIST gives both as
+        information values, without an uncertainty for the size.
+        ``own_width=False`` leaves both at zero and to the plan, as for any
+        other structure.  So do SRM 640g and 676a, whose certificates state
+        neither, and SRM 674b: its certificate gives crystallite sizes that its
+        own line list contradicts, so they are quoted in
+        ``capabilities().standards`` and not applied.
+
+        The displacement parameters start at the package's default and refine.
+        For a standard of your own, build a :class:`Structure` and fix its cell.
+        """
+        from ..crystallography.standards import structure_from_standard
+
+        return structure_from_standard(name, own_width=own_width)
 
     def to_cif(self, path: str | os.PathLike[str]) -> None:
         """Write each phase as a CIF block: the crystal, and nothing about the specimen.
@@ -2868,3 +3044,25 @@ def is_scaffold_phase(phase: Phase) -> bool:
     atom = phase.atoms[0]
     return (atom.label == SCAFFOLD_LABEL and atom.species == DUMMY_SPECIES
             and atom.x.value == atom.y.value == atom.z.value == 0.0)
+
+
+def needs_atoms(phase: Phase) -> bool:
+    """Whether intensities calculated from ``phase``'s structure would be the
+    placeholder's.  A phase holding extracted intensities carries the same
+    placeholder atom, and its |F|² are measured ones.
+    """
+    return phase.intensities != "extracted" and is_scaffold_phase(phase)
+
+
+def fitted_without_atoms(structure: Structure, mode: Mode) -> list[str]:
+    """The phases a fit of ``mode`` would calculate from the placeholder.
+
+    One list for every fit that refuses them and for the GUI's own refusal.  A
+    phase whose scale is zero and fixed (``vary=False``) is not on it: it adds
+    nothing to the curve, and a person keeps one to see where a suspected
+    phase's lines fall beside the refined ones.
+    """
+    return [ph.name for ph, how in zip(
+                structure.phases, phase_modes(structure, mode), strict=True)
+            if how == "rietveld" and needs_atoms(ph)
+            and not (ph.scale.value == 0.0 and ph.scale.vary is False)]

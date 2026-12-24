@@ -19,7 +19,7 @@ const ROUTE: PresetRow[] = [
     modes: ["rietveld"], group: "general", unavailable: null },
   { name: "pawley_default", title: "Pawley whole-pattern", description: "Pawley",
     modes: ["pawley"], group: "general", unavailable: null },
-  { name: "lab_calibrate", title: "Lab: calibrate on a standard", description: "Step 1",
+  { name: "instrument_calibrate", title: "Calibrate the instrument on a standard", description: "Step 1",
     modes: ["rietveld"], group: "lab", unavailable: TUBE },
   { name: "series_sample_refine", title: "Series: refine each specimen", description: "Series",
     modes: ["rietveld"], group: "series", unavailable: SERIES },
@@ -29,7 +29,7 @@ const at = { mode: "rietveld", busy: false, current: "mccusker_default" };
 describe("the Plan menu's built-in plans", () => {
   it("keeps the route's order, general-purpose first", () => {
     expect(presetItems(ROUTE, at).map((i) => i.id)).toEqual(
-      ["preset:mccusker_default", "preset:pawley_default", "preset:lab_calibrate",
+      ["preset:mccusker_default", "preset:pawley_default", "preset:instrument_calibrate",
        "preset:series_sample_refine"]);
   });
 
@@ -46,18 +46,18 @@ describe("the Plan menu's built-in plans", () => {
   });
 
   it("never greys or refuses the preset the project holds, edited or not", () => {
-    const held = presetItems(ROUTE, { ...at, current: null, held: "lab_calibrate" });
-    const row = held.find((i) => i.id === "preset:lab_calibrate")!;
+    const held = presetItems(ROUTE, { ...at, current: null, held: "instrument_calibrate" });
+    const row = held.find((i) => i.id === "preset:instrument_calibrate")!;
     expect(row.dimmed).toBe(false);
     expect(row.title).toBe("Step 1");
-    expect(presetRefusal(ROUTE, "lab_calibrate", "lab_calibrate")).toBeNull();
-    expect(presetRefusal(ROUTE, "lab_calibrate", "mccusker_default")).toBe(TUBE);
+    expect(presetRefusal(ROUTE, "instrument_calibrate", "instrument_calibrate")).toBeNull();
+    expect(presetRefusal(ROUTE, "instrument_calibrate", "mccusker_default")).toBe(TUBE);
   });
 
   it("hides it under the other setting of the switch, unless the project holds it", () => {
     expect(presetItems(ROUTE, { ...at, show: "hide" }).map((i) => i.id))
       .toEqual(["preset:mccusker_default", "preset:pawley_default"]);
-    const held = presetItems(ROUTE, { ...at, current: "lab_calibrate", show: "hide" });
-    expect(held.map((i) => i.id)).toContain("preset:lab_calibrate");
+    const held = presetItems(ROUTE, { ...at, current: "instrument_calibrate", show: "hide" });
+    expect(held.map((i) => i.id)).toContain("preset:instrument_calibrate");
   });
 });

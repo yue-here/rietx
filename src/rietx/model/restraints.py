@@ -41,11 +41,13 @@ from ..backend import get_backend
 from ..crystallography.lattice import direct_metric_tensor
 from ..optimize import lapack
 from ..params.derived import cartesian_frame
+from ..params.expression import Expression
 from ..schemas.common import Diagnostic
 from ..schemas.structure import (
     AngleRestraint,
     AntiBumpRestraint,
     BondRestraint,
+    ExpressionRestraint,
     PlanarityRestraint,
     TetherRestraint,
     TorsionRestraint,
@@ -131,9 +133,8 @@ class _Linear:
     Linear in the physical values, so its partials are the constant
     coefficients: the shape ``origin.origin_partials`` chains through C,
     inside the soft-restraint block.  ``index`` is its place in
-    ``Structure.restraints``, the stable key its report row and every
-    ``RESTRAINT_TENSION`` finding carry (``restraints.<index>``), so a series
-    counts one row as one row however many paths it reads.
+    ``Structure.restraints``, the stable key its report row carries
+    (``restraints.<index>``), one row however many paths it reads.
     """
 
     index: int
@@ -149,14 +150,51 @@ class _Linear:
         return f"restraints.{self.index}"
 
 
+@dataclass
+class _Formula:
+    """A structure-level row on a formula over entry paths (WP-1995).
+
+    ``expression`` is the parsed :class:`~rietx.params.expression.Expression`,
+    ``names`` its names and ``paths`` the entry each one reads, in one order.
+    The value is ``Expression.evaluate`` on any backend and the partials are
+    ``Expression.gradient``, exact, one rule per operator.  Two names may read
+    one entry; their partials then add.
+    """
+
+    index: int
+    expression: Expression
+    names: tuple
+    paths: tuple
+    target: float
+    sigma: float
+    weight: float
+    phase: int | None = None
+
+    @property
+    def key(self) -> str:
+        return f"restraints.{self.index}"
+
+    def bindings(self, values: dict) -> dict:
+        """Each name of the expression bound to its entry's value."""
+        return {n: values[p] for n, p in zip(self.names, self.paths, strict=True)}
+
+
 def resolve_structure_restraints(structure) -> list:
     """The compiled rows of ``structure.restraints``, in list order (WP-1942).
 
-    Nothing is frozen but the coefficients, which a ``LinearRestraint``
-    already holds frozen: the row is linear, so no image, no orbit and no
-    geometry is resolved here, and an empty list compiles to nothing.
+    Nothing is frozen but what the row declares, a ``LinearRestraint``'s
+    coefficients or an ``ExpressionRestraint``'s parsed text (WP-1995): no
+    image, no orbit and no geometry is resolved here, and an empty list
+    compiles to nothing.
     """
-    return [_Linear(k, tuple(p for p, _ in r.terms),
+    def formula(k, r):
+        named = r._name_paths()
+        return _Formula(k, Expression(r.expression), tuple(named),
+                        tuple(named.values()), float(r.target), float(r.sigma),
+                        float(r.weight))
+
+    return [formula(k, r) if isinstance(r, ExpressionRestraint) else
+            _Linear(k, tuple(p for p, _ in r.terms),
                     tuple(float(c) for _, c in r.terms),
                     float(r.target), float(r.sigma), float(r.weight))
             for k, r in enumerate(getattr(structure, "restraints", ()))]
@@ -232,15 +270,15 @@ def _item_rows(it) -> int:
 def _item_paths(it) -> tuple[str, ...]:
     """The entry dot-paths an item's rows read: what its value is a function of.
 
-    A value restraint reads its path, a structure-level linear row (WP-1942)
-    the paths it sums over; every geometric kind reads its phase's
+    A value restraint reads its path, a structure-level row the paths it sums
+    over (WP-1942) or its formula names (WP-1995); every geometric kind reads its phase's
     six cell parameters and the fractional coordinates of its atoms, which is
     the set :func:`restraint_partials` writes partials against.
     """
     if isinstance(it, _Value):
         return (it.path,)
-    if isinstance(it, _Linear):
-        return tuple(it.paths)    # constant coefficients: its own paths, no cell
+    if isinstance(it, (_Linear, _Formula)):
+        return tuple(it.paths)    # its own paths, no cell
     atoms = (it.i, it.j) if isinstance(it, _Bond) else (
         (it.i, it.j, it.k) if isinstance(it, _Angle) else tuple(it.atoms))
     ip = it.phase
@@ -617,6 +655,8 @@ def restraint_residual(compiled: CompiledRestraints, values: dict):
             computed, target = _angle_deg(it, values), it.target_deg
         elif isinstance(it, _Linear):
             computed, target = _linear_value(it, values), it.target
+        elif isinstance(it, _Formula):
+            computed, target = it.expression.evaluate(it.bindings(values), xp), it.target
         else:  # _Value
             computed, target = values[it.path], it.target
         dev = computed - target
@@ -819,6 +859,10 @@ def restraint_partials(compiled: CompiledRestraints, values: dict, table,
         elif isinstance(it, _Linear):  # ∂row/∂pₖ = cₖ·√w/σ, constant
             for path, c in zip(it.paths, it.coefficients, strict=True):
                 r_phys[row, idx[_linear_path(it, path, idx)]] += c * pref
+        elif isinstance(it, _Formula):  # ∂row/∂pₖ = √w/σ · ∂f/∂pₖ, exact
+            _, grad = it.expression.gradient(it.bindings(values), it.names)
+            for path, g in zip(it.paths, grad, strict=True):
+                r_phys[row, idx[path]] += float(g) * pref
         else:  # _Value: ∂row/∂path = √w/σ
             r_phys[row, idx[it.path]] += pref
         if gross is not None:
@@ -1075,36 +1119,40 @@ def _torsion_row_partials(r_phys, row, it, values, idx, pref, *,
 # ----------------------------------------------------------------------
 def summarise_restraints(compiled: CompiledRestraints | None, values: dict,
                          weight_scale: float = 1.0, *,
-                         keep: list[bool] | None = None):
+                         held_once: tuple[list[bool], dict] | None = None):
     """A :class:`RestraintReport` of computed-vs-target deviations, or None.
 
     Deviations in units of σ are the headline — an over-tight restraint
-    fighting the data shows up as a large ``deviation_over_sigma`` here and,
-    past a threshold, a ``RESTRAINT_TENSION`` diagnostic (never hide a bad
-    sub-fit).  ``restraint_chi2`` = Σ weight·(dev/σ)² is S_G at unit c_w.
+    fighting the data shows up as a large ``deviation_over_sigma`` here
+    (never hide a bad sub-fit).  ``restraint_chi2`` = Σ weight·(dev/σ)² is S_G at unit c_w.
 
     ``weight_scale`` is the stage's c_w (McCusker eq 7), recorded rather than
     applied: it is what turns the reported S_G into the penalty the fit
     actually minimised, and without it a reader of a result — which carries no
     plan — cannot tell a satisfied restraint from a barely-weighted one.
 
-    ``keep``, one flag per compiled item, reports only the items flagged, with
-    ``restraint_chi2`` over their rows: a joint fit's cut into the restraints
-    it holds once and those each pattern holds (``joint._restraint_rows_held``),
-    so the cut is this report and never a second sum beside it.
+    ``held_once`` is a joint fit's ``(shared, values0)``.  Its residual holds a
+    restraint ``shared`` flags once, from pattern 0
+    (:func:`~rietx.optimize.least_squares._joint_restraint_layout`), so that
+    restraint is read at ``values0``, pattern 0's, in every pattern's report,
+    and every other one at ``values``.  The two differ only where a shared
+    column decodes differently per pattern: a size coefficient is pattern 0's
+    column times (λ_h/λ_0)^p in pattern h (WP-1131), and at pattern h's value
+    the row would report a deviation nothing held (#1492 review).  The choice
+    is per restraint, since one held once and one each pattern holds may read
+    the same size (WP-1995).
     """
     if compiled is None:
         return None
     from ..schemas.results import RestraintReport, RestraintRow
 
-    if keep is not None and len(keep) != len(compiled.items):
-        raise ValueError(f"keep has {len(keep)} flags for {len(compiled.items)} "
-                         "compiled restraints; give one per item")
+    shared, values0 = held_once if held_once is not None else ([], values)
+    own = values
+
     rows = []
     chi2 = 0.0
-    for n, it in enumerate(compiled.items):
-        if keep is not None and not keep[n]:
-            continue
+    for k_item, it in enumerate(compiled.items):
+        values = values0 if shared and shared[k_item] else own
         if isinstance(it, _Plane):
             dist, _ = _plane_geometry_np(it, values)
             for k, dk in enumerate(dist):
@@ -1137,6 +1185,9 @@ def summarise_restraints(compiled: CompiledRestraints | None, values: dict,
         elif isinstance(it, _Linear):
             computed, target = float(_linear_value(it, values)), it.target
             kind, atoms, path, ph = "linear", None, it.key, None
+        elif isinstance(it, _Formula):
+            computed, target = float(it.expression.evaluate(it.bindings(values))), it.target
+            kind, atoms, path, ph = "expression", None, it.key, None
         else:  # _Value
             computed, target = float(values[it.path]), it.target
             kind, atoms, path, ph = "value", None, it.path, it.phase

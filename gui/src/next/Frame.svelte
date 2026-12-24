@@ -52,14 +52,14 @@
   import Tooltip from "./Tooltip.svelte";
   import { follow, type EngineEvent, type RunState } from "../lib/stream";
   import { applyTheme, readChoice, resolveTheme, type ThemeChoice } from "../lib/theme";
-  import { applyDensity, numberFormat, readDensity, readNumberFormat,
+  import { applyDensity, numberFormat, readAgentView, readDensity, readNumberFormat,
            type Density, type NumberFormat } from "../lib/prefs.svelte";
   import type { PeakRow, PeaksPayload } from "../lib/peaks";
   import type { CandidateOverlay } from "../lib/plot";
   import { WORKFLOWS, isNotBuilt, menuLabel, panelWidth, stepGraph, workflow,
            type WorkflowId } from "../lib/workflows";
   import ActionBar from "./ActionBar.svelte";
-  import { noticeText, type Agent } from "./agent";
+  import { choseSomething, noticeText, seesText, type Agent, type OnScreen, type Picked, type Seen } from "./agent";
   import AgentPanel from "./AgentPanel.svelte";
   import Console from "./Console.svelte";
   import { eventLine, makeLine, pushLine, planScript, serverScript, sessionScript, sharedSay, stageScript, type Line,
@@ -242,6 +242,7 @@
    *  each is up (WP-2214 row 242) */
   let patternPanel: ReturnType<typeof Pattern> | undefined = $state();
   let structurePanel: ReturnType<typeof Structure> | undefined = $state();
+  let backgroundPanel: ReturnType<typeof Background> | undefined = $state();
   /** the workflow panel, whose verbs the plot's peak gestures call */
   let indexingPanel: ReturnType<typeof Indexing> | undefined = $state();
   /** the series workflow's panel, which folds the run's events (WP-2243) */
@@ -303,6 +304,9 @@
   let sized = false;
   /** Settings' Density and Numbers, the person's like the theme */
   let density = $state<Density>("default");
+  /** Settings' Agent: an attached agent may read what is on screen (WP-2401).
+   *  Null until the settings are read, and then nothing is said. */
+  let agentView = $state<boolean | null>(null);
   /** the graph strip's floor, which grows with the words' size */
   const graphsMin = $derived(GRAPHS_MIN_BY_DENSITY[density]);
   const modelMin = $derived(MODEL_MIN_BY_DENSITY[density]);
@@ -519,6 +523,9 @@
    *  nothing (WP-2389). */
   let heldText = $state("");
   let holding = $state(false);
+  /** The run just asked for. Until the server answers, `run` is still the run
+   *  before it, whose words and button would be the wrong ones. */
+  let asked = $state.raw<RunState["run"] | null>(null);
   let holdTimer: ReturnType<typeof setTimeout> | undefined;
   $effect(() => {
     if (runNow) heldText = runNow;
@@ -527,10 +534,11 @@
    *  answers is reported by the stream first, and the answer, which says
    *  `running`, must not be drawn over that. */
   let ended = 0;
-  async function starting<T extends RunState>(name: string, ask: () => Promise<T>): Promise<T> {
+  async function starting<T extends RunState>(kind: string, name: string, ask: () => Promise<T>): Promise<T> {
     const at = ended;
     notRun = "";
-    heldText = runWords({ state: "running", run: { kind: "stage", name, stage: null } } as RunState);
+    asked = { kind, name, stage: null } as RunState["run"];
+    heldText = runWords({ state: "running", run: asked } as RunState);
     hold();
     asking = true;
     try {
@@ -549,18 +557,20 @@
     clearTimeout(holdTimer);
     holdTimer = setTimeout(() => (holding = false), MIN_RUN_MS);
   }
-  const runText = $derived(watch ? watchWords(watch, run) : runNow || (project && holding ? heldText : ""));
+  const runText = $derived(watch ? watchWords(watch, run) : runNow || (project && (holding || asking) ? heldText : ""));
   /** Why the last Refine did not start, or "": the line of the run before it
    *  would read as its answer (WP-2341). */
   let notRun = $state("");
-  // a run started elsewhere (an agent, another window) answers it too
+  // a run started elsewhere (an agent, another window) answers it too, and
+  // one too quick to be seen running does so where its end is read (`ended`)
   $effect(() => {
     if (underway) notRun = "";
   });
-  const refineRuns = $derived<RefineChoice | null>(
-    (underway && ["fit", "stage"].includes(run?.run?.kind ?? "")) || (holding && !underway)
-      ? run?.run?.name === TICKED_STAGE ? "ticked" : run?.run?.kind === "fit" ? "plan" : null
-      : null);
+  const refineRuns = $derived.by<RefineChoice | null>(() => {
+    const now = underway ? run?.run : holding || asking ? asked : null;
+    if (!["fit", "stage"].includes(now?.kind ?? "")) return null;
+    return now?.name === TICKED_STAGE ? "ticked" : now?.kind === "fit" ? "plan" : null;
+  });
   /** What the last run did, until the next one. */
   const last = $derived(!project || watching ? null
     : notRun ? { text: notRun, detail: "", failed: true } : lastRun(run));
@@ -599,6 +609,58 @@
   const seriesShown = $derived(wf === "series" ? seriesView : lastCurve);
 
   const agentUp = $derived(modelUp && wf === "refine" && modelTab === "agent");
+  /** What is on screen, told to the server for an agent asked about "this
+   *  peak" (WP-2401). A panel that is not up says nothing, so a selection left
+   *  on a hidden tab is not taken for the one meant. The graphs unmount with
+   *  their tab. As text, so an equal view is not sent twice. */
+  const pickedItems = $derived<Picked[]>([
+    ...(graphsUp ? [...(structurePanel?.selectedItems() ?? []), ...(backgroundPanel?.selectedItems() ?? [])] : []),
+    ...(modelUp && wf === "refine" && modelTab === "params" ? paramsPanel?.selectedItems() ?? [] : []),
+  ]);
+  const onScreen = $derived.by(() => {
+    if (!project) return "";
+    const graph = graphsUp ? graphTab : null;
+    // drawn on the Pattern graph, and listed in the workflow's first step
+    const peak = wf === "index" && (graph === "pattern" || (modelUp && step === 0)) ? peaksPayload?.peaks?.find((p) => p.index === selectedPeak) : null;
+    const view: OnScreen = {
+      graph, two_theta: graph === "map" ? seriesZoom : graph === "pattern" ? viewed : null,
+      selected: [...new Set(pickedItems.map((item) => item.path))],
+      selected_peak: peak?.two_theta ?? null,
+      // the Map draws the marked pattern's profile under its rows, by its name
+      pattern_label: ((graph === "pattern" || (graph === "map" && seriesMark !== null))
+        && seriesShown?.name) || null,
+    };
+    return JSON.stringify(view);
+  });
+  /** A drag or a wheel moves the zoom many times a second, and one report as it
+   *  settles is enough: the Text tab's own wait (WP-1013). */
+  const VIEW_SETTLE_MS = 300;
+  /** counts the returns to this window: the page last used is the one meant */
+  let returns = $state(0);
+  $effect(() => {
+    const [path, view] = [project?.path, onScreen];
+    void returns; void opens;
+    // a tab behind another is not what the person looks at. Asked here and not
+    // in the timer, or a click just before they leave the page would go unsaid
+    if (!path || !view || !agentView || document.hidden) return;
+    const timer = setTimeout(() => void tellView(path, view), VIEW_SETTLE_MS);
+    return () => clearTimeout(timer);
+  });
+  /** What an agent reads now, by the server's last answer: what the status bar
+   *  says is what it hands out, never what this page meant to send. */
+  let seen = $state.raw<Seen | null>(null);
+  let telling = 0;
+  async function tellView(path: string, view: string, withhold = false) {
+    const seq = ++telling;
+    const answer = await api.agentView(path, JSON.parse(view), withhold);
+    if (seq === telling && project?.path === path) seen = answer;
+  }
+  const agentSees = $derived(agentView && run?.agent?.attached && seen && !seen.turned_off
+    ? seesText(seen, new Map(pickedItems.map((item) => [item.path, item.words])),
+               GRAPH_TABS.find((t) => t.id === seen?.graph)?.label ?? null)
+    : "");
+  /** The zoom a note carries: none that the agent is kept from. */
+  const noteRange = $derived(agentView && !seen?.withheld.includes("two_theta") ? viewed : null);
   const overlays = $derived([...(agentFit ? [{ drawn: agentFit, dashed: true }] : []),
                              ...(compared ? [{ drawn: compared, dashed: false }] : [])]);
   /** The proposal made current by itself that the person has seen in the tab. */
@@ -1009,7 +1071,8 @@
   async function startRun(body: any, text: string, script?: string | null) {
     const line = write({ ...makeLine("call", text, script), run: true });
     try {
-      const ran: any = await starting(body.stage?.name ?? "", () => api.run(body));
+      const ran: any = await starting(body.kind, body.ticked ? TICKED_STAGE : body.stage?.name ?? "",
+                                      () => api.run(body));
       if (body.ticked) {
         const stages = body.staged !== false;
         runs(line, ran?.by_settings ? tickedCall(stages) : planScript(ran?.plan, stages),
@@ -1041,7 +1104,7 @@
     if (refining || applying || busy || !project) return null;
     const line = write({ ...makeLine("call", text, serverScript(text)), run: true });
     try {
-      const payload: any = await starting("", () => api.applyAction(kind, paths));
+      const payload: any = await starting("stage", "", () => api.applyAction(kind, paths));
       const stage = payload?.applied?.stage;
       if (stage) runs(line, stageScript(stage));
       return payload;
@@ -1151,6 +1214,18 @@
       await api.patchSettings({ numbers: next });
     } catch {
       // as the theme: the choice holds for this page
+    }
+  }
+
+  async function chooseAgentView(next: boolean) {
+    agentView = next;
+    seen = null; // the effect tells the server again once it is on
+    try {
+      await api.patchSettings({ agent_view: next });
+    } catch (error) {
+      // unlike a theme, a choice the server did not take is not in force
+      agentView = !next;
+      say("refusal", `# the agent's view of your screen was not changed: ${(error as Error).message}`);
     }
   }
 
@@ -1348,7 +1423,7 @@
     // node ids repeat across projects (n0000, n0001, …), so a compared node
     // is cleared here, never by looking for its id in the next history
     compared = null;
-    agentSaid = agentFit = agentSeen = viewed = null;
+    agentSaid = agentFit = agentSeen = viewed = seen = null;
     historyCount = null;
   }
 
@@ -1415,6 +1490,7 @@
   function pageHidden() {
     const unsent = recoveryWriter.takeUnsent();
     if (unsent) api.putRecoveryOnHide(unsent.project, unsent.head, unsent.draft);
+    if (project?.path) void api.agentView(project.path, null);
   }
 
   /** A range or a region from the Pattern graph, persisted on the verb (WP-1033). */
@@ -1435,6 +1511,9 @@
       if ("excluded_regions" in patch)
         say("call", `p.set_excluded_regions(${py(patch.excluded_regions)})`);
       protocolError = "";
+      // a step drawn over other channels than its fit's is drawn again on
+      // these, which may be its own (WP-1990)
+      if ("excluded_regions" in patch && result?.unwritable?.html) await loadResult();
     } catch (error) {
       protocolError = (error as Error).message;
       say("refusal", `refused: ${(error as Error).message}`);
@@ -2189,6 +2268,7 @@
         themeChoice = readChoice(ui?.theme);
         density = readDensity(ui?.density);
         numberFormat.value = readNumberFormat(ui?.numbers);
+        agentView = readAgentView(ui?.agent_view);
       } catch {
         // an unreadable store is the default choice, not a boot failure
       }
@@ -2249,6 +2329,7 @@
         const key = [frame.state, frame.run?.status, frame.run?.node_id, frame.run?.elapsed].join(":");
         if (seen !== null && key !== seen && frame.state === "idle" && frame.run?.status) {
           ended += 1;
+          notRun = "";
           // how the fit ran, as `Refinement.summary()` prints it (WP-2227)
           const comment = howComment(frame);
           if (comment) say("comment", comment);
@@ -2269,7 +2350,8 @@
   });
 </script>
 
-<svelte:window onkeydown={keydown} onpagehide={pageHidden} bind:innerWidth={windowWidth} />
+<svelte:window onkeydown={keydown} onpagehide={pageHidden} onfocus={() => (returns += 1)} bind:innerWidth={windowWidth} />
+<svelte:document onvisibilitychange={() => { if (!document.hidden) returns += 1; }} />
 
 <!-- stacked, the graphs' toggle draws the top half and the model's the bottom
      strip, as the prototype's do (round 11) -->
@@ -2316,7 +2398,7 @@
     {workflow(wf).name}<svg class="chev" viewBox="0 0 16 16" aria-hidden="true"
       ><path d="M4.5 6.25 8 9.75l3.5-3.5" /></svg></button>
   <span class="proj">
-    <FileMenu bind:this={fileMenuRef} {project} {busy} hasResult={!!result} unfitted={result?.fitted === false} redrawn={!!result?.redrawn} hasSeries={!!seriesTrends} say={sayShared} script={() => sessionScript(calls, project?.path ?? "")}
+    <FileMenu bind:this={fileMenuRef} {project} {busy} hasResult={!!result} unfitted={result?.fitted === false} unwritable={result?.unwritable} hasSeries={!!seriesTrends} say={sayShared} script={() => sessionScript(calls, project?.path ?? "")}
       onnew={() => (newOpen = true)} onopen={open}
       onproject={(doc) => (project = doc)} onclosed={closed}
       {pictures} onpicture={(id) => void savePicture(id)} />
@@ -2404,7 +2486,7 @@
             <Peaks {plotKey} {theme} {overlays} preview={previewAnswer} {previewError} named={drawnAs}
               rwp={result?.statistics?.rwp ?? null} oncurves={(c) => (baseCurves = c)} />
           {:else if graphTab === "background"}
-            <Background {head} {busy} {watching} step={olderStep} {theme} {say} protocol={protocolKey} holds={pendingHolds}
+            <Background bind:this={backgroundPanel} {head} {busy} {watching} step={olderStep} {theme} {say} protocol={protocolKey} holds={pendingHolds}
               onhold={(path, held, serverHeld) => paramsPanel?.setHold(path, held, serverHeld)}
               ondropped={(gone) => paramsPanel?.dropPending(gone)}
               onmoved={structureMoved} onscreen={graphsUp} />
@@ -2593,7 +2675,7 @@
         <!-- mounted while hidden too: it follows the agent's fit for the graphs -->
         <div class="pane" class:gone={!!wfSteps || modelTab !== "agent"}>
           <AgentPanel bind:this={agentPanel} stamp={run?.agent?.n ?? 0} {head} {busy} applying={applying || refining} {say} active={agentUp}
-            compared={compared?.id ?? null} range={viewed}
+            compared={compared?.id ?? null} range={noteRange}
             oncompare={(c) => { compared = c; if (c) showCompared(); }} onlive={(c) => (agentFit = c)}
             onagent={(a) => (agentSaid = a)} onout={(out) => (agentOut = out)} onmoved={() => void structureMoved()} />
         </div>
@@ -2709,6 +2791,18 @@
       title={`${agentNote}\n${agentHidden ? "Show the proposal" : "Show the Agent tab"}`}
       ><span role="status">{agentNote}</span></button>
   {/if}
+  {#if agentSees}
+    <!-- a press here takes no focus, which an atom row holds while selected -->
+    <span class="sees">
+      <button class="ib words" onmousedown={(e) => e.preventDefault()} onclick={() => (settingsOpen = true)}
+        title={`${agentSees}\nOpen the settings`}><span>{agentSees}</span></button>
+      {#if seen && choseSomething(seen)}
+        <button class="ib" aria-label="Withhold from the agent" onmousedown={(e) => e.preventDefault()}
+          onclick={() => project && void tellView(project.path, onScreen, true)}
+          title="Withhold this from the agent until you select something else">×</button>
+      {/if}
+    </span>
+  {/if}
   <span class="right" role="status" bind:this={readoutEl} bind:clientWidth={readoutRoom} style:min-width={findingsRoom}>
     {#if reading}
       {#each reading.items as it (it.id)}
@@ -2776,6 +2870,7 @@
 {#if settingsOpen}
   <Settings choice={themeChoice} onchoose={chooseTheme}
     {density} ondensity={chooseDensity} numbers={numberFormat.value} onnumbers={chooseNumbers}
+    agentView={agentView === true} onagentview={chooseAgentView}
     version={version?.package_version ?? ""} onclose={() => (settingsOpen = false)} />
 {/if}
 
@@ -3035,6 +3130,29 @@
      (2θ first) when a narrow window cannot hold the whole reading */
   /* the bar's full height whatever it holds, so the readout's mixed faces
      never change the half's box (1 px, measured in the browser) */
+  /* what an agent sees: its words shorten and its × stays whole */
+  .sees {
+    display: flex;
+    align-items: center;
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 45%;
+  }
+
+  .sees .ib:not(.words) {
+    flex: none;
+  }
+
+  .sees .words {
+    min-width: 0;
+  }
+
+  .sees .words span {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
   .offered {
     flex: 0 1 auto;
     min-width: 0;
