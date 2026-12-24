@@ -55,6 +55,7 @@ second one.
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 from functools import partial
 from pathlib import Path
 
@@ -63,14 +64,8 @@ import numpy as np
 from .._about import DIST_NAME
 from ..schemas.results import RefinementResult
 from ..schemas.sequential import _rejected
+from ._page import DPI, FONT_SIZE, WIDTH, check_annotate
 from .theme import PHASE_COLOURS
-
-#: One type size for the whole figure, in points, sized for the ~7.6 in wide
-#: panel :func:`plot_result` builds by default (a report column or a screen).
-#: The figure is built at the size it is read; scaling it in the document
-#: afterwards divides this by the same factor, which is where most unreadable
-#: figures come from.  ``font_size=`` moves it for another exposure surface.
-BASE = 11.0
 
 #: The x axis a pattern may be drawn against.  2θ is a constant-wavelength
 #: measurement's own coordinate and is meaningless without the wavelength
@@ -207,6 +202,8 @@ def _rc(font_size: float) -> dict:
         "xtick.labelsize": font_size,
         "ytick.labelsize": font_size,
         "legend.fontsize": font_size,
+        "axes.titlesize": font_size,
+        "figure.titlesize": font_size,
         "axes.grid": False,
         "axes.spines.top": False,
         "axes.spines.right": False,
@@ -560,9 +557,12 @@ def _darkened(fig):
         if isinstance(colour, str) and colour.lower() in ("none", "auto"):
             return colour
         rgba = to_rgba(colour)
+        if rgba[3] == 0:
+            # an artist with an alpha of its own gives any colour but this one that alpha
+            return "none"
         key = to_hex(rgba[:3])
         for table in maps:
-            if key in table and rgba[3] > 0:
+            if key in table:
                 return to_rgba(table[key], rgba[3])
         return colour
 
@@ -680,24 +680,37 @@ def _style_context(plt, style: str, font_size: float, ax=None):
                              else ["dark_background", _rc(font_size), _ground_rc(hue)])
 
 
-def _ground_context(plt, style: str, font_size: float, ax=None):
-    """The trajectory's, the montage's and the indexing figures' style context:
-    the page's ground on dark, and the type in force scaled by ``font_size``.
+@contextmanager
+def _paged_context(plt, style: str, font_size: float, ax=None):
+    """:func:`_style_context` for the figures :func:`_fit_to_page` lays out.
+    All their ink is on the page, so a saved file is the page, uncropped."""
+    with _style_context(plt, style, font_size, ax):
+        if ax is None:
+            plt.rcParams["savefig.bbox"] = None
+        yield
 
-    Those figures predate the house rc.  Each size they write is a literal in
-    points at :data:`BASE`, scaled here as there, so a call that sets nothing
-    draws the type it always drew.  *(Chosen: WP-2419, 2026-12-24 — whether
-    they take the house type instead is the maintainer's, question 2 of the
-    review page.)*"""
-    from matplotlib import rcParams
 
-    sizes = {key: rcParams[key] * font_size / BASE
-             for key in ("font.size", "axes.labelsize", "xtick.labelsize", "ytick.labelsize")
-             if isinstance(rcParams[key], int | float)}
-    if ax is not None:
-        return _axes_context(plt, style, sizes)
-    ground = [] if style == "light" else ["dark_background", _ground_rc(PALETTES[style])]
-    return plt.style.context([*ground, sizes])
+def _legend(ax) -> None:
+    """The legend of a figure :func:`_paged_context` draws, above the axes in as
+    few rows as fit, with the axes' own title over it.
+
+    Never inside: at the body size it covers marks on any pattern that reaches
+    its corner.  Called after the title is set, since that is what moves."""
+    handles, labels = ax.get_legend_handles_labels()
+    cell, room = ax.get_subplotspec(), ax.bbox.width
+    if cell is not None and cell.is_first_col() and cell.is_last_col():
+        room = max(room, 0.88 * ax.figure.bbox.width)    # nothing stands beside it
+    for columns in range(len(labels), 0, -1):
+        legend = ax.legend(handles, labels, loc="lower center", bbox_to_anchor=(0.5, 1.0),
+                           ncols=columns, frameon=False, borderaxespad=0.2, borderpad=0.2,
+                           columnspacing=1.4, handlelength=1.6)
+        box = legend.get_window_extent()
+        if box.width <= room:
+            break
+    above = (box.y1 - ax.bbox.y1) * 72.0 / ax.figure.dpi + 5.0
+    for loc in ("left", "center", "right"):
+        if text := ax.get_title(loc=loc):
+            ax.set_title(text, loc=loc, pad=above)
 
 
 def _wrapped(fig, text: str, size: float, room: float) -> str:
@@ -718,12 +731,23 @@ def _wrapped(fig, text: str, size: float, room: float) -> str:
     return "\n".join(out)
 
 
+def _stacked(ax, labels) -> None:
+    """Move each of ``labels``, annotations on ``ax``, below the ones it covers."""
+    placed = []
+    for label in sorted(labels, key=lambda one: one.xy[0]):
+        box = label.get_window_extent()
+        while hits := [b for b in placed if box.overlaps(b)]:
+            box = box.translated(0.0, min(b.y0 for b in hits) - box.y1 - 1.0)
+        dy = box.y0 - label.get_window_extent().y0
+        x, y = ax.transData.transform(label.xyann)
+        label.xyann = tuple(ax.transData.inverted().transform((x, y + dy)))
+        placed.append(box)
+
+
 def _fit_to_page(fig, heads) -> None:
     """Lay ``fig`` out with each line in ``heads`` wrapped to stay on the page.
 
-    A head over a panel that shares its row stays over that panel.  Only a page
-    or a type the caller asked for is laid out this way: a figure on its own
-    page keeps the lines it always had."""
+    A head over a panel that shares its row stays over that panel."""
     settle = fig.tight_layout if fig.get_layout_engine() is None else fig.draw_without_rendering
     settle()
     page, pad = fig.bbox.width, 0.1 * fig.dpi
@@ -751,13 +775,6 @@ def _title(ax, title: str | None, font_size: float) -> None:
     """
     if title is not None:
         ax.set_title(title, fontsize=font_size, pad=0.6 * font_size)
-
-
-def _check_annotate(annotate) -> None:
-    """Refuse the likeliest misuse of ``annotate=``: a caption in it."""
-    if not isinstance(annotate, bool):
-        raise ValueError(f"annotate={annotate!r}: True or False, for the text rietx writes "
-                         "about the result; words of your own go in title=")
 
 
 def _headed(title: str | None, line: str | None) -> str:
@@ -908,7 +925,7 @@ def plot_result(result: RefinementResult, *,
                 label_align: str = "bottom",
                 path: str | Path | None = None, style: str = "light",
                 title: str | None = None, figsize: tuple[float, float] | None = None,
-                font_size: float = BASE, dpi: int = 300, annotate: bool = True,
+                font_size: float = FONT_SIZE, dpi: int = DPI, annotate: bool = True,
                 ax=None):
     """Standard Rietveld panel: observed, calculated, difference, tick rows.
 
@@ -965,7 +982,10 @@ def plot_result(result: RefinementResult, *,
 
     ``figsize``/``font_size`` are the exposure surface: build the figure at the
     width it will be read at rather than scaling it afterwards.  The defaults
-    suit a report column or a screen at roughly 7.6 in.  ``dpi`` is high enough
+    suit a report column or a screen at roughly 7.6 in.  A file written here is
+    cropped to its ink, so it is narrower than ``figsize`` by the empty margin,
+    0.5 in for a fit with two phases at the default page, and wider where a name
+    in the margin runs past the page.  ``dpi`` is high enough
     that the type and the reflection marks do not fringe on a retina display;
     a ``.svg`` or ``.pdf`` ``path`` sidesteps the question entirely.
 
@@ -986,7 +1006,7 @@ def plot_result(result: RefinementResult, *,
     are spaced for the axes' height at the call.  ``weighted=True`` and a nonlinear ``y_scale`` draw a second
     panel, so they take no ``ax``.
     """
-    _check_annotate(annotate)
+    check_annotate(annotate)
     _check_ax(ax, plot_result, figsize=figsize, dpi=dpi, path=path)
     if ax is not None and (weighted or y_scale != "linear"):
         asked = "weighted=True" if weighted else f"y_scale={y_scale!r}"
@@ -1076,7 +1096,7 @@ def plot_result(result: RefinementResult, *,
     with _style_context(plt, style, font_size, ax):
         line_in = 1.35 * font_size / 72.0
         if figsize is None:
-            figsize = (7.6, 4.4) if inline else (7.6, 5.6)
+            figsize = (WIDTH, 4.4) if inline else (WIDTH, 5.6)
         left, right, top_m, bottom_m = 0.13, 0.805, 0.965, 0.125
         if not own_figure:
             fig, axd = ax.figure, None
@@ -1363,7 +1383,7 @@ def plot_pattern(data, *, model=None,
                  y_scale: str = "linear",
                  path: str | Path | None = None, style: str = "light",
                  title: str | None = None, figsize: tuple[float, float] | None = None,
-                 font_size: float = BASE, dpi: int = 300, annotate: bool = True,
+                 font_size: float = FONT_SIZE, dpi: int = DPI, annotate: bool = True,
                  ax=None):
     """A measured pattern on its own, before any model exists.
 
@@ -1421,7 +1441,7 @@ def plot_pattern(data, *, model=None,
     from ..schemas.pattern import require_two_theta
 
     require_two_theta(data, "plot_pattern()")
-    _check_annotate(annotate)
+    check_annotate(annotate)
     _check_ax(ax, plot_pattern, figsize=figsize, dpi=dpi, path=path)
     _check_panel_args(style, x_axis, y_scale, wavelength)
     if model is not None and y_scale != "linear":
@@ -1458,7 +1478,7 @@ def plot_pattern(data, *, model=None,
 
     with _style_context(plt, style, font_size, ax):
         if own_figure:
-            fig, ax = plt.subplots(figsize=figsize or (7.6, 4.4), dpi=dpi,
+            fig, ax = plt.subplots(figsize=figsize or (WIDTH, 4.4), dpi=dpi,
                                    FigureClass=_figure_class())
             fig.subplots_adjust(left=0.13, right=0.805, top=0.965, bottom=0.125)
         else:
@@ -1571,12 +1591,17 @@ def plot_pattern(data, *, model=None,
 #: its Δ/σ line and its region labels.  Dark's are the nearest roles there.
 _VLM_INK = {"light": ("#333333", "#8a6d00"),
             "dark": (PALETTES["dark"]["index_diff"], PALETTES["dark"]["absent"])}
+#: The montage's page and pixels are its reader's and nobody prints it.  12.8 in
+#: at 140 is 1792 px.  At :data:`DPI` it is 3840 px: past the 3000 px a request
+#: with over 20 images may carry, and past the 2576 px the largest models see
+#: (platform.claude.com, *Vision*, read 2026-12-24).
+_VLM_DPI = 140
 
 
 def plot_for_vlm(result: RefinementResult, report=None, *, n_regions: int = 4,
                  path: str | Path | None = None, style: str = "light",
                  title: str | None = None, figsize: tuple[float, float] | None = None,
-                 font_size: float = BASE, dpi: int = 140, annotate: bool = True):
+                 font_size: float = FONT_SIZE, dpi: int = _VLM_DPI, annotate: bool = True):
     """Annotated multi-panel montage drawn for a vision-language model to read.
 
     VLM benchmarks (CharXiv, ChartMuseum) show frontier models fail precise
@@ -1594,11 +1619,13 @@ def plot_for_vlm(result: RefinementResult, report=None, *, n_regions: int = 4,
     ``title`` is written on a line of its own above the montage.  The panel
     titles are the evidence a model reads as text, so their numbers keep the
     start of the line.  ``annotate=False`` leaves those titles and the region
-    labels out, and a model then has no exact number to read.  ``style``,
-    ``figsize`` and ``font_size`` are those of :func:`plot_trajectory`.
+    labels out, and a model then has no exact number to read.  ``style`` and
+    ``font_size`` are those of :func:`plot_trajectory`.  The page is 12.8 by
+    8.5 in at 140 dpi when you set neither, not the other figures' page and
+    resolution, since a model scales a larger image down.
     """
     hue = _palette(style)
-    _check_annotate(annotate)
+    check_annotate(annotate)
     if path is not None and not str(path).lower().endswith(".png"):
         raise ValueError("plot_for_vlm writes PNG only (JPEG artifacts destroy "
                          "thin peak/difference lines); pass a .png path")
@@ -1630,19 +1657,15 @@ def plot_for_vlm(result: RefinementResult, report=None, *, n_regions: int = 4,
         peaks = [p.two_theta for p in report.residual_peaks if p.height_over_sigma > 0]
     regions = sorted(regions, key=lambda t: -t[2].chi2_share)[:n_regions]
     n_cols = max(len(regions), 1)
-    scale = font_size / BASE
-    own_page = figsize is None and font_size == BASE
     residual_ink, region_ink = _VLM_INK[style]
-    with _ground_context(plt, style, font_size):
+    with _paged_context(plt, style, font_size):
         fig = plt.figure(figsize=figsize or (3.2 * max(n_cols, 3), 8.5), dpi=dpi,
                          FigureClass=_figure_class())
-        heads = []
-        if not own_page:
-            # each row's own words set its room: one hspace for all, sized for the
-            # regions' four lines, would leave the pattern a strip
-            fig.set_layout_engine("constrained")
-        gs = fig.add_gridspec(3, n_cols, height_ratios=[2.2, 1.0, 1.6],
-                              hspace=0.45 if own_page else None)
+        heads, marks = [], []
+        # each row's own words set its room: one hspace for all, sized for the
+        # regions' lines, would leave the pattern a strip
+        fig.set_layout_engine("constrained")
+        gs = fig.add_gridspec(3, n_cols, height_ratios=[2.2, 1.0, 1.6])
 
         # -- panel 1: full pattern
         ax = fig.add_subplot(gs[0, :])
@@ -1651,10 +1674,10 @@ def plot_for_vlm(result: RefinementResult, report=None, *, n_regions: int = 4,
         for i, (lo, hi, _region) in enumerate(regions):
             ax.axvspan(lo, hi, color=hue["absent"], alpha=0.45, lw=0)
             if annotate:
-                ax.annotate(f"R{i + 1}", ((lo + hi) / 2,
-                                          ax.get_ylim()[1] * 0.95),
-                            ha="center", fontsize=9 * scale, fontweight="bold",
-                            color=region_ink)
+                marks.append(ax.annotate(f"R{i + 1}", ((lo + hi) / 2,
+                                                       ax.get_ylim()[1] * 0.95),
+                                         ha="center", fontweight="bold",
+                                         color=region_ink))
         # under the baseline: a strong pattern has one at most lines, and drawn
         # full height they cover the data
         for at in peaks:
@@ -1663,10 +1686,9 @@ def plot_for_vlm(result: RefinementResult, report=None, *, n_regions: int = 4,
         if annotate:
             heads.append(ax.set_title(
                 f"{result.mode}: Rwp={s.rwp:.4f}, GoF={s.gof:.2f}; "
-                f"shaded = worst regions, marks below = residual peaks above the curve",
-                fontsize=10 * scale))
+                f"shaded = worst regions, marks below = residual peaks above the curve"))
         ax.set_ylabel("intensity")
-        ax.legend(loc="upper right", fontsize=8 * scale, frameon=False)
+        _legend(ax)             # the title is set by now, or absent
         # the panel's name in rietx.help.DIAGNOSTIC_VIEWS, which a diagnostic's
         # ``view`` points at (WP-1133)
         ax.set_gid("plot_for_vlm.overview")
@@ -1680,7 +1702,7 @@ def plot_for_vlm(result: RefinementResult, report=None, *, n_regions: int = 4,
         if annotate:
             heads.append(ax.set_title(
                 r"model error in noise units (green band = ±3$\sigma$; "
-                "a correct model stays inside)", fontsize=9 * scale))
+                "a correct model stays inside)"))
 
         # -- panels 3..: worst regions zoomed
         for i, (r_lo, r_hi, region) in enumerate(regions):
@@ -1699,14 +1721,12 @@ def plot_for_vlm(result: RefinementResult, report=None, *, n_regions: int = 4,
                     f"R{i + 1}: {ends}\n"
                     f"local Rwp={region.local_rwp:.3f}, "
                     f"{region.chi2_share:.0%} of χ², "
-                    f"max|Δ/σ|={region.max_abs_delta_over_sigma:.0f}",
-                    fontsize=8 * scale))
-            axr.tick_params(labelsize=7 * scale)
+                    f"max|Δ/σ|={region.max_abs_delta_over_sigma:.0f}"))
 
         if title is not None:
-            heads.append(fig.suptitle(title, fontsize=10 * scale))
-        if not own_page:
-            _fit_to_page(fig, heads)
+            heads.append(fig.suptitle(title))
+        _fit_to_page(fig, heads)
+        _stacked(ax, marks)      # two regions can sit closer than their labels
         if path is not None:
             fig.savefig(path, format="png")
     return _handed_back(fig)
@@ -1715,7 +1735,7 @@ def plot_for_vlm(result: RefinementResult, report=None, *, n_regions: int = 4,
 def plot_trajectory(series, paths, *, mark_diagnostics: bool = True,
                     path: str | Path | None = None, style: str = "light",
                     title: str | None = None, figsize: tuple[float, float] | None = None,
-                    font_size: float = BASE, dpi: int = 150, annotate: bool = True):
+                    font_size: float = FONT_SIZE, dpi: int = DPI, annotate: bool = True):
     """Parameter trajectories across a sequential series (WP-0505).
 
     One stacked panel per requested display path, resolved through
@@ -1758,12 +1778,11 @@ def plot_trajectory(series, paths, *, mark_diagnostics: bool = True,
     ``style="dark"`` draws on the dark page's ground in the dark palette's
     trajectory roles (WP-1970), as :func:`plot_result`'s does.
 
-    ``figsize`` is the page in inches for the whole stack, 8 by 2.4 for each
-    path when not given.  ``font_size`` moves all the type in proportion.  At
-    its default this figure draws 7 to 10 pt.
+    ``figsize`` is the page in inches for the whole stack, 7.6 by 2.4 for each
+    path when not given, and ``font_size`` the size of the type.
     """
     hue = _palette(style)
-    _check_annotate(annotate)
+    check_annotate(annotate)
     plt = _pyplot()
 
     if isinstance(paths, str):
@@ -1789,9 +1808,8 @@ def plot_trajectory(series, paths, *, mark_diagnostics: bool = True,
     # the points SEQUENTIAL_UNRECOVERED names
     unrecovered = {e.label for e in series.entries if _rejected(e)}
 
-    scale = font_size / BASE
-    with _ground_context(plt, style, font_size):
-        fig, axes = plt.subplots(len(paths), 1, figsize=figsize or (8, 2.4 * len(paths)),
+    with _paged_context(plt, style, font_size):
+        fig, axes = plt.subplots(len(paths), 1, figsize=figsize or (WIDTH, 2.4 * len(paths)),
                                  dpi=dpi, FigureClass=_figure_class(), sharex=True, squeeze=False)
         heads = []
         for ax, name in zip(axes[:, 0], paths, strict=True):
@@ -1831,8 +1849,6 @@ def plot_trajectory(series, paths, *, mark_diagnostics: bool = True,
                     ax.plot(x[blind_ix], value[blind_ix], "x", ms=7,
                             color=hue["held"], mew=1.2, ls="none",
                             label="no verdict")
-                if held_ix or blind_ix:
-                    ax.legend(fontsize=7 * scale, loc="best", frameon=False)
                 onset = getattr(traj, "onset", None)
                 if onset is not None and onset.x is not None:
                     ax.axvspan(onset.bracket[0], onset.bracket[1],
@@ -1852,16 +1868,15 @@ def plot_trajectory(series, paths, *, mark_diagnostics: bool = True,
                                    color=hue["reseeded"], alpha=0.10, lw=0)
             flag = (f"  [largest forward-backward gap {largest_gap[name]:.1f}σ]"
                     if annotate and name in largest_gap else "")
-            ax.set_ylabel(name.split(".")[-1] if len(name) > 24 else name, fontsize=8 * scale)
-            heads.append(ax.set_title(f"{name}{flag}", fontsize=9 * scale, loc="left"))
-            ax.tick_params(labelsize=8 * scale)
+            # the title over the panel has the whole path, longer than its height
+            ax.set_ylabel(name.split(".")[-1])
+            heads.append(ax.set_title(f"{name}{flag}", loc="left"))
+            if ax.get_legend_handles_labels()[1]:
+                _legend(ax)
         axes[-1, 0].set_xlabel(series.x_label)
         if title is not None:
-            heads.append(fig.suptitle(title, fontsize=10 * scale))
-        if figsize is None and font_size == BASE:
-            fig.tight_layout()
-        else:
-            _fit_to_page(fig, heads)
+            heads.append(fig.suptitle(title))
+        _fit_to_page(fig, heads)
         if path is not None:
             fig.savefig(path)
     return _handed_back(fig, style)

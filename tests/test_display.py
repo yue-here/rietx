@@ -238,6 +238,10 @@ def test_a_structure_figure_shows_its_picture(fap):
     clear = rx.viz.render_structure(fap["structure"], size=120, background=None)
     assert Image.open(io.BytesIO(clear._repr_png_()[0])).mode == "RGBA"  # its alpha kept
     assert len(repr(fig)) < 100
+    # the default picture shows as wide as a fit figure's 7.6 in page, at twice the dots
+    big = rx.viz.render_structure(fap["structure"], size=(2280, 900))
+    data, md = big._repr_png_()
+    assert md == {"width": 760} and Image.open(io.BytesIO(data)).size == (1520, 600)
 
 
 def test_a_structure_figure_carries_a_dark_copy_drawn_from_what_it_was(fap):

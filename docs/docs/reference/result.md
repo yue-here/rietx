@@ -439,7 +439,7 @@ print(ref.summary(deliverable="qpa"))
 ```
 
 A figure takes a title only when you ask for one.
-`RefinementResult.plot` (`rietx.viz.plots.plot_result`), `PatternData.plot`, `SeriesResult.plot` (`rietx.viz.plots.plot_trajectory`) and every other matplotlib figure accept `title=`, which draws your words above the figure in the panel's own type.
+`RefinementResult.plot` (`rietx.viz.plots.plot_result`), `PatternData.plot`, `SeriesResult.plot` (`rietx.viz.plots.plot_trajectory`) and every other figure function accept `title=`, which draws your words above the figure.
 Without it no title of yours is drawn.
 For a paper the caption is the title, and the fit statistics stay a corner annotation either way.
 A notebook cell or a batch of thirty patterns has no caption, and that is where the keyword belongs:

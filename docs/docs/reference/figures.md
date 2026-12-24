@@ -15,9 +15,9 @@ Every figure function in `rietx.viz` takes these keywords, and each means the sa
 | `path` | `None` | writes the figure to that file as well, in the format the suffix names |
 | `style` | `"light"` | `"dark"` for a figure going onto a dark page |
 | `title` | `None` | adds your words above the figure, and removes nothing rietx wrote |
-| `figsize` | `None` | the page, `(width, height)` in inches; `None` is the figure's own page |
-| `font_size` | 11 | moves all the type |
-| `dpi` | 300 on `plot_result` and `plot_pattern`, 140 on `plot_for_vlm`, 150 on the rest | the pixels per inch of a PNG |
+| `figsize` | `None` | the page, `(width, height)` in inches; `None` is 7.6 in wide and as tall as the content needs |
+| `font_size` | 11 | the size of all the type, in points |
+| `dpi` | 300 | the pixels per inch of a PNG |
 | `annotate` | `True` | `False` leaves out the text rietx writes about the result; axis labels, tick labels, legends and colour bars stay |
 
 What `annotate=False` leaves out:
@@ -36,10 +36,14 @@ What `annotate=False` leaves out:
 `plot_indexing` draws up to three figures, so `path="nac.png"` writes `nac_peaks.png`, `nac_candidates.png` and `nac_validation.png`.
 `plot_for_vlm` writes PNG only.
 
-`plot_result`, `plot_pattern` and `plot_strain_surface` draw all their type at `font_size`.
-The others draw 7 to 10 pt type when you set nothing, and `font_size=` moves it in proportion, so `font_size=22` doubles it.
-On a page you set, a long line wraps to stay on it, and the rows of `plot_candidates` make room for theirs.
-The names in the margin of `plot_result` and `plot_pattern` can still run past the page, and the file is then wider than `figsize` says.
+Two figures keep a page of their own.
+`plot_strain_surface` is 6.4 in wide, since a surface needs a page as tall as it is wide.
+`plot_for_vlm` is 12.8 in wide with four regions, at 140 dpi, because a vision model reads it and scales a larger image down.
+
+A long line wraps to stay on the page, and the rows of `plot_candidates` make room for theirs.
+A legend stands above its panel, where it covers no mark.
+A file from `plot_result`, `plot_pattern` or `plot_strain_surface` is cropped to its ink, so its width differs from `figsize`: the NAC fit saves 7.1 in wide.
+The names in the margin can also run past the page, and that file is wider.
 
 A figure of one panel also takes `ax=`, your own matplotlib axes to draw in:
 
@@ -60,8 +64,10 @@ The page is then yours: `figsize=`, `dpi=` and `path=` raise beside `ax=`, and s
 `style="dark"` picks the colours of what is drawn and leaves the ground to you.
 A notebook shows your figure as it is, without the dark copy rietx adds to its own.
 
-`render_structure` returns an image, so `size=` in pixels is its page, and `background=` its ground.
-It takes `path`, `dpi` and `annotate` of the keywords above, and its `dpi=`, unset by default, only records a printed size in the file.
+`render_structure` returns an image, so `size=` in pixels is its page and it takes no `figsize=` or `font_size=`.
+The default long side is 2280 px, the 7.6 in page at 300 dpi.
+Its `dpi=` only records a printed size in the file.
+`style="dark"` draws on the ground the other dark figures have, and `background=` sets another.
 
 ## The fit figure
 
@@ -123,7 +129,7 @@ JupyterLab 4, Notebook 7 and JupyterLite switch it live, and this manual switche
 VS Code and Colab carry the same switch, read from their source and not yet seen running.
 A frontend that strips the switch shows the light figure: GitHub's notebook viewer, and JupyterLab on a notebook opened with its outputs until the cell runs again.
 What you add to the returned figure, such as an annotation, appears in both copies.
-A structure figure on the default white ground works the same way.
+A structure figure on a white ground works the same way.
 
 ## Structure pictures
 
@@ -194,10 +200,10 @@ Every view is fitted to the frame, and the projection is parallel.
 
 ### Size and resolution
 
-`size=` is the long side in pixels, 1000 by default, or a `(width, height)` pair.
+`size=` is the long side in pixels, 2280 by default, or a `(width, height)` pair.
 Line widths and letters grow with it, as they do in the GUI's export, so a larger picture is the same figure at a higher resolution.
 `dpi=` goes into the PNG's `pHYs` chunk, or sets the SVG's printed size.
-A 17 cm figure at 300 dpi is `size=2008, dpi=300`.
+It is 300 by default, so a 17 cm figure is `size=2008`.
 `supersample=` sets how many samples are taken along each side of a pixel, from 1 to 4, and 2 by default.
 More samples draw smoother edges.
 `path=` writes the file its suffix names: `.png` the picture, `.svg` the same picture as vector shapes (see Vector output below), or `.pov` and `.glb` the scene for a ray tracer ([A scene for a ray tracer](#a-scene-for-a-ray-tracer)).
@@ -226,7 +232,9 @@ The crop is part of the fit, so `atoms`, `letters`, `to_px` and `recipe` stay ri
 | `depth_cue` | `False` | fades each surface toward the background with its depth, as the GUI's toggle does; needs an opaque `background` |
 | `planar_rings` | `False` | `True` fills each flat ring of five or six bonded atoms in grey, as the GUI's "fill planar rings" does; a `"#rrggbb"` fills them in that colour |
 | `faces` | none | atom sets to fill, each a mask from `rietx.viz.select` or `rietx.viz.figure3d.cut`'s `plane`, `sphere` or `component`, or a `(mask, "#rrggbb")` pair |
-| `background` | `"white"` | `"white"`, `"black"`, `"#rrggbb"`, three channels from 0 to 1, or `None` for transparent |
+| `style` | `"light"` | `"dark"` draws the cell, the letters and carbon in the colours of a dark page |
+| `background` | `"auto"` | the ground: `"auto"` is `style`'s own, else `"white"`, `"black"`, `"#rrggbb"`, three channels from 0 to 1, or `None` for transparent |
+| `title` | `None` | your words above the structure, inside `size` |
 | `bond_tolerance` | 1.15 | the bond threshold, as a multiple of the sum of the two atoms' radii |
 | `max_atoms` | 400 | the most atoms the cell may draw, its face copies included |
 
@@ -234,6 +242,12 @@ A stick's radius is 0.08 Å in ball mode.
 In ellipsoid mode it is half the smallest drawn semi-axis, from 0.02 Å to 0.08 Å, and the 0.02 Å floor does not scale with `stick`.
 For paracetamol at 100 K (COD 2104364) that radius is 0.072 Å, and `stick=0.5` draws 0.036 Å.
 Up to `stick=1` a stick stays inside every ellipsoid it ends in, and above it a stick may show through the side of a small ellipsoid.
+
+Given both `style` and `background`, the ground is `background`'s and the colours are `style`'s, so `style="dark", background=None` is a transparent picture for a dark slide.
+A dark `background` alone takes the dark colours too.
+
+A title is drawn in the same strokes as the a, b and c, and a long one breaks at its spaces.
+They hold ASCII, °, Å, and digits, + and − as subscripts and superscripts, so `title="Na₂Ca₃Al₂F₁₄ at 250 °C"` works and a Greek letter raises.
 
 A name in `hidden` the phase does not have raises and lists the species it has.
 The other half of each bond to a hidden atom stays, as a stub.
@@ -334,7 +348,7 @@ For a picture in another program's style, `Structure.to_cif` writes each phase w
 `path="figure.pov"` writes a POV-Ray 3.7 scene and `path="figure.glb"` a glTF 2.0 binary, in place of the PNG.
 Both carry the figure's atoms, sticks, rings, polyhedra, cell, letters, camera and key light, so the file opens framed as the picture is.
 The returned figure is the same `StructureFigure`, and its `path` names the file written.
-`outline=`, `depth_cue=`, `supersample=` and `dpi=` set how the picture is drawn, which a scene does not carry, so either scene suffix refuses them away from their defaults.
+`outline=`, `depth_cue=`, `supersample=`, `title=` and `dpi=` set how the picture is drawn, which a scene does not carry, so either scene suffix refuses them away from their defaults.
 A scene with nothing in it, every species hidden and `cell=False`, is refused too: as a `.glb` it would not be valid glTF.
 
 <!-- api-doc: no-exec — it takes the reader's own structure and writes two scene files into the working directory -->
@@ -470,7 +484,7 @@ periodicity: framework 3, one octahedron 0
 
 ## What the figure reports
 
-An image costs a model reading it about width × height / 750 tokens: 213 at 400 px and 1333 at 1000 px.
+An image costs a model reading it about width × height / 750 tokens: 213 at 400 px and 1333 at 1000 px, so give a picture that a model reads its own `size=`.
 `StructureFigure.report` holds the numbers a look would give, so a program can judge a picture without looking at it.
 There is no quality score: the report is evidence, and the judgement is the reader's.
 

@@ -1242,7 +1242,8 @@ def test_a_failed_check_reports_nothing_measured(lab6_pattern, monkeypatch):
     matplotlib.use("Agg")
     fig = plot_validation(failed)
     ax = fig.axes[0]
-    assert "absences not checked" in ax.get_title() and "Rwp" not in ax.get_title()
+    title = " ".join(ax.get_title().split())       # the line wraps to its page
+    assert "absences not checked" in title and "Rwp" not in title
     assert [t.get_text() for t in ax.get_legend().get_texts()] == [
         "predicted but absent (not checked)", "unmatched observed (not checked)"]
 
@@ -1256,7 +1257,7 @@ def test_a_failed_check_reports_nothing_measured(lab6_pattern, monkeypatch):
                               provenance=Provenance(package_version="t")))
     assert "Pawley check failed" in text and "reflections absent" not in text
     ax = plot_validation(legacy).axes[0]
-    assert "absences not checked" in ax.get_title()
+    assert "absences not checked" in " ".join(ax.get_title().split())
     assert [t.get_text() for t in ax.get_legend().get_texts()] == [
         "predicted but absent (not checked)", "unmatched observed (not checked)"]
 
