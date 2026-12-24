@@ -601,8 +601,10 @@ Each was found in a browser, and jsdom cannot see it.
   (WP-2406, `GuiSession.history_checkout`), so no state frame names a head whose curve is
   not ready. `/api/result`'s `fitted` is false where no fit gave the values: the page names
   the curve `next/words.ts:UNFITTED`. An export that states esds or an Rwp is refused
-  there and at a fit redrawn from its node, which keeps no covariance (`_need_own_fit`;
-  the reflection table is `_EXPORT_AT_A_STEP`).
+  there. At a fitted step it is refused only where the step cannot vouch for a number:
+  `Refinement._cannot_write` is the one gate, shared with Python's writers, and
+  `/api/result`'s `unwritable` carries its reason per kind (WP-1990). A new export is one of
+  `_EXPORT_OF_A_FIT` unless a set above it names it, and takes no test of its own.
 - **An edge holds a lane for its whole span** (WP-1217, `edgeSegments`); only a second
   parent is dashed.
 - **Lanes are half a palette in each place** (WP-1217): `LANE_HUES` in `lib/history.ts`,
