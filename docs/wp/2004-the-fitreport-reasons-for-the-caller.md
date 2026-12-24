@@ -381,6 +381,7 @@ stand clear of the Kα1 one, so the line is now in no list. Its place is still t
 around the listed peaks, so the misfit of a peak left out could lie in no region: the regions then held 85 % of brucite's χ² for 92 %, and 3 to 4
 points less on NAC, SRM 660c, corundum, fluorite and zincite. They now equal `main`'s, every field, on the eight standards and on brucite as the GUI fits
 it. Misfit under 5σ or below the curve with no tick near it is still in no region, as on `main`.
+With that fix the fast tests of the touched and tree-wide files read 2 610 passed, 9 skipped, 1 xfailed (Windows, `[dev]`, two workers).
 
 **Indexing keeps its old count.** `indexing/workflow.py` builds the same list for `PawleyValidation.unmatched_observed`, a number no
 gate or rank reads. The 27 validations the fast indexing tests run do not move. On real patterns they do:
