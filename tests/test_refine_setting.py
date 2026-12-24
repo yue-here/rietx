@@ -492,6 +492,32 @@ def test_suggest_offers_no_row_the_caller_fixed(data):
     assert ref.suggest(data, include=[ZERO]).n_evaluated == 0
 
 
+def test_the_exchange_scan_measures_a_row_the_caller_fixed(data):
+    """A row fixed with ``False`` and one the plan never frees sit at one value
+    in one fit, so the scan reads the same exchange for both.  The hold
+    behind ``False`` hid the row from the scan until 2026-12-24."""
+    plan = rx.RefinementPlan(stages=[
+        PLAN.stages[0], rx.Stage("two", ["phases.*.cell.*"])])
+    left, fixed = _ref(), _ref(zero_shift=False)
+    rows = [{r.held: r for r in ref.fit(data, plan=plan, telemetry=False)
+             .identifiability.exchangeability} for ref in (left, fixed)]
+    assert "phases.0.cell.a" in rows[0][ZERO].partners
+    assert rows[1] == rows[0]
+
+
+def test_the_exchange_scan_puts_the_hold_back():
+    from rietx.optimize.identifiability import exchangeability_scan
+    from tests.test_report_cost import _scan_fixture
+
+    model, table = _scan_fixture()
+    table.set_held(["instrument.profile.u"], True)
+    free = list(table.free_paths)
+    held = {r.held for r in exchangeability_scan(model, table)}
+    assert "instrument.profile.u" in held
+    assert table.entries[table._paths["instrument.profile.u"]].held
+    assert table.free_paths == free
+
+
 def test_a_verify_trial_without_a_history_leaves_the_caller_where_it_was(data):
     """Without a history the verify stage ran on the caller's own tree and
     left it standing on the trial's answer; it runs on a copy now."""
