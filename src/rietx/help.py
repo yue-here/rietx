@@ -4516,9 +4516,10 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "satellites at q1 ± q2 that nothing in rietx computes yet. Two vectors that "
             "a symmetry operation relates, such as (α,0,0) and (0,α,0) in a tetragonal "
             "group, can come from domains that each carry one, or from one crystal "
-            "that carries both. If the pattern shows no satellite at q1 ± q2, declare "
-            "one, and the reflection list generates the satellites of every arm. If it "
-            "does, rietx cannot fit all of the phase's satellites yet."
+            "that carries both. If the pattern shows no satellite at q1 ± q2 of two such "
+            "vectors, declare one, and the reflection list generates the satellites of "
+            "every arm. If it does, or if no operation relates the two, rietx cannot fit "
+            "all of the phase's satellites yet."
         ),
     ),
     "MODULATION_WITH_PROPAGATION_VECTOR": HelpEntry(

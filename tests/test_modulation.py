@@ -551,6 +551,30 @@ def test_a_history_holding_a_q_on_the_lattice_opens_and_the_fit_refuses_it(tmp_p
     again.set_values({f"{VECTOR}.qz": 0.31})
 
 
+def test_the_gui_refuses_a_q_on_the_lattice_in_the_preview_and_the_edit(tmp_path):
+    """Both answer in ``set_values``' sentence, and the project saves and opens after."""
+    from rietx.gui import GuiSession, preview
+    from rietx.gui.session import GuiError
+    from tests.test_project import _write_xye
+
+    project = rx.Project.create(
+        tmp_path / "m.rex", pattern=_write_xye(tmp_path / "m.xye", _planted()),
+        structure=rx.Structure(phases=[_phase(_mod())]), instrument=_instrument(),
+        mode="pawley")
+    project.fit(plan="mccusker_default")
+    onto = {"values": {f"{VECTOR}.qz": 1.0}}
+    session = GuiSession(project, state_dir=tmp_path / "state")
+    with pytest.raises(GuiError, match="on a main reflection"):
+        preview.evaluate(project, onto)
+    with pytest.raises(GuiError, match="on a main reflection"):
+        session.params_patch(onto)
+    session.params_patch({"values": {f"{VECTOR}.qz": 0.3}})
+    session.project_save()
+    session.close()
+    again = rx.Project.open(tmp_path / "m.rex")
+    assert again.refinement.structure.phases[0].modulation.vectors[0].qz.value == 0.3
+
+
 def test_a_null_component_is_left_out_and_a_tied_one_is_the_lines():
     """The schema publishes ``null`` as the default of a component that may be left out."""
     vec = ModulationVector.model_validate(
