@@ -303,7 +303,8 @@ def _law(text: str, names: dict):
         f = _Eq(text, names)
         f(1.0)
     except (_Unreadable, ZeroDivisionError, OverflowError, ValueError) as exc:
-        return None, str(exc)
+        return None, (f"`= {text.strip()};` does not read: {exc}. Write a number, "
+                      f"or an equation this reader evaluates, in its place")
     _say_reached(text, names)
     return f, None
 
@@ -534,6 +535,21 @@ def _pair(c: str, v: str, symbols) -> "_topas._Read | None":
     """A TOPAS ``(c, v)`` macro argument pair — a parameter's name or flag,
     then its value — read through the reader's one value grammar."""
     return _topas._read_tail(f"{c} {v}", symbols)
+
+
+def _unread(reads, symbols) -> str:
+    """Why the first of ``reads`` with no value has none, and what to do about
+    it, to end a refusal with; empty where each has one."""
+    read = next((r for r in reads if r is not None and r.value is None), None)
+    why = _topas._why_unresolved(read, symbols)
+    return f".{why}" if why else ""
+
+
+def _named_read(name: str) -> "_topas._Read":
+    """The parameter a macro argument names, with no value to give."""
+    name = name.strip().lstrip("!@").strip()
+    return _topas._Read(None, None, expr=name if name.isidentifier() else None,
+                        statement=name)
 
 
 def _param(read, unit: str | None = None) -> Parameter:
@@ -813,21 +829,21 @@ def _read_bank(k, constructs, span, bodies, in_file,
         both = [span_symbols, file_symbols]
         out = _topas._Symbols(reads, *(
             getattr(both[0], what) | (getattr(both[1], what) - span_reads.keys())
-            for what in ("several", "edited")))
+            for what in ("several", "edited")), unresolved={
+                n: r for n, r in {**file_laws, **span_laws}.items()
+                if n not in reads})
         out.said = said if said is not None else out.said
         return out
 
     names, symbols = table(), table()
     # The number written after an equation in `D_spacing` is no reflection's
     # value, so such a name keeps its equation here, as does every name computed
-    # from one. A `: 0` after it is then not what was read, and only an edit
-    # left out or a second value leaves it in doubt.
+    # from one, and only an edit left out or a second value leaves it in doubt.
     exprs = {n: r.expr for n, r in {**file_laws, **file_reads, **span_laws,
                                     **span_reads}.items() if r.expr}
     for n in _topas._over_d_spacing(exprs):
         names[n] = exprs[n]
         own = span_symbols if n in span_reads or n in span_laws else file_symbols
-        names.doubts.pop(n, None)
         if n in own.several | own.edited and n in own.doubts:
             names.doubts[n] = own.doubts[n]
     # A declaration whose equation reaches `D_spacing` has no value until a
@@ -915,7 +931,8 @@ def _read_calibration(bank, text, names, symbols, reads) -> None:
             return
         reads = [_pair(args[i], args[i + 1], symbols) for i in (0, 2, 4)]
         if any(r is None or r.value is None for r in reads):
-            bank.refuse("TOF_x_axis_calibration", "an argument does not read")
+            bank.refuse("TOF_x_axis_calibration", "an argument does not read"
+                        + _unread(reads, symbols))
             return
         for key, r, unit in zip(("tzero", "difc", "difa"), reads,
                                 ("us", "us/A", "us/A^2")):
@@ -1035,7 +1052,10 @@ def _read_shape(bank, text, names, symbols, reads) -> None:
         t1 = t1_of(args[4]) if len(args) == 5 else None
         if fw is None or lor is None or fw.value is None or lor.value is None or t1 is None:
             bank.refuse("TOF_PV", "its arguments, or the calibration constant it "
-                        "names, do not read")
+                        "names, do not read" + _unread(
+                            [fw, lor, *([_named_read(args[4])] if t1 is None
+                                        and len(args) == 5 else [])],
+                            symbols))
         else:
             f, e = float(fw.value), float(lor.value)
             # an unnamed refined argument is labelled by its place, so two of
@@ -1081,7 +1101,10 @@ def _read_shape(bank, text, names, symbols, reads) -> None:
         side = {"+": "late", "-": "early"}.get(args[6].strip())
         if None in (a0, a1, w, t1, side) or a0.value is None or a1.value is None:
             bank.refuse("TOF_Exponential", "its arguments, or the calibration "
-                        "constant it names, do not read")
+                        "constant it names, do not read" + _unread(
+                            [a0, a1, *(_named_read(args[i])
+                                       for i, v in ((4, w), (5, t1)) if v is None)],
+                            symbols))
             continue
         bank.flag("exponentials",
                   [r.name or f"the {side} TOF_Exponential's {which} coefficient"
