@@ -901,7 +901,8 @@ def test_injected_roughness_is_recovered_and_is_resolved_not_merely_fitted():
     pytest.param("corundum", marks=pytest.mark.xfail(strict=False, reason=(
         "walks the roughness <-> Biso flat direction to b = 4.92 +/- 3.52, Biso "
         "0.233 -> 0.417, under ROUGHNESS_ABSORPTION (R2 0.91) and HIGH_CORRELATION "
-        "(rho -0.99) but without ROUGHNESS_UNCONSTRAINED, since qpa_plan ran "
+        "(rho -0.99) and a roughness_depression of 1 % or more (under it on "
+        "Windows, 2026-12-24, where it passes), since qpa_plan ran "
         "lines_axial before sample_broadening (WP-2017 § Inherited, kept by the "
         "maintainer 2026-11-19; macOS arm64, one platform measured)"))),
     "fluorite", "zincite"])

@@ -9901,7 +9901,12 @@ ROWS: tuple[Row, ...] = (
         evidence=("arithmetic: a cut of 0 gates nothing (|delta| < 0 never holds), so every "
                   "substitution is reported; the maintainer's choice on issue #202")),
     Row("rietx.refine.STRAIN_FLAG_WIDTH", "constant", value=1.5),
-    Row("rietx.refine._CENTROID_SITES_NAMED", "constant", value=12),
+    Row("rietx.refine._CENTROID_SITES_NAMED", "constant", tier=1, value=12,
+        evidence=("tier 1's cap clause: ORIGIN_FIXED_ON_POLAR_AXIS's message names twelve sites "
+                  "with their weights and counts the rest; "
+                  "tests/test_floating_origin.py::test_a_long_site_list_is_cut_in_the_message_and_whole_in_where: "
+                  "15 sites, 15 paths, 'and 3 more'"),
+        grounds=("Every site is in where, so the cap hides none.")),
     Row("rietx.refine._SUPPLIED_POLARIZATION", "constant", tier=1, value=(0.5, 0.99),
         evidence=("arithmetic: the two polarisation values the package's presets and the "
                   "Source default supply (0.5, the unpolarised beam; "
@@ -12643,7 +12648,10 @@ ROWS: tuple[Row, ...] = (
                   "lines first when the scatter grows with lag; moves nothing")),
     Row("BISO_NEGATIVE.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence="arithmetic: lists the usual causes and holding B with a note; picks none"),
-    Row("BISO_UNUSUALLY_LARGE.suggestion", "suggestion", value=1),
+    Row("BISO_UNUSUALLY_LARGE.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=("arithmetic: lists the usual causes (species, occupancy, absorption, background) "
+                  "and says how to quote a site that is genuinely mobile; picks none, like "
+                  "BISO_NEGATIVE's")),
     Row("BOUND_HIT.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("arithmetic: names widening the limit or fixing the parameter; picks "
                   "neither")),
@@ -12741,7 +12749,9 @@ ROWS: tuple[Row, ...] = (
         evidence=("arithmetic: names the act that keeps a range other than the declared one, "
                   "an explicit range on the Parameter, and sets no limit itself "
                   "(schemas/migrate.py _restored_note)")),
-    Row("DISPERSION_NEGLECTED.suggestion", "suggestion", value=1),
+    Row("DISPERSION_NEGLECTED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+        evidence=("arithmetic: names the switch that restores the correction, and the overrides "
+                  "where the table has no value and Dispersion() alone is refused")),
     Row("DISTORTION_READING_UNDECIDED.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("leaves the choice to the caller: keep the parameters' own amplitudes, or the "
                   "one call that writes a shorter vector, each with its length. The vector is given "
@@ -12786,7 +12796,10 @@ ROWS: tuple[Row, ...] = (
     Row("EXTRA_PEAK_NO_INTENSITY.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("arithmetic: names dropping the component or checking its centre bounds; "
                   "picks neither")),
-    Row("EXTRA_PEAK_ON_REFLECTION.suggestion", "suggestion", value=1),
+    Row("EXTRA_PEAK_ON_REFLECTION.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=("arithmetic: conditional on the component standing in for a misfitting "
+                  "reflection, which only the caller knows; names the three parameters that set "
+                  "such a reflection's shape and height")),
     Row("FLAT_DIRECTION.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("arithmetic: names holding one at a known value or staging them apart; "
                   "picks neither. For the axial pair it names holding H/L or the tie instead: "
@@ -12794,7 +12807,10 @@ ROWS: tuple[Row, ...] = (
                   "started equal stays equal (#2229: truth 0.05 and 0.01 from 0.03 and 0.03 ends "
                   "at 0.0332 twice, from 0.035 and 0.025 at 0.0500 and 0.0100), so it asks for a "
                   "refit from unequal values first")),
-    Row("FLOOR_HIT.suggestion", "suggestion", value=1),
+    Row("FLOOR_HIT.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=("arithmetic: a scale or width cannot go below zero, so a wider bound cannot help "
+                  "and the measurement is one-sided; names an upper limit or dropping the term, and "
+                  "for a displacement parameter BISO_NEGATIVE's causes; picks neither")),
     Row("FULLPROF_MAGNETIC_PHASE_OMITTED.suggestion", "suggestion", tier=1, ambiguity=1, value=2,
         evidence=('read both sites (fullprof.py:3730, :3743): names the one flag (leave '
                   'nuclear_only off) that reads the phase or says why it cannot; ranks no '
@@ -13253,7 +13269,10 @@ ROWS: tuple[Row, ...] = (
         evidence=("names the two causes of a component too wide for the instrument, the "
                   "background and a broad second phase, and the check of each; picks neither")),
     Row("PEAK_WIDTH_LAW_MISMATCH.suggestion", "suggestion", value=2),
-    Row("PHASE_UNCONSTRAINED.suggestion", "suggestion", value=1),
+    Row("PHASE_UNCONSTRAINED.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=("arithmetic: three cases, each read off the record (no line in range, scale held, "
+                  "phase unseen), each naming dropping the phase or the one change that lets its "
+                  "scale refine; picks neither")),
     Row("PLAN_FREES_NO_MOMENT.suggestion", "suggestion", value=1, tier=1, ambiguity=1,
         evidence=("arithmetic: a parameter no stage frees cannot be refined, so the remedy "
                   "names the glob that frees the moment DOFs and the preset that names it "
@@ -13292,8 +13311,15 @@ ROWS: tuple[Row, ...] = (
     Row("RECIPE_FIT_RANGE_CHANNELS.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=("read recipe.py:464: 'Check this count against the reference engine's before "
                   "you compare any Rwp', root CLAUDE.md's protocol-adoption rule")),
-    Row("RESOLUTION_NOT_POSITIVE.suggestion", "suggestion", value=1),
-    Row("RESOLUTION_UNCONSTRAINED.suggestion", "suggestion", value=1),
+    Row("RESOLUTION_NOT_POSITIVE.suggestion", "suggestion", tier=2, ambiguity=1, value=1,
+        evidence=("McCusker et al. (1999) J. Appl. Cryst. 32, 36, section 5: where the data do not "
+                  "determine U, V and W, constrain or fix them; a standard with its certified cell "
+                  "held fixed is how the fixed values are measured (lab_calibrate), and a squared "
+                  "width below zero is no width to report")),
+    Row("RESOLUTION_UNCONSTRAINED.suggestion", "suggestion", tier=2, ambiguity=1, value=1,
+        evidence=("McCusker et al. (1999) J. Appl. Cryst. 32, 36, section 5, Synchrotron, names the "
+                  "failure (U, V, W unconstrained on predominantly Lorentzian data) and the remedy "
+                  "(constrain or fix); read in the paper 2026-11-21 (WP-2005)")),
     Row("LINEAR_RESTRAINT_STALE.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence="arithmetic: names the two remedies (rebuild the row from the refined occupancies, or hold them) and picks neither"),
     Row("RESTRAINT_BODY_CONTACTS_UNCHECKED.suggestion", "suggestion", tier=1, ambiguity=1,
@@ -13421,7 +13447,10 @@ ROWS: tuple[Row, ...] = (
                   "driver's Gaussian and Lorentzian width floors "
                   "(gaussian_width_inequalities, lorentzian_width_inequalities) that TRF "
                   "has no vocabulary for")),
-    Row("STAGE_PATH_NOT_FREE.suggestion", "suggestion", value=3),
+    Row("STAGE_PATH_NOT_FREE.suggestion", "suggestion", tier=1, ambiguity=1, value=3,
+        evidence=("arithmetic: names the paths that are free in place of the one asked for (the "
+                  "tie's sources, the site's dof rows, the body's own rows, the parent's edges), or "
+                  "the table that says why none is")),
     Row("STAGE_PATH_UNKNOWN.suggestion", "suggestion", tier=1, ambiguity=1, value=3,
         evidence=("arithmetic: names the current spelling, the declaration, or the table "
                   "that lists every path")),
@@ -13438,7 +13467,10 @@ ROWS: tuple[Row, ...] = (
                  "depend on; the remedies that removed the runaway (WP-2045's tolerance "
                  "schedule, WP-2047's per-evaluation windows) are the package's."),
         approved="2026-10-25"),
-    Row("STEPHENS_STRAIN_NOT_POSITIVE.suggestion", "suggestion", value=1),
+    Row("STEPHENS_STRAIN_NOT_POSITIVE.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=("arithmetic: names the driver that holds the cone and the two ways a fit under it "
+                  "ends outside (no stage freed the block, a later stage's reflections); says what "
+                  "a refit does not make the coefficients, measured; picks no cause")),
     Row("STRAIN_UNUSUALLY_LARGE.suggestion", "suggestion", value=1),
     Row("TEXTURE_NOT_POSITIVE.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("arithmetic: names a lower order, held top terms, or the LM driver; picks "
@@ -13520,14 +13552,10 @@ ROWS: tuple[Row, ...] = (
 UNAUDITED_BASELINE: tuple[str, ...] = (
     "BACKGROUND_ABSORPTION",
     "BACKGROUND_ABSORPTION.suggestion",
-    "BISO_UNUSUALLY_LARGE.suggestion",
     "CONSTRAINT_ACTIVE.suggestion",
     "COVARIANCE_UNAVAILABLE.suggestion",
-    "DISPERSION_NEGLECTED.suggestion",
     "EXTINCTION_FORBIDDEN_INTENSITY",
     "EXTINCTION_SYMBOL_AMBIGUOUS",
-    "EXTRA_PEAK_ON_REFLECTION.suggestion",
-    "FLOOR_HIT.suggestion",
     "FROZEN_COMPILE_STALE",
     "HARMONIC_HELD.suggestion",
     "HUMP_TOO_NARROW",
@@ -13569,9 +13597,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "PEAK_WIDTH_CAPPED",
     "PEAK_WIDTH_LAW_MISMATCH",
     "PEAK_WIDTH_LAW_MISMATCH.suggestion",
-    "PHASE_UNCONSTRAINED.suggestion",
-    "RESOLUTION_NOT_POSITIVE.suggestion",
-    "RESOLUTION_UNCONSTRAINED.suggestion",
     "ROUGHNESS_ABSORPTION",
     "ROUGHNESS_ABSORPTION.suggestion",
     "SIZE_UNUSUALLY_SMALL",
@@ -13580,8 +13605,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "SPECIES_FALLBACK_NEUTRAL",
     "SPECIES_FALLBACK_NEUTRAL.suggestion",
     "STAGE_MAX_ITER.suggestion",
-    "STAGE_PATH_NOT_FREE.suggestion",
-    "STEPHENS_STRAIN_NOT_POSITIVE.suggestion",
     "STRAIN_UNUSUALLY_LARGE",
     "STRAIN_UNUSUALLY_LARGE.suggestion",
     "rietx.background.diagnostics.CUTOFF_MIN_DEG",
@@ -13690,7 +13713,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.refine.Refinement.run_stage:correlation_guard",
     "rietx.refine.SIZE_FLAG_SIZE_A",
     "rietx.refine.STRAIN_FLAG_WIDTH",
-    "rietx.refine._CENTROID_SITES_NAMED",
     "rietx.refine._dedup_high_correlations.suggestion",
     "rietx.report.layer0.LAYER0_MATCH_TOL_DEG",
     "rietx.report.layer2.IMPURITY_SIGMA",
