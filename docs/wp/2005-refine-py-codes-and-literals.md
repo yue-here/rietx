@@ -218,6 +218,22 @@ its tier.
 
 ## Handover log
 
+- **2026-12-24** — `roughness_depression` renamed to `roughness_intensity_decrease`, on branch
+  `rename-roughness-intensity-decrease` from stack 9 (ghostshift runner, unattended; no PR, it joins that stack).
+  *Ruling:* Yue, 2026-12-24, on the brief of three names: "Check for confusion and adherence to
+  literature terms then go with your leans". `low_angle_residual` and `StrainAnalysis.narrowest_over_esd` stay.
+  *The word, settled by Claude under that instruction:* the lead's lean was to drop "depression", which reads as
+  a dip in the surface, for `roughness_intensity_loss`. The check then chose "decrease". Pitschke et al. (1993)
+  and the later paper on microabsorption corrections in Rietveld analysis both write of a "decrease" of
+  intensity in their abstracts. The core CIF dictionary uses the word for falling intensities. rietx's
+  `window_loss` already means intensity its profile windows drop.
+  *Done:* the field on `RefinementResult`, `PatternResult` and `SeriesEntry`, with its helper, help keys, audit
+  rows, manual, skill index and unreleased notes. The help text defines it as a decrease. The theory page
+  keeps its prose.
+  *Old name:* no release tag and no commit of `main` holds it, so there is no alias and no migration. A
+  history file never held the field and opens as before. A result or series saved from the stack's
+  development build carries the old key and is refused, naming it; run the fit again. The GUI opens such a project
+  and says the last series answer could not be read; the patterns stay listed.
 - **2026-12-24** — the species-fallback survey, on branch `wp2005-species-fallback` from
   `wp2005-refine-py-next` (ghostshift runner, unattended; no PR, it joins the next stack).
   *Done:* two surveys in `docs/practice.md`: § "An ion missing from the X-ray table", and § "A background
@@ -251,12 +267,12 @@ its tier.
   - Three splits. `DATA_SUPPORT_LOW` (under 3) and `DATA_SUPPORT_BELOW_PREFERRED` (3 to 5);
     `NEUTRON_RESONANT_ABSORBER` and `NEUTRON_STRONG_ABSORBER`; `ROUGHNESS_OUTSIDE_REGIME` and
     `ROUGHNESS_PAST_TURNOVER`. `ROUGHNESS_UNCONSTRAINED` keeps its exact case, and
-    `RefinementResult.roughness_depression` holds the number its 1 % line read.
+    `RefinementResult.roughness_intensity_decrease` holds the number its 1 % line read.
   - Six codes removed: `BACKGROUND_ABSORPTION`, `ROUGHNESS_ABSORPTION`, `FROZEN_COMPILE_STALE`,
     `SIZE_UNUSUALLY_SMALL`, `STRAIN_UNUSUALLY_LARGE` and `LOW_ANGLE_UNMODELLED`. The last one's reading
     is `RefinementResult.low_angle_residual`; the roughness R² is `Identifiability.roughness_absorption`.
   - A series entry carries its pattern's `restraints`, `absorption`, `microstructure`,
-    `air_scatter_chi2_share`, `roughness_depression` and `low_angle_residual`. That closes the
+    `air_scatter_chi2_share`, `roughness_intensity_decrease` and `low_angle_residual`. That closes the
     2026-12-23 entry's known gap.
   - The suggestions tiered or reworded, with their measurements in `2005-batch/rulings.md`.
   - Two defects fixed on the way. A stored report holding a verdict WP-2004 removed would not open

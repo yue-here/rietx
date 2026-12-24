@@ -628,7 +628,7 @@ OTHER_RECORD_FIELDS: frozenset[str] = frozenset({
     "rietx.schemas.sequential.SeriesEntry.phase_agreement",
     "rietx.schemas.sequential.SeriesEntry.qpa",
     "rietx.schemas.sequential.SeriesEntry.restraints",
-    "rietx.schemas.sequential.SeriesEntry.roughness_depression",
+    "rietx.schemas.sequential.SeriesEntry.roughness_intensity_decrease",
     "rietx.schemas.sequential.SeriesEntry.rwp_warm",
     "rietx.schemas.sequential.SeriesEntry.statistics",
     "rietx.schemas.sequential.SeriesEntry.status",
@@ -3951,7 +3951,7 @@ ROWS: tuple[Row, ...] = (
                   "between the two off states on the CPD round robin (WP-2002, fifth round, Q4); "
                   "under solver=\"trf\" an iterate stops short of the bound and the code can stay silent; "
                   "the 1 % line (ROUGHNESS_MIN_DEPRESSION) went and the number is "
-                  "RefinementResult.roughness_depression, settled by Claude 2026-11-22, checked "
+                  "RefinementResult.roughness_intensity_decrease, settled by Claude 2026-11-22, checked "
                   "blind (WP-2005 consent line); gates nothing")),
     Row("SCALE_B_INSEPARABLE", "code", tier=1, ambiguity=1,
         evidence=("arithmetic: over the fitted range a phase's scale and Biso columns "
@@ -5486,7 +5486,7 @@ ROWS: tuple[Row, ...] = (
                   "the removed AIR_SCATTER_UNDECLARED's number, which counted the spline's "
                   "penalty and could pass 1, under DESIGN-RULES Rule 1 "
                   "(tests/test_air_scatter_chi2_share.py)")),
-    Row("rietx.schemas.results.RefinementResult.roughness_depression", "action", tier=1, ambiguity=3,
+    Row("rietx.schemas.results.RefinementResult.roughness_intensity_decrease", "action", tier=1, ambiguity=3,
         evidence=("arithmetic: 1 minus the smallest value of the modelled roughness factor at the "
                   "reflections, with no threshold and no verdict; None where no roughness is "
                   "declared; replaces the removed 1 % arm of ROUGHNESS_UNCONSTRAINED "

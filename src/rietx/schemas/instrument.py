@@ -1023,8 +1023,8 @@ class RoughnessSuortti(_InheritsDeclaredDefaults):
     dead and its gradient is flat, so an optimiser that wanders there stalls.
     Two things guard this: the staged plan seeds ``b`` near the sensitive
     region rather than at its floor of 0, and
-    ``RefinementResult.roughness_depression`` reads near zero on *either* dead
-    branch, since it is the modelled depression and not ``b`` itself.
+    ``RefinementResult.roughness_intensity_decrease`` reads near zero on *either* dead
+    branch, since it is the modelled decrease and not ``b`` itself.
     ``max = 5`` bounds the excursion without pretending the bound is physics.
 
     Two properties the rest of the code relies on:

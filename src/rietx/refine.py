@@ -14036,7 +14036,7 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
         texture=_phase_texture(model, values, structure),
         data_support=support,
         air_scatter_chi2_share=_air_scatter_chi2_share(model, values, y_calc, stats),
-        roughness_depression=_roughness_depression(model, values),
+        roughness_intensity_decrease=_roughness_intensity_decrease(model, values),
         low_angle_residual=_low_angle_residual(model, values, y_calc, stats, ticks,
                                                tick_support),
         absorption=absorption, identifiability=identifiability,
@@ -16800,20 +16800,20 @@ def _occupancy_flag_diagnostics(values: dict[str, float], moving: set[str],
     return out
 
 
-def _roughness_depression(model: CompiledModel,
-                          values: dict[str, float]) -> float | None:
+def _roughness_intensity_decrease(model: CompiledModel,
+                                  values: dict[str, float]) -> float | None:
     """The largest fraction of intensity the surface-roughness correction
     removes at any reflection, or ``None`` where the model has none.
 
-    Written as :attr:`RefinementResult.roughness_depression`, and per pattern
-    of a joint fit as :attr:`PatternResult.roughness_depression`.  Until
+    Written as :attr:`RefinementResult.roughness_intensity_decrease`, and per pattern
+    of a joint fit as :attr:`PatternResult.roughness_intensity_decrease`.  Until
     WP-2005 ``ROUGHNESS_UNCONSTRAINED`` compared it with 1 %, a limit of
     rietx's own; nothing here compares it with a bar.
 
     Read at the **reflection** positions, not over the 2θ grid.  Real data
     forced this (WP-0502): the IUCr round-robin patterns start at 5° 2θ but
     their first reflection is at 25-32°, and a grid-based fence happily
-    reported a 27 % depression that no modelled peak ever experienced.
+    reported a 27 % decrease that no modelled peak ever experienced.
     """
     if model.roughness is None or not model.n_points:
         return None
@@ -16833,7 +16833,7 @@ def _roughness_regime_diagnostics(model: CompiledModel,
     ``ROUGHNESS_UNCONSTRAINED`` — a Suortti block ended exactly at one of its
     two off states, b = 0 or a = 1, and the esds beside it depend on which.  A
     correction that is small and not off is a number the reader weighs
-    (:func:`_roughness_depression`), never a finding (WP-2005).
+    (:func:`_roughness_intensity_decrease`), never a finding (WP-2005).
 
     ``ROUGHNESS_OUTSIDE_REGIME`` — Pitschke only, and taken from that paper's
     own Eq (18): the derivation holds for sinθ ≥ τ, and below τ the
@@ -16850,7 +16850,7 @@ def _roughness_regime_diagnostics(model: CompiledModel,
     import numpy as np
 
     base = "instrument.geometry.surface_roughness"
-    # at the reflections, for the reason _roughness_depression gives
+    # at the reflections, for the reason _roughness_intensity_decrease gives
     positions = _reflection_bragg_angles(model, values)
     if not positions.size:
         return []
