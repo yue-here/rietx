@@ -23,10 +23,9 @@ result = rx.Refinement(rx.Structure(phases=[phase]), instrument).fit(
 | `Modulation.vector` | that one vector |
 | `Modulation.satellite_orders` | the orders \|m\| whose satellites are reflections of the phase, such as `(1,)` or `(1, 2)`. It chooses reflections and is not a term of a wave. There is no default |
 | `ModulationVector.line` | the line q lies on, with letters for what may move: `(0,0,γ)`, or `(1/2,0,γ)` where one component is exactly ½ |
-| `ModulationVector.qx`, `qy`, `qz` | the components of q in units of a\*, b\* and c\*, each a `Parameter` holding the value itself |
+| `ModulationVector.qx`, `ModulationVector.qy`, `ModulationVector.qz` | the components of q in units of a\*, b\* and c\*, each a `Parameter` holding the value itself |
 | `ModulationVector.q` | the three values together |
 | `ModulationVector.values` | the value of each letter of the line, which `satellite_rows` takes as `lambdas` |
-| `ModulationVector.check_components` | refuses a stored component that the line contradicts |
 | `ModulationVector.vector` | the line as a superspace `ModulationVector` |
 
 All three components are parameters, `phases.0.modulation.vectors.0.qx` for the first, and the line says which can move.

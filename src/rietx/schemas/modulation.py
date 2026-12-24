@@ -130,7 +130,7 @@ def component_parameters(base: str, phase) -> list:
         return []
     vec = mod.vector
     where = f"{base}.modulation.vectors.0"
-    vec.check_components(where)
+    vec._check_components(where)
     out = []
     for name, rule in component_rules(vec.line).items():
         if rule is not None:
@@ -240,14 +240,14 @@ class ModulationVector(Base):
         for name, rule in rules.items():
             if self.__dict__.get(name) is None:
                 self.__dict__[name] = Parameter(value=rule.value(free))
-        self.check_components()
+        self._check_components()
         return self
 
     def _free_values(self) -> dict[str, float]:
         return {n: float(getattr(self, n).value)
                 for n, rule in component_rules(self.line).items() if rule is None}
 
-    def check_components(self, where: str | None = None) -> None:
+    def _check_components(self, where: str | None = None) -> None:
         """Refuse a stored component the line contradicts, naming both.
 
         The parameter table builds an exact component from the line and a tied
@@ -288,7 +288,7 @@ class ModulationVector(Base):
         """The value of each letter of the line, in its order: what
         :func:`~rietx.crystallography.satellites.satellite_rows` takes as
         ``lambdas``.  On ``"(1-γ,0,0)"`` with ``qx`` = 0.69 it is (0.31,)."""
-        self.check_components()
+        self._check_components()
         vec = self.vector()
         free = self._free_values()
         axes = [COMPONENTS.index(n) for n in free]
@@ -304,7 +304,7 @@ class ModulationVector(Base):
     def q(self) -> np.ndarray:
         """(qx, qy, qz) as the line and the free components give them, (3,)
         float, in the conventional reciprocal basis."""
-        self.check_components()
+        self._check_components()
         free = self._free_values()
         return np.array([free[n] if rule is None else rule.value(free)
                          for n, rule in component_rules(self.line).items()],
