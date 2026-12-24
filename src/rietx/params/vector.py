@@ -6233,6 +6233,12 @@ class ParameterTable:
                     raise ValueError(
                         f"RIGID_BODY_INERT_INTERNAL: {who}: every line it places is a "
                         f"dummy, so its column is zero; {fix}")
+                if len(driven) > 1:
+                    # several internals on one column may also cancel
+                    raise ValueError(
+                        f"RIGID_BODY_INERT_INTERNAL: {who}: the internals it drives "
+                        f"move none of {', '.join(sorted(reached))} at this geometry, "
+                        f"so its column is zero; {fix}")
                 raise ValueError(
                     f"RIGID_BODY_INERT_INTERNAL: {who}: the atoms it reaches "
                     f"({', '.join(sorted(reached))}) take the dummy it moves only as a direction, "
