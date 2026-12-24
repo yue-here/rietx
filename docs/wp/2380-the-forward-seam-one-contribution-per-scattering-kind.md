@@ -209,8 +209,8 @@ The fast suite runs once, on the final tree (`tests/CLAUDE.md` § Running).
 - **2026-12-24** — every task is ticked against #2337 as merged, and nothing is left to build. The
   baseline was `main` at `dce392764`: 927 tests of the named families, 542 of them with forward
   outputs, and no digest differed on either tier (127 902 compared on the compiled tier, 128 802
-  with `RIETX_COMPILED=0`). Skill: none, no user-facing name changed. *Next:* the maintainer
-  closes this WP.
+  with `RIETX_COMPILED=0`; `[dev]` venv, macOS arm64). Skill: none, no
+  user-facing name changed. *Next:* the maintainer closes this WP.
 - **2026-12-22** — the build merged as #2337 at `bfabd95d689fb7e9253682a1204fa555398dd92c`
   (2026-12-22T19:43Z; `src/rietx/model/forward.py` and the new `tests/test_forward_seam.py`, no
   schema change and no public name). Every reflection row of a phase now sits in one row block, with
