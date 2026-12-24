@@ -523,6 +523,9 @@
    *  nothing (WP-2389). */
   let heldText = $state("");
   let holding = $state(false);
+  /** The run just asked for. Until the server answers, `run` is still the run
+   *  before it, whose words and button would be the wrong ones. */
+  let asked = $state.raw<RunState["run"] | null>(null);
   let holdTimer: ReturnType<typeof setTimeout> | undefined;
   $effect(() => {
     if (runNow) heldText = runNow;
@@ -531,10 +534,11 @@
    *  answers is reported by the stream first, and the answer, which says
    *  `running`, must not be drawn over that. */
   let ended = 0;
-  async function starting<T extends RunState>(name: string, ask: () => Promise<T>): Promise<T> {
+  async function starting<T extends RunState>(kind: string, name: string, ask: () => Promise<T>): Promise<T> {
     const at = ended;
     notRun = "";
-    heldText = runWords({ state: "running", run: { kind: "stage", name, stage: null } } as RunState);
+    asked = { kind, name, stage: null } as RunState["run"];
+    heldText = runWords({ state: "running", run: asked } as RunState);
     hold();
     asking = true;
     try {
@@ -553,18 +557,20 @@
     clearTimeout(holdTimer);
     holdTimer = setTimeout(() => (holding = false), MIN_RUN_MS);
   }
-  const runText = $derived(watch ? watchWords(watch, run) : runNow || (project && holding ? heldText : ""));
+  const runText = $derived(watch ? watchWords(watch, run) : runNow || (project && (holding || asking) ? heldText : ""));
   /** Why the last Refine did not start, or "": the line of the run before it
    *  would read as its answer (WP-2341). */
   let notRun = $state("");
-  // a run started elsewhere (an agent, another window) answers it too
+  // a run started elsewhere (an agent, another window) answers it too, and
+  // one too quick to be seen running does so where its end is read (`ended`)
   $effect(() => {
     if (underway) notRun = "";
   });
-  const refineRuns = $derived<RefineChoice | null>(
-    (underway && ["fit", "stage"].includes(run?.run?.kind ?? "")) || (holding && !underway)
-      ? run?.run?.name === TICKED_STAGE ? "ticked" : run?.run?.kind === "fit" ? "plan" : null
-      : null);
+  const refineRuns = $derived.by<RefineChoice | null>(() => {
+    const now = underway ? run?.run : holding || asking ? asked : null;
+    if (!["fit", "stage"].includes(now?.kind ?? "")) return null;
+    return now?.name === TICKED_STAGE ? "ticked" : now?.kind === "fit" ? "plan" : null;
+  });
   /** What the last run did, until the next one. */
   const last = $derived(!project || watching ? null
     : notRun ? { text: notRun, detail: "", failed: true } : lastRun(run));
@@ -1065,7 +1071,8 @@
   async function startRun(body: any, text: string, script?: string | null) {
     const line = write({ ...makeLine("call", text, script), run: true });
     try {
-      const ran: any = await starting(body.stage?.name ?? "", () => api.run(body));
+      const ran: any = await starting(body.kind, body.ticked ? TICKED_STAGE : body.stage?.name ?? "",
+                                      () => api.run(body));
       if (body.ticked) {
         const stages = body.staged !== false;
         runs(line, ran?.by_settings ? tickedCall(stages) : planScript(ran?.plan, stages),
@@ -1097,7 +1104,7 @@
     if (refining || applying || busy || !project) return null;
     const line = write({ ...makeLine("call", text, serverScript(text)), run: true });
     try {
-      const payload: any = await starting("", () => api.applyAction(kind, paths));
+      const payload: any = await starting("stage", "", () => api.applyAction(kind, paths));
       const stage = payload?.applied?.stage;
       if (stage) runs(line, stageScript(stage));
       return payload;
@@ -2319,6 +2326,7 @@
         const key = [frame.state, frame.run?.status, frame.run?.node_id, frame.run?.elapsed].join(":");
         if (seen !== null && key !== seen && frame.state === "idle" && frame.run?.status) {
           ended += 1;
+          notRun = "";
           // how the fit ran, as `Refinement.summary()` prints it (WP-2227)
           const comment = howComment(frame);
           if (comment) say("comment", comment);

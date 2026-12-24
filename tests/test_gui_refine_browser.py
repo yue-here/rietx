@@ -2,7 +2,7 @@
 WP-2341).
 
 Real clicks and key presses, as a person makes them
-(`gui-checks-use-real-clicks`). The slot's words are logged frame by frame,
+(`gui-checks-use-real-clicks`). The slot's words are logged as they change,
 since the defect was a word gone before anyone could read it.
 """
 
@@ -31,18 +31,18 @@ pytestmark = pytest.mark.xdist_group("gui-refine")
 #: as long as `named_plans.NAME_MAX` lets a name be
 LONG = "Capillary, low background, long count, spinner on, beam knife out (second try)"
 
-#: logs each change of the run slot, with the time since the last press
+#: Logs what the run slot, Run plan and Refine ticked say from the next press on,
+#: each change as the page makes it, with the time since the press. Not frame by
+#: frame: a frame drawn late cut the measured hold short of the page's own.
 WATCH = """() => {
-  const el = document.querySelector('footer.statusbar .run');
-  const t0 = performance.now(); const log = window.__slot = []; let last = null;
-  const id = window.__slotId = (window.__slotId ?? 0) + 1;
-  const look = () => {
-    if (window.__slotId !== id) return;
-    const t = el.textContent.trim();
-    if (t !== last) { log.push([performance.now() - t0, t]); last = t; }
-    requestAnimationFrame(look);
-  };
-  look();
+  const on = ['footer.statusbar .run', '.actions .plan', '.actions .refine'].map(s => document.querySelector(s));
+  const says = () => on.map(el => el.textContent.trim());
+  const log = window.__said = []; let t0 = null, last = says().join();
+  document.addEventListener('click', () => { t0 ??= performance.now(); }, {capture: true, once: true});
+  new MutationObserver(() => {
+    const now = says();
+    if (now.join() !== last) { log.push([performance.now() - t0, ...now]); last = now.join(); }
+  }).observe(document.body, {childList: true, characterData: true, subtree: true});
 }"""
 
 
@@ -67,6 +67,11 @@ def _wait_slot(page, pattern: str, timeout: int = 60_000) -> str:
         "p => new RegExp(p).test(document.querySelector('footer.statusbar .run').textContent)",
         arg=pattern, timeout=timeout)
     return _slot(page)
+
+
+def _plan_named(page, name: str = "Standard (profile only)") -> None:
+    """Run plan names its plan once the server has listed them, after the page opens."""
+    playwright.sync_api.expect(page.locator(".actions .plan .name")).to_have_text(name)
 
 
 def _boxes(page) -> dict:
@@ -165,6 +170,7 @@ def test_a_run_too_fast_to_see_is_held_and_then_answered(browser, served):  # no
             playwright.sync_api.expect(refine).to_have_text("Refine ticked")
             if "no value changed" in _wait_slot(page, "^Refined ticked: "):
                 break
+        _plan_named(page)
         page.evaluate(WATCH)
         refine.click()
         playwright.sync_api.expect(refine).to_have_text("Refining…")
@@ -172,10 +178,12 @@ def test_a_run_too_fast_to_see_is_held_and_then_answered(browser, served):  # no
         line = _wait_slot(page, "^Refined ticked: ")
         assert re.fullmatch(r"Refined ticked: no value changed\. The fit had already converged\. "
                             r"Rwp \d+\.\d\d %, \d+\.\d\d s", line), line
-        log = page.evaluate("window.__slot")
-        running = next(t for t, words in log if words == "Refining the ticked parameters")
-        ended = next(t for t, words in log if t > running)
-        assert ended - running >= 480, log  # 500 ms less a frame
+        # one change at the press and one at the end, half a second apart
+        log = page.evaluate("window.__said")
+        plan = page.locator(".actions .plan").text_content().strip()
+        assert [said for _t, *said in log] == [
+            ["Refining the ticked parameters", plan, "Refining…"], [line, plan, "Refine ticked"]]
+        assert log[1][0] >= 499, log  # MIN_RUN_MS, and a timer's rounding
         # it stays, over a reload too, and an edit leaves it
         page.wait_for_timeout(1500)
         assert _slot(page) == line
@@ -195,6 +203,28 @@ def test_a_run_too_fast_to_see_is_held_and_then_answered(browser, served):  # no
         page.keyboard.press("ControlOrMeta+z")
         page.wait_for_function(
             "document.querySelector('footer.statusbar .run').textContent.trim() === ''")
+        assert not page.errors, page.errors
+    finally:
+        page.close()
+
+
+def test_a_run_whose_answer_is_late_never_shows_the_run_before(browser, served):  # noqa: F811
+    """The last run was the plan's. Until the server answers, the page said that
+    run's line again after half a second, and Run plan said it was running."""
+    url, _client = served
+    page = _open(browser, url)
+    try:
+        before = _wait_slot(page, "^Ran plan")
+        page.route("**/api/run", lambda route: (time.sleep(1.2), route.continue_()))
+        _plan_named(page)
+        page.evaluate(WATCH)
+        page.locator("button.refine").click()
+        line = _wait_slot(page, "^Refined ticked: ")
+        log = page.evaluate("window.__said")
+        assert [words for _t, words, *_ in log] == ["Refining the ticked parameters", line], (before, log)
+        assert {plan for _t, _words, plan, _refine in log} == {
+            page.locator(".actions .plan").text_content().strip()}
+        assert log[1][0] > 1200, log
         assert not page.errors, page.errors
     finally:
         page.close()
@@ -317,15 +347,12 @@ def test_the_filled_run_is_the_one_with_something_to_do(browser, served):  # noq
         assert page.evaluate(fill) == [solid, solid, tint]
         # a plan ticks what it freed, so it moves the fill as a hand does
         page.locator(".actions .plan").click()
+        page.mouse.move(700, 300)  # off the button, whose hover is a deeper tint
         page.wait_for_function("document.querySelector('.actions .plan').matches('.pale')")
         assert page.evaluate(fill) == [tint, tint, solid]
         assert not page.errors, page.errors
     finally:
         page.close()
-
-
-def _plan_name(page) -> str:
-    return page.locator(".actions .plan .name").text_content()
 
 
 def test_the_arrow_beside_run_plan_chooses_a_plan_and_runs_nothing(browser, served):  # noqa: F811
@@ -334,7 +361,7 @@ def test_the_arrow_beside_run_plan_chooses_a_plan_and_runs_nothing(browser, serv
     url, client = served
     page = _open(browser, url, width=1100)
     before = client.get("/api/history")[1]
-    assert _plan_name(page) == "Standard (profile only)"
+    _plan_named(page)
     arrow = _btn(page.locator(".actions"), "Choose a plan")
     arrow.click()
     menu = page.get_by_role("menu", name="Plan", exact=True)
@@ -346,8 +373,7 @@ def test_the_arrow_beside_run_plan_chooses_a_plan_and_runs_nothing(browser, serv
     menu.wait_for(state="detached")
     arrow.click()
     menu.get_by_role("menuitemradio", name="Standard + structure", exact=True).click()
-    page.wait_for_function(
-        "document.querySelector('.actions .plan .name').textContent === 'Standard + structure'")
+    _plan_named(page, "Standard + structure")
     assert client.get("/api/plan")[1]["preset"] == "mccusker_structural"
     assert client.get("/api/history")[1] == before, "choosing a plan ran something"
     assert page.get_by_role("tab", name="Parameters").get_attribute("aria-selected") == "true"

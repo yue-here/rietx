@@ -39,8 +39,10 @@ from ..schemas.plan import (
     PHASE_SUPPORT_SIGMA,
     SHIFT_OVER_ESD_TOL,
     PlanSpec,
+    TieAxialRatios,
     check_closing_window_tol,
     check_shift_over_esd_tol,
+    check_tie_axial_ratios,
     default_closing_window_tol,
     is_magnetic_width_path,  # noqa: F401  re-exported beside the default it serves
 )
@@ -111,7 +113,7 @@ def _dataclass_attr_hint(cls: type, name: str) -> AttributeError:
     hint = did_you_mean(name, fields)
     if hint:
         msg = f"{plain}; {hint}"
-    elif len(fields) <= 12:
+    elif len(fields) <= 15:
         msg = f"{plain}; its fields are {fields}"
     else:
         msg = plain
@@ -228,9 +230,29 @@ class Stage:
     #: last declared stage and for the closing stage when the plan has one).
     #: The exponential wings and the Gaussian extent are never loosened by it,
     #: and a constant-wavelength pattern or a Gaussian-branch bank ignores it.
-    #: Frozen at stage compile like every other window input.  Last of the
-    #: fields, so a stage built positionally reads as it always did.
+    #: Frozen at stage compile like every other window input.  After the
+    #: fields it was added beside, so a stage built positionally reads as it
+    #: always did.
     lorentz_window_tol: float | None = None
+    #: ``"auto"``: refine the two FCJ axial ratios as **one number**, H/L
+    #: following S/L, from this stage on, where no slit height is declared
+    #: (WP-2012).  Not declared is H/L at 0: a receiving slit of no height
+    #: passes no signal, so 0 is only ever the default (the maintainer's
+    #: ruling of 2026-11-30).  The tie is made only where S/L refines and H/L
+    #: is the plan's to move: a ratio the caller fixed, set to refine (H/L),
+    #: held or tied keeps what the caller said
+    #: (:func:`~rietx.model.forward.axial_tie_fits`).  It then joins the
+    #: refinement's own ties, so later stages, a second fit, ``parameters()``
+    #: and ``untie`` all see it, and ``StageResult.tied`` records the stage
+    #: that made it.  ``False`` leaves the pair as it is.
+    #:
+    #: Tied, the pair is GSAS-II's single ``SH/L``, which its Fortran splits
+    #: into equal halves (``pypowder.for:146`` passes SH/L/2 as both).  Held at
+    #: 0 instead, H/L leaves S/L to carry the whole asymmetry with a different
+    #: shape: S/L comes out near √2 too large, and the zero, the displacement
+    #: and the Lorentzian widths move to cover the rest (#1910).  Last of the
+    #: fields, for the positional rule above.
+    tie_axial_ratios: TieAxialRatios = False
 
     def __post_init__(self) -> None:
         # Refused where the stage is built, so before any compile, history
@@ -244,6 +266,7 @@ class Stage:
                 "solver no evaluation to make; a stage takes at least one "
                 "iteration. To read the model at its current values without "
                 "fitting it, call ref.evaluate(data).")
+        check_tie_axial_ratios(self.tie_axial_ratios)
 
     def __getattr__(self, name: str):
         if name in _PYDANTIC_SURFACE:
@@ -594,7 +617,9 @@ class RefinementPlan:
         It frees every glob any declared stage freed, in first-seen order,
         and takes the last declared stage's discrete settings (iterations, Le
         Bail cycles, c_w, window slack, its own ``ftol``), so a schedule's end
-        state is what it re-solves.  It seeds nothing: a row back on its floor
+        state is what it re-solves.  A tie of the axial pair needs no carrying
+        over, since the stage that made it left it on the table
+        (``Stage.tie_axial_ratios``).  It seeds nothing: a row back on its floor
         at the answer is where the data put it.  Its window fraction is
         :attr:`closing_window_tol`, which :meth:`stage_window_tols` carries.
         It does **not** take the last stage's ``lorentz_window_tol``: the
@@ -863,9 +888,13 @@ class RefinementPlan:
         Sample transparency stays fixed (free it explicitly for low-absorbing
         samples).
 
-        **H/L stays at its declared value** (WP-2012): the FCJ weight is
+        **The axial pair refines as one number** (WP-2012).  The FCJ weight is
         symmetric under S/L ↔ H/L, so two free ratios have two mirrored
-        minima and a fit reports whichever it reached as two measurements."""
+        minima and a fit reports whichever it reached as two measurements.
+        Where no receiving-slit height is declared (H/L at 0), H/L follows
+        S/L, as GSAS-II's single SH/L does (``Stage.tie_axial_ratios``, the
+        maintainer's ruling of 2026-11-30).  A declared H/L stays at its value
+        and S/L refines alone."""
         return cls(stages=[
             Stage("scale_bkg", ["phases.*.scale", "instrument.background.*"]),
             Stage("zero_disp", ["instrument.zero_shift",
@@ -875,7 +904,8 @@ class RefinementPlan:
             Stage("profile", ["instrument.profile.u", "instrument.profile.v",
                               "instrument.profile.x", "instrument.profile.y"]),
             Stage("lines_axial", ["instrument.source.lines.*.weight",
-                                  "instrument.geometry.axial_sl"]),
+                                  "instrument.geometry.axial_sl"],
+                  tie_axial_ratios="auto"),
             *_ROUGHNESS_STAGE,
         ])
 
@@ -900,11 +930,15 @@ class RefinementPlan:
         whose stages free something else is your own plan and runs as given
         (:func:`~rietx.strategy.calibration.settle_wavelength`).
 
-        **H/L stays at its declared value**, the receiving slit's height over
-        the goniometer radius (WP-2012, the maintainer's ruling of
+        **A declared H/L stays at its value**, the receiving slit's height
+        over the goniometer radius (WP-2012, the maintainer's ruling of
         2026-11-01).  The FCJ weight is symmetric under S/L ↔ H/L, so a
-        pattern cannot tell the two apart; left at 0 it gives a one-ratio
-        model.
+        pattern cannot tell the two apart.  With none declared (H/L at 0),
+        H/L follows S/L and one number refines (``Stage.tie_axial_ratios``, his
+        ruling of 2026-11-30).  That is GSAS-II's model: its single SH/L goes
+        to its FCJ routine as two equal halves (``pypowder.for:146``).  H/L
+        held at 0 is not: it puts S/L near √2 too large, and the zero, the
+        displacement and the Lorentzian widths move to cover the rest.
 
         **No roughness stage here, deliberately.**  A certified line-profile
         standard is a carefully prepared specimen, and this plan's job is to
@@ -931,7 +965,8 @@ class RefinementPlan:
             Stage("profile", ["instrument.profile.u", "instrument.profile.v",
                               "instrument.profile.x", "instrument.profile.y"]),
             Stage("lines_axial", ["instrument.source.lines.*.weight",
-                                  "instrument.geometry.axial_sl"]),
+                                  "instrument.geometry.axial_sl"],
+                  tie_axial_ratios="auto"),
             Stage("biso", list(_DISPLACEMENT_GLOBS)),
         ])
 
@@ -1387,8 +1422,9 @@ PLAN_INFO: dict[str, PlanInfo] = {
             "Bragg-Brentano flat-plate order. The specimen displacement joins "
             "the zero shift. The transparency stays fixed. The axial "
             "(Finger-Cox-Jephcoat) ratio S/L refines with the emission-line "
-            "weights. H/L stays at the value you set, because swapping the two "
-            "ratios leaves the pattern unchanged."),
+            "weights. Swapping S/L and H/L leaves the pattern unchanged, so "
+            "only one number refines. Where H/L is 0 it follows S/L. An H/L "
+            "you set stays at its value."),
         modes=("rietveld",),
         when_to_use=(
             "A lab pattern where something outside the fit pins the zero shift "
@@ -1410,10 +1446,11 @@ PLAN_INFO: dict[str, PlanInfo] = {
             "`Structure.from_standard` does. With a typed wavelength it "
             "refines that too, against the fixed cell. A tube's wavelength "
             "stays put. So does one beside a cell you left unfixed, and the "
-            "result says so. Of the two axial ratios only S/L refines. Set H/L to the "
-            "receiving slit's height over the goniometer radius first, because "
-            "swapping the two ratios leaves the pattern unchanged. It ends with "
-            "the closing stage, because every later fit inherits the "
+            "result says so. Swapping the axial ratios S/L and H/L leaves the "
+            "pattern unchanged, so only one number refines. If you know the "
+            "receiving slit's height, set H/L to it over the goniometer radius "
+            "first, and S/L refines alone. Where H/L is 0 it follows S/L. It ends "
+            "with the closing stage, because every later fit inherits the "
             "calibration's error."),
         modes=("rietveld", "pawley"),
         when_to_use=(
@@ -2583,6 +2620,17 @@ GAUSSIAN_RESOLUTION_PATHS = ("instrument.profile.u", "instrument.profile.v",
                              "instrument.profile.w")
 
 
+#: The share of fitted points at which the pattern is "predominantly
+#: Lorentzian" for :func:`check_resolution_supported`: more than this fraction
+#: of the points have Γ_L > Γ_G.  McCusker et al. (1999) print no number, so
+#: the half (a majority) is rietx's reading of "predominantly"; the maintainer
+#: approved it at tier 3 on 2026-12-12.  The named alternative is the
+#: pseudo-Voigt fraction η > 0.5, which would warn on 4 of the 8 ``rietx
+#: compare`` reference fits instead of 1, NAC among them, where U, V and W come
+#: out physical.  *(Chosen: WP-2005, 2026-12-12 — the majority reading.)*
+RESOLUTION_LORENTZIAN_MAJORITY = 0.5
+
+
 def check_resolution_supported(table, model) -> list[GuardFinding]:
     """U, V, W refined on a pattern whose peaks are predominantly Lorentzian.
 
@@ -2603,8 +2651,10 @@ def check_resolution_supported(table, model) -> list[GuardFinding]:
     What the paper makes testable is *character*, and "predominantly" is a
     comparison rather than a constant: the pattern is predominantly Lorentzian
     where Γ_L exceeds Γ_G, and predominantly so where that holds at more than
-    half the fitted points.  No free constant enters, which is why this guard
-    has no tunable of its own.
+    half the fitted points.  One constant enters, the half
+    (:data:`RESOLUTION_LORENTZIAN_MAJORITY`): the paper prints no number, so
+    "predominantly" read as a majority of the points is rietx's own reading,
+    approved at tier 3 on 2026-12-12.
 
     Fires only on terms this table can actually **move**.  Held at a measured
     instrumental profile they are exactly what the paper prescribes, so
@@ -2650,7 +2700,7 @@ def check_resolution_supported(table, model) -> list[GuardFinding]:
         return []
 
     lorentzian = lo > g
-    if lorentzian.sum() * 2 <= tt.size:      # not predominantly, so no claim
+    if lorentzian.sum() <= RESOLUTION_LORENTZIAN_MAJORITY * tt.size:  # not predominantly, so no claim
         return []
     share = float(np.median(g / (g + lo))) if np.all(g + lo > 0.0) else 0.0
     return [GuardFinding.unsupported_resolution(
