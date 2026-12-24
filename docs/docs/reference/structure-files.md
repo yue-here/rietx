@@ -388,6 +388,7 @@ A `magnetic_supercell` phase has none: the parent-to-child transform it knows is
 `MagneticSymmetry.parent` goes out as magCIF states a parent: `_parent_space_group.name_H-M_alt` and `_parent_space_group.child_transform_Pp_abc`, each as the record holds it, and every k in a `_parent_propagation_vector` loop keyed `k1`, `k2` … in the record's order, a loop even for one k.
 Each k is written `[kx ky kz]`, the list form `cif_mag.dic` defines, with its components as stated, so no k is reduced and `1/2` stays a fraction.
 A field the record leaves `None` is left out, and a component that is not a number is refused before anything is written.
+A supercell built from a parent typed as a bare symbol with two settings, such as `P 4/n m m`, records the setting the transform is stated in, `P 4/n m m:1`.
 The record is not checked against itself: a k ≠ 0 with no child transform enlarging the cell is written as stated, and reading the file back names that case.
 A phase with no moment and a grey group, such as a displacive child, states no parent here: its k belongs to a distortion, and the dictionary defines the item as a magnetic one.
 So a supercell phase with moments goes out in its own cell, with its own operators, beside the transform and k that relate it to its parent, and the nuclear group's own symbol and operation loop stay beside the parent's.

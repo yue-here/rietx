@@ -1141,6 +1141,65 @@ def test_a_parent_k_component_that_is_not_a_number_is_refused_unwritten(tmp_path
     assert not out.exists()
     assert all(magcif._K_NUMERAL.match(c) for c in
                ("0", "-1", "+1/2", "1/02", "0.0", "-1.00", "0.", ".5", "5e-1"))
+    # a trailing newline splits the row, and a digit outside ASCII is a file no
+    # CIF parser opens
+    for component in ("0\n", "\u0660"):
+        split = bad.model_copy(update={
+            "magnetic_symmetry": bad.magnetic_symmetry.model_copy(update={
+                "parent": MagneticParent(
+                    propagation_vectors=((component, "0", "0"),))})})
+        with pytest.raises(magcif.MagCifError, match="is not a number"):
+            rx.Structure(phases=[split]).to_cif(str(out))
+        assert not out.exists()
+
+
+@pytest.mark.parametrize("symbol, setting", [
+    ("P 4/n m m", "P 4/n m m:1"),      # bare, and it names two origins
+    ("P 4/n m m:2", "P 4/n m m:2"),    # stated
+    ("P 4/m m m", "P 4/m m m"),        # one setting: kept as typed
+])
+def test_a_supercell_files_parent_symbol_names_the_transforms_setting(
+        tmp_path, symbol, setting):
+    """The child transform is a map from one setting of the parent, so the file
+    names that setting.  A bare ``P 4/n m m`` is origin choice 1 here; read as
+    choice 2, it puts three quarters of this child's O, carried back through
+    the transform, off the parent's orbit.  The check is gemmi's operations of
+    the written symbol on the written sites."""
+    import gemmi
+
+    from rietx.crystallography.magnetic.isotropy import candidates
+    from rietx.crystallography.magnetic.supercell import magnetic_supercell
+
+    xyz = (0.1, 0.23, 0.31)
+    phase = _supercell_phase()
+    parent = phase.model_copy(update={
+        "space_group": symbol, "magnetic_symmetry": None, "atoms": [
+            phase.atoms[0].model_copy(update={"label": "Mn1", "moment": None}),
+            phase.atoms[0].model_copy(update={
+                "label": "O1", "species": "O", "moment": None,
+                **{n: phase.atoms[0].x.model_copy(update={"value": v})
+                   for n, v in zip("xyz", xyz, strict=True)}})]})
+    child = magnetic_supercell(
+        parent, candidates(symbol, (0.0, 0.0, 0.0), (0, 0, "1/2")).candidates[0],
+        magnetic_species=["Mn1"], ion={"Mn1": "Mn3+"}).phase
+    path = tmp_path / "child.mcif"
+    rx.Structure(phases=[child]).to_cif(str(path))
+    block = gemmi.cif.read(str(path)).sole_block()
+    written = gemmi.cif.as_string(
+        block.find_value("_parent_space_group.name_H-M_alt"))
+    assert written == setting
+    assert gemmi.cif.as_string(block.find_value(
+        "_parent_space_group.child_transform_Pp_abc")) == "a,b,2c;0,0,0"
+    orbit = [op.apply_to_xyz(list(xyz))
+             for op in gemmi.SpaceGroup(written).operations()]
+    rows = [r for r in block.find("_atom_site_", [
+        "type_symbol", "fract_x", "fract_y", "fract_z"]) if r[0] == "O"]
+    assert rows
+    for row in rows:
+        x, y, z = (float(v) for v in list(row)[1:])
+        assert any(all(abs((a - b + 0.5) % 1.0 - 0.5) < 1e-9 for a, b in
+                       zip((x, y, 2 * z), image, strict=True))
+                   for image in orbit), list(row)
 
 
 def test_a_document_with_propagation_vector_parent_opens(tmp_path):

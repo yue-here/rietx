@@ -117,6 +117,7 @@ from ..symmetry import (
     expand_positions,
     get_spacegroup,
     resolve_group,
+    setting_alternatives,
     split_group_label,
     unnamed_label,
 )
@@ -1685,9 +1686,11 @@ def magnetic_supercell(parent: Phase, candidate=None, *, group=None,
             setting=None,
             # the parent this cell was built from, as magCIF's _parent_*
             # records it; a bracketed label is not a symbol, so an unnamed
-            # parent group leaves the symbol out
+            # parent group leaves the symbol out.  A bare symbol that names
+            # two settings is kept as the one the transform was built in
             parent=MagneticParent(
-                space_group=(parent.space_group
+                space_group=(setting_alternatives(parent.space_group)[0]
+                             or parent.space_group
                              if split_group_label(parent.space_group) is None
                              else None),
                 child_transform_Pp_abc=transform,

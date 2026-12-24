@@ -2615,7 +2615,8 @@ def write_magnetic_block(block, phase, *,
 #: ``cif_mag.dic`` types ``kxkykz`` as three reals; a fraction is how MAGNDATA
 #: and the dictionary's own example state an exact k.
 _K_NUMERAL = re.compile(
-    r"^[+-]?(?:\d+/0*[1-9]\d*|(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)$")
+    r"^[+-]?(?:\d+/0*[1-9]\d*|(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)\Z",
+    re.ASCII)
 
 
 def _parent_items(parent, phase_name: str
