@@ -13,7 +13,7 @@ from rietx.schemas.suggest import (
     ParameterCandidate,
     SuggestionResult,
 )
-from rietx.strategy.suggest import SUGGEST_SEED_STEPHENS
+from rietx.strategy.staged import STRAIN_SEED_PPM
 from tests.test_fitreport_layers import _report_for, _result_for, _truth
 
 
@@ -321,6 +321,17 @@ def test_build_lists_what_the_floor_keeps_out_and_says_when_bic_admits_it():
     assert res.below_floor[0].delta_bic > 0.0 > res.below_floor[1].delta_bic
     assert res.skipped == ["dead"] and res.n_evaluated == 2
     assert "converged" not in res.summary and "1 candidate(s) below it" in res.summary
+
+
+def test_build_answers_where_the_residual_is_exactly_zero():
+    """Noise-free data at its answer leave χ² = 0, so no ΔBIC is defined
+    (WP-2018).  The candidate below the floor carries ``None`` and is not
+    counted as one ΔBIC admits."""
+    jac = np.eye(20)[:, :2]
+    res = _build(jac, np.zeros(20), [0], [("still", 1, {})])
+    assert [(pc.path, pc.delta_bic) for pc in res.below_floor] == [("still", None)]
+    assert res.best_or_none() is None and res.summary.startswith("nothing clears")
+    assert "below it" not in res.summary
 
 
 def test_build_absorbed_candidate_never_wins():
@@ -983,7 +994,7 @@ def test_pawley_floor_seed_that_changes_the_overlap_groups_still_suggests(monkey
     # on the all-zero block moves the restraint block
     seeded = start()
     seeded.phases[0].microstrain = StephensStrain.isotropic(
-        SUGGEST_SEED_STEPHENS, seeded.phases[0].cell)
+        STRAIN_SEED_PPM, seeded.phases[0].cell)
     assert restraint_rows(start()) != restraint_rows(seeded)
 
     specimen = lebail_scaffold("P 1 21/c 1", cell)

@@ -347,7 +347,9 @@ harness is `tests/eval_report_agent` and `tests/eval_skill`; a run is registered
 made and its cells are a spend the maintainer approves per session. A poor result does not
 hold the demotion back. Rule 1's line does not move with agent performance, so the
 demotion lands, and a poor result sends the number's explanation back for work in the same
-WP, with one more round on the new wording (ruled 2026-10-19). The harness checks the
+WP, with one more round on the new wording (ruled 2026-10-19). On 2026-12-23 the maintainer
+waived the run for WP-2004's twelve limits and `HIGH_CORRELATION` ("skip it"), and the rule
+stands for every other contested demotion. The harness checks the
 explanation and gates nothing. At eight runs it cannot tell seven of eight from five of
 eight (Fisher's exact test, p = 0.57).
 

@@ -7,7 +7,7 @@ a B_iso of 26.8 Å².  PR #663 widened the bound to the file's value.  WP-1534
 removed the default bound (decided 2026-10-04): FullProf, TOPAS and GSAS-II
 bound no displacement parameter by default, the scale-B hold now stops the
 walk the bound stood in for, and ``BISO_NEGATIVE`` and
-``BISO_UNUSUALLY_LARGE`` warn on the value.
+``BISO_UNUSUALLY_LARGE`` report the value.
 """
 
 from __future__ import annotations
