@@ -1017,7 +1017,6 @@ def predict_then_verify(refinement, data, action: SuggestedAction, *,
     flip that rule, ``accepted`` is ``None`` and ``reason`` names the fit
     (:func:`_judged`, WP-2220).
     """
-    from ..strategy.staged import Stage
     from .apply import tie_axial_ratios_for
 
     if refinement.result_ is None:
@@ -1039,18 +1038,13 @@ def predict_then_verify(refinement, data, action: SuggestedAction, *,
     # trial's (WP-2341, A9), and marks the tree as the package's, so its stage
     # computes no automatic profile interval (WP-2002)
     trial = refinement._trial()
-    stage = Stage(f"verify:{action.kind}", list(action.parameter_paths),
-                  tie_axial_ratios=tie_axial_ratios_for(action.kind))
     try:
-        # ``telemetry=False``: this is a trial the *package* runs, one per
-        # candidate action, and a recorder here writes a run directory for each
-        # — the same "sixty directories for one job" a series declines
-        # (WP-1403).  The run the caller asked about is the fit they started.
-        # and under the plan settings the caller's fit ran with, so the
-        # verdict is about the action and not about a hold the caller had
-        # switched off (``Refinement._plan_settings``, WP-2002 B1)
-        result = trial.run_stage(data, stage, telemetry=False,
-                                 **trial._plan_settings)
+        # under the settings the caller's fit ended on, so the verdict is
+        # about the action and not about a window slack, a restraint weight or
+        # a hold the trial read differently
+        result = trial._run_refit(
+            data, f"verify:{action.kind}", action.parameter_paths,
+            tie_axial_ratios=tie_axial_ratios_for(action.kind))
     except ProjectInUseError:
         raise                 # nothing was tried, so nothing is rejected
     except Exception as exc:  # a failed trial is a rejection, not a crash
@@ -1172,7 +1166,6 @@ def compare_rivals(refinement, data, finding: "ExchangeFinding | tuple[str, str]
     The answer carries no verdict (:class:`RivalComparison`).
     """
     from ..optimize.identifiability import NULL_IDENTITY
-    from ..strategy.staged import Stage
 
     if refinement.result_ is None:
         raise RuntimeError("run a fit before comparing rivals")
@@ -1195,10 +1188,7 @@ def compare_rivals(refinement, data, finding: "ExchangeFinding | tuple[str, str]
         # the stage frees ``freed`` as any stage frees a row left to the plan
         trial._pin([other])
         trial.set_values({other: NULL_IDENTITY[other]})
-        result = trial.run_stage(data, Stage(f"rival:{freed}", [freed]),
-                                 telemetry=False,   # a trial, not a run
-                                 # the caller's fit's plan settings (WP-2002)
-                                 **trial._plan_settings)
+        result = trial._run_refit(data, f"rival:{freed}", [freed])
         row = next((p for p in result.parameters if p.path == freed), None)
         fits.append(RivalFit(
             freed_path=freed, held_path=other, held_at=NULL_IDENTITY[other],

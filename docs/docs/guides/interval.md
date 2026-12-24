@@ -75,6 +75,7 @@ Each side steps outward by 1, 2, 4, … esd until χ² passes the threshold, the
 Where the first step already passes the threshold, the esd was far too large to step in, and the side steps back in until a probe lands inside.
 A moment's modulus on its dead column at m = 0 is the usual case: an esd of 1e4 μ<sub>B</sub> against an end near 0.06 μ<sub>B</sub>.
 Every refit keeps the fit's own free set, so a parameter the fit held is not freed by a pinned value.
+It also runs with the settings of the fit's last stage, such as its peak windows and restraint weight, so its χ² can be compared with the fit's.
 `interval.n_refits` counts the refits, and `interval.points` holds each pinned value with its χ².
 
 Every refit runs on a branch of the history.

@@ -80,7 +80,7 @@ from .crystallography.twins import (
 from .help import help_key_for, undeclared_opt_in
 from .history.events import _attach_progress, as_event_stream
 from .history.store import fingerprint, refuse_existing_log
-from .history.tree import RefinementTree
+from .history.tree import NEW_MODEL_KINDS, RefinementTree
 from .model.absorption import (
     CYLINDER_MU_R_MAX,
     equivalent_delta_biso,
@@ -268,7 +268,13 @@ from .schemas.structure import (
     needs_atoms,
 )
 from .strategy.calibration import settle_stage, settle_wavelength
-from .strategy.refit import RETIRED_FIT_KEYWORDS, _all_at_once, _collapse, check_staged
+from .strategy.refit import (
+    RETIRED_FIT_KEYWORDS,
+    _all_at_once,
+    _collapse,
+    _RestartPlan,
+    check_staged,
+)
 from .strategy.staged import (
     CLOSING_STAGE_NAME,
     CORRELATION_GUARD,
@@ -284,6 +290,7 @@ from .strategy.staged import (
     measure_screens,
     plan_from_flags,
     refit_later,
+    refit_stage,
     resolve_plan,
 )
 
@@ -3654,16 +3661,55 @@ def _snapshot_sinks(*candidates) -> list:
     return sinks
 
 
+def _sites_of(structure: Structure) -> list[list[tuple[float, ...]]]:
+    """Each atom's ``(x, y, z, occ)``, phase by phase."""
+    return [[(a.x.value, a.y.value, a.z.value, a.occ.value) for a in p.atoms]
+            for p in structure.phases]
+
+
+def _recorded_stage(action: NodeAction, name: str = "") -> Stage:
+    """The stage a ``"stage"`` node's ``action`` records."""
+    # the node's own numbers, an explicit 0 included: ``NodeAction``
+    # carries the frozen 100 and 3 for a node written before the fields
+    return Stage(action.name or name, list(action.turn_on),
+                 turn_off=list(action.turn_off),
+                 max_iter=action.max_iter,
+                 lebail_cycles=action.lebail_cycles,
+                 lebail_tol=action.lebail_tol,
+                 seed=action.seed, strain_seed=action.strain_seed,
+                 restraint_weight_scale=action.restraint_weight_scale,
+                 ftol=action.ftol,
+                 window_slack_deg=action.window_slack_deg,
+                 # the Lorentzian window tolerance the stage was handed,
+                 # a Stage field, so a coarse stage compiles its windows
+                 lorentz_window_tol=action.lorentz_window_tol,
+                 tie_axial_ratios=action.tie_axial_ratios)
+
+
+def _recorded_settings(action: NodeAction) -> dict[str, float | None]:
+    """The plan settings a stage ran under, ``run_stage``'s keywords rather
+    than the ``Stage``'s (WP-2002, B1): the 3σ and 0.98 for a node written
+    before the fields."""
+    return {"correlation_guard": action.correlation_guard,
+            "phase_support_sigma": action.phase_support_sigma,
+            # a declared stage's record says None and ran at the declared 2 %,
+            # which run_stage's own None is again since WP-2222
+            "window_area_tol": recorded_window_tol(action.window_area_tol),
+            # None for a node written before the field: its ftol alone
+            "shift_over_esd_tol": action.shift_over_esd_tol}
+
+
 def _compile_cut(model: CompiledModel) -> dict[str, float]:
-    """``model``'s peak cut as ``compile_model`` keywords: the area fraction
-    its windows drop and their slack, as the compile resolved them.  A
-    time-of-flight bank has no such cut (its windows are sized per side by the
-    compiler, in every stage), so it records none and a grid compiles at the
-    bank's own defaults."""
+    """``model``'s peak cut and restraint weight as ``compile_model`` keywords:
+    the area fraction its windows drop and their slack, as the compile resolved
+    them, and c_w.  A time-of-flight bank has no such cut (its windows are
+    sized per side by the compiler, in every stage), so it records the weight
+    alone and a grid compiles at the bank's own defaults."""
+    weight = {"restraint_weight_scale": model.restraint_weight_scale}
     if _is_tof(model):
-        return {}
+        return weight
     return {"window_area_tol": model.window_area_tol,
-            "window_slack_deg": model.window_slack_deg}
+            "window_slack_deg": model.window_slack_deg, **weight}
 
 
 #: whether ``Refinement.__init__`` judges the magnetic groups of what it is given
@@ -3930,8 +3976,9 @@ class Refinement:
         #: event carries as ``stage_report_seconds`` (WP-1335)
         self._stage_report_seconds = 0.0
         self._model: CompiledModel | None = None
-        #: the peak cut the last answer was measured at, as ``compile_model``
-        #: keywords, for :meth:`_peak_cut` on a tree with no history (WP-2235).
+        #: the peak cut and c_w the last answer was measured at, as
+        #: ``compile_model`` keywords, for :meth:`_answer_compile` on a tree
+        #: with no history (WP-2235).
         #: Set beside ``result_`` and, unlike it, kept through an edit: the
         #: object has still fitted.  Never carried into a trial.
         self._fit_cut: dict[str, float] = {}
@@ -3996,6 +4043,16 @@ class Refinement:
             "phase_support_sigma": PHASE_SUPPORT_SIGMA,
             "window_area_tol": None,
             "shift_over_esd_tol": SHIFT_OVER_ESD_TOL}
+        #: the stage the last ``fit`` or ``run_stage`` ended on, a plan's
+        #: closing stage included.  What a plan setting cannot say is on the
+        #: stage alone: its window slack, its c_w, its ``ftol``.  Set and
+        #: carried beside ``_plan_settings``, and read with it by
+        #: :meth:`_run_refit`.  ``None`` before any fit.
+        self._answer_stage: Stage | None = None
+        #: ``(y_obs, σ, the pattern's own esds)`` of the fit a trial is read
+        #: against (:meth:`_weigh_as_fitted`).  ``None`` on every tree a caller
+        #: holds.
+        self._answer_sigma: tuple | None = None
 
         # history state
         self.history: RefinementTree | None = None
@@ -4050,6 +4107,14 @@ class Refinement:
         #: (WP-2052).  ``None`` outside a call: a compile then decides it from
         #: the coordinates, as a fresh ``Refinement`` does.
         self._orbit_split: list | None = None
+        #: ``(split, sites)`` of the last answer: the split it was solved at
+        #: and each atom's ``(x, y, z, occ)`` there (WP-2418).  The next call
+        #: reads it through :meth:`_split_now`, so an atom the fit refined as
+        #: one of a split pair keeps its site count when the pair has
+        #: collapsed onto its special position.  An edit drops it.  A move in
+        #: the history puts the step's id here, and :meth:`_settle_split`
+        #: looks up the counts that step's fit used.
+        self._answer_split: tuple[list, list] | str | None = None
         #: this refinement's own constraints (WP-1070), path → the affine
         #: dependence declared for it.  The one authority for *which* ties
         #: ``untie`` can release: the symmetry ties are rederived by every
@@ -4180,15 +4245,18 @@ class Refinement:
             return None
         return parent / LIVE_DIR
 
-    def _peak_cut(self) -> dict[str, float]:
-        """The peak cut of the fit that produced the working state, as
-        ``compile_model`` keywords; empty where nothing has fitted (WP-2235).
+    def _answer_compile(self) -> dict[str, float]:
+        """The peak cut and restraint weight of the fit that produced the
+        working state, as ``compile_model`` keywords; empty where nothing has
+        fitted (WP-2235).
 
         With a history it is the nearest stage node at or above the head,
         through :func:`recorded_window_tol` as ``refine.replay`` reads a stage
         node's, so an edit, a checkout and a reopened project all read it.
         Without one it is the last answer's compile, kept through an edit.
-        ``predict`` on a grid and the GUI preview both read it here.
+        Everything that compiles after a fit and solves nothing reads it here:
+        ``predict`` on a grid, :meth:`suggest`'s probe, the split-site test
+        and the GUI preview.  A refit reads :meth:`_run_refit`'s settings.
         """
         tree, head = self.history, self._head_id
         if tree is None or head is None:
@@ -4196,7 +4264,9 @@ class Refinement:
         for node in reversed(tree.lineage(head)):
             if node.action.kind == "stage":
                 cut = {"window_area_tol": recorded_window_tol(
-                    node.action.window_area_tol)}
+                           node.action.window_area_tol),
+                       "restraint_weight_scale":
+                           node.action.restraint_weight_scale}
                 if node.action.window_slack_deg is not None:
                     cut["window_slack_deg"] = node.action.window_slack_deg
                 return cut
@@ -4361,6 +4431,12 @@ class Refinement:
         # and what a fit leaves of its pattern, for the CIF's loop and summary()
         self._sigma_from_file = facts["drawn_on"].sigma is not None
         self._excluded_regions = list(facts["drawn_on"].excluded_regions)
+        # and the settings that step ran under, or a refit read against this
+        # answer runs under those of whichever fit this object made last (#2607)
+        fit = self.history._fit_behind(result.node_id)
+        if fit is not None and fit.action.kind == "stage":
+            self._answer_stage = _recorded_stage(fit.action)
+            self._plan_settings = _recorded_settings(fit.action)
         self.result_ = result
 
     def _have_answer(self) -> bool:
@@ -4554,6 +4630,7 @@ class Refinement:
             self._before_write()
         self._restore_state(node.state)
         self._head_id = node.id
+        self._answer_split = node.id        # its fit's site counts come back too
         self._refit_key = _node_refit_key(tree, node.id)
         self._refit_frees = _node_refit_frees(tree, node.id)
         tree.set_head(node.id)
@@ -4702,6 +4779,7 @@ class Refinement:
         self._pending_reflections = [r.model_copy(deep=True) for r in state.reflections]
         self._merge_twins()
         self._invalidate_fit()
+        self._answer_split = None
 
     def branch(self, node_id: str | None = None) -> "Refinement":
         """A second working tree over the same history, for a rival strategy.
@@ -4720,6 +4798,7 @@ class Refinement:
         ref._project = self._project
         if node_id is not None:
             ref._move_to(node_id)
+            ref._settle_split(self._fit_pattern)    # a branch holds no pattern
             if ref._project is not None:
                 said = ref._project._put_back(tree[ref._head_id])
                 if said:
@@ -4759,9 +4838,64 @@ class Refinement:
         ref._project = None         # the package's own fit, never the project's
         ref._auto_intervals = False
         ref._auto_support = False
+        ref._answer_sigma = self._fitted_sigma()
+        # and for the trial's whole life at the split its fit was solved at: a
+        # refit that pins a coordinate of a collapsed pair is still of that fit
+        if ref._orbit_split is None and ref._answer_split is not None:
+            ref._orbit_split = ref._split_now()
         ref._statistics_only = statistics_only
         ref._fit_holds_only = fit_holds_only
         return ref
+
+    def _run_refit(self, data: PatternData, name: str,
+                   turn_on: Iterable[str] = (), *, to_minimum: bool = False,
+                   cancel=None, **own) -> RefinementResult:
+        """One stage on this trial, run as the stage the fit ended on ran.
+
+        For a tree :meth:`_trial` built.  Every refit whose χ² is read against
+        the fit's goes through here, so the two are measured alike: on the
+        same windows (area fraction and slack), under the same restraint
+        weight, hold threshold and correlation guard, at the same σ
+        (:meth:`_weigh_as_fitted`), over the range and the orbit split the
+        trial carries.  The plan's settings are ``_plan_settings`` (WP-2002
+        B1), the stage's are ``_answer_stage`` through
+        :func:`~rietx.strategy.staged.refit_stage`, which ``own`` reaches
+        (#2607).
+
+        ``to_minimum`` stops the solve on the solver's 1e-9 in place of the
+        fit's own stop.  ``telemetry=False``: the package discards the result,
+        and a recorder would write a run directory per refit (WP-1403).
+        """
+        settings = dict(self._plan_settings)
+        if to_minimum:
+            settings["shift_over_esd_tol"] = None
+        return self.run_stage(
+            data, refit_stage(self._answer_stage, name, turn_on,
+                              to_minimum=to_minimum, **own),
+            cancel=cancel, telemetry=False, **settings)
+
+    def _fitted_sigma(self) -> tuple | None:
+        """``(y_obs, σ, the pattern's own esds)`` of the fit on hand, a
+        trial's being the fit it was made from; ``None`` before any."""
+        if self._model is None or self._fit_pattern is None:
+            return self._answer_sigma
+        return self._model.y_obs, self._model.sigma, self._fit_pattern.sigma
+
+    @staticmethod
+    def _weigh_as_fitted(model: AnyCompiledModel, data: PatternData,
+                         fitted: tuple | None) -> None:
+        """Give ``model``, compiled on ``data``, the σ of the fit it is read
+        against, ``fitted``'s (:meth:`_fitted_sigma`).
+
+        A measured background with its own counting error widens σ at the scale
+        a compile starts from (WP-1309), so a compile at the answer would weigh
+        the channels differently from the fit that moved the scale there.
+        Only where both read the same observations with the same esds: the
+        same counts passed with other esds are weighed by those.
+        """
+        if (fitted is not None and fitted[2] == data.sigma
+                and np.array_equal(fitted[0], model.y_obs)):
+            model.sigma = fitted[1]
 
     def _pin(self, paths: Iterable[str]) -> None:
         """Hold each of ``paths`` fixed on this trial, and nothing beside it.
@@ -4818,12 +4952,16 @@ class Refinement:
         # and the settings the last fit ran under, so a trial's refits hold
         # an absent phase by the caller's rule (WP-2002, B1)
         ref._plan_settings = dict(self._plan_settings)
+        ref._answer_stage = self._answer_stage
         # and the orbit split of the call in flight, if any (WP-2052): a trial
         # made inside a fit (a profile-interval refit, a stage report's
         # verification) refits at the multiplicity the answer it is measured
         # against was solved at.  ``None`` outside a call, as for a fresh one.
         ref._orbit_split = (None if self._orbit_split is None
                             else list(self._orbit_split))
+        self._settle_split()        # ``ref`` may have no history to ask
+        ref._answer_split = (self._answer_split if ref.history is self.history
+                             or not isinstance(self._answer_split, str) else None)
         # The branch is built from ``self.instrument``, which carries the last
         # stage's *refined* λ — so its own ``__init__`` snapshot would declare a
         # refined value.  A branch is "a second working tree over the same
@@ -5036,6 +5174,8 @@ class Refinement:
             # caveat the construction snapshot documents.
             self._declared_wavelengths = _declared_wavelengths(self.instrument)
         self._invalidate_fit()
+        # the split of a model this one replaces, a trial's too
+        self._orbit_split = self._answer_split = None
         if self.history is None:
             return None
         node = self.history.add(
@@ -7080,14 +7220,21 @@ class Refinement:
         structure = self.structure.model_copy(deep=True)
         instrument = self.instrument.model_copy(deep=True)
         table.apply_to_models(structure, instrument)
-        # at the windows the last answer was measured on: a closing
+        # at the windows and c_w the last answer was measured on: a closing
         # stage's (WP-2002), or the 2 % truncation reads as a gain on
         # every width and background candidate at a converged fit
+        cut = self._answer_compile()
         model = _compile_for(structure, instrument, data, mode=mode,
                              limits=limits,
                              moving_paths=set(table.moving_paths),
+                             restraint_weight_scale=cut.get(
+                                 "restraint_weight_scale", 1.0),
+                             window_slack=cut.get("window_slack_deg"),
                              window_area_tol=recorded_window_tol(
-                                 self._plan_settings["window_area_tol"]))
+                                 cut.get("window_area_tol")),
+                             orbit_split=self._split_now())
+        if self._model is not None:
+            self._weigh_as_fitted(model, data, self._fitted_sigma())
         # a "centroid" phase's origin rows, or the probe's covariance
         # reads the floating origin as a flat direction (WP-1912)
         model.origin = compile_origin(model, table)
@@ -7376,33 +7523,8 @@ class Refinement:
             raise ValueError(
                 f"{node.id} records a {node.action.kind!r} action; only stage "
                 "nodes can be cherry-picked")
-        # the node's own numbers, an explicit 0 included: ``NodeAction``
-        # carries the frozen 100 and 3 for a node written before the fields
-        stage = Stage(node.action.name or "cherry-pick",
-                      list(node.action.turn_on),
-                      turn_off=list(node.action.turn_off),
-                      max_iter=node.action.max_iter,
-                      lebail_cycles=node.action.lebail_cycles,
-                      lebail_tol=node.action.lebail_tol,
-                      seed=node.action.seed, strain_seed=node.action.strain_seed,
-                      restraint_weight_scale=node.action.restraint_weight_scale,
-                      ftol=node.action.ftol,
-                      window_slack_deg=node.action.window_slack_deg,
-                      # the Lorentzian window tolerance the stage was handed,
-                      # a Stage field, so a coarse stage compiles its windows
-                      lorentz_window_tol=node.action.lorentz_window_tol,
-                      tie_axial_ratios=node.action.tie_axial_ratios)
-        # and the plan settings the stage ran under, which are run_stage's
-        # keywords rather than the Stage's (WP-2002, B1): the 3σ and 0.98 for
-        # a node written before the fields
-        return self.run_stage(
-            data, stage, correlation_guard=node.action.correlation_guard,
-            phase_support_sigma=node.action.phase_support_sigma,
-            # a declared stage's record says None and ran at the declared 2 %,
-            # which run_stage's own None is again since WP-2222
-            window_area_tol=recorded_window_tol(node.action.window_area_tol),
-            # None for a node written before the field: its ftol alone
-            shift_over_esd_tol=node.action.shift_over_esd_tol)
+        return self.run_stage(data, _recorded_stage(node.action, "cherry-pick"),
+                              **_recorded_settings(node.action))
 
     # ------------------------------------------------------------------
     # fitting
@@ -7982,6 +8104,7 @@ class Refinement:
                 # on a stage whose answer a later one refits (_run_stage); a bank's
                 # windows have no such slack, _compile_for dropping it there
                 movement_slack=movement_slack)
+            self._weigh_as_fitted(new_model, data, self._answer_sigma)
             table.push_moment_frames(new_model)
             outside = ([b.removesuffix(".microstrain")
                         for b in strain_cone_outside(new_model, table, table.x0())]
@@ -8773,7 +8896,7 @@ class Refinement:
         self._refit_how = "asked" if staged is False else released or None
         self._refit_key = None
         self._refit_frees = None
-        owns_split = self._decide_orbit_split()
+        owns_split = self._decide_orbit_split(data)
         kw = dict(two_theta_limits=two_theta_limits, events=events,
                   cancel=cancel, telemetry=telemetry, label=label,
                   stage_reports=stage_reports, progress=progress)
@@ -8972,6 +9095,7 @@ class Refinement:
         start = self.snapshot()
         pending = [r.model_copy(deep=True) for r in self._pending_reflections]
         head = self._head_id
+        answer_split = self._answer_split
         before = 0 if tree is None else len(tree.order)
         try:
             result = self._fit_plan(data, mode=mode, plan=_collapse(plan),
@@ -8986,6 +9110,8 @@ class Refinement:
                                           notes={"refit_discarded": "true"})
                 self._restore_state(start)
                 self._pending_reflections = pending
+                # ``start`` is the last answer's state, so its site counts hold
+                self._answer_split = answer_split
                 if tree is not None and head is not None:
                     tree.set_head(head)
                     self._head_id = head
@@ -9028,7 +9154,7 @@ class Refinement:
                 notes={REFIT_KEY_NOTE: self._refit_key,
                        REFIT_FREES_NOTE: json.dumps(sorted(frees))})
 
-    def _decide_orbit_split(self) -> bool:
+    def _decide_orbit_split(self, data: PatternData | None = None) -> bool:
         """Decide each site's orbit split for the call starting now (WP-2052).
 
         Returns whether this call decided it, and so must clear it at its end.
@@ -9039,8 +9165,74 @@ class Refinement:
         """
         if self._orbit_split is not None:
             return False
-        self._orbit_split = [phase_orbit_split(p) for p in self.structure.phases]
+        self._settle_split(data)
+        self._orbit_split = self._split_now()
         return True
+
+    def _settle_split(self, data: PatternData | None = None) -> None:
+        """Look up the site counts of the step this tree moved to (WP-2418).
+
+        A step stores no count, and :func:`_fitted_sites` reads its fit's off
+        the steps before it, for the curve drawn there (WP-1990).  The calls
+        that follow a return take the same counts, or each would compare a
+        refit at 10 O per cell with an answer at 12.  A site the history cannot
+        tell, or one the return has merged onto its position, is counted
+        afresh.  A tree moved to a step keeps the step's id until something
+        asks, since a move wants the values alone.  ``data`` serves a tree that
+        holds no fitted pattern: without one a doubtful count stays due.
+        """
+        if not isinstance(self._answer_split, str):
+            return
+        tree = self._require_history()
+        step = tree[self._answer_split]
+        while step.metrics.statistics is None:
+            if step.parent is None or step.action.kind in NEW_MODEL_KINDS:
+                self._answer_split = None
+                return
+            step = tree[step.parent]
+        data = data if self._fit_pattern is None else self._fit_pattern
+        structure = step.state.structure
+        found = _fitted_sites(tree, step, step.state, structure,
+                              None if data is None else _on_step_regions(step, data))
+        if found.unsure and data is None:
+            return
+        # as the step stored them: a site merged or edited since differs
+        sites = _sites_of(structure)
+        for path in found.unsure:
+            _, ip, _, j = path.split(".")
+            sites[int(ip)][int(j)] = ()
+        self._answer_split = (
+            found.split or [phase_orbit_split(p) for p in structure.phases], sites)
+
+    def _split_now(self) -> list:
+        """Each site's orbit split for a compile starting from this state.
+
+        Decided from the coordinates, but for an atom still where the last
+        answer left it, at that occupancy: it keeps the larger count the
+        answer was solved at (WP-2418).  A collapsed split pair is otherwise
+        read as one atom on its mirror, and its scattering halved.  The rule
+        does not ask the occupancy: the caller declared the general position,
+        and a count that changed between calls would be a second model of the
+        same values.  An atom moved or re-occupied since is the caller's new
+        statement, decided afresh, so the remedy ``SITE_MULTIPLICITY_KEPT``
+        names (one atom at occupancy 1) holds the atoms it says.
+        """
+        split = [phase_orbit_split(p) for p in self.structure.phases]
+        self._settle_split()
+        if not isinstance(self._answer_split, tuple):
+            return split
+        kept, sites = self._answer_split
+        now = _sites_of(self.structure)
+        if [len(p) for p in now] != [len(p) for p in sites]:
+            return split
+        return [[was if at == here and len(was[0]) > len(new[0]) else new
+                 for was, at, here, new in zip(*phase, strict=True)]
+                for phase in zip(kept, sites, now, split, strict=True)]
+
+    def _keep_split(self) -> None:
+        """Record the split and sites of the answer the models now hold."""
+        self._answer_split = (orbit_split_of(self._model),
+                              _sites_of(self.structure))
 
     def _fit_lebail_alternation(self, data: PatternData, *,
                                 plan: RefinementPlan, **kw) -> RefinementResult:
@@ -9162,7 +9354,10 @@ class Refinement:
 
     def _keep_pass(self, result, state, head, fit_view) -> None:
         """Restore the pass ``_fit_lebail_alternation`` decided to keep."""
+        # no pass moves an atom, so the kept state's site counts are the last's
+        answer_split = self._answer_split
         self._restore_state(state)
+        self._answer_split = answer_split
         # ``_restore_state`` drops the fit's view of the values (it is what
         # ``checkout`` needs), but these *are* the values the kept pass
         # fitted, so ``result_``, ``report()``, ``predict()`` and the
@@ -9411,6 +9606,8 @@ class Refinement:
                 # the test the answer stage ran, not the plan's field: a last
                 # stage declaring its own ftol ran none (WP-2317 R6)
                 "shift_over_esd_tol": plan.stage_shift_tols()[-1]}
+            self._answer_stage = plan.run_stages()[-1]
+            self._keep_split()
             _apply_esds(table, self.result_.parameters, self.structure,
                         self.instrument)
             self._answer_covariance = (self.result_, table, outcome.theta,
@@ -10091,7 +10288,7 @@ class Refinement:
         claim = None
         try:
             claim = self._hold_project()
-            owns_split = self._decide_orbit_split()
+            owns_split = self._decide_orbit_split(data)
             table = self._prepare_table(restore=True)
             check_origin_ties(table)   # before the stage writes (WP-2029)
             stage, wavelength_note, tube_wavelength = settle_stage(
@@ -10277,6 +10474,8 @@ class Refinement:
                                    "phase_support_sigma": phase_support_sigma,
                                    "window_area_tol": window_area_tol,
                                    "shift_over_esd_tol": shift_over_esd_tol}
+            self._answer_stage = stage
+            self._keep_split()
             _apply_esds(table, rows, self.structure, self.instrument)
             if self._statistics_only:
                 return _ProfileRefit(
@@ -10355,6 +10554,10 @@ class Refinement:
         carries an esd, and every structural and instrument value is the one
         the models hold (WP-1947, issue #890).
 
+        **After a fit the two are measured alike**: on the windows and under
+        the restraint weight of the stage that fit ended on, and at each
+        site's fitted multiplicity (WP-2418), as :meth:`predict` draws a grid.
+
         **It is the empty stage, run where the caller cannot see it.**
         ``fit(data, plan=RefinementPlan(stages=[Stage("evaluate", [])]))``
         evaluated without moving anything and nothing documented it; it also
@@ -10404,13 +10607,19 @@ class Refinement:
         so the result and the rows are the same evaluation's.  Unset, the
         mode and the limits are this refinement's own, the last fit's.
         """
+        cut = self._answer_compile()
         trial = self._trial(record=False)
         # it frees nothing, so no setting is asked of it
         trial._evaluating = True
         trial.fit(data, mode=mode or self._mode,
                   two_theta_limits=(two_theta_limits if two_theta_limits is not None
                                     else self._two_theta_limits),
-                  plan=RefinementPlan(stages=[Stage("evaluate", [])]),
+                  plan=_RestartPlan(
+                      stages=[Stage("evaluate", [],
+                                    restraint_weight_scale=cut.get(
+                                        "restraint_weight_scale", 1.0),
+                                    window_slack_deg=cut.get("window_slack_deg"))],
+                      window_tol=cut.get("window_area_tol")),
                   telemetry=False)
         return trial
 
@@ -10471,8 +10680,9 @@ class Refinement:
         that cut.  So ``predict(result.two_theta)`` returns ``y_calc`` bit for
         bit too.  The
         exception is a site the fit left on a special position
-        (``SITE_MULTIPLICITY_KEPT``).  ``y_calc`` keeps the solve's orbit
-        count there, and a grid counts the orbit afresh (WP-2052).  At
+        (``SITE_MULTIPLICITY_KEPT``), read after an :meth:`edit`.
+        ``y_calc`` keeps the solve's orbit count there, and the grid then
+        counts the orbit afresh (WP-2418).  At
         ``compile_model``'s default cut instead, that grid differs from
         ``y_calc`` on all 5751 channels of the fluorapatite tutorial under
         ``mccusker_default``, by up to 1.4e-3 of the strongest peak.
@@ -10561,12 +10771,12 @@ class Refinement:
         # ruling A); before any fit, compile_model's default
         # (_compile_for spells the slack axis-neutrally: degrees on a 2θ scan,
         # microseconds on a bank, as a stage's own compile passes it)
-        cut = self._peak_cut()
+        cut = self._answer_compile()
         if "window_slack_deg" in cut:
             cut["window_slack"] = cut.pop("window_slack_deg")
         model = _compile_for(self.structure, self.instrument, grid,
                              mode=mode, moving_paths=set(table.moving_paths),
-                             **cut)
+                             orbit_split=self._split_now(), **cut)
         if structure_free:
             _carry_lebail(self._model, model)
         return model.evaluate(table.decode(table.x0()))
@@ -10671,7 +10881,8 @@ class Refinement:
             raise ValueError("qpa() has no fraction to form: the model has no phase.")
         table = ParameterTable(self.structure, self.instrument)
         model = compile_model(self.structure, self.instrument, data,
-                              mode="rietveld", moving_paths=set(table.moving_paths))
+                              mode="rietveld", moving_paths=set(table.moving_paths),
+                              orbit_split=self._split_now())
         values = table.decode(table.x0())
         unmeasured = sorted(_lineless_phases(model))
         # a phase fitted by Pawley beside Rietveld ones, or holding extracted
@@ -11232,7 +11443,8 @@ class Refinement:
             table = ParameterTable(structure, self.instrument)
             theta, stderr_internal, correlation = table.x0(), None, None
             discarded = None
-            sites_of = [compile_phase_sites(p) for p in structure.phases]
+            sites_of = [compile_phase_sites(p, ops=ops) for p, ops in
+                        zip(structure.phases, self._split_now(), strict=True)]
         if request is None:
             return geometry_from_sites(sites_of, table, theta, structure,
                                        stderr_internal=stderr_internal,
@@ -11381,7 +11593,7 @@ class Refinement:
         # nothing moves, as in the pattern form's empty stage: a free magnetic
         # width would otherwise split its rows into nuclear and magnetic
         model = _compile_for(trial.structure, trial.instrument, grid, mode=mode,
-                             moving_paths=set())
+                             moving_paths=set(), orbit_split=trial._split_now())
         rows = reflection_table(model, table.decode(table.x0()), trial.structure)
         rows = [r for r in rows if lo <= r.two_theta <= hi]
         if not rows:
@@ -18214,7 +18426,7 @@ _ON_POSITION = 1e-12
 
 
 def _fitted_sites(tree: RefinementTree, node: HistoryNode, state: RefinementState,
-                  structure: Structure, data: PatternData) -> _FittedSites:
+                  structure: Structure, data: PatternData | None) -> _FittedSites:
     """The site multiplicities and freedoms the fit behind ``node`` used (WP-1990).
 
     A fit reads each site's orbit and its free directions once, at its start
@@ -18224,12 +18436,15 @@ def _fitted_sites(tree: RefinementTree, node: HistoryNode, state: RefinementStat
     A step does not say what its fit used, and the step that fit started from
     does: that is a stage's parent, or the parent of a stage before it, since a
     plan writes one step per stage.  So only a site now on a special position,
-    which an earlier step has off it, is asked about.
+    which an earlier step has off it, is asked about.  A later call keeps the
+    count too (:meth:`Refinement._split_now`), over the steps that only free,
+    hold or set a parameter, so the search goes back to the last change of model.
 
     Those steps can disagree where separate calls follow one another.  The one
     taken gives the Rwp the step recorded, on the windows its stage solved on.
     Where none does (a stage solved twice, other channels), the nearest is
-    drawn, and its sites are ``unsure``: no file states them.
+    drawn, and its sites are ``unsure``: no file states them.  ``data=None``
+    leaves every such choice ``unsure``.
     """
     def _xyz(atom) -> np.ndarray:
         return np.array([atom.x.value, atom.y.value, atom.z.value], dtype=np.float64)
@@ -18268,7 +18483,7 @@ def _fitted_sites(tree: RefinementTree, node: HistoryNode, state: RefinementStat
 
     starts: list[tuple[dict, HistoryNode]] = []
     step = fit
-    while step.action.kind == "stage" and step.parent is not None:
+    while step.action.kind not in NEW_MODEL_KINDS and step.parent is not None:
         step = tree[step.parent]
         more = read_at(step)
         if all(more != seen for seen, _ in starts):
@@ -18282,6 +18497,8 @@ def _fitted_sites(tree: RefinementTree, node: HistoryNode, state: RefinementStat
     recorded = fit.metrics.statistics
 
     def misfit(start: HistoryNode) -> float:
+        if data is None:
+            return math.inf
         began = tree[fit.parent].state
         try:
             model = _compile_step(fit, began.structure, began.instrument, data, None,

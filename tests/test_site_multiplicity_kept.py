@@ -150,6 +150,9 @@ def test_a_joint_fit_keeps_the_split_too(truth):
     assert res.statistics.chi2 < 1e-6
     kept = [d for d in res.diagnostics if d.code == "SITE_MULTIPLICITY_KEPT"]
     assert [d.where for d in kept] == [[f"phases.0.atoms.{O1}"]]
+    # the next joint fit decides afresh, and the message says so
+    assert "A later fit" in kept[0].message
+    assert "later calls on this Refinement" not in kept[0].message
 
 
 @pytest.mark.parametrize(("occ", "delta", "o_per_cell"), [
@@ -302,16 +305,24 @@ def test_a_step_that_kept_its_split_is_drawn_and_written_as_its_fit(
         assert _undated(tmp_path / "step.cif") == _undated(tmp_path / "fit.cif")
 
 
-def test_each_step_of_separate_calls_keeps_its_own_count(truth):
-    """The third call starts on the mirror and counts 4 there, so its step does."""
+@pytest.mark.parametrize("edited", [False, True])
+def test_each_step_of_separate_calls_keeps_its_own_count(truth, edited):
+    """The calls after the collapse keep 12 O (WP-2418), over a step that only
+    ticks a row.  After an edit the atom counts 4 images, and so do its steps."""
     ref = rx.Refinement(rx.Structure(phases=[_toy(0.27, occ=0.5, free=None)]),
                         _instrument())
     ran = {}
     for stage in (rx.Stage("scale", ["phases.*.scale"]), ALL,
                   rx.Stage("biso", ["phases.*.atoms.*.biso"]), ALL):
+        if stage.name == "biso":
+            if edited:
+                ref.edit(structure=ref.structure.model_copy(deep=True))
+            else:
+                ref.set_vary("phases.0.scale", True)
         res = ref.run_stage(truth, stage, telemetry=False)
         ran[res.node_id] = (res.statistics.rwp, _fitted_oxygen(ref))
-    assert [round(o, 6) for _, o in ran.values()] == [12.0, 12.0, 10.0, 10.0]
+    later = 10.0 if edited else 12.0
+    assert [round(o, 6) for _, o in ran.values()] == [12.0, 12.0, later, later]
     for node, (rwp, oxygen) in ran.items():
         assert replay(ref.history, node, truth).statistics.rwp == pytest.approx(
             rwp, rel=1e-9)
@@ -359,3 +370,234 @@ def test_a_count_no_earlier_step_reproduces_is_never_written(truth, tmp_path):
     ref.checkout(node)
     with pytest.raises(RuntimeError, match="does not say how many images"):
         ref.write_cif(tmp_path / "guess.cif")
+
+
+# ---------------------------------------------------------------------------
+# WP-2418: the count holds between the calls on one Refinement
+# ---------------------------------------------------------------------------
+def _rwp(res):
+    return res.statistics.rwp
+
+
+@pytest.fixture
+def collapsed(truth):
+    ref, res = _split_pair_fit(truth, [ALL])
+    assert abs(ref.structure.phases[0].atoms[O1].y.value - 0.25) < 5e-5
+    return ref, res
+
+
+def test_a_stage_after_a_collapse_starts_at_the_fits_answer(truth, collapsed):
+    """The WP's acceptance: a second stage that frees nothing returns the Rwp.
+
+    Before, the pair was read as one half-occupied atom on the mirror: 10 O per
+    cell in place of 12, and an Rwp of 0.175 in place of 7e-10.
+    """
+    ref, res = collapsed
+    again = ref.run_stage(truth, rx.Stage("again", []), telemetry=False,
+                          window_area_tol=CLOSING_WINDOW_TOL)
+    assert _fitted_oxygen(ref) == pytest.approx(12.0)
+    assert _rwp(again) == pytest.approx(_rwp(res), abs=1e-8)
+    # a second fit, and a stage after that one, keep it as well
+    refit = ref.fit(truth, plan=rx.RefinementPlan(
+        stages=[ALL], closing_window_tol=CLOSING_WINDOW_TOL), telemetry=False)
+    assert _fitted_oxygen(ref) == pytest.approx(12.0)
+    assert _rwp(refit) < 1e-6
+
+
+def test_what_reads_the_fitted_model_reads_its_count(truth, collapsed):
+    ref, res = collapsed
+    np.testing.assert_array_equal(ref.predict(GRID), np.asarray(res.y_calc))
+    assert _rwp(ref.evaluate(truth)) == pytest.approx(_rwp(res), abs=1e-12)
+    # the atoms a weight fraction counts, and the |F|² a reflection list gives
+    assert ref.qpa(truth).phases[0].zmv == pytest.approx(
+        res.qpa.phases[0].zmv, rel=1e-12)
+    fitted, listed = (max(r.f_squared for r in rows) for rows in (
+        ref.reflection_table(), ref.reflection_table(two_theta_limits=(10.0, 150.0))))
+    assert listed == pytest.approx(fitted, rel=1e-6)
+    *_, model = ref._probe_state(ref._probe_table("rietveld"), truth,
+                                 "rietveld", None)
+    assert len(orbit_split_of(model)[0][O1][0]) == 8
+
+
+@pytest.mark.parametrize("path", ["phases.0.atoms.2.biso",
+                                  "phases.0.atoms.2.dof.0"])
+def test_an_interval_after_a_collapse_has_two_ends(truth, path):
+    """The reviewer's case (WP-2354): no refit came back to the fit's χ², so
+    both sides stopped on ``"error"``.  The second path is a coordinate, which
+    each probe moves, and the count holds there too.  The coordinate off the
+    mirror is not asked: the data are flat in it (an esd of ten cell edges).
+
+    The reference is the same site written as one atom on the mirror, whose
+    esd has no flat split direction in it.  The refits stay on the mirror, so
+    on the low side of B, where splitting would take up some of the misfit,
+    the end is that atom's too (-1.41 of the pair's esd; a refit started off
+    the mirror puts it near -1.7).
+    """
+    y = np.asarray(truth.intensity)
+    noisy = rx.PatternData(
+        two_theta=GRID.tolist(),
+        intensity=np.random.default_rng(3).poisson(y).astype(float).tolist())
+    ref, res = _split_pair_fit(noisy, [ALL])
+    assert _fitted_oxygen(ref) == pytest.approx(12.0)
+    one = rx.Refinement(rx.Structure(phases=[_toy(0.25, free=True)]), _instrument(),
+                        history=False)
+    esd = one.fit(noisy, plan=rx.RefinementPlan(
+        stages=[ALL], closing_window_tol=CLOSING_WINDOW_TOL),
+        telemetry=False).parameter(path).stderr
+    row = res.parameter(path)
+    iv = ref.profile_interval(noisy, path)
+    assert (iv.lower_stop, iv.upper_stop) == ("threshold", "threshold")
+    assert (iv.lower - row.value) / esd == pytest.approx(-1.96, rel=0.04)
+    assert (iv.upper - row.value) / esd == pytest.approx(1.96, rel=0.04)
+
+
+def test_the_callers_statement_of_a_site_is_read_afresh(truth, collapsed):
+    """The suggestion's own remedy: one atom on the mirror at occupancy 1.
+
+    Kept at the fitted eight positions it would hold 8 O there.
+    """
+    ref, _ = collapsed
+    ref.set_values({f"phases.0.atoms.{O1}.occ": 1.0})
+    assert [len(r) for r, _ in ref._split_now()[0]][O1] == 4
+    ref.evaluate(truth)
+    model = ref._evaluated(truth, None, None)._model
+    assert len(orbit_split_of(model)[0][O1][0]) == 4
+
+
+def test_an_edit_decides_the_split_again_and_a_return_brings_it_back(truth):
+    ref = rx.Refinement(rx.Structure(phases=[_toy(0.27, occ=0.5, free=True)]),
+                        _instrument())
+    ref.fit(truth, plan=rx.RefinementPlan(
+        stages=[ALL], closing_window_tol=CLOSING_WINDOW_TOL), telemetry=False)
+    assert ref._answer_split is not None
+    twin = ref.branch()
+    assert len(twin._split_now()[0][O1][0]) == 8
+    ref.edit(structure=ref.structure.model_copy(deep=True))
+    assert ref._answer_split is None
+    assert len(ref._split_now()[0][O1][0]) == 4
+    edit = ref.history.head
+    for node, images in ((ref.history[edit].parent, 8), (edit, 4)):
+        assert len(ref.branch(node)._split_now()[0][O1][0]) == images
+        ref.checkout(node)
+        assert len(ref._split_now()[0][O1][0]) == images
+
+
+# ------------------------------------------------ a return, and then a refit
+#
+# A return draws the step at its fit's counts (WP-1990), so what follows it
+# must count alike (WP-2418).  Before the two met, a return dropped the counts:
+# no refit came back to the step's χ² (1.2e5 for 2918), and the interval had no
+# end.
+
+
+@pytest.fixture(scope="module")
+def noisy(truth):
+    return truth.model_copy(update={"intensity": np.random.default_rng(3).poisson(
+        np.asarray(truth.intensity)).astype(float).tolist()})
+
+
+def test_a_refit_after_a_return_counts_as_the_step_did(noisy, tmp_path):
+    log = tmp_path / "h.jsonl"
+    ref, fit = _refined_split_pair(noisy, log)
+    path = f"phases.0.atoms.{O1}.biso"
+    live = ref.profile_interval(noisy, path)
+    assert (live.lower_stop, live.upper_stop) == ("threshold", "threshold")
+    ref.edit(structure=ref.structure.model_copy(deep=True))      # drops the count
+
+    ref.checkout(fit.node_id)
+    ref.report()
+    np.testing.assert_array_equal(ref.predict(GRID), np.asarray(fit.y_calc))
+    assert _rwp(ref.evaluate(noisy)) == pytest.approx(_rwp(fit), abs=1e-12)
+    back = ref.profile_interval(noisy, path)
+    assert (back.lower_stop, back.upper_stop) == ("threshold", "threshold")
+    assert (back.lower, back.upper) == pytest.approx((live.lower, live.upper),
+                                                     rel=1e-3)
+
+    # whether or not the step was drawn first, on a branch and from the file
+    again = rx.Stage("again", [])
+    for tree in ("own", "branch", "file"):
+        at = (ref if tree == "own" else ref.branch(fit.node_id)
+              if tree == "branch" else
+              rx.Refinement.from_node(RefinementTree.load(log), fit.node_id))
+        at.checkout(fit.node_id)
+        res = at.run_stage(noisy, again, telemetry=False,
+                           window_area_tol=CLOSING_WINDOW_TOL)
+        assert _rwp(res) == pytest.approx(_rwp(fit), abs=1e-8)
+        assert _fitted_oxygen(at) == pytest.approx(12.0)
+    # two starts give two counts here, and the pattern tells which was fitted
+    at.checkout(res.node_id)
+    assert isinstance(at._answer_split, str)
+    at._fit_pattern = None
+    assert len(at._split_now()[0][O1][0]) == 4          # not known without it
+    at.run_stage(noisy, again, telemetry=False)
+    assert _fitted_oxygen(at) == pytest.approx(12.0)
+
+
+def test_a_refit_after_a_return_takes_the_callers_site(truth):
+    """One atom on the mirror at occupancy 1, stated after the return."""
+    ref, fit = _refined_split_pair(truth)
+    ref.checkout(fit.node_id)
+    ref.set_values({f"phases.0.atoms.{O1}.occ": 1.0})
+    assert len(ref._split_now()[0][O1][0]) == 4
+
+
+def test_rows_over_a_range_and_weight_fractions_read_the_fits_count(
+        truth, collapsed):
+    """Both compile the current model.  Counted afresh, |F|² of (101) read
+    1381.68 where the fit's own row says 717.63."""
+    ref, res = collapsed
+    fitted = {(r.h, r.k, r.l): r.f_squared for r in ref.reflection_table()}
+    rows = ref.reflection_table(two_theta_limits=(20.0, 60.0))
+    assert rows
+    for r in rows:
+        assert r.f_squared == pytest.approx(fitted[r.h, r.k, r.l], rel=1e-9)
+    assert ref.qpa(truth).phases[0].zmv == pytest.approx(
+        res.qpa.phases[0].zmv, rel=1e-9)
+
+
+def test_the_window_s_preview_draws_the_fit_s_count(truth, collapsed):
+    """The curve under a slider starts from the drawn fit, not at 10 O."""
+    from types import SimpleNamespace
+
+    from rietx.gui import preview
+
+    class Project(SimpleNamespace):
+        __hash__ = object.__hash__          # the preview's cache is keyed on it
+
+    ref, _ = collapsed
+    base = preview._base(Project(refinement=ref, data=truth, doc=SimpleNamespace(
+        mode="rietveld", two_theta_limits=None)))
+    assert len(orbit_split_of(base.model)[0][O1][0]) == 8
+
+
+def test_a_kept_le_bail_pass_keeps_the_count(truth, collapsed):
+    """Keep-best restores the better pass's state, which is no checkout.
+    Before, the next call read the pair as one atom at 10 O."""
+    ref, _ = collapsed
+    noisy = truth.model_copy(update={"intensity": np.random.default_rng(3).poisson(
+        np.asarray(truth.intensity)).astype(float).tolist()})
+    res = ref.fit(noisy, mode="lebail", telemetry=False, plan=rx.RefinementPlan(
+        stages=[rx.Stage("w", ["instrument.profile.w", "instrument.background.*"])],
+        lebail_passes=6))
+    stop = next(d for d in res.diagnostics
+                if d.code == "LEBAIL_ALTERNATION_STOPPED")
+    assert "Pass 1 of 2 was kept" in stop.message      # the premise: a restore
+    assert len(ref._split_now()[0][O1][0]) == 8
+
+
+def test_a_rejected_warm_refit_keeps_the_count(truth, collapsed, monkeypatch):
+    """A refit thrown away goes back to the answer's state and its counts, also
+    where the staged run after it is cancelled before its first stage."""
+    import sys
+
+    ref, _ = collapsed
+    token = rx.CancelToken()
+
+    def reject(result):
+        token.cancel()
+        return True
+
+    monkeypatch.setattr(sys.modules["rietx.refine"], "_passed_over", reject)
+    with pytest.raises(rx.RefinementCancelled):
+        ref.fit(truth, plan=ref._last_plan, telemetry=False, cancel=token)
+    assert len(ref._split_now()[0][O1][0]) == 8
