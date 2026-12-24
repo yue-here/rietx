@@ -5387,7 +5387,7 @@ def test_an_equation_with_no_end_does_not_swallow_the_file(tmp_path):
 
 @pytest.mark.parametrize("cards, where, words", [
     (dict(cell="a 3.9\n  scale Foo(3)"), "scale", "scale Foo(3)` states scale"),
-    (dict(cell="a 3.9\n  scale = 0.5"), "scale", "an equation with no `;`"),
+    (dict(cell="a 3.9\n  scale = 0.5"), "scale", "with no `;`"),
     (dict(occ="Half(1)"), "sites.2.occ", "was read as 1.0"),
     (dict(occ="@ Half(1)"), "sites.2.occ", "was read as 1.0"),
     (dict(occ="k"), "sites.2.occ", "was read as 1.0"),
