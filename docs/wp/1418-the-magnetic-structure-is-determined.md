@@ -1,6 +1,6 @@
 # WP-1418 — the magnetic structure is determined, not only stated
 
-Milestone: magnetic · Status: 🔄 2026-12-23 — M-6 and M-7 landed (PR #389), the #439 row (PR #449), M-7's frame fix (PR #536), #455's Gram path (PR #535) and basis fix (PR #532), #563's sign text (PR #564), M-9's verb `solve_magnetic` with its Part 1 section and skill rows (PR #592), #565's certificates part 1 (PR #582), #679's displacive group (PR #680), #607's operator-list check (PR #785), #608's domain count (PR #786), #565's certificates part 2 (PR #772), #724's `tie_to_parent` opt-in (PR #746), #565's certificates part 3 (PR #809), #820's first test made machine-independent (PR #829), #565's certificates part 4 (PR #853) and its follow-ups (PR #1228), #820's option (a) (PR #953), #565's certificates part 5 (PR #936), #458's recipe as a guide (PR #1074), the LaMnO₃ acceptance on real data (PR #1086), the `magnetic_structural` preset with `PLAN_FREES_NO_MOMENT` (PR #1204, `502316ac`, #1082), #1197's right-handed magnetic cell (PR #1296), M-8's K1a (PR #1549), its review follow-ups (PR #1703), its in-stratum budget cut (PR #1732), #835's analytic chance level `kgrid_bound` (PR #1734) with its in-stratum cut test (PR #1918) #1424's record of every distinct minimum (PR #1726), and #2510 and #1851 (PR #2543); M-8's K1b, M-9's `help.py` entries, Part 2 and the M-9 PNGs remain
+Milestone: magnetic · Status: 🔄 2026-12-24 — M-6 and M-7 landed (PR #389), the #439 row (PR #449), M-7's frame fix (PR #536), #455's Gram path (PR #535) and basis fix (PR #532), #563's sign text (PR #564), M-9's verb `solve_magnetic` with its Part 1 section and skill rows (PR #592), #565's certificates part 1 (PR #582), #679's displacive group (PR #680), #607's operator-list check (PR #785), #608's domain count (PR #786), #565's certificates part 2 (PR #772), #724's `tie_to_parent` opt-in (PR #746), #565's certificates part 3 (PR #809), #820's first test made machine-independent (PR #829), #565's certificates part 4 (PR #853) and its follow-ups (PR #1228), #820's option (a) (PR #953), #565's certificates part 5 (PR #936), #458's recipe as a guide (PR #1074), the LaMnO₃ acceptance on real data (PR #1086), the `magnetic_structural` preset with `PLAN_FREES_NO_MOMENT` (PR #1204, `502316ac`, #1082), #1197's right-handed magnetic cell (PR #1296), M-8's K1a (PR #1549), its review follow-ups (PR #1703), its in-stratum budget cut (PR #1732), #835's analytic chance level `kgrid_bound` (PR #1734) with its in-stratum cut test (PR #1918) #1424's record of every distinct minimum (PR #1726), #2510 and #1851 (PR #2543), and #2485 and #2467 (every phase kept, another pattern refused); M-8's K1b, M-9's `help.py` entries, Part 2 and the M-9 PNGs remain
 Depends on: PR #290's `crystallography.magnetic` (landed 2026-09-10);
 1326 (the k candidates) for the k-search rung; 1327 (the moment, the hold)
 for the determination verb. The irrep and isotropy rungs depend on nothing
@@ -136,52 +136,10 @@ MAGNDATA magCIF entries serve the round-trip and span tests with no pattern.
   set, so it does not close this. WP-2341 § Inherited has the same defect in the other rebuilding
   functions, and the combining rule.
 
-- **2026-12-23, from the issue triage (#2485, a bug): `solve_magnetic` drops every phase but the
-  magnetic one, so a real moment can come back as "nothing to solve".** Both the reference fit and
-  every trial are built as one-phase structures (`strategy/magnetic.py:2729`, `:2781` and `:2800`).
-  A nuclear fit with a second phase, a sample can or an impurity, then leaves that phase's peaks
-  as misfit. The moment's esd grows and ΔBIC collapses, and no diagnostic says a phase was left out.
-  *Reproduced at `a46df2922`* (Windows, `[dev]`) with the issue's script, a synthetic perovskite
-  with a 0.3 μ_B moment. Alone, the pattern solves. With aluminium in both the pattern and the
-  model, the fit handed in has GoF 3.00, the solve's own nuclear reference has GoF 10.49, the
-  verdict is "nothing to solve", and the true class reads 0.299(41) μ_B at ΔBIC −2.5. PR #2487,
-  merged since the report, uses this example and does not change it.
-  The reporter's 240 synthetic patterns, not re-run here, found no wrong class reported as solved.
-  With the fitted impurity kept in every trial and in the reference, all 192 patterns with a
-  moment solved on the true class.
-  **Direction:** keep the other fitted phases in the reference and in every trial. Mike's to
-  decide (magnetic path, #1075): whether their parameters are held at the nuclear fit's values or
-  refined with the scale. #2467 above touches the same reference fit, so one session does both.
-
 - **2026-12-23, from the issue triage: #2542 (a proposal) is in PR #2546 (Mike's, open).** Each
   rival class would carry two numbers against the leading one: how far the calculated patterns
   differ in the channels left out of the fit, and in the channels fitted. No threshold and no
   change of rank. It is the magnetic half of #2488, whose general half is WP-2075's.
-
-- **2026-12-22, from the issue triage (#2467, a bug): `solve_magnetic` never checks that `data` is
-  the pattern the nuclear fit saw.** M-9's verb. The solve takes its mask of magnetic channels from
-  `refinement.result_` and fits every class to `data`. *Reproduced at cd0d18090* (Windows, `[dev]`)
-  on the committed Cr₂WO₆ 4 K pattern, from the nuclear stages of `tests/test_acceptance_magnetic.py`:
-
-  | what changed after the nuclear fit | verdict |
-  |---|---|
-  | nothing | solved, class 4 (58.395) |
-  | 5° excluded at the top of the range | abstained, all 6 classes refused: "1749 channels and this fit has 1680 … This is a bug" |
-  | the 150 K pattern handed in instead | abstained, the same way |
-  | an excluded 2° moved from 20-22° to 100-102° | **solved, and nothing said** |
-  | a copy with every count doubled | **solved, and nothing said** |
-
-  The issue reports the second row. The last two are worse, because the only guard compares channel
-  *counts* (`r_magnetic`). With the exclusion moved, the winner's R_mag reads 0.108 where a nuclear
-  fit on the same exclusions gives 0.159, and the nuclear R_mag beside it belongs to the other set
-  of channels. A series on one detector grid meets the last row whenever the wrong pattern is
-  passed. Refitting the nuclear model over the changed pattern first solves, so a caller has a way
-  through that no message names.
-  **Proposed:** one `ValueError` before any class is built, when the channels and counts `data`
-  gives under `project.fitted_mask` are not the ones on `refinement.result_`. It names
-  `data.excluded_regions` where only they differ, and says to refit the nuclear model first. The
-  reporter would rather the solve refit the nuclear model over `data` as it stands. Which of the
-  two is Mike's (magnetic path, #1075). Either way "This is a bug" stops reaching a caller.
 
 - **2026-12-22, from the issue triage (#2457, a wording defect and a design question): one stray
   peak sends the k step to the satellite ranking, and nothing says k = 0 went untested.**
@@ -1277,14 +1235,16 @@ every trial and in the nuclear reference, so their peaks no longer read as misfi
 small moment. A pattern that is not the one the nuclear fit used is refused before any fit runs.
 
 *Done, #2485.* `_with_phase` builds every trial and reference structure: the magnetic phase
-restated in its group, every other phase kept at its own index and refined as the plan says,
-alike in all of them. ΔBIC charges, and the solution reports, the solved phase's moments only.
-`tie_to_parent` holds that phase's cell and no other's. A Le Bail or Pawley fit of several phases
-is refused by the names of the others. A tie or named variable, which no trial ever carried, is
-now named in a caveat.
+restated in its group, every other phase kept at its own index and refined as the plan says.
+ΔBIC charges, and the solution reports, the solved phase's moments only. `tie_to_parent` holds
+that phase's cell and no other's. A tie that names no path of the magnetic phase is kept, with
+the variables it reads; the rest are named in a caveat, with the way to hold the value. A phase
+that declares its own `intensities` is carried so. A Le Bail or Pawley fit of several phases, and
+a magnetic phase that declares free intensities, are refused by name. Each class's magCIF holds
+the magnetic phase alone, since a magCIF states one structure.
 
 *Done, #2467.* One `ValueError` compares the fitted channels and their counts, exactly. It names
-`data.excluded_regions`, now and in the fit, where only the channels left out differ, and says to
+the 2θ ranges that differ and `data.excluded_regions` where only those left out do, and says to
 refit the nuclear model over the pattern and solve. σ is not compared.
 
 *Measured,* on synthetic patterns only. #2485's own script: solved at ΔBIC 361, 0.304(3) μ_B for
@@ -1295,8 +1255,9 @@ one has a supported class. With one phase, seven solves (k = 0, k = (0, 0, ½), 
 moment, tied cells, a caller's plan) are identical to the last digit, printed table included.
 
 *Limits.* A k ≠ 0 trial still refuses an anisotropic displacement block on the solved phase
-(`magnetic_supercell`). No pattern with three phases, and none with a carried phase whose peaks
-all lie under the magnetic phase's, was tried.
+(`magnetic_supercell`). A fit holds a phase it finds no support for, so a trace phase can be held
+in a trial and refined in the reference, or the reverse; a caveat names the rows. No pattern
+where a carried phase's peaks all lie under the magnetic phase's was tried.
 
 *Next:* the three-word support row, a separate change on the same verb.
 

@@ -303,7 +303,7 @@ solution.write_magcifs("candidates/")
 | `generator` | `zone_boundary_candidates` | the candidate k set |
 | `nuclear_group` | `"parent"` | the group a k ≠ 0 supercell's atom positions refine under |
 | `tie_to_parent` | `False` | hold the magnetic phase's cell at the parent's in a k ≠ 0 trial, another phase's still refining, and tie together the child Biso of one parent atom, in the trial and its reference, reported as [`SOLVE_B_TIED_PER_PARENT_SITE`](diagnostics-structures.md#solve_b_tied_per_parent_site) |
-| `cif_dir` | `None` | a directory to write one magCIF per refined class into |
+| `cif_dir` | `None` | a directory to write one magCIF per refined class into, each holding the magnetic phase alone |
 
 ### Steps
 
@@ -314,7 +314,7 @@ solution.write_magcifs("candidates/")
 
 A candidate with more free amplitudes always reaches a lower Rwp, so ordering by Rwp orders by freedom.
 The ranking is `MagneticTrial.delta_bic` against a nuclear reference refined under the same stages minus the moment paths, so the two models differ only by the moment block.
-Every phase of the nuclear fit is in that reference and in every trial, at its own index, refined as the plan says and alike in all of them.
+Every phase of the nuclear fit is in that reference and in every trial, at its own index, refined under the same stages.
 A sample can or an impurity therefore keeps its peaks, which would otherwise be misfit that a small moment cannot outweigh.
 The added parameters, `MagneticTrial.n_moment_parameters`, are the rank of the moment rows the trial leaves free, taken over all its sites together before any fit.
 A direction a stage held is charged; amplitudes the powder cannot see are not, nor is a moment row the caller's plan never frees (named in `MagneticSolution.caveats`).
@@ -363,9 +363,12 @@ A `plan` you pass keeps its own `closing_window_tol` for every fit, the winner's
 `solve_magnetic` refuses a pattern that is not constant-wavelength neutron, a refinement that has not fitted, a phase that already declares a magnetic space group, and a phase that declares a propagation vector.
 It refuses a pattern the nuclear fit did not use, comparing the fitted channels and their counts, and names `data.excluded_regions` where only the channels left out differ.
 Refit the nuclear model over the changed pattern, then solve.
-It refuses a Le Bail or Pawley fit of several phases by the names of the others, because a trial computes every phase's intensities from its atoms.
+It refuses a Le Bail or Pawley fit of several phases by the names of the others, because a trial is a Rietveld fit.
+An impurity whose atoms you do not know can stay in a Rietveld fit with `Phase.intensities = "pawley"`, and the trials keep it so.
+The magnetic phase itself needs `intensities = "structure"`.
 At k ≠ 0 a solved phase with an anisotropic displacement block on any atom is refused in every class, with that reason on `MagneticTrial.refusal`; refit it with an isotropic Biso first.
-A tie or named variable of the nuclear refinement is not carried into the trials, and `MagneticSolution.caveats` names each one.
+A tie of the nuclear refinement, and any variable it reads, is kept in every trial unless it names a path of the magnetic phase.
+Those are dropped, because each trial numbers that phase's atoms anew, and `MagneticSolution.caveats` names each one and says how to hold its value.
 Everything else, such as no unexplained intensity or a tie at the top, is reported.
 
 The nuclear model it starts from is the one in the refinement you hand it, fitted without a moment.
@@ -404,7 +407,7 @@ The nuclear model it starts from is the one in the refinement you hand it, fitte
 | `MagneticSolution.diagnostics` | structured diagnostics | [`K_VECTOR_UNSEPARATED`](diagnostics-structures.md#k_vector_unseparated), [`MAGNETIC_SUBGROUP_PREFERRED`](diagnostics-structures.md#magnetic_subgroup_preferred) and the assumed ion and g among them |
 | `MagneticSolution.subgroup_audit` | the winner's maximal magnetic subgroups at its k, each refitted from the winner's solution, one `SubgroupAudit` each | empty when k ≠ 0, or when no class already enumerated is a subgroup |
 | `MagneticSolution.subgroup_note` | which subgroup beat the winner and by how much, that none did, or why the audit was not run | set on every solved verdict |
-| `MagneticSolution.write_magcifs` | writes one magCIF per refined class and returns the paths | nothing is written unless you call it or pass `cif_dir=` |
+| `MagneticSolution.write_magcifs` | writes one magCIF per refined class, the magnetic phase alone in each, and returns the paths | nothing is written unless you call it or pass `cif_dir=` |
 
 | Field | Is |
 |---|---|

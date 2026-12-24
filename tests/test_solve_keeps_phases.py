@@ -13,6 +13,8 @@ beside them.
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import numpy as np
 import pytest
 
@@ -23,6 +25,12 @@ from rietx.schemas.common import Parameter
 from rietx.schemas.structure import Phase
 from tests import test_magnetic_k_trials as K
 from tests import test_magnetic_solve as S
+
+M = S._magnetic_module
+
+#: no closing stage, as the solve's own reference runs none: the two GoFs are
+#: then read at the same windows
+PLAN = replace(S.NUCLEAR_PLAN, closing_window_tol=None)
 
 #: a moment small enough that #2485's dropped phase hid it
 SMALL = 0.3
@@ -43,7 +51,7 @@ def pattern(truth, *, seed=1) -> rx.PatternData:
 
 def fitted(model, data, **kw) -> rx.Refinement:
     ref = rx.Refinement(rx.Structure(phases=model), S.neutron())
-    ref.fit(data, plan=S.NUCLEAR_PLAN, **kw)
+    ref.fit(data, plan=PLAN, **kw)
     return ref
 
 
@@ -108,10 +116,28 @@ def test_the_magnetic_phase_may_be_listed_second(index):
     trial = solution.best
     assert [p.name for p in trial._structure.phases] == ["Al", "perovskite"]
     assert trial._structure.phases[0].magnetic_symmetry is None
-    assert trial.n_moment_parameters == 1
-    # the subgroup audit restated a class on that index and refitted it
-    assert [a.status for a in solution.subgroup_audit] == ["refined"] * len(
-        solution.subgroup_audit) and solution.subgroup_audit
+    assert trial.n_moment_parameters == 3      # the class alone has three
+
+
+def test_the_descent_audit_restates_the_magnetic_phase_on_its_own_index():
+    """The perovskite's winner has no subgroup among its classes, so the audit
+    is called here on a cubic pair that does: 12.62 inside 71.536."""
+    cs = candidates("F m -3 m", (0, 0, 0), (0, 0, 0))
+    winner, sub = (next(c for c in cs if c.bns_number == n) for n in ("71.536", "12.62"))
+    cubic, sites = S._cubic_phase(), [(0, "Mn1", "Mn3+")]
+    data = pattern([aluminium(1.0), M._state_k0(cubic, winner, sites, 3.0, {})])
+    plan = rx.RefinementPlan(stages=[rx.Stage("moment", [
+        "phases.*.atoms.*.moment.dof*", "phases.*.scale", "instrument.background.c*"])])
+    start = rx.Structure(phases=[
+        aluminium(1.0), M._state_k0(cubic, winner, sites, M.SOLVE_SEED_MU_B, {})])
+    ref, result = M._fit(start, S.neutron(), data, plan)
+    trial = replace(S._trial_with_structure(0, winner), _structure=ref.fitted_structure,
+                    _result=result, _phase_index=1, n_moment_parameters=1)
+
+    audits, note, _ = M._descend(cubic, trial, winner, [((sub.label,), sub, "Mn1")], sites,
+                                 {}, plan, S.neutron(), data, None, M.SOLVE_TIE_DELTA_BIC, True)
+    assert [(a.bns_number, a.status) for a in audits] == [("12.62", "refined")], audits
+    assert audits[0].delta_bic_over_winner <= M.SOLVE_TIE_DELTA_BIC, note
 
 
 @pytest.fixture(scope="module")
@@ -175,7 +201,7 @@ def test_another_phases_moment_is_carried_and_not_charged():
     assert trial.bns_number == S.A_TYPE_BNS
     assert [m.label for m in trial.moments] == ["Mn1"]
     assert trial.moments[0].magnitude == pytest.approx(3.0, abs=0.1)
-    assert trial.n_moment_parameters == 1
+    assert trial.n_moment_parameters == 3      # the class alone has three
     refined = {p.path: p for p in trial._result.parameters}
     moment = refined["phases.1.atoms.0.moment.dof0"]
     assert moment.vary and abs(moment.value) == pytest.approx(2.0, abs=0.15)
@@ -220,7 +246,7 @@ def _tied(data, tie) -> rx.Refinement:
     ref = rx.Refinement(rx.Structure(phases=[S.perovskite(), aluminium(1.0)]),
                         S.neutron())
     tie(ref)
-    ref.fit(data, plan=S.NUCLEAR_PLAN)
+    ref.fit(data, plan=PLAN)
     return ref
 
 
@@ -264,7 +290,7 @@ def test_a_tie_to_the_magnetic_phase_is_named_and_can_be_held(
     # the caveat's own remedy, as written
     ref.untie(target)
     ref.set_vary(target, False)
-    ref.fit(data, plan=S.NUCLEAR_PLAN)
+    ref.fit(data, plan=PLAN)
     held = ref.fitted_structure.phases[int(target[7])].atoms[0].biso.value
     solution = rx.solve_magnetic(ref, data, **KW)
     assert not [c for c in solution.caveats if target in c]
@@ -280,13 +306,36 @@ def test_a_carried_row_set_to_refine_needs_a_plan_that_frees_it(with_impurity):
     al.lor_strain.vary = True
     ref = rx.Refinement(rx.Structure(phases=[S.perovskite(), al]), S.neutron())
     ref.fit(data, plan=rx.RefinementPlan(stages=[
-        *S.NUCLEAR_PLAN.stages, rx.Stage("strain", ["phases.1.lor_strain"])]))
+        *PLAN.stages, rx.Stage("strain", ["phases.1.lor_strain"])]))
     solution = rx.solve_magnetic(ref, data, **KW)
     assert solution.verdict == "abstained"
     assert "phases.1.lor_strain" in solution.reason
     assert "set_vary" in solution.trials[0].refusal
     ref.set_vary("phases.1.lor_strain", None)
     assert rx.solve_magnetic(ref, data, **KW).verdict == "solved"
+
+
+def test_a_trace_phase_held_in_one_fit_alone_is_named(monkeypatch):
+    """The absent-phase hold asks each fit, so a phase with no intensity can be
+    held in a trial and not in its reference: the caveat names its rows."""
+    data = pattern([magnetic_perovskite(SMALL), aluminium(0.02)])
+    trace = aluminium(0.02).model_copy(update={"cell": S._cell(7.7, 7.7, 7.7)})
+    ref = rx.Refinement(rx.Structure(phases=[S.perovskite(), trace]), S.neutron())
+    ref.fit(data, plan=rx.RefinementPlan(stages=[rx.Stage("scale", [
+        "phases.*.scale", "instrument.background.c*", "phases.0.cell.*"])]))
+    # one reading of the hold is noise; the caveat is what is under test
+    real = M._held_at_the_end
+    seen = []
+
+    def held(result):
+        seen.append(real(result))
+        return frozenset({"phases.1.cell.a"}) if len(seen) == 1 else frozenset()
+
+    monkeypatch.setattr(S._magnetic_module, "_held_at_the_end", held)
+    solution = rx.solve_magnetic(ref, data, **KW)
+    assert solution.verdict == "solved", solution.reason
+    said = [c for c in solution.caveats if "phases.1.cell.a was held in one" in c]
+    assert said and not [c for c in solution.caveats if "cell constraints" in c]
 
 
 @pytest.mark.parametrize("phase", [2, -3])
@@ -343,7 +392,7 @@ def no_class_is_built(monkeypatch):
     def enumerated(*_a, **_k):
         raise AssertionError("a candidate was enumerated before the refusal")
 
-    monkeypatch.setattr(S._magnetic_module._isotropy, "candidates", enumerated)
+    monkeypatch.setattr(M._isotropy, "candidates", enumerated)
     monkeypatch.setattr(S._magnetic_module, "_fit", enumerated)
 
 
@@ -355,8 +404,10 @@ def test_a_moved_exclusion_of_the_same_width_is_refused(excluded, no_class_is_bu
     assert len(ref.result_.two_theta) == int(rx.project.fitted_mask(moved, None).sum())
     with pytest.raises(ValueError) as refusal:
         rx.solve_magnetic(ref, moved, **KW)
-    said = str(refusal.value)
-    assert "data.excluded_regions is 100-102" in said and "20-22 in the fit" in said
+    said = str(refusal.value)     # the channels themselves, 0.05° apart
+    assert "it leaves out 100-101.95°, which the fit used" in said
+    assert "it gives 20-21.95°, which the fit left out" in said
+    assert "data.excluded_regions" in said
     assert "Refit the nuclear model over this pattern, then solve" in said
 
 
@@ -377,7 +428,7 @@ def test_doubled_counts_on_the_same_channels_are_refused(excluded, no_class_is_b
     with pytest.raises(ValueError) as refusal:
         rx.solve_magnetic(ref, doubled, **KW)
     said = str(refusal.value)
-    assert "channels are the same and the counts differ" in said
+    assert f"the counts differ on {len(ref.result_.two_theta)} of the" in said
     assert "Refit the nuclear model over this pattern" in said
     # the exclusions are the fit's own, so they are not named
     assert "excluded_regions" not in said
@@ -388,8 +439,34 @@ def test_another_grid_is_refused(excluded, no_class_is_built):
     ref, _data = excluded
     other = rx.PatternData(two_theta=(S.GRID[::2] + 0.01).tolist(),
                            intensity=[50.0] * len(S.GRID[::2]))
-    with pytest.raises(ValueError, match="at other angles or with other counts"):
+    with pytest.raises(ValueError, match="none of the fit's channels is in it"):
         rx.solve_magnetic(ref, other, **KW)
+
+
+@pytest.mark.xdist_group("solve-keeps-pattern")
+def test_a_cropped_copy_is_told_what_it_lacks(excluded, no_class_is_built):
+    ref, data = excluded
+    keep = [i for i, t in enumerate(data.two_theta) if t < 120.0]
+    cropped = data.model_copy(update={
+        "two_theta": [data.two_theta[i] for i in keep],
+        "intensity": [data.intensity[i] for i in keep]})
+    with pytest.raises(ValueError) as refusal:
+        rx.solve_magnetic(ref, cropped, **KW)
+    said = str(refusal.value)
+    assert "it has no channel at 120-129.95°, which the fit used" in said
+    assert "excluded_regions" not in said
+
+
+@pytest.mark.xdist_group("solve-keeps-pattern")
+def test_the_ranges_named_are_the_last_runs(excluded, no_class_is_built):
+    """``run_stage`` on another pattern leaves the regions ``fit`` recorded, so
+    the refusal reads the channels instead."""
+    _ref, data = excluded
+    whole = _excluding(data)
+    ref = fitted([S.perovskite()], whole)
+    ref.run_stage(data, rx.Stage("scale", ["phases.*.scale"]))
+    with pytest.raises(ValueError, match="it gives 20-21.95°, which the fit left out"):
+        rx.solve_magnetic(ref, whole, **KW)
 
 
 @pytest.mark.xdist_group("solve-keeps-pattern")

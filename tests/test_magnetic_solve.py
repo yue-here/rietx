@@ -2295,7 +2295,7 @@ def test_a_modulus_with_no_esd_keeps_none_on_its_row(monkeypatch):
                         lambda *a, **k: [untested])
     monkeypatch.setattr(_magnetic_module, "_values_of", lambda ref: {})
     monkeypatch.setattr(_magnetic_module, "_moment_correlations",
-                        lambda ref, result: [])
+                        lambda *a: [])
     monkeypatch.setattr(_magnetic_module, "_live_covariance",
                         lambda ref, result: None)
 

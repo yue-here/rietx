@@ -1384,10 +1384,24 @@ def _maximal_subgroups(winner_candidate: MagneticCandidate, classes):
     return maximal
 
 
+@dataclass(frozen=True)
+class _Carried:
+    """The nuclear fit's own ties and named variables that every fit here keeps.
+
+    Those that name no path of the magnetic phase: a trial leaves the
+    instrument's paths and the other phases' as they were, and renumbers the
+    magnetic phase's atoms.  ``dropped`` names the rest.
+    """
+
+    ties: dict = field(default_factory=dict)
+    variables: dict = field(default_factory=dict)
+    dropped: tuple[str, ...] = ()
+
+
 def _descend(parent, winner_trial: "MagneticTrial",
             winner_candidate: MagneticCandidate, classes, magnetic, g_map,
             plan, instrument, data, limits, tie_width: float, zero: bool,
-            carried: _Carried
+            carried: _Carried = _Carried()
             ) -> tuple[tuple["SubgroupAudit", ...], str, tuple[Diagnostic, ...]]:
     """Issue #390's descent audit: one step down the winner's own group-subgroup
     lattice, refit from its solution, reported against it by ΔBIC.
@@ -1398,11 +1412,11 @@ def _descend(parent, winner_trial: "MagneticTrial",
     """
     from ..report.layer2 import delta_bic
 
-    ip = winner_trial._phase_index
-    winner_structure = winner_trial._structure
     if not zero:
         return (), ("descent audit not attempted: only a k = 0 statement is "
                     "warm-started from the winner today"), ()
+    ip = winner_trial._phase_index
+    winner_structure = winner_trial._structure
     maximal = _maximal_subgroups(winner_candidate, classes)
     if not maximal:
         return (), (f"no subgroup supported at ΔBIC < {tie_width:.1f} (none "
@@ -1568,20 +1582,6 @@ def _supercell(parent, candidate, *, species, ions, magnitude, nuclear_group,
     return (magnetic_supercell(
         parent, candidate, magnetic_species=species, ion=ions, g=g,
         magnitude=magnitude, nuclear_group="magnetic"), "magnetic")
-
-
-@dataclass(frozen=True)
-class _Carried:
-    """The nuclear fit's own ties and named variables that every fit here keeps.
-
-    Those that name no path of the magnetic phase: a trial leaves the
-    instrument's paths and the other phases' as they were, and renumbers the
-    magnetic phase's atoms.  ``dropped`` names the rest.
-    """
-
-    ties: dict = field(default_factory=dict)
-    variables: dict = field(default_factory=dict)
-    dropped: tuple[str, ...] = ()
 
 
 def _carried_constraints(refinement, ip: int) -> _Carried:
@@ -1864,6 +1864,11 @@ def _parent_site_ties(statement, ip: int = 0) -> tuple[tuple[str, str, float, fl
     return parent_site_ties(
         [parent_atom for parent_atom, _coset in statement.site_map],
         phase_index=ip)
+
+
+def _held_at_the_end(result) -> frozenset[str]:
+    """The rows a fit's last stage held because the data see no such phase."""
+    return frozenset(result.stages[-1].held) if result.stages else frozenset()
 
 
 def _reference_closing(reference_plan: RefinementPlan, caller_plan: RefinementPlan,
@@ -2583,27 +2588,41 @@ def _refuse_other_pattern(refinement, data, limits) -> None:
     all_y = np.asarray(data.intensity, dtype=np.float64)
     mask = fitted_mask(data, limits)
     x, y = all_x[mask], all_y[mask]
-    same_channels = np.array_equal(x, fit_x)
-    if same_channels and np.array_equal(y, fit_y):
+    if np.array_equal(x, fit_x) and np.array_equal(y, fit_y):
         return
-    counts = dict(zip(all_x.tolist(), all_y.tolist()))
-    if same_channels:
-        what = (f"the {x.size} channels are the same and the counts differ on "
-                f"{int(np.sum(y != fit_y))} of them")
-    elif all(counts.get(a) == b for a, b in zip(fit_x.tolist(), fit_y.tolist())):
-        def spelled(regions) -> str:
-            return ", ".join(f"{lo:g}-{hi:g}" for lo, hi in regions) or "none"
+    given = dict(zip(all_x.tolist(), all_y.tolist()))
+    fitted = dict(zip(fit_x.tolist(), fit_y.tolist()))
+    shared = given.keys() & fitted.keys()
+    changed = [a for a in shared if given[a] != fitted[a]]
+    grid = np.union1d(all_x, fit_x)
 
-        what = (f"the counts are the same and the channels left out differ, so "
-                f"the fit used {fit_x.size} channels and this pattern gives "
-                f"{x.size}. data.excluded_regions is "
-                f"{spelled(data.excluded_regions)}; it was "
-                f"{spelled(refinement._excluded_regions)} in the fit. A channel "
-                f"with σ ≤ 0 is left out too")
+    def spelled(channels) -> str:
+        """The channels as 2θ ranges, each unbroken on the two grids together."""
+        at = np.searchsorted(grid, np.sort(np.asarray(channels, dtype=np.float64)))
+        runs = np.split(at, np.flatnonzero(np.diff(at) > 1) + 1)
+        text = ", ".join(f"{grid[r[0]]:g}-{grid[r[-1]]:g}°" for r in runs[:3])
+        return text + (f" and {len(runs) - 3} more ranges" if len(runs) > 3 else "")
+
+    if not shared:
+        what = "none of the fit's channels is in it"
+    elif changed:
+        what = (f"the counts differ on {len(changed)} of the {len(shared)} "
+                f"channels the two share")
     else:
-        what = (f"the fit used {fit_x.size} channels from {fit_x.min():g}° to "
-                f"{fit_x.max():g}°, and this pattern gives {x.size} in that "
-                f"range, at other angles or with other counts")
+        # the ranges are read off the channels, not off the fit's regions: a
+        # stage run since on another pattern leaves those as fit() set them
+        lacks = [a for a in fitted if a not in given]
+        cut = [a for a in fitted.keys() - set(x.tolist()) if a in given]
+        extra = [a for a in x.tolist() if a not in fitted]
+        what = "; ".join(said for channels, said in (
+            (lacks, "it has no channel at {}, which the fit used"),
+            (cut, "it leaves out {}, which the fit used"),
+            (extra, "it gives {}, which the fit left out"),
+        ) if channels for said in [said.format(spelled(channels))])
+        what = f"the counts are the same and the channels differ: {what}"
+        if cut or extra:
+            what += (". data.excluded_regions sets what is left out, and so "
+                     "does a σ ≤ 0")
     raise ValueError(
         f"solve_magnetic(): data is not the pattern the nuclear fit used: "
         f"{what}. Refit the nuclear model over this pattern, then solve.")
@@ -2661,8 +2680,9 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
 
     ``phase`` is the index of the magnetic phase.  Every other phase of the
     nuclear fit (a sample can, an impurity) stays, at its own index, in every
-    trial and in the nuclear reference, and refines there as the plan says,
-    alike in all of them (#2485).  A trial is a Rietveld fit, so a nuclear fit
+    trial and in the nuclear reference, and refines there under one plan
+    (#2485).  A fit still holds a phase it finds no support for; where that
+    differs between a trial and its reference, a caveat names the rows.  A trial is a Rietveld fit, so a nuclear fit
     of several phases in Le Bail or Pawley mode is refused, naming them; one
     that declares ``intensities="pawley"`` or ``"extracted"`` in a Rietveld fit
     stays as it is.  A ``Refinement`` tie and the variables it reads are kept
@@ -3052,7 +3072,8 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
                                r_magnetic(res, mask),
                                res.status,
                                _effective_count(res),
-                               int(res.statistics.n_points))
+                               int(res.statistics.n_points),
+                               _held_at_the_end(res))
         return references[key]
 
     #: (k, class index) → the class's structure and extra ties, or the
@@ -3207,7 +3228,18 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
                     status="refused", refusal=f"{type(exc).__name__}: {exc}"))
                 continue
             n_free = int(result.statistics.n_free_parameters)
-            if n_free - p_ref != n_moment_free:
+            # the absent-phase hold asks each fit whether the data see a phase,
+            # so a trace one can be held in the reference or in a trial alone
+            apart = {p for p in _held_at_the_end(result)
+                     ^ reference_of[(kk, index)][8]
+                     if not p.startswith(f"phases.{phase}.")}
+            if apart:
+                caveats.append(
+                    f"class {index}: {', '.join(sorted(apart))} was held in "
+                    f"one of the trial and its nuclear reference and refined in "
+                    f"the other, because one of the two fits found no support "
+                    f"for that phase. ΔBIC charges the moment parameters alone")
+            elif n_free - p_ref != n_moment_free:
                 caveats.append(
                     f"class {index}: the trial freed {n_free - p_ref} parameters "
                     f"more than its nuclear reference but only {n_moment_free} of "
