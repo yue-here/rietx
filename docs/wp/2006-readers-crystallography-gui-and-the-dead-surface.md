@@ -356,6 +356,16 @@ reading defaults.
 
 ## Handover log
 
+### 2026-12-24 (while batching, ghostshift runner) — a space-group warning is a warning for every purpose
+
+The audit row for `SPACE_GROUP_SETTING_ASSUMED` turned the warning into `info` for seven of the
+eight purposes a caller can name (`summary("qpa")` and the rest). The row itself says to act before
+quoting a weight fraction. `schemas.results.level_under` reads a purpose's parameter patterns once a
+code is audited, and a space group is a field that no pattern names. Such a path is now read as its
+phase, and a species as its site. `CIF_PARENT_CONTRADICTED` and
+`FULLPROF_RHOMBOHEDRAL_AXES_ASSUMED` had the same fault on main. Found by `test_suite_alarms.py` on
+corundum: every warning still fired, but the count per purpose fell by one. The pin is unchanged.
+
 - **2026-12-24 (2nd session)** — The last reader limits that had no source now have one, or a brief.
   Branch `wp2006-last-reader-limits`, with no PR of its own: it joins a batch.
   *What a user sees change*, each in the release note `wp2006-reader-limits.changed.md`:
