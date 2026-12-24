@@ -3709,6 +3709,7 @@ FEATURE_TESTS: dict[str, tuple[str, ...]] = {
     "restraints": (
         "test_restraints.py::test_restraint_jacobian_matches_fd_per_kind",
         "test_restraints.py::test_bond_restraint_recovers_perturbed_coordinate",
+        "test_expression_restraint.py::test_a_cell_lands_where_the_data_and_the_row_balance",
     ),
     "flat_plate_absorption": (
         "test_flat_plate.py::test_reflection_matches_the_defining_integral",
