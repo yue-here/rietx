@@ -502,7 +502,10 @@ def rigid_body_misfit(ref, data, *, free: tuple[str, ...] = (
     judges, and a ``COMPARISON_UNCONVERGED`` warning per body whose two arms
     did not both reach their optimum (WP-2220).
     """
+    from ..refine import require_refinement
+
     refuse_retired("check_rigid_bodies()", retired, _RETIRED_KEYWORDS)
+    require_refinement(ref, "rigid_body_misfit")
     require_two_theta(data, "rigid_body_misfit()", instrument=ref.instrument)
     if ref.result_ is None:
         raise ValueError(

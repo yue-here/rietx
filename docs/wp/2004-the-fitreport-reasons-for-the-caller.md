@@ -121,7 +121,7 @@ open under the same track; neither tiers a gate.
   of those rows are points on one broad hump near 5° 2θ. The lines that named the missing phase
   were buried among them, and both agents ran their own peak search. `rx.report.compare_freed`
   given two results raises `AttributeError: 'RefinementResult' object has no attribute 'result_'`,
-  where it wants refinements. `UnmatchedPeak.flank` is `None` on `unmatched_calc` rows, and skill
+  where it wants refinements (*refused by name since 2026-12-24*). `UnmatchedPeak.flank` is `None` on `unmatched_calc` rows, and skill
   rule 10 writes `flank.on_flank` without saying so.
 - **2026-12-04, from WP-2334 (a pattern with no counts is refused by name): a
   Layer-0 region with no counts reports a local Rwp of 0.0.** `report/layer0.py`
@@ -344,6 +344,15 @@ split) and the version bump's diff.
   J. Appl. Cryst. 32, 36–50; Kass & Raftery (1995); Schwarz (1978).
 
 ## Handover log
+
+### 2026-12-24 (eleventh) — a result handed to a function that reruns fits is refused by name (ghostshift runner, branch `messages-1224`)
+
+`compare_freed`, `compare_rivals`, `predict_then_verify` and `rigid_body_misfit` take a fitted `Refinement`. Given the
+`RefinementResult` that `fit` returns, each raised `AttributeError: ... 'result_'`. They now raise `TypeError` at the call, naming
+the function, the argument and the fix, through `refine.require_refinement`, which `fourier_maps` already did for itself and now
+shares. A result cannot be honoured: the value a parameter was held at is in the refinement's table only.
+Settled by Claude, with a blind check: refuse, and fix the class at once (Rule 4, § *A new API*). `solve_magnetic` and
+`distortion_block_tests` open with the same bare read and are left as they are, because both areas are Michael's.
 
 ### 2026-12-24 (tenth) — a report draws nothing twice (ghostshift runner, branch `report-cost`, on `wp2004-numbers-no-cutoff`)
 

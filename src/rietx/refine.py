@@ -13105,6 +13105,24 @@ def _stage_list(names: list[str]) -> str:
             f"stages {', '.join(repr(s) for s in names)}")
 
 
+def require_refinement(value: object, call: str, argument: str = "") -> None:
+    """Refuse, before any work, a ``value`` that is not a :class:`Refinement`.
+
+    The functions that take a fitted refinement read its working table or run
+    more fits on it, and a :class:`~rietx.schemas.results.RefinementResult`
+    holds neither.  Handing one over is the likeliest mistake, since ``fit``
+    returns it (WP-2004).  ``argument`` names the parameter where the call
+    takes more than one refinement.
+    """
+    if isinstance(value, Refinement):
+        return
+    where = f" for {argument}" if argument else ""
+    raise TypeError(
+        f"{call} got {type(value).__name__}{where}: pass the Refinement that ran "
+        "the fit (ref, not the result ref.fit() returned); a joint or a "
+        "sequential refinement is not taken here")
+
+
 def _path_hint(path: str, known, instrument=None) -> str:
     """The spelling a caller most likely meant by an unknown ``path``, or ``""``.
 

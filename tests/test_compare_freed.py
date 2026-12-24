@@ -463,3 +463,25 @@ def test_a_column_only_the_restricted_fit_stated_is_not_nested():
         stages=[rx.Stage("all", [*BASE[:2], "phases.0.atoms.0.biso"])]))
     with pytest.raises(ValueError, match=r"not nested.*cell\.a.*held it"):
         compare_freed(held, other)
+
+
+def test_a_result_is_refused_at_the_call(correlated):
+    """``fit`` returns the result, so handing that over is the likeliest mistake
+    (WP-2004).  Each function names itself, the argument where it takes two, and
+    the fix, before any work."""
+    from rietx.report import predict_then_verify
+    from rietx.report.body_misfit import rigid_body_misfit
+    from rietx.report.layer2 import compare_rivals
+
+    result = rx.RefinementResult.model_construct()
+    ref, _ = correlated
+    fix = "pass the Refinement that ran the fit"
+    for pair, argument in (((result, ref), "restricted"), ((ref, result), "full")):
+        with pytest.raises(TypeError, match=(
+                f"^compare_freed got RefinementResult for {argument}: {fix}")):
+            compare_freed(*pair)
+    for call, name in ((lambda: predict_then_verify(result, None, None), "predict_then_verify"),
+                       (lambda: compare_rivals(result, None, ("a", "b")), "compare_rivals"),
+                       (lambda: rigid_body_misfit(result, None), "rigid_body_misfit")):
+        with pytest.raises(TypeError, match=f"^{name} got RefinementResult: {fix}"):
+            call()

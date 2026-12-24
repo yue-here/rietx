@@ -320,9 +320,13 @@ def compare_freed(restricted, full) -> FreedComparison:
     that ``full`` neither frees nor held, nothing added, or a free count that
     moved by other than the free paths (a Pawley intensity block whose
     reflection list changed).  Raises :class:`RuntimeError` for a refinement
-    with no fit on hand, a step drawn from its history included (WP-1990).
+    with no fit on hand, a step drawn from its history included (WP-1990),
+    and :class:`TypeError` for a result.
     """
+    from ..refine import require_refinement
+
     for name, ref in (("restricted", restricted), ("full", full)):
+        require_refinement(ref, "compare_freed", name)
         if ref.result_ is None:
             raise RuntimeError(f"run a fit on the {name} refinement before comparing")
         if ref.result_.stages is None:
@@ -1017,9 +1021,11 @@ def predict_then_verify(refinement, data, action: SuggestedAction, *,
     flip that rule, ``accepted`` is ``None`` and ``reason`` names the fit
     (:func:`_judged`, WP-2220).
     """
+    from ..refine import require_refinement
     from ..strategy.staged import Stage
     from .apply import tie_axial_ratios_for
 
+    require_refinement(refinement, "predict_then_verify")
     if refinement.result_ is None:
         raise RuntimeError("run a fit before verifying an action")
     before = refinement.result_.statistics.chi2
@@ -1172,8 +1178,10 @@ def compare_rivals(refinement, data, finding: "ExchangeFinding | tuple[str, str]
     The answer carries no verdict (:class:`RivalComparison`).
     """
     from ..optimize.identifiability import NULL_IDENTITY
+    from ..refine import require_refinement
     from ..strategy.staged import Stage
 
+    require_refinement(refinement, "compare_rivals")
     if refinement.result_ is None:
         raise RuntimeError("run a fit before comparing rivals")
     pair = _rival_pair(finding)
