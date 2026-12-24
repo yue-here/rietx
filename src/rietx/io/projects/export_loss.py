@@ -217,15 +217,15 @@ def peak_equations(structure=None, instrument=None) -> list[tuple[str, str]]:
 PEAK_EQUATION = "Peak equation"
 
 
-def lose_peak_equations(lose, rows, *, program: str, advice: str) -> None:
+def lose_peak_equations(lose, rows, *, program: str) -> None:
     """Hand each row of :func:`peak_equations` to ``lose``, which is
     :func:`lost` or a writer's own :func:`setting_changed`: the file would
     compute a different pattern, so it is refused under ``strict``."""
     for path, words in rows:
         lose(f"{path} is a {words}, and this writer does not state one in "
              f"{program}, so the file would compute a different pattern. "
-             f"{advice}, or pass strict=False with diagnostics=[] to write the "
-             f"file without it",
+             f"Refine without the equation, or pass strict=False with "
+             f"diagnostics=[] to write the file without it",
              where=path, setting=PEAK_EQUATION,
              message=f"{words[0].upper()}{words[1:]}. The file states none.")
 
@@ -261,7 +261,7 @@ def absorption_in_use(geometry) -> tuple[str, str, str] | None:
                 f"Set {clear} to None to leave the absorption off in rietx")
     elif clear:
         return (f"instrument.geometry.{name}",
-                "instrument.geometry.mu_t or thickness_mm is declared, so "
+                f"{clear} {'are' if ' and ' in clear else 'is'} declared, so "
                 "rietx applies a finite-thickness reflection correction",
                 f"Set {clear} to None to switch it off in rietx")
     return None
@@ -311,15 +311,21 @@ def constraints_left_out(diagnostics: list | None, structure, *, code: str,
     if bodies:
         what.append(f"the rigid bod{'y' if len(bodies) == 1 else 'ies'} "
                     f"{and_list(bodies)}")
-    atoms = (" It holds a rigid body's atoms one by one, where the body puts them."
+    atoms = (" It lists a rigid body's atoms one by one, where the body puts them."
              if bodies else "")
+    advice = []
+    if counts:
+        advice.append(f"Set the restraints in {program} if you want them there too.")
+    if bodies:
+        advice.append(f"Define the rigid bod{'y' if len(bodies) == 1 else 'ies'} in "
+                      f"{program} if you want a rigid body there, or free the atoms.")
     them = "it" if not counts and len(bodies) == 1 else "them"
     _left_out(
         diagnostics, code, where=where,
         message=(f"The {file} does not state {and_list(what)}.{atoms} The "
                  f"calculated pattern does not depend on {them}, and {program} "
                  f"refines without {them}."),
-        suggestion=f"Set {them} in {program} before you refine there.")
+        suggestion=" ".join(advice))
 
 
 def flags_left_out(diagnostics: list | None, structure, paths, named, *,
@@ -349,20 +355,18 @@ def flags_left_out(diagnostics: list | None, structure, paths, named, *,
     _left_out(
         diagnostics, code, where=paths,
         message=(f"The {file} does not state the refine flag{'' if one else 's'} "
-                 f"of the {_setting_words(paths, structure, start=False)}. {program} "
-                 f"holds {'it at its value' if one else 'them at their values'} "
-                 f"in the file."),
-        suggestion=(f"Free {'it' if one else 'them'} in {program} if you want "
-                    f"{'it' if one else 'them'} refined there."))
+                 f"of the {_setting_words(paths, structure, start=False)}, so "
+                 f"{program} does not refine {'it' if one else 'them'}."),
+        suggestion=(f"If you want {'it' if one else 'them'} refined there, free "
+                    f"{'it' if one else 'each'} in {program} where it can be."))
 
 
 def background_freed(diagnostics: list, paths: list[str]) -> None:
     """Name the held background coefficients a TOPAS file refines all the same."""
     if not paths:
         return
-    from ...help import _setting_words
-
-    words = _setting_words(paths, start=False)
+    terms = [p.rsplit(".", 1)[-1] for p in paths]
+    words = f"background coefficient{'s' if len(terms) > 1 else ''} {and_list(terms)}"
     record(paths, f"Held {words}", "as refined")
     _left_out(
         diagnostics, "TOPAS_FIELD_NOT_WRITTEN", where=paths,

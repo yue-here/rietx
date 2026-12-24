@@ -5774,7 +5774,7 @@ def from_structure(structure: Structure, *,
                                               diagnostics=diagnostics)
     lose_peak_equations(partial(setting_changed, strict, diagnostics),
                         peak_equations(structure, instrument),
-                        program="FullProf", advice="Refine without the equation")
+                        program="FullProf")
     neutron = job == 1
     terms = _instrument_terms(instrument, write_zero_shift=write_zero_shift,
                               strict=strict, diagnostics=diagnostics)

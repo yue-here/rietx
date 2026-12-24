@@ -929,8 +929,18 @@ def test_a_restraint_and_a_rigid_body_are_named_and_never_refused(
 
     (named,) = note(_constrained(kind))
     assert named.where == [_WHERE[kind]] and named.level == "warning"
-    assert f"Set {'it' if kind == 'rigid body' else 'them'} in" in named.suggestion
+    assert ("Define the rigid body in" if kind == "rigid body"
+            else "Set the restraints in") in named.suggestion
     assert note(_constrained(None)) == []
+
+
+@pytest.mark.parametrize("kind", [*sorted(_WHERE), None])
+def test_the_gsas2_cif_names_a_restraint_and_a_rigid_body(tmp_path, kind):
+    d = []
+    rx.write_gsas2_phase_cif(_constrained(kind), tmp_path / "a.cif", diagnostics=d)
+    said = [n.message for n in d if n.code == "GSAS2_CIF_FIELD_NOT_WRITTEN"]
+    word = {None: None, "rigid body": "rigid bodies"}.get(kind, "restraints")
+    assert (said == []) if word is None else (word in said[0])
 
 
 def test_fullprof_names_the_flags_it_holds():
@@ -952,7 +962,7 @@ def test_fullprof_names_the_flags_it_holds():
     text, (one,) = notes("phases.lor_size", "instrument.zero_shift")
     assert text == bare
     assert sorted(one.where) == ["instrument.zero_shift", "phases.0.lor_size"]
-    assert "FullProf holds them" in one.message
+    assert "FullProf does not refine them" in one.message
     # a flag the file states is not in the note
     text, none = notes("phases.scale")
     assert text != bare and none == []

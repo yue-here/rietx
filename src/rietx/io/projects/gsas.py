@@ -2165,8 +2165,7 @@ def from_structure(structure: Structure, *, title: str = "",
         not_written(
             diagnostics, where=[path for path, _ in equations], file=".EXP",
             what="; ".join(f"the {words}" for _, words in equations),
-            instead=("rietx does not translate a peak equation into GSAS's terms. "
-                     "The file holds nothing instead."),
+            instead="rietx does not translate a peak equation into GSAS's terms.",
             suggestion=("Refine without the equation in rietx before you compare "
                         "results with GSAS."))
     intensities_not_written(diagnostics, structure, file=".EXP", program="GSAS")

@@ -784,8 +784,8 @@ def instrument_items(instrument, pattern, refined: RefinedSet, data_name: str,
         notes.append("not in this file: the 1/cos(theta) intensity factor rietx "
                      "applies to a flat plate in transmission")
     elif absorbing is not None:
-        lost(f"{absorbing[1]}, and this writer has no measured TOPAS mapping "
-             f"for the correction, so the file would compute a different pattern. "
+        lost(f"{absorbing[1]}, and this writer does not state the correction "
+             f"in TOPAS, so the file can compute a different pattern. "
              f"{absorbing[2]}, or pass strict=False with diagnostics=[] to write "
              f"the file without it",
              where=absorbing[0],
@@ -999,7 +999,7 @@ def whole_input(structure, *, refined: RefinedSet, scale: str, instrument=None,
         # instrument's own equation, a shift, is one of `no_pattern_terms`
         lose_peak_equations(
             lost, peak_equations(structure, instrument if pattern is not None else None),
-            program="TOPAS", advice="Write without instrument=")
+            program="TOPAS")
     if instrument is not None and pattern is None:
         notes.append("not in this file: the data, wavelengths, background, "
                      "polarisation, zero shift, displacement, transparency, axial "

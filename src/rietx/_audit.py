@@ -1495,7 +1495,7 @@ ROWS: tuple[Row, ...] = (
                   "there, since its pattern differs from rietx's")),
     Row("EXPORT_FIELD_NOT_WRITTEN", "code", tier=1, ambiguity=1,
         evidence=("a record of what a write left out, at either strict "
-                  "(io/projects/export_loss.not_written, three callers): "
+                  "(io/projects/export_loss.not_written and _left_out): "
                   "fullprof.from_structure when an instrument is given and its "
                   "background is not a manual one, since the .pcr then holds two "
                   "points at height 10 with codeword 0, which FullProf does not "
@@ -1507,7 +1507,10 @@ ROWS: tuple[Row, ...] = (
                   "not use; both, through constraints_left_out, for declared "
                   "restraints and rigid bodies; gsas.from_structure for each declared "
                   "peak equation of a phase; fullprof.from_structure, through "
-                  "flags_left_out, for each free parameter the .pcr gives no codeword. "
+                  "flags_left_out, for each free parameter the .pcr gives no codeword, "
+                  "except where another note covers it (a term named as left out, an "
+                  "anisotropic site's tensor, an emission line past the second, the cell "
+                  "and coordinates of a phase restated on hexagonal axes). "
                   "tests/test_export_loss.py holds "
                   "each and its silent case, and sorts every Phase field by "
                   "what each writer does with it; acts on nothing (#2582, WP-1911)"),
@@ -1716,8 +1719,10 @@ ROWS: tuple[Row, ...] = (
                   'each named; what no CIF states for any model (refine flags, phase scale, '
                   'sample broadening) is in from_structure\'s docstring and the help entry '
                   '(tests/test_projects_gsas2.py::test_the_phase_cif_says_what_it_could_not_state, '
-                  'which also writes the silent case)'),
-        grounds='The target format has no field for them, so the omission is forced.'),
+                  'which also writes the silent case, and tests/test_export_loss.py for a rigid '
+                  'body, a peak equation and a marked phase)'),
+        grounds=('The CIF this writer makes for GSAS-II carries no tag for them, which the '
+                 'comparison of the model with the file shows.')),
     Row("GSAS2_CIF_RHOMBOHEDRAL_RESTATED", "code", tier=1, ambiguity=1,
         evidence=("the writer's report from symmetry.rhombohedral_restated_diagnostic (called at "
                   "gsas2.py:2022, level 'warning' in the helper): a rhombohedral-axes phase is "
@@ -1903,7 +1908,8 @@ ROWS: tuple[Row, ...] = (
                   '(background, absorption, displacement, transparency) is in the writer\'s '
                   'docstring and the help entry '
                   '(tests/test_gsas2_instprm.py::test_the_written_file_says_what_it_could_not_state, '
-                  'which also writes the silent case)'),
+                  'which also writes the silent case, and tests/test_export_loss.py for '
+                  'a peak equation)'),
         grounds='The format has no items for them.'),
     Row("GSAS2_INSTPRM_VALUE_DEFAULTED", "code", tier=1, ambiguity=1,
         evidence=('read the site at instrument_profile.py:1587: fires when an item the format '
@@ -2168,7 +2174,8 @@ ROWS: tuple[Row, ...] = (
                   '(tests/test_gsas_prm.py::'
                   'test_the_writer_names_a_geometry_gsas_ii_would_read_wrong) '
                   '(tests/test_gsas_prm.py::test_the_written_file_says_what_it_could_not_state, '
-                  'which also writes the silent case)'),
+                  'which also writes the silent case, and tests/test_export_loss.py for '
+                  'a peak equation)'),
         grounds='The format has no records for them.'),
     Row("GSAS_PRM_PROFILE_SET_DEFAULTED", "code", tier=2, ambiguity=1,
         evidence=('read the site at instrument_profile.py:690 and :543: with several type-3 '
@@ -15414,7 +15421,8 @@ ROWS: tuple[Row, ...] = (
                   "can state. For a transmission plate's sec(theta) factor: that "
                   "displacement parameters refined without it come out lower (WP-1911, "
                   "2026-12-24: NAC and fluorapatite, 10-120 degrees at Cu Ka1, the common B that "
-                  "stands in for the factor is -0.87 and -0.90 A^2). Names no value")),
+                  "stands in for the factor is -0.87 and -0.90 A^2), and to add the factor "
+                  "there. Names no value")),
     Row("TOPAS_MAGNETIC_GROUP_READ.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=('read topas.py:4102: pass to_structure(magnetic_symmetry=...) with an operator '
                   'list if the file uses another setting; the argument that overrides the '
@@ -15477,9 +15485,10 @@ ROWS: tuple[Row, ...] = (
         evidence=("free or hold every background coefficient in rietx, so the two programs "
                   "refine the same set; names both ways and ranks neither")),
     Row("rietx.io.projects.export_loss.constraints_left_out.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
-        evidence=("set the named restraints or rigid bodies in the other program before "
-                  "refining there; whether to restrain there at all is the caller's, and it "
-                  "names no value")),
+        evidence=("set the restraints in the other program if they are wanted there; for a "
+                  "rigid body, define one there or free its atoms, which the file lists "
+                  "separately; whether to restrain there is the caller's, and it names no "
+                  "value")),
     Row("rietx.io.projects.export_loss.flags_left_out.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("free the named parameters in the other program if the caller wants them "
                   "refined there; conditional, and picks nothing")),
