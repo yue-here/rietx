@@ -151,6 +151,11 @@ disagree.
       `SPACE_GROUP_SETTING_ASSUMED` and `SITE_SNAPPED_TO_SPECIAL_POSITION`. The Pawley one matters most: it
       names the intensities the restraint set, and after a move nothing does. The model could give it again.
       The class wants one answer, so none was patched alone.
+  - **Gates**, Windows 11, Python 3.12, `[dev]`, `-n 2`, fast selection: the guard, covariance, history and
+    project files 961 passed, 2 skipped; the server, manual, skill and tree-wide files 1155 passed, 1 skipped.
+    The round-robin, NAC, LaB₆, Stephens, fluorapatite and magnetic acceptance files, slow rows included, 56
+    passed, 1 xfailed, before the pairs were emptied beside an unconfirmed esd; the brucite row again after it. Ruff clean, Vale 0
+    errors. Not run: the whole suite and the browser files.
   - **Next:** that class, as a task of its own.
 
 - **2026-12-23, a history step's covariance (PR #2590)** — the second task only. PR #1475 holds the
