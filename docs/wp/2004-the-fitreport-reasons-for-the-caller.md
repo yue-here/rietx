@@ -360,8 +360,11 @@ simulated acridine pattern r2 went from 0.578 to 0.589. The row of
 `_GAIN_SHARE` is the one `generality-review` asked for, tier 3.
 
 **Not in it.** The branch's other commits remove the impurity suggestion and the limits of the strain verdict. They wait for Yue.
+*2026-12-24:* this entry's commit is on `main`, in PR #2612.
 
 ### 2026-12-24 — the report's screens: a verdict that no longer follows its solver (ghostshift runner, branch `wp2004-screen-defects`)
+
+*2026-12-24:* merged in PR #2601, all but the match window below.
 
 Base: stack 7 (`3d8978820`). All standards below are development data; Windows, `[dev]`, loaded PC.
 
@@ -547,6 +550,7 @@ height over its esd in the texture arm, and of the largest intensity in the stra
 ### 2026-12-23 (part B) — twelve limits become numbers, `HIGH_CORRELATION` becomes `info` (ghostshift runner, branch `wp2004-limits-to-numbers`)
 
 On brief 3's answer ("skip it", the entry below). The branch stands on `wp2004-rulings-1223`.
+*2026-12-24:* merged in PR #2601.
 
 **What a reader sees.** `tests.reader_output` on the SRM 660c fit loses one summary line: "Fitted
 `instrument.geometry.sample_displacement` = -0.0791559 stands 67σ from 0 but is exchangeable with the held
