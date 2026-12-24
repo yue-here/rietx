@@ -11590,8 +11590,8 @@ def _covariance_diagnostics(stage_name: str, outcome, *,
     if answer:
         consequence = ("Every esd, correlation and derived uncertainty on "
                        "this result is absent (None).")
-        suggestion = ("Fix or restrain the most correlated parameters, refit "
-                      "from the returned values, and quote the esds from "
+        suggestion = ("Refit from the returned values with fewer free "
+                      "parameters or a restraint, and quote the esds from "
                       "that fit.")
     else:
         consequence = ("This intermediate stage's guards ran without a "
@@ -13899,8 +13899,7 @@ def _lebail_stop_diagnostic(reason: str, kept: int, rows: list[float],
                  f"was kept (Rwp % per pass: {table})."),
         suggestion={
             "converged": None,
-            "non_monotone": ("Check the cell and the background before you "
-                             "read the kept pass."),
+            "non_monotone": None,
             "cap": ("Raise plan.lebail_passes, or continue from this state "
                     "with another fit()."),
         }[reason],
@@ -14648,9 +14647,7 @@ def _harmonic_diagnostics(model: CompiledModel, values: dict[str, float],
         out.append(Diagnostic(
             level="info", code="HARMONIC_HELD", where=[path],
             message=(f"{head}, but the weight was never refined, so this "
-                     f"is the declared value."),
-            suggestion=("Free instrument.source.lines.*.weight in a stage "
-                        "after the profile and the scale have settled.")))
+                     f"is the declared value.")))
     return out
 
 

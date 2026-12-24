@@ -1,0 +1,1 @@
+- **Three diagnostics advise less** (WP-2005). `HARMONIC_HELD` carries no suggestion, since the declared weight may be a measured one. `LEBAIL_ALTERNATION_STOPPED` suggests a next step only where the pass limit stopped it. `COVARIANCE_UNAVAILABLE` no longer names "the most correlated parameters", which that fit cannot show.

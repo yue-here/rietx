@@ -2766,9 +2766,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "The solver returned, but the calculation of the esds raised an error "
             "afterwards. The refined values stand. In the final stage every esd, "
             "correlation and derived uncertainty is missing from the result. In an "
-            "earlier stage only that stage's correlation checks did not run. Fix or "
-            "restrain the most correlated parameters, refit from the returned values, "
-            "and quote the esds from that fit."
+            "earlier stage only that stage's correlation checks did not run. Refit "
+            "from the returned values with fewer free parameters or a restraint, and "
+            "quote the esds from that fit."
         ),
     ),
     "DATA_SUPPORT_BELOW_PREFERRED": HelpEntry(
@@ -4190,7 +4190,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "other parameters. The alternation stops at a fixed point when Rwp no longer "
             "falls. If a pass raised Rwp, or the pass limit arrived while Rwp was still "
             "falling, the answer depends on the starting state. The kept pass is the "
-            "best one. Check the cell and the background, or allow more passes."
+            "best one. Where the limit stopped it, allow more passes."
         ),
     ),
     "LEBAIL_CYCLES_AT_CAP": HelpEntry(

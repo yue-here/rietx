@@ -1318,7 +1318,7 @@ UNSOURCED_CLAIMS: dict[str, int] = {
     "diagnostics-gsas.md": 3, "diagnostics-indexing.md": 20,
     "diagnostics-projects.md": 4, "diagnostics-reading.md": 10,
     "diagnostics.md": 26, "history.md": 2, "judging.md": 7,
-    "magnetic-interchange.md": 9, "magnetic.md": 12, "neutron.md": 1, "numbers.md": 4, "series.md": 12, "surprises.md": 7,
+    "magnetic-interchange.md": 9, "magnetic.md": 12, "numbers.md": 4, "series.md": 12, "surprises.md": 7,
     "tof.md": 3, "watching.md": 8,
 }
 _SEPARATOR_ROW = re.compile(r"^\|[\s:|-]+\|?$")

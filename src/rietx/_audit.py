@@ -10818,7 +10818,14 @@ ROWS: tuple[Row, ...] = (
                   "cpd-1a and NAC (0.008-0.019); LaB6 misses that by 0.908 esd on U from the "
                   "Gaussian-variance clamp, which moves U at any window (WP-1955); 1.05-2.05x the "
                   "fit time (WP-2002, the sixth round's Q1 and Q2)")),
-    Row("rietx.schemas.plan.CORRELATION_GUARD", "constant", value=0.98),
+    Row("rietx.schemas.plan.CORRELATION_GUARD", "constant", tier=2, value=0.98,
+        evidence=("GSAS-II 5.8.4 lists pairs above max(0.95, 0.99 x the largest), so between 0.95 "
+                  "and 0.99 (GSASIImath.py:143-147, docs/practice.md); FullProf's manual advises "
+                  "acting above about 0.5; TOPAS prints the matrix and lists none. A value inside "
+                  "that range: it decides which pairs HIGH_CORRELATION lists at info, with no "
+                  "suggestion, and which pairs FLAT_DIRECTION tests, so a caller's guard above "
+                  "FLAT_DIRECTION's own 0.9995 also silences that warning; settled by Claude and "
+                  "checked blind 2026-12-24 (WP-2005)")),
     Row("rietx.schemas.plan.INTERMEDIATE_FTOL", "constant", tier=3, value=1e-06,
         evidence=("behind the closing stage, with the last declared stage converged (WP-2045), "
                   "1e-6 against every stage at 1e-9 within 0.1 plain esd on FAP, cpd-1a and "
@@ -11471,7 +11478,10 @@ ROWS: tuple[Row, ...] = (
                   "(Rwp 0.966) on the scaled esd")),
     Row("rietx.schemas.plan.PlanSpec:stages", "default", tier=1, ambiguity=1, value=(),
         evidence="arithmetic: the empty container; resolve_plan supplies every plan a fit runs"),
-    Row("rietx.schemas.plan.PlanSpec:correlation_guard", "default", value=0.98),
+    Row("rietx.schemas.plan.PlanSpec:correlation_guard", "default", tier=2, ambiguity=1, value=0.98,
+        evidence=("quotes schemas.plan.CORRELATION_GUARD, tier 2 on GSAS-II's own list between 0.95 "
+                  "and 0.99; it changes which pairs are listed and tested for flatness, and no "
+                  "fitted value; settled by Claude and checked blind 2026-12-24 (WP-2005)")),
     Row("rietx.schemas.plan.PlanSpec:intermediate_ftol", "default", tier=3, ambiguity=1, value=1e-06,
         evidence=("behind the closing stage, with the last declared stage converged (WP-2045), "
                   "1e-6 against every stage at 1e-9 within 0.1 plain esd on FAP, cpd-1a and "
@@ -11880,7 +11890,10 @@ ROWS: tuple[Row, ...] = (
                   "checkout set them), the full range on a fresh one: GSAS-II full-range Limits, "
                   "checked"
                   "; seven programs, 2026-10-21 (docs/practice.md): the full range in GSAS-II, FullProf, RIETAN-FP, MAUD and EasyDiffraction, BGMN the instrument function's range, TOPAS's default not stated")),
-    Row("rietx.refine.Refinement.run_stage:correlation_guard", "default", value=0.98),
+    Row("rietx.refine.Refinement.run_stage:correlation_guard", "default", tier=2, ambiguity=1, value=0.98,
+        evidence=("quotes schemas.plan.CORRELATION_GUARD, tier 2 on GSAS-II's own list between 0.95 "
+                  "and 0.99; it changes which pairs are listed and tested for flatness, and no "
+                  "fitted value; settled by Claude and checked blind 2026-12-24 (WP-2005)")),
     Row("rietx.refine.Refinement.run_stage:window_area_tol", "default", tier=2, ambiguity=1, value=None,
         evidence=("None resolves to forward.WINDOW_AREA_TOL since WP-2222, the windows a default "
                   "fit's declared stages measure its answer on: TOPAS's cut, 2 % of a Lorentzian, "
@@ -12738,7 +12751,11 @@ ROWS: tuple[Row, ...] = (
     Row("COVARIANCE_DIRECTION_DISCARDED.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("arithmetic: names three levers, fewer free, held known values, a wider "
                   "range; picks none")),
-    Row("COVARIANCE_UNAVAILABLE.suggestion", "suggestion", value=1),
+    Row("COVARIANCE_UNAVAILABLE.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=("arithmetic: the esd computation raised, so it names the two changes that shrink "
+                  "or condition the matrix (fewer free parameters, a restraint) and a refit; it no "
+                  "longer names the most correlated parameters, which the missing covariance would "
+                  "have shown; settled by Claude and checked blind 2026-12-24 (WP-2005)")),
     Row("DATA_SUPPORT_LOW.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("arithmetic: names the three ways to raise the ratio (fewer parameters, "
                   "restraints, more range) and picks none; the info half carries none since it asks "
@@ -12869,7 +12886,6 @@ ROWS: tuple[Row, ...] = (
     Row("GSAS_PRM_PROFILE_SET_DEFAULTED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=("read instrument_profile.py:690: 'Name the set with read_gsas_prm(..., "
                   "profile_set=N)', the argument that overrides the default")),
-    Row("HARMONIC_HELD.suggestion", "suggestion", value=1),
     Row("HISTORY_ATOM_REFERENCES_KEPT.suggestion", "suggestion", tier=1, ambiguity=1,
         value=1,
         evidence=("arithmetic: names the two repairs the message's finding admits and "
@@ -13007,7 +13023,11 @@ ROWS: tuple[Row, ...] = (
         evidence=("physics: Laue classes differ in which reflections are equivalent, which an "
                   "overlapped multiplet hides, so one class's solution cannot stand for "
                   "another's; asks for at least one per class and picks none")),
-    Row("LEBAIL_ALTERNATION_STOPPED.suggestion", "suggestion", value=1),
+    Row("LEBAIL_ALTERNATION_STOPPED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+        evidence=("arithmetic: at the cap alone, names the setting that lifts it, as "
+                  "LEBAIL_CYCLES_AT_CAP's does; the advice to check cell and background after a "
+                  "pass that did not lower Rwp is gone, since it read a cause off an Rwp change; "
+                  "settled by Claude and checked blind 2026-12-24 (WP-2005)")),
     Row("LEBAIL_CYCLES_AT_CAP.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence="arithmetic: names the stage setting that lifts the cap"),
     Row("LOW_ANGLE_ASYMMETRY_UNCALIBRATED.suggestion", "suggestion", tier=2, ambiguity=3,
@@ -13553,11 +13573,9 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "BACKGROUND_ABSORPTION",
     "BACKGROUND_ABSORPTION.suggestion",
     "CONSTRAINT_ACTIVE.suggestion",
-    "COVARIANCE_UNAVAILABLE.suggestion",
     "EXTINCTION_FORBIDDEN_INTENSITY",
     "EXTINCTION_SYMBOL_AMBIGUOUS",
     "FROZEN_COMPILE_STALE",
-    "HARMONIC_HELD.suggestion",
     "HUMP_TOO_NARROW",
     "HUMP_TOO_NARROW.suggestion",
     "INDEX_BRAVAIS_AMBIGUOUS",
@@ -13569,7 +13587,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "INDEX_SHIFT_DETECTED",
     "INDEX_SHIFT_FROM_PAIRS",
     "INDEX_SHIFT_MODEL_AMBIGUOUS",
-    "LEBAIL_ALTERNATION_STOPPED.suggestion",
     "LOW_ANGLE_UNMODELLED",
     "LOW_ANGLE_UNMODELLED.suggestion",
     "MAGNETIC_WIDTH_UNMEASURED",
@@ -13710,7 +13727,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.refine.LOW_ANGLE_UNMODELLED_RATIO",
     "rietx.refine.MAGNETIC_TICK_PURITY",
     "rietx.refine.PAWLEY_UNRESOLVED_REL",
-    "rietx.refine.Refinement.run_stage:correlation_guard",
     "rietx.refine.SIZE_FLAG_SIZE_A",
     "rietx.refine.STRAIN_FLAG_WIDTH",
     "rietx.refine._dedup_high_correlations.suggestion",
@@ -13769,8 +13785,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.schemas.indexing.PEAK_WIDTH_SCALE_BOUNDS",
     "rietx.schemas.indexing.PEAK_WINDOW_FWHM_MULT",
     "rietx.schemas.indexing.SHIFT_ALLOWANCE_K_ESD",
-    "rietx.schemas.plan.CORRELATION_GUARD",
-    "rietx.schemas.plan.PlanSpec:correlation_guard",
     "rietx.strategy.magnetic.SOLVE_D_MIN",
     "rietx.strategy.staged.BACKGROUND_ABSORPTION_GUARD",
     "rietx.strategy.staged.HUMP_MIN_WIDTH_MULT",
