@@ -407,7 +407,7 @@ The nuclear model it starts from is the one in the refinement you hand it, fitte
 | `KTrialSummary.n_refined` | how many of this k's classes refined |
 | `SubgroupAudit.bns_number`, `SubgroupAudit.label` | which subgroup |
 | `SubgroupAudit.n_moment_parameters` | its charged moment count, as a trial's |
-| `SubgroupAudit.delta_bic_over_winner` | ΔBIC with the winner as the restricted model; positive favours the subgroup, `None` when it refused |
+| `SubgroupAudit.delta_bic_over_winner` | ΔBIC with the winner as the restricted model; positive favours the subgroup, `None` when it refused or where either χ² is not positive |
 | `SubgroupAudit.status`, `SubgroupAudit.refusal` | `"refined"` or `"refused"`, and why |
 
 ### Trials
@@ -427,7 +427,7 @@ The nuclear model it starts from is the one in the refinement you hand it, fitte
 | `MagneticTrial.fit_status`, `MagneticTrial.reference_status` | the trial fit's status and its nuclear reference's, after the continuations | anything but `"converged"` lists the trial and leaves it out of the ranking |
 | `MagneticTrial.stopped_short` | which of the two stopped short, in words | `None` when both converged |
 | `MagneticTrial.rwp`, `MagneticTrial.gof` | the trial's own agreement | context, never the ranking key |
-| `MagneticTrial.delta_bic` | the ranking quantity | positive favours the magnetic model |
+| `MagneticTrial.delta_bic` | the ranking quantity | positive favours the magnetic model; `None` on a refused class, and where either χ² is not positive |
 | `MagneticTrial.r_magnetic` | the magnetic-only R | read against `MagneticSolution.nuclear_r_magnetic` |
 | `MagneticTrial.n_moment_parameters`, `MagneticTrial.n_free_parameters` | the moment parameters the ΔBIC charges, held rows included, and the whole free count | `None` on a refused trial |
 | `MagneticTrial.moments` | one `MomentRow` per site with a moment | |

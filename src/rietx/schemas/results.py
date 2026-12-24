@@ -941,8 +941,9 @@ class RestraintRow(Base):
     WP-0406.
 
     ``deviation_over_sigma`` is the headline: a restraint fighting the data
-    shows up as |deviation/σ| ≫ 1 (and, past a threshold, a ``RESTRAINT_TENSION``
-    diagnostic).  ``atoms`` (bond/angle) or ``path`` (value) names the target;
+    shows up as |deviation/σ| ≫ 1, read off the row with no threshold of
+    rietx's own (WP-2005 removed the 3σ ``RESTRAINT_TENSION`` warning).
+    ``atoms`` (bond/angle) or ``path`` (value) names the target;
     exactly one is set.  A ``linear`` row (WP-1942) is a structure-level
     ``LinearRestraint``: ``path`` is ``restraints.<index>``, its place in
     ``Structure.restraints``, ``phase_index`` is ``None`` and ``computed`` is
@@ -2014,6 +2015,17 @@ class StageResult(Base):
     #: a mapping, and an empty one is a stage that lifted nothing.  A result
     #: stored before B14 lacks the Stephens rows of a stage that seeded them.
     seeded: dict[str, float] | None = None
+    #: each parameter this stage **tied** to another before solving, and the
+    #: one it follows (WP-2012).  One writer: a stage at
+    #: :attr:`~rietx.strategy.staged.Stage.tie_axial_ratios` ``"auto"`` makes the
+    #: axial ratio H/L follow S/L where no slit height is declared.  The tie
+    #: stands after the stage, among the refinement's own
+    #: (``Refinement.untie`` releases it), so a later stage or a second fit
+    #: that finds it standing records nothing here.  A joint fit names the
+    #: pattern, ``pattern.N.``.  ``None`` means a result stored before the
+    #: field; every runner writes a mapping, and an empty one is a stage that
+    #: tied nothing.
+    tied: dict[str, str] | None = None
     #: each DOF of a Stephens block this stage **moved onto the isotropic
     #: ray** before solving, at the value the block held when the stage first
     #: moved it (WP-2018 C12, ruled by the maintainer 2026-11-17).  That is
@@ -2190,6 +2202,16 @@ class PatternResult(Base):
     #: it in.  ``None`` on a result written before schema 0.60.
     radiation: Radiation | None = None
     qpa: "QuantitativePhaseAnalysis | None" = None
+    #: this pattern's own absorption record, which its wavelength and geometry
+    #: set (WP-2005); :meth:`RefinementResult.for_pattern` swaps it in.
+    #: ``None`` where the pattern's model declares no correction, on a
+    #: time-of-flight bank (its µR follows λ, so one number would describe
+    #: one channel), and on a result written before the field existed.  A
+    #: correction that was skipped has a record, with ``skipped`` set.
+    absorption: "AbsorptionCorrection | None" = None
+    #: this pattern's own :attr:`RefinementResult.air_scatter_chi2_share`, on
+    #: its own background and counts (WP-2005); ``for_pattern`` swaps it in.
+    air_scatter_chi2_share: float | None = None
     restraints: "RestraintReport | None" = None
     #: this pattern's own R_Bragg/R_F — the partition is of *these* counts
     phase_agreement: list[PhaseAgreement] = Field(default_factory=list)
@@ -3155,6 +3177,18 @@ class RefinementResult(Base):
     #: ``joint.JointRefinement._build_result``.
     instrument_at_defaults: dict[str, float | str] | None = None
 
+    #: The fraction of this fit's χ² a 1/(2θ) air-scatter column would remove
+    #: in one Gauss-Newton step on the final residual, the Bragg model held
+    #: (``0.0`` where the step removes nothing, or where the bounded term could
+    #: only take a negative coefficient).  No threshold reads it and
+    #: it asserts no verdict: it replaces the removed ``AIR_SCATTER_UNDECLARED``
+    #: code's number (WP-2005, DESIGN-RULES Rule 1).  ``None`` is "not measured
+    #: here": a background that is not a P-spline, one with no smoothing
+    #: penalty, one that already declares the term, a time-of-flight bank, a joint fit (each pattern has its own,
+    #: :attr:`PatternResult.air_scatter_chi2_share`), or a result recorded
+    #: before the field.  One writer: ``refine._build_result``.
+    air_scatter_chi2_share: float | None = None
+
     # Soft-restraint summary (bond/angle/value deviations, pooled restraint χ²);
     # present only when a phase declared restraints (Rietveld-only), None
     # otherwise.  Deviations in units of σ surface an over-tight restraint
@@ -3516,6 +3550,9 @@ class RefinementResult(Base):
         view.phase_agreement = [a.model_copy(deep=True)
                                 for a in hr.phase_agreement]
         view.qpa = hr.qpa.model_copy(deep=True) if hr.qpa is not None else None
+        view.air_scatter_chi2_share = hr.air_scatter_chi2_share
+        view.absorption = (hr.absorption.model_copy(deep=True)
+                           if hr.absorption is not None else None)
         view.restraints = (hr.restraints.model_copy(deep=True)
                            if hr.restraints is not None else None)
         # this pattern's held package defaults, kept and unscoped by the

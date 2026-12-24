@@ -24,6 +24,9 @@ let served: any = PROJECT;
 const runFit = vi.fn(async (_body: unknown) => ({ state: "idle", run: {} }));
 const checkout = vi.fn(async (_node: string) => ({}));
 let planned: any[] = [];
+let plans: () => Promise<any> = async () => ({ plans: [] });
+/** the page's reader of run frames, for a test that sends one */
+let frame: (state: any) => void = () => {};
 const patchProject = vi.fn(async (body: any): Promise<any> =>
   ({ ...served, doc: { ...served.doc, ui: body.ui ?? {} } }));
 const putRecovery = vi.fn(async () => ({}));
@@ -58,7 +61,7 @@ vi.mock("../api", () => ({
     structure: async () => ({ phases: [] }),
     run: (body: unknown) => runFit(body),
     plan: async () => ({ plan: { stages: planned, correlation_guard: 0.98 }, preset: null }),
-    plans: async () => ({ plans: [] }),
+    plans: () => plans(),
     planResolve: async () => ({ stages: [], order_problem: null, set_aside: [] }),
     history: async () => ({ head: "n1", nodes: [{ id: "n0", kind: "root", parents: [] },
                                                 { id: "n1", kind: "stage", parents: ["n0"] }] }),
@@ -76,7 +79,7 @@ vi.mock("../lib/editor", () => ({
 }));
 vi.mock("../lib/stream", async (original) => ({
   ...(await original<typeof import("../lib/stream")>()),
-  follow: () => () => {},
+  follow: (_event: unknown, state: (s: any) => void) => ((frame = state), () => {}),
 }));
 
 import Frame from "./Frame.svelte";
@@ -96,6 +99,7 @@ beforeEach(() => {
   result = RESULT;
   kept = { draft: null };
   planned = [];
+  plans = async () => ({ plans: [] });
   recent = [];
   served = PROJECT;
   runFit.mockClear();
@@ -176,6 +180,76 @@ describe("the action bar", () => {
     for (let i = 0; i < 24; i++) await tick();
     await undo();
     expect(checkout).toHaveBeenLastCalledWith("n0");
+  });
+
+  it("says from the press which run was asked for, however late the answer (WP-2389)", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      await boot();
+      const slot = () => document.querySelector("footer .run")!.textContent!.trim();
+      const says = () => [".plan", ".refine"].map((s) => document.querySelector(`.actions ${s}`)!.textContent!.trim());
+      const before = { kind: "fit", name: null, status: "converged", rwp: 0.05, elapsed: 1, completed_stages: [] };
+      frame({ state: "idle", project: PROJECT.path, run: before });
+      flushSync();
+      expect(slot()).toBe("Ran plan: Rwp 5.00 %, 1.00 s");
+      const idle = says();
+      let answer!: (frame: any) => void;
+      runFit.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+      button("Refine ticked")!.click();
+      flushSync();
+      // the run before was the plan's, and `Run plan` was not pressed
+      for (const ms of [0, 499, 2000]) {
+        vi.advanceTimersByTime(ms);
+        flushSync();
+        expect(slot()).toBe("Refining the ticked parameters");
+        expect(says()).toEqual([idle[0], "Refining…"]);
+      }
+      const ran = { ...before, name: "cycle", rwp: 0.04, elapsed: 0.1 };
+      frame({ state: "idle", project: PROJECT.path, run: ran });
+      answer({ state: "running", run: ran });
+      for (let i = 0; i < 24; i++) await tick();
+      flushSync();
+      expect(slot()).toBe("Refined ticked: Rwp 4.00 %, 0.10 s");
+      expect(says()).toEqual(idle);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("replaces a refusal with a run from elsewhere that ended between two frames (WP-2341)", async () => {
+    await boot();
+    const slot = () => document.querySelector("footer .run")!.textContent!.trim();
+    frame({ state: "idle", project: PROJECT.path, run: { kind: null, status: null } });
+    runFit.mockImplementationOnce(async () => { throw new Error("occ is ticked"); });
+    button("Run plan:\u00a0this project's plan")!.click();
+    for (let i = 0; i < 24; i++) await tick();
+    flushSync();
+    expect(slot()).toBe("Not refined. occ is ticked");
+    frame({ state: "idle", project: PROJECT.path, run: {
+      kind: "fit", name: "cycle", status: "converged", rwp: 0.04, elapsed: 0.1, completed_stages: [] } });
+    flushSync();
+    expect(slot()).toBe("Refined ticked: Rwp 4.00 %, 0.10 s");
+  });
+
+  it("puts the keyboard on the first plan once the plans arrive, until a key is pressed", async () => {
+    const row = { name: "a", title: "First plan", description: "", modes: ["rietveld"], group: "general", unavailable: null };
+    const on = () => (document.activeElement?.textContent ?? "").trim();
+    for (const pressed of [false, true]) {
+      let answer!: (a: any) => void;
+      plans = () => new Promise((resolve) => (answer = resolve));
+      await boot();
+      button("Choose a plan")!.click();
+      flushSync();
+      expect(on()).toBe("Edit this plan…");
+      if (pressed) window.dispatchEvent(new KeyboardEvent("keydown", { key: "Shift", bubbles: true }));
+      answer({ plans: [row] });
+      for (let i = 0; i < 24; i++) await tick();
+      flushSync();
+      expect(document.querySelector("[role=menu]")!.textContent).toContain("First plan");
+      expect(on()).toBe(pressed ? "Edit this plan…" : "First plan");
+      unmount(app!);
+      app = null;
+    }
   });
 
   it("takes each ⌘Z pressed during a step in turn, and none from a key held down (WP-2406)", async () => {

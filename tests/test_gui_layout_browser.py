@@ -137,6 +137,31 @@ NEXT_LANDMARKS = [
 ]
 
 
+def _count_requests(page) -> None:
+    """Keep ``page.unanswered``, the API requests sent and not yet answered. The
+    event stream stays open by design, so it is not one."""
+    page.unanswered = 0
+
+    def add(n):
+        def one(request):
+            if "/api/" in request.url and "/api/events" not in request.url:
+                page.unanswered += n
+        return one
+
+    page.on("request", add(1))
+    page.on("requestfinished", add(-1))
+    page.on("requestfailed", add(-1))
+
+
+def _answered(page) -> None:
+    """Wait until the page has drawn every answer it asked for."""
+    for _ in range(500):
+        _frames(page)
+        if not page.unanswered:
+            return
+    raise AssertionError(f"{page.unanswered} API requests never answered")
+
+
 def _open_next(browser, url: str, width: int, height: int = 900, scale: float = 1, script: str = ""):
     page = browser.new_page(viewport={"width": width, "height": height}, device_scale_factor=scale)
     if script:
@@ -146,6 +171,7 @@ def _open_next(browser, url: str, width: int, height: int = 900, scale: float = 
     # the page mounts Parameters and its recovery offer (WP-2216), so a copy another
     # test left would hold every click behind the offer's backdrop
     _keep_no_edits(page)
+    _count_requests(page)
     page.goto(url)
     page.wait_for_selector("[role=tab]")
     page.evaluate("document.fonts.ready")
@@ -820,6 +846,7 @@ def _open_window(browser, url: str):
     page.errors = []
     page.on("pageerror", lambda exc: page.errors.append(str(exc)))
     _keep_no_edits(page)
+    _count_requests(page)
     page.goto(url)
     page.wait_for_selector(".legend .gut")
     page.evaluate("document.fonts.ready")
@@ -3015,6 +3042,7 @@ def _sweep_open(browser, url: str, steps, width: int = 1440):
             if tab.get_attribute("aria-selected") != "true":
                 tab.click()
         _frames(page, 6)
+    _answered(page)  # a panel's controls come with its answer
     return page
 
 
@@ -3054,6 +3082,9 @@ def test_no_control_on_the_rebuilt_page_moves_the_layout(browser, tmp_path_facto
                     target.click(timeout=3000)
                     _frames(page, 4)
                     moved = _moved(before, page.evaluate(SNAP, marks))
+                    # an edit still on its way would land after the check below that
+                    # puts it back, and the next page would show another background
+                    _answered(page)
                     pressed += 1
                     if moved:
                         failures.append(f"{label} › {c['name']!r}: " + "; ".join(moved[:3]))
