@@ -132,6 +132,9 @@ def _cut(refinement) -> tuple[float, float | None]:
 
 def _key(project) -> tuple:
     r = project.refinement
+    # looked up here, or the first compile at a step changes its own key: a move
+    # leaves the step's id, and the lookup may find the step has no fit
+    r._settle_split()
     return (r._head_id, _cut(r), r._answer_split is not None, project.doc.mode,
             None if project.doc.two_theta_limits is None
             else tuple(project.doc.two_theta_limits),
