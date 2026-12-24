@@ -130,7 +130,7 @@ The report shows where a line is ignored, and that declaring it removes the misf
 
 <!-- output of examples/guides/holder.py -->
 ```text
-ignored   worst region 44.4-44.9°, 12% of χ²
+ignored   worst region 44.4-45.0°, 12% of χ²
   44.66° +17σ, nearest reflection fluorapatite [4, 0, 0] at 44.69°
 declared  worst region 31.5-32.5°, 10% of χ²
 ```

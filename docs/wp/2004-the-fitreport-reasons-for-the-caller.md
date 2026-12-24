@@ -436,6 +436,24 @@ unaudited. Its two readers left are Mike's indexing count and the `EXTRA_PEAK_ON
 
 @@GATES@@
 
+**Open: misfit below the curve gets no region of its own.** The regions are cut around the ticks and the residual maxima over 5σ, as on `main`.
+The shift lead left it so on 2026-12-24, and Layer 1 has to be measured before it is weighed again. The numbers so far, on saved fits
+(development data, Windows; eight standards, and brucite twice):
+
+- *Seeding the dips over 5σ too* raises the χ² inside regions by 1 to 4 points on seven fits, from 60 to 70 % on the LaB₆ capillary and from 19 to 28 % on
+  fluorite. Of the 15 regions the report keeps, only fluorite's gain rows with no reflection, eight at 0.5 to 1.4 % of χ² each.
+- It moves the off-region χ² and Durbin-Watson on every fit, and it can move Layer 1, which reads each region. That was not measured.
+- *Broad misfit under 5σ stays outside either way.* Humps 2° wide were planted on zincite's calculated pattern with counting noise, where no reflection is near:
+
+| Hump | A region covers its centre | χ² per point outside the regions | Durbin-Watson outside |
+|---|---|---|---|
+| none | no | 0.99 | 2.00 |
+| +3σ | no | 1.04 | 1.89 |
+| -3σ | no | 1.11 | 1.79 |
+| -8σ | no | 1.78 | 1.11 |
+
+  A hump that no region holds shows in the off-region numbers alone.
+
 **Next.** `TextureAnalysis.detected` is left alone. It drives `refine_preferred_orientation`, so treating it alike removes that suggestion.
 
 ### 2026-12-24 (fourth) — the last rows that are neither Mike's nor waiting (ghostshift runner, branch `wp2004-last-rows`)
@@ -521,6 +539,12 @@ alone lists 194.
 image is within 0.08° of a tick and counts as matched. The report used to list its Kα2 image at 44.78°. That image does not
 stand clear of the Kα1 one, so the line is now in no list. Its place is still the pattern's worst region, and the guide now shows that.
 
+**The regions keep the old rule.** They are cut around the ticks and every residual maximum over 5σ. The first version cut them
+around the listed peaks, so the misfit of a peak left out could lie in no region: the regions then held 85 % of brucite's χ² for 92 %, and 3 to 4
+points less on NAC, SRM 660c, corundum, fluorite and zincite. They now equal `main`'s, every field, on the eight standards and on brucite as the GUI fits
+it. Misfit under 5σ or below the curve with no tick near it is still in no region, as on `main`.
+With that fix the fast tests of the touched and tree-wide files read 2 610 passed, 9 skipped, 1 xfailed (Windows, `[dev]`, two workers).
+
 **Indexing keeps its old count.** `indexing/workflow.py` builds the same list for `PawleyValidation.unmatched_observed`, a number no
 gate or rank reads. The 27 validations the fast indexing tests run do not move. On real patterns they do:
 on SRM 660c the certified cell goes from 17 to 10 and its two supercells from 27 and 30 to 12 each; on corundum 34 goes to 21 and 61
@@ -544,7 +568,7 @@ again (2 041 passed with the indexing, skill and docs files). The other two are 
 Slow rows: the report loop, the stiff background and SRM 660c 17 passed, the eight weighed mixtures 8 passed, the agent-eval landing states
 8 passed and 1 failed. That one (`test_n1_window_ties_and_no_reachable_state_is_quiet`) fails the same way on `7d15549ef`. Examples 39
 passed. GUI vitest 1 311 passed. The manual builds with `-W`, and Vale has no error. The SRM 660c printout reads 6 unmatched peaks for
-12, and its top 15 regions 33 % of χ² for 37 %. The rows of the slow indexing suite other than the three named were not run.
+12. The rows of the slow indexing suite other than the three named were not run.
 
 ### 2026-12-24 (third) — the clash table: which statements of a report read one misfit (ghostshift runner, branch `wp2004-clash-table`)
 

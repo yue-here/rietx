@@ -531,8 +531,8 @@ and ``TextureAnalysis.caveat``.  A texture suggestion is no longer capped
 beside unmatched peaks.  A stored report that names a removed kind opens
 without it.  On a scan a residual peak must also stand ``LAYER0_PEAK_SIGMA``
 (5) above the residual on both its sides, where height above zero was enough,
-and the regions, which are cut around these peaks, move with it.  The 5 did
-not move.  A bank's list, the satellite search and the indexing validation's
+and the regions are cut around every residual maximum over 5, as before.  The
+5 did not move.  A bank's list, the satellite search and the indexing validation's
 count keep height alone.
 
 Also in 1.37 (settled by Claude at the maintainer's word of 2026-12-24):

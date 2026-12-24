@@ -21,6 +21,7 @@ import pytest
 import rietx as rx
 from rietx.report.layer0 import (
     LAYER0_MATCH_TOL_DEG,
+    build_layer0,
     on_drawn_flank,
     residual_peak_indices,
 )
@@ -105,6 +106,34 @@ def test_noise_on_a_hump_is_no_peak():
     line = hump + 15.0 * _gauss(x, 17.0, 0.1)
     found = x[residual_peak_indices(line, min_peak_sigma=K, stands_clear=True)]
     assert np.min(np.abs(found - 17.0)) < 0.05, found
+
+
+def test_a_line_on_a_stronger_misfits_shoulder_keeps_its_region():
+    """WP-2004: such a line is not in the peak list, since the residual beside
+    it does not fall 5σ below it.  Its χ² still lies in a region.  Cut around
+    the listed peaks alone, the regions lost 3-6 % of χ² on six of the eight
+    ``rietx compare`` standards."""
+    structure, ins, data = _truth()
+    result, _, _ = _result_for(structure, ins, data)
+    tt, sigma = np.asarray(result.two_theta), np.asarray(result.sig())
+    # in the widest gap between the ticks, so no tick makes the region
+    ticks = np.sort(np.concatenate([np.asarray(v) for v in result.ticks.values()]))
+    ticks = ticks[ticks < tt[-1]]
+    gap = int(np.argmax(np.diff(ticks)))
+    strong = float(ticks[gap:gap + 2].mean())
+    line = strong + 1.0
+    assert ticks[gap + 1] - line > 0.5, (strong, line)
+    misfit = 100.0 * _gauss(tt, strong, 0.8) + 9.0 * _gauss(tt, line, 0.2)
+    result = result.model_copy(update={
+        "y_obs": (np.asarray(result.y_calc) + sigma * misfit).tolist()})
+
+    report = build_layer0(result, top_n=1000)
+    listed = [u.two_theta for u in _obs(report)]
+    assert any(abs(t - strong) < 0.05 for t in listed), listed
+    assert not any(abs(t - line) < 0.3 for t in listed), listed
+    assert [r for r in report.regions
+            if r.two_theta_lo < line < r.two_theta_hi and r.n_reflections == 0], (
+        [(r.two_theta_lo, r.two_theta_hi) for r in report.regions])
 
 
 def _window_only(result):

@@ -71,13 +71,14 @@ It needs no compiled model and makes no linear approximation.
 ### Misfit regions
 
 The report cuts the pattern into regions around clusters of peak positions.
-The positions are every calculated tick, of every emission line, and every positive residual peak that stands {{ LAYER0_PEAK_SIGMA }}σ clear, as a listed [residual peak](#residual-peaks) must, so an unindexed impurity peak still gets a region.
+The positions are every calculated tick, of every emission line, and every local maximum of Δ/σ at least {{ LAYER0_PEAK_SIGMA }} high, so an unindexed impurity peak still gets a region.
+That holds for a maximum on the shoulder of a stronger misfit too, which the [residual peaks](#residual-peaks) leave out.
 Positions closer than twenty channel steps, or 0.15° when that is wider, join one region.
 The region then extends half that gap beyond its outermost positions.
 
 `FitReport.regions` keeps the `top_n` regions with the largest share of χ², worst first.
 `FitReport.n_regions_total` counts them all.
-On the NAC Rietveld fit 15 of 52 regions are kept, and they carry 70 % of χ².
+On the NAC Rietveld fit 15 of 53 regions are kept, and they carry 74 % of χ².
 
 | Field | Is | Reads as |
 |---|---|---|
@@ -171,7 +172,7 @@ Layer 0 opens it, and Layer 1 adds its lines.
 On the NAC Rietveld fit it reads:
 
 ```text
-52 misfit regions. The top 15 carry 70% of χ² and the other 37 carry 15%.
+53 misfit regions. The top 15 carry 74% of χ² and the other 38 carry 15%.
 114 residual peak(s): 67 above the calculated curve and 47 below, the largest -75σ at 13.11°.
 Layer 1 read 9 of 14 regions.
 0 suggestion(s) are active.

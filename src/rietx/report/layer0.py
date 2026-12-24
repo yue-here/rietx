@@ -9,8 +9,9 @@ cannot claim, and why that layer abstains rather than guessing:
 * the cumulative-χ² curve vs 2θ, whose steps localise the regions where the
   model fails (David, 2004, J. Res. NIST 109);
 * per-region local Rwp / χ² share over peak-cluster regions segmented from the
-  union of calculated tick positions and observed/residual peaks (so an
-  unindexed impurity peak still gets a region);
+  union of calculated tick positions and every residual maximum over 5σ (so an
+  unindexed impurity peak still gets a region, on a stronger misfit's shoulder
+  too, where the list of residual peaks leaves it out);
 * the residual peaks: every peak of the difference curve, above it and below,
   each with the reflection nearest it and where it sits against the peaks the
   model draws.
@@ -509,7 +510,8 @@ def build_layer0(result: RefinementResult, *, top_n: int = 15,
     On a scan a residual peak stands ``min_peak_sigma`` σ from zero and from
     the residual on both its sides.  With ``model`` (the compiled model) and
     ``values`` each one's distance from the nearest reflection is counted in
-    that reflection's drawn width.
+    that reflection's drawn width.  The regions are cut around every residual
+    maximum of that height, so one the list leaves out still lies in a region.
 
     On a time-of-flight bank the regions and the residual peaks run in µs into
     ``tof_regions`` and ``tof_residual_peaks`` when ``model`` and ``values``
@@ -544,7 +546,10 @@ def build_layer0(result: RefinementResult, *, top_n: int = 15,
     resid_norm = delta / sigma
     peaks_obs = residual_peak_indices(resid_norm, min_peak_sigma=min_peak_sigma,
                                       stands_clear=True)
-    all_pos = np.concatenate([ticks, tt[peaks_obs]]) if len(peaks_obs) else ticks
+    # height alone: a maximum on a stronger misfit's shoulder is not listed,
+    # and its χ² still belongs to a region (WP-2004)
+    over = residual_peak_indices(resid_norm, min_peak_sigma=min_peak_sigma)
+    all_pos = np.concatenate([ticks, tt[over]]) if len(over) else ticks
     median_step = float(np.median(np.diff(tt)))
     regions_bounds = _segment_regions(tt, all_pos, gap_deg=max(20 * median_step, 0.15))
 
