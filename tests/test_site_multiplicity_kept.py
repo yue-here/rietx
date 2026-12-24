@@ -306,7 +306,7 @@ def test_an_interval_after_a_collapse_has_two_ends(truth, path):
         intensity=np.random.default_rng(3).poisson(y).astype(float).tolist())
     ref, res = _split_pair_fit(noisy, [ALL])
     assert _fitted_oxygen(ref) == pytest.approx(12.0)
-    one = rx.Refinement(rx.Structure(phases=[_toy(0.25)]), _instrument(),
+    one = rx.Refinement(rx.Structure(phases=[_toy(0.25, free=True)]), _instrument(),
                         history=False)
     esd = one.fit(noisy, plan=rx.RefinementPlan(
         stages=[ALL], closing_window_tol=CLOSING_WINDOW_TOL),
