@@ -258,6 +258,10 @@ its tier.
   and occupancies it names are fixed, so it does not. A row on a cell edge or a width does.
   *Open, no owner:* whether a value, sum or formula row should act in these modes. `ExpressionRestraint`'s own docstring example
   holds a cell edge. It would move converged fits, so it needs its own WP and may be the maintainer's (a default for every user).
+  *The `generality-review` judge* agreed with both rows and found that a joint fit read its last stage only, so a cell an earlier
+  stage refined and a later one fixed gave the `info` code. Fixed, with a test. It also notes that the ruled grounds of
+  `RefinementResult.instrument_at_defaults` name three facts and the field now lists a fourth, the radius (WP-2369); the evidence
+  says so, and the grounds and their date are unchanged.
   *Digits:* `_display.moved` prints both values at today's digits, and adds more only while they read alike. A torsion now counts
   as turned past 1e-12, the occupancy test's bound, so rounding alone cannot print fifteen digits.
 

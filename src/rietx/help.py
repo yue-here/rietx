@@ -5631,7 +5631,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "RESTRAINT_ON_REFINED_PATH_NOT_APPLIED": HelpEntry(
         title="A restrained parameter was refined without its restraint",
         description=(
-            "The structure declares a restraint on a parameter such as a cell edge or a "
+            "The structure declares a restraint on a parameter such as a cell length or a "
             "width, and this fit refined that parameter with no restraint on it. Le Bail and "
             "Pawley fits leave out every declared restraint. Do not quote the value as "
             "restrained. Fit in Rietveld mode, with the phase's intensities calculated from its "
