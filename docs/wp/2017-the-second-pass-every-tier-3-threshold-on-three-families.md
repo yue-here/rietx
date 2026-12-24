@@ -897,8 +897,8 @@ conflict. No threshold, tier or approval date changed in the merge.
 
 - *Old bar, corrected where a text spoke of today:* the notes in WP-2004 and WP-2005 that named Rwp above 0.8. The audit rows,
   the help entry, the docstrings and the manual were already right. Older log entries keep their words.
-- *One row met another branch.* `PHASE_SUPPORT_SIGMA` carries group G's evidence and also names its second reader, the strain
-  width of WP-2004.
+- *`PHASE_SUPPORT_SIGMA`* carries group G's evidence. The strain width of WP-2004 has a constant and a row of its own, equal
+  to it.
 - *Next:* the maintainer's answer on the effective count, from the entry below.
 
 ### 2026-12-23 (2nd session) — the far-from-data test reviewed a second time

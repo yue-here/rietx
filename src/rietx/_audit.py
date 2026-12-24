@@ -11236,6 +11236,27 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.report.schemas.STRAIN_MIN_ANISOTROPY", "constant", value=1.3),
     Row("rietx.report.schemas.STRAIN_MIN_R2", "constant", value=0.5),
     Row("rietx.report.schemas.STRAIN_MIN_REFLECTIONS", "constant", value=6),
+    Row("rietx.report.schemas.STRAIN_WIDTH_SIGMA", "constant", tier=3, value=3.0,
+        evidence=("3 sigma, = PHASE_SUPPORT_SIGMA by test, asked of a fitted strain width: a "
+                  "width that fails is not named and no ratio is quoted. Of 48 simulated patterns "
+                  "with an axis planted at ratio 2 (three structures, development data), it "
+                  "withholds 6 of 47 ratios, all on acridine, 1.9 to 14 times too large; the 41 "
+                  "kept read 0.99 to 1.5 times. Where only the narrowest fails, `detected` tests "
+                  "the broadest against the upper end of the narrowest's 3 esds: 93 of 1 400 "
+                  "isotropic patterns read directional, 118 before the rule, and 1 736 of 2 000 "
+                  "with an axis planted, on 8 to 11 lines, not fitted. "
+                  "Fails, held by no test: on 28 patterns of weaker strain with the "
+                  "profile refined, ratios with the narrowest width at 5 to 38 esds still read "
+                  "1.7 to 5.6 times too large, since the esd leaves out the held instrument "
+                  "widths (docs/wp/2004-the-fitreport-reasons-for-the-caller.md; "
+                  "tests/test_strain_arm_planted.py::test_a_width_is_named_at_three_of_its_esds)"),
+        grounds=("Kind 3: how far a width stands from zero is the data's, and where to stop "
+                 "quoting it is rietx's own number, as PHASE_SUPPORT_SIGMA's is. It withholds a "
+                 "ratio and two directions, moves no fitted value, and leaves the statistic in "
+                 "StrainAnalysis.narrowest_over_esd. It is fixed: PlanSpec.phase_support_sigma "
+                 "does not set it. 3 of the square's esds, 6 of the width's, was measured and "
+                 "dropped (WP-2004)."),
+        approved="2026-12-24", approved_by="checked"),
     Row("rietx.report.schemas.TEXTURE_DELTA_BIC", "constant", tier=2, value=10.0,
         evidence=("Kass & Raftery (1995) J. Am. Stat. Assoc. 90, 773: a difference above 10 is "
                   "'very strong' evidence, the band extinction.DECISIVE_DELTA_BIC cites. Asked "
@@ -11980,15 +12001,7 @@ ROWS: tuple[Row, ...] = (
                   "arms bit-identical; Cr2O3 in 11-BM Cr2WO6, under 1 wt % (0.78 against TOPAS's 0.957), "
                   "42 sigma or more from 1-3 FWHM off, and Co10Ge3O16 in GeCo2O4 (1.39), 25 or more, the "
                   "arms bit-identical; no real case read between 1 and 3 sigma, so the value has "
-                  "decided no answer. Second "
-                  "reader (WP-2004, 2026-12-24): the report names a strain width, and quotes a "
-                  "ratio of two, only at 3 of the width's esds. Of 48 simulated patterns with an "
-                  "axis planted at ratio 2, development data, it withholds 6 of 47 ratios, all on "
-                  "acridine, 1.9 to 14 times too large; the 41 kept read 0.99 to 1.5 times. "
-                  "Fails: on weaker strain with the profile refined, ratios with the narrowest "
-                  "width at 5 to 38 esds still read 1.7 to 5.6 times too large, since the esd "
-                  "leaves out the held instrument widths "
-                  "(tests/test_strain_arm_planted.py::test_a_width_the_data_do_not_see_has_no_ratio)"),
+                  "decided no answer"),
         grounds=("The hold it gates passes the judgement ground; the 3 sigma is rietx's own, "
                  "which Currie (1968) does not carry; kept at its value as the default of a "
                  "caller's option, PlanSpec.phase_support_sigma with None for off (B1, ruled "
