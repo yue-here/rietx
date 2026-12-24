@@ -1,6 +1,6 @@
 # WP-2004 — The FitReport reasons for the caller: its gates, actions and thresholds
 
-Milestone: generality · Status: 🔄 2026-12-23 — the three briefs are answered; two suggestions and twelve limits are gone, the nine gates stay, and 17 constants wait for a measurement or a fix (`2004-batch/rows.json` says which)
+Milestone: generality · Status: 🔄 2026-12-24 — the three briefs are answered; three suggestions and sixteen limits are gone, the nine gates stay, and 13 constants wait for a measurement or a fix (`2004-batch/rows.json` says which)
 Track: The audits
 Depends on: 2002, 2003
 Priority: P2 2026-12-20 — the inventory is in `2004-batch/`; the tiering and the batch to the maintainer are next, and the version bump waits on this WP's own demotions
@@ -269,10 +269,10 @@ open under the same track; neither tiers a gate.
       numbers, and `HIGH_CORRELATION` becomes `info` (its brief's option (a), `2005-batch/rulings.md`).
 - [x] The suggestions `reindex_or_recheck_cell` and `increase_background_flexibility` are gone
       ("Drop both", 2026-12-23), and the nine Layer-1 limits are dated ("Stay silent").
-- [ ] An impurity suggested on noise: a hump under a stiff background raises the residual, noise on it
+- [x] An impurity suggested on noise: a hump under a stiff background raises the residual, noise on it
       clears the 5σ peak floor in 146 places, and `add_impurity_phase` reads 0.90 on a specimen with no
-      impurity (`test_stiff_background_reports_the_misfit_between_the_peaks`). Fix the peak floor's
-      baseline.
+      impurity (`test_stiff_background_reports_the_misfit_between_the_peaks`). The suggestion is gone and
+      the 146 rows are 3 (ruled 2026-12-24, that date's fourth entry).
 - [x] The clash table: gates that read the same misfit, the background screen against the
       Layer-0 peak-cluster regions (WP-1055), abstention against maturity (entry of 2026-12-24, third).
 - [ ] The batch to the maintainer, each brief opening with its stakes line (the record
@@ -316,9 +316,8 @@ open under the same track; neither tiers a gate.
       2026-12-24 entry).
 - [x] The strain verdict's three limits (`STRAIN_MIN_R2`, `STRAIN_MIN_ANISOTROPY`,
       `STRAIN_MIN_REFLECTIONS`): removed with `StrainAnalysis.detected` (the 2026-12-24 entry, fifth).
-- [ ] The constants those four held: the impurity rows
-      (`IMPURITY_*`, `SHIFT_*`), measured again in the new match window. Start from the tails of
-      strong 11-BM lines, which read as foreign (the 2026-12-24 entry).
+- [x] The impurity rows (`IMPURITY_*`, `SHIFT_*`): gone with their suggestion (ruled 2026-12-24, that date's
+      entry from the sibling branch).
 - [x] `EXCHANGE_MIN_LOADING` and `SOFT_MODE_MIN_LOADING` (2026-12-24, fourth). Deciding off every
       loading was refuted: it names partners that supply nothing, and it leaves no mode out of any
       pattern's view. Both floors stay, tier 3.
@@ -451,6 +450,64 @@ way on the base** (`29f5f95b2`): `test_the_standards_fire_what_the_pin_says` cou
 standards. The change that dropped it came in with the merged branches, and its re-pin is owed there.
 `test_gui_dist.py` was not run, since the GUI's build is left to main.
 
+### 2026-12-24 (fourth, on a sibling branch) — the impurity suggestion is gone, and a listed peak stands clear (ghostshift runner, branch `wp2004-peak-list-ruled`)
+
+Base: stack 10 (`7d15549ef`). It carries two of the three commits' subjects on `wp2004-peak-floor`, squashed. All data below are
+development data; Windows, `[dev]`, loaded PC.
+
+**Ruled by the maintainer, 2026-12-24: "H. 2 Drop it I. 1."**
+- *H, option 2:* the report no longer suggests `add_impurity_phase`. The list of unexplained peaks stays. A version that added a line
+  naming both causes, a foreign phase and a wrong cell, was on offer and not taken, so no such line is written.
+- *I, option 1:* a residual peak must stand 5σ above the residual beside it as well as above zero.
+
+**The grounds for H.** Faults were planted in six standards, on calculated patterns with counting noise and on the measured ones.
+
+| planted | fits | suggested | named a planted line |
+|---|---|---|---|
+| foreign lines, 10σ or more | 102 | 96 | 95 |
+| foreign lines, 6σ | 34 | 15 | 6 |
+| zero 0.2 to 2 FWHM or cell 0.1 to 0.4 % off, no foreign line | 60 | 49 | none there |
+| width, occupancy or background wrong | 60 | 16 | none there |
+| as fitted | 12 | 3 | |
+
+With it went `reindex_or_recheck_cell` (named only among its alternatives), four limits (`IMPURITY_*`, `SHIFT_*`),
+`TextureAnalysis.caveat`, the texture cap and `FitReport.unidentified_phase`. That field landed on `main` the day before for #349 and was never released.
+A stored report that names a removed kind opens without it. `THRESHOLDS_VERSION` 1.35.
+
+**What I changes.** The stiff-background LaB₆ pattern goes from 146 rows to 3. The eight `rietx compare` standards go from 186 to 36.
+The 11-BM NAC Pawley fit without CaF₂ goes from 84 to 6, and five of the six are the CaF₂ lines. Of 416 planted
+lines the old rule found, one is lost. On a simulated hump of 1 200 channels noise still passes in about 6 places, where height
+alone lists 194.
+
+**Found while landing it: a foreign line can drop out.** In the sample-holder guide a synthetic steel line, 17σ high, sits at 44.65°. Its Kα1
+image is within 0.08° of a tick and counts as matched. The report used to list its Kα2 image at 44.78°. That image does not
+stand clear of the Kα1 one, so the line is now in no list. Its place is still the pattern's worst region, and the guide now shows that.
+
+**Indexing keeps its old count.** `indexing/workflow.py` builds the same list for `PawleyValidation.unmatched_observed`, a number no
+gate or rank reads. The 27 validations the fast indexing tests run do not move. On real patterns they do:
+on SRM 660c the certified cell goes from 17 to 10 and its two supercells from 27 and 30 to 12 each; on corundum 34 goes to 21 and 61
+to 28; on zincite 8 to 4 (16 validations in the slow rows of those three, every one changed; brucite and zircon were not run).
+So the validation passes `stands_clear=False`, and no indexing answer moves. A question to Mike is drafted, not posted. The satellite
+search and a time-of-flight bank ask for the height alone too, as before.
+
+**Not in it.** The branch's strain verdict and the two loading floors belong to `wp2004-last-rows`, which measures them again. The 0.08°
+match window (`wp2004-match-window`) is not ruled: the maintainer asked what it is for. `LAYER0_MATCH_TOL_DEG` is untouched, so it can
+land on top as one commit.
+
+**Settled by Claude:** `build_layer0`'s new argument is named `stands_clear`. It is off the main surface (`build_report` does not take
+it), and the alternative was SciPy's `prominence`. `docs/rulings.md` gets no line: its 2026-11-21 entry already says a removed verdict
+leaves its number in a field.
+
+`generality-review` read the rows: tier 3 for `LAYER0_PEAK_SIGMA`, with edits to its text, all made. The four removed limits survive nowhere.
+
+**Gates** (Windows, `[dev]`, three workers): the fast tests of the 222 files that name the report, the audit table, the docs or the
+schemas, 10 880 passed, 219 skipped, 37 xfailed and 9 failed. Seven were stale calls and one malformed tag, fixed, and their files pass
+again (2 041 passed with the indexing, skill and docs files). The other two are `test_gui_dist.py`, since the GUI's build is left to main.
+Slow rows: the report loop, the stiff background and SRM 660c 17 passed, the eight weighed mixtures 8 passed, the agent-eval landing states
+8 passed and 1 failed. That one (`test_n1_window_ties_and_no_reachable_state_is_quiet`) fails the same way on `7d15549ef`. Examples 39
+passed. GUI vitest 1 311 passed. The manual builds with `-W`, and Vale has no error. The SRM 660c printout reads 6 unmatched peaks for
+12, and its top 15 regions 33 % of χ² for 37 %. The rows of the slow indexing suite other than the three named were not run.
+
 ### 2026-12-24 (third) — the clash table: which statements of a report read one misfit (ghostshift runner, branch `wp2004-clash-table`)
 
 One known fault at a time was planted in the eight `rietx compare` standards, in the measured pattern and in a noise-only
@@ -464,9 +521,9 @@ since every refit frees it.
 | `unmatched_calc` "too little intensity" / the position or width trend | 62 % of 42 288 rows sit on a line with ≥ 90 % of its intensity, 11 % on one with < 50 % | **Clash, fixed**: the text says the observed curve falls below the calculated one |
 | a region's `gates_passed` / Layer 1 abstains | 176 | **Clash, fixed**: the text called `gates_passed` the only field to branch on. With the zero 1 FWHM off, 14 of 14 passing regions' readings were near 0.38 of the shift |
 | a sample width suggested for lines drawn too broad / that width at 0 | 39 | **Clash, fixed**: not suggested; 0 on the changed tree |
-| impurity suggested / none planted | 232 of 696 (54 of 64 with one planted) | Clash. `wp2004-report-rows-rest` removes the suggestion |
-| strong peaks left out as a shift / no position suggestion | 97 of 113 | Clash, same branch |
-| texture detected / impurity suggested | 16 | Already hedged by `caveat`, which that branch removes with the suggestion |
+| impurity suggested / none planted | 232 of 696 (54 of 64 with one planted) | Clash. **Fixed** the same day: the suggestion is gone (the fourth entry) |
+| strong peaks left out as a shift / no position suggestion | 97 of 113 | Clash, **fixed** with it |
+| texture detected / impurity suggested | 16 | Hedged by `caveat`; both went with the suggestion |
 | `unmatched_obs` "no reflection" / the satellite arm "on a reflection" | 1 858 of 18 780 rows | Clash: 0.08° against 0.4 FWHM. `wp2004-match-window` changes the 0.08°; the satellite radius is Mike's |
 | strain detected / none planted, simulated | 10, all brucite | Two strong lines carry that pattern. The same report names the zero or width. Recorded for the strain verdict's brief |
 | background off the peaks (χ² ≥ 3, d < 1) / Layer 0's peaks | 191 | No clash. Peak tails give the same numbers as a stiff background, and both are printed without a verdict |
@@ -492,8 +549,8 @@ identical. `THRESHOLDS_VERSION` 1.34. No row changed in the audit table, and no 
 - `abstained_reason` is read before `gates_passed`. The alternative was a gate code that fails every region, which reports a failure nobody measured.
 - The width suggestion is not emitted. Claude's first pick kept it, marked inactive. The checker preferred the asymmetry
   suggestion's rule in the same function (a parameter at 0 asked for less), and that stands.
-- The peaks left out as a shift are recorded and not rebuilt. **If Yue refuses `wp2004-report-rows-rest`**, `UnidentifiedPhase`
-  owes the left-out count, and `_impurity_evidence`'s docstring a true reason.
+- The peaks left out as a shift are recorded and not rebuilt. Both went with the suggestion
+  (the fourth entry).
 - Strain's false detections on brucite are a count for that same brief. If `detected` stays, "measures the specimen, not the
   residual" is false under a wrong zero or width, and is owed a correction.
 
@@ -521,9 +578,13 @@ eight standards r2 moved by at most 0.0013, and the ratios and the narrowest wid
 simulated acridine pattern r2 went from 0.578 to 0.589. The row of
 `_GAIN_SHARE` is the one `generality-review` asked for, tier 3.
 
-**Not in it.** The branch's other commits remove the impurity suggestion and the limits of the strain verdict. They wait for Yue.
+**Not in it.** The branch's other commits remove the impurity suggestion (ruled the same day, the fourth entry) and the limits of
+the strain verdict (branch `wp2004-last-rows`).
+*2026-12-24:* this entry's commit is on `main`, in PR #2612.
 
 ### 2026-12-24 — the report's screens: a verdict that no longer follows its solver (ghostshift runner, branch `wp2004-screen-defects`)
+
+*2026-12-24:* merged in PR #2601, all but the match window below.
 
 Base: stack 7 (`3d8978820`). All standards below are development data; Windows, `[dev]`, loaded PC.
 
@@ -709,6 +770,7 @@ height over its esd in the texture arm, and of the largest intensity in the stra
 ### 2026-12-23 (part B) — twelve limits become numbers, `HIGH_CORRELATION` becomes `info` (ghostshift runner, branch `wp2004-limits-to-numbers`)
 
 On brief 3's answer ("skip it", the entry below). The branch stands on `wp2004-rulings-1223`.
+*2026-12-24:* merged in PR #2601.
 
 **What a reader sees.** `tests.reader_output` on the SRM 660c fit loses one summary line: "Fitted
 `instrument.geometry.sample_displacement` = -0.0791559 stands 67σ from 0 but is exchangeable with the held

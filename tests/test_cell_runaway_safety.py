@@ -1158,7 +1158,10 @@ def test_a_wrong_triclinic_le_bail_fit_raises_no_degenerate_cell_error(tmp_path,
         # pass.
         assert math.isfinite(float(result.statistics.rwp))
         assert float(result.statistics.rwp) > 0.0
-        findings += [d for d in result.diagnostics if d.code == "CELL_RUNAWAY"]
+        # on a phase the data cannot see the guard's message is a clause of
+        # ``PHASE_UNCONSTRAINED`` (WP-2018 Q3), here with no line left in range
+        findings += [d for d in result.diagnostics if d.code == "CELL_RUNAWAY"
+                     or d.code == "PHASE_UNCONSTRAINED" and "starting cell" in d.message]
         # fit plot for visual inspection (tests/output/, gitignored)
         from pathlib import Path
 

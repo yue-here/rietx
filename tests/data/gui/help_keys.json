@@ -76,6 +76,7 @@
   "diagnostics:DISPERSION_NEGLECTED",
   "diagnostics:DISTORTION_LATTICE_SHIFTED",
   "diagnostics:DISTORTION_READING_UNDECIDED",
+  "diagnostics:EXPORT_FIELD_NOT_WRITTEN",
   "diagnostics:EXPORT_NOT_READ_BACK",
   "diagnostics:EXPORT_SETTING_CHANGED",
   "diagnostics:EXTINCTION_CONDITIONS_PARTIAL",

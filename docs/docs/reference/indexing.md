@@ -459,7 +459,7 @@ The middle one is the classic doubled-cell false positive, which is why validati
 | `PawleyValidation.predicted_but_absent_uncancellable_in_window` | of those, the lines inside the first twenty observed lines; the caveat reads this one |
 | `PawleyValidation.n_lines_screened` | the lines the screen asked about, merged at the resolution; the share `predicted_but_absent` is of |
 | `PawleyValidation.absent_source` | `"line_screen"`, or `"fitted_background"` when no peak list was supplied |
-| `PawleyValidation.unmatched_observed` | observed peaks with no calculated reflection nearby, as the fit report's Layer 0 counts them. Compare it between candidates only: a correct cell reads anything from 0 to tens |
+| `PawleyValidation.unmatched_observed` | observed peaks with no calculated reflection nearby, each {{ LAYER0_PEAK_SIGMA }} esds above the calculated curve. The fit report's own list also asks them to stand clear of the residual beside them, so it can be shorter. Compare it between candidates only: a correct cell reads anything from 0 to tens |
 | `PawleyValidation.predicted_but_absent_two_theta`, `PawleyValidation.unmatched_observed_two_theta` | where each of those is, ° 2θ |
 | `PawleyValidation.status` | the fit's status; `"failed"` when the fit raised, which is evidence about the cell and not a crash |
 | `PawleyValidation.n_stages` | the stages the fit ran, of the validation plan's four |

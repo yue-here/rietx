@@ -1491,6 +1491,32 @@ ROWS: tuple[Row, ...] = (
         responds=("hold back a cell, width, intensity or occupancy the other "
                   "program refines from this file until the named setting is set "
                   "there, since its pattern differs from rietx's")),
+    Row("EXPORT_FIELD_NOT_WRITTEN", "code", tier=1, ambiguity=1,
+        evidence=("a record of what a write left out, at either strict "
+                  "(io/projects/export_loss.not_written, three callers): "
+                  "fullprof.from_structure when an instrument is given and its "
+                  "background is not a manual one, since the .pcr then holds two "
+                  "points at height 10 with codeword 0, which FullProf does not "
+                  "refine; gsas.from_structure for each phase whose sample "
+                  "broadening, March r, texture coefficient or extinction is away "
+                  "from its off state; both, through intensities_not_written, for "
+                  "each phase marked pawley or extracted, one note per mark, whose "
+                  "intensities the other program computes from atoms the fit did "
+                  "not use. tests/test_export_loss.py holds "
+                  "all three and their silent cases, and sorts every Phase field by "
+                  "what each writer does with it; acts on nothing (#2582, WP-1911)"),
+        grounds=("What the writer does not write, by comparison of the model with the "
+                 "file. FullProf has background forms (Nba, fullprof._BACKGROUND_LINES) "
+                 "and this writer does not translate a fitted background into them. "
+                 "GSAS keeps widths, March-Dollase and extinction with a histogram "
+                 "(HAP records, tests/data/FAP.EXP), and the file has none; it keeps a "
+                 "texture on the phase, in CRS OD records (EXPGUI's readexp.tcl "
+                 "revision 1.2, github.com/ccdc-opensource/dash at 5f72b6f6e078, "
+                 "expcli/readexp.tcl), which this writer does not write."),
+        response="warning",
+        responds=("hold back a scale, Biso, width or weight fraction the other "
+                  "program refines from this file until the suggestion is followed "
+                  "there, since its pattern differs from rietx's")),
     Row("EXPORT_NOT_READ_BACK", "code", tier=1, ambiguity=1,
         evidence=("a record of what a write did: fires only under a writer's "
                   "strict=False (io/projects/export_loss.py) where the file states a "
@@ -11094,6 +11120,40 @@ ROWS: tuple[Row, ...] = (
                  "Ruled by Mike on PR #1916."),
         approved="2026-12-04"),
     Row("rietx.report.layer0.LAYER0_MATCH_TOL_DEG", "constant", value=0.08),
+    Row("rietx.report.layer0.LAYER0_PEAK_SIGMA", "constant", tier=3, value=5.0,
+        evidence=("ours: the height came with the first report (2026-07) with no source, and no "
+                  "record of another value tried. The shape of the test is SciPy's: a peak's prominence is its "
+                  "height above the higher of the two valleys beside it "
+                  "(scipy.signal.find_peaks). Asking 5 of both, measured 2026-12-24 on "
+                  "development data against height alone: an LaB6 pattern under a background too "
+                  "stiff for it, with no foreign line, goes from 146 rows to 3; the 11-BM NAC "
+                  "Rietveld fit from 53 to 1, and its Pawley fit without CaF2 from 84 to 6, five "
+                  "of them the CaF2 lines; the eight standards of rietx compare from 186 to 36 "
+                  "together (CPD round robin corundum, zincite, fluorite and brucite, one "
+                  "laboratory; NIST SRM 660c; the GSAS-II LabData fluorapatite; 11-BM NAC and "
+                  "LaB6). Of 416 foreign lines planted in the round robin four, SRM 660c and NAC "
+                  "and listed by height, one is lost, 8 esds high on a badly fitted brucite. No "
+                  "other prominence was tried. On a simulated hump 9 esds high and 1 200 channels "
+                  "wide, height lists 194 noise maxima and both sides 6 (mean of 200 seeds). "
+                  "Fails: a weak foreign line on the shoulder of a strong misfit drops off the "
+                  "list, and so does the Cu Ka2 image of a line whose Ka1 image sits on a tick "
+                  "(examples/guides/holder.py: a 17-esd steel line at 44.65 deg, still the worst "
+                  "region). Tests: "
+                  "test_background_auto.py::test_stiff_background_reports_the_misfit_between_"
+                  "the_peaks, test_flank_lobes.py::test_noise_on_a_hump_is_no_peak"),
+        grounds=("The maintainer chose option 1, 5 esds above the residual beside the peak as well "
+                 "as above zero (2026-12-24, 'I. 1.'). It decides which residual maxima "
+                 "FitReport.unmatched lists and which of them get a region, so it moves the "
+                 "off-region numbers of the background and what Layer 1 reads, its abstention "
+                 "included. By height alone it also sets how deep an unmatched_calc dip is, and "
+                 "the valley and the drawn peak of the flank test. A dissenter exists: a refiner "
+                 "hunting a trace phase would list every maximum, which "
+                 "build_layer0(stands_clear=False) does; build_report has only min_peak_sigma=, "
+                 "which lowers both bars. Nothing records the maxima left out; the "
+                 "residual itself is on the result. The satellite search and a time-of-flight "
+                 "bank ask the height alone, and so does the indexing validation "
+                 "(stands_clear=False); those are Mike's and not ruled on here."),
+        approved="2026-12-24"),
     Row("rietx.report.layer0.TOF_REGION_GAP_CHANNELS", "constant", tier=3, value=20.0,
         evidence=("ours, inherited and untested on a bank: lines and residual peaks at most "
                   "this many channels apart share a region, and a region reaches half of it "
@@ -11117,7 +11177,6 @@ ROWS: tuple[Row, ...] = (
                  "and a comparison of 10, 20 and 40 channels, follow in their own PR. Ruled by "
                  "Mike on PR #2253."),
         approved="2026-12-23"),
-    Row("rietx.report.layer2.IMPURITY_SIGMA", "constant", value=8.0),
     Row("rietx.report.layer2.NESTED_COST_MARGIN", "constant", tier=2, value=2.0,
         evidence=("Kass & Raftery (1995) J. Am. Stat. Assoc. 90, 773: 2 ln B from 2 to 6 is "
                   "'positive' evidence, so 2 is the band's lower edge and an excess of the "
@@ -11313,7 +11372,6 @@ ROWS: tuple[Row, ...] = (
                  "moment were added in round 6 of #1725 (2026-12-22) and are not part of "
                  "that ruling."),
         approved="2026-12-10", approved_by="maintainer"),
-    Row("rietx.report.schemas.IMPURITY_SHIFT_CAP", "constant", value=0.3),
     Row("rietx.report.schemas.LEBAIL_GAP_TOL", "constant", tier=3, value=1e-3,
         evidence=("a numerical setting: the relative fall in Rwp the gap's partition may predict "
                   "it has still to come when it stops. Its use sets it: LeBailGap.ratio prints to "
@@ -11431,10 +11489,9 @@ ROWS: tuple[Row, ...] = (
                   "3 sigma is a common bar and rietx's own choice here."),
         grounds=("The maintainer weighed listing uncertain readings under a label and answered 'Stay "
                  "silent' (2026-12-23, WP-2004 brief 2, a value judgement). It sets "
-                 "BasisCoefficient.significant, and so which regions make an asymmetry suggestion, "
-                 "and which unmatched peaks a shift explains, which leave the impurity count. It "
-                 "also picks the trend templates that become a suggestion and scales their "
-                 "confidence. A dissenter exists: a statistician would report every estimate with "
+                 "BasisCoefficient.significant, and so which regions make an asymmetry suggestion. It "
+                 "also picks the trend templates that become a suggestion and scales the "
+                 "confidence of the position and width ones. A dissenter exists: a statistician would report every estimate with "
                  "its uncertainty, and the coefficients and their esds are fields either way. The "
                  "magnetic path's use of the same number is Mike's and not ruled on here."),
         approved="2026-12-23"),
@@ -11478,8 +11535,6 @@ ROWS: tuple[Row, ...] = (
                  "the ratio are on FitReport.trends. The indexing shift fit reads the same number, "
                  "which is Mike's and not ruled on here."),
         approved="2026-12-23"),
-    Row("rietx.report.schemas.SHIFT_PAIR_WINDOW_DEG", "constant", value=1.0),
-    Row("rietx.report.schemas.SHIFT_TICK_PROXIMITY_FWHM", "constant", value=1.0),
     Row("rietx.report.schemas.STRAIN_WIDTH_SIGMA", "constant", tier=3, value=3.0,
         evidence=("3 sigma, = PHASE_SUPPORT_SIGMA by test, asked of a fitted strain width: a "
                   "width that fails is not named and no ratio is quoted. Of 48 simulated patterns "
@@ -11556,8 +11611,7 @@ ROWS: tuple[Row, ...] = (
                  "silent' (2026-12-23, WP-2004 brief 2, a value judgement). A dissenter exists: a "
                  "statistician would report every estimate with its uncertainty, and so does the "
                  "record, since the withheld reading stays on FitReport.attribution. The failure "
-                 "prints the shift and the radius. It also feeds the pairing that caps an impurity "
-                 "suggestion. The magnetic path, the satellite match and a time-of-flight bank's "
+                 "prints the shift and the radius. The magnetic path, the satellite match and a time-of-flight bank's "
                  "match read the same number, and are not ruled on here."),
         approved="2026-12-23"),
     Row("rietx.report.strain._C", "constant", tier=1, value=5.729577951308232e-05,
@@ -14508,6 +14562,10 @@ ROWS: tuple[Row, ...] = (
         evidence=("arithmetic: each names the measurement or rerun that would add the missing "
                   "evidence for the reason given (counts at the disputed positions, range, a "
                   "finished screen, the cell and wavelength); picks no class")),
+    Row("EXPORT_FIELD_NOT_WRITTEN.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=("read export_loss.not_written: it passes on its caller's words, and "
+                  "each caller has its own row (rietx.io.projects.*.from_structure and "
+                  "export_loss.intensities_not_written)")),
     Row("EXTRA_PEAK_NO_INTENSITY.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("arithmetic: names dropping the component or checking its centre bounds; "
                   "picks neither")),
@@ -15328,6 +15386,30 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.crystallography.symmetry.rhombohedral_restated_diagnostic.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=('arithmetic: tells the reader to free in the target program the hexagonal '
                   'parameters they mean to refine, which the writer held (symmetry.py:205-206)')),
+    Row("rietx.io.projects.export_loss.intensities_not_written.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=("EXPORT_FIELD_NOT_WRITTEN's words for a phase whose intensities are not "
+                  "its atoms', by mark. pawley (intensities refined): check its atoms in the "
+                  "file, or fit without a structure there too (FullProf Jbt = 2, "
+                  "docs/practice.md § A structure-free phase beside a structural one; "
+                  "GSAS's Le Bail extraction, § Accidental overlaps during extraction); "
+                  "ranks neither. extracted (intensities held, scale refined for a "
+                  "weight fraction, schemas/structure.ExtractedIntensities): FullProf's "
+                  "Jbt = 3 with Irf = 2, constant relative intensities from a file and a "
+                  "refinable scale (its manual, by the first of those sections); the form that "
+                  "file expects is not checked, and rietx's table is |F|². For GSAS no "
+                  "counterpart was found, and GSAS-I was not surveyed for this (that section "
+                  "covers GSAS-II only), so it says to check the atoms and that a "
+                  "structure-free fit gives no meaningful weight fraction, since free "
+                  "intensities leave the scale undetermined")),
+    Row("rietx.io.projects.fullprof.from_structure.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=("EXPORT_FIELD_NOT_WRITTEN's words for a .pcr background: set one in "
+                  "FullProf, the user's own points or one of its polynomials (Nba, "
+                  "fullprof._BACKGROUND_LINES), since the file's two points have "
+                  "codeword 0 and are held; ranks neither and names no value")),
+    Row("rietx.io.projects.gsas.from_structure.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=("EXPORT_FIELD_NOT_WRITTEN's words for a .EXP: set the named terms in GSAS "
+                  "after the data are added, since GSAS keeps all but the texture with a "
+                  "histogram and refines a texture against one; names no value")),
     Row("rietx.refine._dedup_high_correlations.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=("arithmetic: hands on the suggestion of the strongest hit on a pair, "
                   "FLAT_DIRECTION's own (tiered on its row) or none for HIGH_CORRELATION; adds no "
@@ -15469,10 +15551,8 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.refine.MAGNETIC_TICK_PURITY",
     "rietx.refine.PAWLEY_UNRESOLVED_REL",
     "rietx.report.layer0.LAYER0_MATCH_TOL_DEG",
-    "rietx.report.layer2.IMPURITY_SIGMA",
     "rietx.report.magnetic._MAGNETIC_WIDTH_FLOOR_DEG",
     "rietx.report.satellites._FWHM_FALLBACK_DEG",
-    "rietx.report.schemas.IMPURITY_SHIFT_CAP",
     "rietx.report.schemas.MAGNETIC_WIDTH_MIN_REFLECTIONS",
     "rietx.report.schemas.MAGNETIC_WIDTH_PURITY",
     "rietx.report.schemas.MAGNETIC_WIDTH_SIGMA",
@@ -15481,8 +15561,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.report.schemas.MOMENT_SUPPORT_SIGMA",
     "rietx.report.schemas.OFF_REGION_CHI2_RED_HIGH",
     "rietx.report.schemas.OFF_REGION_DW_LOW",
-    "rietx.report.schemas.SHIFT_PAIR_WINDOW_DEG",
-    "rietx.report.schemas.SHIFT_TICK_PROXIMITY_FWHM",
     "rietx.schemas.indexing.INDEX_MIN_INDEXED_FRACTION",
     "rietx.schemas.indexing.MAX_RELATIVE_SIGMA_Q",
     "rietx.schemas.indexing.PAIR_CLUSTER_HALF_WIDTH_DEG",

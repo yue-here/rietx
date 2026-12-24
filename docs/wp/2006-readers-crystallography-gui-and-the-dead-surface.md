@@ -412,7 +412,7 @@ reading defaults.
 
 - **2026-12-24** — A CIF that carries its reflection list now opens in under a second.
   It took 6 s at 8 000 reflections, and four times as long for twice the list. No file is read
-  differently. Branch `wp2006-cif-text-speed`, with no PR of its own: it joins a batch.
+  differently. Branch `wp2006-cif-text-speed`, merged 2026-12-24 in PR #2612.
   *Done*: the five patterns take `magcif._INDENT`, `^[^\S\n]*`, which stays on its line. Two
   siblings of the same shape changed with them: `zip_collection._PDCIF_TAG` and
   `instrument_profile._TOF_TYPE_LINE`. The sweep below found one more that a real file can meet:

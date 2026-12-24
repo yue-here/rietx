@@ -6,15 +6,14 @@ says whether the observed curve rises from it into a peak the model draws with
 no resolved valley (:func:`rietx.report.layer0.on_drawn_flank`), and against
 which peak (``UnmatchedPeak.flank``).  The data do not decide such a shoulder:
 a shape misfit, an unmodelled Kα2, a lower-symmetry split and a foreign line
-all leave one.  So the row stays listed and Layer 2 names no single cause for
-it.  The drawn curve is ``y_calc`` whole, so a line of a measured blank counts
+all leave one.  So the row stays listed and names no single cause.  The drawn curve is ``y_calc`` whole, so a line of a measured blank counts
 (#1217).
 
 The cases: the unit behaviour on hand-built curves; the asymmetry lobes of
 #1106, rebuilt on the synthetic LaB₆ truth with the model's apertures at 0; an
-unmodelled second phase, whose isolated lines keep the impurity call; a
-tetragonal specimen modelled cubic, whose split lines keep the re-index
-pointer; and an under-scaled blank.
+unmodelled second phase, whose isolated lines are resolved from every drawn
+peak; a tetragonal specimen modelled cubic; an under-scaled blank; and noise
+on a broad hump, which is no peak (WP-2004).
 """
 
 import numpy as np
@@ -26,9 +25,9 @@ from rietx.report.layer0 import (
     on_drawn_flank,
     residual_peak_indices,
 )
-from rietx.report.layer2 import IMPURITY_SIGMA
 from tests.test_fitreport_layers import _plot_state, _report_for, _result_for, _truth
 
+STRONG = 8.0   # σ, well clear of the detection level
 K = 5.0   # the report's detection level, ``build_report(min_peak_sigma=)``
 
 
@@ -93,6 +92,22 @@ def test_the_pattern_edge_is_no_apex():
     assert not on_drawn_flank(y_obs, y_calc, sigma, i, min_sigma=K)
 
 
+def test_noise_on_a_hump_is_no_peak():
+    """WP-2004: a residual peak stands 5σ above the residual on both its sides.
+    Height alone, which the satellite search and a bank still ask, lists every
+    noise maximum of a hump over 5σ.  A few still pass, where noise 2-3σ up has
+    noise 2-3σ down on both sides; a line standing on the hump always does."""
+    rng = np.random.default_rng(2004)
+    x = np.arange(0.0, 40.0, 0.01)
+    hump = 9.0 * _gauss(x, 20.0, 12.0) + rng.normal(size=x.size)
+    noise = residual_peak_indices(hump, min_peak_sigma=K)
+    clear = residual_peak_indices(hump, min_peak_sigma=K, stands_clear=True)
+    assert len(noise) > 100 and len(clear) < len(noise) / 10, (len(noise), len(clear))
+    line = hump + 15.0 * _gauss(x, 17.0, 0.1)
+    found = x[residual_peak_indices(line, min_peak_sigma=K, stands_clear=True)]
+    assert np.min(np.abs(found - 17.0)) < 0.05, found
+
+
 def _window_only(result):
     """The residual peaks the 0.08° window lists, as ``(2θ, height in σ)``."""
     tt = np.asarray(result.two_theta)
@@ -124,17 +139,12 @@ def _every_row_measured(report):
             assert f.lines_as_strong is None and f.lines_with_lobe is None, f
 
 
-def _active(report, kind):
-    return [a for a in report.suggested_actions if a.kind == kind and a.active]
-
-
 def test_asymmetry_lobes_with_the_apertures_at_zero_carry_their_peak():
     """#1106's signature: the data carry axial divergence (S/L = H/L = 0.03),
     the model declares none.  The lines leave lobes on their flanks outside
     the 0.08° window (here at 116-121°, up to 11.5σ).  Before WP-1977 each
-    read as an unindexed line and bought ``add_impurity_phase``.  Now each is
-    still listed, names the drawn peak it sits unresolved on, and buys no
-    impurity call.  The real-data case, SRM 660c fitted with the apertures at
+    read as an unindexed line.  Now each is still listed and names the drawn
+    peak it sits unresolved on.  The real-data case, SRM 660c fitted with the apertures at
     0, is measured in WP-1977's handover; WP-2054 owns its test."""
     from rietx.model.forward import compile_model
     from rietx.params.vector import ParameterTable
@@ -155,7 +165,7 @@ def test_asymmetry_lobes_with_the_apertures_at_zero_carry_their_peak():
     flat.geometry.axial_sl.value = flat.geometry.axial_hl.value = 0.0
 
     result, _, _ = _result_for(structure, flat, data)
-    lobes = [t for t, s in _window_only(result) if s > IMPURITY_SIGMA]
+    lobes = [t for t, s in _window_only(result) if s > STRONG]
     assert lobes, _window_only(result)
     report = _report_for(structure, flat, data)
     _every_row_measured(report)
@@ -164,7 +174,6 @@ def test_asymmetry_lobes_with_the_apertures_at_zero_carry_their_peak():
         u = rows[round(t, 4)]
         assert u.flank.on_flank, u
         assert abs(u.two_theta - u.flank.peak_two_theta) < 0.5, u
-    assert _active(report, "add_impurity_phase") == []
     _plot_state(structure, flat, data, "wp1977_axial_lobes")
 
 
@@ -196,7 +205,6 @@ def test_a_lone_shoulder_counts_one_lobe():
     assert u.flank.on_flank, u
     assert -1.5 < u.flank.offset_fwhm < -0.5, u
     assert (u.flank.lines_with_lobe, u.flank.lines_as_strong) == (1, 3), u
-    assert _active(report, "add_impurity_phase") == []
 
 
 def _si() -> rx.Phase:
@@ -211,8 +219,8 @@ def _si() -> rx.Phase:
 def test_an_unmodelled_phase_still_reads_as_unmatched():
     """The guard on the other side: silicon in the data, LaB₆ alone in the
     model.  Every silicon line that stands clear of LaB₆ (no LaB₆ tick within
-    0.5°) and reaches the impurity level is listed, the data resolve it from
-    every drawn peak, and the impurity call is made."""
+    0.5°) and stands at 8σ or more is listed, and the data resolve it
+    from every drawn peak."""
     from rietx.model.forward import compile_model
     from rietx.params.vector import ParameterTable
 
@@ -232,7 +240,7 @@ def test_an_unmodelled_phase_still_reads_as_unmatched():
     si = np.asarray(sorted(model.phases[1].reflections.two_theta(
         (5.4309, 5.4309, 5.4309, 90.0, 90.0, 90.0), model.line_wavelengths[0])))
     clear = [p for p in si if np.isfinite(p) and np.min(np.abs(lab6 - p)) > 0.5
-             and resid[np.argmin(np.abs(tt - p))] > IMPURITY_SIGMA]
+             and resid[np.argmin(np.abs(tt - p))] > STRONG]
     assert len(clear) >= 4, clear
 
     report = _report_for(structure, ins, doped)
@@ -241,18 +249,14 @@ def test_an_unmodelled_phase_still_reads_as_unmatched():
     for p in clear:
         near = [u for u in rows if abs(u.two_theta - p) <= LAYER0_MATCH_TOL_DEG]
         assert near and not any(u.flank.on_flank for u in near), (p, near)
-    assert _active(report, "add_impurity_phase")
     _plot_state(structure, ins, doped, "wp1977_unmodelled_si")
 
 
-def test_a_lower_symmetry_split_names_the_cell():
+def test_a_lower_symmetry_split_is_listed_resolved_and_not():
     """The case WP-1977's generality review named: a tetragonal specimen
     (c/a = 1.004) modelled cubic.  Each line with an l component splits.  At
     low angle the data do not resolve the split, and the row says so; higher
-    up they do.  This fit gets a capped ``add_impurity_phase`` with
-    re-indexing first among its alternatives, from the resolved components:
-    the unresolved rows are left out of the impurity count, the resolved ones
-    are not."""
+    up they do."""
     from rietx.model.forward import compile_model
     from rietx.params.vector import ParameterTable
 
@@ -282,12 +286,10 @@ def test_a_lower_symmetry_split_names_the_cell():
     _every_row_measured(report)
     rows = _obs(report)
     assert any(u.flank.on_flank for u in rows), rows
-    assert any(not u.flank.on_flank and u.height_over_sigma > IMPURITY_SIGMA
+    assert any(not u.flank.on_flank and u.height_over_sigma > STRONG
                for u in rows), rows
     # the longer c puts every split component below its cubic line
     assert all(u.flank.offset_fwhm < 0 for u in rows if u.flank.on_flank), rows
-    impurity = _active(report, "add_impurity_phase")
-    assert impurity and impurity[0].alternatives[0] == "reindex_or_recheck_cell"
     _plot_state(structure, ins, split, "wp1977_tetragonal_split")
 
 
