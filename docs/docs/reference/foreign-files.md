@@ -204,7 +204,7 @@ A `weight_percent` is read as no value, because no rietx model is built from it,
 Run the file in TOPAS and read the output file, or write the value in place of the equation.
 
 A value resting on an edit left out, or on a parameter with several values, is still read.
-A scale or an emission line that holds no number and no equation, such as `scale Foo(3)`, is read as absent, and an occupancy as 1.
+A scale or an emission line that holds no number and no complete equation, such as `scale Foo(3)`, is read as absent, and an occupancy as 1.
 In all these cases, and for that `weight_percent` or limit, [`TOPAS_VALUE_UNSETTLED`](diagnostics-projects.md#topas_value_unsettled) names the value and the statement it came from.
 
 ## TOPAS constraints as ties

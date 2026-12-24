@@ -5259,8 +5259,7 @@ def test_a_reason_walks_each_declaration_once(tmp_path):
 
 @pytest.mark.parametrize("prm, edge", [
     ("", "= If(k > 1, 4, 5);: 0"), ("prm p = If(k > 1, 4, 5);: 0\n", "= p;"),
-    ("", "= If(k > 1, 4, 5);"), ("prm p = If(k > 1, 4, 5);\n", "= p;"),
-    ("", "Edge(3)"), ("", "= 4")])
+    ("", "= If(k > 1, 4, 5);"), ("prm p = If(k > 1, 4, 5);\n", "= p;")])
 def test_a_skipped_block_keeps_the_edge_it_states(tmp_path, prm, edge):
     """A block with no ``space_group`` is not read as a phase, so its equation
     refuses nothing. The edge is still listed: a block that states a cell is one
@@ -5275,15 +5274,14 @@ def test_a_skipped_block_keeps_the_edge_it_states(tmp_path, prm, edge):
         to_structure(model)
 
 
-@pytest.mark.parametrize("macro, keys", [
-    ("Cubic(4.15)", {"a": 4.15, "b": 4.15, "c": 4.15}),
-    ("Cubic(= If(k > 1, 4, 5);)", dict.fromkeys("abc"))])
-def test_a_skipped_block_keeps_the_cell_its_macro_states(tmp_path, macro, keys):
+@pytest.mark.parametrize("macro", ["Cubic(= If(k > 1, 4, 5);)",
+                                   "Tetragonal(4.1, @ = If(k > 1, 4, 5);: 0)"])
+def test_a_skipped_block_keeps_the_cell_its_macro_states(tmp_path, macro):
     text = ("prm k 1.7\n" + _EQ_PHASE.format(cell="a 3.9", a="", b="", ox="0", occ="1")
             + f'str\n  phase_name "Q"\n  {macro}\n')
     model = read_topas_inp(_inp(tmp_path, "skipped.inp", text))
     (block,) = model.skipped_blocks
-    assert {k: block.cell[k] for k in keys} == keys
+    assert block.cell == dict.fromkeys("abc")
     with pytest.raises(TopasInpError, match="carrying a cell"):
         to_structure(model)
 
@@ -5386,16 +5384,26 @@ def test_an_equation_with_no_end_does_not_swallow_the_file(tmp_path):
 
 @pytest.mark.parametrize("cards, where, words", [
     (dict(cell="a 3.9\n  scale Foo(3)"), "scale", "scale Foo(3)` states scale"),
+    (dict(cell="a 3.9\n  scale = 0.5"), "scale", "an equation with no `;`"),
     (dict(occ="Half(1)"), "sites.2.occ", "was read as 1.0"),
+    (dict(occ="@ Half(1)"), "sites.2.occ", "was read as 1.0"),
+    (dict(occ="k"), "sites.2.occ", "was read as 1.0"),
     (dict(cell="a 3.9\n lam ymin_on_ymax 0.001 la 1 lo Foo(3) lh 0.5"), None,
      "states lo and no number"),
     (dict(cell="a 3.9 min = If(k > 1, 3, 2); max 4"), "cell.a",
      "states a min for a")])
-def test_a_value_that_is_no_number_and_no_equation_is_said(tmp_path, cards, where, words):
+def test_a_value_in_no_form_the_reader_knows_is_said(tmp_path, cards, where, words):
     model, said = _said(tmp_path, "prm k 1.7", **cards)
     (d,) = said
     assert words in d.message
     assert d.where == ([f"phases.{model.phases[0].name}.{where}"] if where else [])
+
+
+@pytest.mark.parametrize("after", ["", "ADPs_Keep_PD", "Keep_Atom_Within_Box(2)"])
+def test_an_occupancy_left_out_is_one_without_a_word(tmp_path, after):
+    """The word after the species is the site's own macro, and no occupancy."""
+    model, said = _said(tmp_path, "", occ=after)
+    assert model.phases[0].sites[2].occupancy == 1.0 and said == []
 
 
 @pytest.mark.parametrize("line, limits", [

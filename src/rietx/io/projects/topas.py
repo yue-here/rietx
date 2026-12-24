@@ -2171,7 +2171,7 @@ _OCC_TERMINATOR = re.compile(
 
 def _site_occupancies(text: str, symbols: dict[str, float],
                       mask: str | None = None
-                      ) -> list[tuple[str, "_Read | None", str]]:
+                      ) -> list[tuple[str, "_Read | None", bool]]:
     """Every ``(species, value-read, stated)`` the ``occ`` tokens of a site
     segment state, in file order (WP-1118, findings 2 and 3).
 
@@ -2189,15 +2189,17 @@ def _site_occupancies(text: str, symbols: dict[str, float],
     is followed by a value and never by a keyword, so ``occ Ni @ q 0.5`` is read
     whole.
 
-    ``stated`` is what stands there: ``""`` where the token states no value at
-    all (``occ Al+3`` with nothing after) — the format's own 1.0 default,
-    established in round two; ``"="`` an equation; ``"?"`` anything else. An
-    equation with no value here (``occ Na+1 =mystery;``) is one the site loop
-    refuses rather than defaulting (finding 4), and a ``"?"`` with no read
-    (``occ Na+1 Half(1)``) takes the default and is said.
+    A read of ``None`` is a token with no value: ``occ Al+3`` with nothing after
+    is the format's own 1.0 default, established in round two. ``stated`` says a
+    value stands there all the same, in a form this reader cannot read: after a
+    flag or an ``=`` with no ``;``, as a declared name alone, or as a call no
+    standard macro answers to (``occ Na+1 Half(1)``). It takes the default and is
+    said. A standard macro there is the site's own (``Keep_Atom_Within_Box``). An
+    equation with no value here (``occ Na+1 =mystery;``) is a read whose value is
+    ``None``, which the site loop refuses rather than defaulting (finding 4).
     """
     mask = _masked(text) if mask is None else mask
-    out: list[tuple[str, "_Read | None", str]] = []
+    out: list[tuple[str, "_Read | None", bool]] = []
     for m in re.finditer(r"\bocc\b", mask):
         if not (species := re.match(r"\s*(\S+)", text[m.end():])):
             continue
@@ -2205,9 +2207,10 @@ def _site_occupancies(text: str, symbols: dict[str, float],
         end = (None if re.match(r"\s*[@!]", text[start:])
                else _OCC_TERMINATOR.search(mask, start))
         rest = text[start:end.start() if end else len(text)]
-        out.append((species.group(1), _read_tail(rest, symbols),
-                    "=" if _OPENS_EQUATION.match(rest)
-                    else "?" if rest.split("\n")[0].strip() else ""))
+        what = re.match(rf"[ \t]*(?:([@!=])|({_NAME})[ \t]*(\()?)", rest)
+        out.append((species.group(1), _read_tail(rest, symbols), bool(what and (
+            what[1] or (what[2] not in _coverage.MACROS | _coverage.MODEL_FREE_MACROS
+                        if what[3] else what[2] in symbols)))))
     return out
 
 
@@ -3407,18 +3410,11 @@ def _stated_text(keyword: str, value: str, text: str, mask: str):
                  if (m := re.compile(rf"\s+{value}").match(text, k.end()))), None)
 
 
-def _states_equation(text: str, mask: str, keyword: str) -> bool:
-    """Whether a ``keyword`` of ``text`` is followed by an equation, read or not
-    (one with no ``;`` does not). The keyword is looked for in ``mask``."""
-    return any(_OPENS_EQUATION.match(text, m.end())
-               for m in re.finditer(rf"\b{keyword}\b", mask))
-
-
 def _no_value(keyword: str, line: str, read_as: str) -> str:
     """What ``TOPAS_VALUE_UNSETTLED`` says of a ``keyword`` that states no number
-    and no equation."""
-    return (f"`{line}` states {keyword} and no number this reader can find, such "
-            f"as a macro it does not expand or a name with no value, so "
+    and no complete equation."""
+    return (f"`{line}` states {keyword} and no number this reader can find, as "
+            f"with a macro it does not expand or an equation with no `;`, so "
             f"{keyword} was read as {read_as}")
 
 
@@ -3460,13 +3456,12 @@ def _emission_lines(active: str, masked: str,
         first = lo.start() if lo else len(segment)
         area = _read_tail(segment[len("la"):first], symbols)
         wavelength = _read_tail(segment[lo.end():], symbols) if lo else None
-        for keyword, read, at, stop in (
-                ("la", area, len("la"), first),
-                *([("lo", wavelength, lo.end(), len(segment))] if lo else [])):
+        for keyword, read, at in (
+                ("la", area, 0), *([("lo", wavelength, lo.start())] if lo else [])):
             if read is not None and read.value is not None:
                 continue
             line = _line_at(active, start + at)
-            if read is not None or _OPENS_EQUATION.match(segment, at, stop):
+            if read is not None:
                 refuse(keyword, read, line)
             say(_no_value(keyword, line, "absent"))
         lines.append(TopasEmissionLine(
@@ -3669,9 +3664,6 @@ def _outside_equations(text: str) -> str:
     return masked
 
 
-#: The start of a value that is an equation.
-_OPENS_EQUATION = re.compile(rf"\s*{_FLAG}?(?:{_NAME}\s*)?{_FLAG}?=")
-
 #: One attribute of the value before it, with the write-back tick and ``_esd``
 #: that may stand between. ``min`` and ``max`` are the two read.
 _ATTRIBUTE = re.compile(
@@ -3837,23 +3829,23 @@ def _cell_reads(chunk: str, mask: str, symbols: dict[str, float]
                 ) -> dict[str, float | None]:
     """``{key: value}`` for the cell keys ``chunk`` states, raising nothing, for
     recording what a :class:`SkippedBlock` carried. ``mask`` is the chunk's cell
-    mask. A key stated with no value this reader can give is kept as None: a
+    mask. A key whose equation this reader cannot evaluate is kept as None: a
     block that states a cell is one :func:`to_structure` refuses to drop, and
-    that does not turn on whether the cell read."""
+    that does not turn on whether the equation read (Yue, 2026-12-24). So is
+    every edge of a cell macro that holds such an equation."""
     out: dict[str, float | None] = {}
     for key in _CELL_KEYS:
-        if re.search(rf"\b{key}\b", mask):
-            read = _read(key, chunk, symbols, out, mask=mask)
-            out[key] = read.value if read else None
+        if (read := _read(key, chunk, symbols, out, mask=mask)) is not None:
+            out[key] = read.value
     if "a" not in out:
-        if macro := _cell_macro(chunk, symbols):
-            out.update(macro[0])
-        elif stated := next((n for n in (*_CELL_MACROS, *_UNDEFINED_CELL_MACROS)
-                             if re.search(rf"\b{n}_?\(", _outside_equations(chunk))),
-                            None):
-            keys = (_CELL_MACROS[stated].slots if stated in _CELL_MACROS
-                    else (_CELL_KEYS,))
-            out.update({k: None for slot in keys for k in slot if k not in out})
+        located = _outside_equations(chunk)
+        for name, macro in _CELL_MACROS.items():
+            if m := re.search(rf"\b{name}_?\(([^)]*)\)", located):
+                reads = [_read_tail(chunk[m.start(1) + eq.start():m.end(1)], symbols)
+                         for eq in re.finditer("=", m[1])]
+                if any(read and read.value is None for read in reads):
+                    out.update({k: None for slot in macro.slots for k in slot
+                                if k not in out})
     return out
 
 
@@ -3899,7 +3891,7 @@ def read_topas_inp(path: str | Path, *,
     the file gives several values, appends one ``TOPAS_VALUE_UNSETTLED`` quoting
     the statement. So does a ``weight_percent`` or a cell limit whose equation
     this reader cannot evaluate, and a scale, occupancy or emission line that
-    holds neither a number nor an equation; each is read as absent. All of this
+    holds neither a number nor a complete equation; each is read as absent. All of this
     happens whether or not a list is passed — the model is the same — so
     ``diagnostics`` makes it *visible*, it does not change what is built.
 
@@ -4326,8 +4318,7 @@ def read_topas_inp(path: str | Path, *,
                     f"a different fact about the file. Write the a/b/c/al/be/ga "
                     f"lines out instead.{why(stopped)}")
         read = _read("scale", chunk, symbols, mask=mchunk)
-        if (read is None or read.value is None) and _states_equation(
-                chunk, mchunk, "scale"):
+        if read is not None and read.value is None:
             # A stated scale that does not resolve refuses, as a stated `beq`
             # or `a` does: arriving None, it was seeded 1e-4 at build, and a
             # phase's scale is its weight fraction's numerator.
@@ -4355,8 +4346,7 @@ def read_topas_inp(path: str | Path, *,
                 f"`{_line_stating(chunk, mchunk, 'weight_percent', read)}` states "
                 f"a weight_percent that was read as no value, because this reader "
                 f"cannot evaluate "
-                + ("the equation" if read or _states_equation(
-                    chunk, mchunk, "weight_percent") else "what stands there")
+                + ("the equation" if read else "what stands there")
                 + (" and the 0 after it asks TOPAS to write the value there"
                    if _rests_on_request(read, symbols) else ""),))
             symbols.said.update(dict.fromkeys(read.doubt))
@@ -4500,7 +4490,7 @@ def read_topas_inp(path: str | Path, *,
                 # A stated occupancy the reader cannot resolve refuses too — the
                 # 1.0 default is for an occupancy the file *omits*, not for one it
                 # states and this reader could not read (finding 4).
-                if occ_stated == "=" and (occ_read is None or occ_read.value is None):
+                if occ_read is not None and occ_read.value is None:
                     raise TopasInpError(
                         f"{path}: {phase.name}: cannot read occ for species "
                         f"{species!r} from site line: {text.strip()!r} — the "
