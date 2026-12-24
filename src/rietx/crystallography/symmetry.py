@@ -1171,6 +1171,20 @@ class SiteOrbit:
     stabilizer_ops: np.ndarray
 
 
+def _refuse_no_position(x: np.ndarray, tol: float) -> None:
+    """Refuse a site position that is not finite, or a ``tol`` that is no tolerance.
+
+    A NaN image matches nothing, itself included, so step 4 of
+    :func:`site_orbit` would never end on one (#2603).  A ``tol`` below 0 or
+    NaN admits not even the identity, whose empty average is that same NaN.
+    """
+    if not np.isfinite(x).all():
+        raise ValueError(f"xyz {tuple(float(v) for v in x)} is not finite; a site "
+                         "position is three finite fractional coordinates")
+    if not tol >= 0.0:
+        raise ValueError(f"tol {tol!r} must be 0 or more")
+
+
 def _snapped_stabilizer(all_rot: np.ndarray, all_tran: np.ndarray, x: np.ndarray,
                         tol: float) -> tuple[np.ndarray, float, list[int]]:
     """Steps 1-3 of :func:`site_orbit`: the snapped position, its shift and its stabiliser.
@@ -1178,7 +1192,12 @@ def _snapped_stabilizer(all_rot: np.ndarray, all_tran: np.ndarray, x: np.ndarray
     Split out so a caller that needs only *which operations fix a site*
     (``twins.numbering_moves``, asking whether two coordinates have the same
     site symmetry) does not pay for step 4's walk over the whole group.
+
+    Every reader of a site comes through here, so a position that is not
+    finite is refused here (:func:`_refuse_no_position`).
     """
+    _refuse_no_position(x, tol)
+
     def fixing(p: np.ndarray, bound: float) -> list[int]:
         d = all_rot @ p + all_tran - p
         d -= np.round(d)
@@ -1288,7 +1307,8 @@ def site_orbit(sg: gemmi.SpaceGroup, xyz: np.ndarray, *,
     atoms in a cell that holds 315 — 3.8 % carried silently into ZMV and every
     ``weight_percent``, while the fit converged.
 
-    Raises ``ValueError`` prefixed ``ORBIT_NOT_A_MULTIPLICITY`` when the count
+    Raises ``ValueError`` for a position that is not finite or a ``tol`` that
+    is not a tolerance, and one prefixed ``ORBIT_NOT_A_MULTIPLICITY`` when the count
     is not |G| / |stabiliser|.  Steps 3 and 4 make that unreachable — they
     measure one point's own stabiliser and one point's own orbit — which is
     exactly why the guard is kept: it is the invariant, and an invariant nobody
@@ -1458,6 +1478,7 @@ def site_twin_merge(sg, cell, xyz, *, tol: float = SITE_TOL,
     if search <= tol:
         return None
     x = np.asarray(xyz, dtype=np.float64).reshape(3)
+    _refuse_no_position(x, tol)     # the screen below would answer "no twin"
     _, all_rot, all_tran = _group_arrays(group_key(sg))
     # the cheap screen: an operation within ``search`` of fixing x that
     # ``tol`` does not admit is the only way a looser orbit can be smaller

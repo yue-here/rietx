@@ -213,7 +213,7 @@ Tier: 1 and 3 add no number. 2 compares with half of
       special position as on a general one (#2603, folded 2026-12-24). A template
       already centred to its typed rounding keeps that rounding, so the bound
       `RIGID_BODY_INVARIANCE_TOL` gives a three-decimal template still holds.
-- [ ] A position that is not finite is refused at the call (#2603, folded
+- [x] A position that is not finite is refused at the call (#2603, folded
       2026-12-24), in `site_orbit` and by name in the body builders.
 
 ## Acceptance
