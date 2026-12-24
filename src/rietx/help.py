@@ -433,8 +433,8 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
         description=(
             "The a of the Suortti (1972) surface-roughness correction, R = [a + (1 − "
             "a)·exp(−b/sinθ)] / [a + (1 − a)·exp(−b)]. It is the fraction of intensity "
-            "that survives even at grazing incidence, so 1 − a bounds how deep the "
-            "low-angle depression can go. Refine it only together with `b`. At b = 0 "
+            "that survives even at grazing incidence, so 1 − a bounds how large the "
+            "low-angle decrease can be. Refine it only together with `b`. At b = 0 "
             "the correction is the identity whatever a is."
         ),
         unit=None, default="0.5",
@@ -448,11 +448,11 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
         title="Suortti roughness: layer depth",
         description=(
             "The dimensionless optical depth of the depleted surface layer in the "
-            "Suortti (1972) correction. It sets the angle at which the depression "
-            "falls. The depth of the depression comes from `a`. The correction is the "
-            "identity at b = 0 and again at large b, so two values of b can reproduce "
-            "the same depression. `RefinementResult.roughness_depression` therefore reads "
-            "the modelled depression and not b itself. A stage that frees b starts it at "
+            "Suortti (1972) correction. It sets the angles at which the "
+            "intensity decreases. The size of the decrease comes from `a`. The correction "
+            "is the identity at b = 0 and again at large b, so two values of b can reproduce "
+            "the same decrease. `RefinementResult.roughness_intensity_decrease` therefore reads "
+            "the modelled decrease and not b itself. A stage that frees b starts it at "
             "0.3, near where the data can see it, because b = 0 is the identity."
         ),
         unit=None, default="0.0",
@@ -5678,7 +5678,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "The Suortti roughness correction is exactly off at b = 0 and at a = 1, and "
             "the fit stopped at one of them. The correction then changes no intensity, "
             "but the esds of the scale and Biso depend on which of the two it stopped "
-            "at. Drop the roughness terms. `RefinementResult.roughness_depression` gives "
+            "at. Drop the roughness terms. `RefinementResult.roughness_intensity_decrease` gives "
             "the size of a correction that is not off."
         ),
     ),
@@ -7402,7 +7402,7 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "`patterns[h].air_scatter_chi2_share`."
         ),
     ),
-    "RefinementResult.roughness_depression": HelpEntry(
+    "RefinementResult.roughness_intensity_decrease": HelpEntry(
         title="Largest surface-roughness correction",
         description=(
             "The largest fraction of intensity the surface-roughness correction removes "
@@ -7411,7 +7411,7 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "than that, so `a`, `b` or τ is then no roughness to quote. It reads near "
             "zero where the pattern starts above the angles where roughness acts. "
             "`None` where the geometry declares no roughness. A joint fit has one per pattern, on "
-            "`patterns[h].roughness_depression`."
+            "`patterns[h].roughness_intensity_decrease`."
         ),
     ),
     "RefinementResult.low_angle_residual": HelpEntry(
@@ -8131,7 +8131,7 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "result. `None` where that question does not apply."
         ),
     ),
-    "SeriesEntry.roughness_depression": HelpEntry(
+    "SeriesEntry.roughness_intensity_decrease": HelpEntry(
         title="Largest surface-roughness correction",
         description=(
             "The largest fraction of intensity the surface-roughness correction removes "

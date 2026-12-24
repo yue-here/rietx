@@ -205,7 +205,7 @@ from .refine import (
     _restrained_scale_phases,
     _restraint_pairs_stale_diagnostics,
     _rigid_body_unsupported,
-    _roughness_depression,
+    _roughness_intensity_decrease,
     _roughness_regime_diagnostics,
     _scale_b_ridge_diagnostics,
     _scales_read_at_the_data,
@@ -4030,7 +4030,7 @@ class JointRefinement:
                 qpa=qpa, absorption=absorption,
                 air_scatter_chi2_share=_air_scatter_chi2_share(
                     model, values, y_calc, stats),
-                roughness_depression=_roughness_depression(model, values),
+                roughness_intensity_decrease=_roughness_intensity_decrease(model, values),
                 low_angle_residual=_low_angle_residual(
                     model, values, y_calc, stats, ticks, tick_support),
                 # per pattern, like the QPA and the absorption record above:

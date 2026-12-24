@@ -270,7 +270,7 @@ def test_an_entry_carries_the_records_a_removed_warning_left(thermal_patterns):
                        plan="mccusker_structural")
     entry = _entry_from_result(0, "one", None, result)
     for name in ("restraints", "absorption", "microstructure",
-                 "air_scatter_chi2_share", "roughness_depression",
+                 "air_scatter_chi2_share", "roughness_intensity_decrease",
                  "low_angle_residual"):
         assert getattr(entry, name) == getattr(result, name), name
     assert entry.restraints is not result.restraints
