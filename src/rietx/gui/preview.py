@@ -117,11 +117,11 @@ _CACHE_LOCK = threading.Lock()
 
 def _cut(refinement) -> tuple[float, float | None]:
     """The window area fraction and window slack the last fit's last stage
-    ran at: ``Refinement._peak_cut``, the reading ``predict`` on a grid
+    ran at: ``Refinement._answer_compile``, the reading ``predict`` on a grid
     shares (WP-2235). A head with no stage above it takes
     ``WINDOW_AREA_TOL``, the cut a default fit will use, and the default
     slack."""
-    cut = refinement._peak_cut()
+    cut = refinement._answer_compile()
     return (cut.get("window_area_tol", WINDOW_AREA_TOL),
             cut.get("window_slack_deg"))
 

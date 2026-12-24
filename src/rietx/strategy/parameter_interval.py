@@ -90,7 +90,7 @@ from ..schemas.interval import (
     ParameterIntervalPoint,
 )
 from .fraction_profile import data_chi2, head_restored
-from .staged import BOUND_HIT_ESD_FRAC, Stage
+from .staged import BOUND_HIT_ESD_FRAC
 
 #: A moment's two angle DOFs (polar, azimuth): the paths whose interval walk
 #: stops at half a turn (:data:`~rietx.schemas.interval.IntervalStop`'s
@@ -372,15 +372,12 @@ def _walk(refinement, data, path: str, start: float, sign: int, limit: float,
             spent += 1
             runs += 1
             try:
-                # under the plan settings the caller's fit ran with
-                # (``Refinement._plan_settings``, WP-2002 B1), but stopped on
-                # the solver's 1e-9 rather than the shift test (WP-2317): the
-                # settle test reads χ² to a hundredth of the threshold, finer
-                # than a stop at a tenth of each esd promises
-                r = trial.run_stage(data, Stage(f"interval:{path}", []),
-                                    telemetry=False, cancel=cancel,
-                                    **{**trial._plan_settings,
-                                       "shift_over_esd_tol": None})
+                # under the settings the caller's fit ended on, but stopped
+                # on the solver's 1e-9 rather than the shift test (WP-2317):
+                # the settle test reads χ² to a hundredth of the threshold,
+                # finer than a stop at a tenth of each esd promises
+                r = trial._run_refit(data, f"interval:{path}",
+                                     to_minimum=True, cancel=cancel)
             except (RefinementCancelled, ProjectInUseError):
                 raise                 # the caller's stop, not this point's
             except Exception as exc:  # an unmeasurable point ends the side

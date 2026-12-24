@@ -276,6 +276,7 @@ from .strategy.staged import (
     measure_screens,
     plan_from_flags,
     refit_later,
+    refit_stage,
     resolve_plan,
 )
 
@@ -3635,15 +3636,16 @@ def _snapshot_sinks(*candidates) -> list:
 
 
 def _compile_cut(model: CompiledModel) -> dict[str, float]:
-    """``model``'s peak cut as ``compile_model`` keywords: the area fraction
-    its windows drop and their slack, as the compile resolved them.  A
-    time-of-flight bank has no such cut (its windows are sized per side by the
-    compiler, in every stage), so it records none and a grid compiles at the
-    bank's own defaults."""
+    """``model``'s peak cut and restraint weight as ``compile_model`` keywords:
+    the area fraction its windows drop and their slack, as the compile resolved
+    them, and c_w.  A time-of-flight bank has no such cut (its windows are
+    sized per side by the compiler, in every stage), so it records the weight
+    alone and a grid compiles at the bank's own defaults."""
+    weight = {"restraint_weight_scale": model.restraint_weight_scale}
     if _is_tof(model):
-        return {}
+        return weight
     return {"window_area_tol": model.window_area_tol,
-            "window_slack_deg": model.window_slack_deg}
+            "window_slack_deg": model.window_slack_deg, **weight}
 
 
 #: whether ``Refinement.__init__`` judges the magnetic groups of what it is given
@@ -3887,8 +3889,9 @@ class Refinement:
         #: event carries as ``stage_report_seconds`` (WP-1335)
         self._stage_report_seconds = 0.0
         self._model: CompiledModel | None = None
-        #: the peak cut the last answer was measured at, as ``compile_model``
-        #: keywords, for :meth:`_peak_cut` on a tree with no history (WP-2235).
+        #: the peak cut and c_w the last answer was measured at, as
+        #: ``compile_model`` keywords, for :meth:`_answer_compile` on a tree
+        #: with no history (WP-2235).
         #: Set beside ``result_`` and, unlike it, kept through an edit: the
         #: object has still fitted.  Never carried into a trial.
         self._fit_cut: dict[str, float] = {}
@@ -3953,6 +3956,15 @@ class Refinement:
             "phase_support_sigma": PHASE_SUPPORT_SIGMA,
             "window_area_tol": None,
             "shift_over_esd_tol": SHIFT_OVER_ESD_TOL}
+        #: the stage the last ``fit`` or ``run_stage`` ended on, a plan's
+        #: closing stage included.  What a plan setting cannot say is on the
+        #: stage alone: its window slack, its c_w, its ``ftol``.  Set and
+        #: carried beside ``_plan_settings``, and read with it by
+        #: :meth:`_run_refit`.  ``None`` before any fit.
+        self._answer_stage: Stage | None = None
+        #: ``(y_obs, σ)`` of the fit a trial is read against
+        #: (:meth:`_weigh_as_fitted`).  ``None`` on every tree a caller holds.
+        self._answer_sigma: tuple[np.ndarray, np.ndarray] | None = None
 
         # history state
         self.history: RefinementTree | None = None
@@ -4134,15 +4146,18 @@ class Refinement:
             return None
         return parent / LIVE_DIR
 
-    def _peak_cut(self) -> dict[str, float]:
-        """The peak cut of the fit that produced the working state, as
-        ``compile_model`` keywords; empty where nothing has fitted (WP-2235).
+    def _answer_compile(self) -> dict[str, float]:
+        """The peak cut and restraint weight of the fit that produced the
+        working state, as ``compile_model`` keywords; empty where nothing has
+        fitted (WP-2235).
 
         With a history it is the nearest stage node at or above the head,
         through :func:`recorded_window_tol` as ``refine.replay`` reads a stage
         node's, so an edit, a checkout and a reopened project all read it.
         Without one it is the last answer's compile, kept through an edit.
-        ``predict`` on a grid and the GUI preview both read it here.
+        Everything that compiles after a fit and solves nothing reads it here:
+        ``predict`` on a grid, :meth:`suggest`'s probe, the split-site test
+        and the GUI preview.  A refit reads :meth:`_run_refit`'s settings.
         """
         tree, head = self.history, self._head_id
         if tree is None or head is None:
@@ -4150,7 +4165,9 @@ class Refinement:
         for node in reversed(tree.lineage(head)):
             if node.action.kind == "stage":
                 cut = {"window_area_tol": recorded_window_tol(
-                    node.action.window_area_tol)}
+                           node.action.window_area_tol),
+                       "restraint_weight_scale":
+                           node.action.restraint_weight_scale}
                 if node.action.window_slack_deg is not None:
                     cut["window_slack_deg"] = node.action.window_slack_deg
                 return cut
@@ -4643,9 +4660,51 @@ class Refinement:
             self._carry_into(ref)
         ref._auto_intervals = False
         ref._auto_support = False
+        ref._answer_sigma = (self._answer_sigma if self._model is None else
+                             (self._model.y_obs, self._model.sigma))
         ref._statistics_only = statistics_only
         ref._fit_holds_only = fit_holds_only
         return ref
+
+    def _run_refit(self, data: PatternData, name: str,
+                   turn_on: Iterable[str] = (), *, to_minimum: bool = False,
+                   cancel=None, **own) -> RefinementResult:
+        """One stage on this trial, run as the stage the fit ended on ran.
+
+        For a tree :meth:`_trial` built.  Every refit whose χ² is read against
+        the fit's goes through here, so the two are measured alike: on the
+        same windows (area fraction and slack), under the same restraint
+        weight, hold threshold and correlation guard, at the same σ
+        (:meth:`_weigh_as_fitted`), over the range and the orbit split the
+        trial carries.  The plan's settings are ``_plan_settings`` (WP-2002
+        B1), the stage's are ``_answer_stage`` through
+        :func:`~rietx.strategy.staged.refit_stage`, which ``own`` reaches
+        (#2607).
+
+        ``to_minimum`` stops the solve on the solver's 1e-9 in place of the
+        fit's own stop.  ``telemetry=False``: the package discards the result,
+        and a recorder would write a run directory per refit (WP-1403).
+        """
+        settings = dict(self._plan_settings)
+        if to_minimum:
+            settings["shift_over_esd_tol"] = None
+        return self.run_stage(
+            data, refit_stage(self._answer_stage, name, turn_on,
+                              to_minimum=to_minimum, **own),
+            cancel=cancel, telemetry=False, **settings)
+
+    @staticmethod
+    def _weigh_as_fitted(model: AnyCompiledModel,
+                         fitted: tuple[np.ndarray, np.ndarray] | None) -> None:
+        """Give ``model`` the σ of the fit it is read against, ``fitted``'s.
+
+        A measured background with its own counting error widens σ at the scale
+        a compile starts from (WP-1309), so a compile at the answer would weigh
+        the channels differently from the fit that moved the scale there.
+        Only where both read the same observations.
+        """
+        if fitted is not None and np.array_equal(fitted[0], model.y_obs):
+            model.sigma = fitted[1]
 
     def _pin(self, paths: Iterable[str]) -> None:
         """Hold each of ``paths`` fixed on this trial, and nothing beside it.
@@ -4700,6 +4759,7 @@ class Refinement:
         # and the settings the last fit ran under, so a trial's refits hold
         # an absent phase by the caller's rule (WP-2002, B1)
         ref._plan_settings = dict(self._plan_settings)
+        ref._answer_stage = self._answer_stage
         # and the orbit split of the call in flight, if any (WP-2052): a trial
         # made inside a fit (a profile-interval refit, a stage report's
         # verification) refits at the multiplicity the answer it is measured
@@ -6788,14 +6848,20 @@ class Refinement:
         structure = self.structure.model_copy(deep=True)
         instrument = self.instrument.model_copy(deep=True)
         table.apply_to_models(structure, instrument)
-        # at the windows the last answer was measured on: a closing
+        # at the windows and c_w the last answer was measured on: a closing
         # stage's (WP-2002), or the 2 % truncation reads as a gain on
         # every width and background candidate at a converged fit
+        cut = self._answer_compile()
         model = _compile_for(structure, instrument, data, mode=mode,
                              limits=limits,
                              moving_paths=set(table.moving_paths),
+                             restraint_weight_scale=cut.get(
+                                 "restraint_weight_scale", 1.0),
+                             window_slack=cut.get("window_slack_deg"),
                              window_area_tol=recorded_window_tol(
-                                 self._plan_settings["window_area_tol"]))
+                                 cut.get("window_area_tol")))
+        if self._model is not None:
+            self._weigh_as_fitted(model, (self._model.y_obs, self._model.sigma))
         # a "centroid" phase's origin rows, or the probe's covariance
         # reads the floating origin as a flat direction (WP-1912)
         model.origin = compile_origin(model, table)
@@ -7690,6 +7756,7 @@ class Refinement:
                 # on a stage whose answer a later one refits (_run_stage); a bank's
                 # windows have no such slack, _compile_for dropping it there
                 movement_slack=movement_slack)
+            self._weigh_as_fitted(new_model, self._answer_sigma)
             table.push_moment_frames(new_model)
             outside = ([b.removesuffix(".microstrain")
                         for b in strain_cone_outside(new_model, table, table.x0())]
@@ -9066,6 +9133,7 @@ class Refinement:
                 # the test the answer stage ran, not the plan's field: a last
                 # stage declaring its own ftol ran none (WP-2317 R6)
                 "shift_over_esd_tol": plan.stage_shift_tols()[-1]}
+            self._answer_stage = plan.run_stages()[-1]
             _apply_esds(table, self.result_.parameters, self.structure,
                         self.instrument)
             self._answer_covariance = (self.result_, table, outcome.theta,
@@ -9872,6 +9940,7 @@ class Refinement:
                                    "phase_support_sigma": phase_support_sigma,
                                    "window_area_tol": window_area_tol,
                                    "shift_over_esd_tol": shift_over_esd_tol}
+            self._answer_stage = stage
             _apply_esds(table, rows, self.structure, self.instrument)
             if self._statistics_only:
                 return _ProfileRefit(
@@ -10131,7 +10200,7 @@ class Refinement:
         # ruling A); before any fit, compile_model's default
         # (_compile_for spells the slack axis-neutrally: degrees on a 2θ scan,
         # microseconds on a bank, as a stage's own compile passes it)
-        cut = self._peak_cut()
+        cut = self._answer_compile()
         if "window_slack_deg" in cut:
             cut["window_slack"] = cut.pop("window_slack_deg")
         model = _compile_for(self.structure, self.instrument, grid,
