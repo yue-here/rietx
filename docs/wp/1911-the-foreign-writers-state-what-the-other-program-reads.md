@@ -756,7 +756,7 @@ land alone before the transform exists.
     the manual's advice to change `Nba` alone would break a positional file. Both are corrected, and
     the judge then passed the split row. An independent code review of the same commit found no bug.
   - Tests (Windows 11, Python 3.12, `[dev]`), targeted files only, no fast or full selection, on
-    main c3626286e: 1425 passed, 1 skipped, 3 xfailed over 20 files (the FullProf and GSAS writers
+    main 2b8bb31a3: 1438 passed, 1 skipped, 3 xfailed over 20 files (the FullProf and GSAS writers
     and their readers, the GUI file menu, the audit table, help, skill and manual). The slow
     rows of those files were not run. 174 writes over every field of `Phase` match 7f019b824 byte
     for byte. `tests.reader_output` exits 0; it runs no writer. Ruff clean, Vale 0 errors.
