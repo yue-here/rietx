@@ -925,12 +925,12 @@ VARIANTS: tuple[Variant, ...] = (
     Variant("roughness_suortti", "+ surface roughness (Suortti)",
             "Low-angle intensity depression, Suortti (1972). Bounded ≤ 1 "
             "everywhere. Note b is bimodal — both b → 0 and b → ∞ are the "
-            "identity — so read ROUGHNESS_UNCONSTRAINED, not the value of b.",
+            "identity — so read result.roughness_depression, not the value of b.",
             _with_roughness_suortti, geometries=("bragg_brentano",)),
     Variant("roughness_pitschke", "+ surface roughness (Pitschke)",
             "The same aberration, Pitschke et al. (1993). Empirical below "
-            "sinθ = 2τ and *amplifying* below sinθ = τ, which is what "
-            "ROUGHNESS_OUTSIDE_REGIME reports.",
+            "sinθ = 2τ (ROUGHNESS_PAST_TURNOVER) and *amplifying* below "
+            "sinθ = τ (ROUGHNESS_OUTSIDE_REGIME).",
             _with_roughness_pitschke, geometries=("bragg_brentano",)),
     Variant("extinction", "+ primary extinction",
             "Sabine polycrystalline blend on the strongest low-angle reflections. "

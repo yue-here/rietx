@@ -245,6 +245,36 @@ def test_phase_agreement_carries_the_underlying_results_values(thermal_patterns)
                zip(entry.phase_agreement, result.phase_agreement, strict=True))
 
 
+def test_an_entry_carries_the_records_a_removed_warning_left(thermal_patterns):
+    """Until WP-2005's second part a strained restraint in a series showed
+    nowhere on what ``refine_sequential`` returns: RESTRAINT_TENSION had gone
+    and the entry had no ``restraints``."""
+    structure, ins = _start_models()
+    structure.phases[0].restraints = [rx.ValueRestraint(
+        path="phases.0.atoms.0.biso", target=3.0, sigma=0.01)]
+    ins.geometry.capillary_radius_mm = 0.15
+    series = rx.refine_sequential(thermal_patterns[:2], structure, ins,
+                                  plan="mccusker_structural")
+    for entry in series.entries:
+        (row,) = entry.restraints.rows
+        assert abs(row.deviation_over_sigma) > 3.0
+        assert row.computed == pytest.approx(
+            next(p.value for p in entry.parameters
+                 if p.path == "phases.0.atoms.0.biso"))
+        assert entry.absorption is not None and entry.microstructure
+    again = type(series).model_validate_json(series.model_dump_json())
+    assert again.entries[1].restraints == series.entries[1].restraints
+
+    # the same numbers as the result's own, in a deep copy
+    result = rx.refine(thermal_patterns[0], structure, ins,
+                       plan="mccusker_structural")
+    entry = _entry_from_result(0, "one", None, result)
+    for name in ("restraints", "absorption", "microstructure",
+                 "air_scatter_chi2_share", "roughness_depression"):
+        assert getattr(entry, name) == getattr(result, name), name
+    assert entry.restraints is not result.restraints
+
+
 def test_a_lebail_entry_carries_no_agreement(thermal_patterns):
     """Empty outside Rietveld, for the reason it is empty on the result there:
     in Le Bail the partition *is* the fit, so I(obs) would be compared with

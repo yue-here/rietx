@@ -287,6 +287,8 @@ ARMS = [
                  id="dispersion-on"),
     pytest.param("NEUTRON_RESONANT_ABSORBER", lambda: _rock_salt("Gd"), _xray,
                  [0, 1], id="resonant-Gd"),
+    pytest.param("NEUTRON_STRONG_ABSORBER", lambda: _rock_salt("Gd"), _xray,
+                 [0, 1], id="strong-Gd"),
     pytest.param("NEUTRON_RESONANT_ABSORBER", corundum, _xray, [0, 0],
                  id="resonant-none"),
     pytest.param("SPECIES_FALLBACK_NEUTRAL", _as3plus_corundum, _xray, [1, 0],

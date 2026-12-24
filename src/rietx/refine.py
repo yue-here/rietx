@@ -13851,6 +13851,7 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
         texture=_phase_texture(model, values, structure),
         data_support=support,
         air_scatter_chi2_share=_air_scatter_chi2_share(model, values, y_calc, stats),
+        roughness_depression=_roughness_depression(model, values),
         absorption=absorption, identifiability=identifiability,
         instrument_at_defaults=_instrument_at_defaults(model, table),
         # Declared, not measured, so it is written here rather than behind the
@@ -14435,13 +14436,11 @@ def _dispersion_diagnostics(structure: Structure,
     )]
 
 
-#: A resonant absorber whose *element* absorbs at least this much is reported
-#: as a warning rather than as info.  1000 barn separates the four classic
-#: black absorbers on this table -- Cd 2520, Eu 4530, Sm 5922, Gd 49700 -- from
-#: Yb, whose element absorbs 34.80 and whose resonance lives in one minority
-#: isotope (``168Yb``, 2230).  The split is about how much of the beam the
-#: specimen eats, which is a different question from whether b is complex, and
-#: both are worth saying.
+#: Which resonant absorbers ``NEUTRON_STRONG_ABSORBER`` names: 1000 barn sits in
+#: the gap this table has between the four classic black absorbers (Cd 2520,
+#: Eu 4530, Sm 5922, Gd 49700) and Yb, whose element absorbs 34.80 and whose
+#: resonance lives in one minority isotope (``168Yb``, 2230).  Any line inside
+#: the gap names the same four (``tests/test_neutron_cw.py``).
 RESONANT_ABSORBER_SEVERE_BARN = 1000.0
 
 
@@ -14472,6 +14471,7 @@ def _resonant_absorber_diagnostics(structure: Structure,
     near is near needs the resonance's width, which is not carried.
     """
     from .crystallography.neutron import (  # noqa: PLC0415
+        SIGMA_ABS_REFERENCE_WAVELENGTH,
         is_resonant_absorber,
         normalize_species,
         properties,
@@ -14482,12 +14482,14 @@ def _resonant_absorber_diagnostics(structure: Structure,
         return []
     flagged: dict[str, float] = {}
     where: list[str] = []
+    symbols: dict[str, str] = {}
     for i, phase in enumerate(structure.phases):
         for j, atom in enumerate(phase.atoms):
             if not is_resonant_absorber(atom.species):
                 continue
             sym = normalize_species(atom.species)
             where.append(f"phases.{i}.atoms.{j}")
+            symbols[where[-1]] = sym
             if sym in flagged:
                 continue
             try:
@@ -14496,15 +14498,13 @@ def _resonant_absorber_diagnostics(structure: Structure,
                 flagged[sym] = float("nan")
     if not flagged:
         return []
-    worst = max((v for v in flagged.values() if v == v), default=0.0)
     named = ", ".join(f"{s} {v:.0f} barn" for s, v in
                       sorted(flagged.items(), key=lambda kv: -kv[1]))
     sits = "; ".join(f"{n} {e:.4g} eV = {lam:.3g} A"
                      for s in sorted(flagged, key=lambda k: -flagged[k])
                      for n, (e, lam) in resonance_wavelengths(s).items())
-    return [Diagnostic(
-        level=("warning" if worst >= RESONANT_ABSORBER_SEVERE_BARN else "info"),
-        code="NEUTRON_RESONANT_ABSORBER",
+    out = [Diagnostic(
+        level="info", code="NEUTRON_RESONANT_ABSORBER",
         where=sorted(where),
         message=(f"This structure contains a resonant absorber ({named}). The "
                  f"lowest resonance is at {sits}, and this source's "
@@ -14514,6 +14514,23 @@ def _resonant_absorber_diagnostics(structure: Structure,
                    "on that site. A wavelength-resolved fit (a range of "
                    "wavelengths, or TOF) may not use one thermal value at all.",
     )]
+    # The second consequence, and a second code (WP-2005): how much of the beam
+    # the specimen eats is a different question from whether b is complex.
+    strong = {s: v for s, v in flagged.items()
+              if v >= RESONANT_ABSORBER_SEVERE_BARN}
+    if strong:
+        named = ", ".join(f"{s} {v:.0f} barn" for s, v in
+                          sorted(strong.items(), key=lambda kv: -kv[1]))
+        out.append(Diagnostic(
+            level="warning", code="NEUTRON_STRONG_ABSORBER",
+            where=sorted(p for p in where if symbols[p] in strong),
+            message=(f"This structure contains a strong neutron absorber "
+                     f"({named} at {SIGMA_ABS_REFERENCE_WAVELENGTH} A)."),
+            suggestion="Declare the specimen's absorption (Geometry.mu_r or "
+                       "mu_t) before you quote a scale or a displacement "
+                       "parameter: an absorption left out is read as both.",
+        ))
+    return out
 
 
 #: Fires when a substitution's |electron-count error| is at least this
@@ -15008,7 +15025,8 @@ def _reader_diagnostics(model: AnyCompiledModel,
 
 
 def _data_support_diagnostics(support, model: CompiledModel) -> list[Diagnostic]:
-    """``DATA_SUPPORT_LOW`` and ``PATTERN_UNDERSAMPLED`` (WP-1071).
+    """``DATA_SUPPORT_LOW``, ``DATA_SUPPORT_BELOW_PREFERRED`` and
+    ``PATTERN_UNDERSAMPLED`` (WP-1071).
 
     The two halves of "does the data support this refinement", from
     McCusker et al. (1999) §9 and §2.  Both **report and gate nothing**: the
@@ -15029,21 +15047,26 @@ def _data_support_diagnostics(support, model: CompiledModel) -> list[Diagnostic]
     ratio = None if support is None else (
         support.effective_observations_per_parameter)
     if ratio is not None and ratio < OBS_PER_PARAMETER_PREFERRED:
-        low = ratio < OBS_PER_PARAMETER_MIN
-        out.append(Diagnostic(
-            level="warning" if low else "info", code="DATA_SUPPORT_LOW",
-            message=(
-                f"{ratio:.1f} effective observations per structural parameter "
-                f"({support.n_effective_observations:.1f} from "
-                f"{support.n_unique_reflections} measured reflections, against "
-                f"{support.n_structural_parameters} free), below the "
-                f"guideline of at least {OBS_PER_PARAMETER_MIN:g} and "
-                f"preferably {OBS_PER_PARAMETER_PREFERRED:g}."),
-            suggestion=(
-                "Hold the least determined parameters (start from the "
-                "report's identifiability section), restrain the geometry, "
-                "or extend the 2θ range."),
-        ))
+        message = (
+            f"{ratio:.1f} effective observations per structural parameter "
+            f"({support.n_effective_observations:.1f} from "
+            f"{support.n_unique_reflections} measured reflections, against "
+            f"{support.n_structural_parameters} free). The guideline is at "
+            f"least {OBS_PER_PARAMETER_MIN:g}, preferably "
+            f"{OBS_PER_PARAMETER_PREFERRED:g}.")
+        if ratio < OBS_PER_PARAMETER_MIN:
+            out.append(Diagnostic(
+                level="warning", code="DATA_SUPPORT_LOW", message=message,
+                suggestion=(
+                    "Hold the least determined parameters (start from the "
+                    "report's identifiability section), restrain the geometry, "
+                    "or extend the 2θ range."),
+            ))
+        else:
+            # meets the paper's minimum, so it asks the reader for nothing
+            out.append(Diagnostic(
+                level="info", code="DATA_SUPPORT_BELOW_PREFERRED",
+                message=message))
 
     steps, n_measured = sampling_steps_per_fwhm(
         model.grid, model.y_obs, model.sigma)
@@ -16857,51 +16880,61 @@ def _occupancy_flag_diagnostics(values: dict[str, float], moving: set[str],
     return out
 
 
-#: below this modelled depression at the lowest fitted angle, a refined
-#: roughness correction is doing nothing the fit could have noticed.  Chosen
-#: against the counting statistics it competes with: 1 % of the strongest
-#: low-angle peak is at or under the noise of a typical lab scan, so a
-#: "correction" that small is a number the data did not constrain.
-ROUGHNESS_MIN_DEPRESSION = 0.01
+def _roughness_depression(model: CompiledModel,
+                          values: dict[str, float]) -> float | None:
+    """The largest fraction of intensity the surface-roughness correction
+    removes at any reflection, or ``None`` where the model has none.
+
+    Written as :attr:`RefinementResult.roughness_depression`, and per pattern
+    of a joint fit as :attr:`PatternResult.roughness_depression`.  Until
+    WP-2005 ``ROUGHNESS_UNCONSTRAINED`` compared it with 1 %, a limit of
+    rietx's own; nothing here compares it with a bar.
+
+    Read at the **reflection** positions, not over the 2θ grid.  Real data
+    forced this (WP-0502): the IUCr round-robin patterns start at 5° 2θ but
+    their first reflection is at 25-32°, and a grid-based fence happily
+    reported a 27 % depression that no modelled peak ever experienced.
+    """
+    if model.roughness is None or not model.n_points:
+        return None
+    positions = _reflection_bragg_angles(model, values)
+    if not positions.size:
+        return None
+    return float(1.0 - np.min(np.asarray(
+        model._roughness_factor(positions, values))))
 
 
 def _roughness_regime_diagnostics(model: CompiledModel,
                                   values: dict[str, float]) -> list[Diagnostic]:
     """Fences on where the roughness models are meaningful (WP-0502).
 
-    Two distinct failures, both invisible in Rwp:
+    Three findings, all invisible in Rwp:
 
-    ``ROUGHNESS_UNCONSTRAINED`` — the refined correction barely departs from
-    1.0 anywhere in the fitted range, so its value is arbitrary.  This is
-    measured on the *modelled depression*, not on the parameters, because the
-    Suortti model reaches the identity from **both** ends (b → 0 and b → ∞ —
-    see :class:`~rietx.schemas.instrument.RoughnessSuortti`); a test on ``b``
-    alone would catch only one of the two dead branches.  It also fires for the
-    legitimate case of data that simply starts too high in 2θ to see roughness.
+    ``ROUGHNESS_UNCONSTRAINED`` — a Suortti block ended exactly at one of its
+    two off states, b = 0 or a = 1, and the esds beside it depend on which.  A
+    correction that is small and not off is a number the reader weighs
+    (:func:`_roughness_depression`), never a finding (WP-2005).
 
     ``ROUGHNESS_OUTSIDE_REGIME`` — Pitschke only, and taken from that paper's
-    own Eq (18): the derivation holds for sinθ ≥ τ.  Between τ and 2τ the
-    depression turns back over, and below τ the "correction" *amplifies*
-    intensity.  Reported rather than clamped, because clamping would put a kink
-    in the residual (the frozen-per-stage smoothness invariant).
+    own Eq (18): the derivation holds for sinθ ≥ τ, and below τ the
+    "correction" *amplifies* intensity.  Reported rather than clamped, because
+    clamping would put a kink in the residual (the frozen-per-stage smoothness
+    invariant).
+
+    ``ROUGHNESS_PAST_TURNOVER`` — the same model between τ and 2τ, where the
+    depression turns back over: with u = τ/sinθ the correction depends on θ
+    through u(1 − u), which peaks at u = ½.
     """
     if model.roughness is None or not model.n_points:
         return []
     import numpy as np
 
     base = "instrument.geometry.surface_roughness"
-    # Evaluated at the **reflection** positions, not over the 2θ grid.  Real
-    # data forced this (WP-0502): the IUCr round-robin patterns start at 5° 2θ
-    # but their first reflection is at 25-32°, and a grid-based fence happily
-    # reported a 27 % depression that no modelled peak ever experienced.
-    # Roughness is constrained by low-angle reflections, so that is where it
-    # has to be judged.
+    # at the reflections, for the reason _roughness_depression gives
     positions = _reflection_bragg_angles(model, values)
     if not positions.size:
         return []
     tt_min = float(np.min(positions))
-    factor = np.asarray(model._roughness_factor(positions, values))
-    depression = float(1.0 - np.min(factor))
 
     def drawn(tt: float) -> float:
         # the checks read Bragg angles; a message quotes the pattern's own axis,
@@ -16926,16 +16959,15 @@ def _roughness_regime_diagnostics(model: CompiledModel,
             ))
         elif tau > 0.5 * sin_min:
             out.append(Diagnostic(
-                level="info", code="ROUGHNESS_OUTSIDE_REGIME",
+                level="info", code="ROUGHNESS_PAST_TURNOVER",
                 where=[f"{base}.tau"],
                 message=(f"Pitschke roughness is past its turnover at the low "
                          f"end of the fit (tau={tau:.4f} vs sin(theta)="
                          f"{sin_min:.4f} at {drawn(tt_min):.2f}° 2θ)."),
-                suggestion="Treat tau as a fitting parameter, or restrict the "
-                           "fit to higher angle.",
             ))
 
-    if depression < ROUGHNESS_MIN_DEPRESSION:
+    if model.roughness == "suortti" and (values[f"{base}.b"] == 0.0
+                                         or values[f"{base}.a"] == 1.0):
         # Suortti's form is the identity at b = 0 and at a = 1, and the esds
         # the fit quotes depend on which the solver stopped at: b's column is
         # zero at a = 1, a's at b = 0.  Measured on the CPD round robin, the
@@ -16943,23 +16975,15 @@ def _roughness_regime_diagnostics(model: CompiledModel,
         # set of values (WP-2002, fifth round's Q4).  Said rather than
         # canonicalised: the case is rare, and dropping the block, which this
         # warning already asks for, gives one reading whichever way it ended.
-        off = model.roughness == "suortti" and depression == 0.0
-        at = ("b = 0" if off and values[f"{base}.b"] == 0.0 else "a = 1")
+        at = "b = 0" if values[f"{base}.b"] == 0.0 else "a = 1"
         out.append(Diagnostic(
             level="warning", code="ROUGHNESS_UNCONSTRAINED",
-            where=[f"{base}.{n}" for n in ("a", "b", "c", "tau")
-                   if f"{base}.{n}" in values],
-            message=(f"The refined surface roughness depresses intensity by at "
-                     f"most {depression:.2%} at any modelled reflection "
-                     f"(lowest at {drawn(tt_min):.2f}° 2θ)."
-                     + (f" It ended switched off at {at}, one of the Suortti "
-                        "form's two off states (b = 0, or a = 1), and the "
-                        "esds of the scale and Biso depend on which one."
-                        if off else "")),
-            suggestion=("Drop the roughness block, or extend the measurement "
-                        "to lower 2θ."
-                        + (" Without the block the esds no longer depend on "
-                           "where the correction switched off." if off else "")),
+            where=[f"{base}.{n}" for n in ("a", "b") if f"{base}.{n}" in values],
+            message=(f"The surface roughness ended switched off at {at}, one "
+                     "of the Suortti form's two off states (b = 0, or a = 1), "
+                     "and the esds of the scale and Biso depend on which one."),
+            suggestion=("Drop the roughness block. Without it the esds no "
+                        "longer depend on where the correction switched off."),
         ))
     return out
 

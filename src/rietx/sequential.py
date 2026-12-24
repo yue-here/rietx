@@ -1487,6 +1487,9 @@ def _floor_unsupported_moments(structure: Structure,
 
 def _entry_from_result(index: int, label: str, x: float | None,
                        result: RefinementResult) -> SeriesEntry:
+    def copied(record):
+        return None if record is None else record.model_copy(deep=True)
+
     return SeriesEntry(
         index=index, label=label, x=x,
         status=result.status,
@@ -1494,6 +1497,11 @@ def _entry_from_result(index: int, label: str, x: float | None,
         parameters=[p.model_copy(deep=True) for p in result.parameters],
         qpa=result.qpa.model_copy(deep=True) if result.qpa is not None else None,
         phase_agreement=[a.model_copy(deep=True) for a in result.phase_agreement],
+        restraints=copied(result.restraints),
+        absorption=copied(result.absorption),
+        microstructure=[m.model_copy(deep=True) for m in result.microstructure],
+        air_scatter_chi2_share=result.air_scatter_chi2_share,
+        roughness_depression=result.roughness_depression,
         diagnostics=list(result.diagnostics),
         n_iterations=sum(s.n_iterations for s in result.stages),
         node_id=result.node_id, tree_id=result.tree_id)

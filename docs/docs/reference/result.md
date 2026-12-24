@@ -216,7 +216,8 @@ Nothing here refuses anything.
 The number is evidence, read beside the fit and never as a gate on it.
 A ratio below {{ OBS_PER_PARAMETER_MIN }} is a reason to hold parameters, and it does not mean the fit is wrong.
 [Identifiability](#identifiability) answers the sharper question of which parameter is unsupported.
-A ratio below {{ OBS_PER_PARAMETER_PREFERRED }} raises [`DATA_SUPPORT_LOW`](diagnostics-refinement.md#data_support_low), as a warning below {{ OBS_PER_PARAMETER_MIN }} and as information between the two.
+A ratio below {{ OBS_PER_PARAMETER_MIN }} raises the warning [`DATA_SUPPORT_LOW`](diagnostics-refinement.md#data_support_low).
+A ratio from there up to {{ OBS_PER_PARAMETER_PREFERRED }} raises [`DATA_SUPPORT_BELOW_PREFERRED`](diagnostics-refinement.md#data_support_below_preferred), as information.
 
 ## Identifiability
 

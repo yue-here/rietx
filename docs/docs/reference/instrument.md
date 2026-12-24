@@ -505,8 +505,9 @@ Each is exactly no correction at its default values.
 | `RoughnessPitschke.tau` | 0.05 | [0, 0.3] | the dimensionless roughness τ |
 
 `RoughnessSuortti.b` gives the same loss at two values, one on each side of a peak, and past about 3 the correction does nothing.
-[`ROUGHNESS_UNCONSTRAINED`](diagnostics-corrections.md#roughness_unconstrained) reports either dead branch.
-[`ROUGHNESS_OUTSIDE_REGIME`](diagnostics-corrections.md#roughness_outside_regime) reports a τ above sin θ of the lowest fitted angle.
+`RefinementResult.roughness_depression` is the largest fraction of intensity the correction removes at any reflection, so it reads near zero on either dead branch.
+[`ROUGHNESS_UNCONSTRAINED`](diagnostics-corrections.md#roughness_unconstrained) reports a Suortti correction that ended exactly off.
+[`ROUGHNESS_OUTSIDE_REGIME`](diagnostics-corrections.md#roughness_outside_regime) reports a τ above sin θ of the lowest reflection, and [`ROUGHNESS_PAST_TURNOVER`](diagnostics-corrections.md#roughness_past_turnover) one between half of it and all of it.
 `RoughnessSuortti.kind` and `RoughnessPitschke.kind` name the model, so a saved instrument comes back as the model it was.
 
 ## Peak width

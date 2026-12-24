@@ -4118,9 +4118,8 @@ class CompiledModel:
 
         Measured on the **modelled contribution** rather than on ``scale``,
         because scale is degenerate with |F|², the profile widths and the line
-        weights.  Against σ rather than a fraction of the pattern, for the
-        reason ``refine.ROUGHNESS_MIN_DEPRESSION`` is: the competitor is
-        counting statistics.
+        weights.  Against σ rather than a fraction of the pattern:
+        what it competes with is counting statistics.
         """
         sigma = np.asarray(self.sigma, dtype=np.float64)
         out = np.zeros(len(self.phases), dtype=np.float64)

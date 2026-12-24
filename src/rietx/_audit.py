@@ -611,15 +611,20 @@ OTHER_RECORD_FIELDS: frozenset[str] = frozenset({
     "rietx.schemas.results.Statistics.rp",
     "rietx.schemas.results.Statistics.rwp",
     "rietx.schemas.results.Statistics.rwp_background_subtracted",
+    "rietx.schemas.sequential.SeriesEntry.absorption",
+    "rietx.schemas.sequential.SeriesEntry.air_scatter_chi2_share",
     "rietx.schemas.sequential.SeriesEntry.diagnostics",
     "rietx.schemas.sequential.SeriesEntry.index",
     "rietx.schemas.sequential.SeriesEntry.label",
     "rietx.schemas.sequential.SeriesEntry.magnetic",
+    "rietx.schemas.sequential.SeriesEntry.microstructure",
     "rietx.schemas.sequential.SeriesEntry.n_iterations",
     "rietx.schemas.sequential.SeriesEntry.node_id",
     "rietx.schemas.sequential.SeriesEntry.parameters",
     "rietx.schemas.sequential.SeriesEntry.phase_agreement",
     "rietx.schemas.sequential.SeriesEntry.qpa",
+    "rietx.schemas.sequential.SeriesEntry.restraints",
+    "rietx.schemas.sequential.SeriesEntry.roughness_depression",
     "rietx.schemas.sequential.SeriesEntry.rwp_warm",
     "rietx.schemas.sequential.SeriesEntry.statistics",
     "rietx.schemas.sequential.SeriesEntry.status",
@@ -1270,7 +1275,23 @@ ROWS: tuple[Row, ...] = (
         evidence=("arithmetic: fires exactly when the esd calculation raised after the "
                   "solver returned (refine.py _covariance_diagnostics), so the stage's "
                   "values stand with no esds")),
-    Row("DATA_SUPPORT_LOW", "code"),
+    Row("DATA_SUPPORT_BELOW_PREFERRED", "code", tier=2, ambiguity=1,
+        evidence=("McCusker et al. (1999) J. Appl. Cryst. 32, 36, section 9: 'at least three and "
+                  "preferably five' observations per parameter; fires from OBS_PER_PARAMETER_MIN up "
+                  "to OBS_PER_PARAMETER_PREFERRED, both tier 2 on the same sentence; split off "
+                  "DATA_SUPPORT_LOW, settled by Claude 2026-11-22, checked blind (WP-2005 consent "
+                  "line); gates nothing"),
+        response="info",
+        responds="nothing to do: the ratio meets the guideline's minimum and not its preference",
+        scope=("all",)),
+    Row("DATA_SUPPORT_LOW", "code", tier=2, ambiguity=1,
+        evidence=("McCusker et al. (1999) J. Appl. Cryst. 32, 36, section 9: the "
+                  "observation/parameter ratio 'should be at least three'; fires below "
+                  "OBS_PER_PARAMETER_MIN, which holds that number; the three-to-five band is "
+                  "DATA_SUPPORT_BELOW_PREFERRED's since settled by Claude 2026-11-22, checked blind "
+                  "(WP-2005 consent line). Known gap: DataSupport counts reflections and no "
+                  "restraint rows, so a well restrained molecular fit still gets it (the judge's "
+                  "case, WP-2004); gates nothing")),
     Row("DECLARED_RANGE_NOT_RESTORED", "code", tier=1, ambiguity=1,
         evidence=("arithmetic: an older file's hand-set parameter has no limits and "
                   "migration found no declared range for its path (schemas/migrate.py "
@@ -2133,7 +2154,8 @@ ROWS: tuple[Row, ...] = (
                   "_harmonic_diagnostics); the harmonic is the caller's declaration")),
     Row("HIGH_CORRELATION", "code", tier=3, ambiguity=3,
         response="info",
-        responds="nothing: each esd comes from the full covariance and already carries the correlation",
+        responds=("nothing: each esd comes from the full covariance and already carries the "
+                  "correlation"),
         evidence=("arithmetic past a limit: fires when a pair of free parameters has |rho| above "
                   "plan.correlation_guard (CORRELATION_GUARD, 0.98, unaudited in its own row), rho "
                   "from the covariance the esds come from; the paths and rho are in where and value. "
@@ -2593,7 +2615,27 @@ ROWS: tuple[Row, ...] = (
                   "MomentEvidence.supported verdict through report.magnetic.moment_supported, "
                   "so its cut is MOMENT_SUPPORT_SIGMA's and MOMENT_FLOOR_MU_B's rows, not "
                   "its own")),
-    Row("NEUTRON_RESONANT_ABSORBER", "code"),
+    Row("NEUTRON_RESONANT_ABSORBER", "code", tier=1, ambiguity=1,
+        evidence=("physics: the nuclide's scattering length is complex and varies near its "
+                  "resonance, and the table (Sears 1992) carries the real thermal value; the set is "
+                  "neutron.RESONANT_ABSORBERS, each with its lowest ENDF/B-VIII.0 resonance; states "
+                  "both wavelengths and judges neither; info since the split off "
+                  "NEUTRON_STRONG_ABSORBER, settled by Claude 2026-11-22, checked blind (WP-2005 "
+                  "consent line); gates nothing"),
+        response="info",
+        responds=("set the resonance's wavelength beside the instrument's before quoting an "
+                  "occupancy or a displacement parameter on the site"),
+        scope=("all",)),
+    Row("NEUTRON_STRONG_ABSORBER", "code", tier=1, ambiguity=1,
+        evidence=("physics: Cd, Eu, Sm or Gd is in a structure fitted to neutron data, each "
+                  "absorbing 2520 to 49700 barn at 1.798 A (Sears 1992, "
+                  "src/rietx/data/b_Sears.dat); a fact of the table, since "
+                  "RESONANT_ABSORBER_SEVERE_BARN sits in a gap; settled by Claude 2026-11-22, "
+                  "checked blind (WP-2005 consent line); gates nothing"),
+        response="warning",
+        responds=("put the specimen's absorption on the geometry before quoting a scale, a fraction "
+                  "or a displacement parameter"),
+        scope=("qpa", "structure", "magnetic")),
     Row("OCCUPANCY_ABOVE_ONE", "code", tier=1, ambiguity=3,
         evidence=("physics: a full site is occupancy 1 by definition; reports the refined "
                   "value with its distance in esds and gates nothing (B9 ruling "
@@ -3602,8 +3644,27 @@ ROWS: tuple[Row, ...] = (
                   "zero has no information in the data; fires exactly then (refine.py "
                   "_rigid_body_unsupported)")),
     Row("ROUGHNESS_ABSORPTION", "code"),
-    Row("ROUGHNESS_OUTSIDE_REGIME", "code"),
-    Row("ROUGHNESS_UNCONSTRAINED", "code"),
+    Row("ROUGHNESS_OUTSIDE_REGIME", "code", tier=2, ambiguity=1,
+        evidence=("Pitschke, Hermann & Mattern (1993) Eq 18: the derivation holds for sin(theta) >= "
+                  "tau; fires where tau exceeds sin(theta) of the lowest reflection, where the "
+                  "factor is above 1; the band above it is ROUGHNESS_PAST_TURNOVER's since settled "
+                  "by Claude 2026-11-22, checked blind (WP-2005 consent line); gates nothing")),
+    Row("ROUGHNESS_PAST_TURNOVER", "code", tier=1, ambiguity=1,
+        evidence=("arithmetic: with u = tau/sin(theta) the correction depends on angle through u(1 "
+                  "- u), which peaks at u = 1/2, so between tau and 2 tau the depression falls "
+                  "again towards low angle; the half is the formula's own turnover "
+                  "(RoughnessPitschke's docstring); split off ROUGHNESS_OUTSIDE_REGIME, settled by "
+                  "Claude 2026-11-22, checked blind (WP-2005 consent line); gates nothing"),
+        response="info",
+        responds="read tau as this pattern's fitting parameter and not as a measured roughness",
+        scope=("all",)),
+    Row("ROUGHNESS_UNCONSTRAINED", "code", tier=1, ambiguity=1,
+        evidence=("arithmetic: fires exactly where the Suortti factor is 1 at every angle (b = "
+                  "0 or a = 1), with no threshold; the scale's and Biso's esds differ x1.1 to x4.4 "
+                  "between the two off states on the CPD round robin (WP-2002, fifth round, Q4); "
+                  "the 1 % line (ROUGHNESS_MIN_DEPRESSION) went and the number is "
+                  "RefinementResult.roughness_depression, settled by Claude 2026-11-22, checked "
+                  "blind (WP-2005 consent line); gates nothing")),
     Row("SCALE_B_INSEPARABLE", "code", tier=1, ambiguity=1,
         evidence=("arithmetic: over the fitted range a phase's scale and Biso columns "
                   "separate by less than SCALE_B_SEPARATION_FLOOR (2*sqrt(PINV_RCOND), tier "
@@ -5022,6 +5083,11 @@ ROWS: tuple[Row, ...] = (
                   "the removed AIR_SCATTER_UNDECLARED's number, which counted the spline's "
                   "penalty and could pass 1, under DESIGN-RULES Rule 1 "
                   "(tests/test_air_scatter_chi2_share.py)")),
+    Row("rietx.schemas.results.RefinementResult.roughness_depression", "action", tier=1, ambiguity=3,
+        evidence=("arithmetic: 1 minus the smallest value of the modelled roughness factor at the "
+                  "reflections, with no threshold and no verdict; None where no roughness is "
+                  "declared; replaces the removed 1 % arm of ROUGHNESS_UNCONSTRAINED "
+                  "(tests/test_surface_roughness.py)")),
     Row("rietx.schemas.results.RefinementResult.microstructure", "action", tier=3, ambiguity=1,
         evidence=("WP-2232: a width coefficient under BOUND_QUANTILE esds of zero reads as a "
                   "one-sided bound (MicrostructureTerm.lower on a size, .upper on a strain), "
@@ -9489,13 +9555,13 @@ ROWS: tuple[Row, ...] = (
                   "section 9, read in the paper (WP-2004, 2026-12-20): 'The observation/"
                   "parameter ratio should be at least three and preferably five' (p. 12 of the "
                   "PDF), counting observations by Altomare et al. (1995)'s method, which "
-                  "effective_observations implements. The paper sets the band; the code it "
-                  "feeds, DATA_SUPPORT_LOW, is WP-2005's")),
+                  "effective_observations implements. The paper sets the band; the "
+                  "codes it feeds are DATA_SUPPORT_LOW and DATA_SUPPORT_BELOW_PREFERRED")),
     Row("rietx.optimize.statistics.OBS_PER_PARAMETER_PREFERRED", "constant", tier=2, value=5.0,
         evidence=("McCusker, Von Dreele, Cox, Louer & Scardi (1999) J. Appl. Cryst. 32, 36-50, "
                   "section 9, read in the paper (WP-2004, 2026-12-20): 'at least three and "
-                  "preferably five' (p. 12 of the PDF). The paper sets the band; the code it "
-                  "feeds, DATA_SUPPORT_LOW, is WP-2005's")),
+                  "preferably five' (p. 12 of the PDF). The paper sets the band; the "
+                  "codes it feeds are DATA_SUPPORT_LOW and DATA_SUPPORT_BELOW_PREFERRED")),
     Row("rietx.optimize.statistics.PINV_RCOND", "constant", tier=1, value=1e-15,
         evidence=("numerical floor: 1e-15 = 4.5 eps_fp64, numpy.linalg.pinv's own default (checked:"
                   " numpy 2.5.4 docstring)")),
@@ -9813,12 +9879,15 @@ ROWS: tuple[Row, ...] = (
                  "untested beyond its one real family (B2, ruled 2026-10-19)."),
         approved="2026-10-19"),
     Row("rietx.refine.PAWLEY_UNRESOLVED_REL", "constant", value=0.3),
-    Row("rietx.refine.RESONANT_ABSORBER_SEVERE_BARN", "constant", value=1000.0),
+    Row("rietx.refine.RESONANT_ABSORBER_SEVERE_BARN", "constant", tier=1, value=1000.0,
+        evidence=("arithmetic: names a set of elements in the shipped table and measures nothing; "
+                  "among the resonant absorbers the element cross-sections jump from Yb's 34.8 to "
+                  "Cd's 2520 barn, and any line from 100 to 2500 picks the same four "
+                  "(tests/test_neutron_cw.py::test_the_strong_absorber_line_sits_in_a_gap_of_the_table)")),
     Row("rietx.refine.RESTRAINT_PAIRS_STALE_LISTED", "constant", tier="invariant", value=5,
         evidence=("answer-invariant: shortens the spelled-out list only; the count, value and "
                   "where are the same at any cap; tests/test_planarity_restraints.py::test_the_"
                   "listing_cap_changes_the_message_and_nothing_else")),
-    Row("rietx.refine.ROUGHNESS_MIN_DEPRESSION", "constant", value=0.01),
     Row("rietx.refine.SCALE_B_SEPARATION_FLOOR", "constant", tier=1, value=6.324555320336758e-08,
         evidence=("numerical floor: 2*sqrt(PINV_RCOND), where pinv's cut drops a unit pair at angle"
                   " r (eigenvalue 1-|c| ~ r^2/2 against rcond*lambda_max, lambda_max ~ 2); inherits"
@@ -12662,7 +12731,10 @@ ROWS: tuple[Row, ...] = (
         evidence=("arithmetic: names three levers, fewer free, held known values, a wider "
                   "range; picks none")),
     Row("COVARIANCE_UNAVAILABLE.suggestion", "suggestion", value=1),
-    Row("DATA_SUPPORT_LOW.suggestion", "suggestion", value=1),
+    Row("DATA_SUPPORT_LOW.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=("arithmetic: names the three ways to raise the ratio (fewer parameters, "
+                  "restraints, more range) and picks none; the info half carries none since it asks "
+                  "for nothing")),
     Row("DECLARED_RANGE_NOT_RESTORED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence="arithmetic: names the act that restores a limit"),
     Row("DECLARED_RANGE_RESTORED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
@@ -12989,7 +13061,13 @@ ROWS: tuple[Row, ...] = (
         evidence=("physics: an esd is no interval where the column vanishes; the profile "
                   "interval is the likelihood statement, kept at m >= 0 where the sign is "
                   "unseen (WP-2060)")),
-    Row("NEUTRON_RESONANT_ABSORBER.suggestion", "suggestion", value=1),
+    Row("NEUTRON_RESONANT_ABSORBER.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+        evidence=("physics: the check that decides whether the thermal value applies, the "
+                  "resonance's wavelength against the instrument's, both of them in the message")),
+    Row("NEUTRON_STRONG_ABSORBER.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+        evidence=("physics: absorption left out is a reparameterisation of scale and Biso "
+                  "(model/absorption.py; exact for a capillary, Rouse 1970), so it names the two "
+                  "fields that declare it")),
     Row("OCCUPANCY_ABOVE_ONE.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("physics: names the one reading under which the value is right (site "
                   "scattering on a mixed site) and the model terms to check otherwise")),
@@ -13235,8 +13313,12 @@ ROWS: tuple[Row, ...] = (
         evidence=("arithmetic: a zero column carries no information, so holding it loses "
                   "none")),
     Row("ROUGHNESS_ABSORPTION.suggestion", "suggestion", value=1),
-    Row("ROUGHNESS_OUTSIDE_REGIME.suggestion", "suggestion", value=2),
-    Row("ROUGHNESS_UNCONSTRAINED.suggestion", "suggestion", value=1),
+    Row("ROUGHNESS_OUTSIDE_REGIME.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=("arithmetic: names the angle at which sin(theta) = tau and the other roughness "
+                  "model, which has no such limit; picks neither")),
+    Row("ROUGHNESS_UNCONSTRAINED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+        evidence=("arithmetic: the factor is 1 at every reflection, so dropping the block changes "
+                  "no intensity and leaves one reading of the esds")),
     Row("SCALE_B_INSEPARABLE.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("arithmetic: names the two inputs that separate the columns, an outside B "
                   "or a second d-spacing")),
@@ -13441,8 +13523,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "BISO_UNUSUALLY_LARGE.suggestion",
     "CONSTRAINT_ACTIVE.suggestion",
     "COVARIANCE_UNAVAILABLE.suggestion",
-    "DATA_SUPPORT_LOW",
-    "DATA_SUPPORT_LOW.suggestion",
     "DISPERSION_NEGLECTED.suggestion",
     "EXTINCTION_FORBIDDEN_INTENSITY",
     "EXTINCTION_SYMBOL_AMBIGUOUS",
@@ -13470,8 +13550,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "MAGNETIC_WIDTH_UNMODELLED.suggestion",
     "MODEL_FAR_FROM_DATA.suggestion",
     "MOMENT_PAIR_DEGENERATE",
-    "NEUTRON_RESONANT_ABSORBER",
-    "NEUTRON_RESONANT_ABSORBER.suggestion",
     "PATTERN_DEAD_CHANNELS",
     "PATTERN_DEAD_CHANNELS.suggestion",
     "PATTERN_UNDERSAMPLED",
@@ -13496,10 +13574,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "RESOLUTION_UNCONSTRAINED.suggestion",
     "ROUGHNESS_ABSORPTION",
     "ROUGHNESS_ABSORPTION.suggestion",
-    "ROUGHNESS_OUTSIDE_REGIME",
-    "ROUGHNESS_OUTSIDE_REGIME.suggestion",
-    "ROUGHNESS_UNCONSTRAINED",
-    "ROUGHNESS_UNCONSTRAINED.suggestion",
     "SIZE_UNUSUALLY_SMALL",
     "SIZE_UNUSUALLY_SMALL.suggestion",
     "SPACE_GROUP_SETTING_ASSUMED",
@@ -13613,8 +13687,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.refine.LOW_ANGLE_UNMODELLED_RATIO",
     "rietx.refine.MAGNETIC_TICK_PURITY",
     "rietx.refine.PAWLEY_UNRESOLVED_REL",
-    "rietx.refine.RESONANT_ABSORBER_SEVERE_BARN",
-    "rietx.refine.ROUGHNESS_MIN_DEPRESSION",
     "rietx.refine.Refinement.run_stage:correlation_guard",
     "rietx.refine.SIZE_FLAG_SIZE_A",
     "rietx.refine.STRAIN_FLAG_WIDTH",
@@ -13772,7 +13844,6 @@ RESPONSE_BASELINE: tuple[str, ...] = (
     "MODEL_FAR_FROM_DATA",
     "MOMENT_ANGLE_STATIONARY",
     "MOMENT_PAIR_DEGENERATE",
-    "NEUTRON_RESONANT_ABSORBER",
     "OCCUPANCY_ABOVE_ONE",
     "ORIGIN_NOT_FIXED",
     "PARAMETRIC_FORM_REJECTED",

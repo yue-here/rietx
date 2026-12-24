@@ -235,7 +235,7 @@ The moment is measured by the neutron pattern alone, against a structure both pa
 Three shared size coefficients, `lor_size`, `gauss_size` and `magnetic_lor_size`, are a different number per pattern.
 That is a matter of wavelength rather than radiation ([Size in a joint fit](derived.md#size-in-a-joint-fit), `rietx.params.multi.SIZE_LAMBDA_POWER`).
 
-The three diagnostics that key on the radiation, `DISPERSION_NEGLECTED`, `NEUTRON_RESONANT_ABSORBER` and `SPECIES_FALLBACK_NEUTRAL`, land on the pattern whose radiation raised them, never at the top level ([Diagnostic placement](#diagnostic-placement)).
+The four diagnostics that key on the radiation, `DISPERSION_NEGLECTED`, `NEUTRON_RESONANT_ABSORBER`, `NEUTRON_STRONG_ABSORBER` and `SPECIES_FALLBACK_NEUTRAL`, land on the pattern whose radiation raised them, never at the top level ([Diagnostic placement](#diagnostic-placement)).
 `PatternResult.radiation` records each pattern's source `kind` and each line's λ at the answer.
 `JointRefinement.fitted_instruments` holds each pattern's whole refined instrument.
 
@@ -398,6 +398,7 @@ An empty list means an ordinary single-pattern fit.
 | `PatternResult.qpa` | its phase quantities |
 | `PatternResult.absorption` | its own absorption record, `None` where the pattern declares no correction or is a time-of-flight bank |
 | `PatternResult.air_scatter_chi2_share` | its own χ² share of an undeclared air-scatter term ([Undeclared air-scatter term](pattern-diagnostics.md#undeclared-air-scatter-term)) |
+| `PatternResult.roughness_depression` | the largest fraction of intensity its surface roughness removes at a reflection |
 | `PatternResult.restraints` | its copy of the structure against every soft restraint ([Soft restraints](#soft-restraints)) |
 | `PatternResult.phase_agreement` | its R<sub>Bragg</sub> and R<sub>F</sub>, per phase |
 | `PatternResult.diagnostics` | what that pattern reported |
@@ -452,7 +453,7 @@ A joint fit reports each diagnostic in one of two places, and the place follows 
 A finding about one pattern goes on that pattern's `PatternResult.diagnostics`, once per pattern: its radiation, its instrument, its counts, or how well the model fits it.
 A finding about the shared structure, the joint solve or the plan goes once on `RefinementResult.diagnostics`.
 So a mixed X-ray and neutron fit whose X-ray source declines anomalous dispersion raises `DISPERSION_NEGLECTED` on the X-ray pattern only.
-The same holds for `SPECIES_FALLBACK_NEUTRAL`, and `NEUTRON_RESONANT_ABSORBER` goes on the neutron pattern only.
+The same holds for `SPECIES_FALLBACK_NEUTRAL`, and the two neutron absorber codes go on the neutron pattern only.
 `STAGE_MAX_ITER` and `SPACE_GROUP_SETTING_ASSUMED` appear at the top level, once each.
 
 A structural path can belong to one pattern (preferred orientation by default, `Declaration(per_pattern=...)`, or a parametric target).
@@ -473,7 +474,7 @@ The rule is written as data.
 `rietx.joint.DIAGNOSTIC_SCOPES` places the output of each function that writes diagnostics, and `rietx.joint.GUARD_SCOPES` each field of a `GuardReport`, each row with its reason.
 Rows marked absent are diagnostics a joint fit does not compute, each with its reason.
 Among them are `LEBAIL_ALTERNATION_STOPPED` (Le Bail is refused) and `WARM_REFIT_REJECTED` (a joint fit has no one-stage collapse to fall back from).
-`DATA_SUPPORT_LOW` is withheld on purpose.
+`DATA_SUPPORT_LOW` and `DATA_SUPPORT_BELOW_PREFERRED` are withheld on purpose.
 Its ratio of observations to parameters has no agreed definition across patterns, and one pattern's reflections counted against the shared columns would warn about a fit the other patterns support.
 Its two sibling checks, `PATTERN_UNDERSAMPLED` and `PATTERN_DEAD_CHANNELS`, are about one measurement, so each pattern gets them.
 

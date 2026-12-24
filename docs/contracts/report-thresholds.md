@@ -414,6 +414,13 @@ rietx's own, and the number it restated is on the result.
 ``LEBAIL_ALTERNATION_STOPPED`` is ``info`` for every stop reason.  No
 fitted number moved.
 
+1.28 → 1.29 (WP-2005): ``DATA_SUPPORT_LOW``, ``NEUTRON_RESONANT_ABSORBER`` and
+``ROUGHNESS_OUTSIDE_REGIME`` are each split by level, the other halves being
+``DATA_SUPPORT_BELOW_PREFERRED``, ``NEUTRON_STRONG_ABSORBER`` and
+``ROUGHNESS_PAST_TURNOVER``.  No line moved.  ``ROUGHNESS_UNCONSTRAINED`` loses
+``ROUGHNESS_MIN_DEPRESSION`` and fires only on a correction that ended exactly
+off.
+
 1.28 → 1.29 (WP-2004, the maintainer's ruling of 2026-12-23): twelve limits
 that chose when the report printed a verdict sentence are removed with the
 sentences.  The numbers they read stay.  ``ExchangeFinding.exchangeable``,

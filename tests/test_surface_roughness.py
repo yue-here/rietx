@@ -161,7 +161,7 @@ def test_b_is_bimodal_both_limits_are_the_identity():
 
     This is a genuine refinement hazard (a flat-gradient dead zone the
     optimiser can wander into), which is why the staged plan seeds b near the
-    sensitive region and ROUGHNESS_UNCONSTRAINED is defined on the modelled
+    sensitive region and roughness_depression is defined on the modelled
     depression rather than on b itself.
     """
     a = 0.5
@@ -180,7 +180,7 @@ def test_b_is_bimodal_both_limits_are_the_identity():
 def test_the_sensitive_b_moves_out_as_the_lowest_fitted_angle_rises():
     """Data starting at 20 deg is sensitive to a different b than data from 5.
 
-    The staged-plan seed and the ROUGHNESS_UNCONSTRAINED threshold both depend
+    The staged-plan seed and the reading of roughness_depression both depend
     on this, so pin it.
     """
     grid = np.geomspace(1e-3, 5.0, 4000)
@@ -686,26 +686,30 @@ def test_guard_report_carries_roughness_and_the_diagnostic_is_actionable():
     assert "reproduces most of" in msgs
 
 
-def test_unconstrained_roughness_is_flagged_rather_than_reported_as_measured():
-    """Both dead branches of the Suortti model must trip the same fence: a
-    large b is exactly as inert as a zero one, so a test on the parameter would
-    catch only half the cases."""
-    from rietx.refine import ROUGHNESS_MIN_DEPRESSION, _roughness_regime_diagnostics
+def test_a_dead_roughness_correction_reads_as_a_depression_near_zero():
+    """Both dead branches of the Suortti model give the same number: a large b
+    is exactly as inert as a zero one, so the parameter would show only half
+    the cases.  The size is a field and no finding (WP-2005): the 1 % line that
+    made it a warning was rietx's own."""
+    from rietx.refine import _roughness_depression, _roughness_regime_diagnostics
 
     for b in (1e-6, 60.0):
         model, values = _lab6_bb(RoughnessSuortti(
             a=Parameter(value=0.5, min=0.0, max=1.0),
-            b=Parameter(value=b, min=0.0, max=100.0, transform="softplus")))
-        codes = [d.code for d in _roughness_regime_diagnostics(model, values)]
-        assert "ROUGHNESS_UNCONSTRAINED" in codes, f"b={b} is inert but unflagged"
+            b=Parameter(value=b, min=0.0, max=100.0)))
+        assert 0.0 <= _roughness_depression(model, values) < 1e-3, b
+        assert not _roughness_regime_diagnostics(model, values), b
 
-    # ... and a correction that genuinely bites is not flagged
+    # ... and a correction that genuinely bites
     model, values = _lab6_bb(RoughnessSuortti(
         a=Parameter(value=0.4, min=0.0, max=1.0),
-        b=Parameter(value=0.3, min=0.0, max=5.0, transform="softplus")))
-    diags = _roughness_regime_diagnostics(model, values)
-    assert not [d for d in diags if d.code == "ROUGHNESS_UNCONSTRAINED"]
-    assert ROUGHNESS_MIN_DEPRESSION == pytest.approx(0.01)
+        b=Parameter(value=0.3, min=0.0, max=5.0)))
+    assert _roughness_depression(model, values) > 0.05
+    assert not _roughness_regime_diagnostics(model, values)
+
+    # no roughness model: no number, never a zero
+    model, values = _lab6_bb(None)
+    assert _roughness_depression(model, values) is None
 
 
 def test_a_switched_off_suortti_block_says_its_esds_depend_on_the_off_state():
@@ -714,24 +718,20 @@ def test_a_switched_off_suortti_block_says_its_esds_depend_on_the_off_state():
     robin (WP-2002, fifth round's Q4).  The warning says so at both, and only
     where the correction is exactly off: b = 1e-6 is nearly off, not off.
 
-    Made to fail on 2026-10-21 with the ``off`` test removed: the b = 0 and
-    a = 1 warnings lost the sentence."""
+    """
     from rietx.refine import _roughness_regime_diagnostics
 
-    def warning(a, b):
+    def findings(a, b):
         model, values = _lab6_bb(RoughnessSuortti(
             a=Parameter(value=a, min=0.0, max=1.0),
             b=Parameter(value=b, min=0.0, max=5.0)))
-        (d,) = [d for d in _roughness_regime_diagnostics(model, values)
-                if d.code == "ROUGHNESS_UNCONSTRAINED"]
-        return d
+        return _roughness_regime_diagnostics(model, values)
 
     for a, b, at in ((0.5, 0.0, "b = 0"), (1.0, 0.5, "a = 1")):
-        d = warning(a, b)
+        (d,) = findings(a, b)
+        assert (d.code, d.level) == ("ROUGHNESS_UNCONSTRAINED", "warning")
         assert f"switched off at {at}," in d.message, (a, b)
-        assert "Without the block" in d.suggestion, (a, b)
-    d = warning(0.5, 1e-6)
-    assert "switched off" not in d.message and "Without the block" not in d.suggestion
+    assert findings(0.5, 1e-6) == []
 
 
 def test_pitschke_outside_its_regime_is_flagged_not_clamped():
@@ -755,13 +755,21 @@ def test_pitschke_outside_its_regime_is_flagged_not_clamped():
     factor = model._roughness_factor(model.tt, values)
     assert np.max(factor) > 1.0, "the breakdown is reported, not hidden"
 
-    # comfortably inside the regime: no warning
+    # valid and past the turnover (tau < sin(theta) < 2 tau): its own code
+    model, values = _lab6_bb(RoughnessPitschke(
+        c=Parameter(value=1.0, min=0.0, max=4.0),
+        tau=Parameter(value=0.05, min=0.0, max=0.3)), two_theta_min=7.0,
+        structure=_big_cell_structure())
+    assert [(d.code, d.level) for d in
+            _roughness_regime_diagnostics(model, values)] == [
+        ("ROUGHNESS_PAST_TURNOVER", "info")]
+
+    # comfortably inside the regime: neither
     model, values = _lab6_bb(RoughnessPitschke(
         c=Parameter(value=1.0, min=0.0, max=4.0, transform="softplus"),
         tau=Parameter(value=0.02, min=0.0, max=0.3)), two_theta_min=7.0,
         structure=_big_cell_structure())
-    assert not [d for d in _roughness_regime_diagnostics(model, values)
-                if d.code == "ROUGHNESS_OUTSIDE_REGIME"]
+    assert not _roughness_regime_diagnostics(model, values)
 
 
 def test_background_absorption_numbers_are_unchanged_by_the_refactor():
@@ -972,9 +980,9 @@ def test_qarr_pure_phases_cannot_constrain_roughness(phase_name):
     #    rewrite of every guard: either the report says "this is nothing", or
     #    the reported uncertainty is honest about it.  (A tight esd on a b that
     #    is inert because a has gone to 1.0 is not a claim — R is identically 1
-    #    there, so b has no gradient and its esd means nothing; that case is the
-    #    UNCONSTRAINED branch.)
-    if "ROUGHNESS_UNCONSTRAINED" not in {d.code for d in on.diagnostics}:
+    #    there, so b has no gradient and its esd means nothing; the depression
+    #    reads near zero there.)
+    if on.roughness_depression >= 0.01:
         assert b.stderr is None or b.stderr > b.value, (
             f"{phase_name}: b = {b.value:.4g} ± {b.stderr:.4g} claims a "
             f"resolved roughness from a pattern with no low-angle reflections")

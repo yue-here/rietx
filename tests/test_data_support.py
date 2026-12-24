@@ -699,8 +699,9 @@ def test_undersampling_is_flagged_and_good_sampling_is_not():
 
 
 def test_the_ratio_diagnostic_grades_against_the_papers_two_part_band():
-    """``DATA_SUPPORT_LOW`` is a warning below three, information between
-    three and five, and absent above — "at least three and preferably five",
+    """``DATA_SUPPORT_LOW`` is a warning below three,
+    ``DATA_SUPPORT_BELOW_PREFERRED`` information between three and five, and
+    neither fires above — "at least three and preferably five",
     read off the *effective* ratio because that is the one the band is about.
     """
     from rietx.optimize.statistics import OBS_PER_PARAMETER_MIN, OBS_PER_PARAMETER_PREFERRED
@@ -717,9 +718,10 @@ def test_the_ratio_diagnostic_grades_against_the_papers_two_part_band():
             n_structural_parameters=4, observations_per_parameter=5.0,
             effective_observations_per_parameter=ratio)
         found = [d for d in _data_support_diagnostics(support, model)
-                 if d.code == "DATA_SUPPORT_LOW"]
-        seen[ratio] = found[0].level if found else None
-    assert seen == {1.5: "warning", 4.0: "info", 8.0: None}
+                 if d.code.startswith("DATA_SUPPORT_")]
+        seen[ratio] = [(d.code, d.level) for d in found]
+    assert seen == {1.5: [("DATA_SUPPORT_LOW", "warning")],
+                    4.0: [("DATA_SUPPORT_BELOW_PREFERRED", "info")], 8.0: []}
     assert OBS_PER_PARAMETER_MIN == 3.0
     assert OBS_PER_PARAMETER_PREFERRED == 5.0
 

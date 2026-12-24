@@ -453,8 +453,8 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "Suortti (1972) correction. It sets the angle at which the depression "
             "falls. The depth of the depression comes from `a`. The correction is the "
             "identity at b = 0 and again at large b, so two values of b can reproduce "
-            "the same depression. `ROUGHNESS_UNCONSTRAINED` therefore measures the "
-            "modelled depression and not b itself. A stage that frees b starts it at "
+            "the same depression. `RefinementResult.roughness_depression` therefore reads "
+            "the modelled depression and not b itself. A stage that frees b starts it at "
             "0.3, near where the data can see it, because b = 0 is the identity."
         ),
         unit=None, default="0.0",
@@ -2771,15 +2771,24 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "and quote the esds from that fit."
         ),
     ),
+    "DATA_SUPPORT_BELOW_PREFERRED": HelpEntry(
+        title="Fewer observations per parameter than preferred",
+        description=(
+            "The pattern gives between three and five independent reflections for each "
+            "structural parameter refined. McCusker et al. (1999) ask for at least "
+            "three and prefer five. The fit meets the first and not the second, so the "
+            "esds are large and still to be read as they stand."
+        ),
+    ),
     "DATA_SUPPORT_LOW": HelpEntry(
         title="Too few observations for the parameters",
         description=(
-            "The number of independent reflections is low compared with the number of "
-            "structural parameters refined. A refinement with too many parameters does "
-            "not fail. It reports large esds, while the count of profile points hides "
-            "the shortage. Hold the least determined parameters, add restraints, or "
-            "extend the 2θ range to add reflections. More points across the same peaks "
-            "do not help."
+            "The pattern gives fewer than three independent reflections for each "
+            "structural parameter refined, the least McCusker et al. (1999) accept. A "
+            "refinement with too many parameters does not fail. It reports large esds, "
+            "while the count of profile points hides the shortage. Hold the least "
+            "determined parameters, add restraints, or extend the 2θ range to add "
+            "reflections. More points across the same peaks do not help."
         ),
     ),
     "DECLARED_RANGE_NOT_RESTORED": HelpEntry(
@@ -4412,6 +4421,17 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "site."
         ),
     ),
+    "NEUTRON_STRONG_ABSORBER": HelpEntry(
+        title="A strong neutron absorber is in the structure",
+        description=(
+            "The structure contains cadmium, europium, samarium or gadolinium. Each "
+            "absorbs over 2500 barn per atom at 1.798 Å, so a specimen a few tenths of "
+            "a millimetre thick can stop most of the beam. An absorption the model does "
+            "not carry is read as a smaller scale and a displacement parameter that is "
+            "too low. Declare the specimen's µR or µt on the geometry. A sample made "
+            "with a weakly absorbing isotope avoids the problem."
+        ),
+    ),
     "OCCUPANCY_ABOVE_ONE": HelpEntry(
         title="Occupancy refined above a full site",
         description=(
@@ -5454,24 +5474,29 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "ROUGHNESS_OUTSIDE_REGIME": HelpEntry(
         title="Roughness model used outside its valid range",
         description=(
-            "The Pitschke roughness model holds only above a limiting angle that depends "
-            "on its parameter. The lowest fitted angle is at or near that limit. Below "
-            "it the model raises intensity where it should lower it, and close above it "
-            "the depression turns back. Near the limit the model is empirical, and its "
-            "parameter is a fitting parameter and not a measured roughness. Restrict the "
-            "fit to higher angle, or use the Suortti model."
+            "The Pitschke roughness model holds only where sin θ is above its parameter "
+            "τ. The lowest reflection fitted is below that limit, where the model raises "
+            "intensity instead of lowering it. Restrict the fit to higher angle, or use "
+            "the Suortti model."
+        ),
+    ),
+    "ROUGHNESS_PAST_TURNOVER": HelpEntry(
+        title="Roughness parameter is empirical at low angle",
+        description=(
+            "At the lowest reflection fitted, sin θ is between τ and 2τ. There the "
+            "Pitschke model is still valid, and its depression of the intensity already "
+            "falls again towards low angle. So τ describes this pattern's intensities "
+            "and is not a measured roughness."
         ),
     ),
     "ROUGHNESS_UNCONSTRAINED": HelpEntry(
-        title="Roughness has no visible effect",
+        title="Roughness correction ended switched off",
         description=(
-            "The refined roughness correction changes the intensity of every modelled "
-            "reflection by almost nothing. The data cannot see it, so its value is "
-            "arbitrary. This also happens when the pattern starts too far above the "
-            "angles where roughness acts. The Suortti form is inert at both extremes of "
-            "its parameter. It is exactly off at b = 0 and at a = 1, and the esds "
-            "of the scale and Biso depend on which of the two a fit stops at. Drop the "
-            "roughness terms, or measure to lower angle."
+            "The Suortti roughness correction is exactly off at b = 0 and at a = 1, and "
+            "the fit stopped at one of them. The correction then changes no intensity, "
+            "but the esds of the scale and Biso depend on which of the two it stopped "
+            "at. Drop the roughness terms. `RefinementResult.roughness_depression` gives "
+            "the size of a correction that is not off."
         ),
     ),
     "SCALE_B_INSEPARABLE": HelpEntry(
@@ -7183,6 +7208,18 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "`patterns[h].air_scatter_chi2_share`."
         ),
     ),
+    "RefinementResult.roughness_depression": HelpEntry(
+        title="Largest surface-roughness correction",
+        description=(
+            "The largest fraction of intensity the surface-roughness correction removes "
+            "at any reflection of this fit. Set it beside the counting error of the "
+            "lowest-angle reflections: the data did not measure a correction smaller "
+            "than that, so `a`, `b` or τ is then no roughness to quote. It reads near "
+            "zero where the pattern starts above the angles where roughness acts. "
+            "`None` where the geometry declares no roughness. A joint fit has one per pattern, on "
+            "`patterns[h].roughness_depression`."
+        ),
+    ),
     "RefinementResult.restraints": HelpEntry(
         title="Restraint deviations",
         description=(
@@ -7847,6 +7884,47 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "from its result. A low value on a weak phase is not evidence the phase is "
             "present, because the observed intensity is partitioned by the model's own "
             "prediction. Empty outside Rietveld mode."
+        ),
+    ),
+    "SeriesEntry.restraints": HelpEntry(
+        title="Restraint deviations",
+        description=(
+            "Each soft restraint's deviation from its target on this pattern, in units "
+            "of its σ, copied from its result. A deviation that grows along the series "
+            "is a restraint the data come to contradict. `None` when no phase declared "
+            "restraints."
+        ),
+    ),
+    "SeriesEntry.absorption": HelpEntry(
+        title="Absorption correction",
+        description=(
+            "The absorption correction this pattern's fit applied, with the change in "
+            "Biso it is equivalent to, copied from its result. `None` when no "
+            "correction applied, and outside Rietveld mode."
+        ),
+    ),
+    "SeriesEntry.microstructure": HelpEntry(
+        title="Size and strain",
+        description=(
+            "Each phase's coherent domain size and microstrain on this pattern, as "
+            "physical numbers, copied from its result. Empty when the fit had no "
+            "compiled model to read a wavelength from."
+        ),
+    ),
+    "SeriesEntry.air_scatter_chi2_share": HelpEntry(
+        title="χ² share of an undeclared air-scatter term",
+        description=(
+            "The fraction of this pattern's χ² a 1/(2θ) air-scatter column would "
+            "remove from a P-spline background that declares none, copied from its "
+            "result. `None` where that question does not apply."
+        ),
+    ),
+    "SeriesEntry.roughness_depression": HelpEntry(
+        title="Largest surface-roughness correction",
+        description=(
+            "The largest fraction of intensity the surface-roughness correction removes "
+            "at any reflection of this pattern, copied from its result. `None` where "
+            "the geometry declares no roughness."
         ),
     ),
     "SeriesEntry.magnetic": HelpEntry(

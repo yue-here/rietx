@@ -31,10 +31,13 @@ from ..report.schemas import MomentEvidence
 from .common import Base, Diagnostic, Mode, Provenance
 from .results import (
     DELIVERABLES,
+    AbsorptionCorrection,
     PhaseAgreement,
+    PhaseMicrostructure,
     QuantitativePhaseAnalysis,
     RefinedParameter,
     RefinementResult,
+    RestraintReport,
     Statistics,
     _diagnostic_lines,
     _parametric_lines,
@@ -169,6 +172,18 @@ class SeriesEntry(Base):
     #: pattern carries no magnetic term at all — and never "no moment was
     #: found".
     magnetic: list[MomentEvidence] = Field(default_factory=list)
+    #: Five records copied from this pattern's own
+    #: :class:`~rietx.schemas.results.RefinementResult` by
+    #: :func:`rietx.sequential._entry_from_result` (WP-2005).  Each holds the
+    #: number a removed warning used to restate, so without them
+    #: :func:`~rietx.refine_sequential` returned a series that could not say a
+    #: restraint was strained (``restraints.rows[*].deviation_over_sigma``).
+    #: Empty for the reasons the result's own field is.
+    restraints: RestraintReport | None = None
+    absorption: AbsorptionCorrection | None = None
+    microstructure: list[PhaseMicrostructure] = Field(default_factory=list)
+    air_scatter_chi2_share: float | None = None
+    roughness_depression: float | None = None
     diagnostics: list[Diagnostic] = Field(default_factory=list)
 
     #: Total residual evaluations over **every attempt** on this pattern,
