@@ -59,11 +59,10 @@ and `delta_r_intercept`: a slope above 1 can mean σ is underestimated, or that 
 
 ## Step 13 — the exchange row
 
-An `exchangeable=True` row says a held parameter's signature lies inside the
-fitted span (`r2` → 1) and its fitted partner stands far from its null. `r2`
-cannot say which of the two is physical. The swap is in
-[history](history.md). `identifiability_clause` is `None` when no report was
-built or nothing crossed a comment threshold, never a verdict.
+`r2` → 1 says a held parameter's signature lies inside the fitted span, on a
+right fit as on a wrong one. A partner far from its null beside it says the data
+support a correction, not which of the two it belongs to. The swap is in
+[history](history.md).
 
 ## Step 16 — where the CIF puts the R factors
 
@@ -109,7 +108,9 @@ intensities pinned at zero.
 ## §4b — QPA and the background
 
 `report.background.absorption` gives, per parameter, the share of its column
-the background block can reproduce. A background that is too flexible wins on
+the background block can reproduce. A phase broadened past
+the instrument acts as a second background, so read each phase's size and
+strain first. A background that is too flexible wins on
 Rwp and GoF while it biases B and the scales, and it can drive Biso negative. The too-stiff side has no guard but the off-region numbers (rule 14).
 A large `lebail_gap.ratio` here means the intensity model is wrong, and so are
 the fractions. A P-spline λ tuned by hand on 1.5 or older does not carry over.
@@ -224,8 +225,7 @@ and reports it at pattern 0's wavelength, saying so through
 `SIZE_NORMALISED_ACROSS_WAVELENGTHS`. Each pattern's own structure copy
 carries the coefficient it needs; the crystallite behind them is one number.
 
-**`SIZE_UNUSUALLY_SMALL` and `STRAIN_UNUSUALLY_LARGE` flag a coefficient
-outside its usual range, and `BOUND_HIT` or `FLOOR_HIT` on the same path says why it stopped
+**`BOUND_HIT` or `FLOOR_HIT` on a size or strain path says why it stopped
 there:** a width term pinned to a bound is a held value, not a measurement,
 and reads no differently in the table until you check for it.
 

@@ -4,26 +4,49 @@ Per-region shape attribution (:mod:`.layer1`) sees *where* the intensities are
 wrong; it cannot see the *hkl-direction* pattern that betrays texture, because a
 March-Dollase bias is not a smooth function of 2θ — it depends on the angle
 between each reflection and a preferred axis, which hops around with hkl.  This
-module supplies that missing view: it extracts a per-reflection multiplicative
-intensity correction from the residual (a Le Bail-style partition that
-deconvolves overlaps by calculated share), then asks which single axis and
-March coefficient r best reproduce those corrections.
+module supplies that missing view.  Every low-index axis is tried at its own best
+r, and the axes are ranked by how well each fits the pattern.
 
-The score is the fraction of the intensity-misfit "energy" that a March-Dollase
-model on a given axis explains,
+International Tables C § 2.3.3 describes the hand version: "The
+preferred-orientation plane is selected by trial and error", refining each of
+the first dozen allowed hkl in turn and taking the lowest R(Bragg).  It adds
+that the plane found need not occur in the crystal's morphology.
 
-    R² = 1 − Σ_k w_k (f_k − P_k(r; a))² / Σ_k w_k (f_k − 1)²,
+Score
+-----
+The pattern is linear in the peak heights, so every trial is an exact solve on
+one normal matrix, overlaps and σ included.  Beside the axis the trial frees
+the two things an r = 1 refinement has already bent to hide the texture: the
+phase scale and one overall temperature factor.  With χ² the pattern's own,
 
-with f_k the extracted correction (f_k = 1 for a perfect fit), w_k the
-reflection's calculated area (importance), and P_k(r; a) the orbit-averaged
-March factor (:mod:`rietx.model.preferred_orientation`).  The denominator is
-the misfit with **no** correction (r = 1 ⇒ P ≡ 1), so R² is exactly "how much of
-what the intensities are getting wrong is explained by texture on this axis".
+    r2 = (χ²_none − χ²_axis) / (χ²_none − χ²_free),
+
+where *none* frees that pair alone, and *free* frees every height.  So ``r2``
+reads "how much of what the heights are getting wrong does texture on this
+axis explain".
+
+**One axis is named only where it leads.**  Many axes fit alike, since platy
+(r < 1) along one resembles needle-like (r > 1) along another.  The ranking
+charges what a one-axis model leaves unexplained, SS = χ²_axis − χ²_free, as
+
+    ΔBIC = n·ln(SS / SS_best)
+
+(Schwarz 1978, *Ann. Statist.* **6**, 461, two models of equal size), n the
+number of heights the data hold equally well, (ΣA_kk)²/ΣA_kk² (Kish 1965,
+*Survey Sampling*).  A pattern carried by two strong lines counts as two.
+``best_axis`` is filled when the next axis trails by
+:data:`~.schemas.TEXTURE_DELTA_BIC` or more.  Otherwise ``candidates``
+holds the ranking and no axis is named (WP-2004).
+
+The leader answers to the same bar against no texture at all, with ln n
+charged for its r.  Six to seventeen axes are tried, so on a few heights one
+of them explains half of almost any misfit.  A host whose pores hold
+scattering the model lacks scored r2 0.53 that way.
 
 Deliberately independent of the maturity gate: strong uncorrected texture is a
 *common cause* of an immature fit, so this diagnostic must still speak when
-Layer 1 otherwise abstains.  It reports the axis; acting on it (freeing r on
-that axis) is the strategy engine's decision.
+Layer 1 otherwise abstains.  Acting on it (freeing r on an axis) is the
+strategy engine's decision.
 
 Reference: Dollase (1986) J. Appl. Cryst. 19, 267.
 """
@@ -31,8 +54,11 @@ Reference: Dollase (1986) J. Appl. Cryst. 19, 267.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import partial
 
 import numpy as np
+from scipy import sparse
+from scipy.optimize import minimize_scalar
 
 from ..crystallography.lattice import reciprocal_metric_tensor
 from ..crystallography.symmetry import reflection_orbits, resolve_group
@@ -41,21 +67,27 @@ from ..model.preferred_orientation import cos2_alpha, march_term, orbit_layout
 from ..optimize import lapack
 from ..schemas.pattern import is_tof_model
 from .schemas import (
-    TEXTURE_MIN_R2,
+    TEXTURE_DELTA_BIC,
     TEXTURE_MIN_REFLECTIONS,
     TEXTURE_MIN_STRENGTH,
     TextureAnalysis,
+    TextureCandidate,
 )
+from .strain import _Drawn
 
 #: r grid (log-spaced) searched per candidate axis.  Wide enough for severe
-#: platy/needle habits; the R² score is flat near the optimum so a grid this
-#: dense is as good as a solver and stays deterministic.
+#: platy/needle habits; it brackets the minimum, which is then solved for.
 _R_GRID = np.geomspace(0.25, 4.0, 121)
 
-#: orbit members × r values evaluated in one block by :func:`_score_axis`:
+#: orbit members × r values evaluated in one block by :func:`_best_r`:
 #: 2²¹ elements, 16 MB per array of that shape (a block holds a few), which
 #: holds the whole grid for a pattern of up to ~17 000 orbit members
 _BLOCK_ELEMENTS = 1 << 21
+
+#: Ridge on the free heights' normal matrix, relative to its diagonal, so two
+#: peaks drawn on top of each other stay solvable.  A numerical floor: the
+#: gain is read at the undamped matrix, where a ridge ε costs O(ε²).
+_FREE_RIDGE = 1e-10
 
 
 def _candidate_axes(max_index: int) -> list[tuple[int, int, int]]:
@@ -130,74 +162,89 @@ def _extracted_corrections(model: CompiledModel, values: dict[str, float]
     return out
 
 
-def _score_axis(f: np.ndarray, w: np.ndarray, cos2: np.ndarray,
-                seg: np.ndarray, counts: np.ndarray) -> tuple[float, float]:
-    """Best (r, R²) for one axis by a free-scale grid search over r.
+class _Heights:
+    """One phase's pattern as a quadratic in its peak heights.
 
-    March-Dollase P is not normalised — its overall level is degenerate with the
-    phase scale, which in an r=1 refinement has already absorbed the *mean*
-    texture effect.  So the model fitted here is s·P_k(r; a) with s free, and the
-    baseline is the weighted-mean model s=f̄ (no angular dependence): R² then
-    measures how much of the reflection-to-reflection intensity *variation* —
-    not its level — a single-axis March model on this axis explains.
+    ``gain(p)`` is how far χ² falls, against no phase at all, when each
+    reflection's drawn intensity is multiplied by ``p`` (one column a trial)
+    and the scale and one temperature-factor shift are free beside it.
     """
-    W = float(w.sum())
-    if W <= 0.0:
-        return 1.0, 0.0
-    fbar = float((w * f).sum() / W)
-    base_ss = float((w * (f - fbar) ** 2).sum())
-    if base_ss <= 0.0:
-        return 1.0, 0.0
-    best_r, best_ss = 1.0, base_ss
-    n_bins = len(counts)
-    # The grid is evaluated a block of r at a time, one row per r.  Every
-    # element is the same arithmetic the one-r-at-a-time loop did, each bin
-    # sums its members in the same order, and a row reduction is the same
-    # pairwise sum as a 1-D one, so the scores are bit-identical to it; the
-    # loop was 121 numpy calls per axis per phase, a third of a stage report
-    # (WP-1335).  The block bounds the memory to _BLOCK_ELEMENTS doubles.
-    # The March factor is evaluated once per *distinct* cos²α and indexed
-    # back, which is the same number per member: an orbit repeats few angles
-    # to an axis (a Friedel mate always repeats its partner's), and the
-    # power is what the grid's cost is.
-    distinct, member_of = np.unique(cos2, return_inverse=True)
-    step = max(1, _BLOCK_ELEMENTS // max(len(cos2), 1))
-    for lo in range(0, len(_R_GRID), step):
-        rs = _R_GRID[lo:lo + step]
-        term = march_term(distinct[None, :], rs[:, None])[:, member_of]
-        bins = (seg[None, :] + n_bins * np.arange(len(rs))[:, None]).ravel()
-        p = (np.bincount(bins, weights=term.ravel(), minlength=len(rs) * n_bins)
-             .reshape(len(rs), n_bins) / counts)
-        denom = (w * p * p).sum(axis=1)
+
+    def __init__(self, model: CompiledModel, values: dict[str, float], ip: int):
+        drawn = _Drawn(model, values, ip)
+        ng = drawn.n_group
+        # no width columns: the heights alone
+        matrix, self.rhs = drawn.normal(
+            drawn.planes(drawn.current), np.ones(ng),
+            np.zeros((len(drawn.group), 0)), drawn.target)
+        self.matrix = sparse.csr_matrix(matrix)     # only overlaps are filled
+        self.group = drawn.group
+        # reflections at one position share one height, their factors' mean
+        # weighted by the intensity each draws
+        area = np.bincount(drawn.lay.k, drawn.intensity,
+                           minlength=len(drawn.group))
+        drawn_at = np.bincount(drawn.group, area, minlength=ng)
+        self.weight = np.where(drawn_at[drawn.group] > 0.0, area, 1.0)
+        self.total = np.bincount(drawn.group, self.weight, minlength=ng)
+        s2 = np.zeros(ng)
+        s2[drawn.group] = 1.0 / (4.0 * drawn.d ** 2)
+        self.s2 = s2 - s2.mean()
+        diag = np.diag(matrix)
+        #: each height over its own esd, were the others known
+        self.signal = np.sqrt(diag)
+        self.n = float(diag.sum() ** 2 / (diag ** 2).sum()) if diag.any() else 0.0
+        damped = matrix + np.diag(_FREE_RIDGE * np.where(diag > 0.0, diag, 1.0))
+        free = np.linalg.solve(damped, self.rhs)
+        self.free = float(2.0 * self.rhs @ free - free @ (self.matrix @ free))
+
+    def gain(self, p: np.ndarray) -> np.ndarray:
+        q = np.zeros((len(self.total), p.shape[1]))
+        np.add.at(q, self.group, p * self.weight[:, None])
+        q /= self.total[:, None]
+        t = q * self.s2[:, None]
+        aq, at = self.matrix @ q, self.matrix @ t
+        qq, qt, tt = (q * aq).sum(0), (q * at).sum(0), (t * at).sum(0)
+        bq, bt = self.rhs @ q, self.rhs @ t
+        det = qq * tt - qt ** 2
         with np.errstate(divide="ignore", invalid="ignore"):
-            s = (w * f * p).sum(axis=1) / denom   # optimal free scale per r
-            ss = (w * (f - s[:, None] * p) ** 2).sum(axis=1)
-        for i, r in enumerate(rs):
-            if denom[i] <= 0.0:
-                continue
-            if s[i] <= 0.0:
-                # a negative scale would fit the anti-pattern (the wrong r's
-                # mirror image) equally well — that is unphysical (the phase
-                # scale is positive), so those r are not admissible fits
-                continue
-            if float(ss[i]) < best_ss:
-                best_ss, best_r = float(ss[i]), float(r)
-    return best_r, 1.0 - best_ss / base_ss
+            two = det > 1e-9 * qq * tt
+            scale = np.where(two, (bq * tt - bt * qt) / det, bq / qq)
+            shift = np.where(two, (bt * qq - bq * qt) / det, 0.0)
+            out = scale * bq + shift * bt
+        # a negative scale would fit the anti-pattern equally well
+        return np.where((scale > 0.0) & np.isfinite(out), out, 0.0)
+
+
+def _best_r(heights: _Heights, factor, n_members: int) -> tuple[float | None, float]:
+    """(r, gain) of one axis; r is ``None`` where the score still rises at an
+    end of the range, so no r was found."""
+    step = max(1, _BLOCK_ELEMENTS // max(n_members, 1))
+    gains = np.concatenate([heights.gain(factor(_R_GRID[lo:lo + step]))
+                            for lo in range(0, len(_R_GRID), step)])
+    i = int(np.argmax(gains))
+    if i in (0, len(_R_GRID) - 1):
+        return None, float(gains[i])
+    # off the grid, whose step would otherwise rank the axes
+    best = minimize_scalar(
+        lambda x: -float(heights.gain(factor(np.exp([x])))[0]), method="bounded",
+        bounds=(np.log(_R_GRID[i - 1]), np.log(_R_GRID[i + 1])))
+    if -best.fun < gains[i]:
+        return float(_R_GRID[i]), float(gains[i])
+    return float(np.exp(best.x)), -float(best.fun)
 
 
 def analyse_texture(model: CompiledModel, values: dict[str, float], *,
                     max_index: int = 2, min_weight_frac: float = 1e-3
                     ) -> list[TextureAnalysis]:
-    """Detect single-axis March-Dollase texture, one result per phase.
+    """Rank the axes of a single-axis March-Dollase texture, one result per phase.
 
-    For each phase the extracted per-reflection corrections are matched against
-    every candidate axis (up to ``max_index``) at its best-fit r; the axis
-    explaining the most intensity misfit wins.  ``detected`` requires the score,
-    the departure of r from 1, and the reflection count all to clear the pinned
-    thresholds — so a texture-free phase reports ``detected=False`` with r≈1
-    (the best-scoring axis stays named as evidence, WP-1054).
-    Rietveld mode only (Le Bail / Pawley intensities are empirical, so there is
-    no calculated pattern to compare against): returns ``[]`` otherwise.
+    Every distinct axis up to ``max_index`` is scored at its best-fit r
+    (module docstring).  ``detected`` says there is texture: it requires the
+    best axis's lead over no texture, the departure of its r from 1, and the
+    reflection count all to clear the pinned thresholds.  ``best_axis`` says along which axis, and is
+    ``None`` where several fit alike.  Rietveld mode only (Le Bail / Pawley
+    intensities are empirical, so there is no calculated pattern to compare
+    against): returns ``[]`` otherwise.
     """
     # Empty on a model whose grid is not an angle, the boundary check
     # ``report.strain`` carries for the same reason: March-Dollase averages
@@ -207,64 +254,79 @@ def analyse_texture(model: CompiledModel, values: dict[str, float], *,
     # refuses a declared block outright.
     if model.mode != "rietveld" or is_tof_model(model):
         return []
-    corrections = _extracted_corrections(model, values)
-    axes = _candidate_axes(max_index)
     results: list[TextureAnalysis] = []
-
-    for ip, (f, w) in enumerate(corrections):
-        cell = tuple(values[f"phases.{ip}.cell.{k}"]
-                     for k in ("a", "b", "c", "alpha", "beta", "gamma"))
-        gstar = reciprocal_metric_tensor(*cell)
-        refl = model.phases[ip].reflections
-        # only reflections that carry appreciable calculated intensity inform
-        # the fit; near-absent ones have noise-dominated corrections
-        live = w > min_weight_frac * (w.max() if w.size and w.max() > 0 else 1.0)
-        n_used = int(live.sum())
+    for ip, phase in enumerate(model.phases):
+        refl = phase.reflections
+        heights = _Heights(model, values, ip)
+        # a height the pattern hardly holds, weak or cut off by the range's
+        # end, says nothing of texture
+        held = heights.signal
+        n_used = int((held > min_weight_frac * held.max(initial=0.0)).sum())
         if n_used < TEXTURE_MIN_REFLECTIONS:
             results.append(TextureAnalysis(phase_index=ip, n_reflections_used=n_used))
             continue
-
+        cell = tuple(values[f"phases.{ip}.cell.{k}"]
+                     for k in ("a", "b", "c", "alpha", "beta", "gamma"))
+        gstar = reciprocal_metric_tensor(*cell)
         # ``resolve_group``, not the bare ``spacegroup`` string: for a phase
         # carrying its own operation list that string is a *label* the tables
         # do not hold, and the list rides along on the frozen set for exactly
         # this (Q-17).  Found by the Ba₂FeSbSe₅ S3(a,b) acceptance fit, which
         # refined for 1268 s and then died in ``report()``.
-        frozen = model.phases[ip].reflections
         members, seg, counts = orbit_layout(reflection_orbits(
-            resolve_group(frozen.spacegroup or refl.spacegroup,
-                          frozen.operations if frozen.spacegroup
-                          else refl.operations), refl.hkl))
-        # restrict the score to live reflections: zero their weight, keep the
-        # orbit layout aligned with the full list
-        w_live = np.where(live, w, 0.0)
+            resolve_group(refl.spacegroup, refl.operations), refl.hkl))
 
-        scored: list[tuple[tuple[int, int, int], float, float]] = []
-        for a in axes:
-            cos2 = cos2_alpha(members, np.array(a, dtype=np.int64), gstar)
-            r, r2 = _score_axis(f, w_live, cos2, seg, counts)
-            scored.append((a, r, r2))
-        scored.sort(key=lambda t: -t[2])
-        best_axis, best_r, best_r2 = scored[0]
-        runner = next((s for s in scored[1:]
-                       if not _equivalent(s[0], best_axis, gstar, members, seg, counts)),
-                      None)
+        average = sparse.csr_matrix(
+            (1.0 / counts[seg], (seg, np.arange(len(seg)))),
+            shape=(len(counts), len(seg)))
 
-        detected = (best_r2 >= TEXTURE_MIN_R2
-                    and abs(best_r - 1.0) >= TEXTURE_MIN_STRENGTH
-                    and n_used >= TEXTURE_MIN_REFLECTIONS)
-        # best_axis is evidence, not a verdict (WP-1054): it stays populated
-        # when detection fails, so a consumer reading the sub-threshold r2 can
-        # see which axis carried it.  ``detected`` is the branch field.
+        def factor(axis, rs):
+            # evaluated once per distinct cos²α, since an orbit repeats few
+            # angles to an axis and the power is what the grid costs
+            cos2, member_of = np.unique(cos2_alpha(members, np.array(axis), gstar),
+                                        return_inverse=True)
+            term = march_term(cos2[:, None], np.asarray(rs)[None, :])
+            return average @ term[member_of]
+
+        none = heights.free - float(heights.gain(np.ones((len(refl), 1)))[0])
+        floor = 1e-12 * max(heights.free, 1e-300)
+        seen: list[np.ndarray] = []
+        scored = []
+        for axis in _candidate_axes(max_index):
+            pattern = factor(axis, [_EQUIV_REF_R])[:, 0]
+            if any(np.max(np.abs(pattern - p)) < 1e-9 for p in seen):
+                continue                   # a symmetry-equivalent axis
+            seen.append(pattern)
+            r, gain = _best_r(heights, partial(factor, axis), len(seg))
+            scored.append((max(heights.free - gain, floor), r, axis))
+        scored.sort(key=lambda t: t[0])
+        left = scored[0][0]
+        candidates: list[TextureCandidate] = []
+        for unexplained, r, axis in scored:
+            candidates.append(TextureCandidate(
+                axis=axis, march_coefficient=r,
+                r2=1.0 - unexplained / none if none > floor else 0.0,
+                delta_bic=heights.n * float(np.log(unexplained / left))))
+            if candidates[-1].delta_bic >= TEXTURE_DELTA_BIC:
+                break
+        best = candidates[0]
+        leads = (best.march_coefficient is not None
+                 and (len(scored) == 1
+                      or (len(candidates) == 2
+                          and candidates[1].delta_bic >= TEXTURE_DELTA_BIC)))
+        # an r past the range is further from 1 than any threshold
+        strength = (np.inf if best.march_coefficient is None
+                    else abs(best.march_coefficient - 1.0))
+        # against no texture, ln n charged for the leader's r
+        over_none = (heights.n * float(np.log(none / left)) - float(np.log(heights.n))
+                     if none > left else -np.inf)
         results.append(TextureAnalysis(
             phase_index=ip,
-            best_axis=best_axis,
-            march_coefficient=best_r,
-            r2=best_r2,
-            n_reflections_used=n_used,
-            detected=detected,
-            runner_up_axis=(runner[0] if runner else None),
-            runner_up_r2=(runner[2] if runner else 0.0),
-        ))
+            detected=bool(over_none >= TEXTURE_DELTA_BIC
+                          and strength >= TEXTURE_MIN_STRENGTH),
+            best_axis=best.axis if leads else None,
+            march_coefficient=best.march_coefficient if leads else None,
+            r2=best.r2, n_reflections_used=n_used, candidates=candidates))
     return results
 
 
@@ -451,7 +513,8 @@ def _order_screen(model: CompiledModel, values: dict[str, float], *,
     otherwise charge the axis its quantisation: on a −3m1 specimen built with
     r = 0.8 the grid made order 4 win by ΔBIC −16.7 (PR #1604 review).  The
     search over axes is not charged, which leans towards the axis; the axis
-    screen's own r and R² (:func:`analyse_texture`) are not changed.  Measures,
+    screen's own r and R² (:func:`analyse_texture`) are read off the pattern
+    and not off these corrections, so they are not this fit's.  Measures,
     decides nothing.
 
     Three limits a consumer inherits.  The p-values are not calibrated
@@ -464,7 +527,6 @@ def _order_screen(model: CompiledModel, values: dict[str, float], *,
     ``min_weight_frac`` are the axis screen's, so both read the same
     reflections against the same axes.
     """
-    from scipy.optimize import minimize_scalar
     from scipy.stats import f as f_dist
 
     from ..crystallography.spherical_harmonics import texture_basis
@@ -489,7 +551,7 @@ def _order_screen(model: CompiledModel, values: dict[str, float], *,
         live = w > min_weight_frac * (w.max() if w.size and w.max() > 0 else 1.0)
         n = int(live.sum())
         tex = axes.get(ip)
-        scored = tex is not None and tex.best_axis is not None
+        scored = tex is not None and bool(tex.candidates)
         if n < 2:
             out.append(_OrderScreen(phase_index=ip, n_reflections_used=n, n_effective=0.0,
                                     axis=None, axis_r=None, axis_r2=None, fits=(),
@@ -538,12 +600,12 @@ def _order_screen(model: CompiledModel, values: dict[str, float], *,
         ss_axis = nan
         if scored and base > 0:
             members, seg, counts = orbit_layout(reflection_orbits(group, refl.hkl))
-            cos2 = cos2_alpha(members, np.array(tex.best_axis, dtype=np.int64),
+            cos2 = cos2_alpha(members, np.array(tex.candidates[0].axis, dtype=np.int64),
                               reciprocal_metric_tensor(*cell))
             w_live = np.where(live, w, 0.0)
 
             def axis_ss(log_r: float) -> float:
-                # _score_axis's free-scale SS at one r, a negative scale inadmissible
+                # free-scale SS at one r, a negative scale inadmissible
                 p = np.bincount(seg, weights=march_term(cos2, float(np.exp(log_r))),
                                 minlength=len(counts)) / counts
                 denom = float((w_live * p * p).sum())
@@ -552,8 +614,10 @@ def _order_screen(model: CompiledModel, values: dict[str, float], *,
                     return base
                 return min(float((w_live * (f - scale * p) ** 2).sum()), base)
 
+            # the axis is the screen's; its r is this score's own, since the
+            # screen reads the pattern and this one the extracted corrections
             step = float(np.log(_R_GRID[1] / _R_GRID[0]))
-            lo_r = float(np.log(tex.march_coefficient))
+            lo_r = min(np.log(_R_GRID).tolist(), key=axis_ss)
             bounds = (max(lo_r - step, float(np.log(_R_GRID[0]))),
                       min(lo_r + step, float(np.log(_R_GRID[-1]))))
             polished = minimize_scalar(axis_ss, bounds=bounds, method="bounded",
@@ -586,6 +650,6 @@ def _order_screen(model: CompiledModel, values: dict[str, float], *,
         out.append(_OrderScreen(
             phase_index=ip, n_reflections_used=n,
             n_effective=W * W / float((wl * wl).sum()),
-            axis=tex.best_axis if scored else None, axis_r=axis_r, axis_r2=axis_r2,
+            axis=tex.candidates[0].axis if scored else None, axis_r=axis_r, axis_r2=axis_r2,
             fits=tuple(fits), steps=tuple(steps)))
     return out

@@ -1,0 +1,1 @@
+- **A time-of-flight bank with Cd, Eu, Gd, Sm or Yb in the structure fits** (WP-2005). `Refinement.fit` raised `AttributeError` while it reported the resonant absorber. The report now says that a bank covers a range of wavelengths.

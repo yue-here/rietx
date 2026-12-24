@@ -23,10 +23,9 @@ from rietx.schemas.results import HIGH_CORRELATION_MAX, _cap_high_correlation
 
 
 def _corr(a: str, b: str, rho: float) -> Diagnostic:
-    return Diagnostic(level="warning", code="HIGH_CORRELATION",
+    return Diagnostic(level="info", code="HIGH_CORRELATION",
                       message=f"{a} ~ {b} (ρ={rho:+.3f})",
-                      where=[a, b], value=rho,
-                      suggestion="consider fixing one of the correlated parameters")
+                      where=[a, b], value=rho)
 
 
 def test_a_persistent_pair_across_five_stages_yields_one_diagnostic():
@@ -127,16 +126,16 @@ def test_the_cap_is_never_applied_to_a_stored_diagnostics_list():
     assert sum(1 for d in result.diagnostics if d.code == "HIGH_CORRELATION") == 15
 
     # only the rendered view is bounded; the header counts the stored list
-    # (WP-2037: no deliverable, so each warning prints as one line)
+    # (WP-2037: no deliverable, so each row prints as one line)
     text = str(result)
     assert text.count("    HIGH_CORRELATION at ") == HIGH_CORRELATION_MAX
     assert "HIGH_CORRELATION_OMITTED" in text
     assert "diagnostics: 15 rows, 0 errors;" in text
 
-    # under a deliverable each prints in full, and the count is still the stored one
+    # an info row prints as one line under a deliverable too, counted as stored
     lines = _diagnostic_lines(result.diagnostics, "structure")
-    assert lines[0] == "  diagnostics under structure: 15 warnings, 0 errors, 0 info"
-    assert sum(1 for ln in lines if "[HIGH_CORRELATION]:" in ln) == HIGH_CORRELATION_MAX
+    assert lines[0] == "  diagnostics under structure: 0 warnings, 0 errors, 15 info"
+    assert sum(1 for ln in lines if "info: HIGH_CORRELATION at " in ln) == HIGH_CORRELATION_MAX
     assert "    info[HIGH_CORRELATION_OMITTED]: 5 more correlated pair(s)" in "\n".join(lines)
 
 

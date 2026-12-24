@@ -5890,8 +5890,10 @@ def from_structure(structure: Structure, *,
     everything after it on that line, x/y/z/occ/beq included.
     """
     from ..._about import DIST_NAME
+    from .export_loss import refuse_without_atoms
     from .topas_input import any_phase_needs_p1, check_p1_expand
 
+    refuse_without_atoms(structure, "write_topas_inp()")
     check_p1_expand(p1_expand)
     refined_path = (free is not None or scale is not None
                     or instrument is not None or pattern is not None
