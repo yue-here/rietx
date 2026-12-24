@@ -503,7 +503,7 @@ def test_roughness_refines_last_in_every_plan_that_carries_it():
     degenerate with must be allowed to settle before it is freed."""
     from rietx.strategy.staged import RefinementPlan
 
-    for name in ("mccusker_structural", "lab_bragg_brentano", "lab_sample_refine"):
+    for name in ("mccusker_structural", "lab_bragg_brentano", "sample_refine"):
         stages = [s.name for s in getattr(RefinementPlan, name)().stages]
         assert stages[-1] == "roughness", f"{name}: {stages}"
     structural = [s.name for s in RefinementPlan.mccusker_structural().stages]
@@ -515,7 +515,7 @@ def test_calibration_plan_never_frees_roughness():
     """A certified standard measures the goniometer, not the mount."""
     from rietx.strategy.staged import RefinementPlan
 
-    globs = [g for s in RefinementPlan.lab_calibrate().stages for g in s.turn_on]
+    globs = [g for s in RefinementPlan.instrument_calibrate().stages for g in s.turn_on]
     assert not any("surface_roughness" in g for g in globs)
 
 
@@ -535,7 +535,7 @@ def test_the_seed_lifts_the_strength_parameter_into_its_sensitive_band():
     from rietx.strategy.staged import RefinementPlan
     from tests.test_schemas import make_lab6
 
-    stage = RefinementPlan.lab_sample_refine().stages[-1]
+    stage = RefinementPlan.sample_refine().stages[-1]
     assert stage.name == "roughness"
     assert 0.1 < stage.seed < 0.6
 

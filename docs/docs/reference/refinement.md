@@ -24,7 +24,7 @@ result = ref.fit(data)
 `Refinement.fit` refines the parameters set to refine from the current values, or runs the plan you name.
 Without a plan it raises a `ValueError` before any work where nothing is set to refine, and where nobody has set the background or a phase's scale.
 `Refinement.use_preset(name)` sets every parameter a preset frees to refine, except those you fixed, and returns the paths it changed.
-It refuses `lab_calibrate`: pass that one as `plan=`.
+It refuses `instrument_calibrate`: pass that one as `plan=`.
 `Refinement.run_stage` runs one `Stage` from the current values and stops ([How to run a plan one stage at a time](../guides/stage.md)).
 A plan with no stages is refused, because it frees nothing.
 `Refinement.predict` evaluates the model without refining it.
@@ -135,13 +135,13 @@ import rietx as rx
 
 assert set(rx.PLAN_INFO) == set(rx.PLAN_PRESETS)
 
-info = rx.PLAN_INFO["lab_calibrate"]
+info = rx.PLAN_INFO["instrument_calibrate"]
 print(info.title)
 print(info.modes)
 ```
 
 ```text
-Lab: calibrate on a standard
+Calibrate the instrument on a standard
 ('rietveld',)
 ```
 
@@ -224,7 +224,7 @@ A fit that frees no magnetic width runs no closing stage, as every fit has since
 A fit whose table frees a [magnetic width](magnetic.md#magnetic-peak-width) runs one at 1e-3.
 The fit records the number its closing stage ran at, never `"auto"`.
 A project file, a `PlanSpec` and the [text document](gui-power.md) spell the default `"auto"` too.
-`lab_calibrate` keeps it, since every later fit inherits a calibration's error.
+`instrument_calibrate` keeps it, since every later fit inherits a calibration's error.
 So does a Pawley series carrying intensities, as each pattern starts from the last one's error; `carry_hkl_intensities=False` turns both off.
 Ask for it with `CLOSING_WINDOW_TOL`, 1e-3, for an answer you will publish:
 
@@ -416,7 +416,7 @@ Both drivers accept a step only when it lowers the cost, so `cost_final` never e
 
 `StageResult.freed` is the field to read when a stage did nothing.
 A pattern that matches no parameter is not an error, because that is how the built-in plans reach a component your model may not declare.
-`lab_sample_refine` frees `phases.*.microstrain.dof.*` whether or not a phase carries a Stephens block.
+`sample_refine` frees `phases.*.microstrain.dof.*` whether or not a phase carries a Stephens block.
 
 A literal name, with no `*`, `?` or `[`, names one parameter.
 If the model has no such parameter the plan is wrong, through a typo or a renamed path.

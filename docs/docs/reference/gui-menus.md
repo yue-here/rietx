@@ -93,12 +93,14 @@ projects are offered.
 
 ### Settings
 
-`Settings` holds the theme, the density and the number format. `Theme` is
+`Settings` holds the theme, the density, the number format and what an agent sees. `Theme` is
 `Match system`, `Light` or `Dark`. `Density` (`Reading`, `Default`,
 `Compact`) moves the text, the rows and the bars together. `Numbers` is
 `Scientific when small or large` or `Plain`. `Plain` drops the power of ten
 from every refined value on screen: Parameters, the Interactive sliders,
-History's comparison and a series' values. The foot is `rietx` and the
+History's comparison and a series' values. `Agent` lets an attached agent read the 2θ
+range and the selection on your screen, and is ticked by default
+([](gui-agent.md)). The foot is `rietx` and the
 version. These choices are yours, not the project's. They
 follow you across projects, ports and browsers, even mid-run.
 

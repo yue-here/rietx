@@ -1049,7 +1049,7 @@ def resolution_limited_action(abstained_kind: str | None
             "counting; if it is the specimen's (nanocrystalline size "
             "broadening), no re-measurement sharpens it, and the remedy is "
             "fewer free parameters and restraints. A standard's instrument "
-            "profile (lab_calibrate) is what separates the two"),
+            "profile (instrument_calibrate) is what separates the two"),
         parameter_paths=[])]
 
 
@@ -1215,7 +1215,7 @@ def _instrument_width_action(trend: TrendAnalysis,
 
     Confidence is half the leading sample action's — the same runner-up
     discount ``_trend_actions`` applies — for a protocol reason: instrument
-    widths belong to a calibration standard (``lab_calibrate``), so on an
+    widths belong to a calibration standard (``instrument_calibrate``), so on an
     unknown the sample terms are the first reading, and this is the one to
     reach for when they leave the trend standing.
     """
@@ -1386,7 +1386,7 @@ def apply_strategy_veto(actions: list[SuggestedAction], plan, *,
     shift and the displacement's cos θ shift are near-degenerate (Rowles
     2021; McCusker et al. 1999, the comment on ``_GEOMETRY_SWAPS``), so the
     zero stays at the instrument's value; a zero that is wrong is calibrated
-    on a standard (``lab_calibrate``), not freed beside the displacement on
+    on a standard (``instrument_calibrate``), not freed beside the displacement on
     the sample.  ``geometry`` is the declared ``Geometry.kind``;
     a plan's glob counts only on ``bragg_brentano``, the one geometry whose
     table can free the displacement, while ``free_paths`` is the table's
@@ -1434,7 +1434,7 @@ def apply_strategy_veto(actions: list[SuggestedAction], plan, *,
                     "frees: on Bragg-Brentano a constant zero shift and the "
                     "displacement's cos θ shift are near-degenerate, so the "
                     "zero stays at the instrument's value; if that value is "
-                    "wrong, calibrate it on a standard (the lab_calibrate "
+                    "wrong, calibrate it on a standard (the instrument_calibrate "
                     "plan)")
                 break
     return actions

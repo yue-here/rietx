@@ -1319,7 +1319,7 @@ UNSOURCED_CLAIMS: dict[str, int] = {
     "diagnostics-projects.md": 4, "diagnostics-reading.md": 10,
     "diagnostics.md": 28, "history.md": 2, "judging.md": 8,
     "magnetic-interchange.md": 9, "magnetic.md": 11, "neutron.md": 2, "numbers.md": 4, "series.md": 12, "surprises.md": 7,
-    "tof.md": 3, "watching.md": 8,
+    "tof.md": 3, "watching.md": 7,
 }
 _SEPARATOR_ROW = re.compile(r"^\|[\s:|-]+\|?$")
 _LIST_ITEM = re.compile(r"^\s{0,3}(?:[-*]|\d+\.)\s")
