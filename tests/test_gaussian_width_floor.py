@@ -40,6 +40,9 @@ from rietx.schemas.instrument import (
 from tests.test_result_rows import _bound_hit_paths
 from tests.test_schemas import make_lab6
 
+#: one worker, so the module's shared fits run once under ``-n``
+pytestmark = pytest.mark.xdist_group("gaussian-width-floor")
+
 OUT = Path(__file__).parent / "output"
 DATA = Path(__file__).parent / "data"
 WAVELENGTH = 0.4139
@@ -508,7 +511,9 @@ def touching_fit():
     data = PatternData(two_theta=model.tt.tolist(), intensity=y.tolist())
     structure, ins = _models(true=False)
     ref = Refinement(structure, ins, history=False)
-    return ref, data, ref.fit(data, plan=PLAN, telemetry=False)
+    result = ref.fit(data, plan=PLAN, telemetry=False)
+    _draw(result, "gaussian_width_touching_lm")
+    return ref, data, result
 
 
 @pytest.fixture(scope="module")
