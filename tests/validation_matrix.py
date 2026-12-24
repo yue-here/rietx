@@ -655,8 +655,8 @@ CLAIMS: tuple[Claim, ...] = (
                   "and its rationale name the zero apertures; no accuracy "
                   "is asserted",
         measured="three gated regions below 40 deg read asymmetry +0.020 to "
-                 "+0.025 at 7-9 esd; refine_axial_asymmetry 0.50 first, "
-                 "increase_background_flexibility 0.49 (WP-2054)",
+                 "+0.025 at 7-9 esd; refine_axial_asymmetry 0.50 first "
+                 "(WP-2054)",
     ),
     Claim(
         "test_acceptance_srm660c", "test_srm660c_extinction_does_no_harm",
@@ -1619,6 +1619,24 @@ CLAIMS: tuple[Claim, ...] = (
         starts=4,
         diagnostics=("STEPHENS_STRAIN_NOT_POSITIVE",),
         features=("stephens_strain",),
+    ),
+    Claim(
+        "test_acceptance_stephens",
+        "test_the_refined_surface_is_the_module_sum_and_shows_the_cone",
+        "qarr", ("identity",),
+        "the strain surface drawn over every direction is the module's own "
+        "strain variance, and the figure of the out-of-cone brucite block "
+        "draws its negative region (WP-1318)",
+        reference="sigma2_m itself: along every fitted reflection the surface "
+                  "equals sigma^2(M) d^4, with d from the lattice rather than "
+                  "the reciprocal frame, so a wrong frame cannot cancel",
+        measured="agrees to rtol 1e-10 on every fitted reflection; the "
+                 "figure states the negative region, which "
+                 "STEPHENS_STRAIN_NOT_POSITIVE also reports.  The block is "
+                 "the brucite_aniso_trf fixture the unconstrained control "
+                 "row swept, out of the cone at all four seeds (19/19/19/17)",
+        starts=4,
+        diagnostics=("STEPHENS_STRAIN_NOT_POSITIVE",),
     ),
     Claim(
         "test_acceptance_stephens", "test_corundum_is_reported_isotropic",
@@ -2748,6 +2766,38 @@ CLAIMS: tuple[Claim, ...] = (
         measured="two PNGs written to tests/output/, mg090_joint_hist0.png and "
                  "mg090_joint_hist1.png",
     ),
+    # ---- instrument_calibrate on two synchrotron standards (WP-2358) ----
+    Claim(
+        "test_acceptance_calibrate", "test_the_wavelength_from_silicon",
+        "si640c", ("cross_code", "characterisation"),
+        "instrument_calibrate with SRM 640c from the standards library refines "
+        "the wavelength, and the row reports its mismatch from the one the "
+        "beamline states, with no pass bar",
+        reference="the scan header's 0.412359 A, whose uncertainty is not "
+                  "stated, and XND 1.42's +41.4 +- 0.9 ppm from it on the same scan "
+                  "under its own asymmetry function.  The mismatch is reported "
+                  "and not judged; the pin is on rietx's own value, for drift",
+        measured="+30.3 ppm from the header, esd 7.3 ppm, FCJ asymmetry with "
+                 "S/L = H/L refined, 1.997-49.996 deg; Rwp 0.0905, GoF 1.49.  "
+                 "With H/L held at 0: +18.5, esd 9.1, Rwp 0.0896",
+        features=("wavelength",),
+    ),
+    Claim(
+        "test_acceptance_calibrate",
+        "test_the_wavelength_from_lanthanum_hexaboride",
+        "srm660a_capillary", ("cross_code", "characterisation"),
+        "instrument_calibrate with SRM 660a from the standards library refines "
+        "the wavelength, and the row reports its mismatch from the one the "
+        "beamline states, with no pass bar",
+        reference="the .prm's 0.4131280 A, which the beamline calibrated on "
+                  "SRM 660a, so the row compares two programs' answers on one "
+                  "standard.  The mismatch is reported and not judged; the pin "
+                  "is on rietx's own value, for drift",
+        measured="-7.1 ppm from the .prm, esd 1.1 ppm, FCJ asymmetry with "
+                 "S/L = H/L refined, 3-60 deg; Rwp 0.0810, GoF 1.33.  "
+                 "With H/L held at 0: -10.0, esd 1.3, Rwp 0.0808",
+        features=("wavelength",),
+    ),
     # ---- Si SRM 640c: the single-pattern refinable wavelength ----------
     Claim(
         "test_acceptance_si640c",
@@ -3434,32 +3484,31 @@ CLAIMS: tuple[Claim, ...] = (
         measured="worst |delta|/esd 38.7, 29 of 42 components over 4; "
                  "Rwp 0.0389 against 0.0282, GoF 1.37",
     ),
-    # ---- acridine form IX: the misfit check's verdict (WP-1989 part 2, #1008) ----
+    # ---- acridine form IX: the misfit check's numbers (WP-1989 part 2, #1008) ----
     Claim(
-        "test_acceptance_acridine_ix", "test_issue_1008s_stretched_body_fires_on_the_deposited_pattern",
+        "test_acceptance_acridine_ix", "test_issue_1008s_stretched_body_is_rejected_on_the_deposited_pattern",
         "acridine_ix", ("characterisation", "ceiling"),
         "the body with C2-C3 stretched 0.3 A (H3 moved with C3), refined under "
         "the same plan, is rejected by the misfit check: Hamilton and Delta-BIC "
-        "both fire with each riding H tied to its parent, and C2-C3 is named "
-        "first; the same fits with every member freed (63 parameters, the arm "
-        "1.11.0 fitted) stay under the Delta-BIC threshold, so the verdict is "
-        "the riding arm's",
-        reference="MISFIT_ALPHA 1e-3 and MISFIT_BIC 10 (Kass & Raftery 1995, "
-                  "'very strong'); the stretch is #1008's planted template error",
+        "both pass the test's bars with each riding H tied to its parent, and "
+        "C2-C3 ranks first; the same fits with every member freed (63 "
+        "parameters, the arm 1.11.0 fitted) stay under the Delta-BIC bar, so "
+        "the rejection is the riding arm's",
+        reference="the test's own bars, p 1e-3 and Delta-BIC 10 (Kass & Raftery "
+                  "1995, 'very strong'); the stretch is #1008's planted template "
+                  "error",
         measured="Hamilton p 9.3e-43, Delta-BIC +52.0 at N_eff 1191.5 (bar 10); "
                  "C2-C3 1.705 -> 1.463 A, -12.1 sigma; all-freed Delta-BIC "
                  "-111.3; the perturbed start reaches the same chi2 to 1e-9",
         starts=2,
-        diagnostics=("RIGID_BODY_MISFIT",),
     ),
     Claim(
-        "test_acceptance_acridine_ix", "test_the_deposited_body_does_not_fire_on_the_deposited_pattern",
+        "test_acceptance_acridine_ix", "test_the_deposited_body_is_not_rejected_on_the_deposited_pattern",
         "acridine_ix", ("characterisation",),
         "the deposited body, under the same plan and check, is not rejected",
-        reference="MISFIT_ALPHA 1e-3 and MISFIT_BIC 10, the thresholds the "
-                  "stretched row above fires on",
-        measured="Hamilton p 0.40 (bar 1e-3), Delta-BIC -233.1 (bar 10)",
-        diagnostics=("!RIGID_BODY_MISFIT",),
+        reference="p 1e-3 and Delta-BIC 0: neither test may favour the "
+                  "released atoms",
+        measured="Hamilton p 0.40 (bar 1e-3), Delta-BIC -233.1 (bar 0)",
     ),
     # ---- acridine form IX: a refined Z-matrix bond length (WP-1814) ----
     Claim(
@@ -3530,6 +3579,28 @@ CLAIMS: tuple[Claim, ...] = (
                   "characterisation, not a validation",
         measured="each edge +0.08 %; b and c then 5.5 spreads above the "
                  "neutron mean, still inside its range",
+    ),
+    Claim(
+        "test_acceptance_pbso4_round_robin",
+        "test_the_anisotropic_betas_against_table9",
+        "pbso4_rr", ("characterisation",),
+        "the neutron fit with every atom anisotropic puts 18 of Hill's 22 "
+        "beta_ij inside the range six participants reported, the four others "
+        "named in the test; with the physical axial model all 22 are inside",
+        reference="Hill (1992) Table 9 p. 604: the range over six anisotropic "
+                  "neutron refinements, each beta_ij = 2 pi^2 a*_i a*_j U_ij "
+                  "(the exponent of Miyake et al. 1978, whose values are the "
+                  "table's single-crystal column).  The participants' protocols "
+                  "varied, so the comparison is a characterisation.  Five "
+                  "ranges span both signs and test little beyond the size.  "
+                  "The single-crystal values were measured on another crystal, "
+                  "so under Rule 2 they validate nothing about this specimen: "
+                  "printed beside each row, never asserted",
+        measured="no axial term: Rwp 3.23 %, GoF 1.67, Pb b11, S b11, S b22 and "
+                 "O3 b13 above the range by 0.00015, 0.00004, 0.00036 and "
+                 "0.00009 (0.04-0.4 esd); axial: Rwp 2.24 %, GoF 1.16, nearest "
+                 "end Pb b13 at 0.00004 (0.2 esd)",
+        diagnostics=("!ADP_NOT_POSITIVE_DEFINITE",),
     ),
     Claim(
         "test_acceptance_pbso4_round_robin",
@@ -4017,7 +4088,9 @@ SUITE_INTROS: dict[str, str] = {
         "mean.  Two of Hill's qualitative findings ride on top: a physical "
         "axial model raises the neutron cell toward the X-ray cell, and a "
         "joint fit measures the neutron wavelength above the nominal 1.909 A, "
-        "where Hill's cells put it.  No esd is compared with the spread: "
+        "where Hill's cells put it.  The neutron arm is repeated with every "
+        "atom anisotropic, its 22 beta_ij read against the range of the six "
+        "participants who did the same (Table 9, WP-2325).  No esd is compared with the spread: "
         "Hill's spread is one dataset refined many ways, not replicate "
         "measurements."
     ),
@@ -4039,6 +4112,16 @@ SUITE_INTROS: dict[str, str] = {
         "Anisotropic strain, and the matrix's canonical inadmissibility "
         "result — an improvement both statistical tests bless and the "
         "physics rejects.",
+    "test_acceptance_calibrate":
+        "The instrument_calibrate preset as a user runs it, on two APS 11-BM "
+        "standards with the calibrant from Structure.from_standard.  Each row "
+        "reports how far the refined wavelength lands from the one the "
+        "beamline states, in ppm with the fit's esd, and neither has a pass "
+        "bar: the stated values carry no uncertainty, and the asymmetry "
+        "model and the angular range each move the answer by several esd.  "
+        "The asserted numbers are drift pins on rietx's own value.  Neither "
+        "stated wavelength is an independent measurement, so these rows do not "
+        "validate the wavelength calibration.",
     "test_acceptance_si640c":
         "The single-pattern refinable wavelength, on NIST SRM 640c silicon "
         "at APS 11-BM, against an independent XND 1.42 refinement of the same "

@@ -29,9 +29,10 @@ Its keywords are `top_n` (5 groups by default), `include` and `exclude` (dot-pat
 
 | Field | Is | Reads as |
 |---|---|---|
-| `SuggestionResult.groups` | the ranked answer, at most `top_n` `CandidateGroup` entries | descending gain, and only candidates above the noise floor; a converged fit has an empty list, which is the right suggestion |
-| `SuggestionResult.non_separable` | the candidates the absorption gate refused | each one's `ParameterCandidate.absorption` says why; reported, not dropped |
+| `SuggestionResult.groups` | the ranked answer, at most `top_n` `CandidateGroup` entries; the members of a group past `top_n` are in no list | descending gain, and only candidates above the noise floor; a converged fit has an empty list, which is the right suggestion |
+| `SuggestionResult.non_separable` | the candidates the absorption gate refused | each one's `ParameterCandidate.absorption` says why; reported, not dropped; one that is a listed candidate's twin is a member of that group instead |
 | `SuggestionResult.bound_limited` | the separable candidates whose gain clears the floor only with their bounds ignored | a parameter on its bound with the data pushing it through: the data would move it and its box will not; `ParameterCandidate.gain_unbounded` says how far |
+| `SuggestionResult.below_floor` | the other separable candidates, at or below the noise floor, largest gain first | one can still have a positive `delta_bic` where the logarithm of `n_effective` is under 9 or `chi2_red` is under 1; `None` in a result stored before the field |
 | `SuggestionResult.skipped` | dot-paths whose columns are zero at this state | no leverage either way |
 | `SuggestionResult.n_evaluated` | how many candidates were scored | what tells "no suggestion" from "nothing was looked at" |
 | `SuggestionResult.chi2_red` | the current state's reduced χ², seeded candidates excluded | the scale the floor is set from |
@@ -45,7 +46,8 @@ Its keywords are `top_n` (5 groups by default), `include` and `exclude` (dot-pat
 | `CandidateGroup.members` | one or more `ParameterCandidate` | |
 | `CandidateGroup.gain` | the predicted fall in χ² from freeing the whole group | the joint gain the data measures; the members' own gains are near-equal by construction |
 | `CandidateGroup.resolved` | false exactly when the group has more than one member | a tie the data cannot split, merged by pairwise collinearity instead of being reported as a winner |
-| `CandidateGroup.delta_bic` | the gain read as a model-selection answer, ΔBIC at `SuggestionResult.n_effective` | Schwarz's ΔBIC {cite}`schwarz1978` at the Gauss-Newton prediction of what freeing the group reaches; positive favours freeing |
+| `CandidateGroup.rho2` | how alike the members are: the squared correlation the fit would report for the pair if both were freed | members merge above 0.95; for three or more, the smallest value the group needs to hold together; `None` for one member |
+| `CandidateGroup.delta_bic` | the gain read as a model-selection answer, ΔBIC at `SuggestionResult.n_effective` | Schwarz's ΔBIC {cite}`schwarz1978` at the Gauss-Newton prediction of what freeing the group reaches; positive favours freeing, and `None` where the predicted χ² is not positive |
 | `CandidateGroup.delta_bic_raw_n` | the same ΔBIC at the raw residual row count | an upper bound on the evidence; where it is positive and `delta_bic` is not, the leverage is real and the serial correlation says it is not independent evidence |
 
 `gain` ranks: it is the leverage the parameter has on χ² at this state.
@@ -56,7 +58,6 @@ Four synchrotron fits of about 49 500 channels each gave raw-N ΔBIC of +36 to +
 A group can clear the noise floor, the 3σ point of χ²₁ on every pattern, and still be refused by ΔBIC on a long pattern.
 The reading is then "this parameter has leverage, and the leverage does not justify it".
 That is what a pair of nested refits would measure, available before you run them.
-`Refinement.summary` counts the candidates whose own `delta_bic` is positive, and names none.
 
 | Field | Is | Reads as |
 |---|---|---|
@@ -64,17 +65,18 @@ That is what a pair of nested refits would measure, available before you run the
 | `ParameterCandidate.gain` | the exact Gauss-Newton predicted fall in χ² from freeing this parameter alone, as far as its bounds let it move | in units of Σw·Δ², not divided by N − P; compare it with `SuggestionResult.noise_floor` and nothing else; 0 on a bound the data push it through |
 | `ParameterCandidate.gain_unbounded` | the same prediction with the bounds ignored | equal to `gain` unless a bound is nearer than the step; `None` on a candidate `suggest` did not build |
 | `ParameterCandidate.gradient` | ∂χ²/∂p in the parameter's physical units, sign included | which way the parameter wants to move |
+| `ParameterCandidate.delta_bic` | the predicted ΔBIC of freeing this parameter alone, charged as its group's is | in a tie one member can be positive where the group is not, because the group is charged for every member |
 | `ParameterCandidate.absorption` | the R² of this column on the span of the free columns | 0.0 when nothing is free; near 1 puts the candidate in `SuggestionResult.non_separable` |
 | `ParameterCandidate.seeded` | whether the score was measured away from the stored value | true for surface roughness at 0, a Stephens block at S ≡ 0 and an FCJ axial ratio at 0, scored where their stage would start the solve; a width at 0 is scored at 0 and never seeded |
 | `ParameterCandidate.seed_value` | where, when it was seeded | a probe point that was assumed must never look like a measured state |
 | `ParameterCandidate.action_kind` | the matching `SuggestedAction.kind`, when `report=` was passed and the paths agree | two independent methods naming the same move |
 
-On the NAC Rietveld fit, `ref.suggest(data)` scores 31 candidates against a noise floor of 112, at N<sub>eff</sub> 349.
-It returns five groups, all resolved, led by the impurity's `phases.1.lor_strain` at a gain of 31 942 and ΔBIC +37.
-Eight candidates are refused as non-separable.
+On the NAC Rietveld fit, `ref.suggest(data)` scores 29 candidates against a noise floor of 112, at N<sub>eff</sub> 349.
+It returns five groups, all resolved, led by the impurity's `phases.1.lor_strain` at a gain of 31 953 and ΔBIC +38.
+Sixteen more groups are past `top_n`.
+Six candidates are refused as non-separable.
 Four are the major phase's sample widths, at absorption values of 0.986 to 0.991, which the free instrument widths already reproduce.
-`phases.1.atoms.0.occ` is refused at 0.973 with a gain of 7529, and `instrument.polarization` at exactly 1.000.
-`instrument.geometry.axial_sl` and `instrument.geometry.axial_hl` are refused at 0.957.
+`phases.1.atoms.0.occ` is refused at 0.973 with a gain of 7840, and `instrument.polarization` at exactly 1.000.
 Nothing is skipped.
 
 ## Measuring a freed parameter
@@ -106,15 +108,16 @@ On a synthetic LaB₆ fit whose model lacks the data's Lorentzian width (21 400 
 |---|---|---|
 | `FreedComparison.freed` | one `FreedParameter` per path the fuller fit frees beyond the restricted one | |
 | `FreedComparison.n_added` | the difference in free-parameter count | the solver's count, so a tied row adds nothing |
+| `FreedComparison.n_charged` | the parameters ΔBIC charges: those the fuller model frees and the restricted one does not | a parameter a fit's last stage held (`StageResult.held`) counts as one that fit frees, because a hold leaves the model as you stated it. A held moment component is the exception: it is not charged. Equal to `n_added` where neither fit held anything |
 | `FreedComparison.n_points` | the channel count both fits saw | |
 | `FreedComparison.chi2_restricted`, `FreedComparison.chi2_full` | each fit's Σw·Δ², its `Statistics.chi2` times N − P | what ΔBIC takes |
 | `FreedComparison.esd_inflation` | the restricted fit's Bérar-Lelann factor f | the residual `suggest` measures f on, so a prediction and its refit are charged alike |
 | `FreedComparison.n_effective` | N/f² | `rietx.optimize.statistics.effective_sample_size` |
-| `FreedComparison.delta_bic` | ΔBIC charged at `n_effective` | positive favours the fuller model |
+| `FreedComparison.delta_bic` | ΔBIC charged at `n_effective` | positive favours the fuller model; `None` where either χ² is not positive, as `delta_bic_raw_n` is |
 | `FreedComparison.delta_bic_raw_n` | the same at the channel count | an upper bound on the evidence, kept so the gap is visible |
 | `FreedComparison.status_restricted`, `FreedComparison.status_full` | each fit's own `status` | a fit not `converged` may not sit at its optimum |
 | `FreedComparison.chi2_ordered` | whether the fuller fit's last `StageResult.cost_final`, the data χ² plus any restraint and penalty rows it minimised, is at or below the restricted fit's plus 2, the absolute margin `rietx.report.layer2.NESTED_COST_MARGIN` in cost units | `False` proves the fuller fit short of its minimum, since a model that contains another cannot fit worse at its optimum |
-| `FreedComparison.n_identified` | the freed parameters with an esd and off their bounds | fewer than `n_added` means some charged columns carried no information; `delta_bic` still charges `n_added` |
+| `FreedComparison.n_identified` | the freed parameters with an esd and off their bounds | fewer than `n_charged` means some charged columns carried no information; `delta_bic` still charges them |
 | `FreedComparison.diagnostics` | [`COMPARISON_UNCONVERGED`](diagnostics-refinement.md#comparison_unconverged) when either status is not `converged` or the ordering fails | read it before quoting `delta_bic` |
 
 | Field | Is | Reads as |
@@ -125,7 +128,7 @@ On a synthetic LaB₆ fit whose model lacks the data's Lorentzian width (21 400 
 | `FreedParameter.esd` | the fuller fit's esd | already inflated by that fit's Bérar-Lelann factor |
 | `FreedParameter.t_ratio` | `(value - held_at) / esd` | how far the parameter moved, in its own esds; `None` where either is |
 | `FreedParameter.at_bound` | the fuller fit's own `RefinedParameter.at_bound` for the row | `True` means a limit carried load, so the t-ratio is no Wald number |
-| `FreedParameter.t_reason` | why `t_ratio` is `None` | `None` wherever `t_ratio` is a number |
+| `FreedParameter.t_reason` | why `t_ratio` is `None` | `None` wherever `t_ratio` is a number; a parameter the fuller fit held says so here |
 
 There is no verdict field.
 A comparison that rests on a fit short of its optimum is flagged and not refused, because a fit stopped on its budget can still sit at its optimum.
@@ -134,7 +137,7 @@ That margin is the lower edge of the "positive evidence" band of Kass and Rafter
 Two converged fits stop about 1e-7 of their cost apart, so above a cost of about 10⁷ a converged pair can read as unordered.
 On the synthetic LaB₆ pattern of `tests/test_compare_freed.py`, freeing La Biso gave ΔBIC +264 when the fuller fit converged.
 Stopped after one iteration from Biso = 4, the same comparison gave −1941, with `status_full` `max_iter`, `chi2_ordered` `False` and `COMPARISON_UNCONVERGED` on `diagnostics`.
-A pair that is not nested raises `ValueError`: a different channel count, different intensities or a different mode, a path the restricted fit frees and the fuller one does not, nothing added, or a free count that moved by other than the added paths.
+A pair that is not nested raises `ValueError`: a different channel count, different intensities or a different mode, a path the restricted fit frees or held and the fuller one neither frees nor held, nothing added, or a free count that moved by other than the free paths.
 A refinement that has not been fitted raises `RuntimeError`.
 
 ### Trying a suggestion
@@ -151,7 +154,7 @@ It accepts the action when the reduced χ² falls by more than `min_improvement`
 | `VerificationOutcome.observed_delta_chi2` | the fall in the reduced χ² the stage achieved |
 | `VerificationOutcome.accepted` | whether that fall passed the `min_improvement` rule; `None` where a fit short of its optimum could flip the rule, so the action was not judged |
 | `VerificationOutcome.reason` | the χ² before and after, as a sentence |
-| `VerificationOutcome.comparison` | the trial's `FreedComparison`; `None` when no trial fit ran, when the action freed nothing new, or when a hold in the stage broke the nesting |
+| `VerificationOutcome.comparison` | the trial's `FreedComparison`; `None` when no trial fit ran, or when every parameter the action freed was already free or held in your fit |
 
 An action with no parameter paths, and a trial whose fit fails, come back rejected with the reason.
 A trial that stopped on its iteration budget and fell short of the rule comes back with `accepted` `None`, since more iterations could only lower its χ².
@@ -237,7 +240,7 @@ The body refit frees the body's origin and rotation, and those of its torsions a
 In the released refit a riding hydrogen keeps riding: its coordinates are tied to its parent's, so only the other atoms add parameters, 3 per atom less the body's own.
 Both refits run under the refinement's own 2θ limits, ties, holds, backend and solver.
 It compares them on the data χ² with Hamilton's R-factor ratio test {cite}`hamilton1965` and with ΔBIC {cite}`schwarz1978`, both at the effective observation count.
-It warns ([`RIGID_BODY_MISFIT`](diagnostics-refinement.md#rigid_body_misfit)) only when both prefer the released atoms.
+It returns those numbers and does not judge them.
 It adds [`COMPARISON_UNCONVERGED`](diagnostics-refinement.md#comparison_unconverged) for a body whose refits did not both reach their optimum.
 It costs two refinements per body and is not part of `fit`.
 
@@ -245,11 +248,11 @@ It costs two refinements per body and is not part of `fit`.
 ```python
 out = ref.check_rigid_bodies(pattern)
 for row in out.rows:
-    print(row.body, row.fires, row.delta_bic, row.deviations[:3], row.dropped)
+    print(row.body, row.p_value, row.delta_bic, row.deviations[:3], row.dropped)
 ```
 
-Its keywords, with their defaults: `free` (`phases.*.scale` and `instrument.background.*`), the non-body parameters both refits refine; `alpha` (0.001), the Hamilton test's significance; `bic_threshold` (10), the ΔBIC the released atoms must beat; `bond_sigma` (0.02 Å) and `angle_sigma` (2°), the restraint widths of the released refit; and `max_iter` (200).
-It returns a `rietx.report.body_misfit.BodyMisfitResult`, whose `rows` hold one `rietx.report.body_misfit.BodyMisfitRow` per body and whose `diagnostics` hold the warnings.
+Its keywords, with their defaults: `free` (`phases.*.scale` and `instrument.background.*`), the non-body parameters both refits refine; `bond_sigma` (0.02 Å) and `angle_sigma` (2°), the restraint widths of the released refit; and `max_iter` (200).
+It returns a `rietx.report.body_misfit.BodyMisfitResult`, whose `rows` hold one `rietx.report.body_misfit.BodyMisfitRow` per body and whose `diagnostics` hold any `COMPARISON_UNCONVERGED`.
 
 | Field | Is |
 |---|---|
@@ -257,16 +260,34 @@ It returns a `rietx.report.body_misfit.BodyMisfitResult`, whose `rows` hold one 
 | `BodyMisfitRow.chi2_body`, `BodyMisfitRow.chi2_released` | the data χ² of each refit, restraint rows excluded |
 | `BodyMisfitRow.n_points`, `BodyMisfitRow.n_effective` | the channel count and the effective count both tests used |
 | `BodyMisfitRow.n_free_body`, `BodyMisfitRow.n_added` | the free parameters of the body refit, and how many the released refit adds |
-| `BodyMisfitRow.f_statistic`, `BodyMisfitRow.p_value` | Hamilton's test |
-| `BodyMisfitRow.delta_bic` | ΔBIC, positive favouring the released atoms |
-| `BodyMisfitRow.fires` | whether both tests prefer the released atoms; `None` where a refit short of its optimum could flip the answer |
+| `BodyMisfitRow.n_charged` | the parameters both tests charge: `n_added`, with those each refit's stage held counted too |
+| `BodyMisfitRow.f_statistic`, `BodyMisfitRow.p_value` | Hamilton's test: F, and the chance of a χ² drop this large if the body has the right shape. Both are `None` where the test is undefined: `n_charged` is 0, the effective count leaves no degrees of freedom, or `chi2_released` is not positive |
+| `BodyMisfitRow.delta_bic` | ΔBIC, positive favouring the released atoms; `None` where either χ² is not positive |
 | `BodyMisfitRow.status_body`, `BodyMisfitRow.status_released`, `BodyMisfitRow.chi2_ordered` | each refit's `status`, and whether the released refit's cost, restraint rows included, is at or below the body refit's plus 2 |
-| `BodyMisfitRow.deviations` | (label, template value, released value, Δ/σ) for each template bond and angle, largest first |
+| `BodyMisfitRow.deviations` | (label, template value, released value, Δ/σ) for each template bond and angle, largest first. σ is the restraint width, `bond_sigma` or `angle_sigma`, not an esd |
 | `BodyMisfitRow.dropped` | your ties and holds that could not follow into the released refit |
 
-The warnings are on the returned object, not on the fit's `RefinementResult.diagnostics`.
-Each message names the three template bonds or angles the released refit moved furthest, in units of their restraint σ.
-[`RIGID_BODY_MISFIT`](diagnostics-refinement.md#rigid_body_misfit) gives the explanation the package attaches to the code.
+Read `p_value` and `delta_bic` together.
+The released atoms carry more parameters, so they normally fit at least as well as the body whatever its shape, and each number asks whether the drop in χ² is more than that.
+A small `p_value` says the drop is unlikely to be the extra parameters fitting noise.
+A positive `delta_bic` says the drop is worth more than the parameters cost, at ln N<sub>eff</sub> each.
+ΔBIC approximates twice the natural log of a Bayes factor, and on Kass and Raftery's (1995) scale 2 to 6 is positive evidence, 6 to 10 strong and above 10 very strong.
+
+When both favour the released atoms, check the template's bond lengths, angles and atom assignment against the source they came from.
+Start with the first entries of `deviations`, the ones the data moved furthest.
+Correct the template and refit before you quote the body's geometry.
+When neither does, the data give no reason to change the shape.
+A small `p_value` with a negative `delta_bic` is undecided, because ΔBIC charges more for each parameter.
+It does not clear the body, so look at the first `deviations` before you quote those bonds.
+
+On the measured pattern of acridine form IX, the published molecule gives p = 0.40 and ΔBIC = −233.
+The same molecule with one C–C bond made 0.3 Å too long gives p = 9 × 10<sup>−43</sup> and ΔBIC = +52, and that bond comes first in `deviations`, moved from 1.705 to 1.463 Å (−12 restraint widths).
+
+A refit that stopped short biases both numbers.
+If `status_released` is not `converged`, or `chi2_ordered` is false, the released atoms could still gain.
+If `status_body` is not `converged`, part of the gain may be the body refit unfinished.
+Raise `max_iter` where a status is `max_iter`, and run the check again.
+[`COMPARISON_UNCONVERGED`](diagnostics-refinement.md#comparison_unconverged) says what to do in the other cases.
 
 A template bond wrong by more than the bonding criterion's slack is not found as a bond, so the check cannot see it.
 A tie or hold on the released body, or on a later body of its phase whose index the release shifts, is dropped from the released refit and listed in `dropped`.
@@ -353,3 +374,4 @@ At 0.20 Å they were not: no Δχ² exceeded 2.5 either way.
 There is no verdict field.
 A Δχ² near zero says the pattern cannot choose between the two, and never that the site is ordered.
 To compare them by a refit, fit `SplitSiteTest.alternative` yourself.
+Repeat a split-pair refit from several separations: the split and the elongated atom can each hold a stable minimum at nearly the same χ², as in BaTiO₃ {cite}`kwei1993`, and a prediction from one linearised step does not see the second.

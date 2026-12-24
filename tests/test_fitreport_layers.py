@@ -7,6 +7,8 @@ cause — and, just as importantly, that deliberately-collinear setups are
 reported as *unresolved* rather than as a confident wrong singleton.
 """
 
+import functools
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -443,8 +445,7 @@ def test_immature_fit_makes_layer1_abstain():
     assert report.abstained_reason
     assert "abstained" in report.summary
     # no *parameter-level* claims survive abstention
-    assert all(a.kind in ("add_impurity_phase", "reindex_or_recheck_cell")
-               for a in report.suggested_actions)
+    assert all(a.kind == "add_impurity_phase" for a in report.suggested_actions)
     assert report.trends == []
     # the model-free layer must still work — that is its whole point
     assert report.rwp > 0.2 and report.regions
@@ -653,8 +654,8 @@ def test_a_zero_suggestion_is_vetoed_beside_a_freed_displacement():
     # (#2267's review: it once said no Bragg-Brentano plan frees both)
     assert "near-degenerate" in free.vetoed_by
     assert "never both" not in free.vetoed_by
-    assert "lab_calibrate" in free.vetoed_by
-    for name in ("lab_sample_refine", "series_sample_refine"):
+    assert "instrument_calibrate" in free.vetoed_by
+    for name in ("sample_refine", "series_sample_refine"):
         [held] = apply_strategy_veto([zero()], resolve_plan(name, "rietveld"),
                                      geometry="bragg_brentano")
         assert held.vetoed_by == free.vetoed_by, name
@@ -838,13 +839,14 @@ def _doped(data, two_theta=29.35, height=900.0, width=0.06):
                           sigma=data.sigma)
 
 
-def test_wrong_cell_abstained_leads_with_reindex(truth):
+def test_wrong_cell_abstained_caps_the_impurity_and_names_the_cell(truth):
     """The WP-1054 headline state: a +0.4 % cell error abstains (correctly)
     and its displaced peaks read as 32 unmatched lines — before the WP the
     only surviving action was ``add_impurity_phase`` at 0.9, the phantom-phase
     invitation an on-haiku consumer quoted verbatim in WP-1053's pilot.  Now
-    the abstained branch leads with the position-family pointer and the
-    impurity call is capped, evidence intact on both."""
+    the impurity call is capped and names the cell first among its rivals,
+    with the calibration errors after it.  The separate re-index suggestion
+    that led the list is gone (WP-2004, #2456)."""
     from rietx.report.schemas import IMPURITY_SHIFT_CAP
 
     structure, ins, data = truth
@@ -859,25 +861,40 @@ def test_wrong_cell_abstained_leads_with_reindex(truth):
               if u.kind == "unmatched_obs" and u.height_over_sigma > 8.0]
     assert len(strong) >= 20, len(strong)
 
-    # the verdict layer: reindex tops the active set, carrying the whole
-    # position family — never a confident reindex singleton
-    active = [a for a in report.suggested_actions if a.active]
-    assert active and active[0].kind == "reindex_or_recheck_cell", (
-        [a.kind for a in active])
-    assert active[0].confidence <= 0.5, active[0]
-    assert set(active[0].alternatives) == {"refine_zero_shift",
-                                           "refine_sample_displacement",
-                                           "refine_sample_transparency"}
-    assert "have not chosen" in active[0].rationale
-    assert "lower bound" in active[0].rationale     # saturated-fit honesty
-
+    # the verdict layer: no confident phantom phase, and the whole position
+    # family named beside it
+    assert "reindex_or_recheck_cell" not in [a.kind for a in report.suggested_actions]
     impurity = report.action("add_impurity_phase")
     assert impurity.confidence <= IMPURITY_SHIFT_CAP, impurity
-    assert impurity.alternatives[0] == "reindex_or_recheck_cell", impurity
+    assert impurity.alternatives == ["reindex_or_recheck_cell",
+                                     "refine_zero_shift",
+                                     "refine_sample_displacement",
+                                     "refine_sample_transparency"]
     assert f"all {len(strong)} unmatched" in impurity.rationale
     assert "re-check the cell" in impurity.rationale
 
     _plot_state(perturbed, ins, data, "wp1054_cell_wrong_abstained")
+
+
+@pytest.mark.parametrize("factor", [1.001, 1.004])
+def test_widespread_far_offsets_are_numbers_and_not_a_suggestion(truth, factor):
+    """#2456: ``reindex_or_recheck_cell`` counted regions with an offset past
+    the validity radius, and fired on right cells (14 of 45 fits, against 5 of
+    10 with a wrong one).  The maintainer dropped it on 2026-12-23 (WP-2004).
+
+    What it counted stays a number: each region keeps its position
+    coefficient, esd and gate failures, on a fit whose cell is wrong."""
+    structure, ins, data = truth
+    perturbed = structure.model_copy(deep=True)
+    perturbed.phases[0].cell = rx.Cell.cubic(4.1568 * factor)
+    report = _report_for(perturbed, ins, data)
+    far = [a for a in report.attribution
+           if any(f.code == "outside_validity_radius" for f in a.gate_failures)]
+    assert len(far) >= 3, len(far)
+    for a in far:
+        position = next(c for c in a.coefficients if c.kind == "position")
+        assert position.stderr > 0 and abs(position.value) > 0
+    assert "reindex_or_recheck_cell" not in [a.kind for a in report.suggested_actions]
 
 
 def test_abstained_branch_actions_carry_execution_too(truth):
@@ -894,7 +911,7 @@ def test_abstained_branch_actions_carry_execution_too(truth):
         assert action.execution == RECIPES[action.kind].how, action.kind
 
 
-def test_broad_peak_lobes_cap_impurity_without_reindex():
+def test_broad_peak_lobes_cap_impurity():
     """The broad-peak variant: residual lobes of 0.66°-wide peaks under a
     0.05° zero error read as unmatched (the 0.08° matching tolerance is tiny
     against the peak), and pre-WP-1054 they bought ``add_impurity_phase`` at
@@ -905,10 +922,9 @@ def test_broad_peak_lobes_cap_impurity_without_reindex():
     for such a row.  The rows stay listed.  Layer 2's older guard stays
     measured on the same rows with the flank evidence taken off: they sit
     within a fraction of a FWHM of a calculated position, so the call is
-    capped, and *no* reindex pointer is emitted, because the validity
-    failures here are saturated-fit artefacts (4 of 12 misfitting regions,
-    below the widespread-failure fraction; the true shift is inside the
-    validity radius of these broad peaks)."""
+    capped.  The validity failures here are saturated-fit artefacts (4 of 12
+    misfitting regions; the true shift is inside the validity radius of these
+    broad peaks)."""
     from rietx.report.layer2 import layer0_actions
     from rietx.report.schemas import IMPURITY_SHIFT_CAP
 
@@ -924,7 +940,6 @@ def test_broad_peak_lobes_cap_impurity_without_reindex():
     assert all(u.flank.on_flank for u in strong), strong
     kinds = [a.kind for a in report.suggested_actions]
     assert "add_impurity_phase" not in kinds, kinds
-    assert "reindex_or_recheck_cell" not in kinds, kinds
 
     unmeasured = [u.model_copy(update={"flank": None}) for u in report.unmatched]
     ticks = [t for v in _result_for(structure, perturbed, data)[0].ticks.values()
@@ -1021,7 +1036,7 @@ def test_double_injection_keeps_the_impurity_call(truth):
     widespread (10 of 14 misfitting regions beyond the radius), yet the
     foreign line pairs with nothing — nearest missing calculated line 1.18°
     away, outside the 1.0° pairing window — so the impurity call keeps its
-    full strength beside the reindex pointer instead of drowning in it."""
+    full strength, with the cell named as its rival."""
     structure, ins, data = truth
     perturbed = ins.model_copy(deep=True)
     perturbed.zero_shift.value = 0.05
@@ -1033,8 +1048,8 @@ def test_double_injection_keeps_the_impurity_call(truth):
     impurity = report.action("add_impurity_phase")
     assert impurity.confidence == pytest.approx(0.4, abs=1e-6), impurity
     assert "29.34" in impurity.rationale     # the genuine line, named
+    assert impurity.alternatives == ["reindex_or_recheck_cell"]
     kinds = [a.kind for a in report.suggested_actions]
-    assert "reindex_or_recheck_cell" in kinds
     # no manufactured texture arises to cap: the WP-1112 windows cut the
     # extraction leak at its root (the test above measures it)
     assert "refine_preferred_orientation" not in kinds
@@ -1076,7 +1091,7 @@ def _pore_proxy_data(seed=17):
 def test_pore_proxy_gap_and_contents_clause():
     """The WP-1057 headline scenario: a converged host fit over data whose
     scattering contents it lacks.  Measured (2026-11-02): Rwp 0.0403,
-    GoF 2.96, partition Rwp 0.0171 → ratio 2.36; intensity carries 82 % of
+    GoF 2.96, partition Rwp 0.0143 → ratio 2.82; intensity carries 82 % of
     χ² in 8 gated regions split 5+/3−, best angular template R² = 0.01.  The
     report must carry the gap and name the contents signature — and still
     invent no action, because none applies."""
@@ -1090,7 +1105,7 @@ def test_pore_proxy_gap_and_contents_clause():
     assert gap is not None
     assert gap.rwp_rietveld == pytest.approx(result.statistics.rwp, rel=1e-6)
     assert gap.rwp_lebail < gap.rwp_rietveld
-    assert gap.ratio > 2.0, gap                    # measured 2.36
+    assert gap.ratio > 2.0, gap                    # measured 2.82
     assert "Le Bail partition" in report.summary
     assert "intensity model carries the misfit" in report.summary
 
@@ -1195,8 +1210,8 @@ def test_wrong_cell_abstentions_classify_as_model_error(truth):
     — which is why gram dominance alone cannot separate the flavours — and
     classifies "immature" on the Rwp arm (0.72); a milder +0.1 % state
     (Rwp 0.33) abstains via the explained-fraction clause with widespread
-    validity failures and defers to the position family: "unreadable", the
-    reindex pointer leading, no resolution wording."""
+    validity failures and defers to the position family: "unreadable", with
+    no resolution wording."""
     structure, ins, data = truth
 
     p = structure.model_copy(deep=True)
@@ -1209,8 +1224,6 @@ def test_wrong_cell_abstentions_classify_as_model_error(truth):
     report2 = _report_for(p2, ins, data)
     assert report2.abstained_kind == "unreadable"
     assert "resolution-limited" not in (report2.abstained_reason or "")
-    assert any(a.kind == "reindex_or_recheck_cell"
-               for a in report2.suggested_actions)
 
 
 # ----------------------------------------------------------------------
@@ -1262,6 +1275,135 @@ def test_lebail_gap_mechanics(truth):
 
     lb = compile_model(structure, ins, data, mode="lebail")
     assert lebail_gap(lb, values, rwp_rietveld=0.1) is None
+
+
+def _overlapped(stem, scale=1.0, occ=0.85):
+    """A P 2₁2₁2₁ cell with ``scale`` times the edges of one that puts 294
+    reflections in 10-80°, so most peaks overlap, fitted with one occupancy at
+    ``occ``: the misfit is all intensity."""
+    p = rx.Parameter
+    _, ins, _ = _truth()
+    sites = [("Ti1", "Ti", .12, .21, .33), ("O1", "O", .31, .42, .17),
+             ("O2", "O", .71, .13, .62), ("Si1", "Si", .55, .66, .81)]
+    phase = rx.Phase(
+        name="overlapped", space_group="P 21 21 21",
+        cell=rx.Cell(a=p(value=7.3 * scale), b=p(value=9.1 * scale),
+                     c=p(value=11.2 * scale),
+                     alpha=p(value=90.0), beta=p(value=90.0), gamma=p(value=90.0)),
+        atoms=[rx.Atom(label=label, species=species, x=p(value=x), y=p(value=y),
+                       z=p(value=z), biso=p(value=0.6))
+               for label, species, x, y, z in sites],
+        scale=p(value=3 * _truth()[0].phases[0].scale.value * scale**3),
+        lor_size=p(value=0.1, min=0.0))
+    truth = rx.Structure(phases=[phase])
+    tt = np.arange(10.0, 80.0, 0.02)
+    y = np.maximum(np.asarray(
+        rx.Refinement(truth, ins, history=False).predict(tt)), 1.0)
+    data = rx.PatternData(
+        two_theta=tt.tolist(), sigma=np.sqrt(y).tolist(),
+        intensity=np.random.default_rng(3).poisson(y).astype(float).tolist())
+    start = truth.model_copy(deep=True)
+    start.phases[0].atoms[0].occ.value = occ
+    ref = rx.Refinement(start, ins, history=False)
+    ref.fit(data, plan="mccusker_default", telemetry=False)
+    from rietx.viz.plots import plot_result
+    _OUT.mkdir(exist_ok=True)
+    plot_result(ref.result_, path=str(_OUT / f"{stem}.png"))
+    plot_result(ref.result_, path=str(_OUT / f"{stem}_zoom.png"),
+                two_theta_limits=(30.0, 45.0))
+    return ref
+
+
+@pytest.fixture(scope="module")
+def overlapped():
+    return _overlapped("wp2004_lebail_gap_overlapped")
+
+
+def _gap_and_fixed_point(ref, monkeypatch):
+    """The gap as shipped, and the same solve carried on to rounding."""
+    from rietx.report import lebail_gap
+
+    table = ParameterTable(ref.fitted_structure, ref.fitted_instrument)
+    values, rwp = table.decode(table.x0()), ref.result_.statistics.rwp
+    gap = lebail_gap(ref._model, values, rwp_rietveld=rwp)
+    monkeypatch.setattr(sys.modules["rietx.model.forward"],
+                        "LEBAIL_NEWTON_DECREMENT", 0.0)
+    return gap, lebail_gap(ref._model, values, rwp_rietveld=rwp, tol=1e-30,
+                           misfit_tol=0.0)
+
+
+def test_the_lebail_gap_is_the_settled_partitions(overlapped, monkeypatch):
+    """The gap's partition stops once its ratio has settled.  A fixed five
+    cycles, which the report ran until 2026-12-23, left this pattern's
+    intensities near their flat start: the ratio read 1.17 against 1.93, and the
+    summary said nothing of a structure that is wrong."""
+    from rietx.report import lebail_gap
+
+    report = overlapped.report()
+    gap = report.lebail_gap
+    assert "intensity model carries the misfit" in report.summary
+    assert gap.settled is True and gap.n_cycles > 5
+
+    model, rwp = overlapped._model, overlapped.result_.statistics.rwp
+    table = ParameterTable(overlapped.fitted_structure, overlapped.fitted_instrument)
+    values = table.decode(table.x0())
+    five = lebail_gap(model, values, rwp_rietveld=rwp, n_cycles=5, tol=0.0)
+    assert (five.n_cycles, five.settled) == (5, None)
+    assert five.ratio < LEBAIL_GAP_NOTABLE < gap.ratio
+
+    again, fixed_point = _gap_and_fixed_point(overlapped, monkeypatch)
+    assert again == gap
+    assert gap.ratio == pytest.approx(fixed_point.ratio, rel=5e-3)
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("occ", [1.0, 0.85])
+def test_the_gap_stops_within_its_bound_where_peaks_crowd(occ, monkeypatch):
+    """1 091 reflections, where the ratio settles before the intensities do: it
+    is within 0.5 % of the settled value, and it is what ends the partition.
+    The bound is measured and not proved, so a change to the solve is held to
+    it here.
+
+    How many cycles that saves is left out, since it depends on the machine.
+    Against the settled partition's it is 162 to 240 on Windows and 172 to 210
+    on GitHub's Linux at ``occ`` 0.85, and 157 to 227 on Windows at 1.0
+    (2026-12-23)."""
+    from rietx.report import lebail_gap
+
+    ref = _overlapped(f"wp2004_lebail_gap_crowded_{occ}", scale=1.59, occ=occ)
+    gap, fixed_point = _gap_and_fixed_point(ref, monkeypatch)
+    assert gap.settled and fixed_point.settled
+    assert gap.ratio == pytest.approx(fixed_point.ratio, rel=5e-3)
+    # without the ratio's own stop, the stops of a Le Bail stage are not met yet
+    monkeypatch.undo()
+    table = ParameterTable(ref.fitted_structure, ref.fitted_instrument)
+    stage = lebail_gap(ref._model, table.decode(table.x0()), n_cycles=gap.n_cycles,
+                       rwp_rietveld=ref.result_.statistics.rwp, misfit_tol=0.0)
+    assert (stage.n_cycles, stage.settled) == (gap.n_cycles, False)
+
+
+def test_a_gap_cut_at_its_cap_says_so(overlapped, monkeypatch):
+    """A cut partition's ratio is not the gap, so both records that carry the
+    ratio say it was cut."""
+    import rietx.report as report_module
+
+    monkeypatch.setattr(report_module, "lebail_gap", functools.partial(
+        report_module.lebail_gap, n_cycles=6))
+    report = overlapped.report()
+    assert (report.lebail_gap.n_cycles, report.lebail_gap.settled) == (6, False)
+    assert report.for_stage("s").lebail_gap_settled is False
+
+
+def test_a_gap_at_a_state_with_no_numbers_ends(truth):
+    """The cap is far above what five cycles cost, so a state whose curve is
+    not finite must not run to it."""
+    from rietx.report import lebail_gap
+
+    structure, ins, data = truth
+    _, model, values = _result_for(structure, ins, data)
+    values = dict(values) | {"instrument.background.c0": float("nan")}
+    gap = lebail_gap(model, values, rwp_rietveld=float("nan"))
+    assert gap.n_cycles < 5
 
 
 # ----------------------------------------------------------------------
@@ -1416,8 +1558,8 @@ _OFFSETS = ["refine_capillary_offset_along_beam",
 ])
 def test_wrong_cell_alternatives_belong_to_the_geometry(truth, kind, radius,
                                                         rivals):
-    """The re-index action and the capped impurity call list the calibration
-    errors a wrong cell could be mistaken for.  Before WP-2004 both named
+    """The capped impurity call lists the cell and the calibration errors a
+    wrong cell could be mistaken for.  Before WP-2004 it named
     ``refine_sample_displacement`` on every geometry, though the table
     force-fixes it outside ``bragg_brentano``.
 
@@ -1447,7 +1589,6 @@ def test_wrong_cell_alternatives_belong_to_the_geometry(truth, kind, radius,
                              geometry=kind)
     for actions in (report.suggested_actions, mature):
         by_kind = {a.kind: a for a in actions}
-        assert by_kind["reindex_or_recheck_cell"].alternatives == expected
         assert by_kind["add_impurity_phase"].alternatives == [
             "reindex_or_recheck_cell", *expected]
 

@@ -1,6 +1,6 @@
 # WP-2062 — Pawley is the structure-free default
 
-Milestone: unscheduled · Status: 🔄 2026-12-22 — a stage may refine a Pawley phase and leave the Rietveld phases beside it alone, PR #2503 (15th session); an overlap group's summed intensity carries its esd, #1852, PR #2200 (14th session); site C's last three texts send a first fit to Pawley, PR #2160 (13th session); every site moved to Pawley (A2 in PR #1958); the three constants re-measured (PR #2014); option D replaced the overlap weight, and the overlap width's re-approval waits on Yue; the pseudo-symmetric distortion explained, a field for it to build; no range-cut rule (9th session); option D built and measured, the overlap rows off by default, the default change merged in PR #2022 (10th session); the cell check renamed Pawley with a Le Bail option, PR #2030 (11th session); its label is Pawley validation and `index_pattern` gets no Le Bail option, as Yue ruled (12th session)
+Milestone: unscheduled · Status: 🔄 2026-12-23 — the empty-phase refusal names the route for a bare cell, #1451's first half, PR #2558 (16th session); a stage may refine a Pawley phase and leave the Rietveld phases beside it alone, PR #2503 (15th session); an overlap group's summed intensity carries its esd, #1852, PR #2200 (14th session); site C's last three texts send a first fit to Pawley, PR #2160 (13th session); every site moved to Pawley (A2 in PR #1958); the three constants re-measured (PR #2014); option D replaced the overlap weight, and the overlap width's re-approval waits on Yue; the pseudo-symmetric distortion explained, a field for it to build; no range-cut rule (9th session); option D built and measured, the overlap rows off by default, the default change merged in PR #2022 (10th session); the cell check renamed Pawley with a Le Bail option, PR #2030 (11th session); its label is Pawley validation and `index_pattern` gets no Le Bail option, as Yue ruled (12th session)
 Track: What fires, and what stays silent
 Depends on: 2011 (the indexer's validation, built provisionally as Pawley); 2311 (the unit dependence, its first bug task); 1910 soft (the extinction screen's fits)
 Priority: P2 2026-11-26 — WP-2311 fixed the unit dependence and left decision 0 standing, so its remaining bug tasks come next; A1 already sends every `index_pattern` user through Pawley
@@ -159,6 +159,21 @@ above, which come from lab and synchrotron single-phase patterns
 
 ### Inherited
 
+- **2026-12-24, from a probe of PR #2503 (filed in PR #2599): a Rietveld phase hidden under a Pawley phase reads as
+  present whether or not it is there.** New with #2503, unreleased (1.14.0 predates it); synthetic
+  patterns, at `0b6208092` and `0d06d74e8`. It needs every line under the Pawley phase's and a scale no
+  stage refines. An absent phase stored at 0 to 0.01 of a reference scale reads 0 to 1.5σ and is held
+  with the warning. At 0.3 to 10 it reads 60 to 86.5σ, its cell and Biso are freed, and no
+  `PHASE_UNCONSTRAINED` names it. Beside a real third phase, an absent one stored at 0.02 (15.8σ) got
+  15.1(1) wt% where 0 is right, Rwp 0.130 either way, with no diagnostic about it.
+  *Cause:* `refine._answer_significance` steps the scale with the Pawley intensities held (15th session,
+  item 1), and they have absorbed what the stored scale left. The message's caveat is skipped at 3σ or more.
+  *Two candidate fixes, neither chosen.* (a) Read it with the intensities free too and take the lower: 10
+  of 12 full-overlap fits fall under 3σ, two reach 3.7 and 3.8, a phase in the clear stays at 279σ. This
+  reopens item 1, whose 152σ for that reading the probe did not reproduce. (b) The share of the scale's
+  column inside the Pawley columns (≥ 0.990 under full overlap, ≤ 0.066 otherwise): a threshold and an audit row.
+  `test_the_scale_is_read_with_the_pawley_intensities_of_the_answer` pins today's reading and would change.
+  *Older and weaker:* a refined scale read 5.6σ from one start, 33σ on one seed of five; `HIGH_CORRELATION` fires.
 - **2026-12-13, from WP-2352 (closed): two more texts now send a structure-free fit to
   Pawley.** SKILL.md §2's Pawley paragraph prefers it to Le Bail, and the manual's
   `reference/refinement.md` § Le Bail passes shows why: on a Lorentzian-rich synthetic
@@ -386,7 +401,10 @@ above, which come from lab and synchrotron single-phase patterns
   2026-11-05 ruling, and Yue raised no objection. If this WP retires Le Bail from the
   structure-free sites, the joint refusal is already the end state and needs no work.
 
-- **2026-11-08, from the issue triage (#1451): the empty-phase refusal does not name the structure-free route.** `Phase(atoms=[])` raises `phase 'bare' has no atoms` (`schemas/structure.py:1762`). The rule stands (the `lebail_scaffold` docstring: "The dummy atom is mandatory, not a convenience"), but the message names no way out. `rietx.schemas.structure.lebail_scaffold` (`:1974`), which both structure-free modes use, is not a top-level export, and the manual names it once (`docs/docs/start/first-fit.md:230`). An agent needing a bare-cell phase for an approximant Le Bail met only the refusal and wrote a dummy site by hand. Checked against the tree at `63d7c120a`: the issue's snippet raises that `ValidationError` and `hasattr(rietx, "lebail_scaffold")` is `False`. The reporter's suggestion: keep the rule, have the refusal name `lebail_scaffold(space_group, cell)` and say the lebail and pawley modes hold its dummy atom fixed, and export the scaffold beside `Phase`. The message is cheap. A top-level export grows the public surface (`tests/api_surface.py` partition, the skill's API page at its cap), so it is the maintainer's call, best made with decision 3's rename, which keeps `lebail_scaffold`'s name.
+- **2026-11-08, from the issue triage (#1451): whether `lebail_scaffold` is exported beside `Phase`.**
+  The issue's other half is done: the `Phase(atoms=[])` refusal names the function by its full path
+  (PR #2558). A top-level export grows the public surface, so it is the maintainer's call, best made
+  with decision 3's rename. The name says Le Bail, and the function serves both methods.
 
 - **From WP-1542, 2026-11-05: whether a Le Bail result's final compile should
   re-partition. Decide it or retire it with this move.** `_final_compile` carries the
@@ -844,6 +862,20 @@ green, and no ranking or class decision on the acceptance suites lost.
   issue #740, WP-1910, WP-1953 (large Pawley stages), WP-2011.
 
 ## Handover log
+
+### 2026-12-23 (16th session) — the empty-phase refusal names the route for a bare cell
+
+A user fitting a cell with no structure met `phase 'bare' has no atoms` and no way on. The message now
+adds: "For a Pawley or Le Bail fit of a cell with no structure,
+rietx.schemas.structure.lebail_scaffold(space_group, (a, b, c, alpha, beta, gamma)) builds the
+Structure: it holds one placeholder atom, which those fits keep fixed" (PR #2558, ghostshift runner).
+A test runs the route the message names.
+
+*Settled by Claude under Rule 4 (a refusal names the fix)*, a clear call in the blind check. The
+alternatives were a shorter text with the bare name, which nothing exports at the top level, and no
+change. Issue #1451 stays open for the export.
+
+*Next*: unchanged from the 15th session.
 
 ### 2026-12-22 (15th session) — a stage may refine a Pawley phase and leave the Rietveld phases beside it alone
 

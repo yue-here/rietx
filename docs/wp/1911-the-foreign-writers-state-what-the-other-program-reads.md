@@ -213,6 +213,29 @@ a `tests/data/README.md` row.
 
 ### Inherited
 
+- **2026-12-24, from the issue triage in PR #2595 (#2582), corrected the same day: `write_fullprof_pcr` writes a
+  fitted background as a flat line held at height 10, and a Python caller is not told.** Checked at
+  `0b6208092` (Windows, `[dev]`): a Chebyshev fit at about 240 counts writes `5.0 10.0 0.0` and
+  `155.0 10.0 0.0`, with `diagnostics` empty. The third number is the codeword, and 0 holds the point.
+  So FullProf does not refine this background: it stays flat at 10 until the user frees or replaces
+  it. The entry as first filed said FullProf refines its own, which is wrong, and the writer's
+  docstring still reads that way ("the receiving program's to refine"). A manual background's
+  points are written, so only the other kinds are lost. The GUI's export dialog lists the loss
+  (WP-2378).
+  *Settled by Claude, checked by a blind decision-check, 2026-12-24:* one new warning code, recorded
+  at any `strict` as `FULLPROF_LIMITS_NOT_WRITTEN` is, and fired only when an instrument is given and
+  its background is not manual. It names the flat line held at 10 and says to set a background in
+  FullProf. No refusal: nearly every fit has a Chebyshev background, so one would stop the default
+  export. Writing the fitted curve as points is a possible later feature, since it needs the
+  pattern's 2θ range.
+  *Siblings:* `write_gsas2_instprm` stays silent on the background, which no `.instprm` holds
+  (WP-2006 § Rulings 9; pinned by
+  `test_gsas2_instprm.py::test_the_written_file_says_what_it_could_not_state`). For `write_gsas_exp`,
+  the lost phase scale and background are already fixed text in `io/projects/gsas.py::from_structure`'s
+  docstring. Its sample broadening, preferred orientation, texture and extinction are not: only the
+  export dialog hears of them (`export_loss.record`). A diagnostic should name each one that differs
+  from its off state.
+
 - **2026-12-22, from the issue triage (#2458, a message defect): the reader's refusal of a
   non-zero `ZERO` names no way through, and one of its reasons is false.** `read_gsas_prm` refuses
   a non-zero `ICONS` `ZERO` and stops there. *Checked against the tree at cd0d18090*:
@@ -252,7 +275,15 @@ a `tests/data/README.md` row.
   clamps the width at a floor. FullProf's and TOPAS's behaviour needs a
   black-box run. Until one exists, the writers could report the pair
   (the 2θ where the width turns negative) in their diagnostics.
-
+- **2026-11-17, from [1455](1455-a-topas-tchz-profile-reads-in.md): the
+  reader half of #732 reads the macro only.** `topas.to_instrument` reads a
+  `TCHZ_Peak_Type(…)` call and the secondary radius (`Rs`, `Radius(r)`) into an
+  `Instrument`, mapping the six slots by position as TOPAS 6 computes them
+  (measured, fixtures `tests/data/topas_tchz_nacl_xray_run1[01]*`). It does not
+  read back the `peak_type pv` + `pv_fwhm`/`pv_lor` equations this writer
+  emits, so an instrument does not yet round-trip through a `.inp`; that read
+  is this WP's, if a round trip is still wanted. The writer's `Rp R Rs R` line
+  now reads back as `goniometer_radius_mm` = R.
 - **2026-11-28, from the issue triage (#1853, a bug): with no `free=`, the
   TOPAS writer frees what the parameter table ties or force-fixes.** The
   default path, `stored_free_paths` (`io/projects/topas_refined.py:188`), reads

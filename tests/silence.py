@@ -143,6 +143,48 @@ def _listed_twice_silent() -> list:
                      .format(extra="Ni2 Ni 0.5 0.5 0.0001 0.481\n"))
 
 
+def _parent_contradicted(edit: str | None) -> list:
+    """A displacive child whose group is tabulated, written with its parent and
+    read back: ``edit`` is the parent symbol put in the file (``None`` keeps the
+    one written; ``"-"`` removes the parent items)."""
+    import tempfile
+    from pathlib import Path
+
+    from tests import test_cif_parent as parent
+
+    with tempfile.TemporaryDirectory() as tmp:
+        path = parent._write(parent._named_child(), Path(tmp) / "c.cif")
+        if edit == "-":
+            parent._without_parent(path)
+        elif edit is not None:
+            parent._edit(path, **{parent.SYMBOL: f"'{edit}'"})
+        return parent._read(path)[1]
+
+
+def _parent_contradicted_fires() -> list:
+    """The parent written as ``P m m m``, which lacks the glides the child keeps."""
+    return _parent_contradicted("P m m m")
+
+
+def _parent_contradicted_silent() -> list:
+    """The parent as written (it fits), and the file with no parent items."""
+    return _parent_contradicted(None) + _parent_contradicted("-")
+
+
+def _cell_filled_fires() -> list:
+    """Rutile without its b: read as a and said (``cif.py``'s ``_fill_cell``)."""
+    from tests.test_cif_cell_filled import RUTILE, cif
+
+    return _read_cif(cif("P 42/m n m", RUTILE, without=("b",)))
+
+
+def _cell_filled_silent() -> list:
+    """The same rutile stating all six."""
+    from tests.test_cif_cell_filled import RUTILE, cif
+
+    return _read_cif(cif("P 42/m n m", RUTILE))
+
+
 def _cell_tie_fires() -> list:
     """A cubic b printed 5.64101 beside a = 5.641: one value within the file's
     digits, read as a and said (``cif.py``'s ``_correct_cell_ties``)."""
@@ -612,6 +654,20 @@ def _weight_unusable_fires() -> list:
     return _weight_read([-w if i == 2 else w for i, w in enumerate(_W)])
 
 
+def _weight_esd_fires() -> list:
+    """The same column holding √y, the esd of each count."""
+    from tests.test_readers import _Y
+
+    return _weight_read([y ** 0.5 for y in _Y])
+
+
+def _weight_esd_silent() -> list:
+    """The same column holding 1/σ²."""
+    from tests.test_readers import _Y
+
+    return _weight_read([1.0 / y for y in _Y])
+
+
 def _weight_unusable_silent() -> list:
     """The same column, all positive: read as 1/σ²."""
     from tests.test_readers import _W
@@ -750,6 +806,26 @@ def _width_held_silent() -> list:
     return (_width_held({}, {})
             + _width_held({"instrument.profile.y": ["phases.0.lor_strain"]}, {})
             + _width_held({}, None))
+
+
+def _wavelength_held(**source) -> list:
+    """``WAVELENGTH_HELD``'s decision on a standard whose cell is as ``source`` says."""
+    import rietx as rx
+    from rietx.params.vector import ParameterTable
+    from rietx.strategy.calibration import settle_wavelength
+
+    structure = rx.Structure.from_standard("SRM 640g")
+    structure.phases[0].cell.a.vary = source.get("cell")
+    instrument = (rx.Instrument.bragg_brentano(radiation="CuKa") if source.get("tube")
+                  else rx.Instrument.debye_scherrer(0.4124))
+    note = settle_wavelength(rx.RefinementPlan.instrument_calibrate(),
+                             ParameterTable(structure, instrument), instrument).note
+    return [note] if note else []
+
+
+def _wavelength_held_silent() -> list:
+    """The cell fixed, and a tube's wavelength against an open cell."""
+    return _wavelength_held(cell=False) + _wavelength_held(tube=True)
 
 
 def _reseed(**escalation) -> list:
@@ -1927,6 +2003,129 @@ def _hump_silent() -> list:
     return _recipe_hump(100.0) + list(read_recipe(drx).diagnostics)
 
 
+# ------------------------------------------------------------- the k-search
+
+
+@functools.lru_cache(maxsize=1)
+def _ksearch_grid():
+    """The 1/16 grid on ``tests/test_indexing_ksearch.py``'s Pnma, positions
+    precomputed, so each pair pays for the scores alone."""
+    from rietx.indexing.kvector import kgrid_positions, kgrid_strata
+    from tests.test_indexing_ksearch import PNMA
+
+    return kgrid_positions(PNMA, kgrid_strata("P n m a", denominator=16))
+
+
+def _ksearch(peaks, **kw) -> list:
+    """``search_kvector``'s diagnostics on that grid at the test's radius and
+    nuclear width."""
+    from rietx.indexing.ksearch import search_kvector
+    from tests.test_indexing_ksearch import FWHM, PNMA, RADIUS
+
+    kw.setdefault("strata", _ksearch_grid())
+    return list(search_kvector(peaks, PNMA, RADIUS, nuclear_fwhm=FWHM, **kw).diagnostics)
+
+
+def _ksearch_planted(n: int):
+    from tests.test_indexing_ksearch import K_LINE16, PNMA, _planted
+
+    return _planted(PNMA, K_LINE16, n, 0)
+
+
+def _at_chance_fires() -> list:
+    """Four random peaks off the nuclear windows: nothing clears the bound."""
+    from tests.test_indexing_ksearch import PNMA, _random_off_nuclear
+
+    return _ksearch(_random_off_nuclear(PNMA, 4, 0))
+
+
+def _at_chance_silent() -> list:
+    """Ten clean satellites of a planted line k: the top row clears the bound."""
+    return _ksearch(_ksearch_planted(10))
+
+
+def _few_peaks_fires() -> list:
+    """Two satellites of the planted k: the top matches both and cannot clear."""
+    return _ksearch(_ksearch_planted(2))
+
+
+def _few_peaks_silent() -> list:
+    """Ten satellites of it, which clear."""
+    return _ksearch(_ksearch_planted(10))
+
+
+def _unconfirmed_fires() -> list:
+    """Ten clean satellites of a planted line k: the top row clears the bound."""
+    return _ksearch(_ksearch_planted(10))
+
+
+def _unconfirmed_silent() -> list:
+    """Four random peaks, which clear nothing, and a list the windows sort out
+    whole, which scores nothing."""
+    return _at_chance_fires() + _no_peaks_kept_fires()
+
+
+def _no_peaks_kept_fires() -> list:
+    """Six peaks 0.01° off nuclear lines (a k = 0 residue): all sorted out."""
+    from tests.test_indexing_ksearch import PNMA, _nuclear
+
+    return _ksearch(_nuclear(PNMA)[3:9] + 0.01)
+
+
+def _no_peaks_kept_silent() -> list:
+    """Satellites of a planted k off the windows, that clear and that do not."""
+    return _ksearch(_ksearch_planted(10)) + _ksearch(_ksearch_planted(2))
+
+
+def _ksearch_cut(reads: int) -> list:
+    """The planted list on the 1/8 grid under a budget whose token turns after
+    ``reads`` readings (one per block of k)."""
+    from rietx.indexing.engines import Budget
+    from rietx.indexing.kvector import kgrid_strata
+    from tests.test_indexing_ksearch import _FlipAfter
+
+    return _ksearch(_ksearch_planted(8), strata=kgrid_strata("P n m a", denominator=8),
+                    budget=Budget(3600.0, cancel=_FlipAfter(reads)))
+
+
+def _cut_fires() -> list:
+    """A budget that runs out after three blocks."""
+    return _ksearch_cut(3)
+
+
+def _cut_silent() -> list:
+    """A budget that never runs out, and a caller's own restriction to three
+    strata, which is a restriction rather than a cut."""
+    from rietx.indexing.kvector import kgrid_strata
+
+    return (_ksearch_cut(10 ** 6)
+            + _ksearch(_ksearch_planted(8), budget="full",
+                       strata=kgrid_strata("P n m a", denominator=8)[:3]))
+
+
+def _crowded_peaks():
+    import numpy as np
+
+    from tests.test_indexing_ksearch import FWHM, PNMA, _nuclear
+
+    nuc = _nuclear(PNMA)
+    rng = np.random.default_rng(11)
+    near = np.sort(nuc[rng.choice(len(nuc), 30, replace=False)]
+                   + rng.choice([-1, 1], 30) * FWHM * rng.uniform(1.05, 1.6, 30))
+    return near[(near > 10.0) & (near < 140.0)]
+
+
+def _crowded_fires() -> list:
+    """Peaks placed just outside the windows, as a profile misfit leaves them."""
+    return _ksearch(_crowded_peaks())
+
+
+def _crowded_silent() -> list:
+    """Ten clean satellites, and peaks drawn at random off the windows."""
+    from tests.test_indexing_ksearch import PNMA, _random_off_nuclear
+
+    return _ksearch(_ksearch_planted(10)) + _ksearch(_random_off_nuclear(PNMA, 12, 3))
+
 def _export_changed_fires() -> list:
     """An exact Voigt, which the .pcr states as the TCH pseudo-Voigt."""
     from rietx.io.projects.fullprof import from_structure
@@ -2046,8 +2245,12 @@ SILENCE: dict[str, Pair] = {
     "BANK_SIGMA_SUSPECT": Pair(
         lambda: _sigma_scatter(2.0), lambda: _sigma_scatter(1.0),
         "report/tof_banks.sigma_suspect on a stub bank"),
+    "CIF_CELL_FILLED_FROM_SYMMETRY": Pair(
+        _cell_filled_fires, _cell_filled_silent, "tests/test_cif_cell_filled.py"),
     "CIF_CELL_TIE_CORRECTED": Pair(
         _cell_tie_fires, _cell_tie_silent, "tests/test_cell_ties.py"),
+    "CIF_PARENT_CONTRADICTED": Pair(
+        _parent_contradicted_fires, _parent_contradicted_silent, "tests/test_cif_parent.py"),
     "CIF_SITE_LISTED_TWICE": Pair(
         _listed_twice_fires, _listed_twice_silent, "tests/test_cif_sites_coincide.py"),
     "CIF_SITE_MULTIPLICITY_DISAGREES": Pair(
@@ -2094,6 +2297,18 @@ SILENCE: dict[str, Pair] = {
         _volume_large_fires, _volume_silent, "tests/test_indexing_consensus.py"),
     "INDEX_VOLUME_TOO_SMALL": Pair(
         _volume_small_fires, _volume_silent, "tests/test_indexing_consensus.py"),
+    "K_SEARCH_AT_CHANCE": Pair(
+        _at_chance_fires, _at_chance_silent, "tests/test_indexing_ksearch.py"),
+    "K_SEARCH_CROWDED": Pair(
+        _crowded_fires, _crowded_silent, "tests/test_indexing_ksearch.py"),
+    "K_SEARCH_CUT": Pair(
+        _cut_fires, _cut_silent, "tests/test_indexing_ksearch.py"),
+    "K_SEARCH_FEW_PEAKS": Pair(
+        _few_peaks_fires, _few_peaks_silent, "tests/test_indexing_ksearch.py"),
+    "K_SEARCH_NO_PEAKS_KEPT": Pair(
+        _no_peaks_kept_fires, _no_peaks_kept_silent, "tests/test_indexing_ksearch.py"),
+    "K_SEARCH_UNCONFIRMED": Pair(
+        _unconfirmed_fires, _unconfirmed_silent, "tests/test_indexing_ksearch.py"),
     "LEBAIL_CYCLES_AT_CAP": Pair(
         functools.partial(_lebail_cap, False), _lebail_settled_or_unasked,
         "tests/test_lebail_cycles.py"),
@@ -2116,6 +2331,8 @@ SILENCE: dict[str, Pair] = {
     "VARIABLE_NOT_FREED": Pair(
         _not_freed_fires, _not_freed_silent,
         "tests/test_tie_expression.py, tests/test_parametric_expression.py"),
+    "WAVELENGTH_HELD": Pair(
+        _wavelength_held, _wavelength_held_silent, "tests/test_instrument_calibrate.py"),
     "INSTRUMENT_WIDTH_HELD": Pair(
         _width_held_fires, _width_held_silent, "tests/test_width_twin_hold.py"),
     "PATTERN_COLUMNS_IGNORED": Pair(
@@ -2138,6 +2355,8 @@ SILENCE: dict[str, Pair] = {
         lambda: (_held_moment("magnetic_structural")
                  + _held_moment("mccusker_structural", moment=False)),
         "tests/test_magnetic_structural_preset.py"),
+    "PATTERN_WEIGHT_SCALES_AS_ESD": Pair(
+        _weight_esd_fires, _weight_esd_silent, "tests/test_readers.py"),
     "PATTERN_WEIGHT_UNUSABLE": Pair(
         _weight_unusable_fires, _weight_unusable_silent, "tests/test_readers.py"),
     "QPA_INTENSITY_FACTOR": Pair(

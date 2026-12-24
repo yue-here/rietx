@@ -670,6 +670,32 @@ def tof_fit():
     return ref, result
 
 
+@pytest.mark.parametrize("solver", ["lm", "trf"])
+def test_a_bank_hands_its_callback_a_preview_on_the_flight_time_grid(solver):
+    """WP-1949 on a bank: ``EventStream(preview=True)`` runs, and the preview
+    names its grid ``tof``, as the bank's result does.  The builder read the
+    2θ-only ``model.tt``, so the option stopped every bank fit at its first
+    stage with that accessor's refusal."""
+    from rietx.history.events import EventStream
+
+    structure = silicon(a=A_GEN * 1.005)
+    structure.phases[0].scale.value = 6.0
+    instrument = bank(tzero=TZERO_GEN - 20.0)
+    instrument.background.coefficients[0].value = 40.0
+    seen: list[dict] = []
+    ref = rx.Refinement(structure, instrument, history=False, solver=solver)
+    result = ref.fit(_synthetic_pattern(), plan=_tof_plan(),
+                     events=EventStream(callback=seen.append, preview=True))
+    evals = [e for e in seen if e["kind"] == "eval"]
+    assert evals and all(("preview" in e) == e["data"]["accepted"]
+                         for e in evals)
+    last = [e["preview"] for e in evals if "preview" in e][-1]
+    assert set(last) == {"tof", "y_calc", "values"}
+    np.testing.assert_array_equal(last["tof"], result.tof)
+    gap = np.max(np.abs(last["y_calc"] - np.asarray(result.y_calc)))
+    assert gap <= 8e-6 * np.max(result.y_calc), gap
+
+
 def test_a_banks_reader_notes_reach_its_fit():
     """WP-2304 on a bank: what the reader noticed in the file reaches
     ``result.diagnostics``, and a note whose advice the pattern already took
@@ -1238,9 +1264,8 @@ def test_a_banks_report_does_not_call_a_lines_flanks_background(
     assert "Between the peak regions" not in report.summary
     assert "Outside the regions the residual is systematic" in report.summary
     assert "the flanks of wider lines, a misfit background, or both" in report.summary
-    # a scan's sentence is as it was
-    assert background_clause(report.background).startswith(
-        "Between the peak regions the residual is systematic")
+    # a scan has no such sentence (WP-2004): the numbers are fields
+    assert "systematic" not in (background_clause(report.background) or "")
     # positive arm: the misfit is there, and named by the regions
     assert report.tof_regions[0].chi2_share > 0.1
 
@@ -1373,6 +1398,92 @@ def test_a_scans_empty_window_messages_are_unchanged():
     with pytest.raises(ValueError) as caught:
         scan.plot(two_theta_limits=(100.0, 110.0))
     assert str(caught.value) == "two_theta_limits (100.0, 110.0) contains no points"
+
+
+def test_a_banks_plot_defaults_to_its_own_axis(tof_fit):
+    """#1985: ``plot()`` with no ``x_axis`` follows the result's abscissa.
+    It defaulted to ``"two_theta"``, which a bank refuses, so the bare call
+    raised on every bank fit."""
+    _ref, result = tof_fit
+    assert "flight" in result.plot().get_axes()[0].get_xlabel()
+
+
+#: Si's bound coherent scattering length in fm (Sears 1992, Neutron News 3,
+#: 26), the number the closed-form |F|² below is built from.
+B_SI_FM = 4.1491
+
+
+def test_every_post_fit_verb_runs_on_a_fitted_bank(tof_fit, tmp_path):
+    """#1985: the reflection table, its file and the refinement CIF on a bank.
+
+    They read the constant-wavelength model's per-line four-tuples, a
+    wavelength and ``_nuclear_f2``, and raised ``AttributeError`` after every
+    converged bank fit.  A bank's row is one reflection in its own terms: the
+    flight time, no wavelength and no 2θ.
+
+    Each number is checked against something the table does not compute
+    itself.  The flight time is the tick list's, paired by index.  |F|² is
+    diamond's closed form, 32b²T² on h, k, l all odd and 64b²T² on h+k+l = 4n,
+    with T = exp(−B s²) and s = 1/2d.  The intensity is the factor the
+    docstring names, scale·m·|F|²·d⁴·sin θ_bank (no absorption or extinction
+    is declared here).
+    """
+    import gemmi
+
+    from rietx.io.exporters import BANK_REFLECTION_COLUMNS
+
+    ref, result = tof_fit
+    rows = ref.reflection_table()
+    assert rows and all(r.tof is not None and r.two_theta is None
+                        and r.wavelength is None for r in rows)
+
+    biso = result.parameter("phases.0.atoms.0.biso").value
+    scale = result.parameter("phases.0.scale").value
+    for r in rows:
+        t2 = math.exp(-2.0 * biso / (2.0 * r.d) ** 2)
+        if all(i % 2 for i in (r.h, r.k, r.l)):
+            assert r.f_squared == pytest.approx(32 * B_SI_FM ** 2 * t2, rel=1e-9)
+        elif (r.h + r.k + r.l) % 4 == 0:
+            assert r.f_squared == pytest.approx(64 * B_SI_FM ** 2 * t2, rel=1e-9)
+        else:
+            assert r.f_squared == pytest.approx(0.0, abs=1e-9)
+        assert r.intensity == pytest.approx(
+            scale * r.multiplicity * r.f_squared * r.d ** 4 * math.sqrt(0.5),
+            rel=1e-12, abs=1e-12)
+
+    by_hkl = {(r.h, r.k, r.l): r.tof for r in rows}
+    ticks, hkls = result.ticks["Si"], result.tick_hkl["Si"]
+    assert ticks
+    for pos, hkl in zip(ticks, hkls):
+        assert by_hkl[tuple(hkl)] == pytest.approx(pos, abs=1e-6)
+
+    ref.write_reflection_table(tmp_path / "refl.csv")
+    lines = (tmp_path / "refl.csv").read_text(encoding="utf-8").splitlines()
+    assert tuple(lines[0].split(",")) == BANK_REFLECTION_COLUMNS
+    assert len(lines) == len(rows) + 1
+    # one file has one set of columns, so a scan's row beside a bank's is
+    # refused before the file is opened
+    import dataclasses
+
+    from rietx.io.exporters import write_reflection_table
+
+    scan_row = dataclasses.replace(rows[0], tof=None, two_theta=30.0,
+                                   wavelength=1.54)
+    with pytest.raises(ValueError, match="mix a time-of-flight bank"):
+        write_reflection_table([*rows, scan_row], tmp_path / "mixed.csv")
+    assert not (tmp_path / "mixed.csv").exists()
+
+    ref.write_cif(tmp_path / "bank.cif")
+    block = gemmi.cif.read(str(tmp_path / "bank.cif"))[0]
+    d = [float(x) for x in block.find_loop("_refln_d_spacing")]
+    f2 = [float(x) for x in block.find_loop("_refln_F_squared_calc")]
+    assert d == pytest.approx([r.d for r in rows], rel=1e-12)
+    assert f2 == pytest.approx([r.f_squared for r in rows], rel=1e-12, abs=1e-12)
+    # a bank is a neutron experiment: the probe and every scattering-length
+    # source say so, not the X-ray default
+    assert block.find_value("_diffrn_radiation_probe") == "neutron"
+    assert all(gemmi.cif.as_string(s).startswith("Sears")
+               for s in block.find_loop("_atom_type_scat_source"))
 
 
 def test_predict_evaluates_on_a_flight_time_grid(tof_fit):
@@ -1585,6 +1696,10 @@ def test_the_session_surfaces_survive_a_bank(tmp_path):
     assert "time-of-flight bank" in text
     assert "_pd_meas_2theta_scan" not in text
     assert "back-to-back exponentials" in text
+    # a bank is a neutron beam: the probe and the scattering-factor source say
+    # so (#2075's sibling; both read only neutron_cw as neutron before)
+    assert "_diffrn_radiation_probe neutron" in " ".join(text.split())
+    assert "Sears (1992)" in text and "Waasmaier" not in text
 
     assert ref.suggest(data).n_evaluated > 0
 
@@ -2416,6 +2531,14 @@ def test_the_recipe_fit_profile_refuses_a_bank_by_name(tof_fit, tmp_path):
     with pytest.raises(ValueError, match=r"write_recipe_tables\(\) reads a "
                                          r"fit's abscissa as 2θ"):
         _write_fit_profile(ref, result, tmp_path)
+    # the public verb refuses before writing anything: its peak list reads
+    # each row's 2θ, which a bank's row does not have (#1985)
+    from rietx.io.recipe import write_recipe_tables
+
+    with pytest.raises(ValueError, match=r"write_recipe_tables\(\) reads a "
+                                         r"fit's abscissa as 2θ"):
+        write_recipe_tables(ref, tmp_path / "tables")
+    assert not (tmp_path / "tables").exists()
 
 
 def test_a_two_phase_bank_builds_its_result():
@@ -2423,8 +2546,11 @@ def test_a_two_phase_bank_builds_its_result():
     ``QPA_INTENSITY_FACTOR`` (WP-2107) read the 2θ range (``model.tt``,
     which raises on a bank) before asking whether any phase carries an
     ``intensity_factor``, so every two-phase bank fit raised building its
-    result.  A bank builds no peak equation, so the screen is silent there,
-    and the fit returns both fractions."""
+    result (#2073).  A bank builds no peak equation, so the screen is silent
+    there, and the fit returns both fractions.
+
+    They are checked against the generating scales.  Both phases are Si with
+    Z·M equal, so W₀ = S₀V₀/(S₀V₀ + S₁V₁)."""
     from rietx.model.forward_tof import compile_tof_model
 
     def two_phases(s0: float, s1: float) -> Structure:
@@ -2450,4 +2576,7 @@ def test_a_two_phase_bank_builds_its_result():
             rx.Stage("scale_bkg", ["phases.*.scale", "instrument.background.c*"])]),
         telemetry=False)
     assert result.qpa is not None and len(result.qpa.phases) == 2
+    s0v0, s1v1 = 12.0 * A_GEN ** 3, 6.0 * 5.6 ** 3
+    assert [p.weight_fraction for p in result.qpa.phases] == pytest.approx(
+        [s0v0 / (s0v0 + s1v1), s1v1 / (s0v0 + s1v1)], abs=5e-3)
     assert "QPA_INTENSITY_FACTOR" not in {d.code for d in result.diagnostics}

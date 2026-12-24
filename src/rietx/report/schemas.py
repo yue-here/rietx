@@ -34,7 +34,7 @@ from ..schemas.structure import Phase
 # Any change a consumer could observe bumps the last component by one, and
 # its note in ``docs/contracts/report-thresholds.md`` says what changed — no
 # classification, no digest (WP-1117).
-THRESHOLDS_VERSION = "1.21"
+THRESHOLDS_VERSION = "1.28"
 
 #: WP-1343 — the ``MAGNETIC_WIDTH_UNMODELLED`` family.  The statistic is the
 #: centre-versus-tails sign split of the *weighted* residual at a phase's
@@ -61,6 +61,17 @@ MAGNETIC_WIDTH_TAIL_FWHM = 2.0
 #: exactly zero (measured: 12 such rows against 3 masked ones on a Pnma →
 #: P2₁/m ``2a,b,a+c`` cell).
 MAGNETIC_WIDTH_PURITY = 0.05
+#: Below this fraction of the phase's strongest |F|² a row's is the round-off of
+#: a structure factor that is zero, and it is in neither set (#1831; ruled by
+#: Mike, 2026-12-15: a numerical floor, for the magnetic and the nuclear set
+#: alike).  Without it a row both of whose terms cancel is read by the ratio of
+#: two round-offs.  The value is one ulp of the strongest row.  Measured over 20
+#: k ≠ 0 children, round-off reaches 7.3e-30 and the weakest real row is 1.3e-7,
+#: so on a child built exactly any value between classifies every row the same
+#: way (``tests/test_magnetic_width_roundoff_rows.py``).  A child read from
+#: rounded coordinates does not cancel, and its forbidden rows can stay in
+#: either set, 1e-9 to 1e-8 of the strongest.
+MAGNETIC_WIDTH_ROUNDOFF_F2 = 2.0 ** -52
 #: How many times its own noise the differential split must exceed before the
 #: diagnostic fires.  3.0 is this package's standing significance bar
 #: (``MIN_COEF_SIGNIFICANCE`` one layer over) and the noise is *measured* —
@@ -129,7 +140,7 @@ STRAIN_MAX_GRAM_CONDITION = 1e3
 #: Abstained-branch honesty (WP-1054) — all four measured on the LaB₆ misfit-
 #: injection fixtures (tests/test_fitreport_layers.py), 2026-08-12.
 #:
-#: ``reindex_or_recheck_cell`` is emitted when at least
+#: Position failures are called *widespread* when at least
 #: ``REINDEX_MIN_FAR_FRACTION`` of the *misfitting* regions (with an absolute
 #: floor of ``REINDEX_MIN_FAR_REGIONS``) fail the validity radius — the
 #: position failure must be *widespread*, which is what separates a wrong
@@ -142,7 +153,10 @@ STRAIN_MAX_GRAM_CONDITION = 1e3
 #: 0.60 on a mature broad-peak gross zero (Rwp 0.14 — the old ``rwp > 0.2``
 #: arm missed it), 0.71 on a gross zero beside a real impurity, against 0.33
 #: on the artefact state and 0.00 on every control (all 2026-08-12, the LaB₆
-#: misfit-injection fixtures).
+#: misfit-injection fixtures).  Read by ``layer1.abstention_flavour`` alone:
+#: the ``reindex_or_recheck_cell`` suggestion they also gated is gone, since it
+#: fired on 14 of 45 fits with a right cell and on 5 of 10 with a wrong one
+#: (ruled by the maintainer 2026-12-23, WP-2004).
 REINDEX_MIN_FAR_FRACTION = 0.5
 REINDEX_MIN_FAR_REGIONS = 3
 #: A strong unmatched observed peak with an ``unmatched_calc`` partner within
@@ -158,8 +172,9 @@ SHIFT_PAIR_WINDOW_DEG = 1.0
 #: from their tick on broad data; a genuine impurity at 12–14 FWHM.
 SHIFT_TICK_PROXIMITY_FWHM = 1.0
 #: ``add_impurity_phase`` confidence when *every* strong unmatched peak matches
-#: the position-error evidence — deliberately below the reindex action's 0.4,
-#: because on that evidence the phase is the less likely explanation.
+#: the position-error evidence — below every impurity call that rests on a
+#: foreign peak (0.4 up), because on that evidence the phase is the less likely
+#: explanation.
 IMPURITY_SHIFT_CAP = 0.3
 #: ``collect_better_data`` on a resolution-limited abstention (WP-1106).  A
 #: level, not a measurement: the abstention evidence cannot separate
@@ -172,27 +187,32 @@ IMPURITY_SHIFT_CAP = 0.3
 COLLECT_DATA_CONFIDENCE = 0.5
 
 #: Le Bail gap (WP-1057) — the structural-vs-profile triage statistic.
-#: ``LEBAIL_GAP_CYCLES`` partition cycles at the frozen converged state: the
-#: fixed point is reached by cycle 2 on the LaB₆ pore-proxy fixture
-#: (Rwp_lebail 0.01708 after one cycle, 0.01706 from two onward, 2026-11-02),
-#: so 5 is margin, not tuning.  ``LEBAIL_GAP_NOTABLE`` is the ratio above
-#: which the summary quotes the gap; measured separation on the same fixtures:
-#: 2.36 on the pore proxy (re-measured 2026-11-02; guest scatterer in truth
+#: ``LEBAIL_GAP_NOTABLE`` is the ratio above which the summary quotes the gap;
+#: measured separation on the LaB₆ fixtures of ``tests/test_fitreport_layers.py``:
+#: 2.82 on the pore proxy (re-measured 2026-12-23; guest scatterer in truth
 #: only — intensity model wrong) against ≤ 1.00 on every position/profile
-#: control (2026-08-12: +0.4 % cell 1.00, broad+0.05° zero 1.00, broad clean
+#: control (2026-12-23: +0.4 % cell 1.00, broad+0.05° zero 1.00, broad clean
 #: 1.00, sharp+0.008° zero 0.96) and 0.79 on the converged clean fit — the
 #: partition is *not* a noise-floor
 #: estimator (its net = max(y_obs − bkg, 0) clip and profile-share weighting
 #: put its own floor above a converged least-squares fit), which is why the
 #: notable test is on the ratio, never on rwp_lebail alone.
-LEBAIL_GAP_CYCLES = 5
 LEBAIL_GAP_NOTABLE = 1.5
+#: the share of the ratio that the gap's partition may predict it has still to
+#: gain when it stops (``misfit_tol`` of
+#: :meth:`~rietx.model.forward.CompiledModel.lebail_update`).  The ratio is
+#: printed to two decimals and read against ``LEBAIL_GAP_NOTABLE``, so it is
+#: wanted to 0.5 %, half a unit of the second decimal at 1.  The prediction can
+#: read low, so it is asked for a fifth of that.  *(Chosen: WP-2004, 2026-12-23
+#: — over 504 partitions of up to 4 003 reflections, run on to their settled
+#: value, the ratio stopped at most 0.44 % off; at 0.002 it stopped 0.53 % off.)*
+LEBAIL_GAP_TOL = 1e-3
 
 #: Resolution-limited abstention flavour (WP-1057) — classification of an
 #: abstention *already decided* by the maturity gate; nothing here moves any
 #: threshold that decides one.  The classifier defers to the position-family
-#: evidence first: when validity failures are widespread (the same counts the
-#: reindex action fires on, ``REINDEX_MIN_FAR_*``), the abstention reads as
+#: evidence first: when validity failures are widespread
+#: (``REINDEX_MIN_FAR_*``), the abstention reads as
 #: model error however collinear the rest — necessary, because a wrong cell
 #: fails the Gram gate widely too (measured: the +0.4 % cell state fails gram
 #: in 8 of its 10 failing regions).  Past that, resolution-limited requires
@@ -229,8 +249,9 @@ CONTENTS_MIN_REGIONS = 4
 CONTENTS_MIN_SIGN_MINORITY = 0.25
 
 #: Background evidence (WP-1055) — the comment thresholds of
-#: :class:`BackgroundEvidence`.  They decide where the *summary* starts
-#: talking and where an action may be emitted; the section publishes every
+#: :class:`BackgroundEvidence`.  They decide where a time-of-flight bank's
+#: *summary* starts talking (since WP-2004 a scan's says nothing of them, and
+#: no action reads them); the section publishes every
 #: number either way, because a threshold here is context and not a
 #: publish/withhold switch.  The two failure modes are measurably orthogonal
 #: (LaB₆ fixtures, `tests/test_background_auto.py`, 2026-08-12): a 1°-knot
@@ -592,7 +613,8 @@ class BackgroundEvidence(Base):
     makes that remainder explicit and ``off_region_durbin_watson`` says whether
     it is systematic: d ≈ 2 is uncorrelated noise, d ≪ 2 is a run of same-sign
     residuals — the background shape fighting the data (Hill & Flack, 1987,
-    J. Appl. Cryst. 20, 356).  It is pooled over the *contiguous* runs of
+    J. Appl. Cryst. 20, 356).  Line tails broader than the drawn profile give
+    the same numbers, so no action reads them (WP-2004).  It is pooled over the *contiguous* runs of
     off-region channels, never across the peak regions cut out between them: a
     difference taken over a gap is not a serial difference.
 
@@ -730,14 +752,18 @@ class LeBailGap(Base):
     inventory item of DESIGN.md § Outputs).
 
     **Convention.**  ``rwp_lebail`` is measured by running
-    :meth:`~rietx.model.forward.CompiledModel.lebail_update` for
-    ``n_cycles`` with θ frozen at the converged values — background, cell,
-    zero, profile all held; only the per-hkl intensities move, seeded flat.
+    :meth:`~rietx.model.forward.CompiledModel.lebail_update` until this Rwp
+    settles: it predicts a further fall under ``LEBAIL_GAP_TOL`` of itself, and
+    ``ratio`` was then at most 0.44 % off its settled value on the 504
+    partitions traced (2026-12-23).  The cap is a Le Bail
+    stage's (``Stage.lebail_cycles``), and θ is frozen at the
+    converged values — background, cell, zero, profile all held; only the
+    per-hkl intensities move, seeded flat.
     No refinement runs, so this is the cheapest description the *positions
     and profile* alone support, not a Le Bail fit (a fit would also relax
     the background and cell).  The partition is not a noise-floor estimator
     either: its ``max(y_obs − bkg, 0)`` clip and profile-share weighting
-    leave it above a converged least-squares fit (measured 2026-11-02: 0.0174
+    leave it above a converged least-squares fit (measured 2026-12-23: 0.0174
     against a converged Rwp of 0.0137 on clean LaB₆ data), which is why
     ``ratio`` — not ``rwp_lebail`` — is the statistic.
 
@@ -746,7 +772,7 @@ class LeBailGap(Base):
     the profile is right — the *intensity model* (structure, contents,
     occupancies) is what is wrong, and phase ID is safe at any absolute Rwp.
     Measured on the LaB₆ pore-proxy fixture (guest scatterer in the data
-    only): 2.36 (2026-11-02), against ≤ 1.00 on every position/profile
+    only): 2.82 (2026-12-23), against ≤ 1.00 on every position/profile
     control — a wrong cell or zero displaces the partition's peaks
     identically, so the gap stays flat and cannot be confused with position
     error.  ``ratio`` ≲ 1
@@ -758,7 +784,13 @@ class LeBailGap(Base):
     rwp_lebail: float
     #: rwp_rietveld / rwp_lebail — the triage number (see class docstring)
     ratio: float
+    #: the cycles the partition ran, a Newton iteration counting as one
     n_cycles: int
+    #: did the partition meet its stop under its cap?  ``False`` means
+    #: ``ratio`` may be far below its settled value.  ``None`` where a fixed count was
+    #: asked, and on a report written before the partition had a stop.
+    #: Writer: :func:`rietx.report.layer0.lebail_gap`.
+    settled: bool | None = None
 
 
 # ----------------------------------------------------------------------
@@ -1122,13 +1154,23 @@ class FreedComparison(Base):
 
     **Which freed columns carried information** (issue #1686).
     ``n_identified`` counts the freed parameters with an esd that do not sit
-    on a bound.  ``delta_bic`` stays charged at ``n_added``, so a comparison
+    on a bound.  ``delta_bic`` is charged at ``n_charged``, so a comparison
     whose fuller fit could not move a freed column pays ln N_eff for it and
     errs towards the restricted model.
+
+    **Which parameters are charged** (WP-2018, pair C22).  ``n_charged``
+    counts the parameters the fuller model states and the restricted one does
+    not.  A model states its free parameters and any its last stage held
+    because the data could not move them.  ``n_added`` is the solver's count,
+    fuller minus restricted, and differs only where a stage held something.  A
+    parameter the restricted fit held and the fuller one refined is in
+    ``freed`` and is not charged.  A held moment component is not charged and
+    not listed: a powder pattern determines no azimuth of a uniaxial moment.
     """
 
     freed: list[FreedParameter]
     n_added: int
+    n_charged: int
     n_points: int
     #: the unreduced Σw·Δ² :func:`~rietx.report.delta_bic` takes, which is
     #: each fit's ``Statistics.chi2`` times its own N − P
@@ -1136,8 +1178,9 @@ class FreedComparison(Base):
     chi2_full: float
     esd_inflation: float | None = None
     n_effective: float
-    delta_bic: float
-    delta_bic_raw_n: float
+    #: both ``None`` where either χ² is not positive, which leaves no ratio
+    delta_bic: float | None
+    delta_bic_raw_n: float | None
     status_restricted: Literal["converged", "max_iter", "diverged"]
     status_full: Literal["converged", "max_iter", "diverged"]
     chi2_ordered: bool
@@ -1157,10 +1200,12 @@ class DistortionBlockTest(Base):
     profile at A_B = 0 (Kerman et al. 2012, *Acta Cryst.* A**68**, 222, p. 231).
     ``m`` is the number of free amplitudes held.
 
-    ``delta_bic`` is :func:`~rietx.report.compare_freed`'s figure,
+    ``delta_bic`` is :func:`~rietx.report.compare_freed`'s form,
     N_eff·ln(χ²_r/χ²_f) − m·ln N_eff at N_eff = N/f², with f the **restricted**
     fit's ``esd_inflation`` (Schwarz 1978; Kass & Raftery 1995); positive
-    favours the blocks.  ``lambda_`` is Δχ²/(χ²_red·f²) with χ²_red and f both
+    favours the blocks.  ``m`` is the solver's count, so where a stage held a
+    column this differs from ``compare_freed``, which charges it (WP-2018).
+    ``lambda_`` is Δχ²/(χ²_red·f²) with χ²_red and f both
     of the **full** fit, Hamilton's (1965) F form on rietx's esd scale, and
     ``lambda_p`` its upper tail against χ²_m.  ``chi2_restricted`` and
     ``chi2_full`` are the unreduced Σw·Δ², as :class:`FreedComparison` carries
@@ -1216,7 +1261,8 @@ class DistortionBlockTest(Base):
     esd_inflation_restricted: float | None = None
     esd_inflation_full: float | None = None
     chi2_red_full: float
-    delta_bic: float
+    #: ``None`` where either χ² is not positive, as :class:`FreedComparison`'s
+    delta_bic: float | None
     lambda_: float
     lambda_p: float
     a_det: float | None = None
@@ -1528,9 +1574,8 @@ class VerificationOutcome(Base):
     ``accepted`` is the fractional χ² rule and nothing else.  ``comparison``
     rides beside it (WP-1417): the trial's ΔBIC at N_eff and each newly freed
     parameter's t-ratio, written by :func:`~rietx.report.predict_then_verify`
-    alone.  ``None`` when there was no trial fit, when the action freed
-    nothing that was not already free, or when a stage hold made the two fits
-    stop being nested.
+    alone.  ``None`` when there was no trial fit, or when every parameter the
+    action freed was already free or held in the caller's fit.
 
     **``accepted`` is ``None`` where the trial was not judged** (WP-2220,
     issue #1685).  A trial that stopped on its budget (``status``
@@ -1674,6 +1719,9 @@ class StageReport(Base):
     #: ``lebail_gap.ratio`` — structural-vs-profile triage (None outside
     #: Rietveld mode, absent for cause)
     lebail_gap_ratio: float | None = None
+    #: ``lebail_gap.settled`` — ``False`` where that ratio's partition stopped
+    #: at its cap.  Writer: :meth:`FitReport.for_stage`.
+    lebail_gap_settled: bool | None = None
     #: the two background triggers (WP-1055), and only those two: the
     #: too-stiff detector and the too-flexible one.  The Rwp /
     #: Rwp-background-subtracted pair is deliberately absent — measured, every
@@ -1876,7 +1924,7 @@ class FitReport(Base):
     strain: list[StrainAnalysis] = Field(default_factory=list)
     #: soft-restraint summary (bond/angle/value deviations, pooled restraint χ²),
     #: carried through from the result whenever restraints were declared; a
-    #: deviation ≫ σ here is a restraint fighting the data (see RESTRAINT_TENSION)
+    #: deviation ≫ σ here is a restraint fighting the data
     restraints: RestraintReport | None = None
     #: bonding geometry with esds through the full covariance (WP-1072),
     #: carried through from the result whenever a Rietveld fit produced one.
@@ -1900,9 +1948,9 @@ class FitReport(Base):
     #: readable in aggregate (Rwp, the Le Bail gap) and not attributable per
     #: kind — **not** evidence the model is wrong, and often a legitimate
     #: stopping point on broad data; ``"unreadable"`` — real misfit the local
-    #: gates refuse to read, including widespread validity failure (the
-    #: position-family evidence the reindex action carries).  None whenever
-    #: Layer 1 spoke.
+    #: gates refuse to read, including widespread validity failure, which a
+    #: wrong cell and a gross zero or displacement error both give.  None
+    #: whenever Layer 1 spoke.
     abstained_kind: AbstentionKind | None = None
 
     # -- Layer 2
@@ -1953,6 +2001,8 @@ class FitReport(Base):
                                  if u.kind == "unmatched_calc"),
             lebail_gap_ratio=None if self.lebail_gap is None
             else self.lebail_gap.ratio,
+            lebail_gap_settled=None if self.lebail_gap is None
+            else self.lebail_gap.settled,
             off_region_chi2_reduced=None if bg is None
             else bg.off_region_chi2_reduced,
             worst_absorption=None if bg is None else bg.worst_absorption,

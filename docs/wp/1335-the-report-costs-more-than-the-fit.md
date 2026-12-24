@@ -122,6 +122,51 @@ choice.
 
 ### Inherited
 
+- **From WP-2348 (2026-12-23): what a cheaper strain solve may change, and one saving
+  beside it.** The step limits are now named constants in `report/strain.py`
+  (`_STEP_BROADEN_FWHM`, `_STEP_NARROW_FWHM`, `_STEP_AMPLITUDE`, `_SHARED_STEPS_MAX`), and
+  their audit rows hold the measurements.
+  - *A small error in the step is harmless.* Each per-reflection step was multiplied by a
+    random relative error (three draws, the planted LaMnO₃ rows at 20° and 30°). An error
+    of 4e-6, the largest #2104 measured for the sparse AᵀA route, moved r² by at most 1e-5
+    and the ratio by 2.4e-6, and renamed no direction. An error of 1e-4 moved r² by at
+    most 2.4e-4 and the ratio by 6e-5. The draw is even over the unknowns. A real route's error gathers in the
+    weak directions near the `rcond` cut, so check the route itself on the fixture.
+  - *The four per-reflection steps have not converged on an overlapped pattern*, so the
+    reading depends on their count (the numbers are in WP-2004's `### Inherited`). A
+    route that changes the count changes what the report says.
+  - *A shared step held at its floor repeats to the cap.* Where the fit's own width is
+    already too broad and the phase has no Lorentzian width to give up, each shared step
+    asks for less than zero and is held, so all four run and the last ones change nothing
+    (`test_the_shared_steps_are_capped_where_none_can_land`). Each costs a full column
+    build. Ending the shared steps when every held group sits at its floor saves them.
+
+- **From WP-2004 (2026-12-23): the Le Bail gap now runs until its ratio settles, and a cheaper
+  Newton step would pay for it.** The gap costs 0.03-5 s on the standards, 7-16 s at 1 100
+  reflections and 66-73 s at 2 900, where the rest of the report costs about 123 s (Windows, loaded).
+  - *The stop.* It ends once the solve predicts under 0.1 % of the ratio still to gain, three
+    iterations running (`report.schemas.LEBAIL_GAP_TOL`, `model.forward.LEBAIL_MISFIT_STREAK`). A
+    Le Bail stage's own stop took 187-250 s at 2 900 reflections for a ratio at most 0.44 % away.
+    A tighter setting buys little: at 0.02 % the ratio still stops up to 0.39 % low, because the
+    prediction itself reads low there.
+  - *Where it goes.* On fluorapatite about 65 % of the solve is the sparse product that builds the
+    Hessian, in `model/forward._newton_partition`. A dense BLAS product, timed in a scratch copy,
+    takes fluorapatite from 1.9 to 0.8 s and gives the same ratio to 8 decimals. It is slower
+    where the matrix is sparse (LaMnO₃ at 3 % nonzero: 0.13 to 0.6 s; NAC at 11 %: 0.12 to 0.17 s),
+    so it needs a choice on density. It would move the rounding of every Le Bail fit.
+  - *A start from the Rietveld intensities* reaches the same ratio in 6-17 cycles where the flat
+    start takes 8-28 (NAC, corundum, fluorapatite, cpd-1c). It saves up to a third of the time.
+  - *Against the rest of the report, before that stop* (2026-12-23, Windows, four BLAS threads, a
+    loaded machine; one simulated P 2₁2₁2₁ phase). The gap, then the rest: 0.2 and 1.8 s at 294
+    reflections, 7 and 16 s at 1 030, 93 and 193 s at 2 608. The gap was the dearer half in two cases:
+    186 and 123 s at 2 904 reflections, and 12 and 8 s at 616 with a Lorentzian size width of 0.3°.
+  - *The start from the Rietveld intensities was tried and not taken.* On one BLAS thread it takes
+    66-95 % of the flat start's processor time on six of these patterns, and the ratio agrees to 6
+    parts in 10⁴ or better. The number of cycles can go up: 833 against 745 at 2 608 reflections. So
+    the product that builds the Hessian is the larger saving.
+  - *Cancel.* `fit(stage_reports=True, cancel=...)` reads no token while a stage report is built, so
+    a stop request waits for the whole report. `lebail_update` takes a `check`; `build_report` passes
+    none. Read in the code, not timed.
 - **From WP-2348 (2026-12-09): the strain arm's solve is right first, and its fixture is
   here.** `_strain_errors` now runs one to four *shared* steps (one Λ and one amplitude
   for the phase, a two-column solve) before the four per-reflection solves, and every

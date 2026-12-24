@@ -25,7 +25,7 @@ from .common import Base
 #: is the 3σ point of χ²₁ (P[χ²₁ > 9] ≈ 0.0027).  ``max(·, 1)`` is
 #: ``normal_covariance``'s ``chi2_floor`` convention one module over: an
 #: imperfect model's locally-good χ² must not *deflate* the floor.
-#: Calibrated on the layers suite's truth fixture (``tests/test_suggest.py``,
+#: A convention, not a fit to data; checked on the layers suite's truth fixture (``tests/test_suggest.py``,
 #: WP-1050): at the converged state the largest candidate gain measured is
 #: 5.7 at χ²_red 1.011 — the floor of 9.10 clears it by 1.6× — while the
 #: smallest injected-single-cause *top* gain in the misfit suite is ≈2.5×10³,
@@ -36,13 +36,18 @@ SUGGEST_MIN_GAIN = 9.0
 #: block above which the candidate is *non-separable*.  The gain has the free
 #: block projected out, so it is the candidate's own; what the overlap inflates
 #: is the variance the freed value would carry, by ``1/(1−R²)``, 20× at 0.95.
+#: The number is rietx's own: any cut from 0.90 to 0.99 gave the same
+#: ``best_or_none`` on eight standards (WP-2350).
 SUGGEST_ABSORPTION_MAX = 0.95
 
 #: Pairwise ρ² between two candidates' *projected* (free-block-removed)
 #: columns above which they merge into one :class:`CandidateGroup`: the data
 #: cannot tell them apart, so ranking one over the other would be a confident
-#: singleton the evidence does not support.  Same union-find threshold role as
-#: ``SUGGEST_ABSORPTION_MAX``, one gate over.
+#: singleton the evidence does not support.  The projected correlation is the
+#: one the two would report if both were freed, so this is |ρ| > 0.975, inside
+#: GSAS-II's listing (above 0.95 to 0.99; ``docs/practice.md`` § Correlations
+#: against a parameter the data does not determine).  Each group keeps its own
+#: value as :attr:`CandidateGroup.rho2`.
 SUGGEST_GROUP_R2 = 0.95
 
 
@@ -61,8 +66,8 @@ class ParameterCandidate(Base):
     the parameter wants to move.  ``absorption`` is the R² of the candidate's
     column on the span of the currently-free block (0.0 when nothing is
     free).  ``delta_bic`` is ``gain`` read as :attr:`CandidateGroup.delta_bic`
-    reads a group's, for this parameter alone; ``None`` in a result stored
-    before the field.
+    reads a group's, for this parameter alone; ``None`` where that is, and in
+    a result stored before the field.
 
     ``seeded`` marks a candidate whose stored value sits on a floor the probe
     lifts it off (surface roughness at 0, a Stephens block at S ≡ 0, an FCJ
@@ -128,8 +133,8 @@ class CandidateGroup(Base):
 
     Predicted, not measured: the linearisation is the same one ``gain`` is,
     and a group whose predicted ``chi2_full`` reaches zero leaves the linear
-    regime entirely, where layer2's own guard returns ``0.0`` — no claim
-    rather than an infinite one.
+    regime entirely, and ``delta_bic`` is then ``None``: no claim rather than
+    an infinite one.
 
     A positive ``gain`` above the noise floor with ``delta_bic`` at or below
     zero is not a contradiction and is the common case on a long pattern: the
@@ -141,12 +146,18 @@ class CandidateGroup(Base):
     members: list[ParameterCandidate] = Field(min_length=1)
     gain: float
     resolved: bool
-    delta_bic: float
+    delta_bic: float | None
     #: the same ΔBIC at the raw residual row count, the pre-#270 figure: an
     #: upper bound on the evidence, which the serial correlation measured in
     #: :attr:`SuggestionResult.n_effective` says to discount.  ``None`` where
-    #: the group was not built by ``suggest`` (written by ``build_suggestion``).
+    #: the group was not built by ``suggest`` (written by ``build_suggestion``),
+    #: and where :attr:`delta_bic` is.
     delta_bic_raw_n: float | None = None
+    #: how alike the members are: the squared correlation a pair would report
+    #: if both were freed, and for a larger group the smallest one it needs to
+    #: hold together.  ``None`` for one member, and where the group was not
+    #: built by ``suggest`` (written by ``build_suggestion``).
+    rho2: float | None = None
 
 
 class SuggestionResult(Base):
@@ -154,15 +165,21 @@ class SuggestionResult(Base):
 
     ``groups`` is ranked by descending gain and carries only candidates above
     ``noise_floor`` — a converged fit therefore has an *empty* list, which is
-    the correct suggestion.  A candidate below the floor is in no list and
-    only in ``n_evaluated``.  ``non_separable`` holds candidates the absorption gate refused
-    (their ``absorption`` says why), ``skipped`` the paths whose columns have
+    the correct suggestion.  ``below_floor`` holds the separable candidates at
+    or below it, largest gain first, each with the ``delta_bic`` it was
+    charged.  That can be positive under the floor where ln N_eff is under 9
+    (uncorrelated residuals, up to about 8100 points) or χ²_red under 1.  ``non_separable`` holds candidates the absorption gate refused
+    (their ``absorption`` says why), except one that is a listed candidate's
+    twin, which is a member of that candidate's group (WP-2350), ``skipped`` the paths whose columns have
     zero norm at this state (no leverage either way), and ``n_evaluated`` how
     many candidates were scored in total, so "no suggestion" is
     distinguishable from "nothing was looked at".  ``bound_limited`` holds the
     separable candidates whose leverage clears the floor only with their
     bounds ignored (``gain_unbounded`` above ``noise_floor``, ``gain`` at or
     below it): the data would move them, and their box will not (WP-1998).
+    Every scored candidate is in exactly one of the four lists, except a
+    separable one whose group ``top_n`` cut; an absorbed member of a cut group
+    is in ``non_separable``.
 
     ``noise_floor`` is the applied ``SUGGEST_MIN_GAIN · max(chi2_red, 1)``,
     stored so the serialized result explains its own gate.
@@ -171,6 +188,9 @@ class SuggestionResult(Base):
     groups: list[CandidateGroup] = Field(default_factory=list)
     non_separable: list[ParameterCandidate] = Field(default_factory=list)
     bound_limited: list[ParameterCandidate] = Field(default_factory=list)
+    #: ``None`` in a result stored before the field (written by
+    #: ``build_suggestion``).
+    below_floor: list[ParameterCandidate] | None = None
     skipped: list[str] = Field(default_factory=list)
     n_evaluated: int = 0
     chi2_red: float
@@ -187,7 +207,7 @@ class SuggestionResult(Base):
 
         ``None`` whenever there is nothing above the noise floor, the top
         group is an unresolved tie, or the top group's own ``delta_bic`` is
-        at or below zero (WP-1998) — never a confident singleton the gates
+        ``None`` or at or below zero (WP-1998) — never a confident singleton the gates
         cannot defend, and never a parameter the same result's ΔBIC refuses.
         The ΔBIC gate is Schwarz's (1978) criterion, which the summary
         already applied to the same group ("ΔBIC refuses it"); it is read on
@@ -197,6 +217,7 @@ class SuggestionResult(Base):
         evidence reads ``groups`` directly.
         """
         if (not self.groups or not self.groups[0].resolved
+                or self.groups[0].delta_bic is None
                 or self.groups[0].delta_bic <= 0.0):
             return None
         return self.groups[0].members[0]

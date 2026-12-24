@@ -342,6 +342,78 @@ was given.  The extraction's steps now sit in a trust region, after a step
 shared by the phase, which moves the arm's numbers on every phase.  No
 threshold moved.
 
+1.21 → 1.22 (WP-1343, issue #1831): :data:`MAGNETIC_WIDTH_ROUNDOFF_F2`
+lands, and ``MAGNETIC_WIDTH_UNMODELLED`` no longer reads a reflection whose
+magnetic or nuclear |F|² is the round-off of a zero.  A k ≠ 0 child lists
+rows its parent forbids, and those were counted among the magnetic
+reflections or the nuclear control.  On such a child the code can fire where
+it was silent, or the reverse, and the reflections its message names change.
+A child whose coordinates were rounded is not covered: its forbidden rows
+stay above the floor.  No other threshold moved.
+
+1.22 → 1.23 (WP-2004): ``LeBailGap.ratio`` is
+measured on a partition whose Rwp has settled, where it ran five cycles from
+a flat start.  ``LEBAIL_GAP_TOL`` (new, 0.001) is the share of the ratio the
+partition may predict it has still to gain, and the ratio was then within 0.5 %
+of its settled value on every partition traced.  The cap is a Le Bail stage's.  On patterns with heavy
+overlap it reads higher: 1.17 to 1.93 on a simulated 294-reflection pattern
+with one occupancy 15 % off.  ``LeBailGap.settled`` and
+``StageReport.lebail_gap_settled`` are new and read ``False`` where a partition
+stopped at its cap, and ``n_cycles`` counts what ran.
+``LEBAIL_GAP_CYCLES`` is removed.  ``LEBAIL_GAP_NOTABLE`` did not move, so its
+sentence appears on more patterns.
+
+1.23 → 1.24 (WP-2018, pair C22): ``FreedComparison`` and ``BodyMisfitRow``
+gain ``n_charged``, the parameters the fuller model states and the
+restricted one does not, a column either fit's last stage held included.
+``delta_bic``, ``delta_bic_raw_n`` and the rigid-body check's two tests
+charge it in place of ``n_added``, so they move by ln N per held column.
+``FreedComparison.freed`` lists a column the fuller fit held, and
+``compare_freed`` prices pairs it refused for a hold, and refuses a pair
+whose restricted fit held a column the fuller one never freed.  No threshold moved,
+and no number moved where neither fit held a column.
+
+1.24 → 1.25 (WP-2018, the maintainer's ruling of 2026-11-16): ``RIGID_BODY_MISFIT`` is removed with its two thresholds,
+``MISFIT_ALPHA`` (1e-3) and ``MISFIT_BIC`` (10), the ``alpha`` and
+``bic_threshold`` keywords that set them, and ``BodyMisfitRow.fires``.
+Every number its message gave is on ``BodyMisfitRow``.  ``f_statistic`` and
+``p_value`` are ``None`` where the test has no degree of freedom, and were
+0 and 1.  ``delta_bic`` on ``BodyMisfitRow``, ``FreedComparison`` (with
+``delta_bic_raw_n``) and ``DistortionBlockTest``, and the function
+``rietx.report.delta_bic``, are ``None`` where either χ² is not positive, and
+were 0.  No other number moved.
+
+1.25 → 1.26 (WP-2004): a scan's summary has no sentence on misfit between the
+peak regions.  It spoke when ``OFF_REGION_CHI2_RED_HIGH`` and
+``OFF_REGION_DW_LOW`` both passed; its four numbers are the ``off_region_*``
+fields of ``BackgroundEvidence``, and ``increase_background_flexibility``
+carries them as before.  A time-of-flight bank's summary is unchanged.  No
+threshold moved.
+
+1.26 → 1.27 (WP-2004, #2456, the maintainer's ruling of 2026-12-23):
+``reindex_or_recheck_cell`` and ``increase_background_flexibility`` are
+suggested by no emitter.  Both stay in ``ActionKind`` as ``alternatives``:
+the first of ``add_impurity_phase``, the second of ``refine_biso``.
+``add_impurity_phase`` no longer takes the second as an alternative, nor a
+clause about the background, when ``OFF_REGION_*`` pass.
+``BACKGROUND_INCREASE_CAP`` is removed.  ``REINDEX_MIN_FAR_*`` are read by
+``abstained_kind`` alone and ``OFF_REGION_*`` by a time-of-flight bank's
+summary alone.  No threshold moved.
+
+1.27 → 1.28 (WP-2005, the generality audit's rulings of 2026-11-22):
+``AIR_SCATTER_UNDECLARED``, ``HARMONIC_FRACTION``, ``HARMONIC_ABSENT``,
+``RESTRAINT_TENSION``, ``ABSORPTION_THICKNESS_MATTERS`` and
+``ABSORPTION_PLATE_THICKNESS`` are removed with their thresholds
+(``AIR_SCATTER_UNDECLARED_FRACTION``, ``_SCORE``, ``HARMONIC_ABSENT_FRAC``,
+``HARMONIC_IMPLAUSIBLE_FRAC``, ``RESTRAINT_TENSION_SIGMA``,
+``FLAT_PLATE_BIAS_MIN`` and an inline 0.7): each fired on a threshold of
+rietx's own, and the number it restated is on the result.
+``BISO_UNUSUALLY_LARGE`` and ``EXTRA_PEAK_ON_REFLECTION`` are ``info``.
+``DISPERSION_NEGLECTED`` is one ``info`` record with no threshold
+(``DISPERSION_NEGLECT_FRAC`` and ``_SEVERE`` removed), and
+``LEBAIL_ALTERNATION_STOPPED`` is ``info`` for every stop reason.  No
+fitted number moved.
+
 1.14 → 1.15 (WP-2081, the maintainer's ruling of 2026-11-16): 1.9's
 ``SEQUENTIAL_WIDTH_GROWTH`` is removed with its three thresholds, so a
 series raises no finding about a width that grew.  The width trajectory

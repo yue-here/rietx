@@ -120,6 +120,7 @@ These are the fields of `Stage`, and [stage settings](settings.md#stage-settings
 | `NodeAction.ftol` | `None` | the tolerance the stage stopped at; `None` is the solver's 1e-9 |
 | `NodeAction.window_slack_deg` | `None` | the extra 2θ on each side of a reflection's window, in degrees |
 | `NodeAction.lorentz_window_tol` | `None` | a bank's Lorentzian window tolerance the plan handed the stage; `None` is the answer's 1e-4, and every stage off a bank |
+| `NodeAction.tie_axial_ratios` | `False` | `"auto"` where the stage could tie the axial-divergence ratio H/L to S/L; the node's state holds the tie it made |
 
 `NodeAction.ftol` records the tolerance the stage ran at, which can differ from the one it declared.
 A stage that takes the plan's schedule (`RefinementPlan.intermediate_ftol`) declares nothing and stops at 1e-6.
@@ -138,7 +139,9 @@ A node written before 1.10 has neither field and reads as the defaults, which ar
 `api_call()` adds either setting to the stage's line only where it differs from the default.
 
 `NodeAction.movement_slack` (default `False`) records whether the stage's windows had their movement slack sized from what the stage freed.
-A plan gives that slack to every stage a later stage refits, and `replay` compiles the node's model with the same windows.
+A plan gives that slack to every stage a later stage refits.
+A stage whose peaks outgrew those windows without fitting better than its start ran again from its start on the uniform slack, and its node records `False`.
+`replay` compiles the node's model with the windows the stage's answer was solved on.
 `False` is the uniform slack, which every node written before the field also ran with.
 
 ## Actions as calls
@@ -163,7 +166,7 @@ A node written before 1.13 records no shift test, so its line names `shift_over_
 
 The line is computed from the fields, so it cannot disagree with them.
 A stage's line always carries `max_iter`.
-It carries `seed`, `strain_seed`, `restraint_weight_scale`, `ftol`, `window_slack_deg`, `lebail_cycles`, `lebail_tol` and `lorentz_window_tol` where they differ from the `Stage` default.
+It carries `seed`, `strain_seed`, `restraint_weight_scale`, `ftol`, `window_slack_deg`, `lebail_cycles`, `lebail_tol`, `lorentz_window_tol` and `tie_axial_ratios` where they differ from the `Stage` default.
 The `Stage` default is compared, not the `NodeAction` one, so a node written without the two partition settings renders the `3` and `0.0` it ran at.
 Two kinds render a line that does not run.
 An `edit_model` node renders a comment naming the edit, because the models it installed are in its state and in no argument.

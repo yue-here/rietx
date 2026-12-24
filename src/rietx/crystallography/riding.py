@@ -58,8 +58,10 @@ def riding_radiation(instruments) -> str:
     """
     if not isinstance(instruments, Iterable) or hasattr(instruments, "source"):
         instruments = [instruments]
+    from ..schemas.instrument import NEUTRON_SOURCE_KINDS
+
     kinds = {getattr(ins.source, "kind", "xray_cw") for ins in instruments}
-    return "neutron" if any(k.startswith("neutron") for k in kinds) else "xray"
+    return "neutron" if kinds & NEUTRON_SOURCE_KINDS else "xray"
 
 
 def riding_length(bond_class: str, radiation: str) -> float:
