@@ -1106,9 +1106,12 @@ def _moment_esds(result: RefinementResult, ip: int,
 def refinement_cif_doc(result: RefinementResult, structure: Structure,
                        instrument: Instrument, *,
                        pattern: PatternData | None = None,
-                       reflections: list[ReflectionRow] | None = None
-                       ) -> gemmi.cif.Document:
+                       reflections: list[ReflectionRow] | None = None,
+                       verify: bool = True) -> gemmi.cif.Document:
     """Build the refinement CIF as a gemmi document (see :func:`write_refinement_cif`)."""
+    from ..crystallography.magnetic.validate import check_verify
+
+    check_verify(verify)
     if pattern is not None:
         require_matched_axis(pattern, "refinement_cif_doc()", instrument=instrument)
     doc = gemmi.cif.Document()
@@ -1139,7 +1142,8 @@ def refinement_cif_doc(result: RefinementResult, structure: Structure,
                                           else None),
                               undetermined=frozenset(
                                   p.removeprefix(f"phases.{ip}.") for p in no_su
-                                  if p.startswith(f"phases.{ip}.")))
+                                  if p.startswith(f"phases.{ip}.")),
+                              verify=verify)
         # Structure-sensitive R factors, on the phase's *own* block: both tags
         # are core-dictionary `_refine_ls` items, whose scope is the structure
         # in the block, not the pattern.  So a multi-phase export gives each
@@ -1168,11 +1172,13 @@ def refinement_cif_doc(result: RefinementResult, structure: Structure,
 
 def write_refinement_cif(result: RefinementResult, structure: Structure,
                          instrument: Instrument, path: str | Path, *,
-                         pattern: PatternData | None = None) -> None:
-    """Write a refinement CIF: structure, fit and pattern.
+                         pattern: PatternData | None = None,
+                         verify: bool = True) -> None:
+    """Write a refinement CIF.
 
-    The structure carries its esds.  The fit is its R factors, wavelength,
-    and profile and background models.
+    It holds the structure, the fit and the pattern.  The structure carries
+    its esds.  The fit is its R factors, wavelength, and profile and
+    background models.
 
     ``structure`` must carry the refined values and their ``stderr`` (a fit
     leaves them on ``Refinement.fitted_structure``).  The pattern loop uses the
@@ -1190,8 +1196,13 @@ def write_refinement_cif(result: RefinementResult, structure: Structure,
     :meth:`~rietx.Refinement.write_cif` also writes the ``_refln`` loop, from
     the reflection table only a fit's compiled model can build
     (:func:`refinement_cif_doc`'s ``reflections``).
+
+    A phase carrying moments goes through
+    :func:`~rietx.crystallography.magnetic.validate.validate_magnetic_phase`
+    first, and one it finds in error is refused; ``verify=False`` writes it
+    anyway, as :meth:`rietx.Structure.to_cif` does.
     """
     if pattern is not None:
         require_matched_axis(pattern, "write_refinement_cif()", instrument=instrument)
     write_document(refinement_cif_doc(result, structure, instrument,
-                                      pattern=pattern), path)
+                                      pattern=pattern, verify=verify), path)

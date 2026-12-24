@@ -466,7 +466,8 @@ def write_structure_block(block, phase, *, kind: str = "structure",
                           composition: bool = True,
                           cell_volume_su: float | None = None,
                           dispersion: dict[str, tuple[float, float, str]] | None = None,
-                          undetermined: frozenset[str] = frozenset()
+                          undetermined: frozenset[str] = frozenset(),
+                          verify: bool = True,
                           ) -> None:
     """Write one phase's structure block into a gemmi CIF ``block``.
 
@@ -625,16 +626,25 @@ def write_structure_block(block, phase, *, kind: str = "structure",
     # makes no magnetic statement, so a displacive child stated in its own group
     # leaves the half out and names its parent above (#2466).
     if not nuclear:
-        magcif.write_magnetic_block(block, phase, magnitude_esds=moment_magnitude_esds)
+        magcif.write_magnetic_block(block, phase, magnitude_esds=moment_magnitude_esds,
+                                    verify=verify)
 
 
-def structure_document(structure, *, created: str | None = None) -> gemmi.cif.Document:
-    """One block per phase, each named uniquely (:func:`block_name`)."""
+def structure_document(structure, *, created: str | None = None,
+                       verify: bool = True) -> gemmi.cif.Document:
+    """One block per phase, each named uniquely (:func:`block_name`).
+
+    ``verify`` is :func:`~rietx.crystallography.magcif.write_magnetic_block`'s:
+    ``False`` writes a magnetic phase the P 1 check finds in error.
+    """
+    from ...crystallography.magnetic.validate import check_verify
+
+    check_verify(verify)
     doc = gemmi.cif.Document()
     taken: set[str] = set()
     for i, phase in enumerate(structure.phases):
         write_structure_block(doc.add_new_block(block_name(phase.name, i, taken)),
-                              phase, created=created)
+                              phase, created=created, verify=verify)
     return doc
 
 

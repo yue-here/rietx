@@ -2973,7 +2973,7 @@ class Structure(Base):
 
         return structure_from_standard(name, own_width=own_width)
 
-    def to_cif(self, path: str | os.PathLike[str]) -> None:
+    def to_cif(self, path: str | os.PathLike[str], *, verify: bool = True) -> None:
         """Write each phase as a CIF block: the crystal, and nothing about the specimen.
 
         Cell, positions, occupancies, displacement parameters, and for a magnetic
@@ -2989,10 +2989,14 @@ class Structure(Base):
         axes is written, and ``from_cif`` refuses it.  ``model_dump_json`` is the
         export that keeps everything: the parent, k, the amplitudes and the
         specimen fields.
+
+        A magnetic phase whose intensities disagree with its own P 1 list
+        (``MAGNETIC_P1_MISMATCH``) is refused before anything is written;
+        ``verify=False`` writes it anyway (#758, WP-1918).
         """
         from ..crystallography.cif import structure_to_cif
 
-        structure_to_cif(self, path)
+        structure_to_cif(self, path, verify=verify)
 
 
 def lebail_scaffold(space_group: str, cell: Sequence[float], *,

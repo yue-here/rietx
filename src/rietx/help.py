@@ -4425,6 +4425,64 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "factor is wanted."
         ),
     ),
+    "MAGNETIC_P1_MISMATCH": HelpEntry(
+        title="Magnetic phase disagrees with its own P 1 list",
+        description=(
+            "The phase was restated with every atom of its cell listed, each with its "
+            "own moment, and the two statements gave different reflection intensities. "
+            "They are one structure, so they must agree to rounding: the difference "
+            "means the package's bookkeeping of one of them is wrong, and a fit or an "
+            "export of the phase would carry that error. Sites are first placed exactly "
+            "on their special positions, so coordinates printed a few 1e-5 off are not "
+            "the cause. The message gives the largest difference and the line it is "
+            "on. A fit of the phase is refused: do not fit it, compare restate_in_p1() "
+            "of it with the phase by hand, and open an issue. Fitting the P 1 "
+            "restatement is no way round it, since that holds every parameter. Writing "
+            "it to a magnetic CIF or a TOPAS file is refused unless verify=False. At "
+            "read and write the lines are compared to d = 1 Å; a fit whose data reach "
+            "lower compares them, once, down to the data's lowest d or 0.5 Å."
+        ),
+    ),
+    "MAGNETIC_P1_CHECK_CAPPED": HelpEntry(
+        title="Magnetic phase checked only down to 0.5 Å",
+        description=(
+            "The fit's data reach a d-spacing below 0.5 Å. The magnetic phase was "
+            "checked against its own P 1 list down to 0.5 Å only, so the lines below "
+            "were fitted unchecked. The cap is there for cost, which grows as the "
+            "inverse cube of d, and magnetic scattering is weak that far out. "
+            "The message gives the data's lowest d and the d checked to. If the data "
+            "really reach that far, build the Refinement (or SequentialRefinement, "
+            "JointRefinement) with magnetic_check_to_data_dmin=True to check down to "
+            "it. A lowest d far below what the instrument measures usually means a "
+            "wrong wavelength or calibration."
+        ),
+    ),
+    "MAGNETIC_P1_CHECK_SKIPPED": HelpEntry(
+        title="Magnetic phase not compared with its P 1 list",
+        description=(
+            "An atom of the magnetic phase is of an element with no tabulated "
+            "neutron scattering length (Sears 1992), so the model that compares "
+            "the phase with its own P 1 list cannot be built, and the "
+            "comparison was not run. Nothing was found wrong: the phase reads, "
+            "writes and fits as it would have, and the test for atoms counted "
+            "twice was run. The message names the element. To have the "
+            "comparison, run it on a copy of the phase with a tabulated element "
+            "on that site and keep the phase as it is. At a read the code can also "
+            "mean that the model refuses the phase for another reason, which the "
+            "message gives: neither test was run, and a fit refuses the phase too."
+        ),
+    ),
+    "MAGNETIC_SITES_OVERLAP": HelpEntry(
+        title="Two atoms of the cell on one point",
+        description=(
+            "Two or more atoms of the magnetic phase's cell lie within 0.3 Å of one "
+            "another and their occupancies add up to more than one, so all are counted "
+            "where at most one atom can be. The usual cause is one orbit listed twice under two "
+            "labels, or two species placed on one site each at full occupancy. A site "
+            "split over two nearby positions with occupancies adding to one is not "
+            "reported."
+        ),
+    ),
     "MAGNETIC_SUBGROUP_PREFERRED": HelpEntry(
         title="A subgroup fits better than the winner",
         description=(
