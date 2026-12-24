@@ -17,7 +17,7 @@ import numpy as np
 import pytest
 
 import rietx as rx
-from rietx.io.projects.topas import TopasInpError, from_structure
+from rietx.io.projects.topas import from_structure
 from rietx.io.projects.topas_refined import (
     NEUTRON_SCALE_FACTOR,
     Affine,
@@ -374,9 +374,6 @@ def test_a_free_moment_is_written_as_the_equation_the_site_symmetry_gives():
         assert eval(expr, {"__builtins__": {}}, env) * edge == pytest.approx(want, rel=1e-9)
 
 
-@pytest.mark.xfail(strict=True, raises=TopasInpError, reason="this package's reader does not yet read an "
-                   "equation for `mlx` (#771): the round trip lands with whichever "
-                   "of #770 and #771 merges second")
 def test_a_free_moment_is_read_back(tmp_path):
     ref, phase = _moment_ref(vary=True)
     got = _read_back(ref.fitted_structure, tmp_path, free=ref).atoms[0].moment

@@ -844,3 +844,40 @@ def test_the_held_flag_counts_the_files_refined_names_not_the_coefficients(
     (d,) = [d for d in diagnostics if d.code == "TOPAS_TOF_FLAG_HELD"]
     assert "sig1, gam1 from fw; alpha0, alpha1, beta0, beta1 from a0" in d.message
     assert d.message.count(" fw") == 1 and d.message.count(" a0") == 1
+
+
+# ------------------------------- the number after `;:`, and `existing_prm`
+
+_LAW_SHAPE = ('    peak_type pv pv_lor 0 pv_fwhm = {width};\n'
+              '    TOF_Exponential(!a0, 20, !a1, 4, 1, t1, -)\n'
+              '    TOF_Exponential(!b0, 2, !b1, 0.5, 4, t1, +)\n')
+
+
+@pytest.mark.parametrize("head, width", [
+    ("", "3 D_spacing"),
+    ("local w = 3 D_spacing;: 0\n", "w"),
+    ("prm k 3\nlocal w = k D_spacing;: 0.00000\n", "w"),
+    ("prm !k 1.5\nexisting_prm k *= 2;\n", "k D_spacing"),
+])
+def test_a_law_reads_its_equation_and_its_edits(tmp_path, head, width):
+    """A `: 0` after an equation asks TOPAS for its value (Technical Reference
+    version 9, § 2.9), and `existing_prm` edits a parameter (§ 2.11)."""
+    _, plain = _bank(tmp_path, phase=_PHASE + _LAW_SHAPE.format(width="3 D_spacing"))
+    _, bank = _bank(tmp_path, head=head + _HEAD,
+                    phase=_PHASE + _LAW_SHAPE.format(width=width))
+    assert {k: v.value for k, v in bank.profile.items()} == pytest.approx(
+        {k: v.value for k, v in plain.profile.items()}, rel=1e-12)
+    assert plain.profile["sig1"].value > 0 and bank.refused == plain.refused
+
+
+@pytest.mark.parametrize("prm, shape", [
+    ("prm !k 3\nif Prm_There(k) { existing_prm k = 4; }\n",
+     _LAW_SHAPE.format(width="k D_spacing")),
+    ("prm !k 20\nif Prm_There(k) { existing_prm k = 4; }\n",
+     _SHAPE.replace("!a0, 20", "!a0, = k;")),
+])
+def test_a_law_over_an_edit_not_applied_says_so(tmp_path, prm, shape):
+    diags: list = []
+    read_topas_inp(_inp(tmp_path, prm + _HEAD + _PHASE + shape), diagnostics=diags)
+    (one,) = [d for d in diags if d.code == "TOPAS_VALUE_UNSETTLED"]
+    assert "existing_prm k = 4;" in one.message and "was read as" in one.message
