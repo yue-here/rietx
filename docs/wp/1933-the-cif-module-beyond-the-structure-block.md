@@ -1,6 +1,6 @@
 # WP-1933 — the CIF module beyond the structure block: the pattern block, the multi-block layout, and the validation hook
 
-Milestone: unscheduled · Status: 🔄 2026-12-22 — a cell item left out is filled from the space group or refused (PR #2499; a magCIF waits for Mike), and the GUI says so (2026-12-23); C-e waits on 1918's I-c; #752's reading settled by Claude 2026-11-16, unbuilt
+Milestone: unscheduled · Status: 🔄 2026-12-24 — a cell item left out is filled from the space group or refused (PR #2499; a magCIF waits for Mike), and the GUI says so (2026-12-23); dotted (DDLm) names are read (PR #2474, 2026-12-24); two undotted H-M symbols that disagree are next (#2548); C-e waits on 1918's I-c; #752's reading settled by Claude 2026-11-16, unbuilt
 Track: Coming from another code
 Depends on: 1319 (#756, #752)
 Priority: P2 2026-10-09 — was P3 until 1319 landed the registry, number rule and structure block it builds on; #756's later chunks, a named user waiting
@@ -179,11 +179,11 @@ and alert lists are in 1319's Context.
   `P n m a` beside `P b n m`, `R -3 m:H` beside `R -3 m:R`, and `P n n n:1` beside `F d -3 m` each
   read as `_alt` says, with no diagnostic. A bare `F d -3 m` beside `:2` takes the `:2`, as it should.
   Where the file lists its operators, they decide the setting (run on diamond), so that file reads right.
-  *What is in flight:* PR #2474 (Mike's) already refuses this disagreement where the file spells
+  *State, 2026-12-24:* PR #2474 (Mike's, merged in PR #2615) refuses this disagreement where the file spells
   `_alt` with a dot, and only where no operators and no Hall symbol state the setting
   (`_compare_symbols`). PR #2499, merged, refuses it where a missing cell value needs the group
   (`_HM_TAGS`). The case left is the two undotted tags. Mike says a small PR follows; it extends
-  `_compare_symbols` and needs #2474 first.
+  `_compare_symbols`.
   *The fence it needs:* the issue proposes refusing any such file. A file with operators reads right
   today, so the refusal keeps #2474's condition.
   *Ruled by Yue, 2026-12-24 (stated on #2548):* refuse a file whose two symbols contradict each
@@ -197,7 +197,7 @@ and alert lists are in 1319's Context.
   *Practice, read 2026-12-24:* GSAS-II's CIF importer takes the older tag first and cctbx takes
   `_alt` first. Neither compares the two, so they can read one such file in two different groups.
 
-- **2026-12-23, on PR #2474 (Mike's, open), which fixes the entry below: a file that states one item
+- **2026-12-23, on PR #2474 (Mike's, merged 2026-12-24), which fixes the entry below: a file that states one item
   under both its names, with values that really differ, is refused, and the error names both.**
   *Two H-M symbols are the exception since 2026-12-24:* operators or a Hall symbol settle them (above).
   *Settled by Claude, and not ruled by Yue,* who had said that day "resolve anything you're sure of,
@@ -209,7 +209,7 @@ and alert lists are in 1319's Context.
   Mike holds uses the new names for these items. *Asked of Mike in the review:* two statements that
   mean the same thing are not refused. Examples are operations in another order, `x+1/2` against
   `1/2+x`, letter case, and a `:1` suffix.
-- **2026-12-19, from the issue triage (#2324): the reader drops every tag gemmi's small-structure builder reads when the file spells it in DDLm, and the symmetry rows give a converged wrong structure.** `structure_from_cif` builds the cell, the sites and the group with `gemmi.make_small_structure_from_block`, which on gemmi 0.7.5 reads the DDL1 names only. The core dictionary (3.3.0, vendored in `tests/data/cif_dictionaries/cif_core.dic`) defines the dotted names and lists the DDL1 ones as their aliases. Dotted names in a CIF 1.1 file are not CIF 2.0, so this WP's non-goal does not fence them (#2240's body files the dotted cell "with CIF 2.0 and C-e"; this entry corrects that to C-e). Checked against the tree at `8b088c85d` on gemmi 0.7.5, with origin-1 diamond (`_space_group_name_H-M_alt 'F d -3 m'`, C at 0,0,0); every row of the issue's table reproduces, and three siblings were found:
+- **2026-12-19, from the issue triage (#2324, closed 2026-12-24 by PR #2474): the reader drops every tag gemmi's small-structure builder reads when the file spells it in DDLm, and the symmetry rows give a converged wrong structure.** `structure_from_cif` builds the cell, the sites and the group with `gemmi.make_small_structure_from_block`, which on gemmi 0.7.5 reads the DDL1 names only. The core dictionary (3.3.0, vendored in `tests/data/cif_dictionaries/cif_core.dic`) defines the dotted names and lists the DDL1 ones as their aliases. Dotted names in a CIF 1.1 file are not CIF 2.0, so this WP's non-goal does not fence them (#2240's body files the dotted cell "with CIF 2.0 and C-e"; this entry corrects that to C-e). Checked against the tree at `8b088c85d` on gemmi 0.7.5, with origin-1 diamond (`_space_group_name_H-M_alt 'F d -3 m'`, C at 0,0,0); every row of the issue's table reproduces, and three siblings were found:
   - an origin-1 operator loop under `_space_group_symop.operation_xyz` → `F d -3 m:2`, 16 C a cell where the file means 8, no diagnostic (the DDL1 tag gives `F d -3 m:1`, 8 C);
   - `_space_group.name_Hall 'F 4d 2 3 -1d'` → `F d -3 m:2`, 16 C, no diagnostic (the DDL1 tag gives `:1`);
   - a dotted loop holding `x,y,z` alone → reads as `F d -3 m:2`, no diagnostic, where the DDL1 tag is refused by `_refuse_operators_against_symbol`;
@@ -328,6 +328,35 @@ the NAC + CaF₂ file reads back with its su.
 - Toby, B. H. (2006), ITC Vol. G ch. 3.3 and 4.2 — the pdCIF block layout and items.
 
 ## Handover log
+
+### 2026-12-24 — a CIF that spells its items with a dot is read (PR #2474, by Mike, merged in PR #2615)
+
+Some CIFs write `_cell.length_a` where most write `_cell_length_a`. The dotted form is the core
+dictionary's own name for the item. The reader used to lose such an item and say nothing. Diamond with
+its origin stated that way came out with 16 carbon atoms a cell where the file means 8. The items are
+now read under either name. Issue #2324 is closed.
+
+*How.* `cif._read_ddlm_names` renames each dotted item on the parsed block, before gemmi's builder
+runs. The list is `cif._DDLM_NAMES`. One test holds it to the vendored dictionary's aliases, and one
+holds it to what gemmi's builder reads. A file that states one item under both names with values that
+really differ is refused, and the message names both. A magCIF's dotted symbols and operators stay unread, since
+its group comes from its magnetic operators.
+
+*Two symbols that contradict each other.* Yue's ruling of 2026-12-24 is in the first entry of
+§ Inherited. It is built for a file that spells either symbol with a dot. Our commits on the sync branch
+bring Mike's head `6ab686da7` to it. That head refused a file whose operators or Hall symbol settle the
+symbols, in two cases, and read one that nothing usable settles.
+
+*Settled by Claude under the ruling's words, "refuse only where nothing settles the setting":* two
+undotted symbols whose operators bear out the older one now read. `main` refused them as operators
+against `_alt`. The alternative keeps that refusal until the undotted case is built.
+
+*Checked.* Mike compared `main` with `6ab686da7` on 4732 CIFs and 2447 magCIFs. Every file gave the same structure
+or the same refusal. No file needed a dotted name, so the reading rests on files written for the tests.
+The gates are in PR #2615.
+
+*Next*: refuse two undotted symbols that disagree with nothing to settle them (#2548). It is the
+`not dotted[0]` return in `_compare_symbols`, and Mike has said a small PR follows.
 
 ### 2026-12-23 — a weight column that looks like esds is read and reported (PR #2558, ghostshift runner)
 
@@ -538,7 +567,9 @@ second makes `test_a_dotted_cell_is_not_called_absent_only` assert the cell read
 drops the `dotted` clause of `_fill_cell`, and gives `_left_out` and `_impossible_cell` #2474's
 `spelled` map, so that a message names the file's own tag.
 
-*Next*, in order: Mike's answer; the update to #2474 above; then the 2026-11-29 entry's list.
+*2026-12-24:* PR #2474 merged second and carries the update above.
+
+*Next*, in order: Mike's answer; then the 2026-11-29 entry's list.
 
 - **2026-12-20** — Yue ruled which origin a CIF's bare two-origin symbol names when the
   file has no operator loop and no Hall symbol: origin 1 with a warning, as Rule 1 says for a

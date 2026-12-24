@@ -346,6 +346,8 @@ split) and the version bump's diff.
 
 ### 2026-12-24 (third) — the clash table: which statements of a report read one misfit (ghostshift runner, branch `wp2004-clash-table`)
 
+*2026-12-24:* merged in PR #2615.
+
 One known fault at a time was planted in the eight `rietx compare` standards, in the measured pattern and in a noise-only
 simulation of it, and refitted twice without the cure: **760 reports**, 33 pairs of statements counted (`2004-batch/`,
 `clash_plant.py` and `clash_table.py`; Windows, `[dev]`, development data). The sizes were 0.05, 0.2 and 1 FWHM for a wrong

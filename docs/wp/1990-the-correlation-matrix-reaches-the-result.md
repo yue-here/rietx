@@ -1,6 +1,6 @@
 # WP-1990 — the correlation matrix reaches the result
 
-Milestone: unscheduled · Status: 🔄 2026-12-24 — a history step's covariance (PR #2590), screens and findings are computed again and its files equal its fit's; PR #1475 builds the other tasks
+Milestone: unscheduled · Status: 🔄 2026-12-24 — a history step's covariance (PR #2590), screens, findings and files are the fit's (PR #2615), but for what only the solver knew; PR #1475 builds the other tasks
 Track: Render what the fit already knows
 Depends on: 1318 soft (the strain-surface band only, issue #1624)
 Priority: P3 2026-10-16 — a view over what the fit already computes; the one defect in it is a suggestion naming a field that does not exist, which misleads but changes no number
@@ -117,7 +117,7 @@ disagree.
 ## Handover log
 
 - **2026-12-24, a history step's files** — on branch `history-step-export`, from `history-step-codes`
-  (ghostshift runner, unattended; no PR, it joins a later batch). It takes the entry below's **Next**.
+  (ghostshift runner, unattended; *2026-12-24:* merged in PR #2615). It takes the entry below's **Next**.
   - **The claim held, and the class was wider.** After a move in the history (`Make current`, `⌘Z`, Accept, a
     checkout), before this branch:
 
@@ -189,7 +189,7 @@ disagree.
     the File menu's change shows only then.
 
 - **2026-12-24, what a history step states of its answer** — on branch `history-step-codes`, from
-  `history-step-identifiability` (ghostshift runner, unattended; no PR, it joins a later batch). It takes
+  `history-step-identifiability` (ghostshift runner, unattended; *2026-12-24:* merged in PR #2615). It takes
   the class the entry below left open.
   - **Done.** A drawn step and a fit now pass one place: `_model_diagnostics` and `_answer_diagnostics`, called
     by `fit`, `run_stage` and `_replay_parts`. `_step_record` reads a partial stage record off the node, and
@@ -277,7 +277,7 @@ disagree.
     counted. The R_exp check now answers that, so the refusal could be lifted.
 
 - **2026-12-24, a history step's screens** — on branch `history-step-identifiability`, from the ninth
-  stack (ghostshift runner, unattended; no PR, it joins the next stack). WP-2005 removed
+  stack (ghostshift runner, unattended; *2026-12-24:* merged in PR #2615). WP-2005 removed
   `BACKGROUND_ABSORPTION` and `ROUGHNESS_ABSORPTION`, whose rows a step kept, and left their numbers on
   `Identifiability`, which no step stores. So after a move the report gave no share at all.
   - **Done.** A move's result has `identifiability` again: `measure_screens`, split out of
