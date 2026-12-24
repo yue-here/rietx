@@ -12,6 +12,8 @@ Lorentzian coefficients and its rates are the public ones #2531 measured with.
 
 from __future__ import annotations
 
+import json
+
 import numpy as np
 import pytest
 
@@ -333,6 +335,123 @@ def test_a_result_is_measured_on_the_lines_its_solve_had(joint):
         lists = [listed(ref._model)]
     assert all((1, 0, 0) in rows for rows in lists)
     assert result.statistics.rwp == pytest.approx(result.stages[-1].rwp, abs=1e-4)
+
+
+# ------------------------------------------ the solved list after the solve
+
+#: beyond this end of the data (1 0 0) stops reaching at the true widths
+EDGE = T100 / 1.0389
+EVERY = ["phases.0.scale", "phases.0.cell.a", "phases.0.atoms.*.biso",
+         "instrument.background.c*", "instrument.source.profile_tof.sig1",
+         "instrument.source.profile_tof.gam1"]
+
+
+def solved_past_its_reach(history=None, *, width: float = 1.1, hi: float = EDGE):
+    """``(ref, result, data)``: a fit that solved with (1 0 0) and refined its
+    widths to where a fresh list drops it (``width`` below 1: the reverse)."""
+    truth, scale = cropped_truth(hi)
+    y = np.random.default_rng(1).poisson(truth.intensity).astype(float)
+    data = truth.model_copy(update={
+        "intensity": y.tolist(), "sigma": np.sqrt(np.maximum(y, 1.0)).tolist()})
+    start = bank(dict(WIDE, sig1=width * WIDE["sig1"], gam1=width * WIDE["gam1"]))
+    ref = rx.Refinement(cubic(1.03 * scale, A0 * 1.0001, 0.6), start,
+                        **({} if history is None else {"history": history}))
+    result = ref.fit(data, plan=rx.RefinementPlan(stages=[rx.Stage("all", EVERY)]))
+    return ref, result, data
+
+
+def off(result, y) -> float:
+    """The largest distance from the reported curve, in σ."""
+    return float(np.max(np.abs(np.asarray(y) - np.asarray(result.y_calc))
+                        / np.asarray(result.sigma)))
+
+
+def own_list(ref, data) -> list[tuple[int, int, int]]:
+    return listed(compile_tof_model(ref.structure, ref.instrument, data))
+
+
+@pytest.mark.parametrize(("width", "history"), [(1.1, None), (1.1, False), (0.8, None)])
+def test_predict_on_the_fitted_data_draws_the_fit(width, history):
+    """A grid used to list the bank's lines again at the answer: 8.3 σ from
+    ``y_calc``.  Started 20 % narrow the solve has no (1 0 0) and the answer's
+    widths list it, the same fault the other way round."""
+    ref, result, data = solved_past_its_reach(
+        history, width=width, hi=EDGE if width > 1.0 else T100 / 1.036)
+    solve_had_it = (1, 0, 0) in listed(ref._model)
+    assert solve_had_it is (width > 1.0)
+    assert ((1, 0, 0) in own_list(ref, data)) is not solve_had_it
+    assert off(result, ref.predict(data)) == 0.0
+    assert off(result, ref.predict(data.x())) == 0.0
+
+    # no width moved: freeing, holding, or writing another kind of value
+    ref.set_vary("phases.0.atoms.0.biso", False)
+    assert off(result, ref.predict(data)) == 0.0
+    scale = ref.structure.phases[0].scale.value
+    ref.set_values({"phases.0.scale": scale * (1.0 + 1e-9)})
+    assert off(result, ref.predict(data)) < 1e-3
+    # a width did, so the list is made from the widths, as before any fit
+    gam1 = ref.instrument.source.profile_tof.gam1.value
+    ref.set_values({"instrument.source.profile_tof.gam1": gam1 * (1.0 + 1e-9)})
+    assert off(result, ref.predict(data)) > 5.0
+
+
+def test_a_grid_of_another_range_lists_its_own_lines():
+    """The solve's list is of the flight times it covered.  A finer grid
+    between the same ends takes it; one that ends elsewhere does not."""
+    ref, _, data = solved_past_its_reach()
+    x = np.asarray(data.x())
+
+    def drawn(grid, lines):
+        pat = PatternData(intensity_basis="counts", tof=grid.tolist(),
+                          intensity=[0.0] * len(grid))
+        model = compile_tof_model(ref.structure, ref.instrument, pat, solved_lines=lines)
+        table = ParameterTable(ref.structure, ref.instrument)
+        return np.array_equal(ref.predict(pat), model.evaluate(table.decode(table.x0())))
+
+    kept = ftof.solved_lines_of(ref._model, ref.structure, ref.instrument)
+    fine = np.linspace(x[0], x[-1], 2 * len(x))
+    assert drawn(fine, kept) and not drawn(fine, None)
+    for other in (x[:-5], x[5:]):
+        assert drawn(other, None)
+
+
+def test_a_reopened_history_keeps_the_solved_list(tmp_path):
+    """``replay`` and a checkout in a new process draw the fit's own curve.  A
+    log written before the field loads, and lists its lines afresh."""
+    path = tmp_path / "history.jsonl"
+    ref, result, data = solved_past_its_reach(path)
+    tree = rx.RefinementTree.load(path)
+    assert off(result, rx.replay(tree, tree.head, data).y_calc) == 0.0
+    again = rx.Refinement(cubic(), bank(WIDE), history=tree).checkout(tree.head)
+    assert off(result, again.predict(data)) == 0.0
+
+    old = tmp_path / "old.jsonl"
+    rows = [json.loads(line) for line in path.read_text().splitlines()]
+    states = [r["node"]["state"] for r in rows if r.get("node")]
+    assert [1, 0, 0] in states[-1].pop("solved_lines")["hkl"][0]
+    for state in states[:-1]:
+        assert state.pop("solved_lines") is None    # before any fit
+    old.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    tree = rx.RefinementTree.load(old)
+    assert tree[tree.head].state.solved_lines is None
+    assert off(result, rx.replay(tree, tree.head, data).y_calc) > 5.0
+
+
+def test_what_reads_a_fit_reads_it_on_its_own_lines():
+    """A profile interval's refits and ``suggest``'s probe are measured against
+    the fit, so they keep its far lines.  Each refit used to drop (1 0 0) and
+    land 740 above the fit's χ², so the interval had no ends."""
+    ref, result, data = solved_past_its_reach()
+    table = ref._probe_table("rietveld")
+    _, resid, n_data, _, _ = ref._probe_state(table, data, "rietveld", None)
+    assert float(resid[:n_data] @ resid[:n_data]) == pytest.approx(
+        chi_squared(data, result), rel=1e-9)
+
+    interval = ref.profile_interval(data, "phases.0.scale")
+    row = result.parameter("phases.0.scale")
+    half = 1.96 * row.stderr
+    assert row.value - interval.lower == pytest.approx(half, rel=0.1)
+    assert interval.upper - row.value == pytest.approx(half, rel=0.1)
 
 
 def test_a_far_tail_does_not_free_a_scale_and_a_b_one_line_cannot_separate():

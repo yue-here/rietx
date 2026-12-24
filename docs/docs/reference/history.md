@@ -189,8 +189,9 @@ A `merge` renders `ref.merge(...)` followed by its name as a comment.
 | `RefinementState.variables` | the named variables, by bare name |
 | `RefinementState.holds` | an old log's held paths, written onto the models as `False` at a checkout |
 | `RefinementState.reflections` | the intensities of each Le Bail or Pawley phase |
+| `RefinementState.solved_lines` | on a time-of-flight bank, the lines past its margin that the fit listed |
 
-The models do not hold the last six fields, so the node carries them.
+The models do not hold the last seven fields, so the node carries them.
 A refine setting survives in the models, but the free set a plan's globs produced does not.
 A symmetry tie is derived again from the space group on every table build.
 A tie you declared follows from nothing in the models.
@@ -210,6 +211,23 @@ It also drops the last fit's result (`Refinement.result_`), moves this refinemen
 At a node a fit ended on, `Refinement.report`, `Refinement.summary`, `Refinement.geometry`, `Refinement.write_cif` and the other writers compute the result again on the last fit's pattern, with no fit, and `result_` holds it from then on.
 They raise `RuntimeError` where the pattern's excluded regions have changed since the node's fit, because its Rwp counts other points.
 The wavelengths that the `WAVELENGTH_CALIBRATION` check measures a refined λ against stay the ones the `Refinement` was built with.
+
+### Lines past the end of a bank
+
+A time-of-flight bank lists a line centred past the end of its data when the line's width and tail reach the data.
+The fit chooses these lines from the widths it starts at, and then refines the widths.
+Near the edge of a line's reach, the refined widths can give a different list from the one the fit used.
+So `RefinementState.solved_lines` stores the fit's own list as a `SolvedLines`.
+
+| Field | Holds |
+|---|---|
+| `SolvedLines.tof_range` | the first and last flight time the fit used, in µs |
+| `SolvedLines.hkl` | for each phase, the indices of its listed lines past the margin |
+
+`Refinement.predict` on the fitted range, `Refinement.suggest`, `Refinement.profile_interval` and `rietx.refine.replay` all use this list.
+It is `None` on an angle scan and in a node written before the field.
+It is also `None` once a width, a cell parameter or the calibration has changed after the fit.
+Without it, the list is made from the current widths.
 
 ### Extracted intensities
 

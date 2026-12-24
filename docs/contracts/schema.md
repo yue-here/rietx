@@ -1440,3 +1440,11 @@ Also in 0.64 (WP-1990): ``RefinementResult.stages`` is ``None`` on a history ste
 the GUI drew again.  It was ``[]``, which says no stage ran.  A fit writes the list
 as before, and ``refine.replay`` still returns ``[]``.  An older build refuses a
 result holding the ``None``.
+
+Also in 0.64 (#2531): ``RefinementState.solved_lines``, a ``SolvedLines``
+(``tof_range`` in µs, and ``hkl``, one list per phase): the lines a
+time-of-flight fit listed from past its bank's margin.  Additive and defaulted
+to ``None``, the 0.25 → 0.26 rule: ``None`` on a scan, once a width, a cell or
+the calibration moved after the fit, and in a node written before the field,
+whose curve is then drawn on the lines its stored widths list, as before.  An
+older build refuses a history carrying the key.

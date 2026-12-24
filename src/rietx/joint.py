@@ -3719,7 +3719,7 @@ class JointRefinement:
                          window_area_tol=recorded_window_tol(window_tol),
                          orbit_split=orbit_split_of(old),
                          lorentz_window_tol=getattr(old, "lorentz_window_tol", None),
-                         solved_lines=solved_lines_of(old))
+                         solved_lines=solved_lines_of(old, s, ins))
             for s, ins, d, lim, tab, old in zip(
                 self.mtable.structures, self.mtable.instruments, data, limits,
                 self.mtable.tables, models, strict=True)]

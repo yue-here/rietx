@@ -123,6 +123,7 @@ from ..crystallography.symmetry import (
     generate_reflections,
     resolve_group,
 )
+from ..schemas.history import SolvedLines
 from ..schemas.instrument import HUMP_FIELDS, Instrument, TOFSource
 from ..schemas.pattern import (
     IntensityBasis,
@@ -1324,18 +1325,29 @@ def listed_extent(structure: Structure, src: TOFSource, tof_min: float,
     return before, after
 
 
-def solved_lines_of(model) -> list | None:
-    """Each phase's hkl as ``model`` listed them, for ``solved_lines``; ``None``
-    for a constant-wavelength model, whose list no width decides."""
+def solved_lines_of(model, structure: Structure, instrument: Instrument
+                    ) -> SolvedLines | None:
+    """The lines past the margin that ``model`` lists, for a compile at the
+    values ``structure`` and ``instrument`` hold now (``solved_lines``).
+
+    The margin is read at those values and not at the ones ``model`` was
+    compiled from, so a line the refined cell carried across it is kept.
+    ``None`` for a constant-wavelength model, whose list no width decides."""
     if not isinstance(model, CompiledTOFModel):
         return None
-    return [cp.reflections.hkl for cp in model.phases]
+    d_lo, d_hi = _margin_d_range(instrument.source, model.tof_min, model.tof_max)
+    far = []
+    for phase, cp in zip(structure.phases, model.phases, strict=True):
+        hkl = cp.reflections.hkl
+        d = d_spacings(hkl, *phase.cell.lengths_angles())
+        far.append(hkl[(d < d_lo) | (d > d_hi)].tolist())
+    return SolvedLines(tof_range=(model.tof_min, model.tof_max), hkl=far)
 
 
 def _generate_bank_reflections(src, phase: Phase, ip: int, cell: tuple,
                                d_lo: float, d_hi: float,
                                tof_min: float, tof_max: float,
-                               solved: np.ndarray | None = None):
+                               solved: list | None = None):
     """``(reflections, past_margin)``: every line in ``d_lo``-``d_hi``, and
     every line past it whose own width and tail reach the data (#2531).
 
@@ -1347,9 +1359,9 @@ def _generate_bank_reflections(src, phase: Phase, ip: int, cell: tuple,
     with them at the next compile, so a width that grows during a fit brings
     its lines in there.  ``past_margin`` marks those lines.
 
-    ``solved`` is the hkl a solve ran on, given by the compile its result is
-    measured on.  The lines past the margin are then those of the solve and no
-    others.  Judged again at the refined widths, a line near the edge of its
+    ``solved`` is the hkl of the lines past the margin a solve ran on, given by
+    every compile at its answer.  The lines past the margin are then those and
+    no others.  Judged again at the refined widths, a line near the edge of its
     reach could enter or leave after the last solve, and the result's curve and
     χ² would be of a list its parameters were never fitted to.
 
@@ -1380,7 +1392,7 @@ def _generate_bank_reflections(src, phase: Phase, ip: int, cell: tuple,
     near, far = d_lo, 0.5 * d_lo
     if solved is not None:
         if len(solved):
-            near = min(near, float(d_spacings(solved, *cell).min())
+            near = min(near, float(d_spacings(np.asarray(solved), *cell).min())
                        * (1.0 - D_RANGE_SLACK))
     elif reaches_from_below(d_lo):
         while reaches_from_below(far) and grid_points(far) <= MAX_HKL_GRID_POINTS:
@@ -1408,7 +1420,7 @@ def _generate_bank_reflections(src, phase: Phase, ip: int, cell: tuple,
         keep = np.where(above, ok & (pos - lo <= tof_max),
                         np.where(below, reaches_from_below(d), True))
     else:
-        ran = {tuple(h) for h in solved.tolist()}
+        ran = {tuple(h) for h in solved}
         keep = ~(above | below) | (ok & np.array(
             [tuple(h) in ran for h in refl.hkl.tolist()], dtype=bool))
     past = (above | below)[keep]
@@ -1426,7 +1438,7 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
                       window_slack_us: float | None = None,
                       orbit_split: list | None = None,
                       lorentz_window_tol: float | None = None,
-                      solved_lines: list | None = None
+                      solved_lines: SolvedLines | None = None
                       ) -> CompiledTOFModel:
     """Freeze reflection lists and evaluation windows for one TOF stage.
 
@@ -1460,9 +1472,11 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
     one-rule windows bit for bit.  A staged plan passes a coarse value in every
     declared stage but the last (``RefinementPlan.stage_lorentz_window_tols``).
 
-    ``solved_lines`` is each phase's hkl from the model a solve ran on
-    (:func:`solved_lines_of`): the compile a result is measured on keeps the
-    solve's lines past the margin (:func:`_generate_bank_reflections`).
+    ``solved_lines`` is the lines past the margin of the model a solve ran on
+    (:func:`solved_lines_of`): a compile at the solve's answer keeps them
+    (:func:`_generate_bank_reflections`).  They belong to the flight times the
+    solve covered, so a pattern that starts or ends elsewhere ignores them and
+    lists its own.
 
     What this refuses, by name
     --------------------------
@@ -1695,6 +1709,8 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
                 f"inside that range")
     _require(len(tof) >= 10, f"fewer than 10 points remain in the fit range{why}")
     tof_min, tof_max = float(tof[0]), float(tof[-1])
+    if solved_lines is not None and solved_lines.tof_range != (tof_min, tof_max):
+        solved_lines = None
 
     # W(T), and only where the *pattern* says one is owed.  Measured on the
     # **whole** abscissa and then masked, never on the masked grid: the widths
@@ -1765,7 +1781,7 @@ def compile_tof_model(structure: Structure, instrument: Instrument,
         # group, the same object as before.
         refl, past = _generate_bank_reflections(
             src, phase, ip, cell, d_lo, d_hi, tof_min, tof_max,
-            None if solved_lines is None else solved_lines[ip])
+            None if solved_lines is None else solved_lines.hkl[ip])
         # A time-of-flight bank scatters off the same nuclei a constant-
         # wavelength neutron bank does, so the neutron scattering-length table
         # is the one that resolves — the branch T-1 already widened in

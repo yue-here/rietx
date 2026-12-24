@@ -376,6 +376,22 @@ class ReflectionState(Base):
     merged_groups: list[MergedGroup] | None = None
 
 
+class SolvedLines(Base):
+    """The lines a time-of-flight fit listed from past its bank's margin.
+
+    A line past the end of the data is listed when its width and tail reach
+    them (#2531), and the widths move in the solve.  So near the edge of its
+    reach the list a solve ran on cannot be recovered from the answer alone:
+    judged again there, the line can drop out and the curve is not the fit's.
+    Like a Le Bail intensity it is state, and it is stored.
+    """
+
+    #: the first and last flight time fitted, µs: the list is of this range
+    tof_range: tuple[float, float]
+    #: per phase, the hkl of its lines past the margin, ``[]`` for none
+    hkl: list[list[list[int]]] = Field(default_factory=list)
+
+
 class RefinementState(Base):
     """Everything needed to reconstruct a refinement exactly."""
 
@@ -393,6 +409,11 @@ class RefinementState(Base):
     free_declared: bool = False
     two_theta_limits: tuple[float, float] | None = None
     reflections: list[ReflectionState] = Field(default_factory=list)
+    # The far lines the fit behind these values was solved with, on a
+    # time-of-flight bank.  ``None`` on a scan, where a width, a cell or the
+    # calibration moved since the fit, and in a state written before the
+    # field: the list is then made from the widths.
+    solved_lines: SolvedLines | None = None
     # User constraints (WP-1070), path → the affine dependence declared for it.
     # Carried for the same reason as ``free_paths``: a tie is not a property of
     # the models — ``ParameterTable`` derives the *symmetry* ties from the space
