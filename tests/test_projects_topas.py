@@ -4738,7 +4738,7 @@ def _rutile_with(**update):
     return rx.Structure(phases=[phase.model_copy(update=update)])
 
 
-def _stephens_block(cell):
+def _stephens_block(cell, vary=True):
     """c384dbd7's tetragonal block, four unequal symmetry-allowed patterns:
     ``case_stephens_tetragonal``'s to the digit (the whole-input branch's
     ``tests/topas_export_cases.py``, to dedupe on its rebase)."""
@@ -4748,7 +4748,7 @@ def _stephens_block(cell):
     iso = StephensStrain.isotropic(1500.0, cell)
     scaled = dict(s400=2.0, s040=2.0, s004=6.0, s220=0.4, s202=1.5, s022=1.5)
     return StephensStrain.from_values(
-        [v * scaled.get(n, 1.0) for n, v in zip(S_NAMES, iso.values())], vary=True)
+        [v * scaled.get(n, 1.0) for n, v in zip(S_NAMES, iso.values())], vary=vary)
 
 
 _LAMBDA = ("5.729577951308232e-05*D_spacing^2*Sqrt(Max((10105.597492347684)*H^4 + "
@@ -4769,8 +4769,9 @@ def test_the_written_width_lines_are_the_ones_topas_ran(tmp_path):
     `lor_fwhm`/`gauss_fwhm` equations, character for character the lines
     TOPAS-64 v6 ran for `test_topas_convolves_the_written_width_lines`'s
     fixtures (and, for the strain alone, a third kit file), one line of each
-    at most, and names none of them."""
-    block = _stephens_block(_rutile_with().phases[0].cell)
+    at most, and names none of them. The block is held: a free one is written
+    over its parameters' names (WP-1911)."""
+    block = _stephens_block(_rutile_with().phases[0].cell, vary=False)
     cases = [
         (_rutile_with(microstrain=block),
          [f"  lor_fwhm = {_LAMBDA}*Tan(Th);"]),
