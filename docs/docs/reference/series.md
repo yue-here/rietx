@@ -56,8 +56,8 @@ The runner keeps more after a fit:
 | `SequentialRefinement.forward_` | under `direction="both"`, the forward chain's `SeriesResult`, set before the backward chain starts; `None` on a one-direction run |
 | `SequentialRefinement.backward_` | the backward chain's `SeriesResult`, when one ran |
 | `SequentialRefinement.failures_` | the patterns on which every attempt raised, as `SeriesFailure` rows |
-| `SequentialRefinement.fitted_structures`, `SequentialRefinement.fitted_instruments` | each entry's refined models, a dict keyed by `SeriesEntry.index`, never by position: entry `e`'s model is `fitted_structures[e.index]`; a pattern that failed has no key |
-| `SequentialRefinement.backward_fitted_structures`, `SequentialRefinement.backward_fitted_instruments` | the backward chain's models under `direction="both"`, keyed the same way; `None` on a one-direction run |
+| `SequentialRefinement.fitted_structures`, `SequentialRefinement.fitted_instruments` | each entry's refined models, a dict keyed by `SeriesEntry.index`, not a list: entry `e`'s is `fitted_structures[e.index]`, and a failed pattern has no key |
+| `SequentialRefinement.backward_fitted_structures`, `SequentialRefinement.backward_fitted_instruments` | the same for the backward chain under `direction="both"`, else `None` |
 | `SequentialRefinement.structure`, `SequentialRefinement.instrument` | deep copies of the models you passed, so a fit leaves your originals as they were |
 
 `SequentialRefinement.forward_` lets an `events=` callback judge the forward trajectory when the first event stamped `series_pass="backward"` arrives.
@@ -479,32 +479,22 @@ On a synthetic ramp starved to `max_iter=1`, the moment above the transition cam
 
 ## Rigid bodies along a series
 
-A rigid body's turn refines as an increment that every commit folds into the body's orientation, so its `rotation` rows read 0 on every pattern, with an esd, as a torsion's `twist` row does.
-The orientation is on `SeriesEntry.bodies`.
-`SeriesEntry.body` fetches one by its `BodyOrientation.path`, the body's dot-path in the phase, or its `BodyOrientation.name`, and naming nothing takes the only body.
-A name two phases' bodies share is refused.
+A rigid body's turn refines as an increment that every commit folds into its orientation, so its `rotation` rows read 0 on every pattern, with an esd, as a torsion's `twist` row does.
+Read the orientation from `SeriesEntry.bodies`.
+`SeriesEntry.body` fetches one body by its dot-path or name, refusing a name two phases' bodies share, and with no argument takes the only body.
 
 | Member | Holds |
 |---|---|
-| `BodyOrientation.quaternion` | the orientation (w, x, y, z), its sign kept continuous: q · q<sub>prev</sub> ≥ 0 against the previous accepted pattern |
-| `BodyOrientation.reference` | the index of the chain's first accepted pattern, which the turn is measured from |
-| `BodyOrientation.turn` | the angle in degrees of the smallest rotation from the reference's orientation to this one, unsigned and with no axis; between the two lines for a linear body |
+| `BodyOrientation.quaternion` | the orientation (w, x, y, z), its sign kept continuous with the previous accepted pattern's |
+| `BodyOrientation.reference` | the index of the chain's first accepted pattern, where the turn is 0 |
+| `BodyOrientation.turn` | the smallest angle in degrees from the reference's orientation to this one, unsigned; between the two lines for a linear body |
 | `BodyOrientation.turn_esd` | its esd, from both patterns' rotation covariances; `None` on the reference |
-| `BodyOrientation.covariance` | the 3 × 3 covariance of a turn applied on the left, read off the last stage, in rad² unlike the esds in degrees |
+| `BodyOrientation.covariance` | the 3 × 3 covariance of a turn applied on the left, in rad², from the last stage |
 | `BodyOrientation.torsions` | one `TorsionAngle` per declared torsion: `TorsionAngle.name`, `TorsionAngle.angle` in degrees, kept continuous across ±180°, and its esd `TorsionAngle.stderr` |
 | `BodyOrientation.path`, `BodyOrientation.name` | which body |
 
-Compare orientations through `BodyOrientation.turn`, or through the dot product of two `quaternion` records, never component by component: q and −q are one orientation.
-`SeriesResult.body_trajectory` is the turn against the axis with its esds, and `SeriesResult.body_names` lists the bodies' paths.
-`plot_trajectory` takes the path it returns.
-
-<!-- api-doc: no-exec — it reads the reader's own series result -->
-```python
-traj = result.body_trajectory()              # the only body
-print(traj.value, traj.stderr)               # degrees from the reference pattern
-row = result.entries[3].body()
-print(row.turn, row.turn_esd, row.quaternion)
-```
+Compare orientations through `BodyOrientation.turn` or the dot product of two quaternions, never component by component: q and −q are one orientation.
+`SeriesResult.body_trajectory` is the turn against the axis with its esds, and its path is one `plot_trajectory` takes; `SeriesResult.body_names` lists the bodies' paths.
 
 ## Series diagnostics
 
@@ -600,16 +590,16 @@ A fit still rejected after the last attempt is quarantined: it seeds no successo
 `DirectionGap.gap_esd` is the gap over the two esds combined in quadrature, 0 under the noise floor and `None` where either chain has no esd.
 No gap is called a verdict, and the summary line names the largest.
 
-A rigid body gets one row per pattern, its path the body's `BodyOrientation.path` followed by `.orientation`.
-Its `DirectionGap.gap` is the smallest angle in degrees between the two chains' orientations over the body's proper point group, and `DirectionGap.element` names the element used, as a body-frame quaternion, `(1, 0, 0, 0)` for the identity: the symmetry operation applied before measuring.
-Its `DirectionGap.forward` and `DirectionGap.backward` are each chain's `BodyOrientation.turn`, each from its own chain's reference, so their difference is not the gap.
-A ring the two chains found with its atoms relabelled reads no gap there, and the body's atom rows, which still compare positions, are compared under the same relabelling, `DirectionGap.backward_path` naming the backward chain's atom.
-Atoms with different occupancies or displacements are never swapped, and two equal arrangements can still read a turn apart ([limits](../theory/esds.md#a-rigid-bodys-turn-along-a-series)).
-Each torsion gets a row, the body's path followed by `.torsions.t.angle`, compared modulo 360°.
-
 It is the only check that separates a measured trajectory from an ordering artefact.
 On the round-robin series the nine paths past 3 esds were all peak-shape terms, such as `lor_size`, `gauss_strain` and `instrument.profile.x`, and none was a cell parameter or a scale.
 A parameter near zero with an esd near zero can show thousands of esds with no physical size, so read the two values.
+
+A rigid body gets one row per pattern, its path the body's followed by `.orientation`.
+Its `DirectionGap.gap` is the smallest angle in degrees between the two chains' orientations over the body's proper point group, and `DirectionGap.element` is the element that gave it, as a body-frame quaternion, `(1, 0, 0, 0)` for the identity.
+Its `DirectionGap.forward` and `DirectionGap.backward` are each chain's `BodyOrientation.turn` from its own reference, so their difference is not the gap.
+Where the element relabels atoms, their rows are compared under the same relabelling, and `DirectionGap.backward_path` names the backward chain's atom.
+Atoms with different occupancies or displacements are never swapped, and two equal arrangements can still read a turn apart ([limits](../theory/esds.md#a-rigid-bodys-turn-along-a-series)).
+Each torsion gets a row, the body's path followed by `.torsions.t.angle`, compared modulo 360°.
 
 `SequentialRefinement.backward_` is the same object as `SeriesResult.backward`.
 Its `backward`, `direction_gaps` and `provenance` are `None`, its `steps` are never re-measured cold, and its `diagnostics` hold only the moment diagnostics.

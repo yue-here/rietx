@@ -551,3 +551,14 @@ def test_a_turn_path_resolves_to_its_trajectory():
     assert series.resolve_trajectory(path).value == [0.0, 3.0]
     assert series.is_derived_path(path)
     assert not series.is_derived_path("phases.0.rigid_bodies.0.rotation.0")
+
+
+@pytest.mark.parametrize("row", ["orientation", "torsions.0.angle"])
+def test_a_body_gap_path_is_refused_as_a_trajectory_with_its_reader(row):
+    """``direction_gaps`` prints these paths, so the refusal names the records
+    that hold the values rather than calling the path no parameter (WP-2422)."""
+    series = SeriesResult(mode="rietveld", entries=[SeriesEntry(index=0, label="p0", bodies=[
+        BodyOrientation(path=BODY, name="c6br", quaternion=(1.0, 0.0, 0.0, 0.0), turn=0.0)])])
+    for read in (series.trajectory, series.resolve_trajectory):
+        with pytest.raises(KeyError, match=r"SeriesEntry\.bodies.*body_trajectory"):
+            read(f"{BODY}.{row}")

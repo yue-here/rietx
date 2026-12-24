@@ -638,6 +638,10 @@ _NAMED_PATH = re.compile(r"^phases\.(\d+)(?:\.atoms\.(\d+))?(?=\.|$)")
 
 #: The path :meth:`SeriesResult.body_trajectory` returns (WP-1811).
 _BODY_TURN_PATH = re.compile(r"^phases\.\d+\.rigid_bodies\.\d+\.turn$")
+#: The body rows of ``direction_gaps``, which no refined parameter carries: the
+#: orientation, and a torsion's whole angle.
+_BODY_GAP_PATH = re.compile(
+    r"^(phases\.\d+\.rigid_bodies\.\d+)\.(orientation|torsions\.\d+\.angle)$")
 
 
 def _body_key(path: str, name: str) -> tuple[str, str]:
@@ -1474,6 +1478,11 @@ class SeriesResult(Base):
         if self.is_derived_path(path):
             raise KeyError(f"{path!r} names a derived curve, which "
                            "SeriesResult.resolve_trajectory() reads.")
+        if row := _BODY_GAP_PATH.match(path):
+            raise KeyError(f"{path!r} names a rigid body's row in direction_gaps, "
+                           "not a refined parameter. SeriesEntry.bodies holds the "
+                           "body's orientation and torsion angles on each pattern, and "
+                           f"SeriesResult.body_trajectory({row[1]!r}) its turn.")
         if wrong := no_such_name(path, self.paths(), len(self.phase_names or ())):
             raise KeyError(wrong)
         warnings.warn(_unservable(self, path), UserWarning, stacklevel=3)
