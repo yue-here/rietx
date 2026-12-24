@@ -1048,9 +1048,10 @@ _ISOTOPE_NAM = re.compile(r"([A-Z][A-Z]?)(\d+)")
 _NAM_WIDTH = 4
 
 #: How far a LINE-12 ``DFP`` may sit from the Sears b of the isotope its
-#: ``NAM`` names and still be read as that isotope, in fm. Sears prints b to
-#: at most three decimals of a fm (four of 10⁻¹² cm), so this admits a file
-#: FullProf rewrote at its own precision and nothing a different b could be.
+#: ``NAM`` names and still be read as that isotope, in fm. FullProf writes
+#: ``DFP`` to five decimals of 10⁻¹² cm; a file at four is off by at most
+#: 4e-4 fm. The natural element's b, where the isotope's differs from it, is
+#: never closer than 1.6e-3 fm, so no other element of the table is admitted.
 _USER_B_ATOL_FM = 1e-3
 
 

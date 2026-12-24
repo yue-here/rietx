@@ -34,6 +34,8 @@ from .formats import (
     reader_options_for,
 )
 from .formats.base import _point_runs, binary_note
+from .formats.peaklist import SUFFIXES as _PEAK_LIST_SUFFIXES
+from .formats.peaklist import uneven_steps
 
 __all__ = [
     "PATTERN_FORMATS",
@@ -162,6 +164,7 @@ def read_pattern(path: str | Path, *, diagnostics: list[Diagnostic] | None = Non
         notes.extend(_axis_diagnostics(data, reader, p.name))
         notes.extend(_constant_sigma_diagnostics(data, reader, p.name))
         notes.extend(_dead_channel_diagnostics(data, p.name))
+        notes.extend(_peak_list_diagnostics(data, reader, p))
     finally:
         if diagnostics is not None:
             diagnostics.extend(notes)
@@ -375,6 +378,42 @@ def _dead_channel_diagnostics(data: PatternData, name: str) -> list[Diagnostic]:
                 f"Exclude the interval ({lo:.3f}, {hi:.3f}) before fitting."),
         ))
     return out
+
+
+def _peak_list_diagnostics(data: PatternData, reader: PatternFormat,
+                           p: Path) -> list[Diagnostic]:
+    """``PATTERN_MAY_BE_PEAK_LIST``: a ``.pks`` or ``.udi`` the ASCII reader
+    opened, whose positions are not a scan's (:func:`.formats.peaklist.uneven_steps`).
+
+    The suffix names a table of reflections, and columns of plain numbers let the
+    file past the refusal made on that name.  An even step settles it as a scan
+    and nothing is said.  Any other spacing is what reflections have, and what a
+    scan with a changing step has too, so the two are left to the caller.  A zip's
+    member is judged on its own name.  Flight-time bins widen along the axis, so a
+    time-of-flight axis is not judged."""
+    member = data.metadata.get("source_file", p.name)
+    suffix = Path(member).suffix.lower()
+    if suffix not in _PEAK_LIST_SUFFIXES or reader.name != "xy" or data.axis != "two_theta":
+        return []
+    name = p.name if member == p.name else f"{member} in {p.name}"
+    x = data.x()
+    if not uneven_steps(x):
+        return []
+    steps = np.diff(x)
+    lo, hi = float(steps.min()), float(steps.max())
+    return [Diagnostic(
+        level="warning", code="PATTERN_MAY_BE_PEAK_LIST",
+        message=(
+            f"{name}: {suffix} is the suffix of a peak list, a table of "
+            f"reflection positions and heights. The file's {x.size} rows are plain "
+            f"numbers, so it was read as a measured scan, but their steps run from "
+            f"{lo:.4g} to {hi:.4g}°. A scan's are normally equal."),
+        where=["two_theta"], value=hi,
+        suggestion=(
+            "If the rows are reflections, do not refine against them: "
+            "rietx.index_pattern takes the positions. If they are a scan measured "
+            "with a changing step, nothing needs doing."),
+    )]
 
 
 def list_scans(path: str | Path) -> list[ScanInfo]:

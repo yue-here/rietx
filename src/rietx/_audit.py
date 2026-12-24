@@ -1191,12 +1191,18 @@ ROWS: tuple[Row, ...] = (
         responds=('check the two labels against the source before quoting an occupancy, a '
                   'density or a weight fraction, since one copy of the orbit was dropped')),
     Row("CIF_SITE_MULTIPLICITY_DISAGREES", "code", tier=1, ambiguity=3,
-        evidence=('read the raise site at cif.py:1395-1478 (_snap_to_stated_multiplicity): fires '
+        evidence=('read the raise site (cif._snap_to_stated_multiplicity): fires '
                   "exactly when a site's _atom_site_symmetry_multiplicity (or Wyckoff symbol) "
                   'differs from the multiplicity its coordinates give, and no move within '
                   'CIF_STATED_MULTIPLICITY_SNAP_TOL reaches the stated one (or the stated one is '
                   'larger); nothing moves '
                   '(tests/test_cif_stated_columns.py::test_a_stated_multiplicity_the_coordinates_cannot_reach_is_named). '
+                  'Silent where the column holds the order of the site symmetry, as SHELXL-97 '
+                  'wrote it: stated times computed is the general multiplicity at every stating '
+                  'site and a general one states 1. That was 340 of the 361 Crystallography Open '
+                  'Database files, of 1 789 drawn at random, the code fired on '
+                  '(::test_a_column_of_site_symmetry_orders_disagrees_with_nothing, 2026-12-24). One '
+                  'site off the relation brings the warning back for the whole column. '
                   "Practice: GSAS-II 5.8.4 reports the same disagreement by default, 'CIF "
                   "multiplicity (m) differs from calculated (n)', and moves nothing "
                   '(imports/G2phase_CIF.py:572-578).'),
@@ -3133,6 +3139,27 @@ ROWS: tuple[Row, ...] = (
                  "counts/us/uAh a refiner could weight by sqrt(y/W), right up to a constant; "
                  "the reader does not, because the constant, and so the one-count floor, is "
                  "unknown.")),
+    Row("PATTERN_MAY_BE_PEAK_LIST", "code", tier=1, ambiguity=3,
+        evidence=("warning; fires when the ASCII reader opened a file named .pks or .udi, a "
+                  "peak list's suffix, and its steps differ by more than its printing explains "
+                  "(readers._peak_list_diagnostics, peaklist.uneven_steps). No number is chosen: "
+                  "a position printed to d decimals is off by half a unit, so two steps of an "
+                  "even scan differ by at most two units, or by four single-precision spacings "
+                  "where start + i x step was worked out in single precision, added. An even scan "
+                  "is silent at any length "
+                  "(tests/test_readers.py::test_a_scan_named_pks_is_not_called_a_peak_list, "
+                  "::test_a_bare_peak_list_that_opens_as_a_scan_is_named, "
+                  "::test_the_even_step_bound_is_two_units_of_the_last_place). It also fires on a "
+                  "scan with a changing step, a gap or a missing row under one of the two "
+                  "suffixes, and the message does not say which the file is. A zip's member is "
+                  "judged on its own name (tests/test_reader_zip.py), and a flight-time axis is "
+                  "not judged. No .pks or .udi file could be "
+                  "obtained, so how often either happens is unmeasured"),
+        grounds=("Two facts, the name and the spacing, reported with the range of the steps; the "
+                 "file cannot say which it holds, and nothing is changed."),
+        response="warning",
+        responds=("open the file: if its rows are reflections, give the positions to "
+                  "index_pattern for the cell and quote no scale, width or cell of a fit to it")),
     Row("PATTERN_NET_HAS_BACKGROUND", "code", tier=3, ambiguity=3,
         evidence=("warning; fires when a column the file labels background-subtracted "
                   "(_pd_proc_intensity_net, the IUCr pdCIF definition) never comes within "
@@ -4253,7 +4280,29 @@ ROWS: tuple[Row, ...] = (
                  "children) and when tie_to_parent's default is settled (#724). "
                  "Ruled by Mike on PR #2327."),
         approved="2026-12-17"),
-    Row("SPACE_GROUP_SETTING_ASSUMED", "code"),
+    Row("SPACE_GROUP_SETTING_ASSUMED", "code", tier=3, ambiguity=3,
+        evidence=("warning; fires when a bare H-M symbol names a group the tables hold in more "
+                  "than one setting and nothing pins it: a symbol typed into a Phase, a GSAS, "
+                  "GSAS-II or TOPAS file's, or a CIF whose operators and Hall symbol fix none "
+                  "(symmetry.setting_diagnostics, cif._origin_assumed). The first setting is "
+                  "taken. For two origins the message quotes the cell contents each implies, or "
+                  "the multiplicities where the contents are the same; for hexagonal against "
+                  "rhombohedral axes it names the two (tests/test_symmetry_orbits.py, "
+                  "tests/test_projects_gsas.py, tests/test_cif_bare_two_origin.py). Practice "
+                  "differs: gemmi and TOPAS take origin choice 1, GSAS-II 5.8.4 "
+                  "(GSASIIspc.py spg2origins, imports/G2phase_CIF.py:729-783) and FullProf 8.20's "
+                  "manual origin choice 2, which a .pcr is read with (FULLPROF_ORIGIN_CHOICE). Where it fails: a "
+                  "spinel typed from a paper that used origin 2 is read as A2BO4 (issue #217)"),
+        grounds=("Not unanimous, so the choice is surfaced and never settled by which origin most "
+                 "files mean (DESIGN-RULES Rule 1). Ruled by Yue 2026-11-21: keep origin choice 1 "
+                 "and warn, 'The row is approved as it stands' (WP-2006 § Rulings 23), and for a "
+                 "CIF's bare symbol 2026-12-20 (WP-1452). Whether a reader's default with a "
+                 "dissenting program is tier 2 or 3 in general is his open question; this row "
+                 "does not answer it."),
+        approved="2026-11-21",
+        response="warning",
+        responds=("write the setting your coordinates use into the symbol before quoting a "
+                  "weight fraction or a density")),
     Row("SPECIES_FALLBACK_NEUTRAL", "code"),
     Row("SPECIMEN_ABSORPTION_TOF", "code", tier=1, ambiguity=1,
         evidence=("a record of a correction the caller switched on: fires exactly when a "
@@ -6156,9 +6205,45 @@ ROWS: tuple[Row, ...] = (
                  "inside it is the file's rounding, one past it is still reported "
                  "(tests/test_cif_stated_columns.py, WP-2037)",
         value=0.5),
-    Row("rietx.crystallography.cif.CIF_STATED_MULTIPLICITY_SNAP_TOL", "constant", value=0.001),
-    Row("rietx.crystallography.cif.DUPLICATE_U_TOLERANCE", "constant", value=0.0002),
-    Row("rietx.crystallography.cif.OCCUPANCY_TOLERANCE", "constant", value=0.01),
+    Row("rietx.crystallography.cif.CIF_STATED_MULTIPLICITY_SNAP_TOL", "constant", value=0.001,
+        evidence=("for the maintainer: 1e-3 is exactly what printing to three decimals can move a "
+                  "site: a coordinate is off by at most 5e-4, a row carries up to three of them, "
+                  "and three-decimal numbers leave a whole number of thousandths. Over the 564 "
+                  "tabulated settings, 6 006 random special positions so printed: 379 miss the "
+                  "orbit tolerance, all are inside 1e-3 and the largest needs all of it "
+                  "(2026-12-24; tests/test_cif_stated_columns.py::"
+                  "test_the_snap_covers_what_three_decimals_can_move_a_site, "
+                  "::test_a_site_one_operation_moves_by_the_whole_bar_is_snapped). In a file "
+                  "printed to four decimals or more it is rietx's allowance: hematite's 6e site "
+                  "is 2e-4 off, rounding explains 1e-4, and the file's stated multiplicity is why "
+                  "it moves. SHELXL (0.2 A), CRYSTALS (0.6 A) and cctbx (0.5 A) move a site onto "
+                  "its special position by default, on distance alone; GSAS-II 5.8.4 warns and "
+                  "moves nothing (docs/practice.md, How close a site must be). The move is reported, and leaving it would double the atoms. Of "
+                  "1 789 Crystallography Open Database files drawn at random, 578 state the item "
+                  "and none has a site this moves")),
+    Row("rietx.crystallography.cif.DUPLICATE_U_TOLERANCE", "constant", value=0.0002,
+        evidence=("for the maintainer: rietx's own margin over arithmetic. Two copies of one value "
+                  "differ by at most 1e-4 where U is printed to four decimals, 1.3e-4 in U where B "
+                  "is printed to two, 1.1e-4 across the two; the rest of 2e-4 is margin. Two copies "
+                  "printed coarser (U to three decimals, B to one) can differ by 1e-3 and are "
+                  "refused. A "
+                  "copy inside it is dropped and the drop reported, at most 0.016 A^2 of B away; "
+                  "past it the file is refused. Of 1 789 Crystallography Open Database files "
+                  "(2026-12-24) one lists a site twice, with equal U, so the value decided none. "
+                  "tests/test_cif_sites_coincide.py::test_the_displacement_bar_is_a_value_printed_to_four_decimals "
+                  "pins both sides")),
+    Row("rietx.crystallography.cif.OCCUPANCY_TOLERANCE", "constant", tier=1, value=0.01,
+        evidence=("arithmetic: two occupancies printed to two decimals are together off by at "
+                  "most 0.01, so a split that fills its position is inside it "
+                  "(tests/test_cif_sites_coincide.py::test_the_occupancy_bar_is_two_roundings_to_the_second_decimal). "
+                  "Of 1 789 Crystallography Open Database files, 98 same-species pairs share a "
+                  "position: 97 sum to at most 1, one to 2.0 and is an exact copy, none falls "
+                  "between 1 and 1.05 (2026-12-24)"),
+        grounds=("Below it two sites are a split and are read as written; above it they are one "
+                 "orbit listed twice. Then it decides whether the two state one occupancy, so a "
+                 "copy is dropped with a report where they differ by up to 0.01 and refused past "
+                 "it. report/split_site.py takes "
+                 "half of it, one rounding, for each of a site's k images.")),
     Row("rietx.crystallography.dispersion.LINE_SHARE_TOL", "constant", tier=1, value=0.005,
         evidence=("numerical setting: an emission line whose f' and f'' stay within 0.5 % of "
                   "Z of line 0's reuses line 0's |F|^2 in place of its own "
@@ -8060,18 +8145,18 @@ ROWS: tuple[Row, ...] = (
         evidence=("arithmetic: the median of |z| for a standard normal z, the 0.75 "
                   "quantile, which turns a median absolute value into a standard "
                   "deviation (DER_SNR's 1.482602 is its reciprocal)")),
-    Row("rietx.io.formats.peaklist._MIN_ROWS", "constant", value=8,
-        evidence=("for the maintainer: the judge found it weak at tier 3 (2026-12-23). A list of "
-                  "8 to dozens of bare rows opens as a scan and nothing says so, a fit refuses "
-                  "fewer than 10 points anyway, and no .pks or .udi file exists here to test "
-                  "either side. A .pks or .udi of plain numeric "
-                  "rows opens as a scan from this many and is refused as a peak list below it. A "
-                  "powder scan never has seven points and a cubic peak list can, so no scan is "
-                  "refused. Where it fails: a headerless numeric peak list of 8 rows or more opens "
-                  "as a scan. "
-                  "tests/test_readers.py::test_a_pks_of_numeric_rows_is_a_scan_from_its_eighth pins "
-                  "both sides. A blind check (2026-12-22) kept the 8 over dropping the count and "
-                  "over 100")),
+    Row("rietx.io.formats.peaklist._MIN_ROWS", "constant", tier=3, value=8,
+        evidence=("a .pks or .udi of plain numeric rows opens as a scan from this many and is "
+                  "refused as a peak list below it. No .pks or .udi file could be obtained, so "
+                  "neither side is measured on a real one. A powder scan never has seven points "
+                  "and a cubic peak list can. Where it fails: a bare list of eight reflections "
+                  "or more opens as a scan, and PATTERN_MAY_BE_PEAK_LIST then names it by its "
+                  "steps, in a zip too. tests/test_readers.py::test_a_pks_of_numeric_rows_is_a_scan_from_its_eighth "
+                  "and ::test_a_bare_peak_list_that_opens_as_a_scan_is_named"),
+        grounds=("It moves a bare list between a refusal and a warning, and both name "
+                 "index_pattern, so no value lets one through in silence. A refused file opens "
+                 "under another name."),
+        approved="2026-12-24", approved_by="checked"),
     Row("rietx.io.instrument_profile.INSTPRM_SHL_FLOOR", "constant", tier=1, value=0.002,
         evidence=("GSAS-II's own floor: max(SH/L, 0.002) at GSASIIpwd.py:1645, :1863 and :2806 "
                   '(GSAS-II 5.8.4); the writer only reports it, at '
@@ -8170,7 +8255,17 @@ ROWS: tuple[Row, ...] = (
                   "choice agreeing on each"),
         grounds=("A cell with equal angles off 90 and 120 and unequal edges fits no R setting; "
                  "past the band it keeps the bare symbol.")),
-    Row("rietx.io.projects.fullprof._USER_B_ATOL_FM", "constant", value=0.001),
+    Row("rietx.io.projects.fullprof._USER_B_ATOL_FM", "constant", tier=1, value=0.001,
+        evidence=("arithmetic: a DFP printed to the five decimals of 1e-12 cm FullProf 8.40 "
+                  "writes, or to four, is within 4e-4 fm of the table "
+                  "for every isotope whose NAM fits four characters, and the natural element's b, "
+                  "where it differs, is never nearer than 1.6e-3 fm "
+                  "(tests/test_projects_fullprof.py::test_the_user_b_bar_reads_a_printed_isotope_and_no_other_b). "
+                  "The five decimals are read off a public file FullProf rewrote "
+                  "(easyscience/diffraction-lib c065495, ECH0030684_LaB6_1p622A). At three "
+                  "decimals nine isotopes miss it and are refused"),
+        grounds=("Inside it the file's b is replaced by the table's, at most 1e-3 fm away; past "
+                 "it the file is refused by name, never read as the isotope.")),
     Row("rietx.io.projects.topas_input.CALC_POINTS_PER_FWHM", "constant", tier=1, value=16,
         evidence=("a numerical setting: TOPAS computes a peak on this grid and joins it by straight "
                   "lines, so its error is at most 1/N^2 of a Lorentzian's height and ln2/N^2 of a "
@@ -14784,6 +14879,10 @@ ROWS: tuple[Row, ...] = (
                   "neither and takes no action. That a sigma set on the pattern does not "
                   "reach a project is how a project opens, from the file's bytes "
                   "(DataRef)")),
+    Row("PATTERN_MAY_BE_PEAK_LIST.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=("names what to do in each of the two cases and ranks neither: index_pattern "
+                  "takes positions, and a scan with a changing step is read as it is "
+                  "(readers._peak_list_diagnostics)")),
     Row("PATTERN_X_AXIS_IMPLAUSIBLE.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=('says to check the axis is 2theta in degrees and, if it is, to exclude the '
                   'interval of points at or below 0 degrees, which is the geometric fact that no '
@@ -15199,7 +15298,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "PEAK_WIDTH_CAPPED",
     "PEAK_WIDTH_LAW_MISMATCH",
     "PEAK_WIDTH_LAW_MISMATCH.suggestion",
-    "SPACE_GROUP_SETTING_ASSUMED",
     "SPECIES_FALLBACK_NEUTRAL",
     "rietx.background.diagnostics.CUTOFF_MIN_DEG",
     "rietx.background.diagnostics.DEAD_LEVEL_FRACTION",
@@ -15207,7 +15305,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.background.diagnostics.DEAD_WEIGHT_RATIO_MIN",
     "rietx.crystallography.cif.CIF_STATED_MULTIPLICITY_SNAP_TOL",
     "rietx.crystallography.cif.DUPLICATE_U_TOLERANCE",
-    "rietx.crystallography.cif.OCCUPANCY_TOLERANCE",
     "rietx.crystallography.magcif.MOMENT_FORM_AGREEMENT_MU_B",
     "rietx.crystallography.magnetic.isotropy.CROSS_IRREP_DRAWS",
     "rietx.crystallography.magnetic.isotropy.DEFAULT_CELL_SCALE",
@@ -15288,10 +15385,8 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.indexing.workflow.index_pattern:preset",
     "rietx.indexing.workflow.index_pattern:shift_from_pairs",
     "rietx.indexing.workflow.index_pattern:validate",
-    "rietx.io.formats.peaklist._MIN_ROWS",
     "rietx.io.projects.fullprof._MAGNETIC_MATCH_ATOL",
     "rietx.io.projects.fullprof._OCCUPANCY_RTOL",
-    "rietx.io.projects.fullprof._USER_B_ATOL_FM",
     "rietx.optimize.identifiability.EXCHANGE_MIN_LOADING",
     "rietx.optimize.identifiability.SOFT_MODE_MIN_LOADING",
     "rietx.optimize.identifiability.TOP_CORRELATIONS_K",
@@ -15472,7 +15567,6 @@ RESPONSE_BASELINE: tuple[str, ...] = (
     "ROUGHNESS_UNCONSTRAINED",
     "SCALE_B_INSEPARABLE",
     "SOLVE_B_TIED_PER_PARENT_SITE",
-    "SPACE_GROUP_SETTING_ASSUMED",
     "SPECIES_FALLBACK_NEUTRAL",
     "STAGE_MAX_ITER",
     "STAGE_PATH_UNKNOWN",
