@@ -317,10 +317,10 @@ def test_a_plain_body_with_a_held_torsion_is_judged_on_its_template(stretch):
     (row,) = ref.check_rigid_bodies(
         pattern, on_arm=_png([], f"body_misfit_held_torsion_{stretch}")).rows
     if stretch:
-        assert row.fires
+        assert rejected(row)
         assert "C0–C6" in [d[0] for d in row.deviations[:3]]
     else:
-        assert not row.fires
+        assert not rejected(row)
     (tor,) = ref.fitted_structure.phases[0].rigid_bodies[0].torsions
     assert tor.vary is False and tor.angle == 0.0
 
@@ -395,7 +395,7 @@ def test_a_torsion_fixed_at_a_wrong_value_is_no_all_clear(after):
     arms: list = []
     (row,) = ref.check_rigid_bodies(
         pattern, on_arm=_png(arms, f"body_misfit_wrong_torsion_{after}")).rows
-    assert row.fires
+    assert rejected(row)
 
 
 def test_a_row_the_caller_set_to_refine_does_not_refuse_the_check():
@@ -412,7 +412,7 @@ def test_a_row_the_caller_set_to_refine_does_not_refuse_the_check():
         (row,) = ref.check_rigid_bodies(
             pattern, on_arm=_png(arms, f"body_misfit_cell_{setting}")).rows
         assert not any("phases.0.cell.a" in {p.path for p in r.parameters} for _, r in arms)
-        counts.append((row.n_free_body, row.n_added, row.fires))
+        counts.append((row.n_free_body, row.n_added, rejected(row)))
         assert ref.structure.phases[0].cell.a.vary is setting
     assert counts[0] == counts[1]
 
