@@ -254,6 +254,25 @@ the cheaper of the two at the time; the skill row is required either way.
 
 ### Inherited
 
+- **2026-12-24, from the issue triage (#2565, a bug): `MAGNETIC_WIDTH_UNMODELLED` still counts
+  forbidden reflections on a k ≠ 0 child read from rounded coordinates.** It is the case the
+  2026-12-23 entry for PR #2543 leaves open. Checked at `0b6208092` (Windows, `[dev]`): on the issue's P_S-1 child, the
+  coordinates rounded to five decimals add 43 rows to the nuclear set, at up to 4.6e-9 of the
+  strongest nuclear row. The same rows are at 6.8e-31 as built. How often the warning itself changes
+  is not measured. That number comes first, because it says whether the fix is worth building.
+  *Mike's to choose* (magnetic path), from the issue's three: read which rows are forbidden from the
+  parent's symmetry where the phase carries its parent and k; put a read child's coordinates back on
+  the copies its parent requires, and say so; or state the limit in the message. A higher floor is
+  not a fix: by the issue's figures the weakest real row is only 7 times the strongest rounded one.
+- **2026-12-24, from the issue triage (#2589, a test defect, one line): a formula test edits the cached table, so six
+  later cases of `tests/test_cross_backend.py` fail in the same process.** From PR #2543.
+  `test_a_formula_with_no_finite_slope_takes_the_forward_difference` changes the table `_state(config)`
+  shares between tests. Checked at `0b6208092` (Windows, `[dev]`): 6 failed, 95 passed over the three tests
+  named in the issue. With `table = copy.deepcopy(table)` after the `_state` call, none failed (101
+  passed). No other test in the file that takes `_state(config)` changes its table. The nightly's
+  `torch agreement matrix` runs the file in one process with `continue-on-error`, so it fails there
+  without turning the run red. In the fast suite it depends on which tests share a worker.
+
 - **2026-12-01, from the issue triage (#1850, a bug; in PR #1854): a plan that frees a
   magnetic width runs no closing stage.** *Done 2026-12-23, PR #1854 merged and #1850 closed:*
   `closing_window_tol` defaults to `"auto"`, which keeps the closing stage where the fit's own
