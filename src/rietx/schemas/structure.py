@@ -528,7 +528,7 @@ class Moment(_InheritsDeclaredDefaults):
     element (``"Fe"``) is refused too, naming the ions to choose from, since
     the moment depends on the oxidation state; ``"Fe0"`` is the neutral
     atom.  ``g`` is
-    the Landé factor; ``None`` means the spin-only 2 for a 3d/4d ion and is
+    the Landé factor; ``None`` means the spin-only 2 for a 3d/4d/5d ion and is
     **refused** for a 4f/5f one, where the ⟨j₂⟩ term does not vanish
     (``crystallography.magnetic.form_factor``).
     """

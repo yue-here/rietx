@@ -223,6 +223,13 @@ def test_an_explicit_multi_configuration_label_names_its_configuration_and_the_g
     gaps = [float(g) for text in said for g in re.findall(r"up to ([\d.]+)", text)]
     shares = [int(g) for text in said for g in re.findall(r"(\d+) % of the served", text)]
     assert (min(gaps), max(gaps), min(shares), max(shares), len(gaps)) == (0.021, 0.071, 5, 14, 12)
+    # past the s of the largest difference the relative one still grows: 10-39 % at s = 0.3
+    s2 = 0.3 ** 2
+    def curve(c):
+        return sum(c[2 * i] * np.exp(-c[2 * i + 1] * s2) for i in range(4)) + c[8]
+    at = [100 * abs(curve(c) / curve(ff._J0_KOBAYASHI[k]) - 1)
+          for k, others in ff._KOBAYASHI_OTHER.items() for _, _, c in others]
+    assert (round(min(at)), round(max(at))) == (10, 39)
     for label in ("Ir", "Ir4+", "W2+", "Au1+", "Fe2+"):
         assert ff.configuration_assumed(label) is None, label
 
@@ -252,7 +259,7 @@ def test_a_fit_with_an_explicit_multi_configuration_5d_moment_warns_once_per_sit
     assert len(hits) == 1
     (hit,) = hits
     assert hit.level == "warning" and hit.where == ["phases.0.atoms.0.moment.ion"]
-    assert "site 'Ir'" in hit.message and "6s0 5d8" in hit.message and "'Ir4+'" in hit.suggestion
+    assert "site 'Ir'" in hit.message and "6s0 5d8" in hit.message and "oxidation state meant" in hit.suggestion
     assert hit.explanation is not None
     # the difference is stated relative to the row served, the form a moment that goes as 1/⟨j₀⟩ takes it in
     assert "0.021, 5 % of the served ⟨j0⟩" in hit.message and "1/⟨j0⟩" in hit.suggestion
@@ -264,6 +271,9 @@ def test_a_fit_with_an_explicit_multi_configuration_5d_moment_warns_once_per_sit
     assert len(_configuration_assumed_diagnostics(stated, [xray, neutron], "rietveld")) == 1
     assert _configuration_assumed_diagnostics(stated, [xray], "rietveld") == []
     assert _configuration_assumed_diagnostics(stated, [neutron], "lebail") == []
+    own = rx.Structure(phases=[phase.model_copy(update={"intensities": "pawley"}), phase])
+    assert [d.where for d in _configuration_assumed_diagnostics(own, [neutron], "rietveld")] == [
+        ["phases.1.atoms.0.moment.ion"]]
 
 
 @pytest.mark.parametrize("route", ["fit", "run_stage", "redrawn", "joint", "series"])

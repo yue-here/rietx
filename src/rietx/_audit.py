@@ -2760,21 +2760,24 @@ ROWS: tuple[Row, ...] = (
                   "(tests/test_magnetic_form_factor_5d.py)")),
     Row("MAGNETIC_CONFIGURATION_ASSUMED", "code", tier=1, ambiguity=3, response="warning",
         responds=("check that the site's ion is the oxidation state meant; if it is, quote "
-                  "the moment with a systematic on the scale of the stated percentage, the "
-                  "<j0> difference between configurations over the served <j0>"),
+                  "the moment with a systematic of the stated percentage, the <j0> difference "
+                  "between configurations over the served <j0>, or more where the magnetic "
+                  "reflections lie past the s it is stated at"),
         evidence=("arithmetic: fires exactly when a moment's ion is an explicit neutral or "
                   "singly charged W, Re, Os or Ir, which Kobayashi, Nagao & Ito (2011, Acta "
                   "Cryst. A 67, 473, Tables 2-5) tabulate in two or three configurations; the "
                   "row served is the ground configuration (Cowan 1981 Table 4-3; NIST ASD for "
                   "Ir+), and the message names each other configuration with its largest "
                   "<j0> difference over s = 0-1.5 (0.021 to 0.071) and that difference over "
-                  "the served <j0> (5 to 14 %), since a moment goes as 1/<j0>. It states no "
+                  "the served <j0> there (5 to 14 %; 10 to 39 % at s = 0.3), since a moment goes "
+                  "as 1/<j0>. It states no "
                   "<j2> difference, which adds to it at g != 2. Which configuration a "
                   "site holds depends on its chemistry, a fact outside the pattern. Explicit "
                   "labels are served as stated, with a warning (the magnetic-path owner's "
                   "ruling on #1824, 2026-12-01; neutral Nb and Sc are the precedent for serving "
-                  "and naming one configuration). Said by every route that evaluates the row, "
-                  "in Rietveld mode on a neutron pattern "
+                  "and naming one configuration). Said by a fit, a single stage, a redrawn "
+                  "history step, a joint fit and a series, for a phase fitted from its "
+                  "structure on a neutron pattern; solve_magnetic and replay do not say it "
                   "(refine._configuration_assumed_diagnostics; "
                   "tests/test_magnetic_form_factor_5d.py)")),
     Row("MAGNETIC_SITE_CHARGE_NOT_STATED", "code", tier=1, ambiguity=1, response="info",
@@ -14711,7 +14714,7 @@ ROWS: tuple[Row, ...] = (
     Row("MAGNETIC_CONFIGURATION_ASSUMED.suggestion", "suggestion", tier=1, ambiguity=3,
         value=1,
         evidence=("arithmetic: names the field that states the ion and the percentage that "
-                  "scales the moment's systematic (m goes as 1/<j0>), leaving the configuration, a fact about the sample, to "
+                  "sizes the moment's systematic (m goes as 1/<j0>), leaving the configuration, a fact about the sample, to "
                   "the caller")),
     Row("MAGNETIC_SITE_CHARGE_NOT_STATED.suggestion", "suggestion", tier=1, ambiguity=1,
         value=1,

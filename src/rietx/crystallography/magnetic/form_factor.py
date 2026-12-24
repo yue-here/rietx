@@ -1532,14 +1532,10 @@ def configuration_assumed(label: str) -> str | None:
         return None
     stol = np.round(np.arange(151) * 0.01, 2)
     s2 = stol * stol
-
-    def curve(c):
-        return sum(c[2 * i] * np.exp(-c[2 * i + 1] * s2) for i in range(4)) + c[8]
-
-    served = curve(_J0_KOBAYASHI[key])
+    served = np.asarray(_jn_kobayashi(_J0_KOBAYASHI[key], s2, stol2_factor=False))
     parts = []
     for cfg, _, coef in others:
-        gap = np.abs(curve(coef) - served)
+        gap = np.abs(np.asarray(_jn_kobayashi(coef, s2, stol2_factor=False)) - served)
         i = int(np.argmax(gap))
         parts.append(f"{cfg} (⟨j0⟩ differs by up to {gap[i]:.3f}, "
                      f"{100 * gap[i] / served[i]:.0f} % of the served ⟨j0⟩, at "

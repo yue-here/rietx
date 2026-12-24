@@ -14717,8 +14717,9 @@ def _configuration_assumed_diagnostics(structure: Structure,
     :func:`~.crystallography.magnetic.form_factor.configuration_assumed`).
     A warning, one row per site: the moment depends on the configuration,
     and the message carries how far the other rows lie.  Said only where the
-    form factor is evaluated: in Rietveld mode, with a neutron pattern among
-    ``instruments`` (one, or a joint fit's).
+    form factor is evaluated: on a phase fitted from its structure
+    (``phase_modes``), with a neutron pattern among ``instruments`` (one, or a
+    joint fit's).
     """
     from .crystallography.magnetic.form_factor import configuration_assumed
     from .crystallography.magnetic.scattering import MAGNETIC_SOURCE_KINDS
@@ -14727,7 +14728,10 @@ def _configuration_assumed_diagnostics(structure: Structure,
                                      for i in instruments):
         return []
     out: list[Diagnostic] = []
+    modes = phase_modes(structure, mode)
     for ip, phase in enumerate(structure.phases):
+        if modes[ip] != "rietveld":
+            continue
         for j, atom in enumerate(phase.atoms):
             if atom.moment is None:
                 continue
@@ -14740,11 +14744,12 @@ def _configuration_assumed_diagnostics(structure: Structure,
                 message=(f"site {atom.label!r}: {fact}. The moment depends "
                          f"on which configuration the site holds."),
                 suggestion=("Check that Atom.moment.ion is the oxidation state "
-                            "meant (for example 'Ir4+'). If it is, quote the "
-                            "moment with a systematic, since only the ground "
-                            "configuration is served: a moment goes as 1/⟨j0⟩, "
-                            "so the percentage above is its scale, not the "
-                            "⟨j0⟩ difference.")))
+                            "meant. If it is, quote the moment with a "
+                            "systematic, since no other configuration can be "
+                            "chosen: a moment goes as 1/⟨j0⟩, so the largest "
+                            "percentage above is its size if the magnetic "
+                            "reflections lie near that s. It is larger past "
+                            "it, 10 to 39 % by s = 0.3 Å⁻¹.")))
     return out
 
 

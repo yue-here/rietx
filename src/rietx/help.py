@@ -4424,11 +4424,13 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "ion's ground configuration (Cowan 1981, Table 4-3; the NIST Atomic "
             "Spectra Database for Ir+). The message names each other configuration "
             "and its largest ⟨j0⟩ difference from the served row on s = 0–1.5 Å⁻¹, "
-            "0.02 to 0.07 near s = 0.15 Å⁻¹, and what percentage of the served "
+            "0.02 to 0.07 at s = 0.14 to 0.19 Å⁻¹, and what percentage of the served "
             "⟨j0⟩ that is, 5 to 14 %. Which configuration a site holds depends on "
-            "its chemistry. Check that the label is the oxidation state meant "
-            "('Ir4+'). If it is, a moment goes as 1/⟨j0⟩, so the percentage is the "
-            "scale of the systematic to quote with it."
+            "its chemistry, and no other can be chosen. Check that the label is the "
+            "oxidation state meant. If it is, a moment goes as 1/⟨j0⟩, so the "
+            "percentage is the size of the systematic to quote with it where the "
+            "magnetic reflections lie near that s. The percentage grows past it, to "
+            "10 to 39 % at s = 0.3 Å⁻¹."
         ),
     ),
     "MAGNETIC_SITE_CHARGE_NOT_STATED": HelpEntry(
