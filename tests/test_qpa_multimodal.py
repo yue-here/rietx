@@ -39,7 +39,12 @@ from rietx.schemas.fraction import FractionProfile
 from rietx.schemas.instrument import BackgroundChebyshev
 from rietx.schemas.plan import CLOSING_WINDOW_TOL
 from rietx.schemas.structure import Atom, Cell, Phase, Structure
-from rietx.strategy.fraction_profile import WIDTH_TERMS, width_value
+from rietx.strategy.fraction_profile import (
+    WIDTH_TERMS,
+    default_fwhm_grid,
+    width_fwhm,
+    width_value,
+)
 from rietx.strategy.staged import RefinementPlan, Stage
 
 pytestmark = pytest.mark.xdist_group("qpa-multimodal")
@@ -227,19 +232,65 @@ def test_the_control_profile_confirms_the_esd_and_states_it(control):
 
     The second half is the calibration claim: Δχ² scaled by χ²_red·f² is the
     esd's own scale, so a profile along a healthy minimum lands inside the
-    interval the esd already quotes (0.47 of its half-width here).  The
+    interval the esd already quotes (0.72 of its half-width here).  The
     profile still states it, in the same info record the trace case gets:
     no threshold decides whether the record exists (WP-2002, B12).
     """
     ref, _, data = control
     profile = ref.profile_fraction(data, "CaF2")
     assert _basins(profile) == 1
+    # both ends solved, so the range is the profile's and not the grid's
+    ends = [p for p in profile.points if p.admissible]
+    for end in (ends[0], ends[-1]):
+        assert end.delta_chi2 >= 0.99 * profile.delta_chi2_cut, end
     assert profile.excess < 1.0
     [finding] = profile.diagnostics
     assert finding.code == "QPA_FRACTION_RANGE"
     assert finding.level == "info"
     assert finding.value == profile.excess
     assert f"{100 * profile.range_low:.3g} %" in finding.message
+
+
+def _range_at(monkeypatch, ref, data, **grid) -> tuple[float, float]:
+    from rietx.strategy import fraction_profile
+
+    with monkeypatch.context() as m:
+        for name, value in grid.items():
+            m.setattr(fraction_profile, f"FRACTION_PROFILE_{name}", value)
+        profile = ref.profile_fraction(data, "CaF2")
+    assert profile.fit_admissible
+    return profile.range_low, profile.range_high
+
+
+#: (CaF₂ scale, hump): 3.7, 12 and 58 wt % with one basin, and the trace with two
+GRID_CASES = [(CONTROL_SCALE, None), (4e-5, None), (4e-4, None), (TRACE_SCALE, HUMP)]
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize(("scale", "hump"), GRID_CASES)
+def test_the_grid_only_finds_the_basins(scale, hump, monkeypatch):
+    """``FRACTION_PROFILE_N_FWHM`` and ``_FWHM_MIN``: each end of the range is
+    solved, so neither moves one by a tenth of an esd (WP-2017 group O).  Run
+    as given, the same default grid misses the ends by 0.3 to 1.4 esd."""
+    ref, result, data = _fitted(scale, hump)
+    bar = 0.1 * result.qpa.phases[1].weight_fraction_stderr
+    shipped = _range_at(monkeypatch, ref, data)
+    for grid in ({"N_FWHM": 7}, {"N_FWHM": 33}, {"FWHM_MIN": 0.003}, {"FWHM_MIN": 0.03}):
+        assert _range_at(monkeypatch, ref, data, **grid) == pytest.approx(
+            shipped, abs=bar), grid
+    if hump is None:
+        span = data.two_theta[-1] - data.two_theta[0]
+        plain = ref.profile_fraction(data, "CaF2", fwhm=default_fwhm_grid(span))
+        assert plain.range_high < shipped[1] - bar
+
+
+@pytest.mark.slow
+def test_the_reach_of_the_grid_decides_which_basins_are_seen(multimodal, monkeypatch):
+    """``FRACTION_PROFILE_FWHM_MAX_SPAN`` is a choice: at 0.3 of the span the
+    fixture's hump basin is past the grid, and the range reads as one basin's."""
+    ref, _, data = multimodal
+    assert _range_at(monkeypatch, ref, data)[1] > 0.5
+    assert _range_at(monkeypatch, ref, data, FWHM_MAX_SPAN=0.3)[1] < 0.03
 
 
 def test_the_profile_moves_nothing(multimodal, multimodal_profile):
@@ -324,6 +375,7 @@ def test_a_grid_width_is_the_phases_own_fwhm_at_the_mid_angle(term):
                             gauss_size=value if term == "gauss_size" else 0.0,
                             gauss_strain=value if term == "gauss_strain" else 0.0)
     assert float(got) == pytest.approx(fwhm, rel=1e-12)
+    assert width_fwhm(term, value, theta) == pytest.approx(fwhm, rel=1e-12)
 
 
 def test_the_profile_round_trips_through_json(multimodal_profile):

@@ -55,7 +55,6 @@ from ..crystallography.spherical_harmonics import reflection_directions
 from ..crystallography.stephens import S_NAMES
 from ..model import rows as row_layout
 from ..model.forward import (
-    PHASE_SUPPORT_SIGMA,
     ColumnBatch,
     CompiledModel,
     DerivativeBases,
@@ -436,12 +435,11 @@ class LSQOutcome:
     background_esd: np.ndarray | None = None
     #: the box this solve held, ``(lo, hi)`` over the **table columns only**
     #: (indexes like :attr:`theta`), as :meth:`~rietx.params.vector.
-    #: ParameterTable.bounds` gave it when the solve started.  Three of that
-    #: box's limits are anchored at a value (the default cell window, the
-    #: strain and size caps), and committing the answer moves the value, so
-    #: asked again afterwards the table answers for a box centred on the
-    #: answer rather than the one the solver stopped on: a window that bound
-    #: four stages in a row read ``at_bound`` False with no ``BOUND_HIT``
+    #: ParameterTable.bounds` gave it when the solve started.  Two of that
+    #: box's limits depend on the value (the strain and size caps, armed only
+    #: on a term that has reached them), and committing the answer moves the
+    #: value, so asked again afterwards the table can answer for another box
+    #: than the one the solver stopped on
     #: (WP-2018 C3a, Q13).  ``staged.solved_bounds`` reads it.  A column a
     #: chart change moved after the solve (:func:`rechart_outcome`) carries
     #: ``nan`` there, read as "not recorded", since the solve's limit is in
@@ -4726,34 +4724,6 @@ def _final_shift_over_esd_multi(mtable: "MultiParameterTable",
     return max(ratios) if ratios else None
 
 
-def _freeze_cell_windows(model: CompiledModel, table: ParameterTable,
-                         sigma: float | None = PHASE_SUPPORT_SIGMA) -> None:
-    """Declare which phases' cells take the default window for this stage.
-
-    Only the phases the data cannot see (WP-1110).  A window is not free — TRF
-    derives its per-coordinate trust-region scale from the distance to the
-    bounds, so bounding a cell changes the step taken in it even where the bound
-    is never reached — so it is spent only where the alternative is a flat
-    direction the fit will wander down.  ``phase_support`` decides it: the
-    screen ``refine._answer_significance`` starts from, which bounds the
-    scale's significance from above (WP-1523).  So a windowed phase is one the
-    ``PHASE_UNCONSTRAINED`` diagnostic would also call unseen.
-
-    Read at the values the stage *starts* from, which is the whole point of
-    doing it here: the same place every other per-stage freeze happens.
-
-    ``sigma`` is the plan's ``phase_support_sigma``, the threshold of the hold
-    this window backs (WP-2002, B1).  ``None`` judges no phase unseen, so the
-    claim made is that no cell needs a window, and nothing is measured.
-    """
-    if sigma is None:
-        table.freeze_cell_windows(set())
-        return
-    values = table.decode(table.x0())
-    support = model.phase_support(values)
-    table.freeze_cell_windows({ip for ip, s in enumerate(support) if s < sigma})
-
-
 def _freeze_strain_cap(model: CompiledModel, table: ParameterTable) -> None:
     """Declare the sample-strain cap for this stage, off the fitted 2θ extent.
 
@@ -4766,8 +4736,7 @@ def _freeze_strain_cap(model: CompiledModel, table: ParameterTable) -> None:
     Read where every other per-stage freeze happens, and armed inside
     ``bounds()`` only on terms that have *already* reached it, so a fit whose
     strain stays inside what the data can express gets no bound at all and is
-    bit-identical to an uncapped build.  That restriction is the same one
-    :func:`_freeze_cell_windows` makes and for the same measured reason: a
+    bit-identical to an uncapped build.  A
     bound is never free, since TRF takes its per-coordinate trust-region scale
     from the distance to it.
 
@@ -4944,32 +4913,6 @@ def _freeze_size_cap_multi(models: list[CompiledModel],
         table.freeze_size_cap(cap)
 
 
-def _freeze_cell_windows_multi(models: list[CompiledModel],
-                               mtable: "MultiParameterTable",
-                               sigma: float | None = PHASE_SUPPORT_SIGMA) -> None:
-    """The freeze above for a joint refinement, where a cell can be *shared*.
-
-    A phase invisible in one pattern may be plain in another, and if its cell
-    is shared then the data — jointly, which is what a joint refinement fits —
-    can see it. So a phase is windowed only when it is below support in **every**
-    pattern, and the same set is frozen on every sub-table: the combined bound
-    vectors write shared columns once per pattern and keep the last, which is
-    only harmless while they agree.  ``sigma`` is :func:`_freeze_cell_windows`'
-    own, and ``None`` windows nothing.
-    """
-    if sigma is None:
-        windowed: set[int] = set()
-    else:
-        per_model = [m.phase_support(t.decode(t.x0()))
-                     for m, t in zip(models, mtable.tables, strict=True)]
-        n_phases = min((len(s) for s in per_model), default=0)
-        windowed = {ip for ip in range(n_phases)
-                    if all(s[ip] < sigma for s in per_model)}
-    for table in mtable.tables:
-        table.freeze_cell_windows(windowed)
-    mtable.refresh_bounds()
-
-
 _MAGNETIC_WIDTH_PATH = re.compile(
     r"^phases\.(\d+)\.magnetic_lor_(size|strain)$")
 
@@ -5079,7 +5022,6 @@ def run_least_squares(model: CompiledModel, table: ParameterTable,
                       backend: str = "numpy",
                       solver: str = DEFAULT_SOLVER,
                       cancel=None,
-                      phase_support_sigma: float | None = PHASE_SUPPORT_SIGMA,
                       background_esd: bool = True,
                       shift_tol: float | None = None
                       ) -> LSQOutcome:
@@ -5087,8 +5029,6 @@ def run_least_squares(model: CompiledModel, table: ParameterTable,
     between residual evaluations; a set token raises
     :class:`~.cancel.RefinementCancelled` out of this call, leaving the model
     and table exactly as the last accepted evaluation found them.
-    ``phase_support_sigma`` is the plan's, which decides the default cell
-    window (:func:`_freeze_cell_windows`); ``None`` windows no cell.
     ``shift_tol`` stops the default driver once no free parameter's undamped
     step is that many of its esds (WP-2317; :func:`.lm._max_shift_over_esd`).
     ``None``, the default here, stops on ``ftol`` alone, and ``solver="trf"``
@@ -5105,7 +5045,6 @@ def run_least_squares(model: CompiledModel, table: ParameterTable,
     # probe frees parameters without intending to fit them.
     table.check_wavelength_against_cell()
     _check_magnetic_width_compiled(model, table)
-    _freeze_cell_windows(model, table, phase_support_sigma)
     _freeze_strain_cap(model, table)
     _freeze_size_cap(model, table)
     residual = _make_residual(model, table)
@@ -5676,7 +5615,6 @@ def run_multi_least_squares(models: list[CompiledModel],
                             solver: str = DEFAULT_SOLVER,
                             events=None, stage: str = "",
                             cancel=None,
-                            phase_support_sigma: float | None = PHASE_SUPPORT_SIGMA,
                             shift_tol: float | None = None
                             ) -> LSQOutcome:
     """Joint solve of several patterns stacked into one residual (WP-0308).
@@ -5720,9 +5658,9 @@ def run_multi_least_squares(models: list[CompiledModel],
     ``events``, ``stage`` and ``cancel`` are :func:`run_least_squares`' own
     (WP-1341).  An ``eval`` is one evaluation of the *stacked* residual, so
     its ``cost`` and its ``values`` are the joint solve's, aligned with
-    ``mtable.free_paths``.  ``phase_support_sigma`` is
-    :func:`run_least_squares`' own too (WP-2002, B1), and so is
-    ``shift_tol`` (WP-2317), the shift read on the joint columns.
+    ``mtable.free_paths``.  ``shift_tol`` is
+    :func:`run_least_squares`' own too (WP-2317), the shift read on the joint
+    columns.
 
     The stacked Jacobian is held one of two ways (WP-1325), chosen by
     :func:`.blocked.choose_layout` and recorded on
@@ -5746,8 +5684,7 @@ def run_multi_least_squares(models: list[CompiledModel],
     # The same two guards :func:`run_least_squares` wires up, for the same
     # reason and on the same closures: ``_multi_closures`` stacks the very
     # ``_make_residual``/``_jacobian_for`` pairs that function wraps, and a
-    # shared cell is unbounded here exactly as it is there
-    # (``_freeze_cell_windows_multi`` windows only phases below support).  Left
+    # shared cell is unbounded here exactly as it is there.  Left
     # unguarded this entry point turned issue #283's survivable
     # ``RuntimeWarning`` into a stage-killing ``DegenerateCellError``, which is
     # the outcome the guards exist to prevent.
@@ -5773,12 +5710,9 @@ def run_multi_least_squares(models: list[CompiledModel],
         # the hook, as in :func:`run_least_squares`
         residual = _tracked(residual, tracker, events, stage, mtable)
 
-    # sample caps first: ``_freeze_cell_windows_multi`` ends in
-    # ``refresh_bounds``, which is what pushes *all three* freezes into the
-    # combined bound vectors
     _freeze_strain_cap_multi(models, mtable)
     _freeze_size_cap_multi(models, mtable)
-    _freeze_cell_windows_multi(models, mtable, phase_support_sigma)
+    mtable.refresh_bounds()       # pushes both into the combined bound vectors
     x0 = mtable.x0()
     lo, hi = mtable.bounds()
     pawley = [m for m in models if m.pawley is not None]

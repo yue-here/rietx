@@ -799,7 +799,8 @@ _SAFE = {"log": 1.0, "log1p": 0.0, "sqrt": 1.0, "asin": 0.0, "acos": 0.0,
 #: Gauss-Legendre nodes and weights on [0, 1] for the Debye function, and the
 #: switch to the exponential tail; 32 nodes keep D₁ within 4e-15 of an
 #: mpmath quadrature below |x| = 10 (WP-1964's measurement)
-_GL_U, _GL_W = np.polynomial.legendre.leggauss(32)
+_DEBYE_NODES = 32
+_GL_U, _GL_W = np.polynomial.legendre.leggauss(_DEBYE_NODES)
 _GL_U, _GL_W = (_GL_U + 1.0) / 2.0, _GL_W / 2.0
 _DEBYE_TAIL = 10.0
 _DEBYE_TAIL_TERMS = 5

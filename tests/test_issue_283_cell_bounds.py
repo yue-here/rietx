@@ -403,8 +403,7 @@ def _joint_alpha_only(structure):
 def test_the_joint_closures_reach_a_degenerate_cell_the_same_way():
     """The gap's existence proof: ``_multi_closures``' stacked residual and
     Jacobian reach ``d_spacings`` exactly as the single-pattern pair does,
-    and a shared cell is unbounded here too (``_freeze_cell_windows_multi``
-    windows only phases below support), so nothing keeps a joint search out
+    and a shared cell is unbounded here too, so nothing keeps a joint search out
     of the degenerate region."""
     structure = _rhombohedral_boundary_cell()
     models, mtable = _joint_alpha_only(structure)

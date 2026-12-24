@@ -281,7 +281,8 @@ factors put the cut on the
 scale of the esds themselves, so on a single quadratic basin the admissible
 fractions reproduce $W \pm 1.96\,\sigma_W$. Every admissible point's fraction
 lies inside the 95 % profile interval for $W$, so the range the profile reports
-is an inner bound, and a finer grid can only widen it. The profile reports how
+is an inner bound. On the default grid each end is solved until its $\Delta\chi^2$
+is within 1 % of the cut. The profile reports how
 far its farthest admissible fraction lies from the fit's, in units of
 $1.96\,\sigma_W$, and no threshold turns that distance into a verdict.
 

@@ -169,7 +169,7 @@ def test_the_arming_test_has_hysteresis_so_a_capped_stage_stays_capped():
 def test_a_caller_declared_bound_outranks_the_cap_and_silences_it():
     """The one-line off switch: any finite ``Parameter.max`` is the claim.
 
-    ``cell_window``'s rule, and TOPAS's — *"user defined min/max limits
+    TOPAS's rule — *"user defined min/max limits
     override the defaults"*.  ±inf is what a Parameter carries when nobody set
     its bounds, so an infinite side is the only side on which no claim was
     made.
@@ -229,7 +229,7 @@ def test_a_term_past_the_cap_is_bounded_at_the_table():
 
 
 def test_no_claim_frozen_caps_nothing():
-    """``None`` is ``freeze_cell_windows``' convention and means no claim."""
+    """``None`` is ``moving_paths``' convention and means no claim."""
     table = _one_phase_table(1.1e5)
     table.freeze_strain_cap(None)
     _, hi = table.bounds()

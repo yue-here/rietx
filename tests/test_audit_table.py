@@ -130,6 +130,18 @@ def test_a_valued_row_holds_the_live_value(kind, walked):
                        + "\n".join(moved))
 
 
+def test_a_table_of_numbers_is_found_or_declared(monkeypatch):
+    """:data:`_audit.TABLES` excuses a container of numbers from a row.  Each
+    name in it is one the walk finds, once, and has no row."""
+    names = [f"rietx.{name}" for group in _audit.TABLES.values() for name in group]
+    assert len(names) == len(set(names)), sorted(
+        n for n in set(names) if names.count(n) > 1)
+    assert not set(names) & ROWS.keys(), sorted(set(names) & ROWS.keys())
+    monkeypatch.setattr(_audit, "TABLES", {})
+    stale = sorted(set(names) - _audit.constants().keys())
+    assert not stale, f"TABLES names the walk does not find: {stale}"
+
+
 def test_every_record_field_is_an_action_row_or_declared_other():
     """A new field on a record schema (StageResult, SeriesEntry, RefinementResult,
     Statistics) fails until placed."""

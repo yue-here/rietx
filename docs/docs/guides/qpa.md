@@ -104,10 +104,17 @@ A weak phase's scale can also trade against its peak width: broadened far enough
 
 <!-- output of examples/guides/qpa.py -->
 ```text
-admissible 1.41 to 1.41 wt%, 12 refits
+admissible 1.55 to 1.62 wt%, fit admissible: False
+NAC    98.40 ± 0.07 wt%
+CaF2    1.60 ± 0.07 wt%
+admissible 1.55 to 1.62 wt%, fit admissible: True
 ```
 
-Here only the fit's own fraction is admissible, so the fraction is determined.
+The plan never refined the strain width of CaF₂, so the fit kept it at 0.
+Pinned at small widths and refitted, the pattern prefers 1.55 to 1.62 wt %, and the fit's own 1.41 wt % is outside that range.
+`fit_admissible` is `False` when a pinned refit has a lower χ² than the fit by more than the cut.
+Freeing that width moves the fraction to 1.60 wt % and lowers Rwp from 0.090 to 0.086.
+The second profile then confirms it: the range is one stretch around the fit, so the fraction has one answer.
 A point is admissible when its χ² is within {{ FRACTION_PROFILE_DCHI2 }} × χ²<sub>red</sub> × f² of the lowest χ² found, f being the Bérar-Lelann factor.
 Every profile of a fit with an esd carries a `QPA_FRACTION_RANGE` info record, whose value is the farthest admissible fraction's distance from the fit's, in the esd's 95 % half-widths.
 Below 1 the profile confirms the esd.

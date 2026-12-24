@@ -42,7 +42,7 @@ both phrases for the list). They group by the fits they share (§ The list, 19 g
   peak width off its database cell, whose scale reads under 3σ and whose held cell keeps
   it there.
 - **The cell window** (`CELL_WINDOW_*`, tier 3 since 2026-10-20): count the stages where it
-  binds; if none, remove it from single fits (B8's ruling).
+  binds; if none, remove it from single fits (B8's ruling). None did; removed 2026-12-24, from joint fits too.
 - **The position bounds' removal** (2026-10-20). One family, 11-BM NAC, where the bound
   acted as a prior that held. Owed: a flat-plate lab family with zero and displacement
   free over a narrow range.
@@ -100,14 +100,14 @@ different laboratory, instrument and material:
 | E. TRF | `least_squares.GTOL`, `XTOL`, `staged.BOUND_HIT_COS_MIN`, `BOUND_HIT_ESD_FRAC` | 1e-8 against 1e-12; the 32-case bound table on a third family | `cpd1a`, corundum Stephens, 11-BM Si SRM 640c | measured 2026-11-16: `GTOL` unreached, `XTOL` on one family; bound cases all fired, the angle half over its threshold at ftol 1e-3; closed 2026-12-24: `GTOL` removed (TRF's gradient test switched off, no answer moved), `XTOL` tier 3 on a synthetic case that reaches it |
 | F. Background pick | `auto.HUMP_TRIGGER`, `AIR_SCATTER_TRIGGER`, `_KNOT_STEP_HUMPY_DEG`, `_KNOT_STEP_SMOOTH_DEG` | near the trigger, each way | the Kapton capillary for a real hump, qarr's weighed mixtures for air | measured 2026-11-16: on Si's Kapton hump 8° knots move Biso 3.0 esd from the measured blank; air flips ≤ 0.17 esd (≤ 0.56 in the 2026-12-23 re-run, whose Si arm frees the air term); a second real hump 2026-11-19: 11-BM LaB₆ + cBN scores 0.048 (0.028 over its fit range), 8° knots move X and Y 1.6-1.8 esd from the measured blank, 3° within 0.41 |
 | G. Absent phase | `plan.PHASE_SUPPORT_SIGMA`, its two defaults | 1σ, 3σ, off | a weighed trace phase (the cpd-1 suite), CuO on the CuCr₂O₄ ramp started one FWHM off, cpd-1a with zircon declared | measured 2026-11-16: unreached on real trace phases, acts on zircon alone; B1.1's case not produced; 2026-11-19 at 2 and 3 FWHM, NAC as the third family and a phase under 1 wt %: B1.1 reached in one intermediate stage on cpd-1a, released at the answer, no answer decided by the value |
-| H. Cell window | `vector.CELL_WINDOW_FRACTION`, `_ANGLE_DEG`, `_PAD_A` | count the stages where it binds | every fit of groups A and G | group A's 298 fits counted 2026-11-09: binds in none; group G's owed |
+| H. Cell window | `vector.CELL_WINDOW_FRACTION`, `_ANGLE_DEG`, `_PAD_A` | count the stages where it binds | every fit of groups A and G | group A's 298 fits counted 2026-11-09: binds in none; closed 2026-12-24: group G's 55 fits and its ramp bind in none either, nor does a joint fit, so the window and its constants are removed (B8) |
 | I. Position bounds | their removal, 2026-10-20 | free over a narrow range | lab flat plate: `fap`, `lab6`, SRM 1976a | measured 2026-11-16: no old bound binds on the three, bounded and free agree to 5e-6 esd; freeing the zero walks the cell 48-1000 ppm, past three esds on three of six |
 | J. Refined lines | Le Bail and Pawley Kα2/Kα1 | second standard, tabulated ratio | SRM 660c, SRM 1976a, FAP | measured 2026-11-16: Pawley within 0.34σ of Rietveld on all three; Le Bail 1.9σ and 2.8σ low on FAP and SRM 1976a; no tabulated reference for a fitted doublet weight |
 | K. Far from data | `refine.MODEL_FAR_FROM_DATA_RWP` | both directions; Rwp beside background-subtracted Rwp and Rwp/Rexp | WP-2086's reach table; a sparse-count family | measured 2026-11-19: the reach harness and the thinned family in the tree, the row's test pinning α between the correct fits' largest p and the collapses' smallest; 2026-12-09: a blank frame in a series now reads `MODEL_FAR_FROM_DATA` at `error` level, so the ladder climbs one cold rung for it and quarantines it (`SEQUENTIAL_UNRECOVERED`), where the Rwp > 0.8 bar let it seed its successor; settled as intended, `test_sequential.py`'s blank-frame test asserts it; 2026-12-23: partial captures above Rwp 0.8 can read usable in a series, and Pawley and Le Bail can flag a very weak correct phase |
 | L. Magnetic solve | `magnetic.SOLVE_MINIMUM_RTOL` (since replaced by `SOLVE_MINIMUM_MODULUS_SIGMA`, #1726), `SOLVE_TOP_K`, `SOLVE_K_TRIALS` | each side | the rare-feature clause: Ba₂FeSbSe₅, Cr₂WO₆, LaMnO₃ | measured 2026-11-16: no arm changed a conclusion; `SOLVE_MINIMUM_RTOL` unreached; `SOLVE_K_TRIALS` reached on Ba₂FeSbSe₅ only |
 | M. Starts | `structure.BISO_SEED`, `instrument.HARMONIC_WEIGHT_SEED` | the two starts with `closing_window_tol=None` | the four; the synthetic neutron corundum | measured 2026-11-16: both starts invariant only behind the closing stage; without it the Biso start moves FAP and LaB₆ 0.12 and 0.20 esd, the harmonic seed 0.26-1.44 on its one synthetic family |
 | N. Hand rows | Le Bail and Pawley intensity seed, `refine._FLAT_AXIS_TEST_DIRECTIONS`, `arpls`'s `max_iter` and `tol`, `vector.FLOOR_SEEDS` | a test for each claim of invariance | named by each test | measured 2026-11-16: the intensity seed and the flat-axis pair hold, now tested; arPLS picks unmoved but its stop unconverged on SRM 660c; `FLOOR_SEEDS` sets floor-row esds on cpd-1a |
-| O. Domain tests | `interval.PARAMETER_INTERVAL_*` (five), `fraction.FRACTION_PROFILE_FWHM_MIN`, `_N_FWHM`, `_FWHM_MAX_SPAN` | state a domain, then 0.1 σ of a point and 0.1 esd | the two-site Pnma fixtures; `fap`, `cpd1a` | measured 2026-11-16: the interval's five inside their domain but `BRACKET_GROWTH` 3 (0.52 half-widths), `MAX_REFITS` unreached; 2026-12-24: the walk no longer depends on its far probe, and four of the five are tier 1 on `tests/test_parameter_interval.py`'s domain tests, `SETTLE_RUNS` no longer read by an interval; the fraction grid graded on one synthetic case, past the bar on every arm; cpd-1a's profiles not on the fit's model |
+| O. Domain tests | `interval.PARAMETER_INTERVAL_*` (five), `fraction.FRACTION_PROFILE_FWHM_MIN`, `_N_FWHM`, `_FWHM_MAX_SPAN` | state a domain, then 0.1 σ of a point and 0.1 esd | the two-site Pnma fixtures; `fap`, `cpd1a` | measured 2026-11-16: the interval's five inside their domain but `BRACKET_GROWTH` 3 (0.52 half-widths), `MAX_REFITS` unreached; 2026-12-24: the walk no longer depends on its far probe, and four of the five are tier 1 on `tests/test_parameter_interval.py`'s domain tests, `SETTLE_RUNS` no longer read by an interval; the fraction grid was past the bar on every arm on one synthetic case; 2026-12-24: the profile now solves its ends and follows its dips, so `N_FWHM` and `FWHM_MIN` are tier 1 on ten synthetic fits and `FWHM_MAX_SPAN` tier 3 on a case that fails |
 | P. Window numerics | `forward.AXIAL_SIZING_FLOOR`, `REFLECTION_MARGIN_DEG`, `STAGE_WINDOWS_STALE`, `report.NOMINAL_AXIAL_APERTURE` | each side | the four; a second and third family that runs away | measured 2026-11-16: the floor ≤ 0.0095 esd behind the closing stage but for LaB₆'s two minima; a final polish at any margin ≤ 0.057 esd; `STAGE_WINDOWS_STALE` silent on three +3 % runaways, stale only on intermediate stages; the nominal aperture fires only below each family's own |
 | Q. Le Bail passes | `refine.LEBAIL_CONVERGED_REL`, `StageSpec:lebail_tol`, `report.schemas.LEBAIL_GAP_CYCLES` | each side | LaB₆ + cBN, `fap`, `cpd1a` | measured 2026-11-16: `LEBAIL_CONVERGED_REL` reached on none; `lebail_tol` moves cpd-1a 0.8 esd either side (0 on all three since WP-2316, re-run 2026-12-23); the gap not at its fixed point at 5 cycles on FAP and cpd-1a (`LEBAIL_GAP_CYCLES` removed by WP-2004 on 2026-12-23); the held SNIP (#1569) 8.8 esd high on its synthetic |
 | R. Width terms | `StageResult.width_twins_held`, `ProfileTCHZ:y` unfloored | the hold, none, the specimen side; Y ≥ 0; LM and TRF | LaB₆ + cBN, cpd-1a, 11-BM NAC, CuCr₂O₄ + CuO; the four; brucite, corundum | measured 2026-11-17: the hold binds a specimen width on its floor in every family, unheld Rwp lower and rows move up to 9.73 esd; no real Y reaches 0; nothing reaches ±180 under LM or TRF |
@@ -900,6 +900,47 @@ No row this WP lists still names the second pass as owed.
 - PR #1050's second read of the batch (Mike Gaultois, 2026-10-20).
 
 ## Handover log
+
+### 2026-12-24 (2nd session) — the owed constants, and a fraction range that is solved (ghostshift runner)
+
+`profile_fraction` now finds the ends of its range, where before it read them off a coarse grid.
+The per-stage cell window is gone, because nothing reaches it.
+No fitted value moves under the default solver.
+Branch `constants-1224`, no PR.
+
+- *The interval's five (group O).* A refit started from the last one, so an end depended on how far the walk had
+  stepped, and a bracket growth of 3 cut two ends by half a half-width. Each refit now restarts from the fit.
+  Over 14 rows on five fits, growths of 1.5, 2 and 3 agree within 3e-4 half-widths, and the shipped ends moved by at
+  most that. `PARAMETER_INTERVAL_SETTLE_RUNS` caps nothing in an interval any more: the settle runs until χ² stops
+  falling, and one the budget cuts off reads `stopped` "refits". `cosited_support` still reads it.
+- *The width grid (group O).* The grid steps by 2.3, and a width the pattern fixes well is admissible over a few
+  percent of itself. On nine synthetic fits with one basin the old ends sat 0.3-1.4 esd inside the profile's own, and
+  on four the fit was the only admissible point. The default grid now finds the basins. Refits between its points
+  follow each dip in χ² to its bottom and solve where Δχ² meets the cut. An axis costs 16-20 refits against 12.
+  With the ends solved, 7, 16 or 33 widths and a start of 0.003° or 0.03° move an end by at most 0.003 esd on ten
+  fits. The reach of the grid is still a choice: at 0.3 of the span the two-basin fixture's second basin is missed,
+  and its range ends at 1.4 wt % instead of 77. On three more fits, whose reported basin is not the lowest, the grid
+  settings do move the range. Those profiles already read `fit_admissible` False.
+- *What it found on real data.* The guide's NAC + CaF₂ profile used to read "1.41 to 1.41 wt %", and the page called
+  the fraction determined. The plan never frees the CaF₂ strain width. A strain of 0.002° lowers χ² by seven cuts and
+  moves the fraction to 1.60 wt %, which the grid stepped over. The page now shows the finding, frees the width and
+  profiles again.
+- *`GTOL` (group E).* TRF's gradient test never stopped a stage in a plan, and an absolute gradient depends on the
+  parameters' units. It is switched off, and no answer moved. `XTOL` keeps tier 3 and names its synthetic case: a stage
+  that starts at its minimum stops in 3 evaluations, against 240-400 without it.
+- *The cell window (group H).* Two texts disagreed. B8's third round said no count was needed, on a tier-2 reading of
+  the row. The ruling of 2026-10-20 moved the row to tier 3 and asked for the count, with removal if it never binds.
+  The later one stands. Counted: group A 298 fits and 2432 solves; group G 55 fits and its 17-frame ramp, 628 solves;
+  22 fast test files, 1297 single and 623 joint solves. No plan's cell reached an edge. A free cell was given a window
+  in two planted ties, two tests of the window itself and one plan, a Pawley phase beside a Rietveld one whose scale
+  the caller holds low. There the data see the phase. On four seeds of it the default solver gives the same bits with the
+  window on or off, and TRF moves the cell by at most 6e-4 esd. The tie case 2026-11-09 asked about: the visible
+  cell measures the column, so a window could only hold it off the truth. Without one it refines to the truth
+  (`test_a_visible_cell_tied_to_an_absent_ones_refines`).
+- *Also gone with it:* its 0.05 Å pad and 1.5 Å floor, which the `CELL_RUNAWAY` check borrowed. That check now fires at
+  ±15 % or ±6° exactly, as its message, the manual and its row always said.
+- *Gotcha.* A minimiser that re-evaluates its bracket can land in another basin of the other parameters. Each search
+  starts from the refit it narrows in on.
 
 ### 2026-12-24 — PR #1577 goes into main with the c4aacd stack (ghostshift runner)
 

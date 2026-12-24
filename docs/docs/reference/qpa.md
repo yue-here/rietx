@@ -161,7 +161,10 @@ for d in profile.diagnostics:
 
 The axes are the phase's own `lor_strain`, `lor_size`, `gauss_strain` and `gauss_size`, each one that was free in the last fit, and never its scale.
 `axes=` names them instead, and `fwhm=` sets the grid as the phase's own FWHM in degrees 2θ at the middle of the fitted range.
-The default grid is 0 and then 11 values evenly spaced on a log scale from 0.01° to half the fitted span, so the scan costs 12 refits for each width term.
+The default grid is 0 and then 11 values evenly spaced on a log scale from 0.01° to half the fitted span.
+Further refits between those widths follow each dip in χ² to its bottom, and find the width where each admissible stretch ends.
+One width term costs 16 to 20 refits on a phase with one answer, and more on a phase with several.
+A grid you give in `fwhm=` is run as it stands.
 Every refit runs on a branch, so the working state and `Refinement.result_` are left as they were.
 The call runs in Rietveld mode only, after a fit.
 It refuses a phase name it does not know, a path that is not one of the phase's width terms, a tied width, an empty or non-finite grid, and a phase none of whose width terms was free.
@@ -172,7 +175,7 @@ At that point the stage holds the phase's structure ([Held parameters](refinemen
 A point is admissible when its χ² is within {{ FRACTION_PROFILE_DCHI2 }} × χ²<sub>red</sub> × f² of the lowest χ² the profile found, with f the fit's `Statistics.esd_inflation`.
 That is the 95 % Δχ² for one parameter, scaled by the two factors every esd already carries.
 On a single well-behaved minimum it reproduces W ± 1.96 esd.
-On the test suite's control pattern every admissible fraction stayed within 0.79 of that interval's half-width.
+On the test suite's control pattern every admissible fraction stayed within 0.72 of that interval's half-width.
 
 `FractionProfile` is the answer.
 
@@ -212,7 +215,7 @@ When `FractionProfile.fit_admissible` is `False`, a pinned refit found χ² lowe
 
 Every profile of a fit with an esd carries a [`QPA_FRACTION_RANGE`](diagnostics-refinement.md#qpa_fraction_range) info record.
 It names the range and the widths that produced it, and its value is `FractionProfile.excess`, the farthest admissible fraction's distance from the fit's in the esd's 95 % half-widths.
-Below 1, the profile confirms the esd: the controls reached at most 0.79.
+Below 1, the profile confirms the esd: that control reached 0.72.
 Well above 1, the fraction is not determined by this pattern, whatever its esd says, so quote the range rather than the point, once the fit is admissible (when `FractionProfile.fit_admissible` is `False` the suggestion first names an unmodelled background or broad feature as the reading, because a range computed on a fit that did not reach the lowest basin is not a range of the fraction): the synthetic trace below reached about 99.
 Before 1.10 the record was the warning `QPA_FRACTION_UNDETERMINED`, which fired only past an excess of 2, a number chosen rather than measured.
 The basins separate only on information the fit does not have: a width held at a value the specimen justifies, a background that can take the hump itself, or more counts on the phase's strongest lines.

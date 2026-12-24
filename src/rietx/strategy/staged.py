@@ -519,13 +519,12 @@ class RefinementPlan:
     #: B1, ruled 2026-10-19).  At each stage start a phase under it has every
     #: free structural column held, its scale left free; at the answer a held
     #: phase now above it is released and one that fell under it is put back
-    #: where the stage found it and held, with one more solve.  The default cell
-    #: window (``params.vector.cell_window``) is applied to the same phases.
+    #: where the stage found it and held, with one more solve.
     #: Read by ``Refinement._run_stage`` through ``fit``,
     #: ``JointRefinement.fit`` and a series, each through
     #: :func:`~rietx.schemas.plan.check_phase_support_sigma`.  ``None`` switches
     #: all of that off: no stage holds, releases or restores a phase for
-    #: support, and no cell is windowed.  ``PHASE_UNCONSTRAINED`` still reports
+    #: support.  ``PHASE_UNCONSTRAINED`` still reports
     #: a phase under :data:`PHASE_SUPPORT_SIGMA`, whose structural parameters
     #: then refined without signal.  The default reproduces every fit before
     #: the field, bit for bit.  A phase with no reflection in the fitted range
@@ -2950,10 +2949,10 @@ def _exact_active_bounds(outcome):
 def solved_bounds(outcome, bounds):
     """The box ``outcome``'s solve held, where it recorded one, else ``bounds``.
 
-    ``bounds`` is the table's own ``bounds()`` now.  The two differ where a
-    limit is anchored at a value the commit has since moved: the default cell
-    window, re-centred on the answer, reads the answer as interior although
-    the solver stopped on the window's edge (WP-2018 C3a, Q13).  So the bound
+    ``bounds`` is the table's own ``bounds()`` now.  The two can differ where a
+    limit depends on a value the commit has since moved, as the strain and
+    size caps do: a limit re-read there can call an answer interior although
+    the solver stopped on it (WP-2018 C3a, Q13).  So the bound
     test reads the limits the solver used (:attr:`~rietx.optimize.
     least_squares.LSQOutcome.bounds`), and the table's only on a column a
     chart change moved, which the record marks ``nan``, or where no solve

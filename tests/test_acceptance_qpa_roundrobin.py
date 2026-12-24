@@ -100,9 +100,7 @@ def _phase(name, sg, cell, atoms, **kw):
     a, b, c, al, be, ga = cell
     return rx.Phase(
         name=name, space_group=sg,
-        # cell bounds left open on purpose: the default per-stage window
-        # (params.vector.cell_window) is anchored on the value each stage
-        # starts from, and a finite bound here would suppress it
+        # cell bounds left open on purpose: a finite bound is the caller's claim
         cell=rx.Cell(a=_p(a), b=_p(b), c=_p(c),
                      alpha=_p(al), beta=_p(be), gamma=_p(ga)),
         atoms=[rx.Atom(label=lab, species=sp, x=_p(x), y=_p(y), z=_p(z),
@@ -358,7 +356,7 @@ def test_flank_lobes_name_their_peak(sample1_results, sample):
 @pytest.mark.slow
 @pytest.mark.xdist_group("qpa-sample1")
 def test_a_supported_trace_phase_is_never_held(sample1_results):
-    """``cell_window``'s own counter-example, one tier up (WP-1301).
+    """A bound on every cell cost this fit its answer; a hold must not (WP-1301).
 
     Lives here rather than beside the rest of the hold's tests
     (``tests/test_held_phase.py``) because it reads this suite's shared

@@ -155,11 +155,12 @@ for a range. A scale that refined to 0.0 keeps its esd, reads `at_bound=True`
 and fires `FLOOR_HIT`, or `PHASE_UNCONSTRAINED` says so where it fires. It
 usually means the phase is absent.
 
-`profile_fraction` pins each of the phase's free width terms at 12 widths (`axes=`
-names one), refits the rest, and reads the fraction and χ² at each:
+`profile_fraction` pins each of the phase's free width terms at a grid of widths
+(`axes=` names one), refits the rest, reads the fraction and χ² at each, and solves
+where the accepted range ends:
 
 ```python
-profile = ref.profile_fraction(data, "CaF2")   # 12 refits per free width term
+profile = ref.profile_fraction(data, "CaF2")   # 16-20 refits per free width term
 profile.range_low, profile.range_high, profile.excess, profile.fit_admissible
 [(p.fwhm, p.weight_fraction, p.delta_chi2, p.admissible) for p in profile.points]
 ```

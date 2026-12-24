@@ -87,7 +87,7 @@ Pruned 2026-11-17 (part 2's session; the handover entry says why each other entr
   accept or decline.
 
 - **From WP-2013 (2026-11-03, PR #1369): a reader default the hump ruling left standing.** `HumpComponent.position` is now required of a caller (maintainer, 2026-11-02), because the old 0.0 placed a hump below any measured range. `io/recipe.py`'s background-peak builder still writes `0.0 if pos is None`, silently, so a PowderLine recipe whose `single_peaks` entry has no position gets the placeholder the ruling removed, and a flagged position starts its refinement there. Refusing it or reporting it changes what `read_recipe` returns, so it goes to the maintainer before merge (memory rule on reader output). No recipe with a null position has been seen; whether PowderLine writes one is unchecked. Still open; on the maintainer's list of 2026-11-16.
-- **From WP-2001 (2026-10-19): numbers inside a dict, list or array.** The constant walk sees module-level numbers and tuples of numbers only, so a number held in a dict, list or array in `crystallography/` and the walked `io/` and `gui/` files is audited by hand. Nobody has looked yet; part 2 did not.
+- **From WP-2001 (2026-10-19): numbers inside a dict, list or array.** Done 2026-12-24 (handover): the walk sees them, and `_audit.TABLES` lists the containers that choose nothing. Ten choices stay there for their area's owner.
 - **From [2014](2014-a-heuristic-meets-the-judge-on-every-path.md)'s close, confirmed 2026-11-17: a silent repair in the FullProf reader.** `fullprof._OCCUPANCY_RTOL = 5e-3` lets per-site occupancy ratios spread 0.5 % and then builds 1.0 on every site with no diagnostic (`io/projects/fullprof.py` around lines 2364 and 3635). A probe that scaled one site's Occ by 0.996 built every site full with no record; 0.995 is refused. The constant's comment puts the file's rounding at 2e-5. The same constant gates the magnetic Scale × f² match (around line 2730). A fix adds a record or narrows the bound, and either changes what `read_project` returns, so it goes to the maintainer. The row is a tier-3 candidate in `2006-batch/tiers.md`.
 - **2026-10-20, from [1986](1986-guides-and-theory-move-over-and-the-old-tree-retires.md): declared names with no writer.** `PhaseMicrostructure.separable` and `.size_strain_collinearity` (written only on the report's copy) and `ProjectFormat.refuses` (set by no member). Re-checked 2026-11-17; the write, retire or document choice is in `2006-batch/surface.md` for the maintainer. The third, `SuggestedAction.vetoed_by`'s docstring, was fixed in part 2.
 - **2026-11-28, from the issue triage (issue #1629, WP-1448's follow-ups): two constants whose
@@ -369,6 +369,21 @@ corundum: every warning still fired, but the count per purpose fell by one. The 
 **Yue approved the two open limits on the same day** (relayed by the shift lead; the word was "Approve"): 0.001 in
 fractional coordinates for moving an atom onto the multiplicity its row states, and 0.0002 Å² in U for two copies of
 one atom. Both rows are tier 3 with his date, and `UNAUDITED_BASELINE` is two shorter.
+
+- **2026-12-24 (3rd session)** — Numbers inside dicts, lists and arrays are now in the audit's walk. A ghostshift
+  runner, branch `constants-1224`, no PR.
+  `_audit.constants()` takes every module-level value that holds a number at any depth. A container that chooses
+  nothing is listed in `_audit.TABLES` under its reason, and `test_a_table_of_numbers_is_found_or_declared` holds that
+  list to the tree. A new container must land in a row or in the list. The change is about 25 lines beside the list.
+  The list has 113 names. Most are published tables, group theory or index maps, and 12 are built from numbers that have rows.
+  Five numbers were choices with no row. `_NS_PER_ELEMENT` moves no answer. `RIDING_LENGTHS` is SHELXL's and
+  International Tables'. `_DEBYE_NODES` and `_R_GRID_N` are tier 1 on new tests. `_R_GRID_LIMIT` is tier 3: a March r
+  past 0.25-4 is reported as texture with no number, and corundum planted at 0.2 shows it.
+  Ten more are choices in indexing, magnetic structures, distortion modes and time of flight. They stand in
+  `TABLES`' last group for Mike to place: `SEARCH_PRESETS`, `SEARCH_PRESET_INFO`, `extinction._FORMS1` and `_FORMS2`,
+  `svd.CONTROL`, `order_parameter._SIMPLE`, `subgroups._GENERIC_METRIC` and `_PROBE_POINTS`,
+  `topas_tof._D_SAMPLES`, `refine._FLAT_AXIS_TEST_DIRECTIONS`.
+  No default or warning threshold came out of this, so nothing goes to the maintainer.
 
 - **2026-12-24 (2nd session)** — The last reader limits that had no source now have one, or a brief.
   Branch `wp2006-last-reader-limits`, with no PR of its own: it joins a batch.

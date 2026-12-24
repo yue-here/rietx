@@ -2619,11 +2619,8 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
         space_group=sg.xhm(),
         symmetry_operations=listed,
         cell=Cell(
-            # bounds deliberately left open: a cell length's default window
-            # is anchored per stage on the value that stage starts from
-            # (params.vector.cell_window), and a finite bound here would read
-            # as a claim by the caller and suppress it.  0.1 Å was never a
-            # meaningful floor anyway — cell_window's is 1.5 Å.
+            # bounds deliberately left open: a finite bound here would read
+            # as a claim by the caller
             a=Parameter(value=lengths["a"]),
             b=Parameter(value=lengths["b"]),
             c=Parameter(value=lengths["c"]),

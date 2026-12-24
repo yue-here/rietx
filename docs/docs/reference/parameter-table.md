@@ -330,20 +330,20 @@ So `Parameter(value=0.5, min=-1.0, transform="softplus")` builds with `min=0.0`,
 
 ### Bounds a stage adds
 
-A stage adds three default bounds of its own, each only on a side you left at ±inf.
+A stage bounds two kinds of parameter by default, the sample strain and size widths, each only on a side you left at ±inf.
+A strain width is held to the width the fitted 2θ range can express, and a size width to the same width read through 1/cos θ ({ref}`the strain bound <sec-strain-cap>`, {ref}`the size bound <sec-size-cap>`).
 A bound you set wins, so setting any finite bound on that side turns the default off.
-None of them is written to the stored parameter, so `ParameterRow.hi` can read `inf` on a row that stopped on one.
+Neither is written to the stored parameter, so `ParameterRow.hi` can read `inf` on a row that stopped on one.
+Each is armed only on a term that has already reached it.
+Under the default solver, a bound the step never reaches leaves each step unchanged.
+Under `solver="trf"` a bound changes how a parameter moves even when it is never reached, because TRF scales its step by the distance to the bounds.
+No default bound limits the crystallite size itself.
+`RefinementResult.microstructure` gives the size a width implies.
 
+A cell has no default bound.
 A phase whose summed contribution sits below {{ PHASE_SUPPORT_SIGMA }}σ of the counting noise when the stage begins contributes nothing the fit can see.
 Every structural parameter of a phase reaches the pattern only through scale × \|F\|² × profile, so its cell could then move without changing Rwp at all, out of the physical range.
-The stage bounds that phase's cell: each length to ±5 % of the value the stage starts from, plus 0.05 Å, with a floor of 1.5 Å, and each angle to ±2°.
-The bounds follow TOPAS's default cell limits, re-centred at each stage rather than at each iteration.
-Only that phase's cell is bounded.
-Under the default solver, a bound the step never reaches leaves each step unchanged.
-Under `solver="trf"` a bound changes how a parameter moves even when it is never reached, because TRF scales its step by the distance to the bounds, so the window is kept off every phase the data can see.
-Such a cell can report [`BOUND_HIT`](diagnostics-refinement.md#bound_hit) while its `ParameterRow.hi` still reads `inf`.
-
-In a staged plan the window is rarely reached, because the stage holds that phase's structural parameters instead (`StageResult.held`, [Held parameters](refinement.md#held-parameters)).
+The stage holds that phase's structural parameters instead (`StageResult.held`, [Held parameters](refinement.md#held-parameters)).
 [`PHASE_UNCONSTRAINED`](diagnostics-refinement.md#phase_unconstrained) names a phase the data cannot tell from absent and says what the run did with its parameters.
 
 A free cell that moves more than ±15 % in length or ±6° in angle within one stage has run away.
@@ -352,11 +352,6 @@ Before 1.10 the check clamped the value to the 15 % edge, which left a number th
 `StageResult.cell_reset` lists the parameters put back, and [`CELL_RUNAWAY`](diagnostics-refinement.md#cell_runaway) reports it.
 That check reads the answer and is never a bound the solver sees.
 A runaway in the final stage leaves the cell at its start values and withholds its esd, and the esd of every parameter tied to it.
-
-The sample strain and size widths get the other two default bounds, armed only on a term that has already reached them.
-A strain width is held to the width the fitted 2θ range can express, and a size width to the same width read through 1/cos θ ({ref}`the strain bound <sec-strain-cap>`, {ref}`the size bound <sec-size-cap>`).
-No default bound limits the crystallite size itself.
-`RefinementResult.microstructure` gives the size a width implies.
 
 ## Editing the table
 

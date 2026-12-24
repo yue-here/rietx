@@ -273,6 +273,26 @@ def test_debye_derivative_matches_complex_step(x):
     assert float(debye_derivative(x)) == pytest.approx(want, rel=1e-12, abs=1e-15)
 
 
+def test_the_debye_quadrature_is_exact_to_rounding(monkeypatch):
+    """``_DEBYE_NODES``: twice the nodes give the same D₁ and slope, up to the
+    switch to the exponential tail.  Eight nodes miss by 1e-8, so the
+    comparison can fail."""
+    from rietx.params import expression
+
+    x = np.linspace(-expression._DEBYE_TAIL, expression._DEBYE_TAIL, 401)[:-1]
+    shipped = debye(x), debye_derivative(x)
+
+    def off(nodes: int) -> float:
+        u, w = np.polynomial.legendre.leggauss(nodes)
+        monkeypatch.setattr(expression, "_GL_U", (u + 1.0) / 2.0)
+        monkeypatch.setattr(expression, "_GL_W", w / 2.0)
+        return max(np.abs(debye(x) - shipped[0]).max(),
+                   np.abs(debye_derivative(x) - shipped[1]).max())
+
+    assert off(2 * expression._DEBYE_NODES) < 1e-14
+    assert off(8) > 1e-9
+
+
 @pytest.mark.parametrize("text, point, wrt, want", [
     # the order parameter's derivative in Tc on each side of T = Tc
     ("if(T < Tc, (1 - T/Tc)^beta, 0)", {"T": 300.0, "Tc": 300.0, "beta": 0.3}, "Tc", 0.0),

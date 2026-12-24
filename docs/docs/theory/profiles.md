@@ -217,8 +217,7 @@ stored parameter. Two properties follow.
   the trust-region step in a coordinate even where nothing approaches it, so a
   fit whose strain stays inside {eq}`prof-strain-cap` gets no bound at all and
   is bit-identical to an unbounded build.
-* A finite stored `max` is the caller's claim and outranks it, by the rule the
-  per-stage cell window follows. Declaring any ceiling switches the default off,
+* A finite stored `max` is the caller's claim and outranks it. Declaring any ceiling switches the default off,
   a deliberately enormous one included.
 
 Enforcement is per stage rather than per iteration. A stage that starts below

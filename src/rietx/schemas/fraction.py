@@ -23,27 +23,27 @@ from .common import Base, Diagnostic
 #: the fit's χ²_red and the square of its Bérar-Lelann factor, the calibration
 #: every reported esd already carries, so on a single quadratic basin the
 #: admissible set reproduces W ± 1.96 esd (measured 2026-11-02: the control
-#: pattern in ``tests/test_qpa_multimodal.py`` lands at 0.47 of that
+#: pattern in ``tests/test_qpa_multimodal.py`` lands at 0.72 of that
 #: half-width; the two-basin fixture, which is not one basin, at 118).
 FRACTION_PROFILE_DCHI2 = 3.84
 
 #: The default grid, as the phase's own FWHM contribution in degrees 2θ at the
 #: middle of the fitted range: 0 (instrument only), then this many values
 #: spaced logarithmically from :data:`FRACTION_PROFILE_FWHM_MIN` to half the
-#: fitted span.  Half, because on the whole span a pinned width outruns the
-#: peak windows frozen at stage compile (the two compiles' χ² were
-#: over 1 % apart at 85° on the fixture's 85° range and not at 60°).  A chosen coarse grid,
-#: ~2.3× per step on an 85° range: the profile is a scan, not a solve.
+#: fitted span, ~2.3× per step on an 85° range.  The grid only finds the
+#: basins; refits between its points follow each to its bottom and solve where
+#: it ends, so 7, 16 or 33 values give the same range (WP-2017 group O).
 FRACTION_PROFILE_N_FWHM = 11
 
 #: The smallest nonzero FWHM on the default grid, degrees 2θ — below a lab
-#: instrument's own width and near a synchrotron's, so the grid starts where
-#: sample broadening stops being visible at all.
+#: instrument's own width and near a synchrotron's.
 FRACTION_PROFILE_FWHM_MIN = 0.01
 
 #: The largest FWHM on the default grid, as a fraction of the fitted span in
 #: degrees 2θ.  Half, because on the whole span a pinned width outruns the peak
-#: windows frozen at stage compile (WP-1320; the reason above).
+#: windows frozen at stage compile (WP-1320: the two compiles' χ² were over 1 %
+#: apart at 85° on the fixture's 85° range and not at 60°).  A basin broader
+#: than this goes unseen.
 FRACTION_PROFILE_FWHM_MAX_SPAN = 0.5
 
 
@@ -81,8 +81,9 @@ class FractionProfile(Base):
     ``delta_chi2`` is at most ``delta_chi2_cut`` (:data:`FRACTION_PROFILE_DCHI2`
     × χ²_red × f², f the fit's ``esd_inflation``).  ``range_low`` and
     ``range_high`` span the admissible points and the fit itself when it is
-    admissible, so they are an **inner** bound on the 95 % profile set: a
-    coarser grid can only narrow them.
+    admissible, so they are an **inner** bound on the 95 % profile set.
+    The default grid solves each end to 1 % of the cut; a grid of the caller's
+    is run as given, and a coarser one can only narrow the range.
 
     ``fit_admissible`` is ``False`` when a pinned refit found χ² lower than the
     fit's by more than the cut, which says the fit did not reach the lowest

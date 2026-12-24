@@ -461,10 +461,7 @@ def _ramp_start(caf2_a: float = RAMP_CAF2_A, bounds=(5.30, 5.60),
                 scale: float = 1.0e-7):
     """The starting model, with the user cell bounds the agent added.
 
-    Those bounds are why ``cell_window`` could not save this run: a finite
-    stored bound is the caller's claim and suppresses the window on that side
-    (``params.vector.cell_window``), so the safeguard was switched off by the
-    very thing that was meant to replace it.
+    Those bounds kept the cell inside 0.3 Å and did not stop it wandering.
     """
     s = _ramp_host()
     s.phases[0].scale.value = 3.0e-5
@@ -954,7 +951,7 @@ def test_an_extracted_phase_is_not_unsupported_and_is_not_held(mode):
 def test_the_joint_path_holds_a_phase_no_histogram_can_see():
     """A joint fit's authority is every pattern, not any one of them.
 
-    ``_freeze_cell_windows_multi``'s rule, one tier up: a phase invisible in one
+    A phase invisible in one
     pattern may be plain in another, and a shared cell is then measured by the
     fit that pools them.  Only a phase below support in **all** of them is a
     flat direction — and until now the joint path was the one runner that never
@@ -1551,28 +1548,6 @@ def test_a_raised_threshold_holds_a_phase_the_default_releases(released_fit):
     fired = [d for d in result.diagnostics if d.code == "PHASE_UNCONSTRAINED"]
     assert len(fired) == 1 and fired[0].where == ["phases.1.cell.a"]
     assert "under the 50σ" in fired[0].message
-
-
-def test_the_cell_window_follows_the_plans_threshold():
-    """The window backs the hold, so it is spent on the phases the same
-    number calls unseen, and on none when the hold is off."""
-    from rietx.optimize.least_squares import _freeze_cell_windows
-
-    structure, ins = _absent_phase_inputs()
-    model = compile_model(structure, ins, synthesize(), mode="rietveld")
-    table = ParameterTable(structure, ins)
-    table.set_vary(["phases.*.cell.a"], True)
-    support = model.phase_support(table.decode(table.x0()))
-    assert support[1] < PHASE_SUPPORT_SIGMA <= support[0], "fixture moved"
-
-    _freeze_cell_windows(model, table)
-    assert table._cell_window_phases == {1}
-    _freeze_cell_windows(model, table, None)
-    assert table._cell_window_phases == set()
-    lo, hi = table.bounds()
-    assert np.all(np.isinf(lo)) and np.all(np.isinf(hi))
-    _freeze_cell_windows(model, table, 2.0 * float(support[0]))
-    assert table._cell_window_phases == {0, 1}
 
 
 def test_the_joint_path_takes_the_plans_threshold():

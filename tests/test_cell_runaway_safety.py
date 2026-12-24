@@ -1,14 +1,13 @@
 """A cell can run away *within one stage* even where ``phase_support`` never
-falls below its threshold — a gap the WP-1110 window and the WP-1301 hold both
-miss, because both key off one phase's own modelled contribution.
+falls below its threshold — a gap the WP-1301 hold
+misses, because it keys off one phase's own modelled contribution.
 
 Trigger (synthetic, not the private dataset that surfaced it): two free
 LaB6-shaped phases sharing the *same* starting cell, one at full scale and one
 at a 2 % trace, with scale and cell freed together in one stage.  Neither
 phase's own support ever drops — the full-scale phase's least of all — so the
-support-based window (``params.vector.cell_window`` as applied by
-``optimize.least_squares._freeze_cell_windows``) and the support-based hold
-(``refine._hold_unsupported_phases``) both leave the pair unwindowed and
+support-based hold
+(``refine._hold_unsupported_phases``) leaves the pair
 unheld the entire stage.  What actually happens is a **joint** degeneracy: the
 two phases trade scale against each other along an axis in which either
 phase's cell is free to run, and the phase that ends up walking it can be the
@@ -16,8 +15,7 @@ fully-supported one.  Measured on this exact construction before the fix: one
 phase's cell.a walked 4.1566 -> 3803 Å in twenty TRF iterations of one "both"
 stage (still reporting ``converged``), and the next stage's ``compile_model``
 crashed with the WP-1110 ``generate_reflections`` refusal
-(``refusing to enumerate reflections for cell a=295.588 ...``) before that
-next stage's own ``_freeze_cell_windows`` ever ran.  That walk needed the
+(``refusing to enumerate reflections for cell a=295.588 ...``).  That walk needed the
 scales refined through softplus: since WP-1938 they are refined in their own
 units and the construction no longer walks, so the firing path is reached by
 an injected escape (:func:`_fit_with_injected_escape`).
@@ -50,9 +48,7 @@ from rietx import Instrument, Refinement
 from rietx.params.vector import (
     CELL_SAFETY_ANGLE_DEG,
     CELL_SAFETY_FRACTION,
-    CELL_WINDOW_ANGLE_DEG,
-    CELL_WINDOW_FRACTION,
-    cell_window,
+    cell_ran_away,
 )
 from rietx.refine import CellReset, _build_result, _cell_runaway_diagnostic, reset_cell_runaway
 from rietx.schemas.common import Parameter
@@ -89,29 +85,16 @@ def _degenerate_pair(decoy_scale: float) -> tuple[Structure, Instrument]:
 
 
 # ----------------------------------------------------------------------
-# cell_window's new fraction/angle_deg parameters: old defaults untouched
+# the window itself
 # ----------------------------------------------------------------------
-def test_cell_window_defaults_are_bit_identical_to_before_the_parameters():
-    """Every existing caller of ``cell_window`` passes no ``fraction``/
-    ``angle_deg`` and must see exactly the old numbers."""
-    lo, hi = cell_window("a", 10.0, -math.inf, math.inf)
-    assert (lo, hi) == pytest.approx(
-        (10.0 * (1 - CELL_WINDOW_FRACTION) - 0.05,
-         10.0 * (1 + CELL_WINDOW_FRACTION) + 0.05))
-    lo, hi = cell_window("beta", 93.2, -math.inf, math.inf)
-    assert (lo, hi) == pytest.approx(
-        (93.2 - CELL_WINDOW_ANGLE_DEG, 93.2 + CELL_WINDOW_ANGLE_DEG))
-
-
-def test_the_safety_window_is_three_times_wider_than_the_support_window():
-    """The two constants the two mechanisms use, related as documented."""
-    assert CELL_SAFETY_FRACTION == pytest.approx(3.0 * CELL_WINDOW_FRACTION)
-    assert CELL_SAFETY_ANGLE_DEG == pytest.approx(3.0 * CELL_WINDOW_ANGLE_DEG)
-    lo_support, hi_support = cell_window("a", 10.0, -math.inf, math.inf)
-    lo_safety, hi_safety = cell_window("a", 10.0, -math.inf, math.inf,
-                                       fraction=CELL_SAFETY_FRACTION,
-                                       angle_deg=CELL_SAFETY_ANGLE_DEG)
-    assert lo_safety < lo_support < 10.0 < hi_support < hi_safety
+def test_a_length_is_judged_by_fraction_and_an_angle_by_degrees():
+    """Both ways about the start, and a value that is no number has left."""
+    assert not cell_ran_away("a", 10.0, 10.0 * (1.0 + 0.99 * CELL_SAFETY_FRACTION))
+    assert cell_ran_away("a", 10.0, 10.0 * (1.0 + 1.01 * CELL_SAFETY_FRACTION))
+    assert cell_ran_away("c", 10.0, 10.0 * (1.0 - 1.01 * CELL_SAFETY_FRACTION))
+    assert not cell_ran_away("beta", 93.2, 93.2 - 0.99 * CELL_SAFETY_ANGLE_DEG)
+    assert cell_ran_away("beta", 93.2, 93.2 - 1.01 * CELL_SAFETY_ANGLE_DEG)
+    assert cell_ran_away("a", 10.0, math.nan)
 
 
 # ----------------------------------------------------------------------

@@ -379,8 +379,7 @@ RECOVER_BOUNDS = {"phases.0.scale": (0.0, np.inf),
                   P + "alpha1": (1e-9, 10.0), P + "beta0": (1e-4, 1.0),
                   P + "sig1": (0.0, 1e5),
                   "instrument.source.tzero": (-400.0, 400.0),
-                  # the cell window ``params.vector.cell_window`` applies on
-                  # the constant-wavelength side, for the same reason: a cold
+                  # a window on the cell: a cold
                   # cell is the one parameter that can walk to a wrong minimum
                   # where a different reflection sits under each peak.
                   "phases.0.cell.a": (SI_A * 0.97, SI_A * 1.03)}

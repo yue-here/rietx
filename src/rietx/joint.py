@@ -717,7 +717,7 @@ def _joint_unsupported_phases(models, mtable,
     entry a column reaches.  A shared cell lives in every pattern, so it is
     flat only where its phase is unseen in all of them: a phase invisible in
     one pattern and plain in another is seen by the joint fit that shares
-    its cell, the reason ``_freeze_cell_windows_multi`` gives.  A cell made
+    its cell.  A cell made
     per-pattern (``Declaration.per_pattern``, the series and library case)
     lives in one pattern, so it is flat wherever its own pattern cannot see
     the phase.  Decided per phase, a two-pattern joint fit held nothing of a
@@ -3356,9 +3356,8 @@ class JointRefinement:
                     stage_ftol["shift_tol"] = shift_tol
                 # A phase the data cannot see is flat here too (WP-1301), and
                 # each entry is judged where it lives (``_unseen``, WP-1325): a
-                # shared cell only when no pattern sees the phase, the rule
-                # ``_freeze_cell_windows_multi`` applies, and a per-pattern
-                # cell wherever its own pattern cannot.
+                # shared cell only when no pattern sees the phase, and a
+                # per-pattern cell wherever its own pattern cannot.
                 # ``freed`` is derived from this whenever the hold moves, so the
                 # record's ``freed``/``held`` stay disjoint however the stage ends
                 # — the single-pattern runner's rule (``_run_stage``)
@@ -3415,7 +3414,6 @@ class JointRefinement:
                                                   solver=self._solver,
                                                   events=stream, stage=stage.name,
                                                   cancel=cancel,
-                                                  phase_support_sigma=phase_support_sigma,
                                                   **stage_ftol)
                 signs = self.mtable.commit(outcome.theta)
                 if signs is not None:
@@ -3531,7 +3529,7 @@ class JointRefinement:
                         models, self.mtable, weights=weights,
                         max_iter=stage.max_iter, backend=self._backend,
                         solver=self._solver, events=stream, stage=stage.name,
-                        cancel=cancel, phase_support_sigma=phase_support_sigma,
+                        cancel=cancel,
                         **stage_ftol)
                     if second.non_finite is not None:
                         # the single runner's rule (WP-2048): every value back

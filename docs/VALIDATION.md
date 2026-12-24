@@ -1146,7 +1146,7 @@ Quantitative phase analysis against weighed truth, at tolerances referenced to w
 
 **Claims:** a phase the data *can* see is refined exactly as before the unsupported-phase hold existed (WP-1301)
 
-**Referenced to:** cpd-1c is 1.36 wt % fluorite by weighing — a trace phase that is genuinely there, and the counter-example params.vector.cell_window's docstring is built on: windowing every phase rather than only the invisible ones cost that fit its iteration budget and 2.7 wt % of its corundum. A hold is stronger than a window, so the same restriction has to hold, and it is asserted on the record rather than on the outcome
+**Referenced to:** cpd-1c is 1.36 wt % fluorite by weighing — a trace phase that is genuinely there: windowing every phase rather than only the invisible ones cost that fit its iteration budget and 2.7 wt % of its corundum. A hold is stronger than a window, so the same restriction has to hold, and it is asserted on the record rather than on the outcome
 
 **Measured:** no phase path held and none released across all nine stages, the closing stage included, and no PHASE_UNCONSTRAINED; from sample_broadening on the width twin hold holds U, X and Y, which the test excludes (WP-2002; 1.9.0 ran eight stages and held nothing); the fractions are the row above's
 

@@ -2826,9 +2826,8 @@ class MultiParameterTable:
 
         The constructor's "harmless overwrite" of a shared column holds only
         while every pattern reports the same bound for it, so a caller that
-        freezes cell windows must freeze the **same** set on every sub-table —
-        see ``optimize.least_squares._freeze_cell_windows_multi``, which decides
-        a phase is invisible only when it is invisible in all of them.
+        freezes a cap must freeze the **same** one on every sub-table — see
+        ``optimize.least_squares._freeze_strain_cap_multi``.
         """
         self._lo.fill(-np.inf)
         self._hi.fill(np.inf)

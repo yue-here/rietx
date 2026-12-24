@@ -233,7 +233,7 @@ def _bounded_end(result, row, lo: float, hi: float) -> tuple[int, float] | None:
     """The side a flagged row's bound is on (−1 lower, +1 upper), and its end.
 
     Read off the finding that flagged the row, because the limit the stage
-    solved against need not be the entry's declared one: a cell window, a
+    solved against need not be the entry's declared one: a
     strain or size cap and a tie window are frozen onto the stage's table and
     never reach ``Entry.lo``/``hi``.  ``FLOOR_HIT`` is a lower limit, and a
     ``BOUND_HIT``'s value is the residual cosine, positive where the solver

@@ -278,8 +278,7 @@ projects: `gui/CLAUDE.md`, loaded under `gui/`.
   goes active.
 - **A phase the data cannot see is a flat direction, held for the stage rather than bounded**
   (WP-1301). At a floored scale nothing of it moves Rwp while its cell leaves the physical range;
-  a bound only narrows that walk and is suppressed by a caller's own
-  (`params.vector.cell_window`). `_run_stage` holds every free structural path of such a phase —
+  a bound only narrows that walk and is suppressed by a caller's own. `_run_stage` holds every free structural path of such a phase —
   never its `scale`, bar a phase with no line in range (WP-1958: held, no QPA fraction) — and
   `StageResult.held` records it. Support is re-measured at the answer: a phase that appeared is
   *released*; one that **collapsed** while solving is restored to where the stage found it and
