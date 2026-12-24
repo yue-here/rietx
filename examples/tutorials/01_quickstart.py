@@ -57,7 +57,6 @@ diag
 # The rows print under three headings.
 # The first group decides how this pattern can be fitted.
 #
-# - `signal_cutoffs` is `none`, so neither end of the scan falls below the level of the rest.
 # - `steps_per_fwhm` is below the five steps the IUCr guidelines ask for. No refinement recovers that, and the fit will report it again.
 # - `contamination` is `none`, so no Kβ or tungsten Lα line was found.
 # - `signal_to_background` compares the tallest peaks with the median background.

@@ -34,8 +34,8 @@ The result's arrays, such as `RefinementResult.two_theta`, hold only the channel
 An interval written high to low, or with equal ends, is refused with a `ValidationError`.
 A `two_theta_limits` written high to low is refused too.
 
-To find where a pattern's signal stops, run `rietx.diagnose` before the fit and read `signal_cutoffs`.
-[How to check a pattern before fitting](check.md) shows it.
+To see where a pattern's signal stops, plot it before the fit with `data.plot()`.
+[How to check a pattern before fitting](check.md) says what to look for.
 
 ## Know which calls keep the range
 

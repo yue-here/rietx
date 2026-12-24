@@ -345,6 +345,38 @@ split) and the version bump's diff.
 
 ## Handover log
 
+### 2026-12-24 (ninth) — `diagnose` names no end of the range (ghostshift runner, stack 12)
+
+Yue, 2026-12-24: "Do we need to judge edge collapse?", then "I feel we should drop this". `signal_cutoffs`, `SignalCutoff`,
+`PatternDiagnostics.signal_cutoffs` and five of the six `CUTOFF_*` constants are removed from the package, the manual, the tutorials,
+the tests and the audit table. A refiner chooses the range from the plot. The six limits were rietx's own, and at high energy,
+where one degree covers much more of the pattern, they also missed shadows. A stored `PatternDiagnostics` opens without the field.
+
+- The two guides and the template tutorial say to plot the pattern first and to choose the range from the plot. They keep the
+  warning that every other field is measured over the whole range handed in.
+- **The sixth, `CUTOFF_MIN_DEG`, stays for `dead_channels` and waits for Yue.** It is the longest run that check reports, 1°, and
+  so it sets when the warning `PATTERN_DEAD_CHANNELS` fires. The lead asked for a name of its own, `DEAD_RUN_MAX_DEG`. The gate
+  refuses a new name without a tier, and tier 3 needs an approval. `generality-review` found that the approval is his to give,
+  since the constant sets the threshold of a warning, and "Approve dead channels" did not name it. So the old name stays
+  `unaudited`, as on `main`, until he answers. The rename is one replacement. The function's logic is untouched.
+- **What the 1° does** (`dead_channels` on the 61 bundled patterns with a σ column, development data). They give the same 31 runs at
+  every limit from 0.3 to 3°. Runs of about 3 counts were planted where the local median is 1 000 counts or more, on scans of 20° or
+  longer, about 80 for each width:
+
+  | Planted run | limit 1° | limit 2° | limit 3° |
+  |---|---|---|---|
+  | 0.2, 0.6 and 0.9° | all found whole | all found whole | all found whole but one |
+  | 1.2° | none | all found whole | all found whole |
+  | 1.6° | 55 of 81 in pieces | 53 of 80 in pieces, 1 whole | 50 of 81 in pieces, 1 whole |
+  | 2.0° | 59 of 81 in pieces | 60 of 81 in pieces | 56 of 81 in pieces |
+  | 2.5° | 64 of 81 in pieces | 71 of 81 in pieces | 66 of 81 in pieces |
+
+  A gap of 1.2° is left out by the limit alone, and no field says so. A longer one is often named in part, and a caller who excludes
+  only that part keeps the rest in the fit. Branch `dead-gap-long` measures this case.
+- **The skill has no line on plotting the pattern before the first fit.** The line needs a source outside rietx. McCusker et al. 1999
+  ask for a look at the difference plot during the refinement and at the background fit, and say nothing on the raw pattern.
+  `docs/practice.md` has only the programs' views of a raw series. A text search of the 83 papers held on Rietveld refinement found none.
+
 ### 2026-12-24 (eighth) — the strain reading and the residual peaks give numbers and no verdict (ghostshift runner, branch `wp2004-numbers-no-cutoff`)
 
 On 2026-12-24 Yue asked of another cut-off in the report "Is this a call we need to make?" The shift lead settled this one
@@ -427,8 +459,10 @@ on the question, but double check your reasoning first". So this part is **settl
 - **Yue, the look before the merge:** the Report tab's table and grey badge, with the names. The marks `plot_for_vlm` draws under the
   baseline are approved ("Go for 1-3", item 1, 2026-12-24); full-height lines covered the NAC pattern, 68 of them. The `LAYER0_PEAK_SIGMA` row keeps his date for the 5σ above the curve. Its use on the dips is
   settled by Claude and waits for his approval of the PR.
-- **Mike, the bank's half:** `tof_unmatched` is `tof_residual_peaks`, its window of 0.4 FWHM is gone, and its peaks still ask for height alone. The trigger sends
-  a time-of-flight call to him, so this branch does not merge before his answer.
+- **Mike, the bank's half.** The question is on issue #2584 (2026-12-24) and has no answer yet. So stack 12 restores the bank's list as `main` has it: `tof_unmatched`,
+  `TOFUnmatchedPeak` with `kind` and `match_tol_us`, the window of 0.4 FWHM, and the summary's count of observed peaks that match no reflection. If Mike agrees, the
+  change is the bank half of commit `81bc9b507`'s branch: one list of every residual peak, with the nearest reflection and its distance. The stage counts
+  `n_positive_residual_peaks` and `n_negative_residual_peaks` read the bank's two kinds meanwhile, and `plot_for_vlm` marks the unmatched peaks under the baseline.
 
 `generality-review` asked for four changes, all made: the skill's phase-ID row no longer looks only far from a reflection, a report stored before 1.37 gives
 no stage counts, the row says the dips were counted and not tested on a planted fault, and an empty list no longer says "clear" on a bank. `LAYER0_MATCH_TOL_DEG` stays
@@ -633,7 +667,8 @@ The row says so, and the new test patches the default.
   `io.projects.fullprof._OCCUPANCY_RTOL` is read only in `magnetic_reading`. `TOP_CORRELATIONS_K` caps the list that the
   moment-pair evidence searches (`report/__init__.py`, `sequential.py`), so a pair at |ρ| ≥ 0.95 that ranks sixth is missed.
 - Yue's, still open: the overlapped Pawley intensities, the narrow hump, dead channels, the ionic species and the two CIF
-  numbers. `CUTOFF_MIN_DEG` (1.0°) is also `dead_channels`' `max_run_deg`, so his dead-channel answer covers it too.
+  numbers. `CUTOFF_MIN_DEG` (1.0°) is also `dead_channels`' `max_run_deg`. *His dead-channel
+  answer did not name it, so the ninth entry leaves its row waiting.*
 - `wp2004-peak-list-ruled`'s: `IMPURITY_*`, `SHIFT_*` and `LAYER0_MATCH_TOL_DEG` (the match window is still open).
 
 **Settled by Claude, checked blind 2026-12-24** (tier-3 rows on the judge's `holds`; a report field under the delegation of
