@@ -1293,19 +1293,28 @@ def _hm_settings(token: str) -> set[str]:
 
     gemmi's one answer is widened where the symbol says less than it.  Without
     its blanks ``P 3 2`` is P32, and it is also P321 or P312 less an axis written
-    ``1``.  An e-glide symbol (``C c c e``) is answered in origin 1 alone.  Two
-    symbols of one operator list (``C c c a:1`` and ``C c c b:1``) get one name.
+    ``1``.  An e-glide symbol (``C c c e``) is answered in origin 1 alone, and as
+    one of the older letters it stands for: ``C m m e`` is ``C m m a`` and also
+    ``C m m b``, two settings.  Two symbols of one operator list (``C c c a:1``
+    and ``C c c b:1``) get one name.
     """
     symbol = re.sub(r"\((\d)\)", r"\1", gemmi.cif.as_string(token).strip())
     known = _named_settings(symbol)
     if not known and (" -3" in symbol or symbol.count("/") > 1):
-        known = _named_settings(
-            re.sub(r"(?<= )(?:21?|4[1-3]?(?=/\w -3))/(?=\w)", "", symbol))
+        symbol = re.sub(r"(?<= )(?:21?|4[1-3]?(?=/\w -3))/(?=\w)", "", symbol)
+        known = _named_settings(symbol)
     if not known:
         return set()
     parts = symbol.lower().split()
     settings = [*known.values(), *(sg for sg in gemmi.spacegroup_table()
                                    if [p.lower() for p in _short_hm(sg)] == parts)]
+    plain, _, origin = "".join(symbol.lower().split()).partition(":")
+    if "e" in plain:
+        glides = re.compile(re.escape(plain).replace("e", "[abc]"))
+        numbers = {sg.number for sg in known.values()}
+        settings += [sg for sg in gemmi.spacegroup_table()
+                     if sg.number in numbers and origin in ("", sg.ext)
+                     and glides.fullmatch("".join(sg.hm.lower().split()))]
     if ":" not in symbol:
         settings += [gemmi.SpaceGroup(f"{sg.hm}:2") for sg in settings if sg.ext == "1"]
     return {gemmi.find_spacegroup_by_ops(sg.operations()).xhm() for sg in settings}
