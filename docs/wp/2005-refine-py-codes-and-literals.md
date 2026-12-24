@@ -245,7 +245,14 @@ its tier.
   - A joint fit's agreement on its last stage's own windows is per pattern only in the `stage_end` event.
   - `STEPHENS_STRAIN_NOT_POSITIVE` still advises comparing a few starts. The restarts measured for
     `CONSTRAINT_ACTIVE` ran the default driver, so they do not settle that advice under `solver="trf"`.
-  *Gates* (Windows 11, Python 3.12, `[dev]`, other suites running): GATES
+  *Gates* (Windows 11, Python 3.12, `[dev]`, other suites running): the touched, tree-walking and
+  reader-facing test files, fast selection, 3922 passed, 9 skipped (one new test failed on its own import
+  in that run and passed alone after the fix); the slow rows of the touched files, `test_suite_alarms.py`
+  among them, 37 passed, 2 skipped, 1 xfailed, 1 xpassed. The eight comparison standards return the same Rwp,
+  parameters, codes and summary bit for bit against the merge base. `tests.reader_output`: two lines change
+  against `main`, WP-2004's exchange sentence and the restart advice. `tests.audit_delta`: 0 new at
+  `unaudited`. Ruff clean, Vale 0 errors on the manual pages it touches. Not run: the whole suite, the browser tests, the darwin goldens
+  (they skip here), and a jax or torch environment.
   *Next:* the maintainer's answers on the three briefs, then the species-fallback survey.
 - **2026-12-23** — PR #2136 synced onto `main` `3567b5ee9` on our branch `wp2005-sync-c4aacd`, about 60
   PRs after its last merge (ghostshift runner, unattended; no commit was pushed to Mike's branch).

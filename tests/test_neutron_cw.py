@@ -392,9 +392,8 @@ def test_a_declared_absorption_ends_the_strong_absorber_warning():
 
 def test_a_resonant_absorber_on_a_time_of_flight_bank_is_reported():
     """A bank has no single wavelength; the check used to raise there."""
-    from test_tof_refine import bank  # noqa: PLC0415
-
     from rietx.refine import _resonant_absorber_diagnostics  # noqa: PLC0415
+    from tests.test_tof_refine import bank  # noqa: PLC0415
 
     fired = _resonant_absorber_diagnostics(_one_species("Gd"), bank())
     # a bank refuses µR, so it gets no advice to declare one
