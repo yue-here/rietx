@@ -534,7 +534,7 @@ the cheaper of the two at the time; the skill row is required either way.
 
 ## Handover log
 
-- **2026-12-24** (ghostshift runner) — PR #NNNN closes issue #2589, a defect in the tests alone. No output of the package
+- **2026-12-24** (ghostshift runner) — PR #2596 closes issue #2589, a defect in the tests alone. No output of the package
   changes. `test_a_formula_with_no_finite_slope_takes_the_forward_difference`, from PR #2543,
   edited the table that `test_cross_backend.py::_state` builds once and shares, so six later cases
   failed when they shared its process. It now edits a copy.
