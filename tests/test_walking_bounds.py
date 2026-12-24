@@ -295,7 +295,7 @@ def test_the_biso_finding_reaches_the_diagnostics():
     diags = [d for d in _guard_diagnostics(report)
              if d.code == "BISO_UNUSUALLY_LARGE"]
     assert len(diags) == 1
-    assert diags[0].level == "warning"
+    assert diags[0].level == "info"      # WP-2005: the value is quoted anyway
     assert diags[0].where == ["phases.0.atoms.0.biso"]
     assert diags[0].value == pytest.approx(50.0)
 
@@ -601,7 +601,7 @@ def test_the_finding_reaches_the_diagnostics_naming_the_remedy():
     assert len(diags) == 1
     assert diags[0].where == list(GAUSSIAN_RESOLUTION_PATHS)
     # the remedy the paper prescribes, named as the workflow that implements it
-    assert "lab_calibrate" in diags[0].suggestion
+    assert "instrument_calibrate" in diags[0].suggestion
     assert "load_instrument_profile" in diags[0].suggestion
 
 

@@ -173,7 +173,7 @@ def test_a_pass_that_comes_back_worse_stops_the_loop_and_pass_one_is_kept(worse)
     """``WORSE_START`` cells: 13.918 then a worse pass 2, and the loop sits at pass 1."""
     ref, result = worse
     stop = _stop(result)
-    assert stop.level == "warning"
+    assert stop.level == "info"          # one record, no level split (WP-2005)
     assert "did not lower Rwp" in stop.message
     assert "Pass 1 of 2 was kept" in stop.message
     assert result.statistics.rwp == pytest.approx(WORSE_KEPT_RWP, abs=RWP_PLATFORM_SPREAD)
@@ -193,7 +193,7 @@ def test_a_pass_that_comes_back_worse_stops_the_loop_and_pass_one_is_kept(worse)
     from rietx.gui.session import _summarize_refinement
     run = _summarize_refinement(result, None)
     assert run["lebail"]["stopped"] == stop.message
-    assert run["lebail"]["level"] == "warning"
+    assert run["lebail"]["level"] == "info"
     # the kept pass is the one the Refinement answers from afterwards
     assert ref.result_ is result
     assert ref.report() is not None
@@ -234,7 +234,7 @@ def test_the_cap_is_a_cap_and_says_it_truncated(pattern):
     """Two passes of a run that was still falling: truncated, not finished."""
     result = _fit(_refinement(0.99), pattern, 2)
     stop = _stop(result)
-    assert stop.level == "warning"
+    assert stop.level == "info"          # one record, no level split (WP-2005)
     assert "cap of 2 passes" in stop.message
     assert "Pass 2 of 2 was kept" in stop.message
 

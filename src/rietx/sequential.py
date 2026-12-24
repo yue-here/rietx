@@ -213,6 +213,7 @@ from .crystallography.wyckoff import adp_basis, coordinate_basis, stabilizer_rot
 from .history.events import EventStream, _attach_progress, as_event_stream
 from .history.store import holds_a_log
 from .history.tree import RefinementTree
+from .model.forward import AXIAL_PATHS
 from .optimize import lapack
 from .optimize.cancel import RefinementCancelled
 from .optimize.least_squares import DEFAULT_SOLVER, NFEV_PER_ITERATION, SOLVERS
@@ -226,6 +227,7 @@ from .refine import (
     _extract_reflections,
     _judge_magnetic_groups,
     _refined_state,
+    _refuse_without_atoms,
     _refuse_without_phases,
     _utcnow,
 )
@@ -257,6 +259,7 @@ from .schemas.structure import (
     Structure,
     repeated_labels,
 )
+from .strategy.calibration import settle_wavelength
 from .strategy.parameter_interval import attach_stationary_intervals
 from .strategy.refit import (
     RETIRED_FIT_KEYWORDS,
@@ -295,14 +298,9 @@ NOISE_FLOOR_REL = 1e-9
 #: how the package *measured* a pattern rather than about the model, so a count
 #: of them across the series says nothing about the series.  The rule for a
 #: member: the code would read the same on a series whose model is right.
-#: ``FROZEN_COMPILE_STALE`` (#272) says a result was measured on a fresh
-#: compile whose χ² sits a fraction from the frozen one; a chain whose every
-#: last stage moves the zero and the widths fires it on every pattern (the QPA
-#: round-robin sample-1 chain, 1.3-2.1e-2), and promoting it would turn a
-#: statement about compile sizing into a warning about the model.
-#: ``STAGE_WINDOWS_STALE`` (WP-2047) is the same kind: a stage outgrowing the
-#: windows it was solved on is about where it started, not the model.
-NOT_A_SERIES_FINDING = frozenset({"FROZEN_COMPILE_STALE", "STAGE_WINDOWS_STALE"})
+#: ``STAGE_WINDOWS_STALE`` (WP-2047): a stage outgrowing the windows it was
+#: solved on is about where it started, not the model.
+NOT_A_SERIES_FINDING = frozenset({"STAGE_WINDOWS_STALE"})
 
 #: Per-pattern codes :func:`_code_counts` counts on no path.  The rule for a
 #: member: its ``where`` says *where in that one pattern* the affected points
@@ -411,6 +409,8 @@ class _SeriesStream(EventStream):
         super().__init__()          # no path, no callback: the inner one has both
         self._inner = inner
         self._stamp = stamp
+        # the solvers ask the stream they are handed, which is this one
+        self._preview = getattr(inner, "preview", False)
         # Forwarded by *assignment* rather than by a method, so that
         # ``refine._snapshot_sinks``'s ``hasattr`` test keeps telling the truth:
         # a plain ``EventStream`` inner takes no snapshot, and a wrapper that
@@ -428,10 +428,14 @@ class _SeriesStream(EventStream):
         if target is not None:
             self.write_snapshot = target.write_snapshot
 
-    def emit(self, kind: str, **data: Any) -> None:
+    def emit(self, kind: str, *, preview: dict | None = None,
+             **data: Any) -> None:
         # the stamp first, so a future event field named ``series_*`` would
         # override it rather than be silently dropped
-        self._inner.emit(kind, **{**self._stamp, **data})
+        if preview is None:
+            self._inner.emit(kind, **{**self._stamp, **data})
+        else:
+            self._inner.emit(kind, preview=preview, **{**self._stamp, **data})
         self.n_written += 1
 
 
@@ -809,14 +813,28 @@ def _carry_into(structure: Structure, instrument: Instrument,
     """
     previous = _values_onto(source, structure)
     table = ParameterTable(structure, instrument)
+    # a certified standard's size is written for each pattern's own wavelength
+    # when its ``Refinement`` is built, so the last pattern's is not carried.
+    # One the caller's ``constrain`` hook freed or set there is the caller's,
+    # and carries as any other value does
+    certified = {f"phases.{ip}.lor_size"
+                 for ip, pair in enumerate(zip(structure.phases, source[0].phases))
+                 if all(p._own_width is not None and p._own_width.stands_on(p)
+                        for p in pair)}
 
     def named(path: str) -> bool:
-        return any(fnmatch.fnmatchcase(path, g) for g in carry)
+        return path not in certified and any(fnmatch.fnmatchcase(path, g) for g in carry)
 
     for e in table.entries:
         value = previous.get(e.path)
         if value is not None and named(e.path):
             e.value = value
+    # the certificate goes with the size it no longer sets: beside a carried
+    # zero it would read as a size still to be written
+    for ip, phase in enumerate(structure.phases):
+        path = f"phases.{ip}.lor_size"
+        if path in previous and named(path):
+            phase._own_width = None
     # a rigid body carries its record, the quaternion and the origin, never
     # its increment (WP-1805): the increment reads zero on a fresh table
     orientations = {f"phases.{ip}.rigid_bodies.{b}": body.orientation
@@ -1391,6 +1409,7 @@ def _moment_evidence(ref, result: RefinementResult) -> list[MomentEvidence]:
                                 for cp in model.phases):
         return []
     from .report.magnetic import analyse_moments, flat_rotation_fired
+    from .strategy.cosited_support import live_position_nulls
     from .strategy.magnetic import _live_covariance
 
     table = ParameterTable(ref.structure, ref.instrument)
@@ -1413,7 +1432,8 @@ def _moment_evidence(ref, result: RefinementResult) -> list[MomentEvidence]:
                                         else None),
         # the pattern's own live covariance, so a pair on a discarded
         # direction folds as on a single pattern (WP-2230)
-        covariance=_live_covariance(ref, result))
+        covariance=_live_covariance(ref, result),
+        nulls=live_position_nulls(ref, result))
 
 
 def _floor_unsupported_moments(structure: Structure,
@@ -1486,6 +1506,9 @@ def _floor_unsupported_moments(structure: Structure,
 
 def _entry_from_result(index: int, label: str, x: float | None,
                        result: RefinementResult) -> SeriesEntry:
+    def copied(record):
+        return None if record is None else record.model_copy(deep=True)
+
     return SeriesEntry(
         index=index, label=label, x=x,
         status=result.status,
@@ -1493,6 +1516,12 @@ def _entry_from_result(index: int, label: str, x: float | None,
         parameters=[p.model_copy(deep=True) for p in result.parameters],
         qpa=result.qpa.model_copy(deep=True) if result.qpa is not None else None,
         phase_agreement=[a.model_copy(deep=True) for a in result.phase_agreement],
+        restraints=copied(result.restraints),
+        absorption=copied(result.absorption),
+        microstructure=[m.model_copy(deep=True) for m in result.microstructure],
+        air_scatter_chi2_share=result.air_scatter_chi2_share,
+        roughness_intensity_decrease=result.roughness_intensity_decrease,
+        low_angle_residual=copied(result.low_angle_residual),
         diagnostics=list(result.diagnostics),
         n_iterations=sum(s.n_iterations for s in result.stages),
         node_id=result.node_id, tree_id=result.tree_id)
@@ -1870,6 +1899,10 @@ class SequentialRefinement:
                                    f"{len(patterns)}", instrument=self.instrument)
         check_mode(mode)
         self.structure._refuse_unstated_moment_ions()
+        if prepare is None and constrain is None and declare is None:
+            # a hook may supply the atoms and a declaration fix the scale, and
+            # then each pattern's fit asks
+            _refuse_without_atoms(self.structure, mode, "refine_sequential()")
         check_staged(staged)
         check_choice("direction", direction, DIRECTIONS)
         check_choice("on_error", on_error, ON_ERROR_POLICIES)
@@ -1892,8 +1925,16 @@ class SequentialRefinement:
         if x is not None and x_label == "index":
             x_label = "x"
         base_plan: RefinementPlan | _FlagPlan
+        self._wavelength_note = None
         if plan is not None:
             base_plan = resolve_plan(plan, mode, self.instrument.geometry.kind)
+            # asked once, of the models every pattern starts from, so the series
+            # says it once and every pattern runs one plan
+            # (a tube's fixed line stays in the plan, and each pattern's own fit
+            # settles what it says of it)
+            base_plan, self._wavelength_note, _ = settle_wavelength(
+                base_plan, ParameterTable(self.structure, self.instrument),
+                self.instrument)
             check_staged(staged, base_plan)
         else:
             base_plan = _FlagPlan()
@@ -2035,6 +2076,8 @@ class SequentialRefinement:
         diagnostics = [d for e in entries
                        for d in (_reseed_diagnostics(e) + _unrecovered_diagnostics(e, walk))]
         diagnostics += [_series_pattern_failed_diagnostic(f) for f in failures]
+        if self._wavelength_note is not None:
+            diagnostics.append(self._wavelength_note)
         cancelled = cancel is not None and bool(cancel)
         if cancelled:
             diagnostics.append(_cancelled_diagnostic(len(entries), len(patterns)))
@@ -2252,6 +2295,9 @@ class SequentialRefinement:
         #: one, and ``carry``'s default ``["*"]`` would be a claim nothing kept
         #: (WP-1441).
         previous_vars: dict[str, float] = {}
+        #: whether that pattern ended with H/L tied to S/L, so the H/L it
+        #: hands over declares no slit height (WP-2012, ``_fit_one``)
+        previous_axial_tied = False
         #: the last accepted pattern's carry source (``previous``, moments
         #: floored) and variables, where a cold rung's held paths read their
         #: values, so they read what a warm rung would (WP-2081, rule 6).
@@ -2341,7 +2387,8 @@ class SequentialRefinement:
                         stamp={**stamp,
                                **_rung_stamp(rung, escalation=bool(tried))},
                         hold_source=None if rung_warm else hold_source,
-                        hold_vars=None if rung_warm else hold_vars)
+                        hold_vars=None if rung_warm else hold_vars,
+                        previous_axial_tied=previous_axial_tied and rung_warm)
                 except RefinementCancelled:
                     cancelled = True
                     break
@@ -2423,9 +2470,9 @@ class SequentialRefinement:
                 # the interval the rungs declined (_fit_one), on the one kept:
                 # it moves no value, so the ladder's choice is unchanged, and it
                 # lands before the entry copies the rows.  Its failure costs the
-                # pattern nothing: the fit is finished, so an angle it did not
+                # pattern nothing: the fit is finished, so a modulus it did not
                 # reach keeps no interval and the finding says none was
-                # computed, as attach_stationary_intervals does per angle
+                # computed, as attach_stationary_intervals does per modulus
                 try:
                     attach_stationary_intervals(best_ref, data, cancel=cancel)
                 except Exception:   # noqa: BLE001 - the package's own extra
@@ -2505,6 +2552,12 @@ class SequentialRefinement:
                      for r in entry.magnetic])
                 pending_floor = [to_series.get(p, p) for p in floored_own]
                 previous = (carried, models[k][1])
+                # the register, never ``StageResult.tied``: a kept Le Bail
+                # pass after the first found the tie standing and records none
+                axial_tie = best_ref._ties.get(AXIAL_PATHS[1])
+                previous_axial_tied = (
+                    axial_tie is not None and axial_tie.const == 0.0
+                    and list(axial_tie.terms) == [(AXIAL_PATHS[0], 1.0)])
                 previous_index = k
                 previous_gof = (entry.statistics.gof
                                 if entry.statistics is not None else None)
@@ -2567,8 +2620,13 @@ class SequentialRefinement:
                  stream: EventStream | None = None,
                  stamp: dict | None = None, cancel=None,
                  hold_source: tuple[Structure, Instrument] | None = None,
-                 hold_vars: dict[str, float] | None = None):
+                 hold_vars: dict[str, float] | None = None,
+                 previous_axial_tied: bool = False):
         """One pattern: warm the models from ``previous``, then run ``plan``.
+
+        ``previous_axial_tied`` says the fit ``previous`` came from ended with
+        H/L tied to S/L (``Stage.tie_axial_ratios``), so the H/L it hands over is
+        that fit's S/L and declares no slit height.
 
         ``hold_source`` and ``hold_vars`` are where a cold fit's held paths
         read their values (:func:`_keep_held_values`); ``None`` leaves each
@@ -2607,9 +2665,16 @@ class SequentialRefinement:
             ref = Refinement(structure, instrument, backend=self._backend,
                              solver=self._solver,
                              history=self._history_spec(label + history_suffix))
+        # A tie never crosses a pattern, and this pattern's own stage makes it
+        # again.  Told apart from a height the caller declares, which
+        # ``prepare`` may just have done, by where the value came from (WP-2012)
+        if previous is not None and previous_axial_tied:
+            carried = previous[1].geometry.axial_hl.value
+            if instrument.geometry.axial_hl.value == carried:
+                ref._carried_axial_hl = carried
         # A rung is a bet the ladder may discard, and a verify refit is read
-        # for one value: neither pays the moment angles' profile interval,
-        # 20-32 refits an angle.  The chain attaches it once, to the attempt
+        # for one value: neither pays a moment modulus's profile
+        # interval, 22-36 refits each.  The chain attaches it once, to the attempt
         # it keeps (WP-2003, X10).
         ref._auto_intervals = False
         # The wavelength is a property of the beamline, declared once for the
@@ -3658,7 +3723,7 @@ def _moment_diagnostics(series: SeriesResult) -> list[Diagnostic]:
     Empty for every series whose entries carry no moment row — which is every
     non-magnetic one, and is absence for cause rather than "no moment found".
     """
-    from .report.schemas import MOMENT_SUPPORT_SIGMA
+    from .report.schemas import COSITED_SUPPORT_DELTA_CHI2, MOMENT_SUPPORT_SIGMA
 
     out: list[Diagnostic] = []
     for site in series.magnetic_sites():
@@ -3686,16 +3751,26 @@ def _moment_diagnostics(series: SeriesResult) -> list[Diagnostic]:
         # moment, so a series of them alone writes no hold.  A floored
         # successor needs an unsupported predecessor, so it implies one.
         if n_held:
+            # a mixed-occupancy position's verdict is its zero-moment refit's,
+            # not the esd ratio's (#1692), so the sentence names that test
+            cosited = any(row is not None and row.cosited_with
+                          for row in (e.moment(site) for e in series.entries))
             message = (
                 f"{name}: the moment is unsupported on {n_held} of {n} pattern(s) "
-                f"({100.0 * n_held / n:.0f}% of the series), with |m| at or "
-                f"below {MOMENT_SUPPORT_SIGMA:g}× its own esd.")
+                f"({100.0 * n_held / n:.0f}% of the series), with "
+                + (f"the moment per position at its floor, or chi2 raised by no "
+                   f"more than {COSITED_SUPPORT_DELTA_CHI2:g} × chi2_red × f^2 "
+                   f"when it is held at zero."
+                   if cosited else
+                   f"|m| at or below {MOMENT_SUPPORT_SIGMA:g}× its own esd."))
             by_plan = [lab for lab in blind if lab in unfreed]
             no_esd = [lab for lab in blind if lab not in unfreed]
             for labels, why in (
                     (by_plan, "because the plan frees no moment, so the "
                               "modulus is held at its start there"),
-                    (no_esd, "because the modulus has no esd there")):
+                    (no_esd, "because the position's zero-moment refit gave "
+                             "no verdict there" if cosited else
+                             "because the modulus has no esd there")):
                 if labels:
                     message += (
                         f" {len(labels)} more pattern(s) give no verdict at "

@@ -199,6 +199,18 @@ which Yue decided on 2026-11-29.
 
 ### Inherited
 
+- **2026-12-24, from a trial with fresh agents: a bound hit in one pattern is cut from the series
+  printout.** On `main` at `652a88196`, a four-pattern copper series with `cell.a.max = 3.6215` hits
+  the limit in the last pattern, and Rwp goes from 0.130 to 0.418 there. The printout says
+  `diagnostics: none`, then `converged` for that pattern. The tally line shows three codes and an
+  ellipsis: `CAPILLARY_OFFSET_UNAVAILABLE` and `DISPERSION_NEGLECTED`, both `info`, and
+  `PATTERN_UNDERSAMPLED`, each 4 of 4. `BOUND_HIT`, a warning in 1 of 4, is behind the ellipsis.
+  `sequential._code_counts` sorts by count and then by name, and `SeriesResult` prints the first
+  three. Sorting by level first would show it, and `SeriesCodeCount.level` holds what that needs.
+  The ruling of 2026-10-23 (`docs/rulings.md`) says the default view prints by level. The second
+  half is the words: `diagnostics: none` counts the series' own findings, and reads as none in any
+  pattern. Both change what a reader receives, so they take a `tests.reader_output` diff.
+
 - **2026-12-09, from WP-2017's task 5 (PR #1577's review): tell a blank frame with structure
   from a phase whose peaks missed.** WP-2086 holds the instrument on a frame where every phase
   reads unseen only when the residual is noise, Durbin-Watson d ≥ Q (Hill & Flack 1987, the

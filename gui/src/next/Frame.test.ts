@@ -27,6 +27,7 @@ const applyAction = vi.fn(async (kind: string, _paths?: string[]) => ({
 vi.mock("../api", () => ({
   ApiError: class extends Error { code = ""; },
   api: {
+    agentView: () => {},
     settings: async () => ({ ui: settingsUi }),
     patchSettings: (ui: any) => patchSettings(ui),
     patchProject: (patch: any) => patchProject(patch),
@@ -627,6 +628,11 @@ describe("the File menu's exports", () => {
     fit = { statistics: { rwp: 0.1 }, fitted: true, redrawn: true };
     const cif = await exportItem("Refined structure (CIF)…");
     expect(cif.title).toMatch(/^The history keeps no covariance/);
+  });
+
+  it("offers the CIF where the step's covariance can be computed again (WP-1990)", async () => {
+    fit = { statistics: { rwp: 0.1 }, fitted: true, redrawn: true, covariance: true };
+    expect((await exportItem("Refined structure (CIF)…")).disabled).toBe(false);
   });
 
   it("keeps the reflections open where the fit was drawn again (WP-2406)", async () => {

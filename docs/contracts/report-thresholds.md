@@ -373,6 +373,132 @@ charge it in place of ``n_added``, so they move by ln N per held column.
 whose restricted fit held a column the fuller one never freed.  No threshold moved,
 and no number moved where neither fit held a column.
 
+1.24 → 1.25 (WP-2018, the maintainer's ruling of 2026-11-16): ``RIGID_BODY_MISFIT`` is removed with its two thresholds,
+``MISFIT_ALPHA`` (1e-3) and ``MISFIT_BIC`` (10), the ``alpha`` and
+``bic_threshold`` keywords that set them, and ``BodyMisfitRow.fires``.
+Every number its message gave is on ``BodyMisfitRow``.  ``f_statistic`` and
+``p_value`` are ``None`` where the test has no degree of freedom, and were
+0 and 1.  ``delta_bic`` on ``BodyMisfitRow``, ``FreedComparison`` (with
+``delta_bic_raw_n``) and ``DistortionBlockTest``, and the function
+``rietx.report.delta_bic``, are ``None`` where either χ² is not positive, and
+were 0.  No other number moved.
+
+1.25 → 1.26 (WP-2004): a scan's summary has no sentence on misfit between the
+peak regions.  It spoke when ``OFF_REGION_CHI2_RED_HIGH`` and
+``OFF_REGION_DW_LOW`` both passed; its four numbers are the ``off_region_*``
+fields of ``BackgroundEvidence``, and ``increase_background_flexibility``
+carries them as before.  A time-of-flight bank's summary is unchanged.  No
+threshold moved.
+
+1.26 → 1.27 (WP-2004, #2456, the maintainer's ruling of 2026-12-23):
+``reindex_or_recheck_cell`` and ``increase_background_flexibility`` are
+suggested by no emitter.  Both stay in ``ActionKind`` as ``alternatives``:
+the first of ``add_impurity_phase``, the second of ``refine_biso``.
+``add_impurity_phase`` no longer takes the second as an alternative, nor a
+clause about the background, when ``OFF_REGION_*`` pass.
+``BACKGROUND_INCREASE_CAP`` is removed.  ``REINDEX_MIN_FAR_*`` are read by
+``abstained_kind`` alone and ``OFF_REGION_*`` by a time-of-flight bank's
+summary alone.  No threshold moved.
+
+1.27 → 1.28 (WP-2005, the generality audit's rulings of 2026-11-22):
+``AIR_SCATTER_UNDECLARED``, ``HARMONIC_FRACTION``, ``HARMONIC_ABSENT``,
+``RESTRAINT_TENSION``, ``ABSORPTION_THICKNESS_MATTERS`` and
+``ABSORPTION_PLATE_THICKNESS`` are removed with their thresholds
+(``AIR_SCATTER_UNDECLARED_FRACTION``, ``_SCORE``, ``HARMONIC_ABSENT_FRAC``,
+``HARMONIC_IMPLAUSIBLE_FRAC``, ``RESTRAINT_TENSION_SIGMA``,
+``FLAT_PLATE_BIAS_MIN`` and an inline 0.7): each fired on a threshold of
+rietx's own, and the number it restated is on the result.
+``BISO_UNUSUALLY_LARGE`` and ``EXTRA_PEAK_ON_REFLECTION`` are ``info``.
+``DISPERSION_NEGLECTED`` is one ``info`` record with no threshold
+(``DISPERSION_NEGLECT_FRAC`` and ``_SEVERE`` removed), and
+``LEBAIL_ALTERNATION_STOPPED`` is ``info`` for every stop reason.  No
+fitted number moved.
+
+1.28 → 1.29 (WP-2004, the maintainer's ruling of 2026-12-23): twelve limits
+that chose when the report printed a verdict sentence are removed with the
+sentences.  The numbers they read stay.  ``ExchangeFinding.exchangeable``,
+``Statistics.identifiability_clause`` and the summary's exchange sentence go
+with ``EXCHANGEABLE_MIN_R2``, ``EXCHANGE_PARTNER_MIN_SIGNIFICANCE`` and
+``RIVAL_DECISIVE_MIN_CHI2_RATIO``; ``r2``, ``partner_significance`` and
+``RivalComparison.chi2_ratio`` stay.  The summary no longer quotes the Le Bail
+gap (``LEBAIL_GAP_NOTABLE``) or names un-modelled contents (``CONTENTS_*``);
+``FitReport.lebail_gap`` and the per-region intensity coefficients stay.
+``abstained_kind`` has two values, ``immature`` and ``unreadable``: a layer
+that read ``resolution_limited`` (``RESOLUTION_LIMITED_*``,
+``REINDEX_MIN_FAR_*``) now reads ``unreadable``, and
+``RegionAttribution.gate_failures`` says which check failed.
+``collect_better_data`` leaves ``ActionKind`` with ``COLLECT_DATA_CONFIDENCE``.
+A stored result that carries ``identifiability_clause`` opens without it.  The
+diagnostic ``HIGH_CORRELATION`` is raised at ``info`` and suggests nothing.  No
+gate moved.
+
+1.29 → 1.30 (WP-2005, the generality audit's rulings of 2026-11-22):
+``DATA_SUPPORT_LOW``, ``NEUTRON_RESONANT_ABSORBER`` and
+``ROUGHNESS_OUTSIDE_REGIME`` are each split by level, the other halves being
+``DATA_SUPPORT_BELOW_PREFERRED``, ``NEUTRON_STRONG_ABSORBER`` and
+``ROUGHNESS_PAST_TURNOVER``.  No line moved.  ``ROUGHNESS_UNCONSTRAINED`` loses
+``ROUGHNESS_MIN_DEPRESSION`` and fires only on a correction that ended exactly
+off.  Six codes are removed with their thresholds, each of which was rietx's
+own, and the numbers they compared are on the result:
+``SIZE_UNUSUALLY_SMALL`` (``SIZE_FLAG_SIZE_A``) and ``STRAIN_UNUSUALLY_LARGE``
+(``STRAIN_FLAG_WIDTH``), whose size and strain are ``MicrostructureTerm.value``
+on ``RefinementResult.microstructure``; ``LOW_ANGLE_UNMODELLED``
+(``LOW_ANGLE_UNMODELLED_RATIO`` and ``LOW_ANGLE_MIN_CHANNELS``), whose ratio is
+``RefinementResult.low_angle_residual.chi2_ratio``; ``FROZEN_COMPILE_STALE``;
+``BACKGROUND_ABSORPTION`` (``BACKGROUND_ABSORPTION_GUARD``, 0.25); and
+``ROUGHNESS_ABSORPTION`` (``ROUGHNESS_ABSORPTION_GUARD``, 0.9), whose number is
+the new ``Identifiability.roughness_absorption``.  With
+``BACKGROUND_ABSORPTION`` go the summary's sentence on a background that can
+reproduce a structural parameter and the suggestion
+``decrease_background_flexibility``, which leaves ``ActionKind``.
+``Identifiability.background_absorption`` and
+``BackgroundEvidence.worst_absorption`` keep every number.  A stored report
+that names the kind, or ``collect_better_data``, opens without that
+suggestion.  No fitted number moved.
+
+1.30 → 1.31 (WP-2004): the strain arm's reading is a fit's minimum.
+``StrainAnalysis.r2`` is now one fall in χ² over another: what the
+Laue-allowed Stephens patterns gain over one isotropic strain, over what a
+width of its own for every d-spacing gains.  It was the R² of a fit to widths
+that four Gauss-Newton steps had extracted, and on CPD brucite ``detected``
+changed with the number of steps.  ``StrainAnalysis.settled`` is new: False
+where a width fit ran out of steps, and ``detected`` is then False.
+``STRAIN_MIN_*`` did not move.  On the eight standards of ``rietx compare`` as
+fitted, brucite's ``detected`` goes from True to False and the other eight
+phases stay False.  The texture arm ranks its axes on the pattern's χ².
+``TextureAnalysis.candidates`` (``TextureCandidate``) is new and replaces
+``runner_up_axis`` and ``runner_up_r2``, and a stored report that carries the
+two opens without them.  ``best_axis`` and
+``march_coefficient`` are ``None`` unless the next axis trails by
+``TEXTURE_DELTA_BIC``, where 0.4 filled them always.  ``detected`` also asks
+that lead over no texture, and ``n_reflections_used`` counts coincident
+reflections once.  ``TEXTURE_AXIS_AMBIGUITY`` is removed, and so is
+``TEXTURE_MIN_R2`` (0.5), which decided nothing once the evidence was asked
+for; the other ``TEXTURE_MIN_*`` did not move.  On the same eight standards
+``detected`` goes from True to False on brucite and nowhere else.
+
+1.31 → 1.32 (WP-2004): a strain ratio is quoted only between widths the data
+see.  Each fitted width now has an esd, from the Stephens fit's own
+covariance.  A width under 3 of its esds from zero (``STRAIN_WIDTH_SIGMA``,
+new, equal to ``PHASE_SUPPORT_SIGMA``) is not named, so ``StrainAnalysis.narrowest_hkl`` and
+``anisotropy`` are ``None`` where the narrowest is, and ``broadest_hkl`` too
+where the broadest is.  ``narrowest_over_esd`` is new, the number the 3 is
+compared with.  Where the narrowest width alone is not seen, ``detected``
+holds the broadest over the upper end of the narrowest's 3 esds to
+``STRAIN_MIN_ANISOTROPY``.  A width of exactly zero is the same case: it named
+nothing before and ``detected`` was False.  No ``STRAIN_MIN_*`` moved.  On the
+eight standards of ``rietx compare`` no ``detected`` changes, and corundum's
+ratio, 1.73, is no longer quoted.
+
+1.32 → 1.33 (PR #2327, Part of #724): two ``MomentEvidence`` rows that both
+lack an esd are a powder-degenerate pair when the fit's covariance determines
+their quadrature sum, whatever their correlation.  They were one only at
+|ρ| ≥ ``MOMENT_PAIR_RHO_MIN``.  Such a pair now fills ``paired_with``,
+``paired_magnitude`` and ``paired_magnitude_esd``.  The pair's ``note`` and the
+``MOMENT_PAIR_DEGENERATE`` message also say what each modulus would be if the
+two were equal.  The bump also carries WP-2230's fold of a pair without esds
+above that bar, which no version recorded.  No threshold moved.
+
 1.14 → 1.15 (WP-2081, the maintainer's ruling of 2026-11-16): 1.9's
 ``SEQUENTIAL_WIDTH_GROWTH`` is removed with its three thresholds, so a
 series raises no finding about a width that grew.  The width trajectory

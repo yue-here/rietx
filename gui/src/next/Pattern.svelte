@@ -738,7 +738,8 @@
   $effect(() => {
     void painted;
     const x = zoomed ? chart?.fig.panes.main.scales.x : null;
-    const range: [number, number] | null = x ? [x.min, x.max] : null;
+    // a chart just built has no ends until it draws
+    const range: [number, number] | null = x && x.min != null && x.max != null ? [x.min, x.max] : null;
     untrack(() => onview(range));
   });
   onDestroy(() => onview(null));

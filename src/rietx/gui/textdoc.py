@@ -76,6 +76,7 @@ rendered afresh each time.
 from __future__ import annotations
 
 import hashlib
+import re
 from dataclasses import dataclass, field
 from fnmatch import fnmatch
 from typing import Any, get_args
@@ -83,6 +84,7 @@ from typing import Any, get_args
 from pydantic import BaseModel, ValidationError
 
 from .._about import TEXTDOC_MAGIC
+from .._nearmiss import check_choice, did_you_mean
 from ..schemas.common import Mode, Parameter, legacy_transform_bounds
 from ..schemas.indexing import PeakFlag
 from ..schemas.migrate import migrate_document_text
@@ -94,7 +96,8 @@ from ..schemas.plan import (
     check_shift_over_esd_tol,
 )
 from ..schemas.project import ProjectDoc, check_interval
-from ..strategy.staged import PLAN_PRESETS, resolve_plan
+from ..schemas.structure import Phase
+from ..strategy.staged import PLAN_PRESETS, STORED_PRESET_NAMES, resolve_plan
 from . import method as method_mod
 
 #: The ``<magic> N`` header, where the magic is :data:`.._about.TEXTDOC_MAGIC`
@@ -140,6 +143,9 @@ STAGE_KEYS = tuple(k for k in StageSpec.model_fields
 STAGE_FIX_WORD = "fix"
 #: The subset that must come back as ``int``.
 STAGE_INT_KEYS = ("max_iter", "lebail_cycles")
+#: The keys that take a word rather than a number, and the words (WP-2012).
+#: Rendered only away from the default, so ``False`` needs no spelling.
+STAGE_WORD_KEYS = {"tie_axial_ratios": ("auto",)}
 
 #: Blocks whose *name* is reserved so a later WP can fill them in without a
 #: format bump.  Recognised by the parser and refused with the owner, which is
@@ -172,6 +178,12 @@ _KEYWORDS = (TEXTDOC_MAGIC, "project", "pattern", "mode", "limits", "excluded", 
              "phase",
              "instrument",
              "peaks", *RESERVED_BLOCKS)
+
+#: How many words follow a keyword, where that number is fixed and the
+#: keyword's own check reads only so far.  A word past it was dropped without
+#: one (WP-2421).
+_WORDS_TAKEN = {TEXTDOC_MAGIC: 1, "mode": 1, "plan": 1, "guard": 1, "tolerance": 1,
+                "peaks": 1, "instrument": 0}
 
 _FLAG_WORDS = ("locked", "mode-fixed", "held")
 _PAIR_WORDS = ("min", "max", "esd")
@@ -604,6 +616,10 @@ def _phase_comment(phase) -> str:
     facts = phase_facts(phase, 0)
     if "error" in facts:
         return f"{phase.space_group}: unresolvable symbol"
+    if facts.get("setting_error"):
+        # a list no tabulated setting names (#1688): the facts it gives alone
+        return (f"{phase.space_group}: {facts['n_operations']} operations, "
+                f"{facts['crystal_system']}, no tabulated setting")
     if facts["n_operations"] is not None:
         # an operation list has no number of its own: the one quoted is its
         # closest type's, and the line says so rather than naming it
@@ -668,14 +684,36 @@ def _quoted(text: str) -> str | None:
     return None
 
 
-def _phase_header(text: str) -> tuple[str | None, str | None]:
-    """The quoted name and the ``intensities`` word of what follows the index."""
+def _hinted(message: str, word: str, words) -> str:
+    """``message``, with the one of ``words`` that ``word`` is close to."""
+    hint = did_you_mean(word, words, n=1)
+    return f"{message}; {hint}" if hint else message
+
+
+def _refusal(argument: str, value: str, choices) -> str:
+    """A call's own refusal of a choice, or ``""`` (:func:`check_choice`)."""
+    try:
+        check_choice(argument, value, choices)
+    except ValueError as exc:
+        return str(exc)
+    return ""
+
+
+def _phase_header(text: str) -> tuple[str | None, str | None, str]:
+    """The quoted name, the ``intensities`` word and the first word that is
+    neither, of what follows the index."""
     head, word, tail = text.rpartition(f" {INTENSITIES_WORD} ")
     # inside the quotes it is part of the name
     if word and '"' not in tail and head.count('"') != 1:
         # one word: a name with an odd quote in it keeps the line's comment
-        return _quoted(head), tail.partition("#")[0].strip()
-    return _quoted(text), None
+        text, method = head, tail.partition("#")[0].strip()
+    else:
+        method = None
+    name, spare = _quoted(text), ""
+    if name is None and text.count('"') % 2 == 0:
+        # an odd quote is part of a name, and keeps the line's comment with it
+        spare = " ".join(re.sub(r'^\s*"[^"]*"', "", text).split()[:1])
+    return name, method, spare
 
 
 def _number(token: str) -> float | None:
@@ -695,6 +733,7 @@ def parse(text: str) -> ParsedDocument:
     prefix: str | None = None
     phase_index: int | None = None
     in_peaks = False
+    skipping = False   # below a header that did not read: one cause, one message
 
     def fail(n: int, message: str, raw: str, where: str = "") -> None:
         doc.errors.append(TextError(line=n, message=message, where=where,
@@ -710,6 +749,8 @@ def parse(text: str) -> ParsedDocument:
                 if row is not None:
                     doc.peak_rows.append(row)
                 continue
+            if skipping:
+                continue
             if prefix is None:
                 fail(n, "indented parameter line before any 'phase' or "
                         "'instrument' block", raw)
@@ -722,7 +763,11 @@ def parse(text: str) -> ParsedDocument:
         tokens = body.split()
         keyword = tokens[0]
         rest = tokens[1:]
-        in_peaks = False
+        in_peaks = skipping = False
+        spare = rest[_WORDS_TAKEN.get(keyword, len(rest)):]
+        if spare:
+            takes = "one word" if _WORDS_TAKEN[keyword] else "nothing after it"
+            fail(n, f"{keyword} takes {takes}; {spare[0]!r} is left over", raw, keyword)
         if keyword in RESERVED_BLOCKS:
             fail(n, f"the {keyword!r} block is reserved for "
                     f"{RESERVED_BLOCKS[keyword]}; this build does not read it yet",
@@ -740,8 +785,10 @@ def parse(text: str) -> ParsedDocument:
                         "are the content)", raw, "peaks")
             continue
         if keyword not in _KEYWORDS:
-            fail(n, f"unknown keyword {keyword!r}; expected one of "
-                    f"{', '.join(sorted(_KEYWORDS))}", raw, keyword)
+            fail(n, _hinted(f"unknown keyword {keyword!r}; expected one of "
+                            f"{', '.join(sorted(_KEYWORDS))}", keyword, _KEYWORDS),
+                 raw, keyword)
+            prefix, skipping = None, True
             continue
         doc.lines.setdefault(keyword, n)
 
@@ -761,7 +808,7 @@ def parse(text: str) -> ParsedDocument:
             doc.mode = rest[0] if rest else ""
         elif keyword == "limits":
             doc.has_limits = True
-            if rest[:1] == ["none"]:
+            if rest == ["none"]:
                 doc.limits = None
             elif len(rest) == 2 and None not in (_number(rest[0]), _number(rest[1])):
                 # ordering is the document schema's rule, quoted with a line
@@ -776,7 +823,7 @@ def parse(text: str) -> ParsedDocument:
                 fail(n, "limits takes two numbers or 'none'", raw, "limits")
         elif keyword == "excluded":
             doc.has_excluded = True
-            if rest[:1] == ["none"]:
+            if rest == ["none"]:
                 doc.excluded = []
             elif len(rest) % 2 or any(_number(t) is None for t in rest):
                 fail(n, "excluded takes pairs of numbers (lo hi  lo hi …) "
@@ -876,10 +923,15 @@ def parse(text: str) -> ParsedDocument:
             if not rest or _number(rest[0]) is None:
                 fail(n, "phase takes an index, then an optional quoted name",
                      raw, "phase")
-                prefix = None
+                prefix, skipping = None, True
                 continue
             phase_index = int(float(rest[0]))
-            name, method = _phase_header(body.partition(rest[0])[2])
+            name, method, spare = _phase_header(body.partition(rest[0])[2])
+            if spare:
+                message = (f"phase takes an index, a double-quoted name and "
+                           f"'{INTENSITIES_WORD} <method>'; cannot read {spare!r}")
+                fail(n, message if spare == INTENSITIES_WORD else
+                     _hinted(message, spare, [INTENSITIES_WORD]), raw, "phase")
             doc.phases[phase_index] = (n, name)
             if method is not None:
                 doc.intensities[phase_index] = method
@@ -921,8 +973,9 @@ def _parse_row(n: int, body: str, prefix: str, raw: str, fail) -> Row | None:
         elif word in _LEGACY_TRANSFORM_WORDS:
             legacy.append(word)
         else:
-            fail(n, f"unknown annotation {word!r} on {local!r}; expected "
-                    f"{', '.join((*_PAIR_WORDS, '=', *_FLAG_WORDS))}", raw, local)
+            fail(n, _hinted(f"unknown annotation {word!r} on {local!r}; expected "
+                            f"{', '.join((*_PAIR_WORDS, '=', *_FLAG_WORDS))}",
+                            word, (*_PAIR_WORDS, *_FLAG_WORDS)), raw, local)
             return None
     for word in legacy:
         lo, hi = legacy_transform_bounds(word, annotations.get("min", float("-inf")),
@@ -962,7 +1015,8 @@ def _parse_stage(n: int, rest: list[str], raw: str, fail) -> StageSpec | None:
         return None
     name, rest = rest[0], rest[1:]
     if rest[:1] != ["free"]:
-        fail(n, f"stage {name!r} needs 'free <glob>[, <glob>…]'", raw, name)
+        fail(n, _hinted(f"stage {name!r} needs 'free <glob>[, <glob>…]'",
+                        rest[0] if rest else "", ["free"]), raw, name)
         return None
     rest = rest[1:]
     keys = STAGE_KEYS
@@ -984,9 +1038,19 @@ def _parse_stage(n: int, rest: list[str], raw: str, fail) -> StageSpec | None:
                 fail(n, f"stage {name!r}: 'fix' takes '<glob>[, <glob>…]'", raw, name)
                 return None
             continue
+        if key in STAGE_WORD_KEYS:
+            words = STAGE_WORD_KEYS[key]
+            if not tail or tail[0] not in words:
+                fail(n, f"stage {name!r}: {key!r} takes "
+                        f"{' or '.join(map(repr, words))}"
+                        + (f" but found {tail[0]!r}" if tail else ""), raw, name)
+                return None
+            fields[key] = tail.pop(0)
+            continue
         if key not in keys or not tail or _number(tail[0]) is None:
-            fail(n, f"stage {name!r}: expected '<{'|'.join(keys)}> <number>' "
-                    f"but found {key!r}", raw, name)
+            message = (f"stage {name!r}: expected '<{'|'.join(keys)}> <number>' "
+                       f"but found {key!r}")
+            fail(n, message if key in keys else _hinted(message, key, stops), raw, name)
             return None
         fields[key] = float(tail.pop(0))
     if not globs and not fixes:
@@ -1033,10 +1097,8 @@ def changes(parsed: ParsedDocument, project) -> tuple[Delta, list[TextError]]:
              "project, not an edit", "pattern")
 
     if parsed.mode is not None and parsed.mode != doc.mode:
-        if parsed.mode not in get_args(Mode):
-            fail(_line_of(parsed, "mode"),
-                 f"unknown mode {parsed.mode!r}; expected one of "
-                 f"{', '.join(get_args(Mode))}", "mode")
+        if unknown := _refusal("mode", parsed.mode, get_args(Mode)):
+            fail(_line_of(parsed, "mode"), unknown, "mode")
         elif refused := method_mod.conflict(project.refinement.structure,
                                             parsed.mode):
             fail(_line_of(parsed, "mode"), refused, "mode")
@@ -1069,7 +1131,10 @@ def changes(parsed: ParsedDocument, project) -> tuple[Delta, list[TextError]]:
                        "a phase is a model edit (PATCH /api/structure)",
                  f"phases.{index}.name")
         typed = parsed.intensities.get(index)
-        if 0 <= index < len(phases) and typed not in (None, phases[index].intensities):
+        methods = get_args(Phase.model_fields[INTENSITIES_WORD].annotation)
+        if typed is not None and (unknown := _refusal(INTENSITIES_WORD, typed, methods)):
+            fail(line, unknown, f"phases.{index}.{INTENSITIES_WORD}")
+        elif 0 <= index < len(phases) and typed not in (None, phases[index].intensities):
             fail(line, f"phase {index} has {INTENSITIES_WORD} "
                        f"{phases[index].intensities!r}; switching a phase between "
                        "Rietveld and Pawley is a model edit "
@@ -1107,13 +1172,14 @@ def _plan_changes(parsed: ParsedDocument, doc: ProjectDoc, delta: Delta,
     """
     current = _plan_of(doc, geometry, mode)
     current_name = current.preset_name(mode, geometry)
-    named = parsed.plan_name
+    # a document from before a preset's rename still opens
+    named = STORED_PRESET_NAMES.get(parsed.plan_name, parsed.plan_name)
     name_changed = named is not None and named not in (
         current_name, "custom")
     if named and named not in PLAN_PRESETS and named != "custom":
-        fail(_plan_line(parsed), f"unknown plan preset {named!r}; available: "
-                                 f"{', '.join(sorted(PLAN_PRESETS))}", "plan")
+        fail(_plan_line(parsed), _refusal("plan preset", named, PLAN_PRESETS), "plan")
         return
+    _stage_words(parsed, current, fail)
 
     spec: PlanSpec | None = None
     if parsed.stages:
@@ -1148,6 +1214,25 @@ def _plan_changes(parsed: ParsedDocument, doc: ProjectDoc, delta: Delta,
         delta.plan = {"preset": named}
     elif stages_changed:
         delta.plan = {"plan": spec.model_dump(mode="json")}
+
+
+def _stage_words(parsed: ParsedDocument, current: PlanSpec, fail) -> None:
+    """Refuse a word on a stage line that is neither a path nor a key (WP-2421).
+
+    Everything between ``free`` and the first key is read as globs, so a
+    misspelt key and its value (``tie_axial auto``) became two more, and the
+    stage ran without them.  Every parameter path holds a ``.``, so a word with
+    none and no wildcard names nothing.  One the project's plan already holds
+    is no edit, and passes.
+    """
+    held = {g for st in current.stages for g in (*st.turn_on, *st.turn_off)}
+    for line, stage in zip(parsed.stage_lines, parsed.stages, strict=True):
+        for word in (*stage.turn_on, *stage.turn_off):
+            if word not in held and not any(ch in word for ch in ".*?["):
+                fail(line, _hinted(f"stage {stage.name!r}: {word!r} is no parameter path "
+                                   f"and no key of a stage", word,
+                                   (*STAGE_KEYS, STAGE_FIX_WORD)), stage.name)
+                break
 
 
 def _plan_line(parsed: ParsedDocument) -> int:
@@ -1204,7 +1289,8 @@ def _row_changes(parsed: ParsedDocument, rows: dict, models: dict, delta: Delta,
             continue
         live = rows.get(row.path)
         if live is None:
-            fail(row.line, f"unknown parameter {row.path!r}", row.path, row.text)
+            fail(row.line, _hinted(f"unknown parameter {row.path!r}", row.path, rows),
+                 row.path, row.text)
             continue
         memo: list[dict[str, float]] = []
 
@@ -1260,7 +1346,8 @@ def _glob_row(row: Row, rows: dict, delta: Delta, fail) -> None:
         return
     matched = [path for path in rows if fnmatch(path, row.path)]
     if not matched:
-        fail(row.line, f"no parameter matches {row.path!r}", row.path, row.text)
+        fail(row.line, _hinted(f"no parameter matches {row.path!r}", row.path, rows),
+             row.path, row.text)
         return
     eligible = [path for path in matched if rows[path].refinable]
     if row.vary and not eligible:
@@ -1324,8 +1411,9 @@ def _peak_changes(parsed: ParsedDocument, project, delta: Delta, fail) -> None:
                                "2theta and flags apply", "peaks", row.text)
         unknown = [f for f in row.flags if f not in _PEAK_FLAG_WORDS]
         if unknown:
-            fail(row.line, f"unknown flag(s) {unknown} on peak {row.index}; "
-                           f"expected {', '.join(_PEAK_FLAG_WORDS)}",
+            fail(row.line, _hinted(f"unknown flag(s) {unknown} on peak {row.index}; "
+                                   f"expected {', '.join(_PEAK_FLAG_WORDS)}",
+                                   unknown[0], _PEAK_FLAG_WORDS),
                  "peaks", row.text)
             continue
         if row.two_theta != float(f"{peak.two_theta:.6f}"):

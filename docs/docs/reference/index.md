@@ -11,7 +11,7 @@ Most of them are built from the code that owns their facts, so they match the ve
 - [Background models](background.md) gives the fields of the four background models: a Chebyshev polynomial, a P-spline, a measured curve plus a polynomial, and a manual background through points you place.
 - [Pattern files](pattern-files.md) gives the formats `read_pattern` opens, where each takes its esds, and what each reader repairs, reports or refuses, time-of-flight banks included.
 - [Structure files](structure-files.md) gives what a CIF and a magnetic CIF read and write.
-- [Instrument files](instrument-files.md) gives the instrument profile, the GSAS-I `.prm` and `.iparm` and the GSAS-II `.instprm`, with what each reader converts and refuses.
+- [Instrument files](instrument-files.md) gives the instrument profile, the GSAS-I `.prm` and `.iparm`, the GSAS-II `.instprm` and a TOPAS `TCHZ_Peak_Type` profile, with what each reader converts and refuses.
 - [Refinement files from other programs](foreign-files.md) gives what `read_project_model` reads from a GSAS-II, GSAS, TOPAS or FullProf refinement, how it recognises each format, and which TOPAS constructs it carries.
 - [Files written for other programs](foreign-writers.md) gives what the TOPAS, FullProf, GSAS and GSAS-II writers put in a file, and what each refuses.
 - [Magnetic phases in TOPAS and FullProf files](foreign-magnetic.md) gives how a magnetic phase crosses to and from a TOPAS `.inp` and a FullProf `.pcr`.
@@ -30,6 +30,7 @@ Most of them are built from the code that owns their facts, so they match the ve
 - [The indexing search and its result](indexing.md) gives what `index_pattern` takes and refuses, its engines, presets and search settings, and the fields of an `IndexingResult` and each `CellCandidate`, with the confidence gate and its caveats.
 - [Indexing evidence and the route to a phase](indexing-evidence.md) gives the evidence view of an indexing result, the figures drawn from it, and how a candidate cell becomes a phase to refine.
 - [The extinction symbol](extinction.md) gives `determine_extinction_symbol`: what it takes and refuses, the ranked extinction classes it returns with their space groups, when it answers, and the prior that declares what the chemistry rules out.
+- [Fourier maps](fourier-maps.md) gives `fourier_maps`: the observed and difference maps of a converged Rietveld fit, what the call refuses, and the fields of the maps and of each peak.
 - [Sequential refinement](series.md) gives `refine_sequential` and `SequentialRefinement`: the arguments of a series, what crosses from one pattern to the next, the `SeriesResult` with its trajectories, the series diagnostics and the restart ladder.
 - [Joint refinement](joint.md) gives `refine_joint` and `JointRefinement`: which parameters the patterns share, two radiations and a refinable wavelength, the per-pattern result, and a report per pattern.
 - [Parametric refinement](parametric.md) gives `CoordinateTable` and `ParametricEquation`, what a declaration refuses, the coefficients a fit reports, the test of the declared form and the equation at any coordinate.
@@ -92,6 +93,7 @@ peaks
 indexing
 indexing-evidence
 extinction
+fourier-maps
 series
 series-ladder
 joint

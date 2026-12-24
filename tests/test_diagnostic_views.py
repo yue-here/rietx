@@ -23,16 +23,6 @@ from rietx.schemas.common import Diagnostic
 OUT = Path(__file__).parent / "output" / "wp1133"
 
 
-def _low_angle():
-    from tests import test_low_angle_region as t
-    return t._fit_plain_chebyshev(t._lab6_air_scatter_pattern(lo=4.0))
-
-
-def _air_scatter():
-    from tests import test_air_scatter_undeclared as t
-    return t._fit(t._pattern(600.0, step=0.01))[1]
-
-
 def _far_from_data():
     from tests import test_fit_usable as t
     return t._nac(seeded=False, n_stages=3)
@@ -40,8 +30,6 @@ def _far_from_data():
 
 #: A fit that fires each code with a view, from that code's own test file.
 CASES = {
-    "AIR_SCATTER_UNDECLARED": _air_scatter,
-    "LOW_ANGLE_UNMODELLED": _low_angle,
     "MODEL_FAR_FROM_DATA": _far_from_data,
 }
 
@@ -80,14 +68,14 @@ def test_the_named_panel_is_drawn_on_a_fit_that_fires_the_code(code):
 
 
 def test_the_view_is_looked_up_and_never_stored():
-    d = Diagnostic(level="warning", code="LOW_ANGLE_UNMODELLED", message="m")
-    assert d.view == "plot_for_vlm.residual"
+    d = Diagnostic(level="warning", code="MODEL_FAR_FROM_DATA", message="m")
+    assert d.view == "plot_for_vlm.overview"
     assert "view" not in d.model_dump(mode="json")
     again = Diagnostic.model_validate_json(d.model_dump_json())
     assert again == d and again.view == d.view
 
 
-@pytest.mark.parametrize("code", ["HIGH_CORRELATION", "BACKGROUND_ABSORPTION",
+@pytest.mark.parametrize("code", ["HIGH_CORRELATION", "HUMP_TOO_NARROW",
                                   "A_CODE_NO_BUILD_RAISES"])
 def test_a_code_with_no_view_reads_none(code):
     assert Diagnostic(level="info", code=code, message="m").view is None
@@ -106,9 +94,9 @@ def test_the_notebook_form_names_the_view_and_the_text_form_does_not():
 
 def test_a_row_printed_short_names_the_view_in_the_notebook_form():
     """A warning prints short when no deliverable is given, so the short form
-    carries ``see:`` too, or two of the three codes would never show it."""
-    d = Diagnostic(level="warning", code="LOW_ANGLE_UNMODELLED", message="m")
-    short = "LOW_ANGLE_UNMODELLED: warning under every purpose"
+    carries ``see:`` too."""
+    d = Diagnostic(level="warning", code="MODEL_FAR_FROM_DATA", message="m")
+    short = "MODEL_FAR_FROM_DATA: warning under every purpose"
     assert short_lines(d, short) == [short]
     notebook = "\n".join(short_lines(d, short, notebook=True))
-    assert "  see: the Δ/σ panel of rietx.viz.plot_for_vlm" in notebook
+    assert "  see: the top panel of rietx.viz.plot_for_vlm" in notebook

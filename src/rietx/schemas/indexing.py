@@ -32,6 +32,7 @@ from typing import Annotated, Literal
 import numpy as np
 from pydantic import Field, field_validator, model_validator
 
+from .._nearmiss import check_choice
 from .common import Base, Diagnostic, Parameter, Provenance
 from .structure import Cell
 
@@ -1354,7 +1355,7 @@ class CellCandidate(Base):
     cell: tuple[float, float, float, float, float, float]
     #: the precision of the line positions, never the accuracy: a displaced
     #: specimen can move the cell by many esds.  Calibrate the instrument on a
-    #: standard with its certified cell held (``lab_calibrate``) before quoting
+    #: standard with its certified cell held (``instrument_calibrate``) before quoting
     cell_esd: tuple[float, float, float, float, float, float]
     system: str
     centring: str = "P"
@@ -1805,42 +1806,25 @@ class SearchSpecSpec(Base):
     @field_validator("systems")
     @classmethod
     def _known_systems(cls, v):
-        from ..indexing.engines import SYSTEM_ORDER
+        from ..indexing.engines import check_search_words
 
-        for name in v or ():
-            if name not in SYSTEM_ORDER:
-                raise ValueError(f"unknown crystal system {name!r}; "
-                                 f"available: {', '.join(SYSTEM_ORDER)}")
+        check_search_words(systems=v)
         return v
 
     @field_validator("centrings")
     @classmethod
     def _known_centrings(cls, v):
-        from ..indexing.engines import CENTRINGS, SYSTEM_ORDER
+        from ..indexing.engines import check_search_words
 
-        for system, letters in (v or {}).items():
-            if system not in SYSTEM_ORDER:
-                raise ValueError(f"unknown crystal system {system!r}; "
-                                 f"available: {', '.join(SYSTEM_ORDER)}")
-            allowed = CENTRINGS.get(system, ("P",))
-            if not letters:
-                raise ValueError(
-                    f"empty centring list for {system!r} — a system with no "
-                    "centrings would be silently skipped; omit the key to "
-                    "keep its full set, or drop the system from `systems`")
-            for c in letters:
-                if c not in allowed:
-                    raise ValueError(
-                        f"centring {c!r} is not admitted by {system} "
-                        f"(available: {', '.join(allowed)})")
+        check_search_words(centrings=v)
         return v
 
     @field_validator("shift_template")
     @classmethod
     def _known_template(cls, v):
-        if v is not None and v not in SHIFT_TEMPLATES:
-            raise ValueError(f"unknown shift template {v!r}; "
-                             f"available: {', '.join(SHIFT_TEMPLATES)}")
+        from ..indexing.engines import check_search_words
+
+        check_search_words(shift_template=v)
         return v
 
     @field_validator("preset")
@@ -1848,9 +1832,8 @@ class SearchSpecSpec(Base):
     def _known_preset(cls, v):
         from ..indexing.engines import SEARCH_PRESETS
 
-        if v is not None and v not in SEARCH_PRESETS:
-            raise ValueError(f"unknown search preset {v!r}; "
-                             f"available: {', '.join(SEARCH_PRESETS)}")
+        if v is not None:
+            check_choice("preset", v, SEARCH_PRESETS)
         return v
 
     def to_spec(self):
@@ -1918,9 +1901,7 @@ class IndexingControls(Base):
         from ..indexing.engines import engine_names
 
         for name in v or ():
-            if name not in engine_names():
-                raise ValueError(f"unknown indexing engine {name!r}; "
-                                 f"available: {', '.join(engine_names())}")
+            check_choice("engines", name, engine_names())
         return v
 
     @model_validator(mode="after")

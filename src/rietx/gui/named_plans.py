@@ -45,7 +45,7 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
-from ..schemas.common import Base
+from ..schemas.common import Base, complaint
 from ..schemas.plan import PlanSpec
 
 PLANS_FILE = "plans.json"
@@ -123,7 +123,7 @@ def read(state_dir: str | Path) -> NamedPlansDoc:
     except ValidationError as exc:
         raise NamedPlansRefused(
             f"the saved plans in {path} do not read in this version of rietx "
-            f"({exc.errors()[0]['msg']}). The file is left as it is") from None
+            f"({complaint(exc)}). The file is left as it is") from None
 
 
 def find(state_dir: str | Path, name: str) -> NamedPlan:

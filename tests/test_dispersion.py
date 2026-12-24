@@ -520,10 +520,9 @@ def test_the_out_of_band_refusal_names_the_way_out():
 
     Issue #661: an agent at 74 keV found the escape only in the
     ``Dispersion`` docstring.  The cost stated is the true one: out of band
-    no ``DISPERSION_NEGLECTED`` sizes the neglect (WP-1532 review), so the
-    message must not promise one.  The fit check below pins that silence
-    against a positive arm in band; when WP-1925 makes it speak, this test
-    fails and the message changes with it.
+    ``DISPERSION_NEGLECTED`` names the element and cannot size the neglect
+    (WP-1532 review; it was silent there until WP-2005), so the message must
+    not promise a size.  The check below pins that against an arm in band.
     """
     import rietx as rx
     from rietx.refine import _dispersion_diagnostics
@@ -532,8 +531,7 @@ def test_the_out_of_band_refusal_names_the_way_out():
         dispersion("Si", 0.1665)   # 74.5 keV, a PDF beamline
     assert str(caught.value).endswith(OUT_OF_BAND_ESCAPE)
     assert "`instrument.source.dispersion = None`" in OUT_OF_BAND_ESCAPE
-    assert "no DISPERSION_NEGLECTED then sizes the neglect" in OUT_OF_BAND_ESCAPE
-    assert "then reports DISPERSION_NEGLECTED" not in OUT_OF_BAND_ESCAPE
+    assert "then names the elements and cannot size the neglect" in OUT_OF_BAND_ESCAPE
 
     tungsten = rx.Structure(phases=[rx.Phase(
         name="W", space_group="I m -3 m", cell=rx.Cell(
@@ -543,12 +541,14 @@ def test_the_out_of_band_refusal_names_the_way_out():
         atoms=[rx.Atom(label="W1", species="W", x=rx.Parameter(value=0.0),
                        y=rx.Parameter(value=0.0), z=rx.Parameter(value=0.0),
                        biso=rx.Parameter(value=0.2))])])
-    codes = {}
+    values = {}
     for lam in (0.20, 0.1665):     # 62 keV in band, 74.5 keV out of band
         ins = rx.Instrument.debye_scherrer(wavelength=lam)
         ins.source.dispersion = None
-        codes[lam] = [d.code for d in _dispersion_diagnostics(tungsten, ins)]
-    assert codes == {0.20: ["DISPERSION_NEGLECTED"], 0.1665: []}
+        (diag,) = _dispersion_diagnostics(tungsten, ins)
+        assert diag.code == "DISPERSION_NEGLECTED"
+        values[lam] = diag.value
+    assert values[0.20] > 0.0 and values[0.1665] is None
 
 
 def test_the_fullprof_pair_check_drops_the_way_out():
@@ -770,7 +770,8 @@ def test_the_neglected_dispersion_message_is_anode_dependent():
         assert len(diags) == 1 and diags[0].code == "DISPERSION_NEGLECTED"
         assert f"{_KA_DOUBLETS[name][0]:.5f}" in diags[0].message
         levels[name] = diags[0].level
-    assert levels == {"CoKa": "warning", "MoKa": "info"}
+    # one info record with no threshold (WP-2005): the size is in the message
+    assert levels == {"CoKa": "info", "MoKa": "info"}
 
 
 def test_override_supplies_a_value_the_table_cannot():
@@ -821,8 +822,26 @@ def test_neglected_dispersion_is_reported():
     diags = _dispersion_diagnostics(ref.structure, ref.instrument)
     assert len(diags) == 1
     assert diags[0].code == "DISPERSION_NEGLECTED"
-    assert diags[0].level == "warning"      # Zn moves |f|² by ~10 %
+    assert diags[0].level == "info"         # no threshold between levels (WP-2005)
     assert "Zn" in diags[0].message
+    assert diags[0].value == pytest.approx(0.1, abs=0.05)   # Zn moves |f|² by ~10 %
+
+
+def test_an_element_the_table_cannot_give_is_named_and_not_left_out():
+    """On the Zn K edge the table refuses Zn, the element whose change is the
+    largest, so a record of O alone would read as "1 % at most" (WP-2005)."""
+    import rietx as rx
+    from rietx.crystallography.attenuation import _HC_EV_ANGSTROM
+    from rietx.crystallography.dispersion import edges
+    from rietx.refine import _dispersion_diagnostics
+
+    ref, _ = _fit_zincite(None)
+    ins = rx.Instrument.debye_scherrer(_HC_EV_ANGSTROM / edges("Zn")[0])
+    ins.source.dispersion = None
+    (diag,) = _dispersion_diagnostics(ref.structure, ins)
+    assert "by O " in diag.message
+    assert "For Zn the table has no value" in diag.message
+    assert diag.value is None, "the largest change is the unknown one"
 
 
 def test_no_report_when_the_block_is_present():
@@ -833,8 +852,9 @@ def test_no_report_when_the_block_is_present():
     assert _dispersion_diagnostics(ref.structure, ref.instrument) == []
 
 
-def test_no_report_for_a_light_structure_at_short_wavelength():
-    """11-BM at 0.414 Å: nothing in NAC moves 2 %, so stay quiet."""
+def test_a_light_structure_at_short_wavelength_reports_its_small_change():
+    """11-BM at 0.414 Å: nothing in NAC moves 2 %.  The record has no threshold
+    (WP-2005), so it says how little each element changes."""
     from pathlib import Path
 
     import rietx as rx
@@ -843,16 +863,23 @@ def test_no_report_for_a_light_structure_at_short_wavelength():
     cif = Path(__file__).parent / "data" / "cod_1000236.cif"
     structure = structure_from_cif(str(cif))
     ins = rx.Instrument.debye_scherrer(wavelength=0.4139090)
-    assert _dispersion_diagnostics(structure, ins) == []
+    assert _dispersion_diagnostics(structure, ins) == []   # on by default
+    ins.source.dispersion = None
+    (diag,) = _dispersion_diagnostics(structure, ins)
+    assert 0.0 < diag.value < 0.02
+    assert "To restore it, set Dispersion()" in diag.suggestion
 
 
-def test_lookup_failure_never_blocks_a_refinement():
-    """An untabulated element is skipped, not raised: describing the omission
-    must not be able to break a fit that would otherwise run."""
+def test_a_wavelength_off_the_table_is_said_and_never_blocks():
+    """At 74.5 keV the table holds nothing: the record names the elements, and
+    points at the override, since `Dispersion()` alone is refused there."""
     import rietx as rx
     from rietx.refine import _dispersion_diagnostics
 
-    structure = _zincite_structure()
-    structure.phases[0].atoms[1].species = "He"      # absent from the table
-    ins = rx.Instrument.debye_scherrer(wavelength=6.0)   # outside 3-70 keV
-    assert _dispersion_diagnostics(structure, ins) == []
+    ins = rx.Instrument.debye_scherrer(wavelength=0.1665)   # outside 3-70 keV
+    ins.source.dispersion = None
+    (diag,) = _dispersion_diagnostics(_zincite_structure(), ins)
+    assert "For Zn, O the table has no value" in diag.message
+    assert diag.value is None
+    assert "overrides" in diag.suggestion
+    assert "set Dispersion()" not in diag.suggestion

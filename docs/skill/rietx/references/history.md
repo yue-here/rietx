@@ -38,9 +38,9 @@ What to look for, in order:
    unmodelled CaF₂ impurity, `add_impurity_phase` reads 0.3 → 0.6 → 0.9 as the
    host phase fits: a hypothesis getting *stronger* as the model improves is
    about the specimen, not about the starting values.
-3. **`abstained_kind` changing.** `immature` early is ordinary. Ending at
-   `resolution_limited` is a legitimate stopping point for a phase-ID
-   deliverable (§4b) — not a licence to escalate corrections.
+3. **`abstained_kind` changing.** `immature` early is ordinary. Ending
+   `unreadable` on broad overlapped peaks is a legitimate stopping point for a
+   phase-ID deliverable (§4b) — not a licence to escalate corrections.
 4. **`n_actions_vetoed`.** These are the suggestions your own plan already
    answers; a rung whose actions are *all* vetoed is telling you the plan is
    already the right one.
@@ -93,10 +93,11 @@ usually a peak far enough off that it should have been re-detected rather than
 shifted.
 
 The same shape answers the other question the report asks and does not
-settle — **which of an exchangeable pair is physical** (§4 rule 13):
+settle — **which of a held and a free parameter is physical** (§4 rule 13):
 
 ```python
-finding = next(e for e in report.identifiability.exchanges if e.exchangeable)
+rows = [e for e in report.identifiability.exchanges if e.partner_significance]
+finding = max(rows, key=lambda e: e.partner_significance)   # read its r2 too
 swap = rx.report.compare_rivals(ref, data, finding)   # two branch fits
 for r in swap.rivals:                # [0] frees the held one, [1] the partner
     print(r.freed_path, r.chi2, r.rwp, r.freed_value, r.freed_esd, r.n_free)
@@ -110,14 +111,10 @@ rival. The free set is otherwise unchanged, so `n_free` matches across the two
 and raw χ² is comparable without an information criterion. And there is **no
 `decisive` field**: the package states the reading rule and never applies it,
 the same fence `predict_then_verify` respects by reporting
-`observed_delta_chi2` beside its own threshold. The reading rule is §4 rule
-13's band, orientation-neutral because `chi2_ratio` is directional: take **the
-winning rival**'s side whichever index it is — the losing χ² over the winning
-χ², i.e. max(ratio, 1/ratio) — and compare that against
-`RIVAL_DECISIVE_MIN_CHI2_RATIO`. At or above it, the winner's fit is the
-answer, quoted without caveat unless its value is unphysical (a `chi2_ratio` of
-0.86 is 1/0.86 = 1.17, decisive);
-below it the pair has tied and the resolution is protocol. A pair with no
+`observed_delta_chi2` beside its own threshold. `chi2_ratio` is directional, so
+read max(ratio, 1/ratio): how much worse the losing rival fits. On a displaced
+SRM 660c pattern it is 1.17; on two fits where either parameter would do it is
+1.01 and 1.00. Near 1 the pair has tied and the resolution is protocol. A pair with no
 null (a cell edge, a scale) is refused by name — that one is resolved by
 protocol, not by measurement.
 

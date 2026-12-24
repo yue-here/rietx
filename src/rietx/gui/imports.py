@@ -750,8 +750,8 @@ def instrument_from_preset(spec: dict) -> Any:
     kwargs = {k: spec[k] for k in allowed if spec.get(k) is not None}
     if name == "debye_scherrer" and "wavelength" not in kwargs:
         raise UploadRefused(
-            "debye_scherrer needs a wavelength in Å — it is the one geometry "
-            "with no anode to read one from", where=["instrument.wavelength"])
+            "debye_scherrer needs a wavelength in Å: this form names no anode "
+            "for a capillary", where=["instrument.wavelength"])
     try:
         built = (Instrument.debye_scherrer(**kwargs) if name == "debye_scherrer"
                  else getattr(Instrument, name)(**kwargs))

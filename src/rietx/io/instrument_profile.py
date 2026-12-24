@@ -13,7 +13,7 @@ split into instrument ⊕ sample terms — see ``profiles.caglioti``):
    transparency (properties of the mounted sample, reset to 0 on load).
 3. **Refine the sample** — :func:`load_instrument_profile` returns an
    ``Instrument`` with every stored parameter ``vary=False``; run the
-   ``lab_sample_refine`` plan, which frees only the four sample broadening
+   ``sample_refine`` plan, which frees only the four sample broadening
    terms (lor_size, lor_strain, gauss_size, gauss_strain), displacement,
    cell, scale/background and Biso.
 
@@ -41,12 +41,13 @@ from pathlib import Path
 from pydantic import BaseModel, ValidationError
 
 from .._about import PROFILE_FORMAT_KEY
+from .._nearmiss import near_misses
 from ..model.profiles.caglioti import (
     _MIN_GAMMA_G2,
     GAUSSIAN_VARIANCE_TO_FWHM_SQUARED,
     lorentzian_negative_above,
 )
-from ..schemas.common import SCHEMA_VERSION, STORED_DOCUMENT, Diagnostic
+from ..schemas.common import SCHEMA_VERSION, STORED_DOCUMENT, Diagnostic, complaint
 from ..schemas.instrument import (
     DEBYE_SCHERRER_POLARIZATION,
     TCHZ_BOUNDS,
@@ -185,9 +186,17 @@ def load_instrument_profile(path: str | Path, *,
         raise ValueError(
             f"{path}: not a rietx instrument-profile file "
             f"(missing/unknown {FORMAT_KEY!r} tag)")
-    ins = Instrument.model_validate({**doc["instrument"],
-                                     "background": BackgroundChebyshev().model_dump(mode="json")},
-                                    context=STORED_DOCUMENT)
+    if "instrument" not in doc:
+        near = near_misses("instrument", [k for k in doc if k != FORMAT_KEY], n=1)
+        raise ValueError(f"{path}: holds no 'instrument' block"
+                         + (f"; it has {near[0]!r}" if near else ""))
+    try:
+        ins = Instrument.model_validate(
+            {**doc["instrument"],
+             "background": BackgroundChebyshev().model_dump(mode="json")},
+            context=STORED_DOCUMENT)
+    except ValidationError as exc:
+        raise ValueError(f"{path}: {complaint(exc)}") from exc
     written = doc.get("schema_version", UNSTAMPED_SCHEMA)
     if schema_key(written) < newest_declared_since():
         where = f"the profile {Path(path).name}"
@@ -220,7 +229,7 @@ def _calibration_parameters(ins: Instrument):
 
     Every stored parameter but the sample displacement and transparency,
     which refine per sample and arrive left to the plan (``vary=None``), so
-    ``lab_sample_refine``'s displacement stage still frees them.
+    ``sample_refine``'s displacement stage still frees them.
     """
     per_sample = {id(p) for p in _per_sample_parameters(ins)}
     for p in _iter_parameters(ins):
@@ -1876,7 +1885,7 @@ def _instprm_reports(items: dict[str, str], read: list[str],
 #: A ``Type`` line stating a time-of-flight histogram — the whole of
 #: :func:`read_gsas2_instprm`'s dispatch.  ``Type`` is the file's own
 #: statement of which quantity it holds, so it is read rather than inferred.
-_TOF_TYPE_LINE = re.compile(r"^\s*Type\s*:\s*PNT", re.M)
+_TOF_TYPE_LINE = re.compile(r"^[^\S\n]*Type\s*:\s*PNT", re.M)
 
 
 def read_gsas2_instprm(path: str | Path, *, bank: int | None = None,

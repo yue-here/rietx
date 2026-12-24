@@ -151,8 +151,8 @@ def test_a_preset_name_is_checked_and_a_tighter_plan_is_refused():
     ref = _ref()
     with pytest.raises(ValueError, match="did you mean 'mccusker_default'"):
         ref.use_preset("mccusker_defualt")
-    with pytest.raises(ValueError, match=r'plan=.lab_calibrate'):
-        ref.use_preset("lab_calibrate")
+    with pytest.raises(ValueError, match=r'plan=.instrument_calibrate'):
+        ref.use_preset("instrument_calibrate")
     assert all(r.vary is None for r in ref.parameters())
 
 
@@ -269,7 +269,7 @@ def test_every_preset_a_refusal_names_can_be_used(nac, mode):
     with pytest.raises(ValueError) as err:
         _fit(_ref(), nac, mode=mode)
     named = [n for n in PLAN_PRESETS if f"'{n}'" in str(err.value)]
-    assert "mccusker_default" in named and "lab_calibrate" not in named
+    assert "mccusker_default" in named and "instrument_calibrate" not in named
     for name in named:
         _ref().use_preset(name)
 
@@ -665,6 +665,19 @@ def test_staged_false_in_a_series_and_a_joint_fit():
     joint = _joint_ref()
     joint.fit([data, data], plan="mccusker_default", staged=False)
     assert _all_at_once_stages(joint.result_) == ["all_at_once"]
+
+
+def test_staged_reaches_the_fit_through_every_one_call_form():
+    """``refine_joint`` took ``staged=`` and dropped it (issue #2562)."""
+    data = synthesize()
+    structure, instrument = perturbed_models()
+    instruments = [instrument, instrument.model_copy(deep=True)]
+    joint = rx.refine_joint([data] * 2, structure, instruments, plan="mccusker_default",
+                            staged=False, telemetry=False)
+    assert _all_at_once_stages(joint) == ["all_at_once"]
+    single = rx.refine(data, *perturbed_models(), plan="mccusker_default",
+                       staged=False, telemetry=False)
+    assert _all_at_once_stages(single) == ["all_at_once"]
 
 
 @pytest.mark.parametrize("call", [

@@ -1514,11 +1514,11 @@ def _magnetic_content(text: str) -> bool:
     not this rung's.
     """
     text = magcif._without_text_fields(text)   # prose is not a tag (review of #1284)
-    if re.search(r"(?m)^\s*_atom_site_moment[._]", text):
+    if re.search(rf"(?m){magcif._INDENT}_atom_site_moment[._]", text):
         return True
-    if re.search(r"(?m)^\s*_space_group_(?:symop_)?magn[._]", text):
+    if re.search(rf"(?m){magcif._INDENT}_space_group_(?:symop_)?magn[._]", text):
         return True
-    return bool(re.search(r"(?m)^\s*_space_group\.magn_", text))
+    return bool(re.search(rf"(?m){magcif._INDENT}_space_group\.magn_", text))
 
 
 def _bare_moment_sites_refusal(path, unstated: dict[str, str],
@@ -1723,7 +1723,10 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
 
     small = build()
     if not small.sites:
-        raise ValueError(f"no atom sites found in {path}")
+        raise ValueError(
+            f"no atom sites found in {path}. For a Le Bail or Pawley fit of its "
+            "cell alone, rietx.schemas.structure.lebail_scaffold(space_group, "
+            "(a, b, c, alpha, beta, gamma)) builds the Structure")
     filled = _fill_cell(path, source, small, magnetic=_magnetic_content(text))
     if filled:
         _impossible_cell(path, source, cell_tags)
