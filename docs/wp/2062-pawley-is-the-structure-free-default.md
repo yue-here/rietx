@@ -159,7 +159,7 @@ above, which come from lab and synchrotron single-phase patterns
 
 ### Inherited
 
-- **2026-12-24, from a probe of PR #2503: a Rietveld phase hidden under a Pawley phase reads as
+- **2026-12-24, from a probe of PR #2503 (filed in PR #2599): a Rietveld phase hidden under a Pawley phase reads as
   present whether or not it is there.** New with #2503, unreleased (1.14.0 predates it); synthetic
   patterns, at `0b6208092` and `0d06d74e8`. It needs every line under the Pawley phase's and a scale no
   stage refines. An absent phase stored at 0 to 0.01 of a reference scale reads 0 to 1.5σ and is held
