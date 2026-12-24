@@ -6,7 +6,7 @@ back, or when you need to read a finished run off disk. §9b is a chain of fits
 and §9c a batch of them; this file is about the record every single fit leaves
 behind. A batch inherits one directory per fit. A series does not: one
 `refine_sequential` call is one job and records one directory for the whole
-chain, however many patterns it walks.
+chain.
 
 *A reference file of the `rietx` skill. The body it belongs to is
 [`SKILL.md`](../SKILL.md); section numbers are the ones the body cites. Every
@@ -15,9 +15,9 @@ row carries its evidence: `(Measured: …)` names the run and its number,
 
 **9d.1 You did not have to arrange any of this, and you cannot forget to.**
 Every `fit`, `run_stage`, `refine` and `refine_sequential` writes a run
-directory to disk whether or not you passed `events=`. No flag is needed,
-so when a human asks to watch, point them at a command; never restart the fit
-with telemetry on.
+directory to disk whether or not you passed `events=`.
+When a human asks to watch, point them at a command. Never restart the fit with
+telemetry on.
 
 *(Measured: WP-1403's acceptance — a plain `fit()` in an empty directory leaves
 one run the watcher lists, 204 kB over six files on the synthetic five-stage
@@ -154,7 +154,7 @@ stage found them. A cancelled run has no `summary.txt`, because there is no
 result to write one from.
 
 You cannot tell a human's stop from your own `token.cancel()` by looking at the
-exception, and you are not meant to. The *record* can: `status.json` carries
+exception. The *record* can: `status.json` carries
 `cancelled_by` when a request caused it, and nothing when your own code did.
 
 In a series a stop ends the whole chain. The call returns what completed, with
