@@ -200,7 +200,8 @@ NOT_WALKED: dict[str, str] = {
     "_writer.py": ("who is writing a project: a lock file and a process id, with no number "
                    "that reaches a fit"),
     "_nearmiss.py": "difflib's own 0.6 cutoff, ranking the names a 'did you mean' error offers",
-    "_norow.py": "words the KeyError for a path with no row, read off the stored result; no number",
+    "_norow.py": ("words the error for a path with no row, and refuses a name that is no "
+                  "parameter; no number"),
     "multi.py": "the joint call's old module, which raises on import naming rietx.joint",
     "backend": ("two bars the tests hold an fp32 Jacobian column to, and a chunk size that "
                 "moves memory use and no value"),

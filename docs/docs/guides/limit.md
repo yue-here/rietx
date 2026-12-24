@@ -104,8 +104,10 @@ These four patterns run from 300 K to 600 K, and the true a passes 4.1615 Å in 
 In a joint fit, an equation can set the parameter in every pattern ([Parametric refinement](../reference/parametric.md)).
 Whether the parameter's own limit holds depends on the equation's `basis`:
 
-- With a linear basis, such as `"polynomial"`, the default solver holds the parameter inside its limits in every pattern.
-- With `basis="expression"` nothing holds it. The fit can pass the limit, and then warns with [`PARAMETRIC_OUT_OF_RANGE`](../reference/diagnostics-series.md#parametric_out_of_range).
+- With a linear basis, such as `"polynomial"`, the default solver holds the parameter inside its limits in every pattern. The equation must also start inside them. If you give each pattern its own starting cell, the line fitted through those cells can begin past the limit, and then nothing holds it.
+- With `basis="expression"` nothing holds it.
+
+A fit that ends past the limit warns with [`PARAMETRIC_OUT_OF_RANGE`](../reference/diagnostics-series.md#parametric_out_of_range).
 
 For an expression, make the limited value one of its variables, and set the limit on that variable.
 Here a line in temperature is written around a at 600 K, the hottest pattern.

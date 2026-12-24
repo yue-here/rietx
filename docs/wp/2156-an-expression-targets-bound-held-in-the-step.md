@@ -72,6 +72,8 @@ polynomial spelling already holds. C and D need a measurement.
   (anchor `guide-limit-equation`) now tells the reader that an expression target's limit is not held,
   and shows the limit on a variable of the formula. `examples/guides/limit.py` asserts that the
   expression fit passes the limit with `PARAMETRIC_OUT_OF_RANGE`. Both change if B or D is built.
+  The guide also says that a linear equation loses the limit when its starting line crosses it, and
+  the script asserts that too (first measured by WP-1995, PR #2610).
 
 ## Non-goals
 

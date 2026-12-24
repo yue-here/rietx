@@ -105,3 +105,15 @@ held = rx.refine_joint(
     plan="mccusker_default", coordinates=coordinates, declare=rx.Declaration(parametric=[line]))
 rows = [held.parameter(f"pattern.{h}.phases.0.cell.a") for h in range(4)]
 assert all(p.value <= 4.1615 + 1e-9 for p in rows) and rows[3].at_bound is True
+
+# Unless the line starts past the limit, as the one through these starting
+# edges does at 600 K: 4.1619 Å, though each edge is inside.
+starts = [limited(4.1615)[0] for _ in patterns]
+for start, value in zip(starts, (4.1566, 4.1587, 4.1608, 4.1615)):
+    start.phases[0].cell = rx.Cell.cubic(value)
+    start.phases[0].cell.a.max = 4.1615
+crossed = rx.refine_joint(
+    patterns, starts, [starting_model()[1] for _ in patterns],
+    plan="mccusker_default", coordinates=coordinates, declare=rx.Declaration(parametric=[line]))
+assert crossed.parameter("pattern.3.phases.0.cell.a").value > 4.1625
+assert "PARAMETRIC_OUT_OF_RANGE" in {d.code for d in crossed.diagnostics}

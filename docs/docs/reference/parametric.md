@@ -394,7 +394,8 @@ The default LM driver holds each pattern's target inside its own `min` and `max`
 A target the answer leaves on a bound is named in the `CONSTRAINT_ACTIVE` finding, as `parametric equation '<name>' (<target> bounds)`.
 Each pattern whose target sits on its bound also gets a `FLOOR_HIT` or `BOUND_HIT` warning, with `where` naming that pattern's `pattern.<h>.` path, as a free parameter on its bound does.
 TRF takes no such constraint, and neither does an `"expression"` equation, which is not linear in its variables.
-There a target can leave its range.
+The LM driver also drops the constraint of a pattern whose target starts outside its bounds.
+In each case a target can leave its range.
 The fit then finishes and carries `PARAMETRIC_OUT_OF_RANGE`, below.
 [Limit a parameter that an equation sets](../guides/limit.md#guide-limit-equation) shows a formula whose own variable is the limited value.
 
