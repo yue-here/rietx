@@ -187,6 +187,10 @@ def test_a_series_is_loaded_sorted_walked_and_run(browser, gui, files):
     # the unticked group was held on every pattern of both walks
     assert all(set(e.held_values) == {"instrument.zero_shift"}
                for e in session._series_run["result"].entries)
+    # an agent is told which pattern is drawn, since result() is not its (WP-2401)
+    page.wait_for_timeout(600)  # the page's own wait
+    assert "ramp0" in page.locator("section.graphs .gtitle").inner_text()
+    assert session._agent_sees()["pattern_label"] == "ramp0"
     assert not page.errors, page.errors
     page.close()
 
@@ -608,6 +612,9 @@ def test_the_map_draws_every_pattern_before_and_after_a_run(browser, map_gui, fi
     page.mouse.click(x, box["y"] + frame["T"] + rh * 2.5)
     page.wait_for_function("document.querySelector('.mapgraph .gtitle b')?.textContent === 'ramp2'")
     assert page.locator(".mapgraph .width input").is_visible()
+    page.wait_for_timeout(600)  # the page's own wait
+    shown = session._agent_sees()
+    assert (shown["graph"], shown["pattern_label"]) == ("map", "ramp2")  # WP-2401
     # one selection for every view (round 12, call 2): the Map's click marks
     # the Patterns table's row and moves the Pattern graph, and a row click
     # there moves the Map
@@ -762,6 +769,10 @@ def test_a_first_fit_starts_the_series_and_the_map_shares_its_zoom(browser, map_
     page.wait_for_function("document.querySelector('table.rows tbody td:nth-child(5)')?.textContent.trim() !== ''")
     rows = _rows(page)
     assert rows[0][4] == "first fit" and rows[1][4].startswith("previous"), rows
+
+    # with an agent attached, whose panel and status line say the range: a graph
+    # just rebuilt has none, and once said so by an error (WP-2401)
+    session.agent_wait_for_reply({"look": "1"})
 
     # one 2θ zoom: a drag across the Map zooms the Pattern graph
     page.get_by_role("tab", name="Map", exact=True).click()
