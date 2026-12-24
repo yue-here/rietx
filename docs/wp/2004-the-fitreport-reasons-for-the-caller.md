@@ -393,7 +393,10 @@ and 0.05 under, and every fit settles. **It would send the Report tab's line to 
 occasion is a reading of his ruling, and the line is a visual question too. The branch carries the line as the lead asked, and it goes
 to him with the look at the peak list.
 
-**Gates** GATES_PENDING
+**Gates** (Windows, `[dev]`, two workers, other suites running). The touched and tree-wide fast files: 3543 passed, 2 skipped, 1 failed. The failure was the generated
+validation page, edited while they ran. Fifteen of those files run again on the final tree: 2131 passed, 1 skipped. The slow report rows: 25 passed, 1 failed.
+`test_n1_window_ties_and_no_reachable_state_is_quiet` finds no exchange row for a held parameter, and it fails the same way on
+`main` at `3295e46ee`, without this branch. Vitest: 1311 passed. `tests.reader_output` is unchanged. The full suite did not run.
 
 **Next.** The list of unexplained peaks (part two of this branch) is on hold: Yue asked whether the report needs to suggest missed peaks at all.
 `TextureAnalysis.detected` is left alone. It drives `refine_preferred_orientation`, so treating it alike removes that suggestion.
