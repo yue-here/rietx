@@ -428,6 +428,26 @@ def test_a_figure_nobody_sized_is_the_shared_page(drawn, name):
     assert set().union(*_sizes(out).values()) == {_page.FONT_SIZE}
 
 
+def test_labels_closer_than_their_width_are_stacked():
+    """Fluorapatite's two worst regions lie 1.1° apart, where ``R1`` and
+    ``R2`` printed over each other on the montage."""
+    import matplotlib.pyplot as plt
+
+    from rietx.viz.plots import _stacked
+
+    fig, ax = plt.subplots(figsize=(12, 3), dpi=140)
+    ax.set(xlim=(15, 130), ylim=(0, 100))
+    labels = [ax.annotate(f"R{k}", (x, 95), ha="center")
+              for k, x in enumerate((31.9, 33.0, 107.0, 32.4), start=1)]
+    _stacked(ax, labels)
+    boxes = [one.get_window_extent() for one in labels]
+    assert not any(a.overlaps(b) for k, a in enumerate(boxes) for b in boxes[:k])
+    assert labels[0].xyann == pytest.approx((31.9, 95))      # the first, and
+    assert labels[2].xyann == pytest.approx((107.0, 95))     # the lone one, stay
+    assert all(box.y0 > ax.bbox.y0 for box in boxes)
+    plt.close(fig)
+
+
 def _spelled(source: str) -> list[str]:
     """The page sizes, type sizes and resolutions ``source`` writes itself: a
     number given to ``font_size``, ``fontsize``, ``labelsize``, ``dpi`` or as a

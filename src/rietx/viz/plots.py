@@ -715,6 +715,19 @@ def _wrapped(fig, text: str, size: float, room: float) -> str:
     return "\n".join(out)
 
 
+def _stacked(ax, labels) -> None:
+    """Move each of ``labels``, annotations on ``ax``, below the ones it covers."""
+    placed = []
+    for label in sorted(labels, key=lambda one: one.xy[0]):
+        box = label.get_window_extent()
+        while hits := [b for b in placed if box.overlaps(b)]:
+            box = box.translated(0.0, min(b.y0 for b in hits) - box.y1 - 1.0)
+        dy = box.y0 - label.get_window_extent().y0
+        x, y = ax.transData.transform(label.xyann)
+        label.xyann = tuple(ax.transData.inverted().transform((x, y + dy)))
+        placed.append(box)
+
+
 def _fit_to_page(fig, heads) -> None:
     """Lay ``fig`` out with each line in ``heads`` wrapped to stay on the page.
 
@@ -1629,7 +1642,7 @@ def plot_for_vlm(result: RefinementResult, report=None, *, n_regions: int = 4,
     with _paged_context(plt, style, font_size):
         fig = plt.figure(figsize=figsize or (3.2 * max(n_cols, 3), 8.5), dpi=dpi,
                          FigureClass=_figure_class())
-        heads = []
+        heads, marks = [], []
         # each row's own words set its room: one hspace for all, sized for the
         # regions' lines, would leave the pattern a strip
         fig.set_layout_engine("constrained")
@@ -1642,10 +1655,10 @@ def plot_for_vlm(result: RefinementResult, report=None, *, n_regions: int = 4,
         for i, (lo, hi, _region) in enumerate(regions):
             ax.axvspan(lo, hi, color=hue["absent"], alpha=0.45, lw=0)
             if annotate:
-                ax.annotate(f"R{i + 1}", ((lo + hi) / 2,
-                                          ax.get_ylim()[1] * 0.95),
-                            ha="center", fontweight="bold",
-                            color=region_ink)
+                marks.append(ax.annotate(f"R{i + 1}", ((lo + hi) / 2,
+                                                       ax.get_ylim()[1] * 0.95),
+                                         ha="center", fontweight="bold",
+                                         color=region_ink))
         for at, kind in unmatched:
             if kind == "unmatched_obs":
                 ax.axvline(at, color=hue["unmatched"], lw=0.8, ls=":", alpha=0.8)
@@ -1693,6 +1706,7 @@ def plot_for_vlm(result: RefinementResult, report=None, *, n_regions: int = 4,
         if title is not None:
             heads.append(fig.suptitle(title))
         _fit_to_page(fig, heads)
+        _stacked(ax, marks)      # two regions can sit closer than their labels
         if path is not None:
             fig.savefig(path, format="png")
     return _handed_back(fig)
