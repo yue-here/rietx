@@ -131,12 +131,15 @@ less precision than the project. That is safe, because a typed number is compare
 value rather than the stored one. Apply an untouched document and it emits no
 verbs at all. Only a row whose text you actually changed becomes a call.
 
-Three consequences:
+Four consequences:
 
 - A read-only field is an error only when it differs. Everything can be shown
   without a "look, don't touch" syntax, because leaving it alone is not an edit.
 - Every refusal is the verb's own words, with a line number attached. It is the
   same sentence the form would have given you.
+- A word rietx does not know is refused with the word it is close to. On a
+  `stage` line every word before the first key has to be a parameter path or a
+  glob, so a misspelled key there is refused too.
 - A glob line is bulk sugar. Writing `profile.* @` frees everything the glob
   matches; the next render expands it into one line per parameter.
 

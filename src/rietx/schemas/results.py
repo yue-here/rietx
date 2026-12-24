@@ -10,9 +10,11 @@ from pathlib import Path
 from typing import Any, ClassVar, Literal
 
 import numpy as np
-from pydantic import Field, model_validator
+from pydantic import Field, PrivateAttr, model_validator
 
 from .._about import DIST_NAME
+from .._nearmiss import did_you_mean
+from .._norow import no_row
 from ..purposes import PURPOSES
 from .common import Base, Diagnostic, Mode, Provenance, refuse_retired_scope
 from .interval import ParameterInterval
@@ -137,9 +139,11 @@ class RefinedParameter(Base):
 
     **``at_bound`` has three states, and one of them is "nobody looked"**
     (WP-1076).  ``True``/``False`` are answers about a *measured* row;
-    ``None`` says the question was not asked of this row, which happens two
+    ``None`` says the question was not asked of this row, which happens three
     ways: the result was assembled without a guard report (``refine.replay``,
-    which is evaluate-only, and any hand-built result), and a **tied** row,
+    which is evaluate-only, and any hand-built result); a history step the GUI
+    draws again, which reads its own recorded findings, cannot say whether an
+    inequality held a width (as Γ_G² ≥ 0 holds U, V and W; WP-1990); and a **tied** row,
     which is not in the free vector and so is never tested — its value
     follows its sources, and it can sit on its own declared bound while every
     source is interior.  A free scale or width on its floor of 0 is tested
@@ -495,9 +499,11 @@ class Identifiability(Base):
 
     This carrier exists because these statistics cannot be recovered from a
     stored result.  J is an N×P array that is never serialized (a history node
-    stores state, not curves), so anything read off it has to be screened at
-    fit time or lost — unlike Rwp or a residual, which any consumer can
-    recompute from the arrays already here.
+    stores state, not curves), so a result read back from a file has only what
+    was screened when it was made — unlike Rwp or a residual, which any
+    consumer can recompute from the arrays already here.  A window that moves
+    to a history step has the step's state and the pattern, so it takes the
+    Jacobian again and screens that (WP-1990).
 
     It arrived **additive and defaulted**, which under the rule of the day left
     ``SCHEMA_VERSION`` where it was — the events rule of WP-1043 one rank over,
@@ -535,8 +541,11 @@ class Identifiability(Base):
     residual's θ carries the intensity block and the fitted span the scan
     projects onto is not the table's — see the scan's docstring).  Absent
     (``None`` on the result) ⇔ nothing measured it — a ``replay`` of a
-    history node (evaluate-only, no solve).  Read ``None`` as "not measured
-    here", never as "no degeneracy".
+    history node (evaluate-only, no solve), or a step whose recorded esds its
+    Jacobian does not reproduce.  Where only some of them come back, the three
+    absorption tables keep the rows that rest on those, and the other three
+    are empty.  Read ``None`` as "not measured here", never as "no
+    degeneracy".
 
     A joint fit (WP-1341) screens each pattern's own rows, so its
     ``background_absorption``, ``extra_peak_absorption`` and
@@ -696,7 +705,9 @@ class PhaseQuantity(Base):
     #: How many esds from zero the phase's scale is, the one number the support
     #: hold and ``PHASE_UNCONSTRAINED`` decide on (the scale over its esd
     #: against counting noise, or the screen ``‖y_p/σ‖₂`` where that is already
-    #: lower: at most that many σ either way).  Written for every phase of a
+    #: lower: at most that many σ either way).  Beside a phase fitted by Pawley
+    #: the esd lets the Pawley intensities move too, so a phase wholly under
+    #: their lines reads low, in the specimen or not.  Written for every phase of a
     #: Rietveld fit, whether or not the finding fired, so a reader of
     #: ``result.qpa`` alone sees it.  A projection of that test, never a second
     #: one, pinned equal to it as ``RefinedParameter.at_bound`` is pinned to
@@ -704,6 +715,8 @@ class PhaseQuantity(Base):
     #: its own histogram's reading, the scale that row's fraction is formed
     #: from; the joint ``PHASE_UNCONSTRAINED`` decides on the largest of them
     #: over the histograms, so one row may read low while no finding fires.
+    #: A history step drawn again gives the threshold itself for a phase its fit
+    #: held as unseen on a reading no node keeps, since it was under that.
     #: ``None`` where no fit measured it (``Refinement.qpa``).
     support_sigma: float | None = None
     #: The phase's paths its fraction is conditional on at the answer: held at a
@@ -712,8 +725,9 @@ class PhaseQuantity(Base):
     #: ``FLOOR_HIT``, a width on its zero floor being the correction off).
     #: The phase's own ``scale`` is not listed (a held scale leaves no
     #: fraction).  ``[]`` is a measurement: nothing was held and nothing was on
-    #: a bound; ``None`` is none made (``Refinement.qpa``, or a replay with neither
-    #: a guard nor a stage record).
+    #: a bound; ``None`` is none made (``Refinement.qpa``, a replay with neither
+    #: a guard nor a stage record, or a history step drawn again where a free
+    #: column has no esd and nothing says why, WP-1990).
     conditional_on: list[str] | None = None
 
 
@@ -866,7 +880,9 @@ class QuantitativePhaseAnalysis(Base):
     #: taken with the background and every other parameter held drops the
     #: scales' correlations with them, which moves an esd by ×0.71 to ×1.15 in
     #: both directions (WP-1072).  ``None`` is not "measured": a fraction with
-    #: no esd carries ``weight_fraction_stderr`` ``None`` either way.
+    #: no esd carries ``weight_fraction_stderr`` ``None`` either way.  At a
+    #: step drawn from the history it says when an esd the fit had is not known
+    #: there (WP-1990).
     esd_basis: str | None = None
     #: The physical covariance of the scales the fractions were formed from
     #: (WP-2073, the follow-up on #1477), rows and columns in
@@ -2241,8 +2257,8 @@ class PatternResult(Base):
     #: this pattern's own :attr:`RefinementResult.air_scatter_chi2_share`, on
     #: its own background and counts (WP-2005); ``for_pattern`` swaps it in.
     air_scatter_chi2_share: float | None = None
-    #: this pattern's own :attr:`RefinementResult.roughness_depression`
-    roughness_depression: float | None = None
+    #: this pattern's own :attr:`RefinementResult.roughness_intensity_decrease`
+    roughness_intensity_decrease: float | None = None
     #: this pattern's own :attr:`RefinementResult.low_angle_residual`
     #: (WP-2005); ``for_pattern`` swaps it in.
     low_angle_residual: "LowAngleResidual | None" = None
@@ -2281,13 +2297,17 @@ class PatternResult(Base):
 # result already carries, and adds the rows that need the compiled model
 # (Layer 1, suggest, a deliverable) around them.
 # ----------------------------------------------------------------------
-def _stage_lines(stages: list[StageResult], max_shift_over_esd: float | None) -> list[str]:
+def _stage_lines(stages: list[StageResult] | None, max_shift_over_esd: float | None) -> list[str]:
     """Section 1: per-stage status, and the last stage's convergence number.
 
     ``max_shift_over_esd`` (McCusker et al. 1999 §7) is the answer-producing
     solve's own number, not one per stage — ``Statistics`` carries it exactly
     once, on the fit as a whole.
     """
+    if stages is None:
+        shift = ("" if max_shift_over_esd is None else
+                 f"; the last one's max|Δθ|/esd={max_shift_over_esd:.3f}")
+        return [f"  stages: not recorded at a step of the history{shift}"]
     lines = []
     for i, s in enumerate(stages):
         ftol = f"{s.ftol:.0e}" if s.ftol is not None else "solver default"
@@ -3088,7 +3108,10 @@ class RefinementResult(Base):
     mode: Mode
     parameters: list[RefinedParameter]
     statistics: Statistics
-    stages: list[StageResult] = Field(default_factory=list)
+    #: one record per stage the fit ran.  ``None`` on a history step drawn again
+    #: (WP-1990): a node keeps no stage record, and an empty list would say no
+    #: stage ran.  ``refine.replay`` runs none and returns ``[]``.
+    stages: list[StageResult] | None = Field(default_factory=list)
     diagnostics: list[Diagnostic] = Field(default_factory=list)
     provenance: Provenance
 
@@ -3171,6 +3194,13 @@ class RefinementResult(Base):
     # fits, None for Le Bail (its scales are degenerate).
     qpa: QuantitativePhaseAnalysis | None = None
 
+    # A step of the history keeps each parameter's esd and not their
+    # correlations.  True where those could not all be computed again, so an
+    # ``stderr`` of ``None`` on a volume, a distance or a fraction may be one
+    # the fit had: a file states it as not known (WP-1990).  Private, since it
+    # is a fact of the drawing and no document stores a drawn result.
+    _derived_esds_lost: bool = PrivateAttr(default=False)
+
     # Structure-sensitive agreement indices, one row per phase (WP-1069) —
     # see :class:`PhaseAgreement`.  Empty outside Rietveld mode, where the
     # partition would be circular, and empty for a result not built by a fit.
@@ -3223,10 +3253,10 @@ class RefinementResult(Base):
     #: before the field.  One writer: ``refine._build_result``.
     air_scatter_chi2_share: float | None = None
     #: the largest fraction of intensity the refined surface roughness removes
-    #: at any reflection (``refine._roughness_depression``), whatever its size:
+    #: at any reflection (``refine._roughness_intensity_decrease``), whatever its size:
     #: near zero, the data had nothing to say about it (WP-2005).  ``None``
     #: where no roughness model is declared
-    roughness_depression: float | None = None
+    roughness_intensity_decrease: float | None = None
 
     #: The fit's residual over the channels below its first reflection
     #: (:class:`LowAngleResidual`).  No threshold reads it and it asserts no
@@ -3408,7 +3438,8 @@ class RefinementResult(Base):
     #: :class:`~rietx.schemas.pattern.PatternData` is at hand; ``None`` for
     #: any other result, for a time-of-flight bank's (its cuts are in
     #: microseconds, and the record is in 2θ degrees), and for one written before
-    #: 0.63.
+    #: 0.63.  A history step the GUI draws again has it where the step's R_exp
+    #: shows the same channels are fitted now (WP-1990).
     fit_range: FitRange | None = None
 
     # Per-pattern slices of a joint refinement (WP-0308);
@@ -3600,7 +3631,7 @@ class RefinementResult(Base):
                                 for a in hr.phase_agreement]
         view.qpa = hr.qpa.model_copy(deep=True) if hr.qpa is not None else None
         view.air_scatter_chi2_share = hr.air_scatter_chi2_share
-        view.roughness_depression = hr.roughness_depression
+        view.roughness_intensity_decrease = hr.roughness_intensity_decrease
         view.low_angle_residual = (hr.low_angle_residual.model_copy()
                                    if hr.low_angle_residual is not None else None)
         view.absorption = (hr.absorption.model_copy(deep=True)
@@ -3672,23 +3703,27 @@ class RefinementResult(Base):
         return plot_result(self, path=path, **kw)
 
     def parameter(self, path: str) -> RefinedParameter:
-        """The refined row at the parameter dot-path ``path``; ``KeyError``
-        when no row carries it."""
+        """The refined row at the parameter dot-path ``path``.
+
+        A held or fixed parameter has no row (:class:`RefinedParameter`), and
+        the ``KeyError`` says which it was, or names the nearest rows (WP-2422)."""
         for p in self.parameters:
             if p.path == path:
                 return p
         refuse_retired_scope([path], "RefinementResult.parameter()", KeyError)
-        raise KeyError(path)
+        raise KeyError(no_row(path, self))
 
     def parametric_value(self, equation: str, coordinates: dict[str, float] | None = None,
                          *, row: list[float] | None = None) -> ParametricValue:
         """A parametric equation's target at any coordinate, with its esd (WP-1325).
 
-        ``equation`` names the declaration; ``coordinates`` maps each coordinate
-        its polynomial uses to a value, in the coordinate table's units, and a
-        ``design`` equation takes a ``row`` instead.  Reads the stored coefficients
-        (:attr:`parametric`), their covariance and the resolved reference
-        (:attr:`parametric_equations`), and the form test (:attr:`parametric_form`
+        ``equation`` names the declaration.  ``coordinates`` is a dict from each
+        coordinate the equation reads, a polynomial's or a formula's, to its value
+        in the coordinate table's units:
+        ``result.parametric_value("a", {"T": 300.0})``.  A ``"constant"`` equation
+        takes none, and a ``"design"`` equation takes a ``row`` instead.  Reads the
+        stored coefficients (:attr:`parametric`), their covariance and the resolved
+        reference (:attr:`parametric_equations`), and the form test (:attr:`parametric_form`
         and :attr:`parametric_form_joint`), whose verdicts ride beside the value
         because the esd assumes the form.  At a pattern's own coordinates this is that pattern's
         ``pattern.<h>.`` target row, value and esd.
@@ -3699,12 +3734,14 @@ class RefinementResult(Base):
                 f"none, or was written before {DIST_NAME} 1.10")
         declared = {r.equation.name: r for r in self.parametric_equations}
         if equation not in declared:
+            hint = did_you_mean(equation, declared)
             raise KeyError(f"no parametric equation named {equation!r}; this result has "
-                           f"{sorted(declared)}")
+                           f"{sorted(declared)}" + (f"; {hint}" if hint else ""))
         coefficients = [c for c in self.parametric or [] if c.equation == equation]
         form = next((t for t in self.parametric_form or [] if t.equation == equation), None)
         return declared[equation].evaluate(coefficients, form, coordinates, row,
-                                           joint=self.parametric_form_joint)
+                                           joint=self.parametric_form_joint,
+                                           definitions=self.parametric_equations)
 
     def _repr_html_(self) -> str:
         """The notebook form, in one ``<pre>`` (WP-1544, WP-2039): the

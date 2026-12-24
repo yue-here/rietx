@@ -280,6 +280,58 @@ def test_the_size_template_quotes_the_width_as_a_crystallite_size():
     assert _rationale(1.5406).startswith(_rationale(None))
 
 
+@pytest.mark.parametrize("coefficient, at_floor, expected", [
+    # the lines are drawn too broad and neither sample width can shrink
+    (-0.5, ("lor_size", "lor_strain"), {"refine_profile_widths"}),
+    # one of the two can
+    (-0.5, ("lor_strain",), {"refine_sample_size_broadening", "refine_profile_widths"}),
+    # drawn too narrow: a width at its floor is free to grow
+    (0.5, ("lor_size", "lor_strain"), {"refine_sample_size_broadening",
+                                       "refine_sample_strain_broadening",
+                                       "refine_profile_widths"}),
+])
+def test_a_width_at_its_floor_is_not_suggested_to_narrow_lines(
+        coefficient, at_floor, expected):
+    """WP-2004: a suggestion nobody can take is not made, nor named as an
+    alternative; the instrument's widths still carry the trend."""
+    from rietx.report.layer2 import suggest_actions
+    from rietx.report.schemas import TrendAnalysis, TrendTemplate
+
+    trend = TrendAnalysis(
+        observable="width", n_regions_used=8, misfit_share=0.5, separable=True,
+        templates=[TrendTemplate(name=name, coefficient=coefficient,
+                                 stderr=0.002, r2=r2)
+                   for name, r2 in (("inv_cos_theta", 0.95), ("tan_theta", 0.9))])
+    unfloored = suggest_actions([], [trend], [], rwp=0.1)
+    actions = suggest_actions([], [trend], [], rwp=0.1, widths_at_floor=at_floor)
+    assert {a.kind for a in actions} == expected
+    assert {k for a in actions for k in a.alternatives} <= expected
+    confidence = {a.kind: a.confidence for a in unfloored}
+    assert all(a.confidence == confidence[a.kind] for a in actions)
+    profile = next(a for a in actions if a.kind == "refine_profile_widths")
+    assert ("try the sample terms first" in profile.rationale) == (len(expected) > 1)
+
+
+def test_the_widths_at_their_floor_are_read_off_the_fitted_values():
+    from types import SimpleNamespace
+
+    from rietx.report import _widths_at_floor
+
+    zero = SimpleNamespace(min=0.0)
+    plain = SimpleNamespace(lor_size=zero, lor_strain=zero, microstrain=None)
+    block = SimpleNamespace(lor_size=zero, lor_strain=zero, microstrain=object())
+    values = {"phases.0.lor_size": 0.0, "phases.0.lor_strain": 0.0,
+              "phases.1.lor_size": 0.02, "phases.1.lor_strain": 0.3}
+    two = SimpleNamespace(phases=[plain, plain])
+    assert _widths_at_floor(SimpleNamespace(phases=[plain]), values) == {
+        "lor_size", "lor_strain"}
+    assert _widths_at_floor(two, values) == frozenset()     # the second can shrink
+    # a Stephens block replaces lor_strain, so its stored 0.3 draws nothing
+    assert _widths_at_floor(SimpleNamespace(phases=[plain, block]), values) == {
+        "lor_strain"}
+    assert _widths_at_floor(None, values) == frozenset()
+
+
 def test_a_model_broader_than_the_data_gets_no_size_clause():
     """Scherrer read backwards would name a crystallite the specimen has not.
 

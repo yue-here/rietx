@@ -41,9 +41,11 @@ from urllib.parse import parse_qs, urlparse
 
 from .._about import SERVER_TOKEN, STATE_DIR_ENV, STATE_DIR_NAME
 from .._http import CLIENT_LEFT, LingeringClose, LocalServer
+from .._nearmiss import check_choice
 from .._writer import WRITER_FILE, ProjectInUseError
+from ..backend.api import BACKEND_NAMES
 from ..history.store import _locked
-from ..optimize.least_squares import DEFAULT_SOLVER
+from ..optimize.least_squares import DEFAULT_SOLVER, SOLVERS
 from ..project import HISTORY_FILE, Project
 from ..viz.packed import MEDIA_TYPE as PACKED_MEDIA_TYPE
 from ..viz.packed import Packed
@@ -906,9 +908,9 @@ def scratch_copy(project: str | Path) -> Path:
 
 
 def main(argv: list[str] | None = None) -> int:
-    import argparse
+    from ..cli import CommandParser
 
-    parser = argparse.ArgumentParser(
+    parser = CommandParser(
         prog="rietx gui",
         description="Serve the rietx GUI for a project on localhost.")
     parser.add_argument("project", nargs="?", default=None,
@@ -935,6 +937,13 @@ def main(argv: list[str] | None = None) -> int:
                              f"(default: ${STATE_DIR_ENV}, else "
                              f"~/{STATE_DIR_NAME})")
     args = parser.parse_args(argv)
+    # here and not at the first project: without one the window would open and
+    # then refuse every project it is asked for
+    try:
+        check_choice("backend", args.backend, BACKEND_NAMES)
+        check_choice("solver", args.solver, SOLVERS)
+    except ValueError as exc:
+        parser.error(str(exc))
 
     if args.watch:
         if args.project is None or args.scratch:

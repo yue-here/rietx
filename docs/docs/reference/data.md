@@ -6,6 +6,7 @@ This page gives the fields of `PatternData`, which holds a measured pattern, of 
 The [parameter map](parameters.md) gives the name a plan uses for each refinable number, with its unit and typical range.
 
 Every object on this page refuses a field it does not know, so a misspelled keyword raises when the object is built.
+The message names the field the keyword is close to, and a stored document read back is answered the same way.
 Bounds are checked when the object is built, too, and not when the fit starts.
 
 ## Parameter

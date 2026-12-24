@@ -33,6 +33,7 @@ from rietx.params.vector import (
 from rietx.schemas.instrument import BackgroundChebyshev
 from rietx.schemas.structure import Structure
 from tests.test_refine_synthetic import TRUE_A, synthesize
+from tests.test_result_rows import _bound_hit_paths
 from tests.test_schemas import make_lab6
 
 pytestmark = pytest.mark.xdist_group("absent-phase")
@@ -300,8 +301,11 @@ def test_the_diagnostic_names_the_cause_not_the_correlation(absent_phase_fit):
     assert "absent" in finding.message
     # it carries the paths whose values are not measurements
     assert all(p.startswith("phases.1.") for p in finding.where)
-    assert "phases.1.scale" not in finding.where, \
-        "the scale is how a phase legitimately climbs out of the noise"
+    # the scale is how a phase legitimately climbs out of the noise, so it is
+    # named only as the floor it stopped on: the FLOOR_HIT this finding
+    # absorbed, which its row's ``at_bound`` projects
+    assert ("phases.1.scale" in finding.where) \
+        == (_row(result, "phases.1.scale").at_bound is True)
     assert any(".cell." in p for p in finding.where)
 
 
@@ -743,12 +747,16 @@ def test_a_scale_only_plan_leaves_phase_unconstrained_nothing_to_say(fit_absent_
     plan freeing only the scale gives it none.  What names the phase there is
     the floor its scale stopped on, ``FLOOR_HIT`` since WP-1929.
     """
+    from rietx.refine import _ZERO_FLOOR_SUGGESTION
+
     result = fit_absent_at(0.0, plan=_scale_only_plan())
     codes = {d.code for d in result.diagnostics}
     assert "PHASE_UNCONSTRAINED" not in codes
-    assert [d.where for d in result.diagnostics
-            if d.code == "FLOOR_HIT" and "phases.1.scale" in d.where] \
-        == [["phases.1.scale"]]
+    (hit,) = [d for d in result.diagnostics
+              if d.code == "FLOOR_HIT" and "phases.1.scale" in d.where]
+    assert hit.where == ["phases.1.scale"]
+    assert hit.suggestion == _ZERO_FLOOR_SUGGESTION
+    assert "widen" not in hit.suggestion
 
 
 @pytest.mark.parametrize("s", [None, 0.0, 1e-166])
@@ -757,24 +765,163 @@ def test_a_scale_on_its_floor_is_at_its_bound_and_is_not_told_to_widen_it(
     """A floor of 0 is an ordinary bound (WP-1938), so the row says ``True``.
 
     The residual cosine is +0.030 there and pushes the scale outward, so the
-    limit carried load.  ``FLOOR_HIT`` names it (WP-1929), with advice for a
-    quantity that cannot go negative instead of ``BOUND_HIT``'s "widen the
-    bound".  The phase that is there sits far from its floor, and stays a
-    tested ``False``.
+    limit carried load.  The phase is one the data cannot see, so
+    ``PHASE_UNCONSTRAINED`` says it, with the floor's own sentence, and no
+    separate ``FLOOR_HIT`` repeats the cause
+    (WP-2018 Q3, ruled by the maintainer 2026-11-17).  Nothing tells it to
+    widen a bound.  The phase that is there sits far from its floor, and
+    stays a tested ``False``.  The scale-only plan above is the case where
+    ``FLOOR_HIT`` itself names it.
     """
-    from rietx.refine import _ZERO_FLOOR_SUGGESTION
-
     result = fit_absent_at(s)
     assert _row(result, "phases.1.scale").at_bound is True
     assert _row(result, "phases.0.scale").at_bound is False
     assert not [d for d in result.diagnostics
-                if d.code == "BOUND_HIT" and "phases.1.scale" in d.where]
-    (hit,) = [d for d in result.diagnostics
-              if d.code == "FLOOR_HIT" and "phases.1.scale" in d.where]
-    assert hit.message.startswith("phases.1.scale refined to its floor (ρ=+")
-    assert hit.value > 0.0
-    assert hit.suggestion == _ZERO_FLOOR_SUGGESTION
-    assert "widen" not in hit.suggestion
+                if d.code in ("BOUND_HIT", "FLOOR_HIT") and "phases.1.scale" in d.where]
+    (told,) = [d for d in result.diagnostics if d.code == "PHASE_UNCONSTRAINED"]
+    assert "phases.1.scale refined to its floor (ρ=+" in told.message
+    # the absorbed finding's path stays named, so ``at_bound`` is still a
+    # projection of what the findings name
+    assert "phases.1.scale" in told.where
+    assert "widen" not in told.suggestion
+
+
+def test_one_cause_gives_one_finding_and_a_replay_reads_the_stage_record():
+    """``PHASE_UNCONSTRAINED`` absorbs the phase's ``FLOOR_HIT`` (WP-2018 Q3).
+
+    C10 measured the default plan firing both on one absent phase: the
+    scale on its floor and the held cell, two findings for one cause.  The
+    result now carries one, while the stage's own record keeps the guard's
+    ``FLOOR_HIT``, because three readers depend on it: ``at_bound`` (the
+    bound test's projection, WP-1076), the floors the microstructure block
+    reads, and a replay, which has no guard and reads the node's record.
+    So the replay of the answer's node gives the same single finding.
+    ``where`` names the scale beside the cell, since every guard finding
+    carries its paths and ``at_bound`` is their projection; a series summary
+    tells the floored scale from a held path by that flag.
+    """
+    from rietx.refine import replay
+
+    structure, ins = _absent_phase_inputs()
+    ref = Refinement(structure, ins)
+    data = synthesize()
+    result = ref.fit(data, plan="mccusker_default")
+
+    assert not [d for d in result.diagnostics if d.code == "FLOOR_HIT"]
+    (told,) = [d for d in result.diagnostics if d.code == "PHASE_UNCONSTRAINED"]
+    assert told.where == ["phases.1.cell.a", "phases.1.scale"]
+    assert "phases.1.scale refined to its floor" in told.message
+    assert _row(result, "phases.1.scale").at_bound is True
+
+    tree = ref.history
+    node = tree["head"]
+    assert [d.where for d in node.diagnostics if d.code == "FLOOR_HIT"] \
+        == [["phases.1.scale"]]
+    # the set-equality pin: what reads ``at_bound`` True is what the bound
+    # findings name, the absorbed one included (``tests/test_result_rows.py``)
+    flagged = {p.path for p in result.parameters if p.at_bound is True}
+    assert flagged == _bound_hit_paths(result, node.diagnostics)
+    assert "phases.1.scale" in flagged
+    # with no FLOOR_HIT left on the result, the interval still reads the
+    # floor the scale sits on as its lower end, one-sided
+    interval = ref.profile_interval(data, "phases.1.scale", max_refits=1)
+    assert interval.one_sided
+    assert (interval.lower, interval.lower_stop) == (0.0, "bound")
+    again = replay(tree, node.id, data)
+    assert not [d for d in again.diagnostics if d.code == "FLOOR_HIT"]
+    (told_again,) = [d for d in again.diagnostics
+                     if d.code == "PHASE_UNCONSTRAINED"]
+    assert told_again.where == ["phases.1.cell.a", "phases.1.scale"]
+    assert "phases.1.scale refined to its floor" in told_again.message
+
+
+def test_only_a_second_code_wholly_about_the_unseen_phase_is_absorbed():
+    """``CELL_RUNAWAY`` is absorbed as ``FLOOR_HIT`` is, and only whole.
+
+    C3's positive arm fired ``CELL_RUNAWAY`` on the absent phase's cell
+    beside ``PHASE_UNCONSTRAINED``.  A finding that also names a
+    ``vars.`` driver or another phase's path is about more than the one
+    phase, and stays as it is; so does a code the ruling did not name.
+    """
+    from rietx.refine import _absorb_second_codes, _second_code_of
+    from rietx.schemas.results import Diagnostic
+
+    def finding(code, *where):
+        return Diagnostic(level="warning", code=code, where=list(where),
+                          message=f"{code} on {', '.join(where)}.")
+
+    ran = finding("CELL_RUNAWAY", "phases.1.cell.a", "phases.1.cell.c")
+    scoped = finding("FLOOR_HIT", "pattern.0.phases.1.scale")
+    driven = finding("CELL_RUNAWAY", "vars.A", "phases.1.cell.a")
+    other = finding("BOUND_HIT", "phases.1.cell.a")
+    seen = finding("FLOOR_HIT", "phases.0.scale")
+    assert _second_code_of(ran, 1) and not _second_code_of(ran, 0)
+    assert _second_code_of(scoped, 1)
+    assert not _second_code_of(driven, 1)
+    assert not _second_code_of(other, 1)
+
+    told = Diagnostic(level="warning", code="PHASE_UNCONSTRAINED",
+                      where=["phases.1.cell.b"], message="m")
+    found = [d for d in (ran, scoped, driven, other, seen) if _second_code_of(d, 1)]
+    assert found == [ran, scoped]
+    kept = _absorb_second_codes([ran, scoped, driven, other, seen], [told], found)
+    assert [d.code for d in kept] == ["CELL_RUNAWAY", "BOUND_HIT", "FLOOR_HIT",
+                                      "PHASE_UNCONSTRAINED"]
+    assert kept[0] is driven and kept[2] is seen
+
+
+def _tied_to_the_absent_cell():
+    """C3a's fixture: the visible cell tied to the absent phase's, so the
+    absent cell is the visible one's column (WP-2018)."""
+    structure, ins = _absent_phase_inputs()
+    ref = Refinement(structure, ins, history=False)
+    ref.tie("phases.0.cell.a", "phases.1.cell.a", scale=4.1606 / 5.2)
+    return ref
+
+
+def test_a_tied_source_that_moves_a_seen_phase_is_not_called_unmeasured():
+    """``PHASE_UNCONSTRAINED`` leaves out a column whose reach includes a
+    seen phase (WP-2018 Q13a).
+
+    The support hold reads what a column moves and never holds this one; the
+    finding read its name alone and told a reader that ``phases.1.cell.a``
+    "was refined without signal" while it carries the visible cell's esd.
+    The absent phase is still reported: its scale on its floor.
+    """
+    ref = _tied_to_the_absent_cell()
+    result = ref.fit(synthesize(), plan="mccusker_default")
+    assert not [d for d in result.diagnostics
+                if d.code == "PHASE_UNCONSTRAINED" and "phases.1.cell.a" in d.where]
+    row = _row(result, "phases.1.cell.a")
+    assert row.stderr is not None and 0.0 < row.stderr < 1e-4
+    assert ["phases.1.scale"] in [d.where for d in result.diagnostics
+                                  if d.code in ("FLOOR_HIT", "PHASE_UNCONSTRAINED")]
+
+
+def test_a_support_window_that_binds_is_reported(monkeypatch):
+    """The bound test reads the box the solver held (WP-2018 Q13b).
+
+    C3a's positive arm: the window narrowed to ±0.01 % with no pad binds on
+    the tied source in stage after stage, and the visible cell stops
+    millångströms short of the truth.  The stage commits its answer before
+    the guard runs, and the window is anchored at the value, so asked again
+    the table answered for a window centred on the answer: ``at_bound``
+    read False and no ``BOUND_HIT`` fired.
+    """
+    import functools
+    import importlib
+
+    vector = importlib.import_module("rietx.params.vector")
+    monkeypatch.setattr(vector, "cell_window",
+                        functools.partial(cell_window, fraction=1e-4))
+    monkeypatch.setattr(vector, "CELL_WINDOW_PAD_A", 0.0)
+    ref = _tied_to_the_absent_cell()
+    result = ref.fit(synthesize(), plan="mccusker_default")
+    # the positive arm's premise: the window held the visible cell off
+    assert abs(ref.structure.phases[0].cell.a.value - TRUE_A) > 1e-3
+    assert _row(result, "phases.1.cell.a").at_bound is True
+    assert ["phases.1.cell.a"] in [d.where for d in result.diagnostics
+                                   if d.code == "BOUND_HIT"]
 
 
 def _joint_inputs(*, empty: bool, seed: int = 1):
@@ -825,8 +972,9 @@ def test_a_joint_fit_tests_a_scale_on_its_floor_like_the_single_fit():
     """The joint runner's bound test has no floor exemption either (WP-1938).
 
     Pattern 0's absent scale stops on 0.0 and reads ``at_bound=True`` with
-    its marginal esd, and ``FLOOR_HIT`` names it by its joint row path
-    (WP-1929).
+    its marginal esd.  The phase is one no pattern sees, so
+    ``PHASE_UNCONSTRAINED`` tells the floor by its joint row path, and no
+    separate ``FLOOR_HIT`` repeats it (WP-2018 Q3, as the single fit).
     Pattern 1's noise holds its own copy 0.1σ off the floor, so only the
     fractions are asserted there.
 
@@ -848,9 +996,12 @@ def test_a_joint_fit_tests_a_scale_on_its_floor_like_the_single_fit():
     row = _row(result, "pattern.0.phases.1.scale")
     assert row.value == 0.0 and row.at_bound is True
     assert row.stderr is not None and row.stderr > 0.0
-    hits = [d for d in result.diagnostics
-            if d.code == "FLOOR_HIT" and "pattern.0.phases.1.scale" in d.where]
-    assert [d.suggestion for d in hits] == [_ZERO_FLOOR_SUGGESTION]
+    assert not [d for d in result.diagnostics
+                if d.code == "FLOOR_HIT" and "pattern.0.phases.1.scale" in d.where]
+    (told,) = [d for d in result.diagnostics if d.code == "PHASE_UNCONSTRAINED"]
+    assert "pattern.0.phases.1.scale refined to its floor (ρ=+" in told.message
+    assert "pattern.0.phases.1.scale" in told.where
+    assert _ZERO_FLOOR_SUGGESTION not in told.suggestion
     for hist in result.patterns:
         assert all(q.weight_fraction_stderr is not None for q in hist.qpa.phases)
 
