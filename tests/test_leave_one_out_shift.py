@@ -26,11 +26,13 @@ import rietx as rx
 from rietx.crystallography import rotation
 from rietx.crystallography.bodies import place_body_atoms
 from rietx.joint import _shift_from_answer
+from rietx.params.vector import ParameterTable
 from rietx.report.layer2 import compare_freed
 from rietx.schemas.plan import CLOSING_WINDOW_TOL
 from rietx.strategy.staged import RefinementPlan, Stage
 from tests import test_body_torsions as twist
 from tests import test_refit_settings as lab6
+from tests import test_rigid_body as rigid
 from tests import test_site_multiplicity_kept as mirror
 
 pytestmark = pytest.mark.xdist_group("leave-one-out-shift")
@@ -153,12 +155,22 @@ def test_a_body_shifts_by_its_own_origin_turn_and_torsion(what):
         _check(row, truth)
 
 
-def test_a_site_that_landed_on_a_mirror_keeps_its_directions_in_the_refits():
+@pytest.mark.parametrize("occ", [0.5, 0.50004])
+def test_a_site_that_landed_on_a_mirror_keeps_its_directions_in_the_refits(occ):
     """x and y freed by name, z held; O1 lands on the mirror, where ``dof.1`` is
-    z.  Each refit frees x alone, reads x's shift, and says y has none."""
+    z.  Each refit frees x alone, reads x's shift, and says y has none.
+
+    On noise-free data at occupancy 0.50004 the answer stops 3e-4 off the
+    mirror, outside the site tolerance, and each refit's constructor merges the
+    site onto it.
+    """
     s = rx.Structure(phases=[mirror._toy(0.25)])
     patterns = [_noisy(s, mirror._instrument(), mirror.GRID, seed) for seed in (1, 2)]
-    start = rx.Structure(phases=[mirror._toy(0.27, occ=0.5)])
+    if occ != 0.5:
+        y = rx.Refinement(s, mirror._instrument(), history=False).predict(mirror.GRID)
+        patterns = [rx.PatternData(two_theta=mirror.GRID.tolist(),
+                                   intensity=np.asarray(y).tolist())] * 2
+    start = rx.Structure(phases=[mirror._toy(0.27, occ=occ)])
     o1 = start.phases[0].atoms[mirror.O1]
     o1.x.value = 0.485
     # the toy holds every row; None leaves the choice to the stage's names
@@ -166,7 +178,8 @@ def test_a_site_that_landed_on_a_mirror_keeps_its_directions_in_the_refits():
     site = f"phases.0.atoms.{mirror.O1}"
     plan = _plan("phases.*.scale", f"{site}.dof.0", f"{site}.dof.1")
     answer, esd, rows = _joint(start, mirror._instrument(), patterns, plan)
-    assert abs(answer.phases[0].atoms[mirror.O1].y.value - 0.25) < 5e-5  # the premise
+    off = abs(answer.phases[0].atoms[mirror.O1].y.value - 0.25)
+    assert (off < 5e-5) if occ == 0.5 else (5e-5 < off < 5e-4)  # the premise
     for row in rows:
         assert set(_printed(row)) == {f"{site}.dof.0"}, row.message
         # two draws of one specimen: the start was 0.005 off, tens of esds
@@ -190,6 +203,20 @@ def test_a_freed_torsion_is_judged_by_the_angle_it_turned():
     assert turned == pytest.approx(3.0, abs=0.2)
     assert row.value - row.held_at == pytest.approx(turned)
     assert row.t_ratio == pytest.approx(turned / row.esd)
+
+
+@pytest.mark.parametrize("spin", [0.0, 1.0, 2.5])
+def test_a_linear_body_turns_by_its_axis_alone(spin):
+    """A turn of Br-C≡C-Br about its own axis moves no atom, so two records of
+    one pose may differ by it: 0.03 rad reads the same from each."""
+    table = ParameterTable(rigid.linear_structure(rigid.Q_TRUE), twist.INS)
+    _, _, now = table._bodies[0]
+    along = now.r0 @ np.cross(now.body_axes[:, 0], now.body_axes[:, 1])
+    start = ParameterTable(rigid.linear_structure(rigid.Q_TRUE), twist.INS)
+    _, _, was = start._bodies[0]
+    turn = np.asarray(rotation.matrix_from_vector(-0.03 * now.axes[:, 0]))
+    was.r0 = turn @ np.asarray(rotation.matrix_from_vector(spin * along)) @ was.r0
+    assert [*table.turns_since(start).values()] == pytest.approx([0.03, 0.0], abs=1e-12)
 
 
 def test_an_angle_is_compared_modulo_its_turn():
