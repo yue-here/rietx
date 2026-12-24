@@ -61,10 +61,12 @@ peaks, the ticks, the tabulated d, the strain report) takes the index at the cur
 test fails on a new reader of the compiled one. A stage that frees λ sizes its peak windows with the uniform slack, because λ
 moves a satellite by its own order and direction.
 
-Every preset's cell stage frees λ, whatever its `vary` flag. That is the convention for a cell
-edge (Rule 5) and rietx's own choice, tier 3. A refiner can be named who would not: one with q
-known from a single crystal and a laboratory pattern with few weak satellites. `Refinement.hold`
-serves that case, the manual says so, and `StageResult.freed` records what was freed.
+Every preset's cell stage frees λ unless its `vary` is `False`, and a `fit()` that names no plan
+frees it only where `vary` is `True` (WP-2341). That is the convention for a cell edge (Rule 5)
+and rietx's own choice, tier 3. A refiner can be named who would not: one with q known from a
+single crystal and a laboratory pattern with few weak satellites. `vary=False` or
+`Refinement.hold` serves that case, the manual says so, and `StageResult.freed` records what was
+freed.
 
 **Only Pawley.** A fit from the structure would draw every satellite at zero. Le Bail leaves q
 near its start: on the planted pattern (three noise draws, starts from 0.304 to 0.313) it ended

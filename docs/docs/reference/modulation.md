@@ -28,8 +28,9 @@ result = rx.Refinement(rx.Structure(phases=[phase]), instrument).fit(data, mode=
 | `ModulationVector.vector` | the line as a superspace `ModulationVector` |
 
 Each free component is a parameter, `phases.0.modulation.vectors.0.lambdas.0` for the first.
-The cell stage of every preset plan refines it, as it refines the cell lengths, whatever its `vary` flag says.
-To fit with a known q, call `Refinement.hold("phases.0.modulation.vectors.0.lambdas.0")` first.
+It follows its `vary` flag as a lattice parameter does.
+The cell stage of every preset plan refines it unless `vary=False`, and a `fit()` that names no plan refines it only where `vary=True`.
+To fit with a known q, set `vary=False`, or call `Refinement.hold("phases.0.modulation.vectors.0.lambdas.0")` first.
 Theory: {ref}`sec-refined-modulation`.
 
 A phase declares either a modulation or a `Phase.propagation_vector`, [never both](diagnostics-refinement.md#modulation_with_propagation_vector).
