@@ -2698,7 +2698,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "The file states a site multiplicity that differs from the one its "
             "coordinates give under the stated space group. Rounding in the coordinates "
-            "does not explain the gap. The atom count follows the coordinates, and so do "
+            "does not explain the gap, and the column does not hold the order of the site "
+            "symmetry, which some files write there. The atom count follows the coordinates, and so do "
             "the cell contents, the density and every weight fraction. Check the space "
             "group setting and the site against the source."
         ),
@@ -4838,6 +4839,17 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "factor for the whole pattern, a channel width can vary along it. The fit "
             "runs, but quote no esds or χ² from it unless you re-export in counts or "
             "supply the esds."
+        ),
+    ),
+    "PATTERN_MAY_BE_PEAK_LIST": HelpEntry(
+        title="A peak list may have been read as a scan",
+        description=(
+            "The file has a peak list's suffix, `.pks` or `.udi`, and holds plain columns "
+            "of numbers, so it was read as a measured scan. Its positions are not evenly "
+            "spaced, as a scan's normally are. A peak list has one row for each reflection, "
+            "and a refinement against it means nothing even where Rwp looks reasonable. Open "
+            "the file and see which it is. The positions of a peak list go to "
+            "`rietx.index_pattern`. A scan measured with a changing step can be used as it is."
         ),
     ),
     "PATTERN_NET_HAS_BACKGROUND": HelpEntry(
@@ -8611,8 +8623,7 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "correlation length are the published physical case (Rodríguez-Carvajal 1993); "
             "one hkl class under anisotropic size broadening does the same on "
             "nuclear lines. A foreign line is a lone shoulder that "
-            "fits none of these. The report suggests no impurity phase for a row on "
-            "a flank. A row the data resolve keeps the suggestion. `None` means not "
+            "fits none of these. `None` means not "
             "measured: every `unmatched_calc` row."
         ),
         anchor="reference/report.html#unmatched-peaks",
@@ -8791,16 +8802,9 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         title="Pattern conditioning",
         description=(
             "The condition number of those coefficients' patterns over the reflections "
-            "read. Large means the patterns resemble one another. `None` where too few "
+            "read. Large means the patterns resemble one another, so the ratio and the "
+            "directions stand and the single coefficients do not. `None` where too few "
             "reflections had leverage to read."
-        ),
-    ),
-    "StrainAnalysis.separable": HelpEntry(
-        title="Patterns resolved",
-        description=(
-            "Whether the reflections tell the individual coefficients apart. False leaves "
-            "the ratio and the directions standing, and the single coefficients not worth "
-            "quoting."
         ),
     ),
     "StrainAnalysis.detected": HelpEntry(

@@ -1079,6 +1079,19 @@ def test_le_bail_validation_separates_the_failure_modes(lab6_pattern, factor,
         validation.predicted_but_absent
 
 
+def test_the_validation_counts_unmatched_peaks_by_height_alone(lab6_pattern, monkeypatch):
+    """The report also asks a residual peak to stand clear of the residual
+    beside it (WP-2004); the validation's count does not."""
+    from rietx.report import layer0
+
+    seen = []
+    real = layer0.build_layer0
+    monkeypatch.setattr(layer0, "build_layer0",
+                        lambda result, **k: seen.append(k) or real(result, **k))
+    validate_by_pawley(_candidate(TRUE_A), lab6_pattern, _instrument())
+    assert seen == [{"stands_clear": False}]
+
+
 def test_the_validation_fits_a_supercell_as_well_as_its_parent(lab6_pattern):
     """Why ``rwp`` is silent on an oversized cell, pinned (WP-2011).
 

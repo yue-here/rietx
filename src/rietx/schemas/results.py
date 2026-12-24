@@ -2413,7 +2413,9 @@ def _bears_on(path: str, globs: tuple[str, ...]) -> bool:
     ``pattern.{h}`` names one pattern of a joint fit as a whole (a bank
     whose misfit or σ is suspect), and every shared number is fitted to its
     points, so it bears on every purpose too: read as no path at all, it
-    read ``info`` under each (#2018)."""
+    read ``info`` under each (#2018).  A space group or a species is a field
+    and no parameter, so no glob names it: it is read as the phase or the
+    site it belongs to, and a phase bears on every purpose."""
     from fnmatch import fnmatchcase
 
     if re.fullmatch(r"pattern\.\d+", path):
@@ -2422,6 +2424,7 @@ def _bears_on(path: str, globs: tuple[str, ...]) -> bool:
         path = path.split(".", 2)[2] if path.count(".") >= 2 else path
     if path.startswith("vars."):
         return True
+    path = path.removesuffix(".space_group").removesuffix(".species")
     depth = path.count(".") + 1
     return any(fnmatchcase(path, g) or fnmatchcase(path, ".".join(g.split(".")[:depth]))
                for g in globs)

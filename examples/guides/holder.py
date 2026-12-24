@@ -77,7 +77,9 @@ for name in ("ignored", "declared"):
     report = rx.build_report(results[name])
     near = [round(u.two_theta, 2) for u in report.unmatched
             if u.kind == "unmatched_obs" and 44.3 < u.two_theta < 45.1]
-    print(f"{name:<9} unmatched peaks between 44.3 and 45.1°: {near}")
+    worst = report.regions[0]
+    print(f"{name:<9} worst region {worst.two_theta_lo:.1f}-{worst.two_theta_hi:.1f}°, "
+          f"{worst.chi2_share:.0%} of χ²; unmatched peaks between 44.3 and 45.1°: {near}")
 # guide: unmatched end
 
 # guide: absent start
@@ -90,6 +92,11 @@ for d in absent.diagnostics:
 # guide: absent end
 
 from _holder_line import AREA, CENTER, FWHM  # noqa: E402
+
+# The page: ignored, the line is the worst region and no peak is listed there.
+ignored_report = rx.build_report(results["ignored"])
+assert ignored_report.regions[0].two_theta_lo < CENTER < ignored_report.regions[0].two_theta_hi
+assert not [u for u in ignored_report.unmatched if u.kind == "unmatched_obs" and 44.3 < u.two_theta < 45.1]
 
 # 2026-10-21, darwin/arm64, identical on RIETX_COMPILED=0.  Moved with WP-2222
 # (closing stage off by default, 2026-11-19): 1.88 -> 1.91, 0.28 -> 0.25 and
