@@ -33,7 +33,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Collection
-from typing import NamedTuple, get_args
+from typing import get_args
 
 import numpy as np
 
@@ -44,10 +44,7 @@ from ..schemas.common import Diagnostic
 from ..schemas.instrument import Geometry
 from ..schemas.results import RefinementResult
 from .schemas import (
-    IMPURITY_SHIFT_CAP,
     MIN_COEF_SIGNIFICANCE,
-    SHIFT_PAIR_WINDOW_DEG,
-    SHIFT_TICK_PROXIMITY_FWHM,
     TEXTURE_DELTA_BIC,
     ActionKind,
     ExchangeFinding,
@@ -58,8 +55,6 @@ from .schemas import (
     RivalFit,
     SuggestedAction,
     TrendAnalysis,
-    UnidentifiedPhase,
-    UnmatchedPeak,
     VerificationOutcome,
 )
 
@@ -141,44 +136,6 @@ _WIDTH_ACTIONS: dict[str, tuple[ActionKind, str]] = {
 #: trend still standing at 7σ).
 _INSTRUMENT_WIDTH_PATHS = ["instrument.profile.u", "instrument.profile.v",
                            "instrument.profile.w"]
-
-
-def _shift_alternatives(geometry: str | None) -> list[ActionKind]:
-    """The calibration errors a wrong cell could be mistaken for, per geometry.
-
-    Every row of :data:`_POSITION_ACTIONS_BY_GEOMETRY` but the cell's, so a
-    geometry is never offered an aberration it does not model (WP-2004).
-    ``None`` keeps the Bragg-Brentano map, as in :func:`suggest_actions`.
-    """
-    rows = _POSITION_ACTIONS_BY_GEOMETRY.get(geometry or "", _POSITION_ACTIONS)
-    return [kind for kind, _path in rows.values() if kind != "refine_cell"]
-
-#: an unmatched observed peak this strong is worth proposing a phase for
-IMPURITY_SIGMA = 8.0
-
-
-def _on_drawn_flank(u: UnmatchedPeak) -> bool:
-    """Whether Layer 0 measured ``u`` as unresolved from a drawn peak (WP-1977).
-
-    Such a peak has five readings the data do not choose between: a shape or
-    asymmetry misfit, an unmodelled Kα2, a split by lower symmetry, a class of
-    lines drawn narrower than it is, and a foreign line
-    (:class:`~rietx.report.schemas.FlankEvidence`).  No action here names one
-    of them for it.  An ``ActionKind`` is one cause, and three of the five have
-    none.  The row and its evidence stay in ``FitReport.unmatched`` for the
-    reader to weigh.  A row nobody measured (``flank`` is ``None``) is
-    read as before.
-    """
-    return u.flank is not None and u.flank.on_flank
-
-
-def _strong_unmatched(unmatched: list[UnmatchedPeak]) -> list[UnmatchedPeak]:
-    """The ``unmatched_obs`` rows strong enough to propose a phase for, a
-    row on a drawn flank left out (:func:`_on_drawn_flank`)."""
-    return [u for u in unmatched
-            if u.kind == "unmatched_obs"
-            and u.height_over_sigma > IMPURITY_SIGMA
-            and not _on_drawn_flank(u)]
 
 
 def hamilton_justified(chi2_restricted: float, chi2_full: float,
@@ -662,187 +619,6 @@ def _trend_actions(trend: TrendAnalysis,
     return actions
 
 
-class _ImpurityEvidence(NamedTuple):
-    """What :func:`layer0_actions` counts before it words an impurity call."""
-
-    strong: list[UnmatchedPeak]     # strong, not inside a shifted region
-    foreign: list[UnmatchedPeak]    # of those, not matched by shift evidence
-    n_flank: int                    # rows over IMPURITY_SIGMA on a drawn flank
-    n_paired: int                   # strong rows paired with an unmatched_calc
-
-
-def _impurity_evidence(unmatched: list[UnmatchedPeak],
-                       attributions: list[RegionAttribution] | None = None,
-                       *, ticks: list[float] | None = None
-                       ) -> _ImpurityEvidence:
-    """The one computation behind ``add_impurity_phase`` (the tests are in
-    :func:`layer0_actions`'s docstring); :func:`unidentified_phase` and that
-    action both read it, so the numbers and the prose cannot disagree."""
-    atts = attributions or []
-    shifted_regions = [
-        a for a in atts
-        if any(c.kind == "position" and c.significant for c in a.coefficients)
-    ]
-    far_regions = [a for a in atts
-                   if any(f.code == "outside_validity_radius"
-                          for f in a.gate_failures)]
-    fwhms = [a.mean_fwhm for a in atts if a.mean_fwhm > 0]
-    fwhm_ref = float(np.median(fwhms)) if fwhms else 0.0
-    tick_arr = np.sort(np.asarray(ticks, dtype=float)) if ticks else None
-    ucalc = np.sort([u.two_theta for u in unmatched
-                     if u.kind == "unmatched_calc"])
-
-    def explained_by_shift(u: UnmatchedPeak) -> bool:
-        # a mispositioned peak leaves a derivative-shaped residual whose lobes
-        # sit up to ~1 FWHM outside the region, so the region is padded before
-        # the containment test
-        for a in shifted_regions:
-            pad = max(a.mean_fwhm, 0.05)
-            if a.two_theta_lo - pad <= u.two_theta <= a.two_theta_hi + pad:
-                return True
-        return False
-
-    def matches_shift_evidence(u: UnmatchedPeak) -> bool:
-        if tick_arr is not None and fwhm_ref > 0 and (
-                np.min(np.abs(tick_arr - u.two_theta))
-                <= SHIFT_TICK_PROXIMITY_FWHM * fwhm_ref):
-            return True
-        return bool(far_regions and len(ucalc) and (
-            np.min(np.abs(ucalc - u.two_theta)) <= SHIFT_PAIR_WINDOW_DEG))
-
-    strong = [u for u in _strong_unmatched(unmatched)
-              if not explained_by_shift(u)]
-    n_flank = sum(1 for u in unmatched
-                  if u.kind == "unmatched_obs"
-                  and u.height_over_sigma > IMPURITY_SIGMA
-                  and _on_drawn_flank(u))
-    foreign = [u for u in strong if not matches_shift_evidence(u)]
-    n_paired = sum(
-        1 for u in strong
-        if far_regions and len(ucalc)
-        and np.min(np.abs(ucalc - u.two_theta)) <= SHIFT_PAIR_WINDOW_DEG)
-    return _ImpurityEvidence(strong, foreign, n_flank, n_paired)
-
-
-def unidentified_phase(unmatched: list[UnmatchedPeak],
-                       attributions: list[RegionAttribution] | None = None,
-                       *, ticks: list[float] | None = None
-                       ) -> UnidentifiedPhase:
-    """Layer 0's impurity evidence as numbers (``FitReport.unidentified_phase``).
-
-    A projection of :func:`_impurity_evidence`, the computation
-    :func:`layer0_actions` words: ``present`` is exactly whether that
-    function emits ``add_impurity_phase`` for the same arguments, and
-    ``strongest_two_theta`` is the position its ``two_theta_range`` names.
-    """
-    ev = _impurity_evidence(unmatched, attributions, ticks=ticks)
-    if not ev.strong:
-        return UnidentifiedPhase(present=False, n_foreign=0, n_shift_matched=0)
-    worst = max(ev.foreign or ev.strong, key=lambda u: u.height_over_sigma)
-    return UnidentifiedPhase(
-        present=True, n_foreign=len(ev.foreign),
-        n_shift_matched=len(ev.strong) - len(ev.foreign),
-        strongest_two_theta=worst.two_theta)
-
-
-def layer0_actions(unmatched: list[UnmatchedPeak],
-                   attributions: list[RegionAttribution] | None = None,
-                   *, ticks: list[float] | None = None,
-                   geometry: str | None = None
-                   ) -> list[SuggestedAction]:
-    """Actions justified by **model-free** evidence alone.
-
-    These survive a Layer-1 abstention: an unindexed peak is an unindexed
-    peak whether or not the rest of the model is mature enough to linearise
-    — indeed a missing phase is a common *reason* for immaturity.
-
-    One correction, in three regimes (WP-1054): a peak-position error also
-    produces residual peaks with no tick on top of them (the model's peak sits
-    beside the observed one), which masquerade as an impurity — and a real
-    model consumed exactly that invitation (WP-1053, E7).  A strong unmatched
-    observed peak is therefore attributed to the *shift* rather than to a new
-    phase when
-
-    * it falls inside a region whose fitted position offset is significant,
-      padded by ~1 FWHM (small shifts, the pre-1054 test — these are dropped
-      silently, as ever: the position trend actions already name the cause);
-    * it lies within :data:`SHIFT_TICK_PROXIMITY_FWHM` pattern-median FWHM of
-      a calculated position (broad peaks, where the 0.08° matching tolerance
-      is far smaller than the peak itself and every shape-misfit lobe reads
-      as "unmatched"); or
-    * validity-radius failures exist and an ``unmatched_calc`` partner sits
-      within :data:`SHIFT_PAIR_WINDOW_DEG` — a *displaced pair*: the observed
-      line and the calculated line it walked away from (large shifts, where
-      the saturated linear fit cannot measure the offset but the pairing is
-      plain in the model-free lists).
-
-    A peak Layer 0 measured as unresolved from a drawn peak
-    (``UnmatchedPeak.flank.on_flank``) is not counted at all (WP-1977,
-    :func:`_on_drawn_flank`).  When such peaks exist beside counted ones the
-    rationale says how many.
-
-    When such shift-matched peaks exist alongside genuinely foreign ones, the
-    call is made on the foreign count and both counts are reported.  When
-    *every* strong peak matches the shift evidence the action is still
-    emitted — the evidence stays visible — but capped at
-    :data:`IMPURITY_SHIFT_CAP` with ``reindex_or_recheck_cell`` first among
-    the alternatives: on that evidence a phantom phase is the less likely
-    reading (the confident-wrong-singleton rule applied to impurity calls).
-    ``geometry`` picks the calibration errors listed after it
-    (:func:`_shift_alternatives`).
-    """
-    ev = _impurity_evidence(unmatched, attributions, ticks=ticks)
-    strong, foreign, n_flank = ev.strong, ev.foreign, ev.n_flank
-    if not strong:
-        return []
-    flank_note = (f"  ({n_flank} further unmatched peak(s) sit unresolved on "
-                  f"the flank of a calculated peak and are not counted here: "
-                  f"see UnmatchedPeak.flank.)" if n_flank else "")
-    n_matched = len(strong) - len(foreign)
-
-    if foreign:
-        worst = max(foreign, key=lambda u: u.height_over_sigma)
-        rationale = (f"{len(foreign)} observed peak(s) have no calculated "
-                     f"reflection nearby and are not accounted for by the "
-                     f"peak-position evidence, the strongest at "
-                     f"{worst.two_theta:.3f}° at {worst.height_over_sigma:.0f}σ.")
-        if n_matched:
-            rationale += (f"  ({n_matched} further unmatched peak(s) lie where "
-                          f"the position-error evidence puts them and are "
-                          f"attributed to the shift, not counted here.)")
-        rationale += flank_note
-        rationale += (
-            "  If the extra lines are an unknown phase rather than a wrong "
-            "cell, index_pattern finds its lattice — but one phase at a time: "
-            "subtract or model the solved phase first (WP-1028 measured that "
-            "a Le Bail partition of two phases inflates both without bound)")
-        return [SuggestedAction(
-            kind="add_impurity_phase",
-            confidence=min(0.9, 0.3 + 0.1 * len(foreign)),
-            rationale=rationale,
-            alternatives=["reindex_or_recheck_cell"],
-            two_theta_range=(worst.two_theta, worst.two_theta))]
-
-    worst = max(strong, key=lambda u: u.height_over_sigma)
-    n_paired = ev.n_paired
-    return [SuggestedAction(
-        kind="add_impurity_phase",
-        confidence=IMPURITY_SHIFT_CAP,
-        rationale=(f"all {len(strong)} unmatched observed peak(s), 0 apart "
-                   f"from the position-error evidence: {n_paired} are paired "
-                   f"with a missing calculated line within "
-                   f"{SHIFT_PAIR_WINDOW_DEG:g}°, the rest sit within "
-                   f"~{SHIFT_TICK_PROXIMITY_FWHM:g} FWHM of a calculated "
-                   f"position (strongest at {worst.two_theta:.3f}° at "
-                   f"{worst.height_over_sigma:.0f}σ).  A wrong cell or a gross "
-                   f"zero/displacement error displaces every line and "
-                   f"manufactures exactly this signature, so re-check the "
-                   f"cell before adding a phase" + flank_note),
-        alternatives=["reindex_or_recheck_cell",
-                      *_shift_alternatives(geometry)],
-        two_theta_range=(worst.two_theta, worst.two_theta))]
-
-
 def texture_actions(texture, *, harmonic_phases=frozenset()
                     ) -> list[SuggestedAction]:
     """Actions from the March-Dollase texture diagnostic (the WP-0307 orphan,
@@ -911,49 +687,6 @@ def texture_actions(texture, *, harmonic_phases=frozenset()
     return out
 
 
-def cap_texture_crosstalk(actions: list[SuggestedAction],
-                          texture, unmatched: list[UnmatchedPeak]
-                          ) -> list[SuggestedAction]:
-    """Impurity ↔ texture cross-talk (WP-1054, third sighting).
-
-    The arm behind :func:`.texture.analyse_texture` fits a height to every
-    calculated peak, so a peak the model does not predict raises the heights of
-    those it overlaps.  A pure impurity injection measurably manufactured a
-    (1,0,1) detection at R²=0.66 that outranked the impurity call at 0.40
-    (WP-1054, with the arm as it was before WP-2004).  When strong unmatched
-    observed peaks coexist with a texture detection, the detection therefore
-    cannot outrank the impurity action that likely feeds it: its confidence is
-    capped at the impurity call's, and the tie keeps the emission order, which
-    puts the impurity first (``report._stamped`` sorts stably).  The
-    mechanism is stated in the rationale, and the analysis itself is annotated
-    (``TextureAnalysis.caveat``).  The evidence — axis, r, R² — is preserved
-    untouched; only the verdict layer moves.
-    """
-    strong = _strong_unmatched(unmatched)
-    impurity = next((a for a in actions if a.kind == "add_impurity_phase"),
-                    None)
-    detected = [t for t in (texture or []) if t.detected]
-    if not strong or impurity is None or not detected:
-        return actions
-    worst = max(strong, key=lambda u: u.height_over_sigma)
-    note = (f"{len(strong)} unmatched observed peak(s) (strongest "
-            f"{worst.height_over_sigma:.0f}σ at {worst.two_theta:.3f}°) are "
-            f"un-modelled intensity, and a foreign peak raises the fitted "
-            f"heights of the calculated peaks it overlaps — an "
-            f"impurity can manufacture exactly this texture signature")
-    for t in detected:
-        t.caveat = note
-    cap = impurity.confidence
-    for action in actions:
-        if action.kind == "refine_preferred_orientation" and action.confidence >= cap:
-            action.confidence = cap
-            action.rationale += ("; ranked after add_impurity_phase — " + note)
-            if "add_impurity_phase" not in action.alternatives:
-                action.alternatives = (["add_impurity_phase"]
-                                       + list(action.alternatives))
-    return actions
-
-
 def _floored_width_kinds(trend: TrendAnalysis,
                          at_floor: Collection[str]) -> list[ActionKind]:
     """The sample-width kinds that a narrowing trend names and cannot be taken."""
@@ -1019,9 +752,7 @@ def _instrument_width_action(trend: TrendAnalysis,
 
 def suggest_actions(attributions: list[RegionAttribution],
                     trends: list[TrendAnalysis],
-                    unmatched: list[UnmatchedPeak],
                     *, rwp: float,
-                    ticks: list[float] | None = None,
                     geometry: str | None = None,
                     wavelength: float | None = None,
                     axial_off: bool = False,
@@ -1143,9 +874,6 @@ def suggest_actions(attributions: list[RegionAttribution],
             parameter_paths=["instrument.geometry.axial_sl"],
             two_theta_range=(min(a.two_theta_lo for a in low),
                              max(a.two_theta_hi for a in low))))
-
-    actions += layer0_actions(unmatched, attributions, ticks=ticks,
-                              geometry=geometry)
 
     actions.sort(key=lambda a: -a.confidence)
     return actions
