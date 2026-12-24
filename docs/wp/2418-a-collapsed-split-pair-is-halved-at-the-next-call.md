@@ -1,9 +1,9 @@
 # WP-2418 — a collapsed split pair is halved again at the next call
 
-Milestone: unscheduled · Status: ⬜
+Milestone: unscheduled · Status: 🔄 2026-12-24 — a call after a fit now keeps the fit's settings and site counts; recording the count on the history node waits on Yue
 Track: What fires, and what stays silent
 Depends on: —
-Priority: P3 2026-12-23 — a wrong site count that `SITE_MULTIPLICITY_KEPT` already reports, on the few fits where a split pair collapses onto its special position
+Priority: P3 2026-12-24 — what is left is `replay`, a checkout and a series' next pattern on the few fits where a split pair collapses, and `SITE_MULTIPLICITY_KEPT` reports it
 
 ## Goal
 
@@ -13,7 +13,8 @@ same `Refinement`, and in a replay of its history node.
 ## Context
 
 Moved from [2053](2053-a-split-site-the-data-cannot-tell-says-so.md) § Context, which had it from
-WP-2052. Still true at 2026-12-20.
+WP-2052. It describes the tree before the 2026-12-24 session; the entry of that date says which
+callers are left.
 
 A fit keeps each site's orbit split from start to answer (WP-2052). Between calls the split is
 decided afresh from the stored coordinates. A half-occupied pair that has collapsed onto its
@@ -23,28 +24,20 @@ second `run_stage`, the next pattern of a series, `replay`, `predict()` on a new
 the end of every call. The split-site test reads the fit's own split
 (`orbit_split_of(refinement._model)`), so it is not affected.
 
-### Inherited
-
-- **2026-12-24, from WP-2354's code review: `Refinement.profile_interval` is a caller too.** After a
-  collapse its refits count the site again, so no refit returns to the fit's χ² and both sides stop
-  on `"error"` with no end. Reproduced by the reviewer on a two-site `Pnma` magnetic fit with a
-  half-occupied O that starts at y = 0.262 and lands on the mirror at 0.25: the refits sit 5.2e5 in
-  χ² above the fit. At the fit's own split the same calls give both ends. The interval a series
-  attaches after each pattern takes the same path, and `profile_fraction` builds its refits the same
-  way (not run). A local fix worked and was left out, since task 2 below covers it for every caller:
-  set `refinement._orbit_split = orbit_split_of(refinement._model)` around the walk where it is
-  `None`, and restore it after. The reviewer's test fitted `tests/test_site_multiplicity_kept.py`'s
-  split pair with noise (seed 3) and asked for `phases.0.atoms.0.biso`'s interval, both stops
-  `"threshold"`.
-
 ## Non-goals
 
 - The split within one call (WP-2052) and the split-site test (WP-2053).
 
 ## Tasks
 
-- [ ] Reproduce it: a collapsed pair, a second `run_stage`, the halved count.
-- [ ] Keep the answer's split on the `Refinement` until an edit or a checkout.
+- [x] Reproduce it: a collapsed pair, a second `run_stage`, the halved count.
+- [x] Keep the answer's split on the `Refinement` until an edit or a checkout.
+- [x] Run every refit made after a fit under the settings that fit ended on (#2607, folded in here
+      2026-12-24).
+- [ ] Carry the recorded free set to the new DOF numbering when a site lands on a special position.
+      On the toy's mirror `dof.1` changes from y to z, and `_record_free_paths` writes the fit's old
+      names after `_write_back` has carried them. So the next stage frees a z the caller had held.
+      Older than the 2026-12-24 work, and it needs a DOF freed by name, not by `dof.*`.
 - [ ] Yue's: record it on the history node, so that `replay` keeps it. This is a stored-format
       change.
 
@@ -54,10 +47,113 @@ A second `run_stage` with nothing freed after a collapse returns the same Rwp.
 
 ## References
 
-- WP-2052, WP-2053, issue #1088.
+- WP-2052, WP-2053, issues #1088 and #2607.
 
 ## Handover log
 
+- **2026-12-24** — ghostshift runner, PR #2629.
+  A profile interval compares refits with the fit they follow, and the refits ran on other peak
+  windows, another restraint weight or another σ whenever the plan had set one. The difference was
+  read as the parameter's, so an interval could be seven times too wide and a zero shift of 0 could
+  be accepted. Both are fixed for every refit made after a fit. Two older faults in the same calls
+  went with it: a collapsed split pair no longer loses half its scattering in the next call, and a
+  coordinate's interval is now measured from the fitted position. A default plan's refits run as
+  they did before.
+
+  *Done.*
+  - `strategy.staged.refit_stage` builds a refit's stage from the last stage run, and
+    `REFIT_CARRIES` lists the fields it takes. `Refinement._run_refit` runs it on a trial under the
+    plan's settings. σ comes from the fit (`_weigh_as_fitted`), since a measured blank's share of it
+    is frozen at the scale a stage starts from.
+  - Callers changed: `profile_interval` (the automatic ones too), `profile_fraction`, the co-sited
+    support refits, `predict_then_verify`, `compare_rivals`, `split_site_tests`, `suggest`'s probe,
+    the held-parameter shift probe, `evaluate` and a joint fit's leave-one-out refits.
+  - Checked and already right: the closing stage, a warm refit, `JointRefinement.refit`,
+    cherry-pick, and a series' verify steps.
+  - `Refinement._answer_split` keeps the fit's site counts until an edit or a checkout. An atom whose
+    coordinates or occupancy changed is counted afresh.
+  - `_walk` in `parameter_interval.py` writes a site DOF or a body increment as the step from where
+    the trial stands. Every table build rederives those rows to zero, so an absolute value added the
+    fit's own step, and each earlier probe's, again.
+
+  - `/code-review high --fix` found six more. Five are fixed, and the last is the new task above: with
+    z held and y freed by name, the interval of the collapsed atom's B now reads ±2.5 esd with
+    `fit_is_minimum` `False`, where it used to stop on `"error"`. After a checkout and `report()`, a refit
+    ran under the settings of whichever fit the object made last, and now runs under the recorded
+    step's. The fit's σ was kept for any pattern with the same counts, and is now kept only where the
+    esds agree too. `qpa`, the distances and the ranged `reflection_table` counted a collapsed site
+    afresh, as did the GUI's slider preview. The count was also lost where `fit` restores a better
+    Le Bail pass or undoes a rejected warm refit.
+
+  *Measured* (Windows, `[dev]`, Python 3.12, simulated patterns).
+  - The issue's pattern, LaB6 and Si, 1e5 counts in the strongest channel. The 95 % interval of the
+    LaB6 cell edge, in esds, and ΔBIC of a zero shift whose true value is 0:
+
+    | last stage's slack | interval before | after | ΔBIC before | after |
+    |---|---|---|---|---|
+    | 0.1° | −14.53, +14.51 | −1.97, +1.98 | +224 (accepted) | −7 (declined) |
+    | 0.2° | −11.14, +11.13 | −1.98, +1.98 | +117 (accepted) | −7 (declined) |
+    | 0.5° | no ends | −1.96, +1.65 | −215 | −7 (declined) |
+
+  - χ² of each refit at the fit's own answer equals the fit's to 1e-12, for five callers and nine
+    settings (`tests/test_refit_settings.py`). The ends agree with the covariance's ±1.96 esd to
+    4 %, and an independent fit with the cell edge fixed at each end finds χ² up by the threshold
+    to 5 %.
+  - A collapsed split pair (noise-free): the next `run_stage` read Rwp 0.175 with 10 O per cell. It
+    now reads the fit's 7.2e-10 with 12.
+  - A refined oxygen coordinate had no interval (both sides `"error"`) and now reads −1.96, +1.96
+    esd. A rigid body's origin read −0.95, +2.00 and a torsion −1.00, +1.00, each with
+    `"threshold"` on both sides. Both now read −1.96, +1.96.
+  - Leaving one of three patterns of one specimen out of a joint fit with a closing stage: the
+    largest shift was 4.7 to 5.5 joint esds and is now 0.3 to 0.6.
+  - Nine mutations of the new code each fail at least one new test.
+  - Fast suite on the final tree, main at c6972defa merged: 24132 passed, 644 skipped, 44 expected
+    failures. After it only a docstring, a test's bound and these texts changed. One new skip: the
+    doubled-esd test on the measured blank, whose own share of σ does not double. Slow rows of 18 gate files: 132 passed,
+    11 skipped, 6 expected failures, so no acceptance value moved. `tests.reader_output`: no change.
+  - The 22 added tests cost 53 s in that run, most of it nine settings of one simulated pattern.
+
+  *Settled by Claude*, each checked blind by the `decision-check` agent, which picked the same.
+  - `evaluate` measures the model as the fit did, on the grounds of its own docstring and of
+    `predict`, which already does. The alternative was to leave the default windows. Only a plan
+    with a closing stage, a slack or a restraint weight sees a difference.
+  - The coordinate interval was fixed here and not filed apart, since it is the same function and a
+    wrong number.
+  - A changed coordinate or occupancy recounts that atom. Otherwise the diagnostic's own remedy,
+    one atom at occupancy 1 on the mirror, would hold twice the atoms. The cost: an occupancy
+    nudged from 0.50 to 0.45 recounts a pair still meant as split.
+
+  *Generality* (the judge's verdicts; its two wording faults and the GUI preview's recount were
+  fixed after it). `SITE_MULTIPLICITY_KEPT`: holds. `refit_stage` and `REFIT_CARRIES`: holds, tier 1.
+  `Refinement._split_now`: weak. It asked for a full atom that collapses and for a message when an
+  occupancy edit changes the count.
+  - Answer: a full atom did not collapse. Started at y = 0.27 and at 0.262 it stops at 0.2563, where
+    its doubled scattering holds it off the mirror, before and after this change. The count is kept
+    whatever the occupancy, as GSAS-II keeps its own. The message now names an occupancy change.
+
+  *Gotchas.*
+  - The +1.65 at 0.5° is a window step. One peak's 2 % window loses one channel when the refit
+    recompiles at the pinned cell, and χ² steps by 1.8 against a threshold of 6.2. With
+    `closing_window_tol=1e-3` the ends are −1.96 and +1.96. Not fixed: it is the default windows'
+    accuracy on strong data.
+  - After a collapse, the refits stay on the mirror, where the split has no gradient. The low end of
+    that atom's B is then −1.41 of its esd, where refits started off the mirror put it near −1.7.
+  - A pinned row can change how many quadrature nodes a peak's axial asymmetry gets, since the pin
+    leaves the moving set. Measured with S/L and H/L pinned: under 0.001 in a χ² of 4460.
+
+  *Left on purpose.*
+  - `report/distortion.py` and `strategy/magnetic.py` build their reference refits with a bare stage
+    too. Mike has a fork branch for each, and they read the same `_answer_stage` attribute.
+  - `report/body_misfit.py` compares two refits only with each other. Indexing, extinction and the
+    workflow runs have protocols of their own.
+  - A series' next pattern, `replay`, a checkout and the CIF writer still count a collapsed site
+    afresh, which is the last task. A joint fit decides its split at each call, and its message says
+    so. A fit with a Pawley phase beside Rietveld ones keeps the count and reports no finding, since
+    its closing compile is skipped.
+  - A joint fit does not read `Stage.window_slack_deg` and does not say so. No refusal was added.
+
+  *Next.* The free-set task, which needs the slow suite since every fit records that set. Then Yue
+  decides the last task, a stored field on the history node.
 - **2026-12-23** — Filed when WP-2053 closed (PR #2558, ghostshift runner). No open WP owns the
   split between calls: a search of the open files for `SITE_MULTIPLICITY_KEPT` and the orbit split
   found only WP-2053, whose own question is answered. Nothing was built or re-measured.

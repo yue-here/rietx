@@ -794,6 +794,127 @@ class LinearRestraint(Base):
                 f"{sorted(self.occupancies)}")
         return self
 
+    _kind: ClassVar[str] = "linear"
+
+    def _named_paths(self) -> list[str]:
+        """Every entry path the row names, its record of occupancies included."""
+        return [*(p for p, _ in self.terms), *self.occupancies]
+
+    def _pulled_paths(self) -> list[str]:
+        """The entry paths the row's value is a function of."""
+        return [p for p, c in self.terms if c != 0.0]
+
+    def _renamed(self, rename) -> "LinearRestraint":
+        """The row with ``rename`` applied to every path (self if none moves)."""
+        update: dict[str, Any] = {}
+        terms = [(rename(p), c) for p, c in self.terms]
+        occ = {rename(p): v for p, v in self.occupancies.items()}
+        if terms != list(self.terms):
+            update["terms"] = terms
+        if occ != dict(self.occupancies):
+            update["occupancies"] = occ
+        return self.model_copy(update=update) if update else self
+
+
+class ExpressionRestraint(Base):
+    """A soft restraint on a formula, such as ``max(0, a - 7.3)`` (a penalty).
+
+    It contributes one residual row √weight·(f − ``target``)/sigma, where f is
+    ``expression`` at the current parameter values (WP-1995).  The row is kept
+    in the covariance and out of Rwp, Durbin-Watson and Bérar-Lelann like
+    every soft restraint (Waser, 1963, *Acta Cryst.* 16, 1091), and weighted by
+    the stage's c_w.  It lives on :attr:`Structure.restraints`, beside
+    :class:`LinearRestraint` and for its reason: its parameters may belong to
+    several phases.
+
+    ``expression`` is text in the grammar of ``docs/docs/reference/
+    expressions.md``, trigonometry in radians.  Each name in it is a key of
+    ``paths``, which gives the dot-path it reads, or else a variable declared
+    with ``add_variable`` (``vars.<name>``)::
+
+        ExpressionRestraint(expression="max(0, a - 7.30)",
+                            paths={"a": "phases.0.cell.a"}, sigma=0.002)
+
+    is zero up to 7.30 and holds the edge near it above.  The likeliest
+    mistake is TOPAS's convention: its ``penalty = expr;`` adds ``expr``
+    itself to χ², while this row is **squared**, so TOPAS's
+    ``penalty = ((a - 7.3)/0.002)^2;`` is ``expression="a"``, ``target=7.3``,
+    ``sigma=0.002``.  ``label`` names the row for a reader; nothing reads it.
+
+    A fit refuses, before any stage, a name that is no variable and no path
+    of the model, and a formula whose value or slope is not finite where the
+    fit starts.  A formula whose every value the model fixes is kept with a
+    warning, since no fit can change it.
+    """
+
+    expression: str
+    paths: dict[str, str] = Field(default_factory=dict)
+    target: float = 0.0
+    sigma: float = Field(gt=0.0)
+    weight: float = Field(default=1.0, ge=0.0)
+    label: str | None = None
+
+    _kind: ClassVar[str] = "expression"
+
+    @model_validator(mode="after")
+    def _formula_reads_its_paths(self) -> "ExpressionRestraint":
+        """Refuse text that does not parse, and a ``paths`` map it does not match."""
+        from ..params.expression import RESERVED, Expression, reading
+
+        with reading(self._path_remedy):
+            names = Expression(self.expression).names
+        if not names:
+            raise ValueError(
+                f"the expression {self.expression!r} reads no parameter, so it "
+                "restrains nothing; name a variable, or a key of paths")
+        for name, path in self.paths.items():
+            if name in RESERVED:
+                raise ValueError(f"paths names {name!r}, a reserved word of the "
+                                 "expression grammar; rename it")
+            if name not in names:
+                raise ValueError(
+                    f"paths gives {name!r}, which the expression "
+                    f"{self.expression!r} does not use (it reads "
+                    f"{', '.join(names)})")
+            if any(ch in path for ch in "*?["):
+                raise ValueError(
+                    f"paths[{name!r}] is {path!r}: a restraint reads one entry, "
+                    "not a glob; add one restraint per parameter")
+        if not math.isfinite(self.target):
+            raise ValueError("an expression restraint's target must be finite")
+        return self
+
+    @staticmethod
+    def _path_remedy(path: str, name: str) -> str:
+        """What to write for a ``path`` spelled out in the formula."""
+        if path == f"vars.{name}":
+            return f"write {name}: a name that is no key of paths is the variable"
+        pattern = re.match(r"pattern\.\w+\.", path)
+        one = (path[pattern.end():] if pattern else path).replace("*", "0")
+        return (f"write a short name there and give its path, "
+                f"paths={{{name!r}: {one!r}}}"
+                + (" (one entry, not a glob)" if "*" in path else "")
+                + (". A joint fit reads it in each pattern" if pattern else ""))
+
+    def _name_paths(self) -> dict[str, str]:
+        """Each name of the expression, first use first, to the entry it reads."""
+        from ..params.expression import Expression
+        from ..params.vector import VAR_PREFIX
+
+        return {n: self.paths.get(n, f"{VAR_PREFIX}{n}")
+                for n in Expression(self.expression).names}
+
+    def _named_paths(self) -> list[str]:
+        """Every entry path the row names."""
+        return list(self._name_paths().values())
+
+    _pulled_paths = _named_paths
+
+    def _renamed(self, rename) -> "ExpressionRestraint":
+        """The row with ``rename`` applied to every path (self if none moves)."""
+        paths = {n: rename(p) for n, p in self.paths.items()}
+        return self if paths == self.paths else self.model_copy(update={"paths": paths})
+
 
 #: How far (Å) a body atom's stored coordinates may sit from where its body
 #: places it before a table refuses to build (``RIGID_BODY_TEMPLATE_DRIFT``).
@@ -2678,13 +2799,15 @@ class Structure(Base):
         """Read an unstamped or older model's flags as ``None`` (WP-2341, D3)."""
         return stamp_model(data)
 
-    #: Soft restraints on a linear sum of parameters across phases (WP-1942);
-    #: a row inside one phase stays in that phase's ``restraints``.
-    restraints: list[LinearRestraint] = Field(default_factory=list)
+    #: Soft restraints that may read several phases: a linear sum of parameters
+    #: (WP-1942) or a formula (WP-1995).  A row inside one phase stays in that
+    #: phase's ``restraints``.
+    restraints: list[LinearRestraint | ExpressionRestraint] = Field(
+        default_factory=list)
 
     @model_validator(mode="after")
-    def _linear_rows_name_phases_it_has(self) -> "Structure":
-        """Every phase a :class:`LinearRestraint` names is one of ``phases``.
+    def _rows_name_phases_it_has(self) -> "Structure":
+        """Every phase a structure-level restraint names is one of ``phases``.
 
         A new kind, so construction checks it: no stored document predates
         it.  The atom half is :meth:`_check_atom_references`'s, run at an
@@ -2692,30 +2815,25 @@ class Structure(Base):
         """
         n = len(self.phases)
         for k, r in enumerate(self.restraints):
-            for path, _ in r.terms:
+            for path in r._named_paths():
                 m = _LINEAR_PHASE_PATH.match(path)
                 if m is not None and int(m.group(1)) >= n:
                     raise ValueError(
-                        f"linear restraint {k} names {path}, but the structure "
-                        f"has {n} phase(s)")
-            for path in r.occupancies:
-                if int(_LINEAR_PHASE_PATH.match(path).group(1)) >= n:
-                    raise ValueError(
-                        f"linear restraint {k} names {path}, but the structure "
+                        f"{r._kind} restraint {k} names {path}, but the structure "
                         f"has {n} phase(s)")
         return self
 
-    def _linear_restraints_name_atoms_it_has(self) -> None:
-        """A :class:`LinearRestraint` term on an atom names an atom this structure has."""
+    def _rows_name_atoms_it_has(self) -> None:
+        """A structure-level restraint on an atom names an atom this structure has."""
         for k, r in enumerate(self.restraints):
-            for path in [*(p for p, _ in r.terms), *r.occupancies]:
+            for path in r._named_paths():
                 m = _VALUE_ATOM_PATH.match(path)
                 if m is None:
                     continue
                 ip, j = int(m.group(1)), int(m.group(2))
                 if not (ip < len(self.phases) and j < len(self.phases[ip].atoms)):
                     raise ValueError(
-                        f"linear restraint {k} references {path}, but the "
+                        f"{r._kind} restraint {k} references {path}, but the "
                         f"structure has no such atom")
 
     @model_validator(mode="after")
@@ -2795,8 +2913,8 @@ class Structure(Base):
         for phase in self.phases:
             phase._check_atom_references()
         self._value_restraints_name_atoms_it_has()
-        self._linear_restraints_name_atoms_it_has()
-        self._linear_rows_name_phases_it_has()
+        self._rows_name_atoms_it_has()
+        self._rows_name_phases_it_has()
 
     @classmethod
     def from_cif(cls, path: str | os.PathLike[str], *, phase_name: str | None = None,

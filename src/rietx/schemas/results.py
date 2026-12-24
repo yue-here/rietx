@@ -971,14 +971,16 @@ class RestraintRow(Base):
     exactly one is set.  A ``linear`` row (WP-1942) is a structure-level
     ``LinearRestraint``: ``path`` is ``restraints.<index>``, its place in
     ``Structure.restraints``, ``phase_index`` is ``None`` and ``computed`` is
-    Σ c·p.  A planarity restraint gives one row per atom: its
+    Σ c·p.  An ``expression`` row (WP-1995) is a structure-level
+    ``ExpressionRestraint``, keyed the same way, and ``computed`` is its
+    formula's value.  A planarity restraint gives one row per atom: its
     signed distance to the plane (target 0), ``atoms`` listing that atom first
     and then the rest of the plane in restraint order.
     """
 
     phase_index: int | None = None
     kind: Literal["bond", "angle", "value", "tether", "anti_bump", "planarity",
-                  "torsion", "linear"]
+                  "torsion", "linear", "expression"]
     atoms: list[int] | None = None                  # bond (2) / angle (3) / torsion (4) indices
     path: str | None = None                         # value-restraint dot-path
     computed: float                                 # Å (bond), deg (angle), or value
