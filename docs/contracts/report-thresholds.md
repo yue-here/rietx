@@ -439,6 +439,14 @@ A stored result that carries ``identifiability_clause`` opens without it.  The
 diagnostic ``HIGH_CORRELATION`` is raised at ``info`` and suggests nothing.  No
 gate moved.
 
+Also in 1.29 (WP-2005, the generality audit's rulings of 2026-11-22):
+``SIZE_UNUSUALLY_SMALL`` and ``STRAIN_UNUSUALLY_LARGE`` are removed with
+``SIZE_FLAG_SIZE_A`` and ``STRAIN_FLAG_WIDTH``.  Each fired on a threshold of
+rietx's own.  The size and the strain are ``MicrostructureTerm.value`` on
+``RefinementResult.microstructure``.  ``LOW_ANGLE_UNMODELLED`` is removed with
+``LOW_ANGLE_UNMODELLED_RATIO`` and ``LOW_ANGLE_MIN_CHANNELS``; its ratio is
+``RefinementResult.low_angle_residual.chi2_ratio``.  No fitted number moved.
+
 1.14 → 1.15 (WP-2081, the maintainer's ruling of 2026-11-16): 1.9's
 ``SEQUENTIAL_WIDTH_GROWTH`` is removed with its three thresholds, so a
 series raises no finding about a width that grew.  The width trajectory

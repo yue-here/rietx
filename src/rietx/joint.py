@@ -120,7 +120,6 @@ from .refine import (
     _absorption_diagnostics,
     _absorption_record,
     _air_scatter_chi2_share,
-    _answer_stopped,
     _anti_bump_start_phases,
     _asks_moment_angle,
     _axis_in_crystal_axes,
@@ -165,7 +164,7 @@ from .refine import (
     _lift_user_holds,
     _linear_stale_diagnostics,
     _lineless_phases,
-    _low_angle_diagnostics,
+    _low_angle_residual,
     _max_iter_diagnostics,
     _merge_unresolved,
     _multiplicity_kept_diagnostics,
@@ -207,13 +206,9 @@ from .refine import (
     _significance_columns,
     _site,
     _site_glob_diagnostics,
-    _size_flag_diagnostics,
     _slow_descent_diagnostics,
     _species_fallback_diagnostics,
-    _stages_freed,
     _start_support,
-    _still_case,
-    _strain_flag_diagnostics,
     _symmetry_silence_diagnostics,
     _tick_rows,
     _tie_terms,
@@ -359,12 +354,6 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
     "_extra_peak_diagnostics": (
         (PATTERN,), "a declared peak lives on one instrument's "
                       "extra_components, against that pattern's ticks"),
-    "_strain_flag_diagnostics": (
-        (PATTERN,), "read off each pattern's own copy (λ-free, repeated "
-                      "so a pattern's list is complete on its own)"),
-    "_size_flag_diagnostics": (
-        (PATTERN,), "read against each pattern's own λ; a disagreement "
-                      "between rows would mean the WP-1131 scaling came undone"),
     "_width_census_diagnostics": (
         (PATTERN,), "the census is one pattern's channels against one "
                       "instrument's fitted widths (WP-1336); a joint fit that "
@@ -384,8 +373,6 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
     "_far_from_data_diagnostics": (
         (PATTERN,), "Rwp against one pattern; a pooled Rwp can hide one "
                       "pattern the model does not describe"),
-    "_low_angle_diagnostics": (
-        (PATTERN,), "the region below one pattern's first reflection"),
     "_reader_diagnostics": (
         (PATTERN,), "what one file's reader repaired or noticed (WP-2304)"),
     "_background_point_diagnostics": (
@@ -3993,48 +3980,10 @@ class JointRefinement:
             diags.extend(_wavelength_calibration_diagnostics(
                 self._declared_wavelengths[h], table, values, esd_h,
                 pinned_by=_WAVELENGTH_PINNED_BY_HELD_PATTERN, h=h))
-            # The two tier-2 flags, per pattern — without which a joint fit
-            # gets the tier-1 bound (``_freeze_strain_cap_multi`` /
-            # ``_freeze_size_cap_multi``) and none of the interpretation the
-            # two-tier split exists for.  Per pattern rather than once,
-            # because each reads this pattern's own copy against this
-            # pattern's own λ.  Since WP-1131 that is a *check* rather than a
-            # discrepancy: the shared column is normalised by λ, so the size
-            # flag reads the same crystallite in every pattern and a
-            # disagreement between two patterns' rows would mean the
-            # normalisation had come undone.  Before it, one shared ``lor_size``
-            # was a different apparent size in each pattern and a single reading
-            # would have quoted one pattern's λ about all of them.
-            # The strain flag is λ-free and repeats per pattern for the same
-            # reason the absorption and wavelength rows above do — a caller
-            # reads one pattern's diagnostics and must not have to know that
-            # this one row lives somewhere else.
-            moving_h = set(table.moving_paths)
-            # which hold kept a still path (WP-2073): the answer stage's held
-            # columns cut to this pattern's own names, as the origin findings
-            # cut ``freed`` (``_joint_origin_findings``), and this pattern's
-            # table for the caller's hold
-            def own(names, prefix=f"pattern.{h}."):
-                return {_unscoped(q) for q in names
-                        if q.startswith(prefix) or not q.startswith("pattern.")}
-
-            stopped_h = _answer_stopped(stage_results)
-            if stopped_h is not None:
-                stopped_h = own(stopped_h)
-
-            def still_h(path, table=table, stopped=stopped_h,
-                        refined=own(_stages_freed(stage_results))):
-                return _still_case(path, table, stopped, refined)
-
-            diags.extend(_strain_flag_diagnostics(model, values, struct, moving_h,
-                                                  still=still_h))
-            diags.extend(_size_flag_diagnostics(model, values, struct, moving_h,
-                                                still=still_h))
             # The data-side width check (WP-1336), per pattern for the same
             # reason: its comparator is this instrument's fitted widths on this
             # pattern's channels, the one place a too-narrow declared profile
-            # shows when no size or strain term is freed to give the flags above
-            # a number to read.
+            # shows when no size or strain term is freed.
             diags.extend(_width_census_diagnostics(model, values, struct,
                                                    sigma=support_sigma))
             # What this pattern's own radiation is owed (WP-1344): each of
@@ -4060,11 +4009,6 @@ class JointRefinement:
             # the measurement's half only: support=None withholds the ratio,
             # which has no joint definition (DIAGNOSTIC_SCOPES says why)
             diags.extend(_data_support_diagnostics(None, model))
-            if not _is_tof(model):
-                # reads the Caglioti profile a bank does not carry (the single
-                # fit's abstention, ``refine._build_result``)
-                diags.extend(_low_angle_diagnostics(model, values, y_calc, stats,
-                                                    ticks, tick_support))
             # this pattern's copy of the structure against every restraint
             # (WP-1995): one it holds of its own at its values, a shared one
             # at pattern 0's, where the solve held it (``_held_restraint_values``)
@@ -4093,6 +4037,8 @@ class JointRefinement:
                 air_scatter_chi2_share=_air_scatter_chi2_share(
                     model, values, y_calc, stats),
                 roughness_depression=_roughness_depression(model, values),
+                low_angle_residual=_low_angle_residual(
+                    model, values, y_calc, stats, ticks, tick_support),
                 # per pattern, like the QPA and the absorption record above:
                 # the partition is of *this* pattern's counts, so a joint fit
                 # has one structure R per pattern, not a pooled one

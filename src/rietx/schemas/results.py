@@ -2146,6 +2146,27 @@ class Radiation(Base):
     dispersion: list[list[dict[str, tuple[float, float]]]] | None = None
 
 
+class LowAngleResidual(Base):
+    """The residual of a fit below its first reflection (WP-2005, issue #1219).
+
+    No reflection of any phase, emission line or declared peak reaches these
+    channels, so what is left there is the background's, or signal the model
+    does not hold.  A high ratio has several causes: air scatter, a beam-stop
+    tail, a real diffuse component.  Nothing here says which.
+    """
+
+    #: 2θ in degrees of the lowest reflection the data can see
+    first_reflection: float
+    #: the channels read lie below this 2θ in degrees: ``first_reflection``
+    #: less two of its instrumental FWHM
+    below: float
+    #: how many fitted channels lie there; a mean over a few is noisy
+    n_channels: int
+    #: the mean squared weighted residual over those channels, over the whole
+    #: pattern's reduced χ² (``Statistics.chi2``)
+    chi2_ratio: float
+
+
 class PatternResult(Base):
     """One pattern's slice of a joint refinement.
 
@@ -2212,6 +2233,9 @@ class PatternResult(Base):
     air_scatter_chi2_share: float | None = None
     #: this pattern's own :attr:`RefinementResult.roughness_depression`
     roughness_depression: float | None = None
+    #: this pattern's own :attr:`RefinementResult.low_angle_residual`
+    #: (WP-2005); ``for_pattern`` swaps it in.
+    low_angle_residual: "LowAngleResidual | None" = None
     restraints: "RestraintReport | None" = None
     #: this pattern's own R_Bragg/R_F — the partition is of *these* counts
     phase_agreement: list[PhaseAgreement] = Field(default_factory=list)
@@ -3194,6 +3218,16 @@ class RefinementResult(Base):
     #: where no roughness model is declared
     roughness_depression: float | None = None
 
+    #: The fit's residual over the channels below its first reflection
+    #: (:class:`LowAngleResidual`).  No threshold reads it and it asserts no
+    #: verdict: it replaces the removed ``LOW_ANGLE_UNMODELLED`` code's number
+    #: (WP-2005, DESIGN-RULES Rule 1).  ``None`` is "not measured here": no
+    #: channel lies below the boundary, no reflection carries intensity, a
+    #: time-of-flight bank, a joint fit (each pattern has its own,
+    #: :attr:`PatternResult.low_angle_residual`), or a result recorded before
+    #: the field.  One writer: ``refine._build_result``.
+    low_angle_residual: LowAngleResidual | None = None
+
     # Soft-restraint summary (bond/angle/value deviations, pooled restraint χ²);
     # present only when a phase declared restraints (Rietveld-only), None
     # otherwise.  Deviations in units of σ surface an over-tight restraint
@@ -3557,6 +3591,8 @@ class RefinementResult(Base):
         view.qpa = hr.qpa.model_copy(deep=True) if hr.qpa is not None else None
         view.air_scatter_chi2_share = hr.air_scatter_chi2_share
         view.roughness_depression = hr.roughness_depression
+        view.low_angle_residual = (hr.low_angle_residual.model_copy()
+                                   if hr.low_angle_residual is not None else None)
         view.absorption = (hr.absorption.model_copy(deep=True)
                            if hr.absorption is not None else None)
         view.restraints = (hr.restraints.model_copy(deep=True)

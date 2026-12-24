@@ -616,6 +616,7 @@ OTHER_RECORD_FIELDS: frozenset[str] = frozenset({
     "rietx.schemas.sequential.SeriesEntry.diagnostics",
     "rietx.schemas.sequential.SeriesEntry.index",
     "rietx.schemas.sequential.SeriesEntry.label",
+    "rietx.schemas.sequential.SeriesEntry.low_angle_residual",
     "rietx.schemas.sequential.SeriesEntry.magnetic",
     "rietx.schemas.sequential.SeriesEntry.microstructure",
     "rietx.schemas.sequential.SeriesEntry.n_iterations",
@@ -2503,7 +2504,6 @@ ROWS: tuple[Row, ...] = (
         responds=("before quoting the moment, compare the lowest line's drawn and observed "
                   "FWHM, eta and position under the asymmetry used; where they disagree, "
                   "quote the listed shift as a systematic on the moment")),
-    Row("LOW_ANGLE_UNMODELLED", "code"),
     Row("MAGNETIC_FORM_FACTOR_COMPUTED_TAIL", "code", tier=1, ambiguity=1, response="info",
         responds=("note that the moments' highest-angle form-factor values are computed "
                   "free-ion tails, which approximation_name also names; nothing is owed"),
@@ -3907,7 +3907,6 @@ ROWS: tuple[Row, ...] = (
                   "one specimen's size is one column scaled by (lambda_h/lambda_0)^p; states "
                   "that conversion and is silent while no scaled term is off zero "
                   "(joint.py:2249-2300; WP-1131, WP-1343)")),
-    Row("SIZE_UNUSUALLY_SMALL", "code"),
     Row("SOLVE_B_TIED_PER_PARENT_SITE", "code", tier="caller", ambiguity=2,
         evidence="opt-in: solve_magnetic(tie_to_parent=True), default False"),
     Row("SPACE_GROUP_SETTING_ASSUMED", "code"),
@@ -4062,7 +4061,6 @@ ROWS: tuple[Row, ...] = (
         evidence=("physics: sigma^2(M) is a variance and cannot be negative (Stephens 1999); "
                   "fires exactly where the refined coefficients give one below zero past "
                   "staged.STEPHENS_CONE_TOL (tier 1)")),
-    Row("STRAIN_UNUSUALLY_LARGE", "code"),
     Row("TEXTURE_NOT_POSITIVE", "code", tier=1, ambiguity=1,
         evidence=("physics: a pole density cannot be negative; fires exactly where the "
                   "truncated series goes below zero on the sphere past "
@@ -5094,6 +5092,15 @@ ROWS: tuple[Row, ...] = (
                   "reflections, with no threshold and no verdict; None where no roughness is "
                   "declared; replaces the removed 1 % arm of ROUGHNESS_UNCONSTRAINED "
                   "(tests/test_surface_roughness.py)")),
+    Row("rietx.schemas.results.RefinementResult.low_angle_residual", "action", tier=1,
+        ambiguity=3,
+        evidence=("arithmetic: the mean squared weighted residual over the channels below the "
+                  "first supported reflection less 2 FWHM, over the whole-pattern reduced chi2; "
+                  "no threshold and no verdict, since air scatter, a beam-stop tail and diffuse "
+                  "scattering leave the same residual (#1219); the boundary and the channel "
+                  "count travel beside the ratio; None where no channel lies below or on a TOF "
+                  "bank; replaces the removed LOW_ANGLE_UNMODELLED's number under DESIGN-RULES "
+                  "Rule 1 (tests/test_low_angle_region.py)")),
     Row("rietx.schemas.results.RefinementResult.microstructure", "action", tier=3, ambiguity=1,
         evidence=("WP-2232: a width coefficient under BOUND_QUANTILE esds of zero reads as a "
                   "one-sided bound (MicrostructureTerm.lower on a size, .upper on a strain), "
@@ -9899,8 +9906,6 @@ ROWS: tuple[Row, ...] = (
         grounds=("Stops an opt-in alternation once a pass no longer lowers Rwp; kept at the "
                  "measured value, one family (B11, ruled 2026-10-19)."),
         approved="2026-10-19"),
-    Row("rietx.refine.LOW_ANGLE_MIN_CHANNELS", "constant", value=10),
-    Row("rietx.refine.LOW_ANGLE_UNMODELLED_RATIO", "constant", value=3.0),
     Row("rietx.refine.MAGNETIC_TICK_PURITY", "constant", value=0.05),
     Row("rietx.refine.MODEL_FAR_FROM_DATA_RWP", "constant", tier=3, value=0.8,
         evidence=("WP-1028 (c): the zero-scale attractor converges at Rwp 0.99999, honest bad fits "
@@ -9936,11 +9941,9 @@ ROWS: tuple[Row, ...] = (
         evidence=("numerical floor: a displacement changes heights only, so the forward difference "
                   "is exact for the question; h sets the rounding floor eps/(2h*s^2), 1e-12 to "
                   "4e-11, three decades under the floor")),
-    Row("rietx.refine.SIZE_FLAG_SIZE_A", "constant", value=50.0),
     Row("rietx.refine.SPECIES_FALLBACK_MIN_DELTA_FRAC", "constant", tier=1, value=0.0,
         evidence=("arithmetic: a cut of 0 gates nothing (|delta| < 0 never holds), so every "
                   "substitution is reported; the maintainer's choice on issue #202")),
-    Row("rietx.refine.STRAIN_FLAG_WIDTH", "constant", value=1.5),
     Row("rietx.refine._CENTROID_SITES_NAMED", "constant", tier=1, value=12,
         evidence=("tier 1's cap clause: ORIGIN_FIXED_ON_POLAR_AXIS's message names twelve sites "
                   "with their weights and counts the rest; "
@@ -13086,7 +13089,6 @@ ROWS: tuple[Row, ...] = (
                   "tolerance, is the one measured on the two samples of issue #1090: "
                   "LaMnO3 BT-1, where it matched the 11.5 deg line, and Ba2FeSbSe5 G4.1, "
                   "where it drew a tail the 9.35 deg line lacks")),
-    Row("LOW_ANGLE_UNMODELLED.suggestion", "suggestion", value=1),
     Row("MAGNETIC_FORM_FACTOR_COMPUTED_TAIL.suggestion", "suggestion", tier=1, ambiguity=1,
         value=1,
         evidence=("arithmetic: says nothing is owed, since past Brown's ranges f^2 is under "
@@ -13506,7 +13508,6 @@ ROWS: tuple[Row, ...] = (
                   "declares a size per pattern instead (joint.py:2293-2298); its T-5c "
                   "twin (_size_unit_diagnostics, a bank beside a scan) names the "
                   "microstructure block and the same argument")),
-    Row("SIZE_UNUSUALLY_SMALL.suggestion", "suggestion", value=1),
     Row("SPACE_GROUP_SETTING_ASSUMED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=('arithmetic: names the setting taken and every alternative, as a symbol to '
                   'write into the file, and ranks none (symmetry.py:1436-1438)')),
@@ -13556,7 +13557,6 @@ ROWS: tuple[Row, ...] = (
         evidence=("arithmetic: names the driver that holds the cone and the two ways a fit under it "
                   "ends outside (no stage freed the block, a later stage's reflections); says what "
                   "a refit does not make the coefficients, measured; picks no cause")),
-    Row("STRAIN_UNUSUALLY_LARGE.suggestion", "suggestion", value=1),
     Row("TEXTURE_NOT_POSITIVE.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("arithmetic: names a lower order, held top terms, or the LM driver; picks "
                   "none")),
@@ -13651,8 +13651,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "INDEX_SHIFT_DETECTED",
     "INDEX_SHIFT_FROM_PAIRS",
     "INDEX_SHIFT_MODEL_AMBIGUOUS",
-    "LOW_ANGLE_UNMODELLED",
-    "LOW_ANGLE_UNMODELLED.suggestion",
     "MAGNETIC_WIDTH_UNMEASURED",
     "MAGNETIC_WIDTH_UNMEASURED.suggestion",
     "MAGNETIC_WIDTH_UNMODELLED",
@@ -13676,13 +13674,9 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "PEAK_WIDTH_LAW_MISMATCH.suggestion",
     "ROUGHNESS_ABSORPTION",
     "ROUGHNESS_ABSORPTION.suggestion",
-    "SIZE_UNUSUALLY_SMALL",
-    "SIZE_UNUSUALLY_SMALL.suggestion",
     "SPACE_GROUP_SETTING_ASSUMED",
     "SPECIES_FALLBACK_NEUTRAL",
     "SPECIES_FALLBACK_NEUTRAL.suggestion",
-    "STRAIN_UNUSUALLY_LARGE",
-    "STRAIN_UNUSUALLY_LARGE.suggestion",
     "rietx.background.diagnostics.CUTOFF_MIN_DEG",
     "rietx.background.diagnostics.DEAD_LEVEL_FRACTION",
     "rietx.background.diagnostics.DEAD_WEIGHT_RATIO_MIN",
@@ -13777,12 +13771,8 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.optimize.identifiability.SOFT_MODE_MIN_LOADING",
     "rietx.optimize.identifiability.TOP_CORRELATIONS_K",
     "rietx.refine.FROZEN_COMPILE_CHI2_REL",
-    "rietx.refine.LOW_ANGLE_MIN_CHANNELS",
-    "rietx.refine.LOW_ANGLE_UNMODELLED_RATIO",
     "rietx.refine.MAGNETIC_TICK_PURITY",
     "rietx.refine.PAWLEY_UNRESOLVED_REL",
-    "rietx.refine.SIZE_FLAG_SIZE_A",
-    "rietx.refine.STRAIN_FLAG_WIDTH",
     "rietx.refine._dedup_high_correlations.suggestion",
     "rietx.report.layer0.LAYER0_MATCH_TOL_DEG",
     "rietx.report.layer2.IMPURITY_SIGMA",
@@ -13926,7 +13916,6 @@ RESPONSE_BASELINE: tuple[str, ...] = (
     "K_VECTOR_UNSEPARATED",
     "LANDE_G_ASSUMED",
     "LAUE_CLASS_NOT_SEPARABLE",
-    "LOW_ANGLE_UNMODELLED",
     "MAGNETIC_SUBGROUP_PREFERRED",
     "MAGNETIC_WIDTH_UNMEASURED",
     "MAGNETIC_WIDTH_UNMODELLED",
@@ -13973,14 +13962,12 @@ RESPONSE_BASELINE: tuple[str, ...] = (
     "ROUGHNESS_OUTSIDE_REGIME",
     "ROUGHNESS_UNCONSTRAINED",
     "SCALE_B_INSEPARABLE",
-    "SIZE_UNUSUALLY_SMALL",
     "SOLVE_B_TIED_PER_PARENT_SITE",
     "SPACE_GROUP_SETTING_ASSUMED",
     "SPECIES_FALLBACK_NEUTRAL",
     "STAGE_MAX_ITER",
     "STAGE_PATH_UNKNOWN",
     "STEPHENS_STRAIN_NOT_POSITIVE",
-    "STRAIN_UNUSUALLY_LARGE",
     "TEXTURE_NOT_POSITIVE",
     "TOPAS_BLOCK_SKIPPED",
     "TOPAS_CELL_COUPLING_DROPPED",

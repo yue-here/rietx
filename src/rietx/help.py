@@ -40,9 +40,6 @@ is a factor of 0.508 at 2θ = 90° and 0.878 at 30°.  The ratio *varies with
 angle*, so no phase scale absorbs it and it biases ADPs and phase fractions.
 The naming is the whole guard: a reader who can reach the computing function
 can check it, and a session renaming that function finds the entry by grep.
-A threshold goes further and is **pinned** — see
-``test_quoted_thresholds_are_the_codes_own`` in ``tests/test_help.py`` — because
-a number has a live constant to be held against where a sentence does not.
 
 ``typical`` is the one field with no live authority.  It is a range a reader can
 sanity-check their own number against, sourced from McCusker et al. (1999)
@@ -1069,9 +1066,8 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "the fitted 2θ range, since a line cannot be wider than the interval it was "
             "measured over. No default bound limits the crystallite size itself. "
             "`BOUND_HIT` reports the range bound if reached. Setting max to any finite "
-            "value is your own claim and switches that default off. A refined size "
-            "below 5 nm raises `SIZE_UNUSUALLY_SMALL`. That flag marks the value and "
-            "does not bound it. On a time-of-flight bank the same parameter holds K/L "
+            "value is your own claim and switches that default off. The size the width "
+            "implies is in `RefinementResult.microstructure`, in Å. On a time-of-flight bank the same parameter holds K/L "
             "in Å⁻¹, because a white beam has no single wavelength to turn a size into "
             "an angle, and a bank fit stores that unit, `1/A`, on the parameter. A "
             "non-zero size stored in `deg` is refused on a bank, and one stored in "
@@ -1091,9 +1087,8 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "derived from the fitted 2θ range, since a line cannot be wider than the "
             "interval it was measured over. It sits two orders of magnitude above any "
             "specimen, and `BOUND_HIT` reports it if reached. Setting max to any finite "
-            "value, however large, is your own claim and switches that default off. A "
-            "width past 1.5 deg raises `STRAIN_UNUSUALLY_LARGE`. That flag marks the "
-            "value and does not bound it."
+            "value, however large, is your own claim and switches that default off. The "
+            "Δd/d the width implies is in `RefinementResult.microstructure`."
         ),
         unit="deg 2θ", default="0.0",
         typical="0-0.3 deg",
@@ -4233,17 +4228,6 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "line lacks on another."
         ),
     ),
-    "LOW_ANGLE_UNMODELLED": HelpEntry(
-        title="Unexplained signal below the first reflection",
-        description=(
-            "The region below the first reflection has a larger residual than the rest "
-            "of the pattern. No reflection can explain it, so either the background is "
-            "wrong there or the data are not usable there. Raise the lower limit of the "
-            "pattern to where the residual settles, or add the air-scatter term to the "
-            "background. The two remedies answer different causes, so the package does "
-            "not choose between them."
-        ),
-    ),
     "MAGNETIC_FORM_FACTOR_COMPUTED_TAIL": HelpEntry(
         title="Magnetic form factor on its computed tail",
         description=(
@@ -5721,22 +5705,6 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "which is one number for the specimen, instead of the raw coefficient."
         ),
     ),
-    "SIZE_UNUSUALLY_SMALL": HelpEntry(
-        title="Crystallite size is unusually small",
-        description=(
-            "A phase's size broadening implies a crystallite size below the "
-            "range seen in solved refinements. Nanocrystalline material can be this "
-            "small, so the fit may be right. A small size also broadens every line and "
-            "competes with the background. Check that the broad lines are size "
-            "broadening and not an unmodelled peak shape, strain, an amorphous component "
-            "or a second phase. If the size is on its limit, the bound set the width and "
-            "nothing was measured. If the answer stage held the size rather than "
-            "refining it (a phase the data cannot see, your own hold, or a plan that "
-            "never freed it or fixed it again), the message says held at and the "
-            "suggestion names which: the number is the value that stage started "
-            "from, not a measurement."
-        ),
-    ),
     "SOLVE_B_TIED_PER_PARENT_SITE": HelpEntry(
         title="Supercell displacement parameters tied to the parent",
         description=(
@@ -5924,21 +5892,6 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "the block in the last stage. Either refit "
             "makes the coefficients admissible, not measured, so compare a few starts. "
             "Do not quote the coefficients."
-        ),
-    ),
-    "STRAIN_UNUSUALLY_LARGE": HelpEntry(
-        title="Strain broadening is unusually large",
-        description=(
-            "A phase's strain broadening is far above the range seen in solved "
-            "refinements. It is physically possible, so the fit is finished and may be "
-            "right. A strain this large reaches across the pattern and competes with the "
-            "background and with overlapping phases. Check that the broad lines belong "
-            "to this phase and not to an unmodelled peak shape, an amorphous component "
-            "or a second phase. If the strain is on its limit, the bound set the width. "
-            "If the answer stage held the strain rather than refining it (a phase the "
-            "data cannot see, your own hold, or a plan that never freed it or fixed "
-            "it again), the message says held at and the suggestion names which: the "
-            "number is the value that stage started from, not a measurement."
         ),
     ),
     "TEXTURE_NOT_POSITIVE": HelpEntry(
@@ -6207,10 +6160,6 @@ DIAGNOSTIC_VIEWS: dict[str, str] = {
         "the top panel of rietx.viz.plot_for_vlm, observed and calculated "
         "intensity over the whole pattern"
     ),
-    "plot_for_vlm.residual": (
-        "the Δ/σ panel of rietx.viz.plot_for_vlm, the misfit in noise units "
-        "against a ±3σ band"
-    ),
 }
 
 #: The view that shows a code's finding, read by ``Diagnostic.view``.  It is
@@ -6222,7 +6171,6 @@ DIAGNOSTIC_VIEWS: dict[str, str] = {
 #: finding known to have no view is a background level: a uniform factor of
 #: two leaves a smooth decay with no visual signature (WP-1130).
 DIAGNOSTIC_VIEW_OF: dict[str, str] = {
-    "LOW_ANGLE_UNMODELLED": "plot_for_vlm.residual",
     "MODEL_FAR_FROM_DATA": "plot_for_vlm.overview",
 }
 
@@ -7217,6 +7165,23 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "`patterns[h].roughness_depression`."
         ),
     ),
+    "RefinementResult.low_angle_residual": HelpEntry(
+        title="Residual below the first reflection",
+        description=(
+            "How large the misfit is below the first reflection, where no phase, "
+            "emission line or declared peak puts intensity. `first_reflection` is the "
+            "2θ of the lowest reflection the data can see, and the `n_channels` fitted "
+            "channels below `below` (two of its FWHM lower) are read. `chi2_ratio` is "
+            "their mean squared weighted residual over the whole pattern's reduced χ², "
+            "so 1 means the misfit there is like the rest of the pattern's. A high ratio "
+            "has several causes: air scatter, a beam-stop tail, or a real diffuse "
+            "component. The ratio does not say which, and a mean over a few channels is "
+            "noisy. `fit_range` says what a 2θ limit or an excluded region left out. "
+            "`None` when no channel lies below, when no reflection carries intensity, "
+            "and on a time-of-flight bank. A joint fit has one per pattern, on "
+            "`patterns[h].low_angle_residual`."
+        ),
+    ),
     "RefinementResult.restraints": HelpEntry(
         title="Restraint deviations",
         description=(
@@ -7922,6 +7887,14 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "The largest fraction of intensity the surface-roughness correction removes "
             "at any reflection of this pattern, copied from its result. `None` where "
             "the geometry declares no roughness."
+        ),
+    ),
+    "SeriesEntry.low_angle_residual": HelpEntry(
+        title="Residual below the first reflection",
+        description=(
+            "How large the misfit is below this pattern's first reflection, set against "
+            "the whole pattern's, copied from its result. `None` where no fitted "
+            "channel lies there."
         ),
     ),
     "SeriesEntry.magnetic": HelpEntry(

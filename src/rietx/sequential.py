@@ -1502,6 +1502,7 @@ def _entry_from_result(index: int, label: str, x: float | None,
         microstructure=[m.model_copy(deep=True) for m in result.microstructure],
         air_scatter_chi2_share=result.air_scatter_chi2_share,
         roughness_depression=result.roughness_depression,
+        low_angle_residual=copied(result.low_angle_residual),
         diagnostics=list(result.diagnostics),
         n_iterations=sum(s.n_iterations for s in result.stages),
         node_id=result.node_id, tree_id=result.tree_id)
