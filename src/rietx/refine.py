@@ -10875,13 +10875,15 @@ class Refinement:
         ----------
         data
             The pattern to list the reflections of at the current values, with
-            no fit needed. ``None`` lists the rows of the last fit.
+            no fit needed. ``None`` lists the rows of the last fit, or with
+            ``two_theta_limits`` those of that range.
         mode
             ``"rietveld"``, ``"lebail"`` or ``"pawley"``, read as
-            :meth:`evaluate` reads it. It needs ``data``.
+            :meth:`evaluate` reads it. It needs ``data`` or ``two_theta_limits``.
         two_theta_limits
-            ``(low, high)`` in degrees 2θ, read as :meth:`evaluate` reads it. It
-            needs ``data``.
+            ``(low, high)`` in degrees 2θ. With ``data`` it is read as
+            :meth:`evaluate` reads it. Alone, it lists the reflections in that
+            range at the current values, with no pattern and no fit needed.
 
         Notes
         -----

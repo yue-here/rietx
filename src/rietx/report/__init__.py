@@ -403,7 +403,7 @@ def build_report(result: RefinementResult, *, model=None, values=None,
         powder-degenerate moment pair whose moduli lie on a discarded
         direction still folds into its quadrature sum when the data determine
         that sum; without it such a pair is left unfolded.
-    instrument_y_refined:
+    instrument_y_refined
         Whether the ``instrument.profile.y`` in ``values`` was refined on this
         pattern, copied to each :class:`~rietx.report.schemas.StrainAnalysis`.
         ``Refinement.report()`` reads it off the stages that ran.

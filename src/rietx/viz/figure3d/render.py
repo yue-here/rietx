@@ -737,6 +737,15 @@ def render_structure(structure, phase: int = 0, *, mode: str = "ball", view="ope
                      annotate: bool = True) -> StructureFigure:
     """Draw one phase of a structure as the GUI's structure viewer draws it.
 
+    Parameters
+    ----------
+    annotate
+        ``True`` and ``False`` draw the same picture, which carries no text about
+        a result. The figure functions share the keyword ([figures](figures.md)).
+        ``axis_labels`` and ``atom_labels`` switch the letters.
+
+    Notes
+    -----
     ``structure`` is a :class:`~rietx.Structure`, or the dict
     ``rietx.gui.structure3d.build`` returns, edited as you like (a colour, a
     radius, a hidden site): the renderer draws what the dict says (D10).
@@ -821,9 +830,7 @@ def render_structure(structure, phase: int = 0, *, mode: str = "ball", view="ope
     the picture is drawn and are refused with a scene, as is a scene with
     nothing in it (every species hidden and ``cell=False``), which glTF cannot
     hold.  The array, ``atoms``, ``letters`` and ``report`` are the PNG's
-    whatever the suffix.  ``annotate`` is shared with the other figure
-    functions and changes nothing here, since the picture carries no text about
-    a result; ``axis_labels`` and ``atom_labels`` switch the letters it has.
+    whatever the suffix.
     """
     from ...gui import structure3d as s3
 

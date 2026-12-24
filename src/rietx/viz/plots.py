@@ -912,6 +912,19 @@ def plot_result(result: RefinementResult, *,
                 ax=None):
     """Standard Rietveld panel: observed, calculated, difference, tick rows.
 
+    Parameters
+    ----------
+    annotate
+        ``False`` leaves out the line with Rwp and GoF, for a figure whose
+        caption gives them ([figures](figures.md)).
+    ax
+        Your own matplotlib axes to draw into, whose figure is returned. It is
+        refused beside ``figsize``, ``dpi`` or ``path``, which act on the whole
+        page, and beside ``weighted=True`` or a nonlinear ``y_scale``, which need
+        a second panel. ``None`` makes a figure.
+
+    Notes
+    -----
     The difference is the classic ``obs − calc`` on the intensity axis, at the
     intensity's own scale and never magnified, sitting a small fixed gap under
     the data's floor so it can be read against the peaks it belongs to.  The
@@ -975,16 +988,12 @@ def plot_result(result: RefinementResult, *,
     ``title`` names the figure above the data panel, in the panel's own type.
     It is off by default and the default figure is unchanged by it: a panel for
     a report takes its title from the caption, and the fit statistics stay a
-    corner annotation either way.  ``annotate=False`` leaves those statistics
-    out, for a figure whose caption gives them.  The room above the tallest
-    peak stays, so the two figures line up.
+    corner annotation either way.  With ``annotate=False`` the room above the
+    tallest peak stays, so the two figures line up.
 
-    ``ax`` draws into your own matplotlib axes and returns their figure.  The
-    page is then yours, so ``figsize``, ``dpi`` and ``path`` are refused beside
-    it.  The names in the right-hand margin sit outside the axes, and a figure
-    made with ``layout="constrained"`` leaves room for them.  The rows of ticks
-    are spaced for the axes' height at the call.  ``weighted=True`` and a nonlinear ``y_scale`` draw a second
-    panel, so they take no ``ax``.
+    In axes of your own the names in the right-hand margin sit outside the
+    axes, and a figure made with ``layout="constrained"`` leaves room for them.
+    The rows of ticks are spaced for the axes' height at the call.
     """
     _check_annotate(annotate)
     _check_ax(ax, plot_result, figsize=figsize, dpi=dpi, path=path)
@@ -1367,6 +1376,19 @@ def plot_pattern(data, *, model=None,
                  ax=None):
     """A measured pattern on its own, before any model exists.
 
+    Parameters
+    ----------
+    annotate
+        ``True`` and ``False`` draw the same figure, since a pattern carries no
+        text about a result. The figure functions share the keyword
+        ([figures](figures.md)).
+    ax
+        Your own matplotlib axes to draw into, whose figure is returned. It is
+        refused beside ``figsize``, ``dpi`` or ``path``, which act on the whole
+        page. ``None`` makes a figure.
+
+    Notes
+    -----
     The data panel of :func:`plot_result` with nothing modelled in it: the same
     margins, gutter, intensity axis and keywords, built from the same helpers,
     so the pattern read from a file and the fit of it are one style and the
@@ -1385,9 +1407,8 @@ def plot_pattern(data, *, model=None,
     ``two_theta_limits``, ``x_axis``/``wavelength``, ``y_scale``, ``style``,
     ``figsize``/``font_size``/``dpi`` and ``title`` mean exactly what they
     mean on :func:`plot_result`; the default size is the result panel's own,
-    so a before-and-after pair lines up.  ``annotate`` changes nothing here,
-    since a pattern carries no text about a result.  ``ax`` draws into your own
-    axes as it does there, on every ``y_scale``.
+    so a before-and-after pair lines up.  ``ax`` works on every ``y_scale``
+    here, since nothing needs a second panel.
 
     A notebook output has no caption, so the 2θ label names the radiation
     whenever something states it (WP-2039): ``2θ (degrees), Cu Kα, λ =
@@ -1579,6 +1600,25 @@ def plot_for_vlm(result: RefinementResult, report=None, *, n_regions: int = 4,
                  font_size: float = BASE, dpi: int = 140, annotate: bool = True):
     """Annotated multi-panel montage drawn for a vision-language model to read.
 
+    Parameters
+    ----------
+    style
+        ``"light"`` or ``"dark"``: the palette and the page's ground.
+    title
+        A line of your own above the montage. ``None`` writes none.
+    figsize
+        The page in inches, ``(width, height)``. ``None`` is 8.5 high, and as
+        wide as the zoomed regions need.
+    font_size
+        Moves all the type in proportion. At the default the montage draws 7 to
+        10 pt type.
+    annotate
+        ``False`` leaves out the panel titles and the region labels, so a model
+        that reads the picture has no exact number to read
+        ([figures](figures.md)).
+
+    Notes
+    -----
     VLM benchmarks (CharXiv, ChartMuseum) show frontier models fail precise
     value extraction from dense single-panel plots, so this montage trades
     density for annotated redundancy: a full-pattern overview, a Δ/σ panel
@@ -1593,9 +1633,8 @@ def plot_for_vlm(result: RefinementResult, report=None, *, n_regions: int = 4,
 
     ``title`` is written on a line of its own above the montage.  The panel
     titles are the evidence a model reads as text, so their numbers keep the
-    start of the line.  ``annotate=False`` leaves those titles and the region
-    labels out, and a model then has no exact number to read.  ``style``,
-    ``figsize`` and ``font_size`` are those of :func:`plot_trajectory`.
+    start of the line.  ``style``, ``figsize`` and ``font_size`` are those of
+    :func:`plot_trajectory`.
     """
     hue = _palette(style)
     _check_annotate(annotate)

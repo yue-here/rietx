@@ -186,15 +186,27 @@ def fourier_maps(refinement: Refinement, phase: int | None = None, *,
                  grid_step: float | None = None) -> FourierMaps:
     """Observed and difference Fourier maps of one phase at the last fit's answer.
 
-    ``refinement`` must have run a Rietveld fit (``Refinement.fit``): the
-    observed magnitudes are the data partitioned by the structural model, which
-    a Le Bail or Pawley fit has none of, so either raises.  ``phase`` is the
-    phase's index; it may be left out only when the fit has one phase, and a
-    fit with several raises naming them rather than mapping the first.
-    ``grid_step`` (Å) is the largest spacing between grid points along each
-    axis; ``None`` takes ``d_min / GRID_SAMPLES_PER_D_MIN``, that many samples
-    across the shortest fringe the data resolve.  The grid is enlarged beyond
-    that wherever needed so that no reflection index aliases.
+    Parameters
+    ----------
+    refinement
+        The :class:`~rietx.Refinement` that ran the fit, and not the result the
+        fit returned. The fit must be a Rietveld one.
+    phase
+        The index of the phase to map. ``None`` maps the only phase, and is
+        refused where the fit has several.
+    grid_step
+        The largest spacing between grid points along each axis, in Å. ``None``
+        takes a third of the shortest d-spacing mapped. The spacing used can be
+        finer, so that every reflection fits on the grid.
+
+    Notes
+    -----
+    The observed magnitudes are the data partitioned by the structural model,
+    which a Le Bail or Pawley fit has none of, so either raises.  A fit with
+    several phases raises naming them rather than mapping the first.
+    ``grid_step=None`` takes ``d_min / GRID_SAMPLES_PER_D_MIN``, that many
+    samples across the shortest fringe the data resolve.  The grid is enlarged
+    beyond that wherever needed so that no reflection index aliases.
 
     A difference peak is a place to look, never evidence for the fit that
     made the map: the observed magnitudes and the phases are this model's
