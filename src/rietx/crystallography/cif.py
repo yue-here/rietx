@@ -967,8 +967,9 @@ def _refuse_operators_against_symbol(path: str, block, hm: str, triplets, *,
 OCCUPANCY_TOLERANCE = 0.01
 
 #: Two statements of one site agree on their displacement to within this
-#: (U, Å²).  U is printed to four decimals, so two copies of one value differ
-#: by at most 1e-4; twice that leaves margin for a conversion through B.
+#: (U, Å²).  Two copies of one value differ by at most 1e-4 where U is printed to
+#: four decimals, by 1.3e-4 where B is printed to two, and by 1.1e-4 across the two; the
+#: rest is margin.
 #: Isotropic B is held to the same bar through B = 8π²U.
 DUPLICATE_U_TOLERANCE = 2e-4
 
@@ -981,6 +982,12 @@ def _coordinate_gap(d) -> float:
     """
     d = np.asarray(d, dtype=np.float64)
     return round(float(np.max(np.abs(d - np.round(d)))), 9)
+
+
+def _past(excess: float, bar: float) -> bool:
+    """Whether ``excess`` (signed) is more than ``bar``, rounded as
+    :func:`_coordinate_gap` is: 0.51 - 0.50 is 1.0000000000000009e-2."""
+    return round(excess, 9) > bar
 
 
 def _merge_twins(path: str, sg, cell, atoms, diagnostics) -> list:
@@ -1070,7 +1077,8 @@ def _sites_listed_twice(sg, atoms) -> list[tuple[int, int]]:
         xb = np.array([b.x.value, b.y.value, b.z.value])
         for i in range(j):
             a = atoms[i]
-            if a.species != b.species or a.occ.value + b.occ.value <= 1.0 + OCCUPANCY_TOLERANCE:
+            if a.species != b.species or not _past(
+                    a.occ.value + b.occ.value - 1.0, OCCUPANCY_TOLERANCE):
                 continue
             xa = np.array([a.x.value, a.y.value, a.z.value])
             if any(_coordinate_gap(rot @ xa + tran - xb) <= DUPLICATE_COORD_TOL
@@ -1086,11 +1094,11 @@ def _distinguishing_field(a, b) -> str | None:
     group exactly: a copy that differs in any of them says something the
     site it repeats does not, so dropping it would discard a statement.
     """
-    if abs(a.biso.value - b.biso.value) > 8.0 * math.pi ** 2 * DUPLICATE_U_TOLERANCE:
+    if _past(abs(a.biso.value - b.biso.value) / (8.0 * math.pi ** 2), DUPLICATE_U_TOLERANCE):
         return f"isotropic B ({a.biso.value:.4g} and {b.biso.value:.4g} Å^2)"
     if (a.aniso is None) != (b.aniso is None) or (
             a.aniso is not None and any(
-                abs(u - v) > DUPLICATE_U_TOLERANCE
+                _past(abs(u - v), DUPLICATE_U_TOLERANCE)
                 for u, v in zip(a.aniso.values(), b.aniso.values()))):
         return "anisotropic displacement"
     if a.disorder_assembly != b.disorder_assembly or a.disorder_group != b.disorder_group:
@@ -1125,7 +1133,7 @@ def _drop_listed_twice(path, atoms, twice, moment_labels, diagnostics,
             continue
         what = (f"{path}: site {b.label!r} lies within {DUPLICATE_COORD_TOL:g} "
                 f"of a cell edge, on every axis, of an image of site {a.label!r}")
-        if abs(a.occ.value - b.occ.value) > OCCUPANCY_TOLERANCE:
+        if _past(abs(a.occ.value - b.occ.value), OCCUPANCY_TOLERANCE):
             raise ValueError(
                 f"{what}, with occupancies {a.occ.value:g} and "
                 f"{b.occ.value:g}; together they overfill one position, and "
@@ -2809,11 +2817,16 @@ def format_su(value: float, esd: float | None, *, decimals: int = 6) -> str:
 
 
 #: How far :func:`structure_from_cif` will move a site to reach the special
-#: position the file's own ``_atom_site_symmetry_multiplicity`` states.  A site
-#: quoted to four decimals can sit 2e-4 from it, each coordinate rounded on its
-#: own (the 6e site of rhombohedral-axes hematite: x + y = 1.5002), which the
-#: orbit tolerance (``symmetry.SITE_TOL``, 1e-4) reads as a general position
-#: of twice the multiplicity.  Three decimals is as coarse as a CIF is quoted.
+#: position the file's own ``_atom_site_symmetry_multiplicity`` states.  The
+#: orbit tolerance (``symmetry.SITE_TOL``, 1e-4) reads a site further off as a
+#: general position of twice the multiplicity.  This is as far as a print to
+#: three decimals takes a site: each coordinate is off by at most 5e-4, a row
+#: carries up to three of them (y against x − y), and three-decimal numbers leave
+#: a whole number of thousandths, so 1e-3 and never 1.5e-3.  Positions at thirds,
+#: which no decimal holds, were swept over every tabulated setting and need no
+#: more.  In a file printed finer it is an allowance: the 6e site of
+#: rhombohedral-axes hematite, x + y = 1.5002, is 2e-4 off where four decimals
+#: explain 1e-4, and it is moved because the file states multiplicity 6.
 CIF_STATED_MULTIPLICITY_SNAP_TOL = 1e-3
 
 
@@ -2823,10 +2836,11 @@ def _site_statements(block) -> dict[str, dict]:
     ``small.sites`` holds ``u_iso = 0`` and ``occ = 1`` for a column the file
     does not carry and for one that states them, so "stated zero" and "absent"
     are not told apart there.  Returns ``{label: {"iso": bool, "occ": bool,
-    "multiplicity": int | None, "printed": tuple | None}}`` read from the block
+    "multiplicity": int | None, "wyckoff": bool, "printed": tuple | None}}`` read from the block
     itself; a null (``.`` or ``?``) is not a statement.  The multiplicity comes
     from ``_atom_site_symmetry_multiplicity``, else the number leading a
-    ``_atom_site_Wyckoff_symbol`` (``6e``).  ``printed`` is the three fractional
+    ``_atom_site_Wyckoff_symbol`` (``6e``), and ``wyckoff`` says it was the
+    second.  ``printed`` is the three fractional
     coordinates as the file prints them, esd dropped, which is what
     :func:`_within_printed_rounding` reads the file's precision from; ``None``
     where any of the three is not a plain decimal.
@@ -2839,18 +2853,19 @@ def _site_statements(block) -> dict[str, dict]:
     for row in table:
         def stated(k):
             return row.has(k) and not gemmi.cif.is_null(row[k])
-        multiplicity = None
+        multiplicity, wyckoff = None, False
         if stated(4):
             digits = re.match(r"\d+", gemmi.cif.as_string(row[4]).strip())
             multiplicity = int(digits.group()) if digits else None
         if multiplicity is None and stated(5):
             digits = re.match(r"\d+", gemmi.cif.as_string(row[5]).strip())
             multiplicity = int(digits.group()) if digits else None
+            wyckoff = multiplicity is not None
         printed = tuple(_printed_decimal(gemmi.cif.as_string(row[k]))
                         if stated(k) else None for k in (6, 7, 8))
         out.setdefault(gemmi.cif.as_string(row[0]), {
             "iso": stated(1) or stated(2), "occ": stated(3),
-            "multiplicity": multiplicity,
+            "multiplicity": multiplicity, "wyckoff": wyckoff,
             "printed": None if None in printed else printed})
     return out
 
@@ -3035,6 +3050,37 @@ def _read_rounded_sites_on_position(sg, atoms: list[Atom], stated: dict[str, dic
                 update={"value": float(value)}))
 
 
+def _states_site_symmetry_orders(sg, atoms: list[Atom], stated: dict[str, dict]) -> bool:
+    """Whether the multiplicity column holds the order of the site symmetry.
+
+    SHELXL-97 wrote that number under the multiplicity's tag, 1 for a general
+    position, and the core dictionary (3.3.0, ``_atom_site.site_symmetry_order``)
+    relates the two: order × multiplicity = the general position's multiplicity.
+    True where every site that states a number satisfies that and a site on the
+    general position states 1, which no multiplicity of a general position is.
+    Where every stated site is special the numbers could be either, and a number
+    read off a Wyckoff symbol is always a multiplicity, so both are ``False``.
+    """
+    general = len(sg.operations())
+    if general == 1:
+        return False
+    states_one = False
+    for atom in atoms:
+        row = stated.get(atom.label, {})
+        want = row.get("multiplicity")
+        if want is None:
+            continue
+        try:
+            have = site_orbit(sg, np.array([atom.x.value, atom.y.value,
+                                            atom.z.value])).multiplicity
+        except ValueError:
+            continue
+        if row.get("wyckoff") or want * have != general:
+            return False
+        states_one |= want == 1
+    return states_one
+
+
 def _snap_to_stated_multiplicity(sg, atoms: list[Atom], stated: dict[str, dict],
                                  *, path: str) -> list[Diagnostic]:
     """Put a site on the special position its own row says it occupies.
@@ -3050,9 +3096,14 @@ def _snap_to_stated_multiplicity(sg, atoms: list[Atom], stated: dict[str, dict],
     reachable, or is larger than the computed one, nothing moves and
     ``CIF_SITE_MULTIPLICITY_DISAGREES`` names the site: the coordinates and the
     stated multiplicity are telling different things.
+
+    A column that holds the order of the site symmetry states no multiplicity, so
+    nothing is moved or named on it (:func:`_states_site_symmetry_orders`).
     """
     import numpy as np
 
+    if _states_site_symmetry_orders(sg, atoms, stated):
+        return []
     moved: list[tuple[str, float, int, str]] = []
     disagree: list[tuple[str, int, int, str]] = []
     for j, atom in enumerate(atoms):
