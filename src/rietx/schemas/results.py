@@ -13,6 +13,8 @@ import numpy as np
 from pydantic import Field, PrivateAttr, model_validator
 
 from .._about import DIST_NAME
+from .._nearmiss import did_you_mean
+from .._norow import no_row
 from ..purposes import PURPOSES
 from .common import Base, Diagnostic, Mode, Provenance, refuse_retired_scope
 from .interval import ParameterInterval
@@ -3701,23 +3703,27 @@ class RefinementResult(Base):
         return plot_result(self, path=path, **kw)
 
     def parameter(self, path: str) -> RefinedParameter:
-        """The refined row at the parameter dot-path ``path``; ``KeyError``
-        when no row carries it."""
+        """The refined row at the parameter dot-path ``path``.
+
+        A held or fixed parameter has no row (:class:`RefinedParameter`), and
+        the ``KeyError`` says which it was, or names the nearest rows (WP-2422)."""
         for p in self.parameters:
             if p.path == path:
                 return p
         refuse_retired_scope([path], "RefinementResult.parameter()", KeyError)
-        raise KeyError(path)
+        raise KeyError(no_row(path, self))
 
     def parametric_value(self, equation: str, coordinates: dict[str, float] | None = None,
                          *, row: list[float] | None = None) -> ParametricValue:
         """A parametric equation's target at any coordinate, with its esd (WP-1325).
 
-        ``equation`` names the declaration; ``coordinates`` maps each coordinate
-        its polynomial uses to a value, in the coordinate table's units, and a
-        ``design`` equation takes a ``row`` instead.  Reads the stored coefficients
-        (:attr:`parametric`), their covariance and the resolved reference
-        (:attr:`parametric_equations`), and the form test (:attr:`parametric_form`
+        ``equation`` names the declaration.  ``coordinates`` is a dict from each
+        coordinate the equation reads, a polynomial's or a formula's, to its value
+        in the coordinate table's units:
+        ``result.parametric_value("a", {"T": 300.0})``.  A ``"constant"`` equation
+        takes none, and a ``"design"`` equation takes a ``row`` instead.  Reads the
+        stored coefficients (:attr:`parametric`), their covariance and the resolved
+        reference (:attr:`parametric_equations`), and the form test (:attr:`parametric_form`
         and :attr:`parametric_form_joint`), whose verdicts ride beside the value
         because the esd assumes the form.  At a pattern's own coordinates this is that pattern's
         ``pattern.<h>.`` target row, value and esd.
@@ -3728,12 +3734,14 @@ class RefinementResult(Base):
                 f"none, or was written before {DIST_NAME} 1.10")
         declared = {r.equation.name: r for r in self.parametric_equations}
         if equation not in declared:
+            hint = did_you_mean(equation, declared)
             raise KeyError(f"no parametric equation named {equation!r}; this result has "
-                           f"{sorted(declared)}")
+                           f"{sorted(declared)}" + (f"; {hint}" if hint else ""))
         coefficients = [c for c in self.parametric or [] if c.equation == equation]
         form = next((t for t in self.parametric_form or [] if t.equation == equation), None)
         return declared[equation].evaluate(coefficients, form, coordinates, row,
-                                           joint=self.parametric_form_joint)
+                                           joint=self.parametric_form_joint,
+                                           definitions=self.parametric_equations)
 
     def _repr_html_(self) -> str:
         """The notebook form, in one ``<pre>`` (WP-1544, WP-2039): the
