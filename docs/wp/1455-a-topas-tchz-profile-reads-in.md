@@ -1,6 +1,6 @@
 # WP-1455 — a TOPAS TCHZ profile reads in
 
-Milestone: unscheduled · Status: 🔄 2026-12-24 — every task has landed: `TCHZ_Peak_Type` and `Rs` read into an `Instrument` (PR #1646, merged through #2598), an equation reads as its own value with `existing_prm` applied (#2608, #2609, PR #2618), one the reader cannot evaluate is refused behind a bare `: 0` (PR #2624), and a name in an equation is never read as a keyword (PR #PRNUM); open for two `### Inherited` items for Yue, a cell line absent from an `.inp` and values in a form the reader cannot read; what is left to measure is issue #1650
+Milestone: unscheduled · Status: 🔄 2026-12-24 — every task has landed: `TCHZ_Peak_Type` and `Rs` read into an `Instrument` (PR #1646, merged through #2598), an equation reads as its own value with `existing_prm` applied (#2608, #2609, PR #2618), one the reader cannot evaluate is refused behind a bare `: 0` (PR #2624), and a name in an equation is never read as a keyword (PR #2630); open for two `### Inherited` items for Yue, a cell line absent from an `.inp` and values in a form the reader cannot read; what is left to measure is issue #1650
 Track: Coming from another code
 Depends on: — (1433 soft: the `.inp` grammar the reader still refuses)
 
@@ -107,7 +107,7 @@ macro, with the fragment left to the caller and the help entries.
 - **2026-12-24, from this WP's fourth session: values the file states and the reader cannot read,
   for Yue.** He was asked whether to refuse the first two, and there was no answer when the session closed. Refusing a
   file main reads is his (`docs/rulings.md`), and his "Topas: refuse" of that day was about `: 0`. A
-  draft, PR #DRAFTNUM, holds the refusals for (a) and (b). Main's value stands in all of them until he rules, and
+  draft, PR #2631, holds the refusals for (a) and (b). Main's value stands in all of them until he rules, and
   (a), (c) and (d) are now said in `TOPAS_VALUE_UNSETTLED`.
   (a) `la` or `lo` as an equation the reader cannot evaluate, with no `: 0`: read as absent. An absent
   `la` makes the other line of a doublet the reference wavelength on `TopasModel`. No rietx code builds from
@@ -230,7 +230,7 @@ definition otherwise. The WP says which bar was used.
   name is now read as the parameter it is, in every place an equation can stand. Two more silent
   readings, a wavelength line and the cell of a block rietx skips, are Yue's to rule on, and their
   refusals wait in a draft. No real TOPAS file was read for this, because the private corpus is not on
-  this machine. PR #PRNUM, and the draft PR #DRAFTNUM on top of it.
+  this machine. PR #2630, and the draft PR #2631 on top of it.
   - *Before and after.* `occ Ni = q;` with `prm q 0.5` read 1.0 and reads 0.5. The same held for `s`, `g`, `co`
     and every keyword name in the reader's lists, tried in seven slots. Other forms of the fault:
     `x = y -0.05;` set `y`, `beq = mlx 2;` added a moment, `prm scale 7` was read as a scale, and
@@ -275,7 +275,14 @@ definition otherwise. The WP says which bar was used.
     unquoted name was lost; the same on a time-of-flight bank after a quoted name; two forms of `max`
     were lost behind a `min`; and one warning named one phase of two. The seventh, the missing `;`,
     was fixed after it.
-  - *Measured* MEASURED
+  - *Measured* (Windows 11, `[dev]` venv, another session's tests running at times). The fast
+    selection on PR #2630's tree before main `c6972defa` was merged (#2614, a CIF change): 23914
+    passed, 643 skipped, 44 xfailed. Main was not run for a baseline. The TOPAS, project-reader, pattern-reader, recipe and
+    export files with slow rows, on the merged tree: 3222 passed, 1 skipped, 4 xfailed; on the draft's tree before that merge,
+    3226 passed, 1 skipped, 4 xfailed. The help, skill, audit, silence, manual and docs files before the merge: 673
+    passed, 1 skipped. `tests.reader_output` exits 0 on both. The 12 added tests took 28 s in the
+    loaded fast run, 20 s of it in the seven cases that try every keyword name in every slot. They
+    are not `slow`, since they are what stops this fault coming back.
   - *Next.* Yue's items in `### Inherited`; his answer on (a) and (b) either readies the draft or closes
     it. Then Mike's two from the entry below. The shift lead starts the nightly on this branch after it
     is synced.
