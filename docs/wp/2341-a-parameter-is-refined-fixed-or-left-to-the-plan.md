@@ -506,7 +506,7 @@ RIETAN-FP's `NAUTO=2` and MAUD's wizard also order the stages for the user
 
 ### Inherited
 
-- **2026-12-24, what is left of #2574** (from the issue triage in PR #2595, narrowed by PR #NNNN): a function
+- **2026-12-24, what is left of #2574** (from the issue triage in PR #2595, narrowed by PR #2597): a function
   that rebuilds a phase does not carry the refine setting over. `change_basis` and
   `standard_setting` now do. Three places still do not:
   1. `magnetic_supercell` (`crystallography/carrier.py::_restated`, and the cell in
@@ -1088,7 +1088,7 @@ measured number.
 
 ### 2026-12-24 (ghostshift runner) — a change of basis keeps each refine setting
 
-PR #NNNN, for the non-magnetic half of issue #2574. `change_basis` and `standard_setting` used to
+PR #2597, for the non-magnetic half of issue #2574. `change_basis` and `standard_setting` used to
 return every coordinate, cell parameter and U^ij fixed. A plan then refused to refine a cell
 nobody had fixed. Each number now keeps its setting: undecided, fixed or refine.
 
