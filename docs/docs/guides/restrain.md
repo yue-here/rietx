@@ -182,18 +182,20 @@ Two cases need care:
 An `ExpressionRestraint` holds the value of a formula near a target.
 Other programs call one a penalty.
 It goes in `Structure.restraints` beside the sums, and its row is √weight × (formula − target) / sigma {eq}`par-expression-restraint`.
-This one holds the volume of a hexagonal cell near 523.0 Å³, a value from another measurement with an uncertainty of 0.5 Å³:
+This one holds the volume of a tetragonal cell near 62.460 Å³, a value from another measurement with an uncertainty of 0.002 Å³:
 
 ```python
 import rietx as rx
-from rietx.examples import examples_dir
 
-structure = rx.Structure.from_cif(examples_dir() / "fluorapatite.cif")
-structure.restraints = [rx.ExpressionRestraint(
-    expression="a^2 * c * sqrt(3)/2",
+volume = rx.ExpressionRestraint(
+    expression="a*a*c",
     paths={"a": "phases.0.cell.a", "c": "phases.0.cell.c"},
-    target=523.0, sigma=0.5)]
+    target=62.460, sigma=0.002)
 ```
+
+Set `structure.restraints = [volume]` before the fit.
+On the simulated rutile pattern of [Choose sigma](#choose-sigma), the pattern alone gave a volume of 62.4529(34) Å³.
+With this restraint the fit gave 62.4576(19) Å³.
 
 | Field | What it holds |
 |---|---|
@@ -222,20 +224,12 @@ Read the row in the report as kind `expression`, keyed by its place in the list,
 
 ### Put a limit on a quantity
 
-Take the first of these three that can state the limit:
+To limit one parameter, set its own `min` and `max` ([How to set limits on a parameter](limit.md#guide-limit)).
+In a joint fit where an equation sets the parameter, see [Limit a parameter that an equation sets](limit.md#guide-limit-equation).
+Use a restraint for what no bound can state.
+That is a product of parameters, such as the volume of a cell that is not cubic, or a limit that has an uncertainty of its own.
 
-1. The parameter's own `min` and `max`.
-   These are hard limits.
-   In a joint fit they also hold a target that a `"polynomial"`, `"constant"` or `"design"` [equation](../reference/parametric.md) sets, in every pattern.
-   The equation must start inside them: one that starts outside runs without the limit, and the result carries `PARAMETRIC_OUT_OF_RANGE`.
-2. A bound on a variable of the formula.
-   An `"expression"` equation does not hold its target's `min` and `max`, so write the formula with the limited value as one of its variables.
-   In `a600*exp(alpha*(T - 600))` the variable `a600` is the lattice parameter at 600 K.
-   With `max=3.6215` on `a600` and `min=0` on `alpha`, no pattern of a ramp that ends at 600 K passes 3.6215 Å.
-3. A restraint, for what no bound can state.
-   That is a product of parameters, such as the volume of a cell that is not cubic, or a limit that has an uncertainty of its own.
-
-A hinge such as `max(0, a^2 * c * sqrt(3)/2 - 523.0)` is zero under the limit and pulls back above it.
+A hinge such as `max(0, a*a*c - 62.460)` is zero under the limit and pulls back above it.
 It is a soft limit, and `sigma` sets how far past it the value ends.
 Compare `sigma` with the esd the quantity has in a fit without the restraint.
 At a tenth of that esd, about 1 % of the excess over the limit is left.

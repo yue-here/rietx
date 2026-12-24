@@ -199,7 +199,7 @@ than a restraint in most cases, and the guide now says which to reach for first.
 - *Beside it.* WP-2156 (whether a formula target's bound is held) and WP-2422 (a guide on
   limiting a parameter) take the rest of the trial. The new guide section covers part of 2422's
   task.
-- *Next.* Yue's three answers in the entry below, then merge #2610. It stays a draft until then.
+- *Next.* Merge #2610. The entry below has the ruling on its three questions.
 
 ### 2026-12-24 — a restraint can be a formula, and the WP closes
 
@@ -207,9 +207,8 @@ A restraint can now be a formula of any parameters, in a single fit and in a joi
 one. A person can say "this cell edge should not pass 9.40 Å" about an edge that an
 equation of temperature sets, and every pattern of the
 ramp then stays near that limit (a bound is often the better way: the entry above). Other programs call this a penalty. The answer was
-checked where it is known by hand, and a fit that declares none is unchanged. Three
-things wait for Yue's yes before the merge: the class name, how a formula names a
-parameter, and the stored form.
+checked where it is known by hand, and a fit that declares none is unchanged. Yue
+approved the class name, how a formula names a parameter, and the stored form.
 
 - *Done.* Task 6. `ExpressionRestraint(expression, paths, target, sigma, weight, label)`
   is a second kind on `Structure.restraints`, beside `LinearRestraint`. A name of the
@@ -247,8 +246,8 @@ parameter, and the stored form.
     through a cubic parent and its lower-symmetry child. A warning keeps that case
     and still tells the person who mistyped, as `RESTRAINT_ON_FIXED_BODY_GEOMETRY` does.
   - The formula reads no pattern coordinate, since no case needs one. The refusal says so.
-- *For Yue, at the merge.* The checker picked the same answer on each and sent all
-  three to Yue.
+- *Ruled by Yue, 2026-12-24: "2610: A."* Option A of the PR's question is the design as built,
+  and covers all three points. The checker had picked the same answer on each and sent them to him.
   1. The name `ExpressionRestraint`, and `paths` for its map. "Restraint" is the
      literature's term. The qualifier has no standard.
   2. The map itself. The 2026-11-07 ruling on `tie(expression=)` (WP-2118) lets a
