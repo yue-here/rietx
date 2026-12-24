@@ -24,6 +24,7 @@ correlated with its predecessor, S'' ≥ S, and multiplies every esd by √(S''/
 from __future__ import annotations
 
 import fnmatch
+import math
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -56,6 +57,13 @@ STRUCTURAL_PARAMETER_GLOB = "phases.*.atoms.*"
 #: phase's scale and displacement pair falls under this cut (WP-1534), so the
 #: hold fires exactly where the esd would otherwise be a confident zero.
 PINV_RCOND = 1e-15
+
+#: Under this share of its own length a column cannot be told from the
+#: column, or from the span, it is read against: 2·√:data:`PINV_RCOND` ≈
+#: 6.3e-8, where the cut above drops the pair (derived at
+#: :func:`marginal_rows`).  One number with two readers, that function and
+#: ``refine.SCALE_B_SEPARATION_FLOOR``.
+COLUMN_SEPARATION_FLOOR = 2.0 * math.sqrt(PINV_RCOND)
 
 #: A Jacobian column whose largest entry has a binary exponent beyond ±this is
 #: rescaled by :func:`column_rescale` before anything squares it.  Inside the
@@ -1006,17 +1014,21 @@ def marginal_rows(jac: np.ndarray, resid: np.ndarray | None, n_kept: int,
 
     **A column the block absorbs whole comes back exactly zero**, so every
     consumer reads it as it reads a column with no gradient, which is what is
-    left of it.  **The cut is the covariance's own, derived and not chosen**,
-    as ``refine.SCALE_B_SEPARATION_FLOOR`` is.  A unit column at angle φ to the
+    left of it.  **The cut**, :data:`COLUMN_SEPARATION_FLOOR`, **is derived
+    and not chosen**.  A unit column at angle φ to the
     block's span and its unit projection there give the equilibrated pair
     ``[[1, c], [c, 1]]``, c = cos φ, whose smaller eigenvalue is
     1 − c ≈ r²/2 for r = sin φ, the share of its length the column keeps.  The
     pseudo-inverse discards it when r²/2 < 2·:data:`PINV_RCOND`, that is
-    when r < 2·√PINV_RCOND ≈ 6.3e-8.  Discarded in the full matrix, the direction
+    when r < 2·√PINV_RCOND ≈ 6.3e-8.  That is the covariance's own cut for a
+    pair exactly.  In a matrix of P columns λmax can reach P rather than 2, so
+    the covariance's cut can be √(P/2) higher, 27 times at 1500 intensities.
+    Discarded in the full matrix, the direction
     returns a small esd rather than none (:func:`discarded_directions`): of two
-    phases on one cell, the hidden one's scale read hundreds of σ.  What
-    rounding leaves of a column in the span is 1e-16 of it, so the cut takes no
-    column that rounding alone decides.
+    phases on one cell, the hidden one's scale read hundreds of σ.  Where the
+    block's lines are distinct or coincide, rounding leaves 1e-16 of a column
+    in the span, far under the cut.  Where two of them lie 2e-7 to 1e-5 of a
+    width apart it leaves 1e-4 to 1e-3, which the cut does not take.
 
     The projector is built from the block's normal matrix through the guarded
     inverse rather than by :func:`_span_basis`' QR, which took 1.0 s on 206
@@ -1040,7 +1052,7 @@ def marginal_rows(jac: np.ndarray, resid: np.ndarray | None, n_kept: int,
 
     out = off(kept)
     # norms rather than squares: a column of 1e-170 squares to zero (WP-1463)
-    absorbed = column_norms(out) <= 2.0 * np.sqrt(PINV_RCOND) * column_norms(kept)
+    absorbed = column_norms(out) <= COLUMN_SEPARATION_FLOOR * column_norms(kept)
     out[:, absorbed] = 0.0
     return out, None if resid is None else off(np.asarray(resid, dtype=np.float64))
 

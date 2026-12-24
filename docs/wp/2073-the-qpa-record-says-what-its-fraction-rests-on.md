@@ -3,7 +3,7 @@
 Milestone: unscheduled · Status: 🔄 2026-12-23 — every task done and the acceptance tested (#1477, 2026-12-14; #2263, 2026-12-23); the `### Inherited` entries remain: two writers without the molar and calibration columns, three missing tests, and #1600's five pieces
 Track: Render what the fit already knows
 Depends on: — (2060 soft: a one-sided limit for a sub-3σ phase is its profile interval)
-Priority: P3 2026-10-31 — a view over what the fit already knows: `PHASE_UNCONSTRAINED` fires on the unseen phase, but the QPA row, the exported table and the series trajectory carry none of it
+Priority: P2 2026-12-24 — was P3: a silent wrong number on a path few fits run, since an absent phase with its scale held, on nearly the cell of a real one, takes 26 to 29 wt% with no warning in 1.14.0 (`### Inherited`, 2026-12-24)
 
 ## Goal
 

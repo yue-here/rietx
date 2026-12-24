@@ -145,9 +145,9 @@ from .optimize.qpa import (
     unmeasured_reason,
 )
 from .optimize.statistics import (
+    COLUMN_SEPARATION_FLOOR,
     OBS_PER_PARAMETER_MIN,
     OBS_PER_PARAMETER_PREFERRED,
-    PINV_RCOND,
     berar_lelann_factor,
     compute_statistics,
     count_free_parameters,
@@ -1204,7 +1204,7 @@ def _unmeasured_phases(model: CompiledModel,
 #: already names.  With several displacement columns the reading is the sine
 #: between the scale's column and their span, and the pair is the scale's
 #: column against its projection there, so the same floor applies.
-SCALE_B_SEPARATION_FLOOR = 2.0 * math.sqrt(PINV_RCOND)
+SCALE_B_SEPARATION_FLOOR = COLUMN_SEPARATION_FLOOR
 
 #: The step in θ each displacement column is read with: Å² for a ``biso``,
 #: Å² of U for an ADP DOF.  A forward difference is **exact for the question
@@ -2541,7 +2541,17 @@ def _start_support(screen: np.ndarray, prior, moving: set[str],
     stops the next stage finding it: 0.05 % off, 22 of 24 such fits kept the
     cell held to the end of ``mccusker_default``.  The screen says whether the
     phase's columns have a gradient to refine on, and the answer judges what
-    they found.  An absent phase pays a second solve per stage for it.
+    they found.
+
+    It has two costs, both on an absent phase whose scale the caller holds.
+    It pays a second solve per stage, whether its lines are covered or in the
+    clear.  And one stored at 93 % of what the Pawley phase draws, or at three
+    times that, more often reads as seen at some answer and keeps its cell
+    free: 14 and 16 of 32 such plans end held, against 18 and 32 with the
+    smaller reading.  Asking for the larger only where freeing the intensities
+    is what took the phase under the threshold removes the first cost for a
+    phase in the clear, and it was measured and not taken: with the scale held
+    at 2 % of the true one, 11 of 24 present phases then ended held, against 0.
     """
     if beside_pawley:
         prior = np.array(prior, dtype=np.float64)
