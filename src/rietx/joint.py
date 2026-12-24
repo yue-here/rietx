@@ -194,6 +194,7 @@ from .refine import (
     _refined_y,
     _refuse_flags,
     _refuse_part_of_a_rotation,
+    _refuse_without_atoms,
     _refuse_without_phases,
     _released_stays_fixed,
     _reported_support_sigma,
@@ -264,7 +265,7 @@ from .schemas.results import (
 )
 from .schemas.structure import BANK_SIZE_UNITS, Structure
 from .sequential import _SeriesStream
-from .strategy.calibration import check_calibrant, settle_joint_wavelengths
+from .strategy.calibration import settle_joint_wavelengths
 from .strategy.refit import _all_at_once, check_staged
 from .strategy.staged import (
     PLAN_PRESETS,
@@ -2676,6 +2677,7 @@ class JointRefinement:
                 "fit does not honour yet. Fit each pattern with Refinement.fit.")
         for s in self.mtable.structures:
             phase_modes(s, mode)          # a Pawley phase in a Le Bail fit raises
+            _refuse_without_atoms(s, mode, "refine_joint()", beside=False)
         data = list(data)
         n = self.n_patterns
         if len(data) != n:
@@ -2698,8 +2700,6 @@ class JointRefinement:
         # claims nothing and swaps nothing (WP-2015)
         plan = (self._plan_from_flags(mode) if plan is None
                 else resolve_plan(plan, mode, self._shared_geometry()))
-        for structure in self.mtable.structures:
-            check_calibrant(plan, structure, mode)
         plan, self._wavelength_note, self._tube_wavelength = (
             settle_joint_wavelengths(plan, self.mtable))
         for stage in plan.stages:

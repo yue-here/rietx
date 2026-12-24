@@ -26,7 +26,7 @@ for row in result.qpa.phases:
 | `QuantitativePhaseAnalysis.crystalline_only` | `True`: the fractions are of the modelled crystalline content alone |
 | `QuantitativePhaseAnalysis.unmeasured_phases` | the phases with no fraction: no reflection in range, or a scale a stage held |
 | `QuantitativePhaseAnalysis.unmeasured_held` | the part of that list a stage held while a reflection is in range at the answer |
-| `QuantitativePhaseAnalysis.structure_free_phases` | the part of that list with no Z·M·V: a phase fitted by Pawley (`Phase.intensities`), or one holding extracted intensities with no calibrated cell mass |
+| `QuantitativePhaseAnalysis.structure_free_phases` | the part of that list with no Z·M·V: a phase fitted by Pawley (`Phase.intensities`), one holding extracted intensities with no calibrated cell mass, or one that states a cell and no atoms |
 | `QuantitativePhaseAnalysis.microabsorption` | the `MicroabsorptionCorrection` record, when the correction ran |
 | `QuantitativePhaseAnalysis.microabsorption_skipped` | why it did not run, when a phase asked for it |
 | `QuantitativePhaseAnalysis.weight_fraction_covariance` | the covariance of the uncorrected fractions, a square matrix in `phases` order, or `None` when the esds are `None` |
@@ -315,6 +315,7 @@ A phase with `Phase.intensities = "pawley"` has no fraction either: its intensit
 `QuantitativePhaseAnalysis.unmeasured_phases` and `structure_free_phases` both name it.
 The other fractions are relative among the phases fitted from a structure.
 For a fraction of the Pawley phase, fit it from a structure, or calibrate its cell mass as the next section describes.
+Where the phase states a cell and no atoms, `PhaseQuantity.cell_mass`, `PhaseQuantity.zmv` and the composition are `None` too.
 
 ### A phase with no known structure (PONKCS)
 

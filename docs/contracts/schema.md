@@ -1389,3 +1389,8 @@ displacement parameter on the roughness block, ``pattern.<h>.``-scoped on a
 joint fit.  Additive and defaulted to empty, which reads "no roughness free" or
 "stored before the field".  An older build refuses a result carrying the key.
 ``ActionKind`` loses ``decrease_background_flexibility``.
+
+Also in 0.64 (the review of #2350): ``PhaseQuantity.cell_mass`` and
+``PhaseQuantity.zmv`` are ``None``, with ``z``, ``molar_mass`` and
+``element_counts``, for a phase that states a cell and no atoms.  They were
+the placeholder carbon's.  An older build refuses a row holding the ``None``.
