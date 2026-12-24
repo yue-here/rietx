@@ -6377,9 +6377,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "or a cell limit is an equation the reader cannot evaluate, and it was read as no "
             "value or no limit. Or a scale, an occupancy or an emission line holds no number, "
             "such as a macro the reader does not expand, and it was read as absent, an "
-            "occupancy as 1. Run the file in TOPAS with a `: 0` after the equation of each value the "
-            "warning lists, and read the output file, where the value stands in place of the "
-            "`0`. You can also write the value as a number in place of its equation or name, "
+            "occupancy as 1. For an equation, run the file in TOPAS with a `: 0` after it, and "
+            "read the output file, where the value stands in place of the `0`. For any of "
+            "them, write the value as a number in place of the equation, name or macro, "
             "which drops any tie it states."
         ),
     ),

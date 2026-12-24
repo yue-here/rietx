@@ -2192,8 +2192,9 @@ def _site_occupancies(text: str, symbols: dict[str, float],
     A read of ``None`` is a token with no value: ``occ Al+3`` with nothing after
     is the format's own 1.0 default, established in round two. ``stated`` says a
     value stands there all the same, in a form this reader cannot read: after a
-    flag or an ``=`` with no ``;``, as a declared name alone, or as a call no
-    standard macro answers to (``occ Na+1 Half(1)``). It takes the default and is
+    flag or an ``=`` with no ``;``, as a declared name alone, as a declared name
+    spelled like the keyword it would otherwise be (``occ Ni q 0.5`` under
+    ``prm q``), or as a call no standard macro answers to (``occ Na+1 Half(1)``). It takes the default and is
     said. A standard macro there is the site's own (``Keep_Atom_Within_Box``). An
     equation with no value here (``occ Na+1 =mystery;``) is a read whose value is
     ``None``, which the site loop refuses rather than defaulting (finding 4).
@@ -2208,9 +2209,13 @@ def _site_occupancies(text: str, symbols: dict[str, float],
                else _OCC_TERMINATOR.search(mask, start))
         rest = text[start:end.start() if end else len(text)]
         what = re.match(rf"[ \t]*(?:([@!=])|({_NAME})[ \t]*(\()?)", rest)
-        out.append((species.group(1), _read_tail(rest, symbols), bool(what and (
-            what[1] or (what[2] not in _coverage.MACROS | _coverage.MODEL_FREE_MACROS
-                        if what[3] else what[2] in symbols)))))
+        known = _coverage.MACROS | _coverage.MODEL_FREE_MACROS | _READ_MACROS
+        stated = bool(what and (what[1] or (
+            what[2] not in known if what[3] else what[2] in symbols)))
+        if end and not rest.strip():
+            stated = (end.group() in symbols and "\n" not in rest
+                      and re.match(rf"\s+{_NUM}", text[end.end():]) is not None)
+        out.append((species.group(1), _read_tail(rest, symbols), stated))
     return out
 
 
@@ -2452,6 +2457,8 @@ def _declarations(text: str, unplaced: dict[str, str] | None = None,
             if not (species := re.match(r"\s*\S+", tail)):
                 continue
             tail = tail[species.end():]
+            if re.match(rf"\s*{_SITE_KEYWORDS}", tail):
+                continue            # `occ Ni beq 0.4` declares no `beq`
         eq = _TAIL_EQUATION.match(tail)
         if eq and (eq["written"] or eq["expr"].strip()):
             one = _Declared(
@@ -3605,11 +3612,11 @@ _CELL_LINE_START = re.compile(r"(?m)^[ \t]*(?:al|be|ga|a|b|c)\b")
 #: What a scan for equations meets: a comparison, which is no ``=``, what ends or
 #: outlives an equation, and a line opening with a keyword and its value.
 _EQUATION_TOKEN = re.compile(
-    r"[<>=!]=|[=;(){}]|\n[ \t]*(?:prm|local|existing_prm|site|occ|str|xdd|"
+    r"[<>=!]=|[=;(){}]|\n[ \t]*(?:prm|local|existing_prm|site|occ|str|xdd|la|lo|lh|lg|bkg|Rs|"
     + "|".join(sorted(map(re.escape, {*_coverage.PHASE_SCOPE, *_DECLARING_KEYWORDS,
                                       *_ADP_KEYS, *_MOMENT_KEYS}),
                       key=len, reverse=True))
-    + r")[ \t]+[@!]?[\w.\"]")
+    + r")[ \t]+(?:[@!][ \t]*)?[\w.\"]")
 
 
 def _equation_spans(text: str) -> list[tuple[int, int]]:
@@ -4287,16 +4294,20 @@ def read_topas_inp(path: str | Path, *,
                 if m["kw"] not in ("min", "max") or m["kw"] in limits:
                     continue
                 stated_limit = chunk[slice(*m.span("value"))]
-                limit = _read_tail(stated_limit, symbols)
+                # `Val` is the value of the moment (Technical Reference, Table
+                # 2-1), so a limit over it bounds a step and no cell, and the
+                # number TOPAS wrote after it is one iteration's. Inside a
+                # function, as in `Max(3.8, Val - 0.1)`, it may hold a fixed
+                # limit too, and losing that is said.
+                over_val = re.search(r"\bVal\b", stated_limit)
+                limit = None if over_val else _read_tail(stated_limit, symbols)
                 if limit and limit.value is not None:
                     limits[m["kw"]] = limit.value
-                elif not re.search(r"\bVal\b", stated_limit):
-                    # `Val` is the value of the moment (Technical Reference,
-                    # Table 2-1), so a limit over it bounds a step and no cell.
+                elif not over_val or re.search(r"\w\s*\(", stated_limit):
                     unvalued.setdefault(
                         f"`{orig.strip()}` states a {m['kw']} for {key} this "
                         f"reader cannot evaluate, so it was read as no limit",
-                        []).append(f"phases.{phase.name}.cell.{key}")
+                        []).append(f"phases.{phase.name}.cell.{key}.{m['kw']}")
             if limits:
                 phase.cell_limits[key] = (limits.get("min"), limits.get("max"))
         if "a" not in phase.cell:

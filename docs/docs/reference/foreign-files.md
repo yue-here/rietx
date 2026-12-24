@@ -201,6 +201,7 @@ Where the reader cannot evaluate the equation, with a `: 0` after it or with not
 A profile, a radius or a time-of-flight term is refused by `to_instrument` or `to_tof_refinement`, and the structure still reads.
 A block the reader skips keeps the cell it states, so `to_structure` refuses to leave it out even where that cell is such an equation.
 A `weight_percent` is read as no value, because no rietx model is built from it, and a cell's `min` or `max` as no limit.
+A limit over `Val`, TOPAS's name for the value of the moment, moves with every iteration, so it is read as no limit without a warning unless it stands in a function such as `Max(3.8, Val - 0.1)`.
 Run the file in TOPAS and read the output file, or write the value in place of the equation.
 
 A value resting on an edit left out, or on a parameter with several values, is still read.

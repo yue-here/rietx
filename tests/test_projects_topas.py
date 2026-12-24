@@ -5383,6 +5383,12 @@ def test_an_equation_with_no_end_does_not_swallow_the_file(tmp_path):
     model, _ = _said(tmp_path, "", cell="a 3.9\n  r_bragg = 2\n  scale 0.01\n  b 4 max 5;")
     phase = model.phases[0]
     assert (phase.scale, phase.cell["b"]) == (0.01, 4) and len(phase.sites) == 3
+    for card in ("b @ 4", "b ! 4", "b eb 4"):
+        model, _ = _said(tmp_path, "", cell=f"a 3.9\n  r_bragg = 2\n  {card} max 5;")
+        assert model.phases[0].cell["b"] == 4
+    model, _ = _said(tmp_path, "", cell="a 3.9\n  r_bragg = 2\n  la 1 lo 1.5 lh 0.5\n"
+                     "  c 4 max 5;")
+    assert model.wavelength == 1.5
     # an equation that is not whole goes on, whatever its next name is
     model, _ = _said(tmp_path, "prm scale 2", cell="a = 1.9 +\n  scale 1;")
     assert model.phases[0].cell["a"] == 3.9
@@ -5396,10 +5402,13 @@ def test_an_equation_with_no_end_does_not_swallow_the_file(tmp_path):
     (dict(occ="k"), "sites.2.occ", "was read as 1.0"),
     (dict(cell="a 3.9\n lam ymin_on_ymax 0.001 la 1 lo Foo(3) lh 0.5"), None,
      "states lo and no number"),
-    (dict(cell="a 3.9 min = If(k > 1, 3, 2); max 4"), "cell.a",
-     "states a min for a")])
+    (dict(cell="a 3.9 min = If(k > 1, 3, 2); max 4"), "cell.a.min",
+     "states a min for a"),
+    (dict(cell="a 3.9 min = Max(3.8, Val - 0.1);: 3.80000 max 4"), "cell.a.min",
+     "states a min for a"),
+    (dict(occ="q 0.5"), "sites.2.occ", "was read as 1.0")])
 def test_a_value_in_no_form_the_reader_knows_is_said(tmp_path, cards, where, words):
-    model, said = _said(tmp_path, "prm k 1.7", **cards)
+    model, said = _said(tmp_path, "prm k 1.7\nprm q 0.7", **cards)
     (d,) = said
     assert words in d.message
     assert d.where == ([f"phases.{model.phases[0].name}.{where}"] if where else [])
@@ -5427,11 +5436,13 @@ def test_a_card_after_an_unquoted_name_is_still_read(tmp_path):
     assert [(p.space_group, p.scale) for p in model.phases] == [("P1", None), ("P 1", 0.02)]
 
 
-@pytest.mark.parametrize("after", ["", "ADPs_Keep_PD", "Keep_Atom_Within_Box(2)"])
+@pytest.mark.parametrize("after", ["", "ADPs_Keep_PD", "Keep_Atom_Within_Box(2)",
+                                   "A1(x1, 0.1)", "q 0.5", "beq 0.4"])
 def test_an_occupancy_left_out_is_one_without_a_word(tmp_path, after):
     """The word after the species is the site's own macro, and no occupancy."""
     model, said = _said(tmp_path, "", occ=after)
     assert model.phases[0].sites[2].occupancy == 1.0 and said == []
+    assert not {"beq", "q"} & set(model.symbols)       # nor is it a declaration
 
 
 @pytest.mark.parametrize("line, limits", [
@@ -5444,7 +5455,8 @@ def test_an_occupancy_left_out_is_one_without_a_word(tmp_path, after):
     ("a 3.9 min = If(1 > 2, 3, 3.8);: 3.80000 max 4", {"a": (3.8, 4.0)}),
     ("a 3.9\n  prm q 0.5 min 0 max 1", {}),
     ("a 3.9 local q = 0.5; min 0 max 1", {}),
-    ("a 3.9 min = Val - 0.1; max = Val + 0.1;", {})])
+    ("a 3.9 min = Val - 0.1; max = Val + 0.1;", {}),
+    ("a 3.9 min = Val - 0.1;: 3.80000 max = 1.01 Val;: 3.93900", {})])
 def test_a_limit_belongs_to_the_edge_before_it(tmp_path, line, limits):
     """``0.5*6`` read as 0.5, and ``a`` took the limits of ``b``."""
     model, said = _said(tmp_path, "", cell=line)
