@@ -46,18 +46,15 @@ from .layer1 import (
 from .layer2 import (
     apply_strategy_veto,
     background_actions,
-    cap_texture_crosstalk,
     compare_freed,
     compare_rivals,
     delta_bic,
     estimate_delta_chi2,
     hamilton_justified,
-    layer0_actions,
     predict_then_verify,
     resolution_limited_action,
     suggest_actions,
     texture_actions,
-    unidentified_phase,
 )
 from .localisation import (
     cumulative_chi2,
@@ -108,7 +105,6 @@ from .schemas import (
     TOFUnmatchedPeak,
     TrendAnalysis,
     TrendTemplate,
-    UnidentifiedPhase,
     UnmatchedPeak,
     VerificationOutcome,
 )
@@ -156,7 +152,6 @@ __all__ = [
     "TOFUnmatchedPeak",
     "TrendAnalysis",
     "TrendTemplate",
-    "UnidentifiedPhase",
     "UnmatchedPeak",
     "VerificationOutcome",
     "abstention_flavour",
@@ -176,7 +171,6 @@ __all__ = [
     "block_comparison",
     "build_layer0",
     "build_report",
-    "cap_texture_crosstalk",
     "compare_freed",
     "compare_rivals",
     "contents_signature",
@@ -191,7 +185,6 @@ __all__ = [
     "hamilton_justified",
     "identifiability_clause",
     "is_exchangeable",
-    "layer0_actions",
     "lebail_gap",
     "maturity_gate",
     "predict_then_verify",
@@ -608,35 +601,24 @@ def build_report(result: RefinementResult, *, model=None, values=None,
             f"intensity model carries the misfit.\n"
             f"Phase identification does not rest on that misfit.")
 
-    ticks = [t for positions in result.ticks.values() for t in positions]
-    # Layer 0's impurity evidence as numbers, from the computation both
-    # branches' layer0_actions call words (same unmatched, attributions and
-    # ticks), so the record and the action agree on every branch
-    report.unidentified_phase = unidentified_phase(report.unmatched,
-                                                   attributions, ticks=ticks)
     reason = maturity_gate(result.statistics.rwp, attributions)
     if reason is not None:
         # Abstain from *parameter-level* statements: keep the per-region
-        # evidence, publish no trends.  Model-free actions (an unindexed peak
-        # is unindexed regardless of maturity — and is a common reason for it)
-        # still stand, and the veto still applies to them.
+        # evidence, publish no trends.  The actions that rest on no
+        # linearisation still stand, and the veto still applies to them.
         kind, extra = abstention_flavour(result.statistics.rwp, attributions)
         if extra is not None:
             reason += " " + extra
         report.abstained_reason = reason
         report.abstained_kind = kind
-        actions = layer0_actions(report.unmatched, attributions, ticks=ticks,
-                                 geometry=model.geometry_kind)
         # the one action whose remedy is the beamline, emitted exactly on the
         # abstention flavour that names the data as the limit (WP-1106)
-        actions += resolution_limited_action(report.abstained_kind)
+        actions = resolution_limited_action(report.abstained_kind)
         actions += texture_actions(report.texture, harmonic_phases=harmonic)
         # the background hypothesis stands here for the same reason texture
         # does: its evidence never linearised anything, and an over-flexible
         # background is a *cause* of an immature fit
         actions += background_actions(report.background)
-        actions = cap_texture_crosstalk(actions, report.texture,
-                                        report.unmatched)
         if plan is not None or free_paths is not None:
             actions = apply_strategy_veto(actions, plan, free_paths=free_paths,
                                           geometry=model.geometry_kind)
@@ -665,8 +647,8 @@ def build_report(result: RefinementResult, *, model=None, values=None,
             clause += (f"\nThe Le Bail gap (×{report.lebail_gap.ratio:.1f}) "
                        f"is the deciding statistic.")
         report.summary += "\n" + clause
-    actions = suggest_actions(attributions, report.trends, report.unmatched,
-                              rwp=result.statistics.rwp, ticks=ticks,
+    actions = suggest_actions(attributions, report.trends,
+                              rwp=result.statistics.rwp,
                               geometry=model.geometry_kind,
                               wavelength=model.wavelength,
                               axial_off=nominal_axial is not None,
@@ -681,7 +663,6 @@ def build_report(result: RefinementResult, *, model=None, values=None,
     # estimate covers
     actions += texture_actions(report.texture, harmonic_phases=harmonic)
     actions += background_actions(report.background)
-    actions = cap_texture_crosstalk(actions, report.texture, report.unmatched)
     if plan is not None or free_paths is not None:
         actions = apply_strategy_veto(actions, plan, free_paths=free_paths,
                                       geometry=model.geometry_kind)

@@ -8309,8 +8309,7 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "correlation length are the published physical case (Rodríguez-Carvajal 1993); "
             "one hkl class under anisotropic size broadening does the same on "
             "nuclear lines. A foreign line is a lone shoulder that "
-            "fits none of these. The report suggests no impurity phase for a row on "
-            "a flank. A row the data resolve keeps the suggestion. `None` means not "
+            "fits none of these. `None` means not "
             "measured: every `unmatched_calc` row."
         ),
         anchor="reference/report.html#unmatched-peaks",
@@ -8429,8 +8428,8 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
     "StrainAnalysis.n_reflections_used": HelpEntry(
         title="Reflections used",
         description=(
-            "Reflections the model draws with some intensity. Under six, or under one more "
-            "than `n_patterns`, nothing is read."
+            "Reflections the model draws with some intensity. Unless they lie at more "
+            "d-spacings than `n_patterns`, nothing is read."
         ),
     ),
     "StrainAnalysis.r2": HelpEntry(
@@ -8440,6 +8439,15 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "isotropic strain: the fall in χ² they buy, over the fall a width of its own for "
             "every reflection buys. A specimen broadened equally in every direction scores near "
             "zero. `None` where too few reflections had leverage to read."
+        ),
+    ),
+    "StrainAnalysis.delta_bic": HelpEntry(
+        title="Evidence for direction",
+        description=(
+            "The evidence for the Stephens patterns over one isotropic strain, as a "
+            "difference in BIC with each peak's width as one observation. Kass & Raftery "
+            "(1995) call a difference above 10 very strong. `None` where the phase allows "
+            "one pattern alone, or nothing was read."
         ),
     ),
     "StrainAnalysis.anisotropy": HelpEntry(
@@ -8476,24 +8484,18 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         title="Pattern conditioning",
         description=(
             "The condition number of those coefficients' patterns over the reflections "
-            "read. Large means the patterns resemble one another. `None` where too few "
+            "read. Large means the patterns resemble one another, so the ratio and the "
+            "directions stand and the single coefficients do not. `None` where too few "
             "reflections had leverage to read."
-        ),
-    ),
-    "StrainAnalysis.separable": HelpEntry(
-        title="Patterns resolved",
-        description=(
-            "Whether the reflections tell the individual coefficients apart. False leaves "
-            "the ratio and the directions standing, and the single coefficients not worth "
-            "quoting."
         ),
     ),
     "StrainAnalysis.detected": HelpEntry(
         title="Widths are directional",
         description=(
-            "Whether `r2`, `anisotropy` and the reflection count all clear their "
-            "thresholds, on fits that settled. It describes the specimen, so refining a Stephens block does not "
-            "turn it False."
+            "Whether the evidence for directional widths is very strong: `delta_bic` at 10 "
+            "or more, Hamilton's test agreeing and `r2` at a half or more, on fits that settled. How large the "
+            "effect is, `anisotropy` says. It describes the specimen, so refining a Stephens "
+            "block does not turn it False."
         ),
         anchor="reference/report.html#directional-strain",
     ),

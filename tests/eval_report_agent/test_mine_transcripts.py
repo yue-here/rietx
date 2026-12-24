@@ -99,11 +99,11 @@ def test_rung_markers_are_rung_only_and_non_empty():
 # surfaces
 # ----------------------------------------------------------------------
 def test_prompt_prose_is_not_a_delivery(mined):
-    """Both fixture cells read a prompt naming ``add_impurity_phase`` and
+    """Both fixture cells read a prompt naming ``refine_biso`` and
     ``n_actions_vetoed`` in backticks; neither counts as the package having
     sent anything."""
     for cell in ("both__sonnet/E2", "report__haiku/E2"):
-        counts = _row(mined, cell)["citations"]["add_impurity_phase"]
+        counts = _row(mined, cell)["citations"]["refine_biso"]
         assert counts["delivered"] == 0, cell
 
 

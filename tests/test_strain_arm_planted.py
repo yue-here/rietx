@@ -254,11 +254,13 @@ def test_the_verdict_does_not_depend_on_the_stop(monkeypatch):
     assert shipped.anisotropy == pytest.approx(tight.anisotropy, rel=0.02)
 
 
-def _with_strain(key: str, factors: tuple[float, ...], lam: float = 0.12):
+def _with_strain(key: str, factors: tuple[float, ...], lam: float = 0.12,
+                 *, clean: bool = False):
     """(model, values, truth Λ) with strain drawn into a standard's own
     pattern: ``factors`` multiply the Stephens coefficients of an isotropic
     strain of ``lam`` degrees, the pattern's misfit and noise stay, and the
-    fit reads it with that isotropic strain."""
+    fit reads it with that isotropic strain.  ``clean`` draws it into the
+    calculated pattern instead, with counting noise alone."""
     from rietx.crystallography.stephens import monomial_matrix, stephens_basis
     from rietx.crystallography.symmetry import resolve_group
 
@@ -272,6 +274,9 @@ def _with_strain(key: str, factors: tuple[float, ...], lam: float = 0.12):
     added = lam * np.sqrt(np.maximum(at_1 @ (iso * np.array(factors)), 0.0))
     omega, _ = drawn.planes(drawn.current + added)
     phase = (drawn.target - drawn.residual(omega, np.ones(drawn.n_group))) / drawn.sw
+    if clean:
+        noise = np.random.default_rng(3).standard_normal(len(model.y_obs))
+        model.y_obs[:] = model.evaluate(values) + model.sigma * noise
     model.y_obs[:] = model.y_obs - model.phase_component(0, values) + phase
     path = "phases.0.lor_strain"
     return (model, dict(values, **{path: values[path] + lam}),
@@ -306,7 +311,52 @@ def test_a_fit_cut_short_has_no_verdict(monkeypatch):
     assert row.settled is False and not row.detected
     # the numbers it stopped at would have passed
     assert row.r2 >= strain_mod.STRAIN_MIN_R2
-    assert row.anisotropy >= strain_mod.STRAIN_MIN_ANISOTROPY
+    assert row.delta_bic >= strain_mod.STRAIN_DELTA_BIC
+
+
+@pytest.mark.parametrize("ratio", [1.0, 1.2])
+def test_a_ratio_under_the_old_limit_is_read_from_the_evidence(ratio):
+    """Zincite's calculated pattern with counting noise.  The arm used to ask a
+    ratio of 1.3, so it said nothing of a clear 1.2 (WP-2004)."""
+    from scipy.optimize import brentq
+
+    if ratio > 1.0:
+        def widest(factor):
+            _m, _v, lam = _with_strain("zincite", (factor, 1.0, 1.0))
+            return max(lam.values()) / min(lam.values())
+
+        factor = brentq(lambda f: widest(f) - ratio, 1.0, 12.0, rtol=1e-3)
+    else:
+        factor = 1.0
+    model, values, truth = _with_strain("zincite", (factor, 1.0, 1.0), clean=True)
+    (row,) = strain_mod.analyse_strain(model, values)
+    assert row.settled and row.detected is (ratio > 1.0), row
+    if ratio > 1.0:
+        want = truth[row.broadest_hkl] / truth[row.narrowest_hkl]
+        assert row.anisotropy == pytest.approx(want, rel=0.05)
+        assert row.anisotropy < 1.3
+
+
+def test_a_small_directional_share_is_not_called():
+    """The 11-BM LaB₆ capillary standard, as fitted: many sharp lines, so a
+    share of the width misfit under a half passes ΔBIC 10."""
+    model, values = _compiled(*_standard("lab6_capillary"))
+    (row,) = strain_mod.analyse_strain(model, values)
+    assert row.settled and row.delta_bic >= strain_mod.STRAIN_DELTA_BIC, row
+    assert row.r2 < strain_mod.STRAIN_MIN_R2 and not row.detected, row
+
+
+def test_few_lines_need_more_than_the_evidence():
+    """One line more than the patterns: chance alone reaches ΔBIC 10 once in
+    ten phases with two patterns, and Hamilton's test holds that to 1 in 20."""
+    from rietx.report.layer2 import delta_bic, hamilton_justified
+
+    rng = np.random.default_rng(5)
+    share = rng.beta(0.5, 0.5, 4000)        # r² of one spare pattern, 3 widths
+    bic = np.array([delta_bic(1.0, 1.0 - s, 3, 1) >= 10.0 for s in share])
+    both = np.array([b and hamilton_justified(1.0, 1.0 - s, 3, 1, 1)
+                     for b, s in zip(bic, share, strict=True)])
+    assert 0.08 < bic.mean() < 0.12 and both.mean() < 0.06
 
 
 # ---------------------------------------------------------------------------

@@ -59,7 +59,6 @@ On the 11-BM NAC walkthrough, `examples/nac_11bm.py`, the Pawley report is 43 kB
 | `FitReport.trends` | one `TrendAnalysis` per observable | when Layer 1 is available |
 | `FitReport.abstained_reason`, `FitReport.abstained_kind` | why Layer 1 abstained, and which kind of abstention | when the global gate refused |
 | `FitReport.suggested_actions` | the `SuggestedAction` list, highest confidence first | with the model |
-| `FitReport.unidentified_phase` | an `UnidentifiedPhase`, the impurity evidence behind `add_impurity_phase` as numbers | with the model |
 
 `FitReport.action(kind)` returns the first suggestion of that kind and raises `KeyError` when there is none.
 `FitReport.for_stage` puts the report into the shape of one stage's rung ([Reports at every stage](#reports-at-every-stage)).
@@ -343,7 +342,6 @@ It runs in Rietveld mode with the compiled model, before the global gate, becaus
 | `TextureCandidate.delta_bic` | how far it trails the leader in the Bayesian information criterion | 0 for the leader; above 10 is very strong evidence against it |
 | `TextureAnalysis.r2` | the share of what the peak heights get wrong that the leading axis explains | 1 is all of it |
 | `TextureAnalysis.n_reflections_used` | peak heights the pattern holds, reflections at one position counting once | a phase with a handful of lines cannot support a texture reading |
-| `TextureAnalysis.caveat` | set on a detection when strong unmatched observed peaks and an impurity suggestion are present | un-modelled intensity raises the fitted heights it overlaps, so an impurity can read as texture; a detection with a caveat measures the residual and not the specimen |
 
 On the NAC Rietveld fit both phases report `detected=False` and name no axis.
 The major phase's leading axis, (2 1 0), scores r² 0.35, and seven axes trail it by less than 10.
@@ -358,17 +356,17 @@ It fits three descriptions of the phase's strain width to the pattern, each with
 | Field | Is | Reads as |
 |---|---|---|
 | `StrainAnalysis.phase_index` | which phase | |
-| `StrainAnalysis.detected` | true when the fits settled and `r2`, `anisotropy` and the reflection count all clear the thresholds in `rietx.report.schemas` | the widths are directional, and a Stephens block is the model for them |
+| `StrainAnalysis.detected` | true when the fits settled, `delta_bic` is {{ STRAIN_DELTA_BIC }} or more, Hamilton's test {cite}`hamilton1965` agrees, and `r2` is {{ STRAIN_MIN_R2 }} or more | the evidence that the widths are directional is very strong, and a Stephens block is the model for them; `anisotropy` says how large the effect is |
+| `StrainAnalysis.delta_bic` | the evidence for the Stephens block over one isotropic width, each d-spacing's width one observation | above 10 is very strong on Kass and Raftery's (1995) scale; `None` where the Laue class has one pattern, or nothing was read |
 | `StrainAnalysis.anisotropy` | the fitted ratio of the broadest to the narrowest strain width | reads as "widths along (0 0 l) are 3.4 times those along (h k 0)"; `None` when no two reflections contrast, or when a width reached zero along a quotable direction, where a ratio has no value |
 | `StrainAnalysis.broadest_hkl`, `StrainAnalysis.narrowest_hkl` | the two directions | `None` wherever `anisotropy` is; a satellite informs the fit and is never named |
 | `StrainAnalysis.instrument_y_included` | whether the widths read include `instrument.profile.y` | true when the phase's own widths reached zero along a quotable direction and Y is positive, so the phase alone gave no ratio. `instrument_y_refined` says what the ratio then means. `None` when fewer than two quotable directions were read |
 | `StrainAnalysis.instrument_y_refined` | whether a stage of this refinement refined that Y | true: Y holds the specimen's strain, as when a plan frees Y and not `lor_strain`, together with any instrumental tan θ width. False: Y is the value the fit was given; one held from a standard is instrument width alone, so a ratio read with it is a lower bound on the specimen's. `None` when the report was built without the fit's record |
 | `StrainAnalysis.r2` | the share of the width variation the block explains, against an isotropic-strain baseline: the fall in χ² it buys, over the fall a width of its own for every reflection buys | answers "how much of the width variation is directional", not "how much of it is strain"; a specimen uniformly too broad scores near zero, and belongs to `instrument.profile.y` and the phase's `lor_strain` |
 | `StrainAnalysis.settled` | whether the three width fits reached their minima | false: the numbers are where a fit ran out of steps, and `detected` is false whatever they say; `None` where nothing was read |
-| `StrainAnalysis.n_reflections_used` | reflections the model draws with some intensity | under the floor (six, or one more than `n_patterns`) nothing is read, and `r2` and `gram_condition` are `None` |
+| `StrainAnalysis.n_reflections_used` | reflections the model draws with some intensity | unless they lie at more d-spacings than `n_patterns`, nothing is read, and `r2` and `gram_condition` are `None` |
 | `StrainAnalysis.n_patterns` | the number of independent Stephens coefficients in the phase's Laue class | what a declared block would refine |
-| `StrainAnalysis.gram_condition` | the conditioning of those patterns over the sampled reflections | |
-| `StrainAnalysis.separable` | whether the patterns are individually resolved | false leaves the ratio and the directions standing while the per-pattern breakdown does not, so refine the block and read the fit, and do not quote coefficients |
+| `StrainAnalysis.gram_condition` | the conditioning of those patterns over the sampled reflections | a large value leaves the ratio and the directions standing while the per-pattern breakdown does not, so refine the block and read the fit, and do not quote coefficients |
 
 `StrainAnalysis.detected` measures the specimen, not the residual.
 Refining a `Phase.microstrain` block does not turn it false.
@@ -409,15 +407,13 @@ The package does not apply them on its own.
 | `SuggestedAction.expected_delta_chi2` | the linear model's predicted fall in the reduced χ², or `None` | one number per report; read the paragraph below the table |
 | `SuggestedAction.two_theta_range` | where the evidence is, in degrees | a single position for an impurity peak (both ends equal), and the span of the low-angle regions for axial asymmetry; `None` for the other kinds, whose evidence is a trend or the whole pattern |
 | `SuggestedAction.vetoed_by` | why the suggestion is inactive, or `None` | "already refined by the staged plan" when a stage of `plan=` frees one of its paths, "already free in this refinement" when the fit already frees one |
-| `SuggestedAction.execution` | how the kind is carried out: `"stage"`, `"index"` or `"advice"` | `"advice"` is what says an empty `parameter_paths` is by design; `None` only on an action built by hand |
+| `SuggestedAction.execution` | how the kind is carried out: `"stage"` or `"advice"` | `"advice"` is what says an empty `parameter_paths` is by design; `None` only on an action built by hand |
 | `SuggestedAction.active` | true when `vetoed_by` is `None` | the predicate a trajectory filters on |
 
-The vocabulary is closed, with 18 kinds.
-Two of them, `reindex_or_recheck_cell` and `increase_background_flexibility`, appear only among another action's `alternatives`.
+The vocabulary is closed, with 16 kinds.
+One of them, `increase_background_flexibility`, appears only among another action's `alternatives`.
 Thirteen free parameters in one stage and carry `execution="stage"`: `refine_zero_shift`, `refine_sample_displacement`, `refine_sample_transparency`, `refine_capillary_offset_along_beam`, `refine_capillary_offset_across_beam`, `refine_cell`, `refine_profile_widths`, `refine_sample_size_broadening`, `refine_sample_strain_broadening`, `refine_axial_asymmetry`, `refine_biso`, `refine_preferred_orientation` and `refine_scale`.
-`reindex_or_recheck_cell` carries `"index"`.
-Its paths name the cell, `phases.*.cell.*`, and the move it asks for is an indexing search.
-Four are advice: `add_impurity_phase`, `increase_background_flexibility`, `decrease_background_flexibility` and `collect_better_data`.
+Three are advice: `increase_background_flexibility`, `decrease_background_flexibility` and `collect_better_data`.
 
 `SuggestedAction.expected_delta_chi2` is one number for the whole report.
 It is the χ² share of each region that passed its gates times that region's local R², summed, times the fit's reduced χ².
@@ -433,20 +429,13 @@ A suggestion naming a parameter the geometry force-fixes would be one nobody can
 `flat_plate_transmission` models neither displacement nor transparency.
 On that geometry a `cos_theta` or `sin_2theta` trend is reported as a shape with no action.
 The diagnosis, a flat specimen off the axis, is right, and there is no parameter a suggestion could free.
-The `alternatives` of an impurity suggestion capped because a shift explains its peaks list `reindex_or_recheck_cell` and then the same geometry's position errors.
 A capillary with no `goniometer_radius_mm` holds both offsets, and the rationale of a suggested offset says so.
 
-When Layer 1 abstains, the model-free suggestions still stand: an impurity phase for strong unmatched peaks, `collect_better_data` on a `resolution_limited` abstention, and the texture and background suggestions.
-An impurity is suggested only for an unmatched observed peak above {{ IMPURITY_SIGMA }} esds.
+When Layer 1 abstains, the suggestions that rest on no linearisation still stand: `collect_better_data` on a `resolution_limited` abstention, and the texture and background suggestions.
 
-`FitReport.unidentified_phase` gives the counts that suggestion states, read from the same computation, so a program need not parse its rationale.
-
-| Field | Is | Reads as |
-|---|---|---|
-| `UnidentifiedPhase.present` | whether `add_impurity_phase` was suggested | some strong unmatched observed peak lies outside every region with a significant position shift |
-| `UnidentifiedPhase.n_foreign` | how many of those peaks the position-error evidence does not account for | the count the impurity call rests on |
-| `UnidentifiedPhase.n_shift_matched` | how many it does: near a calculated position, or paired with a missing calculated line | `present` with `n_foreign` at 0 is the capped call, where a wrong cell or zero error is the likelier reading |
-| `UnidentifiedPhase.strongest_two_theta` | the strongest counted peak, in degrees, foreign ones first; `None` when nothing counted | where the suggestion points |
+No suggestion rests on an unmatched peak.
+A foreign phase leaves peaks with no reflection, and so does a wrong cell, zero or displacement, and the pattern alone does not say which.
+The summary names the strongest of those off a calculated peak's flank, and [`FitReport.unmatched`](#unmatched-peaks) lists each with its height.
 
 ## Reports at every stage
 

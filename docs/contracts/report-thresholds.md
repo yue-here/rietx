@@ -420,6 +420,24 @@ reflections once.  ``TEXTURE_AXIS_AMBIGUITY`` is removed, and so is
 for; the other ``TEXTURE_MIN_*`` did not move.  On the same eight standards
 ``detected`` goes from True to False on brucite and nowhere else.
 
+1.31 → 1.32 (WP-2004): the impurity and strain limits.  ``add_impurity_phase``
+is no longer suggested, and leaves ``ActionKind`` with
+``reindex_or_recheck_cell``, which only it named; ``How`` loses ``"index"``.
+On patterns with no impurity and a wrong zero or cell it fired on 49 of 60
+fits.  ``IMPURITY_SIGMA``, ``IMPURITY_SHIFT_CAP``, ``SHIFT_PAIR_WINDOW_DEG`` and
+``SHIFT_TICK_PROXIMITY_FWHM`` go with it, and so do
+``FitReport.unidentified_phase`` (``UnidentifiedPhase``), which counted by them,
+and ``TextureAnalysis.caveat``.  ``FitReport.unmatched`` keeps every peak, and
+the summary names the strongest one off a drawn flank.  A scan's residual peak must also stand
+``min_peak_sigma`` above the residual on both its sides, so noise on a broad
+misfit is no longer listed: ``n_unmatched_obs`` falls, and regions split where
+such a row joined them.  ``StrainAnalysis.detected`` asks
+``STRAIN_DELTA_BIC`` (10) and Hamilton's test beside ``STRAIN_MIN_R2``, in place
+of ``STRAIN_MIN_ANISOTROPY`` (1.3) and ``STRAIN_MIN_REFLECTIONS`` (6), so a ratio
+under 1.3 can be detected.  ``StrainAnalysis.delta_bic`` is new.
+``StrainAnalysis.separable`` and ``STRAIN_MAX_GRAM_CONDITION`` are removed;
+``gram_condition`` is the number it judged.
+
 1.14 → 1.15 (WP-2081, the maintainer's ruling of 2026-11-16): 1.9's
 ``SEQUENTIAL_WIDTH_GROWTH`` is removed with its three thresholds, so a
 series raises no finding about a width that grew.  The width trajectory

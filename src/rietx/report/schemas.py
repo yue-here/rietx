@@ -34,7 +34,7 @@ from ..schemas.structure import Phase
 # Any change a consumer could observe bumps the last component by one, and
 # its note in ``docs/contracts/report-thresholds.md`` says what changed — no
 # classification, no digest (WP-1117).
-THRESHOLDS_VERSION = "1.28"
+THRESHOLDS_VERSION = "1.32"
 
 #: WP-1343 — the ``MAGNETIC_WIDTH_UNMODELLED`` family.  The statistic is the
 #: centre-versus-tails sign split of the *weighted* residual at a phase's
@@ -125,21 +125,13 @@ TEXTURE_MIN_REFLECTIONS = 4
 #: difference above 10 "very strong" evidence.
 TEXTURE_DELTA_BIC = 10.0
 
-#: Stephens anisotropic-strain diagnostic (:mod:`.strain`).  ``STRAIN_MIN_R2``
-#: is the fraction of the width misfit a Laue-allowed Stephens model must
-#: explain *beyond an isotropic strain* before anisotropy is called;
-#: ``STRAIN_MIN_ANISOTROPY`` the broadest/narrowest Λ ratio below which the
-#: answer is "isotropic" however good the fit (the texture diagnostic's r ≈ 1
-#: escape, one model down); ``STRAIN_MIN_REFLECTIONS`` the floor on
-#: intensity-bearing reflections — the effective floor is one more than the
-#: Laue class's pattern count, so a triclinic phase needs sixteen.
-#: ``STRAIN_MAX_GRAM_CONDITION`` is the scale-normalised Gram condition beyond
-#: which the individual patterns are reported unresolved: the headline
-#: "directional by N×" survives that, the per-pattern breakdown does not.
+#: The same lead for the strain screen (:mod:`.strain`), of the Laue-allowed
+#: Stephens widths over one isotropic strain, before a phase's widths are called
+#: directional.
+STRAIN_DELTA_BIC = 10.0
+#: The share of the width variation direction must explain before the same word
+#: is used: half, so that direction explains more of it than everything else.
 STRAIN_MIN_R2 = 0.5
-STRAIN_MIN_ANISOTROPY = 1.3
-STRAIN_MIN_REFLECTIONS = 6
-STRAIN_MAX_GRAM_CONDITION = 1e3
 
 #: Abstained-branch honesty (WP-1054) — all four measured on the LaB₆ misfit-
 #: injection fixtures (tests/test_fitreport_layers.py), 2026-08-12.
@@ -158,36 +150,18 @@ STRAIN_MAX_GRAM_CONDITION = 1e3
 #: arm missed it), 0.71 on a gross zero beside a real impurity, against 0.33
 #: on the artefact state and 0.00 on every control (all 2026-08-12, the LaB₆
 #: misfit-injection fixtures).  Read by ``layer1.abstention_flavour`` alone:
-#: the ``reindex_or_recheck_cell`` suggestion they also gated is gone, since it
+#: the re-index suggestion they also gated is gone, since it
 #: fired on 14 of 45 fits with a right cell and on 5 of 10 with a wrong one
 #: (ruled by the maintainer 2026-12-23, WP-2004).
 REINDEX_MIN_FAR_FRACTION = 0.5
 REINDEX_MIN_FAR_REGIONS = 3
-#: A strong unmatched observed peak with an ``unmatched_calc`` partner within
-#: this window is a *displaced pair* (the model's line beside the observed one),
-#: not an impurity candidate — consulted only when validity-radius failures
-#: exist.  Measured pair distances on the +0.4 % cell state: 0.12–0.82°;
-#: a genuinely foreign line sat 1.05–1.18° from any partner.
-SHIFT_PAIR_WINDOW_DEG = 1.0
-#: An unmatched observed peak within this many (pattern-median) FWHM of a
-#: calculated position is shape/position misfit of that reflection, not a new
-#: line — the broad-peak regime, where the fixed 0.08° matching tolerance is
-#: far smaller than the peak itself.  Measured: residual lobes at 0.1–0.5 FWHM
-#: from their tick on broad data; a genuine impurity at 12–14 FWHM.
-SHIFT_TICK_PROXIMITY_FWHM = 1.0
-#: ``add_impurity_phase`` confidence when *every* strong unmatched peak matches
-#: the position-error evidence — below every impurity call that rests on a
-#: foreign peak (0.4 up), because on that evidence the phase is the less likely
-#: explanation.
-IMPURITY_SHIFT_CAP = 0.3
 #: ``collect_better_data`` on a resolution-limited abstention (WP-1106).  A
 #: level, not a measurement: the abstention evidence cannot separate
 #: instrumental breadth (better data exists — finer optics, longer counting)
 #: from specimen breadth (no re-measurement sharpens nanocrystalline
 #: broadening), so the confidence says "the data, not the model, is this
 #: report's limit" without pretending to know which side of that fork the
-#: specimen is on.  Above :data:`IMPURITY_SHIFT_CAP`, because on this state
-#: the data-quality reading must outrank a phantom phase.
+#: specimen is on.
 COLLECT_DATA_CONFIDENCE = 0.5
 
 #: Le Bail gap (WP-1057) — the structural-vs-profile triage statistic.
@@ -359,8 +333,7 @@ class FlankEvidence(Base):
     The data then do not resolve the residual from the peak.  A shape or
     asymmetry misfit, an unmodelled Kα2, a split of the line by lower symmetry,
     a class of lines drawn narrower than it is and a foreign line all look like
-    that, and the evidence here is what separates them (``rietx.help.explain("UnmatchedPeak.flank")``).  Layer 2
-    suggests no impurity phase for such a row.
+    that, and the evidence here is what separates them (``rietx.help.explain("UnmatchedPeak.flank")``).
 
     ``peak_two_theta`` and the four fields after it are ``None`` where no
     drawn peak lies uphill of the residual, and ``on_flank`` is then False.
@@ -411,28 +384,6 @@ class UnmatchedPeak(Base):
     # "unmatched_calc"
     kind: str
     flank: FlankEvidence | None = None
-
-
-class UnidentifiedPhase(Base):
-    """Layer 0's impurity evidence as numbers; ``FitReport.unidentified_phase``.
-
-    The counts the ``add_impurity_phase`` action states in its rationale, read
-    from the same computation (``layer2.unidentified_phase``), so a program
-    need not parse the prose.  ``present`` is whether Layer 0 emitted that
-    action at all: some strong unmatched observed peak survives the
-    small-shift region test.  ``n_foreign`` counts those the position-error
-    evidence does not account for; ``n_shift_matched`` counts those it does
-    (they sit near a calculated position or pair with a missing calculated
-    line).  ``present`` with ``n_foreign == 0`` is the capped call, where a
-    wrong cell or zero error is the likelier reading than a new phase.
-    ``strongest_two_theta`` (degrees) is the strongest counted peak, foreign
-    ones first, the position the action names; ``None`` when nothing counted.
-    """
-
-    present: bool
-    n_foreign: int
-    n_shift_matched: int
-    strongest_two_theta: float | None = None
 
 
 class TOFRegion(Base):
@@ -952,11 +903,6 @@ class TextureAnalysis(Base):
     1 is platy or needle, the sense depending on geometry — see
     :mod:`rietx.model.preferred_orientation`.  ``r2`` is the leader's.
     ``n_reflections_used`` counts reflections at one position once.
-    ``caveat``, when set, names evidence elsewhere in the report that can
-    manufacture this signature (currently: strong unmatched observed peaks —
-    un-modelled intensity raises the fitted heights it overlaps, so an
-    impurity can read as texture); a detection carrying a caveat is still a
-    measurement of the residual, but not of the specimen.
     """
 
     phase_index: int
@@ -966,16 +912,18 @@ class TextureAnalysis(Base):
     n_reflections_used: int = 0
     detected: bool = False
     candidates: list[TextureCandidate] = Field(default_factory=list)
-    caveat: str | None = None
 
 
 class StrainAnalysis(Base):
     """Stephens anisotropic-strain (directional width) diagnostic, per phase.
 
-    ``detected`` is the field to branch on: when True the phase's widths are
-    *directional* — not a function of 2θ, which is what the size/strain trend
-    templates already cover, but of hkl — and a Stephens block on it is worth
-    declaring.  ``anisotropy`` is the fitted broadest/narrowest Λ ratio with
+    ``detected`` says the evidence that the phase's widths depend on hkl, and
+    not only on 2θ as the size/strain trend templates have it, is very strong:
+    ``delta_bic``, the Laue-allowed Stephens widths over one isotropic strain,
+    is at least :data:`STRAIN_DELTA_BIC`, Hamilton's test agrees where the
+    phase has few lines, and direction explains at least half of the width
+    variation (``r2``).  It says nothing of how large the effect is.
+    ``anisotropy`` does, and a ratio of 1.1 can be detected on a good pattern.  ``anisotropy`` is the fitted broadest/narrowest Λ ratio with
     ``broadest_hkl``/``narrowest_hkl`` naming the directions, so the finding
     reads as "widths along (00l) are 3.4× those along (hk0)".  The ratio
     and the hkl fields are ``None`` when no two reflections carry enough
@@ -1018,21 +966,21 @@ class StrainAnalysis(Base):
     reflection buys (WP-2004).  ``settled`` is False when one of those fits
     ran out of steps, and ``detected`` is then False whatever the numbers say;
     ``None`` where nothing was read.  ``n_patterns`` is the Laue class's number of
-    independent S_HKL, and ``separable`` says whether those patterns are
-    individually resolved over the sampled reflections: when it is False the
-    ratio and the directions still stand but the per-pattern breakdown does
+    independent S_HKL.  ``gram_condition`` is the scale-normalised condition
+    number of those patterns over the sampled reflections: where it is large
+    the ratio and the directions still stand but the per-pattern breakdown does
     not, so refine the block and read the fit, do not quote coefficients.
     """
 
     phase_index: int
     n_reflections_used: int = 0
     r2: float | None = None
+    delta_bic: float | None = None
     anisotropy: float | None = None
     broadest_hkl: tuple[int, int, int] | None = None
     narrowest_hkl: tuple[int, int, int] | None = None
     n_patterns: int = 0
     gram_condition: float | None = None
-    separable: bool = False
     detected: bool = False
     instrument_y_included: bool | None = None
     instrument_y_refined: bool | None = None
@@ -1058,20 +1006,17 @@ ActionKind = Literal[
     "refine_biso",
     "refine_preferred_orientation",
     "refine_scale",
-    "add_impurity_phase",
     "increase_background_flexibility",
     "decrease_background_flexibility",
-    "reindex_or_recheck_cell",
     "collect_better_data",
 ]
 
 #: How a kind is carried out.  ``stage`` — one ``run_stage`` over the action's
-#: globs.  ``index`` — a long-running search, not a stage, and the only kind
-#: whose availability is a build feature.  ``advice`` — no verb; the note says
+#: globs.  ``advice`` — no verb; the note says
 #: what to do instead.  The kind→``How`` mapping lives in ``report/apply.py``
 #: (``RECIPES``, the one authority); this module only names the vocabulary so
 #: :class:`SuggestedAction` can carry it typed.
-How = Literal["stage", "index", "advice"]
+How = Literal["stage", "advice"]
 
 
 class SuggestedAction(Base):
@@ -1737,8 +1682,7 @@ class StageReport(Base):
     #: suggestions the strategy veto marked inactive — what the plan you are
     #: running already covers
     n_actions_vetoed: int = 0
-    #: Layer-0 peak accounting: observed peaks no tick explains (the impurity
-    #: signature) and predicted ticks with no intensity under them.  Counts,
+    #: Layer-0 peak accounting: observed peaks no tick explains and predicted ticks with no intensity under them.  Counts,
     #: not positions — ``actions[].two_theta_range`` carries the where
     n_unmatched_obs: int = 0
     n_unmatched_calc: int = 0
@@ -1929,11 +1873,6 @@ class FitReport(Base):
     #: channels to read residuals from — its carrier-derived fields are
     #: individually None when the fit did not measure them.
     identifiability: IdentifiabilityEvidence | None = None
-    #: the impurity evidence behind ``add_impurity_phase`` as numbers, written
-    #: by ``build_report`` from ``layer2.unidentified_phase`` (the computation
-    #: ``layer0_actions`` reads).  None when that pass did not run (no
-    #: compiled model supplied), never "no unidentified phase"
-    unidentified_phase: UnidentifiedPhase | None = None
     summary: str = ""
 
     # -- Layer 1

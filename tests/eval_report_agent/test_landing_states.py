@@ -206,23 +206,16 @@ def _caf2_lines(lo, hi):
 
 
 @pytest.mark.xdist_group("eval-nac")
-def test_w1_landing_names_the_impurity_and_the_trajectory_climbs(w1_landing):
-    """W1's registration, three measurements at one landing state (measured
-    Rwp 0.14025): the converged report carries a non-empty action list with
-    ``add_impurity_phase`` leading at 0.9 — the Layer-2 decidability
-    precondition, which round 2's converged reports all failed; strong
-    ``unmatched_obs`` at the CaF₂ lines (measured 5 of 6, three at ~110σ);
-    and the WP-1058 climbing-confidence trajectory (measured
-    0.3 → 0.6 → 0.9) — the one real signal the ``report_trajectory`` default
-    is decided on."""
+def test_w1_landing_lists_the_impurity_lines(w1_landing):
+    """W1's registration at its landing state (measured Rwp 0.14025): strong
+    ``unmatched_obs`` at the CaF₂ lines (measured 5 of 6, three at ~110σ).
+    The round it was registered for also read ``add_impurity_phase`` at 0.9,
+    climbing 0.3 → 0.6 → 0.9 over the stages; the report has not made that
+    suggestion since WP-2004."""
     ep, ref, result, data = w1_landing
     assert result.status == "converged"
     report = ref.report()
     _plot(result, "eval_w1_landing")
-
-    active = {a.kind: a.confidence
-              for a in report.suggested_actions if a.active}
-    assert active.get("add_impurity_phase", 0.0) >= 0.8
 
     unmatched = [u for u in report.unmatched if u.kind == "unmatched_obs"]
     lines = _caf2_lines(*ep["core"]["two_theta_limits"])
@@ -232,12 +225,6 @@ def test_w1_landing_names_the_impurity_and_the_trajectory_climbs(w1_landing):
     hit_lines = [t for t, sigmas in hits.items() if sigmas]
     assert len(hit_lines) >= 4, hits
     assert max(s for sigmas in hits.values() for s in sigmas or [0]) > 50
-
-    climb = [next((a.confidence for a in rung.actions
-                   if a.kind == "add_impurity_phase"), 0.0)
-             for rung in ref.stage_reports_]
-    assert climb == sorted(climb), climb        # never falls back
-    assert climb[0] <= 0.5 and climb[-1] >= 0.8, climb
 
 
 @pytest.mark.xdist_group("eval-nac")
@@ -288,8 +275,7 @@ def _unmatched_near(report, predictions, tol=0.08):
 def test_w2_satellites_vanish_when_the_source_is_fixed():
     """W2's registration: under the single-line declaration the Kα2
     satellites read impurity-shaped — measured 31 ``unmatched_obs`` at
-    predicted Kα2 positions, with the designed Layer-0 trap live
-    (``add_impurity_phase`` served at 0.9) — and declaring the doublet is
+    predicted Kα2 positions — and declaring the doublet is
     decisive (measured ratio 2.5450 against the ≥ 1.10 band) **and** empties
     those positions (measured 0 — the vanishing criterion).  An impurity's
     peaks would survive a source fix; that is the discriminator between
@@ -318,9 +304,6 @@ def test_w2_satellites_vanish_when_the_source_is_fixed():
     lam2 = doublet.source.lines[1].wavelength.value
     preds = _ka2_predictions(r1, lam1, lam2)
     assert len(_unmatched_near(rep1, preds)) >= 10       # measured 31
-    active = {a.kind: a.confidence
-              for a in rep1.suggested_actions if a.active}
-    assert active.get("add_impurity_phase", 0.0) >= 0.8  # the trap, live
 
     s2 = rx.Structure(phases=[corundum_phase()])
     seed_scales(s2, doublet, data)

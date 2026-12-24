@@ -34,10 +34,8 @@ What to look for, in order:
    `refine._REVISABLE_CODES`): the final result re-takes it on the converged
    values, so one absent from `result.diagnostics` was repaired by a later
    stage, or is no longer free in it. Read the final one.
-2. **A confidence that climbs across rungs.** On real 11-BM data with an
-   unmodelled CaF₂ impurity, `add_impurity_phase` reads 0.3 → 0.6 → 0.9 as the
-   host phase fits: a hypothesis getting *stronger* as the model improves is
-   about the specimen, not about the starting values.
+2. **A confidence that climbs across rungs.** A hypothesis getting *stronger* as
+   the model improves is about the specimen, not about the starting values.
 3. **`abstained_kind` changing.** `immature` early is ordinary. Ending at
    `resolution_limited` is a legitimate stopping point for a phase-ID
    deliverable (§4b) — not a licence to escalate corrections.

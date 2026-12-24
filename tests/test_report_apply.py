@@ -95,9 +95,9 @@ def test_every_action_kind_is_classified_and_the_split_is_declared():
         assert rule.kind == kind
         how.setdefault(rule.how, []).append(kind)
     assert len(how["stage"]) == 13
-    assert how["index"] == ["reindex_or_recheck_cell"]
+    assert set(how) == {"stage", "advice"}
     assert sorted(how["advice"]) == [
-        "add_impurity_phase", "collect_better_data",
+        "collect_better_data",
         "decrease_background_flexibility", "increase_background_flexibility"]
 
     # a note is the substitute for a button, so it exists exactly where there is
@@ -169,7 +169,7 @@ def test_the_echoed_line_carries_the_plan_settings_the_stage_will_run_at():
 def test_advice_kinds_refuse_in_their_own_words_rather_than_silently():
     """"Unapplicable" is a statement with content, not an absent button."""
     free = {"phases.0.scale": "", "instrument.background.0": ""}
-    for kind in ("add_impurity_phase", "collect_better_data",
+    for kind in ("collect_better_data",
                  "increase_background_flexibility",
                  "decrease_background_flexibility"):
         why = refusal(_action(kind, ["phases.*.scale"]), held=free)
@@ -187,28 +187,6 @@ def test_advice_kinds_refuse_in_their_own_words_rather_than_silently():
         assert "not in this report" not in RECIPES[kind].note
     assert "biasing ADPs" in RECIPES["increase_background_flexibility"].note
     assert "BACKGROUND_ABSORPTION" in RECIPES["increase_background_flexibility"].note
-
-
-def test_indexing_is_applicable_now_that_the_engine_exists():
-    """The refusal a client could watch expire — expired (WP-1024, via WP-1037).
-
-    This test's first version was a sentinel: it asserted the live flag
-    ``is False`` so it would fail the day the engine landed and demand the
-    applicable branch.  It slept through the event it was set for — the flag's
-    ``hasattr`` name was wrong (``index`` against an export named
-    ``index_pattern``), so the flag stayed ``False`` with the engine present.
-    ``test_capabilities.py`` now meta-tests the name against ``__all__``; what
-    is left to assert here is both sides of the gate on the live flag.
-    """
-    action = _action("reindex_or_recheck_cell", ["phases.*.cell.*"])
-    held = {"phases.0.cell.a": ""}
-    # a build that reports no engine still gets the refusal, with the reason…
-    why = refusal(action, held=held, indexing=False)
-    assert "features['indexing']" in why
-    # …and the live flag now takes the applicable branch
-    assert rx.capabilities().features["indexing"] is True
-    assert refusal(action, held=held,
-                   indexing=rx.capabilities().features["indexing"]) == ""
 
 
 def test_the_veto_outranks_every_other_reason():
@@ -237,7 +215,7 @@ def test_a_trajectory_rung_keeps_the_ranked_head_and_counts_the_rest(n_active):
 
     kinds = ["refine_zero_shift", "refine_cell", "refine_profile_widths",
              "refine_scale", "refine_biso", "refine_preferred_orientation",
-             "refine_sample_displacement", "add_impurity_phase",
+             "refine_sample_displacement", "collect_better_data",
              "refine_axial_asymmetry"]
     active = [_action(k) for k in kinds[:n_active]]
     vetoed = [_action("refine_cell", vetoed_by="already refined")]

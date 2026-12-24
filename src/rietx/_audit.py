@@ -498,6 +498,7 @@ OTHER_RECORD_FIELDS: frozenset[str] = frozenset({
     "rietx.report.schemas.DistortionBlockTests.untested",
     "rietx.report.schemas.StrainAnalysis.anisotropy",
     "rietx.report.schemas.StrainAnalysis.broadest_hkl",
+    "rietx.report.schemas.StrainAnalysis.delta_bic",
     "rietx.report.schemas.StrainAnalysis.detected",
     "rietx.report.schemas.StrainAnalysis.gram_condition",
     "rietx.report.schemas.StrainAnalysis.instrument_y_refined",
@@ -506,7 +507,6 @@ OTHER_RECORD_FIELDS: frozenset[str] = frozenset({
     "rietx.report.schemas.StrainAnalysis.narrowest_hkl",
     "rietx.report.schemas.StrainAnalysis.phase_index",
     "rietx.report.schemas.StrainAnalysis.r2",
-    "rietx.report.schemas.StrainAnalysis.separable",
     "rietx.report.schemas.StrainAnalysis.settled",
     "rietx.schemas.indexing.IndexingResult.candidates",
     "rietx.schemas.indexing.IndexingResult.diagnostics",
@@ -8664,7 +8664,15 @@ ROWS: tuple[Row, ...] = (
         grounds=("An internal split whose test asserts the identity; invariant under B10 "
                  "option 2 (ruled 2026-10-19)."),
         approved="2026-10-19"),
-    Row("rietx.optimize.identifiability.EXCHANGE_MIN_LOADING", "constant", value=0.05),
+    Row("rietx.optimize.identifiability.EXCHANGE_MIN_LOADING", "constant", tier=3, value=0.05,
+        evidence=("ours, a listing floor: a fitted path supplying under 5 % of the held column's "
+                  "norm is left out of ExchangeRow.partners. It decides nothing, since a path with a "
+                  "null is listed whatever its loading and the report names its partner among those "
+                  "(WP-2004). "
+                  "tests/test_fitreport_layers.py::test_the_exchange_floor_only_lists"),
+        grounds=("A listing choice. Dissent: a refiner who wants every loading; r2 beside the "
+                 "list says how much of the column the whole span supplies."),
+        approved="2026-12-24", approved_by="checked"),
     Row("rietx.optimize.identifiability.SOFT_MODES_K", "constant", tier=1, value=3,
         evidence=("cap on what a report lists (generality.md § The rule, tier 1): a fit's "
                   "Identifiability.soft_modes keeps the three smallest eigenvalues of the unit-column "
@@ -8675,7 +8683,18 @@ ROWS: tuple[Row, ...] = (
                   "RefinementResult.for_pattern then drops the modes made of other patterns' rows, so "
                   "the count is the whole fit's, not a view's. No verdict reads a mode since the "
                   "summary sentence went (WP-2004)")),
-    Row("rietx.optimize.identifiability.SOFT_MODE_MIN_LOADING", "constant", value=0.1),
+    Row("rietx.optimize.identifiability.SOFT_MODE_MIN_LOADING", "constant", tier=3, value=0.1,
+        evidence=("ours, a listing floor on a unit eigenvector: a component left out holds under "
+                  "1 % of the mode, and 1 - sum of squares says how much was left out in all. "
+                  "RefinementResult.for_pattern drops a mode whose listed paths are all another "
+                  "pattern's own, so a joint fit's view can lose a mode in which its own paths each hold "
+                  "under 1 %; the whole fit's list keeps it. At 0.03 and 0.3 on the two-pattern fit of "
+                  "tests/test_joint_report.py each view keeps the modes it keeps at 0.1 (1 and 3 of "
+                  "3; synthetic, 2026-12-24, WP-2004)"),
+        grounds=("A listing choice, bounded by the arithmetic above. Dissent: a refiner of many "
+                 "patterns whose shared column enters a mode weakly; the joint result lists the mode "
+                 "whole."),
+        approved="2026-12-24", approved_by="checked"),
     Row("rietx.optimize.identifiability.TOP_CORRELATIONS_K", "constant", value=5),
     Row("rietx.optimize.least_squares._CHAIN_RANK_RTOL", "constant", tier="invariant",
         value=1e-10,
@@ -9839,7 +9858,6 @@ ROWS: tuple[Row, ...] = (
                  "and a comparison of 10, 20 and 40 channels, follow in their own PR. Ruled by "
                  "Mike on PR #2253."),
         approved="2026-12-23"),
-    Row("rietx.report.layer2.IMPURITY_SIGMA", "constant", value=8.0),
     Row("rietx.report.layer2.NESTED_COST_MARGIN", "constant", tier=2, value=2.0,
         evidence=("Kass & Raftery (1995) J. Am. Stat. Assoc. 90, 773: 2 ln B from 2 to 6 is "
                   "'positive' evidence, so 2 is the band's lower edge and an excess of the "
@@ -10018,7 +10036,6 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.report.schemas.CONTENTS_MIN_SIGN_MINORITY", "constant", value=0.25),
     Row("rietx.report.schemas.EXCHANGEABLE_MIN_R2", "constant", value=0.9),
     Row("rietx.report.schemas.EXCHANGE_PARTNER_MIN_SIGNIFICANCE", "constant", value=5.0),
-    Row("rietx.report.schemas.IMPURITY_SHIFT_CAP", "constant", value=0.3),
     Row("rietx.report.schemas.LEBAIL_GAP_NOTABLE", "constant", value=1.5),
     Row("rietx.report.schemas.LEBAIL_GAP_TOL", "constant", tier=3, value=1e-3,
         evidence=("a numerical setting: the relative fall in Rwp the gap's partition may predict "
@@ -10193,12 +10210,37 @@ ROWS: tuple[Row, ...] = (
                  "the ratio are on FitReport.trends. The indexing shift fit reads the same number, "
                  "which is Mike's and not ruled on here."),
         approved="2026-12-23"),
-    Row("rietx.report.schemas.SHIFT_PAIR_WINDOW_DEG", "constant", value=1.0),
-    Row("rietx.report.schemas.SHIFT_TICK_PROXIMITY_FWHM", "constant", value=1.0),
-    Row("rietx.report.schemas.STRAIN_MAX_GRAM_CONDITION", "constant", value=1000.0),
-    Row("rietx.report.schemas.STRAIN_MIN_ANISOTROPY", "constant", value=1.3),
-    Row("rietx.report.schemas.STRAIN_MIN_R2", "constant", value=0.5),
-    Row("rietx.report.schemas.STRAIN_MIN_REFLECTIONS", "constant", value=6),
+    Row("rietx.report.schemas.STRAIN_DELTA_BIC", "constant", tier=2, value=10.0,
+        evidence=("Kass & Raftery (1995) J. Am. Stat. Assoc. 90, 773: a difference above 10 is "
+                  "'very strong' evidence, the band TEXTURE_DELTA_BIC cites. Asked of the "
+                  "Laue-allowed Stephens widths over one isotropic strain, each d-spacing's width one "
+                  "observation, with Hamilton's F test (Acta Cryst. 1965, 18, 502; level 0.05, "
+                  "hamilton_justified's default) beside it: at the least number of lines, one more "
+                  "than the patterns, chance alone reaches 10 in 1 phase of 10 (two patterns) to 1 of 2 "
+                  "(nine), and the F test holds that to 1 in 20. Together with STRAIN_MIN_R2, on "
+                  "strain of a known ratio planted in five measured patterns (corundum, SRM 660c, "
+                  "fluorite, zincite, CPD brucite) and refitted with one isotropic strain: on model "
+                  "patterns with counting noise, none of 15 isotropic ones detected, and 14, 20, 24, 18 "
+                  "and 18 of 24, 24, 24, 18 and 18 at ratios 1.1, 1.2, 1.4, 2 and 4; with the "
+                  "pattern's own misfit kept, none of 5, and 0, 1, 4, 5 and 5 of 8, 8, 8, 6 and 6. "
+                  "The limits it replaces (a ratio of 1.3 over six reflections, beside r2 0.5) found none "
+                  "under 1.3 on model patterns and called one of the 5 isotropic ones, brucite. Kish's "
+                  "effective count, the texture arm's, found 3 of 6 at ratio 2 and none on brucite, so "
+                  "the plain count is charged. Fails: a zero or cell error is read as direction on 5 of 60 "
+                  "planted, all in fluorite, brucite and corundum. Development data (Windows, 2026-12-24, "
+                  "WP-2004). tests/test_strain_arm_planted.py")),
+    Row("rietx.report.schemas.STRAIN_MIN_R2", "constant", tier=3, value=0.5,
+        evidence=("ours, by the word it licenses: widths are called directional where direction "
+                  "explains at least half of what a width per d-spacing gains over one isotropic strain. "
+                  "Needed beside the evidence bar on a phase with many lines: the 11-BM LaB6 capillary "
+                  "standard as fitted reaches a delta-BIC of 10.1 with r2 under a half, at a ratio of 1.47. "
+                  "At 0.4 and 0.6 the counts of STRAIN_DELTA_BIC's row move by at most 2 of 24 on model "
+                  "patterns and 2 of 8 on measured ones, all at ratios of 1.4 and under. Development "
+                  "data (Windows, 2026-12-24, WP-2004). tests/test_strain_arm_planted.py::"
+                  "test_a_small_directional_share_is_not_called"),
+        grounds=("Reports only, and r2 and delta_bic are on the record beside the verdict. Dissent: a "
+                 "refiner after a slight anisotropy, who reads those two."),
+        approved="2026-12-24", approved_by="checked"),
     Row("rietx.report.schemas.TEXTURE_DELTA_BIC", "constant", tier=2, value=10.0,
         evidence=("Kass & Raftery (1995) J. Am. Stat. Assoc. 90, 773: a difference above 10 is "
                   "'very strong' evidence, the band extinction.DECISIVE_DELTA_BIC cites. Asked "
@@ -10277,7 +10319,7 @@ ROWS: tuple[Row, ...] = (
         evidence=("a numerical setting: the fall in chi2, in units of the reduced chi2, a width "
                   "fit may predict it has still to come when it stops. Its use sets it: r2 is one "
                   "fall in chi2 over another, noise alone makes the divisor about one unit per "
-                  "reflection, and r2 is read to two decimals against STRAIN_MIN_R2. Against a "
+                  "reflection, and r2 is read to two decimals. Against a "
                   "stop 100 times tighter, on 28 patterns (the 8 standards of rietx compare as "
                   "fitted, and 20 with one Stephens coefficient raised 12 times), r2 moves by at "
                   "most 0.002 and no `detected` changes on the 27 where both stops settle. The "
@@ -10307,7 +10349,20 @@ ROWS: tuple[Row, ...] = (
         grounds=("A fit cut short reports that it was and gives no verdict, so the cap bounds the "
                  "wait and decides no finding. Dissenter: none found."),
         approved="2026-12-24", approved_by="checked"),
-    Row("rietx.report.strain._QUOTABLE_WEIGHT_FRAC", "constant", value=0.01),
+    Row("rietx.report.strain._QUOTABLE_WEIGHT_FRAC", "constant", tier=3, value=0.01,
+        evidence=("ours: a reflection holding its width under 1 % as hard as the best-held one "
+                  "informs the fit and is not named as the broadest or narrowest direction. It "
+                  "decides which two directions anisotropy quotes. Taken at 0.003 and 0.03 on SRM 660c, "
+                  "corundum, zincite, fluorite and brucite as fitted and with each Stephens "
+                  "coefficient raised 12 times (18 patterns), `detected` changes on none. On the first four "
+                  "the ratio moves by at most 6 % and stays as near the planted one at the pair it names; "
+                  "on brucite, whose intensities are wrong by large factors, two rows go from no "
+                  "ratio to one. At 0.1 brucite loses one detection. Development data (Windows, 2026-12-24, "
+                  "WP-2004)"),
+        grounds=("Reports only: it picks what is named, and the directions are on the record with "
+                 "their ratio. Dissent: a refiner who wants the extremes over every allowed "
+                 "direction refines the block and draws its strain surface."),
+        approved="2026-12-24", approved_by="checked"),
     Row("rietx.report.tof_banks.LEAVE_ONE_OUT_MAX_ITER", "constant", tier=3, value=10,
         evidence=("ours, a runaway guard: one stage, no closing stage, 40 residual "
                   "evaluations (10 x NFEV_PER_ITERATION) per leave-one-out refit. On the "
@@ -13613,8 +13668,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.io.projects.fullprof._MAGNETIC_MATCH_ATOL",
     "rietx.io.projects.fullprof._OCCUPANCY_RTOL",
     "rietx.io.projects.fullprof._USER_B_ATOL_FM",
-    "rietx.optimize.identifiability.EXCHANGE_MIN_LOADING",
-    "rietx.optimize.identifiability.SOFT_MODE_MIN_LOADING",
     "rietx.optimize.identifiability.TOP_CORRELATIONS_K",
     "rietx.refine.AIR_SCATTER_UNDECLARED_FRACTION",
     "rietx.refine.AIR_SCATTER_UNDECLARED_SCORE",
@@ -13637,7 +13690,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.refine._CENTROID_SITES_NAMED",
     "rietx.refine._dedup_high_correlations.suggestion",
     "rietx.report.layer0.LAYER0_MATCH_TOL_DEG",
-    "rietx.report.layer2.IMPURITY_SIGMA",
     "rietx.report.magnetic._MAGNETIC_WIDTH_FLOOR_DEG",
     "rietx.report.satellites._FWHM_FALLBACK_DEG",
     "rietx.report.schemas.COLLECT_DATA_CONFIDENCE",
@@ -13647,7 +13699,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.report.schemas.CONTENTS_MIN_SIGN_MINORITY",
     "rietx.report.schemas.EXCHANGEABLE_MIN_R2",
     "rietx.report.schemas.EXCHANGE_PARTNER_MIN_SIGNIFICANCE",
-    "rietx.report.schemas.IMPURITY_SHIFT_CAP",
     "rietx.report.schemas.LEBAIL_GAP_NOTABLE",
     "rietx.report.schemas.MAGNETIC_WIDTH_MIN_REFLECTIONS",
     "rietx.report.schemas.MAGNETIC_WIDTH_PURITY",
@@ -13663,13 +13714,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "rietx.report.schemas.RESOLUTION_LIMITED_MIN_R2",
     "rietx.report.schemas.RESOLUTION_LIMITED_MIN_REGIONS",
     "rietx.report.schemas.RIVAL_DECISIVE_MIN_CHI2_RATIO",
-    "rietx.report.schemas.SHIFT_PAIR_WINDOW_DEG",
-    "rietx.report.schemas.SHIFT_TICK_PROXIMITY_FWHM",
-    "rietx.report.schemas.STRAIN_MAX_GRAM_CONDITION",
-    "rietx.report.schemas.STRAIN_MIN_ANISOTROPY",
-    "rietx.report.schemas.STRAIN_MIN_R2",
-    "rietx.report.schemas.STRAIN_MIN_REFLECTIONS",
-    "rietx.report.strain._QUOTABLE_WEIGHT_FRAC",
     "rietx.schemas.indexing.INDEX_MIN_INDEXED_FRACTION",
     "rietx.schemas.indexing.MAX_RELATIVE_SIGMA_Q",
     "rietx.schemas.indexing.MIN_LINES_PER_DOF",

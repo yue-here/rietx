@@ -302,7 +302,7 @@ def _loose(token: str) -> re.Pattern[str]:
 
 def _as_json(token: str) -> re.Pattern[str]:
     """The token as JSON: a quoted key (``"identifiability":``) or a quoted
-    value (``"kind": "add_impurity_phase"``).
+    value (``"kind": "refine_biso"``).
 
     What makes this the right rule for ``delivered`` is measured, not
     stylistic.  The §5/§6 manual excerpts inside every report-on prompt name

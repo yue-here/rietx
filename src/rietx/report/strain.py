@@ -54,15 +54,21 @@ gain from a width per reflection over one isotropic strain, the share the
 Laue-allowed patterns gain.  So it reads as "how much of the width variation
 is *directional*, over and above anything an isotropic strain could do".  A
 specimen whose widths are fine, or wrong but isotropically wrong, scores ~0.
-``anisotropy`` is read off the Stephens fit.  A row whose solves did not reach
-their minima (``settled`` False) gives its numbers and no verdict.
+``anisotropy`` is read off the Stephens fit.
 
-``separable`` follows the Layer-1 rule that a collinear basis must be reported
-non-separable rather than resolved into a confident singleton: the individual
-S_HKL patterns are declared unresolved when the scale-normalised Gram of T over
-the *sampled* reflections is ill-conditioned.  The headline ``r2`` and
-``anisotropy`` survive that — "the widths are directional by 3×" is robust even
-when "which patterns" is not.
+``delta_bic`` is the same comparison as evidence, with each d-spacing's width as
+one observation: n·ln[(χ²_iso − χ²_free)/(χ²_Stephens − χ²_free)] − (p − 1)·ln n
+for n d-spacings and p patterns.  ``detected`` asks
+:data:`~.schemas.STRAIN_DELTA_BIC` of it, Hamilton's test
+(:func:`.layer2.hamilton_justified`) beside it, since on five or six lines
+chance reaches the ΔBIC too, and an r² of one half.  Until WP-2004 it asked a
+ratio of 1.3 over six reflections in place of the first two.  A row whose solves did not
+reach their minima (``settled`` False) gives its numbers and no verdict.
+
+``gram_condition`` is the scale-normalised condition of T over the *sampled*
+reflections.  Where it is large the individual S_HKL are not resolved, and
+``r2`` and ``anisotropy`` survive that: "the widths are directional by 3×" is
+robust even when "which patterns" is not.
 
 Like :mod:`.texture`, this runs independently of the maturity gate: strong
 uncorrected anisotropic broadening is a common *cause* of an immature fit, so
@@ -89,13 +95,8 @@ from ..model.profiles.fcj import fcj_offsets_weights_batch
 from ..optimize import lapack, lm
 from ..schemas.pattern import is_tof_model
 from ..strategy.staged import STRAIN_SEED_PPM
-from .schemas import (
-    STRAIN_MAX_GRAM_CONDITION,
-    STRAIN_MIN_ANISOTROPY,
-    STRAIN_MIN_R2,
-    STRAIN_MIN_REFLECTIONS,
-    StrainAnalysis,
-)
+from .layer2 import delta_bic, hamilton_justified
+from .schemas import STRAIN_DELTA_BIC, STRAIN_MIN_R2, StrainAnalysis
 
 #: (180/π)·10⁻⁶ — the constant of ``stephens.strain_width_deg``, from which
 #: each trial width is built
@@ -556,7 +557,6 @@ def analyse_strain(model: CompiledModel, values: dict[str, float], *,
         basis = stephens_basis(resolve_group(
             cp.reflections.spacegroup,
             cp.reflections.operations)).astype(np.float64)
-        min_refl = max(STRAIN_MIN_REFLECTIONS, len(basis) + 1)
         # ``live`` only excludes a reflection drawn with no intensity to speak
         # of.  A weak one costs nothing, since every solve weighs it by what
         # the data say of it.  Which directions may be *named* is a separate,
@@ -569,7 +569,10 @@ def analyse_strain(model: CompiledModel, values: dict[str, float], *,
         common = dict(phase_index=ip, n_reflections_used=n_used,
                       n_patterns=len(basis),
                       instrument_y_refined=instrument_y_refined)
-        if n_used < min_refl:          # and it pays no solve (WP-1335)
+        # one d-spacing more than the patterns is the first that can disagree
+        # with them; fewer pay no solve (WP-1335)
+        n_width = len(np.unique(drawn.group[live]))
+        if n_width <= len(basis):
             out.append(StrainAnalysis(**common))
             continue
 
@@ -622,7 +625,13 @@ def analyse_strain(model: CompiledModel, values: dict[str, float], *,
         free = _per_reflection(drawn, iso)
         most = iso.chi2 - min(free.chi2, fitted.chi2)
         r2 = (iso.chi2 - fitted.chi2) / most if most > 0.0 else 0.0
-        common |= dict(r2=r2, settled=iso.settled and fitted.settled and free.settled)
+        # the same three χ² as evidence, each width one observation: what the
+        # two models leave of what a width per d-spacing gains
+        left = (most, max(most * (1.0 - r2), 1e-12 * most))
+        added = len(basis) - 1
+        bic = delta_bic(*left, n_width, added) if added and most > 0.0 else None
+        common |= dict(r2=r2, delta_bic=bic,
+                       settled=iso.settled and fitted.settled and free.settled)
         if len(idx) < 2:
             # one quotable direction is no contrast at all: a pattern whose
             # leverage sits on a single peak cannot say anything about
@@ -633,9 +642,7 @@ def analyse_strain(model: CompiledModel, values: dict[str, float], *,
         at_live = templates[live]
         norm = at_live / np.maximum(np.linalg.norm(at_live, axis=0), 1e-300)
         cond = float(lapack.cond(norm.T @ norm)) if len(basis) > 1 else 1.0
-        common |= dict(gram_condition=cond,
-                       separable=bool(cond <= STRAIN_MAX_GRAM_CONDITION),
-                       instrument_y_included=with_y)
+        common |= dict(gram_condition=cond, instrument_y_included=with_y)
         # directions one symmetry ties have one width to rounding, and the
         # first of them is named
         wide, tied = fitted.width[idx], 1e-9 * fitted.width[idx].max()
@@ -649,9 +656,14 @@ def analyse_strain(model: CompiledModel, values: dict[str, float], *,
             continue
         anisotropy = hi / lo
         hkl = cp.reflections.hkl
-        # a solve that did not reach its minimum has no verdict to give
-        detected = (common["settled"] and r2 >= STRAIN_MIN_R2
-                    and anisotropy >= STRAIN_MIN_ANISOTROPY)
+        # A solve that did not reach its minimum has no verdict to give.  The
+        # F test beside the ΔBIC is for a phase with few lines, where chance
+        # alone reaches the ΔBIC; the share is for one with many, where a small
+        # misfit that happens to lean on direction does.
+        detected = bool(
+            common["settled"] and bic is not None and bic >= STRAIN_DELTA_BIC
+            and r2 >= STRAIN_MIN_R2
+            and hamilton_justified(*left, n_width, 1, added))
         out.append(StrainAnalysis(
             **common, anisotropy=anisotropy,
             broadest_hkl=tuple(int(v) for v in hkl[hi_i]),
