@@ -1,0 +1,288 @@
+"""A bound that holds the answer beside an inequality row (issue #2507, WP-2018).
+
+The multiplier test reads a bound's load off the gradient on its own column.
+An inequality row on its face adds its share to that gradient and can turn the
+sign, so a bound that held the answer read ``at_bound=False``.  Checked here:
+
+* ``lm.minimize``'s active set against the exact one, found by trying every
+  subset of limits, on random bounded problems with rows;
+* a corner where more limits meet than there are columns, where the load has no
+  single split: the limits every split loads hold, the others are undetermined;
+* a row the limits already imply leaves the limits' own answer alone;
+* a site whose three occupancies are tied to fill it, with only one species in
+  the data: the free species on its limit is reported whichever is tied, and
+  its profile interval opens on the right side;
+* an undetermined limit reads ``at_bound=None`` in a result, a joint one and a
+  history step, and raises no finding.
+"""
+
+from __future__ import annotations
+
+import itertools
+from pathlib import Path
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+
+import rietx as rx
+from rietx.optimize import lm
+
+OUT = Path(__file__).parent / "output"
+
+
+def _exact(A, b, G, g, lo, hi):
+    """min ‖Ax − b‖² under Gx + g ≥ 0 and the box: the KKT point by
+    enumeration, and which limits its positive multipliers sit on."""
+    n = A.shape[1]
+    R = np.vstack([G, np.eye(n), -np.eye(n)])
+    c = np.concatenate([g, -lo, hi])
+    H, q = A.T @ A, A.T @ b
+    finite = np.flatnonzero(np.isfinite(c))
+    for k in range(n + 1):
+        for S in map(list, itertools.combinations(finite, k)):
+            K = np.block([[H, -R[S].T], [R[S], np.zeros((k, k))]])
+            if np.linalg.matrix_rank(K) < n + k:
+                continue
+            z = np.linalg.solve(K, np.concatenate([q, -c[S]]))
+            x, mu = z[:n], z[n:]
+            if (R[finite] @ x + c[finite] >= -1e-9).all() and (mu > 1e-9).all():
+                side = np.zeros(n, dtype=int)
+                for i in S:
+                    if i >= len(G):
+                        side[(i - len(G)) % n] = -1 if i < len(G) + n else 1
+                return x, side
+    raise AssertionError("no KKT point")
+
+
+def test_the_active_set_is_exact_beside_rows():
+    """Every limit that holds is in the set, on its side, and no other is.
+
+    Read off the column's gradient alone, 7 of these 400 problems missed one, of
+    155 a limit holds.
+    """
+    rng = np.random.default_rng(0)
+    turned = held = 0
+    for _ in range(400):
+        n, m = int(rng.integers(2, 5)), int(rng.integers(1, 4))
+        A, b = rng.normal(size=(n + 8, n)), rng.normal(size=n + 8) * 2
+        # columns in units decades apart: the answer must not depend on them
+        unit = 10.0 ** rng.integers(-4, 5, size=n)
+        A, G = A * unit, rng.normal(size=(m, n)) * unit
+        x0 = rng.normal(size=n) * 0.1 / unit
+        g = -(G @ x0) + rng.uniform(0.01, 0.5, m)
+        lo = np.where(rng.random(n) < 0.4, x0 - rng.uniform(0.01, 0.6, n) / unit, -np.inf)
+        hi = np.where(rng.random(n) < 0.2, x0 + rng.uniform(0.01, 0.6, n) / unit, np.inf)
+        # solved in units of 1, where the enumeration's tolerances are read
+        _, side = _exact(A / unit, b, G / unit, g, lo * unit, hi * unit)
+        out = lm.minimize(
+            lambda x, A=A, b=b: A @ x - b, lambda x, A=A: A.copy(), x0, lo=lo, hi=hi,
+            inequalities=[lm.LinearInequality(T=G[[i]], c=g[[i]], label=f"r{i}")
+                          for i in range(m)], ftol=1e-15)
+        assert out.active_mask.tolist() == side.tolist()
+        assert not out.active_undetermined.any()
+        grad = out.jac.T @ out.fun
+        alone = np.where((out.x == lo) & (grad > 0), -1,
+                         np.where((out.x == hi) & (grad < 0), 1, 0))
+        turned += bool(np.any(alone != side))
+        held += bool(np.any(side))
+    assert held > 100 and turned > 5, (held, turned)
+
+
+def _corner(target):
+    """½‖x − t‖² under x₀ ≥ 0, x₁ ≤ 1 and x₀ + x₁ ≤ 1, solved at (0, 1),
+    where three limits meet over two columns."""
+    row = lm.LinearInequality(T=np.array([[-1.0, -1.0]]), c=np.array([1.0]),
+                              label="sum")
+    out = lm.minimize(lambda x: x - np.asarray(target), lambda x: np.eye(2),
+                      np.array([0.0, 1.0]), lo=np.array([0.0, -np.inf]),
+                      hi=np.array([np.inf, 1.0]), inequalities=[row])
+    assert out.x.tolist() == [0.0, 1.0]
+    return out
+
+
+def test_a_limit_every_split_loads_holds_and_the_others_are_undetermined():
+    # pulled down in x₀: only its own limit can hold that, whatever the row
+    # takes of x₁'s pull, which is the row's or x₁'s limit's
+    out = _corner([-1.0, 2.0])
+    assert out.active_mask.tolist() == [-1, 0]
+    assert out.active_undetermined.tolist() == [False, True]
+    # pulled up a little in x₀: the row has to hold that, and between it and
+    # the two limits no load has one value
+    out = _corner([0.5, 2.0])
+    assert out.active_mask.tolist() == [0, 0]
+    assert out.active_undetermined.tolist() == [True, True]
+
+
+def test_a_row_the_limits_imply_leaves_them_their_load():
+    """Γ_L's rows on the X = Y = 0 floor: each reaches only columns on their
+    floors, and points the way the floors do, so it holds nothing they do not."""
+    rows = lm.LinearInequality(T=np.array([[1.0, 0.1], [1.2, 0.8]]),
+                               c=np.zeros(2), label="lorentzian")
+    out = lm.minimize(lambda x: x - np.array([-1.0, -2.0]), lambda x: np.eye(2),
+                      np.zeros(2), lo=np.zeros(2), hi=np.full(2, np.inf),
+                      inequalities=[rows])
+    assert out.active_mask.tolist() == [-1, -1]
+    assert not out.active_undetermined.any() and out.row_gradient is None
+    assert out.active_rows == {}
+
+
+def test_a_multiplier_solve_that_does_not_finish_is_undetermined(monkeypatch):
+    import scipy.optimize
+
+    def capped(*args, **kwargs):
+        raise RuntimeError("Maximum number of iterations reached.")
+
+    monkeypatch.setattr(scipy.optimize, "nnls", capped)
+    out = _corner([-1.0, 2.0])
+    assert out.active_mask.tolist() == [0, 0]
+    assert out.active_undetermined.tolist() == [True, True]
+    assert out.active_rows is None
+
+
+# -- the site: three species, occupancies tied to sum to one, Ca alone in the data
+
+SPECIES = ("Zr", "Zn", "Ca")
+OCC = "phases.0.atoms.{}.occ"
+#: the free species that is not in the data stops here.  Above 0, so it is a
+#: ``BOUND_HIT``, whose side a reader has only from the finding's sign
+FLOOR = 0.1
+
+
+def _site(occ):
+    def p(v):
+        return rx.Parameter(value=v)
+
+    def atom(label, xyz, occupancy, biso):
+        return rx.Atom(label=label, species=label, x=p(xyz[0]), y=p(xyz[1]),
+                       z=p(xyz[2]), occ=p(occupancy),
+                       biso=rx.Parameter(value=biso, unit="A^2"))
+
+    atoms = [atom(e, (0, 0, 0), o, 0.4) for e, o in zip(SPECIES, occ, strict=True)]
+    atoms.append(atom("O", (0.5, 0.5, 0.5), 1.0, 0.5))
+    return rx.Structure(phases=[rx.Phase(name="s", space_group="F m -3 m",
+                                         cell=rx.Cell.cubic(4.2), atoms=atoms)])
+
+
+def _xray():
+    # f(Q) differs in shape between the three, so each occupancy has an esd
+    return rx.Instrument.debye_scherrer(wavelength=0.7)
+
+
+@pytest.fixture(scope="module", params=["Zn", "Zr"], ids=lambda s: f"{s} tied")
+def site(request):
+    tt = np.arange(8, 90, 0.03)
+    y0 = np.asarray(rx.Refinement(_site((0, 0, 1)), _xray(),
+                                  history=False).predict(tt))
+    k = 2e4 / y0.max()
+    y = np.random.default_rng(0).poisson(y0 * k + 100) / k
+    data = rx.PatternData(two_theta=tt.tolist(), intensity=y.tolist(),
+                          sigma=(np.sqrt(np.maximum(y * k, 1)) / k).tolist())
+    tied = SPECIES.index(request.param)
+    free = [j for j in range(3) if j != tied]
+    ref = rx.Refinement(_site((0.34, 0.33, 0.33)), _xray(), history=False)
+    for j in range(3):
+        ref.structure.phases[0].atoms[j].occ.min = 0.0
+    ref.structure.phases[0].atoms[free[0]].occ.min = FLOOR
+    ref.tie(OCC.format(tied), {OCC.format(j): -1.0 for j in free}, offset=1.0)
+    base = ["phases.0.scale", "instrument.background.c*"]
+    plan = rx.RefinementPlan(stages=[
+        rx.Stage("s", base), rx.Stage("o", base + [OCC.format(j) for j in free])])
+    result = ref.fit(data, plan=plan, telemetry=False)
+    OUT.mkdir(exist_ok=True)
+    result.plot(OUT / f"bounds_beside_rows_{request.param}_tied.png")
+    return ref, result, data, OCC.format(free[0])
+
+
+def test_the_free_species_on_its_limit_is_reported_whichever_is_tied(site):
+    _, result, _, path = site
+    row = result.parameter(path)
+    assert row.value == FLOOR and row.at_bound is True
+    (hit,) = [d for d in result.diagnostics if d.code == "BOUND_HIT"]
+    # the sign is the limit's side, positive on a lower one, though the row's
+    # share turns the column's own gradient where Zr is the tied species
+    assert hit.where == [path] and hit.value > 0.0
+
+
+def test_its_profile_interval_opens_away_from_the_limit(site):
+    ref, _, data, path = site
+    interval = ref.profile_interval(data, path)
+    assert interval.one_sided
+    assert interval.lower == FLOOR and interval.lower_stop == "bound"
+    # the other end is looked for above.  A probe starts with the other two
+    # occupancies where the fit left them, summing past one, so the tied one
+    # starts below its floor, the refit refuses it and no end is found
+    assert interval.points and all(p.value > FLOOR for p in interval.points)
+    assert interval.upper_stop != "bound"
+
+
+# -- the third state
+
+def _limited_cell():
+    """The Ca site alone, its cell edge kept 0.002 Å under the truth."""
+    structure = _site((0, 0, 1))
+    structure.phases[0].cell = rx.Cell.cubic(4.198)
+    structure.phases[0].cell.a.max = 4.198
+    return structure
+
+
+def _cell_fits():
+    """A single and a joint fit that both stop on the cell's limit."""
+    tt = np.arange(12, 50, 0.02)
+    y = np.asarray(rx.Refinement(_site((0, 0, 1)), _xray(),
+                                 history=False).predict(tt)) + 1.0
+    data = rx.PatternData(two_theta=tt.tolist(), intensity=y.tolist(),
+                          sigma=np.full(len(tt), 0.01 * y.max()).tolist())
+    plan = rx.RefinementPlan(stages=[
+        rx.Stage("cell", ["phases.*.scale", "phases.*.cell.*",
+                          "instrument.background.c*"])])
+    single = rx.Refinement(_limited_cell(), _xray(), history=False).fit(
+        data, plan=plan, telemetry=False)
+    joint = rx.refine_joint([data, data], _limited_cell(),
+                            [_xray(), _xray()], plan=plan)
+    return single, joint
+
+
+def test_an_undetermined_limit_reads_none_and_raises_no_finding(monkeypatch):
+    """What the driver cannot split reaches the row as ``None``, on a single
+    fit and a joint one.  Marked by hand: the limit here is an ordinary one."""
+    path = "phases.0.cell.a"
+    for result in _cell_fits():
+        assert result.parameter(path).at_bound is True
+        assert "BOUND_HIT" in {d.code for d in result.diagnostics}
+
+    solve = lm._limits_holding
+
+    def unsplit(*args):
+        active, _, rows = solve(*args)
+        return np.zeros_like(active), active != 0, rows
+
+    monkeypatch.setattr(lm, "_limits_holding", unsplit)
+    for result in _cell_fits():
+        assert result.parameter(path).at_bound is None
+        others = [p.at_bound for p in result.parameters
+                  if ".cell." not in p.path and p.vary]
+        assert others and not any(others) and None not in others
+        assert "BOUND_HIT" not in {d.code for d in result.diagnostics}
+
+
+def test_a_step_does_not_call_a_limit_beside_a_row_clear(monkeypatch):
+    """A history step stores its findings and not its gradient.  A column on
+    its limit that a row reaches, and that no finding names, has no answer."""
+    import importlib
+
+    refine = importlib.import_module("rietx.refine")
+    row = lm.LinearInequality(T=np.array([[1.0, 1.0, 0.0, 1.0]]), c=np.zeros(1),
+                              label="row")
+    monkeypatch.setattr(refine, "model_inequalities", lambda *a: [row])
+    names = ["on_limit", "inside", "elsewhere", "held"]
+    table = SimpleNamespace(
+        free_paths=names, x0=lambda: np.array([0.0, 0.5, 0.0, 0.7]),
+        bounds=lambda: (np.zeros(4), np.full(4, np.inf)))
+    node = SimpleNamespace(
+        action=SimpleNamespace(kind="stage"),
+        diagnostics=[SimpleNamespace(code="CONSTRAINT_ACTIVE", where=["held"])])
+    result = SimpleNamespace(qpa=None, parameters=[
+        SimpleNamespace(path=p, at_bound=None) for p in names])
+    refine._bounds_from_step(result, None, table, node)
+    assert [r.at_bound for r in result.parameters] == [None, False, False, True]

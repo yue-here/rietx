@@ -270,6 +270,7 @@ from .schemas.structure import (
 from .strategy.calibration import settle_stage, settle_wavelength
 from .strategy.refit import RETIRED_FIT_KEYWORDS, _all_at_once, _collapse, check_staged
 from .strategy.staged import (
+    BOUND_HIT_RTOL,
     CLOSING_STAGE_NAME,
     CORRELATION_GUARD,
     PLAN_INFO,
@@ -14399,7 +14400,10 @@ def _refined_rows(table: ParameterTable, theta: np.ndarray, *, guard,
     # too (WP-2018 Q4, ``staged.row_findings``), which ``CONSTRAINT_ACTIVE``
     # names, so they read True as a box does.
     on_bound = {p for f in guard.at_bounds for p in f.paths} if guard is not None else set()
-    tested = set(table.free_paths) | on_bound if guard is not None else set()
+    # A free row on a limit whose load the gradient cannot split was asked and
+    # has no answer (``staged.undetermined_bounds``), so it reads None.
+    tested = ((set(table.free_paths) - set(guard.undetermined_bounds)) | on_bound
+              if guard is not None else set())
     # A CELL_RUNAWAY finding's own message says the named cell's value is
     # "not a measurement", so its esd is withheld while the row stays (it is
     # still a free column; WP-1301's hold is what drops a row).  Keyed on the
@@ -18557,7 +18561,9 @@ def _bounds_from_step(result: RefinementResult, model: CompiledModel,
     the step's ``CONSTRAINT_ACTIVE`` names it and clear where that names others.
     Where none is named it is ``None``, since silence does not say the row was
     tested: the fit may not have measured what held it, and an older release
-    recorded no such finding.
+    recorded no such finding.  A column on its own limit beside such a row is
+    ``None`` too wherever no finding names it: the row's share of the gradient
+    can hide the limit's (issue #2507), and the step stores neither.
     A free column with no esd that no hold explains was held, or measured
     nothing: a fraction of its phase then names no conditions, since the list
     could miss it.
@@ -18569,8 +18575,12 @@ def _bounds_from_step(result: RefinementResult, model: CompiledModel,
     told = any(d.code == "CONSTRAINT_ACTIVE" and d.where for d in node.diagnostics)
     free = set(table.free_paths)
     rows = model_inequalities(model, table, table.x0())
+    x, (lo, hi) = table.x0(), table.bounds()
     clear = {p for c, p in enumerate(table.free_paths)
-             if told or not any(np.any(block.T[:, c]) for block in rows)}
+             if not any(np.any(block.T[:, c]) for block in rows)
+             or (told and not any(
+                 abs(x[c] - b) <= BOUND_HIT_RTOL * max(1.0, abs(b))
+                 for b in (lo[c], hi[c]) if np.isfinite(b)))}
     for row in result.parameters:
         row.at_bound = True if row.path in hit else False if row.path in clear else None
     if result.qpa is None:

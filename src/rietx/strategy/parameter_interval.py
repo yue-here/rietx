@@ -235,8 +235,10 @@ def _bounded_end(result, row, lo: float, hi: float) -> tuple[int, float] | None:
     solved against need not be the entry's declared one: a cell window, a
     strain or size cap and a tie window are frozen onto the stage's table and
     never reach ``Entry.lo``/``hi``.  ``FLOOR_HIT`` is a lower limit, and a
-    ``BOUND_HIT``'s value is the residual cosine, positive where the solver
-    still pushes the row down.  The end is the declared limit where the row
+    ``BOUND_HIT``'s value is the residual cosine, positive on a lower limit
+    and negative on an upper one.  Its sign is the finding's own limit beside
+    an inequality row too, since the row's share of the gradient is taken out
+    of it (``LSQOutcome.residual_cosine``, issue #2507).  The end is the declared limit where the row
     sits on it, and the row's own value where the limit was the stage's.
 
     With no signed finding, the declared limit the row sits on is its side

@@ -297,6 +297,7 @@ from .strategy.staged import (
     row_findings,
     solved_bounds,
     tied_bound_findings,
+    undetermined_bounds,
 )
 
 #: A diagnostic reported **once per pattern**, on
@@ -3813,10 +3814,11 @@ class JointRefinement:
         # one bound test, three consumers: the rows' at_bound flag, the
         # BOUND_HIT/FLOOR_HIT diagnostics (WP-1076, WP-1929) and the
         # declared-peak diagnostics (WP-2141)
+        undetermined = undetermined_bounds(outcome, mt.free_paths)
         at_bounds = bound_findings(
             solved_bounds(outcome, mt.bounds()), mt.free_paths, outcome.theta,
             cos=outcome.residual_cosine, esd=outcome.stderr_internal,
-            active=_exact_active_bounds(outcome))
+            active=_exact_active_bounds(outcome), undetermined=undetermined)
         # a tied value the LM step held on its own limit, per pattern, a
         # shared entry once and bare (WP-1325, ``staged.tied_bound_findings``)
         pressed = pressed_tied_paths(outcome.truncated_by)
@@ -4069,7 +4071,8 @@ class JointRefinement:
         # out of ``at_bounds``, which the parametric form test holds on
         active_rows = row_findings(outcome, mt.free_paths)
         parameters = self._parameters([*at_bounds, *active_rows], per_esds,
-                                      answer_runaway, outcome.esd_inflation)
+                                      answer_runaway, outcome.esd_inflation,
+                                      undetermined)
         diagnostics = list(opening_diags) + self._top_diagnostics(
             outcome, correlation_guard, at_bounds, models)
         # which bank determined what, and whether the banks agree (T-5, FIT)
@@ -4382,7 +4385,7 @@ class JointRefinement:
         return rows
 
     def _parameters(self, at_bounds, per_esds, answer_runaway=(),
-                    esd_inflation=None) -> list[RefinedParameter]:
+                    esd_inflation=None, undetermined=()) -> list[RefinedParameter]:
         """The result's rows; ``per_esds[h]`` is pattern ``h``'s
         :meth:`~rietx.params.vector.ParameterTable.stderr_physical` map, built
         once by the caller (a dense build per pattern with a correlation)."""
@@ -4408,7 +4411,9 @@ class JointRefinement:
         # on the row path and needs no second naming convention (WP-1076).
         on_bound = {p for f in at_bounds for p in f.paths}
         # a held tied row is tested too (``staged.tied_bound_findings``)
-        tested = set(mt.free_paths) | on_bound
+        # and a limit whose load cannot be split has no answer
+        # (``staged.undetermined_bounds``)
+        tested = (set(mt.free_paths) - set(undetermined)) | on_bound
         # which equation set each row, keyed on the same row path (WP-1325)
         equations = _equation_rows(mt)
         # shared parameters reported once, from pattern 0's covariance (its
