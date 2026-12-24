@@ -11577,15 +11577,13 @@ ROWS: tuple[Row, ...] = (
                   "fit may predict it has still to come when it stops. Its use sets it: r2 is one "
                   "fall in chi2 over another, noise alone makes the divisor about one unit per "
                   "reflection, and r2 is read to two decimals. Against a "
-                  "stop 100 times tighter, on 28 patterns (the 8 standards of rietx compare as "
-                  "fitted, and 20 with one Stephens coefficient raised 12 times), r2 moves by at "
-                  "most 0.002 on the 27 where both stops settle. The "
-                  "28th, fluorapatite, runs out of steps at the tighter one. A ratio moves by at "
-                  "most 1 %, and by 6 % and 7 % on two: brucite with a wide direction added, and "
-                  "corundum as fitted, whose r2 is 0.01. With _GAIN_SHARE tightened too, on the "
-                  "patterns of _QUOTABLE_WEIGHT_FRAC's row (all settle, fluorapatite included), the "
-                  "delta-BIC moves by at most 1.8 where it is over 30 and 0.1 where it "
-                  "is under 15, and crosses 10 on none. The gain is predicted at the step's own "
+                  "stop 100 times tighter, on 32 patterns (the 8 standards of rietx compare as fitted, "
+                  "and strain planted in four of them: isotropic, and one Stephens coefficient raised 4 "
+                  "or 12 times), r2 moves by at most 0.002 on all but one and 0.006 on that, a ratio by at most "
+                  "2.5 % and delta-BIC by at most 0.93. With _GAIN_SHARE tightened too, delta-BIC moves by "
+                  "at most 1.8 where it is over 30 and 0.05 where it is under, and crosses 10 on none. "
+                  "Every fit settles at every stop, and corundum as fitted (r2 0.01) names "
+                  "another direction. The gain is predicted at the step's own "
                   "damping, so a solve whose steps are all refused also reads settled. All are development data (Windows, "
                   "2026-12-24, WP-2004). "
                   "tests/test_strain_arm_planted.py::test_the_numbers_do_not_depend_on_the_stop"),
@@ -11596,10 +11594,10 @@ ROWS: tuple[Row, ...] = (
         approved="2026-12-24", approved_by="checked"),
     Row("rietx.report.strain._GAIN_SHARE", "constant", tier=3, value=0.005,
         evidence=("ours, a numerical setting: r2 is read to two decimals, and an error of this share in its "
-                  "divisor moves it by at most 0.005 of itself. It stops the fit of a width per d-spacing, "
+                  "divisor moves it by about 0.005 of itself. It stops the fit of a width per d-spacing, "
                   "whose fall in chi2 is that divisor and whose chi2 sets the scatter delta_bic is read "
-                  "against. On the 28 patterns of _GAIN_TOL's row r2 moved by at "
-                  "most 0.0053 (zincite, 0.966 to 0.971, with the stop of _GAIN_TOL in it). _GAIN_TOL's row gives what "
+                  "against. On the 32 patterns of _GAIN_TOL's row, tightened 100 times "
+                  "beside it, it moves r2 by at most 0.0045 more. That row gives what "
                   "both stops together move delta_bic (development data, Windows, 2026-12-24, "
                   "WP-2004). tests/test_strain_arm_planted.py::"
                   "test_the_numbers_do_not_depend_on_the_stop"),
@@ -11607,8 +11605,9 @@ ROWS: tuple[Row, ...] = (
                  "value. Dissenter: none found."),
         approved="2026-12-24", approved_by="checked"),
     Row("rietx.report.strain._MAX_STEPS", "constant", tier=3, value=100,
-        evidence=("ours, a runaway guard: the most steps a width fit took was 18 over the 28 "
-                  "patterns _GAIN_TOL's row names (development data, 2026-12-24, WP-2004). A fit that reaches it leaves "
+        evidence=("ours, a runaway guard: the most steps a width fit took was 18 over 28 "
+                  "patterns, the 8 standards as fitted and 20 with one Stephens coefficient raised "
+                  "12 times (development data, 2026-12-24, WP-2004). A fit that reaches it leaves "
                   "StrainAnalysis.settled False "
                   "(tests/test_strain_arm_planted.py::test_a_fit_cut_short_says_so, cap 3)"),
         grounds=("A fit cut short reports that it was, so the cap bounds the "

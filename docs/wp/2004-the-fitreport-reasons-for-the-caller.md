@@ -314,9 +314,8 @@ open under the same track; neither tiers a gate.
 - [ ] The fourth: the impurity match window in line widths. Measured and built on branch
       `wp2004-match-window`. It waits for Yue, since it changes what every report lists (the
       2026-12-24 entry).
-- [ ] The strain verdict's three limits (`STRAIN_MIN_R2`, `STRAIN_MIN_ANISOTROPY`,
-      `STRAIN_MIN_REFLECTIONS`): built on branch `wp2004-strain-verdict`, waiting for Yue (the
-      2026-12-24 entry, fourth). The other two strain rows are settled there.
+- [x] The strain verdict's three limits (`STRAIN_MIN_R2`, `STRAIN_MIN_ANISOTROPY`,
+      `STRAIN_MIN_REFLECTIONS`): removed with `StrainAnalysis.detected` (the 2026-12-24 entry, fifth).
 - [ ] The constants those four held: the impurity rows
       (`IMPURITY_*`, `SHIFT_*`), measured again in the new match window. Start from the tails of
       strong 11-BM lines, which read as foreign (the 2026-12-24 entry).
@@ -347,6 +346,57 @@ split) and the version bump's diff.
   J. Appl. Cryst. 32, 36–50; Kass & Raftery (1995); Schwarz (1978).
 
 ## Handover log
+
+### 2026-12-24 (fifth) — the strain reading gives its numbers and no verdict (ghostshift runner, branch `wp2004-numbers-no-cutoff`)
+
+On 2026-12-24 Yue asked of another cut-off in the report "Is this a call we need to make?" The shift lead settled this one
+**by Claude under the 2026-11-16 ruling** (docs/rulings.md § Triggers): a verdict drawn from a tuned threshold becomes a
+field, and demoting one is not brought. The branch starts from `wp2004-last-rows` and takes in `wp2004-strain-verdict`,
+whose statistic stays and whose yes or no does not.
+
+- **`StrainAnalysis.detected` is removed**, with `STRAIN_MIN_R2`, `STRAIN_MIN_ANISOTROPY`, `STRAIN_MIN_REFLECTIONS` and
+  `STRAIN_DELTA_BIC`, the bar that was to replace them. `anisotropy`, `r2`, `n_reflections_used` and the new `delta_bic` stay.
+  Nothing but the Report tab read the verdict. `THRESHOLDS_VERSION` 1.36. A stored report opens without the field.
+- **The Report tab's Advanced section** prints one line per phase whose width fits settled: the broadest and narrowest
+  directions with their ratio, R², ΔBIC and the reflection count. Its three terms open the help entries. No word says directional.
+- The unaudited baseline is 172.
+
+**What `delta_bic` was measured to do** (development data, Windows; moved here from the removed row). It counts each d-spacing's
+width once and reads the scatter about the Stephens patterns as never under the pattern's own χ² per point.
+
+| Fits | `delta_bic` ≥ 10 | the old limits |
+|---|---|---|
+| 2 600 simulated isotropic patterns of few lines | 1 | 104 |
+| 1 600 with a direction planted on 9 to 11 lines | 845 | 1 338 |
+| 5 standards' model patterns with counting noise, ratio 1 / 1.1 / 1.2 / 1.4 / 2 / 4 | 0 of 15 / 13 of 24 / 22 of 24 / 24 of 24 / 18 of 18 / 18 of 18 | 2 of 24 at 1.2 |
+| the same with each pattern's own misfit kept | 0 of 5 / 0 of 8 / 3 of 8 / 5 of 8 / 5 of 6 / 5 of 6 | 1 of 5 at ratio 1 |
+| 168 with a wrong zero or cell | 7 | 14 |
+| 356 with another fault | 11 | 21 |
+
+Hamilton's test stood beside it on all of these and changed none. It mattered at one d-spacing more than the patterns only.
+There noise alone reaches 10 in 0.5 % of phases at six patterns, 3 % at nine and 9 % at fifteen, and in under 0.1 % with two or more to spare
+(4 million draws a cell). The help entry and the manual say so.
+
+**Settled by Claude, checked blind 2026-12-24** (`decision-check`, five calls, the same pick on each):
+- The tab prints the line for every settled phase, in the collapsed section the old line was in. The alternatives were no line,
+  under the 2026-11-21 ruling's "prints nowhere new", or a line above some ΔBIC, which rebuilds the limit. The checker read
+  "nowhere new" as the place, and the place existed (a lean).
+- A row whose fits ran out of steps keeps its numbers beside `settled` False and prints nothing. No fit has been seen to do it.
+- `delta_bic` is reported where noise alone can reach 10, and its help says where. The alternatives were `None` there, a p-value, or a
+  new count of d-spacings. The checker noted that `n_reflections_used` is that count in the low classes, where it matters.
+- The six-reflection floor goes. One d-spacing more than the patterns is the first that can disagree with them.
+- `STRAIN_WIDTH_SIGMA` stays: a ratio over a width not told from zero has no upper limit.
+
+`generality-review` held the three removals, the field and four of the five rows. It called `_GAIN_TOL`'s text weak, since one sentence
+contradicted the next, so the stops were tightened again on this tree over 32 patterns: `delta_bic` moves by at most 1.8 where it is over 30
+and 0.05 under, and every fit settles. **It would send the Report tab's line to Yue**: whether "prints nowhere new" means the place or the
+occasion is a reading of his ruling, and the line is a visual question too. The branch carries the line as the lead asked, and it goes
+to him with the look at the peak list.
+
+**Gates** GATES_PENDING
+
+**Next.** The list of unexplained peaks (part two of this branch) is on hold: Yue asked whether the report needs to suggest missed peaks at all.
+`TextureAnalysis.detected` is left alone. It drives `refine_preferred_orientation`, so treating it alike removes that suggestion.
 
 ### 2026-12-24 (fourth) — the last rows that are neither Mike's nor waiting (ghostshift runner, branch `wp2004-last-rows`)
 

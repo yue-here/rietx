@@ -8731,9 +8731,9 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "difference in the Bayesian information criterion (BIC), each d-spacing's "
             "width counting as one observation. Kass & Raftery (1995) call a difference "
             "above 10 very strong. How large the effect is, `anisotropy` says. A wrong cell "
-            "or zero can read as direction, so settle the peak positions first. With one "
-            "d-spacing more than `n_patterns`, noise alone passes 10 in up to 9 phases of "
-            "100. `None` where nothing was read."
+            "or zero can read as direction, so settle the peak positions first. Where "
+            "`n_reflections_used` is only one above `n_patterns`, noise alone passes 10 in 3 "
+            "phases of 100 at nine patterns and 9 at fifteen. `None` where nothing was read."
         ),
         anchor="reference/report.html#directional-strain",
     ),
@@ -8816,7 +8816,7 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         title="Width fits settled",
         description=(
             "Whether the width fits behind the row reached their minima. False: one ran out "
-            "of steps, so the numbers are where it stopped. `None` where too few "
+            "of steps or met a number that is not finite, so the numbers are where it stopped. `None` where too few "
             "reflections had intensity to read."
         ),
         anchor="reference/report.html#directional-strain",

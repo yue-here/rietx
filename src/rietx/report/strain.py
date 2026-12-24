@@ -59,7 +59,7 @@ specimen whose widths are fine, or wrong but isotropically wrong, scores ~0.
 one observation: n·ln[(χ²_iso − χ²_free)/(χ²_Stephens − χ²_free)] − (p − 1)·ln n
 for n d-spacings and p patterns, the denominator held to n − p times the
 pattern's own χ² per point (:func:`evidence`).  With one d-spacing more than the
-patterns, noise alone takes it past 10 in 0.4 % of phases at six patterns, 3 % at
+patterns, noise alone takes it past 10 in 0.5 % of phases at six patterns, 3 % at
 nine and 9 % at fifteen, and with two or more in under 0.1 %.
 
 No field says whether the widths are directional.  Until WP-2004 ``detected``

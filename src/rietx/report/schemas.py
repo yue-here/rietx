@@ -909,7 +909,8 @@ class StrainAnalysis(Base):
     to ``lor_strain`` instead.  It is the fall in χ² the Laue-allowed patterns
     buy over one isotropic strain, as a share of the fall a width per
     reflection buys (WP-2004).  ``settled`` is False when one of those fits
-    ran out of steps, and the numbers are then where it stopped;
+    ran out of steps or met a step that is not finite, and the numbers are then
+    where it stopped;
     ``None`` where nothing was read.  ``n_patterns`` is the Laue class's number of
     independent S_HKL.  ``gram_condition`` is the scale-normalised condition
     number of those patterns over the sampled reflections: where it is large
