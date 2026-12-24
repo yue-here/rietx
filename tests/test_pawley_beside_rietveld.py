@@ -11,6 +11,8 @@ no weight fraction while Si is 100 % of the phases fitted from a structure.
 
 from __future__ import annotations
 
+import sys
+
 import numpy as np
 import pytest
 
@@ -402,13 +404,11 @@ def test_an_absent_phase_under_pawley_lines_is_held_and_named(stored, refined):
 def test_an_eigensolve_that_fails_leaves_the_screen_and_keeps_the_fit(monkeypatch):
     """The reading is taken after the solve, so a LAPACK failure in it (issue
     #225's class) must not lose the answer."""
-    import rietx.refine as refine_module
-
     def fails(*args):
         raise np.linalg.LinAlgError("Eigenvalues did not converge")
 
     ref = Refinement(*_models(a_lab6=4.1580))
-    monkeypatch.setattr(refine_module, "marginal_rows", fails)
+    monkeypatch.setattr(sys.modules[Refinement.__module__], "marginal_rows", fails)
     result = _run(ref, _pattern(), _PAWLEY_ONLY)
     assert result.status == "converged"
     model = ref._model
