@@ -116,9 +116,14 @@ moves nothing.
 The harmonic weight seed is measured on a synthetic constant-wavelength neutron
 corundum with a known λ/2 line, the one family a harmonic has (the held-out
 Nd₂Ru₂O₇ pair stays unused).  Seeds 0.001 and 0.3 against the shipped 0.01
-agree to 0.003 esd at a true weight of 0.003 and to 0.001 at 0.05 (0.1 was
+agreed to 0.003 esd at a true weight of 0.003 and to 0.001 at 0.05 (0.1 was
 measured too, at 0.001), and at a true weight of 0, the case a caller who
-declares a harmonic to look for one meets.
+declares a harmonic to look for one meets.  Re-read on 2026-11-16 (WP-2017
+group M, Linux x86_64; the first two repeated on macOS arm64): 0.015 at 0.003,
+0.004 at 0.05 and 0.014 at 0, each on the 0.3 seed and still inside the bar; without the closing
+stage the same seeds move 0.26-1.44 esd.  A bisect of the 0.003 case (PR #1577's Q21) puts the
+move at 879fb1bcc, WP-2002's removal of the U, V and Y width floors: 0.0009 before it, 0.0148
+after, the worst row moving from an atom to the second line's weight.
 """
 
 from __future__ import annotations
@@ -365,11 +370,12 @@ ROUTE_BAR = 1.0
 
 
 def _lift_fit(family: str, *, solver: str = "lm", declared: bool = False,
-              tag: str = "") -> dict:
+              axial_sl: float = 0.0, tag: str = "") -> dict:
     """``family``'s protocol through the closing stage, with every ``axial_sl``
     the protocol frees starting on zero, so the stage that frees it lifts it
     (``forward.apertures_to_lift``).  ``declared`` keeps the protocol's own
-    nonzero S/L instead, which no lift touches.  Si 640c (APS 11-BM) is the
+    nonzero S/L instead, which no lift touches, and ``axial_sl`` starts the
+    laboratory families at that value.  Si 640c (APS 11-BM) is the
     synchrotron family: its protocol frees S/L and H/L tied equal, from zero."""
     if family == "si640c":
         from tests import test_acceptance_si640c as si
@@ -384,7 +390,7 @@ def _lift_fit(family: str, *, solver: str = "lm", declared: bool = False,
     else:
         data, st, ins, plan, kw = w._protocol(family)
         if not declared:
-            ins.geometry.axial_sl.value = 0.0
+            ins.geometry.axial_sl.value = axial_sl
         ref = rx.Refinement(st, ins, history=False, solver=solver)
     result = ref.fit(data, plan=plan, **kw)
     assert result.stages[-1].name == "closing"
@@ -437,10 +443,22 @@ def test_the_lift_start_does_not_change_the_answer(family, start, monkeypatch):
                        f"{family}, lifted S/L from 0.02 against {start}")
 
 
+#: where TRF starts S/L on a family whose escape from zero is rounding's choice.
+#: At zero the profile does not move with S/L, and under about 1e-10 its
+#: gradient is rounding noise.  On cpd-1a TRF then leaves zero or stays by the
+#: last bits of the start.  A fit that stays ends 0.66 % higher in χ², 4.5
+#: plain esd away on v.  Over 21 starts of w moved by k·1e-12, |k| ≤ 10, it
+#: stayed twice (k = 1 and 9).  From S/L of 1e-6, 1e-4 or 1e-3 all 21 land
+#: 0.10 plain esd from the lifted answer.  1e-4 is 200 times under the lift's own start
+#: (WP-1955, 2026-12-22, macOS arm64, ``[dev,jax,torch]``)
+_TRF_START = {"cpd1a": 1e-4}
+
+
 @pytest.mark.parametrize("family", _lift_params(["fap", "cpd1a", "si640c"]))
 def test_the_lift_lands_where_trf_from_zero_does(family, monkeypatch):
-    """The other driver, with the lift switched off, leaves zero on these three
-    families and lands within ``ROUTE_BAR`` of the lifted LM answer on every
+    """The other driver, with the lift switched off, leaves zero on these
+    families (cpd-1a starts just off it, :data:`_TRF_START`) and lands within
+    ``ROUTE_BAR`` of the lifted LM answer on every
     row that is not a background coefficient.  LaB6 is left out: from S/L on
     zero beside H/L at 0.025, TRF stays on zero as LM does, at χ² 69 % above
     the lifted answer, so its reference is the declared start
@@ -448,7 +466,8 @@ def test_the_lift_lands_where_trf_from_zero_does(family, monkeypatch):
     shipped = _shipped_lift(family)
     monkeypatch.setattr(sys.modules["rietx.refine"], "apertures_to_lift",
                         lambda freed: [])
-    trf = _lift_fit(family, solver="trf", tag="_trf_unlifted")
+    trf = _lift_fit(family, solver="trf", axial_sl=_TRF_START.get(family, 0.0),
+                    tag="_trf_unlifted")
     assert trf["_lifted"] == {}
     worst, path = w._shift(_axial_pair_ordered(_answer(trf)),
                            _axial_pair_ordered(_answer(shipped)), background=False)

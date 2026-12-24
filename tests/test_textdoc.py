@@ -504,6 +504,14 @@ def test_the_plan_renders_as_its_preset_name_and_can_be_swapped(project):
     assert _changes(rendered, project)[0].is_empty()
 
 
+@pytest.mark.parametrize("old, new", [("lab_calibrate", "instrument_calibrate"),
+                                      ("lab_sample_refine", "sample_refine")])
+def test_a_document_naming_a_renamed_preset_still_opens(project, old, new):
+    text = _edit(td.render(project), "plan", f"plan {old}")
+    delta, errors = _changes(text, project)
+    assert not errors and delta.plan == {"preset": new}
+
+
 @pytest.mark.parametrize("mode_line, expected", [
     (None, "profile_only"),          # the project is already Le Bail
     ("mode lebail", "profile_only"),  # the mode changes in the same edit
@@ -807,7 +815,7 @@ def test_a_stage_line_round_trips_every_key_stage_spec_has(project):
     non_default = {"max_iter": 40, "ftol": 1e-06, "lebail_cycles": 5, "lebail_tol": 0.0,
                    "seed": 0.0001, "strain_seed": 1e-06,
                    "restraint_weight_scale": 25.0, "window_slack_deg": 2.5,
-                   "lorentz_window_tol": 0.003}
+                   "lorentz_window_tol": 0.003, "tie_axial_ratios": "auto"}
     assert set(non_default) == set(td.STAGE_KEYS), "a key has no value to try"
 
     line = "stage every  free phases.*.cell.*   " + "   ".join(
@@ -1075,6 +1083,12 @@ def test_the_highlighter_quotes_the_parsers_words():
     assert set(words("STAGE_WORDS")) == stage_keys | {"free"}
     fix = re.search(r'export const STAGE_FIX_WORD = "([^"]+)";', text)
     assert fix and fix.group(1) == td.STAGE_FIX_WORD
+    # the keys that take a word, and the words the editor's list offers (WP-2012)
+    listed = re.search(r"export const STAGE_WORD_KEYS[^=]*= \{(.*?)\};", text, re.S)
+    assert listed and {
+        key: tuple(re.findall(r'"([^"]+)"', body))
+        for key, body in re.findall(r"(\w+): \[(.*?)\]", listed.group(1))
+    } == td.STAGE_WORD_KEYS
     method = re.search(r'export const INTENSITIES_WORD = "([^"]+)";', text)
     assert method and method.group(1) == td.INTENSITIES_WORD
     # …and the two properties the plan editor's boxes need of each of them

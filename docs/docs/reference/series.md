@@ -248,6 +248,7 @@ A series is where one unread warning multiplies: in the in-situ run this diagnos
 | `SeriesEntry.phase_agreement` | per-phase `PhaseAgreement` (R<sub>Bragg</sub>, R<sub>F</sub>), empty outside Rietveld mode |
 | `SeriesEntry.magnetic` | one `MomentEvidence` per magnetic site ([Magnetic moment across a transition](#magnetic-moment-across-a-transition)) |
 | `SeriesEntry.bodies` | one `BodyOrientation` per rigid body ([Rigid bodies along a series](#rigid-bodies-along-a-series)) |
+| `SeriesEntry.restraints`, `SeriesEntry.absorption`, `SeriesEntry.microstructure`, `SeriesEntry.air_scatter_chi2_share`, `SeriesEntry.roughness_intensity_decrease`, `SeriesEntry.low_angle_residual` | that pattern's copy of the [result's](result.md) field of the same name, empty or `None` where the result's is |
 | `SeriesEntry.diagnostics` | that pattern's own diagnostics |
 | `SeriesEntry.n_iterations` | residual evaluations over every attempt on this pattern that returned a fit |
 | `SeriesEntry.reseeded` | the warm start was rejected and the pattern was refitted cold |
@@ -313,6 +314,8 @@ If the phase appears while a stage is still solving, that stage lifts the hold a
 A pattern where the path is absent has no point.
 The gap is a real thing, such as a phase not yet in the model or a stage that did not run.
 `len(trajectory)` is therefore the number of points with a value, and not the number of patterns.
+Where no pattern has a row for the parameter, `SeriesResult.trajectory` returns an empty one with a `UserWarning` that says why.
+A path that names no parameter raises `KeyError` with the nearest one.
 
 `SeriesResult.qpa_trajectory` gives a phase's weight fraction as a percentage, as a `QPATrajectory`.
 Its `QPATrajectory.path`, `QPATrajectory.x`, `QPATrajectory.x_label`, `QPATrajectory.value`, `QPATrajectory.stderr`, `QPATrajectory.labels` and `QPATrajectory.positions` read as a `Trajectory`'s.
@@ -528,6 +531,7 @@ A per-pattern diagnostic can only say "this pattern", so in a run of 68 it canno
 One `BOUND_HIT` is a pattern that hit a bound, while a `BOUND_HIT` in most patterns is a bound that is wrong.
 `SeriesResult.code_counts` counts each pair of code and parameter over the entries, one `SeriesCodeCount` each, largest count first.
 `SeriesCodeCount.code` and `SeriesCodeCount.path` name the pair, and `path` is `None` for a code that named no parameter.
+A code that names a position in its own pattern, a 2θ span or a line of the file, also has `path` `None`: the positions usually differ from file to file, so they stay on each entry's diagnostic. `rietx.sequential.PLACED_IN_ITS_PATTERN` lists those codes.
 `SeriesCodeCount.count` is the patterns it fired on, `SeriesCodeCount.n_patterns` the patterns in the series, and `SeriesCodeCount.level` the worst level among them.
 The summary prints the three largest in its trajectory block, and the entries still carry every occurrence.
 No count is called persistent, and no diagnostic fires on one.

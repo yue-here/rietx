@@ -8,14 +8,16 @@ over a dict.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable, Iterator, Sequence
 from contextlib import contextmanager, nullcontext
+from contextvars import ContextVar
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 from .. import _writer
-from .._nearmiss import check_choice
+from .._nearmiss import check_choice, did_you_mean
 from ..crystallography.twins import (
     carry_action_constraints,
     carry_state_constraints,
@@ -58,6 +60,84 @@ HEAD = "head"
 #: ``run_stage`` call made: the id of the call's first step (WP-2398).  Nothing
 #: else in a step says it.
 CALL_NOTE = "call"
+#: The marks on a step whose structure or instrument was read from a file, each
+#: holding the file's name.  The step's diagnostics are what the reader said.
+#: An empty name ends an earlier file's list: the model came from no file.
+STRUCTURE_FILE_NOTE = "structure_file"
+INSTRUMENT_FILE_NOTE = "instrument_file"
+#: The files one step read: for each of the two marks, a name and the reader's list.
+FilesRead = dict[str, tuple[str, list[Diagnostic]]]
+_FILES_READ: ContextVar[FilesRead] = ContextVar("_FILES_READ")
+
+
+@contextmanager
+def model_read_from(read: FilesRead) -> Iterator[None]:
+    """The step committed inside takes its model from the files in ``read``.
+
+    A file's name goes in the step's notes and what its reader said in the
+    step's diagnostics.  Every step already has both fields, so nothing stored
+    changes shape.  Said around the call and not to it, since the call is a
+    caller's own verb (``Project.create``, ``Refinement.edit``) and the GUI
+    alone reads the model's files.
+    """
+    token = _FILES_READ.set(read)
+    try:
+        yield
+    finally:
+        _FILES_READ.reset(token)
+
+
+_PHASE_PATH = re.compile(r"^phases\.(\d+)(?:\.atoms\.(\d+))?")
+
+
+def _rows_now(rows: list[Diagnostic], then, now) -> list[Diagnostic]:
+    """``rows`` with each path at its phase's and its atom's present index.
+
+    A phase is followed by name and an atom by its label within the phase.  A
+    renamed one stands where it stood.  A phase of another name that shares no
+    atom label with the old one is another phase, such as an indexed cell
+    adopted in its place.  A row whose phases or atoms have all been removed
+    is dropped, and so is one about phases of one name once any of them goes.
+    """
+    was, names = [p.name for p in then.phases], [p.name for p in now.phases]
+    had = [[a.label for a in p.atoms] for p in then.phases]
+    has = [[a.label for a in p.atoms] for p in now.phases]
+
+    def phase_now(i: int) -> int | None:
+        at = [k for k, name in enumerate(names) if name == was[i]]
+        if at:
+            # two files can name their phases alike: paired in order, and
+            # where one of them is gone the names do not say which
+            return at[was[:i].count(was[i])] if len(at) >= was.count(was[i]) else None
+        renamed = (i < len(names) and names[i] not in was
+                   and not set(had[i]).isdisjoint(has[i]))
+        return i if renamed else None
+
+    def atom_now(old: list[str], new: list[str], j: int) -> int | None:
+        if old[j] in new:
+            return new.index(old[j])
+        return j if len(new) == len(old) and new[j] not in old else None
+
+    def path_now(path: str) -> str | None:
+        m = _PHASE_PATH.match(path)
+        if m is None:
+            return path
+        i = int(m[1])
+        k = phase_now(i)
+        if k is None:
+            return None
+        if m[2] is None:
+            return f"phases.{k}{path[m.end():]}"
+        j = atom_now(had[i], has[k], int(m[2]))
+        return None if j is None else f"phases.{k}.atoms.{j}{path[m.end():]}"
+
+    out = []
+    for d in rows:
+        where = [w for w in map(path_now, d.where) if w is not None]
+        if where or not d.where:
+            out.append(d.model_copy(update={"where": where}))
+    return out
+
 
 def _utcnow() -> str:
     return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -628,6 +708,7 @@ class RefinementTree:
             if self._in_call:
                 self._call = self._call or self._next_id()
                 notes[CALL_NOTE] = self._call
+        read = _FILES_READ.get({})
         node = HistoryNode(
             schema_version=SCHEMA_VERSION,
             id=self._next_id(),
@@ -635,16 +716,42 @@ class RefinementTree:
             action=action,
             state=state,
             metrics=metrics or NodeMetrics(),
-            diagnostics=list(diagnostics),
+            diagnostics=[*diagnostics, *(d for _, said in read.values() for d in said)],
             label=label,
             created_utc=_utcnow(),
-            notes=dict(notes),
+            notes={**notes, **{mark: name for mark, (name, _) in read.items()}},
         )
         self._append(HistoryRecord(record="node", node=node))
         self.nodes[node.id] = node
         self.order.append(node.id)
         self.refs[HEAD] = node.id  # committing advances HEAD, as in git
         return node
+
+    def _file_diagnostics(self) -> list[Diagnostic]:
+        """What the readers of the working model's files repaired or assumed.
+
+        The project keeps no copy of a CIF or an instrument file, so the step
+        that read one keeps its reader's list.  For each of the two this is the
+        nearest such step at or above the head, along first parents: a later
+        file replaces an earlier one's list, and a step back past the file
+        takes its list away.  A row about a phase or an atom follows it to its
+        present place, and goes when it does.
+        """
+        out: list[Diagnostic] = []
+        wanted = [STRUCTURE_FILE_NOTE, INSTRUMENT_FILE_NOTE]
+        head = self.nodes.get(self.head or "")
+        node = head
+        while node is not None and wanted:
+            for note in [w for w in wanted if w in node.notes]:
+                wanted.remove(note)
+                rows = [d for d in node.diagnostics
+                        if any(w.startswith("instrument") for w in d.where)
+                        == (note == INSTRUMENT_FILE_NOTE)]
+                if note == STRUCTURE_FILE_NOTE:
+                    rows = _rows_now(rows, node.state.structure, head.state.structure)
+                out.extend(rows)
+            node = self.nodes.get(node.parents[0]) if node.parents else None
+        return out
 
     def annotate(self, node_id: str, *, label: str | None = None,
                  scores: dict[str, float] | None = None,
@@ -683,8 +790,9 @@ class RefinementTree:
             return self.refs[key]
         if key in self.nodes:
             return key
-        raise KeyError(f"unknown node or ref {key!r}; "
-                       f"known refs: {sorted(self.refs)}")
+        hint = did_you_mean(key, [*self.refs, *self.nodes], n=1)
+        raise KeyError(f"unknown node or ref {key!r}; known refs: "
+                       f"{sorted(self.refs)}" + (f"; {hint}" if hint else ""))
 
     def __getitem__(self, key: str) -> HistoryNode:
         return self.nodes[self.resolve(key)]

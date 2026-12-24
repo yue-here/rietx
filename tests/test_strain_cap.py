@@ -1,13 +1,12 @@
-"""The two-tier soft caps on sample broadening — strain (below) and size.
+"""The soft caps on sample broadening — strain (below) and size.
 
-The size half is the same two-tier shape (a per-stage armed-on-contact solver
-bound plus a corpus flag that bounds nothing), and since 1.10 the same bound
-too: a line no wider than the fitted range, with 1/cosθ in place of tanθ.  The
-2 nm crystallite floor that used to sit beside it was removed (WP-2002, the B8
-ruling of 2026-10-19), because a small size stays a physical quantity; the
-5 nm flag now carries the warning that below about 2 nm the Bragg-peak model
-may not describe the pattern.  The size tests are the second half of this
-module.
+The size half is a per-stage armed-on-contact solver bound, and since 1.10 the
+same bound as the strain's: a line no wider than the fitted range, with 1/cosθ
+in place of tanθ.  The 2 nm crystallite floor that used to sit beside it was
+removed (WP-2002, the B8 ruling of 2026-10-19), because a small size stays a
+physical quantity, and so was the 5 nm flag (WP-2005); the size is read from
+``RefinementResult.microstructure``.  The size tests are the second half of
+this module.
 
 --- strain ---
 
@@ -19,15 +18,12 @@ The consequences were a starved 16 wt % phase, weight fractions inflated ×1.19
 and a covariance that overflowed until 179 of 248 patterns returned
 weight-fraction esds above 100 wt %.
 
-Two tiers, because the numbers do two jobs and are two orders of magnitude
-apart:
-
-* ``params.vector.strain_cap`` — a **solver bound** derived from the pattern's
-  own fitted 2θ extent (a line wider than the interval it was measured over is
-  not a line).  Protects the numerics, says nothing about the specimen, and
-  reports itself through the ``BOUND_HIT`` machinery that already existed.
-* ``refine.STRAIN_FLAG_WIDTH`` — a **flag** set from the corpus of 606 solved
-  TOPAS refinements.  Protects the interpretation, changes no number.
+``params.vector.strain_cap`` is a **solver bound** derived from the pattern's
+own fitted 2θ extent (a line wider than the interval it was measured over is
+not a line).  It protects the numerics, says nothing about the specimen, and
+reports itself through the ``BOUND_HIT`` machinery that already existed.  The
+second tier, a flag at 1.5 deg on the refined value, was removed (WP-2005); the
+strain is read from ``RefinementResult.microstructure``.
 
 The rule the whole design turns on is identity: a bound is never free, since
 TRF takes its per-coordinate trust-region scale from the distance to it, so a
@@ -60,7 +56,6 @@ from rietx.params.vector import (
     strain_cap,
     strain_cap_hi,
 )
-from rietx.refine import SIZE_FLAG_SIZE_A, STRAIN_FLAG_WIDTH
 
 
 def _cell() -> rx.Cell:
@@ -118,10 +113,9 @@ def test_the_cap_is_self_scaling_rather_than_a_constant():
     assert narrow < lab < synchrotron
     # Generous by construction: the tightest of the three is a deliberately
     # pathological 10°-wide window at high angle, and even that clears the
-    # TOPAS protocol's 0.3 on this data by 40× and the tier-2 flag by 8×.  A
-    # cap that could fire on an honest fit would be worse than no cap.
+    # TOPAS protocol's 0.3 on this data by 40×.  A cap that could fire on an
+    # honest fit would be worse than no cap.
     assert min(lab, synchrotron, narrow) > 30 * 0.3
-    assert min(lab, synchrotron, narrow) > 5 * STRAIN_FLAG_WIDTH
 
 
 def test_a_range_that_states_nothing_caps_nothing():
@@ -264,88 +258,6 @@ def test_a_locked_lor_strain_cannot_be_capped():
     table.bounds()   # and it does not raise
 
 
-# ----------------------------------------------------------------------
-# tier 2: the flag, and what it must not do
-# ----------------------------------------------------------------------
-def test_the_flag_sits_above_the_corpus_of_solved_refinements():
-    """Set from the archive's 606 TOPAS refinements, not from taste.
-
-    p99 of 1213 strain records is 1.21 and the hand-written ceilings those
-    authors used top out at 1.5; above that the corpus holds 8 records in 5
-    contexts, every one a divergence signature.  Pinned so that a later edit
-    to the constant has to argue with the survey.
-    """
-    assert STRAIN_FLAG_WIDTH == 1.5
-    # two orders of magnitude below the numerical fence on a normal lab scan:
-    # the tiers must not collapse into each other
-    assert strain_cap(10.0, 80.0) > 30 * STRAIN_FLAG_WIDTH
-
-
-def test_a_legitimately_broad_fit_is_not_flagged():
-    """The regression that matters: nanocrystalline and defective specimens
-    live in the corpus's 0.4-1.5 tail (dozens of independent files) and must
-    stay silent, or the flag is noise and gets ignored."""
-    from rietx.refine import _strain_flag_diagnostics
-
-    structure = rx.Structure(phases=[_phase("nanocrystalline")])
-    for width in (0.3, 0.7, 1.2, 1.5):
-        values = {"phases.0.lor_strain": width, "phases.0.gauss_strain": 0.0}
-        assert _strain_flag_diagnostics(_FakeModel(), values, structure) == [], width
-
-
-def test_the_flag_names_the_phase_and_the_value():
-    from rietx.refine import _strain_flag_diagnostics
-
-    structure = rx.Structure(phases=[_phase("mayenite")])
-    found = _strain_flag_diagnostics(
-        _FakeModel(),
-        {"phases.0.lor_strain": 2.2e5, "phases.0.gauss_strain": 0.0},
-        structure)
-    assert [d.code for d in found] == ["STRAIN_UNUSUALLY_LARGE"]
-    d = found[0]
-    assert d.where == ["phases.0.lor_strain"]
-    assert d.value == pytest.approx(2.2e5)
-    assert "mayenite" in d.message and "2.2e+05" in d.message
-    assert "BOUND_HIT" in d.suggestion
-    assert d.level == "warning"
-
-
-def test_a_lor_strain_under_a_stephens_block_is_not_flagged():
-    """WP-1467: the block replaces lor_strain, so its stored value is no
-    width the model draws, and flagging it would describe a width that is
-    not there."""
-    from rietx.refine import _strain_flag_diagnostics
-
-    phase = _phase("mayenite")
-    phase.microstrain = rx.StephensStrain.isotropic(600.0, phase.cell)
-    structure = rx.Structure(phases=[phase])
-    assert _strain_flag_diagnostics(
-        _FakeModel(),
-        {"phases.0.lor_strain": 2.2e5, "phases.0.gauss_strain": 0.0},
-        structure) == []
-
-
-def test_the_flag_reads_gauss_strain_as_a_variance():
-    """``gauss_strain`` is deg², so it is compared as its square root.
-
-    Without the conversion the flag would fire on every Gaussian variance above
-    1.5 deg² — a width of only 1.22 deg — and be wrong about the units.
-    """
-    from rietx.refine import _strain_flag_diagnostics
-
-    structure = rx.Structure(phases=[_phase()])
-    below = {"phases.0.lor_strain": 0.0,
-             "phases.0.gauss_strain": STRAIN_FLAG_WIDTH ** 2 * 0.9}
-    above = {"phases.0.lor_strain": 0.0,
-             "phases.0.gauss_strain": STRAIN_FLAG_WIDTH ** 2 * 1.5}
-    assert _strain_flag_diagnostics(_FakeModel(), below, structure) == []
-    flagged = _strain_flag_diagnostics(_FakeModel(), above, structure)
-    assert [d.where for d in flagged] == [["phases.0.gauss_strain"]]
-    # reported as the width it contributes, not as the stored variance
-    assert flagged[0].value == pytest.approx(
-        math.sqrt(STRAIN_FLAG_WIDTH ** 2 * 1.5))
-
-
 # ======================================================================
 # SIZE — the second half.  Same two-tier shape, the range bound alone.
 # ======================================================================
@@ -482,111 +394,13 @@ def test_a_size_term_on_the_cap_is_bounded_at_the_table():
     assert hi[k] == pytest.approx(cap, rel=1e-9)
 
 
-# ----------------------------------------------------------------------
-# tier 2: the flag, and what it must not do
-# ----------------------------------------------------------------------
-def test_the_size_flag_sits_below_the_smallest_real_corpus_fit():
-    """5 nm: below the ≈ 33 nm corpus floor, and far above the range cap.
-
-    Pinned so a later edit has to argue with the survey, and so the two tiers
-    cannot collapse into each other: on a Cu 10–80° scan the bound sits near
-    0.15 nm, so every size the flag names is one the bound left free.
-    """
-    assert SIZE_FLAG_SIZE_A == 50.0            # 5 nm
-    assert SIZE_FLAG_SIZE_A / 10.0 < 33.0                          # below corpus floor
-    assert _size_coeff_nm(SIZE_FLAG_SIZE_A / 10.0) < size_cap(10.0, 80.0)
-
-
-def test_a_legitimately_nanocrystalline_fit_is_not_flagged():
-    """The regression that matters: a real ≈ 33 nm corpus fit stays silent, and
-    so does the whole plausible nanocrystalline band down to the flag.
-
-    Pinned at the smallest *well-determined* size the archive actually contains
-    (a 33 nm rutile size–strain fit), not an assumed round number, so the
-    permissiveness is measured rather than asserted."""
-    from rietx.refine import _size_flag_diagnostics
-
-    structure = rx.Structure(phases=[_phase("rutile")])
-    for size_nm in (33.0, 20.0, 10.0, 6.0):
-        values = {"phases.0.lor_size": _size_coeff_nm(size_nm),
-                  "phases.0.gauss_size": 0.0}
-        assert _size_flag_diagnostics(_FakeModel(), values, structure) == [], size_nm
-
-
-def test_the_size_flag_names_the_phase_and_the_size():
-    from rietx.refine import _size_flag_diagnostics
-
-    structure = rx.Structure(phases=[_phase("Cu")])
-    found = _size_flag_diagnostics(
-        _FakeModel(),
-        {"phases.0.lor_size": _size_coeff_nm(1.5), "phases.0.gauss_size": 0.0},
-        structure)
-    assert [d.code for d in found] == ["SIZE_UNUSUALLY_SMALL"]
-    d = found[0]
-    assert d.where == ["phases.0.lor_size"]
-    assert d.value == pytest.approx(1.5, rel=1e-3)     # reported in nm
-    assert "Cu" in d.message and "1.5 nm" in d.message
-    # the Bragg-model caveat the 2 nm floor's removal moved into the message
-    assert "Debye scattering equation" in d.message
-    assert "BOUND_HIT" in d.suggestion
-    assert d.level == "warning"
-
-
-def test_the_size_flag_reads_gauss_size_as_a_variance():
-    """``gauss_size`` is deg², so the size is read from its square root."""
-    from rietx.refine import _size_flag_diagnostics
-
-    structure = rx.Structure(phases=[_phase()])
-    coeff_3nm = _size_coeff_nm(3.0)
-    below = {"phases.0.lor_size": 0.0, "phases.0.gauss_size": coeff_3nm ** 2}
-    above = {"phases.0.lor_size": 0.0,
-             "phases.0.gauss_size": _size_coeff_nm(1.0) ** 2}
-    # a 3 nm Gaussian size IS flagged (below 5 nm), proving the sqrt is taken:
-    # without it the stored variance would be read as a huge coefficient and the
-    # apparent size would be sub-Å, still flagged but for the wrong reason — so
-    # check the reported size is the 3 nm one, not the variance's
-    flagged_below = _size_flag_diagnostics(_FakeModel(), below, structure)
-    assert [d.where for d in flagged_below] == [["phases.0.gauss_size"]]
-    assert flagged_below[0].value == pytest.approx(3.0, rel=1e-3)
-    flagged_above = _size_flag_diagnostics(_FakeModel(), above, structure)
-    assert flagged_above[0].value == pytest.approx(1.0, rel=1e-3)
-
-
-def test_the_size_flag_reads_the_sample_coefficient_in_nm_via_scherrer():
-    """The flag uses the caglioti Scherrer constant and the pattern wavelength.
-
-    A different wavelength moves the size for the same coefficient, which is why
-    the flag reads a size (transferable) rather than a coefficient in degrees.
-    """
-    from rietx.model.profiles.caglioti import apparent_size_from_size_coefficient
-    from rietx.refine import _size_flag_diagnostics
-
-    structure = rx.Structure(phases=[_phase()])
-    coeff = _size_coeff_nm(3.0, _CU)      # 3 nm at Cu Kα
-    # the SAME coefficient read at a shorter wavelength is a smaller crystallite
-    short = _FakeModel(wavelength=0.4139)
-    d = _size_flag_diagnostics(short, {"phases.0.lor_size": coeff}, structure)
-    assert d and d[0].value < 3.0
-    expected_nm = apparent_size_from_size_coefficient(coeff, 0.4139, SCHERRER_K) / 10.0
-    assert d[0].value == pytest.approx(expected_nm, rel=1e-6)
-
-
 # ======================================================================
-# The one λ selector the size flag reads
+# The one λ selector every size reading uses
 # ======================================================================
-def test_one_selector_answers_which_line_for_the_size_flag():
-    """Every reading of a size coefficient as a crystallite uses one λ.
-
-    Two copies of "the longest positive emission line" is the divergence class
-    the root CLAUDE.md's *one authority per fact* rule exists for: two readers
-    would come to disagree about which crystallite a coefficient implies, and
-    nothing would go red.  So there is one selector and the flag imports it.
-    The solver's size bound no longer reads a wavelength at all (the 2 nm floor
-    went in WP-2002), so its empty state is the flag's alone: a source with no
-    λ gives the flag nothing to read a size with, and it says nothing.
-    """
+def test_one_selector_answers_which_line_reads_a_size():
+    """Every reading of a size coefficient as a crystallite uses one λ: the
+    longest declared line, so a Kα2 offset is never the one chosen."""
     from rietx.optimize.least_squares import _longest_line_wavelength
-    from rietx.refine import _size_flag_diagnostics
 
     class _Model(_FakeModel):
         def __init__(self, lines):
@@ -594,39 +408,18 @@ def test_one_selector_answers_which_line_for_the_size_flag():
             self.line_wavelengths = lines
             self.tt_min, self.tt_max = 10.0, 80.0
 
-    # the longest line, and the Kα2 offset never being the one chosen
     assert _longest_line_wavelength(_Model((1.5406, 1.5444))) == 1.5444
     # a non-positive line is not a line
     assert _longest_line_wavelength(_Model((0.0, 1.5406))) == 1.5406
     assert _longest_line_wavelength(_Model(())) is None
 
-    # the flag reads that selector: the same coefficient, the longer line
-    structure = rx.Structure(phases=[_phase()])
-    coeff = _size_coeff_nm(3.0, _CU)
-    both = _Model((1.5406, 1.5444))
-    d = _size_flag_diagnostics(both, {"phases.0.lor_size": coeff}, structure)
-    only_long = _size_flag_diagnostics(_FakeModel(wavelength=1.5444),
-                                       {"phases.0.lor_size": coeff}, structure)
-    assert [x.value for x in d] == [x.value for x in only_long]
-
-    # the empty state: no λ, no size to read, no diagnostic
-    none = _Model(())
-    assert _size_flag_diagnostics(none, {"phases.0.lor_size": coeff}, structure) == []
-
 
 # ======================================================================
-# tier 2 in a JOINT (joint) refinement
+# the size and the strain a joint fit reports
 # ======================================================================
 def _broad_structure(strain: float, size_coeff: float) -> rx.Structure:
-    """One phase whose sample widths sit past both tier-2 flags, held there.
-
-    Held (``vary=False``) rather than refined on purpose: a flag reads the
-    *value* a result carries, so this asks the question the reviewer's finding is
-    about — does the joint result builder look? — without a synthetic fit having
-    to be coaxed into a runaway first.  It also keeps tier 1 out of the way: an
-    unfree entry is no column of θ, so no bound is applied and nothing but the
-    flag can move.
-    """
+    """One phase with a wide sample size and strain, held (``vary=False``):
+    the test reads how a result reports the values, not how a fit finds them."""
     p = rx.Parameter
     return rx.Structure(phases=[rx.Phase(
         name="broad", space_group="P m -3 m", cell=_cell(),
@@ -651,37 +444,24 @@ def _flat_pattern(instrument, tt_lo: float, tt_hi: float) -> rx.PatternData:
                           intensity=(np.maximum(y, 1.0) + 10.0).tolist())
 
 
-#: 2.0 deg against a 1.5 flag, and a 3 nm crystallite at Cu Kα against a 5 nm
-#: flag — both a modest step past their threshold, so the test is about the
-#: wiring and not about how far out a runaway goes.
+#: 2.0 deg, and a 3 nm crystallite at Cu Kα.
 _JOINT_STRAIN = 2.0
 _JOINT_SIZE_COEFF = size_coefficient_for_size(30.0, 1.5406, SCHERRER_K)
 
 
-def test_both_tier_2_flags_fire_per_histogram_in_a_joint_fit():
-    """The joint result builder asks the same two questions the single one does.
+def test_a_joint_fit_reads_one_size_and_one_strain_off_the_shared_columns():
+    """The size and the strain a joint fit reports are the specimen's.
 
-    Before this was wired, a joint fit got tier 1 (``_freeze_strain_cap_multi`` /
-    ``_freeze_size_cap_multi`` are called from ``run_multi_least_squares``) and
-    **neither** tier-2 flag — the interpretive half the two-tier argument rests
-    on, silently absent on exactly the multi-pattern work that most needs it.
-    Measured on this fixture before the fix: both patterns came back with an
-    empty ``diagnostics`` list while the identical numbers through
-    ``Refinement.fit`` reported ``STRAIN_UNUSUALLY_LARGE`` and
-    ``SIZE_UNUSUALLY_SMALL``.
-
-    **Per pattern, and the size flag is why that is not a formality.**  The
-    default :class:`~rietx.schemas.declaration.Declaration` puts size/strain on the
-    *structure*, so there is one shared column — but a coefficient is only a
-    crystallite once a λ is chosen, and λ is per pattern.  One reading would
-    therefore quote one pattern's wavelength about all of them.
-
-    Since WP-1131 the two readings **agree**, and that agreement is the
-    assertion: the shared column is normalised by λ, so each pattern's copy
+    The default :class:`~rietx.schemas.declaration.Declaration` puts size and
+    strain on the *structure*, so there is one shared column, but a size
+    coefficient is a crystallite only once a λ is chosen, and λ is per pattern.
+    Since WP-1131 the shared column is normalised by λ, so each pattern's copy
     is the coefficient that pattern needs and the crystallite behind them is
-    one number.  Before it, the same fixture reported 3.0 nm and 1.384 nm — one
-    specimen wearing the wavelength ratio as a size spread.
+    one number; before it, this fixture read 3.0 nm and 1.384 nm.  That number
+    and the strain are on ``RefinementResult.microstructure``, where the two
+    removed width flags used to restate them (WP-2005).
     """
+    from rietx.model.profiles.caglioti import apparent_size_from_size_coefficient
     from rietx.schemas.instrument import BackgroundChebyshev
 
     p = rx.Parameter
@@ -701,47 +481,23 @@ def test_both_tier_2_flags_fire_per_histogram_in_a_joint_fit():
     result = ref.fit(patterns, plan=plan)
 
     assert len(result.patterns) == 2
-    for h, hist in enumerate(result.patterns):
-        codes = {d.code for d in hist.diagnostics}
-        assert "STRAIN_UNUSUALLY_LARGE" in codes, f"hist {h}: {sorted(codes)}"
-        assert "SIZE_UNUSUALLY_SMALL" in codes, f"hist {h}: {sorted(codes)}"
+    for r in (result, result.for_pattern(0), result.for_pattern(1)):
+        block, = r.microstructure
+        assert block.term("lor_size").value == pytest.approx(30.0, rel=1e-3)   # Å
+        assert block.term("lor_strain").coefficient == _JOINT_STRAIN
 
-    def one(h, code):
-        found = [d for d in result.patterns[h].diagnostics if d.code == code]
-        assert len(found) == 1, found          # one term each, not both spellings
-        return found[0]
-
-    # strain is λ-free, so the two patterns report the one shared number
-    assert [one(h, "STRAIN_UNUSUALLY_LARGE").value for h in (0, 1)] == \
-        [_JOINT_STRAIN, _JOINT_STRAIN]
-
-    # size is not λ-free, and since WP-1131 that is why the two rows agree
-    # rather than why they differ: the shared column carries pattern 0's
-    # wavelength and each copy is scaled to its own, so the crystallite behind
-    # them is one number.  A disagreement here would mean the normalisation had
-    # come undone — before it, these read 3.0 nm and 1.384 nm.
-    sizes = [one(h, "SIZE_UNUSUALLY_SMALL").value for h in (0, 1)]
-    assert sizes[0] == pytest.approx(3.0, rel=1e-3)
-    assert sizes[1] == pytest.approx(sizes[0], rel=1e-9)
-    # each pattern's own copy is the coefficient *it* needs, in the ratio of
-    # the wavelengths — the thing that used to be true of the reported size
+    # each pattern's own copy reads as the same crystallite at its own λ, and
+    # is the coefficient *it* needs, in the ratio of the wavelengths
     coeffs = [ref.fitted_structures[h].phases[0].lor_size.value for h in (0, 1)]
+    sizes = [apparent_size_from_size_coefficient(c, lam, SCHERRER_K)
+             for c, lam in zip(coeffs, lams)]
+    assert sizes[1] == pytest.approx(sizes[0], rel=1e-9)
     assert coeffs[1] / coeffs[0] == pytest.approx(lams[1] / lams[0], rel=1e-12)
 
     # the coefficient really is one shared column — otherwise the paragraph
     # above is about two independent parameters and proves nothing
     assert ref.mtable.sharing.is_shared("phases.0.lor_size")
     assert ref.mtable.sharing.is_shared("phases.0.lor_strain")
-    # …which is why the flag's ``where`` is the joint table's own bare spelling,
-    # with no ``pattern.N.`` scope (unlike a wavelength row, which is per pattern)
-    assert one(0, "SIZE_UNUSUALLY_SMALL").where == ["phases.0.lor_size"]
-    assert one(0, "STRAIN_UNUSUALLY_LARGE").where == ["phases.0.lor_strain"]
-
-    # a per-pattern statement stays per pattern: not duplicated to the top,
-    # exactly like the QPA and specimen-absorption rows beside it
-    top = {d.code for d in result.diagnostics}
-    assert "STRAIN_UNUSUALLY_LARGE" not in top
-    assert "SIZE_UNUSUALLY_SMALL" not in top
 
 
 def test_the_bank_cap_s_strain_factor_is_the_microstrain_width_s():

@@ -108,6 +108,7 @@ from typing import Any
 
 import numpy as np
 
+from .._nearmiss import near_misses
 from ..crystallography.dispersion import OUT_OF_BAND_ESCAPE, dispersion
 from ..crystallography.lattice import cell_volume
 from ..model.forward import seed_phase_scales
@@ -318,6 +319,8 @@ def read_recipe(source: str | Path | dict,
 
 def _read_document(doc: dict, diags: list[Diagnostic]) -> Recipe:
     """:func:`read_recipe`, for a document already parsed."""
+    blocks: list[_Block] = []
+    doc = _Block(doc, "", blocks)
     name = doc.get("schema_name")
     if name != RIETVELD_SCHEMA:
         raise RecipeError(
@@ -354,11 +357,61 @@ def _read_document(doc: dict, diags: list[Diagnostic]) -> Recipe:
     leave_to_plan(instrument)
 
     _refuse_single_peak_fitting(payload, diags)
+    for block in blocks:
+        block.report(diags)
 
     return Recipe(structure=structure, instrument=instrument, pattern=pattern,
                   plan=plan, limits=limits, diagnostics=diags,
                   schema_name=name, schema_version=version,
                   phase_names=tuple(phase_names))
+
+
+class _Block(dict):
+    """One object of a recipe, noting which of its fields the reader asked for.
+
+    Upstream's format admits any extra field, so one the reader never asks for
+    is no error: every committed recipe has several.  A field close to one the
+    reader asked for and did not find is that field misspelt, and without a
+    word its value or its refine flag would be missing from the fit (WP-2421).
+    The vocabulary is what the reader asks for, so no list of it is kept.
+    """
+
+    def __init__(self, block: dict, path: str, blocks: list["_Block"]):
+        super().__init__({key: self._wrap(value, f"{path}.{key}" if path else str(key),
+                                          blocks) for key, value in block.items()})
+        self.path = path
+        self.asked: set = set()
+        blocks.append(self)
+
+    @staticmethod
+    def _wrap(value: Any, path: str, blocks: list["_Block"]) -> Any:
+        if isinstance(value, dict):
+            return _Block(value, path, blocks)
+        if isinstance(value, list) and any(isinstance(v, dict) for v in value):
+            return [_Block._wrap(v, f"{path}[{i}]", blocks) for i, v in enumerate(value)]
+        return value
+
+    def get(self, key, default=None):
+        self.asked.add(key)
+        return super().get(key, default)
+
+    def __getitem__(self, key):
+        self.asked.add(key)
+        return super().__getitem__(key)
+
+    def report(self, diags: list[Diagnostic]) -> None:
+        """One line per field that was not read and looks like one that is absent."""
+        absent = sorted(key for key in self.asked if key not in self)
+        for key in self:
+            unread = isinstance(key, str) and key not in self.asked
+            if unread and (near := near_misses(key, absent, n=1)):
+                at = f"{self.path}." if self.path else ""
+                diags.append(Diagnostic(
+                    level="info", code="RECIPE_FIELD_DROPPED",
+                    message=(f"{at}{key} was not read. The reader knows no field of "
+                             f"that name here, and {near[0]!r} is absent."),
+                    where=[f"{at}{key}"],
+                    suggestion=f"Rename it to {near[0]!r}, if that is the field meant."))
 
 
 class _RepeatedKey(ValueError):
@@ -1187,6 +1240,11 @@ def _read_phase(key: str, block: dict, lam: float,
     if not isinstance(cell_values, dict):
         raise RecipeError(f"payload.phases.{key}.structure.unit_cell: missing")
     par = block.get("parameterization") or {}
+    for axis in ("a", "b", "c", "alpha", "beta", "gamma"):
+        if cell_values.get(axis) is None:
+            raise RecipeError(
+                f"payload.phases.{key}.structure.unit_cell.{axis}: missing; a cell "
+                f"is a, b, c, alpha, beta and gamma")
 
     cell = Cell(**{
         axis: Parameter(value=float(cell_values[axis]),
@@ -1736,10 +1794,17 @@ def write_recipe_tables(refinement, out_dir: str | Path, *,
     ``dummy.gpx`` and ``dummy.lst`` are GSAS-II artefacts, and a project in
     this package is a ``.rex`` directory (:class:`rietx.Project`).
     """
+    from ..refine import Refinement
+    from ..schemas.results import require_two_theta_grid
+
+    if isinstance(refinement, Refinement) and refinement._have_answer():
+        refinement._need_file_answer()
     result = getattr(refinement, "result_", None)
     if result is None:
         raise RuntimeError(
             "write_recipe_tables needs a finished refinement: call fit() first")
+    # before any file is written: a bank's peak list has no 2θ to write
+    require_two_theta_grid(result, "write_recipe_tables()")
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     names = phase_names or {}

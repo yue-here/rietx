@@ -139,13 +139,17 @@ class SeriesMember:
     #: names the file by (``DataRef.sha256``, WP-2376) and what "changed
     #: since this run" compares (:func:`walk_key`)
     sha256: str
+    #: what the reader repaired or assumed, as :func:`preview_pattern` sends it.
+    #: A saved series does not store it, so a restored member has none until
+    #: the run, whose result carries each pattern's own.
+    diagnostics: list[dict] = field(default_factory=list)
 
     def as_dict(self) -> dict:
         return {"upload": self.token, "filename": self.filename,
                 "label": self.label, "x": self.x, "reader": self.reader,
                 "reader_options": dict(self.options), "n_points": self.n_points,
                 "two_theta_range": list(self.two_theta_range),
-                "has_sigma": self.has_sigma}
+                "has_sigma": self.has_sigma, "diagnostics": self.diagnostics}
 
 
 @dataclass
@@ -293,7 +297,8 @@ def members_from(entries: Any, uploads: UploadStore,
                 options=dict(preview["reader_options"]),
                 n_points=int(preview["n_points"]),
                 two_theta_range=tuple(preview["two_theta_range"]),
-                has_sigma=bool(preview["has_sigma"]), sha256=staged.sha256)
+                has_sigma=bool(preview["has_sigma"]), sha256=staged.sha256,
+                diagnostics=preview["diagnostics"])
         out.append(replace(seen, label=label, x=x))
     # the names the run will use, shown before it runs (``unique_labels``)
     folded: dict[str, int] = {}
@@ -637,7 +642,7 @@ def trajectories(series: SeriesResult,
         # one while an agreement index has none at all, so a gap would be a
         # different question wearing the same answer's shape.
         if backward is not None and not series.is_derived_path(path):
-            other = backward.trajectory(path)
+            other = backward._points(path)
             # the drawn curve needs the two walks point for point; the gap
             # does not, the record having paired them by label
             if len(other) == len(traj):

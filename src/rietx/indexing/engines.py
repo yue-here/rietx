@@ -39,10 +39,12 @@ from numbers import Integral
 
 import numpy as np
 
+from .._nearmiss import check_choice
 from ..schemas.common import Diagnostic
 from ..schemas.indexing import (
     METRIC_DOF,
     PEAK_UNDRIVEN_FLAGS,
+    SHIFT_TEMPLATES,
     TRUSTED_SHIFT_SOURCES,
     CellCandidate,
     PeakList,
@@ -73,6 +75,35 @@ CENTRINGS: dict[str, tuple[str, ...]] = {
     "monoclinic": ("P", "C"),
     "triclinic": ("P",),
 }
+
+
+def check_search_words(*, systems: Iterable[str] | None = None,
+                       centrings: Mapping[str, Iterable[str]] | None = None,
+                       shift_template: str | None = None) -> None:
+    """Refuse a word of a search that names nothing, before any search (WP-2421).
+
+    A misspelt system matched no system, so the search looked in none of them
+    and reported that it found no cell.  The stored search, ``SearchSpecSpec``,
+    asks here.
+    """
+    if isinstance(systems, str):
+        # a bare name would be read letter by letter
+        raise ValueError(f"systems takes a list of names, as in "
+                         f"systems=[{systems!r}]; got the string {systems!r}")
+    for name in systems or ():
+        check_choice("systems", name, SYSTEM_ORDER)
+    for system, letters in (centrings or {}).items():
+        check_choice("centrings", system, SYSTEM_ORDER)
+        if not letters:
+            raise ValueError(
+                f"empty centring list for {system!r} — a system with no "
+                "centrings would be silently skipped; omit the key to "
+                "keep its full set, or drop the system from `systems`")
+        for letter in letters:
+            check_choice(f"centrings[{system!r}]", letter, CENTRINGS[system])
+    if shift_template is not None:
+        check_choice("shift_template", shift_template, SHIFT_TEMPLATES)
+
 
 #: Predicted reflections above which a trial cell is refused rather than
 #: enumerated.  Two million integer triples is ~48 MB of hkl plus the d-spacing
@@ -1341,7 +1372,7 @@ def shift_allowance_diagnostic(allowance_deg: float) -> Diagnostic:
                  f"from {sized} was added in quadrature to every line's "
                  "fitted σ."),
         where=[f"σ_sys = {allowance_deg:.3f}° 2θ (assumed)"],
-        suggestion=("Refine the winning cell with a shift template "
+        suggestion=("Refine a candidate with a shift template "
                     "(refine_candidate(..., shift_template=...), or "
                     "shift_template in the SearchSpec) and quote that cell. "
                     "Pass reference positions to assess_peak_list if you have "
@@ -1365,9 +1396,9 @@ def inlier_retry_diagnostic(n_first: int) -> Diagnostic:
                  "shoulders"),
         where=[f"n_unindexed = {INLIERS!r} (retry)"],
         suggestion=("read each candidate's n_search_unindexed and "
-                    "unindexed_two_theta: a cell that leaves the weak lines is "
-                    "the phase and the residue is a second phase or the "
-                    "picker's junk; declare n_unindexed='inliers' to search "
+                    "unindexed_two_theta: lines left out can be a second "
+                    "phase, the picker's junk or a wrong cell's misses; "
+                    "declare n_unindexed='inliers' to search "
                     "this way from the start, or an int to forbid the retry"))
 
 
@@ -1449,7 +1480,8 @@ def shift_from_pairs_diagnostic(shift) -> Diagnostic:
                  f"replicates, p = {p.p_value:.3f})." + named),
         where=[f"allowance = {shift.allowance_deg:.4f}° 2θ (measured)",
                f"best template = {shift.best}"],
-        suggestion="Extend the 2θ range if the cause matters.")
+        suggestion=("If the cause matters, pass reference positions from an "
+                    "internal standard or a known cell to assess_peak_list."))
 
 
 def refine_with_shift(fit, spec: SearchSpec, system: str, q_all: np.ndarray,

@@ -26,7 +26,7 @@ Each `Diagnostic` has a level, a code, a message with the numbers behind it, the
 Layer 0 makes no assumption about the model being right.
 It gives the agreement indices and the cumulative χ² along the pattern, whose steep stretches show where the misfit lies (David 2004).
 It cuts the pattern into regions around peak clusters and ranks them by their share of χ².
-It lists observed peaks no calculated reflection accounts for, and calculated reflections with no observed peak.
+It lists observed peaks no calculated reflection accounts for, and calculated reflections the observed curve falls below.
 An observed peak must stand {{ LAYER0_PEAK_SIGMA }} esds above the calculated curve to be listed.
 Each listed observed peak also says whether it sits on the flank of a calculated peak, with no valley as deep as {{ LAYER0_PEAK_SIGMA }} esds between them.
 The data do not resolve such a shoulder from its peak, and five causes leave one: a misfit of the peak's shape, an unmodelled Kα2 line, a symmetry lower than the model's, a class of lines drawn narrower than it is, and a foreign line.
@@ -62,8 +62,11 @@ It also abstains when the misfitting regions carry more than {{ MATURITY_MIN_MIS
 `FitReport.abstained_kind` says which case applies:
 
 - `immature`, an Rwp above the limit;
-- `unreadable`, most failing regions too far off for a first-order description;
-- `resolution_limited`, most failing regions with shapes the data cannot tell apart, which is not evidence that the model is wrong.
+- `unreadable`, too little of the misfit in regions that pass the checks.
+
+`RegionAttribution.gate_failures` says which check each region failed.
+Shifts too large for a first-order description go with a wrong cell or a large zero error.
+On broad overlapped peaks the data cannot tell the shapes apart, and that is not evidence that the model is wrong.
 
 ### Trends across the pattern
 
@@ -80,7 +83,8 @@ Layer 2 turns the readings into `SuggestedAction` objects.
 Each has a kind, a confidence between 0 and 1, the reasoning, and the parameters it would free.
 When the evidence fits more than one kind, the action lists the alternatives.
 Most kinds free parameters in a new stage.
-One asks for the cell to be re-indexed, and the rest are advice: add an impurity phase, make the background more flexible or less, or collect better data.
+One is advice: add an impurity phase.
+Two kinds are only ever alternatives, re-indexing the cell and making the background more flexible.
 
 A suggestion changes nothing by itself.
 `rietx.report.predict_then_verify` tries one on a branch of the refinement and accepts it if χ² falls by more than 1 %.

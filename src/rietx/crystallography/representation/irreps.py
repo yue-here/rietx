@@ -177,14 +177,15 @@ from ..symmetry import get_spacegroup
 #: (conventional reciprocal cell for the space-group entry points).
 KVector = tuple[Fraction, Fraction, Fraction]
 
-#: Largest denominator :func:`as_kvector` will read out of a float.  A
-#: commensurate magnetic structure has a k with a small denominator by
-#: definition (it is what makes the magnetic cell finite); 64 admits every
+#: Largest denominator :func:`as_kvector` will read out of a **decimal**, a
+#: float or a string such as ``"0.3354"``.  It bounds that reading alone, and is
+#: no limit on a ratio: ``"1677/5000"`` and ``Fraction(1677, 5000)`` are exact
+#: at any denominator (#1851, ruled by Mike 2026-12-15).  64 admits every
 #: supercell anyone refines and still refuses a genuinely irrational component
 #: rather than snapping it to a nearby fraction.
 K_MAX_DENOMINATOR = 64
 
-#: How far a float k-component may sit from the rational
+#: How far a decimal k-component may sit from the rational
 #: :data:`K_MAX_DENOMINATOR` reads out of it.  1/3 as a float is 1.8e-17 from
 #: ``Fraction(1, 3)``, so this is nine orders of slack on the arithmetic and
 #: still refuses 0.3123 (nearest denominator-64 rational is 3.9e-4 away).
@@ -213,37 +214,68 @@ _EYE3 = np.eye(3, dtype=np.int64)
 # --------------------------------------------------------------------------
 
 def _as_fraction(value, *, what: str) -> Fraction:
-    """One exact rational from an int, a Fraction, a "p/q" string or a float."""
+    """One exact rational from an int, a Fraction, a "p/q" string or a decimal.
+
+    A ratio is taken exactly.  A decimal, a float or a string such as
+    ``"0.3354"``, goes through :func:`_decimal_as_fraction`, so the two
+    spellings of one number have one outcome.
+    """
     if isinstance(value, Fraction):
         return value
     if isinstance(value, (int, np.integer)):
         return Fraction(int(value))
     if isinstance(value, str):
         try:
-            return Fraction(value)
-        except ValueError as exc:
+            exact = Fraction(value)
+        except (ValueError, ZeroDivisionError) as exc:
             raise ValueError(f"{what} component {value!r} is not a rational") from exc
+        if "/" in value or exact.denominator == 1:
+            return exact
+        return _decimal_as_fraction(exact, value.strip(), what=what)
     if isinstance(value, (float, np.floating)):
-        f = Fraction(float(value)).limit_denominator(K_MAX_DENOMINATOR)
-        if abs(float(f) - float(value)) > K_FLOAT_TOL:
-            raise ValueError(
-                f"{what} component {float(value)!r} is not a rational with denominator "
-                f"<= {K_MAX_DENOMINATOR}. This entry point is for a commensurate k; for an "
-                "incommensurate one declare its line and use little_group_on_line(space_group, "
-                "q, lambdas) with q a superspace.ModulationVector such as '(0,0,γ)'. Pass an "
-                "exact Fraction if the value is rational."
-            )
-        return f
+        if not np.isfinite(value):
+            raise ValueError(f"{what} component {float(value)!r} is not a rational")
+        return _decimal_as_fraction(Fraction(float(value)), repr(float(value)), what=what)
     raise TypeError(f"{what} component of type {type(value).__name__} is not a rational")
+
+
+def _decimal_as_fraction(exact: Fraction, text: str, *, what: str) -> Fraction:
+    """The rational a decimal is read as, or a refusal naming the ratio to write.
+
+    ``exact`` is the decimal's own value and ``text`` how it was written.  A
+    decimal says no denominator, so it is read only where one of at most
+    :data:`K_MAX_DENOMINATOR` lies within :data:`K_FLOAT_TOL`.
+    """
+    f = exact.limit_denominator(K_MAX_DENOMINATOR)
+    away = abs(float(f) - float(exact))
+    if away <= K_FLOAT_TOL:
+        return f
+    # a decimal of up to four places is offered as its own ratio; a longer one
+    # is usually too long to code (satellites._check_code_width) and is not
+    ratio = Fraction(text)
+    own = (f'"{ratio}" or Fraction({ratio.numerator}, {ratio.denominator}) for '
+           f"this decimal exactly" if ratio.denominator <= 10**4
+           else '"p/q" or Fraction(p, q)')
+    raise ValueError(
+        f"{what} component {text} is a decimal that no rational of denominator "
+        f"<= {K_MAX_DENOMINATOR} matches. If it is rational, write the ratio it "
+        f'stands for: "{f}" if that was rounded ({away:.2g} away), or {own}. A '
+        f"ratio is exact at any denominator. This entry point is for a commensurate k; for an "
+        f"incommensurate one declare its line and use little_group_on_line("
+        f"space_group, q, lambdas) with q a superspace.ModulationVector such as "
+        f"'(0,0,γ)'."
+    )
 
 
 def as_kvector(k) -> KVector:
     """Three exact rationals from any accepted spelling of a propagation vector.
 
-    Accepts ints, ``Fraction``s, ``"1/2"``-style strings and floats that are
-    exactly a rational of denominator at most :data:`K_MAX_DENOMINATOR`.  A
-    float that is not — an incommensurate k — is refused by name: that case is
-    a superspace problem, not a small-irrep one.
+    Accepts ints, and ``Fraction``s and ``"1/2"``-style strings at any
+    denominator.  A decimal, whether a float or a string, is read as the
+    rational of denominator at most :data:`K_MAX_DENOMINATOR` it equals within
+    :data:`K_FLOAT_TOL`.  One that equals none is refused, and the message says
+    how to write it as a ratio; an incommensurate k is a superspace problem,
+    not a small-irrep one.
     """
     items = list(k)
     if len(items) != 3:
@@ -1142,9 +1174,14 @@ def little_group_on_line(space_group, q, lambdas=None) -> LittleGroup:
     the line is declared, never inferred from a float, so no tolerance
     decides membership.
     """
+    return _little_group_on_line(space_group, q, lambdas, "little_group_on_line")
+
+
+def _little_group_on_line(space_group, q, lambdas, where: str) -> LittleGroup:
+    """:func:`little_group_on_line`, its refusals naming the call ``where``."""
     qv = _as_line(q)
     sg, cens, keep, _ = _line_members(space_group, qv, extended=False)
-    return _line_group(sg, cens, keep, qv, lambdas, "little_group_on_line")
+    return _line_group(sg, cens, keep, qv, lambdas, where)
 
 
 def extended_little_group_on_line(space_group, q, lambdas=None

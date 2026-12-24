@@ -254,6 +254,40 @@ def test_make_current_draws_the_step_it_lands_on(browser, edited):  # noqa: F811
         page.close()
 
 
+def test_make_current_offers_the_fits_html_report(browser, edited):  # noqa: F811
+    """At a fitted step moved to, ``Export`` offers it; at a step no fit gave,
+    the entry is refused and says why (WP-1990)."""
+    url, client, fit, edit = edited
+    page = _open(browser, url)
+
+    def entry_at(node: str):
+        page.locator(f'section.bottom [data-node="{node}"]').first.click(button="right")
+        _item(page, "Make current").click()
+        _wait_head(client, node)
+        _curve_is(page, client, node, "Last fit" if node == fit else "Current values")
+        page.locator("header .fm-name").click()
+        _item(page, "Export").first.hover()
+        item = _item(page, "Fit report (HTML)").first
+        item.wait_for(state="visible")
+        return item
+
+    try:
+        _bottom(page, "History")
+        entry_at(fit).click()
+        dialog = page.get_by_role("dialog", name=re.compile(r"^Export"))
+        dialog.wait_for(state="visible")
+        with page.expect_response(re.compile(r"/api/export/html")) as answer:
+            dialog.get_by_role("button", name="Export", exact=True).click()
+        assert answer.value.status == 200, answer.value.text()
+        dialog.wait_for(state="hidden")
+        refused = entry_at(edit)
+        assert not refused.is_enabled()
+        assert refused.get_attribute("title") == "Run a fit first"
+        assert not page.errors, page.errors
+    finally:
+        page.close()
+
+
 def test_an_apply_leaves_no_curve_called_current_values(browser, edited):  # noqa: F811
     """An Apply moves the values and keeps the curve on screen, so a curve no
     fit gave is then named by the step it was drawn for (WP-2406)."""

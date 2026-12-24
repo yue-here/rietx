@@ -179,7 +179,9 @@ def zmatrix_body_from_atoms(phase: Phase, labels: Sequence[str], name: str, *,
     Z-matrix's line 0, so no internal moves it.  R₀ is the proper rotation
     taking Z(ζ₀) − c₀ onto the atoms (Kabsch 1976, *Acta Cryst.* A32, 922).
     A molecule with a collinear stretch that no earlier atom opens is refused
-    by the Z-matrix (place it from a dummy, by writing the lines by hand).
+    by the Z-matrix (place it from a dummy, by writing the lines by hand), and
+    so is a b, c, d so nearly collinear that its line does not put the atom back
+    (``fragments.check_placement``).
     """
     by_label = {a.label: a for a in phase.atoms}
     labels = list(dict.fromkeys(labels))
@@ -212,7 +214,7 @@ def zmatrix_body_from_atoms(phase: Phase, labels: Sequence[str], name: str, *,
     xyz = {lab: m @ np.array([by_label[lab].x.value, by_label[lab].y.value,
                               by_label[lab].z.value]) for lab in order}
     line = {lab: i for i, lab in enumerate(order)}
-    from .fragments import COLLINEAR_TOL, _collinear_sine
+    from .fragments import COLLINEAR_TOL, _collinear_sine, check_placement, proper_rotation
 
     zm = []
     for i, lab in enumerate(order):
@@ -242,13 +244,13 @@ def zmatrix_body_from_atoms(phase: Phase, labels: Sequence[str], name: str, *,
                         dihedral=Parameter(value=dihedral)))
     z = np.asarray(zmatrix_template(zm, (0.0, 0.0, 0.0)), dtype=np.float64)
     x = np.array([xyz[lab] for lab in order])
+    check_placement(x, z, [ln.refs() for ln in zm], order,
+                    who=f"zmatrix_body_from_atoms {name!r}",
+                    advice="list the bond to an atom off that line earlier in the "
+                           "tree, or write the lines by hand with a dummy")
     c0 = z.mean(axis=0) if origin is None else z[0]
     centre = x.mean(axis=0) if origin is None else x[0]
-    # Kabsch: the proper rotation R minimising Σ|R·(zᵢ − c₀) − (xᵢ − x̄)|²
-    h = (z - c0).T @ (x - centre)
-    u, _, vt = np.linalg.svd(h)
-    flip = np.diag([1.0, 1.0, float(np.sign(np.linalg.det(vt.T @ u.T)))])
-    rot = vt.T @ flip @ u.T
+    rot = proper_rotation(z - c0, x - centre)
     q = rotation.canonical_quaternion(rotation.quaternion_from_matrix(rot))
     frac_centre = np.linalg.solve(m, centre)
     return RigidBody(

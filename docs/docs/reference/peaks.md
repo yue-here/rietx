@@ -205,7 +205,8 @@ assert abs(peaks.peaks[0].d - 4.1569) < 1e-3
 
 Every line is flagged `sigma_assumed` and `PeakList.source` reads `"positions"`, because an assumed σ is not a measurement: it must not be quoted as a precision, and a gate weighting lines by 1/σ² is handed a constant.
 Each line also carries `eta` 0.5, an infinite `intensity_esd` and a NaN `chi2_red`.
-The list carries no diagnostics: `rietx.indexing.diagnostics.peak_diagnostics` translates such a list into the picker's codes, [`PEAK_SIGMA_ASSUMED`](diagnostics-indexing.md#peak_sigma_assumed) among them.
+The list carries no diagnostics.
+`index_pattern` says once that rietx did not measure the σ, as [`PEAK_SIGMA_ASSUMED`](diagnostics-indexing.md#peak_sigma_assumed), and quotes the σ the list carries, because every cell esd rests on it and on the shift allowance added to it.
 
 Pass `intensity=` when the source quotes relative intensities, because a search is driven by the strongest lines and the intensities decide which those are.
 A list of equal intensities drives the search with its lowest-angle lines.
@@ -413,7 +414,7 @@ assert report.shift.source == "unavailable"
 | `shift_from_pairs` | `False` | measure the shift from harmonic reflection pairs, with no reference; `index_pattern` passes `True` |
 | `pair_seed` | `0` | the seed the pair screen's structureless replicates are drawn with |
 | `envelope_n` | `20` | which line Smith's volume estimate is taken at |
-| `instrument` | `None` | the instrument the list was picked with; it changes no verdict, and an abstention's suggestion names what it leaves at default |
+| `instrument` | `None` | the instrument the list was picked with; it changes no verdict, and a coarse list's suggestion names what it leaves at default |
 
 When more than one shift road is given, references win over pairs, and pairs over a declared floor.
 
@@ -428,7 +429,7 @@ When more than one shift road is given, references win over pairs, and pairs ove
 | `DataQualityReport.relative_sigma_q_median` | median σ(Q)/Q, a resolving power {eq}`idx-sigma-q` |
 | `DataQualityReport.sigma_over_spacing` | median σ(Q) over the mean spacing between neighbouring Q; above about 1 the lines are not resolved in Q |
 | `DataQualityReport.lines_per_dof` | usable lines over the metric's degrees of freedom, per crystal system |
-| `DataQualityReport.systems_supported` | the systems with at least 5 usable lines per degree of freedom |
+| `DataQualityReport.systems_supported` | the systems with at least 5 usable lines per degree of freedom; `["cubic"]` on four lines |
 | `DataQualityReport.fom_undefined` | figures of merit this list is too short for, name to reason |
 | `DataQualityReport.volume_envelope` | Smith's volume estimate, Å³, per system |
 | `DataQualityReport.shift` | the systematic-shift screen, a `ShiftScreen` |
@@ -443,25 +444,26 @@ A list with fewer than two usable lines comes back at once: `supports_indexing` 
 The metric has one free parameter in cubic, two in tetragonal, hexagonal and trigonal, three in orthorhombic, four in monoclinic and six in triclinic {eq}`idx-subspace`, so one list can be over-determined for one system and short for another.
 A system is supported at 5 usable lines per degree of freedom: 5 lines for cubic, 30 for triclinic.
 
-The list abstains for one of three reasons, each written into `DataQualityReport.abstained_reason` and reported as [`INDEX_DATA_INSUFFICIENT`](diagnostics-indexing.md#index_data_insufficient):
+A list of exactly four usable lines is searched in cubic only, and a cell must index all four, whatever `SearchSpecSpec.n_unindexed` you declared.
+Eight or more cubic cells passed that test on each of three simulated lists, so read the whole list of candidates.
+Fewer than four lines are refused: the reason is written into `DataQualityReport.abstained_reason` and reported as [`INDEX_DATA_INSUFFICIENT`](diagnostics-indexing.md#index_data_insufficient).
 
-- fewer than two usable lines;
-- no system supported;
-- a fitted list whose median σ(Q)/Q is above 1e-3, where cells differing by 0.1 % in a lattice parameter cannot be told apart.
+A fitted list whose median σ(Q)/Q is above 1e-3 is searched, and close cells are hard to tell apart on it.
+[`PEAK_POSITION_PRECISION`](diagnostics-indexing.md#peak_position_precision) gives the number, and every candidate is capped by `position_precision_low`.
 
-On a fitted list picked with a laboratory source, a tube's Kα doublet or one line at an anode's Kα1, Kα2 or weighted-mean wavelength (to 5e-4 Å, so `1.5405929`, `1.5406` and a vendor header's `1.5418` all read as Cu), whose axial apertures or profile were left at their defaults, the suggestion names declaring them first, since a re-pick is the cheapest remedy.
+On a coarse list picked with a laboratory source, a tube's Kα doublet or one line at an anode's Kα1, Kα2 or weighted-mean wavelength (to 5e-4 Å, so `1.5405929`, `1.5406` and a vendor header's `1.5418` all read as Cu), whose axial apertures or profile were left at their defaults, the suggestion names declaring them first, since a re-pick is the cheapest remedy.
 The list records those blocks at its pick, in `PeakList.instrument_undeclared`, so `index_pattern(peaks)` with no instrument still names them.
 On a synchrotron or neutron source the defaults are what a correct declaration looks like, so nothing is named.
 
 The precision test runs only on a list whose σ was measured.
-On a list built from positions every σ is the assumed 0.02°, and refusing on it would quote an assumed precision as a measured one.
+On a list built from positions σ is the assumed 0.02° or the one you passed, and capping on it would quote an unmeasured precision as a measured one.
 All ten sets of a published indexing benchmark {cite}`bergmann2004` arrive as bare positions, and every one of them would fail the test.
-`relative_sigma_q_median` is still reported, and [`PEAK_POSITION_PRECISION`](diagnostics-indexing.md#peak_position_precision) still states it.
+`relative_sigma_q_median` is still reported.
 
 Whether a list can be searched and whether its candidates can be scored are separate questions.
 Below 20 usable lines the classical figures are not computed: de Wolff's M₂₀ is defined on twenty lines {eq}`idx-m20`, and $F_N$ is scored at twenty as this package's own choice, since Smith and Snyder define it for any N and recommend thirty {eq}`idx-fn`.
 The search still runs, over the requested systems the list supports, and ranks on the reduced panel.
-Where none of the requested systems is supported, it runs over the request as given.
+Where none of the requested systems is supported, it runs over the request as given; a four-line list is the exception, and searches nothing unless cubic was requested.
 `DataQualityReport.fom_undefined` names each missing figure with its reason, [`INDEX_PANEL_REDUCED`](diagnostics-indexing.md#index_panel_reduced) says so, and the candidates' confidence is capped below `high` ([The confidence gate](indexing.md#the-confidence-gate)).
 
 `DataQualityReport.volume_envelope` is Smith's (1977) estimate of the cell volume from the d-spacing of the N-th line {eq}`idx-volume`, with N the smaller of `envelope_n` and the usable count.

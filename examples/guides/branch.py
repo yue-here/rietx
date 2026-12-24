@@ -83,10 +83,10 @@ assert {n.id for n in tree.leaves()} == {together.node_id, "n0006"}
 assert tree.common_ancestor("together", "w_first") == cell.node_id
 assert f"{replayed.statistics.rwp:.4f}" == "0.0945"
 # A stage's result is computed as a replay is; both profile stages re-solved on fresh
-# windows ("2.2 to 2.3 %"), so neither result carries the code.
+# windows ("2.2 to 2.3 %"), so each result and its last stage agree.
 assert f"{together.statistics.rwp:.4f}" == "0.0945"
 for name, result in (("together", together), ("w_first", w_first)):
-    assert "FROZEN_COMPILE_STALE" not in {d.code for d in result.diagnostics}
+    assert abs(result.stages[-1].rwp - result.statistics.rwp) < 5e-3 * result.statistics.rwp
     assert 2.2 <= 100 * result.stages[-1].window_refit_loss < 2.3
     assert result.stages[-1].window_area_tol == 1e-3
 # "within 0.0001 of each other on either measure"

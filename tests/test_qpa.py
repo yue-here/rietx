@@ -133,6 +133,20 @@ def test_zmv_partial_occupancy_falls_back_to_one_formula_unit():
     assert math.isclose(zmv.cell_mass, 4 * 40.078 + 0.3 * 8 * 18.998, abs_tol=0.5)
 
 
+def test_an_occupancy_within_two_percent_of_one_is_a_full_site():
+    """The full-site window is 1 ± 0.02: LaB6 with La at 0.985 reads as whole
+    formula units, and at 0.975 or 1.025 as a partly occupied site."""
+    phase = make_lab6().phases[0]
+    partial = {}
+    for occ in (0.975, 0.985, 1.015, 1.025):
+        phase.atoms[0].occ.value = occ
+        zmv = phase_zmv(phase.space_group, phase.cell.lengths_angles(), _atoms(phase))
+        partial[occ] = zmv.partial_sites
+        assert zmv.z_resolved is (not zmv.partial_sites)
+    assert partial == {0.975: (("La", 0.975),), 0.985: (), 1.015: (),
+                       1.025: (("La", 1.025),)}
+
+
 def test_weight_fractions_no_covariance():
     # Two phases, equal Z·M·V, scales 3:1 → fractions 0.75/0.25.
     w, sc, si = weight_fractions([100.0, 100.0], [3.0, 1.0])
@@ -1251,234 +1265,25 @@ def _on_minor(result, code):
 
 
 @pytest.mark.xdist_group("qpa-issue-1213")
-def test_a_strain_the_answer_held_is_reported_held_at_not_refined_to():
-    """The unseen case: the hold kept ``lor_strain`` at the caller's seed, so
-    ``STRAIN_UNUSUALLY_LARGE`` says so (WP-2073), and the path is the one the
-    answer stage's record holds."""
+def test_a_width_the_answer_held_reads_on_the_microstructure_block():
+    """The unseen case: the hold kept ``lor_strain`` at the caller's seed.  The
+    value is on the block, and the stage's record says it was held (WP-2005,
+    in place of the width flags' "held at")."""
     _, _, result = _i1213_fit("unseen")
-    assert "phases.1.lor_strain" in result.stages[-1].held
+    path = "phases.1.lor_strain"
+    assert path in result.stages[-1].held
     assert _on_minor(result, "PHASE_UNCONSTRAINED")
-    (flag,) = _on_minor(result, "STRAIN_UNUSUALLY_LARGE")
-    assert flag.where == ["phases.1.lor_strain"]
-    assert "held lor_strain at" in flag.message
-    assert "refined" not in flag.message
-    assert "did not refine it" not in flag.message   # the second sentence is cut
-    assert "BOUND_HIT" not in flag.suggestion
-    assert "StageResult.held" in flag.suggestion
-    # the stage hold is named alone (the maintainer's follow-up on #1477)
-    assert flag.suggestion.startswith("The answer stage held the path")
-    assert "your hold" not in flag.suggestion.lower()
-    assert flag.value == 10.0
-
-
-@pytest.mark.xdist_group("qpa-issue-1213")
-def test_a_size_the_answer_refined_is_still_reported_refined_to():
-    """The positive arm: a real 3 nm phase whose size the answer moved keeps
-    the refined wording and its BOUND_HIT advice."""
-    _, _, result = _i1213_fit("real nano")
-    assert "phases.1.lor_size" not in result.stages[-1].held
-    (flag,) = _on_minor(result, "SIZE_UNUSUALLY_SMALL")
-    assert flag.where == ["phases.1.lor_size"]
-    assert "refined lor_size to" in flag.message
-    assert "held" not in flag.message
-    assert flag.suggestion.startswith("Check whether BOUND_HIT fired")
-
-
-def test_the_flags_wording_follows_the_moving_set_and_none_claims_nothing():
-    """Both flags, direct: a path outside ``moving`` is held, inside it is
-    refined, and ``None`` (no table) keeps the refined wording."""
-    from rietx.refine import _size_flag_diagnostics, _strain_flag_diagnostics
-
-    lab6 = _i1213_lab6(1)
-    lab6.lor_strain.value = 3.0
-    lab6.lor_size.value = 2.0
-    s, ins = Structure(phases=[lab6]), _i1213_instrument(1, 3)
-    model = compile_model(s, ins, PatternData(two_theta=_I1213_TT.tolist(),
-                                              intensity=[1.0] * len(_I1213_TT)),
-                          mode="rietveld")
-    t = ParameterTable(s, ins)
-    values = t.decode(t.x0())
-    for fn, path in ((_strain_flag_diagnostics, "phases.0.lor_strain"),
-                     (_size_flag_diagnostics, "phases.0.lor_size")):
-        term = path.rsplit(".", 1)[1]
-        (bare,) = [d for d in fn(model, values, s) if d.where == [path]]
-        (moved,) = [d for d in fn(model, values, s, {path}) if d.where == [path]]
-        (kept,) = [d for d in fn(model, values, s, set()) if d.where == [path]]
-        assert f"refined {term} to" in bare.message
-        assert moved.message == bare.message and moved.suggestion == bare.suggestion
-        assert f"held {term} at" in kept.message
-        assert kept.value == bare.value
-
-
-def test_still_case_names_the_hold_off_the_records():
-    """The maintainer's follow-up on #1477: the code says which of the three
-    held cases applies.  Each is a positive test on the table and the answer
-    stage's record; with no stage record the plan cannot be told from a stage
-    hold, so only the caller's hold is named."""
-    from rietx.refine import _still_case
-
-    lab6 = _i1213_lab6(1)
-    s, ins = Structure(phases=[lab6]), _i1213_instrument(1, 3)
-    t = ParameterTable(s, ins)
-    path = "phases.0.lor_strain"
-    assert _still_case(path, t, set()) == "plan"
-    assert _still_case(path, t, {path}) == "stage"
-    assert _still_case(path, t, None) is None
-    assert _still_case("phases.9.lor_strain", t, set()) is None
-    # a stage refined it and the answer stage neither held nor moved it
-    assert _still_case(path, t, set(), {path}) == "earlier"
-    assert _still_case(path, t, {path}, {path}) == "stage"
-    t.set_held([path], True)
-    assert t.held_by(path) == "caller"
-    assert _still_case(path, t, {path}) == "caller"
-    assert _still_case(path, t, None) == "caller"
-    assert _still_case(path, t, set(), {path}) == "caller"
-
-
-def test_the_flags_suggestion_names_the_case_still_gives():
-    """Both flags, direct: a held path's suggestion is the one for the case
-    ``still`` names, and no ``still`` (or a case it cannot settle) keeps the
-    text naming all three."""
-    from rietx.refine import (
-        _HELD_FLAG_SUGGESTIONS,
-        _size_flag_diagnostics,
-        _strain_flag_diagnostics,
-    )
-
-    lab6 = _i1213_lab6(1)
-    lab6.lor_strain.value = 3.0
-    lab6.lor_size.value = 2.0
-    s, ins = Structure(phases=[lab6]), _i1213_instrument(1, 3)
-    model = compile_model(s, ins, PatternData(two_theta=_I1213_TT.tolist(),
-                                              intensity=[1.0] * len(_I1213_TT)),
-                          mode="rietveld")
-    t = ParameterTable(s, ins)
-    values = t.decode(t.x0())
-    texts = set(_HELD_FLAG_SUGGESTIONS.values())
-    assert len(texts) == 5
-    for fn, path in ((_strain_flag_diagnostics, "phases.0.lor_strain"),
-                     (_size_flag_diagnostics, "phases.0.lor_size")):
-        for case in ("stage", "caller", "plan", "earlier", None):
-            (d,) = [d for d in fn(model, values, s, set(), still=lambda p, c=case: c)
-                    if d.where == [path]]
-            assert d.suggestion == _HELD_FLAG_SUGGESTIONS[case]
-        (bare,) = [d for d in fn(model, values, s, set()) if d.where == [path]]
-        assert bare.suggestion == _HELD_FLAG_SUGGESTIONS[None]
-        # a refined path keeps its BOUND_HIT advice whatever ``still`` says
-        (moved,) = [d for d in fn(model, values, s, {path}, still=lambda p: "plan")
-                    if d.where == [path]]
-        assert moved.suggestion.startswith("Check whether BOUND_HIT fired")
-
-
-def _strain_flag_after(hold=False, free_strain=True):
-    """The real-weak case with LaB6's strain seeded past the flag, fitted under
-    the issue's plan, with the caller's hold on that strain or a plan that
-    never frees it."""
-    from rietx import RefinementPlan, Stage
-
-    data, s, ins = _i1213_case("real weak")
-    s.phases[0].lor_strain.value = 3.0
-    ref = Refinement(s, ins)
-    if hold:
-        ref.hold("phases.0.lor_strain")
-    plan = _i1213_plan()
-    if not free_strain:
-        plan = RefinementPlan(stages=[
-            Stage(st.name, [g for g in st.turn_on if g != "phases.*.lor_strain"]
-                  + (["phases.1.lor_strain"] if "phases.*.lor_strain" in st.turn_on
-                     else []))
-            for st in plan.stages])
-    result = ref.fit(data, plan=plan, telemetry=False)
-    (flag,) = [d for d in result.diagnostics if d.code == "STRAIN_UNUSUALLY_LARGE"
-               and d.where == ["phases.0.lor_strain"]]
-    return result, flag
-
-
-@pytest.mark.parametrize("hold,free_strain,opening", [
-    (True, True, "Your hold kept the path"),
-    (False, False, "No stage of the plan left the path free"),
-], ids=["caller", "plan"])
-def test_a_held_strains_suggestion_names_the_hold_that_kept_it(hold, free_strain,
-                                                                opening):
-    """End to end, the two cases beside the stage hold the unseen case pins:
-    the caller's hold and a plan that never freed the path each get their own
-    suggestion, and neither names the other two."""
-    result, flag = _strain_flag_after(hold=hold, free_strain=free_strain)
-    assert "held lor_strain at" in flag.message
-    assert flag.suggestion.startswith(opening)
-    assert "StageResult.held" not in flag.suggestion
-    assert "phases.0.lor_strain" not in result.stages[-1].held
-
-
-@pytest.mark.parametrize("joint", [False, True], ids=["single", "joint"])
-def test_a_strain_an_earlier_stage_refined_is_not_called_handed_in(joint):
-    """A plan that refines the strain and then turns it off: the answer did not
-    move it, and its value is that stage's.  The suggestion said no stage had
-    left it free and that the value was the one handed in, of a strain that
-    came in at 3.0 and left at 2.5."""
-    from rietx import JointRefinement, RefinementPlan, Stage
-
-    path = "phases.0.lor_strain"
-    data, s, ins = _i1213_case("real weak")
-    s.phases[0].lor_strain.value, s.phases[0].lor_strain.min = 3.0, 2.5
-    plan = RefinementPlan(stages=[
-        Stage("scale", ["phases.*.scale", "instrument.background.*"]),
-        Stage("strain", [path]),
-        Stage("cell", ["phases.*.cell.*"], turn_off=[path])])
-    if joint:
-        ref = JointRefinement(s, [ins, ins.model_copy(deep=True)])
-        result = ref.fit([data, data.model_copy(deep=True)], plan=plan)
-        lists = [result.for_pattern(h).diagnostics for h in range(2)]
-    else:
-        result = Refinement(s, ins).fit(data, plan=plan, telemetry=False)
-        lists = [result.diagnostics]
-    assert path in result.stages[1].freed and path not in result.stages[-1].held
-    for diagnostics in lists:
-        (flag,) = [d for d in diagnostics if d.code == "STRAIN_UNUSUALLY_LARGE"
-                   and d.where == [path]]
-        assert "held lor_strain at a strain broadening of 2.5" in flag.message
-        assert flag.suggestion.startswith("An earlier stage refined the path")
-        assert "handed in" not in flag.suggestion
-
-
-@pytest.mark.parametrize("hold,free_strain,opening", [
-    (True, True, "Your hold kept the path"),
-    (False, False, "No stage of the plan left the path free"),
-], ids=["caller", "plan"])
-def test_a_joint_fits_held_strain_names_the_hold_per_pattern(hold, free_strain,
-                                                             opening):
-    """The joint fit reads each pattern's table for the caller's hold and the
-    answer stage's record, cut to that pattern's names, for the rest: every
-    pattern's flag on the shared strain names the same case."""
-    from rietx import JointRefinement, RefinementPlan, Stage
-
-    data, s, ins = _i1213_case("real weak")
-    s.phases[0].lor_strain.value = 3.0
-    ref = JointRefinement(s, [ins, ins.model_copy(deep=True)])
-    if hold:
-        ref.hold("phases.0.lor_strain")
-    plan = _i1213_plan()
-    if not free_strain:
-        plan = RefinementPlan(stages=[
-            Stage(st.name, [g for g in st.turn_on if g != "phases.*.lor_strain"]
-                  + (["phases.1.lor_strain"] if "phases.*.lor_strain" in st.turn_on
-                     else []))
-            for st in plan.stages])
-    result = ref.fit([data, data.model_copy(deep=True)], plan=plan)
-    for h in range(2):
-        (flag,) = [d for d in result.for_pattern(h).diagnostics
-                   if d.code == "STRAIN_UNUSUALLY_LARGE"
-                   and d.where == ["phases.0.lor_strain"]]
-        assert "held lor_strain at" in flag.message
-        assert flag.suggestion.startswith(opening)
+    assert path not in {p.path for p in result.parameters}
+    term = result.microstructure[1].term("lor_strain")
+    assert term.path == path and term.coefficient == 10.0
+    assert term.value is not None and term.esd is None
 
 
 @pytest.mark.xdist_group("qpa-issue-1213")
 def test_the_absorbed_case_is_seen_and_its_widths_refined_to_a_bound():
     """The case the single fit has no rule for (WP-2073 § Context): the absent
     phase takes the foot, nothing calls it unseen or holds it, and its strain
-    refined onto the bound the case set.  (Its widths are bounded at the flag
-    thresholds, so neither width flag can fire here.)"""
+    refined onto the bound the case set."""
     _, _, result = _i1213_fit("absorbed")
     assert not _on_minor(result, "PHASE_UNCONSTRAINED")
     assert not [p for p in result.stages[-1].held if p.startswith("phases.1.")]
@@ -1565,6 +1370,28 @@ def test_a_bound_is_a_condition_and_a_floor_is_not():
         assert any(d.code == "FLOOR_HIT" for d in real.diagnostics)
         assert real.qpa.phases[1].conditional_on == []
         assert real.qpa.phases[1].support_sigma > 3
+
+
+@pytest.mark.xdist_group("qpa-issue-1213")
+def test_a_joint_rows_conditions_are_the_bounds_and_never_a_floor():
+    """The joint twin of the test above: LaB6's strain capped at half its true
+    value refines onto the cap (``BOUND_HIT``) and CaF2's size onto its zero
+    floor (``FLOOR_HIT``), so in each pattern LaB6's fraction is conditional
+    on the cap and CaF2's on nothing."""
+    from rietx import JointRefinement
+
+    data, s, ins = _i1213_case("real weak")
+    s.phases[0].lor_strain.value = 0.01             # drawn at 0.02
+    s.phases[0].lor_strain.max = 0.01
+    result = JointRefinement(s, [ins, ins.model_copy(deep=True)]).fit(
+        [data, data.model_copy(deep=True)], plan=_i1213_plan())
+    found = {d.code: d.where for d in result.diagnostics
+             if d.code in ("BOUND_HIT", "FLOOR_HIT")}
+    assert found == {"BOUND_HIT": ["phases.0.lor_strain"],
+                     "FLOOR_HIT": ["phases.1.lor_size"]}
+    for h in range(2):
+        assert [q.conditional_on for q in result.for_pattern(h).qpa.phases] == [
+            ["phases.0.lor_strain"], []]
 
 
 @pytest.mark.xdist_group("qpa-issue-1213")
@@ -1680,8 +1507,14 @@ def test_refinement_qpa_forms_fractions_at_the_held_values_with_no_fit():
     assert "drops the scales' correlations" in qc.esd_basis
     from rietx.io.exporters import qpa_table_csv
     assert "# weight_fraction_esd: propagated through the scale covariance" in qpa_table_csv(qc)
-    with pytest.raises(ValueError, match="2 x 2"):
+    with pytest.raises(ValueError, match="2 x 2") as wrong:
         ref.qpa(data, scale_cov=np.eye(3))
+    assert "have none" not in str(wrong.value)
+    # LaB6's (100) at 21.4° is in this range and no line of CaF2 is
+    tt = np.arange(20.5, 22.5, 0.02)
+    narrow = PatternData(two_theta=tt.tolist(), intensity=[10.0] * tt.size)
+    with pytest.raises(ValueError, match=r"1 x 1 .*\(phases \[1\] have none\)"):
+        ref.qpa(narrow, scale_cov=np.eye(3))
 
 
 @pytest.mark.parametrize("kernels", [False, True], ids=["numpy", "compiled"])
@@ -1811,8 +1644,9 @@ def test_a_qpa_trajectory_keeps_a_rows_none_and_marks_a_held_variable():
         diags = ([] if where is None else
                  [Diagnostic(level="warning", code="PHASE_UNCONSTRAINED",
                              message="m", where=where, value=1.2)])
-        return SeriesEntry(index=i, x=float(i),
-                           qpa=QuantitativePhaseAnalysis(phases=rows),
+        return SeriesEntry(index=i, x=float(i), label=f"{300 + i} K",
+                           qpa=QuantitativePhaseAnalysis(
+                               phases=rows, unmeasured_phases=["Si"] if i == 1 else []),
                            diagnostics=diags)
 
     series = SeriesResult(entries=[entry(0, None, None), entry(1, [], None),
@@ -1820,7 +1654,10 @@ def test_a_qpa_trajectory_keeps_a_rows_none_and_marks_a_held_variable():
     caf2 = series.qpa_trajectory("CaF2")
     assert caf2.conditional_on == [None, [], ["vars.A"]]
     assert caf2.unconstrained == [False, False, True]
-    assert "conditional on vars.A" in str(caf2)
+    # each caveat names the pattern by its label
+    assert "301 K: relative to the phases seen; Si not measured" in str(caf2)
+    assert ("302 K: PHASE_UNCONSTRAINED on this phase; the fraction is "
+            "conditional on vars.A") in str(caf2)
     assert series.qpa_trajectory("LaB6").unconstrained == [False, False, False]
 
 

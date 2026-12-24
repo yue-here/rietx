@@ -3,7 +3,7 @@
 Milestone: unscheduled · Status: 🔄 2026-12-23 — every task done and the acceptance tested (#1477, 2026-12-14; #2263, 2026-12-23); the `### Inherited` entries remain: two writers without the molar and calibration columns, three missing tests, and #1600's five pieces
 Track: Render what the fit already knows
 Depends on: — (2060 soft: a one-sided limit for a sub-3σ phase is its profile interval)
-Priority: P3 2026-10-31 — a view over what the fit already knows: `PHASE_UNCONSTRAINED` fires on the unseen phase, but the QPA row, the exported table and the series trajectory carry none of it
+Priority: P2 2026-12-24 — was P3: a silent wrong number on a path few fits run, since an absent phase with its scale held, on nearly the cell of a real one, takes 26 to 29 wt% with no warning in 1.14.0 (`### Inherited`, 2026-12-24)
 
 ## Goal
 
@@ -75,33 +75,20 @@ The 1b docs recipe rests on one synthetic family and says so.
 
 ### Inherited
 
-- **2026-12-17, from [2374](2374-the-agent-written-tests-measured.md) (the planted-error
-  measurement of the agent-written tests): three results of PR #1477 and PR #1598 no fast
-  test checks, and three messages.** WP-2374 planted small errors, one at a time, in the
-  lines PR #1477 and PR #1598 wrote and ran every fast test that executes each line. Each
-  error below changes a result or a message, and no test fails. These are missing tests: no
-  defect was found in the code. The judge's reading of each, and the test that would catch
-  it, are in `2374-measure/rulings/rulings-*.json` under the fault id. Line numbers are
-  those of `4e4e190eb`. Checked on main at `28b7054f2` (2026-12-17): every faulted line is
-  still there and none is caught by a test changed since (how: WP-2374's handover entry of
-  that date).
-  - `conditional_on` away from a direct single fit (1477-05, -06). `refine._build_result` on
-    the replay path and `joint._build_result` each choose the flagged paths a QPA row is
-    conditional on. `!=` for `==` in either passes, because the tests assert the list on a
-    direct single fit only. The row then lists unrelated flagged paths and drops the bound.
-    Missing: replay the answer node of the issue-1213 `absorbed` fit and assert
-    `qpa.phases[1].conditional_on` is the `BOUND_HIT` paths; and a joint twin of
-    `test_a_bound_is_a_condition_and_a_floor_is_not`.
-  - `partial_occupancy_sites` (`optimize/qpa.py`, 1598-01). It came with PR #1598, whose
-    WP-1340 is closed, so it is filed with the open QPA work package. The full-occupancy
-    window can move from [0.98, 1.02] to [0.99, 1.03] and nothing fails: no test puts an
-    occupancy in either edge band. A site at 0.985 would then cost its phase the
-    per-formula-unit mole fractions. Missing: 0.985 reads as full and 1.025 as partial.
-  - Message text (1477-01 and -04, 1477-02, 1477-07). Each test checks that the message
-    fires and not what it says: the pattern's label on the `PHASE_UNCONSTRAINED` line of
-    `str()` of a `QPATrajectory`, the "N× the flag threshold" figure in
-    `_strain_flag_diagnostics`, and the "have none" clause of `Refinement.qpa`'s
-    shape-mismatch error.
+- **2026-12-24, from [2062](2062-pawley-is-the-structure-free-default.md) (PR #2606): an absent phase whose
+  scale no stage refines can take a large weight fraction, in plain Rietveld fits.** Two parts, neither fixed there.
+  (i) A phase read as unseen keeps the fraction its handed-in scale implies (`refine._unmeasured_phases` withholds
+  only a held scale or a phase with no line). `PHASE_UNCONSTRAINED` stands beside it. Withholding it changes
+  released output, so it needs its own decision.
+  (ii) The reading itself can be wrong. `refine._answer_significance` steps an unrefined scale with the other
+  phases' scales held. A phase on nearly the same cell has by then given up the intensity the stored scale
+  took, so the step barely moves. Measured on main (`c8badf043`; `mccusker_default`, simulated, four seeds a row): a CsCl-type phase
+  (La/I, La/Pd, La/Ag) that is not in the pattern, over its body-centred parent, with its scale held by the
+  user. Stored at 0.3 of a real amount it reads 55 to 64σ, takes 26 to 29 wt%, and nothing warns, Rwp/Rexp 1.02. At
+  0.1 it reads 18 to 21σ and takes 9 to 10 wt%. At 0.02 it reads 3.6 to 4.3σ, or 1.0 to 3.0σ and held with its cell 0.2 % off.
+  With both scales refined it goes to zero and is named (La/Ag, two seeds). The same reading shipped in 1.14.0 (WP-2320).
+  Letting a Pawley phase's intensities move fixed the Pawley case; here that could hold a phase that is
+  there, since either of two such phases can call the other's intensity its own (`_significance_columns`).
 
 - **2026-11-16, from [1340](1340-qpa-on-a-molar-basis.md).** `PhaseQuantity` now
   carries `mole_fraction` (per unit cell), `mole_fraction_formula_unit` (per
@@ -126,7 +113,9 @@ The 1b docs recipe rests on one synthetic family and says so.
   calibrated phase is now a third.
 
 - **2026-11-21, issue triage (#1653 items 1 and 2): two more fields the table and the
-  trajectory do not carry.** WP-1942 (PR #1642, open on 2026-11-21) adds
+  trajectory do not carry.** *Unblocked 2026-12-23: PR #1642 merged, so both fields are on `main`,
+  and neither writer reads them yet. Item 3 is done too: that PR refuses a list member that carries
+  its own `restraints`. As filed:* WP-1942 (PR #1642, open on 2026-11-21) adds
   `PhaseQuantity.element_counts` and `QuantitativePhaseAnalysis.weight_fraction_covariance`.
   Neither reaches `write_qpa_table` (`io/exporters.py:302`) or `SeriesResult.qpa_trajectory`
   (`schemas/sequential.py:1104`), the two writers this WP already extends. Checked at
@@ -187,6 +176,9 @@ The 1b docs recipe rests on one synthetic family and says so.
       why its esds are `None`, the `run_stage` trap, the values on `ref.structure`).
 - [x] The QPA-at-values API as ruled, documented in the manual partition.
 - [x] Tests (the issue's four cases as fixtures) + obs/calc/diff PNGs to `tests/output/`.
+- [ ] `refine._build_result`'s fallback for `conditional_on`, the recorded `BOUND_HIT` paths
+      where no guard ran, is reached by no caller in the package (2026-12-23 entry). Remove it,
+      or have `replay` use it.
 - [x] Skill: the `QPA_FRACTION_RANGE` row is unchanged (`diagnostics.md` is at its size budget; the unmodelled-background reading rides the code's `suggestion=` and its `help.py` entry); the `PHASE_UNCONSTRAINED` row (`abstention.md`) gets the QPA-row pointer.
 
 ## Acceptance
@@ -209,6 +201,33 @@ caveat. A QPA at given values with a supplied scale covariance reproduces the fi
   numbers. Not re-read in triage.
 
 ## Handover log
+
+- **2026-12-23** — the tests WP-2374 found missing for the QPA rows are written, by a ghostshift
+  runner (PR #2557, tests only). A joint fit's statement of what each fraction rests on, the
+  window inside which an occupancy counts as full, and the wording of three messages are now
+  checked. One of the note's gaps is not a gap: the line it names cannot run in a fit or a
+  replay. Nothing was found wrong in a number.
+  *Done.* The note's seven planted errors were planted again on main at `8ca0f1d03` and passed
+  the old tests. Six now fail one.
+  - `conditional_on` in a joint fit (1477-06):
+    `test_a_joint_rows_conditions_are_the_bounds_and_never_a_floor`.
+  - The full-occupancy window (1598-01):
+    `test_an_occupancy_within_two_percent_of_one_is_a_full_site`.
+  - Messages: the pattern's label (1477-01 and -04), in
+    `test_a_qpa_trajectory_keeps_a_rows_none_and_marks_a_held_variable`; the "have none" clause
+    (1477-07), in `test_refinement_qpa_forms_fractions_at_the_held_values_with_no_fit`; the
+    multiple of the flag threshold (1477-02), in `tests/test_strain_cap.py`. The trajectory's
+    other caveat, for a phase not measured at a point, dropped its label the same way with no
+    test failing. The same test now reads it.
+  *Not testable (1477-05).* The note asks for a replay whose row lists the `BOUND_HIT` paths.
+  `replay` hands `_build_result` neither a guard nor a stage record, and then `conditional_on`
+  is `None` by design. The planted line needs a stage record with no guard. Every fit passes
+  both, and only a test calling `_build_result` itself reaches it
+  (`test_a_tied_row_inherits_a_withheld_esd`). It is a new task above.
+  Replaying the issue-1213 `absorbed` fit shows the effect: the result carries `BOUND_HIT` on
+  `phases.1.lor_strain`, and its perovskite phase reads `conditional_on` `None` where the fit's
+  own row read `["phases.1.lor_strain"]`.
+  *Next:* decide that task, then read the remaining `### Inherited` items against the tree.
 
 - **2026-12-23** — A fit now hands over the covariance its phase fractions were computed from,
   and the last acceptance clause has its test. PR #2263 (Michael Gaultois) merged as `f3da0fb2d`.

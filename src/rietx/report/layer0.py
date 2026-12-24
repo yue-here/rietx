@@ -27,10 +27,10 @@ import numpy as np
 from scipy.signal import find_peaks, peak_prominences, peak_widths
 
 from ..schemas.results import RefinementResult, require_two_theta_grid
-from ..strategy.staged import BACKGROUND_ABSORPTION_GUARD
+from ..strategy.staged import Stage
 from .background import assess_background
 from .schemas import (
-    LEBAIL_GAP_CYCLES,
+    LEBAIL_GAP_TOL,
     OFF_REGION_CHI2_RED_HIGH,
     OFF_REGION_DW_LOW,
     VALIDITY_RADIUS_FWHM,
@@ -242,7 +242,9 @@ def _flank_evidence(rows: list[int], tt: np.ndarray, y_obs: np.ndarray,
 
 
 def lebail_gap(model, values: dict[str, float], *, rwp_rietveld: float,
-               n_cycles: int = LEBAIL_GAP_CYCLES) -> LeBailGap | None:
+               n_cycles: int = Stage.lebail_cycles,
+               tol: float = Stage.lebail_tol,
+               misfit_tol: float = LEBAIL_GAP_TOL) -> LeBailGap | None:
     """Evaluate-only Le Bail partition at the converged state → the gap.
 
     The one Layer-0 inventory item that takes the compiled model: like the
@@ -250,6 +252,19 @@ def lebail_gap(model, values: dict[str, float], *, rwp_rietveld: float,
     linearisation, so it stays trustworthy on an abstained report.  The
     convention (and how to read the ratio) is the
     :class:`~rietx.report.schemas.LeBailGap` docstring.
+
+    ``n_cycles``, ``tol`` and ``misfit_tol`` are the cap and the two stops of
+    :meth:`~rietx.model.forward.CompiledModel.lebail_update`.  The first two
+    are a Le Bail stage's own.  ``misfit_tol`` ends the partition once its Rwp
+    has settled, which is all the ratio needs and comes well before the
+    intensities a stage hands on have: at 2 900 reflections, after 26-39 % of
+    the time.  A partition stopped by a small step leaves
+    overlapped intensities part-way from the flat start, and the ratio then
+    reads low.  With one occupancy 15 % off on a simulated 294-reflection
+    pattern (Lorentzian size width 0.1°) it is 1.17 after five cycles and 1.93
+    settled (2026-12-23).  A looser ``tol`` is no substitute: at 1e-3 the
+    plain cycles stop while still crawling, 39 % low on issue #740's pattern,
+    and below that the Newton solve runs to its end anyway.
 
     ``None`` outside Rietveld mode — a Le Bail/Pawley fit already *is* the
     intensity-free description, so the gap has nothing to triage there
@@ -272,7 +287,8 @@ def lebail_gap(model, values: dict[str, float], *, rwp_rietveld: float,
         for cp in model.phases:
             cp.mode = "lebail"
             cp.hkl_intensity = np.full(len(cp.reflections), seed)
-        model.lebail_update(values, n_cycles=n_cycles)
+        run, settled = model.lebail_update(values, n_cycles=n_cycles, tol=tol,
+                                           misfit_tol=misfit_tol)
         y_calc = model.evaluate(values)
     finally:
         model.mode = "rietveld"
@@ -284,19 +300,8 @@ def lebail_gap(model, values: dict[str, float], *, rwp_rietveld: float,
     rwp_lb = float(np.sqrt((w * delta * delta).sum() / denom)) if denom > 0 else 0.0
     return LeBailGap(
         rwp_rietveld=rwp_rietveld, rwp_lebail=rwp_lb,
-        ratio=float(rwp_rietveld / max(rwp_lb, 1e-12)), n_cycles=n_cycles)
-
-
-def too_flexible(bg: BackgroundEvidence) -> bool:
-    """The background can imitate a structural parameter (WP-1055).
-
-    One predicate, consulted by the summary clause here and by the Layer-2
-    emitter, so the sentence and the action cannot disagree about what the
-    evidence says.  An unmeasured screen (``None``, WP-1465) says nothing
-    either way, so it cannot fire.
-    """
-    return (bg.worst_absorption is not None
-            and bg.worst_absorption >= BACKGROUND_ABSORPTION_GUARD)
+        ratio=float(rwp_rietveld / max(rwp_lb, 1e-12)), n_cycles=run,
+        settled=settled)
 
 
 def too_stiff(bg: BackgroundEvidence) -> bool:
@@ -305,50 +310,35 @@ def too_stiff(bg: BackgroundEvidence) -> bool:
     Both halves are required and the schema comment says why: the magnitude is
     σ-scaled and the Durbin-Watson d is not, so a pattern whose esds are
     merely mis-scaled cannot fire this on its own.
+
+    Read by a time-of-flight bank's summary line alone (WP-2004).
     """
     return (bg.off_region_chi2_reduced >= OFF_REGION_CHI2_RED_HIGH
             and bg.off_region_durbin_watson is not None
             and bg.off_region_durbin_watson < OFF_REGION_DW_LOW)
 
 
-def background_clause(bg: BackgroundEvidence, *,
-                      tof: bool = False) -> str | None:
-    """The summary lines (one per failure mode), or None when neither fires.
+def background_clause(bg: BackgroundEvidence) -> str | None:
+    """A time-of-flight bank's background line, or None for nothing to say.
 
-    A threshold here decides whether the summary *comments*, never whether the
-    section publishes: :class:`~rietx.report.schemas.BackgroundEvidence` is
-    on the report either way, and the Rwp pair — which no threshold can make
-    newsworthy without firing on every lab pattern — is published and never
-    quoted here (the schema docstring has the measurement).
+    A scan's summary has no background line.  Its misfit between the regions
+    (WP-2004) and the background's absorption of a structural parameter
+    (WP-2005) were verdicts on thresholds set on one LaB6 fixture each, and
+    both are numbers on :class:`~rietx.report.schemas.BackgroundEvidence`.
 
-    ``tof`` is a time-of-flight bank's report (#1978).  Its regions are
-    cut by :data:`TOF_REGION_GAP_CHANNELS` with no floor in µs, so on a fine
-    grid the flanks of a lone line lie outside its region, and the off-region
-    sentence names them beside the background.  The numbers and the
-    thresholds are the scan's.
+    A bank (#1978) keeps its line for the misfit.  Its regions are cut by :data:`TOF_REGION_GAP_CHANNELS` with no floor in
+    µs, so on a fine grid the flanks of a lone line lie outside its region,
+    and the line names them beside the background.
     """
-    parts: list[str] = []
-    if too_flexible(bg):
-        parts.append(
-            f"The background can reproduce {bg.worst_absorption:.0%} of "
-            f"{bg.worst_absorption_path} (block projection R²).\n"
-            f"ADPs, scales and any QPA fractions from this fit are biased, "
-            f"and the bias lowers Rwp.")
-    if too_stiff(bg):
-        where, reading = (
-            ("Outside the regions",
-             f"On a bank a region reaches {TOF_REGION_GAP_CHANNELS / 2:.0f} "
-             "channels past a line, so this can be the flanks of wider "
-             "lines, a misfit background, or both.")
-            if tof else ("Between the peak regions",
-                         "No region entry covers this misfit."))
-        parts.append(
-            f"{where} the residual is systematic "
+    if not too_stiff(bg):
+        return None
+    return (f"Outside the regions the residual is systematic "
             f"(χ²_red={bg.off_region_chi2_reduced:.1f} over "
             f"{bg.off_region_points} channels, Durbin-Watson "
             f"d={bg.off_region_durbin_watson:.2f} where 2 is uncorrelated).\n"
-            f"{reading}")
-    return "\n".join(parts) if parts else None
+            f"On a bank a region reaches {TOF_REGION_GAP_CHANNELS / 2:.0f} "
+            f"channels past a line, so this can be the flanks of wider "
+            f"lines, a misfit background, or both.")
 
 
 #: How near a predicted position an observed peak must be to count as
@@ -507,7 +497,9 @@ def build_layer0(result: RefinementResult, *, top_n: int = 15,
         unmatched.append(UnmatchedPeak(
             two_theta=float(tt[i]), height_over_sigma=float(resid_norm[i]),
             kind="unmatched_obs", flank=flank[i]))
-    # calc reflections with no observed intensity: strong negative residual peak
+    # the observed curve below the calculated one at a line.  A line drawn at a
+    # wrong position or width leaves this with its whole intensity there (62 %
+    # of 42 288 such rows, WP-2004's clash table), so it is no missing line
     peaks_neg, _ = find_peaks(-resid_norm, height=min_peak_sigma, distance=5)
     for i in peaks_neg:
         if len(ticks) and np.min(np.abs(ticks - tt[i])) <= match_tol_deg:
@@ -526,10 +518,6 @@ def build_layer0(result: RefinementResult, *, top_n: int = 15,
     # above: a channel outside the fifteen largest regions is in a small one,
     # not off-region, and the off-region share is the whole point.
     background = assess_background(result, regions_bounds)
-    if background is not None:
-        clause = background_clause(background)
-        if clause is not None:
-            summary += "\n" + clause
 
     return FitReport(
         rwp=stats.rwp, gof=stats.gof,
@@ -706,7 +694,7 @@ def _layer0_tof(result: RefinementResult, model, values: dict[str, float],
                               flank_field="TOFUnmatchedPeak.flank")
     background = assess_background(result, regions_bounds)
     if background is not None:
-        clause = background_clause(background, tof=True)
+        clause = background_clause(background)
         if clause is not None:
             summary += "\n" + clause
     return FitReport(

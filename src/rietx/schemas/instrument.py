@@ -67,9 +67,10 @@ def _as_wavelength(v):
 class EmissionLine(_InheritsDeclaredDefaults):
     """One wavelength component of the incident spectrum.
 
-    ``wavelength`` is in Å and **no preset plan frees it**, because for a *single*
-    pattern it is exactly degenerate with the cell: d = λ/(2 sin θ) fixes
-    only the product, so a free λ beside a free cell is a flat direction and
+    ``wavelength`` is in Å and of the preset plans only
+    ``instrument_calibrate`` frees it, against a standard whose cell is fixed.
+    For a *single* pattern it is exactly degenerate with the cell: d = λ/(2 sin θ)
+    fixes only the product, so a free λ beside a free cell is a flat direction and
     the parameter table refuses it (:func:`rietx.params.multi.check_wavelength_freedom`).
     Across several patterns of **one specimen sharing one cell** the
     degeneracy breaks — holding one λ pins the cell's scale and the remaining
@@ -205,9 +206,9 @@ class Harmonic(_InheritsDeclaredDefaults):
     # **No ceiling** (WP-2002, the B9 ruling of 2026-10-19).  The 0.5 it
     # carried before 1.10 was a chosen limit on a quantity that stays physical:
     # a weight is an intensity ratio, and only below 0 is it not one.  A large
-    # value is still the finding the old ceiling was meant to make, and
-    # ``HARMONIC_FRACTION`` says so at ``warning`` past
-    # :data:`~rietx.refine.HARMONIC_IMPLAUSIBLE_FRAC`.
+    # value is still the finding the old ceiling was meant to make, and the
+    # refined weight with its esd is what says so (WP-2005 removed the 15 %
+    # warning that restated it).
     weight: Parameter = Field(
         default_factory=lambda: Parameter(
             value=HARMONIC_WEIGHT_SEED, min=0.0, max=math.inf, unit=None)
@@ -245,8 +246,8 @@ def check_harmonics(harmonics: list[Harmonic], *, kind: str,
             f"Declare the lambda/{harmonics[0].order} component as a plain "
             f"EmissionLine in source.lines: a line that far from line 0 gets "
             f"its own f', f'' and so its own |F|^2. That forgoes the order "
-            f"declaration and so the HARMONIC_FRACTION diagnostic, which is "
-            f"the whole difference")
+            f"declaration, so the line's wavelength is not tied to the "
+            f"fundamental's")
     seen: set[int] = set()
     for h in harmonics:
         if h.order in seen:
@@ -257,6 +258,14 @@ def check_harmonics(harmonics: list[Harmonic], *, kind: str,
                 f"component, which is a flat direction rather than a richer "
                 f"model -- declare each order once")
         seen.add(h.order)
+
+
+#: The source kinds whose beam is neutrons: the forward model scatters them off
+#: bound coherent scattering lengths, never X-ray form factors
+#: (``model.forward`` for ``neutron_cw``, ``model.forward_tof`` for every
+#: bank).  Every other reader of "neutron or X-ray" asks this set rather than
+#: one kind's name, which read a bank as X-ray (#2075).
+NEUTRON_SOURCE_KINDS = frozenset({"neutron_cw", "neutron_tof"})
 
 
 class NeutronSource(Base):
@@ -288,7 +297,7 @@ class NeutronSource(Base):
     """
 
     kind: Literal["neutron_cw"] = "neutron_cw"
-    #: Å.  **No preset plan frees it** — for one pattern a powder pattern cannot
+    #: Å.  Only ``instrument_calibrate`` frees it — for one pattern a powder pattern cannot
     #: separate λ from the cell (they enter d = λ/(2 sin θ) as a product),
     #: which is why a certified standard is refined with its cell held to
     #: calibrate λ rather than the other way round.  In a *joint* fit of
@@ -1013,9 +1022,9 @@ class RoughnessSuortti(_InheritsDeclaredDefaults):
     peak moves out as sinθ_min grows.  Past b ≈ 3 the correction is effectively
     dead and its gradient is flat, so an optimiser that wanders there stalls.
     Two things guard this: the staged plan seeds ``b`` near the sensitive
-    region rather than at its floor of 0, and the ``ROUGHNESS_UNCONSTRAINED``
-    diagnostic fires on *either* dead branch by measuring the modelled
-    depression over the fitted window instead of looking at ``b`` itself.
+    region rather than at its floor of 0, and
+    ``RefinementResult.roughness_intensity_decrease`` reads near zero on *either* dead
+    branch, since it is the modelled decrease and not ``b`` itself.
     ``max = 5`` bounds the excursion without pretending the bound is physics.
 
     Two properties the rest of the code relies on:
@@ -1168,8 +1177,8 @@ class Geometry(_InheritsDeclaredDefaults):
     1994, J. Appl. Cryst. 27, 892): ``axial_sl`` and ``axial_hl`` are the
     FCJ S/L and H/L ratios — sample and receiving-slit axial half-lengths
     over the goniometer radius.  Both zero → symmetric profile (FCJ off).
-    S/L and H/L enter the aberration nearly symmetrically and are strongly
-    correlated; refining only one (or tying them equal) is common practice.
+    Swapping S/L and H/L gives the same profile, so no pattern can say which
+    is which.  Refine one, with H/L held at the slit's value or tied to S/L.
 
     ``surface_roughness`` is an **opt-in** block (default ``None``) carrying the
     third Bragg-Brentano sample aberration: unlike displacement and
@@ -1258,7 +1267,14 @@ class Geometry(_InheritsDeclaredDefaults):
     #: same two ``FLAT_DIRECTION`` findings naming the cell and an offset
     #: (``tests/test_capillary_displacement.py``).  The bound acted as a
     #: prior that the mount is aligned, true on 11-BM and so nearer the
-    #: reference there, without narrowing the esd.  A prior about the mount
+    #: reference there, without narrowing the esd.  On three laboratory flat
+    #: plates (FAP, SRM 660c, SRM 1976a; WP-2017 group I) with the zero freed
+    #: beside the displacement, the old bounds never bound (|zero| ≤ 0.34°,
+    #: |displacement| ≤ 0.69 mm) and the fits agreed to 5e-6 esd either way;
+    #: the cell walked 48-1000 ppm from the zero-held fit, within three of its
+    #: reported esds (the NAC test's bar) on SRM 1976a and on FAP over 15-71°,
+    #: past it on FAP's full range (4.5), SRM 660c's (3.6) and SRM 660c over
+    #: 20-85° (6.6, 1000 ppm).  A prior about the mount
     #: is the caller's: the bounds had one family behind them and a named
     #: dissenter (a recessed holder), and neither GSAS-II nor FullProf sets
     #: one.  A caller who knows the mount states a bound; ``BOUND_HIT``
@@ -2844,16 +2860,27 @@ class Instrument(_InheritsDeclaredDefaults):
                                      mu_r=mu_r))
 
     @classmethod
-    def debye_scherrer(cls, wavelength: float, *,
-                       polarization: float = DEBYE_SCHERRER_POLARIZATION,
+    def debye_scherrer(cls, wavelength: float | None = None, *,
+                       radiation: str | None = None,
+                       polarization: float | None = None,
+                       ka2_ratio: float = KA2_RATIO,
                        goniometer_radius_mm: float | None = None,
                        capillary_radius_mm: float | None = None,
                        packing_fraction: float = PACKING_FRACTION,
                        mu_r: float | None = None) -> "Instrument":
-        """Synchrotron/capillary preset with a single wavelength.
+        """Capillary preset: a synchrotron's wavelength, or a tube's anode.
 
-        ``polarization`` follows the GSAS POLA convention (see :class:`Source`);
-        0.99 matches APS 11-BM instrument-parameter files.
+        Give one of the two.  ``wavelength`` (Å) is what a monochromator
+        passes; it stays undecided (``vary=None``), so a calibration can
+        refine it.  ``radiation`` names an anode in :data:`_RADIATIONS`, as in
+        :meth:`bragg_brentano`, for a laboratory capillary: its Kα lines are
+        physical constants, so they are fixed (WP-2358 R3), and ``ka2_ratio``
+        seeds the Kα2/Kα1 weight.  A tube's wavelength typed as a number is
+        undecided like any other.
+
+        ``polarization`` follows the GSAS POLA convention (see :class:`Source`).
+        Left out, it is 0.99 for a typed wavelength, which matches APS 11-BM
+        instrument-parameter files, and 0.5, an unpolarised beam, for an anode.
 
         Cylindrical absorption stays **off** unless a capillary radius or an
         explicit ``mu_r`` is given, and the eq (4) displacement offsets stay at
@@ -2863,10 +2890,28 @@ class Instrument(_InheritsDeclaredDefaults):
         declare it to make the offsets refinable, which is the laboratory
         capillary case (:class:`Geometry`).
         """
+        if isinstance(wavelength, str):
+            raise ValueError(
+                f"Instrument.debye_scherrer(wavelength={wavelength!r}): the "
+                f"wavelength is a number in Å. Name an anode with "
+                f"radiation={wavelength!r}")
+        if (wavelength is None) == (radiation is None):
+            raise ValueError(
+                "Instrument.debye_scherrer takes one of wavelength= (Å, what a "
+                "monochromator passes) and radiation= (an anode's name, such as "
+                "'CuKa1'), and got " + ("neither" if radiation is None else "both"))
+        if radiation is None:
+            lines = [EmissionLine(wavelength=wavelength)]
+            supplied = DEBYE_SCHERRER_POLARIZATION
+        else:
+            lines = _anode_lines(radiation, ka2_ratio)
+            supplied = 0.5
         return cls(
             source=Source(
-                lines=[EmissionLine(wavelength=wavelength)],
-                polarization=Parameter(value=polarization, min=0.0, max=1.0),
+                lines=lines,
+                polarization=Parameter(
+                    value=supplied if polarization is None else polarization,
+                    min=0.0, max=1.0),
             ),
             geometry=Geometry(kind="debye_scherrer", mu_r=mu_r,
                               goniometer_radius_mm=goniometer_radius_mm,
@@ -2887,6 +2932,9 @@ class Instrument(_InheritsDeclaredDefaults):
         ``"FeKa"``, ``"CoKa"``, ``"CuKa"``, ``"MoKa"``, ``"AgKa"``, or the
         ``…Ka1`` variant of any of them for an incident-side-monochromated beam
         with Kα2 removed (``ka2_ratio`` then has no line to act on).
+        Its wavelengths are physical constants, so they are fixed
+        (``vary=False``) and no plan refines them.  To refine one anyway, free
+        it first: ``ref.set_vary("instrument.source.lines.0.wavelength", None)``.
 
         Each emission line diffracts at its own Bragg angle, so the doublet
         splitting *grows with tanθ* (differentiate Bragg's law:
@@ -2915,24 +2963,13 @@ class Instrument(_InheritsDeclaredDefaults):
         than a filled well.  Both absent is the thick-specimen default, which
         needs no correction because it is exactly degenerate with the scale.
         """
-        try:
-            lines = _RADIATIONS[radiation]
-        except KeyError:
-            raise ValueError(
-                f"unknown radiation {radiation!r}; available: {sorted(_RADIATIONS)}"
-            ) from None
+        emission = _anode_lines(radiation, ka2_ratio)
         k = 0.5
         kbeta = None
         if monochromator_two_theta is not None:
             c2 = math.cos(math.radians(monochromator_two_theta)) ** 2
             k = 1.0 / (1.0 + c2)
             kbeta = "monochromator"
-        emission = [EmissionLine(wavelength=lines[0],
-                                 weight=Parameter(value=1.0, min=0.0))]
-        for wl in lines[1:]:
-            emission.append(EmissionLine(
-                wavelength=wl,
-                weight=Parameter(value=ka2_ratio, min=0.0)))
         return cls(
             source=Source(
                 lines=emission,
@@ -2972,17 +3009,7 @@ class Instrument(_InheritsDeclaredDefaults):
         still a tilted one — and the result's ``absorption`` record reports
         ``mu_r = 0`` so that choice is visible rather than implied.
         """
-        try:
-            lines = _RADIATIONS[radiation]
-        except KeyError:
-            raise ValueError(
-                f"unknown radiation {radiation!r}; available: {sorted(_RADIATIONS)}"
-            ) from None
-        emission = [EmissionLine(wavelength=lines[0],
-                                 weight=Parameter(value=1.0, min=0.0))]
-        for wl in lines[1:]:
-            emission.append(EmissionLine(
-                wavelength=wl, weight=Parameter(value=ka2_ratio, min=0.0)))
+        emission = _anode_lines(radiation, ka2_ratio)
         return cls(
             source=Source(lines=emission,
                           polarization=Parameter(value=0.5, min=0.0, max=1.0)),
@@ -3043,3 +3070,37 @@ _RADIATIONS: dict[str, tuple[float, ...]] = {
     **_KA_DOUBLETS,
     **{f"{name}1": (lines[0],) for name, lines in _KA_DOUBLETS.items()},
 }
+
+
+def _anode_lines(radiation: str, ka2_ratio: float) -> list[EmissionLine]:
+    """An anode's emission lines, with every wavelength **fixed**.
+
+    A tube's Kα wavelength is a property of the element, so naming the anode
+    states it, and the fix is the caller's own statement carried on the model
+    (``vary=False``, WP-2358 R3, ruled 2026-12-23).  A calibration that lists λ
+    is stopped there and at no typed wavelength.  Freed on NIST's SRM 660c scan
+    with its cell held, λ moved 12 ppm and absorbed goniometer error.  The
+    three constructors that take an anode's name all build their lines here.
+    """
+    try:
+        lines = _RADIATIONS[radiation]
+    except KeyError:
+        raise ValueError(
+            f"unknown radiation {radiation!r}; available: {sorted(_RADIATIONS)}"
+        ) from None
+    return [EmissionLine(wavelength=Parameter(value=wl, min=_WAVELENGTH_MIN_A,
+                                              unit="A", vary=False),
+                         weight=Parameter(value=1.0 if i == 0 else ka2_ratio,
+                                          min=0.0))
+            for i, wl in enumerate(lines)]
+
+
+def _is_a_tubes(source) -> bool:
+    """Do ``source``'s lines equal one anode's tabulated lines exactly?
+
+    True of every source an anode's name built, one stored before the name
+    fixed its wavelengths included (WP-2358).  A λ a fit has moved, or one typed
+    to fewer digits, is not a table's.
+    """
+    return source.kind == Source.model_fields["kind"].default and tuple(
+        line.wavelength.value for line in source.lines) in _RADIATIONS.values()

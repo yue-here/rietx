@@ -86,6 +86,7 @@ from ..report.schemas import SEPARABILITY_MIN_SS_RATIO
 from ..schemas.indexing import (
     MAX_RELATIVE_SIGMA_Q,
     METRIC_DOF,
+    MIN_LINES_CUBIC,
     MIN_LINES_PER_DOF,
     PAIR_NULL_REPLICATES,
     PAIR_REFUTE_K_FRACTION,
@@ -375,6 +376,31 @@ def screen_shift_from_pairs(two_theta: np.ndarray,
         prediction_spread_deg=spread, source="reflection_pairs", pairs=screen)
 
 
+def positions_coarse(report: DataQualityReport) -> bool:
+    """Is a *measured* position precision above :data:`MAX_RELATIVE_SIGMA_Q`?
+
+    The one test behind the ``position_precision_low`` caveat and
+    ``PEAK_POSITION_PRECISION``.  A list of positions has no measured σ, so it
+    never answers yes (:func:`assess_peak_list`).
+    """
+    return bool(report.source == "fitted"
+                and report.relative_sigma_q_median > MAX_RELATIVE_SIGMA_Q)
+
+
+def all_lines_must_fit(report: DataQualityReport) -> bool:
+    """Is this list searched only because :data:`MIN_LINES_CUBIC` lines carry
+    a cubic search (Mike, #1059 answer 4)?  Then the search is cubic alone and
+    a cell may leave no line unindexed."""
+    return bool(report.supports_indexing and report.n_usable
+                < MIN_LINES_PER_DOF * min(METRIC_DOF.values()))
+
+
+def _too_few_lines(n: int) -> str:
+    return (f"The list has {n} usable line{'' if n == 1 else 's'}, fewer than "
+            f"the {MIN_LINES_CUBIC} that a search in cubic, the system with one "
+            "free cell parameter, needs.")
+
+
 def assess_peak_list(peaks: PeakList, *,
                      reference_two_theta: np.ndarray | None = None,
                      sigma_sys_deg: float | None = None,
@@ -393,29 +419,33 @@ def assess_peak_list(peaks: PeakList, *,
     and is recorded as such — an *assumed* precision must never be quoted as a
     measured one, the same rule ``PeakList.from_positions`` follows.
     ``instrument`` is the one the list was picked with; it changes no verdict,
-    and an abstention's suggestion names what it still leaves at default
-    (:func:`~rietx.indexing.diagnostics.undeclared_instrument`) first.
+    and where the positions are coarse, the suggestion names what it still
+    leaves at default (:func:`~rietx.indexing.diagnostics.undeclared_instrument`)
+    first.
 
-    **The σ(Q)/Q abstention runs only on a list whose σ was measured**, and that
+    **Coarse positions cap, and never refuse** (Mike, #1059 answer 4): the list
+    is searched, ``PEAK_POSITION_PRECISION`` names the number, and every
+    candidate carries ``position_precision_low``.  Until then a median σ(Q)/Q
+    above ``MAX_RELATIVE_SIGMA_Q`` stopped the search.
+
+    **That test runs only on a list whose σ was measured**
+    (:func:`positions_coarse`), and that
     qualifier is load-bearing rather than defensive.  ``MAX_RELATIVE_SIGMA_Q`` is
     a statement about the *data*: these lines are too imprecise to tell nearby
     cells apart.  On a ``source="positions"`` list there is no measurement to make
     that statement from — every σ is :data:`PEAK_ASSUMED_ESD_DEG`, chosen here —
-    so refusing on it would be quoting an assumed precision as a measured one,
+    so grading on it would be quoting an assumed precision as a measured one,
     which is the very thing this module exists to prevent, inverted.
 
     It is not hypothetical.  All **ten** sets of the published bethanechol
     benchmark (Bergmann *et al.* 2004) arrive as bare positions and all ten failed
     this test: median σ(Q)/Q reads 4.4e-3 on the synchrotron set, four times the
     bar, because at 4.9° 2θ a 0.02° assumed σ is 0.8 % of the angle.  That set has
-    a published M(20) of **197**.  The package would have abstained on the whole
-    benchmark every indexing program in the field is graded against, on the
-    strength of a number nobody measured.  ``relative_sigma_q_median`` is still
+    a published M(20) of **197**.  ``relative_sigma_q_median`` is still
     reported, so the caller sees the figure — it simply does not get a vote.
-    ``PEAK_SIGMA_ASSUMED`` names the assumed σ only where a caller runs
-    :func:`~rietx.indexing.diagnostics.peak_diagnostics` on the list, as the
-    GUI's peak editor does.  Neither this function, ``PeakList.from_positions``
-    nor ``index_pattern`` emits it.
+    ``PEAK_SIGMA_ASSUMED`` names the assumed σ.  ``index_pattern`` and
+    :func:`~rietx.indexing.diagnostics.peak_diagnostics` emit it; neither this
+    function nor ``PeakList.from_positions`` does.
     """
     from .diagnostics import quality_diagnostics
 
@@ -431,8 +461,7 @@ def assess_peak_list(peaks: PeakList, *,
             sigma_two_theta_worst=float("nan"),
             relative_sigma_q_median=float("nan"), sigma_over_spacing=float("nan"),
             supports_indexing=False,
-            abstained_reason=(f"The list has {len(usable)} usable line(s), "
-                              "fewer than the two a lattice needs."))
+            abstained_reason=_too_few_lines(len(usable)))
         return report.model_copy(update={
             "diagnostics": quality_diagnostics(report, peaks, instrument)})
 
@@ -443,6 +472,8 @@ def assess_peak_list(peaks: PeakList, *,
     n = len(usable)
     per_dof = {sys: n / dof for sys, dof in METRIC_DOF.items()}
     supported = sorted(s for s, v in per_dof.items() if v >= MIN_LINES_PER_DOF)
+    if not supported and n >= MIN_LINES_CUBIC:
+        supported = ["cubic"]           # and every line must fit: all_lines_must_fit
 
     n_env = min(envelope_n, n)
     d_n = float(np.min(np.sort(q)[:n_env] ** -0.5))
@@ -480,13 +511,7 @@ def assess_peak_list(peaks: PeakList, *,
     # refused for a whole milestone by exactly this conflation.
     reason = None
     if not supported:
-        reason = (f"The list has {n} usable lines, fewer than "
-                  f"{MIN_LINES_PER_DOF:g} per metric degree of freedom in "
-                  "every crystal system.")
-    elif rel_sigma > MAX_RELATIVE_SIGMA_Q and peaks.source == "fitted":
-        reason = (f"The median σ(Q)/Q is {rel_sigma:.2e}, above "
-                  f"{MAX_RELATIVE_SIGMA_Q:.0e}, so cells that differ by 0.1 % "
-                  "in a lattice parameter cannot be told apart.")
+        reason = _too_few_lines(n)
 
     report = DataQualityReport(
         n_usable=n, n_total=len(peaks.peaks),

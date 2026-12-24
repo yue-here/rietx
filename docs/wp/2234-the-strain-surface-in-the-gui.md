@@ -3,7 +3,7 @@
 Milestone: unscheduled · Status: ⬜
 Track: Render what the fit already knows
 Depends on: 1318 (the figure and `directional_sigma2`, PR #1620)
-Priority: P4 2026-11-21 — was P3 (a view over what the fit already knows): down a rung, since WP-1318's PR #1620 has not merged and where the GUI shows the surface is a visual question nobody has taken
+Priority: P4 2026-12-23 — P3 as a view over what the fit already knows, down a rung since where the GUI shows the surface is a visual question nobody has taken; WP-1318 closed, so its figure no longer holds this back
 
 ## Goal
 
@@ -37,8 +37,8 @@ visual design question for the maintainer (designs come from the GUI workshop):
 
 **Tier.** No rule is added. The view draws values the fit already holds.
 
-**Checked at `c1033a0e8`.** `directional_sigma2` and `plot_strain_surface` are not on `main`
-(PR #1620 is open and conflicting on 2026-11-21). No open WP owns a GUI strain view: the
+**Checked at `c1033a0e8`** (2026-11-21), and `directional_sigma2` and `plot_strain_surface`
+landed since, with WP-1318's close on 2026-12-23. No open WP owns a GUI strain view: the
 gui-overhaul milestone's rounds name none, and WP-1318 closes with #1620.
 
 ### Inherited

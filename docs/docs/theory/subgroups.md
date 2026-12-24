@@ -207,6 +207,9 @@ be a lattice translation of the group, so the new cell is a cell of the
 crystal; a supercell's extra translations become centrings, and the phase's
 scale is multiplied by (V/V′)² so that a pattern computed from it is unchanged.
 The tests hold $|F(h')|^2 = (\det P)^2\,|F(h)|^2$ reflection by reflection.
+Each coordinate, cell parameter and tensor component keeps its refine setting
+(`vary`). Where P mixes axes, the numbers it mixes share one: fixed if any of
+them was fixed, else refined if any was set to refine, else left to the plan.
 
 `standard_setting` applies the setting and cell rules of Parthé and Gelato's
 standardisation {cite}`parthe1984` (pp. 172–173). Rule 2 is ITA's standard
