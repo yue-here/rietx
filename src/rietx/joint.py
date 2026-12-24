@@ -173,6 +173,7 @@ from .refine import (
     _low_angle_residual,
     _max_iter_diagnostics,
     _merge_unresolved,
+    _moved_paths,
     _multiplicity_kept_diagnostics,
     _names_entries,
     _non_finite_diagnostic,
@@ -197,6 +198,7 @@ from .refine import (
     _refuse_flags,
     _refuse_part_of_a_rotation,
     _refuse_unreadable_rows,
+    _refuse_unstated_texture,
     _refuse_without_atoms,
     _refuse_without_phases,
     _released_stays_fixed,
@@ -207,6 +209,7 @@ from .refine import (
     _restore_user_holds,
     _restrained_scale_phases,
     _restraint_pairs_stale_diagnostics,
+    _restraints_not_applied_diagnostics,
     _rigid_body_unsupported,
     _roughness_intensity_decrease,
     _roughness_regime_diagnostics,
@@ -430,6 +433,10 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
                           "hump width per pattern, correlations, bounds and "
                           "ADPs for the joint solve"),
     # -- once: the shared structure ------------------------------------------
+    "_restraints_not_applied_diagnostics": (
+        (SPECIMEN,), "a declared row is the one structure's and the mode is the "
+                     "one fit's; a path counts as moved when any pattern's "
+                     "table moves it (WP-2005)"),
     "_symmetry_silence_diagnostics": (
         (SPECIMEN,), "a snapped site or an assumed setting is a fact about the "
                      "one structure, asked of it as declared, before any stage"),
@@ -2680,9 +2687,10 @@ class JointRefinement:
             raise NotImplementedError(
                 f"phase(s) {held} declare intensities='extracted', which a joint "
                 "fit does not honour yet. Fit each pattern with Refinement.fit.")
-        for s in self.mtable.structures:
+        for s, ins in zip(self.mtable.structures, self.mtable.instruments, strict=True):
             phase_modes(s, mode)          # a Pawley phase in a Le Bail fit raises
             _refuse_without_atoms(s, mode, "refine_joint()", beside=False)
+            _refuse_unstated_texture(s, ins, mode, "refine_joint()")
         data = list(data)
         n = self.n_patterns
         if len(data) != n:
@@ -3684,7 +3692,13 @@ class JointRefinement:
                          *_restraint_pairs_stale_diagnostics(
                              self.mtable.structures[0], stale_since),
                          *_body_contacts_unchecked_diagnostics(
-                             self.mtable.structures[0], stale_since)]
+                             self.mtable.structures[0], stale_since),
+                         *_restraints_not_applied_diagnostics(
+                             self.mtable.structures[0], mode,
+                             set().union(*(_moved_paths(t, (
+                                 p.removeprefix(f"pattern.{h}.")
+                                 for s in stage_results for p in s.freed))
+                                 for h, t in enumerate(self.mtable.tables))))]
         # an intensity model reads the screen alone (``_joint_answer_significance``
         # returns it unmeasured), so the result does not call it decided, the
         # single fit's rule (``StageResult.significance``)
@@ -4913,8 +4927,8 @@ def _joint_instrument_at_defaults(models, mtable) -> dict[str, float | str]:
     one bare, listed once, by the first pattern whose table holds it: a held
     shared row need not be in pattern 0's table (a Kα2 weight declared shared
     where pattern 0 has one line), and reading pattern 0 alone dropped it.
-    The geometry is no table entry, so no declaration can share it, and its
-    key is always scoped.  :meth:`RefinementResult.for_pattern` hands
+    The geometry and its radius are no table entries, so no declaration can
+    share them, and their keys are always scoped.  :meth:`RefinementResult.for_pattern` hands
     pattern ``h`` its own keys, unscoped.
     """
     out: dict[str, float | str] = {}

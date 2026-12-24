@@ -2774,7 +2774,8 @@ def _diagnostic_parts(diagnostics: list[Diagnostic], deliverable: str | None = N
 
 def _diagnostic_lines(diagnostics: list[Diagnostic], deliverable: str | None = None,
                       *, notebook: bool = False,
-                      levels: dict[str, str] | None = None) -> list[str]:
+                      levels: dict[str, str] | None = None,
+                      label: str = "diagnostics") -> list[str]:
     """Section 2a: the first stop condition, as :func:`diagnostic_view` prints it.
 
     Present even at zero (WP-1302's acceptance: the stop-condition lines are
@@ -2784,10 +2785,12 @@ def _diagnostic_lines(diagnostics: list[Diagnostic], deliverable: str | None = N
     explanation as ``means:``, under ``help:`` on a full row and under the one
     line on a short one (:mod:`rietx._display`), so a notebook still says what
     each row means while ``print`` stays one line a row (WP-2039, WP-2037).
+    ``label`` names whose findings these are, where another block holds more:
+    a series' own list says nothing of its patterns' (WP-2003).
     """
     from .._display import diagnostic_lines, short_lines, wrapped_note
     header, printed, rule = _diagnostic_parts(diagnostics, deliverable, levels)
-    lines = [header]
+    lines = [f"  {label}" + header.removeprefix("  diagnostics")]
     for row, short in printed:
         # a full row prints the level the view gave it, which the caller's
         # map can have moved off the one the package raised
@@ -3287,12 +3290,15 @@ class RefinementResult(Base):
 
     #: The instrument values this fit held at a value equal to a package
     #: default (WP-2015, the B9 ruling; named by the maintainer's ruling of
-    #: 2026-12-09): dot-path → the value.  Three can appear.
+    #: 2026-12-09): dot-path → the value.  Four can appear.
     #: ``instrument.geometry.kind`` when it is ``"unstated"``;
     #: ``instrument.polarization`` when held at 0.5 (the unpolarised beam
     #: every preset but the capillary one seeds) or at 0.99
-    #: (``DEBYE_SCHERRER_POLARIZATION``, APS 11-BM's); and each
-    #: ``instrument.source.lines.k.weight`` (k ≥ 1) held at ``KA2_RATIO``.
+    #: (``DEBYE_SCHERRER_POLARIZATION``, APS 11-BM's); each
+    #: ``instrument.source.lines.k.weight`` (k ≥ 1) held at ``KA2_RATIO``; and
+    #: ``instrument.geometry.goniometer_radius_mm`` at
+    #: ``BRAGG_BRENTANO_RADIUS_MM`` where the fit has a specimen displacement,
+    #: whose millimetres scale with the radius while the cell does not.
     #: Only the values are checked, not who supplied them: a caller who
     #: typed the same number is listed too.  A refined value is measured
     #: and never listed.  An empty dict is "no held value equals a

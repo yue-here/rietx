@@ -5618,6 +5618,26 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "in the stages that carry the restraint."
         ),
     ),
+    "RESTRAINTS_NOT_APPLIED": HelpEntry(
+        title="Declared restraints did not act in this mode",
+        description=(
+            "The structure declares restraints, and this fit left them out. A restraint "
+            "acts where the peak intensities are calculated from the structure. Le Bail and "
+            "Pawley refine the intensities instead and hold the atoms. No row left out here "
+            "names a parameter this fit moved. A Rietveld fit of the same structure applies "
+            "them."
+        ),
+    ),
+    "RESTRAINT_ON_REFINED_PATH_NOT_APPLIED": HelpEntry(
+        title="A restrained parameter was refined without its restraint",
+        description=(
+            "The structure declares a restraint on a parameter such as a cell length or a "
+            "width, and this fit refined that parameter with no restraint on it. Le Bail and "
+            "Pawley fits leave out every declared restraint. Do not quote the value as "
+            "restrained. Fit in Rietveld mode, with the phase's intensities calculated from its "
+            "structure, to apply the row, or hold the parameter at the value you know."
+        ),
+    ),
     "RESTRAINT_BODY_CONTACTS_UNCHECKED": HelpEntry(
         title="A torsion turned, and the body's own contacts are not checked",
         description=(
@@ -7437,8 +7457,9 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         description=(
             "The instrument values this fit held at a value equal to a package default, "
             "keyed by path: an unstated geometry, a polarisation held at 0.5 or 0.99, a "
-            "Kα2/Kα1 ratio held at 0.5. Only the value is checked, so a value you typed "
-            "that equals one of these is listed too. A refined value is measured and "
+            "Kα2/Kα1 ratio held at 0.5, and, where the fit has a specimen displacement, "
+            "the 217.5 mm goniometer radius its millimetres scale with. Only the value is "
+            "checked, so a value you typed that equals one of these is listed too. A refined value is measured and "
             "never listed. Empty when no held value equals a default; `None` for a "
             "result stored before the field. A joint fit lists every pattern's, a "
             "pattern's own keyed `pattern.<h>.` and a shared one bare, as in "

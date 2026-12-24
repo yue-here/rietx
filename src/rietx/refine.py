@@ -117,6 +117,7 @@ from .model.origin import (
     compile_origin,
 )
 from .model.peak_equations import WIDTH_TARGETS
+from .model.preferred_orientation import refuse_unstated_texture
 from .model.profiles.caglioti import (
     _MIN_GAMMA_G2,
     gaussian_fwhm,
@@ -210,6 +211,7 @@ from .schemas.history import (
     ReflectionState,
 )
 from .schemas.instrument import (
+    BRAGG_BRENTANO_RADIUS_MM,
     CAPILLARY_OFFSETS,
     DEBYE_SCHERRER_POLARIZATION,
     KA2_RATIO,
@@ -3624,6 +3626,21 @@ def _refuse_without_atoms(structure: Structure, mode: Mode, verb: str, *,
         + ("set its intensities='pawley' to refine them beside the other phases"
            if beside else
            "pass mode='pawley', which refines the intensities"))
+
+
+def _refuse_unstated_texture(structure: Structure, instrument: Instrument,
+                             mode: Mode, verb: str) -> None:
+    """Refuse ``verb`` where a texture it would draw has no specimen geometry.
+
+    ``compile_model`` refuses the same thing, and inside a fit that is after
+    the first stage has begun (WP-2369).  A Le Bail or Pawley phase draws no
+    texture, so its block is not asked about.
+    """
+    for ip, (phase, pm) in enumerate(zip(
+            structure.phases, phase_modes(structure, mode), strict=True)):
+        if phase.texture is not None and pm not in ("lebail", "pawley"):
+            refuse_unstated_texture(instrument.geometry.kind,
+                                    f"phases.{ip}.texture", verb)
 
 
 def _draw_without_atoms(model: CompiledModel, structure: Structure) -> None:
@@ -8860,6 +8877,7 @@ class Refinement:
         # positions a cell gives
         if not self._evaluating:
             _refuse_without_atoms(self.structure, mode, "fit()")
+            _refuse_unstated_texture(self.structure, self.instrument, mode, "fit()")
         self._retry_specimen_absorption()
         plan = (self._plan_from_flags(mode) if plan is None
                 else resolve_plan(plan, mode, self.instrument.geometry.kind))
@@ -10283,6 +10301,8 @@ class Refinement:
             check_mode(mode)
         _refuse_without_phases(self.structure, "run_stage")
         _refuse_without_atoms(self.structure, mode or self._mode, "run_stage()")
+        _refuse_unstated_texture(self.structure, self.instrument,
+                                 mode or self._mode, "run_stage()")
         self._retry_specimen_absorption()
         phase_support_sigma = check_phase_support_sigma(phase_support_sigma)
         shift_over_esd_tol = check_shift_over_esd_tol(shift_over_esd_tol)
@@ -13353,6 +13373,24 @@ def _stage_list(names: list[str]) -> str:
             f"stages {', '.join(repr(s) for s in names)}")
 
 
+def require_refinement(value: object, call: str, argument: str = "") -> None:
+    """Refuse, before any work, a ``value`` that is not a :class:`Refinement`.
+
+    The functions that take a fitted refinement read its working table or run
+    more fits on it, and a :class:`~rietx.schemas.results.RefinementResult`
+    holds neither.  Handing one over is the likeliest mistake, since ``fit``
+    returns it (WP-2004).  ``argument`` names the parameter where the call
+    takes more than one refinement.
+    """
+    if isinstance(value, Refinement):
+        return
+    where = f" for {argument}" if argument else ""
+    raise TypeError(
+        f"{call} got {type(value).__name__}{where}: pass the Refinement that ran "
+        "the fit (ref, not the result ref.fit() returned); a joint or a "
+        "sequential refinement is not taken here")
+
+
 def _path_hint(path: str, known, instrument=None) -> str:
     """The spelling a caller most likely meant by an unknown ``path``, or ``""``.
 
@@ -14290,11 +14328,24 @@ def _instrument_at_defaults(model: CompiledModel,
     is :attr:`~rietx.params.vector.ParameterTable.moving_paths`, not
     ``free_paths``: a Kα2 weight tied to a free variable is no column of θ yet
     moves with it, so it is measured too.
+
+    The goniometer radius is a setting and no entry.  Only the specimen
+    displacement reads it, as s/R, so it is listed where the fit refined a
+    displacement or held one off zero (WP-2369): there the reported
+    millimetres are 217.5 mm's.  A polarisation is listed in every intensity
+    mode.  A Le Bail or Pawley curve does not rest on it, and an hkl phase
+    taken from a Pawley fit does (:meth:`Refinement.extracted_phase`).
     """
     out: dict[str, float | str] = {}
     if model.geometry_kind == "unstated":
         out["instrument.geometry.kind"] = "unstated"
     moving = set(table.moving_paths)
+    displacement = "instrument.geometry.sample_displacement"
+    if (model.geometry_kind == "bragg_brentano"
+            and model.radius_mm == BRAGG_BRENTANO_RADIUS_MM
+            and (displacement in moving
+                 or any(e.path == displacement and e.value for e in table.entries))):
+        out["instrument.geometry.goniometer_radius_mm"] = BRAGG_BRENTANO_RADIUS_MM
     for e in table.entries:
         if e.locked or e.path in moving:
             continue
@@ -15143,7 +15194,77 @@ def _answer_diagnostics(model: CompiledModel, table: ParameterTable,
     if model.mode == "rietveld":
         out += _restraint_pairs_stale_diagnostics(structure, since)
         out += _body_contacts_unchecked_diagnostics(structure, since)
+    out += _restraints_not_applied_diagnostics(
+        structure, model.mode, _moved_paths(table, (p for s in stages for p in s.freed)))
     return out
+
+
+def _moved_paths(table: ParameterTable, freed: Iterable[str]) -> set[str]:
+    """Every path a run could move, its ties and variables' too: what is free
+    now, and what a stage ``freed`` and a later one fixed again."""
+    reach = table.entry_reach()
+    return set(table.moving_paths).union(*(reach.get(p, [p]) for p in freed))
+
+
+def _restraints_not_applied_diagnostics(structure: Structure, mode: Mode,
+                                        moved: Collection[str]) -> list[Diagnostic]:
+    """``RESTRAINTS_NOT_APPLIED`` or ``RESTRAINT_ON_REFINED_PATH_NOT_APPLIED``:
+    declared rows this fit never built (WP-2005).
+
+    ``compile_model`` builds a phase's rows where that phase is fitted from its
+    structure, and ``Structure.restraints`` where the whole fit is: a Le Bail or
+    Pawley phase computes no intensity its atoms could be held by.  One
+    diagnostic covers every row left out, since the cause is one, and its code
+    says which response it asks for.  ``RESTRAINTS_NOT_APPLIED`` is ``info``:
+    no dropped row names a parameter the fit moved, so the row would have held
+    a constant.  ``RESTRAINT_ON_REFINED_PATH_NOT_APPLIED`` is a ``warning``: one
+    does (a cell edge, a width), so the answer is not the restrained one the
+    caller declared.  A bond or an angle names atoms only, and the coordinates are
+    fixed here, so a moving cell makes no warning of it.  A row of weight 0
+    holds nothing in any mode and is left out.
+    """
+    dropped: list[tuple[str, int]] = []
+    unheld: dict[str, list[str]] = {}
+    lists = [(f"phases.{ip}.restraints", phase.restraints) for ip, (phase, pm)
+             in enumerate(zip(structure.phases, phase_modes(structure, mode), strict=True))
+             if pm in ("lebail", "pawley")]
+    if mode != "rietveld":
+        lists.append(("restraints", structure.restraints))
+    for path, rows in lists:
+        on = [(k, r) for k, r in enumerate(rows) if r.weight > 0.0]
+        if on:
+            dropped.append((path, len(on)))
+        for k, r in on:
+            names = ([r.path] if isinstance(r, ValueRestraint) else
+                     [p for p, _ in r.terms] if isinstance(r, LinearRestraint) else
+                     list(r._name_paths().values())
+                     if isinstance(r, ExpressionRestraint) else [])
+            hit = sorted(set(names) & set(moved))
+            if hit:
+                unheld[f"{path}.{k}"] = hit
+    if not dropped:
+        return []
+    total = sum(n for _, n in dropped)
+    rows = "row" if total == 1 else "rows"
+    said = ", ".join(f"{path} ({n})" for path, n in dropped)
+    message = (f"{total} declared restraint {rows} did not act on this fit: {said}. A "
+               "restraint acts only where the intensities are calculated from the "
+               "structure, and Le Bail and Pawley refine them instead.")
+    if not unheld:
+        return [Diagnostic(
+            level="info", code="RESTRAINTS_NOT_APPLIED",
+            where=[path for path, _ in dropped], value=float(total), message=message)]
+    paths = sorted({p for hit in unheld.values() for p in hit})
+    return [Diagnostic(
+        level="warning", code="RESTRAINT_ON_REFINED_PATH_NOT_APPLIED",
+        where=[*unheld, *paths], value=float(total),
+        message=(message + " " + "; ".join(
+            f"{row} names {', '.join(hit)}" for row, hit in unheld.items())
+            + ", which this fit refined without it."),
+        suggestion=("Fit with every phase's intensities calculated from its structure "
+                    "(mode='rietveld', Phase.intensities='structure') to apply the rows, "
+                    "or hold the named parameters at the values you know "
+                    "(Refinement.hold)."))]
 
 
 #: A Le Bail pass that lowers Rwp by no more than this fraction, or raises it by
@@ -18034,23 +18155,26 @@ def _linear_stale_diagnostics(structure: Structure, values: dict) -> list[Diagno
     Nothing is changed; the finding says so, once per row, naming each
     occupancy with its declared and current value.
     """
+    from ._display import moved
+
     out: list[Diagnostic] = []
     for k, r in enumerate(structure.restraints):
         if not (isinstance(r, LinearRestraint) and r.weight > 0.0):
             continue
-        moved = sorted(p for p, v in r.occupancies.items()
+        stale = sorted(p for p, v in r.occupancies.items()
                        if p in values and not math.isclose(
                            float(values[p]), v, rel_tol=1e-12, abs_tol=1e-12))
-        if not moved:
+        if not stale:
             continue
         name = f"restraints.{k}" + (f" ({r.label})" if r.label else "")
         out.append(Diagnostic(
             level="warning", code="LINEAR_RESTRAINT_STALE",
-            where=[f"restraints.{k}", *moved],
+            where=[f"restraints.{k}", *stale],
             message=(f"The linear restraint {name} has coefficients computed from "
                      f"occupancies that have since moved ("
-                     + ", ".join(f"{p} {r.occupancies[p]:.4g} -> {float(values[p]):.4g}"
-                                 for p in moved)
+                     + ", ".join(
+                         "{} {} -> {}".format(p, *moved(r.occupancies[p], float(values[p])))
+                         for p in stale)
                      + "), so the fit was held to a row for the occupancies it was "
                        "declared at."),
             suggestion=("Rebuild the row with elemental_ratio_restraint from the "
@@ -18077,6 +18201,7 @@ def _body_contacts_unchecked_diagnostics(structure: Structure,
     an anti-bump row is never searched, and a torsion that did not move
     cannot have folded anything the caller did not start from.
     """
+    from ._display import moved
     from .model.restraints import body_own_rows
     from .params.bodies import wrap_degrees
 
@@ -18091,10 +18216,12 @@ def _body_contacts_unchecked_diagnostics(structure: Structure,
         turned_in: dict[str, list] = {}
         for body in phase.rigid_bodies:
             was = before.get(body.name, {})
-            moved = [(t.name, was[t.name], t.angle) for t in body.torsions
-                     if t.name in was and wrap_degrees(t.angle) != was[t.name]]
-            if moved:
-                turned_in[body.name] = moved
+            turns = [(t.name, was[t.name], t.angle) for t in body.torsions
+                     if t.name in was and not math.isclose(
+                         wrap_degrees(t.angle), was[t.name],
+                         rel_tol=1e-12, abs_tol=1e-12)]
+            if turns:
+                turned_in[body.name] = turns
         # the row count reads every row's image, so it runs only where a
         # torsion turned
         if not turned_in:
@@ -18103,8 +18230,9 @@ def _body_contacts_unchecked_diagnostics(structure: Structure,
             if name not in turned_in:
                 continue
             body = next(b for b in phase.rigid_bodies if b.name == name)
-            moved = turned_in[name]
-            turned = ", ".join(f"{t} {a:.1f}° → {b:.1f}°" for t, a, b in moved)
+            turns = turned_in[name]
+            turned = ", ".join("{} {}° → {}°".format(t, *moved(a, b, ".1f"))
+                               for t, a, b in turns)
             held = ("the anti-bump list has no row between two atoms of the "
                     "body's own molecule" if rows == 0 else
                     f"the anti-bump list holds {rows} row(s) inside the body's "
@@ -18113,9 +18241,9 @@ def _body_contacts_unchecked_diagnostics(structure: Structure,
             out.append(Diagnostic(
                 level="warning", code="RESTRAINT_BODY_CONTACTS_UNCHECKED",
                 where=[f"{phase.name} {label}" for label in body.atoms],
-                value=float(len(moved)),
+                value=float(len(turns)),
                 message=(f"phase {phase.name!r}, rigid body {name!r}: "
-                         f"{len(moved)} torsion(s) turned during the run "
+                         f"{len(turns)} torsion(s) turned during the run "
                          f"({turned}), and {held}, so contacts inside the "
                          "molecule are not checked."),
                 suggestion=("read the distances between the body's own atoms "

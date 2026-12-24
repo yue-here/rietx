@@ -578,12 +578,42 @@ def test_the_summary_names_the_largest_counts_and_the_field():
     assert "series.code_counts" not in series.summary()
     series.code_counts = _code_counts(series)
     line = [ln for ln in series.summary().splitlines() if "code_counts" in ln]
-    assert line == ["    most frequent per-pattern codes: BOUND_HIT on "
+    assert line == ["    per-pattern codes, worst level first: BOUND_HIT on "
                     "phases.3.cell.c 42 of 68 (series.code_counts)"]
     # a stored series without the key reads None, "not recorded"
     old = series.model_dump(mode="json")
     del old["code_counts"]
     assert SeriesResult.model_validate(old).code_counts is None
+
+
+def test_a_warning_in_one_pattern_is_not_hidden_behind_info_in_every_one():
+    """A trial's four-pattern series hit a cell bound in the last pattern, where
+    Rwp trebled.  The line sorted by count printed three codes of 4 of 4 and an
+    ellipsis, under ``diagnostics: none`` (WP-2003)."""
+    from rietx.schemas.results import Diagnostic
+    from rietx.schemas.sequential import SeriesEntry, SeriesResult
+    from rietx.sequential import _code_counts
+
+    everywhere = [Diagnostic(level="info", code=code, message="m")
+                  for code in ("CAPILLARY_OFFSET_UNAVAILABLE", "DISPERSION_NEGLECTED",
+                               "SITE_SPLIT")]
+    series = SeriesResult(entries=[
+        SeriesEntry(index=i, label=f"p{i}", diagnostics=[
+            *everywhere,
+            *([Diagnostic(level="warning", code="BOUND_HIT",
+                          where=["phases.0.cell.a"], message="m")] if i == 3 else [])])
+        for i in range(4)])
+    before = series.summary().splitlines()
+    assert before[1] == "  series diagnostics: none"      # nothing counted, nothing to point at
+    series.code_counts = _code_counts(series)
+    # the field keeps the order it was ruled to have, largest count first
+    assert [c.count for c in series.code_counts] == [4, 4, 4, 1]
+    lines = series.summary().splitlines()
+    assert lines[1] == "  series diagnostics: none; each pattern's own are counted below"
+    [line] = [ln for ln in lines if "code_counts" in ln]
+    assert line == ("    per-pattern codes, worst level first: BOUND_HIT on "
+                    "phases.0.cell.a 1 of 4, CAPILLARY_OFFSET_UNAVAILABLE 4 of 4, "
+                    "DISPERSION_NEGLECTED 4 of 4, … (series.code_counts)")
 
 
 # ----------------------------------------------------------------------

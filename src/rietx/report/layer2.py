@@ -320,9 +320,13 @@ def compare_freed(restricted, full) -> FreedComparison:
     that ``full`` neither frees nor held, nothing added, or a free count that
     moved by other than the free paths (a Pawley intensity block whose
     reflection list changed).  Raises :class:`RuntimeError` for a refinement
-    with no fit on hand, a step drawn from its history included (WP-1990).
+    with no fit on hand, a step drawn from its history included (WP-1990),
+    and :class:`TypeError` for a result.
     """
+    from ..refine import require_refinement
+
     for name, ref in (("restricted", restricted), ("full", full)):
+        require_refinement(ref, "compare_freed", name)
         if ref.result_ is None:
             raise RuntimeError(f"run a fit on the {name} refinement before comparing")
         if ref.result_.stages is None:
@@ -811,7 +815,8 @@ def suggest_actions(attributions: list[RegionAttribution],
                     wavelength: float | None = None,
                     axial_off: bool = False,
                     capillary_offsets_held: bool = False,
-                    widths_at_floor: Collection[str] = ()
+                    widths_at_floor: Collection[str] = (),
+                    fixed_by_mode: Collection[str] = ()
                     ) -> list[SuggestedAction]:
     """Build the typed action list from Layers 0-1.
 
@@ -845,6 +850,11 @@ def suggest_actions(attributions: list[RegionAttribution],
     action is not emitted: ``axial_off``'s rule for a parameter at its zero.
     The coefficient stays on the trend, and ``refine_profile_widths`` still
     reads it from the instrument's side (WP-2004).
+
+    ``fixed_by_mode`` names which of ``"scale"`` and ``"biso"`` the intensity
+    mode fixes in every phase, as Le Bail and Pawley fix both.  Freeing one
+    moves nothing, so its action is not emitted and no alternative names it.
+    The intensity trend stays on the report (WP-2004).
     """
     actions: list[SuggestedAction] = []
     by_obs = {t.observable: t for t in trends}
@@ -883,8 +893,9 @@ def suggest_actions(attributions: list[RegionAttribution],
             c = quality * importance
             return round(float(c if name == best else 0.5 * c), 3)
 
+        fixed = {f"refine_{name}" for name in fixed_by_mode}
         adp = _significant(intensity.templates, "sin2_over_lambda2")
-        if adp is not None:
+        if adp is not None and "refine_biso" not in fixed:
             actions.append(SuggestedAction(
                 kind="refine_biso", confidence=_conf("sin2_over_lambda2"),
                 rationale=(f"relative intensity error trends with sin²θ/λ² "
@@ -892,16 +903,17 @@ def suggest_actions(attributions: list[RegionAttribution],
                            f"{intensity.misfit_share:.0%} of χ²) — the atomic "
                            "displacement-parameter signature"),
                 parameter_paths=["phases.*.atoms.*.biso"],
-                alternatives=["increase_background_flexibility", "refine_scale"]))
+                alternatives=[k for k in ("increase_background_flexibility",
+                                          "refine_scale") if k not in fixed]))
         const = _significant(intensity.templates, "constant")
-        if const is not None:
+        if const is not None and "refine_scale" not in fixed:
             actions.append(SuggestedAction(
                 kind="refine_scale", confidence=_conf("constant"),
                 rationale=(f"intensities are uniformly {const[0]:+.1%} off across "
                            f"the pattern ({intensity.misfit_share:.0%} of χ²) — "
                            "an angle-independent scale error"),
                 parameter_paths=["phases.*.scale"],
-                alternatives=["refine_biso"]))
+                alternatives=[k for k in ("refine_biso",) if k not in fixed]))
 
     # asymmetry: a significant coefficient in the low-angle regions
     low = [a for a in attributions if a.gates_passed and a.mean_two_theta < 40.0]
@@ -1017,8 +1029,10 @@ def predict_then_verify(refinement, data, action: SuggestedAction, *,
     flip that rule, ``accepted`` is ``None`` and ``reason`` names the fit
     (:func:`_judged`, WP-2220).
     """
+    from ..refine import require_refinement
     from .apply import tie_axial_ratios_for
 
+    require_refinement(refinement, "predict_then_verify")
     if refinement.result_ is None:
         raise RuntimeError("run a fit before verifying an action")
     before = refinement.result_.statistics.chi2
@@ -1166,7 +1180,9 @@ def compare_rivals(refinement, data, finding: "ExchangeFinding | tuple[str, str]
     The answer carries no verdict (:class:`RivalComparison`).
     """
     from ..optimize.identifiability import NULL_IDENTITY
+    from ..refine import require_refinement
 
+    require_refinement(refinement, "compare_rivals")
     if refinement.result_ is None:
         raise RuntimeError("run a fit before comparing rivals")
     pair = _rival_pair(finding)

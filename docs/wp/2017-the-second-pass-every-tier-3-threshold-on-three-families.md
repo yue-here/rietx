@@ -926,7 +926,7 @@ A second reviewer, who had not seen the first round, tried to break the far-from
 - *Corrected text:* the docstring's range for a partial capture (0.2 to 25 % of the true scale, from `group_k_summary.md`), and the release note's cost of a blank frame (two extra fits by default).
 - *`SOLVE_TOP_K`:* Michael reworded the grounds and re-dated them. The count also cuts the k's a solve may try after a refusal, so "and not the pick" claimed too much.
 - *FAP's Pawley cell,* left untraced below: PR #1405 moved it. On Bragg-Brentano data the default plan frees the specimen displacement in place of the zero.
-- *Measured again:* groups E, G, I, J, L, M, N, P and R, and part of O, which the entry below lists as not run again. No conclusion changes. `2017-batch/remeasured_20261223.md` lists every number a row quotes that reads differently today. The rows still quote November. Three of its lines matter beyond a digit:
+- *Measured again:* groups E, G, I, J, L, M, N, P and R, and part of O, which the entry below lists as not run again. No conclusion changes. `2017-batch/remeasured_20261223.md` lists every number a row quotes that reads differently today. The rows quoted November until 2026-12-24, when their evidence took the new numbers; no tier, value, grounds or approval date moved, so grounds that cite a margin still cite November's. Three of its lines matter beyond a digit:
   - `STAGE_WINDOWS_STALE`: the runaway chain its row cites no longer runs away on `main`.
   - 11-BM NAC from a cell 3 % too large ends at Rwp 0.802 with no far-from-data error. The old bar would have flagged it.
   - `SOLVE_K_TRIALS`: on Ba₂FeSbSe₅ the runner-up k scores ΔBIC 122.9 against the winner's 147.9 (47.9 against 143.9 in November). The pick is the same. Not traced.

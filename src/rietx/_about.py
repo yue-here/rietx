@@ -117,8 +117,9 @@ PROJECTS_DIR_NAME = "rietx-projects"
 #: wheel gives (``model/compiled.py``).
 COMPILED_ENV = "RIETX_COMPILED"
 #: Worker threads the compiled kernels split their rows across; unset means
-#: ``min(8, cpu_count)``.  Set it to ``1`` where the parallelism is already one
-#: rank up — a suite under ``xdist``, a series fanned out over processes.
+#: ``min(8, cpu_count)``.  Leave it unset for fits fanned out over processes: 1
+#: ran them 1.5-2.8x slower (WP-1464).  A test suite under ``xdist`` sets it to
+#: 1, so a wall-clock guard does not track the worker count.
 COMPILED_THREADS_ENV = "RIETX_COMPILED_THREADS"
 
 #: Switches automatic run recording off (``0``/``off``/``no``/``false``), so a

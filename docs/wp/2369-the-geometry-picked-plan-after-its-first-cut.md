@@ -1,6 +1,6 @@
 # WP-2369 — The geometry-picked plan after its first cut: joint fits, importers and the open questions
 
-Milestone: generality · Status: 🔄 2026-12-22 — a joint fit records `instrument_at_defaults` per pattern (PR #2258), and a value moved through a tie is no longer listed there (PR #2267); the three-ruling brief, the joint geometry addition and items 3-10 left
+Milestone: generality · Status: 🔄 2026-12-22 — a joint fit records `instrument_at_defaults` per pattern (PR #2258), and a value moved through a tie is no longer listed there (PR #2267); 2026-12-24 — items 3, 9 and 10 closed; the three-ruling brief, the joint geometry addition and items 4, 5, 7 and K = 0.99 left
 Track: The audits
 Depends on: —
 Priority: P2 2026-12-13 — the leftovers of a P2 WP (2015): a joint fit of Bragg-Brentano histograms on the default plan still holds the specimen displacement and nothing says so, on a path few fits run; three items wait on a ruling
@@ -69,7 +69,8 @@ WP-2015's `### Inherited`, which the close consumed. None was ruled here.
     `lab_bragg_brentano` and `lab_calibrate` free `axial_sl`, neither frees `axial_hl`.
   - **Issue #1409 items 3, 4, 5, 7, 9 and 10, open on the tree.** Not named by the triage
     that ordered this close; carried so the close loses none. Item 3: the preset goniometer
-    radius (`BRAGG_BRENTANO_RADIUS_MM`, 217.5 mm) rescales a reported displacement by
+    radius (*done 2026-12-24, with items 9 and 10; the handover log has each*;
+    `BRAGG_BRENTANO_RADIUS_MM`, 217.5 mm) rescales a reported displacement by
     R/217.5 on any other goniometer and is not in `instrument_at_defaults` (the function
     lists the geometry, polarisation and Kα2 ratio only, read at `a38968482`). Item 4: a
     calibrated profile is still freed by `mccusker_default`; WP-2365 (closed) made the
@@ -106,8 +107,9 @@ WP-2015's `### Inherited`, which the close consumed. None was ruled here.
       `for_pattern` unscoping them (PR #2258).
 - [ ] Joint fits: the per-histogram geometry addition (item 1). WP-2103, which edited the
       same call sites, closed 2026-12-23, so this WP owns the design.
-- [ ] Items 3, 4, 5, 7, 9 and 10 and the K = 0.99 case: each built, ruled, or recorded as
-      declined with its reason.
+- [x] Items 3, 9 and 10 (2026-12-24, the handover log has each).
+- [ ] Items 4, 5 and 7 and the K = 0.99 case: each built, ruled, or recorded as declined with
+      its reason.
 - [ ] Tests + obs/calc/diff PNGs to `tests/output/`.
 - [ ] Skill: the row an agent driving rietx needs from whatever lands, or "none" and why.
 
@@ -127,6 +129,24 @@ WP-2015's `### Inherited`, which the close consumed. None was ruled here.
 - McCusker, L. B. et al. (1999). J. Appl. Cryst. 32, 36-50, § 5 and p. 41.
 
 ## Handover log
+
+- **2026-12-24** — Items 3, 9 and 10 of issue #1409 are closed (ghostshift runner, branch
+  `messages-1224`). Each choice was settled by Claude with a blind check.
+  - *Item 3, built.* `instrument_at_defaults` lists `instrument.geometry.goniometer_radius_mm` at
+    217.5 on Bragg-Brentano where the fit refined a specimen displacement or held one off zero.
+    Measured on a synthetic LaB6 fit at 150 mm: the displacement reads 150/217.5 of its value, and
+    the cell and Rwp are the same. With no displacement nothing rests on the radius, so it is not listed.
+  - *Item 9, declined.* A held polarisation stays listed in Le Bail and Pawley. The field is
+    defined by value, and it prints nowhere. A Pawley fit's K does reach something the caller takes
+    away: `Refinement.extracted_phase` divides the intensities by a factor holding it. Dropping it
+    would also narrow the ruled record ("the geometry, the polarisation and the Kα2/Kα1 ratio",
+    2026-10-19), which needs the maintainer. Measured: K 0.5 to 0.8 leaves Rwp, cell and
+    displacement bit-identical in both modes.
+  - *Item 10, built.* `fit`, `run_stage`, `refine_sequential` and `refine_joint` refuse a texture
+    block on an unstated geometry before any work. It is not refused where the block is built,
+    since the geometry may be stated later and a Le Bail fit draws no texture. A series given a
+    `prepare`, `constrain` or `declare` hook leaves the question to each pattern's fit, as it does
+    for a phase with no atoms. The compile still refuses, for `predict` and `evaluate`.
 
 - **2026-12-22** — The record of instrument values a fit held at a package default no longer
   lists a value the fit moved through a tie. The report also stops suggesting the zero shift

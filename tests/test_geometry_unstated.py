@@ -20,6 +20,7 @@ import pytest
 import rietx as rx
 from rietx.schemas.common import STORED_DOCUMENT
 from rietx.schemas.instrument import (
+    BRAGG_BRENTANO_RADIUS_MM,
     DEBYE_SCHERRER_POLARIZATION,
     EmissionLine,
     Geometry,
@@ -224,8 +225,37 @@ def test_a_bragg_brentano_fit_frees_the_displacement_and_lists_what_it_assumed(l
     assert not any(_ZERO in s.freed for s in result.stages)
     assert "GEOMETRY_UNSTATED" not in _codes(result)
     # the lab preset's Kα2 ratio, held by this plan, is the package's 0.5;
-    # the polarisation is the monochromator's and so is not listed
-    assert result.instrument_at_defaults == {"instrument.source.lines.1.weight": 0.5}
+    # the polarisation is the monochromator's and so is not listed; the radius
+    # is what the freed displacement's millimetres rest on
+    assert result.instrument_at_defaults == {
+        "instrument.source.lines.1.weight": 0.5,
+        "instrument.geometry.goniometer_radius_mm": BRAGG_BRENTANO_RADIUS_MM}
+
+
+@pytest.mark.parametrize("radius, start, vary, listed", [
+    (None, 0.0, False, False),      # no displacement: nothing rests on it
+    (None, 0.0, True, True),
+    (None, 0.05, False, True),      # held off zero, by the caller
+    (150.0, 0.05, True, False),     # the caller's own radius
+])
+def test_the_radius_is_listed_where_a_displacement_rests_on_it(
+        radius, start, vary, listed):
+    from types import SimpleNamespace
+
+    from rietx.refine import _instrument_at_defaults
+    from tests.test_schemas import make_lab6
+
+    ins = Instrument.bragg_brentano(
+        radiation="CuKa", **({} if radius is None else {"goniometer_radius_mm": radius}))
+    ins.geometry.sample_displacement.value = start
+    ins.geometry.sample_displacement.vary = vary
+    table = rx.Refinement(make_lab6(), ins)._working_table()
+    assert (_DISPLACEMENT in table.moving_paths) is vary
+    model = SimpleNamespace(geometry_kind="bragg_brentano",
+                            radius_mm=ins.geometry.goniometer_radius_mm)
+    path = "instrument.geometry.goniometer_radius_mm"
+    assert _instrument_at_defaults(model, table).get(path) == (
+        BRAGG_BRENTANO_RADIUS_MM if listed else None)
 
 
 def test_an_unstated_fit_frees_nothing_geometric_and_says_so(lab):
@@ -260,7 +290,7 @@ def test_a_weight_moved_through_a_tie_is_measured_and_never_listed():
     ref.tie(weight, "vars.k2")
     table = ref._working_table()
     assert weight not in table.free_paths and weight in table.moving_paths
-    model = SimpleNamespace(geometry_kind="bragg_brentano")
+    model = SimpleNamespace(geometry_kind="bragg_brentano", radius_mm=None)
     assert weight not in _instrument_at_defaults(model, table)
 
 

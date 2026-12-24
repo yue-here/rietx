@@ -179,6 +179,7 @@ from .preferred_orientation import (
     march_dollase_and_dr,
     march_dollase_factors,
     orbit_layout,
+    refuse_unstated_texture,
     sphere_minimum,
     texture_factors,
     texture_index,
@@ -7489,14 +7490,7 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
         # reason.  The basis and each term's weight at this geometry's ψ are
         # frozen here; K follows the cell at evaluation.
         if pm == "rietveld" and phase.texture is not None and n:
-            if instrument.geometry.kind not in TEXTURE_SAMPLE_PSI_DEG:
-                # ψ is where the specimen's axis sits, which only a stated
-                # geometry says (WP-2015); 0° and 90° give different answers.
-                raise ValueError(
-                    f"phases.{ip}.texture needs the specimen geometry, and "
-                    f"instrument.geometry.kind is "
-                    f"{instrument.geometry.kind!r}; state it as one of "
-                    f"{sorted(TEXTURE_SAMPLE_PSI_DEG)}")
+            refuse_unstated_texture(instrument.geometry.kind, f"phases.{ip}.texture")
             basis = texture_basis(group, phase.texture.order, cell)
             cp.tex_basis = basis
             cp.tex_paths = tuple(f"phases.{ip}.texture.{name}" for name in basis.names)

@@ -3949,6 +3949,23 @@ ROWS: tuple[Row, ...] = (
                   "composition; a warning that names each occupancy with its declared and "
                   "current value, moves no value and gates nothing (WP-1942)"),
         scope=("qpa",)),
+    Row("RESTRAINTS_NOT_APPLIED", "code", tier=1, ambiguity=1, response="info",
+        responds=("nothing for this fit: no row left out names a parameter it moved; a "
+                  "Rietveld fit of the same structure applies them"),
+        evidence=("arithmetic: compile_model builds a restraint row only for a phase fitted "
+                  "from its structure, and Structure.restraints only in a Rietveld fit, so the "
+                  "rows counted were never in the residual; no threshold, moves no value and "
+                  "gates nothing (WP-2005)")),
+    Row("RESTRAINT_ON_REFINED_PATH_NOT_APPLIED", "code", tier=1, ambiguity=1,
+        response="warning",
+        responds=("before quoting the cell or width the row names as restrained, refit with the "
+                  "intensities calculated from the structure, or hold it at the value you know"),
+        evidence=("arithmetic: RESTRAINTS_NOT_APPLIED's fact, where a value, linear or "
+                  "expression row left out names a path the run could move "
+                  "(ParameterTable.moving_paths over its stages), so the declared row would "
+                  "have moved the answer; a bond or an angle names atoms, which these modes "
+                  "hold, so a free cell alone does not raise it; no threshold, moves no value "
+                  "and gates nothing (WP-2005)")),
     Row("RESTRAINT_BODY_CONTACTS_UNCHECKED", "code", tier=1, ambiguity=1, response="warning",
         responds=("before quoting a coordinate of a body whose torsion turned, read the "
                   "distances between its own atoms in result.geometry.distances (a folded "
@@ -4434,30 +4451,29 @@ ROWS: tuple[Row, ...] = (
                   "WINDOW_AREA_TOL; 0.5x fired on two normal profile stages; the four "
                   "acceptance protocols' stage answers reach 1.61 % against 2 % (1.24x "
                   "margin) and 2e-5 against the closing 1e-3, and the QPA round-robin "
-                  "chain's runaway before WP-2045 reads 73 % (WP-2047 probes 3, 5 and 6, "
-                  "one family); reported only for the last stage and the one before a "
+                  "chain's runaway before WP-2045 read 73 % (WP-2047 probes 3, 5 and 6, one "
+                  "family; it no longer runs away, below); reported only for the last stage and "
+                  "the one before a "
                   "closing stage, since the calibrate guide's sample_profile stage ends "
                   "at 12 % and the stages after it repair it (one synthetic fit; this "
                   "stage selection is the session's judgement, not yet ruled); WP-2017 group P "
-                  "(2026-11-16, Linux x86_64): the chain's runaway repeats (axial_sl 554, 73 %, "
-                  "reported; silent under the shipped schedule); from cells +3 % SRM 660c, "
-                  "11-BM NAC and cpd-1a miss their answers by 109, 93 and 41.5 plain esd (Rwp "
-                  "9.9x, 1.5x and 2.3x), with windows past their tolerance only on intermediate "
-                  "stages (LaB6 lines_axial 2.1 %, NAC profile 57 %, cpd-1a profile 79 %), so the "
-                  "shipped rule is silent on all three (two new families and a second cpd-1a "
-                  "start); read on every stage at 1x it reports the "
-                  "three and the chain, and also FAP +3 %, which reaches its answer after a "
-                  "19.8 % sample_lor stage; LaB6 +1 % loses its scale in its first stage and "
+                  "(2026-11-16, re-run 2026-12-23, Linux x86_64; "
+                  "docs/wp/2017-batch/remeasured_20261223.md): from cells +3 % SRM 660c, 11-BM "
+                  "NAC and cpd-1a miss their answers and the shipped rule is silent on all three "
+                  "(two new families and a second cpd-1a start); read on every stage at 1x it "
+                  "reports cpd-1a alone, whose profile stage loses 43 times its fraction; under "
+                  "the schedule before WP-2045 the chain no longer runs away (cpd-1b's warm fit "
+                  "ends at axial_sl 0.0010, 554 in November), so no real fit named here fires the "
+                  "shipped rule on this tree; in November only: LaB6 +1 % loses "
+                  "its scale in its first stage and "
                   "records no loss at all; at 0.5x on every stage it also reports every cpd-1a and "
                   "LaB6 protocol fit, which reach their answers (profile stages at 0.66x and "
                   "0.80x); the four protocols' 32 fits reach at most 0.80x their "
-                  "tolerance on any stage and 0.025x on the stages reported (all of this "
-                  "before WP-2317 R7)"
+                  "tolerance on any stage and 0.025x on the stages reported (these before "
+                  "WP-2317 R7)"
                   "; since "
                   "WP-2317 R7 a stage past its fraction re-solves once on fresh windows, "
-                  "so this reads the second solve: the runaway re-solves at axial_sl 558 "
-                  "to a loss under 2 % and is silent here, recorded as "
-                  "StageResult.window_refit_loss 73 %; a fit still fires it where the "
+                  "so this reads the second solve; a fit still fires it where the "
                   "re-solve is declined (a declared window_slack_deg 0 on a synthetic "
                   "stage moving cell, zero and width: 45 %, "
                   "test_window_loss.test_a_fit_whose_last_stage_outgrew_its_windows_reports_them)"),
@@ -5002,14 +5018,15 @@ ROWS: tuple[Row, ...] = (
                   "nothing (COVARIANCE_DIRECTION_DISCARDED on all four) moves one off it at lower "
                   "Rwp: held/unheld 0.137711/0.128812 on LaB6 + cBN, 0.163072/0.161872 on "
                   "cpd-1a, 0.088244/0.088172 on NAC, 0.223292/0.223286 on CuCr2O4; rows other "
-                  "than widths move 9.73 plain esd (LaB6 Biso), 4.35 (cpd-1a axial_sl), 0.96 "
-                  "(NAC's CaF2 Biso), 0.17 (CuCr2O4 scale). Unheld, cpd-1a walks y to -0.198 "
+                  "than widths move 9.55 plain esd (LaB6 Biso), 3.88 (cpd-1a axial_sl), 0.87 "
+                  "(NAC's CaF2 Biso), 0.08 (CuCr2O4 scale). Unheld, cpd-1a walks y to -0.198 "
                   "with zincite's Lorentzian FWHM -0.0057 deg at 150 deg, NAC y to -0.0004, "
                   "RESOLUTION_NOT_POSITIVE on both. References: cpd-1a weighed corundum/zincite/"
-                  "fluorite 1.15/4.04/94.81 wt % read 1.717/3.354/94.928 held, 1.981/3.537/"
+                  "fluorite 1.15/4.04/94.81 wt % read 1.677/3.378/94.945 held (this and the "
+                  "shifts re-run 2026-12-23, remeasured_20261223.md), 1.981/3.537/"
                   "94.483 unheld, and 1.425/3.305/95.269 with every specimen width held at its "
                   "seed, i.e. no specimen broadening fitted, which is not the floor-hold "
-                  "alternative above (largest miss 0.69, 0.83, 0.73 wt %); LaB6 16.779, 16.842 "
+                  "alternative above (largest miss 0.66, 0.83, 0.73 wt %); LaB6 16.779, 16.842 "
                   "and 17.787 wt % against TOPAS's 17.907-17.950, cBN a +38, +39 and +16 ppm "
                   "from TOPAS's 3.616463 A, so on LaB6 + cBN the held arm is the furthest from "
                   "TOPAS and the seed-held arm the closest (a cross-code check, not a "
@@ -5430,7 +5447,9 @@ ROWS: tuple[Row, ...] = (
                   "on it one property of every file read as rows of 1 of N; WP-2373). It replaces SEQUENTIAL_PERSISTENT_FINDING, whose "
                   "half cut and five-pattern minimum had no measurement behind them and kept "
                   "planted's FLOOR_HIT, 63 of 248, silent. The summary prints one line naming "
-                  "the three largest counts and the field; the reading is its help entry "
+                  "three rows and the field, the worst level first and the largest count within a "
+                  "level (since 2026-12-24, settled by Claude under generality.md's Attention "
+                  "rule; C6 ruled the top counts); the reading is its help entry "
                   "(2003-batch/batch.md, C6, ruled by the maintainer 2026-11-03)")),
     Row("rietx.schemas.sequential.SeriesResult.direction_gaps", "action", tier=1, ambiguity=3,
         evidence=("arithmetic: under direction='both', every path's forward-minus-backward value "
@@ -5656,8 +5675,13 @@ ROWS: tuple[Row, ...] = (
         ambiguity=1,
         evidence=("records, and changes nothing: the instrument values a fit held at a value "
                   "equal to a package default (an unstated geometry; polarisation at 0.5 or 0.99; a "
-                  "Kα2/Kα1 weight at KA2_RATIO), read off the table's held entries, so a refined "
-                  "value is never listed (WP-2015). A wrong K moved a refined Biso by 12 sigma "
+                  "Kα2/Kα1 weight at KA2_RATIO; since 2026-12-24 a goniometer radius at "
+                  "BRAGG_BRENTANO_RADIUS_MM where the fit has a specimen displacement, the one "
+                  "number that rests on it: at 150 mm the displacement read 150/217.5 of its "
+                  "value and the cell and Rwp the same, WP-2369; B9's recommendation has the "
+                  "result record the radius too, 2002-batch/batch.md, and the grounds here name "
+                  "the first three facts alone), read off the table's held entries and the "
+                  "radius off the model, so a refined value is never listed (WP-2015). A wrong K moved a refined Biso by 12 sigma "
                   "at near-unchanged Rwp (WP-1311 item 2); the 0.99 is one facility's "
                   "(APS 11-BM). Read off values, so a caller who typed the same number is "
                   "listed too, which the field's docstring says"),
@@ -8559,10 +8583,12 @@ ROWS: tuple[Row, ...] = (
                   "that moved the 2026-11-16 numbers, 0.582 and 0.442 on w); "
                   "WP-2017 group P "
                   "(2026-11-16, Linux x86_64, each protocol from its own start, against a 1e-12 "
-                  "noise twin that moves at most 4.75e-6 esd): without the closing stage 0.05 against 0.02 moves FAP "
-                  "0.516, cpd-1a 0.349 and LaB6 0.210 plain esd (lor_size, corundum scale, "
-                  "profile.x) and 0.01 moves FAP 0.158 and cpd-1a 0.269; behind it 0.01 and 0.05 "
-                  "move FAP and cpd-1a at most 0.0095 (WP-2002's 0.138 on cpd-1a was before the "
+                  "noise twin that moves at most 4.75e-6 esd): without the closing stage 0.05 "
+                  "against 0.02 moves FAP 0.517, cpd-1a 0.325 and LaB6 0.229 plain esd and 0.01 "
+                  "moves FAP 0.198 and cpd-1a 0.061; behind it 0.01 and 0.05 move FAP at most "
+                  "0.027 and cpd-1a 0.113 (re-run 2026-12-23, "
+                  "docs/wp/2017-batch/remeasured_20261223.md; WP-2002's 0.138 on cpd-1a was "
+                  "before the "
                   "twin hold; the 2026-11-19 plan reorder put it at 0.116, above), and 0.05 moves LaB6's profile.u 0.582 (re-measured 0.602 on 2026-12-05, above), its two minima (WP-2084): "
                   "one more polish at 0.02 reaches the same u (Rwp 0.087326 against 0.087327), "
                   "so not a window; 11-BM NAC frees no axial term and is "
@@ -8911,12 +8937,14 @@ ROWS: tuple[Row, ...] = (
                   "0.130 unchanged, the reflection its last point misses lying past 0.5 deg; 5 "
                   "deg leaves at most 0.046 sigma (FAP, 1e-3 windows), and 11-BM NAC and LaB6 "
                   "read at most 0.022 at any margin; one polish from the shipped answer under "
-                  "0.25, 5 and 20 deg moves no row past 0.057 plain esd from the shipped "
+                  "0.25, 5 and 20 deg moves no row past 0.061 plain esd from the shipped "
                   "margin's polish (cpd-1a fluorite lor_strain at 5 and 20, FAP Biso 0.026 at "
                   "20; background 0.39; noise 3e-6; on LaB6 the shipped margin's own polish moved "
                   "the answer 0.585 esd into its second minimum, WP-2084, so its arms compare "
                   "there), so a final polish at 0.5 deg instead of 20 moves the answer at most "
-                  "0.057 esd on FAP and cpd-1a, and the margin reaches nothing on 11-BM NAC or "
+                  "0.061 esd on FAP and cpd-1a (re-run 2026-12-23, "
+                  "docs/wp/2017-batch/remeasured_20261223.md), and the margin reaches nothing on "
+                  "11-BM NAC or "
                   "LaB6"),
         grounds=("A numerical setting whose domain test fails over part of the domain it claims; "
                  "tier 3 under B10 option 2 (ruled 2026-10-19).  Ruled on 2026-10-21 (the seventh "
@@ -10045,11 +10073,12 @@ ROWS: tuple[Row, ...] = (
                   "anisotropy past test_acceptance_stephens's bar (3.64 against < 2.0); "
                   "domain test owed (B10); "
                   "WP-2017 group E (2026-11-16), the same fits: reached on Si SRM 640c only, where XTOL"
-                  " 1e-8 moves the zero shift 0.0049 plain esd (noise arm 3.5e-6) at 0.90x the "
-                  "evaluations, one more solve stopping on xtol; cpd-1a and corundum unreached (bit-"
+                  " 1e-8 moves the zero shift 0.00032 plain esd at 0.94x the evaluations (re-run "
+                  "2026-12-23), one more solve stopping on xtol; cpd-1a and corundum unreached "
+                  "(bit-"
                   "identical), and corundum's noise arm reads 0.10 esd, the bar itself; one family "
                   "reached, development data "
-                  "(docs/wp/2017-batch/group_e_summary.md)"),
+                  "(docs/wp/2017-batch/group_e_summary.md, remeasured_20261223.md)"),
         grounds=("A number the package chooses once the caller switches TRF on, so not caller "
                  "under the caller-tier ruling (2026-10-21); a numerical setting whose domain "
                  "test is owed, tier 3 under B10 option 2 (ruled 2026-10-19)."),
@@ -10237,8 +10266,7 @@ ROWS: tuple[Row, ...] = (
         approved="2026-11-03"),
     Row("rietx.optimize.lm._CURVATURE_GATE", "constant", tier=3, value=100.0,
         evidence=("WP-1953: 3762 of 3831 LM solves never raise lambda past 10, and the crawls it "
-                  "catches pass 1e8; no measurement chose 100 over 30 or 1000; second pass owed "
-                  "(refits of three families on either side); "
+                  "catches pass 1e8; no measurement chose 100 over 30 or 1000; "
                   "WP-2017 group A, 2026-11-05 (docs/wp/2017-batch/; development data; cpd-1a and SRM 660c "
                   "validate, FAP and NAC verify): 30 and 1000 on the four families and nine hard starts: bit-"
                   "identical on all 13; read on cpd-1a's starts alone, 3 to 14 reads a fit; lambda climbs in "
@@ -10423,8 +10451,8 @@ ROWS: tuple[Row, ...] = (
                   "retier is WP-2017's")),
     Row("rietx.optimize.lm._POLISH_FEASIBLE", "constant", tier=3, value=1e-10,
         evidence=("WP-1938 D8: 1000 random synthetic problems, the polish passed on all 898 that "
-                  "crossed a row, worst row -7e-13; synthetic only; second pass owed (refits of "
-                  "three families on either side). Second use (WP-2315): lm._block_step's "
+                  "crossed a row, worst row -7e-13; synthetic only. Second use (WP-2315): "
+                  "lm._block_step's "
                   "re-check accepts a free variable outside its box by at most this times "
                   "max(|s_R|, 1); the failures it rejected measured 1e2-1e7 outside, and the "
                   "accepted breaches were not measured. Third use (WP-2315, 6th session): a "
@@ -10438,8 +10466,8 @@ ROWS: tuple[Row, ...] = (
         approved="2026-11-17"),
     Row("rietx.optimize.lm._POLISH_STATIONARY", "constant", tier=3, value=1e-08,
         evidence=("WP-1938 D8: the same 1000 problems, worst stationarity residual 4e-10, eight "
-                  "decades inside; synthetic only; second pass owed (refits of three families on "
-                  "either side). Second use (WP-2315): lm._block_step's re-check accepts a held "
+                  "decades inside; synthetic only. Second use (WP-2315): lm._block_step's "
+                  "re-check accepts a held "
                   "variable's gradient into its box by at most this times the larger of |g_R| "
                   "and |H_R s|; the failures it rejected measured 1e-3 of |g|, and the accepted "
                   "breaches were not measured. Third use (WP-2315, 6th session): a failure "
@@ -10776,7 +10804,9 @@ ROWS: tuple[Row, ...] = (
                   "size x10 and /10 on FAP, NAC, cpd-1a and LaB6 under their protocols: every "
                   "value within 2.4e-6 esd of shipped (FAP bit-identical), under the noise "
                   "arms' 4.8e-6; on cpd-1a the esds of the width rows at 0 and of W followed "
-                  "the step (51 shipped, 511 at x10, 4.26 at /10), not an error in a value; "
+                  "the step (re-run 2026-12-23, remeasured_20261223.md: 218 shipped, 19.2 at /10 "
+                  "and no esd at x10, where COVARIANCE_DIRECTION_DISCARDED fires), not an error "
+                  "in a value; "
                   "Q22a's tests hold that the gradient decides an esd, never the floor "
                   "(tests/test_covariance_scaling.py::"
                   "test_a_floored_width_with_no_gradient_has_no_esd_and_leaves_w_alone and "
@@ -10801,7 +10831,9 @@ ROWS: tuple[Row, ...] = (
                   "size x10 and /10 on FAP, NAC, cpd-1a and LaB6 under their protocols: every "
                   "value within 2.4e-6 esd of shipped (FAP bit-identical), under the noise "
                   "arms' 4.8e-6; on cpd-1a the esds of the width rows at 0 and of W followed "
-                  "the step (51 shipped, 511 at x10, 4.26 at /10), not an error in a value; "
+                  "the step (re-run 2026-12-23, remeasured_20261223.md: 218 shipped, 19.2 at /10 "
+                  "and no esd at x10, where COVARIANCE_DIRECTION_DISCARDED fires), not an error "
+                  "in a value; "
                   "Q22a's tests hold that the gradient decides an esd, never the floor "
                   "(tests/test_covariance_scaling.py::"
                   "test_a_floored_width_with_no_gradient_has_no_esd_and_leaves_w_alone and "
@@ -12024,9 +12056,10 @@ ROWS: tuple[Row, ...] = (
                   "(recalled); the bragg_brentano geometry refuses a missing radius, so the "
                   "preset's default exists to stop the refusal; only the specimen displacement reads "
                   "it, as s/R (model/corrections.py), so a wrong radius rescales the reported "
-                  "displacement in mm and leaves the fit, the cell and Rwp unchanged; nothing "
-                  "records it as assumed, which WP-2015 owes; bragg_brentano's signature "
-                  "default until the B14 lift"),
+                  "displacement in mm and leaves the fit, the cell and Rwp unchanged; "
+                  "recorded as assumed in RefinementResult.instrument_at_defaults where the fit "
+                  "has a displacement (WP-2369); bragg_brentano's signature default until the "
+                  "B14 lift"),
         grounds=("The goniometer radius is a fact about the caller's instrument, outside the "
                  "pattern; kept as the preset's default (B9, ruled 2026-10-19)."),
         approved="2026-10-19"),
@@ -12065,7 +12098,9 @@ ROWS: tuple[Row, ...] = (
         approved="2026-12-13"),
     Row("rietx.schemas.instrument.HARMONIC_WEIGHT_SEED", "constant", tier=3, value=0.01,
         evidence=("answer-invariant behind the closing stage only: seeds 0.001 and 0.3 against "
-                  "0.01 within 0.1 plain esd (at most 0.015 on 2026-11-16, Linux x86_64 and "
+                  "0.01 within 0.1 plain esd (at most 0.019 re-run 2026-12-23, "
+                  "docs/wp/2017-batch/remeasured_20261223.md; 0.015 on 2026-11-16, Linux x86_64 "
+                  "and "
                   "macOS arm64, where WP-2017 group M's positive arm expected the 0.003 quoted on "
                   "2026-10-23 and missed it; Q21's bisect, seeds 0.01 against 0.3 at a true "
                   "0.003, puts the move at 879fb1bcc, WP-2002's removal of the U, V and Y width "
@@ -12257,7 +12292,8 @@ ROWS: tuple[Row, ...] = (
                   "on 0), all inside the stated domain (one crossing a side, two reference runs "
                   "agreeing to 3.2e-8 of the row's plain esd or half-width), the shipped ends within "
                   "4.6e-4 of a reference at XTOL 1e-5, SETTLE_RUNS 8 and MAX_REFITS 200; 1e-2 moved no "
-                  "end more than 0.0026 plain esd (seed 14's Mn2 modulus) at 714 refits against 786, "
+                  "end more than 0.0052 plain esd (cpd-1a zincite's scale, re-run 2026-12-23, "
+                  "docs/wp/2017-batch/remeasured_20261223.md) at 714 refits against 786, "
                   "1e-4 no more than 4.6e-4 at 838"),
         grounds=("A numerical setting of the profile walk, on the default path since B2 "
                  "option 2; tier 3 with a test bounding its error over the claimed domain "
@@ -12354,7 +12390,7 @@ ROWS: tuple[Row, ...] = (
                   "Bragg-Brentano) and CuO in APS 11-BM CuCr2O4 (1.1 wt % by Rietveld in Suchomel "
                   "2012, a check, not a validation), two frames and the 17-frame ramp, from "
                   "database cells (up to 4.9 FWHM from the answer) and with the cell displaced "
-                  "0.7-1.1 fitted FWHM from it: scales 8.7-33.8 reported esd, never held, every "
+                  "0.7-1.1 fitted FWHM from it: scales 9.1-33.8 reported esd, never held, every "
                   "cell recovered, and 1, 3 and None bit-identical, so the value is unreached "
                   "there; cpd-1a with zircon declared (weighed 0): 3 holds zircon in the "
                   "closing stage only, 1 and None never, the other phases' rows within 0.014 "
@@ -12390,13 +12426,16 @@ ROWS: tuple[Row, ...] = (
                   "tests/test_walking_bounds.py::test_each_pair_keyed_code_is_capped_on_its_own_budget)")),
     Row("rietx.schemas.structure.BISO_SEED", "constant", tier=3, value=0.5,
         evidence=("starts 0.5 and 1.5 on every atom within 0.1 plain esd behind the closing "
-                  "stage on FAP, 11-BM NAC and LaB6 (0.000, 0.000, 0.009; "
+                  "stage on FAP, 11-BM NAC and LaB6 (at most 0.038, re-run 2026-12-23; "
                   "tests/test_staged_start_invariance.py, LaB6 passing since WP-2012); cpd-1a "
                   "15.6 on fluorite's lor_strain, the width twin hold's cost (WP-2002, a strict "
-                  "xfail); without the closing stage (closing_window_tol=None) 0.119 on FAP's Ca2 "
-                  "Biso, 0.008 on NAC, 0.199 on LaB6's La Biso and 14.8 on cpd-1a, past a 1e-12 "
-                  "noise floor of 2e-6, so start-dependent without it on FAP and LaB6 (WP-2017 "
-                  "group M, 2026-11-16, Linux x86_64); the Atom.biso default, also read by "
+                  "xfail); without the closing stage (closing_window_tol=None) 0.150 on FAP, "
+                  "0.008 on NAC, 0.184 on LaB6 and 14.8 on cpd-1a, past a 1e-12 "
+                  "noise floor of 2e-6, so start-dependent without it on FAP and LaB6, and on "
+                  "cpd-1a behind it too, which the grounds do not say (WP-2017 "
+                  "group M, 2026-11-16, re-run 2026-12-23, Linux x86_64, "
+                  "docs/wp/2017-batch/remeasured_20261223.md; the grounds quote November); the "
+                  "Atom.biso default, also read by "
                   "crystallography/cif.py, io/recipe.py and io/projects/topas.py for a site with "
                   "no ADP"),
         grounds=("The maintainer delegated this tier to the lead on 2026-10-23 ('use your best "
@@ -12738,11 +12777,14 @@ ROWS: tuple[Row, ...] = (
                   "patterns are vendored in tests/data as llb_g41_ba2fesbse5_*.xy), two k index the same 11 peaks and intensity separates them; one "
                   "family; "
                   "WP-2017 group L (2026-11-16), solve_magnetic on Cr2WO6 at 4 K and 150 K (HFIR HB-2A), LaMnO3 at 50 K (NIST BT-1) and Ba2FeSbSe5 at 1.5 K (LLB G4.1, now in tests/data), three laboratories, all development data: reached on Ba2FeSbSe5 alone, the one solve with a runner-up k "
-                  "inside the offset margin: 1 drops the (1/2,1/2,0) trial (best dBIC 47.9 against "
-                  "the winner's 143.9) and keeps the pick and every class's ranking, at 0.21x the "
-                  "wall time; 3 adds no trial; Cr2WO6 150 K tries one k and the k = 0 route of "
+                  "inside the offset margin: 1 drops the (1/2,1/2,0) trial (best dBIC 122.9 "
+                  "against the winner's 147.9, re-run 2026-12-23; 47.9 against 143.9 in "
+                  "November, not traced) and keeps the pick and every class's ranking, at 0.29x "
+                  "the wall time; 3 adds no trial; Cr2WO6 150 K tries one k and the k = 0 route "
+                  "of "
                   "Cr2WO6 4 K and LaMnO3 never reads it, so those arms measured nothing "
-                  "(docs/wp/2017-batch/group_l_summary.md). Revisit: when the star / multi-k "
+                  "(docs/wp/2017-batch/group_l_summary.md, remeasured_20261223.md). Revisit: "
+                  "when the star / multi-k "
                   "rung lands, re-measure on a k != 0 star"),
         grounds=("Rare feature inside solve_magnetic, a pick verb whose whole ranking travels "
                  "with the pick; kept at the measured value, untested beyond its one family (B12, "
@@ -12862,14 +12904,16 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.strategy.staged.BOUND_HIT_COS_MIN", "constant", tier=3, value=0.0001,
         evidence=("WP-1434: |cos| 1.5e-2 to 2.1e-1 over the 32 binding cases against 5.0e-10 at a "
                   "free optimum, 1e-4 sits 145x and 2e5x inside; FAP, Si SRM 640c, make_lab6; "
-                  "second pass owed (a third family under TRF); "
-                  "WP-2017 group E (2026-11-16), issue #273's construction on cpd-1a under TRF: |cos| "
+                  "WP-2017 group E (2026-11-16, re-run 2026-12-23), issue #273's construction on "
+                  "cpd-1a under TRF: |cos| "
                   "0.165 to 0.472 over 20 binding cases 3 esds deep, 1650x above; 20 free-optimum "
-                  "controls read at most 1.6e-7 at ftol 1e-9 and 1e-6, 5.7e-5 at 1e-4 (1.76x under) and"
-                  " 1.8e-3 to 3.3e-3 on three of five at 1e-3 (18-33x over), silent there only through "
+                  "controls read at most 2.2e-7 at ftol 1e-9 and 1e-6, 1.1e-4 at 1e-4 (over it "
+                  "on one of five) and are over it on four of five at 1e-3, silent there only "
+                  "through "
                   "the distance half; no control put a free optimum within 0.01 esd of its limit, the "
                   "case this half exists for "
-                  "(docs/wp/2017-batch/group_e_summary.md)"),
+                  "(docs/wp/2017-batch/group_e_summary.md, remeasured_20261223.md; the grounds "
+                  "quote November)"),
         grounds=("Reports only, through BOUND_HIT, FLOOR_HIT and at_bound; with f kept on the esd "
                  "(B4) the margins stand as measured (B16, ruled 2026-10-19). Domain: ftol <= "
                  "1e-6 (Yue accepted, 2026-11-17): every default stage runs at 1e-6 or 1e-9 and "
@@ -12880,14 +12924,15 @@ ROWS: tuple[Row, ...] = (
         evidence=("WP-1434: 32 binding cases on FAP and Si SRM 640c, ftol 1e-9 to 1e-3: largest "
                   "binding gap 7.7e-4 esd, early stop 2.36 esd (make_lab6 synthetic), margins 13x "
                   "and 236x with f in the esd; read off LM's exact active set only beyond it; "
-                  "second pass owed (a third family under TRF); "
-                  "WP-2017 group E (2026-11-16), issue #273's construction on cpd-1a under TRF, the "
+                  "WP-2017 group E (2026-11-16, re-run 2026-12-23), issue #273's construction on "
+                  "cpd-1a under TRF, the "
                   "third family (development data): two Biso, fluorite lor_size, zincite scale and the "
                   "zero shift, each freed alone with its limit 3 esds past the optimum, at ftol 1e-9 to"
-                  " 1e-3: largest gap 5.7e-5 esd, 174x under, all 20 fired; every case travelled to its"
+                  " 1e-3: largest gap 6.7e-5 esd, 149x under, all 20 fired; every case travelled "
+                  "to its"
                   " limit, so the early-stop side of the margin still rests on make_lab6 alone, and the"
                   " free-optimum controls, placed 3 esds off their limit, cannot test this threshold "
-                  "(docs/wp/2017-batch/group_e_summary.md)"),
+                  "(docs/wp/2017-batch/group_e_summary.md, remeasured_20261223.md)"),
         grounds=("Reports only, through BOUND_HIT, FLOOR_HIT and at_bound; with f kept on the esd "
                  "(B4) the margins stand as measured (B16, ruled 2026-10-19)."),
         approved="2026-10-19"),
@@ -13054,8 +13099,9 @@ ROWS: tuple[Row, ...] = (
                   "changes nothing (bit-identical, or within 1.3e-4 esd). Only NAC and plain SRM "
                   "660c have y free at the end: FAP fixes it at 0, and cpd-1a and SRM 660c with "
                   "size_strain hold it (width_twins_held). 11-BM NAC 0.0052, SRM 660c 0.0151 "
-                  "(cell 4.156883 A against the CIF block's 4.156780 at 20.85 C), cpd-1a 0.060 "
-                  "held, and SRM 660c 0.0133 held once its lor_size and lor_strain are freed, "
+                  "(cell 4.156883 A against the CIF block's 4.156780 at 20.85 C), cpd-1a 0.069 "
+                  "held (re-run 2026-12-23), and SRM 660c 0.0133 held once its lor_size and "
+                  "lor_strain are freed, "
                   "both on their 0 floor under either arm (cell 4.156877 A). No arm reached the "
                   "floor, so the floor's cost is not measured on a real family. No width "
                   "coefficient reaches +-180 on brucite (isotropic or with its Stephens block) "
@@ -13272,7 +13318,7 @@ ROWS: tuple[Row, ...] = (
                   "Bragg-Brentano) and CuO in APS 11-BM CuCr2O4 (1.1 wt % by Rietveld in Suchomel "
                   "2012, a check, not a validation), two frames and the 17-frame ramp, from "
                   "database cells (up to 4.9 FWHM from the answer) and with the cell displaced "
-                  "0.7-1.1 fitted FWHM from it: scales 8.7-33.8 reported esd, never held, every "
+                  "0.7-1.1 fitted FWHM from it: scales 9.1-33.8 reported esd, never held, every "
                   "cell recovered, and 1, 3 and None bit-identical, so the value is unreached "
                   "there; cpd-1a with zircon declared (weighed 0): 3 holds zircon in the "
                   "closing stage only, 1 and None never, the other phases' rows within 0.014 "
@@ -13570,7 +13616,7 @@ ROWS: tuple[Row, ...] = (
                   "Bragg-Brentano) and CuO in APS 11-BM CuCr2O4 (1.1 wt % by Rietveld in Suchomel "
                   "2012, a check, not a validation), two frames and the 17-frame ramp, from "
                   "database cells (up to 4.9 FWHM from the answer) and with the cell displaced "
-                  "0.7-1.1 fitted FWHM from it: scales 8.7-33.8 reported esd, never held, every "
+                  "0.7-1.1 fitted FWHM from it: scales 9.1-33.8 reported esd, never held, every "
                   "cell recovered, and 1, 3 and None bit-identical, so the value is unreached "
                   "there; cpd-1a with zircon declared (weighed 0): 3 holds zircon in the "
                   "closing stage only, 1 and None never, the other phases' rows within 0.014 "
@@ -15181,6 +15227,9 @@ ROWS: tuple[Row, ...] = (
                   "from; read in the paper 2026-11-21 (WP-2005)")),
     Row("LINEAR_RESTRAINT_STALE.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence="arithmetic: names the two remedies (rebuild the row from the refined occupancies, or hold them) and picks neither"),
+    Row("RESTRAINT_ON_REFINED_PATH_NOT_APPLIED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+        evidence=("arithmetic: names the two ways to hold the value (a fit from the structure, "
+                  "which builds the row, or a hold) and picks neither")),
     Row("RESTRAINT_BODY_CONTACTS_UNCHECKED.suggestion", "suggestion", tier=1, ambiguity=1,
         value=1,
         evidence=("arithmetic: points at the table that lists the body's own distances and names "
@@ -15331,7 +15380,8 @@ ROWS: tuple[Row, ...] = (
                   "HIGH_CORRELATION and a bound hit; picks no lever and claims no outcome, as "
                   "STAGE_NOT_FINITE.suggestion")),
     Row("STAGE_WINDOWS_STALE.suggestion", "suggestion", value=1, tier=3, ambiguity=3,
-        evidence=("WP-2045's re-solve from the runaway went from axial_sl 558 to 4114, "
+        evidence=("WP-2045's re-solve from the runaway, which main no longer reproduces "
+                  "(2026-12-23), went from axial_sl 558 to 4114, "
                   "behind the warning against polishing; both runaway steps were the "
                   "stage's first accepted step from its start (WP-2047 probe 2), behind "
                   "naming the start; no start was varied, so the remedy is unmeasured"),

@@ -1,6 +1,6 @@
 # WP-2017: the November groups run again on 2026-12-23
 
-The groups below were measured on 2026-11-16 and 17, and `main` has moved since. Each was run again with its own script on `b72e862db` (`main` at `a46df2922` merged in; group M on `7f0d63f35`), Linux x86_64, numpy 2.5.3, rietx-kernels 1.5.0. The `group_*_summary.md` files stay as the November record, and the audit rows quote those. This file lists the numbers a row quotes that read differently today. Shifts are in plain esd.
+The groups below were measured on 2026-11-16 and 17, and `main` has moved since. Each was run again with its own script on `b72e862db` (`main` at `a46df2922` merged in; group M on `7f0d63f35`), Linux x86_64, numpy 2.5.3, rietx-kernels 1.5.0. The `group_*_summary.md` files stay as the November record. This file lists the numbers an audit row quoted that read differently, and since 2026-12-24 the rows' evidence quotes this file's. Shifts are in plain esd.
 
 **No conclusion changes.** Group O is repeated in part only. Groups B, C, F and Q have their own `*_20261223_summary.md` files.
 

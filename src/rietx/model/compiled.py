@@ -239,9 +239,9 @@ _CAN_THREAD = getattr(getattr(sys, "_emscripten_info", None), "pthreads", True)
 def n_threads() -> int:
     """Worker threads the row-parallel kernels split across.
 
-    Capped at 8 because the measured ladder is flat past it, and settable so a
-    caller that is already parallel one rank up (a test suite under ``xdist``, a
-    series fanned out across processes) can decline the second layer.  One
+    Capped at 8 because the measured ladder is flat past it.  Settable for a host
+    that must cap it; fits fanned out across processes keep the default, which
+    ran them 1.5-2.8x faster than one thread each (WP-1464).  One
     where the platform cannot start a thread, whatever the setting.
     """
     if not _CAN_THREAD:

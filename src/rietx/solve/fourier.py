@@ -213,13 +213,9 @@ def fourier_maps(refinement: Refinement, phase: int | None = None, *,
     (``FourierMaps.caveats``).  The evidence for an atom placed on a peak is
     the refit with it.  Provisional (WP-1901): the fields may still change.
     """
-    from ..refine import Refinement
+    from ..refine import require_refinement
 
-    if not isinstance(refinement, Refinement):
-        raise TypeError(
-            f"fourier_maps got {type(refinement).__name__}: pass the Refinement "
-            "that ran the fit (ref, not the result ref.fit() returned); a joint "
-            "or a sequential fit's maps are not built")
+    require_refinement(refinement, "fourier_maps")
     refinement._have_answer()   # a step moved to since its fit is computed again
     model, answer = refinement._model, refinement._answer
     if model is None or answer is None:

@@ -153,6 +153,15 @@ The routing rows name the situation, and the two new rows carry tags that
 
 ## Handover log
 
+### 2026-12-24 — the embedding guide advised what this WP measured slower
+
+`docs/docs/guides/embed.md` told an application with parallel fits to set
+`RIETX_COMPILED_THREADS=1`. Four different fits side by side, once more: wall 13.8-14.9 s on
+the default against 22.5-29.5 s at 1, three interleaved pairs on a shared 24-thread Windows
+desktop, so 1.5-2.1x slower at 1. The guide, `_about.COMPILED_THREADS_ENV` and
+`compiled.n_threads` now say so; `docs/practice.md` § Inner threads in a process pool holds the
+conditions. The suite's own setting stays: it is there for wall-clock guards.
+
 ### 2026-11-19 — the runs still going, on Yue's ruling (a); PR #1695
 
 `rietx runs` checked while a job runs now says how many of its runs are

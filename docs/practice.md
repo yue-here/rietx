@@ -2791,6 +2791,13 @@ pinned to one thread in both. So rietx keeps its default in a pool and does not 
 `OMP_NUM_THREADS`: under loky, or under the BLAS pinning `batch-operating.md` 9c.31 advises,
 that variable is 1, the setting measured slower.
 
+Measured again 2026-12-24 (ran), for the embedding guide: four fits side by side in four
+processes (the `rietx compare` baselines of NAC, FAP, SRM 660c and corundum, three passes
+each after a warm pass, started together) on a 24-thread Windows desktop that other work
+shared. Wall 13.8-14.9 s with the default pool of 8 and 22.5-29.5 s with
+`RIETX_COMPILED_THREADS=1`, in three interleaved pairs, BLAS at one thread in both and every
+Rwp identical.
+
 ## BLAS threads in one process
 
 Surveyed 2026-12-24 for WP-1335 (a report on a 24-thread PC slower at the default BLAS threads than
