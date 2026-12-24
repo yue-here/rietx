@@ -1,8 +1,10 @@
 # References
 
 These are the works the Theory pages cite, by author and year.
+This page lists first authors from A to K, and [the second page](references-l-z.md) lists L to Z.
 
 ```{bibliography}
+:filter: cited and key % "^[a-k]"
 ```
 
 ## Citing rietx

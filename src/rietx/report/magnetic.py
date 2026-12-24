@@ -986,6 +986,21 @@ def _fired_paths(passed, fired) -> list[str]:
             if p in movers or p.rsplit(".moment.", 1)[0] in sites]
 
 
+def conditional_angles(passed) -> list[str]:
+    """The passing round's angles that carry an interval unasked: the ones on
+    a site whose flat rotation the caller left free.
+
+    Empty on a round with no such site, whose angles are the caller's to ask
+    for (WP-2354, ruled by Mike on #1075, 2026-12-10).  His ruling on #1576
+    (2026-11-18) keeps the interval where :class:`FlatRotationCheck` fired,
+    called conditional: the angle is at no direction the pattern is even
+    about, and quoting it by its interval is one of the two readings
+    ``MOMENT_ANGLE_FLAT_ROTATION`` offers.
+    """
+    fired = [c for c in (passed.flat_rotation or []) if c.fired]
+    return (_fired_paths(passed, fired) or list(passed.paths)) if fired else []
+
+
 def _flat_rotation_head(stage, passed, fired, structure=None) -> str:
     """``MOMENT_ANGLE_FLAT_ROTATION``'s opening (#1576 Q6, ruled by Mike
     2026-11-18): the passing round's angles on the firing sites did not
@@ -1064,9 +1079,12 @@ def moment_angle_stationary_diagnostics(stage, parameters=None, *,
     ``parameters`` is the result's rows.  Each left-out angle is quoted with
     its distance from the direction, the fitted value against the round's
     ``stationary_at``, and with its profile interval where its row carries one
-    (``RefinedParameter.interval``, WP-2002): the ends, and whether they
-    include the direction.  An angle with no interval on its row says so,
-    since a joint fit, an internal trial and a cancelled run compute none.
+    (``RefinedParameter.interval``): the ends, and whether they include the
+    direction.  A fit profiles no angle unasked but :func:`conditional_angles`,
+    so an angle with no interval on its row says so and names
+    :meth:`~rietx.refine.Refinement.profile_interval`, the call that computes
+    one (WP-2354).  A joint fit, an internal trial and a cancelled run compute
+    none at all.
 
     **Each of these sites' moduli is quoted by its interval** (WP-2060, ruled
     by Mike on #1075).  Its esd assumes the angles sit on the direction, and
@@ -1221,19 +1239,20 @@ def moment_angle_stationary_diagnostics(stage, parameters=None, *,
     return [Diagnostic(
         level="info", code="MOMENT_ANGLE_STATIONARY", where=list(passed.paths),
         value=passed.statistic, message=message,
-        suggestion=("Quote each of these angles by its profile interval "
-                    "(RefinedParameter.interval), not by an esd. Where the "
+        suggestion=("Quote each of these sites' moduli by its profile interval "
+                    "(RefinedParameter.interval), not by its esd. Where the "
+                    "message withholds a modulus's interval, refit from the "
+                    "value it gives before quoting the modulus. To quote one of "
+                    "these angles, give its profile interval, which the fit does "
+                    "not compute because each costs tens of refits. On a single "
+                    "fit, Refinement.profile_interval(data, path) computes it. "
+                    "Where the "
                     "interval includes that direction, the data cannot "
                     "tell the moment from one along it. One angle tested alone "
                     "nearly always lands here, because it passed the test below "
                     "the interval's cut. Where an interval excludes the "
                     "direction, the data measure that tilt, so quote the angle "
-                    "with its interval. Quote each of these sites' moduli by "
-                    "its interval too, not by its esd. Where the message "
-                    "withholds a modulus's interval, refit from the value it "
-                    "gives before quoting the modulus. A modulus with no "
-                    "interval on a single fit gets one from "
-                    "Refinement.profile_interval(data, path)."))]
+                    "with its interval."))]
 
 
 def moment_supported(modulus: float, sigma: float | None) -> bool | None:

@@ -3725,8 +3725,9 @@ class Refinement:
         #: object has still fitted.  Never carried into a trial.
         self._fit_cut: dict[str, float] = {}
         #: whether ``fit`` and ``run_stage`` compute the profile interval of
-        #: each moment angle the stationary-angle test left out of the answer
-        #: stage's covariance (WP-2002, B2;
+        #: the modulus of each site with a moment angle the stationary-angle
+        #: test left out of the answer stage's covariance, and of an angle a
+        #: free flat rotation stopped (WP-2060, WP-2354;
         #: ``parameter_interval.attach_stationary_intervals``).  ``False`` on a
         #: tree the package runs for itself and discards: :meth:`_trial` sets
         #: it, which is also what keeps the interval's own refits from
@@ -6693,13 +6694,13 @@ class Refinement:
 
         A moment angle the fit's covariance left out at a direction the
         symmetry fixes (``MOMENT_ANGLE_STATIONARY``, WP-1929) has no esd and
-        still has an interval.  It is two-sided, and it steps from the
-        angle's half-width in ``StageResult.moment_angle_tests``: the distance
-        either side at which χ², everything else held, rises by χ²_red·f².
-        ``fit`` and ``run_stage`` already compute it at the default level, on
-        a copy of the models, and store it on the row
-        (``RefinedParameter.interval``, WP-2002); this call repeats those
-        refits, on a branch.
+        still has an interval, which the fit leaves to this call (WP-2354).  It is
+        two-sided, and it steps from the angle's half-width in
+        ``StageResult.moment_angle_tests``: the distance either side at which
+        χ², everything else held, rises by χ²_red·f².
+        The modulus beside such an angle needs no call: ``fit`` and
+        ``run_stage`` compute its interval at the default level, on a copy of
+        the models, and store it on the row (``RefinedParameter.interval``).
 
         Opt-in and read-only: 6-30 refits a side as measured, all on a branch
         with ``telemetry=False``, so the working
@@ -8820,8 +8821,9 @@ class Refinement:
 
                 attach_position_support(self, data, cancel=cancel)
             if self._auto_intervals:
-                # WP-2002, B2: an angle the answer stage left out of its
-                # covariance carries its profile interval in place of an esd.
+                # WP-2060: the modulus beside an angle the answer stage left
+                # out of its covariance carries its profile interval, since its
+                # esd assumes the angle sits on the direction.
                 # After the stamp, which it never moves (no node, HEAD kept),
                 # and before ``fit_end``, so the run ends when the result does
                 from .strategy.parameter_interval import (
@@ -9634,7 +9636,7 @@ class Refinement:
 
                 attach_position_support(self, data, cancel=cancel)
             if self._auto_intervals:
-                # ``fit``'s rule (WP-2002, B2), on this stage's own record
+                # ``fit``'s rule (WP-2060), on this stage's own record
                 from .strategy.parameter_interval import (
                     attach_stationary_intervals,
                 )
@@ -13844,9 +13846,9 @@ def _build_result(model: AnyCompiledModel, table: ParameterTable,
         model, values, y_calc=y_calc, moving=table.moving_paths)
 
     # WP-1929: the moment angles the answer stage's covariance left out at a
-    # stationary direction, read off its own record.  The rows carry no
+    # stationary direction, read off its own record.  Their moduli carry no
     # interval yet: ``attach_stationary_intervals`` rebuilds this finding
-    # once they do (WP-2002)
+    # once they do (WP-2060)
     if stage_results:
         diagnostics = diagnostics + moment_angle_stationary_diagnostics(
             stage_results[-1], params, structure=structure)

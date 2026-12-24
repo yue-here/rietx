@@ -23,6 +23,20 @@ second `run_stage`, the next pattern of a series, `replay`, `predict()` on a new
 the end of every call. The split-site test reads the fit's own split
 (`orbit_split_of(refinement._model)`), so it is not affected.
 
+### Inherited
+
+- **2026-12-24, from WP-2354's code review: `Refinement.profile_interval` is a caller too.** After a
+  collapse its refits count the site again, so no refit returns to the fit's χ² and both sides stop
+  on `"error"` with no end. Reproduced by the reviewer on a two-site `Pnma` magnetic fit with a
+  half-occupied O that starts at y = 0.262 and lands on the mirror at 0.25: the refits sit 5.2e5 in
+  χ² above the fit. At the fit's own split the same calls give both ends. The interval a series
+  attaches after each pattern takes the same path, and `profile_fraction` builds its refits the same
+  way (not run). A local fix worked and was left out, since task 2 below covers it for every caller:
+  set `refinement._orbit_split = orbit_split_of(refinement._model)` around the walk where it is
+  `None`, and restore it after. The reviewer's test fitted `tests/test_site_multiplicity_kept.py`'s
+  split pair with noise (seed 3) and asked for `phases.0.atoms.0.biso`'s interval, both stops
+  `"threshold"`.
+
 ## Non-goals
 
 - The split within one call (WP-2052) and the split-site test (WP-2053).

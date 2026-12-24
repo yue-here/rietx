@@ -26,7 +26,7 @@ Every displayed equation carries a source line naming that symbol, and the build
 - [Propagation-vector search](propagation-vector-search.md) ranks the vectors that could explain the peaks a nuclear model leaves.
 - [Fourier maps](fourier.md) gives the observed and difference maps of a converged fit, where a missing atom shows.
 - [Reading a paper against its own numbers](method.md) shows how three misprinted equations were caught.
-- [References](references.md) lists the works these pages cite.
+- [References](references.md) lists the works these pages cite, A to K, and [its second page](references-l-z.md) L to Z.
 
 <!-- The old manual's root page includes the text between these two markers, so it is written once (WP-1986). -->
 <!-- theory-conventions-start -->
@@ -121,4 +121,5 @@ method
 :hidden:
 
 references
+references-l-z
 ```

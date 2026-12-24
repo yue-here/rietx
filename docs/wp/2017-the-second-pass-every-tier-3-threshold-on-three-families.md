@@ -412,8 +412,9 @@ and have no free factor to measure, so this file's old list named them without c
   protocols. Read: every row in plain esd against shipped, past noise, and each width row's esd
   ratio. No published reference grades any of the four, so each is read against its shipped arm
   only; a size, seed or count that moves an answer is reported as measured.
-- **O.** Neither set has a stated domain. The interval runs automatically on every moment angle
-  the stationary test leaves out, 20-32 refits an angle, and the grid on every `profile_fraction`
+- **O.** Neither set has a stated domain. The interval runs automatically on the modulus beside
+  each moment angle the stationary test leaves out, 22-36 refits each, and since WP-2354 on the angle
+  itself only where a flat rotation was left free, and the grid on every `profile_fraction`
   call. The bars are in `tests/test_window_domain.py`. `PARAMETER_INTERVAL_BRACKET_GROWTH` can
   choose between crossings where window recompiles give several.
 - **O, its domains and arms, fixed 2026-11-16 before running** (`2017-batch/group_o.py`, not
