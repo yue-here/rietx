@@ -1154,7 +1154,7 @@ ROWS: tuple[Row, ...] = (
                   "wrong operator a supergroup. Dissenting refiner: none, as the group is the "
                   "one the listed operators generate; a list that leaves two groups open is "
                   "not completed (WP-1933, issue #2548). Measured on 3000 pairs of settings "
-                  "with about 90 lists each, cut short or with one line mistyped, lost or "
+                  "with about 48 lists each, cut short or with one line mistyped, lost or "
                   "copied over: none was completed to another group than its own; "
                   "tests/test_cif_ddlm_names.py keeps a small set of them. "
                   "Practice: gemmi 0.7.5 finds no group and falls back on the symbol; GSAS-II, "
