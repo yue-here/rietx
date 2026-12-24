@@ -1486,6 +1486,32 @@ ROWS: tuple[Row, ...] = (
         responds=("hold back a cell, width, intensity or occupancy the other "
                   "program refines from this file until the named setting is set "
                   "there, since its pattern differs from rietx's")),
+    Row("EXPORT_FIELD_NOT_WRITTEN", "code", tier=1, ambiguity=1,
+        evidence=("a record of what a write left out, at either strict "
+                  "(io/projects/export_loss.not_written, three callers): "
+                  "fullprof.from_structure when an instrument is given and its "
+                  "background is not a manual one, since the .pcr then holds two "
+                  "points at height 10 with codeword 0, which FullProf does not "
+                  "refine; gsas.from_structure for each phase whose sample "
+                  "broadening, March r, texture coefficient or extinction is away "
+                  "from its off state; both, through intensities_not_written, for "
+                  "each phase marked pawley or extracted, one note per mark, whose "
+                  "intensities the other program computes from atoms the fit did "
+                  "not use. tests/test_export_loss.py holds "
+                  "all three and their silent cases, and sorts every Phase field by "
+                  "what each writer does with it; acts on nothing (#2582, WP-1911)"),
+        grounds=("What the writer does not write, by comparison of the model with the "
+                 "file. FullProf has background forms (Nba, fullprof._BACKGROUND_LINES) "
+                 "and this writer does not translate a fitted background into them. "
+                 "GSAS keeps widths, March-Dollase and extinction with a histogram "
+                 "(HAP records, tests/data/FAP.EXP), and the file has none; it keeps a "
+                 "texture on the phase, in CRS OD records (EXPGUI's readexp.tcl "
+                 "revision 1.2, github.com/ccdc-opensource/dash at 5f72b6f6e078, "
+                 "expcli/readexp.tcl), which this writer does not write."),
+        response="warning",
+        responds=("hold back a scale, Biso, width or weight fraction the other "
+                  "program refines from this file until the suggestion is followed "
+                  "there, since its pattern differs from rietx's")),
     Row("EXPORT_NOT_READ_BACK", "code", tier=1, ambiguity=1,
         evidence=("a record of what a write did: fires only under a writer's "
                   "strict=False (io/projects/export_loss.py) where the file states a "
@@ -14340,6 +14366,10 @@ ROWS: tuple[Row, ...] = (
         evidence=("arithmetic: each names the measurement or rerun that would add the missing "
                   "evidence for the reason given (counts at the disputed positions, range, a "
                   "finished screen, the cell and wavelength); picks no class")),
+    Row("EXPORT_FIELD_NOT_WRITTEN.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=("read export_loss.not_written: it passes on its caller's words, and "
+                  "each caller has its own row (rietx.io.projects.*.from_structure and "
+                  "export_loss.intensities_not_written)")),
     Row("EXTRA_PEAK_NO_INTENSITY.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("arithmetic: names dropping the component or checking its centre bounds; "
                   "picks neither")),
@@ -15160,6 +15190,30 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.crystallography.symmetry.rhombohedral_restated_diagnostic.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=('arithmetic: tells the reader to free in the target program the hexagonal '
                   'parameters they mean to refine, which the writer held (symmetry.py:205-206)')),
+    Row("rietx.io.projects.export_loss.intensities_not_written.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=("EXPORT_FIELD_NOT_WRITTEN's words for a phase whose intensities are not "
+                  "its atoms', by mark. pawley (intensities refined): check its atoms in the "
+                  "file, or fit without a structure there too (FullProf Jbt = 2, "
+                  "docs/practice.md § A structure-free phase beside a structural one; "
+                  "GSAS's Le Bail extraction, § Accidental overlaps during extraction); "
+                  "ranks neither. extracted (intensities held, scale refined for a "
+                  "weight fraction, schemas/structure.ExtractedIntensities): FullProf's "
+                  "Jbt = 3 with Irf = 2, constant relative intensities from a file and a "
+                  "refinable scale (its manual, by the first of those sections); the form that "
+                  "file expects is not checked, and rietx's table is |F|². For GSAS no "
+                  "counterpart was found, and GSAS-I was not surveyed for this (that section "
+                  "covers GSAS-II only), so it says to check the atoms and that a "
+                  "structure-free fit gives no meaningful weight fraction, since free "
+                  "intensities leave the scale undetermined")),
+    Row("rietx.io.projects.fullprof.from_structure.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=("EXPORT_FIELD_NOT_WRITTEN's words for a .pcr background: set one in "
+                  "FullProf, the user's own points or one of its polynomials (Nba, "
+                  "fullprof._BACKGROUND_LINES), since the file's two points have "
+                  "codeword 0 and are held; ranks neither and names no value")),
+    Row("rietx.io.projects.gsas.from_structure.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
+        evidence=("EXPORT_FIELD_NOT_WRITTEN's words for a .EXP: set the named terms in GSAS "
+                  "after the data are added, since GSAS keeps all but the texture with a "
+                  "histogram and refines a texture against one; names no value")),
     Row("rietx.refine._dedup_high_correlations.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=("arithmetic: hands on the suggestion of the strongest hit on a pair, "
                   "FLAT_DIRECTION's own (tiered on its row) or none for HIGH_CORRELATION; adds no "

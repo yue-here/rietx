@@ -243,7 +243,7 @@ its tier.
 ## Handover log
 
 - **2026-12-24** — `roughness_depression` renamed to `roughness_intensity_decrease`, on branch
-  `rename-roughness-intensity-decrease` from stack 9 (ghostshift runner, unattended; no PR, it joins that stack).
+  `rename-roughness-intensity-decrease` from stack 9 (ghostshift runner, unattended; *2026-12-24:* merged in PR #2612).
   *Ruling:* Yue, 2026-12-24, on the brief of three names: "Check for confusion and adherence to
   literature terms then go with your leans". `low_angle_residual` and `StrainAnalysis.narrowest_over_esd` stay.
   *The word, settled by Claude under that instruction:* the lead's lean was to drop "depression", which reads as
@@ -264,7 +264,7 @@ its tier.
   `test_surface_roughness.py`, `test_sequential.py` and `test_schemas.py`: 9 passed, 1 xpassed. Ruff clean, Vale
   0 errors. `tests.reader_output`: only the stack's two known lines against `main`. Not run: the whole suite.
 - **2026-12-24** — the species-fallback survey, on branch `wp2005-species-fallback` from
-  `wp2005-refine-py-next` (ghostshift runner, unattended; no PR, it joins the next stack).
+  `wp2005-refine-py-next` (ghostshift runner, unattended; *2026-12-24:* merged in PR #2612).
   *Done:* two surveys in `docs/practice.md`: § "An ion missing from the X-ray table", and § "A background
   peak that narrows onto a line", for the maintainer's decision on `HUMP_TOO_NARROW`. The suggestion of
   `SPECIES_FALLBACK_NEUTRAL` is tier 1. It names a tabulated ion only where one lies between the neutral
@@ -290,7 +290,7 @@ its tier.
   the base had left bare in the help text. Not run: the slow rows, the whole suite, the browser tests.
   *Left, 13 names:* the ones below less the suggestion.
 - **2026-12-24** — the 58 names of `refine.py` still unaudited, sorted on branch `wp2005-refine-py-next`
-  (ghostshift runner, unattended; no PR, it joins the next stack). It sits on the stack that carries PR
+  (ghostshift runner, unattended; *2026-12-24:* merged in PR #2601). It sits on the stack that carries PR
   #2136 and on WP-2004's `wp2004-limits-to-numbers`.
   *Done:*
   - Three splits. `DATA_SUPPORT_LOW` (under 3) and `DATA_SUPPORT_BELOW_PREFERRED` (3 to 5);
