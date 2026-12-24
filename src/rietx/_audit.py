@@ -13988,7 +13988,15 @@ ROWS: tuple[Row, ...] = (
     Row("SPACE_GROUP_SETTING_ASSUMED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=('arithmetic: names the setting taken and every alternative, as a symbol to '
                   'write into the file, and ranks none (symmetry.py:1436-1438)')),
-    Row("SPECIES_FALLBACK_NEUTRAL.suggestion", "suggestion", value=1),
+    Row("SPECIES_FALLBACK_NEUTRAL.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+        evidence=("arithmetic: names SpeciesFallback.ion_between, the table's nearest ion between "
+                  "the neutral atom and the named one, or says none lies between, and the "
+                  "neutral spelling that ends the warning.  Each "
+                  "tabulated ion left out in turn: the ion between was nearer its f0 than the "
+                  "neutral atom over s = 0.1-0.6 /A in 38 pairs of 38, and one past it was farther "
+                  "in 33 of 38 (11 of 38 from s = 0) (tests/test_species_fallback.py::"
+                  "test_an_ion_between_is_nearer_than_the_neutral_atom), so one past it is "
+                  "never offered")),
     Row("SPECIMEN_ABSORPTION_TOF.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=("arithmetic: names the two declared inputs the "
                   "correction reads (geometry.capillary_radius_mm, packing_fraction); "
@@ -14160,7 +14168,6 @@ UNAUDITED_BASELINE: tuple[str, ...] = (
     "PEAK_WIDTH_LAW_MISMATCH.suggestion",
     "SPACE_GROUP_SETTING_ASSUMED",
     "SPECIES_FALLBACK_NEUTRAL",
-    "SPECIES_FALLBACK_NEUTRAL.suggestion",
     "rietx.background.diagnostics.CUTOFF_MIN_DEG",
     "rietx.background.diagnostics.DEAD_LEVEL_FRACTION",
     "rietx.background.diagnostics.DEAD_LEVEL_WINDOW_DEG",
